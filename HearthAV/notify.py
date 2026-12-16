@@ -73,13 +73,20 @@ def alarms(cursor, health, status, now):
                 cursor.update(incident=incident, title=title, alert=now)
     else:
         cursor.pop("title", None)
+    sensitive = number(health, "last_sensitive_change")
+    if sensitive > number(cursor, "sensitive"):
+        if send(True, "Sensitive system configuration changed",
+                "Check journalctl -u hearthav-guard.service for changes. Verify any recent system updates."):
+            cursor.update(sensitive=sensitive, change=sensitive)
+        else:
+            return
     changed = number(health, "last_change")
     if changed > number(cursor, "change") and send(False, "System startup configuration changed",
             "Review the changes in journalctl -u hearthav-guard.service."):
         cursor["change"] = changed
 
 
-def findings(cursor):
+def findings(cursor, *, verified=True):
     dbpath = STATE/"history.sqlite"
     info = dbpath.lstat()
     if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
@@ -96,7 +103,7 @@ def findings(cursor):
         if last == after:
             return
         levels = {r[0] for r in db.execute("""SELECT DISTINCT level FROM events e WHERE id>? AND level!='limit'
-            AND NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key)""", (after,))}
+            AND (? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key))""", (after, not verified))}
     critical = "match" in levels
     if not levels or send(critical, "ClamAV detection" if critical else "New security activity",
                           "Open HearthAV to review the local alert history."):
@@ -107,9 +114,10 @@ def tick():
     now = int(time.time())
     saved = load(CURSOR)
     cursor = dict(saved)
-    alarms(cursor, load(GUARD), load(STATE/"status.json"), now)
+    health, status = load(GUARD), load(STATE/"status.json")
+    alarms(cursor, health, status, now)
     try:
-        findings(cursor)
+        findings(cursor, verified=not issues(health, status, now))
         cursor.pop("unreadable", None)
     except (sqlite3.Error, OSError, TypeError, ValueError):
         if not 0 <= now-number(cursor, "unreadable") < INTERVAL:

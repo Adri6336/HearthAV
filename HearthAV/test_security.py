@@ -213,6 +213,9 @@ class Integrity(Fixture):
         self.assertTrue(guard.definitions(self.root))
         daily = self.root/"daily.cvd"
         daily.write_text("test")
+        self.assertEqual(guard.definitions(self.root), ["main_database_missing","bytecode_database_missing"])
+        (self.root/"main.cvd").write_text("test")
+        (self.root/"bytecode.cld").write_text("test")
         self.assertFalse(guard.definitions(self.root))
         os.utime(daily,(1234,1234))
         self.assertTrue(guard.definitions(self.root))

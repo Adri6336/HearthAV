@@ -6,13 +6,14 @@ import json
 import os
 from pathlib import Path
 import re
+import pwd
 import stat
 import subprocess
 import sys
 import tempfile
 import time
 
-RELEASE = "2.0.1"
+RELEASE = "2.1.1"
 SYSUSERS = "usr/lib/sysusers.d/hearthav.conf"
 LIB = "usr/lib/hearthav"
 MANIFEST = "usr/share/hearthav/integrity.json"
@@ -35,9 +36,17 @@ LINKS = {"usr/bin/hearthav": "../lib/hearthav/hearthav",
          "usr/lib/systemd/user/graphical-session.target.wants/hearthav-notify.service":
              "../hearthav-notify.service"}
 EXEC = {LIB+"/hearthav", LIB+"/hearth-engine"}
-WATCH = ("etc/ld.so.preload", "etc/crontab", "etc/cron.d", "etc/xdg/autostart", "etc/profile.d",
+ORIGINAL_WATCH = ("etc/ld.so.preload", "etc/crontab", "etc/cron.d", "etc/xdg/autostart", "etc/profile.d",
          "etc/systemd/system", "etc/systemd/user", "etc/pam.d", "etc/ssh/sshd_config",
          "etc/ssh/sshd_config.d", "etc/sudoers", "etc/sudoers.d", "etc/polkit-1/rules.d")
+WATCH = ORIGINAL_WATCH + ("etc/modules-load.d", "etc/modprobe.d", "etc/udev/rules.d", "etc/ld.so.conf.d",
+         "etc/systemd/system-generators", "etc/systemd/user-generators", "etc/apt/apt.conf.d",
+         "etc/cron.hourly", "etc/cron.daily", "etc/cron.weekly", "etc/cron.monthly",
+         "etc/NetworkManager/dispatcher.d", "etc/dbus-1/system.d", "etc/clamav")
+SENSITIVE = ("etc/ld.so.preload", "etc/pam.d", "etc/sudoers", "etc/sudoers.d",
+             "etc/systemd/system-generators", "etc/systemd/user-generators", "etc/modprobe.d",
+             "etc/modules-load.d", "etc/udev/rules.d", "etc/clamav/freshclam.conf",
+             "etc/NetworkManager/dispatcher.d")
 INSTANCE = re.compile(r"hearthav-monitor@[a-z_][a-z0-9_-]{0,30}\.service")
 MAX = 4*1024**2
 
@@ -168,24 +177,80 @@ def snapshot(root=Path("/")):
                                                  denied.st_size, denied.st_mtime_ns]).encode())
                 except OSError:
                     pass
-    return {"entries": entries, "gaps": sorted(set(gaps))}
+    return {"entries": entries, "gaps": sorted(set(gaps)), "roots": list(WATCH)}
 
 
 def definitions(directory=Path("/var/lib/clamav")):
-    daily = []
-    for name in ("daily.cvd", "daily.cld"):
-        try:
-            info = (directory/name).lstat()
-            if stat.S_ISREG(info.st_mode) and info.st_size > 0:
-                daily.append(info.st_mtime)
-        except OSError:
-            continue
-    if not daily:
-        return ["daily_database_missing"]
-    return [] if -3600 <= time.time() - max(daily) < 72*3600 else ["daily_database_age"]
+    problems = []
+    for base in ("daily", "main", "bytecode"):
+        stamps = []
+        for ext in ("cvd", "cld"):
+            try:
+                info = (directory/f"{base}.{ext}").lstat()
+                if stat.S_ISREG(info.st_mode) and info.st_size > 0:
+                    stamps.append(info.st_mtime)
+            except OSError:
+                continue
+        if not stamps:
+            problems.append(base+"_database_missing")
+        elif base == "daily" and not -3600 <= time.time() - max(stamps) < 72*3600:
+            problems.append("daily_database_age")
+    return problems
 
 
-def units():
+def valid_anchor(pin):
+    return (isinstance(pin, dict) and set(pin) == {"sequence","database","instance","head"}
+            and all(isinstance(pin[k], str) and re.fullmatch("[a-f0-9]{64}", pin[k])
+                    for k in ("instance","head"))
+            and type(pin["sequence"]) is int and 0 < pin["sequence"] < 2**63
+            and type(pin["database"]) is int and 0 <= pin["database"] < 10**12)
+
+
+def local_anchor():
+    """Only the installed scanner for the enrolled user consumes the independent checkpoint."""
+    if Path(__file__).resolve().parent != Path("/usr/lib/hearthav"):
+        return None
+    data = health()
+    if "audit_anchor" not in data or "checkpoint_invalid" in data.get("problems", []):
+        raise ValueError("Guard checkpoint unavailable")
+    pin = data["audit_anchor"]
+    unit = "hearthav-monitor@"+pwd.getpwuid(os.getuid()).pw_name+".service"
+    if pin is not None and (not valid_anchor(pin) or pin["instance"] != sha(unit.encode())):
+        raise ValueError("Unexpected guard checkpoint")
+    return pin
+
+
+def evaluate(previous, unit, status, now):
+    """Only accept bounded, systemd-attributed monitor status. Never replace a disputed anchor."""
+    old = previous or {}
+    scope = sha(unit.encode())
+    if previous is not None and not valid_anchor(previous):
+        return previous, "checkpoint_invalid"
+    if old and old["instance"] != scope:
+        return previous, "monitor_identity_changed"
+    match = re.fullmatch(
+        r"HAV1 ([0-9]{1,14}) ([0-9]{1,12}) ([0-9]{1,19}) ([a-f0-9]{64}) ([0-9]{1,19}) ([a-f0-9]{64})",
+        status)
+    if not match:
+        return previous, "monitor_status_missing"
+    tick, db, seq, head, base, proof = match.groups()
+    if not 0 <= now-int(tick) <= 35:
+        return previous, "monitor_stalled"
+    if int(db) and int(db) < old.get("database", 0):
+        return previous, "definitions_rollback"
+    if not int(seq):
+        return previous, "activity_integrity"
+    if old and (int(seq) < old["sequence"] or
+                (int(seq) == old["sequence"] and head != old["head"])):
+        return previous, "activity_rollback"
+    if old and int(seq) > old["sequence"]:
+        if int(base) != old["sequence"] or proof != old["head"]:
+            return previous, "checkpoint_unconfirmed"
+    candidate = dict(instance=scope, sequence=int(seq), head=head, database=int(db) or old.get("database",0))
+    return (candidate, None) if valid_anchor(candidate) else (previous, "monitor_status_invalid")
+
+
+def units(observations=None):
     """Query the effective system units from PID 1. Never run a command found in a unit."""
     names = ["hearthav-guard.service", "clamav-freshclam.service"]
     gaps = []
@@ -198,8 +263,8 @@ def units():
     for unit in names[:18]:
         role = "guard" if unit == names[0] else "updates" if unit == names[1] else "monitor"
         try:
-            check = subprocess.run(["/usr/bin/systemctl", "--system", "--no-pager", "show",
-                                    "-p", "ActiveState,SubState,UnitFileState,FragmentPath,DropInPaths,NeedDaemonReload",
+            check = subprocess.run(["/usr/bin/systemctl", "--system", "--no-pager", "--full", "show",
+                                    "-p", "ActiveState,SubState,UnitFileState,FragmentPath,DropInPaths,NeedDaemonReload,StatusText,NotifyAccess,WatchdogUSec",
                                     unit], env={"PATH": "/usr/bin:/bin", "LANG": "C"}, stdout=subprocess.PIPE,
                                    stderr=subprocess.DEVNULL, text=True, timeout=4, check=True)
             props = dict(line.split("=", 1) for line in check.stdout.splitlines() if "=" in line)
@@ -208,6 +273,10 @@ def units():
                 gaps.append(role+"_inactive")
             if props.get("UnitFileState") != "enabled":
                 gaps.append(role+"_not_enabled")
+            if role == "monitor" and observations is not None and props.get("ActiveState") == "active":
+                if props.get("NotifyAccess") != "main" or props.get("WatchdogUSec") in (None,"0","infinity"):
+                    gaps.append("monitor_watchdog_disabled")
+                observations[unit] = props.get("StatusText", "")
             if role != "updates":
                 template = unit if role == "guard" else "hearthav-monitor@.service"
                 if (props.get("FragmentPath") not in ("/lib/systemd/system/"+template,
@@ -239,7 +308,9 @@ def advance(previous, inspection, services, current, now):
     changes = []
     if before is not None:
         old, new = before["entries"], current["entries"]
-        changes = sorted(k for k in old.keys() | new.keys() if old.get(k) != new.get(k))
+        roots = before.get("roots", ORIGINAL_WATCH if previous.get("version") in ("2.0.0", "2.0.1") else WATCH)
+        changes = sorted(k for k in old.keys() | new.keys() if old.get(k) != new.get(k)
+                         and any(k == d or k.startswith(d+"/") for d in roots))
     problems = list(services)
     if not inspection["ok"]:
         problems.append("package_integrity")
@@ -261,7 +332,11 @@ def advance(previous, inspection, services, current, now):
         for name in changes[:100]:
             report(4, "startup_changed", path=name, before=old.get(name), after=new.get(name))
         report(4, "startup_delta", count=len(changes), detailed=min(100, len(changes)))
+    sensitive = [k for k in changes if any(k == d or k.startswith(d+"/") for d in SENSITIVE)]
+    if sensitive:
+        report(2, "sensitive_configuration_changed", count=len(sensitive), paths=sensitive[:32])
     state = dict(version=RELEASE, manifest=inspection["manifest"], problems=problems,
+                 last_sensitive_change=now if sensitive else previous.get("last_sensitive_change"),
                  failures=inspection["failures"], last_incident=latest, snapshot=current,
                  last_change=now if changes else previous.get("last_change"))
     if previous.get("corrupt"):
@@ -282,6 +357,9 @@ def watch():
         if (not isinstance(previous, dict) or not isinstance(previous.get("snapshot"), dict)
                 or not isinstance(previous["snapshot"].get("entries"), dict)
                 or not isinstance(previous["snapshot"].get("gaps"), list)
+                or not isinstance(previous["snapshot"].get("roots", []), list)
+                or not all(isinstance(root, str) for root in previous["snapshot"].get("roots", []))
+                or previous.get("audit_anchor") is not None and not valid_anchor(previous["audit_anchor"])
                 or not isinstance(previous.get("problems"), list)):
             raise ValueError()
     except FileNotFoundError:
@@ -298,11 +376,26 @@ def watch():
             current = snapshot()
         now = int(time.time())
         # Allow the other units to finish their initial dependency jobs.
-        services = units() + definitions() if count >= 2 else []
+        observations = {}
+        services = units(observations) + definitions() if count >= 2 else []
+        anchor = previous.get("audit_anchor")
+        if len(observations) > 1:
+            services.append("multiple_boot_monitors")
+        elif observations:
+            unit, status = next(iter(observations.items()))
+            candidate, issue = evaluate(anchor, unit, status, time.monotonic())
+            if issue:
+                services.append(issue)
+            elif inspection["ok"] and not services and not previous.get("corrupt") and (
+                    previous.get("version") != RELEASE or previous.get("manifest") == inspection["manifest"]):
+                anchor = candidate
         if count < 2:
             services = [x for x in previous.get("problems", []) if x not in
                         ("package_integrity", "checkpoint_invalid", "manifest_drift")]
         state, public = advance(previous, inspection, services, current, now)
+        if anchor != previous.get("audit_anchor"):
+            report(5, "activity_anchored", **anchor)
+        state["audit_anchor"] = public["audit_anchor"] = anchor
         public["unit_checks_pending"] = count < 2
         if state != previous:
             atomic(PERSIST, state, 0o600)

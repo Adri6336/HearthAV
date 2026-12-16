@@ -69,6 +69,7 @@ class Log:
         self.lock = threading.Lock()
         self.last = {}
         self.trust_approvals = True
+        self.identity = (STATE / "history.sqlite").lstat()
         self.db = sqlite3.connect(STATE / "history.sqlite", timeout=5, check_same_thread=False)
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.execute("PRAGMA trusted_schema=OFF")
@@ -89,7 +90,13 @@ class Log:
     def integrity(self):
         with self.lock, self.db:
             self.db.execute("BEGIN")
-            check = ledger.verify(self.db)
+            try:
+                info = (STATE / "history.sqlite").lstat()
+                original = (os.path.samestat(info, self.identity) and info.st_nlink == 1 and
+                            info.st_uid == os.getuid() and not info.st_mode & 0o077)
+            except OSError:
+                original = False
+            check = ledger.verify(self.db) if original else {"valid": False, "issue": "history_replaced"}
             self.trust_approvals = check["valid"]
             return check
 
@@ -103,7 +110,7 @@ class Log:
             with self.db:
                 self.db.execute("BEGIN IMMEDIATE")
                 if (value and self.trust_approvals and self.db.execute(
-                        "SELECT 1 FROM approvals WHERE key=?", (value,)).fetchone() and ledger.valid_policy(self.db)):
+                        "SELECT 1 FROM approvals WHERE key=?", (value,)).fetchone() and ledger.can_suppress(self.db)):
                     matched = self.db.execute("""UPDATE approvals SET repeats=repeats+1,last_seen=?
                                                 WHERE key=?""", (now, value))
                     if matched.rowcount:
@@ -159,7 +166,7 @@ class Log:
             query += " AND level != 'limit'"
         query += " ORDER BY id DESC LIMIT ?"
         with self.lock:
-            params = (count,) if safe_only else (not self.trust_approvals or not ledger.valid_policy(self.db), count)
+            params = (count,) if safe_only else (not self.trust_approvals or not ledger.can_suppress(self.db), count)
             rows = []
             for at, level, name, reason, sha, ident, key in self.db.execute(query, params):
                 path = os.fsdecode(name) if raw_paths else safe(os.fsdecode(name))
@@ -171,9 +178,10 @@ class Log:
 
     def open_matches(self, since):
         with self.lock:
+            ignore = not self.trust_approvals or not ledger.can_suppress(self.db)
             return self.db.execute("""SELECT 1 FROM events WHERE level='match' AND at>=?
-                AND NOT EXISTS (SELECT 1 FROM approvals WHERE key=events.safety_key) LIMIT 1""",
-                (int(since),)).fetchone() is not None
+                AND (? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=events.safety_key)) LIMIT 1""",
+                (int(since), ignore)).fetchone() is not None
 
     def decide(self, ident, token, mark):
         with self.lock:

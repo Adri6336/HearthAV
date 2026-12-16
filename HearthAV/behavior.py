@@ -136,11 +136,66 @@ def process_context(proc, exe, seen_args):
         return ""
 
 
+MAP_LIMIT = 512 * 1024
+MAP_BATCH = 18
+TEMP_MAPPING = "Executable file mapping from a temporary directory"
+DELETED_MAPPING = "Executable mapping from a deleted file under the home directory"
+
+
+def mapping_rules(data, exe):
+    """Observe file-backed executable areas only. No process memory, argv or library path is logged."""
+    reasons = set()
+    for line in data.splitlines():
+        fields = line.split(None, 5)
+        if len(fields) != 6 or b"x" not in fields[1] or fields[4] == b"0":
+            continue
+        path = os.fsdecode(fields[5])
+        if not path.startswith("/") or path == exe or path.startswith("/memfd:"):
+            continue
+        if path.startswith(TEMP_DIRS):
+            reasons.add(TEMP_MAPPING)
+        elif path.startswith(str(HOME)+"/") and path.endswith(" (deleted)"):
+            reasons.add(DELETED_MAPPING)
+    return reasons
+
+
 class Processes:
     def __init__(self, emit, downloads):
         self.emit = emit
         self.downloads = downloads
         self.seen = set()
+        self.mapped = {}
+        self.cursor = 0
+        self.stats = {"inspected": 0, "unavailable": 0, "partial": 0}
+
+    def inspect_mappings(self, current):
+        self.mapped = {key: value for key, value in self.mapped.items() if key in current}
+        pids = sorted(current, key=lambda item: int(item[0]))
+        if not pids:
+            return
+        first = next((i for i, entry in enumerate(pids) if int(entry[0]) > self.cursor), 0)
+        for identity in (pids[first:]+pids[:first])[:MAP_BATCH]:
+            pid, start, exe = identity
+            self.cursor = int(pid)
+            base = "/proc/"+pid
+            try:
+                with open(base+"/maps", "rb") as f:
+                    chunk = f.read(MAP_LIMIT+1)
+                with open(base+"/stat", "rb") as f:
+                    now = f.read(4096).rsplit(b") ", 1)[-1].split()[19]
+                if start != now or os.readlink(base+"/exe") != exe or os.stat(base).st_uid != os.getuid():
+                    continue
+            except (OSError, IndexError):
+                self.stats["unavailable"] += 1
+                continue
+            if len(chunk) > MAP_LIMIT:
+                self.stats["partial"] += 1
+                chunk = chunk[:MAP_LIMIT].rpartition(b"\n")[0]
+            self.stats["inspected"] += 1
+            hits = mapping_rules(chunk, exe)
+            for reason in sorted(hits - self.mapped.get(identity, set())):
+                self.emit("review", exe, reason + f" (PID {pid})")
+            self.mapped[identity] = hits
 
     def check(self):
         current = set()
@@ -169,6 +224,7 @@ class Processes:
                         self.emit("review", exe, reason + f" (PID {item.name})", context=context)
             except (OSError, IndexError):
                 continue
+        self.inspect_mappings(current)
         self.seen = current
         return len(current)
 

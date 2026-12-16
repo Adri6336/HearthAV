@@ -3,6 +3,7 @@
 It does not authenticate an account against another process running as that account.
 """
 import hashlib
+import guard
 import json
 import re
 import sqlite3
@@ -43,6 +44,26 @@ def initialize(db):
 def valid_policy(db):
     row = db.execute("SELECT policy FROM activity_meta WHERE id=1").fetchone()
     return bool(row and row[0] == policy(db))
+
+
+def checkpoint_issue(db, pin):
+    if pin is None:
+        return None
+    seq = pin["sequence"]
+    first, anchor = db.execute("SELECT baseline,anchor FROM activity_meta WHERE id=1").fetchone()
+    if seq < first:
+        return "checkpoint_gap"
+    pinned = (anchor,) if seq == first else db.execute(
+        "SELECT hash FROM activity WHERE seq=?", (seq,)).fetchone()
+    return None if pinned and pinned[0] == pin["head"] else "checkpoint_mismatch"
+
+
+def can_suppress(db):
+    """Recheck the independent pin even between full periodic chain verifications."""
+    try:
+        return checkpoint_issue(db, guard.local_anchor()) is None and valid_policy(db)
+    except (TypeError, ValueError, KeyError, sqlite3.Error):
+        return False
 
 
 def add(db, action, actor, **fields):
@@ -98,7 +119,15 @@ def verify(db):
             return {"valid": False, "issue": "head_mismatch"}
         if not valid_policy(db):
             return {"valid": False, "issue": "approval_mismatch"}
-        return {"valid": True, "sequence": last, "head": head, "retained_after": first}
+        try:
+            pin = guard.local_anchor()
+        except ValueError:
+            return {"valid": False, "issue": "checkpoint_unavailable"}
+        issue = checkpoint_issue(db, pin)
+        if issue:
+            return {"valid": False, "issue": issue}
+        return {"valid": True, "sequence": last, "head": head, "retained_after": first,
+                "verified_sequence": pin["sequence"] if pin else 0, "verified_head": pin["head"] if pin else ZERO}
     except (AttributeError, TypeError, ValueError, KeyError, sqlite3.Error, RecursionError):
         return {"valid": False, "issue": "unreadable"}
 

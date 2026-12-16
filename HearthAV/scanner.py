@@ -22,7 +22,10 @@ STARTUP = tuple(HOME / p for p in (
     ".bashrc", ".profile", ".bash_profile", ".bash_login", ".zshrc", ".zprofile",
     ".config/fish/config.fish", ".ssh/authorized_keys", ".config/autostart",
     ".config/systemd/user", ".local/share/systemd/user", ".config/environment.d",
-    ".xprofile", ".xinitrc", ".pam_environment",
+    ".xprofile", ".xinitrc", ".pam_environment", ".xsession", ".xsessionrc",
+    ".local/share/dbus-1/services", ".config/systemd/user-generators",
+    ".local/share/systemd/user-generators", ".config/autostart-scripts",
+    ".local/share/gnome-shell/extensions", ".config/gnome-session/sessions",
 )) + tuple(Path(p) for p in ("/etc/ld.so.preload", "/etc/cron.d", "/etc/crontab",
                             "/etc/xdg/autostart", "/etc/systemd/system"))
 

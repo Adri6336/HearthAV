@@ -12,6 +12,9 @@ Environment=HOME=/home/%i HEARTHAV_BOOT=1 PATH=/usr/bin:/bin
 WorkingDirectory=/
 ExecStartPre=/usr/bin/python3 -I -B -S /usr/lib/hearthav/guard.py verify
 ExecStart=/usr/bin/python3 -I -B -S /usr/lib/hearthav/hearthav monitor
+NotifyAccess=main
+WatchdogSec=75s
+WatchdogSignal=SIGKILL
 Restart=always
 RestartSec=30s
 TimeoutStopSec=15s

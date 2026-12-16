@@ -16,7 +16,7 @@ import decisions
 import ledger
 import guard
 
-VERSION = "1.2"
+VERSION = "1.3"
 LEVELS = ("match", "review", "change", "limit", "error")
 MAX_ID = 9007199254740991
 HASH = re.compile(r"[a-fA-F0-9]{64}")
@@ -43,6 +43,8 @@ SIGNALS = {
     "References remote access and changes to startup or login settings": "script.remote_startup",
     "Unusual code loading with temporary paths or remote content": "script.loader",
     "Launcher invokes a temporary path, downloader or decoder": "file.launcher",
+    "Executable file mapping from a temporary directory": "process.temporary_mapping",
+    "Executable mapping from a deleted file under the home directory": "process.deleted_mapping",
     "Program running from a temporary directory": "process.temp",
     "Program running from an anonymous memory file": "process.anonymous",
     "Program still running after its executable was removed from your home folder": "process.removed",
@@ -116,8 +118,10 @@ def heartbeat():
                 "database": int(data["database"]) if data.get("database") else None,
                 "definitions_stale": time.time()-data["db_time"] > STALE if data.get("db_time") else None,
                 "pending": int(data["pending"]), "watch_errors": int(data["coverage_errors"]),
+                "mapping_probes": {k: int(data.get("mappings", {}).get(k, 0))
+                                   for k in ("inspected", "unavailable", "partial")},
                 "enumerating": bool(data.get("enumerating"))}
-    except (OSError, KeyError, TypeError, ValueError, OverflowError, AuditError):
+    except (AttributeError, OSError, KeyError, TypeError, ValueError, OverflowError, AuditError):
         return {"heartbeat": "unavailable"}
 
 
@@ -284,8 +288,7 @@ def query(db, tool, args, details):
     result["safe_only"] = args.get("safe_only", False)
     if result["safe_only"]:
         conditions.append("id IN (SELECT event_id FROM approvals)" if upgraded else "0")
-    elif upgraded and (not db.execute("SELECT 1 FROM sqlite_master WHERE name='activity_meta'").fetchone()
-                       or ledger.valid_policy(db)):
+    elif upgraded and ledger.verify(db)["valid"]:
         conditions.append("NOT EXISTS (SELECT 1 FROM approvals WHERE key=events.safety_key)")
     if "levels" in args:
         conditions.append("level IN ("+",".join("?" for _ in args["levels"])+")")

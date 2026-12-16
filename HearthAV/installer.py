@@ -204,7 +204,7 @@ def inventory(monitor, installed):
         require(not os.path.lexists("/var/lib/dpkg/info/hearthav."+suffix),
                 "Unexpected existing package scripts. Review with the system administrator.")
     guard_identity(allow_missing=True)
-    require(installed in (None, "2.0.0", guard.RELEASE), "Different system package version. Review migration first.")
+    require(installed in (None, "2.0.0", "2.0.1", "2.1.0", guard.RELEASE), "Different system package version. Review migration first.")
     if installed is None:
         for directory in ("/usr/lib/hearthav", "/usr/share/hearthav"):
             require(not os.path.lexists(directory) or not any(Path(directory).iterdir()),
@@ -221,7 +221,10 @@ def inventory(monitor, installed):
 
 
 def check_units(monitor):
-    for name, fragment in ((GUARD, GUARD), (monitor, "hearthav-monitor@.service"), (UPDATER, UPDATER)):
+    units = [(UPDATER, UPDATER)]
+    if monitor:
+        units.extend(((GUARD, GUARD), (monitor, "hearthav-monitor@.service")))
+    for name, fragment in units:
         output = run(SYSTEMCTL, "--system", "--no-pager", "show",
                      "-p", "LoadState,FragmentPath,DropInPaths,NeedDaemonReload", name)
         props = dict(row.split("=",1) for row in output.splitlines() if "=" in row)
@@ -229,6 +232,26 @@ def check_units(monitor):
                 and props.get("NeedDaemonReload") == "no" and props.get("FragmentPath") in
                 ("/lib/systemd/system/"+fragment, "/usr/lib/systemd/system/"+fragment),
                 "Unexpected effective unit, override or mask. Inspect systemctl cat "+name)
+
+
+def prepare_definitions():
+    """Use the distribution daemon once. Never start a competing downloader."""
+    check_units(None)
+    admin("systemctl", "enable", "--now", UPDATER)
+    for attempt in range(121):
+        problems = guard.definitions()
+        if not problems:
+            require(run(SYSTEMCTL, "is-active", UPDATER) == "active", "FreshClam is inactive.")
+            receipt("definitions_present")
+            return
+        if attempt % 6 == 0:
+            require(run(SYSTEMCTL, "is-active", UPDATER, check=False) == "active",
+                    "FreshClam stopped. Check its journal before retrying.")
+            print("Waiting for FreshClam", attempt*5, "seconds elapsed.", ", ".join(problems), flush=True)
+        if attempt < 120:
+            time.sleep(5)
+    raise ValueError("FreshClam databases still missing or stale after ten minutes. "
+                     "Inspect the updater journal. No HearthAV package was installed by this attempt.")
 
 
 def activate(monitor, layout):
@@ -242,7 +265,6 @@ def activate(monitor, layout):
     receipt("guard_identity_checked")
     admin("systemctl", "daemon-reload")
     check_units(monitor)
-    admin("systemctl", "enable", "--now", UPDATER)
     require(run(SYSTEMCTL, "is-active", UPDATER) == "active", "FreshClam is inactive.")
     admin("systemctl", "enable", GUARD, monitor)
     migrate(layout)
@@ -310,6 +332,7 @@ def main():
             remove(monitor, home)
             receipt("removed")
             return
+        prepare_definitions()
         staged_install(blob)
         receipt("package_installed", package_sha256=guard.sha(blob))
         activate(monitor, layout)

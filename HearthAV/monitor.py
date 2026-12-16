@@ -7,6 +7,7 @@ from pathlib import Path
 import json
 import select
 import signal
+import socket
 import queue
 import stat
 import threading
@@ -163,6 +164,22 @@ class Scans(threading.Thread):
             self.emit("error", "ClamAV", self.fatal)
 
 
+def heartbeat(check, engine):
+    address = os.environ.get("NOTIFY_SOCKET")
+    if os.environ.get("HEARTHAV_BOOT") != "1" or not address:
+        return
+    if address.startswith("@"):
+        address = "\0"+address[1:]
+    zero = "0"*64
+    verified = check if check.get("valid") else {}
+    fields = (int(time.monotonic()), engine.get("database", 0), verified.get("sequence", 0),
+              verified.get("head", zero), verified.get("verified_sequence", 0), verified.get("verified_head", zero))
+    message = "WATCHDOG=1\nSTATUS=HAV1 "+" ".join(map(str, fields))
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as channel:
+        channel.settimeout(1)
+        channel.sendto(message.encode("ascii"), address)
+
+
 class Monitor:
     def __init__(self, log, roots=None, bulk=None, startup=bh.STARTUP, processes=True):
         self.log = log
@@ -246,6 +263,7 @@ class Monitor:
                     folders=[str(p) for p in self.roots], bulk=[str(p) for p in self.bulk],
                     audit=self.integrity, watches=len(self.watches.paths), pending=remaining, enumerating=bool(self.sweeps),
                     checked_processes=self.process_count, startup=len(self.startup.checked),
+                    mappings=dict(self.processes.stats) if self.processes else {},
                     counts=dict(self.worker.counts), last_walk=self.last_reconcile,
                     last_drained=self.last_full, coverage_errors=self.coverage_errors,
                     **self.worker.info)
@@ -285,7 +303,7 @@ class Monitor:
                               json.dumps(dict(event="activity_checkpoint", **check)), flush=True)
                         previous_head = check
                     self.integrity = check
-                    checkpoint_at = now + 60
+                    checkpoint_at = now + 10
                 if now >= startup_at:
                     self.startup.check()
                     startup_at = now + 15
@@ -330,6 +348,7 @@ class Monitor:
                         drained = True
                 if now >= publish_at:
                     self.publish()
+                    heartbeat(self.integrity, self.worker.info)
                     publish_at = now + 2
                 select.select([self.watches.fd], [], [], 0 if walking else .4)
         finally:

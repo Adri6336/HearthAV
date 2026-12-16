@@ -1,6 +1,6 @@
-# HearthAV 2.0.1 · Linux desktop guide
+# HearthAV 2.1.1 · Linux desktop guide
 
-The installer changes system files and boot settings. Review the [security audit](SECURITY.md) and [disposable VM results](VM-TESTS.md) before deployment. Version 2.0.1 fixes a service verification failure seen on Ubuntu 22.04 with 2.0.0.
+The installer changes system files and boot settings. Review the [security audit](SECURITY.md) and [Pop!_OS VM results](POP-VM-TESTS.md) before deployment. Version 2.1.1 adds watchdog recovery, audit and definition rollback alarms, and more checks for changes that could persist across logins.
 
 After [installation](#installation-and-rebuild), systemd starts a monitor for one configured account at boot. A separate integrity service monitors the installed files. Look for **HearthAV** in Applications, or run `hearthav gui`. The boot monitor continues when you close the window. Closing the window during a manual scan cancels that manual scan.
 
@@ -12,25 +12,26 @@ Start with `/usr/bin/hearthav audit security` for guard, monitor and audit integ
 
 ## Keep definitions up to date
 
-[FreshClam](https://docs.clamav.net/manual/Usage/SignatureManagement.html) downloads the official ClamAV databases. The installer enables the updater for system startup. Check it with the following commands.
+[FreshClam](https://docs.clamav.net/manual/Usage/SignatureManagement.html) downloads the official ClamAV databases. The installer enables the updater for system startup and waits up to ten minutes for nonempty main, daily and bytecode files and a recent daily file before staging the package. The engine then checks that it can load official signatures. If the download takes longer, FreshClam stays enabled. Check its journal before retrying. Check it with the following commands.
 
 ~~~sh
 systemctl is-enabled clamav-freshclam.service
 systemctl is-active clamav-freshclam.service
 ~~~
 
-Expect `enabled` and `active`. HearthAV checks for database changes every five minutes between files, reloads the engine and schedules new scans. It warns after 72 hours without fresh definitions. Keep Pop!_OS and ClamAV updated through your regular system updates. A library or kernel upgrade can require a restart.
+Expect `enabled` and `active`. HearthAV checks for database changes every five minutes between files, reloads the engine and schedules new scans. It warns after 72 hours without fresh definitions. The guard flags any of the three required files going missing or a lower loaded daily database version. Keep Pop!_OS and ClamAV updated through your regular system updates. A library or kernel upgrade can require a restart.
 
 ## What gets checked
 
 | Location or signal | Coverage |
 | --- | --- |
 | Installed files | The guard checks ownership, permissions, approved links, installation inventory and SHA-256 at startup and about every 15 seconds. The monitor requires a successful package check before starting. |
-| System configuration | About once a minute the guard fingerprints selected readable startup, PAM, SSH, sudo, polkit and service configuration. Changes may be legitimate. Inspect the system journal for details and coverage gaps. |
+| Scanner and audit | The guard checks the main process heartbeat and retains the last verified activity sequence and digest under a separate account. A stalled monitor can trigger automatic restart. |
+| System configuration | About once a minute the guard fingerprints selected readable startup, module, device, network dispatcher, package manager, ClamAV, PAM, SSH, sudo, polkit and service configuration. Sensitive changes request a critical alert. Changes may be legitimate. Inspect the system journal for details and coverage gaps. |
 | Downloads, Desktop, ~/.local/bin | Existing regular files and new or changed files in subfolders. New files go ahead of background checks. |
-| User and system startup entries | Checks selected shell profiles, authorized_keys, user autostart, user systemd units, environment settings, systemd configuration, cron locations and /etc/ld.so.preload every 15 seconds. The first snapshot is a baseline, which cannot establish prior integrity. Regular startup files are scanned. Symlink targets are recorded as text. |
+| User and system startup entries | Checks selected shell profiles, authorized_keys, user autostart, user systemd units and generators, GNOME extensions, D-Bus services, X sessions, environment settings, systemd configuration, cron locations and /etc/ld.so.preload every 15 seconds. The first snapshot is a baseline, which cannot establish prior integrity. Regular startup files are scanned. Symlink targets are recorded as text. |
 | Documents and Pictures | A burst of changes to 30 distinct files with recognized document or media extensions in 10 seconds raises a review alert. These folders receive no routine content scan. Downloads and Desktop also receive burst checks. |
-| Running processes | Every three seconds the monitor samples visible processes belonging to your user. It reviews executable paths and selected interpreter arguments. Short-lived activity can escape sampling. |
+| Running processes | Every three seconds the monitor samples visible processes belonging to your user. It reviews executable paths and selected interpreter arguments. It also samples file-backed executable mappings for temporary paths or deleted files in your home directory. The mapping check reads metadata only. Short-lived activity can escape sampling. |
 | Any other local file or folder | Choose **Scan file** or **Scan folder**. Only scan folders you trust HearthAV to read. |
 
 HearthAV uses the configured XDG desktop folder paths when available. A folder mapped to the entire home directory or filesystem root is omitted. Existing content is checked on service startup, on a database reload, and after 24 hours of continuous operation. A walk every 15 minutes reconciles changed files and directory watches. If a monitored root was missing at startup, it can take that long to be discovered after creation.
@@ -56,7 +57,7 @@ The scanner uses [libclamav](https://docs.clamav.net/manual/Development/libclama
 | File | The same path, SHA-256, finding type and rule must all match. Changed files, other paths and other rules can still trigger alerts. |
 | Process | The same rule, executable path, file metadata and complete captured arguments match. An updated executable or different command can trigger a new alert. |
 | Startup | The same entry, action and observed transition between previous and current state match. |
-| Event only | Only the selected observation leaves activity. This applies to bulk changes and records without a reliable fingerprint, including older process alerts. Future occurrences can alert again. |
+| Event only | Only the selected observation leaves activity. This applies to bulk changes and records without a reliable fingerprint, including mapping alerts and older process alerts. Future occurrences can alert again. |
 
 Coverage errors, scan limits and incomplete signature hits cannot be marked safe. Decisions survive restarts. They apply to both the monitor and manual scans by this desktop user. Each decision affects just one finding. If a file triggered several different rules, review each separately.
 
@@ -114,13 +115,14 @@ sudo apt install clamav clamav-freshclam libclamav12 python3 python3-gi gir1.2-g
 For configurations beyond the tested VM, trial installation on a disposable clone first. Obtain a trusted copy of the entire release, verify its provenance and compare the archive and package hashes to the release checksums through a trusted channel. A checksum included alongside a download cannot authenticate the publisher. From the extracted HearthAV directory inspect the package and run the unprivileged checks.
 
 ~~~sh
-sha256sum hearthav_2.0.1_amd64.deb
-dpkg-deb --info hearthav_2.0.1_amd64.deb
-dpkg-deb --contents hearthav_2.0.1_amd64.deb
+sha256sum hearthav_2.1.1_amd64.deb
+dpkg-deb --info hearthav_2.1.1_amd64.deb
+dpkg-deb --contents hearthav_2.1.1_amd64.deb
 ./tests.py
 ./test_audit.py
 ./test_decisions.py
 ./test_security.py
+./test_resilience.py
 ./hearthav self-test
 ~~~
 
@@ -134,9 +136,9 @@ Close any old HearthAV windows and pause client connections. Preserve a private 
 /usr/bin/hearthav audit security
 ~~~
 
-The installer provisions a locked system account named hearthav-verify for the guard. It can upgrade a configured 2.0.0 package even if its startup check timed out. An earlier incident may remain visible after recovery. Check the current guard result and journal. The status command reports pending checks and returns 2 during the initial service check window, typically 30 seconds.
+The installer provisions a locked system account named hearthav-verify for the guard. It can upgrade configured 2.0.0, 2.0.1 and 2.1.0 packages. An earlier incident may remain visible after recovery. Check the current guard result and journal. The status command reports pending checks and returns 2 during the initial service check window, typically 30 seconds.
 
-A recognized v1 user service is disabled and stopped. The old service and desktop files get a .v1-disabled suffix. The existing command link is redirected to the root-owned launcher. The old application directory remains dormant. Update clients to use /usr/bin/hearthav directly. Unrecognized or conflicting files stop migration. The installer checks service status and waits up to three minutes for a healthy monitor. Check the journal and coverage after the first reboot. A failed install can leave a partial state.
+A recognized v1 user service is disabled and stopped. The old service and desktop files get a .v1-disabled suffix. The existing command link is redirected to the root-owned launcher. The old application directory remains dormant. Update clients to use /usr/bin/hearthav directly. Unrecognized or conflicting files stop migration. The installer checks service status and waits up to three additional minutes for a healthy monitor. Check the journal and coverage after the first reboot. A failed install can leave a partial state.
 
 ### Removal
 

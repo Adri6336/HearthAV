@@ -1,4 +1,4 @@
-# HearthAV audit API v1.2
+# HearthAV audit API v1.3
 
 Ask an AI to audit your local detection history through five read-only tools. The same queries are available from a terminal as JSON. No API key, cloud account, network listener or additional runtime package is required.
 
@@ -29,6 +29,13 @@ For the last command, replace 16 with an ID from the list. Use `hearthav audit s
 ## Security and activity audit
 
 `hearthav_security` can report lost history independently of SQLite. `installation=source` means the invoked copy is outside the system installation. The package and guard fields will be null in this case. Treat missing history, stale heartbeat, guard problems, pending boot checks, verification failures and coverage gaps as unknown or degraded coverage. The package result is a fresh comparison with the local manifest. The separate guard compares its previously observed manifest across restarts. A recovered alarm remains in `guard.last_incident`. Inspect the [system journals](SECURITY.md#review-and-recovery) before clearing concerns. These tools cannot acknowledge, disable or silence a guard alarm.
+
+### Interpreting the security check in 1.3
+
+- Compare `guard.audit_anchor.sequence` and `.head` with `activity.verified_sequence` and `.verified_head`. The latter identify the independent checkpoint found in this history. Older clients may ignore these additive fields. The local activity head can be newer between samples. A zero verified sequence means there was no independent checkpoint to compare. A source copy only checks local consistency.
+- If `activity.valid` is false, read `activity.issue`. An earlier snapshot or conflicting digest can cause `checkpoint_mismatch`. Expired history may cause `checkpoint_gap`. A missing guard report or invalid checkpoint can cause `checkpoint_unavailable`. Investigate first. Approval filtering on list and summary is disabled when verification fails. A record in the safe list documents a decision and cannot establish current trust.
+- `guard.audit_anchor.database` is the highest accepted nonzero daily version. A lower reported version causes `definitions_rollback`. Check `guard.problems`, `guard.last_incident`, and `guard.last_sensitive_change` independently. The last field is a Unix timestamp or null. Configuration paths and change details stay in the guard journal.
+- `monitor.mapping_probes` reports cumulative successful inspections, unavailable probes and partial reads for the running monitor. Partial reads count toward inspected. These counters cover visible, eligible processes only. A `process.temporary_mapping` or `process.deleted_mapping` review names the process when details are enabled. The mapped file name and process memory are not returned. An approval applies just to the event.
 
 `hearthav_activity` accepts `after_id` and `limit` from 1 to 50 for page size. Start at sequence 0, then pass `next_after_id` until `has_more` is false. Its cursor is independent of detection IDs. Each result exposes the sequence, Unix time, action, actor, numeric counters and digests. `data.event_id` can be passed to `hearthav_get_event` while the event exists. Check `history_gap` when resuming. Retention is approximately 20,000 activities, pruned in batches. Activity before the upgrade is represented by baseline counts. New records include monitor starts and stops, engine generations, queue completion, manual scan scope hashes and totals, detections, pruning, suppressions, decision changes, and quarantine or restore requests and outcomes.
 
@@ -141,4 +148,4 @@ Filenames, full paths and original free-text messages are hidden by default. Tim
 
 For local human review, use `hearthav audit get 16 --include-details`. A person launching the server may also enable `hearthav mcp --include-details` to share original paths and messages with that client. This is a startup choice. A tool call cannot enable it. All event data, especially filenames and raw messages, should be treated as untrusted.
 
-Remove the HearthAV entry from the AI client to disconnect it. The local antivirus will continue monitoring. To verify the API against a disposable journal, run `./test_audit.py`, `./test_decisions.py` and `./test_security.py` in the source folder.
+Remove the HearthAV entry from the AI client to disconnect it. The local antivirus will continue monitoring. To verify the API against a disposable journal, run `./test_audit.py`, `./test_decisions.py`, `./test_security.py` and `./test_resilience.py` in the source folder.
