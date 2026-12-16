@@ -1,0 +1,185 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+"""Unprivileged synthetic snapshot fixtures, with the separate-device check tested independently."""
+from contextlib import redirect_stdout
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import preservation as p
+
+
+class Copies(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(dir="/tmp")
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name)
+        self.home = self.base/"home"
+        self.docs = self.home/"Documents"
+        self.out = self.base/"media"
+        for path in (self.home, self.docs, self.out):
+            path.mkdir(mode=0o700)
+        self.sample = self.docs/"file.txt"
+        self.sample.write_bytes(b"version one")
+        self.sample.chmod(0o755)
+        self.real_parent = p.trusted_parent
+        self.real_separate = p.separate
+        # Some sandbox namespaces remap root to nobody on / and /tmp.
+        for name, kw in [
+            ("account_home", dict(return_value=self.home)),
+            ("trusted_parent", dict(return_value=True)),
+            ("separate", dict(return_value=None)),
+        ]:
+            mock = patch.object(p, name, **kw)
+            mock.start()
+            self.addCleanup(mock.stop)
+
+    def create(self):
+        row = p.create(self.out)
+        return row, Path(row["snapshot"]), row["manifest_sha256"]
+
+    def test_fresh_and_verifiable(self):
+        (self.docs/"sub").mkdir()
+        (self.docs/"sub"/"tabs\tand\nmore.txt").write_bytes(b"")
+        row, snap, digest = self.create()
+        self.assertTrue(row["complete"] and row["verified"])
+        self.assertEqual(row["files"], 2)
+        self.assertEqual(digest, hashlib.sha256((snap/p.MANIFEST).read_bytes()).hexdigest())
+        self.assertEqual((snap/"Documents"/"file.txt").stat().st_mode & 0o777, 0o600)
+        self.assertEqual(snap.stat().st_mode & 0o777, 0o700)
+        self.sample.write_bytes(b"version two")
+        row2, newer, pin2 = self.create()
+        self.assertNotEqual(snap, newer)
+        self.assertNotEqual(pin2, digest)
+        self.assertEqual((snap/"Documents"/"file.txt").read_bytes(), b"version one")
+        self.assertEqual(row, p.verify(snap, digest))
+
+    def test_same_device(self):
+        with p.directory(self.home) as home, p.directory(self.docs) as source, p.directory(self.out) as out:
+            with self.assertRaises(ValueError):
+                self.real_separate(out, home, source)
+
+    def test_directory_policy(self):
+        self.assertFalse(self.real_parent(SimpleNamespace(st_uid=0, st_mode=0o777)))
+        self.assertFalse(self.real_parent(SimpleNamespace(st_uid=os.getuid()+1, st_mode=0o700)))
+        self.assertTrue(self.real_parent(SimpleNamespace(st_uid=0, st_mode=0o1777)))
+        self.out.chmod(0o755)
+        with self.assertRaises(ValueError):
+            self.create()
+        with self.assertRaises(ValueError):
+            p.create(self.docs)
+        with self.assertRaises(ValueError):
+            p.create(Path("relative"))
+        with self.assertRaises(ValueError):
+            p.create(self.base/".."/"absent")
+        with self.assertRaises(FileNotFoundError):
+            p.create(self.base/"absent")
+        with patch.object(p.os, "geteuid", return_value=0), self.assertRaises(ValueError):
+            self.create()
+
+    def test_no_follow_roots(self):
+        link = self.base/"linked"
+        link.symlink_to(self.out)
+        with self.assertRaises(OSError):
+            p.create(link)
+        self.docs.rename(self.home/"renamed")
+        self.docs.symlink_to(self.home/"renamed")
+        with self.assertRaises(OSError):
+            self.create()
+        self.assertFalse(list(self.out.iterdir()))
+
+    def test_skipped_entries(self):
+        link = self.docs/"link"
+        link.symlink_to(self.home)
+        os.mkfifo(self.docs/"fifo")
+        outside = self.base/"outside"
+        outside.write_bytes(b"private")
+        os.link(outside, self.docs/"shared")
+        row, snap, digest = self.create()
+        self.assertTrue(row["verified"])
+        self.assertFalse(row["complete"])
+        self.assertEqual(row["gaps"], 3)
+        self.assertEqual([f.name for f in (snap/"Documents").iterdir()], ["file.txt"])
+        self.assertFalse(p.verify(snap, digest)["complete"])
+
+    def test_mounted_child(self):
+        with p.directory(self.docs) as docs, patch.object(p, "mount", side_effect=[1, 2]):
+            with self.assertRaisesRegex(ValueError, "Nested mount"):
+                with p.readable(docs, "file.txt", False):
+                    self.fail("crossed mount")
+
+    def test_manifest_and_extra(self):
+        _, snap, digest = self.create()
+        with self.assertRaises(ValueError):
+            p.verify(snap, "0"*64)
+        (snap/p.MANIFEST).write_bytes(b"forged")
+        with self.assertRaises(ValueError):
+            p.verify(snap, digest)
+        _, snap, digest = self.create()
+        (snap/"unlisted").write_bytes(b"")
+        with self.assertRaises(ValueError):
+            p.verify(snap, digest)
+
+    def test_tamper_and_links(self):
+        _, snap, digest = self.create()
+        target = snap/"Documents"/"file.txt"
+        target.write_bytes(b"replacement")
+        with self.assertRaises(ValueError):
+            p.verify(snap, digest)
+        target.unlink()
+        target.symlink_to(self.sample)
+        with self.assertRaises(ValueError):
+            p.verify(snap, digest)
+        self.assertEqual(self.sample.read_bytes(), b"version one")
+
+    def test_budget_and_empty(self):
+        with patch.object(p, "MAX_FILE", 4):
+            row, _, _ = self.create()
+            self.assertFalse(row["complete"])
+        self.sample.unlink()
+        row, _, _ = self.create()
+        self.assertFalse(row["complete"])
+
+    def test_volatile_source(self):
+        transfer = p.transfer
+
+        def changing(fd, size, output=None):
+            digest = transfer(fd, size, output)
+            if output is not None:
+                self.sample.write_bytes(b"changed!")
+            return digest
+
+        with patch.object(p, "transfer", side_effect=changing):
+            row, _, _ = self.create()
+        self.assertFalse(row["complete"])
+        self.assertEqual(row["gaps"], 1)
+
+    def test_fresh_directory_collision(self):
+        with p.directory(self.out) as dest:
+            with p.fresh_dir(dest, "fixed"):
+                pass
+            with self.assertRaises(FileExistsError):
+                with p.fresh_dir(dest, "fixed"):
+                    self.fail("reused directory")
+
+    def test_cli(self):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(p.cli([str(self.out)]), 0)
+        result = json.loads(output.getvalue())
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(p.cli(["--verify", result["manifest_sha256"], result["snapshot"]]), 0)
+            self.assertEqual(p.cli(["--verify", "no", result["snapshot"]]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

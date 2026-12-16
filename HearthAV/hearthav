@@ -26,6 +26,11 @@ def show_status():
         boot_ready = state == "ready"
         print("Boot guard ·", {"ready": "healthy", "pending": "checking startup services",
                                "alert": "ALERT, inspect the system journal"}[state])
+        shield = guard.shield_status()
+        print("Kernel barrier ·", shield["state"], "·", shield["directories"], "directories ·",
+              shield["blocked"], "denials ·", shield["system_changes"], "protected changes")
+        if shield["state"] in ("stale","degraded"):
+            boot_ready = False
         platform = health.get("platform", {})
         if platform:
             print("System checks ·", platform["tracked_files"], "tracked files ·",
@@ -41,6 +46,10 @@ def show_status():
     if d.get("engine"):
         print(f"ClamAV {d['engine']} · {d['signatures']:,} signatures · database {d['database']}"
               f" from {events.format_time(d['db_time'])} · Landlock ABI {d['landlock']}")
+    web = d.get("browser", {})
+    if web:
+        print("Browser extensions ·", s.safe(web.get("state")), "·", int(web.get("files", 0)),
+              "files ·", int(web.get("gaps", 0)), "gaps")
     print("File monitoring", ", ".join(s.safe(p) for p in d.get("folders", [])))
     print("Bulk changes only", ", ".join(s.safe(p) for p in d.get("bulk", [])))
     print(f"{d['watches']:,} directory watches · {d['startup']} startup entries"
@@ -124,6 +133,9 @@ def main():
     if os.geteuid() == 0:
         raise RuntimeError("Run HearthAV as your desktop user, without sudo.")
     os.umask(0o077)
+    if sys.argv[1:2] == ["preserve"]:
+        import preservation
+        return preservation.cli(sys.argv[2:])
     if sys.argv[1:2] == ["audit"]:
         import audit
         return audit.cli(sys.argv[2:])
@@ -137,6 +149,7 @@ def main():
         commands.add_parser(cmd, help=helptext)
     config = commands.add_parser("settings", help="show settings or set name=value pairs")
     config.add_argument("changes", nargs="*")
+    commands.add_parser("preserve", help="create or verify an offline Documents snapshot")
     commands.add_parser("audit", help="query JSON history or manage safe decisions")
     mcp = commands.add_parser("mcp", help="serve local audit tools over MCP stdio")
     mcp.add_argument("--allow-decisions", action="store_true", help="allow exact mark-safe and undo-safe tools")
