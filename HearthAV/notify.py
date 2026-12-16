@@ -2,8 +2,11 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Desktop relay. Independent of scanner modules and its decision API."""
 import json
-import os
+import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import guard
+import os
 import sqlite3
 import stat
 import subprocess
@@ -126,7 +129,7 @@ def tick():
     now = int(time.time())
     saved = load(CURSOR)
     cursor = dict(saved)
-    health, status = load(GUARD), load(STATE/"status.json")
+    health, status = guard.health(), load(STATE/"status.json")
     alarms(cursor, health, status, now)
     try:
         findings(cursor, verified=not issues(health, status, now))

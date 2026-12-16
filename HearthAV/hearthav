@@ -147,6 +147,8 @@ def main():
     args = parser.parse_args()
     if args.command == "mcp":
         import audit_mcp
+        if args.include_details and args.allow_decisions:
+            parser.error("Use separate read-only detail and redacted decision sessions")
         return audit_mcp.serve(args.include_details, allow_decisions=args.allow_decisions)
     if args.command == "status":
         return show_status()

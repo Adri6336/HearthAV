@@ -55,6 +55,16 @@ class Queue:
             self.busy = True
             return (self.live or self.backlog or self.large).popitem(last=False)[0]
 
+    def take_drops(self):
+        with self.cv:
+            count, self.dropped = self.dropped, 0
+            return count
+
+    def load(self):
+        with self.cv:
+            backlog = len(self.backlog) + len(self.large)
+            return backlog, backlog + len(self.live) + int(self.busy)
+
     def finish(self):
         with self.cv:
             self.stop = True
@@ -100,6 +110,7 @@ class Scans(threading.Thread):
     def __init__(self, tasks, emit):
         super().__init__(daemon=True)
         self.tasks, self.emit = tasks, emit
+        self.lock = threading.RLock()
         self.counts = Counter()
         self.cache = OrderedDict()
         self.info = {}
@@ -108,25 +119,43 @@ class Scans(threading.Thread):
         self.generation = 0
         self.fatal = ""
 
+    def summary(self):
+        with self.lock:
+            return dict(self.counts), dict(self.info), self.generation
+
+    def invalidate(self):
+        with self.lock:
+            self.cache.clear()
+
+    def cached(self, path, identity):
+        with self.lock:
+            return self.cache.get(path) == identity
+
+    def count(self, category):
+        with self.lock:
+            self.counts[category] += 1
+
     def check(self, path, engine):
         try:
             outcomes, sha, tag = inspect_file(path, engine)
         except FileNotFoundError:
-            self.cache.pop(path, None)
-            self.counts["vanished"] += 1
+            with self.lock:
+                self.cache.pop(path, None)
+                self.counts["vanished"] += 1
             return
         except (ValueError, OSError) as exc:
             outcomes, sha, tag = [("error", str(exc))], "", None
-        self.counts["checked"] += 1
-        if tag and not any(level == "error" for level, _ in outcomes):
-            self.cache[path] = tag
-            if len(self.cache) > 150000:
-                self.cache.popitem(last=False)
-        else:
-            self.cache.pop(path, None)
+        with self.lock:
+            self.counts["checked"] += 1
+            if tag and not any(level == "error" for level, _ in outcomes):
+                self.cache[path] = tag
+                if len(self.cache) > 150000:
+                    self.cache.popitem(last=False)
+            else:
+                self.cache.pop(path, None)
         for level, message in outcomes:
             if self.emit(level, path, message, sha) is not False:
-                self.counts[level] += 1
+                self.count(level)
 
     def run(self):
         try:
@@ -135,11 +164,12 @@ class Scans(threading.Thread):
                 self.last_progress = time.monotonic()
                 self.phase = "Loading signatures"
                 with Engine() as engine:
-                    self.info = engine.info
-                    if engine.db != previous_db:
-                        self.generation += 1
-                        self.cache.clear()
-                        previous_db = engine.db
+                    with self.lock:
+                        self.info = dict(engine.info)
+                        if engine.db != previous_db:
+                            self.cache.clear()
+                            self.generation += 1
+                            previous_db = engine.db
                     self.phase = "Monitoring"
                     db_check = time.monotonic() + 300
                     while not self.tasks.stop:
@@ -154,9 +184,10 @@ class Scans(threading.Thread):
                                 self.check(path, engine)
                             except RuntimeError as exc:
                                 # A single file must not trap the service in a restart loop.
-                                self.counts["error"] += 1
+                                self.count("error")
                                 self.emit("error", path, f"Scan incomplete. Reloading worker. {exc}")
-                                self.cache.pop(path, None)
+                                with self.lock:
+                                    self.cache.pop(path, None)
                                 break
         except Exception as exc:
             self.phase = "Scanner stopped"
@@ -210,7 +241,7 @@ class Monitor:
     def sweep(self, roots, bulk, live=False):
         for root in roots:
             for path, info in walk(root, self.problem, self.watches.add, optional=True):
-                if live or self.worker.cache.get(path) != stamp(info):
+                if live or not self.worker.cached(path, stamp(info)):
                     self.tasks.submit(path, live, info.st_size)
                     if live:
                         self.quick.submit(path)
@@ -256,17 +287,17 @@ class Monitor:
                     self.problem(path, exc.strerror)
 
     def publish(self):
-        with self.tasks.cv:
-            remaining = len(self.tasks.live) + len(self.tasks.backlog) + len(self.tasks.large) + int(self.tasks.busy)
+        _, remaining = self.tasks.load()
+        counts, info, _ = self.worker.summary()
         data = dict(pid=os.getpid() if not self.stop else 0, started=self.started,
                     updated=time.time(), phase=self.worker.phase if not self.stop else "Stopped",
                     folders=[str(p) for p in self.roots], bulk=[str(p) for p in self.bulk],
                     audit=self.integrity, watches=len(self.watches.paths), pending=remaining, enumerating=bool(self.sweeps),
                     checked_processes=self.process_count, startup=len(self.startup.checked),
                     mappings=dict(self.processes.stats) if self.processes else {},
-                    counts=dict(self.worker.counts), last_walk=self.last_reconcile,
+                    counts=counts, last_walk=self.last_reconcile,
                     last_drained=self.last_full, coverage_errors=self.coverage_errors,
-                    **self.worker.info)
+                    **info)
         events.save("status.json", data)
 
     def run(self):
@@ -287,9 +318,8 @@ class Monitor:
                 if time.monotonic() - self.worker.last_progress > 180:
                     self.log.emit("error", "ClamAV", "Scan worker stalled. Restarting the monitor.")
                     raise RuntimeError("scan worker stalled")
-                if self.tasks.dropped:
+                if self.tasks.take_drops():
                     self.problem("inotify", "Live queue filled. Scheduling a new walk.")
-                    self.tasks.dropped = 0
                     self.reset_at = now
                 if self.reset_at is not None and now >= self.reset_at:
                     self.watches.close()
@@ -310,20 +340,21 @@ class Monitor:
                 if now >= process_at and self.processes:
                     self.process_count = self.processes.check()
                     process_at = now + 3
-                if now >= freshness_at and self.worker.info:
-                    if time.time()-self.worker.info["db_time"] > STALE:
+                _, info, current_generation = self.worker.summary()
+                if now >= freshness_at and info:
+                    if time.time()-info["db_time"] > STALE:
                         self.log.emit("error", "FreshClam", "Definitions are over 72 hours old. Check clamav-freshclam.")
                     freshness_at = now + 1800
-                if self.worker.generation != generation:
-                    generation = self.worker.generation
-                    self.log.record("engine_loaded", "monitor", database=self.worker.info["database"],
-                                    signatures=self.worker.info["signatures"])
+                if current_generation != generation:
+                    generation = current_generation
+                    self.log.record("engine_loaded", "monitor", database=info["database"],
+                                    signatures=info["signatures"])
                     if generation > 1:
                         self.startup.checked.clear()
                         sweep_at = startup_at = freshness_at = 0
                         self.sweeps.clear()
                 if now >= full_at:
-                    self.worker.cache.clear()
+                    self.worker.invalidate()
                     self.startup.checked.clear()
                     full_at, sweep_at, startup_at = now + 86400, 0, 0
                 if now >= sweep_at and not self.sweeps:
@@ -332,7 +363,7 @@ class Monitor:
                     sweep_at = now + 900
                     drained = False
                 self.handle()
-                walking = self.sweeps and len(self.tasks.backlog) + len(self.tasks.large) < 50000
+                walking = self.sweeps and self.tasks.load()[0] < 50000
                 if walking:
                     for _ in range(300):
                         if next(self.sweeps[0], False) is False:
@@ -340,15 +371,15 @@ class Monitor:
                             if not self.sweeps:
                                 self.last_reconcile = time.time()
                             break
-                if not (self.sweeps or self.tasks.busy or self.tasks.live or self.tasks.backlog or self.tasks.large or drained):
-                    if self.worker.info:
+                if not (self.sweeps or self.tasks.load()[1] or drained):
+                    if info:
                         self.last_full = time.time()
                         self.log.record("queue_drained", "monitor", watch_errors=self.coverage_errors,
-                                        **dict(self.worker.counts))
+                                        **self.worker.summary()[0])
                         drained = True
                 if now >= publish_at:
                     self.publish()
-                    heartbeat(self.integrity, self.worker.info)
+                    heartbeat(self.integrity, info)
                     publish_at = now + 2
                 select.select([self.watches.fd], [], [], 0 if walking else .4)
         finally:

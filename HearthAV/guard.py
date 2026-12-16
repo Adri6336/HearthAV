@@ -487,7 +487,7 @@ def firmware_view(root):
 
 # Only fixed system locations. Never run commands found in these locations.
 CORE = ("usr/bin/sudo", "usr/bin/su", "usr/bin/pkexec", "usr/bin/login", "usr/bin/passwd",
-        "usr/bin/ssh", "usr/bin/ps", "usr/bin/ls", "usr/bin/bash", "usr/bin/python3.10",
+        "usr/bin/ssh", "usr/bin/ps", "usr/bin/ls", "usr/bin/bash", "usr/bin/python3",
         "usr/bin/systemctl", "usr/sbin/sshd", "usr/lib/systemd/systemd",
         "usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2", "usr/lib/x86_64-linux-gnu/libc.so.6",
         "usr/lib/x86_64-linux-gnu/security/pam_unix.so", "usr/lib/sudo/sudoers.so",
@@ -496,7 +496,15 @@ CORE = ("usr/bin/sudo", "usr/bin/su", "usr/bin/pkexec", "usr/bin/login", "usr/bi
 
 def system_files(root, cache, owner=0):
     records, gaps, fresh = {}, [], {}
-    names = list(CORE)
+    # Inspect both the interpreter used by the units and its selector.
+    interpreter = f"usr/bin/python{sys.version_info.major}.{sys.version_info.minor}"
+    names = [*CORE, interpreter]
+    try:
+        target = os.readlink(root/"usr/bin/python3")
+        if target not in (Path(interpreter).name, "/"+interpreter):
+            gaps.append("python_selector")
+    except OSError:
+        gaps.append("python_selector")
     try:
         directory = root/"boot"
         if not stat.S_ISDIR(directory.lstat().st_mode):
@@ -518,6 +526,8 @@ def system_files(root, cache, owner=0):
             trusted_parent(root, name, owner)
             st = path.lstat()
         except FileNotFoundError:
+            if name in (interpreter, "usr/bin/python3"):
+                gaps.append(name)
             continue
         except (OSError, ValueError):
             gaps.append(name)
@@ -698,7 +708,12 @@ def readiness(data):
 
 def health():
     try:
-        data = json.loads(read_file(RUNTIME, 65536))
+        owner = pwd.getpwnam("hearthav-verify").pw_uid
+        parent = RUNTIME.parent.lstat()
+        if (not owner or not stat.S_ISDIR(parent.st_mode) or parent.st_uid != owner
+                or parent.st_mode & 0o022):
+            raise ValueError("Untrusted runtime directory")
+        data = json.loads(read_file(RUNTIME, 65536, owner, 0o644))
         if not isinstance(data, dict) or not 0 <= time.time()-data["checked_at"] < 90:
             raise ValueError()
         return data
