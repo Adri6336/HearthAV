@@ -1,0 +1,339 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Unprivileged session monitor. Live file events take priority over scheduled scans."""
+from collections import Counter, OrderedDict, deque
+import fcntl
+import os
+from pathlib import Path
+import select
+import signal
+import queue
+import stat
+import threading
+import time
+
+import behavior as bh
+import events
+from scanner import (STATE, STALE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs, inspect_file,
+                     safe, stamp, walk, xdg_dirs)
+
+
+class Queue:
+    def __init__(self):
+        self.cv = threading.Condition()
+        self.live = OrderedDict()
+        self.backlog = OrderedDict()
+        self.large = OrderedDict()
+        self.stop = False
+        self.busy = False
+        self.dropped = 0
+
+    def submit(self, path, live=False, size=0):
+        with self.cv:
+            if not live and path in self.live:
+                return
+            self.backlog.pop(path, None)
+            self.large.pop(path, None)
+            if live:
+                if len(self.live) >= 25000 and path not in self.live:
+                    self.dropped += 1
+                    return
+                self.live[path] = None
+            elif 1024 * 1024 <= size <= LIMIT:
+                self.large[path] = None
+            else:
+                self.backlog[path] = None
+            self.cv.notify()
+
+    def next(self):
+        with self.cv:
+            self.busy = False
+            self.cv.wait_for(lambda: self.stop or self.live or self.backlog or self.large, timeout=2)
+            if self.stop or not (self.live or self.backlog or self.large):
+                return None
+            self.busy = True
+            return (self.live or self.backlog or self.large).popitem(last=False)[0]
+
+    def finish(self):
+        with self.cv:
+            self.stop = True
+            self.cv.notify_all()
+
+
+class EarlyReview(threading.Thread):
+    """Give new scripts a first pass even while ClamAV is inside a large archive."""
+    def __init__(self, emit):
+        super().__init__(daemon=True)
+        self.pending = queue.Queue(maxsize=2048)
+        self.emit = emit
+        self.stop = False
+
+    def submit(self, path):
+        try:
+            self.pending.put_nowait(path)
+        except queue.Full:
+            # The same file is already queued for normal analysis.
+            pass
+
+    def run(self):
+        while not self.stop:
+            try:
+                path = self.pending.get(timeout=1)
+            except queue.Empty:
+                continue
+            try:
+                with regular(path) as fd:
+                    info = os.fstat(fd)
+                    flags = rules(path, os.pread(fd, SAMPLE, 0), info.st_mode)
+                    if not flags:
+                        continue
+                    sha = digest(fd, info.st_size) if info.st_size <= LIMIT else ""
+                    if stamp(os.fstat(fd)) == stamp(info) == stamp(path.lstat()):
+                        for reason in flags:
+                            self.emit("review", path, reason, sha)
+            except (ValueError, OSError):
+                continue
+
+
+class Scans(threading.Thread):
+    def __init__(self, tasks, emit):
+        super().__init__(daemon=True)
+        self.tasks, self.emit = tasks, emit
+        self.counts = Counter()
+        self.cache = OrderedDict()
+        self.info = {}
+        self.phase = "Loading signatures"
+        self.last_progress = time.monotonic()
+        self.generation = 0
+        self.fatal = ""
+
+    def check(self, path, engine):
+        try:
+            outcomes, sha, tag = inspect_file(path, engine)
+        except FileNotFoundError:
+            self.cache.pop(path, None)
+            self.counts["vanished"] += 1
+            return
+        except (ValueError, OSError) as exc:
+            outcomes, sha, tag = [("error", str(exc))], "", None
+        self.counts["checked"] += 1
+        if tag and not any(level == "error" for level, _ in outcomes):
+            self.cache[path] = tag
+            if len(self.cache) > 150000:
+                self.cache.popitem(last=False)
+        else:
+            self.cache.pop(path, None)
+        for level, message in outcomes:
+            self.counts[level] += 1
+            self.emit(level, path, message, sha)
+
+    def run(self):
+        try:
+            previous_db = None
+            while not self.tasks.stop:
+                self.last_progress = time.monotonic()
+                self.phase = "Loading signatures"
+                with Engine() as engine:
+                    self.info = engine.info
+                    if engine.db != previous_db:
+                        self.generation += 1
+                        self.cache.clear()
+                        previous_db = engine.db
+                    self.phase = "Monitoring"
+                    db_check = time.monotonic() + 300
+                    while not self.tasks.stop:
+                        self.last_progress = time.monotonic()
+                        if time.monotonic() >= db_check:
+                            if database_stamp() != engine.db:
+                                break
+                            db_check = time.monotonic() + 300
+                        path = self.tasks.next()
+                        if path is not None:
+                            try:
+                                self.check(path, engine)
+                            except RuntimeError as exc:
+                                # A single file must not trap the service in a restart loop.
+                                self.counts["error"] += 1
+                                self.emit("error", path, f"Scan incomplete. Reloading worker. {exc}")
+                                self.cache.pop(path, None)
+                                break
+        except Exception as exc:
+            self.phase = "Scanner stopped"
+            self.fatal = safe(exc)
+            self.emit("error", "ClamAV", self.fatal)
+
+
+class Monitor:
+    def __init__(self, log, roots=None, bulk=None, startup=bh.STARTUP, processes=True):
+        self.log = log
+        self.roots = desktop_dirs() if roots is None else roots
+        self.bulk = xdg_dirs("Documents", "Pictures") if bulk is None else bulk
+        self.watches = bh.Watches()
+        self.tasks = Queue()
+        self.worker = Scans(self.tasks, log.emit)
+        self.quick = EarlyReview(log.emit)
+        self.startup = bh.Startup(log.emit, self.tasks.submit, startup)
+        self.processes = bh.Processes(log.emit, xdg_dirs("Downloads")) if processes else None
+        self.burst = bh.Changes(log.emit)
+        self.sweeps = deque()
+        self.stop = False
+        self.last_reconcile = 0
+        self.coverage_errors = 0
+        self.last_full = 0
+        self.process_count = 0
+        self.reset_at = None
+        self.started = time.time()
+
+    def problem(self, path, reason):
+        self.coverage_errors += 1
+        if self.coverage_errors <= 20:
+            self.log.emit("error", path, reason)
+
+    def sweep(self, roots, bulk, live=False):
+        for root in roots:
+            for path, info in walk(root, self.problem, self.watches.add, optional=True):
+                if live or self.worker.cache.get(path) != stamp(info):
+                    self.tasks.submit(path, live, info.st_size)
+                    if live:
+                        self.quick.submit(path)
+                yield True
+        for root in bulk:
+            for _ in walk(root, self.problem, self.watches.add, optional=True, dirs_only=True):
+                yield True
+
+    def handle(self):
+        now = time.monotonic()
+        for path, mask in self.watches.read():
+            if path is None:
+                self.problem("inotify", "Event overflow. Rebuilding watches and rechecking files.")
+                self.reset_at = now
+                continue
+            if mask & (bh.MOVE_SELF | bh.DELETE_SELF):
+                # Unlinked directories remove their own watch. A renamed directory
+                # may have left the tree. Coalesce rebuilds during bulk moves.
+                if mask & bh.MOVE_SELF and self.reset_at is None:
+                    self.reset_at = now + 45
+                continue
+            content = any(path.is_relative_to(root) for root in self.roots)
+            if mask & bh.ISDIR:
+                if mask & (bh.CREATE | bh.MOVED_TO):
+                    if len(self.sweeps) < 256:
+                        self.sweeps.appendleft(self.sweep([path] if content else [],
+                                                          [] if content else [path], True))
+                    elif self.reset_at is None:
+                        self.problem(path, "Large directory burst. Rechecking coverage.")
+                        self.reset_at = now + 3
+                continue
+            if mask & (bh.CLOSE_WRITE | bh.DELETE | bh.MOVED_FROM | bh.MOVED_TO):
+                self.burst.record(path, now)
+            if content and mask & (bh.CLOSE_WRITE | bh.MOVED_TO | bh.ATTRIB | bh.CREATE):
+                try:
+                    st = path.lstat()
+                    if stat.S_ISREG(st.st_mode) and (not mask & bh.CREATE or st.st_size):
+                        self.tasks.submit(path, True)
+                        self.quick.submit(path)
+                except FileNotFoundError:
+                    pass
+                except OSError as exc:
+                    self.problem(path, exc.strerror)
+
+    def publish(self):
+        with self.tasks.cv:
+            remaining = len(self.tasks.live) + len(self.tasks.backlog) + len(self.tasks.large) + int(self.tasks.busy)
+        data = dict(pid=os.getpid() if not self.stop else 0, started=self.started,
+                    updated=time.time(), phase=self.worker.phase if not self.stop else "Stopped",
+                    folders=[str(p) for p in self.roots], bulk=[str(p) for p in self.bulk],
+                    watches=len(self.watches.paths), pending=remaining, enumerating=bool(self.sweeps),
+                    checked_processes=self.process_count, startup=len(self.startup.checked),
+                    counts=dict(self.worker.counts), last_walk=self.last_reconcile,
+                    last_drained=self.last_full, coverage_errors=self.coverage_errors,
+                    **self.worker.info)
+        events.save("status.json", data)
+
+    def run(self):
+        self.worker.start()
+        self.quick.start()
+        startup_at = process_at = sweep_at = publish_at = freshness_at = 0
+        generation = 0
+        full_at = time.monotonic() + 86400
+        drained = False
+        try:
+            while not self.stop:
+                now = time.monotonic()
+                if not self.worker.is_alive() or not self.quick.is_alive():
+                    raise RuntimeError(self.worker.fatal or "scan worker exited")
+                if time.monotonic() - self.worker.last_progress > 180:
+                    self.log.emit("error", "ClamAV", "Scan worker stalled. Restarting the monitor.")
+                    raise RuntimeError("scan worker stalled")
+                if self.tasks.dropped:
+                    self.problem("inotify", "Live queue filled. Scheduling a new walk.")
+                    self.tasks.dropped = 0
+                    self.reset_at = now
+                if self.reset_at is not None and now >= self.reset_at:
+                    self.watches.close()
+                    self.watches = bh.Watches()
+                    self.sweeps.clear()
+                    self.reset_at, sweep_at = None, 0
+                if now >= startup_at:
+                    self.startup.check()
+                    startup_at = now + 15
+                if now >= process_at and self.processes:
+                    self.process_count = self.processes.check()
+                    process_at = now + 3
+                if now >= freshness_at and self.worker.info:
+                    if time.time()-self.worker.info["db_time"] > STALE:
+                        self.log.emit("error", "FreshClam", "Definitions are over 72 hours old. Check clamav-freshclam.")
+                    freshness_at = now + 1800
+                if self.worker.generation != generation:
+                    generation = self.worker.generation
+                    if generation > 1:
+                        self.startup.checked.clear()
+                        sweep_at = startup_at = freshness_at = 0
+                        self.sweeps.clear()
+                if now >= full_at:
+                    self.worker.cache.clear()
+                    self.startup.checked.clear()
+                    full_at, sweep_at, startup_at = now + 86400, 0, 0
+                if now >= sweep_at and not self.sweeps:
+                    self.coverage_errors = 0
+                    self.sweeps.append(self.sweep(self.roots, self.bulk))
+                    sweep_at = now + 900
+                    drained = False
+                self.handle()
+                walking = self.sweeps and len(self.tasks.backlog) + len(self.tasks.large) < 50000
+                if walking:
+                    for _ in range(300):
+                        if next(self.sweeps[0], False) is False:
+                            self.sweeps.popleft()
+                            if not self.sweeps:
+                                self.last_reconcile = time.time()
+                            break
+                if not (self.sweeps or self.tasks.busy or self.tasks.live or self.tasks.backlog or self.tasks.large or drained):
+                    if self.worker.info:
+                        self.last_full = time.time()
+                        drained = True
+                if now >= publish_at:
+                    self.publish()
+                    publish_at = now + 2
+                select.select([self.watches.fd], [], [], 0 if walking else .4)
+        finally:
+            self.stop = True
+            self.tasks.finish()
+            self.quick.stop = True
+            self.watches.close()
+            self.quick.join(timeout=1.2)
+            self.worker.join(timeout=3)
+            self.publish()
+
+
+def serve():
+    events.prepare()
+    with (STATE / "monitor.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError("A HearthAV monitor is already active")
+        log = events.Log(desktop=True)
+        guard = Monitor(log)
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, lambda *_: setattr(guard, "stop", True))
+        guard.run()

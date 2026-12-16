@@ -1,0 +1,142 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+import argparse
+from collections import Counter
+import os
+from pathlib import Path
+import sqlite3
+import sys
+import time
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import events
+import scanner as s
+
+
+def show_status():
+    d = events.status()
+    print("HearthAV ·", d.get("phase") if d["active"] else "Monitor inactive or heartbeat missing")
+    if not d:
+        return 2
+    if d.get("engine"):
+        print(f"ClamAV {d['engine']} · {d['signatures']:,} signatures · database {d['database']}"
+              f" from {events.format_time(d['db_time'])} · Landlock ABI {d['landlock']}")
+    print("File monitoring", ", ".join(s.safe(p) for p in d.get("folders", [])))
+    print("Bulk changes only", ", ".join(s.safe(p) for p in d.get("bulk", [])))
+    print(f"{d['watches']:,} directory watches · {d['startup']} startup entries"
+          f" · {d['checked_processes']} visible processes")
+    counts = d["counts"]
+    print(f"{counts.get('checked',0):,} checks · {d['pending']:,} queued or scanning"
+          f" · {counts.get('match',0)} signature hits · {counts.get('review',0)} heuristic flags"
+          f" · {counts.get('limit',0)} limits · {counts.get('error',0)} scan errors"
+          f" · {d['coverage_errors']} watch errors")
+    if d["last_drained"]:
+        print("Last queue completion", events.format_time(d["last_drained"]))
+    if d.get("db_time") and time.time() - d["db_time"] > s.STALE:
+        print("WARNING  Definitions are more than 72 hours old.")
+        return 2
+    return 0 if d["active"] and d.get("engine") and not d["coverage_errors"] else 2
+
+
+def scan(paths):
+    log = events.Log()
+    counts = Counter()
+
+    def notice(path, reason, level="error", sha=""):
+        counts[level] += 1
+        print(f"[{level.upper()}] {s.safe(path)}\n  {s.safe(reason)}", flush=True)
+        if sha:
+            print("  SHA-256", sha, flush=True)
+        log.emit(level, path, reason, sha)
+
+    print("Loading ClamAV signatures…", flush=True)
+    with s.Engine() as engine:
+        if time.time()-engine.info["db_time"] > s.STALE:
+            notice("FreshClam", "Definitions are over 72 hours old.")
+        for root in paths or s.desktop_dirs():
+            for path, st in s.walk(Path(root).expanduser(), notice):
+                counts["checked"] += 1
+                try:
+                    results, sha, _ = s.inspect_file(path, engine)
+                    for level, reason in results:
+                        notice(path, reason, level, sha)
+                except (OSError, ValueError) as exc:
+                    notice(path, str(exc))
+                if counts["checked"] % 500 == 0:
+                    print(f"Checked {counts['checked']:,} files…", flush=True)
+    log.close()
+    print(f"Checked {counts['checked']:,} files · {counts['match']} signature hits · "
+          f"{counts['review']} heuristic flags · {counts['limit']} limits · {counts['error']} errors")
+    if not counts["checked"]:
+        print("No regular files inspected.")
+        return 2
+    return 2 if counts["limit"] or counts["error"] else int(bool(counts["match"] or counts["review"]))
+
+
+def main():
+    if os.geteuid() == 0:
+        raise RuntimeError("Run HearthAV as your desktop user, without sudo.")
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description="HearthAV · local Linux desktop scanner")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for cmd, helptext in (
+            ("status", "show the monitor heartbeat and coverage"), ("gui", "open the desktop app"),
+            ("monitor", "run the session monitor in the foreground"),
+            ("self-test", "verify signatures using harmless test files"),
+            ("vault", "list quarantined files and restore IDs")):
+        commands.add_parser(cmd, help=helptext)
+    check = commands.add_parser("scan", help="scan files and folders on demand")
+    check.add_argument("paths", nargs="*")
+    hist = commands.add_parser("alerts", help="show local history including scan limits")
+    hist.add_argument("-n", type=int, default=30)
+    hist.add_argument("--hide-limits", action="store_true")
+    isolate = commands.add_parser("quarantine", help="move one hash-verified file into private storage")
+    isolate.add_argument("path")
+    isolate.add_argument("--sha256", required=True)
+    restore = commands.add_parser("restore", help="return an isolated file to its original location")
+    restore.add_argument("id")
+    args = parser.parse_args()
+    if args.command == "status":
+        return show_status()
+    if args.command == "scan":
+        return scan(args.paths)
+    if args.command == "self-test":
+        s.test_engine()
+    elif args.command == "monitor":
+        import monitor
+        monitor.serve()
+    elif args.command == "gui":
+        import desktop
+        desktop.run()
+    elif args.command == "alerts":
+        log = events.Log()
+        rows = log.recent(max(1, min(5000, args.n)), not args.hide_limits)
+        for at, level, path, reason, sha in rows:
+            print(f"{events.format_time(at)} [{level.upper()}] {path}\n  {reason}")
+            if sha:
+                print("  SHA-256", sha)
+        if not rows:
+            print("No events in this view.")
+        log.close()
+    else:
+        import vault
+        events.prepare()
+        if args.command == "quarantine":
+            print("Quarantine ID", vault.isolate(args.path, args.sha256))
+        elif args.command == "restore":
+            print("Restored", s.safe(vault.restore(args.id)))
+        else:
+            for key, info in vault.items():
+                print(key, s.safe(info["path"]), info["sha"])
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+        print("HearthAV ·", s.safe(exc), file=sys.stderr)
+        sys.exit(2)
+    except KeyboardInterrupt:
+        sys.exit(130)
