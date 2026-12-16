@@ -464,14 +464,15 @@ class Window(Gtk.Window):
         self.export_report.set_sensitive(True)
         if self.review_id:
             rows = view["timeline"]
-            title = f"Timeline for #{self.review_id}   ·   {len(rows)} of {view['candidate_count']} observations"
+            title = f"Timeline for #{self.review_id}   ·   Showing {len(rows)} of {view['candidate_count']}"
             self.case_table.get_accessible().set_name("Event timeline in UTC. Press Enter to change the focus.")
         else:
             rows = [g["focus"] for g in view["groups"]]
-            title = f"Review queue   ·   {len(rows)} of {view['group_count']} groups"
+            title = f"Review queue   ·   Showing {len(rows)} of {view['group_count']}"
             self.case_table.get_accessible().set_name("Review queue. Press Enter to inspect the selected event.")
         risk = ("Check coverage" if status["heartbeat"] != "recent" or status.get("definitions") != "within_age_limit"
-                or status.get("watch_errors") or status["guard"] != "ready" or status["inventory"] != "passed"
+                or status.get("watch_errors") or status.get("browser_gaps")
+                or status.get("browser_pass_completed") is False or status["guard"] != "ready" or status["inventory"] != "passed"
                 or status.get("shield") in ("stale", "degraded") else "Local history consistent")
         if status["heartbeat"] != "recent":
             risk = "Monitor " + status["heartbeat"]
@@ -485,7 +486,7 @@ class Window(Gtk.Window):
         )
         suffix = "   ·   Older findings omitted" if view["older_omitted"] or view["history_gap"] else ""
         self.review_scope.set_text(
-            f"{view['as_of'].replace('T',' ')}   ·   {view['examined']} findings examined   ·   "
+            f"{view['as_of'].replace('T',' ')}   ·   Findings checked  {view['examined']}   ·   "
             f"{view['coverage_gaps']} incomplete   ·   {view['approved_rows']} approved" + suffix
         )
         self.case_rows = rows
@@ -529,7 +530,8 @@ class Window(Gtk.Window):
         else:
             group = self.review["groups"][index]
             by = "hash" if item["content"] else "subject"
-            context = f"{group['rows']} grouped by {by}   ·   {group['rules']} rules"
+            context = ("Single finding" if group["rows"] == 1 else
+                       f"{group['rows']} grouped by {by}   ·   Rules  {group['rules']}")
         action = next((a for a in reversed(self.review["actions"]) if a["id"] == item["id"]), None)
         detail = f"#{item['id']}   ·   {context}   ·   {item['location_hint'].replace('_', ' ')}"
         if action:

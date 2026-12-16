@@ -349,7 +349,7 @@ def render(view, status):
         for group in view["groups"]:
             lines.extend([
                 "", describe(group["focus"]), "  " + group["focus"]["observation"],
-                f"  {group['rows']} rows, {group['rules']} rules, {group['gaps']} incomplete, "
+                f"  Findings {group['rows']}  |  Rules {group['rules']}  |  Incomplete {group['gaps']}  |  "
                 f"{group['approved_rows']} approved. {group['first_seen']} to {group['last_seen']}.",
                 "  " + group["guidance"],
             ])
