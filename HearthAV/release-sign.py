@@ -46,7 +46,7 @@ def sign(source):
             raise ValueError("Untrusted output path")
     if source == "ephemeral":
         payload = openssl("genpkey","-algorithm","ED25519")
-        key = "-"
+        key = "/dev/stdin"
     else:
         key = Path(source).resolve(strict=True)
         if key.is_relative_to(ROOT):
