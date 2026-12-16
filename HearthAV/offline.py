@@ -64,10 +64,14 @@ def trusted_reader(path, excluded):
         raise ValueError("Reader must be a trusted root-owned executable outside both inspected volumes")
 
 
-def parse_reader(blob, root):
+def parse_reader(blob, root, boot=None):
     if len(blob) > 16384 or not blob.endswith(b"\n"):
         raise ValueError("Invalid recovery helper output")
     header, *lines = blob.decode("ascii").splitlines()
+    if boot is not None:
+        if not lines or header != f"BOOT {boot.st_dev} {boot.st_ino}":
+            raise ValueError("Unexpected boot volume")
+        header, *lines = lines
     if len(lines) > 32 or header != f"HAVR1 {root.st_dev} {root.st_ino} 65534 {len(lines)}":
         raise ValueError("Unexpected recovery target, privilege state or response count")
     records = {}
@@ -77,7 +81,8 @@ def parse_reader(blob, root):
                 or not HASH.fullmatch(fields[-2]) or fields[-1] != "-" and not HASH.fullmatch(fields[-1])):
             raise ValueError("Invalid or duplicate protected record")
         dev, ino, mode, uid, gid, size, ms, mn, cs, cn = map(int,fields[1:11])
-        if (dev != root.st_dev or not stat.S_ISREG(mode) or uid or mode & 0o022 or
+        target = boot if boot is not None and fields[0].startswith("boot/") else root
+        if (dev != target.st_dev or not stat.S_ISREG(mode) or uid or mode & 0o022 or
                 not 0 < size <= 512*1024**2 or not 0 <= mn < 10**9 or not 0 <= cn < 10**9):
             raise ValueError("Unsafe protected record")
         ident = (dev, ino, mode, uid, gid, size, ms*10**9+mn, cs*10**9+cn)
@@ -85,16 +90,24 @@ def parse_reader(blob, root):
     return records
 
 
-def protected_files(path, system, esp):
+def protected_files(path, system, esp, boot_path=None, boot=None):
     info = os.fstat(system)
-    trusted_reader(READER, {info.st_dev,os.fstat(esp).st_dev})
+    excluded = {info.st_dev, os.fstat(esp).st_dev}
+    extra = os.fstat(boot) if boot is not None else None
+    if extra:
+        excluded.add(extra.st_dev)
+    trusted_reader(READER, excluded)
     # sudo reads the password from the recovery terminal, never the baseline stream.
-    result = subprocess.run(["/usr/bin/sudo", "--", str(READER), str(path)],
+    # -k with a command bypasses cached auth and does not refresh the sudo timestamp.
+    args = ["/usr/bin/sudo", "-k", "--", str(READER), str(path)]
+    if extra:
+        args.append(str(boot_path))
+    result = subprocess.run(args,
                             cwd="/", env={"PATH":"/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL":"C"},
                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=180)
     if result.returncode:
         raise ValueError("Protected inspection failed. No ordinary-mode fallback was used")
-    return parse_reader(result.stdout,info)
+    return parse_reader(result.stdout, info, extra)
 
 
 def check_identity(info, record):
@@ -219,9 +232,16 @@ class Survey:
         finally:
             os.close(current)
 
-    def scan(self, system, esp):
+    def scan(self, system, esp, boot=None):
         for path in ROOTS + FILES:
-            self.select(system, path)
+            if path == "boot" and boot is not None:
+                st = os.fstat(boot)
+                self.record("root/boot", [st.st_mode, st.st_uid, st.st_gid, "dir"])
+                with os.scandir(boot) as entries:
+                    for entry in entries:
+                        self.visit(boot, entry.name, "root/boot/"+entry.name, st.st_dev)
+            else:
+                self.select(system, path)
         with os.scandir(esp) as it:
             for item in it:
                 self.visit(esp, item.name, "esp/"+item.name, os.fstat(esp).st_dev)
@@ -242,6 +262,8 @@ class Survey:
         result = dict(format="hearthav-offline-v1", entries=self.entries, gaps=sorted(self.gaps))
         if self.protected is not None:
             result["protected_files"] = self.verified
+        if boot is not None:
+            result["separate_boot"] = True
         if len(encode(result)) > MAX_MANIFEST:
             raise ValueError("Manifest size budget exceeded")
         return result
@@ -292,6 +314,7 @@ def main():
     parser.add_argument("action", choices=("collect","check"))
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--esp", type=Path, required=True)
+    parser.add_argument("--boot", type=Path, help="Separate read-only Linux boot volume, distinct from EFI")
     parser.add_argument("--protected", action="store_true",
                         help="Use the restricted sudo reader on a separate read-only recovery target")
     parser.add_argument("--sha256", help="Digest kept independently of the baseline read on standard input")
@@ -304,14 +327,23 @@ def main():
         before = baseline(sys.stdin.buffer.read(MAX_MANIFEST+1), args.sha256)
         if "protected_files" in before and not args.protected:
             raise ValueError("A protected baseline requires --protected")
+        if before.get("separate_boot", False) is not bool(args.boot):
+            raise ValueError("Use the same separate --boot layout as the reference")
     root = open_volume(args.root)
     try:
         esp = open_volume(args.esp)
         try:
             if os.fstat(esp).st_dev == os.fstat(root).st_dev:
                 raise ValueError("Use a separate EFI volume")
-            extra = protected_files(args.root,root,esp) if args.protected else None
-            current = Survey(extra).scan(root, esp)
+            boot = open_volume(args.boot) if args.boot else None
+            try:
+                if boot is not None and os.fstat(boot).st_dev in {os.fstat(root).st_dev, os.fstat(esp).st_dev}:
+                    raise ValueError("Use distinct root, boot and EFI volumes")
+                extra = protected_files(args.root,root,esp,args.boot,boot) if args.protected else None
+                current = Survey(extra).scan(root, esp, boot)
+            finally:
+                if boot is not None:
+                    os.close(boot)
         finally:
             os.close(esp)
     finally:

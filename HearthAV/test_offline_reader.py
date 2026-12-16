@@ -55,6 +55,16 @@ class OfflineReader(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 self.records(self.row.replace(self.path, name))
 
+    def test_separate_boot(self):
+        boot = SimpleNamespace(st_dev=99, st_ino=2)
+        row = self.row.replace(self.path, "boot/vmlinuz-7").replace(" 81 ", " 99 ")
+        raw = ("BOOT 99 2\n"+self.header+row).encode()
+        self.assertIn("boot/vmlinuz-7", offline.parse_reader(raw, self.root, boot))
+        for corrupt in [raw.replace(b"BOOT 99", b"BOOT 98"), raw.replace(b" 99 21", b" 81 21"),
+                        raw.replace(b"boot/vmlinuz-7", b"etc/sudoers")]:
+            with self.assertRaises(ValueError):
+                offline.parse_reader(corrupt, self.root, boot)
+
     def test_protocol_integrity(self):
         for header in ["HAVR1 82 2 65534 1\n", "HAVR1 81 5 65534 1\n", "HAVR1 81 2 0 1\n",
                        "HAVR1 81 2 65534 2\n", "HAVR2 81 2 65534 1\n"]:
@@ -85,6 +95,7 @@ class OfflineReader(unittest.TestCase):
             with self.assertRaises(ValueError):
                 offline.protected_files(Path("/mnt/system"), 5, 6)
             self.assertIs(run.call_args.kwargs["stdin"], offline.subprocess.DEVNULL)
+            self.assertEqual(run.call_args.args[0][:3], ["/usr/bin/sudo", "-k", "--"])
 
     def test_untrusted_helper_never_invoked(self):
         with patch.object(offline.os, "fstat", return_value=self.root), \

@@ -151,31 +151,44 @@ static void inspect(const struct file *item) {
     putchar('\n');
 }
 
-int main(int argc, char **argv) {
-    if (argc != 2 || argv[1][0] != '/' || getuid() != 0 || geteuid() != 0)
-        fail("expected a privileged recovery session and one absolute mount path");
-    struct rlimit limit = {0,0};
-    if (setrlimit(RLIMIT_CORE, &limit) || prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) ||
-        close_range(3, ~0U, 0) || clearenv()) fail("process isolation");
-    int root = pin_at(AT_FDCWD, argv[1], O_DIRECTORY | O_RDONLY, RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS);
-    struct stat live, target;
+static int volume(const char *path, struct stat *target) {
+    int root = pin_at(AT_FDCWD, path, O_DIRECTORY | O_RDONLY, RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS);
+    struct stat live;
     struct statfs fs, proc;
     struct statvfs vfs;
     const unsigned long flags = ST_RDONLY | ST_NOSUID | ST_NODEV | ST_NOEXEC;
-    if (root < 0 || stat("/", &live) || fstat(root, &target) || live.st_dev == target.st_dev ||
-        target.st_ino != 2 || target.st_uid || (target.st_mode & 0022) ||
+    if (root < 0 || stat("/", &live) || fstat(root, target) || live.st_dev == target->st_dev ||
+        target->st_ino != 2 || target->st_uid || (target->st_mode & 0022) ||
         fstatfs(root,&fs) || fs.f_type != EXT4_SUPER_MAGIC ||
         fstatvfs(root,&vfs) || (vfs.f_flag & flags) != flags ||
         statfs("/proc/self/fd", &proc) || proc.f_type != PROC_SUPER_MAGIC)
         fail("expected a separate read-only ext4 root with nosuid,nodev,noexec");
 
+    return root;
+}
+
+int main(int argc, char **argv) {
+    if ((argc != 2 && argc != 3) || argv[1][0] != '/' || (argc == 3 && argv[2][0] != '/') || getuid() != 0 || geteuid() != 0)
+        fail("expected a privileged recovery session and absolute mount paths");
+    struct rlimit limit = {0,0};
+    if (setrlimit(RLIMIT_CORE, &limit) || prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) ||
+        close_range(3, ~0U, 0) || clearenv()) fail("process isolation");
+    struct stat target, bootstat;
+    int root = volume(argv[1], &target);
     int etc = safe_dir(root, "etc", target.st_dev);
     int sub = safe_dir(etc, "sudoers.d", target.st_dev);
     prepare(etc, "sudoers", "etc/", target.st_dev);
     prepare(sub, "README", "etc/sudoers.d/", target.st_dev);
     close(sub);
     close(etc);
-    int boot = safe_dir(root, "boot", target.st_dev);
+    int boot;
+    if (argc == 3) {
+        boot = volume(argv[2], &bootstat);
+        if (target.st_dev == bootstat.st_dev) fail("duplicate volumes");
+    } else {
+        bootstat = target;
+        boot = safe_dir(root, "boot", target.st_dev);
+    }
     DIR *directory = fdopendir(boot);
     if (!directory) fail("boot directory");
     for (unsigned i = 0; ; i++) {
@@ -186,12 +199,13 @@ int main(int argc, char **argv) {
             break;
         }
         if (i >= MAX_NAMES) fail("directory size");
-        if (versioned(entry->d_name)) prepare(boot, entry->d_name, "boot/", target.st_dev);
+        if (versioned(entry->d_name)) prepare(boot, entry->d_name, "boot/", bootstat.st_dev);
     }
     closedir(directory);
     close(root);
     drop_privileges();
     if (!OPENSSL_init_crypto(OPENSSL_INIT_NO_LOAD_CONFIG, NULL)) fail("crypto setup");
+    if (argc == 3) printf("BOOT %ju %ju\n", (uintmax_t)bootstat.st_dev, (uintmax_t)bootstat.st_ino);
     printf("HAVR1 %ju %ju %u %u\n", (uintmax_t)target.st_dev, (uintmax_t)target.st_ino,
            (unsigned)geteuid(), count);
     for (unsigned i = 0; i < count; ++i) inspect(&files[i]);
