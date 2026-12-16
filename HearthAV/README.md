@@ -1,19 +1,20 @@
-# HearthAV • Linux desktop guide
+# HearthAV 2.0 · Linux desktop guide
 
-After [installation](#reinstall-or-rebuild), HearthAV runs for the current desktop user. Look for **HearthAV** in Applications, or run `hearthav gui`. The session monitor continues when you close the window. Closing the window during a manual scan cancels that manual scan.
+**Pre-deployment build.** The installer changes system files and boot settings. Review the [security audit and VM acceptance plan](SECURITY.md) before granting access. No system installation, migration or reboot was performed during development.
+
+After [installation](#installation-and-rebuild), systemd starts a monitor for one configured account at boot. A separate integrity service monitors the installed files. Look for **HearthAV** in Applications, or run `hearthav gui`. The boot monitor continues when you close the window. Closing the window during a manual scan cancels that manual scan.
 
 **The monitor raises alerts. It does not block execution, kill processes, or move files automatically.** Review unexpected activity promptly. Never open an unfamiliar file to inspect an alert. A clean result means no enabled rule matched the data examined. Malware can still be missed.
 
 ## Audit detections with an AI
 
-Run `hearthav audit` for a JSON summary or `hearthav audit list` for individual events. The [audit API guide](AUDIT.md) explains how to connect an MCP client, review related detections and track new events. Paths and original messages are hidden by default. The default MCP server is read-only. A trusted AI client can also manage individual safe decisions with the [optional decision tools](AUDIT.md#enable-safe-decisions). Installation connects no external service.
+Start with `/usr/bin/hearthav audit security` for guard, monitor and audit integrity. Run `hearthav audit` for a JSON summary or `hearthav audit list` for individual events. The [audit API guide](AUDIT.md) explains how to connect an MCP client, review related detections and track new events. Paths and original messages are hidden by default. The default MCP server is read-only. A trusted AI client can also manage individual safe decisions with the [optional decision tools](AUDIT.md#enable-safe-decisions). Installation connects no external service.
 
 ## Keep definitions up to date
 
-[FreshClam](https://docs.clamav.net/manual/Usage/SignatureManagement.html) downloads the official ClamAV databases. Check that the service is running and enabled at boot.
+[FreshClam](https://docs.clamav.net/manual/Usage/SignatureManagement.html) downloads the official ClamAV databases. The installer enables the updater for system startup. Check it with the following commands.
 
 ~~~sh
-sudo systemctl enable --now clamav-freshclam.service
 systemctl is-enabled clamav-freshclam.service
 systemctl is-active clamav-freshclam.service
 ~~~
@@ -24,13 +25,15 @@ Expect `enabled` and `active`. HearthAV checks for database changes every five m
 
 | Location or signal | Coverage |
 | --- | --- |
+| Installed files | The guard checks ownership, permissions, approved links, installation inventory and SHA-256 at startup and about every 15 seconds. The monitor requires a successful package check before starting. |
+| System configuration | About once a minute the guard fingerprints selected readable startup, PAM, SSH, sudo, polkit and service configuration. Changes may be legitimate. Inspect the system journal for details and coverage gaps. |
 | Downloads, Desktop, ~/.local/bin | Existing regular files and new or changed files in subfolders. New files go ahead of background checks. |
 | User and system startup entries | Checks selected shell profiles, authorized_keys, user autostart, user systemd units, environment settings, systemd configuration, cron locations and /etc/ld.so.preload every 15 seconds. The first snapshot is a baseline, which cannot establish prior integrity. Regular startup files are scanned. Symlink targets are recorded as text. |
 | Documents and Pictures | A burst of changes to 30 distinct files with recognized document or media extensions in 10 seconds raises a review alert. These folders receive no routine content scan. Downloads and Desktop also receive burst checks. |
 | Running processes | Every three seconds the monitor samples visible processes belonging to your user. It reviews executable paths and selected interpreter arguments. Short-lived activity can escape sampling. |
 | Any other local file or folder | Choose **Scan file** or **Scan folder**. Only scan folders you trust HearthAV to read. |
 
-HearthAV uses the configured XDG desktop folder paths when available. A folder mapped to the entire home directory or filesystem root is omitted. Existing content is checked at login, on a database reload, and after 24 hours of continuous operation. A walk every 15 minutes reconciles changed files and directory watches. If a monitored root was missing at startup, it can take that long to be discovered after creation.
+HearthAV uses the configured XDG desktop folder paths when available. A folder mapped to the entire home directory or filesystem root is omitted. Existing content is checked on service startup, on a database reload, and after 24 hours of continuous operation. A walk every 15 minutes reconciles changed files and directory watches. If a monitored root was missing at startup, it can take that long to be discovered after creation.
 
 The scanner uses [libclamav](https://docs.clamav.net/manual/Development/libclamav.html) with official databases, archive and document parsing, phishing and heuristic indicators. Custom checks examine filenames and the first 512 KiB for combinations such as hidden executable content, decoding with dynamic execution, credential-store references with outbound transfer, or recursive encryption with deletion. A separate early check can flag new files while the engine is busy. Rules are indicators and may flag legitimate installers or developer tools. The approach applies regardless of who wrote the code. There is no reliable AI-authorship classification or measured detection rate against novel malware here.
 
@@ -38,7 +41,7 @@ The scanner uses [libclamav](https://docs.clamav.net/manual/Development/libclama
 
 1. **Match** means ClamAV found a signature. Keep the file closed. Select the alert to see its path and, when available, SHA-256. A **Review** indicates a heuristic or behavior pattern. A **Change** indicates a startup or login change. Check whether an installation, update or other action explains it.
 2. **Quarantine** moves a selected file into a private folder and removes its execute bits, after confirmation and a fresh SHA-256 comparison. It accepts ordinary files up to 256 MiB owned by your user within your home folder, with one hard link and on the same filesystem. The original remains if the hash differs. Quarantine cannot undo prior execution and is not a sandbox. Your account still has access to the file.
-3. **Restore** verifies the stored hash and moves a file back with its original permissions. Restore only a file you trust. If another file occupies the original path, restore stops. A restored file may trigger another alert.
+3. **Restore** checks the recorded destination, permissions and content hash and moves a file back with its original permissions. Restore only a file you trust. If another file occupies the original path, restore stops. A restored file may trigger another alert. Pre-2.0 quarantine items lack a verifiable destination record and stay isolated for manual review.
 4. **Include scan limits** shows oversized files, reported encrypted content and reported engine limits. **Error** means a check failed. A limit or error provides no clean verdict. Obtain an unencrypted copy from a trusted source or verify the publisher's signature before using an uninspected file.
 5. If you suspect a program is already compromising the PC, disconnect it from the network, avoid entering credentials and seek incident-response help. Keep independent, tested backups.
 
@@ -72,52 +75,80 @@ hearthav vault
 hearthav restore ID_FROM_VAULT
 ~~~
 
-If your terminal cannot find the command, use `~/.local/bin/hearthav` instead. Manual scans return 0 for no unsilenced flags, 1 for a match or review, and 2 for a failure, no files, or incomplete coverage. Code 2 takes precedence when results are mixed. Manual scans load a separate engine and can temporarily use another gigabyte or more of RAM. The main window shows monitor counters separately from manual results. History combines both. Self-test uses only harmless EICAR test data and a clean control. It verifies basic plumbing, with no claim about novel threats.
+If your terminal cannot find the command, use `/usr/bin/hearthav` instead. Manual scans return 0 for no unsilenced flags, 1 for a match or review, and 2 for a failure, no files, or incomplete coverage. Code 2 takes precedence when results are mixed. Manual scans load a separate engine and can temporarily use another gigabyte or more of RAM. The main window shows monitor counters separately from manual results. History combines both. Self-test uses only harmless EICAR test data and a clean control. It verifies basic plumbing, with no claim about novel threats.
 
 ## Privacy, resources and limits
 
-- File contents stay local. The monitor opens no network listener and sends no cloud submissions. FreshClam has its own network access for updates. Generic notifications are rate-limited by category. Scan limits are available in history.
+- File contents stay local. The monitor opens no network listener and sends no cloud submissions. FreshClam has its own network access for updates. The desktop relay checks new findings every ten seconds. Scan limits are available in history.
 - Session state lives in ~/.local/state/hearthav with owner-only directory permissions. It includes startup fingerprints, status, alert paths, timestamps, reasons and hashes where relevant. The process monitor stores a fingerprint for eligible observations, without recording raw arguments. Ordinary history is pruned periodically to approximately 5,000 recent entries and 90 days. Active safe decisions keep their source events. The local decision log records changes even after undo. Quarantined files persist separately.
 - The monitor runs as your user with a systemd CPU quota of one core and a 3 GiB memory limit. The [Landlock](https://docs.kernel.org/userspace-api/landlock.html) worker restricts new file opens to its private temporary directory after loading signatures. The supervisor supplies read-only descriptors. Scanned files are never executed by HearthAV.
 - Files over 256 MiB get only a sample check. ClamAV has a 768 MiB expanded-data budget, 25 levels of nesting, 20,000 archive entries and a 60-second engine budget per file. Some formats, internal errors or parser limits can prevent full inspection without an explicit warning. Symbolic links and special files are skipped. Inaccessible folders and dropped events can reduce coverage.
-- [Linux inotify](https://man7.org/linux/man-pages/man7/inotify.7.html) observes filesystem events after they occur. A file may execute before an alert. This is user-session monitoring. Other users, privileged processes, kernel threats, memory-only malware, and files outside the listed scope can go undetected. Malicious code with your permissions could tamper with this monitor or its history.
+- [Linux inotify](https://man7.org/linux/man-pages/man7/inotify.7.html) observes filesystem events after they occur. A file may execute before an alert. The scanner runs with the configured user’s permissions. Other users, privileged processes, kernel threats, memory-only malware, and files outside the listed scope can go undetected. A same-account process can interfere with the scanner, user history, notification settings or user-owned shortcuts. The system files and independent guard use separate ownership.
 - A long first pass is expected for large downloads and archives. **Pending** includes files in progress. Session totals count checks, including repeat checks. A burst of bulk edits, a software update or a restore can legitimately raise an alert.
 
-## Service controls
+## Respond to a protection alert
+
+If a critical alert appears, inspect the guard journal first. The app itself could have changed. Critical desktop notifications request no expiry and repeat about every 15 minutes while an issue persists. The desktop controls how notifications appear. The independent guard keeps the latest incident across reboots, including when it recovers while you are logged out. Verify any unexpected change from a trusted copy. See [review and recovery](SECURITY.md#review-and-recovery).
 
 ~~~sh
-systemctl --user status hearthav.service
-journalctl --user -u hearthav.service -n 40 --no-pager
-systemctl --user restart hearthav.service
+journalctl -u hearthav-guard.service -n 100 --no-pager
+journalctl -u "hearthav-monitor@$USER.service" -n 60 --no-pager
+systemctl status hearthav-guard.service "hearthav-monitor@$USER.service"
+systemctl --user status hearthav-notify.service
+/usr/bin/hearthav audit security
+/usr/bin/hearthav audit activity --limit 20
 ~~~
 
-To stop automatic monitoring and leave the app installed, run `systemctl --user disable --now hearthav.service`. To resume, run `systemctl --user enable --now hearthav.service`. To uninstall, restore any trusted quarantined files you need first, then run `./uninstall.sh` from this folder as your desktop user. It keeps history, quarantined files and the separate system ClamAV packages.
+## Installation and rebuild
 
-## Reinstall or rebuild
+Target environment is a single desktop account on amd64 Pop!_OS 22.04 with systemd 249+, a graphical systemd session, Python 3.10+, SQLite 3.35+, GTK 3, ClamAV 1.5.x with libclamav.so.12 and Linux Landlock ABI 3+. The account needs a conventional home under /home and a username of up to 31 lowercase letters, digits, underscores or hyphens, starting with a letter or underscore. The installer checks package versions and existing paths. Home and state directories must be owner-controlled with no group or other write permission. Login-unlocked homes may delay scanning.
 
-This build targets the tested x86-64 Pop!_OS 22.04 configuration with systemd user sessions, Python 3.10+, GTK 3, ClamAV 1.5.x with libclamav.so.12, and Linux Landlock ABI 3 or newer. On a compatible system, install the runtime packages below.
+These are the runtime packages on a compatible APT system. The installer does not fetch them. A fresh system needs the main, daily and bytecode databases before scans can succeed.
 
 ~~~sh
-sudo apt update
-sudo apt install clamav clamav-freshclam python3 python3-gi gir1.2-gtk-3.0 libnotify-bin
-sudo systemctl enable --now clamav-freshclam.service
+sudo apt install clamav clamav-freshclam libclamav12 python3 python3-gi gir1.2-gtk-3.0 libnotify-bin
 ~~~
 
-Allow FreshClam to obtain main, daily and bytecode databases. Check that `clamscan --version` shows the engine and database version. The included worker is built from engine.c. Only rebuilding it needs the development packages below.
+### Before installation
+
+Use a disposable VM first. Obtain a trusted copy of the entire release, verify its provenance and compare the archive and package hashes to the release checksums through a trusted channel. A checksum included alongside a download cannot authenticate the publisher. From the extracted HearthAV directory inspect the package and run the unprivileged checks.
 
 ~~~sh
-sudo apt install build-essential libclamav-dev libssl-dev
-./build.sh
-~~~
-
-From this folder run these as the ordinary desktop user. Installation runs the engine self-test before copying the service and launcher.
-
-~~~sh
+sha256sum hearthav_2.0.0_amd64.deb
+dpkg-deb --info hearthav_2.0.0_amd64.deb
+dpkg-deb --contents hearthav_2.0.0_amd64.deb
 ./tests.py
 ./test_audit.py
 ./test_decisions.py
-./install.sh
-~/.local/bin/hearthav status
+./test_security.py
+./hearthav self-test
 ~~~
 
-The program is distributed under GPL version 2. The source and license are in this folder. ClamAV is provided by the operating system. Restore or update from a trusted copy of these files.
+### When ready to deploy
+
+Close any old HearthAV windows and pause client connections. Preserve a private backup of your history and quarantine before migrating. Run the wrapper as your ordinary desktop user inside a graphical session. Replace the placeholder with the verified SHA-256 of the Debian package. The wrapper refuses root invocation and requests sudo internally. Installing the Debian file alone skips the migration and boot setup.
+
+~~~sh
+./install.sh --sha256 VERIFIED_PACKAGE_SHA256
+/usr/bin/hearthav status
+/usr/bin/hearthav audit security
+~~~
+
+A recognized v1 user service is disabled and stopped. The old service and desktop files get a .v1-disabled suffix. The existing command link is redirected to the root-owned launcher. The old application directory remains dormant. Update clients to use /usr/bin/hearthav directly. Unrecognized or conflicting files stop migration. The installer checks service status and waits up to three minutes for a healthy monitor. Check the journal and coverage after the first reboot. A failed install can leave a partial state.
+
+### Removal
+
+Run ./uninstall.sh as the same desktop account from a trusted release. It stops the relay and boot services, removes the system package and cleans up the migrated shortcut. It keeps user history, quarantine, legacy backups, guard state and the system's FreshClam updater. It does not automatically reactivate the earlier monitor.
+
+### Rebuild from source
+
+Development packages are only needed to recompile the native helper. Build as an ordinary user. A different compiler or distribution can produce a different binary and package hash. Verify rebuilt artifacts independently.
+
+~~~sh
+sudo apt install build-essential libclamav-dev libssl-dev dpkg-dev
+./build.sh
+python3 -I -B package.py
+./test_security.py
+~~~
+
+The package builder uses a fixed timestamp for repeatable archives. This project is distributed under GPL version 2. The source and license are in this folder. ClamAV comes from the operating system.

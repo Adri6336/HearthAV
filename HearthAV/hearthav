@@ -8,6 +8,8 @@ import sqlite3
 import sys
 import time
 
+if os.geteuid() == 0 or os.getuid() != os.geteuid():
+    sys.exit("HearthAV must run under your normal desktop account.")
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import events
@@ -16,8 +18,12 @@ import scanner as s
 
 def show_status():
     d = events.status()
+    if s.HERE == Path("/usr/lib/hearthav"):
+        import guard
+        health = guard.health()
+        print("Boot guard ·", "healthy" if health.get("healthy") else "ALERT, inspect the system journal")
     print("HearthAV ·", d.get("phase") if d["active"] else "Monitor inactive or heartbeat missing")
-    if not d:
+    if not d.get("phase"):
         return 2
     if d.get("engine"):
         print(f"ClamAV {d['engine']} · {d['signatures']:,} signatures · database {d['database']}"
@@ -33,6 +39,11 @@ def show_status():
           f" · {d['coverage_errors']} watch errors")
     if d["last_drained"]:
         print("Last queue completion", events.format_time(d["last_drained"]))
+    if d.get("audit",{}).get("valid") is False:
+        print("CRITICAL  Activity journal verification failed.")
+        return 2
+    if s.HERE == Path("/usr/lib/hearthav") and not health.get("healthy"):
+        return 2
     if d.get("db_time") and time.time() - d["db_time"] > s.STALE:
         print("WARNING  Definitions are more than 72 hours old.")
         return 2
@@ -40,8 +51,24 @@ def show_status():
 
 
 def scan(paths):
+    import ledger
     log = events.Log()
     counts = Counter()
+    scope = ledger.digest([str(Path(p).expanduser().absolute()) for p in paths or s.desktop_dirs()])
+    log.record("scan_started", "manual", scope=scope)
+    try:
+        code = scan_paths(paths, log, counts)
+    except BaseException:
+        log.record("scan_interrupted", "manual", scope=scope, **counts)
+        raise
+    else:
+        log.record("scan_completed", "manual", scope=scope, exit_code=code, **counts)
+        return code
+    finally:
+        log.close()
+
+
+def scan_paths(paths, log, counts):
 
     def notice(path, reason, level="error", sha=""):
         if log.emit(level, path, reason, sha) is False:
@@ -66,7 +93,6 @@ def scan(paths):
                     notice(path, str(exc))
                 if counts["checked"] % 500 == 0:
                     print(f"Checked {counts['checked']:,} files…", flush=True)
-    log.close()
     print(f"Checked {counts['checked']:,} files · {counts['match']} signature hits · "
           f"{counts['review']} heuristic flags · {counts['limit']} limits · {counts['error']} errors")
     if not counts["checked"]:
@@ -86,7 +112,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     for cmd, helptext in (
             ("status", "show the monitor heartbeat and coverage"), ("gui", "open the desktop app"),
-            ("monitor", "run the session monitor in the foreground"),
+            ("monitor", "run the desktop monitor in the foreground"),
             ("self-test", "verify signatures using harmless test files"),
             ("vault", "list quarantined files and restore IDs")):
         commands.add_parser(cmd, help=helptext)
@@ -135,9 +161,9 @@ def main():
         import vault
         events.prepare()
         if args.command == "quarantine":
-            print("Quarantine ID", vault.isolate(args.path, args.sha256))
+            print("Quarantine ID", vault.isolate(args.path, args.sha256, actor="cli"))
         elif args.command == "restore":
-            print("Restored", s.safe(vault.restore(args.id)))
+            print("Restored", s.safe(vault.restore(args.id, actor="cli")))
         else:
             for key, info in vault.items():
                 print(key, s.safe(info["path"]), info["sha"])

@@ -1,7 +1,11 @@
 # HearthAV
 
-HearthAV is a user-session antivirus monitor for Linux desktops. It combines ClamAV with file and process heuristics, startup checks, bulk-change alerts, and a GTK review window. It alerts after detection. It does not prevent execution or automatically quarantine files.
+HearthAV 2.0 is a Linux desktop antivirus monitor. The new installer configures boot-time monitoring for one account, a separate integrity service and critical desktop alerts. It combines ClamAV with file and process heuristics, startup checks, bulk-change alerts, and a GTK review window. It alerts after detection. It does not prevent execution or automatically quarantine files.
 
+**Pre-deployment build.** The package and scanner have been tested in isolation. Installation, migration and reboot still need a disposable VM trial. Read the security review before granting administrative access.
+
+- [Security review, privilege boundaries, recovery and VM test plan](HearthAV/SECURITY.md)
+- [Release checksums](SHA256SUMS)
 - [Installation, supported environment, and desktop controls](HearthAV/README.md)
 - [Local JSON and MCP audit API](HearthAV/AUDIT.md)
 - [Source and tests](HearthAV/)

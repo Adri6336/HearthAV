@@ -1,0 +1,315 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+"""Single-account installation. Only OS utilities are ever invoked through sudo."""
+import argparse
+import os
+from pathlib import Path
+import pwd
+import re
+import stat
+import subprocess
+import sys
+import time
+
+if os.geteuid() == 0 or os.getuid() != os.geteuid():
+    raise SystemExit("Run the installer under your normal desktop account, without sudo.")
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import guard
+import package
+
+ENV = {"PATH":"/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL":"C"}
+SYSTEMCTL = "/usr/bin/systemctl"
+GUARD = "hearthav-guard.service"
+RELAY = "hearthav-notify.service"
+UPDATER = "clamav-freshclam.service"
+LEGACY = "30728ba1ddc87956b170b7d5fe71c88a0b6863cdbadf72b81d95a5e10543761b"
+COMMAND = "/usr/bin/hearthav"
+
+
+def require(condition, explanation):
+    if not condition:
+        raise ValueError(explanation)
+
+
+def account(user):
+    name = user.pw_name
+    home = Path(user.pw_dir)
+    require(1000 <= user.pw_uid < 60000 and re.fullmatch("[a-z_][a-z0-9_-]{0,30}", name)
+            and home == Path("/home")/name, "Expected a regular desktop account with /home/username.")
+    return home, f"hearthav-monitor@{name}.service"
+
+
+def run(*args, check=True):
+    result = subprocess.run(args, check=check, cwd="/", env=ENV, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=30)
+    return result.stdout.strip()
+
+
+def session(*args, check=True):
+    return subprocess.run([SYSTEMCTL, "--user", "--no-pager", *args], check=check,
+                          cwd="/", timeout=60, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, text=True).stdout.strip()
+
+
+def admin(program, *args, data=None, discard=False):
+    require(program in ("mktemp", "tee", "sha256sum", "dpkg", "unlink", "rmdir", "systemctl"),
+            "Unexpected administrative command")
+    command = ["/usr/bin/"+program, *args]
+    print("Administrative action", " ".join(command), flush=True)
+    result = subprocess.run(["/usr/bin/sudo", "-n", "--", *command], cwd="/", env=ENV, check=True,
+                            input=data if data is not None else b"",
+                            stdout=subprocess.DEVNULL if discard else subprocess.PIPE)
+    return (result.stdout or b"").decode("ascii").strip()
+
+
+def trusted_package(expected):
+    require(isinstance(expected, str) and re.fullmatch("[0-9a-f]{64}", expected),
+            "Supply --sha256 with a trusted package SHA-256 from the release.")
+    blob = guard.read_file(package.PACKAGE, 4*1024**2)
+    require(guard.sha(blob) == expected, "Checksum mismatch. No installation attempted.")
+    package.validate(blob)
+    return blob
+
+
+def staged_install(blob):
+    folder = admin("mktemp", "-d", "/run/hearthav-install.XXXXXXXXXX")
+    require(re.fullmatch(r"/run/hearthav-install\.[a-zA-Z0-9]{10}", folder), "Unexpected staging directory.")
+    dest = folder+"/hearthav.deb"
+    try:
+        admin("tee", dest, data=blob, discard=True)
+        require(admin("sha256sum", "--", dest) == guard.sha(blob)+"  "+dest, "Staging checksum mismatch.")
+        admin("dpkg", "--install", dest, discard=True)
+    finally:
+        try:
+            admin("unlink", "--", dest)
+        finally:
+            admin("rmdir", "--", folder)
+
+
+def dependencies():
+    require(run("/usr/bin/dpkg", "--print-architecture") == "amd64", "Requires amd64.")
+    missing = []
+    for name, version in package.DEPENDENCIES.items():
+        actual = version_of(name)
+        if not actual:
+            missing.append(name)
+        elif version:
+            try:
+                run("/usr/bin/dpkg", "--compare-versions", actual, "ge", version)
+            except subprocess.CalledProcessError:
+                missing.append(name+" >= "+version)
+    require(not missing, "Install or update these APT packages first: "+", ".join(missing))
+    require(not Path("/etc/cron.d/clamav-freshclam").exists(),
+            "This installer expects the FreshClam systemd updater. Review the existing cron setup.")
+
+
+def version_of(name):
+    line = run("/usr/bin/dpkg-query", "-W", "-f=${db:Status-Status} ${Version}", name, check=False)
+    return line[10:] if line.startswith("installed ") else None
+
+
+def directory(path, uid):
+    info = path.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid == uid and not info.st_mode & 0o022,
+            "Expected a real owner-controlled directory without group or other write permission.")
+
+
+def state_folder(home, uid):
+    directory(home.parent, 0)
+    directory(home, uid)
+    path = home
+    for part in (".local", "state", "hearthav"):
+        path /= part
+        path.mkdir(mode=0o700, exist_ok=True)
+        directory(path, uid)
+    path.chmod(0o700)
+    return path
+
+
+def legacy_layout(home):
+    link = home/".local/bin/hearthav"
+    unit = home/".config/systemd/user/hearthav.service"
+    desktop = home/".local/share/applications/hearthav.desktop"
+    old = home/".local/lib/hearthav"
+    for path in (unit, desktop, link):
+        require(path.parent.resolve() == path.parent, "Review linked legacy directories before migrating.")
+    if link.is_symlink():
+        target = os.readlink(link)
+        require(target == COMMAND or (target == str(old/"hearthav") and (old/".hearthav-install").is_file()),
+                "A different user launcher exists. Resolve the conflict before installation.")
+    else:
+        require(not os.path.lexists(link), "A different user command shadows the system command.")
+    for path in (unit, desktop):
+        if os.path.lexists(path):
+            content = guard.read_file(path, 8192)
+            require((path == unit and guard.sha(content) == LEGACY) or
+                    (path == desktop and b"Exec="+os.fsencode(link)+b" gui" in content.splitlines()),
+                    "Unrecognized legacy service or launcher. Review it before installation.")
+            require(not os.path.lexists(str(path)+".v1-disabled"), "Legacy backup path already exists.")
+    return link, unit, desktop
+
+
+def migrate(layout):
+    link, unit, desktop = layout
+    if unit.exists():
+        session("disable", "--now", unit.name)
+    for path in (unit, desktop):
+        if path.exists():
+            backup = str(path)+".v1-disabled"
+            os.link(path, backup, follow_symlinks=False)
+            path.unlink()
+    if link.is_symlink() and os.readlink(link) != COMMAND:
+        temp = link.with_name(".hearthav-migrate-"+os.urandom(12).hex())
+        temp.symlink_to(COMMAND)
+        os.replace(temp, link)
+    session("daemon-reload")
+
+
+def check_prefixes():
+    for name in (*guard.SOURCES, *guard.LINKS, guard.MANIFEST):
+        try:
+            guard.trusted_parent(Path("/"), name, 0)
+        except FileNotFoundError:
+            continue  # The missing suffix is created by dpkg below the trusted prefix.
+
+
+def inventory(monitor, installed):
+    check_prefixes()
+    others = [p for p in guard.WANTS.iterdir() if p.name.startswith("hearthav-monitor@") and p.name != monitor]
+    require(not others, "Another boot scanner is enabled. This installer manages one account per machine.")
+    for suffix in ("preinst", "postinst", "prerm", "postrm", "triggers", "config"):
+        require(not os.path.lexists("/var/lib/dpkg/info/hearthav."+suffix),
+                "Unexpected existing package scripts. Review with the system administrator.")
+    require(installed in (None, guard.RELEASE), "Different system package version. Review migration first.")
+    if installed is None:
+        for directory in ("/usr/lib/hearthav", "/usr/share/hearthav"):
+            require(not os.path.lexists(directory) or not any(Path(directory).iterdir()),
+                    "Unexpected files in the system installation directory.")
+        for name in (*guard.SOURCES, *guard.LINKS, guard.MANIFEST):
+            require(not os.path.lexists("/"+name), "A system installation path already exists.")
+        # DynamicUser leaves this root-owned reference behind on package removal.
+        checkpoint = Path("/var/lib/hearthav-guard")
+        if os.path.lexists(checkpoint):
+            require(checkpoint.is_symlink() and checkpoint.lstat().st_uid == 0 and
+                    os.readlink(checkpoint) in ("private/hearthav-guard", "/var/lib/private/hearthav-guard"),
+                    "Unexpected guard state directory. Inspect before installing.")
+        require(not os.path.lexists("/run/hearthav-guard"), "Existing guard runtime directory.")
+        try:
+            pwd.getpwnam("hearthav-guard")
+        except KeyError:
+            pass
+        else:
+            raise ValueError("The guard account name is already in use.")
+
+
+def check_units(monitor):
+    for name, fragment in ((GUARD, GUARD), (monitor, "hearthav-monitor@.service"), (UPDATER, UPDATER)):
+        output = run(SYSTEMCTL, "--system", "--no-pager", "show",
+                     "-p", "LoadState,FragmentPath,DropInPaths,NeedDaemonReload", name)
+        props = dict(row.split("=",1) for row in output.splitlines() if "=" in row)
+        require(props.get("LoadState") == "loaded" and not props.get("DropInPaths")
+                and props.get("NeedDaemonReload") == "no" and props.get("FragmentPath") in
+                ("/lib/systemd/system/"+fragment, "/usr/lib/systemd/system/"+fragment),
+                "Unexpected effective unit, override or mask. Inspect systemctl cat "+name)
+
+
+def activate(monitor, layout):
+    expected = guard.sha(package.files()[0][guard.MANIFEST])
+    check = guard.verify()
+    require(check["ok"] and check["manifest"] == expected, "Installed file verification failed.")
+    admin("systemctl", "daemon-reload")
+    check_units(monitor)
+    admin("systemctl", "enable", "--now", UPDATER)
+    require(run(SYSTEMCTL, "is-active", UPDATER) == "active", "FreshClam is inactive.")
+    admin("systemctl", "enable", GUARD, monitor)
+    migrate(layout)
+    admin("systemctl", "restart", GUARD, monitor)
+    relay = session("show", "-p", "FragmentPath,DropInPaths", RELAY)
+    user_unit = dict(line.split("=", 1) for line in relay.splitlines() if "=" in line)
+    require(user_unit.get("FragmentPath") in ("/usr/lib/systemd/user/"+RELAY, "/lib/systemd/user/"+RELAY)
+            and not user_unit.get("DropInPaths"),
+            "Unexpected user relay configuration. Review systemctl --user cat "+RELAY)
+    session("restart", RELAY)
+    for name in (GUARD, monitor, UPDATER):
+        require(run(SYSTEMCTL, "is-enabled", name) == "enabled" and
+                run(SYSTEMCTL, "is-active", name) == "active", "Service not active and enabled.")
+    require(session("is-active", RELAY) == "active", "The desktop alert relay did not start.")
+
+
+def remove(monitor, home):
+    session("stop", RELAY)
+    admin("systemctl", "disable", "--now", monitor, GUARD)
+    admin("dpkg", "--remove", "hearthav", discard=True)
+    admin("systemctl", "daemon-reload")
+    session("daemon-reload")
+    link = home/".local/bin/hearthav"
+    if link.parent.resolve() == link.parent and link.is_symlink() and os.readlink(link) == COMMAND:
+        link.unlink()
+    print("HearthAV removed. User history, quarantine, guard checkpoint and FreshClam were preserved.")
+
+
+def receipt(event, **fields):
+    line = guard.canonical(dict(event=event, version=guard.RELEASE, uid=os.getuid(), time=int(time.time()), **fields))
+    print(line, flush=True)
+    try:
+        subprocess.run(["/usr/bin/logger", "-t", "hearthav-installer", "--", line],
+                       env=ENV, cwd="/", timeout=5, check=True)
+    except (OSError, subprocess.SubprocessError):
+        print("Could not send installation receipt to the local journal.", file=sys.stderr)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("operation", choices=["install", "remove"])
+    parser.add_argument("--sha256")
+    args = parser.parse_args()
+    os.umask(0o077)
+    user = pwd.getpwuid(os.getuid())
+    home, monitor = account(user)
+    require(Path.home() == home and Path("/run/systemd/system").is_dir(), "Expected a local systemd desktop.")
+    session("is-active", "default.target")
+    installed = version_of("hearthav")
+    inventory(monitor, installed)
+    if args.operation == "install":
+        blob = trusted_package(args.sha256)
+        dependencies()
+        layout = legacy_layout(home)
+        state_folder(home, user.pw_uid)
+        receipt("install_verified", package_sha256=guard.sha(blob))
+        print("Installing system files and enabling the boot scanner, guard, FreshClam and desktop relay.")
+    else:
+        require(installed == guard.RELEASE and not args.sha256, "Expected a managed HearthAV installation.")
+        receipt("remove_requested")
+        print("Stopping HearthAV and removing the system package. Private security history stays in place.")
+    subprocess.run(["/usr/bin/sudo", "-v"], check=True, cwd="/", env=ENV)
+    try:
+        if args.operation == "remove":
+            remove(monitor, home)
+            receipt("removed")
+            return
+        staged_install(blob)
+        receipt("package_installed", package_sha256=guard.sha(blob))
+        activate(monitor, layout)
+    finally:
+        subprocess.run(["/usr/bin/sudo", "-k"], cwd="/", env=ENV, check=False)
+    print("Checking startup and signature loading. This may take a few minutes.", flush=True)
+    for _ in range(90):
+        time.sleep(2)
+        status = guard.health()
+        if (status.get("healthy") and status.get("unit_checks_pending") is False and
+                subprocess.run([COMMAND, "status"], cwd="/", env={**ENV, "HOME":str(home)},
+                               stdout=subprocess.DEVNULL, timeout=15).returncode == 0):
+            receipt("health_checked", manifest=status["manifest"])
+            print("HearthAV is running. Inspect /usr/bin/hearthav audit security and review any alerts.")
+            return
+    raise ValueError("Health checks did not pass within three minutes. Inspect the guard and monitor journals.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.SubprocessError, KeyboardInterrupt) as exc:
+        receipt("stopped", error_type=type(exc).__name__)
+        print("Installation or removal stopped.", str(exc), file=sys.stderr)
+        raise SystemExit("Check package and service status before relying on protection. See SECURITY.md.")

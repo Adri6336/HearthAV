@@ -2,6 +2,7 @@
 """One local, reversible decision per exact finding. No caller-supplied exclusion patterns."""
 import hashlib
 import hmac
+import ledger
 import json
 import re
 import time
@@ -92,6 +93,8 @@ def change(db, ident, token, mark, actor):
         raise ValueError("Invalid decision.")
     with db:
         db.execute("BEGIN IMMEDIATE")
+        if not ledger.verify(db)["valid"]:
+            raise ValueError("Audit integrity check failed. Review activity before changing approvals.")
         row = db.execute("SELECT safety_key FROM events WHERE id=?", (ident,)).fetchone()
         if row is None:
             raise ValueError("Event no longer available.")
@@ -113,6 +116,8 @@ def change(db, ident, token, mark, actor):
                           VALUES(?,?,?,?,?,?)""",
                        (value, ident, now, "mark_safe" if mark else "undo_safe", actor,
                         current.get("suppressed_observations", 0)))
+            ledger.add(db, "mark_safe" if mark else "undo_safe", actor, event_id=ident,
+                       finding=ledger.digest(value))
         return state(db, ident, value)
 
 

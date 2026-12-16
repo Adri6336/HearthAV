@@ -1,0 +1,54 @@
+[Unit]
+Description=HearthAV boot scanner for %i
+After=local-fs.target hearthav-guard.service clamav-freshclam.service
+Wants=hearthav-guard.service clamav-freshclam.service
+RequiresMountsFor=/home/%i
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=%i
+Environment=HOME=/home/%i HEARTHAV_BOOT=1 PATH=/usr/bin:/bin
+WorkingDirectory=/
+ExecStartPre=/usr/bin/python3 -I -B -S /usr/lib/hearthav/guard.py verify
+ExecStart=/usr/bin/python3 -I -B -S /usr/lib/hearthav/hearthav monitor
+Restart=always
+RestartSec=30s
+TimeoutStopSec=15s
+KillMode=mixed
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=3G
+CPUQuota=100%
+TasksMax=48
+LimitCORE=0
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/%i/.local/state/hearthav
+PrivateTmp=yes
+ProtectProc=invisible
+InaccessiblePaths=-/run/user -/run/docker.sock -/run/containerd -/run/podman -/run/dbus/system_bus_socket -/run/systemd/private
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+SystemCallArchitectures=native
+SystemCallFilter=~@mount @module @swap @reboot @raw-io @debug @obsolete
+SystemCallErrorNumber=EPERM
+SyslogIdentifier=hearthav-monitor
+
+[Install]
+WantedBy=multi-user.target

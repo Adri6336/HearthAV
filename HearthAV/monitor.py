@@ -4,6 +4,7 @@ from collections import Counter, OrderedDict, deque
 import fcntl
 import os
 from pathlib import Path
+import json
 import select
 import signal
 import queue
@@ -182,6 +183,7 @@ class Monitor:
         self.process_count = 0
         self.reset_at = None
         self.started = time.time()
+        self.integrity = {"valid": None}
 
     def problem(self, path, reason):
         self.coverage_errors += 1
@@ -242,7 +244,7 @@ class Monitor:
         data = dict(pid=os.getpid() if not self.stop else 0, started=self.started,
                     updated=time.time(), phase=self.worker.phase if not self.stop else "Stopped",
                     folders=[str(p) for p in self.roots], bulk=[str(p) for p in self.bulk],
-                    watches=len(self.watches.paths), pending=remaining, enumerating=bool(self.sweeps),
+                    audit=self.integrity, watches=len(self.watches.paths), pending=remaining, enumerating=bool(self.sweeps),
                     checked_processes=self.process_count, startup=len(self.startup.checked),
                     counts=dict(self.worker.counts), last_walk=self.last_reconcile,
                     last_drained=self.last_full, coverage_errors=self.coverage_errors,
@@ -250,10 +252,13 @@ class Monitor:
         events.save("status.json", data)
 
     def run(self):
+        self.log.record("monitor_started", "monitor", pid=os.getpid())
         self.worker.start()
         self.quick.start()
         startup_at = process_at = sweep_at = publish_at = freshness_at = 0
         generation = 0
+        checkpoint_at = 0
+        previous_head = None
         full_at = time.monotonic() + 86400
         drained = False
         try:
@@ -273,6 +278,14 @@ class Monitor:
                     self.watches = bh.Watches()
                     self.sweeps.clear()
                     self.reset_at, sweep_at = None, 0
+                if now >= checkpoint_at:
+                    check = self.log.integrity()
+                    if previous_head != check:
+                        print(("<5>" if check["valid"] else "<2>") +
+                              json.dumps(dict(event="activity_checkpoint", **check)), flush=True)
+                        previous_head = check
+                    self.integrity = check
+                    checkpoint_at = now + 60
                 if now >= startup_at:
                     self.startup.check()
                     startup_at = now + 15
@@ -285,6 +298,8 @@ class Monitor:
                     freshness_at = now + 1800
                 if self.worker.generation != generation:
                     generation = self.worker.generation
+                    self.log.record("engine_loaded", "monitor", database=self.worker.info["database"],
+                                    signatures=self.worker.info["signatures"])
                     if generation > 1:
                         self.startup.checked.clear()
                         sweep_at = startup_at = freshness_at = 0
@@ -310,6 +325,8 @@ class Monitor:
                 if not (self.sweeps or self.tasks.busy or self.tasks.live or self.tasks.backlog or self.tasks.large or drained):
                     if self.worker.info:
                         self.last_full = time.time()
+                        self.log.record("queue_drained", "monitor", watch_errors=self.coverage_errors,
+                                        **dict(self.worker.counts))
                         drained = True
                 if now >= publish_at:
                     self.publish()
@@ -322,17 +339,19 @@ class Monitor:
             self.watches.close()
             self.quick.join(timeout=1.2)
             self.worker.join(timeout=3)
+            self.log.record("monitor_stopped", "monitor")
             self.publish()
 
 
 def serve():
     events.prepare()
-    with (STATE / "monitor.lock").open("a") as lock:
+    with os.fdopen(os.open(STATE / "monitor.lock", os.O_APPEND | os.O_CREAT | os.O_WRONLY |
+                            os.O_NOFOLLOW, 0o600), "a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeError("A HearthAV monitor is already active")
-        log = events.Log(desktop=True)
+        log = events.Log(desktop=os.getenv("HEARTHAV_BOOT") != "1")
         guard = Monitor(log)
         for sig in (signal.SIGINT, signal.SIGTERM):
             signal.signal(sig, lambda *_: setattr(guard, "stop", True))

@@ -1,0 +1,16 @@
+[Unit]
+Description=HearthAV desktop alert relay
+After=graphical-session-pre.target
+PartOf=graphical-session.target
+ConditionPathExists=%h/.local/state/hearthav
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I -B -S /usr/lib/hearthav/notify.py
+Restart=always
+RestartSec=12
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+UMask=0077
+LimitCORE=0

@@ -13,8 +13,10 @@ import time
 
 from scanner import HOME, STATE, STALE, safe
 import decisions
+import ledger
+import guard
 
-VERSION = "1.1"
+VERSION = "1.2"
 LEVELS = ("match", "review", "change", "limit", "error")
 MAX_ID = 9007199254740991
 HASH = re.compile(r"[a-fA-F0-9]{64}")
@@ -78,7 +80,7 @@ def utc(seconds):
 def private(path, directory=False):
     st = path.lstat()
     valid = stat.S_ISDIR(st.st_mode) if directory else stat.S_ISREG(st.st_mode)
-    if not valid or st.st_uid != os.getuid() or st.st_mode & 0o077:
+    if not valid or (not directory and st.st_nlink != 1) or path.resolve() != path or st.st_uid != os.getuid() or st.st_mode & 0o077:
         raise AuditError("unsafe_state", "Expected private HearthAV state owned by this user.")
 
 
@@ -249,6 +251,9 @@ def query(db, tool, args, details):
     last = last or 0
     result = {"api_version": VERSION, "as_of": utc(time.time()), "first_available_id": floor,
               "latest_id": last, "local_details_included": details, "handling": NOTICE}
+    if tool == "hearthav_activity":
+        result.update(ledger.page(db, args.get("after_id", 0), args.get("limit", 20)))
+        return result
     upgraded = any(r[1] == "safety_key" for r in db.execute("PRAGMA table_info(events)"))
     if tool == "hearthav_get_event":
         row = db.execute("SELECT * FROM events WHERE id=?", (args["id"],)).fetchone()
@@ -279,7 +284,8 @@ def query(db, tool, args, details):
     result["safe_only"] = args.get("safe_only", False)
     if result["safe_only"]:
         conditions.append("id IN (SELECT event_id FROM approvals)" if upgraded else "0")
-    elif upgraded:
+    elif upgraded and (not db.execute("SELECT 1 FROM sqlite_master WHERE name='activity_meta'").fetchone()
+                       or ledger.valid_policy(db)):
         conditions.append("NOT EXISTS (SELECT 1 FROM approvals WHERE key=events.safety_key)")
     if "levels" in args:
         conditions.append("level IN ("+",".join("?" for _ in args["levels"])+")")
@@ -315,6 +321,17 @@ def query(db, tool, args, details):
 
 def invoke(tool, arguments, details=False, *, writer=None):
     check_args(tool, arguments)
+    if tool == "hearthav_security":
+        installed = Path(__file__).resolve().parent == Path("/usr/lib/hearthav")
+        try:
+            with history() as db:
+                check = ledger.verify(db)
+        except (OSError, ValueError, sqlite3.Error, AuditError):
+            check = {"valid": False, "issue": "history_unavailable"}
+        return dict(api_version=VERSION, as_of=utc(time.time()), handling=NOTICE,
+                    installation="system" if installed else "source", monitor=heartbeat(),
+                    guard=guard.health() if installed else None, package=guard.verify() if installed else None,
+                    activity=check)
     try:
         if tool in WRITES:
             if writer not in ("mcp", "cli"):
@@ -360,6 +377,9 @@ def spec(name, description, properties, required=()):
 
 
 SPECS = {t["name"]: t for t in (
+    spec("hearthav_security", "Check installation integrity, guard, monitor and local activity chain. "+NOTICE, {}),
+    spec("hearthav_activity", "Redacted activity trail. Use its own sequence cursor, separate from event IDs. "+NOTICE,
+         {"after_id": integer("Exclusive activity sequence."), "limit": integer("Page size, default 20.", 1, 50)}),
     spec("hearthav_summary", "Count alerts and incomplete checks. Default hides safe decisions. Use safe_only for those. "
          "Returns current monitor heartbeat and the last retained ID. "+NOTICE, FILTERS),
     spec("hearthav_list_events", "Page through local HearthAV history in ascending ID order. "
@@ -389,7 +409,7 @@ def tools_for(allow_decisions):
 
 def config(allow_decisions=False):
     args = ["mcp"] + (["--allow-decisions"] if allow_decisions else [])
-    return {"mcpServers": {"hearthav": {"command": str(HOME/".local/bin/hearthav"), "args": args}}}
+    return {"mcpServers": {"hearthav": {"command": "/usr/bin/hearthav" if Path(__file__).resolve().parent == Path("/usr/lib/hearthav") else str(HOME/".local/bin/hearthav"), "args": args}}}
 
 
 def cli(argv):
@@ -400,7 +420,7 @@ def cli(argv):
             invalid("Invalid command line. Use hearthav audit --help.")
 
     p = Parser(prog="hearthav audit", description="Query history or manage one safe decision by ID.")
-    p.add_argument("action", choices=("summary", "list", "get", "mark-safe", "undo-safe", "schema", "config"), nargs="?", default="summary")
+    p.add_argument("action", choices=("security", "activity", "summary", "list", "get", "mark-safe", "undo-safe", "schema", "config"), nargs="?", default="summary")
     p.add_argument("id", nargs="?", type=int, help="one event ID for get")
     p.add_argument("--review-token", help="decision.review_token from the get command")
     p.add_argument("--safe-only", action="store_true", default=None, help="show approved detections only")
@@ -425,7 +445,8 @@ def cli(argv):
         else:
             if enabled:
                 invalid("Use --allow-decisions with config or schema only.")
-            out = invoke({"summary": "hearthav_summary", "list": "hearthav_list_events",
+            out = invoke({"activity": "hearthav_activity", "security": "hearthav_security",
+                          "summary": "hearthav_summary", "list": "hearthav_list_events",
                           "get": "hearthav_get_event", "mark-safe": "hearthav_mark_safe",
                           "undo-safe": "hearthav_undo_safe"}[action], params, details, writer="cli")
         print(json.dumps(out, ensure_ascii=True, indent=2))

@@ -1,0 +1,135 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+"""Desktop relay. Independent of scanner modules and its decision API."""
+import json
+import os
+from pathlib import Path
+import sqlite3
+import stat
+import subprocess
+import tempfile
+import time
+from contextlib import closing
+
+STATE = Path.home()/".local/state/hearthav"
+GUARD = Path("/run/hearthav-guard/health.json")
+CURSOR = STATE/"relay.json"
+INTERVAL = 900
+
+
+def load(path):
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as f:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_size > 65536:
+                return {}
+            obj = json.loads(f.read(65537))
+            return obj if isinstance(obj, dict) else {}
+    except (OSError, ValueError, RecursionError):
+        return {}
+
+
+def send(critical, title, message):
+    if critical:
+        print("<2>"+title, flush=True)
+    options = ["-u", "critical", "-t", "0", "-i", "dialog-error"] if critical else ["-i", "security-high"]
+    try:
+        subprocess.run(["/usr/bin/notify-send", "-a", "HearthAV", *options, "HearthAV — "+title, message],
+                       check=True, timeout=5, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def number(obj, key):
+    value = obj.get(key) if isinstance(obj, dict) else None
+    return int(value) if type(value) in (int, float) and 0 < value < 2**63 else 0
+
+
+def issues(health, status, now):
+    if health.get("healthy") is not True or not 0 <= now-number(health,"checked_at") < 90:
+        return "Protection or integrity check failed"
+    if not number(status, "pid") or not 0 <= now-number(status,"updated") < 45:
+        return "Scanner heartbeat missing"
+    if not isinstance(status.get("audit"), dict) or status["audit"].get("valid") is not True:
+        return "Activity verification failed"
+    if not status.get("engine") and now-number(status,"started") > 150:
+        return "Scanning engine unavailable"
+    if status.get("engine") and not -3600 <= now-number(status,"db_time") < 72*3600:
+        return "Check signature updates"
+    return ""
+
+
+def alarms(cursor, health, status, now):
+    current = issues(health, status, now)
+    incident = number(health.get("last_incident"), "time")
+    unseen = incident > number(cursor,"incident")
+    if current or unseen:
+        title = current or "Earlier protection failure"
+        if unseen or cursor.get("title") != title or not 0 <= now-number(cursor, "alert") < INTERVAL:
+            if send(True, title, "Inspect the guard journal with journalctl -u hearthav-guard.service. "
+                    "Verify the installation before trusting the scanner."):
+                cursor.update(incident=incident, title=title, alert=now)
+    else:
+        cursor.pop("title", None)
+    changed = number(health, "last_change")
+    if changed > number(cursor, "change") and send(False, "System startup configuration changed",
+            "Review the changes in journalctl -u hearthav-guard.service."):
+        cursor["change"] = changed
+
+
+def findings(cursor):
+    dbpath = STATE/"history.sqlite"
+    info = dbpath.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+            info.st_uid != os.getuid() or info.st_mode & 0o077):
+        raise ValueError()
+    with closing(sqlite3.connect(dbpath.as_uri()+"?mode=ro", uri=True, timeout=1)) as db:
+        db.execute("PRAGMA trusted_schema=OFF")
+        db.execute("PRAGMA query_only=ON")
+        db.execute("BEGIN")
+        last = db.execute("SELECT coalesce(max(id),0) FROM events").fetchone()[0]
+        after = number(cursor, "event_id")
+        if after > last:
+            raise ValueError()
+        if last == after:
+            return
+        levels = {r[0] for r in db.execute("""SELECT DISTINCT level FROM events e WHERE id>? AND level!='limit'
+            AND NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key)""", (after,))}
+    critical = "match" in levels
+    if not levels or send(critical, "ClamAV detection" if critical else "New security activity",
+                          "Open HearthAV to review the local alert history."):
+        cursor["event_id"] = last
+
+
+def tick():
+    now = int(time.time())
+    saved = load(CURSOR)
+    cursor = dict(saved)
+    alarms(cursor, load(GUARD), load(STATE/"status.json"), now)
+    try:
+        findings(cursor)
+        cursor.pop("unreadable", None)
+    except (sqlite3.Error, OSError, TypeError, ValueError):
+        if not 0 <= now-number(cursor, "unreadable") < INTERVAL:
+            if send(True, "Detection history unavailable", "Check the scanner journal and local history."):
+                cursor["unreadable"] = now
+    if cursor != saved:
+        with tempfile.NamedTemporaryFile(mode="w", dir=STATE, delete=False) as f:
+            json.dump(cursor, f)
+        os.replace(f.name, CURSOR)
+
+
+if __name__ == "__main__":
+    if os.geteuid() == 0:
+        raise SystemExit("Desktop account required")
+    os.umask(0o077)
+    time.sleep(10)  # Give a concurrent boot or package transition a chance to publish a heartbeat.
+    while True:
+        try:
+            tick()
+        except OSError:
+            print("<2>Unable to persist the desktop alert cursor", flush=True)
+            time.sleep(50)
+        time.sleep(10)

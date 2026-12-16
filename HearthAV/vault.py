@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import stat
 import uuid
+import events
+import ledger
 
 from scanner import HOME, STATE, HERE, LIMIT, digest, pinned, regular, stamp
 
@@ -46,7 +48,41 @@ def home_path(path):
     return path
 
 
-def isolate(path, expected):
+def isolate(path, expected, actor="gui"):
+    key = uuid.uuid4().hex
+    return audited(key, actor, "quarantine", lambda proof: _isolate(path, expected, key))
+
+
+def audited(key, actor, operation, perform):
+    if actor not in ("gui", "cli") or not re.fullmatch("[0-9a-f]{32}", key):
+        raise ValueError("invalid quarantine request")
+    item = ledger.digest(key)
+    log = events.Log()
+    try:
+        log.record(operation+"_requested", actor, item=item)
+        try:
+            with log.db:
+                log.db.execute("BEGIN IMMEDIATE")
+                if not ledger.verify(log.db)["valid"]:
+                    raise ValueError("Audit integrity failed. Check the activity log.")
+                row = log.db.execute("SELECT binding FROM vault_proofs WHERE item=?", (item,)).fetchone()
+                result, binding = perform(row[0] if row else None)
+                if operation == "quarantine":
+                    log.db.execute("INSERT INTO vault_proofs VALUES(?,?)", (item, binding))
+                    action = "quarantined"
+                else:
+                    log.db.execute("DELETE FROM vault_proofs WHERE item=?", (item,))
+                    action = "restored"
+                ledger.add(log.db, action, actor, item=item, binding=binding)
+                return result
+        except Exception:
+            log.record(operation+"_failed", actor, item=item)
+            raise
+    finally:
+        log.close()
+
+
+def _isolate(path, expected, key):
     path = home_path(path)
     if not re.fullmatch("[0-9a-f]{64}", expected):
         raise ValueError("provide the exact SHA-256 from a recent scan")
@@ -57,32 +93,43 @@ def isolate(path, expected):
             raise ValueError("requires one ordinary, unshared file you own, up to 256 MiB")
         if digest(fd, before.st_size) != expected or stamp(before) != stamp(os.fstat(fd)):
             raise ValueError("hash mismatch or file changed. Rescan first.")
-        key = uuid.uuid4().hex
         box = VAULT / key
-        box.mkdir(mode=0o700, parents=True)
+        VAULT.mkdir(mode=0o700, exist_ok=True)
+        st = VAULT.lstat()
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
+            raise ValueError("unsafe quarantine folder")
+        box.mkdir(mode=0o700)
+        info = dict(path=str(path), mode=before.st_mode & 0o777, sha=expected)
         with (box / "info.json").open("x") as f:
-            json.dump(dict(path=str(path), mode=before.st_mode & 0o777, sha=expected), f)
+            json.dump(info, f)
         move_once(path, box / "payload", before)
         # Keep owner read access for verification. Strip all execute bits.
         os.fchmod(fd, 0o400)
-        return key
+        return key, ledger.digest([key, info])
 
 
-def restore(key):
+def restore(key, actor="gui"):
+    return audited(key, actor, "restore", lambda proof: _restore(key, proof))
+
+
+def _restore(key, proof):
     if not re.fullmatch("[0-9a-f]{32}", key):
         raise ValueError("invalid quarantine ID")
     box = VAULT / key
     with regular(box / "info.json") as fd:
         info = json.loads(os.pread(fd, 65536, 0))
+    if not proof or ledger.digest([key, info]) != proof:
+        raise ValueError("Missing or changed quarantine record. Leave isolated for manual review.")
     dest = home_path(info["path"])
     with regular(box / "payload") as fd:
         before = os.fstat(fd)
         if (before.st_uid != os.getuid() or before.st_nlink != 1 or before.st_size > LIMIT or
-                digest(fd, before.st_size) != info["sha"]):
+                stat.S_IMODE(before.st_mode) != 0o400 or digest(fd, before.st_size) != info["sha"]
+                or stamp(before) != stamp(os.fstat(fd))):
             raise ValueError("quarantined item changed. Restore cancelled.")
         move_once(box / "payload", dest, before)
         os.fchmod(fd, int(info["mode"]) & 0o777)
-    return dest
+    return dest, proof
 
 
 def items():

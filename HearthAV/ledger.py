@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Transactional activity records. A hash chain makes accidental edits detectable.
+It does not authenticate an account against another process running as that account.
+"""
+import hashlib
+import json
+import re
+import sqlite3
+import time
+
+ZERO = "0"*64
+RETENTION = 20000
+
+
+def digest(data):
+    return hashlib.sha256(json.dumps(data, sort_keys=True, ensure_ascii=True,
+                                     separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+
+
+def policy(db):
+    rows = db.execute("""SELECT a.key,a.event_id,a.marked,a.actor,e.safety_key,e.at,e.level,hex(e.path),e.reason,e.sha
+        FROM approvals a LEFT JOIN events e ON e.id=a.event_id ORDER BY a.key""")
+    proofs = db.execute("SELECT item,binding FROM vault_proofs ORDER BY item")
+    return digest([[list(r) for r in rows], [list(r) for r in proofs]])
+
+
+def initialize(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS activity(
+        seq INTEGER PRIMARY KEY, at INTEGER NOT NULL, action TEXT NOT NULL, actor TEXT NOT NULL,
+        data TEXT NOT NULL, previous TEXT NOT NULL, hash TEXT NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS activity_meta(
+        id INTEGER PRIMARY KEY CHECK(id=1), sequence INTEGER, head TEXT, baseline INTEGER,
+        anchor TEXT, policy TEXT)""")
+    db.execute("CREATE TABLE IF NOT EXISTS vault_proofs(item TEXT PRIMARY KEY,binding TEXT NOT NULL)")
+    if not db.execute("SELECT 1 FROM activity_meta").fetchone():
+        if db.execute("SELECT 1 FROM activity LIMIT 1").fetchone():
+            raise ValueError("Audit head missing")
+        db.execute("INSERT INTO activity_meta VALUES(1,0,?,0,?,?)", (ZERO,ZERO,policy(db)))
+        add(db, "history_baseline", "system", rows=db.execute("SELECT count(*) FROM events").fetchone()[0],
+            approvals=db.execute("SELECT count(*) FROM approvals").fetchone()[0])
+
+
+def valid_policy(db):
+    row = db.execute("SELECT policy FROM activity_meta WHERE id=1").fetchone()
+    return bool(row and row[0] == policy(db))
+
+
+def add(db, action, actor, **fields):
+    if not db.in_transaction:
+        raise RuntimeError("Audit write outside transaction")
+    now = int(time.time())
+    seq, head, _, _, signature = db.execute(
+        "SELECT sequence,head,baseline,anchor,policy FROM activity_meta WHERE id=1").fetchone()
+    if action in ("mark_safe", "undo_safe", "quarantined", "restored"):
+        signature = policy(db)
+    seq += 1
+    fields["policy"] = signature
+    body = json.dumps(fields, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+    token = digest([seq, now, action, actor, body, head])
+    db.execute("INSERT INTO activity VALUES(?,?,?,?,?,?,?)", (seq,now,action,actor,body,head,token))
+    db.execute("UPDATE activity_meta SET sequence=?,head=?,policy=? WHERE id=1", (seq, token, signature))
+    if seq > RETENTION and seq % 100 == 0:
+        cut = seq-RETENTION
+        anchor = db.execute("SELECT hash FROM activity WHERE seq=?", (cut,)).fetchone()
+        if anchor:
+            db.execute("UPDATE activity_meta SET baseline=?,anchor=? WHERE id=1", (cut,anchor[0]))
+            db.execute("DELETE FROM activity WHERE seq<=?", (cut,))
+
+
+def verify(db):
+    try:
+        last, head, first, link, signature = db.execute(
+            "SELECT sequence,head,baseline,anchor,policy FROM activity_meta WHERE id=1").fetchone()
+        if first == 0 and link != ZERO:
+            return {"valid": False, "issue": "invalid_anchor"}
+        expected = first
+        last_policy = None
+        evidence = {}
+        for seq, at, action, actor, body, previous, token in db.execute("SELECT * FROM activity ORDER BY seq"):
+            expected += 1
+            if (seq != expected or link != previous or len(body) > 8192 or
+                    token != digest([seq,at,action,actor,body,previous])):
+                return {"valid": False, "issue": "chain_break", "at_sequence": expected}
+            link = token
+            fields = json.loads(body)
+            last_policy = fields["policy"]
+            if action == "detection":
+                evidence[fields["event_id"]] = fields["evidence"]
+            elif action == "event_pruned":
+                evidence.pop(fields["event_id"], None)
+        for ident, at, level, name, reason, sha, key in db.execute(
+                "SELECT id,at,level,path,reason,sha,safety_key FROM events"):
+            if ident in evidence and digest([ident, at, level, name.hex(), reason, sha, key]) != evidence.pop(ident):
+                return {"valid": False, "issue": "evidence_mismatch", "event_id": ident}
+        if evidence:
+            return {"valid": False, "issue": "evidence_missing", "event_id": min(evidence)}
+        if last != expected or head != link or last_policy != signature:
+            return {"valid": False, "issue": "head_mismatch"}
+        if not valid_policy(db):
+            return {"valid": False, "issue": "approval_mismatch"}
+        return {"valid": True, "sequence": last, "head": head, "retained_after": first}
+    except (AttributeError, TypeError, ValueError, KeyError, sqlite3.Error, RecursionError):
+        return {"valid": False, "issue": "unreadable"}
+
+
+def page(db, after, size):
+    out = []
+    for seq, at, action, actor, body, previous, token in db.execute(
+            "SELECT * FROM activity WHERE seq>? ORDER BY seq LIMIT ?", (after, size+1)):
+        data = json.loads(body)
+        # Do not relay arbitrary strings from the local database.
+        clean = {k:v for k,v in data.items() if re.fullmatch("[a-z_]{1,32}", k) and (
+            type(v) is int or (isinstance(v,str) and re.fullmatch("[a-f0-9]{64}",v)))}
+        if not (re.fullmatch("[a-z_]{1,40}", action) and re.fullmatch("[a-z_]{1,16}", actor)
+                and re.fullmatch("[a-f0-9]{64}", token)):
+            raise ValueError("Invalid audit row")
+        out.append(dict(sequence=seq, at=at, action=action, actor=actor, data=clean, hash=token))
+    status = verify(db)
+    if status.get("valid") and after > status["sequence"]:
+        raise ValueError("Activity cursor ahead of log")
+    return dict(activity=out[:size], has_more=len(out)>size, integrity=status,
+                history_gap=after < status.get("retained_after",0),
+                next_after_id=out[min(size,len(out))-1]["sequence"] if out else after)

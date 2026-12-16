@@ -10,6 +10,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib, Pango
 import events
 import vault
+import guard
 from pathlib import Path
 from scanner import HERE, STALE, safe
 
@@ -143,6 +144,10 @@ class Window(Gtk.Window):
                 title = "Monitoring and scanning"
             else:
                 title = "Monitor running"
+        if d.get("audit", {}).get("valid") is False:
+            title, icon = "Critical · Activity record damaged", "dialog-error"
+        if HERE == Path("/usr/lib/hearthav") and not guard.health().get("healthy"):
+            title, icon = "Critical · Check the HearthAV guard journal", "dialog-error"
         self.icon.set_from_icon_name(icon, Gtk.IconSize.DIALOG)
         self.title_line.set_markup(f'<span size="x-large" weight="bold">{html.escape(title)}</span>')
         if d.get("engine"):
@@ -241,7 +246,7 @@ class Window(Gtk.Window):
                 code = vault.isolate(Path(path), sha)
                 self.result.set_text("Quarantined. Restore ID  " + code)
                 self.isolate.set_sensitive(False)
-            except (ValueError, OSError) as exc:
+            except (ValueError, OSError, RuntimeError, sqlite3.Error) as exc:
                 self.result.set_text("Quarantine failed. " + safe(exc))
 
     def restore(self, *_):
@@ -266,7 +271,7 @@ class Window(Gtk.Window):
             if ok and self.confirm("Restore this file and its permissions?",
                                    info["path"] + "   ·   Restore only if you trust this file.", "Restore"):
                 self.result.set_text("Restored  " + safe(vault.restore(key)))
-        except (OSError, KeyError, ValueError) as exc:
+        except (OSError, KeyError, ValueError, RuntimeError, sqlite3.Error) as exc:
             self.result.set_text("Restore failed. " + safe(exc))
 
     def pick(self, folder):

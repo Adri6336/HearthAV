@@ -145,9 +145,9 @@ class Decisions(unittest.TestCase):
         writer = audit_mcp.Server(allow_decisions=True)
         for server in (reader,writer):
             rpc(server,"initialize",protocolVersion="2025-11-25")
-        self.assertEqual(len(rpc(reader,"tools/list")["result"]["tools"]),3)
+        self.assertEqual(len(rpc(reader,"tools/list")["result"]["tools"]),5)
         tools=rpc(writer,"tools/list")["result"]["tools"]
-        self.assertEqual(len(tools),5)
+        self.assertEqual(len(tools),7)
         self.assertFalse(tools[-1]["annotations"]["readOnlyHint"])
         args={"id":1, "review_token": self.get()["decision"]["review_token"]}
         self.assertIn("error",rpc(reader,"tools/call",name="hearthav_mark_safe",arguments=args))
@@ -161,10 +161,9 @@ class Decisions(unittest.TestCase):
         self.assertFalse(self.get()["decision"]["marked_safe"])
 
     def test_retention(self):
-        self.emit()
+        with patch("time.time", return_value=1):
+            self.emit()
         self.decide()
-        with self.log.db:
-            self.log.db.execute("UPDATE events SET at=1")
         for n in range(99):
             self.log.emit("error",str(n),"test")
         self.assertTrue(self.get()["decision"]["marked_safe"])

@@ -10,13 +10,27 @@ import time
 from pathlib import Path
 from scanner import STATE, safe
 import decisions
+import ledger
+import stat
 
 
 def prepare():
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if STATE.is_symlink() or STATE.stat().st_uid != os.getuid():
+    if STATE.resolve() != STATE or STATE.stat().st_uid != os.getuid():
         raise RuntimeError("unsafe state directory")
     STATE.chmod(0o700)
+    for name in ("history.sqlite", "history.sqlite-wal", "history.sqlite-shm",
+                 "history.sqlite-journal", "monitor.lock", "startup.json", "status.json"):
+        try:
+            st = (STATE / name).lstat()
+        except FileNotFoundError:
+            continue
+        if (st.st_uid != os.getuid() or not stat.S_ISREG(st.st_mode) or st.st_nlink != 1
+                or st.st_mode & 0o077):
+            raise RuntimeError("unsafe state file")
+    # Ensure private mode even when opened as a library outside the CLI.
+    fd = os.open(STATE / "history.sqlite", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    os.close(fd)
 
 
 def save(name, obj):
@@ -54,6 +68,7 @@ class Log:
         self.desktop = desktop
         self.lock = threading.Lock()
         self.last = {}
+        self.trust_approvals = True
         self.db = sqlite3.connect(STATE / "history.sqlite", timeout=5, check_same_thread=False)
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.execute("PRAGMA trusted_schema=OFF")
@@ -63,6 +78,20 @@ class Log:
                 id INTEGER PRIMARY KEY, at INTEGER, level TEXT, path BLOB, reason TEXT, sha TEXT)""")
             self.db.execute("CREATE INDEX IF NOT EXISTS by_time ON events(at)")
             decisions.initialize(self.db)
+            ledger.initialize(self.db)
+            self.trust_approvals = ledger.verify(self.db)["valid"]
+
+    def record(self, action, actor, **fields):
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            ledger.add(self.db, action, actor, **fields)
+
+    def integrity(self):
+        with self.lock, self.db:
+            self.db.execute("BEGIN")
+            check = ledger.verify(self.db)
+            self.trust_approvals = check["valid"]
+            return check
 
     def emit(self, level, path, reason, sha="", *, context=""):
         """Return False only for a recorded, exact suppression. Keep repeat counts privately."""
@@ -73,10 +102,12 @@ class Log:
         with self.lock:
             with self.db:
                 self.db.execute("BEGIN IMMEDIATE")
-                if value:
+                if (value and self.trust_approvals and self.db.execute(
+                        "SELECT 1 FROM approvals WHERE key=?", (value,)).fetchone() and ledger.valid_policy(self.db)):
                     matched = self.db.execute("""UPDATE approvals SET repeats=repeats+1,last_seen=?
                                                 WHERE key=?""", (now, value))
                     if matched.rowcount:
+                        ledger.add(self.db, "suppressed", "scanner", finding=ledger.digest(value))
                         return False
                 # An event-only decision never hides a later observation via deduplication.
                 duplicate = self.db.execute("""SELECT 1 FROM events e WHERE at > ? AND level=?
@@ -91,10 +122,15 @@ class Log:
                     if not value:
                         self.db.execute("UPDATE events SET safety_key=? WHERE id=?",
                                         (decisions.event_key(ident, level, reason), ident))
+                    ledger.add(self.db, "detection", "scanner", event_id=ident,
+                               evidence=ledger.digest([ident, now, level, name.hex(), reason, sha,
+                                   value or decisions.event_key(ident, level, reason)]))
                     if ident % 100 == 0:
-                        self.db.execute("""DELETE FROM events WHERE (id <= ? OR at < ?)
-                            AND id NOT IN (SELECT event_id FROM approvals)""",
-                            (ident-5000, now-90*86400))
+                        deleted = self.db.execute("""DELETE FROM events WHERE (id <= ? OR at < ?)
+                            AND id NOT IN (SELECT event_id FROM approvals) RETURNING id""",
+                            (ident-5000, now-90*86400)).fetchall()
+                        for (event_id,) in deleted:
+                            ledger.add(self.db, "event_pruned", "system", event_id=event_id)
             if (not self.desktop or level == "limit" or
                     now-self.last.get(level, 0) < 45 or not Path("/usr/bin/notify-send").exists()):
                 return True
@@ -118,13 +154,14 @@ class Log:
         if safe_only:
             query += "id IN (SELECT event_id FROM approvals)"
         else:
-            query += "NOT EXISTS (SELECT 1 FROM approvals WHERE key=events.safety_key)"
+            query += "(? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=events.safety_key))"
         if not include_limits:
             query += " AND level != 'limit'"
         query += " ORDER BY id DESC LIMIT ?"
         with self.lock:
+            params = (count,) if safe_only else (not self.trust_approvals or not ledger.valid_policy(self.db), count)
             rows = []
-            for at, level, name, reason, sha, ident, key in self.db.execute(query, (count,)):
+            for at, level, name, reason, sha, ident, key in self.db.execute(query, params):
                 path = os.fsdecode(name) if raw_paths else safe(os.fsdecode(name))
                 item = (at, level, path, reason, sha)
                 if with_ids:

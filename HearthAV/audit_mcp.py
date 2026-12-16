@@ -7,10 +7,10 @@ from audit import AuditError, NOTICE, tools_for, invoke
 MODERN = "2026-07-28"
 LEGACY = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 META = "io.modelcontextprotocol/"
-INFO = {"name": "hearthav-audit", "version": "1.1.0"}
+INFO = {"name": "hearthav-audit", "version": "2.0.0"}
 CAPS = {"tools": {}}
 MAX_LINE = 65536
-INSTRUCTIONS = ("Read-only HearthAV history. Begin with hearthav_summary, then use its through_id "
+INSTRUCTIONS = ("Read-only HearthAV history. Check hearthav_security first. Use hearthav_summary and its through_id "
                 "for a stable list. Investigate related records with hearthav_get_event. "
                 "Only report what was recorded. Do not interpret a missing hash as safety. " + NOTICE)
 

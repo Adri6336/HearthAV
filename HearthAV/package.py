@@ -1,0 +1,135 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+"""Build an unprivileged, script-free Debian package for one audited inventory."""
+import hashlib
+import io
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+ROOT = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+if __name__ == "__main__":
+    if os.geteuid() == 0:
+        raise SystemExit("Build as a normal user")
+    sys.path.insert(0, str(ROOT))
+import guard
+
+PACKAGE = ROOT/f"hearthav_{guard.RELEASE}_amd64.deb"
+DEPENDENCIES = {"python3":"3.10", "python3-gi":"", "gir1.2-gtk-3.0":"", "systemd":"249",
+                "libclamav12":"1.5", "clamav":"1.5", "clamav-freshclam":"1.5", "libnotify-bin":""}
+DEPS = ", ".join(name+(f" (>= {version})" if version else "") for name, version in DEPENDENCIES.items())
+CONTROL = f"""Package: hearthav
+Version: {guard.RELEASE}
+Architecture: amd64
+Section: utils
+Priority: optional
+Maintainer: HearthAV maintainers <noreply@users.noreply.github.com>
+Depends: {DEPS}
+Homepage: https://github.com/Adri6336/HearthAV
+Description: User-level ClamAV scanner with a boot integrity guard
+ Local desktop monitoring and auditing. Enable with the reviewed installer.
+""".encode()
+EPOCH = "1700000000"
+
+
+def files():
+    data = {path:(ROOT/src).read_bytes() for path, src in guard.SOURCES.items()}
+    manifest = {"version":guard.RELEASE, "links":guard.LINKS,
+                "sha256":{path:guard.sha(blob) for path, blob in data.items()}}
+    data[guard.MANIFEST] = (guard.canonical(manifest)+"\n").encode()
+    # dpkg's supplemental verification format. Security checks use SHA-256.
+    lines = [hashlib.md5(data[k], usedforsecurity=False).hexdigest()+"  "+k+"\n" for k in sorted(data)]
+    return data, {"control":CONTROL, "md5sums":"".join(lines).encode()}
+
+
+def stage(root):
+    data, metadata = files()
+    for name, blob in {**data, **{"DEBIAN/"+k:v for k,v in metadata.items()}}.items():
+        path = root/name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(blob)
+        path.chmod(0o755 if name in guard.EXEC else 0o644)
+    for name, target in guard.LINKS.items():
+        path = root/name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.symlink_to(target)
+    for path in [root, *root.rglob("*")]:
+        if not path.is_symlink() and path.is_dir():
+            path.chmod(0o755)
+        os.utime(path, (int(EPOCH), int(EPOCH)), follow_symlinks=False)
+    if not guard.verify(root, os.getuid())["ok"]:
+        raise ValueError("Installation tree verification failed")
+
+
+def validate_tar(blob, data, links):
+    expected = set(data) | set(links)
+    dirs = {str(d) for key in expected for d in Path(key).parents}
+    seen = set()
+    with tarfile.open(fileobj=io.BytesIO(blob), mode="r:xz") as archive:
+        for entry in archive:
+            key = entry.name.removeprefix("./")
+            if key in seen or entry.uid or entry.gid or entry.pax_headers:
+                raise ValueError("Unexpected package metadata")
+            seen.add(key)
+            if key in dirs and entry.isdir() and entry.mode == 0o755:
+                continue
+            if key in links and entry.issym() and entry.linkname == links[key] and entry.mode == 0o777:
+                continue
+            if (key not in data or not entry.isreg() or entry.size != len(data[key])
+                    or entry.mode != (0o755 if key in guard.EXEC else 0o644)
+                    or archive.extractfile(entry).read() != data[key]):
+                raise ValueError("Unexpected package entry or different source files")
+    if seen != expected | dirs:
+        raise ValueError("Incomplete package")
+
+
+def validate(blob):
+    """Inspect the exact in-memory package. Never unpack a member from input onto disk."""
+    stream = io.BytesIO(blob)
+    if stream.read(8) != b"!<arch>\n":
+        raise ValueError("Expected Debian archive")
+    data, metadata = files()
+    for member in ("debian-binary", "control.tar.xz", "data.tar.xz"):
+        header = stream.read(60)
+        if header[:16].strip() != member.encode() or header[58:] != b"\x60\n":
+            raise ValueError("Invalid package layout")
+        size = int(header[48:58])
+        if size <= 0 or size > len(blob):
+            raise ValueError("Invalid archive bounds")
+        payload = stream.read(size)
+        if len(payload) != size or (size % 2 and stream.read(1) != b"\n"):
+            raise ValueError("Invalid archive member")
+        if member == "debian-binary":
+            if payload != b"2.0\n":
+                raise ValueError("Invalid package version")
+        elif member.startswith("control"):
+            validate_tar(payload, metadata, {})
+        else:
+            validate_tar(payload, data, guard.LINKS)
+    if stream.read(1):
+        raise ValueError("Additional archive members")
+
+
+def build(destination=PACKAGE):
+    with tempfile.TemporaryDirectory(prefix="hearthav-build-") as temp:
+        root = Path(temp)/"root"
+        stage(root)
+        out = Path(temp)/"release.deb"
+        subprocess.run(["/usr/bin/dpkg-deb", "--root-owner-group", "-Zxz", "-z6",
+                        "--build", root, out], check=True,
+                       env={"PATH":"/usr/bin:/bin", "LC_ALL":"C", "SOURCE_DATE_EPOCH":EPOCH})
+        blob = out.read_bytes()
+        validate(blob)
+        with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as temp_file:
+            temp_file.write(blob)
+            os.fchmod(temp_file.fileno(), 0o644)
+        os.replace(temp_file.name, destination)
+        print(guard.sha(blob), destination.name)
+
+
+if __name__ == "__main__":
+    build()

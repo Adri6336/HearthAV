@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=HearthAV
+Comment=Review security alerts and scan files
+Exec=/usr/bin/hearthav gui
+Icon=security-high
+Terminal=false
+Categories=System;Security;
+StartupNotify=true
