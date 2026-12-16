@@ -209,11 +209,11 @@ class Engine:
         kind, _, message = result.partition(" ")
         if kind == "ERR":
             return "error", "ClamAV could not finish scanning. " + message
-        if kind != "HIT":
+        if kind not in ("HIT", "REVIEW"):
             raise RuntimeError("invalid ClamAV scan response")
         if message.startswith(("Heuristics.Encrypted", "Heuristics.Limits", "Heuristics.Max")):
             return "limit", "ClamAV could not fully inspect this file. " + message
-        level = "review" if message.startswith(("Heuristics.", "PUA.")) else "match"
+        level = "review" if kind == "REVIEW" or message.startswith(("Heuristics.", "PUA.")) else "match"
         return level, "ClamAV · " + message
 
     def close(self):

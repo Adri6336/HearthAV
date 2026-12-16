@@ -6,6 +6,11 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/landlock.h>
+#include <linux/audit.h>
+#include <linux/filter.h>
+#include <linux/seccomp.h>
+#include <stddef.h>
+#include <sys/resource.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,6 +29,59 @@ static void fail(const char *message) {
 }
 static void check(cl_error_t err) {
     if (err != CL_SUCCESS) fail(cl_strerror(err));
+}
+
+// Install before libclamav initialization, even for manual scans. Only the
+// supervisor's pre-opened SOCK_SEQPACKET channel is needed. Inherit stricter limits.
+static void ceiling(int resource, rlim_t limit) {
+    struct rlimit pair;
+    if (getrlimit(resource, &pair)) fail("read process limit");
+    if (pair.rlim_cur > limit) pair.rlim_cur = limit;
+    pair.rlim_max = pair.rlim_cur;
+    if (setrlimit(resource, &pair)) fail("apply process limit");
+}
+
+#if defined(__x86_64__) && !defined(__ILP32__)
+#define ABI AUDIT_ARCH_X86_64
+#elif defined(__aarch64__)
+#define ABI AUDIT_ARCH_AARCH64
+#elif defined(__riscv) && __riscv_xlen == 64
+#define ABI AUDIT_ARCH_RISCV64
+#elif defined(__powerpc64__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+#define ABI AUDIT_ARCH_PPC64LE
+#else
+#error Unsupported seccomp architecture
+#endif
+#define DENY(name) BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_##name, 0, 1), \
+    BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_ERRNO | EPERM)
+
+static void isolate(void) {
+    ceiling(RLIMIT_CORE, 0);
+    ceiling(RLIMIT_AS, 3072*MB);
+    struct sock_filter code[] = {
+        BPF_STMT(BPF_LD|BPF_W|BPF_ABS, offsetof(struct seccomp_data, arch)),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, ABI, 1, 0),
+        BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_KILL_PROCESS),
+        BPF_STMT(BPF_LD|BPF_W|BPF_ABS, offsetof(struct seccomp_data, nr)),
+#ifdef __x86_64__
+        BPF_JUMP(BPF_JMP|BPF_JGE|BPF_K, 0x40000000, 0, 1),
+        BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_KILL_PROCESS),
+#endif
+#ifdef SYS_socketcall
+        DENY(socketcall),
+#endif
+        DENY(socket), DENY(socketpair), DENY(connect), DENY(bind), DENY(listen),
+        DENY(accept), DENY(accept4), DENY(io_uring_setup), DENY(io_uring_enter),
+        DENY(io_uring_register), DENY(execve), DENY(execveat), DENY(ptrace),
+        DENY(process_vm_readv), DENY(process_vm_writev), DENY(pidfd_getfd),
+        DENY(pidfd_send_signal), DENY(kill), DENY(bpf), DENY(unshare), DENY(setns),
+        BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_ALLOW)
+    };
+    struct sock_fprog filter = {.len = sizeof code / sizeof code[0], .filter = code};
+    if (syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0, &filter))
+        fail("seccomp filter unavailable");
+    if (socket(AF_INET, SOCK_STREAM, 0) != -1 || (errno != EPERM && errno != EAFNOSUPPORT))
+        fail("socket restriction self-check");
 }
 
 // Restrict new filesystem opens after loading the official signatures.
@@ -83,6 +141,7 @@ int main(int argc, char **argv) {
     if (argc != 2 || geteuid() == 0) fail("run via hearthav as a desktop user");
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) fail("no_new_privs");
     umask(0077);
+    isolate();
     check(cl_init(CL_INIT_DEFAULT));
     struct cl_engine *engine = cl_engine_new();
     if (!engine) fail("no engine");
@@ -120,7 +179,9 @@ int main(int argc, char **argv) {
         close(fd);
         if (result == CL_VIRUS) { verdict = CL_VERDICT_STRONG_INDICATOR; result = CL_SUCCESS; }
         if (verdict == CL_VERDICT_STRONG_INDICATOR || verdict == CL_VERDICT_POTENTIALLY_UNWANTED) {
-            snprintf(buf, sizeof(buf), "HIT %.450s%s%.200s", alert ? alert : "Unknown indicator",
+            snprintf(buf, sizeof(buf), "%s %.450s%s%.200s",
+                result == CL_SUCCESS && verdict == CL_VERDICT_STRONG_INDICATOR && alert ? "HIT" : "REVIEW",
+                alert ? alert : "Unknown indicator",
                 result ? " / incomplete: " : "", result ? cl_strerror(result) : "");
             reply(buf);
         } else if (result != CL_SUCCESS) {
