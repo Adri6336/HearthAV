@@ -29,6 +29,7 @@ SOURCES.update({
     "usr/lib/systemd/system/hearthav-guard.service": "system/hearthav-guard.service",
     "usr/lib/systemd/system/hearthav-monitor@.service": "system/hearthav-monitor@.service",
     "usr/lib/systemd/user/hearthav-notify.service": "system/hearthav-notify.service",
+    "usr/share/icons/hicolor/scalable/apps/hearthav.svg": "system/hearthav.svg",
     "usr/share/applications/hearthav.desktop": "system/hearthav.desktop",
     "usr/share/doc/hearthav/copyright": "LICENSE",
 })
