@@ -9,7 +9,9 @@ from pathlib import Path
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, GLib, Pango, GdkPixbuf
+from gi.repository import Gtk, GLib, Pango, GdkPixbuf, Gdk
+import audit
+import investigation
 import events
 import guard
 import preferences
@@ -57,7 +59,12 @@ CSS = b"""
 #hearth treeview:selected { background: #fbe2d4; color: #372938; }
 #hearth treeview header button { background: #f5f0ee; border-radius:0; }
 #hearth switch:checked { background-color:#aa492b; border-color:#aa492b; }
-#hearth .badge { color:#b24926; font-size:9pt; font-weight:bold; }
+#hearth .badge { color:#993c20; font-size:10pt; font-weight:bold; }
+#hearth button:focus, #hearth treeview:focus, #hearth switch:focus {
+ outline: 2px solid #9f4022; outline-offset: -3px; }
+#hearth .side button:focus { outline-color:#ffbd8e; }
+#hearth .review { background:#fff0e5; border:1px solid #f5c6a6; border-radius:12px; }
+#hearth .review label { color:#693522; }
 """
 
 
@@ -137,6 +144,11 @@ OPTIONS = [
         "Watch selected AI client settings and Python startup hooks.",
     ),
     (
+        "browser_watch",
+        "Check browser extensions",
+        "Review extension permissions, code changes and links to local applications.",
+    ),
+    (
         "deep_review",
         "Inspect unusual activity again",
         "Check the file tail or queue another scan of an unusual user program.",
@@ -184,6 +196,7 @@ class Window(Gtk.Window):
         self.records = self.job = None
         self.loading = self.closed = self.busy = False
         self.connect("destroy", self.shutdown)
+        self.connect("key-press-event", self.shortcut)
         self.set_titlebar(Gtk.HeaderBar(title="HearthAV", show_close_button=True))
         root = box(gap=0)
         self.add(root)
@@ -205,6 +218,7 @@ class Window(Gtk.Window):
         for name, icon in (
             ("Overview", "go-home-symbolic"),
             ("Activity", "view-list-symbolic"),
+            ("Investigate", "system-search-symbolic"),
             ("Protection", "security-high-symbolic"),
             ("Advanced", "preferences-system-symbolic"),
         ):
@@ -213,11 +227,14 @@ class Window(Gtk.Window):
             glyph = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON)
             put(line, glyph, label(name))
             nav.add(line)
+            nav.get_accessible().set_name(name)
+            if name == "Investigate":
+                nav.set_tooltip_text("Review findings and save a private report. Ctrl+I opens the selected Activity row.")
             nav.connect("clicked", lambda _, n=name: self.show_page(n))
             put(side, nav)
             self.nav[name] = nav
         self.sidebar = label("Local protection", wrap=True, role="muted")
-        side.pack_end(label("HearthAV    3.0", role="muted"), False, False, 4)
+        side.pack_end(label("HearthAV    4.0", role="muted"), False, False, 4)
         side.pack_end(self.sidebar, False, False, 4)
         self.actions = [
             button("Quick scan", lambda *_: self.start("scan"), True),
@@ -227,9 +244,10 @@ class Window(Gtk.Window):
         ]
         self.overview()
         self.activity_page()
+        self.review_page()
         self.options = {}
-        self.settings_page("Protection", OPTIONS[:7])
-        self.settings_page("Advanced", OPTIONS[7:])
+        self.settings_page("Protection", OPTIONS[:8])
+        self.settings_page("Advanced", OPTIONS[8:])
         footer = box()
         self.spinner = Gtk.Spinner()
         self.result = label(
@@ -252,12 +270,25 @@ class Window(Gtk.Window):
             GdkPixbuf.Pixbuf.new_from_file_at_scale(str(ICON), width, -1, True)
         )
 
-    def show_page(self, name):
+    def shortcut(self, _, event):
+        if (event.state & Gtk.accelerator_get_default_mod_mask() == Gdk.ModifierType.CONTROL_MASK
+                and event.keyval == Gdk.KEY_i):
+            if self.stack.get_visible_child_name() == "Activity" and self.selected():
+                self.open_case()
+            else:
+                self.show_page("Investigate")
+            return True
+        return False
+
+    def show_page(self, name, ident=None):
         self.stack.set_visible_child_name(name)
         for key, b in self.nav.items():
             getattr(b.get_style_context(), "add_class" if key == name else "remove_class")("current")
+            b.get_accessible().set_description("Current page" if key == name else "")
         if name == "Activity":
             self.refresh()
+        elif name == "Investigate":
+            self.load_review(ident)
 
     def overview(self):
         page = box(True, 15)
@@ -310,6 +341,8 @@ class Window(Gtk.Window):
         put(page, top)
         self.rows = Gtk.ListStore(str, str, str)
         self.table = Gtk.TreeView(model=self.rows)
+        self.table.get_accessible().set_name("Activity. Press Enter to investigate this finding.")
+        self.table.connect("row-activated", self.open_case)
         for idx, heading in enumerate(("Time", "Type", "Finding")):
             cell = Gtk.CellRendererText()
             cell.set_property("ypad", 9)
@@ -330,9 +363,240 @@ class Window(Gtk.Window):
         self.allow.set_sensitive(False)
         self.isolate.set_sensitive(False)
         buttons = box()
-        put(buttons, self.isolate, self.allow, button("Restore…", self.restore))
+        self.inspect = button("Investigate", self.open_case)
+        self.inspect.set_tooltip_text("View the timeline and export this finding. Ctrl+I")
+        self.inspect.set_sensitive(False)
+        put(buttons, self.inspect, self.isolate, self.allow, button("Restore…", self.restore))
         put(inside, self.detail, buttons)
         put(page, panel)
+
+    def open_case(self, *_):
+        row = self.selected()
+        if row:
+            self.show_page("Investigate", row[5])
+
+    def review_page(self):
+        self.review = self.review_text = self.review_id = None
+        self.review_loading = self.exporting = False
+        page = box(True, 12)
+        self.stack.add_named(page, "Investigate")
+        header = box()
+        header.pack_start(label("Investigate", role="heading"), True, True, 0)
+        self.refresh_report = button("Refresh", lambda *_: self.load_review(self.review_id))
+        self.export_report = button("Save .txt…", self.save_report, True)
+        self.export_report.set_tooltip_text("Save a private report and a separate AI instruction file.")
+        self.export_report.set_sensitive(False)
+        put(header, self.refresh_report, self.export_report)
+        put(page, header)
+
+        tile, about = card(True, 6, 15, "review")
+        self.review_status = label(wrap=True, role="smallhead")
+        self.review_scope = label(wrap=True, role="muted")
+        put(about, self.review_status, self.review_scope)
+        put(page, tile)
+        self.review_rows = Gtk.ListStore(str, str, str, str)
+        self.case_table = Gtk.TreeView(model=self.review_rows)
+        self.case_table.get_accessible().set_name("Review queue. Press Enter to inspect the selected event.")
+        for idx, title in enumerate(("ID", "UTC", "Type", "Observation")):
+            cell = Gtk.CellRendererText()
+            cell.set_property("ypad", 8)
+            cell.set_property("xpad", 9)
+            if idx == 3:
+                cell.set_property("ellipsize", Pango.EllipsizeMode.END)
+            column = Gtk.TreeViewColumn(title, cell, text=idx)
+            column.set_expand(idx == 3)
+            self.case_table.append_column(column)
+        self.case_table.get_selection().connect("changed", self.choose_case)
+        self.case_table.connect("row-activated", self.case_timeline)
+        page.pack_start(scroll(self.case_table), True, True, 0)
+
+        panel, detail = card(True, 8)
+        self.review_advice = label("Select a finding to review its context.", wrap=True)
+        self.review_advice.set_selectable(True)
+        actions = box()
+        self.all_cases = button("All groups", lambda *_: self.load_review(None))
+        self.timeline = button("View timeline", self.case_timeline)
+        put(actions, self.all_cases, self.timeline)
+        put(detail, self.review_advice, actions)
+        put(page, panel)
+        self.all_cases.set_sensitive(False)
+        self.timeline.set_sensitive(False)
+
+    def load_review(self, ident):
+        if self.exporting or self.review_loading:
+            self.result.set_text("Wait for the current report to finish, then select a finding.")
+            return
+        self.review_loading = True
+        self.review_id = ident
+        self.review = self.review_text = None
+        self.review_rows.clear()
+        self.export_report.set_sensitive(False)
+        self.timeline.set_sensitive(False)
+        self.refresh_report.set_sensitive(False)
+        self.all_cases.set_sensitive(False)
+        self.review_status.set_text("Checking the journal and protection status…")
+        self.review_scope.set_text("This view hides paths and file hashes.")
+        self.review_advice.set_text("")
+
+        def read():
+            try:
+                tool = "hearthav_investigate" if ident else "hearthav_triage"
+                view = audit.invoke(tool, {"id": ident} if ident else {})
+                status = investigation.coverage()
+                text = investigation.render(view, status)
+                GLib.idle_add(self.display_review, view, status, text)
+            except Exception:
+                GLib.idle_add(self.display_review, None, None, None)
+
+        threading.Thread(target=read, daemon=True).start()
+
+    def display_review(self, view, status, text):
+        self.review_loading = False
+        if self.closed:
+            return False
+        self.refresh_report.set_sensitive(True)
+        self.all_cases.set_sensitive(bool(self.review_id))
+        if not view:
+            self.review_status.set_text("This report is unavailable.")
+            self.review_scope.set_text("The event may have expired. Check local history or return to All groups.")
+            return False
+        self.review, self.review_text = view, text
+        self.export_report.set_sensitive(True)
+        if self.review_id:
+            rows = view["timeline"]
+            title = f"Timeline for #{self.review_id}   ·   {len(rows)} of {view['candidate_count']} observations"
+            self.case_table.get_accessible().set_name("Event timeline in UTC. Press Enter to change the focus.")
+        else:
+            rows = [g["focus"] for g in view["groups"]]
+            title = f"Review queue   ·   {len(rows)} of {view['group_count']} groups"
+            self.case_table.get_accessible().set_name("Review queue. Press Enter to inspect the selected event.")
+        risk = ("Check coverage" if status["heartbeat"] != "recent" or status.get("definitions") != "within_age_limit"
+                or status.get("watch_errors") or status["guard"] != "ready" or status["inventory"] != "passed"
+                or status.get("shield") in ("stale", "degraded") else "Local history consistent")
+        if status["heartbeat"] != "recent":
+            risk = "Monitor " + status["heartbeat"]
+        if view["unconfirmed_pauses"]:
+            risk = "Check pause outcome"
+        if not view["integrity"]["valid"]:
+            risk = "History verification failed"
+        self.review_status.set_text(title + "   ·   " + risk)
+        self.review_status.set_tooltip_text(
+            f"Monitor {status['heartbeat']}   ·   Guard {status['guard']}   ·   Inventory {status['inventory']}"
+        )
+        suffix = "   ·   Older findings omitted" if view["older_omitted"] or view["history_gap"] else ""
+        self.review_scope.set_text(
+            f"{view['as_of'].replace('T',' ')}   ·   {view['examined']} findings examined   ·   "
+            f"{view['coverage_gaps']} incomplete   ·   {view['approved_rows']} approved" + suffix
+        )
+        self.case_rows = rows
+        focus = 0
+        for i, item in enumerate(rows):
+            if item["id"] == self.review_id:
+                focus = i
+            text = item["observation"]
+            if item["approval_id"]:
+                text = "Approved   ·   " + text
+            self.review_rows.append([f"#{item['id']}", item["at"][5:-1].replace("T", " "),
+                                     item["level"].capitalize(), text])
+        if rows:
+            self.case_table.get_selection().select_path(focus)
+            self.case_table.scroll_to_cell(Gtk.TreePath.new_from_indices([focus]), None, True, 0.5, 0)
+        else:
+            self.review_advice.set_text("No findings in this snapshot. Check Advanced for coverage gaps.")
+        self.result.set_text("Save a private report and AI instructions. No data is sent from HearthAV.")
+        return False
+
+    def case_index(self):
+        model, it = self.case_table.get_selection().get_selected()
+        if it is not None:
+            return model.get_path(it).get_indices()[0]
+
+    def choose_case(self, *_):
+        index = self.case_index()
+        self.timeline.set_sensitive(False)
+        if index is None or not self.review:
+            return
+        item = self.case_rows[index]
+        self.timeline.set_sensitive(item["id"] != self.review_id and not self.exporting)
+        if self.review_id:
+            context = {
+                "focus": "Timeline focus",
+                "same_sha256": "Same file hash",
+                "same_subject_and_pid_within_5s": "Same subject and PID within five seconds",
+                "same_subject_only": "Same subject only",
+                "time_only": "Close in time only",
+            }[item["link"]]
+        else:
+            group = self.review["groups"][index]
+            by = "hash" if item["content"] else "subject"
+            context = f"{group['rows']} grouped by {by}   ·   {group['rules']} rules"
+        action = next((a for a in reversed(self.review["actions"]) if a["id"] == item["id"]), None)
+        detail = f"#{item['id']}   ·   {context}   ·   {item['location_hint'].replace('_', ' ')}"
+        if action:
+            detail += "   ·   " + action["action"].replace("_", " ")
+        guidance = investigation.advice(item)
+        if any(pause["id"] == item["id"] for pause in self.review["unconfirmed_pauses"]):
+            guidance = "Pause requested without a later resume or skip in this view. Check current status independently."
+        self.review_advice.set_text(detail + "\n" + guidance)
+
+    def case_timeline(self, *_):
+        index = self.case_index()
+        if index is not None and self.case_rows[index]["id"] != self.review_id:
+            self.load_review(self.case_rows[index]["id"])
+
+    def save_report(self, *_):
+        if self.exporting or not self.review_text:
+            return
+        text = self.review_text
+        scope = f"the timeline for #{self.review_id}" if self.review_id else "the review queue"
+        if not self.confirm(
+            "Save two private text files?",
+            f"This saves {scope} and separate AI instructions. Paths, hashes and raw messages are hidden. "
+            "Times, activity and security status are sensitive. Review both files before sharing.",
+            "Save files",
+        ):
+            return
+        self.exporting = True
+        for w in (self.export_report, self.refresh_report, self.timeline, self.all_cases):
+            w.set_sensitive(False)
+
+        def write():
+            try:
+                paths = investigation.write_pair(text)
+            except Exception:
+                paths = None
+            GLib.idle_add(self.saved_report, paths)
+
+        threading.Thread(target=write, daemon=False).start()
+
+    def saved_report(self, paths):
+        self.exporting = False
+        if self.closed:
+            return False
+        self.export_report.set_sensitive(True)
+        self.refresh_report.set_sensitive(True)
+        self.all_cases.set_sensitive(bool(self.review_id))
+        self.choose_case()
+        if not paths:
+            self.result.set_text("Report save failed. Check the permissions and space in your private state folder.")
+            return False
+        folder = str(Path(paths["report"]).parent)
+        self.result.set_text("Saved a local report and AI instructions. Review them before sharing.")
+        dialog = Gtk.Dialog(title="Reports saved", transient_for=self, modal=True)
+        dialog.add_button("Close", Gtk.ResponseType.CLOSE)
+        body = box(True, 12, pad=20)
+        path = Gtk.Entry(text=folder, editable=False)
+        path.get_accessible().set_name("Private report folder")
+        put(body, label("Two text files saved", role="smallhead"),
+            label(investigation.REPORT + "\n" + investigation.GUIDE),
+            label("Copy this folder path. In Files, press Ctrl+L and paste the path.", wrap=True), path)
+        dialog.get_content_area().add(body)
+        dialog.show_all()
+        path.grab_focus()
+        path.select_region(0, -1)
+        dialog.run()
+        dialog.destroy()
+        return False
 
     def settings_page(self, name, settings):
         page = box(True, 12)
@@ -357,6 +621,8 @@ class Window(Gtk.Window):
             self.scope = label(wrap=True, role="muted")
             self.model_info = label(wrap=True, role="muted")
             self.audit_info = label(wrap=True, role="muted")
+            self.shield_info = label(wrap=True, role="muted")
+            self.probes = label(wrap=True, role="muted")
             panel, body = card(True, 7)
             put(
                 body,
@@ -364,6 +630,8 @@ class Window(Gtk.Window):
                 self.scope,
                 self.model_info,
                 self.audit_info,
+                self.shield_info,
+                self.probes,
             )
             put(page, panel)
         else:
@@ -452,13 +720,16 @@ class Window(Gtk.Window):
             return True
         self.loading = True
         flags = self.safe_list.get_active(), self.limits.get_active()
+        # Building all 250 decision records takes hundreds of SQL calls. Skip that
+        # work while the table is hidden, after populating the initial snapshot.
+        load_rows = self.records is None or self.stack.get_visible_child_name() == "Activity"
 
         def work():
             try:
                 d = events.status()
                 history = self.log.recent(
                     250, flags[1], raw_paths=True, safe_only=flags[0], with_ids=True
-                )
+                ) if load_rows else None
                 latest = self.log.recent(1, False)
                 state = (
                     guard.readiness(guard.health()) if HERE == Path("/usr/lib/hearthav") else "portable"
@@ -468,7 +739,8 @@ class Window(Gtk.Window):
                     if d.get("counts", {}).get("match")
                     else False
                 )
-                GLib.idle_add(self.apply_status, flags, history, latest, d, state, hit)
+                shield = guard.shield_status() if HERE == Path("/usr/lib/hearthav") else None
+                GLib.idle_add(self.apply_status, flags, history, latest, d, state, hit, shield)
             except Exception as exc:
                 GLib.idle_add(self.refresh_failed, safe(exc))
 
@@ -482,11 +754,12 @@ class Window(Gtk.Window):
             self.result.set_text(msg)
         return False
 
-    def apply_status(self, flags, rows, latest, d, boot, hit):
+    def apply_status(self, flags, rows, latest, d, boot, hit, shield=None):
         self.loading = False
         if self.closed:
             return False
-        if flags != (self.safe_list.get_active(), self.limits.get_active()):
+        if (flags != (self.safe_list.get_active(), self.limits.get_active()) or
+                (rows is None and self.stack.get_visible_child_name() == "Activity")):
             self.refresh()
             return False
         show_safe = flags[0]
@@ -512,6 +785,8 @@ class Window(Gtk.Window):
                     else "Monitoring is active"
                 )
                 quiet = True
+        if shield and shield["state"] in ("stale", "degraded"):
+            title, quiet = "Check kernel protection coverage", False
         if d.get("audit", {}).get("valid") is False:
             title, quiet = "Critical · Check activity integrity", False
         if boot == "alert":
@@ -581,12 +856,32 @@ class Window(Gtk.Window):
             + "    ·    Activity integrity    "
             + ("verified" if d.get("audit", {}).get("valid") else "unconfirmed")
         )
+        probes = d.get("mappings", {})
+        self.probes.set_text(
+            f"Process observations    {probes.get('inspected', 0)} mapping checks    ·    "
+            f"{probes.get('tcp_checks', 0)} TCP checks    ·    {probes.get('tcp_correlated', 0)} correlations\n"
+            f"Incomplete checks    {probes.get('fd_partial', 0)} descriptor lists    ·    "
+            f"{probes.get('tcp_partial', 0)} TCP tables"
+            if d["active"] and p.get("watch_processes") and p.get("inspect_maps")
+            else "Process mapping and connection coverage off or unavailable"
+        )
+        if not shield or shield["state"] == "off":
+            self.shield_info.set_text(
+                "Kernel protection    " + ("Off. An administrator can enable it." if shield else "Requires a managed installation.")
+            )
+        else:
+            self.shield_info.set_text(
+                f"Kernel protection    {shield['state'].capitalize()}    ·    {shield['directories']} directories    ·    "
+                f"{shield['blocked']} executions blocked    ·    {shield['system_changes']} system changes    ·    "
+                f"{shield['overflows']} queue overflows    ·    {shield['watches']} watches    ·    "
+                f"{shield['gaps']} coverage gaps"
+            )
         self.learning.set_text(
             "    ·    ".join(x.split("samples")[0] + "samples" for x in descriptions)
             if p.get("learn") and d["active"]
             else "Check Advanced for coverage and learning status."
         )
-        if rows != self.records:
+        if rows is not None and rows != self.records:
             previous = self.selected()
             self.rows.clear()
             self.records = rows
@@ -616,6 +911,7 @@ class Window(Gtk.Window):
         self.isolate.set_sensitive(False)
         self.allow.set_sensitive(False)
         row = self.selected()
+        self.inspect.set_sensitive(bool(row))
         if row:
             at, kind, path, reason, sha, ident, decision = row
             marked = decision["marked_safe"]

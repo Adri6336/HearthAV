@@ -1,6 +1,26 @@
-# HearthAV audit API v1.4
+# HearthAV audit API v1.5
 
-Ask an AI to audit your local detection history through five read-only tools. The same queries are available from a terminal as JSON. No API key, cloud account, network listener or additional runtime package is required.
+Ask an AI to audit your local detection history through seven read-only tools. The same queries are available from a terminal as JSON. No API key, cloud account, network listener or additional runtime package is required.
+
+## Save a report and AI instructions
+
+Use **Investigate** to review the highest-priority groups. Select a row and choose **View timeline** or press **Enter** for a focused view. From **Activity**, select any finding and click **Investigate** or press **Ctrl+I**. The review is a snapshot. Use **Refresh** for newer observations and **All groups** to return to the queue.
+
+Choose **Save .txt…** to create two files from the current snapshot. Copy the folder path shown after saving. In Files, press **Ctrl+L** and paste the path. HearthAV creates a new directory under `~/.local/state/hearthav/reports/` for each export. Folders are owner-only (0700) and files are owner-only (0600). A local user can also request the same export from the CLI. The second example focuses on event 16. Replace 16 with an ID from your own history.
+
+~~~sh
+hearthav audit export
+hearthav audit export 16
+~~~
+
+- **HearthAV-report.txt** contains UTC observations, local integrity and coverage status, grouped priorities or a timeline, and linked action records. The status check runs separately just after the read transaction. A focused report includes counts across the examined history for context.
+- **HearthAV-AI-instructions.txt** asks an AI to cite evidence, distinguish observations from hypotheses, check for gaps and suggest next steps. Its SHA-256 reference to the report helps pair the files. A digest next to a report cannot authenticate its source.
+
+The CLI prints local paths and the report digest as JSON. MCP has **no export tool**. Sharing files remains a separate human decision. Inspect both files first. Times, activity and protection settings can be private. Keep private backups of evidence and remove exports when no longer needed. Log retention does not delete exports.
+
+For an AI with no connection to the PC, attach only the two reviewed files and request an assessment from the text alone. Never attach passwords, recovery keys or suspicious files. An AI with authorized, read-only access to the same HearthAV journal can also investigate through the tools below. Avoid giving it a shell or decision privileges. Treat its conclusions as recommendations for human review.
+
+The exports and investigation tools omit original messages, signature names, filenames, full paths, user names, process IDs, hashes of scanned files and paths, command lines and decision tokens. Stable review descriptions come from local rule definitions. Unknown messages receive generic descriptions. The two new queries keep this boundary even when a client has enabled local details for other tools. Access to other tools or the database can reveal more. These controls follow [OWASP guidance on separating untrusted data from instructions](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html) and [MCP security guidance](https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices). They cannot guarantee an AI will interpret evidence correctly.
 
 ## Connect an AI client
 
@@ -8,7 +28,7 @@ Choose a client that supports local [MCP over standard input and output](https:/
 
 1. Run `hearthav audit config` to print the client configuration for your installation. Use `hearthav audit config --allow-decisions` instead for an authorized reviewer who needs to change safe decisions.
 2. In your client's MCP settings, add the `hearthav` entry to its existing server list. Preserve any other servers. For a client with separate fields, use the absolute path printed by `command -v hearthav` as the executable and `mcp` as its only argument.
-3. Refresh the client's tool list and confirm that all five tools below are visible. The scanner can continue running while clients connect and disconnect.
+3. Refresh the client's tool list and confirm that all seven tools below are visible. The scanner can continue running while clients connect and disconnect.
 
 A useful first prompt is
 
@@ -22,9 +42,25 @@ A useful first prompt is
 | `hearthav_activity` | `hearthav audit activity --limit 20` | Paginated activity, integrity status, retention gap and next sequence cursor |
 | `hearthav_summary` | `hearthav audit` | Counts, range of IDs, most recent monitor heartbeat and current scan backlog |
 | `hearthav_list_events` | `hearthav audit list` | An ascending page of evidence, with a cursor for the next page |
+| `hearthav_triage` | `hearthav audit triage` | Prioritized groups, lead IDs, coverage counts, omissions and recorded actions |
+| `hearthav_investigate` | `hearthav audit investigate 16` | Timeline around a finding with an explicit basis for each link |
 | `hearthav_get_event` | `hearthav audit get 16` | One event by ID, review guidance and up to 20 related observations |
 
 For the last command, replace 16 with an ID from the list. Use `hearthav audit schema` for JSON tool descriptions and input schemas. The stdio implementation supports [version discovery and the earlier initialization handshake](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning). Tool results include JSON text for older clients and structured content for newer clients.
+
+## Triage and investigation
+
+Start with `hearthav_security`. Check live health, prior incidents, incomplete checks and guard coverage. Run `hearthav_triage` to select a group and pass its `focus.id` to `hearthav_investigate`. Here is a focused request with a five-minute window on each side.
+
+~~~json
+{"id": 16, "seconds": 300, "limit": 40}
+~~~
+
+- Both queries examine up to the latest 6,000 retained event rows in one read transaction. A focused request also includes the requested ID if it is older and still available. Both include approvals. Check `integrity.valid`, `history_gap`, `older_omitted`, `truncated` and `actions_truncated` before summarizing. These views complement paginated history. A chain check covers available activity and retained evidence bindings. It cannot authenticate a compromised account.
+- `subject` labels such as `S2` group identical recorded subjects. `content` labels such as `F1` group identical recorded SHA-256 values. The numbers are local to a single result and can change between queries. Use IDs and UTC times to connect results from the same journal.
+- Triage groups by digest if present and otherwise by subject. It shows one representative, counts and observation times for each group. When integrity checks pass it prioritizes rows without an approval. Signature matches, destructive bursts and urgent policy signals receive early review. Recency breaks ties. Priorities are heuristic. A representative cannot describe every finding in a group.
+- A timeline always includes its focus. It favors equal hashes, the same subject and PID within five seconds, then the same subject, then nearby events. The `seconds` parameter (1–3,600, default 120) applies only to the final, time-only category. Other links can span the examined history. An old path, PID or timestamp cannot prove a causal connection. The selected rows are displayed in UTC order.
+- `limit` accepts 1–50 groups or timeline rows and defaults to 25. Both queries show up to 40 recent decisions and automatic response actions explicitly linked by displayed ID, ordered by activity sequence. Manual vault actions may lack direct links. An action request does not confirm completion. A historical quarantine cannot establish a file's current location. Check `unconfirmed_pauses` for visible pause requests lacking a subsequent resume or skip for the same event. A backup timer can resume a program without recording a completion. Check activity separately when outcomes are unclear.
 
 ## Security and activity audit
 
@@ -55,7 +91,11 @@ Review the [platform guide](PLATFORM.md) before interpreting these fields. Use t
 
 The chain is local and unkeyed. Compare `activity.sequence` and `activity.head` with independent copies of the monitor’s `activity_checkpoint` journal entries at matching sequences. Review unexplained regressions, missing checkpoints and integrity failures before trusting decisions. A compromised account could fabricate an internally consistent history. Read-only queries provide no access to raw system journal entries, arbitrary files or administrator commands.
 
-## Protection status in 3.0
+## Protection status in 4.0
+
+The installed security query includes `shield`. The optional policy reports `off`, `active`, `stale` or `degraded`, along with counts for blocked execution attempts, protected system changes, watched directories, watches, queue overflows and gaps. Treat absent or stale data as unknown. A direct execution denial in Downloads does not prove malware. The policy cannot mediate every way of loading code. Inspect the configured service and local journal before drawing conclusions.
+
+Check `monitor.protections.browser_watch` for the observed browser policy. Browser observations can report broad permissions, native messaging changes and changes to extension code. Confirm expected browser and extension updates. The observations cannot establish which data an extension has accessed. `monitor.mapping_probes` includes TCP table checks, incomplete table reads, correlations and incomplete descriptor observations. A correlation indicates observed attributes. It does not show network content or establish a transfer. This API provides no live packet stream or browser history.
 
 The heartbeat summary in `hearthav audit security` includes the learning samples, readiness, alert counts, observed protection switches and economy state when available. Read the heartbeat timestamp before interpreting these fields. The local activity chain records preferences and the automatic actor, including response requests, skips, quarantine and pause/resume outcomes. A pause request without a matching completion needs investigation. The API cannot configure the monitor, move files or signal processes.
 
@@ -63,7 +103,7 @@ The service refuses simultaneous `--include-details` and `--allow-decisions`. Us
 
 ## Enable safe decisions
 
-Use `hearthav audit config --allow-decisions` to generate a client configuration that launches `hearthav mcp --allow-decisions`. Replace the existing HearthAV entry in the trusted client and reconnect. The server should advertise seven tools. The default server exposes the five audit tools alone. A tool request cannot grant itself decision access. Enabling decisions leaves path redaction in place.
+Use `hearthav audit config --allow-decisions` to generate a client configuration that launches `hearthav mcp --allow-decisions`. Replace the existing HearthAV entry in the trusted client and reconnect. The server should advertise nine tools. The default server exposes the seven audit tools alone. A tool request cannot grant itself decision access. Enabling decisions leaves path redaction in place.
 
 A client with decision access can silence a real threat. Give this access only to a trusted agent. Treat event text and filenames as untrusted. Have the agent inspect the evidence, verify the intended scope and follow your instructions before changing any decision. No tool can create arbitrary path exclusions. The server does not automatically approve any events.
 
@@ -168,4 +208,4 @@ Filenames, full paths and original free-text messages are hidden by default. Tim
 
 For local human review, use `hearthav audit get 16 --include-details`. A person launching the server may also enable `hearthav mcp --include-details` to share original paths and messages with that client. This is a startup choice. A tool call cannot enable it. All event data, especially filenames and raw messages, should be treated as untrusted.
 
-Remove the HearthAV entry from the AI client to disconnect it. The local antivirus will continue monitoring. To verify the API against a disposable journal, run `./test_audit.py`, `./test_decisions.py`, `./test_security.py`, `./test_resilience.py` and `./test_platform.py` in the source folder.
+Remove the HearthAV entry from the AI client to disconnect it. The local antivirus will continue monitoring. To verify the API against a disposable journal, run `./test_audit.py`, `./test_decisions.py`, `./test_security.py`, `./test_resilience.py` `./test_platform.py` and `/usr/bin/python3 -IB test_investigation.py` in the source folder.

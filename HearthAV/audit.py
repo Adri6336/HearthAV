@@ -15,8 +15,9 @@ from scanner import HOME, STATE, STALE, safe
 import decisions
 import ledger
 import guard
+import inspection
 
-VERSION = "1.4"
+VERSION = "1.5"
 LEVELS = ("match", "review", "change", "limit", "error")
 MAX_ID = 9007199254740991
 HASH = re.compile(r"[a-fA-F0-9]{64}")
@@ -32,6 +33,12 @@ GUIDE = {
 # Stable IDs for present and historical messages. Unknown messages stay generic
 # in the default view because errors can contain attacker-controlled paths.
 SIGNALS = {
+    "Browser extension combines broad site access with sensitive capabilities": "browser.permissions",
+    "Browser native messaging registration added or changed": "browser.native_messaging",
+    "Browser extension code added or changed": "browser.extension_change",
+    "Direct execution from Downloads denied by kernel policy": "shield.blocked",
+    "Protected system configuration event observed": "shield.configuration",
+    "Kernel protection coverage incomplete": "coverage.shield",
     "Python startup hook with high-risk behavior": "developer.python_startup",
     "Package installation hook with download or decoding indicators": "developer.install_hook",
     "Agent configuration launches a temporary or encoded command": "developer.agent_command",
@@ -64,6 +71,7 @@ SIGNALS = {
     "Definitions are over 72 hours old. Check clamav-freshclam.": "coverage.stale",
     "Definitions are over 72 hours old.": "coverage.stale",
 }
+SIGNALS.update(inspection.SIGNALS)
 LEGACY = decisions.LEGACY
 for change in ("Added", "Removed", "Changed"):
     SIGNALS[change + " a startup or login entry. Verify this was expected."] = "startup." + change.lower()
@@ -128,12 +136,14 @@ def heartbeat():
                 "learning": {k: {j: int(data.get("baseline",{}).get(k,{}).get(j,0))
                                  for j in ("samples","alerts","ready","seconds")} for k in ("file","process")},
                 "protections": {k:data.get("protections",{}).get(k) is True
-                                for k in ("learn","watch_processes","inspect_maps","auto_quarantine","pause_process")},
+                                for k in ("learn","watch_processes","inspect_maps","developer_watch",
+                                          "browser_watch","deep_review","auto_quarantine","pause_process")},
                 "economy": data.get("power",{}).get("economy") is True,
                 "mapping_probes": {k: int(data.get("mappings", {}).get(k, 0))
-                                   for k in ("inspected", "unavailable", "partial")},
+                                   for k in ("inspected", "unavailable", "partial", "tcp_checks",
+                                             "tcp_partial", "tcp_correlated", "fd_partial")},
                 "enumerating": bool(data.get("enumerating"))}
-    except (AttributeError, OSError, KeyError, TypeError, ValueError, OverflowError, AuditError):
+    except (AttributeError, OSError, KeyError, TypeError, ValueError, OverflowError, RecursionError, AuditError):
         return {"heartbeat": "unavailable"}
 
 
@@ -148,8 +158,10 @@ def classify(level, reason):
     reason = LEGACY.get(reason, reason)
     if reason in SIGNALS:
         rule = SIGNALS[reason]
-        kind = ("process" if pid is not None else "startup" if level == "change" else
-                "coverage" if level in ("limit", "error") else
+        kind = ("coverage" if level in ("limit", "error") else
+                "browser" if rule.startswith("browser.") else
+                "kernel_policy" if rule.startswith("shield.") else
+                "process" if pid is not None else "startup" if level == "change" else
                 "bulk_activity" if rule.startswith("activity.") else "file_heuristic")
         return kind, rule, reason, pid
     for prefix in ("ClamAV · ", "ClamAV could not fully inspect this file. "):
@@ -269,6 +281,11 @@ def query(db, tool, args, details):
     last = last or 0
     result = {"api_version": VERSION, "as_of": utc(time.time()), "first_available_id": floor,
               "latest_id": last, "local_details_included": details, "handling": NOTICE}
+    if tool in ("hearthav_triage", "hearthav_investigate"):
+        import investigation
+        result["local_details_included"] = False
+        result.update(investigation.snapshot(db, args))
+        return result
     if tool == "hearthav_activity":
         result.update(ledger.page(db, args.get("after_id", 0), args.get("limit", 20)))
         return result
@@ -348,7 +365,7 @@ def invoke(tool, arguments, details=False, *, writer=None):
         return dict(api_version=VERSION, as_of=utc(time.time()), handling=NOTICE,
                     installation="system" if installed else "source", monitor=heartbeat(),
                     guard=guard.health() if installed else None, package=guard.verify() if installed else None,
-                    activity=check)
+                    shield=guard.shield_status() if installed else None, activity=check)
     try:
         if tool in WRITES:
             if writer not in ("mcp", "cli"):
@@ -364,7 +381,7 @@ def invoke(tool, arguments, details=False, *, writer=None):
             return query(db, tool, arguments, details)
     except FileNotFoundError:
         raise AuditError("no_history", "HearthAV history is unavailable. Has the monitor run?") from None
-    except (OSError, sqlite3.Error, TypeError, ValueError, OverflowError):
+    except (OSError, sqlite3.Error, TypeError, ValueError, AttributeError, KeyError, OverflowError, RecursionError):
         raise AuditError("history_unavailable", "Cannot read a consistent HearthAV history. Retry or check it locally.") from None
 
 
@@ -395,6 +412,14 @@ def spec(name, description, properties, required=()):
 
 SPECS = {t["name"]: t for t in (
     spec("hearthav_security", "Check installation, guard, kernel and firmware indicators, visibility gaps and local activity chain. "+NOTICE, {}),
+    spec("hearthav_triage", "Prioritize groups from up to 6000 recent findings, including approvals. "
+         "Check integrity and omissions. Group labels are local to this reply. "+NOTICE,
+         {"limit": integer("Maximum groups to show, default 25.", 1, 50)}),
+    spec("hearthav_investigate", "Review an event with linked findings and recorded actions. "
+         "Equal hashes and subjects can span the examined set. Report time-only links separately. "+NOTICE,
+         {"id": integer("Focus event ID.", 1),
+          "seconds": integer("Time-only window on each side, default 120 seconds.", 1, 3600),
+          "limit": integer("Maximum timeline rows including focus, default 25.", 1, 50)}, ["id"]),
     spec("hearthav_activity", "Redacted activity trail. Use its own sequence cursor, separate from event IDs. "+NOTICE,
          {"after_id": integer("Exclusive activity sequence."), "limit": integer("Page size, default 20.", 1, 50)}),
     spec("hearthav_summary", "Count alerts and incomplete checks. Default hides safe decisions. Use safe_only for those. "
@@ -438,9 +463,12 @@ def cli(argv):
         def error(self, message):
             invalid("Invalid command line. Use hearthav audit --help.")
 
-    p = Parser(prog="hearthav audit", description="Query history or manage one safe decision by ID.")
-    p.add_argument("action", choices=("security", "activity", "summary", "list", "get", "mark-safe", "undo-safe", "schema", "config"), nargs="?", default="summary")
-    p.add_argument("id", nargs="?", type=int, help="one event ID for get")
+    p = Parser(prog="hearthav audit", description="Query history, export a private report or manage a safe decision.")
+    p.add_argument("action", choices=("security", "activity", "summary", "list", "get", "triage",
+                                       "investigate", "export", "mark-safe", "undo-safe", "schema", "config"),
+                   nargs="?", default="summary",
+                   help="export saves two redacted text files in the private HearthAV reports folder")
+    p.add_argument("id", nargs="?", type=int, help="event ID for get, investigate or decisions, optional for export")
     p.add_argument("--review-token", help="decision.review_token from the get command")
     p.add_argument("--safe-only", action="store_true", default=None, help="show approved detections only")
     p.add_argument("--allow-decisions", action="store_true", help="include decision tools in config or schema")
@@ -449,7 +477,8 @@ def cli(argv):
     p.add_argument("--since", help="UTC timestamp YYYY-MM-DDTHH:MM:SSZ")
     p.add_argument("--after-id", type=int, help="exclusive lower cursor")
     p.add_argument("--through-id", type=int, help="inclusive snapshot end")
-    p.add_argument("--limit", type=int, help="list page size from 1 to 50")
+    p.add_argument("--limit", type=int, help="page or review size from 1 to 50")
+    p.add_argument("--seconds", type=int, help="investigate time-only window from 1 to 3600 seconds each side")
     p.add_argument("--include-details", action="store_true", help="also show paths and raw messages locally")
     try:
         args = vars(p.parse_args(argv))
@@ -457,14 +486,22 @@ def cli(argv):
         details = args.pop("include_details")
         enabled = args.pop("allow_decisions")
         params = {k: v for k, v in args.items() if v is not None}
-        if action in ("config", "schema"):
+        if action == "export":
+            if enabled or details or params.keys() - {"id"}:
+                invalid("Export only accepts an optional event ID. Reports are always redacted.")
+            import investigation
+            out = investigation.export(params.get("id"))
+        elif action in ("config", "schema"):
             if params or details:
                 invalid("This command takes no arguments.")
             out = config(enabled) if action == "config" else {"api_version": VERSION, "tools": list(tools_for(enabled).values())}
         else:
             if enabled:
                 invalid("Use --allow-decisions with config or schema only.")
+            if details and action in ("triage", "investigate"):
+                invalid("Investigation views are always redacted.")
             out = invoke({"activity": "hearthav_activity", "security": "hearthav_security",
+                          "triage": "hearthav_triage", "investigate": "hearthav_investigate",
                           "summary": "hearthav_summary", "list": "hearthav_list_events",
                           "get": "hearthav_get_event", "mark-safe": "hearthav_mark_safe",
                           "undo-safe": "hearthav_undo_safe"}[action], params, details, writer="cli")

@@ -145,9 +145,9 @@ class Decisions(unittest.TestCase):
         writer = audit_mcp.Server(allow_decisions=True)
         for server in (reader,writer):
             rpc(server,"initialize",protocolVersion="2025-11-25")
-        self.assertEqual(len(rpc(reader,"tools/list")["result"]["tools"]),5)
+        self.assertEqual(len(rpc(reader,"tools/list")["result"]["tools"]),7)
         tools=rpc(writer,"tools/list")["result"]["tools"]
-        self.assertEqual(len(tools),7)
+        self.assertEqual(len(tools),9)
         self.assertFalse(tools[-1]["annotations"]["readOnlyHint"])
         args={"id":1, "review_token": self.get()["decision"]["review_token"]}
         self.assertIn("error",rpc(reader,"tools/call",name="hearthav_mark_safe",arguments=args))

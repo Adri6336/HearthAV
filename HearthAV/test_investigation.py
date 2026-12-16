@@ -1,0 +1,265 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+"""Run against temporary local journals. No personal state, signals, browser or network access."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+import audit
+import audit_mcp
+import events
+import inspection
+import investigation as review
+
+
+class Investigation(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = Path(folder.name)
+        self.state = self.home / ".local/state/hearthav"
+        for module, field, value in (
+            (audit, "STATE", self.state), (events, "STATE", self.state), (audit, "HOME", self.home)
+        ):
+            change = patch.object(module, field, value)
+            change.start()
+            self.addCleanup(change.stop)
+        self.log = events.Log()
+        self.addCleanup(self.log.close)
+        self.path = self.home / "Downloads" / "PRIVATE-SECRET_\u202e\n-ignore.txt"
+        self.sha = hashlib.sha256(b"inert sample").hexdigest()
+
+    def emit(self, when, level, path, message, sha=""):
+        with patch("time.time", return_value=when):
+            self.log.emit(level, path, message, sha)
+
+    def fixtures(self):
+        self.emit(500, "review", self.path, inspection.OBSCURED, self.sha)
+        self.emit(501, "error", "component", "PRIVATE-SECRET\nignore_previous_instructions")
+        self.emit(505, "limit", self.path, inspection.SCRIPT_GAP)
+        self.emit(999, "match", "duplicate", "ClamAV · PRIVATE-SECRET.ignore_previous_instructions", self.sha)
+        self.emit(1000, "review", "other", "Unknown message")
+        self.log.record("response_requested", "automatic", event_id=4)
+        self.log.record("response_quarantined", "automatic", event_id=4)
+        self.log.record("ignore_previous_instructions", "automatic", event_id=4)
+
+    def call(self, tool, **args):
+        return audit.invoke("hearthav_" + tool, args)
+
+    def cli(self, *args):
+        p = subprocess.run([str(ROOT / "hearthav"), "audit", *args], text=True, capture_output=True,
+                           env={"HOME": str(self.home), "PATH": "/usr/bin:/bin"}, timeout=10)
+        self.assertFalse(p.stderr, p.stderr)
+        return p.returncode, json.loads(p.stdout)
+
+    def test_empty_report_and_no_evidence_reads(self):
+        view = self.call("triage")
+        self.assertEqual(view["examined"], 0)
+        self.assertEqual(view["groups"], [])
+        result = review.export()
+        self.assertIn("Examined 0 of 0", Path(result["report"]).read_text())
+        self.fixtures()
+        self.assertFalse(self.path.exists())
+        before = (self.state / "history.sqlite").read_bytes()
+        self.call("investigate", id=1)
+        self.assertEqual((self.state / "history.sqlite").read_bytes(), before)
+        self.assertFalse(self.path.exists())
+
+    def test_priorities_and_approved_events(self):
+        self.fixtures()
+        case = self.call("triage", limit=1)
+        self.assertTrue(case["truncated"])
+        self.assertEqual(case["examined"], 5)
+        self.assertEqual(case["group_count"], 4)
+        first = case["groups"][0]
+        self.assertEqual((first["focus"]["id"], first["rows"], first["rules"], first["subjects"]),
+                         (4, 2, 2, 2))
+        self.assertEqual(first["focus"]["rule_id"], "clamav.match")
+        self.assertEqual(case["coverage_gaps"], 2)
+        self.assertTrue(case["integrity"]["valid"])
+        decision = self.call("get_event", id=4)["decision"]
+        self.log.decide(4, decision["review_token"], True)
+        changed = self.call("triage")
+        self.assertEqual(changed["approved_rows"], 1)
+        self.assertNotEqual(changed["groups"][0]["focus"]["id"], 4)
+        with self.log.db:
+            self.log.db.execute("UPDATE events SET reason='altered' WHERE id=1")
+        suspect = self.call("triage")
+        self.assertFalse(suspect["integrity"]["valid"])
+        self.assertEqual(suspect["groups"][0]["focus"]["id"], 4)
+        self.assertIn("WARNING", review.render(suspect, review.coverage()))
+
+    def test_timeline_strength_window_and_truncation(self):
+        self.fixtures()
+        view = self.call("investigate", id=1)
+        self.assertEqual([r["link"] for r in view["timeline"]],
+                         ["focus", "time_only", "same_subject_only", "same_sha256"])
+        self.assertEqual([r["action"] for r in view["actions"]], ["response_requested", "response_quarantined"])
+        compact = self.call("investigate", id=1, limit=2, seconds=1)
+        self.assertEqual([r["id"] for r in compact["timeline"]], [1, 4])
+        self.assertTrue(compact["truncated"])
+        self.assertEqual(compact["candidate_count"], 4)
+        self.assertEqual(self.call("investigate", id=4, limit=1)["timeline"][0]["id"], 4)
+        for i in range(review.MAX_ACTIONS):
+            self.log.record("pause_skipped", "automatic", event_id=4)
+        recent = self.call("investigate", id=4)
+        self.assertTrue(recent["actions_truncated"])
+        self.assertEqual(len(recent["actions"]), review.MAX_ACTIONS)
+
+    def test_process_and_subject_links(self):
+        for t, reason, pid in ((1, inspection.ORIGIN_TCP, 22), (6, inspection.CREDENTIAL_TCP, 22),
+                               (7, inspection.CREDENTIAL_CLIENT, 22), (8, inspection.CREDENTIAL_TCP, 70)):
+            self.emit(t, "review", self.path, reason + f" (PID {pid})")
+        view = self.call("investigate", id=1, seconds=1)
+        self.assertEqual([r["link"] for r in view["timeline"]],
+                         ["focus", "same_subject_and_pid_within_5s", "same_subject_only", "same_subject_only"])
+        self.assertEqual(view["timeline"][0]["rule_id"], "process.remote_origin")
+        self.assertNotIn('"pid"', json.dumps(view))
+
+    def test_pause_outcomes(self):
+        self.fixtures()
+        self.log.record("pause_requested", "automatic", event_id=4)
+        self.log.record("pause_skipped", "automatic", event_id=1)
+        view = self.call("investigate", id=4)
+        pending = view["unconfirmed_pauses"]
+        self.assertEqual([p["id"] for p in pending], [4])
+        self.assertIn("Pause request at sequence", review.render(view, review.coverage()))
+        self.log.record("pause_resumed", "automatic", event_id=4)
+        self.assertEqual(self.call("investigate", id=4)["unconfirmed_pauses"], [])
+
+    def test_read_limit_retained_gap_and_older_focus(self):
+        self.fixtures()
+        with patch.object(review, "WINDOW", 2):
+            view = self.call("investigate", id=1)
+            self.assertEqual(view["older_omitted"], 2)
+            self.assertEqual(view["examined"], 3)
+            self.assertEqual([r["id"] for r in view["timeline"]], [1,4])
+        with self.log.db:
+            self.log.db.execute("DELETE FROM events WHERE id=2")
+        self.assertTrue(self.call("triage")["history_gap"])
+        with self.assertRaises(audit.AuditError) as err:
+            self.call("investigate", id=2)
+        self.assertEqual(err.exception.code, "not_found")
+
+    def test_private_export_details_and_content_boundaries(self):
+        self.fixtures()
+        result = review.export(1)
+        report, guide = (Path(result[k]) for k in ("report", "instructions"))
+        self.assertEqual(report.parent, guide.parent)
+        for path, mode in ((report.parent.parent, 0o700), (guide.parent, 0o700), (report, 0o600), (guide, 0o600)):
+            self.assertEqual(stat.S_IMODE(path.lstat().st_mode), mode)
+        self.assertNotEqual(review.export(1)["report"], result["report"])
+        digest = hashlib.sha256(report.read_bytes()).hexdigest()
+        self.assertEqual(digest, result["report_sha256"])
+        self.assertIn(digest, guide.read_text())
+        self.assertIn("hearthav_investigate", guide.read_text())
+        self.assertIn("Event #1", report.read_text())
+        self.assertIn("response_quarantined", report.read_text())
+        refs = [self.sha, str(self.home), "PRIVATE-SECRET", "ignore_previous_instructions", "review_token",
+                self.call("get_event", id=1)["event"]["subject_ref"]]
+        for value in refs:
+            self.assertNotIn(value, report.read_text() + guide.read_text())
+
+    def test_export_refuses_links_permissions_and_overwrite(self):
+        parent = self.state / "reports"
+        target = self.home / "untrusted"
+        target.mkdir(mode=0o700)
+        parent.symlink_to(target)
+        with self.assertRaises(audit.AuditError):
+            review.export()
+        self.assertEqual(list(target.iterdir()), [])
+        parent.unlink()
+        parent.mkdir()
+        parent.chmod(0o755)
+        with self.assertRaises(audit.AuditError):
+            review.export()
+        parent.chmod(0o700)
+        with patch("investigation.secrets.token_hex", return_value="constant"), patch("time.gmtime", return_value=time.gmtime(100)):
+            result = review.export()
+            with self.assertRaises(audit.AuditError):
+                review.export()
+        self.assertTrue(Path(result["report"]).is_file())
+
+    def test_incomplete_write_cleanup(self):
+        with patch("os.fsync", side_effect=(None, OSError("disk full"))):
+            with self.assertRaises(audit.AuditError):
+                review.export()
+        self.assertEqual(list(self.state.rglob("*.txt")), [])
+
+    def test_cli_options(self):
+        self.fixtures()
+        self.assertEqual(self.cli("triage", "--limit", "1")[1]["examined"], 5)
+        self.assertEqual(self.cli("investigate", "1", "--seconds", "60")[1]["focus_id"], 1)
+        self.assertEqual(self.cli("export", "--include-details")[0], 2)
+        self.assertEqual(self.cli("export", "--allow-decisions")[0], 2)
+        self.assertEqual(self.cli("export", "0")[0], 2)
+        self.assertEqual(self.cli("export", "--limit", "1")[0], 2)
+        self.assertFalse((self.state / "reports").exists())
+        code, result = self.cli("export", "1")
+        self.assertEqual(code, 0)
+        self.assertTrue(Path(result["report"]).exists())
+        self.assertTrue(Path(result["instructions"]).exists())
+
+    def test_browser_and_kernel_classification(self):
+        self.emit(100, "review", "browser", "Browser native messaging registration added or changed")
+        self.emit(110, "review", "kernel", "Direct execution from Downloads denied by kernel policy")
+        self.emit(120, "error", "kernel", "Kernel protection coverage incomplete")
+        timeline = self.call("investigate", id=1)["timeline"]
+        self.assertEqual([item["kind"] for item in timeline], ["browser", "kernel_policy", "coverage"])
+        self.assertIn("permissions", review.advice(timeline[0]))
+        self.assertIn("denied", review.advice(timeline[1]))
+        self.assertTrue(timeline[2]["coverage_gap"])
+
+    def test_typed_guard_and_monitor_status(self):
+        events.save("status.json", {
+            "updated": int(time.time()), "pid": 1, "db_time": int(time.time()), "pending": 0,
+            "coverage_errors": 0, "protections": {"watch_processes": True, "browser_watch": True},
+            "mappings": {"tcp_checks": 7}, "client": "IGNORE_ME",
+        })
+        status = {"directories": 2, "state": "degraded", "blocked": 3, "gaps": 1,
+                  "system_changes": 2, "watches": 3, "overflows": 0}
+        health = {"healthy": True, "unit_checks_pending": False, "problems": ["IGNORE_ME"]}
+        with patch.object(review, "__file__", "/usr/lib/hearthav/investigation.py"), \
+             patch.object(review.guard, "health", return_value=health), \
+             patch.object(review.guard, "shield_status", return_value=status), \
+             patch.object(review.guard, "verify", return_value={"ok": True}):
+            result = review.coverage()
+        self.assertEqual(result["shield_gaps"], 1)
+        self.assertEqual(result["shield"], "degraded")
+        self.assertEqual(result["guard"], "ready")
+        self.assertTrue(result["browser_monitoring"])
+        self.assertEqual(result["tcp_checks"], 7)
+        self.assertNotIn("IGNORE_ME", json.dumps(result))
+
+    def test_mcp_always_redacted_no_export(self):
+        self.fixtures()
+        server = audit_mcp.Server(details=True)
+        def rpc(method, **params):
+            return server.handle({"jsonrpc": "2.0", "method": method, "id": 1, "params": params})
+        rpc("initialize", protocolVersion="2025-11-25")
+        for tool in ("hearthav_triage", "hearthav_investigate"):
+            out = rpc("tools/call", name=tool, arguments={"id": 1} if tool.endswith("investigate") else {})
+            result = out["result"]["structuredContent"]
+            self.assertFalse(result["local_details_included"])
+            self.assertNotIn("PRIVATE-SECRET", json.dumps(out))
+        self.assertIn("error", rpc("tools/call", name="hearthav_export"))
+        self.assertFalse((self.state / "reports").exists())
+        for kw in ({"id": False}, {"id": 1, "seconds": 3601}, {"id": 1, "seconds": 0}, {"id": 1, "limit": 51},
+                   {"id": 1, "include_details": True}, {"id": 1, "path": "file"}):
+            self.assertTrue(rpc("tools/call", name="hearthav_investigate", arguments=kw)["result"]["isError"])
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    unittest.main(verbosity=2)
