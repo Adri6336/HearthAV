@@ -1,6 +1,6 @@
-# HearthAV 2.0 · Linux desktop guide
+# HearthAV 2.0.1 · Linux desktop guide
 
-**Pre-deployment build.** The installer changes system files and boot settings. Review the [security audit and VM acceptance plan](SECURITY.md) before granting access. No system installation, migration or reboot was performed during development.
+The installer changes system files and boot settings. Review the [security audit](SECURITY.md) and [disposable VM results](VM-TESTS.md) before deployment. Version 2.0.1 fixes a service verification failure seen on Ubuntu 22.04 with 2.0.0.
 
 After [installation](#installation-and-rebuild), systemd starts a monitor for one configured account at boot. A separate integrity service monitors the installed files. Look for **HearthAV** in Applications, or run `hearthav gui`. The boot monitor continues when you close the window. Closing the window during a manual scan cancels that manual scan.
 
@@ -111,12 +111,12 @@ sudo apt install clamav clamav-freshclam libclamav12 python3 python3-gi gir1.2-g
 
 ### Before installation
 
-Use a disposable VM first. Obtain a trusted copy of the entire release, verify its provenance and compare the archive and package hashes to the release checksums through a trusted channel. A checksum included alongside a download cannot authenticate the publisher. From the extracted HearthAV directory inspect the package and run the unprivileged checks.
+For configurations beyond the tested VM, trial installation on a disposable clone first. Obtain a trusted copy of the entire release, verify its provenance and compare the archive and package hashes to the release checksums through a trusted channel. A checksum included alongside a download cannot authenticate the publisher. From the extracted HearthAV directory inspect the package and run the unprivileged checks.
 
 ~~~sh
-sha256sum hearthav_2.0.0_amd64.deb
-dpkg-deb --info hearthav_2.0.0_amd64.deb
-dpkg-deb --contents hearthav_2.0.0_amd64.deb
+sha256sum hearthav_2.0.1_amd64.deb
+dpkg-deb --info hearthav_2.0.1_amd64.deb
+dpkg-deb --contents hearthav_2.0.1_amd64.deb
 ./tests.py
 ./test_audit.py
 ./test_decisions.py
@@ -134,11 +134,13 @@ Close any old HearthAV windows and pause client connections. Preserve a private 
 /usr/bin/hearthav audit security
 ~~~
 
+The installer provisions a locked system account named hearthav-verify for the guard. It can upgrade a configured 2.0.0 package even if its startup check timed out. An earlier incident may remain visible after recovery. Check the current guard result and journal. The status command reports pending checks and returns 2 during the initial service check window, typically 30 seconds.
+
 A recognized v1 user service is disabled and stopped. The old service and desktop files get a .v1-disabled suffix. The existing command link is redirected to the root-owned launcher. The old application directory remains dormant. Update clients to use /usr/bin/hearthav directly. Unrecognized or conflicting files stop migration. The installer checks service status and waits up to three minutes for a healthy monitor. Check the journal and coverage after the first reboot. A failed install can leave a partial state.
 
 ### Removal
 
-Run ./uninstall.sh as the same desktop account from a trusted release. It stops the relay and boot services, removes the system package and cleans up the migrated shortcut. It keeps user history, quarantine, legacy backups, guard state and the system's FreshClam updater. It does not automatically reactivate the earlier monitor.
+Run ./uninstall.sh as the same desktop account from a trusted release. It stops the relay and boot services, removes the system package and cleans up the migrated shortcut. It keeps user history, quarantine, legacy backups, the locked guard account and group, guard state and the system's FreshClam updater. It does not automatically reactivate the earlier monitor.
 
 ### Rebuild from source
 

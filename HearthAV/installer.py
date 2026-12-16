@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Single-account installation. Only OS utilities are ever invoked through sudo."""
 import argparse
+import grp
 import os
 from pathlib import Path
 import pwd
@@ -21,6 +22,7 @@ import package
 ENV = {"PATH":"/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL":"C"}
 SYSTEMCTL = "/usr/bin/systemctl"
 GUARD = "hearthav-guard.service"
+IDENTITY = "hearthav-verify"
 RELAY = "hearthav-notify.service"
 UPDATER = "clamav-freshclam.service"
 LEGACY = "30728ba1ddc87956b170b7d5fe71c88a0b6863cdbadf72b81d95a5e10543761b"
@@ -53,7 +55,7 @@ def session(*args, check=True):
 
 
 def admin(program, *args, data=None, discard=False):
-    require(program in ("mktemp", "tee", "sha256sum", "dpkg", "unlink", "rmdir", "systemctl"),
+    require(program in ("mktemp", "tee", "sha256sum", "dpkg", "unlink", "rmdir", "systemctl", "systemd-sysusers"),
             "Unexpected administrative command")
     command = ["/usr/bin/"+program, *args]
     print("Administrative action", " ".join(command), flush=True)
@@ -174,6 +176,26 @@ def check_prefixes():
             continue  # The missing suffix is created by dpkg below the trusted prefix.
 
 
+def guard_identity(*, allow_missing):
+    # Do not give the guard an existing interactive or otherwise privileged account.
+    try:
+        account = pwd.getpwnam(IDENTITY)
+    except KeyError:
+        account = None
+    try:
+        group = grp.getgrnam(IDENTITY)
+    except KeyError:
+        group = None
+    if allow_missing and account is None and group is None:
+        return
+    require(account is not None and group is not None and
+            0 < account.pw_uid < 1000 and 0 < account.pw_gid < 1000 and
+            account.pw_gecos == "HearthAV integrity service" and account.pw_dir == "/nonexistent" and
+            account.pw_shell == "/usr/sbin/nologin" and account.pw_gid == group.gr_gid and
+            not group.gr_mem and set(os.getgrouplist(IDENTITY, account.pw_gid)) == {group.gr_gid},
+            "Missing or conflicting guard service identity. Review the hearthav-verify user and group.")
+
+
 def inventory(monitor, installed):
     check_prefixes()
     others = [p for p in guard.WANTS.iterdir() if p.name.startswith("hearthav-monitor@") and p.name != monitor]
@@ -181,7 +203,8 @@ def inventory(monitor, installed):
     for suffix in ("preinst", "postinst", "prerm", "postrm", "triggers", "config"):
         require(not os.path.lexists("/var/lib/dpkg/info/hearthav."+suffix),
                 "Unexpected existing package scripts. Review with the system administrator.")
-    require(installed in (None, guard.RELEASE), "Different system package version. Review migration first.")
+    guard_identity(allow_missing=True)
+    require(installed in (None, "2.0.0", guard.RELEASE), "Different system package version. Review migration first.")
     if installed is None:
         for directory in ("/usr/lib/hearthav", "/usr/share/hearthav"):
             require(not os.path.lexists(directory) or not any(Path(directory).iterdir()),
@@ -195,12 +218,6 @@ def inventory(monitor, installed):
                     os.readlink(checkpoint) in ("private/hearthav-guard", "/var/lib/private/hearthav-guard"),
                     "Unexpected guard state directory. Inspect before installing.")
         require(not os.path.lexists("/run/hearthav-guard"), "Existing guard runtime directory.")
-        try:
-            pwd.getpwnam("hearthav-guard")
-        except KeyError:
-            pass
-        else:
-            raise ValueError("The guard account name is already in use.")
 
 
 def check_units(monitor):
@@ -218,6 +235,11 @@ def activate(monitor, layout):
     expected = guard.sha(package.files()[0][guard.MANIFEST])
     check = guard.verify()
     require(check["ok"] and check["manifest"] == expected, "Installed file verification failed.")
+    # Ubuntu 22.04's system bus can reject a transient UID during authentication.
+    # Process only our verified root-owned sysusers file, never a caller-supplied path.
+    admin("systemd-sysusers", "/"+guard.SYSUSERS)
+    guard_identity(allow_missing=False)
+    receipt("guard_identity_checked")
     admin("systemctl", "daemon-reload")
     check_units(monitor)
     admin("systemctl", "enable", "--now", UPDATER)
@@ -246,7 +268,7 @@ def remove(monitor, home):
     link = home/".local/bin/hearthav"
     if link.parent.resolve() == link.parent and link.is_symlink() and os.readlink(link) == COMMAND:
         link.unlink()
-    print("HearthAV removed. User history, quarantine, guard checkpoint and FreshClam were preserved.")
+    print("HearthAV removed. User history, quarantine, guard account and checkpoint, and FreshClam were preserved.")
 
 
 def receipt(event, **fields):

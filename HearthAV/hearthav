@@ -18,10 +18,13 @@ import scanner as s
 
 def show_status():
     d = events.status()
+    boot_ready = True
     if s.HERE == Path("/usr/lib/hearthav"):
         import guard
-        health = guard.health()
-        print("Boot guard ·", "healthy" if health.get("healthy") else "ALERT, inspect the system journal")
+        state = guard.readiness(guard.health())
+        boot_ready = state == "ready"
+        print("Boot guard ·", {"ready": "healthy", "pending": "checking startup services",
+                               "alert": "ALERT, inspect the system journal"}[state])
     print("HearthAV ·", d.get("phase") if d["active"] else "Monitor inactive or heartbeat missing")
     if not d.get("phase"):
         return 2
@@ -42,7 +45,7 @@ def show_status():
     if d.get("audit",{}).get("valid") is False:
         print("CRITICAL  Activity journal verification failed.")
         return 2
-    if s.HERE == Path("/usr/lib/hearthav") and not health.get("healthy"):
+    if not boot_ready:
         return 2
     if d.get("db_time") and time.time() - d["db_time"] > s.STALE:
         print("WARNING  Definitions are more than 72 hours old.")

@@ -89,6 +89,35 @@ class Packaging(Fixture):
             with self.assertRaises(ValueError):
                 installer.account(bad)
 
+    def test_guard_account(self):
+        account = SimpleNamespace(pw_uid=985, pw_gid=984, pw_gecos="HearthAV integrity service",
+                                  pw_dir="/nonexistent", pw_shell="/usr/sbin/nologin")
+        group = SimpleNamespace(gr_gid=984, gr_mem=[])
+        with patch.object(installer.pwd, "getpwnam", return_value=account), \
+                patch.object(installer.grp, "getgrnam", return_value=group), \
+                patch.object(os, "getgrouplist", return_value=[984]) as groups:
+            installer.guard_identity(allow_missing=False)
+            groups.return_value = [984, 27]
+            with self.assertRaises(ValueError):
+                installer.guard_identity(allow_missing=True)
+            groups.return_value = [984]
+            account.pw_shell = "/bin/bash"
+            with self.assertRaises(ValueError):
+                installer.guard_identity(allow_missing=True)
+        with patch.object(installer.pwd, "getpwnam", side_effect=KeyError), \
+                patch.object(installer.grp, "getgrnam", side_effect=KeyError):
+            installer.guard_identity(allow_missing=True)
+            with self.assertRaises(ValueError):
+                installer.guard_identity(allow_missing=False)
+
+    def test_installed_guard_identity_is_verified(self):
+        unit = (ROOT/"system/hearthav-guard.service").read_text()
+        self.assertIn("User="+installer.IDENTITY, unit.splitlines())
+        data = package.files()[0]
+        self.assertIn(guard.SYSUSERS, json.loads(data[guard.MANIFEST])["sha256"])
+        self.assertIn("u "+installer.IDENTITY+' - "HearthAV integrity service" /nonexistent /usr/sbin/nologin',
+                      data[guard.SYSUSERS].decode().splitlines())
+
     def test_shadow_command_refused(self):
         folder = self.root/".local/bin"
         folder.mkdir(parents=True)
@@ -202,6 +231,12 @@ class Integrity(Fixture):
             issues = guard.units()
             for kind in ("monitor_inactive","guard_override","updates_not_enabled"):
                 self.assertIn(kind,issues)
+
+    def test_startup_status(self):
+        self.assertEqual(guard.readiness({"healthy": True, "unit_checks_pending": True}), "pending")
+        self.assertEqual(guard.readiness({"healthy": True}), "pending")
+        self.assertEqual(guard.readiness({"healthy": False, "unit_checks_pending": True}), "alert")
+        self.assertEqual(guard.readiness({"healthy": True, "unit_checks_pending": False}), "ready")
 
     def test_stale_guard(self):
         self.swap(guard, "RUNTIME", self.root/"health.json")

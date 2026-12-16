@@ -12,7 +12,8 @@ import sys
 import tempfile
 import time
 
-RELEASE = "2.0.0"
+RELEASE = "2.0.1"
+SYSUSERS = "usr/lib/sysusers.d/hearthav.conf"
 LIB = "usr/lib/hearthav"
 MANIFEST = "usr/share/hearthav/integrity.json"
 RUNTIME = Path("/run/hearthav-guard/health.json")
@@ -23,6 +24,7 @@ SOURCES = {f"{LIB}/{name}": name for name in (
     "audit_mcp.py", "events.py", "behavior.py", "monitor.py", "scanner.py", "vault.py",
     "desktop.py", "ledger.py")}
 SOURCES.update({
+    SYSUSERS: "system/hearthav.conf",
     "usr/lib/systemd/system/hearthav-guard.service": "system/hearthav-guard.service",
     "usr/lib/systemd/system/hearthav-monitor@.service": "system/hearthav-monitor@.service",
     "usr/lib/systemd/user/hearthav-notify.service": "system/hearthav-notify.service",
@@ -308,6 +310,13 @@ def watch():
         previous = state
         count += 1
         time.sleep(15)
+
+
+def readiness(data):
+    """Only report success once the first service and update checks have run."""
+    if data.get("healthy") is not True:
+        return "alert"
+    return "ready" if data.get("unit_checks_pending") is False else "pending"
 
 
 def health():

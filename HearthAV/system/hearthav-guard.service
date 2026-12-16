@@ -6,7 +6,7 @@ StartLimitIntervalSec=0
 [Service]
 Type=simple
 DynamicUser=yes
-User=hearthav-guard
+User=hearthav-verify
 WorkingDirectory=/
 Environment=PATH=/usr/bin:/bin
 ExecStart=/usr/bin/python3 -I -B -S /usr/lib/hearthav/guard.py watch

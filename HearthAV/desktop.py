@@ -146,8 +146,12 @@ class Window(Gtk.Window):
                 title = "Monitor running"
         if d.get("audit", {}).get("valid") is False:
             title, icon = "Critical · Activity record damaged", "dialog-error"
-        if HERE == Path("/usr/lib/hearthav") and not guard.health().get("healthy"):
-            title, icon = "Critical · Check the HearthAV guard journal", "dialog-error"
+        if HERE == Path("/usr/lib/hearthav"):
+            boot = guard.readiness(guard.health())
+            if boot == "alert":
+                title, icon = "Critical · Check the HearthAV guard journal", "dialog-error"
+            elif boot == "pending" and icon == "security-high":
+                title, icon = "Checking startup services", "view-refresh"
         self.icon.set_from_icon_name(icon, Gtk.IconSize.DIALOG)
         self.title_line.set_markup(f'<span size="x-large" weight="bold">{html.escape(title)}</span>')
         if d.get("engine"):
