@@ -204,7 +204,7 @@ def inventory(monitor, installed):
         require(not os.path.lexists("/var/lib/dpkg/info/hearthav."+suffix),
                 "Unexpected existing package scripts. Review with the system administrator.")
     guard_identity(allow_missing=True)
-    require(installed in (None, "2.0.0", "2.0.1", "2.1.0", guard.RELEASE), "Different system package version. Review migration first.")
+    require(installed in (None, "2.0.0", "2.0.1", "2.1.0", "2.1.1", "2.2.0", guard.RELEASE), "Different system package version. Review migration first.")
     if installed is None:
         for directory in ("/usr/lib/hearthav", "/usr/share/hearthav"):
             require(not os.path.lexists(directory) or not any(Path(directory).iterdir()),

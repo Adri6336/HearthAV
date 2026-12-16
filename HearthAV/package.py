@@ -38,6 +38,13 @@ EPOCH = "1700000000"
 
 def files():
     data = {path:(ROOT/src).read_bytes() for path, src in guard.SOURCES.items()}
+    # Check the exact payload, including the extensionless launcher, before any sudo step.
+    for path, contents in data.items():
+        if path.endswith(".py") or path == guard.LIB+"/hearthav":
+            try:
+                compile(contents, path, "exec", dont_inherit=True)
+            except (SyntaxError, ValueError) as exc:
+                raise ValueError("Invalid Python syntax in "+path) from exc
     manifest = {"version":guard.RELEASE, "links":guard.LINKS,
                 "sha256":{path:guard.sha(blob) for path, blob in data.items()}}
     data[guard.MANIFEST] = (guard.canonical(manifest)+"\n").encode()

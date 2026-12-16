@@ -1,8 +1,8 @@
 # HearthAV
 
-HearthAV 2.1.1 is a Linux desktop antivirus monitor. The installer configures boot-time monitoring for one account, a separate integrity service and critical desktop alerts. It combines ClamAV with file and process heuristics, startup checks, bulk-change alerts, and a GTK review window. It alerts after detection. It does not prevent execution or automatically quarantine files.
+HearthAV 2.2.1 is a Linux desktop antivirus monitor. The installer configures boot-time monitoring for one account, a separate integrity service and critical desktop alerts. It combines ClamAV with file and process heuristics, startup checks, bulk-change alerts, and a GTK review window. It alerts after detection. It does not prevent execution or automatically quarantine files.
 
-**Tested on Pop!_OS 22.04.** Read the [Pop!_OS lab report](HearthAV/POP-VM-TESTS.md) and [security review](HearthAV/SECURITY.md) before installation. This build adds a systemd watchdog, independent checkpoints for audit history and ClamAV versions, and checks for unusual executable mappings and changes to sensitive startup settings. The [older Ubuntu lab report](HearthAV/VM-TESTS.md) covers 2.0.1.
+**Tested on Pop!_OS 22.04 with virtual UEFI.** Read the [test results](HearthAV/UEFI-VM-TESTS.md) and [security review](HearthAV/SECURITY.md) before installation. The guard compares kernel module listings, monitors selected privileged and boot files, and tracks changes in reported firmware state. A [separate offline verifier](HearthAV/PLATFORM.md) checks mounted Linux and EFI volumes from a trusted recovery environment.
 
 - [Security review, privilege boundaries, recovery and VM test plan](HearthAV/SECURITY.md)
 - [Release checksums](SHA256SUMS)

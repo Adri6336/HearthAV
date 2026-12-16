@@ -21,10 +21,20 @@ def show_status():
     boot_ready = True
     if s.HERE == Path("/usr/lib/hearthav"):
         import guard
-        state = guard.readiness(guard.health())
+        health = guard.health()
+        state = guard.readiness(health)
         boot_ready = state == "ready"
         print("Boot guard ·", {"ready": "healthy", "pending": "checking startup services",
                                "alert": "ALERT, inspect the system journal"}[state])
+        platform = health.get("platform", {})
+        if platform:
+            print("System checks ·", platform["tracked_files"], "tracked files ·",
+                  platform["incomplete_files"], "incomplete ·", len(platform["gaps"]), "visibility gaps")
+            if platform["indicators"]:
+                print("Review indicators ·", ", ".join(platform["indicators"]))
+            last = platform.get("last_critical")
+            if last:
+                print("Last critical system change ·", events.format_time(last["time"]), ", ".join(last["reasons"]))
     print("HearthAV ·", d.get("phase") if d["active"] else "Monitor inactive or heartbeat missing")
     if not d.get("phase"):
         return 2

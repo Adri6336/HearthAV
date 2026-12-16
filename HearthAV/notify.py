@@ -73,6 +73,18 @@ def alarms(cursor, health, status, now):
                 cursor.update(incident=incident, title=title, alert=now)
     else:
         cursor.pop("title", None)
+    platform = health.get("platform")
+    if isinstance(platform, dict):
+        critical = number(platform.get("last_critical"), "time")
+        event = number(platform.get("last_event"), "time")
+        if critical > number(cursor, "platform_critical"):
+            if send(True, "Review system integrity",
+                    "A privileged file, boot, firmware or kernel check changed. Inspect the HearthAV guard journal."):
+                cursor.update(platform_critical=critical, platform_event=critical)
+        elif event > number(cursor, "platform_event"):
+            if send(False, "Review kernel indicators",
+                    "Check recent drivers and updates against the HearthAV guard journal."):
+                cursor["platform_event"] = event
     sensitive = number(health, "last_sensitive_change")
     if sensitive > number(cursor, "sensitive"):
         if send(True, "Sensitive system configuration changed",

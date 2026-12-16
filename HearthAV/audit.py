@@ -16,7 +16,7 @@ import decisions
 import ledger
 import guard
 
-VERSION = "1.3"
+VERSION = "1.4"
 LEVELS = ("match", "review", "change", "limit", "error")
 MAX_ID = 9007199254740991
 HASH = re.compile(r"[a-fA-F0-9]{64}")
@@ -380,7 +380,7 @@ def spec(name, description, properties, required=()):
 
 
 SPECS = {t["name"]: t for t in (
-    spec("hearthav_security", "Check installation integrity, guard, monitor and local activity chain. "+NOTICE, {}),
+    spec("hearthav_security", "Check installation, guard, kernel and firmware indicators, visibility gaps and local activity chain. "+NOTICE, {}),
     spec("hearthav_activity", "Redacted activity trail. Use its own sequence cursor, separate from event IDs. "+NOTICE,
          {"after_id": integer("Exclusive activity sequence."), "limit": integer("Page size, default 20.", 1, 50)}),
     spec("hearthav_summary", "Count alerts and incomplete checks. Default hides safe decisions. Use safe_only for those. "

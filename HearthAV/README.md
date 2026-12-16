@@ -1,6 +1,6 @@
-# HearthAV 2.1.1 · Linux desktop guide
+# HearthAV 2.2.1 · Linux desktop guide
 
-The installer changes system files and boot settings. Review the [security audit](SECURITY.md) and [Pop!_OS VM results](POP-VM-TESTS.md) before deployment. Version 2.1.1 adds watchdog recovery, audit and definition rollback alarms, and more checks for changes that could persist across logins.
+The installer changes system files and boot settings. Review the [security audit](SECURITY.md) and [Pop!_OS UEFI tests](UEFI-VM-TESTS.md) before deployment. Version 2.2.1 adds [kernel, firmware and offline file checks](PLATFORM.md).
 
 After [installation](#installation-and-rebuild), systemd starts a monitor for one configured account at boot. A separate integrity service monitors the installed files. Look for **HearthAV** in Applications, or run `hearthav gui`. The boot monitor continues when you close the window. Closing the window during a manual scan cancels that manual scan.
 
@@ -27,6 +27,7 @@ Expect `enabled` and `active`. HearthAV checks for database changes every five m
 | --- | --- |
 | Installed files | The guard checks ownership, permissions, approved links, installation inventory and SHA-256 at startup and about every 15 seconds. The monitor requires a successful package check before starting. |
 | Scanner and audit | The guard checks the main process heartbeat and retains the last verified activity sequence and digest under a separate account. A stalled monitor can trigger automatic restart. |
+| Privileged access and boot | The guard compares two module listings, checks privileged accounts, kernel settings, taint indicators and selected firmware data. It monitors selected boot files, binaries and configuration. Review `guard.platform` in `hearthav audit security` even if the service is healthy. See [interpretation and offline verification](PLATFORM.md). |
 | System configuration | About once a minute the guard fingerprints selected readable startup, module, device, network dispatcher, package manager, ClamAV, PAM, SSH, sudo, polkit and service configuration. Sensitive changes request a critical alert. Changes may be legitimate. Inspect the system journal for details and coverage gaps. |
 | Downloads, Desktop, ~/.local/bin | Existing regular files and new or changed files in subfolders. New files go ahead of background checks. |
 | User and system startup entries | Checks selected shell profiles, authorized_keys, user autostart, user systemd units and generators, GNOME extensions, D-Bus services, X sessions, environment settings, systemd configuration, cron locations and /etc/ld.so.preload every 15 seconds. The first snapshot is a baseline, which cannot establish prior integrity. Regular startup files are scanned. Symlink targets are recorded as text. |
@@ -115,14 +116,15 @@ sudo apt install clamav clamav-freshclam libclamav12 python3 python3-gi gir1.2-g
 For configurations beyond the tested VM, trial installation on a disposable clone first. Obtain a trusted copy of the entire release, verify its provenance and compare the archive and package hashes to the release checksums through a trusted channel. A checksum included alongside a download cannot authenticate the publisher. From the extracted HearthAV directory inspect the package and run the unprivileged checks.
 
 ~~~sh
-sha256sum hearthav_2.1.1_amd64.deb
-dpkg-deb --info hearthav_2.1.1_amd64.deb
-dpkg-deb --contents hearthav_2.1.1_amd64.deb
+sha256sum hearthav_2.2.1_amd64.deb
+dpkg-deb --info hearthav_2.2.1_amd64.deb
+dpkg-deb --contents hearthav_2.2.1_amd64.deb
 ./tests.py
 ./test_audit.py
 ./test_decisions.py
 ./test_security.py
 ./test_resilience.py
+./test_platform.py
 ./hearthav self-test
 ~~~
 
@@ -136,7 +138,7 @@ Close any old HearthAV windows and pause client connections. Preserve a private 
 /usr/bin/hearthav audit security
 ~~~
 
-The installer provisions a locked system account named hearthav-verify for the guard. It can upgrade configured 2.0.0, 2.0.1 and 2.1.0 packages. An earlier incident may remain visible after recovery. Check the current guard result and journal. The status command reports pending checks and returns 2 during the initial service check window, typically 30 seconds.
+The installer provisions a locked system account named hearthav-verify for the guard. It can upgrade configured 2.0.0, 2.0.1, 2.1.0, 2.1.1 and 2.2.0 packages. An earlier incident may remain visible after recovery. Check the current guard result and journal. The status command reports pending checks and returns 2 during the initial service check window, typically 30 seconds.
 
 A recognized v1 user service is disabled and stopped. The old service and desktop files get a .v1-disabled suffix. The existing command link is redirected to the root-owned launcher. The old application directory remains dormant. Update clients to use /usr/bin/hearthav directly. Unrecognized or conflicting files stop migration. The installer checks service status and waits up to three additional minutes for a healthy monitor. Check the journal and coverage after the first reboot. A failed install can leave a partial state.
 

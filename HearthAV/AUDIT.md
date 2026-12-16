@@ -1,4 +1,4 @@
-# HearthAV audit API v1.3
+# HearthAV audit API v1.4
 
 Ask an AI to audit your local detection history through five read-only tools. The same queries are available from a terminal as JSON. No API key, cloud account, network listener or additional runtime package is required.
 
@@ -30,7 +30,21 @@ For the last command, replace 16 with an ID from the list. Use `hearthav audit s
 
 `hearthav_security` can report lost history independently of SQLite. `installation=source` means the invoked copy is outside the system installation. The package and guard fields will be null in this case. Treat missing history, stale heartbeat, guard problems, pending boot checks, verification failures and coverage gaps as unknown or degraded coverage. The package result is a fresh comparison with the local manifest. The separate guard compares its previously observed manifest across restarts. A recovered alarm remains in `guard.last_incident`. Inspect the [system journals](SECURITY.md#review-and-recovery) before clearing concerns. These tools cannot acknowledge, disable or silence a guard alarm.
 
-### Interpreting the security check in 1.3
+### Kernel and firmware indicators in 1.4
+
+Inspect `guard.platform` in the existing `hearthav_security` response. These additive fields require the installed guard. A missing platform report means unknown coverage. `guard.healthy` describes service and integrity checks. Independent system changes need review even while it is true.
+
+| Field under guard.platform | How to read it |
+| --- | --- |
+| `checked_at` | Unix time for the latest platform report. The file survey can be about a minute older. |
+| `values` | Counts, policy values, taint mask and firmware fingerprints. The two module counts are ordered procfs then sysfs. Comparison uses sets, so equal counts alone are insufficient. SecureBoot 0 means reported disabled and 1 means reported enabled. Absence means unknown. |
+| `indicators` | Current review signals such as unsigned modules, unexpected UID zero accounts or a repeated module discrepancy. |
+| `gaps`, `incomplete_files`, `tracked_files` | Inaccessible or unsupported observations, number of files with incomplete checks and tracked file count. File counts can overlap. |
+| `last_event`, `last_critical` | Most recent change and most recent priority 2 change, or null. Each includes a Unix timestamp, reason codes, changed field names and a file change count. Compare timestamps to avoid reporting the same event as new after reboot. |
+
+Review the [platform guide](PLATFORM.md) before interpreting these fields. Use the guard journal for the detailed timeline. This API accepts no disk, mount path or firmware variable input. AI approval tools cannot clear platform changes. Never send offline manifests or unredacted journal data to an external system without authorization.
+
+### Checkpoints and process coverage
 
 - Compare `guard.audit_anchor.sequence` and `.head` with `activity.verified_sequence` and `.verified_head`. The latter identify the independent checkpoint found in this history. Older clients may ignore these additive fields. The local activity head can be newer between samples. A zero verified sequence means there was no independent checkpoint to compare. A source copy only checks local consistency.
 - If `activity.valid` is false, read `activity.issue`. An earlier snapshot or conflicting digest can cause `checkpoint_mismatch`. Expired history may cause `checkpoint_gap`. A missing guard report or invalid checkpoint can cause `checkpoint_unavailable`. Investigate first. Approval filtering on list and summary is disabled when verification fails. A record in the safe list documents a decision and cannot establish current trust.
@@ -148,4 +162,4 @@ Filenames, full paths and original free-text messages are hidden by default. Tim
 
 For local human review, use `hearthav audit get 16 --include-details`. A person launching the server may also enable `hearthav mcp --include-details` to share original paths and messages with that client. This is a startup choice. A tool call cannot enable it. All event data, especially filenames and raw messages, should be treated as untrusted.
 
-Remove the HearthAV entry from the AI client to disconnect it. The local antivirus will continue monitoring. To verify the API against a disposable journal, run `./test_audit.py`, `./test_decisions.py`, `./test_security.py` and `./test_resilience.py` in the source folder.
+Remove the HearthAV entry from the AI client to disconnect it. The local antivirus will continue monitoring. To verify the API against a disposable journal, run `./test_audit.py`, `./test_decisions.py`, `./test_security.py`, `./test_resilience.py` and `./test_platform.py` in the source folder.

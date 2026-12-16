@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 
-RELEASE = "2.1.1"
+RELEASE = "2.2.1"
 SYSUSERS = "usr/lib/sysusers.d/hearthav.conf"
 LIB = "usr/lib/hearthav"
 MANIFEST = "usr/share/hearthav/integrity.json"
@@ -39,11 +39,16 @@ EXEC = {LIB+"/hearthav", LIB+"/hearth-engine"}
 ORIGINAL_WATCH = ("etc/ld.so.preload", "etc/crontab", "etc/cron.d", "etc/xdg/autostart", "etc/profile.d",
          "etc/systemd/system", "etc/systemd/user", "etc/pam.d", "etc/ssh/sshd_config",
          "etc/ssh/sshd_config.d", "etc/sudoers", "etc/sudoers.d", "etc/polkit-1/rules.d")
-WATCH = ORIGINAL_WATCH + ("etc/modules-load.d", "etc/modprobe.d", "etc/udev/rules.d", "etc/ld.so.conf.d",
+BOOT_CONFIG = ("etc/initramfs-tools", "etc/kernel", "etc/kernelstub", "etc/default/grub",
+               "etc/grub.d", "etc/dkms", "etc/sysctl.conf", "etc/sysctl.d", "etc/security/limits.d",
+               "etc/systemd/system.conf.d", "etc/rc.local", "etc/sudo.conf",
+               "etc/crypttab", "etc/fstab", "etc/ld.so.conf", "etc/environment",
+               "etc/binfmt.d", "etc/depmod.d", "etc/modules", "etc/udev/udev.conf")
+WATCH = ORIGINAL_WATCH + BOOT_CONFIG + ("etc/modules-load.d", "etc/modprobe.d", "etc/udev/rules.d", "etc/ld.so.conf.d",
          "etc/systemd/system-generators", "etc/systemd/user-generators", "etc/apt/apt.conf.d",
          "etc/cron.hourly", "etc/cron.daily", "etc/cron.weekly", "etc/cron.monthly",
          "etc/NetworkManager/dispatcher.d", "etc/dbus-1/system.d", "etc/clamav")
-SENSITIVE = ("etc/ld.so.preload", "etc/pam.d", "etc/sudoers", "etc/sudoers.d",
+SENSITIVE = BOOT_CONFIG + ("etc/ld.so.preload", "etc/pam.d", "etc/sudoers", "etc/sudoers.d",
              "etc/systemd/system-generators", "etc/systemd/user-generators", "etc/modprobe.d",
              "etc/modules-load.d", "etc/udev/rules.d", "etc/clamav/freshclam.conf",
              "etc/NetworkManager/dispatcher.d")
@@ -349,6 +354,279 @@ def advance(previous, inspection, services, current, now):
     return state, public
 
 
+# Independent, read-only platform probes. Never trust sizes reported by virtual filesystems.
+EFI_GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+EFI_SECURITY = "d719b2cb-3d3a-4596-a3bc-dad00e67656f"
+TAINTS = {0: "proprietary", 1: "forced_load", 3: "forced_unload", 11: "firmware_workaround",
+          12: "out_of_tree", 13: "unsigned", 15: "live_patch"}
+CRITICAL_FLAGS = {"forced_load", "forced_unload", "module_view_conflict", "unexpected_uid_zero"}
+POLICIES = {"modules_disabled": "kernel/modules_disabled", "kexec_disabled": "kernel/kexec_load_disabled",
+            "bpf_restricted": "kernel/unprivileged_bpf_disabled", "ptrace": "kernel/yama/ptrace_scope"}
+
+
+def virtual(path, limit=4096):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    with os.fdopen(fd, "rb") as src:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError()
+        data = src.read(limit+1)
+        if len(data) > limit:
+            raise ValueError()
+        return data
+
+
+def module_views(root):
+    # Built-ins normally have no initstate. Ignore transitions in either view.
+    listed, visible = set(), set()
+    for line in virtual(root/"proc/modules", 2**20).splitlines():
+        fields = line.split()
+        if len(fields) < 6 or len(fields[0]) > 128:
+            raise ValueError()
+        if fields[4] == b"Live":
+            listed.add(os.fsdecode(fields[0]))
+    with os.scandir(root/"sys/module") as it:
+        for i, entry in enumerate(it):
+            if i >= 8192:
+                raise ValueError()
+            # The module tree can include global attributes, e.g. compression.
+            if not entry.is_dir(follow_symlinks=False):
+                continue
+            try:
+                if virtual(Path(entry.path)/"initstate", 32).strip() == b"live":
+                    visible.add(entry.name)
+            except FileNotFoundError:
+                continue
+    if not listed and not visible:
+        raise ValueError()
+    return listed, visible
+
+
+def kernel_view(root):
+    values, missing, flags, differences = {}, [], [], []
+    try:
+        left, right = module_views(root)
+        values["module_counts"] = [len(left), len(right)]
+        differences = sorted(sha(os.fsencode(name)) for name in left ^ right)[:256]
+    except (OSError, ValueError):
+        missing.append("module_views")
+    try:
+        taint = int(virtual(root/"proc/sys/kernel/tainted", 32))
+        if not 0 <= taint < 2**64:
+            raise ValueError()
+        values["taint_mask"] = taint
+        flags = sorted(name for bit, name in TAINTS.items() if taint & (1 << bit))
+    except (OSError, ValueError):
+        missing.append("kernel_taint")
+    try:
+        accounts = read_file(root/"etc/passwd", 2**20).splitlines()
+        names = sorted(line.split(b":",1)[0] for line in accounts
+                       if line and int(line.split(b":")[2]) == 0)
+        if names != [b"root"]:
+            flags.append("unexpected_uid_zero")
+        values["uid_zero_count"] = len(names)
+    except (OSError, ValueError, IndexError):
+        missing.append("uid_zero_accounts")
+    for key, path in POLICIES.items():
+        try:
+            value = int(virtual(root/"proc/sys"/path, 32))
+            if not 0 <= value <= 3:
+                raise ValueError()
+            values[key] = value
+        except (OSError, ValueError):
+            missing.append(key)
+    try:
+        mode = virtual(root/"sys/kernel/security/lockdown").split(b"[",1)[-1].split(b"]",1)[0]
+        values["lockdown"] = ["none","integrity","confidentiality"].index(mode.decode("ascii"))
+    except (OSError, ValueError):
+        missing.append("lockdown")
+    return values, missing, flags, differences
+
+
+def firmware_view(root):
+    values, missing = {}, []
+    for name in ("bios_vendor", "bios_version", "bios_date"):
+        try:
+            data = virtual(root/"sys/devices/virtual/dmi/id"/name).strip()
+            if not data:
+                raise ValueError()
+            values[name] = sha(data)
+        except (OSError, ValueError):
+            missing.append(name)
+    base = root/"sys/firmware/efi/efivars"
+    for name in ("SecureBoot", "SetupMode", "BootOrder", "PK", "KEK", "db", "dbx"):
+        guid = EFI_SECURITY if name in ("db","dbx") else EFI_GLOBAL
+        try:
+            data = virtual(base/(name+"-"+guid), 1024**2)
+            if len(data) <= 4:
+                raise ValueError()
+            if name in ("SecureBoot","SetupMode"):
+                if len(data) != 5 or data[4] > 1:
+                    raise ValueError()
+                values[name] = data[4]
+            else:
+                values[name] = sha(data)
+        except (OSError, ValueError):
+            missing.append(name)
+    if "BootOrder" in values:
+        try:
+            order = virtual(base/("BootOrder-"+EFI_GLOBAL), 260)[4:]
+            if len(order) % 2 or not order or sha(virtual(base/("BootOrder-"+EFI_GLOBAL), 260)) != values["BootOrder"]:
+                raise ValueError()
+            options = []
+            for index in range(0,len(order),2):
+                num = int.from_bytes(order[index:index+2],"little")
+                option = virtual(base/(f"Boot{num:04X}-"+EFI_GLOBAL), 65536)
+                if len(option) < 10:
+                    raise ValueError()
+                options.append(sha(option))
+            values["BootOptions"] = sha(canonical(options).encode())
+        except (OSError, ValueError):
+            missing.append("BootOptions")
+    return values, missing
+
+
+# Only fixed system locations. Never run commands found in these locations.
+CORE = ("usr/bin/sudo", "usr/bin/su", "usr/bin/pkexec", "usr/bin/login", "usr/bin/passwd",
+        "usr/bin/ssh", "usr/bin/ps", "usr/bin/ls", "usr/bin/bash", "usr/bin/python3.10",
+        "usr/bin/systemctl", "usr/sbin/sshd", "usr/lib/systemd/systemd",
+        "usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2", "usr/lib/x86_64-linux-gnu/libc.so.6",
+        "usr/lib/x86_64-linux-gnu/security/pam_unix.so", "usr/lib/sudo/sudoers.so",
+        "usr/lib/systemd/boot/efi/systemd-bootx64.efi")
+
+
+def system_files(root, cache, owner=0):
+    records, gaps, fresh = {}, [], {}
+    names = list(CORE)
+    try:
+        directory = root/"boot"
+        if not stat.S_ISDIR(directory.lstat().st_mode):
+            raise ValueError()
+        with os.scandir(directory) as it:
+            for i, entry in enumerate(it):
+                if i >= 512:
+                    raise ValueError()
+                if entry.name.startswith(("vmlinuz", "initrd.img", "config-", "System.map-")):
+                    names.append("boot/"+entry.name)
+        if len(names) == len(CORE):
+            gaps.append("boot_inventory")
+    except (OSError, ValueError):
+        gaps.append("boot_inventory")
+    budget = 1024**3
+    for name in sorted(names):
+        path = root/name
+        try:
+            trusted_parent(root, name, owner)
+            st = path.lstat()
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            gaps.append(name)
+            continue
+        tag = (st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_uid, st.st_gid,
+               st.st_mtime_ns, st.st_ctime_ns)
+        identity = [st.st_mode, st.st_size, st.st_uid, st.st_gid]
+        try:
+            if stat.S_ISLNK(st.st_mode):
+                content = ["link", os.readlink(path)]
+            elif not stat.S_ISREG(st.st_mode) or st.st_size > min(budget, 384*1024**2):
+                raise ValueError()
+            else:
+                budget -= st.st_size
+                if cache.get(name, ())[0:1] == (tag,):
+                    content = cache[name][1]
+                else:
+                    h = hashlib.sha256()
+                    fd = os.open(path, os.O_NOFOLLOW | os.O_PATH | os.O_CLOEXEC)
+                    try:
+                        if not os.path.samestat(st, os.fstat(fd)):
+                            raise ValueError()
+                        with open(f"/proc/self/fd/{fd}", "rb") as f:
+                            remaining = st.st_size
+                            while remaining:
+                                block = f.read(min(remaining, 256*1024))
+                                if not block:
+                                    raise ValueError()
+                                remaining -= len(block)
+                                h.update(block)
+                        after = path.lstat()
+                        if not os.path.samestat(st, after) or st.st_ctime_ns != after.st_ctime_ns:
+                            raise ValueError()
+                        content = ["sha256", h.hexdigest()]
+                    finally:
+                        os.close(fd)
+                fresh[name] = (tag, content)
+        except (OSError, ValueError):
+            gaps.append(name)
+            content = ["metadata_only", st.st_mtime_ns, st.st_ctime_ns]
+        records[name] = sha(canonical(identity+[content]).encode())
+    cache.clear()
+    cache.update(fresh)
+    return records, sorted(set(gaps))
+
+
+def platform_check(previous, now, inventory, root=Path("/")):
+    old = previous or {}
+    files, denied = inventory
+    values, gaps, flags, mismatch = kernel_view(root)
+    firmware, absent = firmware_view(root)
+    values.update(firmware)
+    if set(old.get("mismatch", [])) & set(mismatch):
+        flags.append("module_view_conflict")
+    if mismatch:
+        gaps.append("module_view_disagreement")
+    missing = sorted(gaps + absent + ["efi_files_offline_only"])
+    prior = old.get("values", {})
+    changed = sorted(k for k in set(prior) | set(values) if k not in ("module_counts", "taint_mask")
+                     and prior.get(k) != values.get(k)) if old else []
+    prior_files = old.get("files", {})
+    paths = sorted(k for k in set(files) | set(prior_files)
+                   if files.get(k) != prior_files.get(k)) if old else []
+    reasons = set(flags) - set(old.get("flags", []))
+    if paths:
+        reasons.add("privileged_files_changed")
+        for name in paths[:32]:
+            report(4, "platform_file_changed", path=name, before=prior_files.get(name), after=files.get(name))
+    if changed:
+        if any(key in POLICIES or key == "lockdown" for key in changed):
+            reasons.add("kernel_policy_changed")
+        if "uid_zero_count" in changed:
+            reasons.add("uid_zero_accounts_changed")
+        if any(key not in POLICIES and key not in ("lockdown","uid_zero_count") for key in changed):
+            reasons.add("firmware_state_changed")
+    if old and (set(denied) - set(old.get("denied", [])) or
+                set(missing) - set(old.get("gaps", [])) - {"module_view_disagreement"}):
+        reasons.add("visibility_reduced")
+    if not old or denied != old.get("denied") or missing != old.get("gaps"):
+        report(5, "platform_coverage", gaps=missing, metadata_or_unavailable=denied[:32],
+               incomplete_files=len(denied), inspected=len(files))
+    last = old.get("last_event")
+    critical = old.get("last_critical")
+    if reasons:
+        urgent = bool(reasons & (CRITICAL_FLAGS | {"privileged_files_changed", "kernel_policy_changed",
+                                                  "firmware_state_changed", "visibility_reduced"}))
+        last = dict(time=now, reasons=sorted(reasons), fields=changed, file_changes=len(paths))
+        if urgent:
+            critical = last
+        report(2 if urgent else 4, "platform_change", **last)
+    saved = dict(values=values, files=files, flags=flags, mismatch=mismatch, denied=denied,
+                 gaps=missing, last_event=last, last_critical=critical)
+    public = dict(checked_at=now, values=values, indicators=flags, gaps=missing,
+                  incomplete_files=len(denied), tracked_files=len(files),
+                  last_event=last, last_critical=critical)
+    return saved, public
+
+
+def valid_platform(data):
+    if not isinstance(data, dict) or not isinstance(data.get("values"), dict):
+        return False
+    if not isinstance(data.get("files"), dict) or len(data["files"]) > 600:
+        return False
+    for name in ("flags","denied","gaps","mismatch"):
+        if not isinstance(data.get(name), list) or not all(isinstance(k,str) for k in data[name]):
+            return False
+    return all(data.get(k) is None or isinstance(data[k], dict) for k in ("last_event","last_critical"))
+
+
 def watch():
     if os.geteuid() == 0 or os.environ.get("STATE_DIRECTORY") != str(PERSIST.parent):
         raise SystemExit("Use the packaged non-root integrity service")
@@ -360,6 +638,7 @@ def watch():
                 or not isinstance(previous["snapshot"].get("roots", []), list)
                 or not all(isinstance(root, str) for root in previous["snapshot"].get("roots", []))
                 or previous.get("audit_anchor") is not None and not valid_anchor(previous["audit_anchor"])
+                or "platform" in previous and not valid_platform(previous["platform"])
                 or not isinstance(previous.get("problems"), list)):
             raise ValueError()
     except FileNotFoundError:
@@ -368,12 +647,16 @@ def watch():
         previous = {"corrupt": True}
     report(5, "guard_start", version=RELEASE)
     count = 0
+    file_cache = {}
     while True:
         inspection = verify()
         if not count:
             report(5, "package_inspected", manifest=inspection["manifest"], ok=inspection["ok"])
         if count % 4 == 0:
             current = snapshot()
+            if count % 240 == 0:
+                file_cache.clear()
+            inventory = system_files(Path("/"), file_cache)
         now = int(time.time())
         # Allow the other units to finish their initial dependency jobs.
         observations = {}
@@ -393,6 +676,7 @@ def watch():
             services = [x for x in previous.get("problems", []) if x not in
                         ("package_integrity", "checkpoint_invalid", "manifest_drift")]
         state, public = advance(previous, inspection, services, current, now)
+        state["platform"], public["platform"] = platform_check(previous.get("platform"), now, inventory)
         if anchor != previous.get("audit_anchor"):
             report(5, "activity_anchored", **anchor)
         state["audit_anchor"] = public["audit_anchor"] = anchor
