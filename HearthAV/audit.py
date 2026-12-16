@@ -38,6 +38,7 @@ SIGNALS = {
     "Browser extension code added or changed": "browser.extension_change",
     "Direct execution from Downloads denied by kernel policy": "shield.blocked",
     "Protected system configuration event observed": "shield.configuration",
+    "Browser extension coverage incomplete": "coverage.browser",
     "Kernel protection coverage incomplete": "coverage.shield",
     "Python startup hook with high-risk behavior": "developer.python_startup",
     "Package installation hook with download or decoding indicators": "developer.install_hook",
@@ -138,6 +139,7 @@ def heartbeat():
                 "protections": {k:data.get("protections",{}).get(k) is True
                                 for k in ("learn","watch_processes","inspect_maps","developer_watch",
                                           "browser_watch","deep_review","auto_quarantine","pause_process")},
+                "browser": {k: int(data.get("browser", {}).get(k, 0)) for k in ("files","gaps","completed")},
                 "economy": data.get("power",{}).get("economy") is True,
                 "mapping_probes": {k: int(data.get("mappings", {}).get(k, 0))
                                    for k in ("inspected", "unavailable", "partial", "tcp_checks",

@@ -16,6 +16,8 @@ import time
 
 import behavior as bh
 import adaptive
+import browser
+import guard
 import preferences
 import response
 import events
@@ -262,6 +264,10 @@ class Monitor:
         self.startup = bh.Startup(log.emit, self.tasks.submit, startup)
         self.processes = bh.Processes(log.emit, xdg_dirs("Downloads")) if processes else None
         self.burst = bh.Changes(log.emit)
+        self.watch_profile = roots is None and startup is bh.STARTUP
+        self.browser = browser.Browser(log.emit, self.tasks.submit)
+        self.shield = {}
+        self.shield_misses = 0
         self.sweeps = deque()
         self.stop = False
         self.last_reconcile = 0
@@ -297,6 +303,24 @@ class Monitor:
             self.processes.baseline = self.profile if p["learn"] else None
             self.processes.sensitivity = p["sensitivity"]
             self.processes.rescan = self.tasks.submit if p["deep_review"] else None
+
+    def check_shield(self):
+        if os.environ.get("HEARTHAV_BOOT") != "1":
+            return
+        sample = guard.shield_status()
+        if sample["state"] == "stale":
+            self.shield_misses += 1
+            if self.shield_misses < 3:
+                return
+        else:
+            self.shield_misses = 0
+        for key, reason in (("blocked", "Direct execution from Downloads denied by kernel policy"),
+                            ("system_changes", "Protected system configuration event observed")):
+            if sample[key] and sample[key] != self.shield.get(key):
+                self.log.emit("change", "Downloads policy" if key == "blocked" else "System configuration", reason)
+        if sample["state"] in ("degraded", "stale") and sample["state"] != self.shield.get("state"):
+            self.log.emit("error", "Kernel policy", "Kernel protection coverage incomplete")
+        self.shield = sample
 
     def checkpoint_model(self):
         try:
@@ -346,7 +370,7 @@ class Monitor:
                         self.reset_at = now + 3
                 continue
             if mask & (bh.CLOSE_WRITE | bh.DELETE | bh.MOVED_FROM | bh.MOVED_TO):
-                self.burst.record(path, now)
+                self.burst.record(path, now, mask)
             if content and mask & (bh.CLOSE_WRITE | bh.MOVED_TO | bh.ATTRIB | bh.CREATE):
                 try:
                     st = path.lstat()
@@ -369,7 +393,7 @@ class Monitor:
                     mappings=dict(self.processes.stats) if self.processes else {},
                     counts=counts, last_walk=self.last_reconcile,
                     last_drained=self.last_full, coverage_errors=self.coverage_errors,
-                    baseline=self.profile.summary(), power=self.power,
+                    baseline=self.profile.summary(), power=self.power, browser=self.browser.status, shield=self.shield,
                     request_id=self.worker.request_id, protections=self.settings, config_error=self.config_error,
                     profile_error=self.profile_error, **info)
         events.save("status.json", data)
@@ -441,11 +465,13 @@ class Monitor:
                                     signatures=info["signatures"])
                     if generation > 1:
                         self.startup.checked.clear()
+                        self.browser.reset()
                         sweep_at = startup_at = freshness_at = 0
                         self.sweeps.clear()
                 if now >= full_at:
                     self.worker.invalidate()
                     self.startup.checked.clear()
+                    self.browser.reset()
                     full_at, sweep_at, startup_at = now + 86400, 0, 0
                 if now >= sweep_at and not self.sweeps:
                     self.coverage_errors = 0
@@ -453,6 +479,7 @@ class Monitor:
                     sweep_at = now + self.power["sweep"]
                     drained = False
                 self.handle()
+                self.browser.step(self.watch_profile and self.settings["browser_watch"], now, self.power["economy"])
                 walking = self.sweeps and self.tasks.load()[0] < 50000
                 if walking:
                     for _ in range(self.power["batch"]):
@@ -468,6 +495,7 @@ class Monitor:
                                         **self.worker.summary()[0])
                         drained = True
                 if now >= publish_at:
+                    self.check_shield()
                     self.publish()
                     heartbeat(self.integrity, info)
                     publish_at = now + 2

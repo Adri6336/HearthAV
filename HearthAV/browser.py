@@ -1,0 +1,216 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Observe browser code and bridge manifests, without opening user browsing stores."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import stat
+import time
+
+import events
+import preferences
+from scanner import HOME, pinned, regular, stamp
+
+BROAD = "Browser extension combines broad site access with sensitive capabilities"
+BRIDGE = "Browser native messaging registration added or changed"
+CODE = "Browser extension code added or changed"
+PARTIAL = "Browser extension coverage incomplete"
+CHROMIUM = (".config/chromium", ".config/google-chrome", ".config/BraveSoftware/Brave-Browser",
+            ".config/microsoft-edge", ".config/vivaldi", ".var/app/org.chromium.Chromium/config/chromium",
+            ".var/app/com.google.Chrome/config/google-chrome", "snap/chromium/common/chromium")
+FIREFOX = (".mozilla", ".var/app/org.mozilla.firefox/.mozilla", "snap/firefox/common/.mozilla")
+SENSITIVE = {"cookies", "nativeMessaging", "webRequestBlocking", "debugger", "proxy",
+             "clipboardRead", "management", "downloads.open", "history"}
+WIDE = {"<all_urls>", "*://*/*", "https://*/*", "http://*/*"}
+CHECKPOINT = "browser-v1.json"
+MAX_FILES, MAX_ENTRIES = 4096, 30000
+
+
+def wide_permissions(data):
+    doc = json.loads(data)
+    if not isinstance(doc, dict):
+        raise ValueError("Invalid manifest")
+    def strings(obj, name):
+        values = obj.get(name, [])
+        if not isinstance(values, list):
+            raise ValueError("Invalid permission list")
+        return {s for s in values if isinstance(s, str)}
+    permissions = strings(doc, "permissions")
+    hosts = permissions | strings(doc, "host_permissions")
+    scripts = doc.get("content_scripts", [])
+    if not isinstance(scripts, list):
+        raise ValueError("Invalid script list")
+    for entry in scripts:
+        if isinstance(entry, dict):
+            hosts.update(strings(entry, "matches"))
+    return bool(hosts & WIDE and permissions & SENSITIVE)
+
+
+class Browser:
+    """Incrementally sample selected files. Retain hashed identities, never a user profile."""
+    def __init__(self, emit, submit, home=HOME):
+        self.home = Path(home)
+        self.emit, self.submit = emit, submit
+        self.checkpoint = None
+        self.iterator = None
+        self.next_at = 0
+        self.status = {"state": "pending", "files": 0, "gaps": 0}
+
+        self.force_scan = True
+
+    def reset(self):
+        if self.iterator:
+            self.iterator.close()
+            self.iterator = None
+        self.force_scan = True
+        self.next_at = 0
+
+    def children(self, path):
+        try:
+            fd = pinned(path)
+            try:
+                if not stat.S_ISDIR(os.fstat(fd).st_mode):
+                    self.gaps += 1
+                    return
+                with os.scandir(f"/proc/self/fd/{fd}") as items:
+                    for item in items:
+                        self.entries += 1
+                        if self.entries > MAX_ENTRIES:
+                            self.gaps += 1
+                            raise OverflowError()
+                        yield path/item.name, item.stat(follow_symlinks=False).st_mode
+            finally:
+                os.close(fd)
+        except FileNotFoundError:
+            return
+        except OSError:
+            self.gaps += 1
+
+    def extension(self, path, depth=0):
+        if depth > 10:
+            self.gaps += 1
+            return
+        for child, mode in self.children(path):
+            yield None
+            if stat.S_ISDIR(mode):
+                yield from self.extension(child, depth+1)
+            elif stat.S_ISLNK(mode):
+                self.gaps += 1
+            elif stat.S_ISREG(mode):
+                if child.name == "manifest.json":
+                    yield child, "manifest"
+                elif child.suffix.lower() in (".js", ".mjs", ".wasm", ".xpi"):
+                    yield child, "code"
+
+    def targets(self):
+        bridges = []
+        for base in CHROMIUM:
+            root = self.home/base
+            bridges.append(root/"NativeMessagingHosts")
+            for profile, mode in self.children(root):
+                yield None
+                if (profile.name in ("Default", "Guest Profile") or profile.name.startswith("Profile ")):
+                    if stat.S_ISDIR(mode):
+                        yield from self.extension(profile/"Extensions")
+                    elif stat.S_ISLNK(mode):
+                        self.gaps += 1
+        for base in FIREFOX:
+            root = self.home/base
+            bridges.append(root/"native-messaging-hosts")
+            for profile, mode in self.children(root/"firefox"):
+                yield None
+                if stat.S_ISDIR(mode):
+                    yield from self.extension(profile/"extensions")
+                elif stat.S_ISLNK(mode):
+                    self.gaps += 1
+        for folder in bridges:
+            for item, mode in self.children(folder):
+                yield None
+                if item.suffix == ".json":
+                    if stat.S_ISREG(mode):
+                        yield item, "bridge"
+                    else:
+                        self.gaps += 1
+
+    def check(self):
+        self.entries = self.gaps = 0
+        if self.checkpoint is None:
+            try:
+                previous = preferences.private_json(CHECKPOINT, 640000)
+                if (not isinstance(previous, dict) or len(previous)>MAX_FILES or
+                    any(not isinstance(v,str) or len(k)!=64 or len(v)!=64 for k,v in previous.items())):
+                    raise ValueError()
+                self.checkpoint = previous
+            except FileNotFoundError:
+                pass
+            except (ValueError, OSError, RecursionError):
+                self.gaps += 1
+        current = {}
+        try:
+            for target in self.targets():
+                yield
+                if not target:
+                    continue
+                if len(current)>=MAX_FILES:
+                    self.gaps += 1
+                    break
+                path, kind = target
+                key = hashlib.sha256(os.fsencode(path)).hexdigest()
+                try:
+                    with regular(path) as fd:
+                        st = os.fstat(fd)
+                        identity = hashlib.sha256(repr(stamp(st)).encode()).hexdigest()
+                        if self.checkpoint is not None and self.checkpoint.get(key)==identity:
+                            current[key] = identity
+                            if self.force_scan:
+                                self.submit(path, False, st.st_size)
+                            continue
+                        if kind == "manifest":
+                            if st.st_size>256*1024:
+                                self.gaps += 1
+                            else:
+                                data = os.pread(fd, st.st_size, 0)
+                                if len(data)!=st.st_size or stamp(os.fstat(fd))!=stamp(st):
+                                    raise ValueError()
+                                if wide_permissions(data):
+                                    self.emit("review",path,BROAD,hashlib.sha256(data).hexdigest())
+                        if self.checkpoint is not None:
+                            self.emit("change",path,BRIDGE if kind=="bridge" else CODE)
+                        self.submit(path, False, st.st_size)
+                        current[key] = identity
+                except (OSError, ValueError, RecursionError):
+                    self.gaps += 1
+        except OverflowError:
+            pass
+        self.force_scan = False
+        if self.checkpoint != current:
+            try:
+                events.save(CHECKPOINT, current)
+                self.checkpoint = current
+            except OSError:
+                self.gaps += 1
+        if self.gaps:
+            self.emit("error", "Browser extensions", PARTIAL)
+        self.status = dict(state="partial" if self.gaps else "observed", files=len(current),
+                           gaps=self.gaps, completed=int(time.time()))
+
+    def step(self, enabled, now, economy):
+        if not enabled:
+            if self.iterator:
+                self.iterator.close()
+                self.iterator = None
+            self.status = dict(state="off", files=0, gaps=0)
+            self.next_at = 0
+            return
+        if now < self.next_at:
+            return
+        if self.iterator is None:
+            self.iterator = self.check()
+        until = time.monotonic()+.005
+        for _ in range(32 if economy else 96):
+            if next(self.iterator, False) is False:
+                self.iterator = None
+                self.next_at = now+(300 if economy else 60)
+                break
+            if time.monotonic() >= until:
+                break

@@ -774,7 +774,8 @@ class Window(Gtk.Window):
                 title = "Loading protection…"
             elif time.time() - d["db_time"] > STALE:
                 title = "Signature update overdue"
-            elif d.get("coverage_errors") or d.get("profile_error") or d.get("config_error"):
+            elif (d.get("coverage_errors") or d.get("profile_error") or d.get("config_error")
+                  or d.get("browser", {}).get("state") == "partial"):
                 title = "Check protection coverage"
             elif hit:
                 title = "Review a signature match"
@@ -812,6 +813,9 @@ class Window(Gtk.Window):
             else "You can still run a manual scan."
         )
         mode = "Energy saver" if d.get("power", {}).get("economy") else "Normal power"
+        if shield and shield["state"] != "off":
+            policy = "Downloads barrier" if shield["state"] == "active" else "Check barrier"
+            response = policy if response == "Alerts only" else policy + "\nAuto response"
         self.sidebar.set_text((response + "\n" + mode) if d.get("active") else "Monitor offline")
         for w, v in zip(
             self.metrics,
@@ -831,12 +835,15 @@ class Window(Gtk.Window):
             if latest
             else "New alerts will appear here. Open Activity for limits and safe decisions."
         )
+        browser = d.get("browser", {})
         self.scope.set_text(
             "File checks    "
             + (", ".join(safe(path) for path in d.get("folders", [])) or "No report")
             + "\nBulk changes    "
             + (", ".join(safe(path) for path in d.get("bulk", [])) or "No report")
             + f"\n{d.get('startup',0)} startup entries    ·    {counts.get('limit',0)} scan limits    ·    {counts.get('error',0)} errors"
+            + f"\nBrowser extensions    {safe(browser.get('state', 'unknown'))}    ·    "
+            + f"{browser.get('files',0)} files    ·    {browser.get('gaps',0)} coverage gaps"
         )
         models = d.get("baseline", {})
         descriptions = []

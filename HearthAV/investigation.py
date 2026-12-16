@@ -81,6 +81,9 @@ def advice(item):
     if item["kind"] == "browser":
         return ("Compare installed extensions and permissions with expected updates. "
                 "Verify the publisher and any access to local applications before trusting a change.")
+    if item["rule_id"] == "coverage.shield":
+        return ("Check Advanced for missed events or directory changes. An administrator can "
+                "review the kernel policy journal and restart the barrier to refresh its folder list.")
     if item["kind"] == "kernel_policy":
         if item["rule_id"] == "shield.blocked":
             return ("The kernel denied an execution attempt in Downloads. Check the source locally. "
@@ -251,6 +254,11 @@ def coverage():
         result.update(process_monitoring=protected["watch_processes"], mapping_checks=protected["inspect_maps"],
                       browser_monitoring=protected["browser_watch"], learning=protected["learn"],
                       automatic_quarantine=protected["auto_quarantine"], brief_pause=protected["pause_process"])
+        browser = monitor.get("browser", {})
+        if protected["browser_watch"]:
+            result.update(browser_files=count(browser.get("files",0)),
+                          browser_gaps=count(browser.get("gaps",0)),
+                          browser_pass_completed=count(browser.get("completed",0))>0)
         probes = monitor["mapping_probes"]
         result.update({k: count(probes[k]) for k in ("tcp_checks", "tcp_partial", "fd_partial")})
         result.update(updated_at=monitor["updated_at"], pending=count(monitor["pending"]),

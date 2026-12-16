@@ -12,6 +12,7 @@ DEFAULTS = dict(
     watch_processes=True,
     inspect_maps=True,
     developer_watch=True,
+    browser_watch=True,
     pause_process=False,
     auto_quarantine=False,
     sweep_minutes=15,
