@@ -1,0 +1,631 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+"""Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user."""
+import argparse
+import contextlib
+import ctypes
+import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import resource
+import secrets
+import signal
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = Path(__file__).resolve().parent
+SCRIPT = HERE / "recovery.py"
+ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C", "HOME": "/"}
+PYTHON = ["/usr/bin/python3", "-I", "-B", "-S", str(SCRIPT)]
+DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+PIN = os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC
+MAX_FILE = 256 * 1024**2
+MAX_DETAILS = 256
+MAX_PACKET = 32768
+MAX_ENTRIES = 20000000
+MAX_BYTES = 16 * 1024**4
+HASH = re.compile(r"[0-9a-f]{64}")
+PROTECTED = re.compile(r"root/etc/(?:sudoers|sudoers\.d/README)|"
+                       r"(?:root/)?boot/(?:System\.map|vmlinuz)-[0-9][A-Za-z0-9._+~-]{0,127}")
+SOURCE = re.compile(r"/dev/(?:(?:sd|vd|xvd)[a-z]+[1-9][0-9]*|(?:nvme[0-9]+n|mmcblk)[0-9]+p[1-9][0-9]*|loop[0-9]+(?:p[1-9][0-9]*)?)")
+LV = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_+.-]{0,62}/[a-zA-Z0-9_][a-zA-Z0-9_+.-]{0,62}")
+REQUIRED = os.ST_RDONLY | os.ST_NOSUID | os.ST_NODEV | os.ST_NOEXEC
+CANCELLED = False
+
+
+def timestamp():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def notify(message):
+    print(message, file=sys.stderr, flush=True)
+
+
+def cancel(*_):
+    # Delay interruption until a mapping, mount or inspection has a cleanup handler.
+    global CANCELLED
+    CANCELLED = True
+
+
+def checkpoint():
+    if CANCELLED:
+        raise ValueError("Cancelled")
+
+
+def trusted(path, *, executable=False, readonly=False, mount_tool=False):
+    for parent in path.parents:
+        st = parent.lstat()
+        require(stat.S_ISDIR(st.st_mode) and not st.st_uid and not st.st_mode & 0o022,
+                "Expected protected, root-owned tool directories")
+    st = path.lstat()
+    # Standard distro mount/umount may be setuid root. Only invoke them after elevation.
+    allow_setuid = (mount_tool and not readonly and os.geteuid() == 0 and
+                    path in {Path(d) / n for d in ("/usr/bin", "/bin") for n in ("mount", "umount")})
+    forbidden = 0o2022 if allow_setuid else 0o6022
+    require(stat.S_ISREG(st.st_mode) and not st.st_uid and not st.st_mode & forbidden and
+            (not executable or st.st_mode & 0o001), "Unsafe tool ownership or mode")
+    if readonly:
+        require(os.statvfs(path).f_flag & os.ST_RDONLY and st.st_nlink == 1,
+                "Use verified, read-only recovery media")
+
+
+def media():
+    for name in ("recovery.py", "scanner.py", "inspection.py", "hearth-engine"):
+        trusted(HERE / name, executable=name == "hearth-engine", readonly=True)
+
+
+def tool(name):
+    for base in ("/usr/sbin", "/sbin", "/usr/bin", "/bin"):
+        path = Path(base) / name
+        if path.exists():
+            real = path.resolve(strict=True)
+            trusted(real, executable=True, mount_tool=name in ("mount", "umount"))
+            return str(path)
+    raise ValueError("Missing recovery OS dependency " + name)
+
+
+def isolated_lvm():
+    # Device-mapper events reach the recovery OS even from a private mount namespace.
+    # Check configured values, not defaults. Never alter the OS policy or an existing VG.
+    locations = ("/usr/sbin", "/sbin", "/usr/bin", "/bin")
+    if not any(os.path.lexists(Path(d) / n) for d in locations for n in ("lvm", "pvscan")):
+        return "absent"
+    message = ("LVM autoactivation must be disabled on the disposable recovery OS first. "
+               "See RECOVERY.md. No target was unlocked.")
+    try:
+        value = run("lvm", "config", "--typeconfig", "current", "--mergedconfig",
+                    "activation/auto_activation_volume_list", capture=True)
+    except (ValueError, OSError, subprocess.SubprocessError):
+        raise ValueError(message) from None
+    require(re.fullmatch(r"\s*auto_activation_volume_list\s*=\s*\[\s*\]\s*", value), message)
+    return "autoactivation_disabled"
+
+
+def run(name, *args, interactive=False, capture=False):
+    """Pass the controlling TTY directly to cryptsetup. Never use Python for key input."""
+    with contextlib.ExitStack() as scope:
+        tty = scope.enter_context(open("/dev/tty", "r+b", buffering=0)) if interactive else subprocess.DEVNULL
+        if interactive:
+            require(tty.isatty() and name == "cryptsetup" and not capture, "A trusted local TTY is required")
+        with tempfile.TemporaryFile(dir="/run") if capture else contextlib.nullcontext(tty) as out:
+            proc = subprocess.run([tool(name), *args], cwd="/", env=ENV, stdin=tty, stdout=out,
+                                  stderr=tty, timeout=300 if interactive else 60, close_fds=True)
+            require(proc.returncode == 0, name + " failed during " + args[0])
+            if capture:
+                require(out.tell() <= 65536, "Unexpected LVM report size")
+                out.seek(0)
+                return out.read(65537).decode("ascii", errors="strict")
+
+
+def devno(dev):
+    return f"{os.major(dev)}:{os.minor(dev)}"
+
+
+def sysblock(dev):
+    return Path("/sys/dev/block") / devno(dev)
+
+
+def source(path):
+    require(SOURCE.fullmatch(path), "Expected a direct partition or loop device path")
+    st = os.lstat(path)
+    require(stat.S_ISBLK(st.st_mode) and not st.st_uid, "Expected a root-owned block device")
+    dev = st.st_rdev
+    node = sysblock(dev)
+    require(node.resolve(strict=True).name == Path(path).name, "Device name or identity changed")
+    require((node / "partition").exists() or re.fullmatch(r"/dev/loop[0-9]+", path)
+            and not any(node.glob("*/partition")), "Use a partition, not a partitioned whole disk")
+    require(not any((node / "holders").iterdir()), "Device already in use by another mapping")
+    with open("/proc/self/mountinfo", "rb") as mounts:
+        require(not any(row.split()[2] == devno(dev).encode() for row in mounts),
+                "Refusing an already mounted device")
+    # The kernel's exclusive-open check also covers swap and mounts in other namespaces.
+    fd = os.open(path, os.O_RDONLY | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        require(os.fstat(fd).st_rdev == dev, "Device changed")
+    finally:
+        os.close(fd)
+    return dev, st.st_ino, st.st_ctime_ns
+
+
+def mapper(name):
+    return "/dev/mapper/" + name
+
+
+def checked_mapping(name, parent):
+    path = mapper(name)
+    st = os.stat(path)
+    node = sysblock(st.st_rdev)
+    require(stat.S_ISBLK(st.st_mode) and not st.st_uid and
+            (node / "dm/name").read_text().strip() == name and
+            (node / "ro").read_text().strip() == "1" and
+            [x.resolve() for x in (node / "slaves").iterdir()] == [sysblock(parent).resolve()],
+            "Unexpected mapped device, parent or access mode")
+    return st.st_rdev
+
+
+def active(name):
+    if os.path.lexists(mapper(name)):
+        return True
+    # A timeout can leave a kernel mapping without a udev-created link.
+    for path in Path("/sys/block").glob("dm-*/dm/name"):
+        try:
+            if path.read_text().strip() == name:
+                return True
+        except FileNotFoundError:
+            continue
+    return False
+
+
+def remove(name, encrypted=False):
+    # Names are cryptographically random, claimed exclusively by this run, never reused.
+    try:
+        if not active(name):
+            return
+        if encrypted:
+            run("cryptsetup", "close", name)
+        else:
+            run("dmsetup", "remove", "--retry", name)
+        for _ in range(10):
+            if not active(name):
+                return
+            time.sleep(0.1)
+        raise ValueError("Recovery mapping still present")
+    except (ValueError, OSError, subprocess.SubprocessError):
+        notify("CRITICAL: mapping may still be open " + name +
+               ". Close other recovery tools and shut down the recovery OS.")
+        raise
+
+
+def new_mapping(scope, dev, *, offset=0, length=None, encrypted=None):
+    checkpoint()
+    name = "hearthav-" + secrets.token_hex(12)
+    require(not os.path.lexists(mapper(name)), "Mapping collision")
+    total = int((sysblock(dev) / "size").read_text())
+    if length is None:
+        length = total
+    require(0 <= offset < total and 0 < length <= total - offset, "Invalid sector range")
+    # Cleanup also covers an interrupted command which created the mapping before failing.
+    scope.callback(remove, name, encrypted is not None)
+    if encrypted:
+        notify("Unlocking the selected LUKS volume read-only. Enter the disk passphrase at the cryptsetup prompt.")
+        run("cryptsetup", "open", "--type", "luks", "--readonly", "--disable-external-tokens",
+            "--tries", "3", "--timeout", "60", encrypted, name, interactive=True)
+    else:
+        run("dmsetup", "create", name, "--readonly", "--table",
+            f"0 {length} linear {devno(dev)} {offset}")
+    mapped = checked_mapping(name, dev)
+    if encrypted is None:
+        require(int((sysblock(mapped) / "size").read_text()) == length, "Unexpected mapped size")
+    return mapper(name), mapped
+
+
+def sectors(value):
+    require(re.fullmatch(r"[0-9]{1,18}(?:\.0+)?", value), "Unsupported LVM sector field")
+    return int(value.partition(".")[0])
+
+
+def linear_lv(pv_report, lv_report, devices, wanted):
+    """Accept just a single contiguous linear LV, validated against this one PV."""
+    pvs = [[s.strip() for s in x.split("|")] for x in pv_report.strip().splitlines()]
+    require(len(pvs) == 1 and len(pvs[0]) == 5, "Expected one physical volume")
+    pv, vg, count, start, extent = pvs[0]
+    require(pv in devices and count == "1" and vg == wanted.split("/")[0],
+            "Unexpected LVM group, device or volume count")
+    rows = [[s.strip() for s in x.split("|")] for x in lv_report.strip().splitlines()]
+    selected = [r for r in rows if len(r) == 7 and r[0] + "/" + r[1] == wanted]
+    require(len(selected) == 1, "Expected a single segment in the selected logical volume")
+    _, _, kind, begin, size, full, physical = selected[0]
+    origin = re.fullmatch(r"(/dev/[a-zA-Z0-9_/-]+)\(([0-9]{1,18})\)", physical)
+    size, extent, start = sectors(size), sectors(extent), sectors(start)
+    require(origin and origin[1] in devices and kind == "linear" and sectors(begin) == 0
+            and start > 0 and extent > 0 and size > 0 and size == sectors(full)
+            and size % extent == 0, "Only single-PV contiguous linear LVs are supported")
+    return start + int(origin[2]) * extent, size
+
+
+def lvm(scope, path, dev, wanted):
+    # No vgchange/lvchange, no names from the disk used as commands, no persistent writes.
+    aliases = (path, os.path.realpath(path))
+    require(re.fullmatch(r"/dev/mapper/hearthav-[0-9a-f]{24}", path) and
+            re.fullmatch(r"/dev/dm-[0-9]+", aliases[1]), "Invalid decrypted device")
+    allowed = ', '.join(f'"a|^{p}$|"' for p in aliases) + ', "r|.*|"'
+    config = 'devices { filter = [' + allowed + '] global_filter = [' + allowed + '] }'
+    flags = ("--readonly", "--noheadings", "--separator", "|", "--units", "s",
+             "--nosuffix", "--config", config)
+    pv = run("lvm", "pvs", *flags, "-o", "pv_name,vg_name,pv_count,pe_start,vg_extent_size",
+             path, capture=True)
+    lv = run("lvm", "lvs", "--segments", *flags, "-o",
+             "vg_name,lv_name,segtype,seg_start,seg_size,lv_size,devices", capture=True)
+    offset, length = linear_lv(pv, lv, aliases, wanted)
+    return new_mapping(scope, dev, offset=offset, length=length)
+
+
+def unmount(target):
+    for attempt in range(3):
+        try:
+            run("umount", "--internal-only", "--no-mtab", str(target))
+            return
+        except (OSError, ValueError, subprocess.SubprocessError):
+            if attempt == 2:
+                notify("CRITICAL: recovery unmount failed. Shut down the recovery OS.")
+                raise
+            time.sleep(0.5)
+
+
+def mount(scope, key, path, dev, folder):
+    checkpoint()
+    require(not any((sysblock(dev) / "holders").iterdir()), "A recovery service claimed the device")
+    target = folder / key
+    target.mkdir(mode=0o700)
+    scope.callback(target.rmdir)
+    fs, options = ("vfat", "ro,nosuid,nodev,noexec") if key == "esp" else (
+        "ext4", "ro,noload,nosuid,nodev,noexec")
+    try:
+        run("mount", "--internal-only", "--no-mtab", "-t", fs, "-o", options, path, str(target))
+    except BaseException:
+        # A late error may follow a successful mount. Release it before the dm mapping.
+        if os.path.ismount(target):
+            unmount(target)
+        raise
+    scope.callback(unmount, target)
+    root = os.open(target, DIR)
+    scope.callback(os.close, root)
+    st = os.fstat(root)
+    require(st.st_dev == dev and (key == "esp" or st.st_ino == 2) and
+            os.fstatvfs(root).f_flag & REQUIRED == REQUIRED, "Unsafe recovery mount")
+    return root
+
+
+def encode(value):
+    return json.dumps(value, ensure_ascii=True, separators=(",", ":")).encode("ascii")
+
+
+def worker():
+    """Only this unprivileged process and its sandboxed child interpret file contents."""
+    require(os.getresuid() == (65534,)*3 and os.getresgid() == (65534,)*3 and not os.getgroups(),
+            "Unexpected worker identity")
+    libc = ctypes.CDLL(None)
+    require(libc.prctl(38, 1, 0, 0, 0) == 0 and libc.prctl(4, 0, 0, 0, 0) == 0,
+            "Failed to apply no_new_privs or disable dumpability")
+    soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+    limit = min([3072 * 1024**2] + [v for v in (soft, hard) if v != resource.RLIM_INFINITY])
+    resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+    sys.path.insert(0, str(HERE))
+    import scanner  # Only trusted recovery modules. Never imported in the elevated helper.
+    with socket.socket(fileno=0) as channel, scanner.Engine() as engine:
+        channel.sendall(encode(engine.info))
+        while True:
+            name, fds, flags, _ = socket.recv_fds(channel, 4096, 1)
+            if not name and not fds:
+                return 0
+            require(len(fds) == 1 and name and not flags, "Malformed scan request")
+            fd = fds[0]
+            try:
+                os.set_inheritable(fd, False)
+                st = os.fstat(fd)
+                require(stat.S_ISREG(st.st_mode), "Invalid file type received")
+                key = os.fsdecode(name)
+                findings = scanner.inspect_static(Path(key), fd, st)
+                if 0 < st.st_size <= MAX_FILE:
+                    item = engine.scan(fd)
+                    if item:
+                        findings.append(item)
+                digest = ""
+                if st.st_size <= MAX_FILE and (
+                        PROTECTED.fullmatch(key) or any(k in ("match", "review") for k, _ in findings)):
+                    digest = scanner.digest(fd, st.st_size)
+                channel.sendall(encode([digest, findings]))
+            except OSError:
+                channel.sendall(encode(["", [["error", "File read failed"]]]))
+            finally:
+                os.close(fd)
+
+
+def packet(channel):
+    raw = channel.recv(MAX_PACKET + 1)
+    require(0 < len(raw) <= MAX_PACKET,
+            "Worker failed. Check recovery media, libraries, sandbox support and ClamAV definitions")
+    return json.loads(raw.decode("ascii"))
+
+
+def greeting(info):
+    keys = {"engine", "signatures", "database", "db_time", "landlock"}
+    require(isinstance(info, dict) and set(info) == keys and
+            all(type(info[k]) is int and 0 < info[k] < 2**63 for k in keys - {"engine"}) and
+            info["landlock"] >= 3 and isinstance(info["engine"], str) and
+            re.fullmatch(r"[A-Za-z0-9.+_~-]{1,64}", info["engine"]), "Invalid scanner startup")
+    return info
+
+
+def result(doc):
+    require(isinstance(doc, list) and len(doc) == 2 and isinstance(doc[0], str)
+            and (not doc[0] or HASH.fullmatch(doc[0])) and isinstance(doc[1], list)
+            and len(doc[1]) <= 64, "Invalid worker response")
+    for item in doc[1]:
+        require(isinstance(item, list) and len(item) == 2 and
+                item[0] in ("match", "review", "error", "limit") and
+                isinstance(item[1], str) and 0 < len(item[1]) <= 1024, "Invalid indicator")
+    return doc
+
+
+def inspect(channel, fd, key):
+    try:
+        socket.send_fds(channel, [os.fsencode(key)], [fd])
+        return result(packet(channel))
+    except OSError:
+        raise ValueError("Recovery worker failed or timed out") from None
+
+
+@contextlib.contextmanager
+def analyzer():
+    channel, child = socket.socketpair(type=socket.SOCK_SEQPACKET)
+    with channel, child:
+        with subprocess.Popen([*PYTHON, "--worker"], stdin=child, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, cwd="/", env=ENV, start_new_session=True,
+                              close_fds=True, user=65534, group=65534, extra_groups=[]) as proc:
+            child.close()
+            try:
+                channel.settimeout(180)
+                info = greeting(packet(channel))
+                channel.settimeout(120)
+                yield info, channel
+            finally:
+                channel.close()
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait()
+                    raise ValueError("Recovery worker failed to stop") from None
+            require(proc.returncode == 0, "Recovery worker closed unexpectedly")
+
+
+class Walk:
+    """Pin every entry before opening. Never dereference target links or cross devices."""
+    def __init__(self, scan):
+        self.scan = scan
+        self.d = dict(regular=0, empty=0, bytes=0, submitted=0, directories=0, special=0,
+                      symlinks=0, entries=0, matches=0, reviews=0, gaps=0,
+                      first_matches=[], first_reviews=[], first_gaps=[], protected_files={})
+        self.last = time.monotonic()
+
+    def record(self, group, key, reason, digest="", st=None):
+        self.d[group] += 1
+        detail = self.d["first_" + group]
+        if len(detail) < MAX_DETAILS:
+            item = dict(path=key, reason=reason, sha256=digest or None)
+            if st:
+                item.update(uid=st.st_uid, gid=st.st_gid, size=st.st_size,
+                            mode=oct(st.st_mode & 0o7777), mtime_ns=st.st_mtime_ns)
+            detail.append(item)
+
+    def visit(self, entry, key, st):
+        self.d["regular"] += 1
+        if st.st_size == 0:
+            self.d["empty"] += 1
+            if PROTECTED.fullmatch(key):
+                self.record("gaps", key, "Empty protected file")
+            return
+        self.d["bytes"] += st.st_size
+        if self.d["bytes"] > MAX_BYTES:
+            raise ValueError("Logical size budget exceeded")
+        fd = os.open(f"/proc/self/fd/{entry}", os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+        try:
+            if not os.path.samestat(st, os.fstat(fd)):
+                raise OSError("Identity mismatch")
+            digest, findings = self.scan(fd, key)
+            now = os.fstat(fd)
+            if (now.st_size, now.st_mtime_ns, now.st_ctime_ns) != (
+                    st.st_size, st.st_mtime_ns, st.st_ctime_ns):
+                raise OSError("File changed")
+            self.d["submitted"] += 1
+            if PROTECTED.fullmatch(key):
+                if digest and len(self.d["protected_files"]) < 128:
+                    self.d["protected_files"][key] = dict(bytes=st.st_size, sha256=digest,
+                                                          uid=st.st_uid, gid=st.st_gid,
+                                                          mode=oct(st.st_mode & 0o7777))
+                else:
+                    self.record("gaps", key, "Missing protected digest or protected record limit")
+            if st.st_size > MAX_FILE:
+                self.record("gaps", key, "Over 256 MiB, no ClamAV inspection", st=st)
+            for kind, reason in findings:
+                group = {"match": "matches", "review": "reviews"}.get(kind, "gaps")
+                self.record(group, key, reason, digest, st)
+                if kind == "review" and " / incomplete: " in reason:
+                    self.record("gaps", key, "Incomplete scanner verdict", digest, st)
+        finally:
+            os.close(fd)
+
+    def walk(self, parent, prefix, dev, depth=0):
+        self.d["directories"] += 1
+        with os.scandir(parent) as it:
+            for item in it:
+                checkpoint()
+                self.d["entries"] += 1
+                if self.d["entries"] > MAX_ENTRIES:
+                    raise ValueError("Entry budget exceeded")
+                if time.monotonic() - self.last > 15:
+                    notify(f"Inspected {self.d['submitted']} files. {self.d['gaps']} coverage notes.")
+                    self.last = time.monotonic()
+                key = prefix + "/" + item.name
+                if len(os.fsencode(key)) > 4095 or depth >= 128:
+                    self.record("gaps", key, "Path or depth limit")
+                    continue
+                try:
+                    pin = os.open(item.name, PIN, dir_fd=parent)
+                    try:
+                        st = os.fstat(pin)
+                        if st.st_dev != dev:
+                            self.record("gaps", key, "Unexpected submount")
+                        elif stat.S_ISLNK(st.st_mode):
+                            self.d["symlinks"] += 1
+                        elif stat.S_ISDIR(st.st_mode):
+                            directory = os.open(".", DIR, dir_fd=pin)
+                            try:
+                                self.walk(directory, key, dev, depth+1)
+                            finally:
+                                os.close(directory)
+                        elif stat.S_ISREG(st.st_mode):
+                            self.visit(pin, key, st)
+                        else:
+                            self.d["special"] += 1
+                    finally:
+                        os.close(pin)
+                except OSError as exc:
+                    self.record("gaps", key, f"Entry access failed (errno {exc.errno})")
+
+
+def inputs(args):
+    devices = {"root": args.luks or args.device}
+    for key in ("boot", "esp"):
+        if getattr(args, key):
+            devices[key] = getattr(args, key)
+    require(all(SOURCE.fullmatch(name) for name in devices.values()), "Use /dev partition or loop paths")
+    require(len(set(devices.values())) == len(devices), "Repeated device")
+    require(args.lv is None or args.luks and LV.fullmatch(args.lv), "Use --lv VG/LV with --luks only")
+    return devices
+
+
+def session(args):
+    devices = inputs(args)
+    policy = isolated_lvm()
+    request = {key: source(path) for key, path in devices.items()}
+    require(len({dev[0] for dev in request.values()}) == len(request), "Duplicate underlying block device")
+    tool("dmsetup")
+    if args.luks:
+        tool("cryptsetup")
+    if args.lv:
+        tool("lvm")
+    started = timestamp()
+    notify("Checking the offline scanner and loading the recovery OS signature database.")
+    with contextlib.ExitStack() as workers:
+        info, channel = workers.enter_context(analyzer())
+        stats = Walk(lambda fd, key: inspect(channel, fd, key))
+        if not -3600 <= time.time() - info["db_time"] <= 72*3600:
+            stats.record("gaps", "definitions", "Database age exceeds 72 hours or clock is incorrect")
+        with contextlib.ExitStack() as scope:
+            # Never recursively delete this directory. A failed unmount leaves it intact.
+            folder = Path(tempfile.mkdtemp(prefix="hearthav-", dir="/run"))
+            scope.callback(folder.rmdir)
+            volumes = {}
+            require(isolated_lvm() == policy, "Recovery policy changed during startup")
+            for key, raw in request.items():
+                require(source(devices[key]) == raw, "Device changed after scanner startup")
+                path, dev = new_mapping(scope, raw[0])
+                if key == "root" and args.luks:
+                    path, dev = new_mapping(scope, dev, encrypted=path)
+                    if args.lv:
+                        path, dev = lvm(scope, path, dev, args.lv)
+                volumes[key] = mount(scope, key, path, dev, folder)
+            # Release worker-held descriptors before unmount even on timeout or cancellation.
+            scope.callback(workers.close)
+            for key, fd in volumes.items():
+                checkpoint()
+                notify("Scanning " + key + " read-only")
+                before = stats.d["regular"]
+                stats.walk(fd, key, os.fstat(fd).st_dev)
+                if before == stats.d["regular"]:
+                    stats.record("gaps", key, "No regular files seen on this volume")
+    checkpoint()
+    return dict(format="hearthav-recovery-v1", started_utc=started, finished_utc=timestamp(),
+                devices=devices, luks=bool(args.luks), logical_volume=args.lv, scanner=info,
+                lvm_policy=policy,
+                scope="Regular files on listed volumes only. Paths and content indicators are untrusted.",
+                incomplete=bool(stats.d["gaps"]), **stats.d)
+
+
+def parse(argv):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    source_args = parser.add_mutually_exclusive_group(required=True)
+    source_args.add_argument("--luks", metavar="PARTITION", help="LUKS source, native passphrase prompt")
+    source_args.add_argument("--device", metavar="PARTITION", help="Unencrypted ext4 source")
+    parser.add_argument("--lv", metavar="VG/LV", help="One contiguous linear volume in LUKS")
+    parser.add_argument("--boot", metavar="PARTITION", help="Separate ext4 boot device")
+    parser.add_argument("--esp", metavar="PARTITION", help="Separate FAT EFI system device")
+    args = parser.parse_args(argv)
+    inputs(args)
+    return args
+
+
+def main(argv):
+    if argv == ["--worker"]:
+        return worker()
+    inside = argv[:1] == ["--inside"]
+    args = parse(argv[1:] if inside else argv)
+    media()
+    if not inside:
+        require(os.getuid() == os.geteuid() != 0, "Launch from a normal recovery account")
+        require(sys.stdin.isatty(), "Use a trusted local recovery terminal")
+        notify("Recovery administrator authentication may be requested before disk authentication.")
+        command = ["/usr/bin/sudo", "-k", "--", "/usr/bin/unshare", "--mount", "--net",
+                   "--propagation", "private", "--", *PYTHON, "--inside", *argv]
+        with subprocess.Popen(command, env=ENV, cwd="/", close_fds=True) as proc:
+            # sudo forwards signals to its command. Let the helper finish releasing the target.
+            def forward(sig, _frame):
+                if sig != signal.SIGINT and proc.poll() is None:
+                    with contextlib.suppress(PermissionError):
+                        proc.send_signal(sig)
+
+            for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
+                signal.signal(sig, forward)
+            status = proc.wait()
+        return {0: 0, 3: 1}.get(status, 2)
+    require(os.getresuid() == (0,)*3 and sys.flags.isolated and sys.flags.no_site and
+            os.environ.get("SUDO_UID", "0").isdigit() and int(os.environ.get("SUDO_UID", "0")) > 0,
+            "Use the ordinary recovery launcher")
+    for namespace in ("mnt", "net"):
+        require(os.stat("/proc/self/ns/" + namespace).st_ino != os.stat("/proc/1/ns/" + namespace).st_ino,
+                "Private recovery namespaces required")
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    os.umask(0o077)
+    for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
+        signal.signal(sig, cancel)
+    report = session(args)
+    raw = encode(report) + b"\n"
+    sys.stdout.buffer.write(raw)
+    sys.stdout.buffer.flush()
+    notify(f"Scanned {report['submitted']} non-empty files. Matches {report['matches']}, "
+           f"reviews {report['reviews']}, coverage notes {report['gaps']}.")
+    notify("Report SHA-256 " + hashlib.sha256(raw).hexdigest())
+    # Distinguish detections from sudo or unshare returning 1 on administrative failure.
+    return 3 if report["matches"] or report["reviews"] else 2 if report["incomplete"] else 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except (ValueError, OSError, subprocess.SubprocessError, RecursionError, KeyboardInterrupt) as exc:
+        notify("Offline scan failed. Discard partial output. " + ascii(str(exc))[:300])
+        sys.exit(2)
