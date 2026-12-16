@@ -1,6 +1,8 @@
 # Reviewing privileged access and boot integrity
 
-HearthAV 3.0 watches for signs that a privileged account, boot component or kernel setting changed. A change can be entirely legitimate. No combination of these local checks can certify a machine as clean. A compromised kernel can falsify both module listings and file contents. Compromised firmware can report an expected version.
+For a full filesystem scan of a LUKS or unencrypted target, use the [recovery scanner](RECOVERY.md). The selected-file reference comparison below is a separate workflow.
+
+HearthAV 4.0 watches for signs that a privileged account, boot component or kernel setting changed. A change can be entirely legitimate. No combination of these local checks can certify a machine as clean. A compromised kernel can falsify both module listings and file contents. Compromised firmware can report an expected version.
 
 ## Review a live alert
 

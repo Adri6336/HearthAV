@@ -1,6 +1,6 @@
 # HearthAV portable Linux build
 
-Use this version for a manual scan, local GTK application, foreground monitor, vault or stdio audit client outside the packaged Pop!_OS setup. It builds a private folder. It makes no startup changes. The service guard and automatic response require the managed desktop installation. Leave the automatic settings off in portable mode. Do not use a portable profile to manage a running system installation, since both use the same account history.
+Use this version for a manual scan, local GTK application, foreground monitor, vault or stdio audit client outside the packaged Pop!_OS setup. It builds a private folder. It makes no startup changes. The separate kernel policy, service guard and automatic response require the managed desktop installation. Leave the automatic settings off in portable mode. Do not use a portable profile to manage a running system installation, since both use the same account history.
 
 ## Requirements
 
@@ -33,4 +33,4 @@ The native worker uses the compiled-in database directory reported by the distri
 
 Run `./hearthav monitor` in a terminal and `./hearthav gui` in another. Closing the monitor terminal ends this foreground protection. To connect a read-only AI client, use the absolute path to this build's `hearthav` with the sole argument `mcp`. No network listener is needed.
 
-Only Pop!_OS has received full desktop installation and reboot testing for this release. See [test report](VM-3.md) in the source release for the narrower Debian user-space test. RPM, Arch, openSUSE and other CPU targets need their own integration tests. The native Debian builder targets systems matching the managed service assumptions, including the libclamav12 1.5 family.
+Only Pop!_OS has received full desktop installation and reboot testing for this release. See the [4.0 report](VM-4.md). The earlier [3.0 report](VM-3.md) describes the narrower Debian user-space test of that older version. RPM, Arch, openSUSE and other CPU targets need their own integration tests. The native Debian builder targets systems matching the managed service assumptions, including the libclamav12 1.5 family.

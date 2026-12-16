@@ -1,8 +1,10 @@
-# HearthAV 3.0.0 · Linux desktop guide
+# HearthAV 4.0.0 · Linux desktop guide
 
-**Start with alerts only.** The [settings and response guide](PROTECTION.md) describes all 13 options, the local learning profiles and how to reverse a quarantine. [Review the evidence and limitations](VM-3.md) and the [security review](SECURITY.md). A finding needs investigation. A quiet dashboard cannot establish that a system is clean.
+**Start with alerts only.** The [settings and response guide](PROTECTION.md) describes all 14 options, the local learning profiles and how to reverse a quarantine. [Review the evidence and limitations](VM-4.md) and the [security review](SECURITY.md). A finding needs investigation. A quiet dashboard cannot establish that a system is clean.
 
 For a managed Pop!_OS desktop use the [signed release verification steps](VERIFY.md) before the [installation section](#installation-and-rebuild). For other distro families or a foreground monitor use the [portable build](PORTABLE.md). The desktop installation changes system files and boot settings. The [research notes](THREAT-REVIEW.md) explain why some alerts focus on developer tools and package changes.
+
+Use **Investigate → Save .txt…** to prepare a [redacted AI handoff](AUDIT.md). For rapid threats, review the [optional kernel execution policy](SHIELD.md) and [offline document copies](PRESERVATION.md). The separate [LUKS recovery scanner](RECOVERY.md) checks a selected filesystem from an independently trusted recovery OS.
 
 **For offline verification only**, use the [recovery guide](PLATFORM.md#offline-verification-from-a-trusted-recovery-environment). The optional `--protected` mode works from separate trusted media without installing the desktop package. The [offline VM report](OFFLINE-VM-TESTS.md) covers all six previously unreadable files.
 
@@ -37,11 +39,13 @@ Expect `enabled` and `active`. HearthAV checks for database changes every five m
 | User and system startup entries | Checks selected shell profiles, authorized_keys, user autostart, user systemd units and generators, GNOME extensions, D-Bus services, X sessions, environment settings, systemd configuration, cron locations and /etc/ld.so.preload every 15 seconds. The first snapshot is a baseline, which cannot establish prior integrity. Regular startup files are scanned. Symlink targets are recorded as text. |
 | Documents and Pictures | A burst of changes to 30 distinct files with recognized document or media extensions in 10 seconds raises a review alert. These folders receive no routine content scan. Downloads and Desktop also receive burst checks. |
 | Running processes | At the default plugged-in interval of three seconds, the monitor samples visible processes belonging to your user. It reviews executable paths and selected interpreter arguments. It also samples file-backed executable mappings for temporary paths or deleted files in your home directory. The mapping check reads metadata only. Short-lived activity can escape sampling. |
+| Browser code | Selected browser extension files and native messaging registrations. See [what this covers](INSPECTION.md#browser-files). |
+| Execution attempts | Only an administrator-enabled [barrier](SHIELD.md) blocks direct launches in marked Downloads directories. New subdirectories require a service restart. |
 | Any other local file or folder | Choose **Scan file** or **Scan folder**. Only scan folders you trust HearthAV to read. |
 
 HearthAV uses the configured XDG desktop folder paths when available. A folder mapped to the entire home directory or filesystem root is omitted. Existing content is checked on service startup, on a database reload, and after 24 hours of continuous operation. At the default plugged-in setting, a walk every 15 minutes reconciles changed files and directory watches. If a monitored root was missing at startup, it can take that long to be discovered after creation.
 
-The scanner uses [libclamav](https://docs.clamav.net/manual/Development/libclamav.html) with official databases, archive and document parsing, phishing and heuristic indicators. Custom checks examine filenames and the first 512 KiB for combinations such as hidden executable content, decoding with dynamic execution, credential-store references with outbound transfer, or recursive encryption with deletion. A separate early check can flag new files while the engine is busy. Rules are indicators and may flag legitimate installers or developer tools. The approach applies regardless of who wrote the code. There is no reliable AI-authorship classification or measured detection rate against novel malware here.
+The scanner uses [libclamav](https://docs.clamav.net/manual/Development/libclamav.html) with official databases, archive and document parsing, phishing and heuristic indicators. The [static checks](INSPECTION.md) examine filenames and up to 4 MiB of scripts or 8 MiB of recognized binaries. Larger inputs receive sampled inspection. The scanner looks for combinations such as hidden executable content, decoding with dynamic execution, credential-store references with outbound transfer, or recursive encryption with deletion. A separate early check can flag new files while the engine is busy. Rules are indicators and may flag legitimate installers or developer tools. The approach applies regardless of who wrote the code. There is no reliable AI-authorship classification or measured detection rate against novel malware here.
 
 ## Review an alert
 
@@ -122,9 +126,9 @@ sudo apt install clamav clamav-freshclam libclamav12 python3 python3-gi gir1.2-g
 For configurations beyond the tested VM, trial installation on a disposable clone first. Obtain a trusted copy of the entire release, verify its provenance and compare the archive and package hashes to the release checksums through a trusted channel. A checksum included alongside a download cannot authenticate the publisher. From the extracted HearthAV directory inspect the package and run the unprivileged checks.
 
 ~~~sh
-sha256sum hearthav_3.0.0_amd64.deb
-dpkg-deb --info hearthav_3.0.0_amd64.deb
-dpkg-deb --contents hearthav_3.0.0_amd64.deb
+sha256sum hearthav_4.0.0_amd64.deb
+dpkg-deb --info hearthav_4.0.0_amd64.deb
+dpkg-deb --contents hearthav_4.0.0_amd64.deb
 ./tests.py
 ./test_audit.py
 ./test_decisions.py
@@ -135,6 +139,10 @@ dpkg-deb --contents hearthav_3.0.0_amd64.deb
 ./test_hardening.py
 ./test_adaptive.py
 ./test_response.py
+for suite in test_inspection.py test_investigation.py test_observers.py test_preservation.py test_recovery.py
+do
+  /usr/bin/python3 -IB "$suite" || exit 1
+done
 ./hearthav self-test
 ~~~
 
@@ -148,13 +156,13 @@ Close any old HearthAV windows and pause client connections. Preserve a private 
 /usr/bin/hearthav audit security
 ~~~
 
-The installer provisions a locked system account named hearthav-verify for the guard. It can upgrade configured 2.0.0, 2.0.1, 2.1.0, 2.1.1, 2.2.0 and 2.2.1 packages. An earlier incident may remain visible after recovery. Check the current guard result and journal. The status command reports pending checks and returns 2 during the initial service check window, typically 30 seconds.
+The installer provisions locked accounts named hearthav-verify and hearthav-shield. The optional shield stays off until administrator activation. It can upgrade configured 2.0.0, 2.0.1, 2.1.0, 2.1.1, 2.2.0, 2.2.1 and 3.0.0 packages. An earlier incident may remain visible after recovery. Check the current guard result and journal. The status command reports pending checks and returns 2 during the initial service check window, typically 30 seconds.
 
 A recognized v1 user service is disabled and stopped. The old service and desktop files get a .v1-disabled suffix. The existing command link is redirected to the root-owned launcher. The old application directory remains dormant. Update clients to use /usr/bin/hearthav directly. Unrecognized or conflicting files stop migration. The installer checks service status and waits up to three additional minutes for a healthy monitor. Check the journal and coverage after the first reboot. A failed install can leave a partial state.
 
 ### Removal
 
-Run ./uninstall.sh as the same desktop account from a trusted release. It stops the relay and boot services, removes the system package and cleans up the migrated shortcut. It keeps user history, quarantine, legacy backups, the locked guard account and group, guard state and the system's FreshClam updater. It does not automatically reactivate the earlier monitor.
+Disable and stop the [optional shield](SHIELD.md) first if enabled. Run ./uninstall.sh as the same desktop account from a trusted release. It stops the relay and boot services, removes the system package and cleans up the migrated shortcut. It keeps user history, quarantine, legacy backups, the locked service accounts and groups, guard state and the system's FreshClam updater. It does not automatically reactivate the earlier monitor.
 
 ### Rebuild from source
 
@@ -163,6 +171,7 @@ Development packages are only needed to recompile the native helper. Build as an
 ~~~sh
 sudo apt install build-essential libclamav-dev libssl-dev dpkg-dev
 ./build.sh
+./build-shield.sh
 python3 -I -B package.py
 ./test_security.py
 ~~~

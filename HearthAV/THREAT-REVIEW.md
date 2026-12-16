@@ -10,3 +10,9 @@ Reviewed 16 December 2026 UTC. AI assistance can change how quickly an attacker 
 | [Microsoft, December 2026](https://www.microsoft.com/en-us/security/blog/2026/12/01/threat-actors-use-ai-assisted-framework-to-target-linux-systems-cyberstrike/) reported AI-assisted Linux intrusions. | Compare recent process activity against a device profile. Review new writable executable mappings in unusual locations and recheck selected user executables. | Short-lived behavior, traffic contents, hidden processes, privileged activity and an untrusted kernel remain major limitations. |
 
 These are design motivations. The published campaigns were not replayed. Tests use inert examples, controlled changes and EICAR. Never run a suspicious program to train a profile or to obtain a score.
+
+## December engineering update
+
+The [4.0 inspection guide](INSPECTION.md) connects the later supply-chain research and ATT&CK behaviors to specific review signals. The response design separates three decisions. A fast signature-independent [execution policy](SHIELD.md) can prevent a direct launch in selected locations. Behavioral evidence is a reason to investigate. Moving files or pausing applications requires separate, positive evidence. Browser extension privileges and network metadata can be legitimate. Neither shows by itself that data was stolen.
+
+A novel campaign can evade any of these observations. Keep [independent document copies](PRESERVATION.md) disconnected between uses. Follow the [separate recovery procedure](RECOVERY.md) when local measurements cannot be trusted. The [investigation interface](AUDIT.md) treats evidence as data and hides arbitrary content by default so a submitted filename cannot instruct an AI reviewer to perform a privileged action.

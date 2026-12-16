@@ -1,6 +1,6 @@
-# HearthAV 3.0.0 security review
+# HearthAV 4.0.0 security review
 
-**Validation included privileged installation, guest reboots and tamper tests.** See the [3.0 Pop!_OS results and Debian user-space checks](VM-3.md), the [2.2.1 virtual UEFI results](UEFI-VM-TESTS.md), the [2.1.1 Pop!_OS results](POP-VM-TESTS.md) and the [earlier Ubuntu tests](VM-TESTS.md). The implementer performed this review. It carries no independent certification.
+**Validation included privileged installation, guest reboots and tamper tests.** See the [4.0 kernel and recovery tests](VM-4.md), the [3.0 Pop!_OS results and Debian user-space checks](VM-3.md), the [2.2.1 virtual UEFI results](UEFI-VM-TESTS.md), the [2.1.1 Pop!_OS results](POP-VM-TESTS.md) and the [earlier Ubuntu tests](VM-TESTS.md). The implementer performed this review. It carries no independent certification.
 
 The review covered the installer, Debian archive, service definitions, Python entry points, file traversal, native ClamAV worker, desktop relay, GTK decisions, MCP tools, SQLite storage and quarantine. It did not audit the source of the kernel, distribution packages, Python, GTK, systemd or ClamAV. No claim is made about catching all malware, AI-generated or otherwise.
 
@@ -18,6 +18,14 @@ The review covered the installer, Debian archive, service definitions, Python en
 | GUI, CLI and AI | Ordinary account. Manual vault actions use the GUI or CLI. Opt-in automatic quarantine uses a separate desktop job. MCP can optionally change individual approvals. | [GUI](desktop.py), [CLI](hearthav), [MCP](audit_mcp.py), [API](audit.py), [vault](vault.py) |
 
 The system units restrict address families to Unix sockets and deny IP traffic. The boot monitor also hides selected privileged sockets. These controls apply to the supervised processes. The Python front ends for manual scans, GUI and MCP have the desktop account’s normal access. Local sockets, inherited group memberships and read access still matter. Review the distribution’s effective [systemd execution settings](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html). A parser bug remains a risk. [Landlock](https://docs.kernel.org/userspace-api/landlock.html) constrains new operations after setup and leaves already-open descriptors available.
+
+### Changes in 4.0
+
+The [optional execution barrier](SHIELD.md) adds a locked account. Its native service starts with two powerful capabilities to place fanotify and inotify marks. The program clears both before readiness. It is disabled by default. The installer rejects existing enabled barrier units during maintenance. The guard checks the service inventory and liveness of the enrolled enabled instance. On systemd 249, RestrictSUIDSGID blocked the required openat2 calls. The optional unit omits that directive and retains no-new-privileges, an immutable system tree and a private runtime writer. Its status counters are locally readable. See [source](shield.c).
+
+The new [recovery utility](RECOVERY.md) is separate from the selected-file reader. It runs only from independently authenticated read-only media. Its broader privileged code includes a Python traversal broker, block mapping and fixed OS tools for read-only access. It needs a separate recovery environment with automount and LVM autoactivation controlled. A system-wide device event can outlive a private mount namespace. Device parsing, the kernel, recovery storage and the trusted utility binaries are part of the security boundary.
+
+[Investigation exports](AUDIT.md) can reveal timing and security posture. Review both files before sharing. The separate [Documents copy](PRESERVATION.md) can include private data and suspicious files. No monitoring process creates backups automatically. Disconnect the media between operations. Browser and TCP checks use fixed local sources, expose observation limits and never grant permission to contain a program.
 
 ### Changes in 3.0
 

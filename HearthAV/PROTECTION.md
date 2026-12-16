@@ -1,8 +1,10 @@
-# Choosing protection in HearthAV 3
+# Choosing protection in HearthAV 4
 
 Use **Overview** to start a scan. **Activity** shows the last 250 findings in the current view. Choose a row for evidence, safe decisions or quarantine. Open **Protection** to control what the installed monitor observes and how it responds. **Advanced** shows coverage, profile status and performance controls. Save changes on either settings page. A running monitor rereads preferences about every ten seconds. A previously scheduled sweep may still finish on the old schedule.
 
-![Advanced settings on Pop!_OS](HearthAV-advanced.png)
+![Advanced settings on Pop!_OS](HearthAV4-advanced.png)
+
+The [Downloads execution policy](SHIELD.md) is administered separately from these 14 preferences. A barrier denial takes precedence over the desktop alert settings.
 
 ## Defaults and controls
 
@@ -11,8 +13,9 @@ Use **Overview** to start a scan. **Activity** shows the last 250 findings in th
 | `learn` | true | Update local profiles during monitoring. Turning it off suspends training and novelty reviews. It retains the saved profile. |
 | `watch_processes` | true | Inspect visible processes belonging to your account. Turning it off disables process observations. |
 | `inspect_maps` | true | Include bounded executable mapping, I/O and socket-count observations for eligible processes. |
+| `browser_watch` | true | Observe selected extension files, manifests and native messaging registrations. See [browser scope](INSPECTION.md#browser-files). |
 | `developer_watch` | true | Check selected user Python startup files, Cursor and VS Code MCP settings, Claude settings and ~/.mcp.json. |
-| `deep_review` | true | For a file outlier read up to another 512 KiB at its tail. A process outlier can request a scan of its on-disk executable under your home directory. |
+| `deep_review` | true | For selected file outliers inspect another 512 KiB at the midpoint or tail. A process outlier can request a scan of its on-disk executable under your home directory. |
 | `auto_quarantine` | false | Enable reversible quarantine of eligible confirmed downloads during a managed desktop session. |
 | `pause_process` | false | Enable a five-second pause of one eligible running native download. Requires process monitoring. |
 | `energy` | adaptive | adaptive, performance or economy. Automatic uses the power supply's reported discharging state. |
@@ -28,7 +31,7 @@ Economy mode doubles the sweep and process intervals, samples up to six mapping 
 
 ## When HearthAV can act
 
-**The default is alerts only.** The following opt-ins are limited to the managed desktop installation while its alert relay is running. Manual scans and a portable monitor cannot request these actions. Changing a setting cannot undo an action that already happened.
+**The desktop default is alerts only.** The following opt-ins are limited to the managed desktop installation while its alert relay is running. Manual scans and a portable monitor cannot request these actions. Changing a setting cannot undo an action that already happened.
 
 1. A fresh, complete ClamAV signature match must come from a stable file. The live monitor checks the path, SHA-256 and rule against safe decisions. A heuristic, an incomplete scan, a potentially unwanted application or an unusual model score is insufficient.
 2. Only files below the literal `~/Downloads` are eligible. A different XDG downloads location may be scanned but is outside automatic response. The [responder](response.py) excludes listed archive and disk-image suffixes. It requires a regular single-link file owned by your account with no special mode bits or group/other write access. Quarantine requires the same filesystem as the vault.

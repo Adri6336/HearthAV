@@ -1,6 +1,6 @@
-# Verify HearthAV 3.0.0
+# Verify HearthAV 4.0.0
 
-This release has a detached Ed25519 signature over the six SHA-256 checksums. The public key belongs to this specific release. The private key was generated for this release in memory and was discarded after signing. Future releases require a new independent trust decision unless a maintainer uses a separately protected long-term key.
+This release has a detached Ed25519 signature over the ten SHA-256 checksums. The public key belongs to this specific release. The private key was generated for this release in memory and was discarded after signing. Future releases require a new independent trust decision unless a maintainer uses a separately protected long-term key.
 
 **Trust comes from checking the public key fingerprint through a separate trusted channel.** Replacing the artifacts, signature and public key together is possible for anyone who controls the download location. A key found only beside those files cannot establish publisher identity.
 
@@ -15,13 +15,13 @@ openssl pkeyutl -verify -rawin -pubin -inkey HearthAV-release.pem \
 grep -E '  HearthAV-linux-x86_64\.tar\.gz$' SHA256SUMS | sha256sum --check -
 ~~~
 
-After the tarball has passed, extract it into a new private directory. To check all six entries, run the following from a clean copy of the release with the extracted HearthAV folder, tarball and ISO side by side.
+After the tarball has passed, extract it into a new private directory. To check all ten entries, run the following from a clean copy of the release with the extracted HearthAV folder, tarball and ISO side by side.
 
 ~~~sh
 sha256sum --check SHA256SUMS
 ~~~
 
-The [verification utility](release-sign.py) implements the same pinned-key check and enforces a fixed six-entry inventory. Use it only after establishing trust in the script itself. To check an independently trusted checkout, use `./HearthAV/release-sign.py --verify INDEPENDENT_PEM_SHA256` from its root.
+The [verification utility](release-sign.py) implements the same pinned-key check and enforces a fixed ten-entry inventory. Use it only after establishing trust in the script itself. To check an independently trusted checkout, use `./HearthAV/release-sign.py --verify INDEPENDENT_PEM_SHA256` from its root.
 
 ## Maintaining a release
 

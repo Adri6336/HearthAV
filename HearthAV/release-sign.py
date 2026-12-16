@@ -14,9 +14,10 @@ OPENSSL = "/usr/bin/openssl"
 PUB = ROOT/"HearthAV-release.pem"
 SIG = ROOT/"SHA256SUMS.sig"
 SUMS = ROOT/"SHA256SUMS"
-FILES = ("HearthAV-linux-x86_64.tar.gz", "HearthAV/hearthav_3.0.0_amd64.deb",
+FILES = ("HearthAV-linux-x86_64.tar.gz", "HearthAV/hearthav_4.0.0_amd64.deb",
          "HearthAV-offline-tools-x86_64.iso", "HearthAV/hearthav-offline-reader",
-         "HearthAV/offline.py", "HearthAV/hearth-engine")
+         "HearthAV/offline.py", "HearthAV/hearth-engine", "HearthAV/hearth-shield",
+         "HearthAV/recovery.py", "HearthAV/scanner.py", "HearthAV/inspection.py")
 
 
 def openssl(*args, payload=None):
@@ -36,7 +37,7 @@ def verify(pin):
     expected = "".join(f"{sha((ROOT/name).read_bytes())}  {name}\n" for name in FILES)
     if expected.encode() != SUMS.read_bytes():
         raise ValueError("Artifact or inventory mismatch")
-    print("Signature and all six artifacts verified")
+    print("Signature and all ten artifacts verified")
 
 
 def sign(source):

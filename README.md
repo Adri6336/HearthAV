@@ -1,30 +1,39 @@
-# HearthAV 3.0
+# HearthAV 4.0
 
-Local Linux antivirus with ClamAV, a desktop monitor, integrity checks and an offline verifier. Open **Overview** to scan a download or check protection. Use **Activity** for evidence, quarantine, restore and safe decisions. **Protection** and **Advanced** expose 13 settings.
+A Linux desktop antivirus for people who want to investigate a warning, understand the evidence and decide what happens next. Everything runs locally. Open **Overview** for a quick scan, **Activity** to review findings and **Investigate** to see related events. **Protection** and **Advanced** contain 14 settings.
 
-![HearthAV running in the disposable Pop!_OS test desktop](HearthAV/HearthAV-overview.png)
+![HearthAV in the Pop!_OS test guest](HearthAV/HearthAV4-overview.png)
 
-**Defaults are alert-only.** Two small local neural networks learn typical file and process observations. A novelty score can trigger review and further inspection. Only a rechecked, eligible signature detection can qualify for optional automatic quarantine or a brief process pause. There is no guarantee of blocking execution or detecting a previously unknown threat.
+**The default is alerts only.** Two small networks learn patterns of local file and process activity. An unusual score can prompt deeper inspection. Optional automatic quarantine and short process pauses require a fresh, independently repeated signature match on an eligible download. The separate administrator policy can block direct launches from marked Downloads directories before they run.
 
-- [Start here and choose a Linux build](HearthAV/README.md) · [Portable build guide](HearthAV/PORTABLE.md)
-- [How learning and automatic responses work](HearthAV/PROTECTION.md) · [Threat research](HearthAV/THREAT-REVIEW.md)
-- [Pop!_OS VM results and Debian runtime checks](HearthAV/VM-3.md) · [Security boundaries](HearthAV/SECURITY.md)
-- [Local JSON and MCP audit API](HearthAV/AUDIT.md) · [Offline verification](HearthAV/PLATFORM.md)
+## What to use
+
+| Concern | Where to start |
+| --- | --- |
+| An unfamiliar script, binary or browser extension | [How inspection works](HearthAV/INSPECTION.md) and [research behind the rules](HearthAV/THREAT-REVIEW.md) |
+| A downloaded program could finish before the scanner sees it | [Optional kernel execution policy and folder limits](HearthAV/SHIELD.md) |
+| A suspicious sequence of events | [Review queue, timeline, private text exports and seven read-only MCP tools](HearthAV/AUDIT.md) |
+| A possible ransomware incident | [Rapid file-change signals](HearthAV/INSPECTION.md#rapid-changes) and [preparing disconnected backups](HearthAV/PRESERVATION.md) |
+| Possible privileged compromise | [Independent integrity comparison](HearthAV/PLATFORM.md) and [full filesystem recovery scan with LUKS](HearthAV/RECOVERY.md) |
+| Choosing a build | [Managed desktop installation](HearthAV/README.md) or [portable build](HearthAV/PORTABLE.md) |
+| Deciding how much to trust | [Security review](HearthAV/SECURITY.md), [settings and limits](HearthAV/PROTECTION.md) and [Pop!_OS VM evidence](HearthAV/VM-4.md) |
+
+## Review with a person or an AI
+
+Select a finding in **Activity** and press **Ctrl+I**. In **Investigate**, select **Save .txt…**. HearthAV creates a private pair of files containing a redacted report and separate instructions for a read-only investigation. Review the files before sharing them. The desktop app sends neither file anywhere. These [example exports](HearthAV/example-report/) came from the disposable test VM.
+
+![Reviewing three findings in the Pop!_OS guest](HearthAV/HearthAV4-investigate.png)
+
+For a confirmed false positive, use **Mark safe**. File decisions match the recorded SHA-256, path and rule. Open **Safe list** and choose **Undo safe** to restore alerts. An AI needs a separately authorized decision session to change approvals. Approvals do not override the kernel policy.
 
 ## Release files
 
-[Verify the detached signature](HearthAV/VERIFY.md) using a public-key fingerprint from a separate trusted channel before running the release. The key is specific to this release. Do not assume a key downloaded with the archive is authenticated.
+[Verify the signed checksum list](HearthAV/VERIFY.md) with a public-key fingerprint obtained through a separate trusted channel. The release-specific key by itself cannot establish publisher identity.
 
-- [Source, native workers and installer for compatible x86-64 systems](HearthAV-linux-x86_64.tar.gz)
-- [Read-only recovery tools image](HearthAV-offline-tools-x86_64.iso) for an independent recovery OS. This supplementary ISO is non-bootable.
+- [Source, native helpers and installer for compatible x86-64 systems](HearthAV-linux-x86_64.tar.gz)
+- [Supplementary recovery tools ISO](HearthAV-offline-tools-x86_64.iso) for a separate, trusted recovery operating system. This image cannot boot on its own.
 - [Checksums](SHA256SUMS) · [Signature](SHA256SUMS.sig) · [Public key](HearthAV-release.pem)
 
-## Review a false positive
+A quiet report cannot prove the machine is clean. No real-world detection rate for unknown threats has been established. Keep independent backups, apply OS updates and investigate suspected root or firmware compromise from trusted hardware.
 
-Select a detection in **HearthAV** and choose **Mark safe**. Check the scope before confirming. File decisions match the recorded SHA-256, path, and rule. The scanner continues checking every file. Select **Safe list** and **Undo safe** to restore alerts.
-
-AI clients can audit detections via `hearthav mcp`. The optional `--allow-decisions` startup flag adds two tools that can change safe decisions. Enable it only for a trusted client. Generate the configuration for your own account with `hearthav audit config --allow-decisions`.
-
-## License
-
-[GNU General Public License v2](HearthAV/LICENSE).
+[GNU General Public License v2](HearthAV/LICENSE)
