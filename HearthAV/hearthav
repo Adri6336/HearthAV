@@ -78,6 +78,9 @@ def main():
     if os.geteuid() == 0:
         raise RuntimeError("Run HearthAV as your desktop user, without sudo.")
     os.umask(0o077)
+    if sys.argv[1:2] == ["audit"]:
+        import audit
+        return audit.cli(sys.argv[2:])
     parser = argparse.ArgumentParser(description="HearthAV · local Linux desktop scanner")
     commands = parser.add_subparsers(dest="command", required=True)
     for cmd, helptext in (
@@ -86,6 +89,10 @@ def main():
             ("self-test", "verify signatures using harmless test files"),
             ("vault", "list quarantined files and restore IDs")):
         commands.add_parser(cmd, help=helptext)
+    commands.add_parser("audit", help="read-only JSON history, summary, schemas and MCP config")
+    mcp = commands.add_parser("mcp", help="serve local read-only audit tools over MCP stdio")
+    mcp.add_argument("--include-details", action="store_true",
+                     help="expose paths and original messages to this client")
     check = commands.add_parser("scan", help="scan files and folders on demand")
     check.add_argument("paths", nargs="*")
     hist = commands.add_parser("alerts", help="show local history including scan limits")
@@ -97,6 +104,9 @@ def main():
     restore = commands.add_parser("restore", help="return an isolated file to its original location")
     restore.add_argument("id")
     args = parser.parse_args()
+    if args.command == "mcp":
+        import audit_mcp
+        return audit_mcp.serve(args.include_details)
     if args.command == "status":
         return show_status()
     if args.command == "scan":

@@ -1,0 +1,11 @@
+# Machine-specific client settings and personal security state
+/hearthav-mcp*.json
+**/__pycache__/
+*.py[cod]
+*.sqlite*
+*.db
+*.log
+.env
+status.json
+startup.json
+quarantine/

@@ -10,7 +10,7 @@ fi
 for f in "$HOME/.config/systemd/user/hearthav.service" "$HOME/.local/share/applications/hearthav.desktop"; do
     if [ -f "$f" ]; then unlink "$f"; fi
 done
-for f in scanner.py events.py behavior.py monitor.py vault.py desktop.py LICENSE hearthav hearth-engine .hearthav-install; do
+for f in audit.py audit_mcp.py scanner.py events.py behavior.py monitor.py vault.py desktop.py LICENSE hearthav hearth-engine .hearthav-install; do
     if [ -f "$base/$f" ]; then unlink "$base/$f"; fi
 done
 rmdir "$base" || true

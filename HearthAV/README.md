@@ -4,6 +4,10 @@ HearthAV is installed for the current Pop!_OS desktop user. Look for **HearthAV*
 
 **The monitor raises alerts. It does not block execution, kill processes, or move files automatically.** Review unexpected activity promptly. Never open an unfamiliar file to inspect an alert. A clean result means no enabled rule matched the data examined. Malware can still be missed.
 
+## Audit detections with an AI
+
+Run `hearthav audit` for a JSON summary or `hearthav audit list` for individual events. The [audit API guide](AUDIT.md) explains how to connect an MCP client, review related detections and track new events. Paths and original messages are hidden by default. The API is read-only. No external AI service is connected by installation.
+
 ## Keep definitions up to date
 
 [FreshClam](https://docs.clamav.net/manual/Usage/SignatureManagement.html) downloads the official ClamAV databases. At setup, it was running but disabled for subsequent boots. In your own terminal, enable the existing system service once.
@@ -94,6 +98,7 @@ From this folder run these as the ordinary desktop user. Installation runs the e
 
 ~~~sh
 ./tests.py
+./test_audit.py
 ./install.sh
 ~/.local/bin/hearthav status
 ~~~

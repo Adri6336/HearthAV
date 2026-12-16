@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""MCP over standard streams. No HTTP listener, file tools or mutation methods."""
+import json
+import sys
+from audit import AuditError, NOTICE, SPECS, invoke
+
+MODERN = "2026-07-28"
+LEGACY = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+META = "io.modelcontextprotocol/"
+INFO = {"name": "hearthav-audit", "version": "1.0.0"}
+CAPS = {"tools": {}}
+MAX_LINE = 65536
+INSTRUCTIONS = ("Read-only HearthAV history. Begin with hearthav_summary, then use its through_id "
+                "for a stable list. Investigate related records with hearthav_get_event. "
+                "Only report what was recorded. Do not interpret a missing hash as safety. " + NOTICE)
+
+
+def error(ident, code, message, data=None):
+    obj = {"code": code, "message": message}
+    if data is not None:
+        obj["data"] = data
+    return {"jsonrpc": "2.0", "id": ident, "error": obj}
+
+
+def encode(obj):
+    return json.dumps(obj, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
+
+
+class Server:
+    def __init__(self, details=False):
+        self.details = details
+        self.version = None
+
+    def handle(self, req):
+        if (not isinstance(req, dict) or req.get("jsonrpc") != "2.0" or
+                not isinstance(req.get("method"), str)):
+            return error(None, -32600, "Invalid request")
+        if "id" not in req:
+            return None  # No server actions or replies for notifications.
+        ident = req["id"]
+        if type(ident) not in (str, int):
+            return error(None, -32600, "Invalid request ID")
+        method, params = req["method"], req.get("params", {})
+        if not isinstance(params, dict) or not isinstance(params.get("_meta", {}), dict):
+            return error(ident, -32602, "Invalid params")
+        meta = params.get("_meta", {})
+        version = meta.get(META+"protocolVersion")
+        modern = version is not None
+        if modern and not isinstance(version, str):
+            return error(ident, -32602, "Invalid protocol version")
+        if modern and version != MODERN:
+            return error(ident, -32022, "Unsupported protocol version",
+                         {"supported": [MODERN, *LEGACY], "requested": version})
+        if modern and (not isinstance(meta.get(META+"clientCapabilities"), dict)
+                       or not isinstance(meta.get(META+"clientInfo"), dict)):
+            return error(ident, -32602, "Missing client metadata")
+        if method == "server/discover" and modern:
+            result = {"supportedVersions": [MODERN, *LEGACY], "capabilities": CAPS,
+                      "instructions": INSTRUCTIONS, "cacheScope": "private", "ttlMs": 60000}
+        elif method == "initialize" and not modern:
+            if not isinstance(params.get("protocolVersion"), str):
+                return error(ident, -32602, "Missing protocol version")
+            requested = params["protocolVersion"]
+            self.version = requested if requested in LEGACY else LEGACY[0]
+            result = {"protocolVersion": self.version, "capabilities": CAPS,
+                      "serverInfo": INFO, "instructions": INSTRUCTIONS}
+        elif method == "ping":
+            result = {}
+        elif not modern and not self.version:
+            return error(ident, -32002, "Initialize first or supply MCP request metadata")
+        elif method == "tools/list":
+            if params.get("cursor"):
+                return error(ident, -32602, "No additional tools pages")
+            result = {"tools": list(SPECS.values())}
+            if modern:
+                result.update(cacheScope="private", ttlMs=60000)
+        elif method == "tools/call":
+            name = params.get("name")
+            if not isinstance(name, str) or name not in SPECS:
+                return error(ident, -32602, "Unknown tool")
+            try:
+                value = invoke(name, params.get("arguments", {}), self.details)
+                failed = False
+            except AuditError as exc:
+                value, failed = exc.result(), True
+            result = {"content": [{"type": "text", "text": encode(value)}], "isError": failed}
+            if modern or self.version in LEGACY[:2]:
+                result["structuredContent"] = value
+        else:
+            return error(ident, -32601, "Method not found")
+        if modern:
+            result.update(resultType="complete", _meta={META+"serverInfo": INFO})
+        return {"jsonrpc": "2.0", "id": ident, "result": result}
+
+
+def reject_constant(_):
+    raise ValueError("Non-finite number")
+
+
+def serve(details=False, stream=None, output=None):
+    stream = sys.stdin.buffer if stream is None else stream
+    output = sys.stdout if output is None else output
+    server = Server(details)
+    while True:
+        line = stream.readline(MAX_LINE+1)
+        if not line:
+            return 0
+        if len(line) > MAX_LINE:
+            while line and not line.endswith(b"\n"):
+                line = stream.readline(MAX_LINE+1)
+            reply = error(None, -32600, "Message exceeds 64 KiB")
+        else:
+            try:
+                req = json.loads(line.decode("utf-8"), parse_constant=reject_constant)
+                reply = server.handle(req)
+            except (ValueError, RecursionError, OverflowError):
+                reply = error(None, -32700, "Invalid JSON")
+            except Exception:
+                # Do not include traces, untrusted values or local paths in protocol errors.
+                reply = error(None, -32603, "Internal error")
+        if reply is not None:
+            try:
+                print(encode(reply), file=output, flush=True)
+            except BrokenPipeError:
+                return 0

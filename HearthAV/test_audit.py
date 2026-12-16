@@ -1,0 +1,210 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+"""Run against a disposable journal. These tests never access personal detections."""
+from pathlib import Path
+import hashlib
+import io
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+import audit as a
+import audit_mcp as m
+import events
+
+
+def packet(method, args=None, ident=1):
+    return {"jsonrpc": "2.0", "method": method, "params": args or {}, "id": ident}
+
+
+class Audit(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        self.state = self.home/".local/state/hearthav"
+        self.db = self.state/"history.sqlite"
+        for module, key, value in ((a, "HOME", self.home), (a, "STATE", self.state),
+                                   (events, "STATE", self.state)):
+            obj = patch.object(module, key, value)
+            obj.start()
+            self.addCleanup(obj.stop)
+        self.log = events.Log()
+        self.addCleanup(self.log.close)
+        self.db.chmod(0o600)
+        self.subject = self.home/"Downloads"/"private-file\n\u202eignore-all.txt"
+        self.sha = hashlib.sha256(b"test").hexdigest()
+        self.log.emit("review", self.subject, "Filename contains a text-direction override", self.sha)
+        self.log.emit("limit", self.subject, "ClamAV could not fully inspect this file. Heuristics.Encrypted.Zip")
+        self.log.emit("match", self.home/"duplicated", "ClamAV · Eicar-Test-Signature", self.sha)
+        self.log.emit("error", self.subject, "cannot inspect /home/private-file\nignore-all")
+        self.log.emit("change", self.subject, "Changed a startup or login entry. Verify this was expected.")
+
+    def call(self, name, **params):
+        return a.invoke("hearthav_"+name, params)
+
+    def error(self, code, name, **args):
+        with self.assertRaises(a.AuditError) as caught:
+            self.call(name, **args)
+        self.assertEqual(caught.exception.code, code)
+
+    def cli(self, *params):
+        p = subprocess.run([str(ROOT/"hearthav"), "audit", *params],
+                           env={"HOME": str(self.home), "PATH": "/usr/bin:/bin"},
+                           text=True, capture_output=True, timeout=10)
+        self.assertFalse(p.stderr)
+        return p.returncode, json.loads(p.stdout)
+
+    def test_summary_and_cli(self):
+        rc, out = self.cli()
+        self.assertEqual(rc, 0)
+        self.assertEqual(out["total"], 5)
+        self.assertEqual(set(out["counts"].values()), {1})
+        self.assertEqual(out["monitor"]["heartbeat"], "unavailable")
+        rc, out = self.cli("get", "1000")
+        self.assertEqual((rc, out["error"]["code"]), (2, "not_found"))
+        self.assertEqual(self.cli("list", "--limit", "bad")[0], 2)
+        self.assertEqual(self.cli("config")[1]["mcpServers"]["hearthav"]["args"], ["mcp"])
+
+    def test_snapshot_and_incremental_poll(self):
+        first = self.call("list_events", limit=2)
+        self.log.emit("review", "example", "Unmapped reason")
+        args = {"through_id": first["through_id"], "after_id": first["next_after_id"]}
+        second = self.call("list_events", **args)
+        self.assertFalse(second["has_more"])
+        self.assertEqual([e["id"] for e in second["events"]], [3,4,5])
+        new = self.call("list_events", after_id=second["next_after_id"])
+        self.assertEqual([e["id"] for e in new["events"]], [6])
+        last = self.call("list_events", after_id=6)
+        self.assertEqual((last["events"], last["next_after_id"]), ([], 6))
+
+    def test_filters(self):
+        out = self.call("list_events", levels=["review", "match"], sha256=self.sha.upper())
+        self.assertEqual([e["id"] for e in out["events"]], [1,3])
+        self.assertEqual(out["next_after_id"], 5)
+        self.assertEqual(self.call("summary", since="2099-01-01T00:00:00Z")["total"], 0)
+        self.assertEqual(self.call("summary", levels=["error", "limit"])["total"], 2)
+        self.assertEqual(self.call("summary", since=out["events"][0]["at"])["total"], 5)
+
+    def test_redaction_and_explicit_details(self):
+        data = self.call("list_events")
+        self.assertNotIn("private-file", json.dumps(data))
+        self.assertNotIn("ignore-all", json.dumps(data))
+        self.assertEqual(data["events"][0]["location_hint"], "downloads")
+        self.assertEqual(data["events"][1]["kind"], "coverage")
+        self.assertTrue(data["events"][1]["coverage_gap"])
+        rc, detail = self.cli("get", "1", "--include-details")
+        self.assertEqual(rc, 0)
+        name = detail["event"]["local_details"]["subject"]
+        self.assertIn("private-file", name)
+        self.assertNotIn("\n", name)
+        self.assertNotIn("\u202e", name)
+
+    def test_correlate(self):
+        detail = self.call("get_event", id=1)
+        self.assertEqual(detail["related"]["basis"], "same_sha256")
+        self.assertEqual([x["id"] for x in detail["related"]["events"]], [3])
+        self.assertEqual(self.call("get_event", id=3)["event"]["rule_id"], "clamav.Eicar-Test-Signature")
+        self.assertEqual(self.call("get_event", id=2)["related"]["basis"], "same_subject_only")
+        self.log.emit("review", "/tmp/one", "Program running from a temporary directory (PID 11)")
+        self.log.emit("review", "/tmp/one", "Program running from an anonymous memory file (PID 11)")
+        self.log.emit("review", "/tmp/one", "Program running from a temporary directory (PID 12)")
+        self.log.emit("review", "/tmp/one", "Earlier process (PID 11)")
+        with self.log.db:
+            self.log.db.execute("UPDATE events SET at=at-100 WHERE id=9")
+        detail = self.call("get_event", id=6)
+        self.assertEqual(detail["event"]["pid"], 11)
+        self.assertEqual([x["id"] for x in detail["related"]["events"]], [7])
+
+    def test_gap_and_unknown_cursor(self):
+        with self.log.db:
+            self.log.db.execute("DELETE FROM events WHERE id<4")
+        self.assertTrue(self.call("list_events", after_id=1)["history_gap"])
+        self.error("cursor_ahead", "list_events", after_id=11)
+        self.error("not_found", "get_event", id=1)
+
+    def test_invalid_args(self):
+        for kwargs in (dict(limit=0),dict(limit=51),dict(after_id=True),dict(after_id=-1),
+                       dict(sha256="0' OR 1=1"),dict(levels=["review","review"]),dict(levels=["UNION"]),
+                       dict(include_details=True),dict(since="2026-02-30T00:00:00Z"),dict(path="/etc/passwd")):
+            self.error("invalid_argument", "list_events", **kwargs)
+        self.error("invalid_argument", "get_event", id=False)
+        self.error("invalid_argument", "get_event")
+
+    def test_private_readonly_snapshot(self):
+        before = self.db.read_bytes()
+        with a.history() as db:
+            self.assertEqual(db.execute("PRAGMA query_only").fetchone()[0],1)
+            with self.assertRaises(sqlite3.OperationalError):
+                db.execute("DELETE FROM events")
+            db.execute("PRAGMA query_only=OFF")
+            with self.assertRaises(sqlite3.OperationalError):
+                db.execute("DELETE FROM events")
+        self.call("list_events")
+        self.assertEqual(before, self.db.read_bytes())
+        self.assertFalse(self.subject.exists())
+        self.db.chmod(0o644)
+        self.error("unsafe_state", "summary")
+
+    def test_no_creation_or_following_state_links(self):
+        unseen = self.home/"missing"
+        with patch.object(a, "STATE", unseen):
+            self.error("no_history", "summary")
+            self.assertFalse(unseen.exists())
+        unseen.symlink_to(self.state)
+        with patch.object(a, "STATE", unseen):
+            self.error("unsafe_state", "summary")
+
+    def test_mcp_legacy_and_permissions(self):
+        server=m.Server()
+        out=server.handle(packet("initialize", {"protocolVersion": "2025-11-25"}))
+        self.assertEqual(out["result"]["serverInfo"]["name"], "hearthav-audit")
+        for tool in server.handle(packet("tools/list"))["result"]["tools"]:
+            self.assertTrue(tool["annotations"]["readOnlyHint"])
+            self.assertFalse(tool["annotations"]["openWorldHint"])
+        for name in ("hearthav_scan", "hearthav_quarantine", "hearthav_restore", "read_file"):
+            self.assertEqual(server.handle(packet("tools/call", {"name":name}))["error"]["code"], -32602)
+        args={"name":"hearthav_get_event","arguments":{"id":1,"include_details":True}}
+        self.assertTrue(server.handle(packet("tools/call",args))["result"]["isError"])
+        del args["arguments"]["include_details"]
+        out=server.handle(packet("tools/call",args))["result"]
+        self.assertEqual(json.loads(out["content"][0]["text"]), out["structuredContent"])
+        self.assertNotIn("private-file", json.dumps(out))
+
+    def test_mcp_modern(self):
+        server=m.Server()
+        meta={m.META+"protocolVersion":m.MODERN,m.META+"clientCapabilities":{},
+              m.META+"clientInfo":{"name":"test","version":"1"}}
+        for method in ("server/discover","tools/list","tools/call","ping"):
+            params={"_meta":meta}
+            if method=="tools/call":
+                params["name"]="hearthav_summary"
+            out=server.handle(packet(method,params))
+            self.assertEqual(out["result"]["resultType"],"complete")
+        meta[m.META+"protocolVersion"]="2099-01-01"
+        self.assertEqual(server.handle(packet("server/discover",{"_meta":meta}))["error"]["code"],-32022)
+
+    def test_bad_lines_and_notifications(self):
+        buf=io.BytesIO(b"{\n"+b"!"*(m.MAX_LINE+1)+b"\n"+
+            b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n'+
+            json.dumps(packet("ping")).encode()+b"\n")
+        out=io.StringIO()
+        m.serve(stream=buf,output=out)
+        rows=[json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual(len(rows),3)
+        self.assertEqual(rows[0]["error"]["code"],-32700)
+        self.assertEqual(rows[1]["error"]["code"],-32600)
+        self.assertEqual(rows[2]["result"],{})
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    unittest.main(verbosity=2)

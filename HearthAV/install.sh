@@ -28,7 +28,7 @@ fi
 mkdir -p "$base" "$(dirname "$bin")" "$(dirname "$unit")" "$(dirname "$desktop")"
 chmod 700 "$base"
 touch "$base/.hearthav-install"
-for file in scanner.py events.py behavior.py monitor.py vault.py desktop.py LICENSE; do
+for file in audit.py audit_mcp.py scanner.py events.py behavior.py monitor.py vault.py desktop.py LICENSE; do
     install -m 600 "$file" "$base/$file"
 done
 install -m 700 hearthav hearth-engine "$base/"
