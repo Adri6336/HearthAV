@@ -1,18 +1,23 @@
-# HearthAV
+# HearthAV 3.0
 
-HearthAV 2.2.1 is a Linux desktop antivirus monitor. The installer configures boot-time monitoring for one account, a separate integrity service and critical desktop alerts. It combines ClamAV with file and process heuristics, startup checks, bulk-change alerts, and a GTK review window. It alerts after detection. It does not prevent execution or automatically quarantine files.
+Local Linux antivirus with ClamAV, a desktop monitor, integrity checks and an offline verifier. Open **Overview** to scan a download or check protection. Use **Activity** for evidence, quarantine, restore and safe decisions. **Protection** and **Advanced** expose 13 settings.
 
-**Tested on Pop!_OS 22.04 with virtual UEFI.** Read the [test results](HearthAV/UEFI-VM-TESTS.md) and [security review](HearthAV/SECURITY.md) before installation. The guard compares kernel module listings, monitors selected privileged and boot files, and tracks changes in reported firmware state. A [separate offline verifier](HearthAV/PLATFORM.md) checks mounted Linux and EFI volumes from a trusted recovery environment.
+![HearthAV running in the disposable Pop!_OS test desktop](HearthAV/HearthAV-overview.png)
 
-**Offline verification needs no HearthAV installation.** The optional `--protected` mode reads versioned kernel images, System.map files, sudoers and its directory README from a separate read-only system volume. [See the recovery instructions](HearthAV/PLATFORM.md#offline-verification-from-a-trusted-recovery-environment) and [results for the six previously unreadable files](HearthAV/OFFLINE-VM-TESTS.md).
+**Defaults are alert-only.** Two small local neural networks learn typical file and process observations. A novelty score can trigger review and further inspection. Only a rechecked, eligible signature detection can qualify for optional automatic quarantine or a brief process pause. There is no guarantee of blocking execution or detecting a previously unknown threat.
 
-- [Read-only x86-64 recovery tools image](HearthAV-offline-tools-x86_64.iso) (supplementary, non-bootable)
-- [Security review, privilege boundaries, recovery and VM test plan](HearthAV/SECURITY.md)
-- [Release checksums](SHA256SUMS)
-- [Installation, supported environment, and desktop controls](HearthAV/README.md)
-- [Local JSON and MCP audit API](HearthAV/AUDIT.md)
-- [Source and tests](HearthAV/)
-- [Packaged build for compatible x86-64 Linux systems](HearthAV-linux-x86_64.tar.gz)
+- [Start here and choose a Linux build](HearthAV/README.md) · [Portable build guide](HearthAV/PORTABLE.md)
+- [How learning and automatic responses work](HearthAV/PROTECTION.md) · [Threat research](HearthAV/THREAT-REVIEW.md)
+- [Pop!_OS VM results and Debian runtime checks](HearthAV/VM-3.md) · [Security boundaries](HearthAV/SECURITY.md)
+- [Local JSON and MCP audit API](HearthAV/AUDIT.md) · [Offline verification](HearthAV/PLATFORM.md)
+
+## Release files
+
+[Verify the detached signature](HearthAV/VERIFY.md) using a public-key fingerprint from a separate trusted channel before running the release. The key is specific to this release. Do not assume a key downloaded with the archive is authenticated.
+
+- [Source, native workers and installer for compatible x86-64 systems](HearthAV-linux-x86_64.tar.gz)
+- [Read-only recovery tools image](HearthAV-offline-tools-x86_64.iso) for an independent recovery OS. This supplementary ISO is non-bootable.
+- [Checksums](SHA256SUMS) · [Signature](SHA256SUMS.sig) · [Public key](HearthAV-release.pem)
 
 ## Review a false positive
 

@@ -55,6 +55,12 @@ Review the [platform guide](PLATFORM.md) before interpreting these fields. Use t
 
 The chain is local and unkeyed. Compare `activity.sequence` and `activity.head` with independent copies of the monitor’s `activity_checkpoint` journal entries at matching sequences. Review unexplained regressions, missing checkpoints and integrity failures before trusting decisions. A compromised account could fabricate an internally consistent history. Read-only queries provide no access to raw system journal entries, arbitrary files or administrator commands.
 
+## Protection status in 3.0
+
+The heartbeat summary in `hearthav audit security` includes the learning samples, readiness, alert counts, observed protection switches and economy state when available. Read the heartbeat timestamp before interpreting these fields. The local activity chain records preferences and the automatic actor, including response requests, skips, quarantine and pause/resume outcomes. A pause request without a matching completion needs investigation. The API cannot configure the monitor, move files or signal processes.
+
+The service refuses simultaneous `--include-details` and `--allow-decisions`. Use separate clients and keep write access out of untrusted review contexts. A review token binds the event revision. It cannot establish that a human authorized the client.
+
 ## Enable safe decisions
 
 Use `hearthav audit config --allow-decisions` to generate a client configuration that launches `hearthav mcp --allow-decisions`. Replace the existing HearthAV entry in the trusted client and reconnect. The server should advertise seven tools. The default server exposes the five audit tools alone. A tool request cannot grant itself decision access. Enabling decisions leaves path redaction in place.

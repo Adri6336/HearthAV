@@ -1,6 +1,6 @@
 # Reviewing privileged access and boot integrity
 
-HearthAV 2.2.1 watches for signs that a privileged account, boot component or kernel setting changed. A change can be entirely legitimate. No combination of these local checks can certify a machine as clean. A compromised kernel can falsify both module listings and file contents. Compromised firmware can report an expected version.
+HearthAV 3.0 watches for signs that a privileged account, boot component or kernel setting changed. A change can be entirely legitimate. No combination of these local checks can certify a machine as clean. A compromised kernel can falsify both module listings and file contents. Compromised firmware can report an expected version.
 
 ## Review a live alert
 
@@ -53,6 +53,12 @@ sudo mount -t iso9660 -o loop,ro,nosuid,nodev,exec /path/to/HearthAV-offline-too
 ~~~
 
 Stop on any error. Run the Python verifier as your ordinary recovery user. It uses sudo only for the [restricted reader](offline-reader.c) on the verified image. Type any password at the recovery terminal. Never run the verifier itself under sudo, grant the reader setuid or make protected files world-readable. The [security review](SECURITY.md#offline-reader) describes the privilege boundary.
+
+### Separate Linux boot volume
+
+If /boot is a separate partition, provide it as a distinct read-only mount with `--boot /mnt/linux-boot` on both commands below. This is separate from `--esp`. For protected mode use another ext4 root mounted with the same restrictions as the system volume. Do not mount it inside the system tree. The helper checks the additional device, root inode and file identities. The JSON reference records this layout. Checking it without the boot argument fails. Preserve reported gaps such as unreadable lost+found directories. Never change permissions to obtain a clean result.
+
+Version 3 runs the reader with [sudo -k and a command](https://man7.org/linux/man-pages/man8/sudo.8.html). This ignores a prior timestamp and avoids refreshing the credential cache. Authentication may be requested on each run.
 
 ### Create a protected reference
 

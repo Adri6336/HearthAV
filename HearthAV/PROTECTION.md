@@ -1,0 +1,47 @@
+# Choosing protection in HearthAV 3
+
+Use **Overview** to start a scan. **Activity** shows the last 250 findings in the current view. Choose a row for evidence, safe decisions or quarantine. Open **Protection** to control what the installed monitor observes and how it responds. **Advanced** shows coverage, profile status and performance controls. Save changes on either settings page. A running monitor rereads preferences about every ten seconds. A previously scheduled sweep may still finish on the old schedule.
+
+![Advanced settings on Pop!_OS](HearthAV-advanced.png)
+
+## Defaults and controls
+
+| CLI name | Default | Choices and implications |
+| --- | --- | --- |
+| `learn` | true | Update local profiles during monitoring. Turning it off suspends training and novelty reviews. It retains the saved profile. |
+| `watch_processes` | true | Inspect visible processes belonging to your account. Turning it off disables process observations. |
+| `inspect_maps` | true | Include bounded executable mapping, I/O and socket-count observations for eligible processes. |
+| `developer_watch` | true | Check selected user Python startup files, Cursor and VS Code MCP settings, Claude settings and ~/.mcp.json. |
+| `deep_review` | true | For a file outlier read up to another 512 KiB at its tail. A process outlier can request a scan of its on-disk executable under your home directory. |
+| `auto_quarantine` | false | Enable reversible quarantine of eligible confirmed downloads during a managed desktop session. |
+| `pause_process` | false | Enable a five-second pause of one eligible running native download. Requires process monitoring. |
+| `energy` | adaptive | adaptive, performance or economy. Automatic uses the power supply's reported discharging state. |
+| `sensitivity` | balanced | cautious, balanced or sensitive. Only the model threshold changes. |
+| `sweep_minutes` | 15 | 5, 15, 30 or 60 between reconciliation walks. |
+| `process_seconds` | 3 | 2, 3, 5 or 10 between process samples. Short-lived activity can be missed. |
+| `batch_size` | 300 | 50, 150, 300 or 600 directory entries per walk batch. |
+| `burst_count` | 30 | 15, 30, 60 or 120 distinct documents changed within ten seconds for a bulk-change warning. |
+
+Use `hearthav settings` to view the stored choices. For example, `hearthav settings energy=adaptive sensitivity=cautious` changes two values. To return to alerts only, use `hearthav settings auto_quarantine=false pause_process=false`. Booleans are lowercase. The GUI asks for confirmation when saving enabled responses. The CLI accepts explicit settings without another prompt. MCP has no settings, process control or file-move tools.
+
+Economy mode doubles the sweep and process intervals, samples up to six mapping sets per pass instead of eighteen, caps walks at 75 entries, adds short yields to background work and writes the learning checkpoint about every three minutes. File events retain priority. Reduced sampling can miss more short-lived behavior. Signature loading can still consume considerable CPU and memory.
+
+## When HearthAV can act
+
+**The default is alerts only.** The following opt-ins are limited to the managed desktop installation while its alert relay is running. Manual scans and a portable monitor cannot request these actions. Changing a setting cannot undo an action that already happened.
+
+1. A fresh, complete ClamAV signature match must come from a stable file. The live monitor checks the path, SHA-256 and rule against safe decisions. A heuristic, an incomplete scan, a potentially unwanted application or an unusual model score is insufficient.
+2. Only files below the literal `~/Downloads` are eligible. A different XDG downloads location may be scanned but is outside automatic response. The [responder](response.py) excludes listed archive and disk-image suffixes. It requires a regular single-link file owned by your account with no special mode bits or group/other write access. Quarantine requires the same filesystem as the vault.
+3. The independent user-session job reads a bounded queue, verifies the activity chain and guard status and opens a second sandboxed ClamAV worker. It checks the original signature and digest again. The action must still have a current policy, an unapproved event and unexpired evidence. At most eight requests per three minutes are admitted. A repeated event ID is deduplicated. Expiration, loss of coverage, no desktop session or a failed recheck can leave the file in place. Review the activity log.
+4. **Brief pause** only targets a matching native ELF image. The job checks ownership, process identity, the executable and its metadata, skips already stopped or traced targets and signals through a [PID file descriptor](https://man7.org/linux/man-pages/man2/pidfd_send_signal.2.html). A separate timer attempts to resume if the responder dies. This cannot guarantee recovery if both processes are killed. Interrupting a program may disrupt work. The program resumes and can continue running after quarantine.
+5. **Quarantine** rechecks the authorization inside the vault transaction, rehashes the file and moves it to the existing private vault without overwriting another path. No deletion is requested. Review automatic actions with `hearthav audit activity` and `hearthav vault`. Use **Activity → Restore** after verifying a false positive. A file may already have executed. Any same-account attacker can interfere with the user-side components.
+
+## How learning works
+
+The design borrows a simple idea from immune memory. Repeated low-risk observations provide a reference. Deviations trigger another inspection. The system keeps the decision to interrupt an application separate from the decision to investigate it.
+
+[adaptive.py](adaptive.py) contains two small online autoencoders. Each compresses 12 bounded numbers into five hidden values and reconstructs 12 outputs, using 137 trainable weights and biases. File features include entropy from the first 4 KiB, size, executable state and script indicators. Process features include changes in byte counters, mapping types, thread and socket counts. Only selected observations are sampled. No sample code runs. The system does not read process memory contents or inspect network payloads.
+
+A model needs 128 accepted observations and 30 minutes of enabled checkpoint time. A quiet computer may need much longer. Each model accepts at most 64 training updates per minute. Recent identities are deduplicated in a bounded cache. Eligibility filters exclude file findings and selected higher-risk process observations. Outliers above the live threshold do not train the model. The threshold is the larger of an absolute floor and the running mean squared error plus three, four or five estimated standard deviations. These are heuristic thresholds. Scores are not calibrated probabilities of infection. Alerts are rate-limited to one per model per minute.
+
+The private JSON checkpoint under `~/.local/state/hearthav/baseline-v1.json` stores bounded numeric model data. It contains no training samples, file paths or command lines. Ordinary history and scan state have their own privacy boundaries. Startup on a compromised device can teach the wrong baseline. Configuration and profile changes by the same account can alter the result. For an invalid baseline, preserve it as evidence, stop the monitor, move that one checkpoint to private storage and restart from known-good conditions. Never delete the history or quarantine directory to reset learning.
