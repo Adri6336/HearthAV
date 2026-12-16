@@ -35,30 +35,62 @@ The private checkpoint holds the most recent observation. Only changes after tha
 
 ## Offline verification from a trusted recovery environment
 
-The standalone [offline.py](offline.py) ships in the release archive. The system package leaves it off the monitored machine. Use a verified copy of the release and a trusted Python 3.10 or later runtime booted independently of the inspected OS. If firmware compromise is credible, use a separate trusted machine. The commands below assume an ordinary recovery account and two separate, read-only volumes already available at /mnt/system and /mnt/esp. The second volume is the EFI system volume. Use protected forensic copies if you need to preserve evidence. Do not boot a suspect installation to establish its own baseline.
+The [standalone verifier](offline.py) compares selected Linux and EFI files against a known-good reference. **Use `--protected` on both collection and comparison** to read the full contents of versioned kernel images, System.map files, `/etc/sudoers` and `/etc/sudoers.d/README`. On the [Pop!_OS test volumes](OFFLINE-VM-TESTS.md) this covered all six files previously readable only as metadata. No HearthAV installation or permission changes on the inspected disk are needed.
 
-1. **Create a reference on a known-good system.** Store the output on protected media outside both inspected volumes. Use a fresh filename each time. Keep the printed SHA-256 in an independent trusted record, away from the manifest and inspected device. The manifest has local paths and digests, so keep it private.
+### Prepare trusted media
+
+1. Boot an independent, updated recovery OS with an ordinary account and a trusted terminal. Use separate trusted hardware if firmware compromise is plausible. Never boot suspect media to create a reference. For incident work, preserve the originals and use protected copies.
+2. The examples assume the **root of a separate ext4 volume** at `/mnt/system`, with its own `/boot`, mounted `ro,noload,nosuid,nodev,noexec`. The EFI system volume is separately mounted at `/mnt/esp` with `ro,nosuid,nodev,noexec`. Keep FAT ownership and mount options consistent. Use an offline, cleanly unmounted image. The [ext4 mount documentation](https://www.kernel.org/doc/html/latest/admin-guide/ext4.html) explains why read-only mounts need `noload` to prevent journal writes and why an unclean image may show an inconsistent view. Keep both volumes read-only throughout the scan. The verifier does no mounting.
+3. Use a private, writable destination on separate trusted storage at `/mnt/evidence`. Use fresh file names to preserve previous references. Keep manifests private. They include file paths, hashes and coverage information.
+4. Use the supplementary **HearthAV-offline-tools-x86_64.iso** from the release alongside your recovery OS. It is a data image, so it cannot boot a machine. The tested recovery system provided Python 3.10, sudo, glibc and libcrypto.so.3 (`libssl3`). Verify the ISO digest against an independently trusted copy of the release checksum before mounting it. Keep the verified ISO on trusted, write-protected storage. A checksum from the same untrusted download alone cannot establish authenticity.
+
+For a verified ISO file on trusted recovery media, run these commands **only in the recovery environment**. Substitute its actual path. Skip the mount commands if you have already attached and mounted the image read-only at this location. Use a root-owned, protected mount point with protected parents.
+
+~~~sh
+sudo mkdir -p /mnt/hearthav-tools
+sudo mount -t iso9660 -o loop,ro,nosuid,nodev,exec /path/to/HearthAV-offline-tools-x86_64.iso /mnt/hearthav-tools
+(cd /mnt/hearthav-tools && sha256sum -c checksums)
+~~~
+
+Stop on any error. Run the Python verifier as your ordinary recovery user. It uses sudo only for the [restricted reader](offline-reader.c) on the verified image. Type any password at the recovery terminal. Never run the verifier itself under sudo, grant the reader setuid or make protected files world-readable. The [security review](SECURITY.md#offline-reader) describes the privilege boundary.
+
+### Create a protected reference
+
+Use media known to be clean. Keep the SHA-256 printed on the terminal in an independent, trusted record away from the manifest and the inspected device. Review the exit status and `gaps` before trusting a collection. Discard failed output without a printed digest.
 
 ~~~sh
 umask 077
-python3 -I -B -S offline.py collect --root /mnt/system --esp /mnt/esp > /mnt/evidence/baseline.json
+set -C
+/usr/bin/python3 -I -B -S /mnt/hearthav-tools/offline.py collect --protected \
+  --root /mnt/system --esp /mnt/esp > /mnt/evidence/baseline.json
 ~~~
 
-2. **Inspect coverage before relying on the reference.** An incomplete collection can still produce a usable manifest. If there was a fatal error or no printed digest, discard that incomplete output. Check the local gap list with a trusted viewer. Preserve a previous reference when authorizing an update. A reference created after suspected compromise cannot establish prior integrity.
+The shell option `set -C` prevents accidental replacement of existing regular files through redirection. Each entry in `protected_files` identifies a fully read file by path and records its byte count and SHA-256. Check that the expected kernels and both sudo files appear. The versioned paths vary with the installation.
 
-3. **Compare after a change or incident.** Use the same trusted recovery environment and mount options. Supply the original independent hash in place of the placeholder. The tool verifies the manifest before inspecting the target. It outputs local JSON with the change count, up to 128 differences and both coverage lists. Treat paths as untrusted evidence.
+### Compare later
+
+Use the same verified tools, trusted recovery environment and mount options. Replace the placeholder with the original, independently recorded SHA-256. The verifier authenticates the supplied bytes against that digest before opening the volumes or requesting sudo.
 
 ~~~sh
-python3 -I -B -S offline.py check --root /mnt/system --esp /mnt/esp \
+/usr/bin/python3 -I -B -S /mnt/hearthav-tools/offline.py check --protected \
+  --root /mnt/system --esp /mnt/esp \
   --sha256 INDEPENDENTLY_RECORDED_SHA256 < /mnt/evidence/baseline.json
 ~~~
 
-| Exit | Interpretation |
+| Exit | How to interpret the result |
 | --- | --- |
-| 0 | Collection completed without recorded gaps, or comparison found no differences in the selected scope and no recorded gaps. |
-| 1 | Comparison detected changes. Check `incomplete` as well, since changes take precedence. |
-| 2 | The result is incomplete or the operation failed. Inspect stderr and the gap lists. An incorrect digest stops comparison. |
+| 0 | Collection recorded no gaps, or the comparison found no differences or recorded gaps within scope. |
+| 1 | Changes were found. Check `incomplete` as well, since changes take precedence. |
+| 2 | The result is incomplete or the operation failed. Check stderr and both lists of gaps. |
 
-The tool surveys selected Linux paths listed in `ROOTS` and `FILES`, including boot files, installed kernel modules, OS firmware blobs, privileged tools, systemd, PAM and startup configuration. It also checks the separate EFI tree, except the changing loader random seed. It records link text by digest, never follows links within a survey, skips special files with a gap and reads regular files through pinned descriptors. Fingerprints include mode and ownership, and Linux file capabilities where available. Stable mount options matter for FAT ownership and permissions.
+Comparison JSON includes the total change count, the first 128 differences and both coverage lists. Treat paths as untrusted input. `protected_content_changes` lists protected files hashed on both sides whose actual content digests differ. Review the general `first_changes` list for ownership, mode and capability changes, additions and removals. Legitimate system updates can change these files. Review a change before keeping a new reference.
 
-The reader refuses root execution, the running root filesystem, writable mounts and two paths on the same device. Limits include 90,000 entries, 16 GiB of file reads, 512 MiB per file and a 24 MiB manifest. Separate Linux submounts and permissions can reduce coverage. Root-only files can yield metadata alone. An unchanged partial survey cannot clear a machine. This comparison does not authenticate the first baseline, inspect physical firmware flash, provide measured boot or validate the chain of trust from hardware.
+**If your reference predates protected mode**, the verifier can still read it. Entries previously listed as gaps and now fully read appear under `newly_verified`. They remain unverified against the past. A comparison with only these gaps returns 2. Collect a fresh trusted reference for future full comparisons. Preserve the old reference. Creating a new one from a suspect system cannot establish prior integrity.
+
+### Scope and limits
+
+Omit `--protected` for the original, fully unprivileged workflow. This can leave root-only files as gaps. Protected baselines require protected mode. There is no silent fallback if authorization or a reader check fails. The recovery helper is absent from the live system package.
+
+The verifier surveys the paths in `ROOTS` and `FILES`, including boot files, modules, OS firmware blobs, privileged tools, systemd, PAM and startup configuration. It checks the EFI tree except the changing loader random seed. It records link text by digest, avoids following target links, flags special files and reads regular files through pinned descriptors. Fingerprints include mode, ownership and Linux file capabilities where available.
+
+The Python program rejects root execution, the running root filesystem, writable mounts and system and EFI paths on the same device. The survey is bounded to 90,000 entries, 16 GiB of content, 512 MiB per file and a 24 MiB manifest. Other restricted files, separate Linux submounts and unsupported layouts can reduce coverage. A gap-free result applies only to the selected paths. It cannot establish that a baseline was clean, detect every rootkit or inspect firmware flash.

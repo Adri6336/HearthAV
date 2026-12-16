@@ -1,5 +1,7 @@
 # HearthAV 2.2.1 on Pop!_OS with virtual UEFI
 
+**Follow-up.** The [protected reader test](OFFLINE-VM-TESTS.md) repeated the offline check and fully hashed the six files listed as gaps in this earlier run. Live service privileges have stayed the same.
+
 **16 December 2026 UTC.** All 91 automated tests passed in the Pop!_OS guest. A separate recovery VM detected the single added EFI file on a copy of the test volume. An ordinary reboot produced no new critical event. Changing the virtual BIOS version produced an alert naming exactly that field.
 
 ![Pop!_OS guest desktop with the critical GNOME notification, current status and the guard journal showing a BIOS version change](UEFI-alert.jpg)

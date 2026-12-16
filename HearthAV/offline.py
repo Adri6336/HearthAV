@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import stat
 import sys
+import subprocess
 
 # Never load any module, configuration or program from the volume being examined.
 ROOTS = ("boot", "usr/lib/modules", "usr/lib/firmware", "usr/lib/systemd", "usr/lib/hearthav",
@@ -46,8 +47,68 @@ def open_volume(path):
         os.close(fd)
 
 
+# The independent reader never receives a filename, a manifest or a scan command.
+PROTECTED = re.compile(r"etc/(?:sudoers|sudoers\.d/README)|boot/(?:vmlinuz|System\.map)-[0-9][A-Za-z0-9._+~-]{0,127}")
+HASH = re.compile(r"[0-9a-f]{64}")
+READER = Path(__file__).resolve().with_name("hearthav-offline-reader")
+
+
+def trusted_reader(path, excluded):
+    for directory in path.parents:
+        info = directory.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid or info.st_mode & 0o022:
+            raise ValueError("Use a root-owned recovery directory with protected parents")
+    info = path.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid or info.st_nlink != 1 or
+            info.st_mode & 0o6022 or not info.st_mode & 0o001 or info.st_dev in excluded):
+        raise ValueError("Reader must be a trusted root-owned executable outside both inspected volumes")
+
+
+def parse_reader(blob, root):
+    if len(blob) > 16384 or not blob.endswith(b"\n"):
+        raise ValueError("Invalid recovery helper output")
+    header, *lines = blob.decode("ascii").splitlines()
+    if len(lines) > 32 or header != f"HAVR1 {root.st_dev} {root.st_ino} 65534 {len(lines)}":
+        raise ValueError("Unexpected recovery target, privilege state or response count")
+    records = {}
+    for line in lines:
+        fields = line.split(" ")
+        if (len(fields) != 13 or not PROTECTED.fullmatch(fields[0]) or fields[0] in records
+                or not HASH.fullmatch(fields[-2]) or fields[-1] != "-" and not HASH.fullmatch(fields[-1])):
+            raise ValueError("Invalid or duplicate protected record")
+        dev, ino, mode, uid, gid, size, ms, mn, cs, cn = map(int,fields[1:11])
+        if (dev != root.st_dev or not stat.S_ISREG(mode) or uid or mode & 0o022 or
+                not 0 < size <= 512*1024**2 or not 0 <= mn < 10**9 or not 0 <= cn < 10**9):
+            raise ValueError("Unsafe protected record")
+        ident = (dev, ino, mode, uid, gid, size, ms*10**9+mn, cs*10**9+cn)
+        records[fields[0]] = (ident, fields[-2], "" if fields[-1]=="-" else fields[-1])
+    return records
+
+
+def protected_files(path, system, esp):
+    info = os.fstat(system)
+    trusted_reader(READER, {info.st_dev,os.fstat(esp).st_dev})
+    # sudo reads the password from the recovery terminal, never the baseline stream.
+    result = subprocess.run(["/usr/bin/sudo", "--", str(READER), str(path)],
+                            cwd="/", env={"PATH":"/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL":"C"},
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=180)
+    if result.returncode:
+        raise ValueError("Protected inspection failed. No ordinary-mode fallback was used")
+    return parse_reader(result.stdout,info)
+
+
+def check_identity(info, record):
+    actual = (info.st_dev,info.st_ino,info.st_mode,info.st_uid,info.st_gid,info.st_size,
+              info.st_mtime_ns,info.st_ctime_ns)
+    if (actual != record[0] or info.st_nlink != 1 or not stat.S_ISREG(info.st_mode)
+            or info.st_uid or info.st_mode & 0o022):
+        raise ValueError("Protected file identity changed during verification")
+
+
 class Survey:
-    def __init__(self):
+    def __init__(self, protected=None):
+        self.protected = None if protected is None else dict(protected)
+        self.verified = {}
         self.entries = {}
         self.gaps = set()
         self.remaining = 16*1024**3
@@ -71,6 +132,19 @@ class Survey:
             return
         try:
             st = os.stat(name, dir_fd=parent, follow_symlinks=False)
+            relative = key.removeprefix("root/")
+            if self.protected is not None and PROTECTED.fullmatch(relative):
+                result = self.protected.pop(relative, None)
+                if result is None or st.st_dev != device:
+                    raise ValueError("Protected target missing from reader output")
+                check_identity(st,result)
+                if st.st_size > self.remaining:
+                    raise ValueError("Insufficient protected survey budget")
+                self.remaining -= st.st_size
+                _, digest, caps = result
+                self.record(key,[st.st_mode,st.st_uid,st.st_gid,digest,caps])
+                self.verified[key] = dict(bytes=st.st_size,sha256=digest)
+                return
             if st.st_dev != device:
                 self.gaps.add(key)
                 return
@@ -154,9 +228,20 @@ class Survey:
         for required in ("root/boot/", "root/usr/bin/", "root/usr/lib/modules/", "esp/efi/"):
             if not any(k.lower().startswith(required) for k in self.entries):
                 self.gaps.add(required+"missing")
+        if self.protected is not None:
+            if self.protected:
+                raise ValueError("Protected files disappeared or were inaccessible to the survey")
+            for key in ("root/etc/sudoers","root/etc/sudoers.d/README"):
+                if key not in self.verified:
+                    self.gaps.add(key)
+            for prefix in ("root/boot/vmlinuz-", "root/boot/System.map-"):
+                if not any(k.startswith(prefix) for k in self.verified):
+                    self.gaps.add(prefix+"missing")
         if len(self.gaps) > 1024:
             raise ValueError("Excessive unreadable entries")
         result = dict(format="hearthav-offline-v1", entries=self.entries, gaps=sorted(self.gaps))
+        if self.protected is not None:
+            result["protected_files"] = self.verified
         if len(encode(result)) > MAX_MANIFEST:
             raise ValueError("Manifest size budget exceeded")
         return result
@@ -172,16 +257,33 @@ def baseline(blob, expected):
             or not all(isinstance(k,str) for k in doc["gaps"])
             or not all(isinstance(v,str) and re.fullmatch("[0-9a-f]{64}",v) for v in doc["entries"].values())):
         raise ValueError("Invalid baseline")
+    if "protected_files" in doc:
+        details = doc["protected_files"]
+        if not isinstance(details,dict) or len(details)>32:
+            raise ValueError("Invalid protected file inventory")
+        for key, item in details.items():
+            if (not key.startswith("root/") or not PROTECTED.fullmatch(key[5:]) or
+                    key not in doc["entries"] or key in doc["gaps"] or not isinstance(item,dict)
+                    or type(item.get("bytes")) is not int or not 0 < item["bytes"] <= 512*1024**2
+                    or not isinstance(item.get("sha256"),str) or not HASH.fullmatch(item["sha256"])):
+                raise ValueError("Invalid protected file digest")
     return doc
 
 
 def compare(before, after):
     old, new = before["entries"], after["entries"]
+    before_full, after_full = before.get("protected_files",{}), after.get("protected_files",{})
+    # A previous metadata-only fingerprint cannot be compared to a content hash.
+    gained = set(before["gaps"]) & set(after_full)
     delta = [dict(path=k, before=old.get(k), after=new.get(k))
-             for k in sorted(set(old) | set(new)) if old.get(k) != new.get(k)]
+             for k in sorted(set(old) | set(new)) if old.get(k) != new.get(k) and k not in gained]
     gaps = sorted(set(before["gaps"]) | set(after["gaps"]))
     result = dict(changes=len(delta), first_changes=delta[:128], incomplete=bool(gaps),
                   baseline_gaps=before["gaps"], current_gaps=after["gaps"], entries=len(new))
+    if "protected_files" in after:
+        result.update(protected_files=after_full, newly_verified=sorted(gained),
+                      protected_content_changes=sorted(k for k in before_full.keys() & after_full.keys()
+                                                       if before_full[k]["sha256"] != after_full[k]["sha256"]))
     return result, 1 if delta else 2 if gaps else 0
 
 
@@ -190,6 +292,8 @@ def main():
     parser.add_argument("action", choices=("collect","check"))
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--esp", type=Path, required=True)
+    parser.add_argument("--protected", action="store_true",
+                        help="Use the restricted sudo reader on a separate read-only recovery target")
     parser.add_argument("--sha256", help="Digest kept independently of the baseline read on standard input")
     args = parser.parse_args()
     if os.geteuid() == 0 or os.geteuid() != os.getuid():
@@ -198,18 +302,23 @@ def main():
         parser.error("Supply --sha256 only for check")
     if args.action == "check":
         before = baseline(sys.stdin.buffer.read(MAX_MANIFEST+1), args.sha256)
+        if "protected_files" in before and not args.protected:
+            raise ValueError("A protected baseline requires --protected")
     root = open_volume(args.root)
     try:
         esp = open_volume(args.esp)
         try:
             if os.fstat(esp).st_dev == os.fstat(root).st_dev:
                 raise ValueError("Use a separate EFI volume")
-            current = Survey().scan(root, esp)
+            extra = protected_files(args.root,root,esp) if args.protected else None
+            current = Survey(extra).scan(root, esp)
         finally:
             os.close(esp)
     finally:
         os.close(root)
     if args.action == "collect":
+        if args.protected:
+            print("Fully hashed protected files", len(current["protected_files"]), file=sys.stderr)
         raw = encode(current)
         print("Baseline SHA-256", sha(raw), "entries", len(current["entries"]),
               "gaps", len(current["gaps"]), file=sys.stderr)
@@ -223,6 +332,6 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (ValueError, RecursionError, OSError) as exc:
+    except (ValueError, RecursionError, OSError, subprocess.SubprocessError) as exc:
         print("Offline check failed", ascii(str(exc))[:240], file=sys.stderr)
         sys.exit(2)

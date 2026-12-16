@@ -4,6 +4,9 @@ HearthAV 2.2.1 is a Linux desktop antivirus monitor. The installer configures bo
 
 **Tested on Pop!_OS 22.04 with virtual UEFI.** Read the [test results](HearthAV/UEFI-VM-TESTS.md) and [security review](HearthAV/SECURITY.md) before installation. The guard compares kernel module listings, monitors selected privileged and boot files, and tracks changes in reported firmware state. A [separate offline verifier](HearthAV/PLATFORM.md) checks mounted Linux and EFI volumes from a trusted recovery environment.
 
+**Offline verification needs no HearthAV installation.** The optional `--protected` mode reads versioned kernel images, System.map files, sudoers and its directory README from a separate read-only system volume. [See the recovery instructions](HearthAV/PLATFORM.md#offline-verification-from-a-trusted-recovery-environment) and [results for the six previously unreadable files](HearthAV/OFFLINE-VM-TESTS.md).
+
+- [Read-only x86-64 recovery tools image](HearthAV-offline-tools-x86_64.iso) (supplementary, non-bootable)
 - [Security review, privilege boundaries, recovery and VM test plan](HearthAV/SECURITY.md)
 - [Release checksums](SHA256SUMS)
 - [Installation, supported environment, and desktop controls](HearthAV/README.md)

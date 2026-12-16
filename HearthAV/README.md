@@ -2,6 +2,8 @@
 
 The installer changes system files and boot settings. Review the [security audit](SECURITY.md) and [Pop!_OS UEFI tests](UEFI-VM-TESTS.md) before deployment. Version 2.2.1 adds [kernel, firmware and offline file checks](PLATFORM.md).
 
+**For offline verification only**, use the [recovery guide](PLATFORM.md#offline-verification-from-a-trusted-recovery-environment). The optional `--protected` mode works from separate trusted media without installing the desktop package. The [offline VM report](OFFLINE-VM-TESTS.md) covers all six previously unreadable files.
+
 After [installation](#installation-and-rebuild), systemd starts a monitor for one configured account at boot. A separate integrity service monitors the installed files. Look for **HearthAV** in Applications, or run `hearthav gui`. The boot monitor continues when you close the window. Closing the window during a manual scan cancels that manual scan.
 
 **The monitor raises alerts. It does not block execution, kill processes, or move files automatically.** Review unexpected activity promptly. Never open an unfamiliar file to inspect an alert. A clean result means no enabled rule matched the data examined. Malware can still be missed.
