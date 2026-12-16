@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """GTK desktop view. Closing the window leaves the session monitor running."""
 import html
+import sqlite3
 import subprocess
 import threading
 import time
@@ -33,7 +34,7 @@ def button(title, fn, primary=False):
 class Window(Gtk.Window):
     def __init__(self):
         super().__init__(title="HearthAV")
-        self.set_default_size(850, 625)
+        self.set_default_size(925, 670)
         self.set_icon_name("security-high")
         self.set_position(Gtk.WindowPosition.CENTER)
         self.log = events.Log()
@@ -68,15 +69,20 @@ class Window(Gtk.Window):
         box.pack_start(expander, False, False, 0)
         box.pack_start(Gtk.Separator(), False, False, 0)
         hdr = Gtk.Box(spacing=8)
-        title = label()
-        title.set_markup("<b>Recent activity</b>")
-        hdr.pack_start(title, True, True, 0)
+        self.activity = label()
+        hdr.pack_start(self.activity, True, True, 0)
+        self.safe_list = Gtk.ToggleButton.new_with_label("Safe list")
+        self.safe_list.connect("toggled", self.refresh)
+        self.allow = button("Mark safe…", self.decide)
+        self.allow.set_sensitive(False)
         self.limits = Gtk.CheckButton.new_with_label("Include scan limits")
         self.limits.connect("toggled", self.refresh)
         self.isolate = button("Quarantine…", self.quarantine)
         self.isolate.set_sensitive(False)
         hdr.pack_end(button("Restore…", self.restore), False, False, 0)
         hdr.pack_end(self.isolate, False, False, 0)
+        hdr.pack_end(self.allow, False, False, 0)
+        hdr.pack_end(self.safe_list, False, False, 0)
         hdr.pack_end(self.limits, False, False, 8)
         box.pack_start(hdr, False, False, 0)
         self.rows = Gtk.ListStore(str, str, str)
@@ -98,7 +104,7 @@ class Window(Gtk.Window):
         box.pack_start(scroll, True, True, 0)
         self.detail = label(wrap=True)
         self.detail.set_selectable(True)
-        self.detail.set_lines(5)
+        self.detail.set_lines(6)
         self.detail.set_ellipsize(Pango.EllipsizeMode.END)
         box.pack_start(self.detail, False, False, 0)
         bottom = Gtk.Box(spacing=10)
@@ -114,6 +120,12 @@ class Window(Gtk.Window):
         self.timer = GLib.timeout_add_seconds(3, self.refresh)
 
     def refresh(self, *_):
+        show_safe = self.safe_list.get_active()
+        self.activity.set_markup("<b>Marked safe</b>" if show_safe else "<b>Recent activity</b>")
+        self.allow.set_label("Undo safe…" if show_safe else "Mark safe…")
+        self.limits.set_sensitive(not show_safe)
+        rows = self.log.recent(-1 if show_safe else 250, self.limits.get_active(), raw_paths=True,
+                               safe_only=show_safe, with_ids=True)
         d = events.status()
         counts = d.get("counts", {})
         title, icon = "Monitor inactive", "dialog-warning"
@@ -125,7 +137,7 @@ class Window(Gtk.Window):
                 title, icon = "Signature update overdue", "dialog-warning"
             elif d.get("coverage_errors"):
                 title, icon = "Some folders could not be watched", "dialog-warning"
-            elif counts.get("match"):
+            elif counts.get("match") and self.log.open_matches(d.get("started", 0)):
                 title, icon = "Review ClamAV detections", "dialog-warning"
             elif d["pending"] or d["enumerating"]:
                 title = "Monitoring and scanning"
@@ -145,26 +157,65 @@ class Window(Gtk.Window):
                             "\nBulk changes only   " + ", ".join(safe(p) for p in d.get("bulk", [])) +
                             f"\n{d.get('startup',0)} startup entries and {d.get('checked_processes',0)} "
                             "visible processes at the last check. Files may run before an alert appears.")
-        rows = self.log.recent(250, self.limits.get_active(), raw_paths=True)
         if rows != self.records:
-            self.records = rows
+            previous = self.selected()
             self.rows.clear()
-            for at, kind, path, reason, sha in rows:
-                self.rows.append([events.format_time(at)[5:], kind.capitalize(), reason])
+            self.records = rows
+            index = 0
+            for n, (at, kind, path, reason, sha, ident, decision) in enumerate(rows):
+                if previous and previous[5] == ident:
+                    index = n
+                self.rows.append([events.format_time(at)[5:], kind.capitalize(), f"#{ident}  {reason}"])
             if rows:
-                self.table.get_selection().select_path(0)
+                self.table.get_selection().select_path(index)
             else:
-                self.detail.set_text("No events in this view. Enable “Include scan limits” to see files "
-                                     "the scanner could only partially inspect.")
+                self.detail.set_text("No detections marked safe." if show_safe else
+                                     "No events in this view. Choose Safe list to review or undo decisions.")
         return True
 
-    def select(self, selection):
-        model, it = selection.get_selected()
-        self.isolate.set_sensitive(False)
+    def selected(self):
+        model, it = self.table.get_selection().get_selected()
         if it is not None:
-            at, kind, path, reason, sha = self.records[model.get_path(it).get_indices()[0]]
-            self.isolate.set_sensitive(bool(sha) and kind in ("match", "review"))
-            self.detail.set_text(safe(path) + "\n" + reason + ("\nSHA-256  " + sha if sha else ""))
+            return self.records[model.get_path(it).get_indices()[0]]
+
+    def select(self, selection):
+        self.isolate.set_sensitive(False)
+        self.allow.set_sensitive(False)
+        row = self.selected()
+        if row:
+            at, kind, path, reason, sha, ident, decision = row
+            marked = decision["marked_safe"]
+            self.isolate.set_sensitive(not marked and bool(sha) and kind in ("match", "review"))
+            self.allow.set_sensitive(bool(decision["scope"]))
+            info = decision.get("effect", "Incomplete scans and errors cannot be marked safe.")
+            if marked:
+                info = (f"Marked via {decision['actor'].upper()} on {events.format_time(decision['marked_at'])}"
+                        f"   ·   Silenced repeats  {decision['suppressed_observations']}\n" + info)
+            self.detail.set_text(f"#{ident}   {safe(path)}\n{reason}\n" +
+                                 ("SHA-256  " + sha + "\n" if sha else "") + info)
+
+    def decide(self, *_):
+        row = self.selected()
+        if not row:
+            return
+        _, kind, path, reason, sha, ident, decision = row
+        if not decision["scope"]:
+            return
+        mark = not decision["marked_safe"]
+        title = f"Mark detection #{ident} safe?" if mark else f"Undo safe decision #{ident}?"
+        effect = decision["effect"] if mark else "This finding will return to activity and can alert again."
+        if mark and kind == "match":
+            effect += " ClamAV matched a signature. Verify the file independently before proceeding."
+        msg = f"{effect}   •   {safe(path)}   •   {reason}" + (f"   •   SHA-256  {sha}" if sha else "")
+        if not self.confirm(title, msg, "Mark safe" if mark else "Undo safe"):
+            return
+        try:
+            self.log.decide(ident, decision["review_token"], mark)
+            self.result.set_text(f"Moved #{ident} to Safe list. Choose Undo safe to reverse." if mark
+                                 else f"Decision reversed for #{ident}.")
+        except (ValueError, sqlite3.Error) as exc:
+            self.result.set_text("Decision failed. " + safe(exc))
+        self.refresh()
 
     def confirm(self, title, message, action):
         dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.WARNING,
@@ -180,7 +231,7 @@ class Window(Gtk.Window):
         model, it = self.table.get_selection().get_selected()
         if it is None:
             return
-        _, kind, path, reason, sha = self.records[model.get_path(it).get_indices()[0]]
+        _, kind, path, reason, sha, ident, decision = self.records[model.get_path(it).get_indices()[0]]
         if not sha or kind not in ("match", "review"):
             return
         if self.confirm("Move this file to quarantine?",

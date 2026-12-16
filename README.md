@@ -1,0 +1,18 @@
+# HearthAV
+
+HearthAV is a user-session antivirus monitor for Linux desktops. It combines ClamAV with file and process heuristics, startup checks, bulk-change alerts, and a GTK review window. It alerts after detection. It does not prevent execution or automatically quarantine files.
+
+- [Installation, supported environment, and desktop controls](HearthAV/README.md)
+- [Local JSON and MCP audit API](HearthAV/AUDIT.md)
+- [Source and tests](HearthAV/)
+- [Packaged build for compatible x86-64 Linux systems](HearthAV-linux-x86_64.tar.gz)
+
+## Review a false positive
+
+Select a detection in **HearthAV** and choose **Mark safe**. Check the scope before confirming. File decisions match the recorded SHA-256, path, and rule. The scanner continues checking every file. Select **Safe list** and **Undo safe** to restore alerts.
+
+AI clients can audit detections via `hearthav mcp`. The optional `--allow-decisions` startup flag adds two tools that can change safe decisions. Enable it only for a trusted client. Generate the configuration for your own account with `hearthav audit config --allow-decisions`.
+
+## License
+
+[GNU General Public License v2](HearthAV/LICENSE).

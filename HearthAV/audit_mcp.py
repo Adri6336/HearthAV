@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""MCP over standard streams. No HTTP listener, file tools or mutation methods."""
+"""MCP over standard streams. Read-only by default. Optional scoped review decisions."""
 import json
 import sys
-from audit import AuditError, NOTICE, SPECS, invoke
+from audit import AuditError, NOTICE, tools_for, invoke
 
 MODERN = "2026-07-28"
 LEGACY = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 META = "io.modelcontextprotocol/"
-INFO = {"name": "hearthav-audit", "version": "1.0.0"}
+INFO = {"name": "hearthav-audit", "version": "1.1.0"}
 CAPS = {"tools": {}}
 MAX_LINE = 65536
 INSTRUCTIONS = ("Read-only HearthAV history. Begin with hearthav_summary, then use its through_id "
@@ -27,7 +27,14 @@ def encode(obj):
 
 
 class Server:
-    def __init__(self, details=False):
+    def __init__(self, details=False, allow_decisions=False):
+        self.tools = tools_for(allow_decisions)
+        self.writer = "mcp" if allow_decisions else None
+        self.instructions = INSTRUCTIONS
+        if allow_decisions:
+            self.instructions = INSTRUCTIONS.replace("Read-only HearthAV history.",
+                "HearthAV history with scoped decisions. Change a decision only when the user has "
+                "authorized that change. Inspect the event and its decision scope first.")
         self.details = details
         self.version = None
 
@@ -56,14 +63,14 @@ class Server:
             return error(ident, -32602, "Missing client metadata")
         if method == "server/discover" and modern:
             result = {"supportedVersions": [MODERN, *LEGACY], "capabilities": CAPS,
-                      "instructions": INSTRUCTIONS, "cacheScope": "private", "ttlMs": 60000}
+                      "instructions": self.instructions, "cacheScope": "private", "ttlMs": 60000}
         elif method == "initialize" and not modern:
             if not isinstance(params.get("protocolVersion"), str):
                 return error(ident, -32602, "Missing protocol version")
             requested = params["protocolVersion"]
             self.version = requested if requested in LEGACY else LEGACY[0]
             result = {"protocolVersion": self.version, "capabilities": CAPS,
-                      "serverInfo": INFO, "instructions": INSTRUCTIONS}
+                      "serverInfo": INFO, "instructions": self.instructions}
         elif method == "ping":
             result = {}
         elif not modern and not self.version:
@@ -71,15 +78,15 @@ class Server:
         elif method == "tools/list":
             if params.get("cursor"):
                 return error(ident, -32602, "No additional tools pages")
-            result = {"tools": list(SPECS.values())}
+            result = {"tools": list(self.tools.values())}
             if modern:
                 result.update(cacheScope="private", ttlMs=60000)
         elif method == "tools/call":
             name = params.get("name")
-            if not isinstance(name, str) or name not in SPECS:
+            if not isinstance(name, str) or name not in self.tools:
                 return error(ident, -32602, "Unknown tool")
             try:
-                value = invoke(name, params.get("arguments", {}), self.details)
+                value = invoke(name, params.get("arguments", {}), self.details, writer=self.writer)
                 failed = False
             except AuditError as exc:
                 value, failed = exc.result(), True
@@ -97,10 +104,10 @@ def reject_constant(_):
     raise ValueError("Non-finite number")
 
 
-def serve(details=False, stream=None, output=None):
+def serve(details=False, stream=None, output=None, *, allow_decisions=False):
     stream = sys.stdin.buffer if stream is None else stream
     output = sys.stdout if output is None else output
-    server = Server(details)
+    server = Server(details, allow_decisions)
     while True:
         line = stream.readline(MAX_LINE+1)
         if not line:

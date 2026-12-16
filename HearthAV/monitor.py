@@ -123,8 +123,8 @@ class Scans(threading.Thread):
         else:
             self.cache.pop(path, None)
         for level, message in outcomes:
-            self.counts[level] += 1
-            self.emit(level, path, message, sha)
+            if self.emit(level, path, message, sha) is not False:
+                self.counts[level] += 1
 
     def run(self):
         try:

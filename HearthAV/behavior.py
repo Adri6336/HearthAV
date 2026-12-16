@@ -10,6 +10,7 @@ import time
 
 from scanner import HOME, STARTUP, DOC, SAMPLE, digest, regular, rules, stamp, walk
 from events import save, load
+from decisions import fingerprint
 
 
 class Changes:
@@ -76,7 +77,9 @@ class Startup:
                     continue
                 if snapshot.get(key) != self.previous.get(key):
                     action = "Removed" if key not in snapshot else "Added" if key not in self.previous else "Changed"
-                    self.emit("change", key, action + " a startup or login entry. Verify this was expected.")
+                    context = fingerprint(self.previous.get(key), snapshot.get(key))
+                    self.emit("change", key, action + " a startup or login entry. Verify this was expected.",
+                              context=context)
         if snapshot != self.previous:
             save("startup.json", snapshot)
         self.previous, self.checked = snapshot, checked
@@ -111,6 +114,28 @@ def process_rules(exe, args, downloads):
     return reasons
 
 
+def process_context(proc, exe, seen_args):
+    """Distinguish launches without retaining command lines or trusting all uses of an interpreter."""
+    try:
+        with open(proc + "/cmdline", "rb") as f:
+            command = f.read(32769)
+        if not command or len(command) > 32768 or not command.endswith(b"\0"):
+            return ""
+        if seen_args and command.split(b"\0") != seen_args:
+            return ""
+        # Do not grant repeating trust to script paths, deleted images or anonymous code.
+        if exe.endswith(" (deleted)") or exe.startswith("/memfd:"):
+            return ""
+        if seen_args and not any(x in (b"-c", b"-lc", b"-ec", b"-e", b"--eval") for x in seen_args[1:5]):
+            return ""
+        st = os.stat(proc + "/exe")
+        if os.readlink(proc + "/exe") != exe or not stat.S_ISREG(st.st_mode):
+            return ""
+        return fingerprint(stamp(st), command.hex())
+    except OSError:
+        return ""
+
+
 class Processes:
     def __init__(self, emit, downloads):
         self.emit = emit
@@ -137,8 +162,11 @@ class Processes:
                 if os.path.basename(exe) in SHELLS or os.path.basename(exe).startswith("python3."):
                     with open(item.path + "/cmdline", "rb") as f:
                         args = f.read(32768).split(b"\0")
-                for reason in process_rules(exe, args, self.downloads):
-                    self.emit("review", exe, reason + f" (PID {item.name})")
+                reasons = process_rules(exe, args, self.downloads)
+                if reasons:
+                    context = process_context(item.path, exe, args)
+                    for reason in reasons:
+                        self.emit("review", exe, reason + f" (PID {item.name})", context=context)
             except (OSError, IndexError):
                 continue
         self.seen = current

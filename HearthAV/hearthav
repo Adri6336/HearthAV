@@ -44,11 +44,12 @@ def scan(paths):
     counts = Counter()
 
     def notice(path, reason, level="error", sha=""):
+        if log.emit(level, path, reason, sha) is False:
+            return
         counts[level] += 1
         print(f"[{level.upper()}] {s.safe(path)}\n  {s.safe(reason)}", flush=True)
         if sha:
             print("  SHA-256", sha, flush=True)
-        log.emit(level, path, reason, sha)
 
     print("Loading ClamAV signatures…", flush=True)
     with s.Engine() as engine:
@@ -89,8 +90,9 @@ def main():
             ("self-test", "verify signatures using harmless test files"),
             ("vault", "list quarantined files and restore IDs")):
         commands.add_parser(cmd, help=helptext)
-    commands.add_parser("audit", help="read-only JSON history, summary, schemas and MCP config")
-    mcp = commands.add_parser("mcp", help="serve local read-only audit tools over MCP stdio")
+    commands.add_parser("audit", help="query JSON history or manage safe decisions")
+    mcp = commands.add_parser("mcp", help="serve local audit tools over MCP stdio")
+    mcp.add_argument("--allow-decisions", action="store_true", help="allow exact mark-safe and undo-safe tools")
     mcp.add_argument("--include-details", action="store_true",
                      help="expose paths and original messages to this client")
     check = commands.add_parser("scan", help="scan files and folders on demand")
@@ -106,7 +108,7 @@ def main():
     args = parser.parse_args()
     if args.command == "mcp":
         import audit_mcp
-        return audit_mcp.serve(args.include_details)
+        return audit_mcp.serve(args.include_details, allow_decisions=args.allow_decisions)
     if args.command == "status":
         return show_status()
     if args.command == "scan":

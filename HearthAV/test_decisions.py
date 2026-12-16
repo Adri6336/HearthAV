@@ -1,0 +1,209 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+"""Regression tests with temporary local history and inert samples only."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+import audit
+import audit_mcp
+import behavior
+import decisions
+import events
+import monitor
+import scanner
+
+REASON = "Executable content disguised as a document or picture"
+
+
+class Decisions(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.home = Path(scratch.name)
+        self.state = self.home/".local/state/hearthav"
+        for mod in (audit, events, monitor, scanner):
+            obj = patch.object(mod, "STATE", self.state)
+            obj.start()
+            self.addCleanup(obj.stop)
+        self.log = events.Log()
+        self.addCleanup(self.log.close)
+        self.sample = self.home/"picture.jpg"
+        self.sample.write_bytes(b"\x7fELFsample")
+        self.sha = hashlib.sha256(self.sample.read_bytes()).hexdigest()
+
+    def emit(self):
+        return self.log.emit("review", self.sample, REASON, self.sha)
+
+    def get(self, ident=1):
+        return audit.invoke("hearthav_get_event", {"id": ident})
+
+    def decide(self, ident=1, mark=True):
+        return self.log.decide(ident, self.get(ident)["decision"]["review_token"], mark)
+
+    def test_exact_rule_hash_and_path(self):
+        self.emit()
+        self.assertEqual(self.decide()["scope"], "file")
+        self.assertFalse(self.emit())
+        self.assertFalse(self.log.recent())
+        self.assertTrue(self.log.emit("review", self.sample, REASON, "f"*64))
+        self.assertTrue(self.log.emit("review", self.sample, REASON+" new", self.sha))
+        self.assertTrue(self.log.emit("review", self.home/"other.jpg", REASON, self.sha))
+        self.assertTrue(self.log.emit("match", self.sample, REASON, self.sha))
+        self.assertEqual(audit.invoke("hearthav_summary", {})["total"],4)
+        self.assertEqual(audit.invoke("hearthav_summary", {"safe_only":True})["total"],1)
+        self.assertEqual(self.get()["decision"]["suppressed_observations"],1)
+        self.assertEqual(self.sample.read_bytes(), b"\x7fELFsample")
+
+    def test_restart_notification_and_undo(self):
+        self.emit()
+        view = self.get()["decision"]
+        self.decide()
+        second = events.Log(desktop=True)
+        self.addCleanup(second.close)
+        with patch.object(events.subprocess, "run") as notify:
+            self.assertFalse(second.emit("review", self.sample, REASON, self.sha))
+            notify.assert_not_called()
+        self.assertFalse(second.recent())
+        self.assertEqual(len(second.recent(safe_only=True)),1)
+        with self.assertRaises(ValueError):
+            self.log.decide(1,view["review_token"],False)
+        self.decide(mark=False)
+        self.assertTrue(self.emit())
+        self.assertEqual(len(second.recent()),1)
+        self.assertEqual([r["action"] for r in self.get()["decision_history"]],["undo_safe","mark_safe"])
+
+    def test_event_only_and_limits(self):
+        self.log.emit("review", self.home, "Historical event without fingerprint")
+        self.assertEqual(self.decide()["scope"],"event")
+        self.assertTrue(self.log.emit("review", self.home, "Historical event without fingerprint"))
+        self.assertEqual(len(self.log.recent()),1)
+        for i,level in enumerate(("error","limit","match"),3):
+            self.log.emit(level,self.sample,"test / incomplete: engine" if level=="match" else "test")
+            self.assertIsNone(self.get(i)["decision"]["scope"])
+            with self.assertRaises(ValueError):
+                self.log.decide(i,"a"*64,True)
+
+    def test_process_context(self):
+        def report(pid, context):
+            return self.log.emit("review", "/tmp/fixture", f"Program running from a temporary directory (PID {pid})",
+                                 context=context)
+        report(15,"1"*64)
+        self.assertEqual(self.decide()["scope"],"process")
+        self.assertFalse(report(48,"1"*64))
+        self.assertTrue(report(48,"2"*64))
+        self.assertTrue(report(48,""))
+        self.assertEqual(len(self.log.recent()),2)
+
+    def test_startup_transition(self):
+        watch = behavior.Startup(self.log.emit, lambda *a:None, [self.home/"startup"])
+        watch.check()
+        target = self.home/"startup"
+        target.write_text("expected")
+        watch.check()
+        self.assertEqual(self.decide()["scope"],"startup")
+        target.unlink()
+        watch.check()
+        target.write_text("expected")
+        watch.check()
+        self.assertEqual(self.get()["decision"]["suppressed_observations"],1)
+        target.write_text("different")
+        watch.check()
+        self.assertEqual(len(self.log.recent()),2)
+
+    def test_monitor_scans_after_approval(self):
+        self.emit()
+        self.decide()
+        class Fake:
+            calls = 0
+            def scan(self, fd):
+                self.calls += 1
+        stub = Fake()
+        worker = monitor.Scans(monitor.Queue(), self.log.emit)
+        worker.check(self.sample,stub)
+        self.assertEqual(worker.counts["review"],0)
+        self.sample.write_bytes(b"\x7fELFchanged")
+        worker.check(self.sample,stub)
+        self.assertEqual(worker.counts["review"],1)
+        self.assertEqual(stub.calls,2)
+
+    def test_mcp_permission_and_tokens(self):
+        self.emit()
+        def rpc(server, method, **params):
+            return server.handle({"jsonrpc":"2.0","method":method,"id":1,"params":params})
+        reader = audit_mcp.Server()
+        writer = audit_mcp.Server(allow_decisions=True)
+        for server in (reader,writer):
+            rpc(server,"initialize",protocolVersion="2025-11-25")
+        self.assertEqual(len(rpc(reader,"tools/list")["result"]["tools"]),3)
+        tools=rpc(writer,"tools/list")["result"]["tools"]
+        self.assertEqual(len(tools),5)
+        self.assertFalse(tools[-1]["annotations"]["readOnlyHint"])
+        args={"id":1, "review_token": self.get()["decision"]["review_token"]}
+        self.assertIn("error",rpc(reader,"tools/call",name="hearthav_mark_safe",arguments=args))
+        self.assertFalse(self.get()["decision"]["marked_safe"])
+        result=rpc(writer,"tools/call",name="hearthav_mark_safe",arguments=args)["result"]
+        self.assertTrue(result["structuredContent"]["decision"]["marked_safe"])
+        self.assertEqual(self.get()["decision"]["actor"],"mcp")
+        self.assertTrue(rpc(writer,"tools/call",name="hearthav_undo_safe",arguments=args)["result"]["isError"])
+        args["review_token"]=self.get()["decision"]["review_token"]
+        self.assertFalse(rpc(writer,"tools/call",name="hearthav_undo_safe",arguments=args)["result"]["isError"])
+        self.assertFalse(self.get()["decision"]["marked_safe"])
+
+    def test_retention(self):
+        self.emit()
+        self.decide()
+        with self.log.db:
+            self.log.db.execute("UPDATE events SET at=1")
+        for n in range(99):
+            self.log.emit("error",str(n),"test")
+        self.assertTrue(self.get()["decision"]["marked_safe"])
+        self.decide(mark=False)
+        self.assertTrue(self.emit())
+
+    def test_migration(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.execute("CREATE TABLE events(id INTEGER PRIMARY KEY,at INTEGER,level TEXT,path BLOB,reason TEXT,sha TEXT)")
+        db.execute("INSERT INTO events VALUES (1,0,'review',?,?,?)",
+                   (os.fsencode(self.sample), "Downloads content directly into a shell", self.sha))
+        with db:
+            decisions.initialize(db)
+            decisions.initialize(db)
+        actual = db.execute("SELECT safety_key FROM events").fetchone()[0]
+        self.assertEqual(actual,decisions.key("review",os.fsencode(self.sample),
+                         "Contains a download-to-shell pattern, possibly in an example",self.sha))
+
+    def test_real_manual_safe_round_trip(self):
+        def cli(*args):
+            return subprocess.run([str(ROOT/"hearthav"),*args], capture_output=True, text=True,
+                                  env={"HOME":str(self.home), "PATH":"/usr/bin:/bin"}, timeout=150)
+        self.emit()
+        token = self.get()["decision"]["review_token"]
+        result = cli("audit","mark-safe","1","--review-token",token)
+        self.assertEqual(result.returncode,0,result.stdout)
+        self.assertTrue(json.loads(result.stdout)["decision"]["marked_safe"])
+        check=cli("scan",str(self.sample))
+        self.assertEqual(check.returncode,0,check.stdout+check.stderr)
+        self.assertNotIn(REASON,check.stdout)
+        self.assertTrue(self.get()["decision"]["suppressed_observations"])
+        undo=cli("audit","undo-safe","1","--review-token",self.get()["decision"]["review_token"])
+        self.assertEqual(undo.returncode,0)
+        check=cli("scan",str(self.sample))
+        self.assertEqual(check.returncode,1,check.stdout+check.stderr)
+        self.assertIn(REASON,check.stdout)
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    unittest.main(verbosity=2)
