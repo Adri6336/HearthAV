@@ -1,0 +1,36 @@
+# HearthAV portable Linux build
+
+Use this version for a manual scan, local GTK application, foreground monitor, vault or stdio audit client outside the packaged Pop!_OS setup. It builds a private folder. It makes no startup changes. The service guard and automatic response require the managed desktop installation. Leave the automatic settings off in portable mode. Do not use a portable profile to manage a running system installation, since both use the same account history.
+
+## Requirements
+
+Use a trusted Linux installation, a normal local account, Python 3.10 or newer at /usr/bin/python3, SQLite 3.35+, an updated ClamAV 1.4 LTS or 1.5 development package, OpenSSL development headers, a C compiler, libc and Linux userspace headers. The native worker requires Landlock ABI 3+, seccomp and procfs. The desktop also needs PyGObject, GTK 3 and SVG support. The CLI works without GTK. Source targets are little-endian x86-64, arm64, riscv64 and ppc64le. Verify each combination locally.
+
+| Distribution family | Suggested development packages to look for |
+| --- | --- |
+| Pop!_OS, Ubuntu, Debian, Mint | build-essential, linux-libc-dev, libclamav-dev, libssl-dev, python3-gi, gir1.2-gtk-3.0 |
+| Fedora, RHEL derivatives | gcc, glibc-devel, kernel-headers, clamav-devel, openssl-devel, python3-gobject, gtk3 |
+| Arch, EndeavourOS, Manjaro | base-devel, linux-api-headers, clamav, openssl, python-gobject, gtk3 |
+| openSUSE | gcc, glibc-devel, linux-glibc-devel, libclamav-devel, libopenssl-devel, python3-gobject, typelib-1_0-Gtk-3_0 |
+
+Package availability and supported ClamAV versions differ by release. Use your distribution's signed repositories and official FreshClam service for definitions. Unsupported kernels or a missing sandbox stop the scanner. Do not disable security features to force it to run.
+
+## Build and check
+
+Work in a fresh verified source tree on the intended system. Run the following as a regular user. The first command reports local dependencies. It never requests administrative access.
+
+~~~sh
+./portable.py
+./portable.py --build ../HearthAV-local
+cd ../HearthAV-local
+sha256sum -c SHA256SUMS
+./portable.py
+./hearthav self-test
+./hearthav scan /path/to/review
+~~~
+
+The native worker uses the compiled-in database directory reported by the distribution's ClamAV library. The self-test exercises the actual sandbox, clean data and the harmless EICAR test in plain and compressed form. If it fails, review the library version, signature permissions and kernel support. The generated checksums detect later drift. They do not certify the build host.
+
+Run `./hearthav monitor` in a terminal and `./hearthav gui` in another. Closing the monitor terminal ends this foreground protection. To connect a read-only AI client, use the absolute path to this build's `hearthav` with the sole argument `mcp`. No network listener is needed.
+
+Only Pop!_OS has received full desktop installation and reboot testing for this release. See [test report](VM-3.md) in the source release for the narrower Debian user-space test. RPM, Arch, openSUSE and other CPU targets need their own integration tests. The native Debian builder targets systems matching the managed service assumptions, including the libclamav12 1.5 family.

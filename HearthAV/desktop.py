@@ -41,6 +41,11 @@ CSS = b"""
 #hearth button.primary:hover { background-color:#ffb780; }
 #hearth button:disabled label { color:#948b92; }
 #hearth button:checked { background-color: #ffe1cd; }
+#hearth headerbar { background: #272231; box-shadow: none; border-color: #44394a; }
+#hearth headerbar label { color: #fff8f1; }
+#hearth .side image { color: #ffe1cb; }
+#hearth switch slider { background: #ffffff; }
+#hearth switch { background: #c8bec8; border-color: #9c8b99; }
 #hearth .side button { background: transparent; border-color: transparent; padding:10px 12px; }
 #hearth .side button:hover { background-color:#3a3246; }
 #hearth .side button.current { background-color:#4d3944; }

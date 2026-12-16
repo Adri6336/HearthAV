@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit_mcp
 import guard
 import monitor
+import notify
 
 
 class Hardening(unittest.TestCase):
@@ -52,6 +53,19 @@ class Hardening(unittest.TestCase):
             guard.RUNTIME.chmod(0o644)
             Path(tmp).chmod(0o777)
             self.assertFalse(guard.health()["healthy"])
+
+    def test_only_initial_checkpoint_deferred(self):
+        health=dict(healthy=True,checked_at=100,unit_checks_pending=True)
+        status=dict(pid=1,started=100,updated=100,audit=dict(valid=False,issue="checkpoint_unavailable"))
+        with patch.object(notify,"send",return_value=True) as send:
+            notify.alarms({},health,status,105)
+            send.assert_not_called()
+            self.assertTrue(notify.issues(health,status,105))
+            notify.alarms({},health,status,126)
+            send.assert_called_once()
+            status["audit"]["issue"]="checkpoint_mismatch"
+            notify.alarms({},health,status,105)
+            self.assertEqual(send.call_count,2)
 
     def test_private_decisions(self):
         with self.assertRaises(ValueError):

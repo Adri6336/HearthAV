@@ -426,7 +426,9 @@ def tools_for(allow_decisions):
 
 def config(allow_decisions=False):
     args = ["mcp"] + (["--allow-decisions"] if allow_decisions else [])
-    return {"mcpServers": {"hearthav": {"command": "/usr/bin/hearthav" if Path(__file__).resolve().parent == Path("/usr/lib/hearthav") else str(HOME/".local/bin/hearthav"), "args": args}}}
+    folder = Path(__file__).resolve().parent
+    command = "/usr/bin/hearthav" if folder == Path("/usr/lib/hearthav") else str(folder/"hearthav")
+    return {"mcpServers": {"hearthav": {"command":command,"args":args}}}
 
 
 def cli(argv):

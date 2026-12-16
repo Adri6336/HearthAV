@@ -66,6 +66,12 @@ def issues(health, status, now):
 
 def alarms(cursor, health, status, now):
     current = issues(health, status, now)
+    # The first monitor poll may precede the guard's first checkpoint.
+    # Only defer this one specific startup condition, never trust approvals for it.
+    if (current == "Activity verification failed" and health.get("unit_checks_pending") is True
+            and status.get("audit",{}).get("issue") == "checkpoint_unavailable"
+            and 0 <= now-number(status,"started") < 25):
+        return
     incident = number(health.get("last_incident"), "time")
     unseen = incident > number(cursor,"incident")
     if current or unseen:
