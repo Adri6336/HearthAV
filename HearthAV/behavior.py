@@ -2,6 +2,7 @@
 """Defensive observations only. No process intervention or collection of raw arguments."""
 from collections import deque
 import ctypes
+import adaptive
 import os
 from pathlib import Path
 import stat
@@ -16,6 +17,7 @@ from decisions import fingerprint
 class Changes:
     def __init__(self, emit):
         self.emit = emit
+        self.threshold = 30
         self.recent = deque(maxlen=300)
         self.last = -100
 
@@ -26,16 +28,40 @@ class Changes:
         self.recent.append((now, path))
         while self.recent and now-self.recent[0][0] > 10:
             self.recent.popleft()
-        if now-self.last > 60 and len({p for _, p in self.recent}) >= 30:
+        if now-self.last > 60 and len({p for _, p in self.recent}) >= self.threshold:
             self.emit("review", path.parent,
-                      "At least 30 documents changed, moved or disappeared in 10 seconds. "
+                      f"At least {self.threshold} documents changed, moved or disappeared in 10 seconds. "
                       "Check for unexpected bulk changes.")
             self.last = now
+
+
+def developer_paths():
+    from scanner import pinned
+    for name in (".cursor/mcp.json", ".config/Code/User/mcp.json", ".claude/settings.json", ".mcp.json"):
+        yield HOME / name
+    for version in range(10, 17):
+        directory = HOME / f".local/lib/python3.{version}/site-packages"
+        try:
+            fd = pinned(directory)
+            try:
+                if not stat.S_ISDIR(os.fstat(fd).st_mode):
+                    continue
+                with os.scandir(f"/proc/self/fd/{fd}") as it:
+                    for n, entry in enumerate(it):
+                        if n >= 4096:
+                            break
+                        if entry.name.endswith(".pth") or entry.name in ("sitecustomize.py", "usercustomize.py"):
+                            yield directory / entry.name
+            finally:
+                os.close(fd)
+        except OSError:
+            continue
 
 
 class Startup:
     def __init__(self, emit, submit, roots=STARTUP):
         self.emit, self.submit, self.roots = emit, submit, roots
+        self.developer = False
         self.previous = load("startup.json")
         self.checked = {}
 
@@ -48,7 +74,8 @@ class Startup:
             problems.append(path)
             self.emit("error", path, "Startup check incomplete. " + str(reason))
 
-        for root in self.roots:
+        roots = [*self.roots, *developer_paths()] if self.developer else self.roots
+        for root in roots:
             for path, st in walk(root, problem, optional=True, links=True):
                 key = str(path)
                 if len(snapshot) >= 10000:
@@ -166,15 +193,65 @@ class Processes:
         self.seen = set()
         self.mapped = {}
         self.cursor = 0
+        self.batch = MAP_BATCH
+        self.baseline = self.rescan = None
+        self.sensitivity = "balanced"
+        self.previous_io = {}
+        self.last_rescan = 0.
         self.stats = {"inspected": 0, "unavailable": 0, "partial": 0}
 
+    def dynamic(self, identity, data, hits):
+        # Same-user observations. No retention of addresses, socket endpoints or arguments.
+        pid, started, exe = identity
+        base = "/proc/"+pid
+        code = (line.split(None,5) for line in data.splitlines() if b"x" in line[:48])
+        code = [f for f in code if len(f)>=5 and b"x" in f[1]]
+        wx = any(b"w" in f[1] for f in code)
+        volatile = exe.startswith(TEMP_DIRS+("/memfd:",))
+        downloaded = any(Path(exe).is_relative_to(d) for d in self.downloads)
+        with open(base+"/io","rb") as f:
+            counters = dict(x.split(b": ",1) for x in f.read(2048).splitlines() if b": " in x)
+        read, written = int(counters.get(b"rchar",0)), int(counters.get(b"wchar",0))
+        sockets = 0
+        with os.scandir(base+"/fd") as fds:
+            for i, fd in enumerate(fds):
+                if i >= 48:
+                    break
+                try:
+                    sockets += os.readlink(fd.path).startswith("socket:[")
+                except OSError:
+                    pass
+        with open(base+"/stat","rb") as f:
+            status = f.read(4096).rsplit(b") ",1)[-1].split()
+        if status[19] != started or os.readlink(base+"/exe") != exe or os.stat(base).st_uid != os.getuid():
+            return
+        prev = self.previous_io.get(identity, (read, written, len(code), False))
+        self.previous_io[identity] = read, written, len(code), wx
+        risky = wx and (volatile or downloaded or hits)
+        if risky and not prev[3]:
+            self.emit("review", exe, f"New writable executable mapping and unusual executable origin (PID {pid})")
+        if self.baseline is None:
+            return
+        vector = [float(downloaded), float(volatile), float(exe.endswith(" (deleted)")),
+                  adaptive.scale(len(code), 9), float(wx), float(any(len(f)==5 for f in code)),
+                  float(bool(hits)), adaptive.scale(read-prev[0]), adaptive.scale(written-prev[1]),
+                  adaptive.scale(sockets,6), adaptive.scale(int(status[17]),8), float(len(code)>prev[2])]
+        if self.baseline.score("process", identity, vector, not (hits or volatile or downloaded
+                               or vector[2] or wx), self.sensitivity):
+            self.emit("review", exe, adaptive.LIVE + f" (PID {pid})")
+            now = time.monotonic()
+            if self.rescan and now-self.last_rescan >= 60 and Path(exe).is_relative_to(HOME):
+                self.last_rescan = now
+                self.rescan(Path(exe), True)
+
     def inspect_mappings(self, current):
+        self.previous_io = {k:v for k,v in self.previous_io.items() if k in current}
         self.mapped = {key: value for key, value in self.mapped.items() if key in current}
         pids = sorted(current, key=lambda item: int(item[0]))
         if not pids:
             return
         first = next((i for i, entry in enumerate(pids) if int(entry[0]) > self.cursor), 0)
-        for identity in (pids[first:]+pids[:first])[:MAP_BATCH]:
+        for identity in (pids[first:]+pids[:first])[:self.batch]:
             pid, start, exe = identity
             self.cursor = int(pid)
             base = "/proc/"+pid
@@ -193,6 +270,11 @@ class Processes:
                 chunk = chunk[:MAP_LIMIT].rpartition(b"\n")[0]
             self.stats["inspected"] += 1
             hits = mapping_rules(chunk, exe)
+            if len(chunk)<MAP_LIMIT:
+                try:
+                    self.dynamic(identity,chunk,hits)
+                except (IndexError,OSError,ValueError):
+                    self.stats["unavailable"] += 1
             for reason in sorted(hits - self.mapped.get(identity, set())):
                 self.emit("review", exe, reason + f" (PID {pid})")
             self.mapped[identity] = hits

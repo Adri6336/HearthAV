@@ -23,7 +23,7 @@ WANTS = Path("/etc/systemd/system/multi-user.target.wants")
 SOURCES = {f"{LIB}/{name}": name for name in (
     "guard.py", "notify.py", "hearthav", "hearth-engine", "decisions.py", "audit.py",
     "audit_mcp.py", "events.py", "behavior.py", "monitor.py", "scanner.py", "vault.py",
-    "desktop.py", "ledger.py")}
+    "desktop.py", "ledger.py", "adaptive.py", "preferences.py")}
 SOURCES.update({
     SYSUSERS: "system/hearthav.conf",
     "usr/lib/systemd/system/hearthav-guard.service": "system/hearthav-guard.service",

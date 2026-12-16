@@ -238,12 +238,12 @@ class Engine:
 DOC = {".jpg", ".jpeg", ".png", ".pdf", ".doc", ".docx", ".txt", ".gif",
        ".xls", ".xlsx", ".mp3", ".mp4", ".odt", ".webp", ".csv"}
 SCRIPT = {".sh", ".py", ".pyw", ".bash", ".zsh", ".pl", ".rb", ".js", ".vbs", ".ps1",
-          ".desktop", ".service", ".fish", ".command", ".mjs", ".cjs", ".php", ".timer"}
+          ".desktop", ".service", ".pth", ".fish", ".command", ".mjs", ".cjs", ".php", ".timer"}
 PIPE = re.compile(rb"\b(?:curl|wget)\b[^\n|]{0,2048}\|\s{0,24}(?:sudo\s{1,8})?(?:/[\w/.-]{1,128}/)?(?:ba|da|z)?sh\b")
 DECODE = re.compile(rb"b64decode|frombase64string|base64\s{1,10}(?:-d|--decode)|\batob\(")
 EXEC = re.compile(rb"\b(?:eval|exec|invoke-expression|iex|new function)\b|child_process|subprocess\.")
 OUTBOUND = re.compile(rb"requests\.(?:post|put)\b|webhook|send_document|\.sendall\(|curl\b[^\n]{0,300}(?:--data|-f )")
-SECRETS = re.compile(rb"login data|\.ssh/id_|key4\.db|\.aws/credentials|wallet\.dat|logins\.json|cookies\.sqlite")
+SECRETS = re.compile(rb"\.npmrc|\.pypirc|\.docker/config\.json|\.kube/config|\.config/gh/hosts|\.git-credentials|\.azure/|\.config/gcloud|\.netrc|login data|\.ssh/id_|key4\.db|\.aws/credentials|wallet\.dat|logins\.json|cookies\.sqlite")
 REMOTE = re.compile(rb"\b(?:curl|wget)\b|https?://|urlopen\(|requests\.get\(")
 PERSIST = re.compile(rb"\.config/autostart|systemctl\s{1,24}--user|authorized_keys|\.bashrc|crontab\b")
 TEMP = re.compile(rb"/(?:dev/shm|var/tmp|tmp)/")
@@ -268,8 +268,9 @@ def rules(path, data, mode, *, command=False):
         if b"memfd_create" in data and (b"fexecve" in data or b"/proc/self/fd/" in data):
             findings.append("Binary contains indicators of in-memory execution")
         return findings
+    developer = path.name in ("package.json", "mcp.json", ".mcp.json", "settings.json", "pyproject.toml")
     launcher = data.lstrip().startswith(b"[Desktop Entry]")
-    if not (command or launcher or script or suffix in SCRIPT or mode & 0o111 or path in STARTUP):
+    if not (command or developer or launcher or script or suffix in SCRIPT or mode & 0o111 or path in STARTUP):
         return findings
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
         data = data.decode("utf-16", "ignore").encode()
@@ -277,6 +278,20 @@ def rules(path, data, mode, *, command=False):
     if suffix in (".py", ".pyw") or (script and b"python" in content.partition(b"\n")[0]):
         # Standalone comments and doctest examples should not create cross-line matches.
         content = re.sub(rb"(?m)^[ \t]*(?:#|>>>[ \t])[^\n]*", b"", content)
+    # Combinations only. Ordinary packaging hooks and local tool configs are common.
+    hook = (suffix == ".pth" and re.search(rb"(?m)^import[ \t]",content)) or path.name in (
+        "sitecustomize.py", "usercustomize.py")
+    if hook and (REMOTE.search(content) or SECRETS.search(content) or DECODE.search(content)
+                 or EXEC.search(content) or TEMP.search(content)):
+        findings.append("Python startup hook with high-risk behavior")
+    if path.name == "package.json" and re.search(rb'"(?:preinstall|install|postinstall)"\s*:\s*"[^"\n]{0,600}(?:curl\b|wget\b|base64\b|https?://|/tmp/)',content):
+        findings.append("Package installation hook with download or decoding indicators")
+    if developer and (b'"mcpservers"' in content or b'"hooks"' in content) and (
+            b'"command"' in content and (TEMP.search(content) or DECODE.search(content) or PIPE.search(content))):
+        findings.append("Agent configuration launches a temporary or encoded command")
+    if (b"os.environ" in content or b"process.env" in content) and OUTBOUND.search(content) and (
+            b"token" in content or b"api_key" in content) and (hook or DECODE.search(content) or SECRETS.search(content)):
+        findings.append("Combines token discovery and outbound transfer indicators")
     if PIPE.search(content):
         findings.append("Contains a download-to-shell pattern, possibly in an example")
     if DECODE.search(content) and EXEC.search(content):
@@ -301,7 +316,7 @@ def rules(path, data, mode, *, command=False):
     return findings
 
 
-def inspect_file(path, engine):
+def inspect_file(path, engine, observer=None):
     """Return all findings, a hash for actionable files, and a stable metadata stamp."""
     with regular(path) as fd:
         initial = os.fstat(fd)
@@ -315,6 +330,11 @@ def inspect_file(path, engine):
             outcome = engine.scan(fd)
             if outcome:
                 findings.append(outcome)
+        if observer is not None and initial.st_size and initial.st_size <= LIMIT:
+            if stamp(initial) == stamp(os.fstat(fd)) == stamp(path.lstat()):
+                extra = observer(path, data, initial, not findings)
+                if extra:
+                    findings.append(("review", extra))
         sha = ""
         if initial.st_size <= LIMIT and any(f[0] in ("review", "match") for f in findings):
             sha = digest(fd, initial.st_size)

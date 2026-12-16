@@ -32,6 +32,13 @@ GUIDE = {
 # Stable IDs for present and historical messages. Unknown messages stay generic
 # in the default view because errors can contain attacker-controlled paths.
 SIGNALS = {
+    "Python startup hook with high-risk behavior": "developer.python_startup",
+    "Package installation hook with download or decoding indicators": "developer.install_hook",
+    "Agent configuration launches a temporary or encoded command": "developer.agent_command",
+    "Combines token discovery and outbound transfer indicators": "developer.token_transfer",
+    "Unusual combination of file properties for this device": "adaptive.file",
+    "Unusual process activity for this device": "adaptive.process",
+    "New writable executable mapping and unusual executable origin": "process.mapping_origin",
     "Executable content disguised as a document or picture": "file.disguised_executable",
     "Document name with a second, executable extension": "file.double_extension",
     "Filename contains a text-direction override": "file.direction_override",
@@ -118,6 +125,11 @@ def heartbeat():
                 "database": int(data["database"]) if data.get("database") else None,
                 "definitions_stale": time.time()-data["db_time"] > STALE if data.get("db_time") else None,
                 "pending": int(data["pending"]), "watch_errors": int(data["coverage_errors"]),
+                "learning": {k: {j: int(data.get("baseline",{}).get(k,{}).get(j,0))
+                                 for j in ("samples","alerts","ready","seconds")} for k in ("file","process")},
+                "protections": {k:data.get("protections",{}).get(k) is True
+                                for k in ("learn","watch_processes","inspect_maps","auto_quarantine","pause_process")},
+                "economy": data.get("power",{}).get("economy") is True,
                 "mapping_probes": {k: int(data.get("mappings", {}).get(k, 0))
                                    for k in ("inspected", "unavailable", "partial")},
                 "enumerating": bool(data.get("enumerating"))}
@@ -131,6 +143,8 @@ def classify(level, reason):
     if tail:
         pid = int(tail.group(1))
         reason = reason[:tail.start()]
+    if re.fullmatch(r"At least (?:15|60|120) documents changed, moved or disappeared in 10 seconds\. Check for unexpected bulk changes\.", reason):
+        return "bulk_activity", "activity.bulk", reason, pid
     reason = LEGACY.get(reason, reason)
     if reason in SIGNALS:
         rule = SIGNALS[reason]

@@ -14,6 +14,8 @@ import threading
 import time
 
 import behavior as bh
+import adaptive
+import preferences
 import events
 from scanner import (STATE, STALE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs, inspect_file,
                      safe, stamp, walk, xdg_dirs)
@@ -118,6 +120,20 @@ class Scans(threading.Thread):
         self.last_progress = time.monotonic()
         self.generation = 0
         self.fatal = ""
+        self.profile = None
+        self.settings = preferences.DEFAULTS
+        self.economy = False
+
+    def observe(self, path, data, st, clean):
+        p = self.settings
+        if not p["learn"] or self.profile is None:
+            return None
+        key = (st.st_dev, st.st_ino, st.st_ctime_ns)
+        features = adaptive.file_features(path, data, st)
+        if self.profile.score("file", key, features, clean and not any(features[5:]),
+                              p["sensitivity"]):
+            return adaptive.ALERT
+        return None
 
     def summary(self):
         with self.lock:
@@ -137,7 +153,10 @@ class Scans(threading.Thread):
 
     def check(self, path, engine):
         try:
-            outcomes, sha, tag = inspect_file(path, engine)
+            if self.profile is None:
+                outcomes, sha, tag = inspect_file(path, engine)
+            else:
+                outcomes, sha, tag = inspect_file(path, engine, self.observe)
         except FileNotFoundError:
             with self.lock:
                 self.cache.pop(path, None)
@@ -182,6 +201,10 @@ class Scans(threading.Thread):
                         if path is not None:
                             try:
                                 self.check(path, engine)
+                                if self.economy:
+                                    with self.tasks.cv:
+                                        if not self.tasks.live and not self.tasks.stop:
+                                            self.tasks.cv.wait(.025)
                             except RuntimeError as exc:
                                 # A single file must not trap the service in a restart loop.
                                 self.count("error")
@@ -232,6 +255,39 @@ class Monitor:
         self.reset_at = None
         self.started = time.time()
         self.integrity = {"valid": None}
+        self.settings = preferences.DEFAULTS.copy()
+        self.power = preferences.schedule(self.settings, False)
+        self.config_error = self.profile_error = False
+        self.profile = adaptive.Baseline()
+        self.worker.profile = self.profile
+
+    def configure(self):
+        try:
+            self.settings = preferences.read()
+            self.config_error = False
+        except (OSError, ValueError, RecursionError):
+            self.settings = preferences.DEFAULTS.copy()
+            if not self.config_error:
+                self.log.emit("error", "Preferences", "Invalid preferences. Using alert-only defaults.")
+            self.config_error = True
+        p = self.settings
+        self.power = preferences.schedule(p, preferences.battery())
+        self.worker.settings = p
+        self.worker.economy = self.power["economy"]
+        self.burst.threshold = p["burst_count"]
+        self.startup.developer = p["developer_watch"] and self.startup.roots == bh.STARTUP
+        if self.processes:
+            self.processes.batch = self.power["mappings"] if p["inspect_maps"] else 0
+            self.processes.baseline = self.profile if p["learn"] else None
+            self.processes.sensitivity = p["sensitivity"]
+            self.processes.rescan = self.tasks.submit if p["deep_review"] else None
+
+    def checkpoint_model(self):
+        try:
+            self.profile.checkpoint(self.settings["learn"] and not self.profile_error)
+        except OSError:
+            self.profile_error = True
+            self.log.emit("error", "Baseline", "Could not save the local baseline.")
 
     def problem(self, path, reason):
         self.coverage_errors += 1
@@ -297,16 +353,28 @@ class Monitor:
                     mappings=dict(self.processes.stats) if self.processes else {},
                     counts=counts, last_walk=self.last_reconcile,
                     last_drained=self.last_full, coverage_errors=self.coverage_errors,
-                    **info)
+                    baseline=self.profile.summary(), power=self.power,
+                    protections=self.settings, config_error=self.config_error,
+                    profile_error=self.profile_error, **info)
         events.save("status.json", data)
 
     def run(self):
         self.log.record("monitor_started", "monitor", pid=os.getpid())
+        try:
+            self.profile = adaptive.Baseline(preferences.private_json(adaptive.MODEL, 65536))
+            self.worker.profile = self.profile
+        except FileNotFoundError:
+            pass
+        except (ValueError, OSError, RecursionError, TypeError):
+            self.log.emit("error", "Baseline", "Invalid local baseline. Review or reset it.")
+            self.profile_error = True
+        self.configure()
         self.worker.start()
         self.quick.start()
         startup_at = process_at = sweep_at = publish_at = freshness_at = 0
         generation = 0
-        checkpoint_at = 0
+        checkpoint_at = config_at = 0
+        profile_at = time.monotonic()+60
         previous_head = None
         full_at = time.monotonic() + 86400
         drained = False
@@ -326,6 +394,12 @@ class Monitor:
                     self.watches = bh.Watches()
                     self.sweeps.clear()
                     self.reset_at, sweep_at = None, 0
+                if now >= config_at:
+                    self.configure()
+                    config_at = now + 10
+                if now >= profile_at:
+                    self.checkpoint_model()
+                    profile_at = now + (180 if self.power["economy"] else 60)
                 if now >= checkpoint_at:
                     check = self.log.integrity()
                     if previous_head != check:
@@ -336,10 +410,10 @@ class Monitor:
                     checkpoint_at = now + 10
                 if now >= startup_at:
                     self.startup.check()
-                    startup_at = now + 15
-                if now >= process_at and self.processes:
+                    startup_at = now + (30 if self.power["economy"] else 15)
+                if now >= process_at and self.processes and self.settings["watch_processes"]:
                     self.process_count = self.processes.check()
-                    process_at = now + 3
+                    process_at = now + self.power["interval"]
                 _, info, current_generation = self.worker.summary()
                 if now >= freshness_at and info:
                     if time.time()-info["db_time"] > STALE:
@@ -360,12 +434,12 @@ class Monitor:
                 if now >= sweep_at and not self.sweeps:
                     self.coverage_errors = 0
                     self.sweeps.append(self.sweep(self.roots, self.bulk))
-                    sweep_at = now + 900
+                    sweep_at = now + self.power["sweep"]
                     drained = False
                 self.handle()
                 walking = self.sweeps and self.tasks.load()[0] < 50000
                 if walking:
-                    for _ in range(300):
+                    for _ in range(self.power["batch"]):
                         if next(self.sweeps[0], False) is False:
                             self.sweeps.popleft()
                             if not self.sweeps:
@@ -381,7 +455,7 @@ class Monitor:
                     self.publish()
                     heartbeat(self.integrity, info)
                     publish_at = now + 2
-                select.select([self.watches.fd], [], [], 0 if walking else .4)
+                select.select([self.watches.fd], [], [], self.power["idle"] if walking else .4)
         finally:
             self.stop = True
             self.tasks.finish()
@@ -389,6 +463,7 @@ class Monitor:
             self.watches.close()
             self.quick.join(timeout=1.2)
             self.worker.join(timeout=3)
+            self.checkpoint_model()
             self.log.record("monitor_stopped", "monitor")
             self.publish()
 

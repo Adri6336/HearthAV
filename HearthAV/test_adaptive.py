@@ -1,0 +1,94 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+import copy
+import json
+import math
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import adaptive as a
+import preferences as p
+import scanner
+import audit
+
+
+class Profiles(unittest.TestCase):
+    def test_model(self):
+        model = a.Model()
+        normal = [0.,0.,0.,.4,.5,0.,0.,0.,0.,0.,0.,0.]
+        unusual = [1.,1.,1.,.9,.95,1.,1.,1.,0.,0.,0.,1.]
+        first = model.observe(normal, True, "balanced")[1]
+        for _ in range(800):
+            novel, loss, *_ = model.observe(normal, True, "balanced")
+            self.assertFalse(novel)
+        self.assertLess(loss, first/10)
+        self.assertFalse(model.observe(unusual, False, "balanced")[0])
+        model.age = 1801.
+        self.assertFalse(model.observe(normal, False, "balanced")[0])
+        before = copy.deepcopy(vars(model))
+        self.assertTrue(model.observe(unusual, True, "balanced")[0])
+        self.assertEqual(before["encoder"],model.encoder)
+        self.assertEqual(before["samples"],model.samples)
+        self.assertEqual(vars(a.Model(json.loads(json.dumps(vars(model))))),vars(model))
+
+    def test_poison_limit(self):
+        b = a.Baseline()
+        for i in range(300):
+            b.score("process", i, [0.]*12, True, "balanced")
+        self.assertEqual(b.models["process"].samples, 64)
+        self.assertEqual(b.models["file"].samples, 0)
+
+    def test_baseline_rejects(self):
+        for bad in [[],{"file":None,"process":None},{"file":{},"process":[]},1]:
+            with self.assertRaises(ValueError):
+                a.Baseline(bad)
+        for bad in [math.inf, math.nan, 1000000, "NaN", False]:
+            m = a.Model()
+            m.decoder[0][0] = bad
+            with self.assertRaises(ValueError):
+                a.Model(vars(m))
+
+    def test_preferences(self):
+        self.assertFalse(p.DEFAULTS["pause_process"] or p.DEFAULTS["auto_quarantine"])
+        for data in [{"auto_quarantine":1},{"pause_process":"yes"},{"batch_size":True},
+                     {"path":"test"},{"energy":"off"},{"pause_process":True,"watch_processes":False}]:
+            with self.assertRaises(ValueError):
+                p.validate(data)
+
+    def test_energy(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.assertFalse(p.battery(root))
+            (root/"BAT0").mkdir()
+            (root/"BAT0/status").write_text("Discharging")
+            self.assertTrue(p.battery(root))
+        power = p.schedule(p.DEFAULTS,False)
+        low = p.schedule(p.DEFAULTS,True)
+        self.assertLess(low["batch"],power["batch"])
+        self.assertLess(low["mappings"]/low["interval"],power["mappings"]/power["interval"])
+
+    def test_hooks(self):
+        # Inert strings only. These fixtures never enter an interpreter.
+        for name, text, key in [
+            ("lab.pth", b"import demo # /tmp/", "developer.python_startup"),
+            ("package.json", b'{"scripts":{"postinstall":"https://example.invalid"}}', "developer.install_hook"),
+            (".mcp.json", b'{"mcpServers":{"demo":{"command":"/tmp/test"}}}', "developer.agent_command"),
+            ("sample.py", b"process.env TOKEN .npmrc requests.post", "developer.token_transfer")]:
+            hits = scanner.rules(Path(name),text,0)
+            self.assertIn(key,[audit.classify("review",r)[1] for r in hits])
+        for name, text in [("site.pth", b"import local_helper"),("package.json", b'{"name":"lib"}'),
+                           ("mcp.json",b'{"mcpServers":{"demo":{"command":"localtool"}}}')]:
+            self.assertFalse(scanner.rules(Path(name),text,0))
+
+    def test_entropy(self):
+        self.assertAlmostEqual(a.entropy(bytes(range(256))),1.)
+        self.assertEqual(a.entropy(b"x"*1024),0.)
+
+
+if __name__ == "__main__":
+    unittest.main()
