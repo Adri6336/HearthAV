@@ -50,9 +50,10 @@ def files():
             except (SyntaxError, ValueError) as exc:
                 raise ValueError("Invalid Python syntax in "+path) from exc
     machine = {"amd64":62, "arm64":183, "riscv64":243, "ppc64el":21}[ARCH]
-    engine = data.get(guard.LIB+"/hearth-engine", b"")
-    if engine[:6]!=b"\x7fELF\x02\x01" or int.from_bytes(engine[18:20],"little") != machine:
-        raise ValueError("Build a matching native scanner before packaging")
+    for helper in ("hearth-engine", "hearth-shield"):
+        engine = data.get(guard.LIB+"/"+helper, b"")
+        if engine[:6]!=b"\x7fELF\x02\x01" or int.from_bytes(engine[18:20],"little") != machine:
+            raise ValueError("Build a matching native "+helper+" before packaging")
     manifest = {"version":guard.RELEASE, "links":guard.LINKS,
                 "sha256":{path:guard.sha(blob) for path, blob in data.items()}}
     data[guard.MANIFEST] = (guard.canonical(manifest)+"\n").encode()

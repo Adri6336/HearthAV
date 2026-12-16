@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 
-RELEASE = "3.0.0"
+RELEASE = "4.0.0"
 SYSUSERS = "usr/lib/sysusers.d/hearthav.conf"
 LIB = "usr/lib/hearthav"
 MANIFEST = "usr/share/hearthav/integrity.json"
@@ -23,8 +23,10 @@ WANTS = Path("/etc/systemd/system/multi-user.target.wants")
 SOURCES = {f"{LIB}/{name}": name for name in (
     "guard.py", "notify.py", "hearthav", "hearth-engine", "decisions.py", "audit.py",
     "audit_mcp.py", "events.py", "behavior.py", "monitor.py", "scanner.py", "vault.py",
+    "hearth-shield", "inspection.py", "investigation.py", "browser.py", "preservation.py",
     "desktop.py", "ledger.py", "adaptive.py", "preferences.py", "response.py")}
 SOURCES.update({
+    "usr/lib/systemd/system/hearthav-shield@.service": "system/hearthav-shield@.service",
     SYSUSERS: "system/hearthav.conf",
     "usr/lib/systemd/system/hearthav-guard.service": "system/hearthav-guard.service",
     "usr/lib/systemd/system/hearthav-monitor@.service": "system/hearthav-monitor@.service",
@@ -36,7 +38,7 @@ SOURCES.update({
 LINKS = {"usr/bin/hearthav": "../lib/hearthav/hearthav",
          "usr/lib/systemd/user/graphical-session.target.wants/hearthav-notify.service":
              "../hearthav-notify.service"}
-EXEC = {LIB+"/hearthav", LIB+"/hearth-engine"}
+EXEC = {LIB+"/hearthav", LIB+"/hearth-engine", LIB+"/hearth-shield"}
 ORIGINAL_WATCH = ("etc/ld.so.preload", "etc/crontab", "etc/cron.d", "etc/xdg/autostart", "etc/profile.d",
          "etc/systemd/system", "etc/systemd/user", "etc/pam.d", "etc/ssh/sshd_config",
          "etc/ssh/sshd_config.d", "etc/sudoers", "etc/sudoers.d", "etc/polkit-1/rules.d")
@@ -262,7 +264,7 @@ def during_shutdown(issues, prior):
     Retain earlier failures and all integrity or configuration evidence.
     Never treat a failed query as evidence that shutdown is in progress.
     """
-    inactive = {"monitor_inactive", "updates_inactive"} - set(prior)
+    inactive = {"monitor_inactive", "updates_inactive", "shield_inactive"} - set(prior)
     if not inactive.intersection(issues):
         return issues
     try:
@@ -286,8 +288,14 @@ def units(observations=None):
         return ["unit_inventory_unavailable"]
     if len(names) == 2:
         gaps.append("no_boot_scanner")
+    for unit in names[2:]:
+        shield = unit.replace("monitor@", "shield@")
+        if os.path.lexists(WANTS/shield):
+            names.append(shield)
     for unit in names[:18]:
         role = "guard" if unit == names[0] else "updates" if unit == names[1] else "monitor"
+        if unit.startswith("hearthav-shield@"):
+            role = "shield"
         try:
             check = subprocess.run(["/usr/bin/systemctl", "--system", "--no-pager", "--full", "show",
                                     "-p", "ActiveState,SubState,UnitFileState,FragmentPath,DropInPaths,NeedDaemonReload,StatusText,NotifyAccess,WatchdogUSec",
@@ -304,7 +312,10 @@ def units(observations=None):
                     gaps.append("monitor_watchdog_disabled")
                 observations[unit] = props.get("StatusText", "")
             if role != "updates":
-                template = unit if role == "guard" else "hearthav-monitor@.service"
+                template = unit if role == "guard" else f"hearthav-{role}@.service"
+                if role == "shield" and (props.get("NotifyAccess") != "main" or
+                                         props.get("WatchdogUSec") in (None,"0","infinity")):
+                    gaps.append("shield_watchdog_disabled")
                 if (props.get("FragmentPath") not in ("/lib/systemd/system/"+template,
                                                       "/usr/lib/systemd/system/"+template)
                         or props.get("DropInPaths") or props.get("NeedDaemonReload") == "yes"):
@@ -728,6 +739,33 @@ def readiness(data):
     if data.get("healthy") is not True:
         return "alert"
     return "ready" if data.get("unit_checks_pending") is False else "pending"
+
+
+def shield_status():
+    """Read only the enrolled account's fixed, private-writer status in /run."""
+    keys = ("blocked", "system_changes", "overflows", "directories", "watches", "gaps")
+    empty = dict.fromkeys(keys, 0)
+    try:
+        name = pwd.getpwuid(os.getuid()).pw_name
+        if not INSTANCE.fullmatch("hearthav-monitor@" + name + ".service"):
+            return dict(empty, state="off")
+        parent = Path("/run/hearthav-shield-" + name)
+        if not os.path.lexists(parent) and not os.path.lexists(WANTS/f"hearthav-shield@{name}.service"):
+            return dict(empty, state="off")
+        owner = pwd.getpwnam("hearthav-shield").pw_uid
+        st = parent.lstat()
+        if (not 0 < owner < 1000 or not stat.S_ISDIR(st.st_mode) or st.st_uid != owner
+                or st.st_mode & 0o022):
+            raise ValueError()
+        raw = json.loads(read_file(parent/"status.json", 1024, owner, 0o644))
+        if (not isinstance(raw, dict) or set(raw) != set(keys) | {"monotonic"} or
+                any(type(v) is not int or not 0 <= v < 2**64 for v in raw.values()) or
+                not 0 <= time.monotonic() - raw.pop("monotonic") < 12):
+            raise ValueError()
+        incomplete = raw["gaps"] or raw["overflows"] or not raw["directories"] or not raw["watches"]
+        return dict(raw, state="degraded" if incomplete else "active")
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        return dict(empty, state="stale")
 
 
 def health():

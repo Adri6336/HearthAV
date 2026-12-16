@@ -1,0 +1,55 @@
+[Unit]
+Description=HearthAV optional direct execution barrier for %i and protected system change sensor
+After=local-fs.target
+RequiresMountsFor=/home/%i/Downloads
+StartLimitIntervalSec=180
+StartLimitBurst=4
+
+[Service]
+Type=notify
+User=hearthav-shield
+Group=hearthav-shield
+WorkingDirectory=/
+RuntimeDirectory=hearthav-shield-%i
+RuntimeDirectoryMode=0755
+ExecStart=/usr/lib/hearthav/hearth-shield %i
+NotifyAccess=main
+WatchdogSec=12s
+WatchdogSignal=SIGKILL
+TimeoutStartSec=10s
+TimeoutStopSec=3s
+Restart=on-failure
+RestartSec=10s
+# Required during setup only. The listener clears all capabilities before READY.
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_READ_SEARCH
+AmbientCapabilities=CAP_SYS_ADMIN CAP_DAC_READ_SEARCH
+NoNewPrivileges=yes
+UMask=0077
+MemoryMax=32M
+TasksMax=2
+LimitCORE=0
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectProc=invisible
+ProtectHostname=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+# systemd 249 blocks openat2 with RestrictSUIDSGID. This service never creates executables.
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+SystemCallArchitectures=native
+SystemCallFilter=~@mount @module @swap @reboot @raw-io @debug @obsolete @resources @keyring bpf io_uring_setup io_uring_enter io_uring_register
+SystemCallErrorNumber=EPERM
+SyslogIdentifier=hearthav-shield
+
+[Install]
+WantedBy=multi-user.target

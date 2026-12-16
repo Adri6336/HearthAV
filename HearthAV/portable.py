@@ -55,7 +55,7 @@ def build(dest):
         folder = Path(temp) / "HearthAV"
         (folder / "system").mkdir(parents=True)
         names = {
-            v for k, v in guard.SOURCES.items() if k.startswith(guard.LIB + "/") and v != "hearth-engine"
+            v for k, v in guard.SOURCES.items() if k.startswith(guard.LIB + "/") and v not in ("hearth-engine", "hearth-shield")
         }
         for name in sorted(
             names

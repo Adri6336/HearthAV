@@ -176,35 +176,41 @@ def check_prefixes():
             continue  # The missing suffix is created by dpkg below the trusted prefix.
 
 
-def guard_identity(*, allow_missing):
+def guard_identity(*, allow_missing, identity=IDENTITY, description="HearthAV integrity service"):
     # Do not give the guard an existing interactive or otherwise privileged account.
     try:
-        account = pwd.getpwnam(IDENTITY)
+        account = pwd.getpwnam(identity)
     except KeyError:
         account = None
     try:
-        group = grp.getgrnam(IDENTITY)
+        group = grp.getgrnam(identity)
     except KeyError:
         group = None
     if allow_missing and account is None and group is None:
         return
     require(account is not None and group is not None and
             0 < account.pw_uid < 1000 and 0 < account.pw_gid < 1000 and
-            account.pw_gecos == "HearthAV integrity service" and account.pw_dir == "/nonexistent" and
+            account.pw_gecos == description and account.pw_dir == "/nonexistent" and
             account.pw_shell == "/usr/sbin/nologin" and account.pw_gid == group.gr_gid and
-            not group.gr_mem and set(os.getgrouplist(IDENTITY, account.pw_gid)) == {group.gr_gid},
-            "Missing or conflicting guard service identity. Review the hearthav-verify user and group.")
+            not group.gr_mem and set(os.getgrouplist(identity, account.pw_gid)) == {group.gr_gid},
+            "Missing or conflicting service identity. Review the "+identity+" user and group.")
 
 
 def inventory(monitor, installed):
     check_prefixes()
     others = [p for p in guard.WANTS.iterdir() if p.name.startswith("hearthav-monitor@") and p.name != monitor]
+    optional = monitor.replace("monitor@", "shield@")
+    others += [p for p in guard.WANTS.iterdir() if p.name.startswith("hearthav-shield@") and p.name != optional]
+    require(not os.path.lexists(guard.WANTS/optional) and
+                run(SYSTEMCTL, "is-active", optional, check=False) in ("inactive", "failed", "unknown"),
+                "Disable and stop the optional "+optional+" before maintenance.")
     require(not others, "Another boot scanner is enabled. This installer manages one account per machine.")
     for suffix in ("preinst", "postinst", "prerm", "postrm", "triggers", "config"):
         require(not os.path.lexists("/var/lib/dpkg/info/hearthav."+suffix),
                 "Unexpected existing package scripts. Review with the system administrator.")
     guard_identity(allow_missing=True)
-    require(installed in (None, "2.0.0", "2.0.1", "2.1.0", "2.1.1", "2.2.0", "2.2.1", guard.RELEASE), "Different system package version. Review migration first.")
+    guard_identity(allow_missing=True, identity="hearthav-shield", description="HearthAV execution policy")
+    require(installed in (None, "2.0.0", "2.0.1", "2.1.0", "2.1.1", "2.2.0", "2.2.1", "3.0.0", guard.RELEASE), "Different system package version. Review migration first.")
     if installed is None:
         for directory in ("/usr/lib/hearthav", "/usr/share/hearthav"):
             require(not os.path.lexists(directory) or not any(Path(directory).iterdir()),
@@ -223,7 +229,8 @@ def inventory(monitor, installed):
 def check_units(monitor):
     units = [(UPDATER, UPDATER)]
     if monitor:
-        units.extend(((GUARD, GUARD), (monitor, "hearthav-monitor@.service")))
+        units.extend(((GUARD, GUARD), (monitor, "hearthav-monitor@.service"),
+                      (monitor.replace("monitor@", "shield@"), "hearthav-shield@.service")))
     for name, fragment in units:
         output = run(SYSTEMCTL, "--system", "--no-pager", "show",
                      "-p", "LoadState,FragmentPath,DropInPaths,NeedDaemonReload", name)
@@ -262,6 +269,7 @@ def activate(monitor, layout):
     # Process only our verified root-owned sysusers file, never a caller-supplied path.
     admin("systemd-sysusers", "/"+guard.SYSUSERS)
     guard_identity(allow_missing=False)
+    guard_identity(allow_missing=False, identity="hearthav-shield", description="HearthAV execution policy")
     receipt("guard_identity_checked")
     admin("systemctl", "daemon-reload")
     check_units(monitor)
