@@ -1,29 +1,65 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Defensive observations only. No process intervention or collection of raw arguments."""
-from collections import deque
+from collections import OrderedDict, deque
 import ctypes
 import adaptive
+import inspection
+import ipaddress
+import sys
 import os
 from pathlib import Path
 import stat
 import struct
 import time
 
-from scanner import HOME, STARTUP, DOC, SAMPLE, digest, regular, rules, stamp, walk
+from scanner import HOME, STARTUP, DOC, SECRETS, digest, regular, rules, stamp, walk
 from events import save, load
 from decisions import fingerprint
 
 
+DOCUMENTS = DOC | {".odt", ".ods", ".pptx", ".rtf", ".zip", ".svg", ".psd", ".raw",
+                   ".heic", ".md", ".xlsx", ".odg", ".odp", ".epub", ".tex", ".sql"}
+ROUTINE = {".tmp", ".temp", ".bak", ".backup", ".old", ".part", ".partial", ".swp",
+           ".crdownload", ".gpg", ".age", ".sig", ".asc", ".gz", ".xz", ".zst", ".bz2"}
+
+
 class Changes:
+    """Watch early file name and destructive bursts separately from the 10 s counter."""
     def __init__(self, emit):
         self.emit = emit
         self.threshold = 30
         self.recent = deque(maxlen=300)
         self.last = -100
+        self.fast = OrderedDict()
+        self.last_fast = {}
 
-    def record(self, path, now):
-        if path.suffix.lower() not in (DOC | {".odt", ".ods", ".pptx", ".rtf", ".zip", ".svg",
-                                              ".psd", ".raw", ".heic", ".md", ".xlsx"}):
+    def warn(self, reason, path, now):
+        if now - self.last_fast.get(reason, -100) > 60:
+            self.emit("review", path.parent, reason)
+            self.last_fast[reason] = now
+
+    def remember(self, path, now, extension):
+        self.fast[path] = (now, extension)
+        self.fast.move_to_end(path)
+        if len(self.fast) > 128:
+            self.fast.popitem(last=False)
+
+    def record(self, path, now, mask=0):
+        suffix = path.suffix.lower()
+        if mask & (MOVED_TO | CLOSE_WRITE | MOVED_FROM | DELETE):
+            while self.fast and now - next(iter(self.fast.values()))[0] > 2:
+                self.fast.popitem(last=False)
+            if (mask & (MOVED_TO | CLOSE_WRITE) and suffix and suffix not in DOCUMENTS | ROUTINE
+                    and path.with_suffix("").suffix.lower() in DOCUMENTS):
+                self.remember(path, now, suffix)
+                if sum(ext == suffix for _, ext in self.fast.values()) >= 4:
+                    self.warn(inspection.EXTENSION_RUSH, path, now)
+            elif mask & (MOVED_FROM | DELETE) and suffix in DOCUMENTS:
+                self.remember(path, now, None)
+                removed = [p for p, (_, ext) in self.fast.items() if ext is None]
+                if len(removed) >= 8 and len({p.suffix.lower() for p in removed}) >= 2:
+                    self.warn(inspection.DESTRUCTIVE_RUSH, path, now)
+        if suffix not in DOCUMENTS:
             return
         self.recent.append((now, path))
         while self.recent and now-self.recent[0][0] > 10:
@@ -113,7 +149,11 @@ class Startup:
 
 
 TEMP_DIRS = ("/tmp/", "/var/tmp/", "/dev/shm/")
-SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish", "python", "python3", "node", "perl", "ruby"}
+SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish", "python", "python3", "node", "perl", "ruby",
+          "nodejs", "php", "pwsh", "lua", "deno", "bun", "tclsh"}
+TRANSFERS = {"curl", "wget"}
+UPLOAD = (b"--data", b"--form", b"--upload-file", b"--post-file", b"--body-file", b"--json",
+          b"-F", b"-T", b"-d")
 
 
 def process_rules(exe, args, downloads):
@@ -128,13 +168,20 @@ def process_rules(exe, args, downloads):
     if any(Path(path).is_relative_to(root) for root in downloads):
         reasons.append("Program running directly from Downloads")
     program = os.path.basename(path)
+    if program in TRANSFERS and any(a.startswith(UPLOAD) for a in args[1:]):
+        if any(SECRETS.search(a.lower()) for a in args[1:]):
+            reasons.append(inspection.CREDENTIAL_CLIENT)
     if program in SHELLS or program.startswith("python3."):
         for i, arg in enumerate(args[1:5], 1):
             if arg in (b"-c", b"-lc", b"-ec", b"-e", b"--eval") and i + 1 < len(args):
                 reasons.extend(rules(Path("command"), args[i+1][:32768], 0, command=True))
                 break
-            if arg.startswith(b"/") and os.fsdecode(arg).startswith(TEMP_DIRS):
-                reasons.append("Interpreter started with a script in a temporary directory")
+            if arg.startswith(b"/"):
+                script = os.fsdecode(arg)
+                if script.startswith(TEMP_DIRS):
+                    reasons.append("Interpreter started with a script in a temporary directory")
+                elif any(Path(script).is_relative_to(root) for root in downloads):
+                    reasons.append(inspection.DOWNLOAD_SCRIPT)
                 break
             if arg and not arg.startswith(b"-"):
                 break
@@ -186,6 +233,106 @@ def mapping_rules(data, exe):
     return reasons
 
 
+TCP_LIMIT = 512 * 1024
+FD_LIMIT = 48
+
+
+def remote_tcp(data, uid):
+    """Yield only socket inode numbers for live, non-loopback TCP peers of this UID."""
+    for row in data.splitlines():
+        fields = row.split(None, 10)
+        if (len(fields) < 10 or fields[3] not in (b"01", b"02") or fields[7] != uid
+                or not fields[9].isdigit() or fields[9] == b"0"):
+            continue
+        try:
+            addr, port = fields[2].split(b":")
+            if len(addr) not in (8, 32) or not 0 < int(port, 16) <= 65535:
+                continue
+            raw = bytes.fromhex(addr.decode("ascii"))
+            if sys.byteorder == "little":
+                raw = b"".join(raw[i:i+4][::-1] for i in range(0, len(raw), 4))
+            peer = ipaddress.ip_address(raw)
+            if peer.version == 6 and peer.ipv4_mapped:
+                peer = peer.ipv4_mapped
+            if not (peer.is_loopback or peer.is_unspecified):
+                yield fields[9].decode("ascii")
+        except (ValueError, UnicodeError):
+            continue
+
+
+def tcp_snapshot(stats):
+    # No external connections or DNS lookups. Drop the addresses after each row.
+    uid = str(os.getuid()).encode("ascii")
+    inodes = set()
+    stats["tcp_checks"] += 1
+    for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            with open(table, "rb") as f:
+                data = f.read(TCP_LIMIT + 1)
+            if len(data) > TCP_LIMIT:
+                stats["tcp_partial"] += 1
+                data = data[:TCP_LIMIT].rpartition(b"\n")[0]
+            inodes.update(remote_tcp(data, uid))
+        except OSError:
+            stats["tcp_partial"] += 1
+    return inodes
+
+
+def fd_observations(base, stats):
+    """Read descriptor metadata only. Return ephemeral socket IDs and a credential flag."""
+    sockets = {}
+    credential = False
+    with os.scandir(base + "/fd") as fds:
+        for i, fd in enumerate(fds):
+            if i >= FD_LIMIT:
+                stats["fd_partial"] += 1
+                break
+            try:
+                target = os.readlink(fd.path)
+            except OSError:
+                stats["fd_partial"] += 1
+                continue
+            if target.startswith("socket:[") and target.endswith("]"):
+                sockets[fd.path] = target[8:-1]
+            elif target.startswith(str(HOME) + "/") and SECRETS.search(os.fsencode(target).lower()):
+                credential = True
+    return sockets, credential
+
+
+def still_connected(sockets, active):
+    for fd, ino in sockets.items():
+        if ino in active:
+            try:
+                if os.readlink(fd) == "socket:[" + ino + "]":
+                    return True
+            except OSError:
+                continue
+    return False
+
+
+def remote_stdio(base, sockets, active):
+    """A socket is much more informative when it occupies both descriptors."""
+    stdin, stdout = base + "/fd/0", base + "/fd/1"
+    ino = sockets.get(stdin)
+    if not ino or sockets.get(stdout) != ino or ino not in active:
+        return False
+    try:
+        return os.readlink(stdin) == os.readlink(stdout) == "socket:[" + ino + "]"
+    except OSError:
+        return False
+
+
+def risky_origin(exe, downloads):
+    return (exe.startswith(TEMP_DIRS + ("/memfd:",))
+            or (exe.endswith(" (deleted)") and exe.startswith(str(HOME) + "/"))
+            or any(Path(exe).is_relative_to(d) for d in downloads))
+
+
+def interpreter(exe):
+    program = os.path.basename(exe)
+    return program in SHELLS | TRANSFERS or program.startswith("python3.")
+
+
 class Processes:
     def __init__(self, emit, downloads):
         self.emit = emit
@@ -198,7 +345,11 @@ class Processes:
         self.sensitivity = "balanced"
         self.previous_io = {}
         self.last_rescan = 0.
-        self.stats = {"inspected": 0, "unavailable": 0, "partial": 0}
+        self.stats = {"inspected": 0, "unavailable": 0, "partial": 0,
+                      "tcp_checks": 0, "tcp_partial": 0, "fd_partial": 0, "tcp_correlated": 0}
+        self.tcp = None
+        self.network_alerts = {}
+        self.flagged_launches = set()
 
     def dynamic(self, identity, data, hits):
         # Same-user observations. No retention of addresses, socket endpoints or arguments.
@@ -212,19 +363,34 @@ class Processes:
         with open(base+"/io","rb") as f:
             counters = dict(x.split(b": ",1) for x in f.read(2048).splitlines() if b": " in x)
         read, written = int(counters.get(b"rchar",0)), int(counters.get(b"wchar",0))
-        sockets = 0
-        with os.scandir(base+"/fd") as fds:
-            for i, fd in enumerate(fds):
-                if i >= 48:
-                    break
-                try:
-                    sockets += os.readlink(fd.path).startswith("socket:[")
-                except OSError:
-                    pass
+        fds, credential = fd_observations(base, self.stats)
+        sockets = len(fds)
+        suspicious = bool(hits) or risky_origin(exe, self.downloads)
+        flagged = identity in self.flagged_launches
+        stdio = base + "/fd/0" in fds and base + "/fd/1" in fds
+        connection = None
+        if sockets and (suspicious or flagged or ((credential or stdio) and interpreter(exe))):
+            if self.tcp is None:
+                self.tcp = tcp_snapshot(self.stats)
+            if stdio and interpreter(exe) and remote_stdio(base, fds, self.tcp):
+                connection = inspection.STDIO_TCP
+            elif still_connected(fds, self.tcp):
+                if credential:
+                    connection = inspection.CREDENTIAL_TCP
+                elif suspicious:
+                    connection = inspection.ORIGIN_TCP
+                elif flagged:
+                    connection = inspection.LAUNCH_TCP
         with open(base+"/stat","rb") as f:
             status = f.read(4096).rsplit(b") ",1)[-1].split()
         if status[19] != started or os.readlink(base+"/exe") != exe or os.stat(base).st_uid != os.getuid():
             return
+        if connection:
+            self.stats["tcp_correlated"] += 1
+            alerts = self.network_alerts.setdefault(identity, set())
+            if connection not in alerts:
+                self.emit("review", exe, connection + f" (PID {pid})")
+                alerts.add(connection)
         prev = self.previous_io.get(identity, (read, written, len(code), False))
         self.previous_io[identity] = read, written, len(code), wx
         risky = wx and (volatile or downloaded or hits)
@@ -236,7 +402,7 @@ class Processes:
                   adaptive.scale(len(code), 9), float(wx), float(any(len(f)==5 for f in code)),
                   float(bool(hits)), adaptive.scale(read-prev[0]), adaptive.scale(written-prev[1]),
                   adaptive.scale(sockets,6), adaptive.scale(int(status[17]),8), float(len(code)>prev[2])]
-        if self.baseline.score("process", identity, vector, not (hits or volatile or downloaded
+        if self.baseline.score("process", identity, vector, not (hits or volatile or downloaded or flagged or connection
                                or vector[2] or wx), self.sensitivity):
             self.emit("review", exe, adaptive.LIVE + f" (PID {pid})")
             now = time.monotonic()
@@ -245,15 +411,25 @@ class Processes:
                 self.rescan(Path(exe), True)
 
     def inspect_mappings(self, current):
+        self.tcp = None
+        self.network_alerts = {k:v for k,v in self.network_alerts.items() if k in current}
+        self.flagged_launches.intersection_update(current)
         self.previous_io = {k:v for k,v in self.previous_io.items() if k in current}
         self.mapped = {key: value for key, value in self.mapped.items() if key in current}
         pids = sorted(current, key=lambda item: int(item[0]))
-        if not pids:
+        if not pids or self.batch <= 0:
             return
         first = next((i for i, entry in enumerate(pids) if int(entry[0]) > self.cursor), 0)
-        for identity in (pids[first:]+pids[:first])[:self.batch]:
+        # First sample newly observed, higher-risk origins. Preserve a round-robin
+        # lane even when many new processes arrive at once.
+        urgent = [p for p in pids if p not in self.seen and (
+            p in self.flagged_launches or risky_origin(p[2], self.downloads))]
+        urgent = urgent[:self.batch // 2]
+        rotation = [p for p in pids[first:]+pids[:first] if p not in urgent][:self.batch-len(urgent)]
+        if rotation:
+            self.cursor = int(rotation[-1][0])
+        for identity in urgent + rotation:
             pid, start, exe = identity
-            self.cursor = int(pid)
             base = "/proc/"+pid
             try:
                 with open(base+"/maps", "rb") as f:
@@ -278,6 +454,7 @@ class Processes:
             for reason in sorted(hits - self.mapped.get(identity, set())):
                 self.emit("review", exe, reason + f" (PID {pid})")
             self.mapped[identity] = hits
+        self.tcp = None
 
     def check(self):
         current = set()
@@ -296,11 +473,12 @@ class Processes:
                 if identity in self.seen:
                     continue
                 args = []
-                if os.path.basename(exe) in SHELLS or os.path.basename(exe).startswith("python3."):
+                if interpreter(exe):
                     with open(item.path + "/cmdline", "rb") as f:
                         args = f.read(32768).split(b"\0")
                 reasons = process_rules(exe, args, self.downloads)
                 if reasons:
+                    self.flagged_launches.add(identity)
                     context = process_context(item.path, exe, args)
                     for reason in reasons:
                         self.emit("review", exe, reason + f" (PID {item.name})", context=context)

@@ -2,6 +2,7 @@
 """File access, native scanner lifecycle, and local review rules."""
 import contextlib
 import hashlib
+import inspection
 import functools
 import os
 from pathlib import Path
@@ -250,11 +251,14 @@ class Engine:
 DOC = {".jpg", ".jpeg", ".png", ".pdf", ".doc", ".docx", ".txt", ".gif",
        ".xls", ".xlsx", ".mp3", ".mp4", ".odt", ".webp", ".csv"}
 SCRIPT = {".sh", ".py", ".pyw", ".bash", ".zsh", ".pl", ".rb", ".js", ".vbs", ".ps1",
-          ".desktop", ".service", ".pth", ".fish", ".command", ".mjs", ".cjs", ".php", ".timer"}
-PIPE = re.compile(rb"\b(?:curl|wget)\b[^\n|]{0,2048}\|\s{0,24}(?:sudo\s{1,8})?(?:/[\w/.-]{1,128}/)?(?:ba|da|z)?sh\b")
-DECODE = re.compile(rb"b64decode|frombase64string|base64\s{1,10}(?:-d|--decode)|\batob\(")
+          ".desktop", ".service", ".pth", ".fish", ".command", ".mjs", ".cjs", ".php", ".timer", ".lua", ".ts", ".jsx",
+          ".tsx", ".psm1", ".hta", ".ksh", ".zshrc", ".pyz", ".tcl", ".cmd"}
+DOWNLOAD = re.compile(rb"\b(?:curl|wget)\b")
+PIPE = re.compile(rb"\|\s{0,24}(?:sudo\s{1,8})?(?:/[\w/.-]{1,128}/)?(?:ba|da|z)?sh\b")
+DECODE = re.compile(rb"b64decode|frombase64string|fromhex\(|fromcharcode\(|base64\s{1,10}(?:-d|--decode)|\batob\(")
 EXEC = re.compile(rb"\b(?:eval|exec|invoke-expression|iex|new function)\b|child_process|subprocess\.")
-OUTBOUND = re.compile(rb"requests\.(?:post|put)\b|webhook|send_document|\.sendall\(|curl\b[^\n]{0,300}(?:--data|-f )")
+OUTBOUND = re.compile(rb"requests\.(?:post|put)\b|webhook|send_document|\.sendall\(|\.upload_file\(|\.sendfile\(")
+TRANSFER = re.compile(rb"curl\b[^\n]{0,300}(?:--data|--upload-file|-f |-t )")
 SECRETS = re.compile(rb"\.npmrc|\.pypirc|\.docker/config\.json|\.kube/config|\.config/gh/hosts|\.git-credentials|\.azure/|\.config/gcloud|\.netrc|login data|\.ssh/id_|key4\.db|\.aws/credentials|wallet\.dat|logins\.json|cookies\.sqlite")
 REMOTE = re.compile(rb"\b(?:curl|wget)\b|https?://|urlopen\(|requests\.get\(")
 PERSIST = re.compile(rb"\.config/autostart|systemctl\s{1,24}--user|authorized_keys|\.bashrc|crontab\b")
@@ -262,8 +266,102 @@ TEMP = re.compile(rb"/(?:dev/shm|var/tmp|tmp)/")
 LOADER = re.compile(rb"(?:\bld_preload\b|\bmemfd_create\b|\bfexecve\b|/proc/self/fd/)")
 
 
+DEVELOPMENT = ("package.json", "mcp.json", ".mcp.json", "settings.json", "pyproject.toml")
+STARTUP_NAMES = {".bashrc", ".profile", ".bash_profile", ".bash_login", ".zshrc", ".zprofile",
+                 ".zshenv", "config.fish", ".xprofile", ".xinitrc", ".pam_environment", ".xsession",
+                 ".xsessionrc", "crontab", "authorized_keys", "ld.so.preload"}
+TEXT_BUDGET = 8 * SAMPLE
+BINARY_BUDGET = 16 * SAMPLE
+
+
+def _scriptlike(path, data, mode):
+    if (path.suffix.lower() in SCRIPT or mode & 0o111 or path in STARTUP
+            or path.name in STARTUP_NAMES or path.parent.name in ("cron.d", "profile.d")
+            or path.name in DEVELOPMENT or data.startswith(b"#!")):
+        return True
+    start = data[:4096].removeprefix(b"\xef\xbb\xbf").lstrip()
+    return start.startswith((b"#!", b"[Desktop Entry]", b"<?php", b"import ", b"from ",
+                             b"const ", b"require(", b"var ", b"function ", b"<script"))
+
+
+def _download_pipe(content):
+    if b"|" not in content or b"sh" not in content or not (b"curl" in content or b"wget" in content):
+        return False
+    for end in PIPE.finditer(content):
+        pos = end.start()
+        lower = max(0, pos-2052)
+        start = max(lower, content.rfind(b"\n", lower, pos)+1, content.rfind(b"|", lower, pos)+1)
+        if DOWNLOAD.search(content, start, pos):
+            return True
+    return False
+
+
+def _script_rules(path, content, launcher):
+    suffix = path.suffix.lower()
+    developer = path.name in DEVELOPMENT
+    # Literal gates avoid paying for every regular expression on every byte.
+    decode = (any(k in content for k in (b"64", b"fromhex", b"fromcharcode", b"atob"))
+              and DECODE.search(content))
+    execute = (any(k in content for k in (b"eval", b"exec", b"iex", b"invoke-expression",
+                                          b"new function", b"child_process", b"subprocess"))
+               and EXEC.search(content))
+    pipe = _download_pipe(content)
+    outbound = (any(k in content for k in (b"requests.", b"webhook", b"send", b"upload"))
+                and OUTBOUND.search(content))
+    if not outbound and b"curl" in content and any(
+            k in content for k in (b"--data", b"--upload-file", b"-f ", b"-t ")):
+        outbound = TRANSFER.search(content)
+    secrets = SECRETS.search(content)
+    remote = (any(k in content for k in (b"curl", b"wget", b"http", b"urlopen", b"requests.get"))
+              and REMOTE.search(content))
+    loader = (any(k in content for k in (b"ld_preload", b"memfd_create", b"fexecve", b"/proc/self/fd/"))
+              and LOADER.search(content))
+    findings = []
+    # Combinations only. Ordinary packaging hooks and local tool configs are common.
+    hook = (suffix == ".pth" and re.search(rb"(?m)^import[ \t]",content)) or path.name in (
+        "sitecustomize.py", "usercustomize.py")
+    if hook and (remote or secrets or decode or execute or TEMP.search(content)):
+        findings.append("Python startup hook with high-risk behavior")
+    if path.name == "package.json" and re.search(rb'"(?:preinstall|install|postinstall)"\s*:\s*"[^"\n]{0,600}(?:curl\b|wget\b|base64\b|https?://|/tmp/)',content):
+        findings.append("Package installation hook with download or decoding indicators")
+    if developer and (b'"mcpservers"' in content or b'"hooks"' in content) and (
+            b'"command"' in content and (TEMP.search(content) or decode or pipe)):
+        findings.append("Agent configuration launches a temporary or encoded command")
+    if (b"os.environ" in content or b"process.env" in content) and outbound and (
+            b"token" in content or b"api_key" in content) and (hook or decode or secrets):
+        findings.append("Combines token discovery and outbound transfer indicators")
+    if pipe:
+        findings.append("Contains a download-to-shell pattern, possibly in an example")
+    if decode and execute:
+        findings.append("Combines decoding with dynamic code execution")
+    if secrets and outbound:
+        findings.append("References private credential stores and outbound data transfer")
+    if (b"os.walk(" in content or b".rglob(" in content) and (
+            b".encrypt(" in content or b"encryptor(" in content) and (
+            b".unlink(" in content or b"os.remove(" in content):
+        findings.append("Combines recursive file search, encryption and deletion")
+    if remote and PERSIST.search(content) and (
+            re.search(rb"\bchmod[ \t]|\bsystemctl\b[^\n]{0,80}\benable\b|(?<!>)>>(?!>)[ \t]*[^ \t\d]", content)):
+        findings.append("References remote access and changes to startup or login settings")
+    if loader and (TEMP.search(content) or remote):
+        findings.append("Unusual code loading with temporary paths or remote content")
+    if execute and (b"urlopen(" in content or b"requests.get(" in content or b"fetch(" in content) and (
+            re.search(rb"(?<![\w.])(?:eval|exec|new function)[ \t]{0,12}\(", content)):
+        findings.append(inspection.REMOTE_CODE)
+    if secrets and (b"zipfile" in content or b"tarfile" in content or b"archiver(" in content) and (
+            inspection.multiple_stores(content) or b"shutil.copy" in content or b"copyfile(" in content):
+        findings.append(inspection.SECRET_BUNDLE)
+    if launcher or suffix in (".desktop", ".service"):
+        for line in re.finditer(rb"(?m)^[ \t]*(?:exec|execstart|execstartpre)=[^\n\r]*", content):
+            line = line.group()
+            if TEMP.search(line) or DECODE.search(line) or re.search(rb"\b(?:curl|wget)\b", line):
+                findings.append("Launcher invokes a temporary path, downloader or decoder")
+                break
+    return findings
+
+
 def rules(path, data, mode, *, command=False):
-    """Explain combinations of indicators. Never interpret or run the contents."""
+    """Explain combinations of indicators. Neither import nor evaluate the bytes."""
     suffix = path.suffix.lower()
     findings = []
     binary = data.startswith((b"\x7fELF", b"MZ"))
@@ -277,68 +375,84 @@ def rules(path, data, mode, *, command=False):
         if any(c in path.name for c in "\u202a\u202b\u202d\u202e\u2066\u2067\u2068"):
             findings.append("Filename contains a text-direction override")
     if binary:
-        if b"memfd_create" in data and (b"fexecve" in data or b"/proc/self/fd/" in data):
-            findings.append("Binary contains indicators of in-memory execution")
+        findings.extend(inspection.binary(data))
         return findings
-    developer = path.name in ("package.json", "mcp.json", ".mcp.json", "settings.json", "pyproject.toml")
-    launcher = data.lstrip().startswith(b"[Desktop Entry]")
-    if not (command or developer or launcher or script or suffix in SCRIPT or mode & 0o111 or path in STARTUP):
+    if not (command or _scriptlike(path, data, mode)):
         return findings
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
         data = data.decode("utf-16", "ignore").encode()
-    content = data.lower()
-    if suffix in (".py", ".pyw") or (script and b"python" in content.partition(b"\n")[0]):
-        # Standalone comments and doctest examples should not create cross-line matches.
-        content = re.sub(rb"(?m)^[ \t]*(?:#|>>>[ \t])[^\n]*", b"", content)
-    # Combinations only. Ordinary packaging hooks and local tool configs are common.
-    hook = (suffix == ".pth" and re.search(rb"(?m)^import[ \t]",content)) or path.name in (
-        "sitecustomize.py", "usercustomize.py")
-    if hook and (REMOTE.search(content) or SECRETS.search(content) or DECODE.search(content)
-                 or EXEC.search(content) or TEMP.search(content)):
-        findings.append("Python startup hook with high-risk behavior")
-    if path.name == "package.json" and re.search(rb'"(?:preinstall|install|postinstall)"\s*:\s*"[^"\n]{0,600}(?:curl\b|wget\b|base64\b|https?://|/tmp/)',content):
-        findings.append("Package installation hook with download or decoding indicators")
-    if developer and (b'"mcpservers"' in content or b'"hooks"' in content) and (
-            b'"command"' in content and (TEMP.search(content) or DECODE.search(content) or PIPE.search(content))):
-        findings.append("Agent configuration launches a temporary or encoded command")
-    if (b"os.environ" in content or b"process.env" in content) and OUTBOUND.search(content) and (
-            b"token" in content or b"api_key" in content) and (hook or DECODE.search(content) or SECRETS.search(content)):
-        findings.append("Combines token discovery and outbound transfer indicators")
-    if PIPE.search(content):
-        findings.append("Contains a download-to-shell pattern, possibly in an example")
-    if DECODE.search(content) and EXEC.search(content):
-        findings.append("Combines decoding with dynamic code execution")
-    if SECRETS.search(content) and OUTBOUND.search(content):
-        findings.append("References private credential stores and outbound data transfer")
-    if (b"os.walk(" in content or b".rglob(" in content) and (
-            b".encrypt(" in content or b"encryptor(" in content) and (
-            b".unlink(" in content or b"os.remove(" in content):
-        findings.append("Combines recursive file search, encryption and deletion")
-    if REMOTE.search(content) and PERSIST.search(content) and (
-            re.search(rb"\bchmod[ \t]|\bsystemctl\b[^\n]{0,80}\benable\b|(?<!>)>>(?!>)[ \t]*[^ \t\d]", content)):
-        findings.append("References remote access and changes to startup or login settings")
-    if LOADER.search(content) and (TEMP.search(content) or REMOTE.search(content)):
-        findings.append("Unusual code loading with temporary paths or remote content")
-    if launcher or suffix in (".desktop", ".service"):
-        for line in content.splitlines():
-            if line.strip().startswith((b"exec=", b"execstart=", b"execstartpre=")):
-                if TEMP.search(line) or DECODE.search(line) or re.search(rb"\b(?:curl|wget)\b", line):
-                    findings.append("Launcher invokes a temporary path, downloader or decoder")
-                    break
-    return findings
+    if suffix in (".py", ".pyw") or (script and b"python" in data[:256].lower().partition(b"\n")[0]):
+        # Bound substitutions even when presented with millions of tiny comments.
+        data = re.sub(rb"(?m)^[ \t]*(?:#|>>>[ \t])[^\n]*", b"", data, count=65536)
+    launcher = data[:4096].lstrip().startswith(b"[Desktop Entry]")
+    findings.extend(_script_rules(path, data.lower(), launcher))
+    projected = inspection.normalized(data)
+    if projected != data:
+        extra = [r for r in _script_rules(path, projected.lower(), launcher) if r not in findings]
+        if extra:
+            findings.extend([inspection.OBSCURED, *extra])
+    for embedded in inspection.literals(projected):
+        # One layer only. Never decompress, interpret, fetch a URL or open an embedded path.
+        extra = _script_rules(path, inspection.normalized(embedded).lower(), launcher)
+        if extra:
+            findings.extend([inspection.EMBEDDED, *extra])
+    return list(dict.fromkeys(findings))
+
+
+def _read_at(fd, length, offset):
+    chunk = os.pread(fd, length, offset)
+    if len(chunk) != length:
+        raise OSError("Short read during heuristic inspection")
+    return chunk
+
+
+def _samples(path, fd, st):
+    size = st.st_size
+    head = _read_at(fd, min(SAMPLE, size), 0)
+    if size <= SAMPLE:
+        return head, head, None
+    if head.startswith((b"\x7fELF", b"MZ")):
+        budget, gap = BINARY_BUDGET, inspection.BINARY_GAP
+    elif _scriptlike(path, head, st.st_mode):
+        budget, gap = TEXT_BUDGET, inspection.SCRIPT_GAP
+    else:
+        gap = "Over 256 MiB. Only the initial heuristic sample was read." if size > LIMIT else None
+        return head, head, gap
+    if size > LIMIT:
+        gap = inspection.OVERSIZE
+    if size <= budget:
+        return head, head + _read_at(fd, size - SAMPLE, SAMPLE), None
+    # Preserve both ends. Even alignment also preserves UTF-16 byte order.
+    width = budget // 8
+    chunks = [head + _read_at(fd, width - SAMPLE, SAMPLE) if width > SAMPLE else head]
+    for i in range(1, 8):
+        offset = ((size - width) * i // 7) & ~1
+        chunks.append(_read_at(fd, width + (size % 2 if i == 7 else 0), offset))
+    # A line boundary prevents a gap from synthesizing a newly contiguous token.
+    separator = b"\n\x00" if head.startswith(b"\xff\xfe") else (
+        b"\x00\n" if head.startswith(b"\xfe\xff") else b"\n")
+    return head, separator.join(chunks), gap
+
+
+def _static(path, fd, st):
+    head, content, gap = _samples(path, fd, st)
+    findings = [("review", reason) for reason in rules(path, content, st.st_mode)]
+    if gap:
+        findings.append(("limit", gap))
+    return findings, head
+
+
+def inspect_static(path, fd, st):
+    """Static signals on an already pinned regular file. Caller verifies identity and stability."""
+    return _static(path, fd, st)[0]
 
 
 def inspect_file(path, engine, observer=None, *, deep=True):
     """Return all findings, a hash for actionable files, and a stable metadata stamp."""
     with regular(path) as fd:
         initial = os.fstat(fd)
-        findings = []
-        data = os.pread(fd, SAMPLE, 0)
-        for reason in rules(path, data, initial.st_mode):
-            findings.append(("review", reason))
-        if initial.st_size > LIMIT:
-            findings.append(("limit", "Over 256 MiB. Only the initial heuristic sample was read."))
-        elif initial.st_size:
+        findings, data = _static(path, fd, initial)
+        if 0 < initial.st_size <= LIMIT:
             outcome = engine.scan(fd)
             if outcome:
                 findings.append(outcome)
@@ -348,17 +462,35 @@ def inspect_file(path, engine, observer=None, *, deep=True):
                 if extra:
                     findings.append(("review", extra))
                     if initial.st_size > SAMPLE and deep:
-                        # A second, bounded non-executing pass at the end of an outlier.
-                        tail = os.pread(fd, SAMPLE, max(SAMPLE, initial.st_size-SAMPLE))
-                        for reason in rules(path, tail, initial.st_mode):
-                            if ("review",reason) not in findings:
-                                findings.append(("review",reason))
+                        # Inspect a midpoint for large sampled scripts. For other outliers,
+                        # inspect the tail as well as the head. Avoid a duplicate full pass.
+                        binary = data.startswith((b"\x7fELF", b"MZ"))
+                        script = not binary and _scriptlike(path, data, initial.st_mode)
+                        if script and initial.st_size > TEXT_BUDGET:
+                            extra_data = _read_at(fd, SAMPLE, (initial.st_size-SAMPLE)//2)
+                        elif not script and not binary:
+                            extra_data = _read_at(fd, SAMPLE, initial.st_size-SAMPLE)
+                        else:
+                            extra_data = None
+                        if extra_data:
+                            for reason in rules(path, extra_data, initial.st_mode):
+                                if ("review", reason) not in findings:
+                                    findings.append(("review", reason))
         sha = ""
-        if initial.st_size <= LIMIT and any(f[0] in ("review", "match") for f in findings):
-            sha = digest(fd, initial.st_size)
         first = stamp(initial)
+        failed = False
+        if initial.st_size <= LIMIT and any(f[0] in ("review", "match") for f in findings):
+            try:
+                sha = digest(fd, initial.st_size)
+            except OSError:
+                # Retain any alerts already observed, without binding an action
+                # to unverified bytes. Ordinary I/O failures are reported below.
+                failed = True
         if first != stamp(os.fstat(fd)) or first != stamp(path.lstat()):
             findings.append(("error", "File changed during inspection. Rescan required."))
+            return findings, "", None
+        if failed:
+            findings.append(("error", "File digest unavailable. Rescan required."))
             return findings, "", None
         return findings, sha, first
 

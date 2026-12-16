@@ -1,0 +1,154 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Bounded data transforms and binary checks. Never load the file as code."""
+import base64
+import binascii
+import re
+import struct
+
+OBSCURED = "High-risk script indicators recovered after joining or unescaping text"
+EMBEDDED = "Encoded script text contains high-risk behavior indicators"
+REMOTE_CODE = "Script combines a remote data source with dynamic execution"
+SECRET_BUNDLE = "Script combines credential store references with collection and archiving"
+SECRET_STORES = "Binary references multiple credential families and network transfer functions"
+WX_LOADER = "ELF has a writable executable segment and unusual runtime loading indicators"
+OVERSIZE = "File exceeds 256 MiB. Only eight static content windows were inspected."
+SCRIPT_GAP = "Script exceeds 4 MiB. Static rules inspected eight spaced windows including both ends."
+BINARY_GAP = "Binary exceeds 8 MiB. Static rules inspected eight spaced windows including both ends."
+DOWNLOAD_SCRIPT = "Interpreter arguments refer to a script in Downloads"
+LAUNCH_TCP = "Previously flagged launch now has a non-loopback TCP connection"
+STDIO_TCP = "Interpreter standard input and output share a non-loopback TCP connection"
+ORIGIN_TCP = "Unusual executable origin or mapping with a non-loopback TCP connection"
+CREDENTIAL_TCP = "Interpreter, transfer utility or unusual executable has a credential file and non-loopback TCP connection"
+CREDENTIAL_CLIENT = "Transfer utility arguments refer to a private credential file and upload options"
+EXTENSION_RUSH = "Several documents rapidly gained the same new extension. Check for unexpected encryption."
+DESTRUCTIVE_RUSH = "Multiple document types rapidly removed or moved. Check for unexpected bulk changes."
+SIGNALS = {
+    OBSCURED: "script.obscured",
+    EMBEDDED: "script.embedded",
+    REMOTE_CODE: "script.remote_code",
+    SECRET_BUNDLE: "script.credential_archive",
+    SECRET_STORES: "file.secret_stores",
+    WX_LOADER: "file.executable_segments",
+    OVERSIZE: "coverage.size",
+    "File digest unavailable. Rescan required.": "coverage.digest",
+    SCRIPT_GAP: "coverage.script_sampling",
+    BINARY_GAP: "coverage.binary_sampling",
+    ORIGIN_TCP: "process.remote_origin",
+    DOWNLOAD_SCRIPT: "process.download_script",
+    LAUNCH_TCP: "process.remote_launch",
+    STDIO_TCP: "process.remote_stdio",
+    CREDENTIAL_TCP: "process.remote_credentials",
+    CREDENTIAL_CLIENT: "process.credential_client",
+    EXTENSION_RUSH: "activity.extension_rush",
+    DESTRUCTIVE_RUSH: "activity.destructive_rush",
+}
+
+# These are textual projections, not a parser or a claim about program semantics.
+# Limits on substitutions also bound re.sub's temporary list of pieces.
+_ESCAPE = re.compile(rb"(?:\\[xX]|\\[uU]00|%)([a-fA-F0-9]{2})")
+_JOIN = re.compile(rb"""['"\x60][ \t]{0,24}(?:[+&.][ \t]{0,24})?['"\x60]""")
+_INVISIBLE = re.compile(rb"\xe2(?:\x80[\x8b-\x8f\xaa-\xae]|\x81[\xa0\xa6-\xa9])|\xef\xbb\xbf")
+# An initial run-length check and non-overlapping greedy tail avoid retrying
+# the same long run from every starting byte. No nested expansion or inflation.
+_TOKEN = re.compile(rb"(?<![a-zA-Z0-9+/_-])[a-zA-Z0-9+/_-]{24,}={0,2}")
+_PRINTABLE = bytes(range(32, 127)) + b"\n\t\r"
+MAX_TOKEN = 65536
+MAX_TOKENS = 12
+MAX_DECODED = 131072
+
+
+def unescape(m):
+    n = int(m.group(1), 16)
+    return bytes([n]) if 32 <= n <= 126 or n in (9, 10, 13) else m.group(0)
+
+
+def normalized(data):
+    """Project common byte escapes, continuations, hidden marks and literal joins."""
+    if b"\xe2" in data or b"\xef\xbb\xbf" in data:
+        data = _INVISIBLE.sub(b"", data, 8192)
+    if b"\\" in data or b"%" in data:
+        data = data.replace(b"\\\r\n", b"").replace(b"\\\n", b"")
+        data = _ESCAPE.sub(unescape, data, 8192)
+    if any(c in data for c in (b"+", b"&", b"''", b'""', b"' ", b'" ', b"'.", b'".')):
+        data = _JOIN.sub(b"", data, 8192)
+    return data
+
+
+def literals(data):
+    """Yield small, mostly printable byte strings from at most one encoding layer."""
+    tried = total = 0
+    for candidate in _TOKEN.finditer(data):
+        length = candidate.end() - candidate.start()
+        if length > MAX_TOKEN:
+            continue
+        token = candidate.group()
+        tried += 1
+        try:
+            if length % 2 == 0 and re.fullmatch(rb"[0-9a-fA-F]+", token):
+                decoded = binascii.unhexlify(token)
+            else:
+                decoded = base64.b64decode(token + b"=" * (-length % 4), altchars=b"-_", validate=True)
+        except (binascii.Error, ValueError):
+            decoded = b""
+        total += len(decoded)
+        if total > MAX_DECODED:
+            return
+        if decoded and len(decoded.translate(None, _PRINTABLE)) * 5 < len(decoded):
+            yield decoded
+        if tried >= MAX_TOKENS:
+            return
+
+
+def wx_segment(prefix):
+    """Check the program table only inside the first contiguous 512 KiB."""
+    if (len(prefix) < 64 or not prefix.startswith(b"\x7fELF")
+            or prefix[4] not in (1, 2) or prefix[5] not in (1, 2) or prefix[6] != 1):
+        return False
+    endian = "<" if prefix[5] == 1 else ">"
+    wide = prefix[4] == 2
+    offset, = struct.unpack_from(endian + ("Q" if wide else "I"), prefix, 32 if wide else 28)
+    width, count = struct.unpack_from(endian + "HH", prefix, 54 if wide else 42)
+    if (width != (56 if wide else 32) or offset < (64 if wide else 52)
+            or count > 256 or offset + width * count > min(len(prefix), 524288)):
+        return False
+    for pos in range(offset, offset + width * count, width):
+        kind, = struct.unpack_from(endian + "I", prefix, pos)
+        flags, = struct.unpack_from(endian + "I", prefix, pos + (4 if wide else 24))
+        if kind == 1 and flags & 3 == 3:  # PT_LOAD with both PF_W and PF_X
+            return True
+    return False
+
+
+STORES = (
+    (b"login data", b"cookies.sqlite", b"logins.json", b"key4.db", b"local state\x00"),
+    (b".ssh/id_", b".gnupg/private-keys", b"wallet.dat"),
+    (b".aws/credentials", b".kube/config", b".config/gcloud/", b".azure/accesstokens"),
+    (b".npmrc", b".pypirc", b".docker/config.json", b".git-credentials", b".netrc"),
+)
+
+
+def multiple_stores(content):
+    found = 0
+    for family in STORES:
+        if any(name in content for name in family):
+            found += 1
+            if found >= 2:
+                return True
+    return False
+
+
+def binary(data):
+    """String co-occurrence or ELF layout alone can be benign. Use multiple signals."""
+    content = data.lower()
+    if b"memfd_create" in content and (b"fexecve" in content or b"/proc/self/fd/" in content):
+        yield "Binary contains indicators of in-memory execution"
+    if wx_segment(data) and (
+        b"memfd_create" in content or b"/proc/self/fd/" in content
+        or (b"mprotect" in content and b"dlopen" in content)
+    ):
+        yield WX_LOADER
+    if multiple_stores(content) and any(x in content for x in (
+        b"curl_easy_perform", b"multipart/form-data", b"net/http.(*client).post",
+        b"post /", b"reqwest::", b"senddocument", b"/api/webhooks/",
+    )):
+        yield SECRET_STORES

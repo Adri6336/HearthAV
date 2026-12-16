@@ -1,0 +1,327 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+"""Inert byte fixtures and synthetic process metadata. No live processes or network access."""
+import base64
+import hashlib
+import io
+import ipaddress
+import os
+from pathlib import Path
+import struct
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import behavior as b
+import inspection as i
+import scanner as s
+
+DECODE = "Combines decoding with dynamic code execution"
+TRANSFER = "References private credential stores and outbound data transfer"
+LABELS = b"test key4.db and requests.post markers"
+ELF = b"\x7fELF"
+
+
+class Static(unittest.TestCase):
+    def test_literal_projections(self):
+        for fixture in [b"'key4' + '.db' / requests.post", rb"key4\x2edb / requests.post",
+                        b"key4\xe2\x80\x8b.db requests.post", b"key4.db requ\\\nests.post",
+                        rb"key4\u002edb requests.post", b"key4%2edb requests.post"]:
+            with self.subTest(fixture=fixture):
+                reasons = s.rules(Path("project.js"), fixture, 0)
+                self.assertIn(i.OBSCURED, reasons)
+                self.assertIn(TRANSFER, reasons)
+
+    def test_encoded_data(self):
+        for item in [base64.b64encode(LABELS), LABELS.hex().encode()]:
+            reasons = s.rules(Path("project.py"), b"opaque = '" + item + b"'", 0)
+            self.assertIn(i.EMBEDDED, reasons)
+            self.assertIn(TRANSFER, reasons)
+        self.assertFalse(s.rules(Path("project.py"), base64.b64encode(base64.b64encode(LABELS)), 0))
+
+    def test_normal_text(self):
+        for item in (b"# " + LABELS, b"font = '" + base64.b64encode(b"x" * 1024) + b"'",
+                     b"sample = 'key4' + '.db'", b"b64decode", b"requests.post", b"fetch( regexp.exec("):
+            self.assertEqual(s.rules(Path("sample.py"), item, 0), [])
+        self.assertFalse(s.rules(Path("notes.txt"), LABELS, 0))
+        self.assertFalse(s.rules(Path("unknown"), b"X" * 24, 0o755))
+        self.assertFalse(s.rules(Path("demo.desktop"), b"[Desktop Entry]\nExec=word-processor", 0))
+
+    def test_literal_budgets(self):
+        many = (base64.b64encode(LABELS) + b"\n") * 400
+        self.assertEqual(len(list(i.literals(many))), i.MAX_TOKENS)
+        self.assertFalse(list(i.literals(b"A" * (i.MAX_TOKEN + 1))))
+        large = (base64.b64encode(b"x" * 48000) + b"\n") * 6
+        self.assertLessEqual(sum(map(len, i.literals(large))), i.MAX_DECODED)
+
+    def test_other_homes_and_commands(self):
+        for name in (".profile", ".bashrc", ".zshrc", ".bash_profile", "cron.d/sample"):
+            self.assertIn(TRANSFER, s.rules(Path("offline/home/other") / name, LABELS, 0))
+        self.assertIn(TRANSFER, s.rules(Path("untitled"), b"import marker\n" + LABELS, 0))
+        self.assertIn(TRANSFER, s.rules(Path("sheet.ps1"), LABELS.decode().encode("utf-16"), 0))
+        self.assertIn(TRANSFER, s.rules(Path("command"), LABELS, 0, command=True))
+
+    def test_script_combinations(self):
+        self.assertIn(i.REMOTE_CODE, s.rules(Path("x.ts"), b"fetch( ... eval(", 0))
+        self.assertIn(i.SECRET_BUNDLE, s.rules(Path("x.py"), b"key4.db .npmrc zipfile", 0))
+        self.assertFalse(s.rules(Path("x.py"), b"key4.db zipfile", 0))
+        self.assertFalse(s.rules(Path("x.py"), b"b64decode # safe", 0))
+        self.assertFalse(s.rules(Path("x.py"), b"requests.get( ... reg.exec(", 0))
+
+    def test_full_script_crosses_old_sample(self):
+        with tempfile.TemporaryDirectory() as d:
+            for pad in [s.SAMPLE - 7, s.SAMPLE + 700, s.TEXT_BUDGET-len(LABELS)]:
+                with self.subTest(pad=pad):
+                    path = Path(d) / "project.py"
+                    contents = b"!" * pad + LABELS
+                    path.write_bytes(contents)
+                    engine = SimpleNamespace(scan=lambda fd: None)
+                    output, sha, tag = s.inspect_file(path, engine)
+                    self.assertEqual(output, [("review", TRANSFER)])
+                    self.assertEqual(tag, s.stamp(path.stat()))
+                    self.assertEqual(sha, hashlib.sha256(contents).hexdigest())
+
+    def test_path_never_reopened(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "invoice.py"
+            path.write_bytes(LABELS)
+            with path.open("rb") as f:
+                f.seek(2)
+                path.unlink()
+                path.write_bytes(b"inert")
+                hit = s.inspect_static(path, f.fileno(), os.fstat(f.fileno()))
+                self.assertEqual(hit, [("review", TRANSFER)])
+                self.assertEqual(f.tell(), 2)
+            with path.open("rb") as f:
+                with self.assertRaises(OSError):
+                    s.inspect_static(path, f.fileno(), SimpleNamespace(st_size=1000, st_mode=0o600))
+
+    def test_sampled_ranges(self):
+        for size in [s.TEXT_BUDGET+1, 10*s.TEXT_BUDGET, s.LIMIT+1]:
+            with self.subTest(size=size), tempfile.TemporaryDirectory() as d:
+                path = Path(d) / "long.js"
+                with path.open("w+b") as f:
+                    f.truncate(size)
+                    f.seek(size-len(LABELS))
+                    f.write(LABELS)
+                    f.flush()
+                    with patch.object(s.os, "pread", wraps=os.pread) as pread:
+                        hit = s.inspect_static(path, f.fileno(), path.stat())
+                        sizes = [c.args[1] for c in pread.call_args_list]
+                        offsets = [c.args[2] for c in pread.call_args_list]
+                    self.assertIn(("review", TRANSFER), hit)
+                    self.assertIn(("limit", i.OVERSIZE if size > s.LIMIT else i.SCRIPT_GAP), hit)
+                    self.assertEqual(len(sizes), 8)
+                    self.assertLessEqual(sum(sizes), s.TEXT_BUDGET+1)
+                    self.assertEqual(offsets[0], 0)
+                    self.assertEqual(offsets[-1]+sizes[-1], size)
+
+    def test_large_elf_strings(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "project"
+            with path.open("w+b") as f:
+                f.write(ELF + b" key4.db ")
+                f.seek(s.BINARY_BUDGET + 101)
+                f.write(b" .aws/credentials curl_easy_perform")
+                f.flush()
+                hits = s.inspect_static(path, f.fileno(), path.stat())
+                self.assertIn(("limit", i.BINARY_GAP), hits)
+                self.assertIn(("review", i.SECRET_STORES), hits)
+        self.assertFalse(s.rules(Path("tool"), ELF + b"key4.db cookies.sqlite post /", 0))
+        self.assertFalse(s.rules(Path("tool"), ELF + b"key4.db .aws/credentials", 0))
+
+    def test_elf_bounds_and_flags(self):
+        for wide in (True, False):
+            for endian in ("<", ">"):
+                sample = bytearray(160)
+                sample[:7] = ELF + bytes([2 if wide else 1, 1 if endian == "<" else 2, 1])
+                struct.pack_into(endian + ("Q" if wide else "I"), sample, 32 if wide else 28, 64)
+                struct.pack_into(endian+"HH", sample, 54 if wide else 42, 56 if wide else 32, 1)
+                struct.pack_into(endian+"I", sample, 64, 1)
+                struct.pack_into(endian+"I", sample, 68 if wide else 88, 7)
+                self.assertTrue(i.wx_segment(sample))
+                self.assertFalse(list(i.binary(sample)))
+                self.assertIn(i.WX_LOADER, list(i.binary(sample + b"memfd_create")))
+                struct.pack_into(endian+"HH", sample, 54 if wide else 42, 56 if wide else 32, 65535)
+                self.assertFalse(i.wx_segment(sample))
+                struct.pack_into(endian + ("Q" if wide else "I"), sample, 32 if wide else 28, 0xffffffff)
+                self.assertFalse(i.wx_segment(sample))
+        for length in range(64):
+            self.assertFalse(i.wx_segment((ELF + b"\2\1\1" + b"\xff"*60)[:length]))
+
+    def test_only_engine_returns_match(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "sample.sh"
+            path.write_bytes(LABELS)
+            for level in ("match", "review", "limit", "error"):
+                engine = SimpleNamespace(scan=lambda fd: (level, "engine result"))
+                hits, sha, tag = s.inspect_file(path, engine)
+                self.assertEqual(hits, [("review", TRANSFER), (level, "engine result")])
+                self.assertTrue(sha and tag)
+
+    def test_unreadable_digest(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "sample.py"
+            path.write_bytes(LABELS)
+            with patch.object(s, "digest", side_effect=OSError):
+                hits, sha, tag = s.inspect_file(path, SimpleNamespace(scan=lambda fd: None))
+            self.assertIn(("review", TRANSFER), hits)
+            self.assertTrue(any(k == "error" for k, reason in hits))
+            self.assertEqual((sha, tag), ("", None))
+
+    def test_neural_extra_window(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "long.js"
+            with path.open("wb") as stream:
+                stream.truncate(20*s.SAMPLE)
+                stream.seek(10*s.SAMPLE)
+                stream.write(LABELS)
+            engine = SimpleNamespace(scan=lambda fd: None)
+            obs = lambda *args: "review outlier"
+            regular = s.inspect_file(path, engine, obs, deep=False)[0]
+            self.assertNotIn(("review", TRANSFER), regular)
+            self.assertIn(("limit", i.SCRIPT_GAP), regular)
+            extra = s.inspect_file(path, engine, obs, deep=True)[0]
+            self.assertIn(("review", TRANSFER), extra)
+
+    def test_changed_at_engine(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "sample.py"
+            path.write_bytes(LABELS)
+
+            def scan(fd):
+                path.write_bytes(b"changed")
+                return "match", "inert fixture"
+
+            hits, sha, tag = s.inspect_file(path, SimpleNamespace(scan=scan))
+            self.assertTrue(any(level == "error" for level, _ in hits))
+            self.assertEqual((sha, tag), ("", None))
+
+
+def tcp_row(address="203.0.113.10", uid=1000, state="01", inode=42):
+    data = ipaddress.ip_address(address).packed
+    if sys.byteorder == "little":
+        data = b"".join(data[j:j+4][::-1] for j in range(0, len(data), 4))
+    return f"1: local {data.hex()}:01BB {state} 0:0 0:0 0 {uid} 0 {inode} 1\n".encode()
+
+
+class Live(unittest.TestCase):
+    def test_tcp_table(self):
+        data = (tcp_row() + tcp_row("2001:db8::1", state="02", inode=85)
+                + tcp_row("127.100.2.3") + tcp_row("::1") + tcp_row("::ffff:127.0.0.1")
+                + tcp_row("::") + tcp_row("0.0.0.0") + tcp_row(uid=1001)
+                + tcp_row(state="0A") + tcp_row(inode=0) + b"nonsense\n")
+        self.assertEqual(list(b.remote_tcp(data, b"1000")), ["42", "85"])
+
+    def test_tcp_budgets(self):
+        p = b.Processes(self.fail, [])
+        data = tcp_row(uid=os.getuid()) + b"x" * b.TCP_LIMIT
+        with patch("builtins.open", side_effect=[io.BytesIO(data), OSError("fixture")]):
+            self.assertEqual(b.tcp_snapshot(p.stats), {"42"})
+        self.assertEqual((p.stats["tcp_checks"], p.stats["tcp_partial"]), (1, 2))
+
+    def test_fd_privacy(self):
+        p = b.Processes(self.fail, [])
+        with tempfile.TemporaryDirectory() as d:
+            fds = Path(d) / "fd"
+            fds.mkdir()
+            (fds/"0").symlink_to(b.HOME/".aws/credentials")
+            (fds/"1").symlink_to("socket:[42]")
+            sockets, credential = b.fd_observations(d, p.stats)
+            self.assertTrue(credential)
+            self.assertEqual(sockets, {str(fds/"1"): "42"})
+            self.assertTrue(b.still_connected(sockets, {"42"}))
+            (fds/"1").unlink()
+            (fds/"1").symlink_to("socket:[41]")
+            self.assertFalse(b.still_connected(sockets, {"42"}))
+            for j in range(2, 70):
+                (fds/str(j)).symlink_to("/dev/null")
+            b.fd_observations(d, p.stats)
+            self.assertEqual(p.stats["fd_partial"], 1)
+
+    def test_dynamic_identity_and_dedup(self):
+        events = []
+        p = b.Processes(lambda *args: events.append(args), [])
+
+        def reading(path, flags):
+            return io.BytesIO(b"(fixture) " + b"0 " * 19 + b"77" if path.endswith("/stat") else b"")
+
+        with patch("builtins.open", side_effect=reading), \
+             patch.object(b, "fd_observations", return_value=({"fd": "42"}, True)), \
+             patch.object(b, "tcp_snapshot", return_value={"42"}) as tcp, \
+             patch.object(b.os, "readlink", side_effect=lambda name: "socket:[42]" if name == "fd" else "/usr/bin/python3"), \
+             patch.object(b.os, "stat", return_value=SimpleNamespace(st_uid=os.getuid())):
+            for start in (b"76", b"77", b"77"):
+                p.dynamic(("5", start, "/usr/bin/python3"), b"", set())
+            self.assertEqual(tcp.call_count, 1)
+            self.assertEqual(p.stats["tcp_correlated"], 2)
+            self.assertEqual(events, [("review", "/usr/bin/python3", i.CREDENTIAL_TCP + " (PID 5)")])
+
+    def test_cli_privacy(self):
+        reasons = b.process_rules("/usr/bin/curl", [b"curl", b"--upload-file", b"sample/.netrc"], [])
+        self.assertEqual(reasons, [i.CREDENTIAL_CLIENT])
+        self.assertFalse(b.process_rules("/usr/bin/curl", [b"curl", b"--netrc"], []))
+        self.assertFalse(b.process_rules("/usr/bin/wget", [b"wget", b"--post-file", b"report"], []))
+        self.assertIn(TRANSFER, b.process_rules("/usr/bin/node", [b"node", b"-e", LABELS], []))
+
+    def test_download_script_and_stdio(self):
+        folder = Path("/example/Downloads")
+        reasons = b.process_rules("/usr/bin/sh", [b"sh", b"/example/Downloads/report"], [folder])
+        self.assertEqual(reasons, [i.DOWNLOAD_SCRIPT])
+        self.assertFalse(b.process_rules("/usr/bin/sh", [b"sh", b"/example/Downloads2/report"], [folder]))
+        pair = {"base/fd/0": "42", "base/fd/1": "42"}
+        with patch.object(b.os, "readlink", return_value="socket:[42]"):
+            self.assertTrue(b.remote_stdio("base", pair, {"42"}))
+            self.assertFalse(b.remote_stdio("base", pair, set()))
+            self.assertFalse(b.remote_stdio("base", pair | {"base/fd/1":"41"}, {"41","42"}))
+        with patch.object(b.os, "readlink", side_effect=["socket:[42]", "socket:[41]"]):
+            self.assertFalse(b.remote_stdio("base", pair, {"42"}))
+
+    def test_mapping_rotation(self):
+        p = b.Processes(self.fail, [])
+        p.batch = 4
+        identities = {(str(n), b"0", "/usr/bin/tool") for n in range(1, 10)}
+        identities.update({("10", b"0", "/tmp/temp"), ("11", b"0", "/usr/bin/python")})
+        p.flagged_launches.add(("11", b"0", "/usr/bin/python"))
+        with patch("builtins.open", side_effect=OSError("fixture")) as opening:
+            p.inspect_mappings(identities)
+            self.assertEqual([c.args[0] for c in opening.call_args_list],
+                             ["/proc/10/maps", "/proc/11/maps", "/proc/1/maps", "/proc/2/maps"])
+            p.batch = 0
+            p.inspect_mappings(set())
+            self.assertFalse(p.flagged_launches)
+            self.assertEqual(opening.call_count, 4)
+
+    def test_burst_extensions(self):
+        events = []
+        watch = b.Changes(lambda *args: events.append(args[-1]))
+        for n in range(50):
+            watch.record(Path(f"{n}.pdf.bak"), 10, b.MOVED_TO)
+            watch.record(Path("one.pdf.demo"), 10, b.CLOSE_WRITE)
+        for n in range(3):
+            watch.record(Path(f"{n}.pdf.demo"), 14, b.MOVED_TO)
+        self.assertFalse(events)
+        for n in range(3, 40):
+            watch.record(Path(f"{n}.pdf.demo"), 15, b.CLOSE_WRITE)
+        self.assertEqual(events, [i.EXTENSION_RUSH])
+
+    def test_burst_mixed(self):
+        events = []
+        watch = b.Changes(lambda *args: events.append(args[-1]))
+        for n in range(7):
+            watch.record(Path(f"{n}.pdf"), 20, b.MOVED_FROM)
+        self.assertFalse(events)
+        watch.record(Path("report.txt"), 21, b.DELETE)
+        self.assertEqual(events, [i.DESTRUCTIVE_RUSH])
+        for n in range(7, 40):
+            watch.record(Path(f"{n}.pdf"), 21, b.MOVED_FROM)
+        self.assertEqual(len(events), 2)
+        self.assertTrue(events[1].startswith("At least 30"))
+
+
+if __name__ == "__main__":
+    unittest.main()
