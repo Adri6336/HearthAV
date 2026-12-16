@@ -22,19 +22,21 @@ class Hardening(unittest.TestCase):
     def test_snapshot_during_checks(self):
         tasks = monitor.Queue()
         worker = monitor.Scans(tasks, lambda *a: True)
+
         def run():
             for i in range(5000):
                 worker.check(i, None)
-        with patch.object(monitor, "inspect_file", return_value=([("review","test")], "", (1,))):
+
+        with patch.object(monitor, "inspect_file", return_value=([("review", "test")], "", (1,))):
             thread = threading.Thread(target=run)
             thread.start()
             while thread.is_alive():
                 worker.invalidate()
                 counts = worker.summary()[0]
-                self.assertGreaterEqual(counts.get("checked",0), counts.get("review",0))
-                time.sleep(.0001)
+                self.assertGreaterEqual(counts.get("checked", 0), counts.get("review", 0))
+                time.sleep(0.0001)
             thread.join()
-        self.assertEqual(worker.summary()[0], {"checked":5000, "review":5000})
+        self.assertEqual(worker.summary()[0], {"checked": 5000, "review": 5000})
 
     def test_drops(self):
         tasks = monitor.Queue()
@@ -44,8 +46,9 @@ class Hardening(unittest.TestCase):
         self.assertEqual((tasks.take_drops(), tasks.take_drops()), (5, 0))
 
     def test_health_owner(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(guard, "RUNTIME", Path(tmp)/"health"), \
-             patch.object(guard.pwd, "getpwnam", return_value=SimpleNamespace(pw_uid=os.getuid())):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            guard, "RUNTIME", Path(tmp) / "health"
+        ), patch.object(guard.pwd, "getpwnam", return_value=SimpleNamespace(pw_uid=os.getuid())):
             guard.atomic(guard.RUNTIME, dict(healthy=True, checked_at=time.time()), 0o644)
             self.assertTrue(guard.health()["healthy"])
             guard.RUNTIME.chmod(0o666)
@@ -55,17 +58,34 @@ class Hardening(unittest.TestCase):
             self.assertFalse(guard.health()["healthy"])
 
     def test_only_initial_checkpoint_deferred(self):
-        health=dict(healthy=True,checked_at=100,unit_checks_pending=True)
-        status=dict(pid=1,started=100,updated=100,audit=dict(valid=False,issue="checkpoint_unavailable"))
-        with patch.object(notify,"send",return_value=True) as send:
-            notify.alarms({},health,status,105)
+        health = dict(healthy=True, checked_at=100, unit_checks_pending=True)
+        status = dict(
+            pid=1, started=100, updated=100, audit=dict(valid=False, issue="checkpoint_unavailable")
+        )
+        with patch.object(notify, "send", return_value=True) as send:
+            notify.alarms({}, health, status, 105)
             send.assert_not_called()
-            self.assertTrue(notify.issues(health,status,105))
-            notify.alarms({},health,status,126)
+            self.assertTrue(notify.issues(health, status, 105))
+            notify.alarms({}, health, status, 126)
             send.assert_called_once()
-            status["audit"]["issue"]="checkpoint_mismatch"
-            notify.alarms({},health,status,105)
-            self.assertEqual(send.call_count,2)
+            status["audit"]["issue"] = "checkpoint_mismatch"
+            notify.alarms({}, health, status, 105)
+            self.assertEqual(send.call_count, 2)
+
+    def test_shutdown_is_not_failure(self):
+        issues = ["monitor_inactive", "updates_inactive", "guard_override"]
+        with patch.object(guard.subprocess, "run") as run:
+            for state in ("running", "degraded", "", "initializing"):
+                run.return_value.stdout = state
+                self.assertEqual(guard.during_shutdown(issues, []), issues)
+            run.return_value.stdout = "stopping\n"
+            self.assertEqual(guard.during_shutdown(issues, []), ["guard_override"])
+            self.assertEqual(
+                guard.during_shutdown(issues, ["updates_inactive"]),
+                ["updates_inactive", "guard_override"],
+            )
+            run.side_effect = OSError()
+            self.assertEqual(guard.during_shutdown(issues, []), issues)
 
     def test_private_decisions(self):
         with self.assertRaises(ValueError):

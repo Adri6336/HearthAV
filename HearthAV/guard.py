@@ -256,6 +256,26 @@ def evaluate(previous, unit, status, now):
     return (candidate, None) if valid_anchor(candidate) else (previous, "monitor_status_invalid")
 
 
+def during_shutdown(issues, prior):
+    """Distinguish an orderly PID 1 shutdown from a monitor failure.
+
+    Retain earlier failures and all integrity or configuration evidence.
+    Never treat a failed query as evidence that shutdown is in progress.
+    """
+    inactive = {"monitor_inactive", "updates_inactive"} - set(prior)
+    if not inactive.intersection(issues):
+        return issues
+    try:
+        result = subprocess.run(["/usr/bin/systemctl","--system","--no-pager","is-system-running"],
+            env={"PATH":"/usr/bin:/bin","LANG":"C"}, cwd="/", stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=2)
+        if result.stdout.strip() == "stopping":
+            return [issue for issue in issues if issue not in inactive]
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    return issues
+
+
 def units(observations=None):
     """Query the effective system units from PID 1. Never run a command found in a unit."""
     names = ["hearthav-guard.service", "clamav-freshclam.service"]
@@ -674,6 +694,7 @@ def watch():
         # Allow the other units to finish their initial dependency jobs.
         observations = {}
         services = units(observations) + definitions() if count >= 2 else []
+        services = during_shutdown(services, previous.get("problems", []))
         anchor = previous.get("audit_anchor")
         if len(observations) > 1:
             services.append("multiple_boot_monitors")
