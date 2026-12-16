@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 
-RELEASE = "2.2.1"
+RELEASE = "3.0.0"
 SYSUSERS = "usr/lib/sysusers.d/hearthav.conf"
 LIB = "usr/lib/hearthav"
 MANIFEST = "usr/share/hearthav/integrity.json"
@@ -487,11 +487,13 @@ def firmware_view(root):
 
 
 # Only fixed system locations. Never run commands found in these locations.
+MULTIARCH = getattr(sys.implementation, "_multiarch", "x86_64-linux-gnu")
 CORE = ("usr/bin/sudo", "usr/bin/su", "usr/bin/pkexec", "usr/bin/login", "usr/bin/passwd",
         "usr/bin/ssh", "usr/bin/ps", "usr/bin/ls", "usr/bin/bash", "usr/bin/python3",
         "usr/bin/systemctl", "usr/sbin/sshd", "usr/lib/systemd/systemd",
-        "usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2", "usr/lib/x86_64-linux-gnu/libc.so.6",
-        "usr/lib/x86_64-linux-gnu/security/pam_unix.so", "usr/lib/sudo/sudoers.so",
+        f"usr/lib/{MULTIARCH}/ld-linux-x86-64.so.2", f"usr/lib/{MULTIARCH}/libc.so.6",
+        f"usr/lib/{MULTIARCH}/ld-linux-aarch64.so.1", f"usr/lib/{MULTIARCH}/ld-linux-riscv64-lp64d.so.1",
+        f"usr/lib/{MULTIARCH}/security/pam_unix.so", "usr/lib/sudo/sudoers.so",
         "usr/lib/systemd/boot/efi/systemd-bootx64.efi")
 
 

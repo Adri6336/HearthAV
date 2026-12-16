@@ -2,6 +2,7 @@
 """File access, native scanner lifecycle, and local review rules."""
 import contextlib
 import hashlib
+import functools
 import os
 from pathlib import Path
 import re
@@ -153,11 +154,22 @@ def digest(fd, size):
     return h.hexdigest()
 
 
+@functools.lru_cache(maxsize=1)
+def database_directory():
+    if HERE == Path("/usr/lib/hearthav"):
+        return Path("/var/lib/clamav")
+    path = Path(subprocess.check_output([str(HERE/"hearth-engine"), "--database-directory"],
+                cwd="/",env={"PATH":"/usr/bin:/bin","LANG":"C"},timeout=5,text=True).strip())
+    if not path.is_absolute() or ".." in path.parts or path == Path("/"):
+        raise RuntimeError("Invalid ClamAV database path")
+    return path
+
+
 def database_stamp():
     parts = []
     for base in ("main", "daily", "bytecode"):
         for ext in ("cvd", "cld"):
-            p = Path("/var/lib/clamav") / f"{base}.{ext}"
+            p = database_directory() / f"{base}.{ext}"
             try:
                 parts.append((p.name, stamp(p.stat())))
             except FileNotFoundError:

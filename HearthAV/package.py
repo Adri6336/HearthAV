@@ -4,6 +4,7 @@
 import hashlib
 import io
 import os
+import platform
 from pathlib import Path
 import subprocess
 import sys
@@ -18,13 +19,16 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 import guard
 
-PACKAGE = ROOT/f"hearthav_{guard.RELEASE}_amd64.deb"
+ARCH = {"x86_64":"amd64", "aarch64":"arm64", "riscv64":"riscv64", "ppc64le":"ppc64el"}.get(platform.machine())
+if not ARCH:
+    raise RuntimeError("Unsupported build architecture")
+PACKAGE = ROOT/f"hearthav_{guard.RELEASE}_{ARCH}.deb"
 DEPENDENCIES = {"python3":"3.10", "python3-gi":"", "gir1.2-gtk-3.0":"", "systemd":"249",
                 "libclamav12":"1.5", "clamav":"1.5", "clamav-freshclam":"1.5", "libnotify-bin":""}
 DEPS = ", ".join(name+(f" (>= {version})" if version else "") for name, version in DEPENDENCIES.items())
 CONTROL = f"""Package: hearthav
 Version: {guard.RELEASE}
-Architecture: amd64
+Architecture: {ARCH}
 Section: utils
 Priority: optional
 Maintainer: HearthAV maintainers <noreply@users.noreply.github.com>
@@ -38,6 +42,10 @@ EPOCH = "1700000000"
 
 def files():
     data = {path:(ROOT/src).read_bytes() for path, src in guard.SOURCES.items()}
+    machine = {"amd64":62, "arm64":183, "riscv64":243, "ppc64el":21}[ARCH]
+    engine = data[guard.LIB+"/hearth-engine"]
+    if engine[:6]!=b"\x7fELF\x02\x01" or int.from_bytes(engine[18:20],"little") != machine:
+        raise ValueError("Build a matching native scanner before packaging")
     # Check the exact payload, including the extensionless launcher, before any sudo step.
     for path, contents in data.items():
         if path.endswith(".py") or path == guard.LIB+"/hearthav":

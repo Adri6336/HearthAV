@@ -138,6 +138,10 @@ static void reply(const char *text) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && geteuid() && strcmp(argv[1], "--database-directory") == 0) {
+        puts(cl_retdbdir());
+        return 0;
+    }
     if (argc != 2 || geteuid() == 0) fail("run via hearthav as a desktop user");
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) fail("no_new_privs");
     umask(0077);
@@ -171,6 +175,7 @@ int main(int argc, char **argv) {
                 CL_SCAN_HEURISTIC_ENCRYPTED_DOC | CL_SCAN_HEURISTIC_MACROS |
                 CL_SCAN_HEURISTIC_PHISHING_CLOAK | CL_SCAN_HEURISTIC_PARTITION_INTXN
         };
+#if CLAMAV_VERSION_NUM >= 0x010500
         cl_verdict_t verdict = CL_VERDICT_NOTHING_FOUND;
         const char *alert = NULL;
         uint64_t scanned = 0;
@@ -190,6 +195,23 @@ int main(int argc, char **argv) {
         } else if (verdict == CL_VERDICT_NOTHING_FOUND || verdict == CL_VERDICT_TRUSTED) {
             reply("OK");
         } else reply("ERR Unknown verdict");
+#elif CLAMAV_VERSION_NUM >= 0x010400
+        // The LTS API has no independent verdict classification.
+        const char *alert = NULL;
+        unsigned long int scanned = 0;
+        cl_error_t result = cl_scandesc(fd, NULL, &alert, &scanned, engine, &opts);
+        close(fd);
+        if (result == CL_VIRUS && alert) {
+            snprintf(buf, sizeof(buf), "HIT %.450s", alert);
+            reply(buf);
+        } else if (result == CL_SUCCESS) {
+            reply("OK");
+        } else {
+            reply("ERR Incomplete LTS scan");
+        }
+#else
+#error HearthAV requires a supported ClamAV 1.4 or later release
+#endif
     }
     cl_engine_free(engine);
     return 0;
