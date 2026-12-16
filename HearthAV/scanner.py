@@ -316,7 +316,7 @@ def rules(path, data, mode, *, command=False):
     return findings
 
 
-def inspect_file(path, engine, observer=None):
+def inspect_file(path, engine, observer=None, *, deep=True):
     """Return all findings, a hash for actionable files, and a stable metadata stamp."""
     with regular(path) as fd:
         initial = os.fstat(fd)
@@ -335,6 +335,12 @@ def inspect_file(path, engine, observer=None):
                 extra = observer(path, data, initial, not findings)
                 if extra:
                     findings.append(("review", extra))
+                    if initial.st_size > SAMPLE and deep:
+                        # A second, bounded non-executing pass at the end of an outlier.
+                        tail = os.pread(fd, SAMPLE, max(SAMPLE, initial.st_size-SAMPLE))
+                        for reason in rules(path, tail, initial.st_mode):
+                            if ("review",reason) not in findings:
+                                findings.append(("review",reason))
         sha = ""
         if initial.st_size <= LIMIT and any(f[0] in ("review", "match") for f in findings):
             sha = digest(fd, initial.st_size)

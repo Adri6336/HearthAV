@@ -48,13 +48,15 @@ def home_path(path):
     return path
 
 
-def isolate(path, expected, actor="gui"):
+def isolate(path, expected, actor="gui", *, authorize=None):
     key = uuid.uuid4().hex
-    return audited(key, actor, "quarantine", lambda proof: _isolate(path, expected, key))
+    return audited(key, actor, "quarantine", lambda proof: _isolate(path, expected, key), authorize)
 
 
-def audited(key, actor, operation, perform):
-    if actor not in ("gui", "cli") or not re.fullmatch("[0-9a-f]{32}", key):
+def audited(key, actor, operation, perform, authorize=None):
+    if actor == "automatic" and (operation != "quarantine" or authorize is None):
+        raise ValueError("Missing automatic authorization")
+    if actor not in ("gui", "cli", "automatic") or not re.fullmatch("[0-9a-f]{32}", key):
         raise ValueError("invalid quarantine request")
     item = ledger.digest(key)
     log = events.Log()
@@ -66,6 +68,8 @@ def audited(key, actor, operation, perform):
                 if not ledger.verify(log.db)["valid"]:
                     raise ValueError("Audit integrity failed. Check the activity log.")
                 row = log.db.execute("SELECT binding FROM vault_proofs WHERE item=?", (item,)).fetchone()
+                if authorize is not None:
+                    authorize(log.db)
                 result, binding = perform(row[0] if row else None)
                 if operation == "quarantine":
                     log.db.execute("INSERT INTO vault_proofs VALUES(?,?)", (item, binding))

@@ -125,12 +125,35 @@ def findings(cursor, *, verified=True):
         cursor["event_id"] = last
 
 
+job = None
+
+
+def respond(cursor, health, status, now):
+    global job
+    if job is not None:
+        if job.poll() is None:
+            return
+        if job.returncode:
+            send(True, "Automatic response incomplete", "Review detections and the local activity log.")
+        else:
+            send(False, "Response review finished", "Check activity and quarantine in HearthAV.")
+        job = None
+    request = number(status,"request_id")
+    if (not request or request <= number(cursor,"response_id") or issues(health,status,now)
+            or guard.readiness(health)!="ready" or not guard.verify()["ok"]):
+        return
+    job = subprocess.Popen(["/usr/bin/python3","-I","-B","-S","/usr/lib/hearthav/response.py"],
+                           stdin=subprocess.DEVNULL, cwd="/", env={"HOME":str(Path.home()), "PATH":"/usr/bin:/bin"})
+    cursor["response_id"] = request
+
+
 def tick():
     now = int(time.time())
     saved = load(CURSOR)
     cursor = dict(saved)
     health, status = guard.health(), load(STATE/"status.json")
     alarms(cursor, health, status, now)
+    respond(cursor,health,status,now)
     try:
         findings(cursor, verified=not issues(health, status, now))
         cursor.pop("unreadable", None)

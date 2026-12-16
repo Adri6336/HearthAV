@@ -8,6 +8,7 @@ import json
 import select
 import signal
 import socket
+import sqlite3
 import queue
 import stat
 import threading
@@ -16,6 +17,7 @@ import time
 import behavior as bh
 import adaptive
 import preferences
+import response
 import events
 from scanner import (STATE, STALE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs, inspect_file,
                      safe, stamp, walk, xdg_dirs)
@@ -123,6 +125,8 @@ class Scans(threading.Thread):
         self.profile = None
         self.settings = preferences.DEFAULTS
         self.economy = False
+        self.responder = None
+        self.request_id = 0
 
     def observe(self, path, data, st, clean):
         p = self.settings
@@ -156,7 +160,7 @@ class Scans(threading.Thread):
             if self.profile is None:
                 outcomes, sha, tag = inspect_file(path, engine)
             else:
-                outcomes, sha, tag = inspect_file(path, engine, self.observe)
+                outcomes, sha, tag = inspect_file(path, engine, self.observe, deep=self.settings["deep_review"])
         except FileNotFoundError:
             with self.lock:
                 self.cache.pop(path, None)
@@ -175,6 +179,16 @@ class Scans(threading.Thread):
         for level, message in outcomes:
             if self.emit(level, path, message, sha) is not False:
                 self.count(level)
+                p = self.settings
+                if (level=="match" and tag and sha and self.responder and
+                        (p["auto_quarantine"] or p["pause_process"]) and
+                        -3600 <= time.time()-engine.info.get("db_time",0) < STALE):
+                    try:
+                        request = response.request(self.responder, path, sha, message, p)
+                        if request:
+                            self.request_id = request
+                    except (ValueError, OSError, RuntimeError, sqlite3.Error):
+                        self.emit("error", path, "Could not request an automatic response.")
 
     def run(self):
         try:
@@ -242,6 +256,8 @@ class Monitor:
         self.watches = bh.Watches()
         self.tasks = Queue()
         self.worker = Scans(self.tasks, log.emit)
+        if os.environ.get("HEARTHAV_BOOT") == "1":
+            self.worker.responder = log
         self.quick = EarlyReview(log.emit)
         self.startup = bh.Startup(log.emit, self.tasks.submit, startup)
         self.processes = bh.Processes(log.emit, xdg_dirs("Downloads")) if processes else None
@@ -354,7 +370,7 @@ class Monitor:
                     counts=counts, last_walk=self.last_reconcile,
                     last_drained=self.last_full, coverage_errors=self.coverage_errors,
                     baseline=self.profile.summary(), power=self.power,
-                    protections=self.settings, config_error=self.config_error,
+                    request_id=self.worker.request_id, protections=self.settings, config_error=self.config_error,
                     profile_error=self.profile_error, **info)
         events.save("status.json", data)
 

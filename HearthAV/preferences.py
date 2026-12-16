@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 from scanner import STATE, regular
-import time
 
 DEFAULTS = dict(energy="adaptive", sensitivity="balanced", learn=True, watch_processes=True,
                 inspect_maps=True, developer_watch=True, pause_process=False,
