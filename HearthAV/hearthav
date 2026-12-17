@@ -13,6 +13,7 @@ if os.geteuid() == 0 or os.getuid() != os.geteuid():
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import events
+import guard
 import scanner as s
 
 
@@ -20,7 +21,6 @@ def managed_entry():
     """Re-enter only the separately packaged native build, never a path from user settings."""
     if s.HERE != Path("/usr/lib/hearthav"):
         return
-    import guard
     if not guard.LSM or os.readlink("/proc/self/exe") == guard.DESK:
         return
     if not guard.verify()["ok"]:
@@ -43,7 +43,6 @@ def show_status():
         if policy == "unavailable":
             boot_ready = False
     if s.HERE == Path("/usr/lib/hearthav"):
-        import guard
         health = guard.health()
         state = guard.readiness(health)
         boot_ready = boot_ready and state == "ready"
@@ -192,6 +191,7 @@ def main():
         import audit
         return audit.cli(sys.argv[2:])
     parser = argparse.ArgumentParser(description="HearthAV · local Linux desktop scanner")
+    parser.add_argument("--version", action="version", version=f"HearthAV {guard.RELEASE}")
     commands = parser.add_subparsers(dest="command", required=True)
     for cmd, helptext in (
             ("status", "show the monitor heartbeat and coverage"), ("gui", "open the desktop app"),

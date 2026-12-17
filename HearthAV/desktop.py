@@ -234,7 +234,7 @@ class Window(Gtk.Window):
             put(side, nav)
             self.nav[name] = nav
         self.sidebar = label("Local protection", wrap=True, role="muted")
-        side.pack_end(label("HearthAV    4.0", role="muted"), False, False, 4)
+        side.pack_end(label(f"HearthAV    {guard.RELEASE}", role="muted"), False, False, 4)
         side.pack_end(self.sidebar, False, False, 4)
         self.actions = [
             button("Quick scan", lambda *_: self.start("scan"), True),

@@ -2,12 +2,13 @@
 """MCP over standard streams. Read-only by default. Optional scoped review decisions."""
 import json
 import sys
+import guard
 from audit import AuditError, NOTICE, tools_for, invoke
 
 MODERN = "2026-07-28"
 LEGACY = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 META = "io.modelcontextprotocol/"
-INFO = {"name": "hearthav-audit", "version": "4.0.0"}
+INFO = {"name": "hearthav-audit", "version": guard.RELEASE}
 CAPS = {"tools": {}}
 MAX_LINE = 65536
 INSTRUCTIONS = ("Read-only HearthAV history. Check hearthav_security first. Use hearthav_triage for priorities "

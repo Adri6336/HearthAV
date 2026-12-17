@@ -119,6 +119,7 @@ class Desk(unittest.TestCase):
         output = self.run_fixture("cli", *literal)
         self.assertEqual(output["route"], "cli.py")
         self.assertEqual(output["args"], literal)
+        self.assertEqual(self.run_fixture("cli", "--version")["args"], ["--version"])
         self.run_fixture("cli", "alerts", status=3)
 
     def test_response_and_private_pipe(self):

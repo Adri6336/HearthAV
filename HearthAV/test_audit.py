@@ -198,6 +198,7 @@ class Audit(unittest.TestCase):
         server=m.Server()
         out=server.handle(packet("initialize", {"protocolVersion": "2025-11-25"}))
         self.assertEqual(out["result"]["serverInfo"]["name"], "hearthav-audit")
+        self.assertEqual(out["result"]["serverInfo"]["version"], a.guard.RELEASE)
         for tool in server.handle(packet("tools/list"))["result"]["tools"]:
             self.assertTrue(tool["annotations"]["readOnlyHint"])
             self.assertFalse(tool["annotations"]["openWorldHint"])

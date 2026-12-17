@@ -234,7 +234,9 @@ def inventory(monitor, installed):
                 "Unexpected existing package scripts. Review with the system administrator.")
     guard_identity(allow_missing=True)
     guard_identity(allow_missing=True, identity="hearthav-shield", description="HearthAV execution policy")
-    require(installed in (None, "2.0.0", "2.0.1", "2.1.0", "2.1.1", "2.2.0", "2.2.1", "3.0.0", guard.RELEASE), "Different system package version. Review migration first.")
+    require(installed in (None, "2.0.0", "2.0.1", "2.1.0", "2.1.1", "2.2.0", "2.2.1",
+                          "3.0.0", "4.0.0", guard.RELEASE),
+            "Different system package version. Review migration first.")
     if installed is None:
         for folder in ("/usr/lib/hearthav", "/usr/share/hearthav", "/"+guard.LSM_LIB, "/"+guard.SESSION_DIR):
             if os.path.lexists(folder):

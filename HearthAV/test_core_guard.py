@@ -57,6 +57,20 @@ class CoreGuard(unittest.TestCase):
         return guard.sha(manifest.read_bytes())
 
     @patch.object(guard, "report")
+    def test_desktop_upgrade_keeps_existing_core_pin(self, report):
+        manifest = self.stage()
+        state, _ = self.cycle({})
+        old = state["core_manifest"]
+        # Earlier development builds used the signed desktop's version.
+        state.update(version="4.0.0", manifest="a"*64)
+        new = self.replace_package(manifest)
+        state, public = self.cycle(state)
+        self.assertEqual(state["version"], guard.RELEASE)
+        self.assertEqual(state["manifest"], "d"*64)
+        self.assertEqual(public["problems"], ["core_manifest_drift"])
+        self.assertEqual((state["core_manifest"], state["core_observed"]), (old, new))
+
+    @patch.object(guard, "report")
     def test_self_consistent_replacement_alarms_and_preserves_pin(self, report):
         manifest = self.stage()
         state, public = self.cycle({})
