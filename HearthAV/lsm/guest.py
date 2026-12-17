@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -IBS
 # SPDX-License-Identifier: GPL-2.0-only
-"""Harmless controls for the disposable guest with two test-only SSH grants."""
+"""Harmless controls for the disposable guest with test-only SSH and browser grants."""
 import ctypes
 import errno
 import mmap
@@ -12,11 +12,13 @@ import sys
 
 def denied(action, *args):
     try:
-        action(*args)
+        result = action(*args)
     except PermissionError as exc:
         if exc.errno == errno.EACCES:
             return
         raise
+    if action is os.open:
+        os.close(result)
     raise RuntimeError(f"Missing EACCES for {action!r} {args!r}")
 
 
@@ -50,12 +52,20 @@ def change_protection(path, expected):
             raise RuntimeError("Cannot release mapping")
 
 
-def granted_probe():
-    with subprocess.Popen(["/usr/bin/lsm-probe"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
+def granted_probe(probe):
+    with subprocess.Popen([probe], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
         try:
             if child.stdout.readline() != b"ready\n":
                 raise RuntimeError("Granted process controls failed")
-            denied(os.readlink, f"/proc/{child.pid}/exe")
+            proc = Path(f"/proc/{child.pid}")
+            if os.readlink(proc / "exe") != probe:
+                raise RuntimeError("Executable metadata unavailable")
+            with (proc / "maps").open("rb") as maps:
+                if not maps.readline():
+                    raise RuntimeError("Memory map metadata unavailable")
+            # This exercises an ATTACH-mode authorization check only. Never
+            # read, write, attach to or control the guest process's memory.
+            denied(os.open, proc / "mem", os.O_RDONLY | os.O_CLOEXEC)
         finally:
             child.communicate(b"q", timeout=5)
     if child.returncode:
@@ -100,6 +110,9 @@ def check():
         raise RuntimeError("Missing executable control or ordinary Downloads read")
     denied(run, control)
     execute = mmap.PROT_READ | mmap.PROT_EXEC
+    # An ungranted task may still map an empty anonymous executable page.
+    with mmap.mmap(-1, 4096, flags=mmap.MAP_ANONYMOUS | mmap.MAP_PRIVATE, prot=execute):
+        pass
     map_file(probe, execute)
     map_file(control, mmap.PROT_READ)
     denied(map_file, control, execute)
@@ -109,10 +122,14 @@ def check():
 
     ssh = Path(".ssh/core-fixture")
     aws = Path(".aws/core-fixture")
-    for path in (ssh, aws, Path(".config/chromium/core-fixture"), Path(".gnupg/core-fixture")):
+    stores = (".git-credentials", ".netrc", ".npmrc", ".pypirc", ".docker/config.json",
+              ".config/gh/core-fixture", ".config/gcloud/core-fixture", ".azure/core-fixture",
+              ".ssh/authorized_keys", ".config/chromium/core-fixture", ".gnupg/core-fixture")
+    for path in (ssh, aws, *map(Path, stores)):
         if not path.is_file() or path.stat().st_uid != 1000:
             raise RuntimeError("Expected an ordinary account-owned fixture")
         denied(path.read_bytes)
+        denied(os.open, path, os.O_WRONLY)
         denied(os.link, path, "unexpected-alias")
     allowed = run("/usr/bin/cat", ssh)
     refused = run("/usr/bin/cat", aws)
@@ -127,7 +144,20 @@ def check():
     if not result.returncode or result.stdout or b"Permission denied" not in result.stderr:
         raise RuntimeError("A copy inherited the executable grant")
 
-    granted_probe()
+    granted_probe("/usr/bin/lsm-probe")
+    granted_probe("/usr/bin/browser-probe")
+    for entry in (".local/share/systemd/user/core-fixture", ".local/share/dbus-1/services/core-fixture",
+                  ".claude/settings.json"):
+        path = Path(entry)
+        with path.open("rb"):
+            pass
+        denied(os.open, path, os.O_WRONLY)
+        denied(os.link, path, "unexpected-alias")
+        denied(path.unlink)
+        denied(path.rename, "moved")
+    for name in (".docker", ".claude", ".config", ".local/share/systemd",
+                 ".local/share/dbus-1", ".local/share", ".local"):
+        denied(Path(name).rename, "moved")
     doc = Path("Documents/core-fixture")
     if doc.read_bytes() != b"fixture\n":
         raise RuntimeError("Document control unavailable")

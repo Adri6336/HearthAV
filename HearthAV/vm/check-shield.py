@@ -275,7 +275,8 @@ def main():
         lines = out.decode(errors="replace").splitlines()
         print("\n".join(lines))
         policy = "CORE_INACTIVE_PASS" if args.no_bpf_lsm else "CORE_LSM_PASS"
-        if args.core and not {"CORE_SENSOR_PASS", policy, "CORE_JOB_PASS", "CORE_WATCHDOG_PASS"}.issubset(lines):
+        if args.core and not {"CORE_SENSOR_PASS", "CORE_EXTENDED_PASS", policy,
+                              "CORE_JOB_PASS", "CORE_WATCHDOG_PASS"}.issubset(lines):
             raise SystemExit("Missing core guest checks.")
         if args.core and not args.no_bpf_lsm and "CORE_DENIALS_PASS" not in lines:
             raise SystemExit("Missing denial counter check.")

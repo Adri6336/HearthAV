@@ -12,11 +12,14 @@ An alert alone never authorizes quarantine or a process action.
 
 hearthav-protect@UID.service enforces a separate kernel policy. Without
 administrator-configured grants it blocks access to the user's SSH, GPG,
-cloud and browser profile files and changes to Documents. It also denies
+cloud, developer and browser credential stores, and changes to Documents
+and selected startup files. It also denies
 execution and executable file mappings from Downloads, including later
 permission changes. New protected hard links are restricted even for
-granted applications. Grants restrict executable mappings and tracing and
-can break JIT runtimes. The journal reports cumulative denial counts.
+granted applications. A browser grant alone allows anonymous read-execute
+pages. Simultaneous write and execute permissions stay blocked for grants.
+Attach-mode checks remain restricted. A grant can still break a JIT runtime.
+The journal reports cumulative denial counts.
 Keep an independent administrator session available. Stop this unit to
 detach the policy. Pre-existing aliases and descriptors can remain usable.
 
@@ -30,5 +33,7 @@ as that UID inside the sandbox. Start it manually only for an intended
 desktop account. Never start it against an unreviewed existing directory.
 
 Stop jobs and disable and stop enabled instances before removal or upgrade.
+If the desktop guard has pinned this installation, follow the exact digest
+transition procedure in CORE.md before changing or removing the package.
 After package changes run systemctl daemon-reload. Recheck identities,
 unit definitions, kernel support and grants before restarting services.

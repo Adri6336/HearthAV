@@ -36,6 +36,16 @@ identity() {
     grep -Eq '^Seccomp:[[:space:]]+2$' "$proc"
     awk '/^Uid:/{exit ($2<61184 || $2>65519 || $2!=$3 || $2!=$4 || $2!=$5)}' "$proc"
 }
+# A private home hides the mount targets from the DynamicUser loader.
+# Exercise a separate filesystem, a bind mount and the managed volume path.
+mount -t tmpfs -o nodev,nosuid,mode=0700,uid=1000,gid=1000 tmpfs Documents
+cp -a document-source/. Documents/
+mount -o bind "$HOME/inbox-source" "$HOME/Downloads"
+mkdir -p /srv/hearthav/1000
+mount -t tmpfs -o nodev,nosuid,noexec,mode=0755 tmpfs /srv/hearthav/1000
+mkdir -m 0700 /srv/hearthav/1000/Downloads
+touch /srv/hearthav/1000/Downloads/empty
+chown -R 1000:1000 /srv/hearthav/1000/Downloads
 systemctl start "$sensor"
 check_guard() {
     /usr/bin/python3 -IBS -c '
@@ -57,6 +67,18 @@ child=$(cat "/proc/$pid/task/$pid/children" | awk 'NF==1 {print $1}')
 test -n "$child"
 identity "$child"
 as_user /usr/bin/npm -IBS /sensor_guest.py
+# These invocations have no download or build-tool parent. All code stays
+# in the trusted fixture and the only network operation is a payload-free
+# connection attempt. The guest has no network adapter.
+fixture='import runpy; runpy.run_path("/sensor_guest.py")'
+as_user /usr/bin/python3 -IBS -c "$fixture" inline
+printf '%s\n' "$fixture" | as_user /usr/bin/python3 -IBS - stdin
+as_user /usr/bin/python3 -IBS /sensor_guest.py authorized
+as_user /usr/bin/python3 -IBS /sensor_guest.py bind
+as_user /usr/bin/python3 -IBS /sensor_guest.py dedicated
+echo CORE_EXTENDED_PASS
+umount "$HOME/Downloads"
+umount "$HOME/Documents"
 # A different local UID cannot obtain the desktop's snapshot.
 /usr/bin/setpriv --reuid=980 --regid=980 --clear-groups /usr/bin/python3 -IBS -c '
 import socket
@@ -91,7 +113,8 @@ for _ in range(2):
     stream.poll(lambda *args: events.append(args))
 expected = [("review", "Kernel policy", text) for name, text in core_alerts.DENIALS.items()
             if name != "unresolved"]
-if stream.state != "connected" or events != expected:
+# Two explicit attach-mode checks. Read-only metadata must add no denials.
+if stream.state != "connected" or events != expected or stream.counts.get("ptrace") != 2:
     raise RuntimeError((events, stream.counts))
 print("CORE_DENIALS_PASS", flush=True)
 '
@@ -175,14 +198,27 @@ def prepare(stage, guest):
     (guest/"etc/systemd/system/multi-user.target.wants").mkdir(exist_ok=True)
     # Test-only grant. Never trust a generic reader on a workstation.
     (override/"test.conf").write_text("[Service]\nExecStart=\nExecStart=/usr/lib/hearthav-core/"
-                                     "hearth-gate --core 1000 --ssh /usr/bin/cat --ssh /usr/bin/lsm-probe\n")
+                                     "hearth-gate --core 1000 --ssh /usr/bin/cat --ssh /usr/bin/lsm-probe "
+                                     "--browser /usr/bin/browser-probe\n")
     subprocess.run(["cc", "-static", "-O2", "-Wall", "-Wextra", "-Werror", ROOT/"lsm/guest-probe.c",
                     "-o", guest/"usr/bin/lsm-probe"], check=True)
-    for folder in (".ssh", ".aws", ".config/chromium", "Documents", ".gnupg"):
+    shutil.copy(guest/"usr/bin/lsm-probe", guest/"usr/bin/browser-probe")
+    for folder in (".ssh", ".aws", ".config/chromium", "Documents", ".gnupg", ".config/gh",
+                   ".config/gcloud", ".azure", ".local/share/systemd/user", ".local/share/dbus-1/services"):
         dest = guest/"home/alex"/folder
-        dest.mkdir(mode=0o700)
+        dest.mkdir(mode=0o700, parents=True)
         (dest/"core-fixture").write_bytes(b"fixture\n")
-    nested = guest/"home/alex/Documents/Downloads"/("/".join(["sub"] * 16))
+    for filename in (".git-credentials", ".netrc", ".npmrc", ".pypirc", ".docker/config.json",
+                     ".claude/settings.json", ".ssh/authorized_keys"):
+        path = guest/"home/alex"/filename
+        path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        path.write_bytes(b"fixture\n")
+    # Mount over the original guest folders only for the sensor tests.
+    # Keep policy link controls on the same filesystem.
+    (guest/"home/alex/inbox-source").mkdir(mode=0o700)
+    (guest/"home/alex/inbox-source/empty").touch()
+    (guest/"home/alex/.profile").touch()
+    nested = guest/"home/alex/document-source/Downloads"/("/".join(["sub"] * 80))
     nested.mkdir(parents=True)
     for number in range(5):
         (nested/str(number)).touch()

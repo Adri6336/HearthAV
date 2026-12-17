@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0~dev2"
+VERSION = "0~dev3"
 DEB = f"hearthav-core_{VERSION}_amd64.deb"
 
 
