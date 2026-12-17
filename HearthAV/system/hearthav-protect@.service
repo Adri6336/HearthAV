@@ -9,6 +9,8 @@ StartLimitBurst=3
 Type=notify
 DynamicUser=yes
 User=hearth-guard-%i
+RuntimeDirectory=hearthav-protect-%i
+RuntimeDirectoryMode=0700
 # Explicit per-UID opt-in. Configure scoped grants in a root-owned drop-in.
 ExecStart=/usr/lib/hearthav-core/hearth-gate --core %i
 NotifyAccess=main

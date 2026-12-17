@@ -12,6 +12,14 @@
 #include <unistd.h>
 #include "config.h"
 
+// Only for conservative dentry checks where the kernel has no full path.
+const struct zone zones[] = {
+    {{"Downloads"}, DOWNLOADS}, {{"Documents"}, DOCUMENTS}, {{".ssh"}, SSH},
+    {{".gnupg"}, GNUPG}, {{".aws"}, CLOUD}, {{".kube"}, CLOUD},
+    {{"firefox"}, BROWSER}, {{"chromium"}, BROWSER},
+    {{"google-chrome"}, BROWSER}, {{"Brave-Browser"}, BROWSER}, {{""}, OTHER}
+};
+
 static int readers(struct policy *p) {
     const char *const paths[] = {"/usr/bin/python3", "/usr/bin/bash", "/usr/bin/dash"};
     _Static_assert(sizeof(paths)/sizeof(*paths) == INTERPRETERS, "reader count");

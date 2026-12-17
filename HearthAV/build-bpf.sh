@@ -45,7 +45,7 @@ if [ ! -x "$clang" ]; then clang="$tools/usr/bin/clang-14"; fi
     echo '};'
 } > "$work/program.h"
 set -- "$src.c"
-if [ "$component" = lsm ]; then set -- "$@" config.c; fi
+if [ "$component" = lsm ]; then set -- "$@" config.c report.c; fi
 cc -O2 -std=c11 -fPIE -pie -Wall -Wextra -Werror -Wformat=2 -D_FORTIFY_SOURCE=2 \
     -fstack-protector-strong -Wl,-s,-z,relro,-z,now,-z,noexecstack \
     -I"$libbpf/include" -I"$work" "$@" "$archive" -l:libelf.so.1 -l:libz.so.1 \

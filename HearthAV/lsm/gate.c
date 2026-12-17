@@ -14,6 +14,7 @@
 #include <unistd.h>
 #include "config.h"
 #include "program.h"
+#include "report.h"
 
 static int drop_privileges(void) {
     struct __user_cap_header_struct h = {.version = _LINUX_CAPABILITY_VERSION_3};
@@ -46,10 +47,11 @@ int main(int argc, char **argv) {
     // Only the embedded BPF object and the validated, frozen policy are loaded.
     struct bpf_object *obj = bpf_object__open_mem(program, sizeof(program), NULL);
     if (!obj || libbpf_get_error(obj)) return 1;
-    const char *const programs[] = {"hearth_exec", "hearth_mmap", "hearth_open",
+    const char *const programs[] = {"hearth_exec", "hearth_mmap", "hearth_open", "hearth_mprotect",
+                                    "hearth_ptrace", "hearth_link",
                                     "hearth_truncate", "hearth_unlink", "hearth_rmdir", "hearth_rename"};
     const size_t count = sizeof(programs)/sizeof(*programs);
-    const size_t active = p.core ? count : 3;
+    const size_t active = p.core ? count : 4;
     // Legacy deployments need neither CONFIG_SECURITY_PATH nor mutation hooks.
     for (size_t i = active; i < count; i++) {
         struct bpf_program *prog = bpf_object__find_program_by_name(obj, programs[i]);
@@ -64,6 +66,19 @@ int main(int argc, char **argv) {
     if (rules < 0 || bpf_map_update_elem(rules, &key, &p, BPF_ANY) || bpf_map_freeze(rules)) {
         perror("Cannot freeze policy");
         return 1;
+    }
+    int names = bpf_object__find_map_fd_by_name(obj, "names");
+    if (names < 0) return 1;
+    for (int i = 0; zones[i].scope; i++)
+        if (bpf_map_update_elem(names, &zones[i].key, &zones[i].scope, BPF_NOEXIST)) return 1;
+    if (bpf_map_freeze(names)) return 1;
+
+    struct report out = {0};
+    if (p.core) {
+        int denials = bpf_object__find_map_fd_by_name(obj, "denials");
+        if (denials < 0 || bpf_map_freeze(denials)) return 1;
+        out.live = mmap(NULL, sizeof(*out.live), PROT_READ, MAP_SHARED, denials, 0);
+        if (out.live == MAP_FAILED) return 1;
     }
     for (size_t i = 0; i < active; i++) {
         struct bpf_program *prog = bpf_object__find_program_by_name(obj, programs[i]);
@@ -87,11 +102,16 @@ int main(int argc, char **argv) {
         return 1;
     }
     bpf_object__close(obj);
+    if (p.core && start_report(&out, p.uid)) {
+        fputs("Cannot initialize private denial counters\n", stderr);
+        return 1;
+    }
     if (heartbeat(p.core ? "READY=1\nSTATUS=Core file and executable mapping policy active"
                          : "READY=1\nSTATUS=Downloads exec and interpreter hooks active")) return 1;
     int drift = 0;
     for (;;) {
         sleep(1);
+        if (p.core) update_report(&out);
         // Retain all links on drift. Replacing a trusted executable never
         // grants access to the replacement until a controlled restart.
         if (!drift) drift = changed(argc, argv, &p);

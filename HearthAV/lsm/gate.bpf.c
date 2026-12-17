@@ -12,22 +12,28 @@
 #pragma clang attribute push(__attribute__((preserve_access_index)), apply_to=record)
 #endif
 struct qstr { const unsigned char *name; };
-struct dentry { struct qstr d_name; };
+struct dentry { struct qstr d_name; struct dentry *d_parent; };
 struct path { void *mnt; void *dentry; };
 struct super_block { unsigned int s_dev; };
-struct inode { unsigned long i_ino; struct super_block *i_sb; unsigned short i_mode; };
+typedef struct { unsigned int val; } kuid_t;
+struct inode { unsigned long i_ino; struct super_block *i_sb; unsigned short i_mode; kuid_t i_uid; };
 struct file { struct path f_path; struct inode *f_inode; unsigned int f_mode, f_flags; };
 struct mm_struct { struct file *exe_file; };
-struct task_struct { struct mm_struct *mm; };
+struct vm_area_struct { struct file *vm_file; };
+struct cred { kuid_t uid; };
+struct fs_struct { struct path root; };
+struct task_struct { struct mm_struct *mm; struct fs_struct *fs; unsigned int ptrace; const struct cred *real_cred; };
 struct linux_binprm { struct file *file; };
 #ifndef HEARTH_GATE_TEST
 #pragma clang attribute pop
+extern int bpf_path_d_path(const struct path *path, char *buf, unsigned long buf__sz) __ksym __weak;
 #endif
 
 #define FMODE_READ 1
 #define FMODE_WRITE 2
 #define O_TRUNC 01000
 #define PROT_EXEC 4
+#define PROT_WRITE 2
 #define IFMT 0170000
 #define IFREG 0100000
 struct {
@@ -90,8 +96,65 @@ static __always_inline int interpreter(const struct policy *rule, struct buffer 
     return 0;
 }
 
-static __always_inline int allowed_image(const struct policy *rule, int scope) {
+struct {
+    __uint(type, BPF_MAP_TYPE_ARRAY);
+    __uint(max_entries, SCOPE_COUNT);
+    __uint(map_flags, BPF_F_MMAPABLE);
+    __type(key, __u32);
+    __type(value, __u64);
+} denials SEC(".maps");
+
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, 16);
+    __uint(map_flags, BPF_F_RDONLY_PROG);
+    __type(key, struct component);
+    __type(value, __u32);
+} names SEC(".maps");
+
+static __always_inline int deny(__u32 scope) {
+    __u64 *count = bpf_map_lookup_elem(&denials, &scope);
+    if (count) __sync_fetch_and_add(count, 1);
+    return -EACCES;
+}
+
+// A link source has no vfsmount argument. Check every ancestor name,
+// conservatively including matching components outside the account home.
+// For overlong paths also require the walk to reach the task's root mount.
+// No incomplete walk confers trust, even for an approved application.
+enum operation { READ_OPEN, WRITE_OPEN, EXECUTE, LINK };
+static __noinline int ancestry(struct dentry *d, int op) {
+    for (int i = 0; i < 128; i++) {
+        struct component name = {};
+        if (!d || bpf_probe_read_kernel_str(&name, sizeof(name), d->d_name.name) < 1)
+            return UNRESOLVED;
+        const __u32 *zone = bpf_map_lookup_elem(&names, &name);
+        if (zone) {
+            if (op == LINK) return *zone;
+            if (op == EXECUTE && *zone == DOWNLOADS) return DOWNLOADS;
+            if (op != EXECUTE && *zone != DOWNLOADS &&
+                (op == WRITE_OPEN || *zone != DOCUMENTS)) return *zone;
+        }
+        struct dentry *parent = d->d_parent;
+        if (parent == d) {
+            if (op == LINK) return OTHER;
+            struct task_struct *task = bpf_get_current_task_btf();
+            return task->fs && task->fs->root.dentry == d ? OTHER : UNRESOLVED;
+        }
+        d = parent;
+    }
+    return UNRESOLVED;
+}
+
+static __always_inline int unresolved_path(const struct path *path, int op) {
     struct task_struct *task = bpf_get_current_task_btf();
+    if (!task->fs || task->fs->root.mnt != path->mnt) return deny(UNRESOLVED);
+    int scope = ancestry(path->dentry, op);
+    return scope == OTHER ? 0 : deny(scope);
+}
+
+// A scope of zero asks whether the process holds *any* grant.
+static __always_inline int image_matches(const struct policy *rule, struct task_struct *task, int scope) {
     struct mm_struct *mm = task->mm;
     if (!mm) return 0;
     struct file *image = mm->exe_file;
@@ -100,8 +163,15 @@ static __always_inline int allowed_image(const struct policy *rule, int scope) {
     return granted(rule, scope, inode->i_sb->s_dev, inode->i_ino);
 }
 
+static __always_inline int allowed_image(const struct policy *rule, int scope) {
+    struct task_struct *task = bpf_get_current_task_btf();
+    return !task->ptrace && image_matches(rule, task, scope);
+}
+
 // All hooks honor a prior denial. No userspace round trip or pathname watch.
-static __always_inline int restrict_path(struct file *file, int exec, __u32 probe) {
+enum action { OPEN, EXEC, PROTECT };
+static __always_inline int restrict_path(struct file *file, int exec, __u32 probe,
+                                          unsigned long prot) {
     __u32 key = 0;
     const struct policy *rule = bpf_map_lookup_elem(&rules, &key);
     if (!rule) return 0;
@@ -110,6 +180,14 @@ static __always_inline int restrict_path(struct file *file, int exec, __u32 prob
         if (seen) *seen |= probe;
     }
     if (rule->uid != (__u32)bpf_get_current_uid_gid()) return 0;
+    if (prot && rule->core && rule->grants[0].ino &&
+        image_matches(rule, bpf_get_current_task_btf(), 0)) {
+        if (!file || (prot & PROT_WRITE)) return deny(MAPPING);
+        struct inode *inode = file->f_inode;
+        if (inode->i_uid.val || (inode->i_mode & (IFMT | 0022)) != IFREG)
+            return deny(MAPPING);
+    }
+    if (!file) return 0;
     int writing = 0;
     if (!exec) {
         if ((file->f_inode->i_mode & IFMT) != IFREG) return 0;
@@ -117,78 +195,114 @@ static __always_inline int restrict_path(struct file *file, int exec, __u32 prob
         if (!(file->f_mode & FMODE_READ) && !(rule->core && writing)) return 0;
     }
     struct buffer *buf = bpf_map_lookup_elem(&scratch, &key);
-    if (!buf) return -EACCES;
-    long n = bpf_d_path(&file->f_path, buf->bytes, PATH_BYTES);
-    if (n < 1) return (exec || rule->core || interpreter(rule, buf)) ? -EACCES : 0;
+    if (!buf) return deny(UNRESOLVED);
+    long n;
+    if (exec == PROTECT) {
+        // file_mprotect cannot use the legacy bpf_d_path helper.
+        n = bpf_ksym_exists(bpf_path_d_path) ?
+            bpf_path_d_path(&file->f_path, buf->bytes, PATH_BYTES) : -ENAMETOOLONG;
+    } else {
+        n = bpf_d_path(&file->f_path, buf->bytes, PATH_BYTES);
+    }
+    if (n == -ENAMETOOLONG && (rule->core || exec == PROTECT)) {
+        int op = exec ? EXECUTE : writing ? WRITE_OPEN : READ_OPEN;
+        return unresolved_path(&file->f_path, op);
+    }
+    if (n < 1) return (exec || rule->core || interpreter(rule, buf)) ? deny(UNRESOLVED) : 0;
     int scope = classify(rule, buf->bytes, exec, writing);
     if (scope == OTHER) return 0;
-    if (exec) return -EACCES;
-    if (!rule->core) return interpreter(rule, buf) ? -EACCES : 0;
-    return allowed_image(rule, scope) ? 0 : -EACCES;
+    if (exec) return deny(scope);
+    if (!rule->core) return interpreter(rule, buf) ? deny(scope) : 0;
+    return allowed_image(rule, scope) ? 0 : deny(scope);
 }
 
 SEC("lsm/file_open")
 int BPF_PROG(hearth_open, struct file *file, int ret) {
     (void)ctx;
     if (ret) return ret;
-    return restrict_path(file, 0, OBSERVED_OPEN);
+    return restrict_path(file, OPEN, OBSERVED_OPEN, 0);
 }
 
 SEC("lsm/bprm_check_security")
 int BPF_PROG(hearth_exec, struct linux_binprm *bprm, int ret) {
     (void)ctx;
     if (ret) return ret;
-    return restrict_path(bprm->file, 1, 0);
+    return restrict_path(bprm->file, EXEC, 0, 0);
 }
 
 SEC("lsm/mmap_file")
 int BPF_PROG(hearth_mmap, struct file *file, unsigned long reqprot,
              unsigned long prot, unsigned long flags, int ret) {
     (void)ctx; (void)reqprot; (void)flags;
-    if (ret || !file || !(prot & PROT_EXEC)) return ret;
-    return restrict_path(file, 1, OBSERVED_MMAP);
+    if (ret || !(prot & PROT_EXEC)) return ret;
+    return restrict_path(file, EXEC, OBSERVED_MMAP, prot);
+}
+
+SEC("lsm/file_mprotect")
+int BPF_PROG(hearth_mprotect, struct vm_area_struct *vma, unsigned long reqprot,
+             unsigned long prot, int ret) {
+    (void)ctx; (void)reqprot;
+    if (ret || !(prot & PROT_EXEC)) return ret;
+    return restrict_path(vma->vm_file, PROTECT, 0, prot);
+}
+
+SEC("lsm/ptrace_access_check")
+int BPF_PROG(hearth_ptrace, struct task_struct *target, unsigned int mode, int ret) {
+    (void)ctx; (void)mode;
+    if (ret) return ret;
+    __u32 key = 0;
+    const struct policy *rule = bpf_map_lookup_elem(&rules, &key);
+    if (rule && rule->core && rule->grants[0].ino && rule->uid == target->real_cred->uid.val &&
+        image_matches(rule, target, 0)) return deny(PTRACE);
+    return 0;
 }
 
 // path_* hooks supply a trusted parent path plus a locked dentry. The
 // verifier only accepts a kernel path for bpf_d_path. Append the leaf into
 // the extra space in the per-CPU buffer without manufacturing a path.
-static __always_inline int mutation(const struct path *path, struct dentry *leaf) {
+static __always_inline int mutation(const struct path *path, struct dentry *leaf, int link) {
     __u32 key = 0;
     const struct policy *rule = bpf_map_lookup_elem(&rules, &key);
     if (!rule || !rule->core || rule->uid != (__u32)bpf_get_current_uid_gid()) return 0;
     struct buffer *buf = bpf_map_lookup_elem(&scratch, &key);
-    if (!buf) return -EACCES;
+    if (!buf) return deny(UNRESOLVED);
     long n = bpf_d_path((struct path *)path, buf->bytes, PATH_BYTES);
-    if (n < 1 || n > PATH_BYTES) return -EACCES;
+    if (n == -ENAMETOOLONG) {
+        if (link) return deny(UNRESOLVED);
+        return unresolved_path(path, WRITE_OPEN);
+    }
+    if (n < 1 || n > PATH_BYTES) return deny(UNRESOLVED);
     if (leaf) {
         buf->bytes[n - 1] = '/';
         if (bpf_probe_read_kernel_str(buf->bytes + n, NAME_BYTES, leaf->d_name.name) < 1)
-            return -EACCES;
+            return deny(UNRESOLVED);
     }
     int scope = classify(rule, buf->bytes, 0, 1);
+    if (link && (scope != OTHER || classify(rule, buf->bytes, 1, 0) != OTHER))
+        return deny(HARDLINK);
     if (scope == OTHER) return 0;
-    return allowed_image(rule, scope) ? 0 : -EACCES;
+    return allowed_image(rule, scope) ? 0 : deny(scope);
 }
 
 SEC("lsm/path_truncate")
 int BPF_PROG(hearth_truncate, const struct path *path, int ret) {
     (void)ctx;
     if (ret) return ret;
-    return mutation(path, NULL);
+    return mutation(path, NULL, 0);
 }
 
 SEC("lsm/path_unlink")
 int BPF_PROG(hearth_unlink, const struct path *dir, struct dentry *dentry, int ret) {
     (void)ctx;
     if (ret) return ret;
-    return mutation(dir, dentry);
+    return mutation(dir, dentry, 0);
 }
 
 SEC("lsm/path_rmdir")
 int BPF_PROG(hearth_rmdir, const struct path *dir, struct dentry *dentry, int ret) {
     (void)ctx;
     if (ret) return ret;
-    return mutation(dir, dentry);
+    return mutation(dir, dentry, 0);
 }
 
 SEC("lsm/path_rename")
@@ -196,9 +310,22 @@ int BPF_PROG(hearth_rename, const struct path *old_dir, struct dentry *old_dentr
              const struct path *new_dir, struct dentry *new_dentry, unsigned int flags, int ret) {
     (void)ctx; (void)flags;
     if (ret) return ret;
-    ret = mutation(old_dir, old_dentry);
+    ret = mutation(old_dir, old_dentry, 0);
     if (ret) return ret;
-    return mutation(new_dir, new_dentry);
+    return mutation(new_dir, new_dentry, 0);
+}
+
+SEC("lsm/path_link")
+int BPF_PROG(hearth_link, struct dentry *source, const struct path *dir,
+             struct dentry *dest, int ret) {
+    (void)ctx;
+    if (ret) return ret;
+    __u32 key = 0;
+    const struct policy *rule = bpf_map_lookup_elem(&rules, &key);
+    if (!rule || !rule->core || rule->uid != (__u32)bpf_get_current_uid_gid()) return 0;
+    int scope = ancestry(source, LINK);
+    if (scope != OTHER) return deny(scope == UNRESOLVED ? UNRESOLVED : HARDLINK);
+    return mutation(dir, dest, 1);
 }
 
 char LICENSE[] SEC("license") = "GPL";

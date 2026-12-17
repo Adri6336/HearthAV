@@ -32,10 +32,10 @@ static __always_inline int classify(const struct policy *rule, const char *path,
 }
 
 static __always_inline int granted(const struct policy *rule, int scope, __u32 dev, __u64 ino) {
-    if (scope <= DOWNLOADS || !ino) return 0;
+    if (!ino || (scope && (scope <= DOWNLOADS || scope > DOCUMENTS))) return 0;
     for (int i = 0; i < MAX_GRANTS; i++) {
         const struct grant *grant = &rule->grants[i];
-        if (grant->scope == (__u32)scope && grant->ino == ino && grant->dev == dev) return 1;
+        if ((!scope || grant->scope == (__u32)scope) && grant->ino == ino && grant->dev == dev) return 1;
     }
     return 0;
 }

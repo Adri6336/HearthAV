@@ -9,7 +9,11 @@
 #define OBSERVED_OPEN 1
 #define OBSERVED_MMAP 2
 
-enum scope { OTHER, DOWNLOADS, SSH, GNUPG, CLOUD, BROWSER, DOCUMENTS };
+enum scope { OTHER, DOWNLOADS, SSH, GNUPG, CLOUD, BROWSER, DOCUMENTS,
+             HARDLINK, MAPPING, PTRACE, UNRESOLVED, SCOPE_COUNT };
+
+struct totals { __u64 count[SCOPE_COUNT]; };
+struct component { char name[16]; };
 
 struct identity {
     __u64 ino;
