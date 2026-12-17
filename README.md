@@ -1,16 +1,26 @@
-# HearthAV 4.0
+# HearthAV 4.1 RC1
 
-**Development checkout.** The [audit follow-up](HearthAV/AUDIT-FOLLOWUP.md) describes changes beyond the signed 4.0.0 release, including experimental detection, faster alerting and installation limits. The bundled binaries, package and signature still belong to 4.0.0. Use the [isolated source check](HearthAV/check-source.py) to evaluate the updated code.
+HearthAV is a Linux desktop antivirus for investigating warnings, reviewing evidence and deciding what happens next. Scans and investigations run locally.
+
+## Choose a build
+
+| Build | What it includes | Where to start |
+| --- | --- | --- |
+| Desktop `4.1.0~rc1` | Source candidate with kernel alerts in Activity, audit and MCP, plus independent checks of the optional core | [Build and test the desktop](HearthAV/README.md#rebuild-from-source) |
+| Core `0.1.0~rc1` | Separate experimental sensor, file policy and offline project sandbox | [Test in a disposable guest](HearthAV/CORE.md) |
+| Signed desktop `4.0.0` | Bundled archive, Debian package, native helpers and recovery tools | [Verify the release files](#signed-400-release-files) |
+
+**Both candidates are unsigned.** The 4.0.0 signature covers the original release. Use its extracted archive for installation. See the [audit findings, test results and remaining limits](HearthAV/AUDIT-FOLLOWUP.md#defense-core-review).
 
 ## Experimental defense core
 
-The [core guide](HearthAV/CORE.md) is the starting point for new deployments in a disposable guest. One build stages a [CO-RE kernel sensor](HearthAV/sensor/README.md), a [per-account file policy](HearthAV/lsm/README.md) and an [offline project launcher](HearthAV/sandbox/README.md). Each is opt-in. The service can report short-lived process activity to the desktop. The policy can deny access to credential stores, document changes and executable mappings from Downloads. **Review the scope first. Enabling every restriction without grants can break ordinary desktop applications.**
+Start with the [sensor](HearthAV/sensor/README.md) to review short-lived processes, credential access followed by network activity, and rapid document changes. The [file policy](HearthAV/lsm/README.md) can separately deny access to credential stores, changes to selected files and execution from Downloads. **Review grants before enabling enforcement.** Without them, ordinary desktop applications can lose access to their files.
 
-Earlier [execution gates](HearthAV/CORE.md#earlier-deployments) remain available for compatibility and fallback testing. The signed 4.0.0 artifacts do not include the new core.
+The [offline launcher](HearthAV/sandbox/README.md) runs a selected job in a disposable project copy. Each component is opt-in. Alerts alone never freeze a job or quarantine a file. See [earlier execution gates](HearthAV/CORE.md#earlier-deployments) for compatibility and fallback options.
 
 ## Desktop overview
 
-HearthAV is a Linux desktop antivirus for people who want to investigate a warning, understand the evidence and decide what happens next. Everything runs locally. Open **Overview** for a quick scan, **Activity** to review findings and **Investigate** to see related events. **Protection** and **Advanced** contain 14 settings.
+Open **Overview** for a quick scan, **Activity** to review findings and **Investigate** to see related events. **Protection** and **Advanced** contain 14 settings.
 
 ![HearthAV in the Pop!_OS test guest](HearthAV/HearthAV4-overview.png)
 
@@ -36,7 +46,7 @@ Select a finding in **Activity** and press **Ctrl+I**. In **Investigate**, selec
 
 For a confirmed false positive, use **Mark safe**. File decisions match the recorded SHA-256, path and rule. Open **Safe list** and choose **Undo safe** to restore alerts. An AI needs a separately authorized decision session to change approvals. Approvals do not override the kernel policy.
 
-## Release files
+## Signed 4.0.0 release files
 
 [Verify the signed checksum list](HearthAV/VERIFY.md) with a public-key fingerprint obtained through a separate trusted channel. The release-specific key by itself cannot establish publisher identity.
 

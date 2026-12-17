@@ -1,4 +1,6 @@
-# HearthAV 4.0.0 security review
+# HearthAV security review
+
+**4.1 RC1 adds an optional, separately packaged [defense core](CORE.md).** The [independent follow-up](AUDIT-FOLLOWUP.md#defense-core-review) covers the dev3 mechanisms carried into core 0.1 RC1. The release validation below applies to the named versions. The candidates are unsigned.
 
 **The original release validation included privileged installation, guest reboots and tamper tests.** The [new source changes](AUDIT-FOLLOWUP.md) have separate [managed guest](VM-MANAGED.md) and [fanotify guest](VM-SHIELD.md) results. See the [4.0 kernel and recovery tests](VM-4.md), the [3.0 Pop!_OS results and Debian user-space checks](VM-3.md), the [2.2.1 virtual UEFI results](UEFI-VM-TESTS.md), the [2.1.1 Pop!_OS results](POP-VM-TESTS.md) and the [earlier Ubuntu tests](VM-TESTS.md). The implementer performed this review. It carries no independent certification.
 
@@ -12,6 +14,8 @@ The review covered the installer, Debian archive, service definitions, Python en
 | Service manager | System systemd manages the services, mount restrictions and guard directories. | [Monitor unit](system/hearthav-monitor@.service), [guard unit](system/hearthav-guard.service) |
 | Boot monitor | Selected account with restricted filesystem writes, private temporary space, empty capabilities and no new privileges. Writes the account’s state. | [Monitor](monitor.py), [file scanner](scanner.py), [behavior checks](behavior.py) |
 | Integrity guard | Dedicated locked hearthav-verify system account, home hidden. Writes its runtime report and private checkpoint. No user-supplied paths, file execution or repair actions. | [Guard and fixed inventory](guard.py) |
+| Optional core sensor and policy | Separate dynamic service accounts drop active capabilities after setup. Runtime access is restricted to the service and enrolled UID. Only the policy enforces file restrictions. | [Sensor](sensor/README.md), [grants and limits](lsm/README.md#coverage), [guard approval](CORE.md#approving-a-core-upgrade-or-removal) |
+| Offline project job | Runs as the selected desktop UID in a disposable copy. Job output remains untrusted. | [Sandbox boundaries](sandbox/README.md), [manual job controls](CORE.md#run-an-offline-job) |
 | ClamAV worker | Unprivileged subprocess. Loads official databases, then applies Landlock and receives read-only descriptors over a private socket pair. | [Native code](engine.c), [build flags](build.sh) |
 | FreshClam | Existing OS updater, enabled for startup. It retains its own network and system permissions. | Distribution unit and /etc/clamav/freshclam.conf |
 | Desktop relay | Desktop account. Reads guard status, heartbeat and event summaries. Saves its own cursor. | [Relay](notify.py), [user unit](system/hearthav-notify.service) |

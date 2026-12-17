@@ -1,6 +1,8 @@
-# HearthAV defense core
+# HearthAV defense core 0.1 RC1
 
 **Experimental, local and opt-in. Use a disposable guest.** The standalone core runs independently of the desktop scanner. Start with observation. Enabling the file policy without grants blocks ordinary applications, including browsers, SSH clients and document editors. Keep a separate administrator session available.
+
+The unsigned `hearthav-core` package is version `0.1.0~rc1`. It carries the [reviewed dev3 implementation](AUDIT-FOLLOWUP.md#defense-core-review). For desktop reporting and integrity checks, pair it with `hearthav` version `4.1.0~rc1` from the [same checkout](README.md#rebuild-from-source). The signed desktop 4.0.0 predates this integration.
 
 | Component | Purpose | Who controls it |
 | --- | --- | --- |
@@ -26,7 +28,7 @@ work=$(mktemp -d)
 /usr/bin/python3 -IBS ../benchmarks/core_replay.py
 ```
 
-The output contains a staging tree under `usr/`. On Debian-family systems add `--deb` to the builder command to also produce `hearthav-core_0~dev3_amd64.deb` using dpkg-dev. The package has no maintainer scripts. The unkeyed checksums can check a local build for accidental changes. They do not authenticate a distributor.
+The output contains a staging tree under `usr/`. On Debian-family systems add `--deb` to the builder command to also produce `$work/core/hearthav-core_0.1.0~rc1_amd64.deb` using dpkg-dev. The package has no maintainer scripts. The unkeyed checksums can check a local build for accidental changes. They do not authenticate a distributor.
 
 Use `--tools /absolute/tree` for an unpacked compiler under `usr/bin` and `--libbpf /absolute/library` for a directory containing `libbpf.a` and `include/bpf/`. For a system compiler with a different name set `CLANG` to the executable's absolute path. The desktop's [isolated source check](check-source.py) also accepts `--core` to include sandbox and simulated policy tests. It needs the normal desktop build dependencies and ClamAV database.
 
@@ -47,11 +49,11 @@ The [policy controls](lsm/guest.py) check execution, mappings and protection cha
 
 ## Observe and investigate
 
-For a verified local build in a disposable Debian-family guest, install the development package there, reload systemd and start the sensor for the intended account. These examples use UID 1000. Check the account first.
+For a first installation, copy the verified package into a disposable Debian-family guest. Run these commands from the directory containing the package. Check that UID 1000 belongs to the intended account. For an existing installation, read the [upgrade procedure](#approving-a-core-upgrade-or-removal) first.
 
 ```sh
 getent passwd 1000
-sudo dpkg -i ./hearthav-core_0~dev3_amd64.deb
+sudo dpkg -i ./hearthav-core_0.1.0~rc1_amd64.deb
 sudo systemctl daemon-reload
 sudo systemctl start hearthav-sensor@1000.service
 systemctl status hearthav-sensor@1000.service
@@ -87,6 +89,8 @@ The rebuilt [guard](guard.py) checks the optional core package against a fixed i
 ### Approving a core upgrade or removal
 
 This section applies when the rebuilt desktop guard already has a core digest. Use an independently verified build to identify the intended new digest. The first observation establishes a local baseline. Checksums alone cannot authenticate the first installation or defend against a compromised administrator.
+
+The guard pins the digest of `usr/share/doc/hearthav-core/SHA256SUMS`. A package version change alone requires no new approval if this digest stays identical. The local dev3 and RC1 builds produced identical inventories. Compare your own builds because compiler and library differences can change the result. Upgrading the desktop preserves the existing core pin.
 
 1. Stop jobs and disable the sensor and policy instances for maintenance. Check the guard journal for any unresolved incident and compare the guard's `core_manifest` with the previous trusted build. `core_observed` is the currently observed digest and can differ during an alarm.
 2. Before an intentional upgrade, write the exact old and new SHA256SUMS digests to a temporary administrator-owned record. In this example `$work/core` is the new staging directory built above. For intentional removal set `next=absent` in place of the line deriving the new digest. Do not obtain the replacement digest from a disputed installation.
