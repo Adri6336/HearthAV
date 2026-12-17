@@ -60,11 +60,30 @@ class Responses(unittest.TestCase):
         r.handle(self.log, self.engine, self.ident)
         self.assertFalse(self.path.exists())
         key, info = next(vault.items())
+        self.assertRegex(key, r"^[0-9a-f]{32}$")
         self.assertEqual(info["sha"], self.sha)
         vault.restore(key)
         self.assertEqual(self.path.read_bytes(), b"inert")
         self.assertTrue(self.log.integrity()["valid"])
         self.assertFalse(r.request(self.log, self.path, self.sha, self.rule, self.config))
+
+    def test_restore_accepts_old_uuid_and_unrestricted_random_hex_identifiers(self):
+        for key in ("2c8decda7c474c60b54c89cedbbc7c2a", "80cdaf55ef9102145d717b76aff67210"):
+            with self.subTest(key=key):
+                with patch.object(vault.secrets, "token_hex", return_value=key) as token:
+                    self.assertEqual(vault.isolate(self.path, self.sha), key)
+                    token.assert_called_once_with(16)
+                self.assertEqual(vault.restore(key), self.path)
+                self.assertEqual(self.path.read_bytes(), b"inert")
+                self.assertTrue(self.log.integrity()["valid"])
+
+    def test_no_move_if_a_random_identifier_cannot_be_generated(self):
+        with patch.object(vault.secrets, "token_hex", side_effect=OSError("no entropy")):
+            with self.assertRaisesRegex(OSError, "no entropy"):
+                r.handle(self.log, self.engine, self.ident)
+        self.assertEqual(self.path.read_bytes(), b"inert")
+        self.assertEqual(list(vault.items()), [])
+        self.assertTrue(self.log.integrity()["valid"])
 
     def test_request_during_independent_engine_load(self):
         extra = self.path.with_name("second")

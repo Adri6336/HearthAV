@@ -2,6 +2,8 @@
 
 **16 December 2026 · Development sources for Linux x86-64**
 
+The [supervised session](apparmor/README.md) uses AppArmor for executable files and mappings and a [CPython launcher](python-policy/README.md) for script execution. It leaves ordinary data reads available in the tested applications. [New guest runs](VM-SESSION.md) exercise this mode with BPF LSM disabled and [reduce cold responder startup](COLD-START.md) while retaining independent checks. It covers only the selected session and Python runtime.
+
 The [optional Linux security hooks](DOWNLOADS-LSM.md) protect the ordinary Downloads path without a separate mount. They cover direct execution and file reads by the system Python 3, Bash and Dash while active. See the [VM results](VM-PLAIN.md) and [independent cold pattern verification](DAILY-PATTERN.md) for new coverage and limits.
 
 The highest priority is preventing harm before a signature is available. The [Downloads mount](MOUNT-POLICY.md) blocks direct launches from first placement, including legitimate programs. A private directory on existing storage suffices. An optional [interpreter gate](INTERPRETERS.md) blocks file opens from selected programs. The separate [in-home barrier](SHIELD.md) needs time to register new folders. The other changes help a person spot and investigate unfamiliar activity sooner. A file score, a behavior sequence or a burst of writes cannot independently move files or stop processes.

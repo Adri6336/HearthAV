@@ -5,8 +5,8 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import stat
-import uuid
 import events
 import ledger
 import mountpolicy
@@ -74,7 +74,7 @@ def home_path(path, *, restoring=False):
 def isolate(path, expected, actor="gui", *, authorize=None, verified_stamp=None):
     if actor == "automatic" and verified_stamp is None:
         raise ValueError("Missing independently verified download identity")
-    key = uuid.uuid4().hex
+    key = secrets.token_hex(16)
     return audited(key, actor, "quarantine",
                    lambda proof: _isolate(path, expected, key, verified_stamp), authorize)
 

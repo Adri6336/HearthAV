@@ -33,6 +33,11 @@ DESK = "/" + LSM_LIB + "/hearth-desk"
 # The opt-in build stages this flag alongside guard.py. Removing or adding
 # the flag after packaging causes an inventory mismatch on verification.
 LSM = os.path.lexists(Path(__file__).with_name(LSM_FLAG))
+SESSION_PROFILE = "hearthav-session.profile"
+SESSION = os.path.lexists(Path(__file__).with_name(SESSION_PROFILE))
+SESSION_DIR = "usr/lib/hearthav-session"
+SESSION_COMMAND = "usr/bin/hearthav-session"
+SESSION_PYTHON = SESSION_DIR+"/bin/python3"
 OPTIONAL = ("shield", "input") + (("lsm",) if LSM else ())
 OPTIONAL_PROPERTIES = "Type,User,Group,NotifyAccess,WatchdogUSec"
 for role in OPTIONAL:
@@ -51,13 +56,19 @@ LINKS = {"usr/bin/hearthav": "../lib/hearthav/hearthav",
              "../hearthav-notify.service"}
 EXEC = {LIB+"/hearthav", LIB+"/hearth-engine", LIB+"/hearth-shield"}
 BYTECODE = {}
-if LSM:
-    # Only the version-pinned edition ships checked-hash bytecode. Each
+if SESSION:
+    SOURCES.update({LIB+"/"+SESSION_PROFILE: SESSION_PROFILE,
+                    SESSION_COMMAND: "apparmor/hearthav-session", SESSION_PYTHON: "hearth-python3"})
+    EXEC.update({SESSION_COMMAND, SESSION_PYTHON})
+    LINKS[SESSION_PYTHON+".10"] = "python3"
+if LSM or SESSION:
+    # Only the version-pinned editions ship checked-hash bytecode. Each
     # entry is independently authenticated along with the source file.
     for module in ("scanner", "inspection", "mountpolicy", "events", "decisions",
                    "ledger", "preservation", "vault", "notify", "preferences"):
         BYTECODE[f"{LIB}/__pycache__/{module}.cpython-310.pyc"] = f"{LIB}/{module}.py"
     SOURCES.update({cache: SOURCES[src] for cache, src in BYTECODE.items()})
+if LSM:
     SOURCES[LIB+"/"+LSM_FLAG] = LSM_FLAG
     for helper in ("hearth-desk", "hearth-gate"):
         relative = LSM_LIB+"/"+helper
@@ -160,6 +171,10 @@ def verify(root=Path("/"), owner=0):
         directories.append(LIB+"/__pycache__")
     if LSM or os.path.lexists(root/LSM_LIB):
         directories.append(LSM_LIB)
+    if SESSION:
+        directories.extend([SESSION_DIR, SESSION_DIR+"/bin"])
+    elif os.path.lexists(root/SESSION_COMMAND) or os.path.lexists(root/SESSION_DIR):
+        failures.append(dict(path=SESSION_DIR, cause="unexpected_entries"))
     if not LSM and os.path.lexists(root/"usr/lib/systemd/system/hearthav-lsm@.service"):
         failures.append(dict(path="usr/lib/systemd/system/hearthav-lsm@.service", cause="unexpected_entries"))
     for directory in directories:
@@ -168,7 +183,9 @@ def verify(root=Path("/"), owner=0):
             inventory = {str(path.relative_to(root)) for path in (root/directory).iterdir()}
             if directory == LIB and BYTECODE:
                 inventory.discard(LIB+"/__pycache__")
-            if inventory - set(SOURCES) - {MANIFEST}:
+            if directory == SESSION_DIR and SESSION:
+                inventory.discard(SESSION_DIR+"/bin")
+            if inventory - set(SOURCES) - set(LINKS) - {MANIFEST}:
                 failures.append(dict(path=directory, cause="unexpected_entries"))
         except (ValueError, OSError):
             failures.append(dict(path=directory, cause="directory_access"))

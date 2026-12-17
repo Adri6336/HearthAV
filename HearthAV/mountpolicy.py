@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Verify an optional, administrator-provisioned mount. Never mount or remount."""
+from collections import namedtuple
 from contextlib import contextmanager
 import os
 from pathlib import Path
 import stat
-from typing import NamedTuple
 
 from preservation import PIN, mount, opened, require, user
 
@@ -24,12 +24,7 @@ def quarantine():
     return downloads().parent / "Quarantine"
 
 
-class Entry(NamedTuple):
-    parent: bytes
-    device: bytes
-    root: bytes
-    target: bytes
-    filesystem: bytes
+Entry = namedtuple("Entry", "parent device root target filesystem")
 
 
 def mount_table():

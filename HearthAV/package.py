@@ -5,6 +5,7 @@ import hashlib
 import io
 import os
 import platform
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -27,6 +28,8 @@ DEPENDENCIES = {"python3":"3.10", "python3-gi":"", "gir1.2-gtk-3.0":"", "systemd
                 "libclamav12":"1.5", "clamav":"1.5", "clamav-freshclam":"1.5", "libnotify-bin":""}
 if guard.LSM:
     DEPENDENCIES.update({"libelf1":"", "zlib1g":"", "libpython3.10":""})
+if guard.SESSION:
+    DEPENDENCIES.update({"apparmor":"3.0", "libpython3.10":""})
 DEPS = ", ".join(name+(f" (>= {version})" if version else "") for name, version in DEPENDENCIES.items())
 CONTROL = f"""Package: hearthav
 Version: {guard.RELEASE}
@@ -42,7 +45,19 @@ Description: User-level ClamAV scanner with a boot integrity guard
 EPOCH = "1700000000"
 
 
+def session_account(profile):
+    """Only the reviewed, unattached template may accompany this interpreter."""
+    match = re.search(rb"^profile hearthav-session-([a-z_][a-z0-9_-]{0,30}) ", profile, re.M)
+    template = (ROOT/"apparmor/hearthav-session-alex").read_bytes()
+    if not match or match[1] in (b"root", b"nobody") or template.replace(b"alex", match[1]) != profile:
+        raise ValueError("Invalid HearthAV session profile")
+    return match[1].decode("ascii")
+
+
 def files():
+    profile = ROOT / guard.SESSION_PROFILE
+    if os.path.lexists(profile) != guard.SESSION or (guard.SESSION and guard.LSM):
+        raise ValueError("Session and BPF LSM are separate optional builds")
     marker = ROOT / guard.LSM_FLAG
     if os.path.lexists(marker) != guard.LSM:
         raise ValueError("LSM package selection changed during the build")
@@ -50,7 +65,13 @@ def files():
     for path, src in guard.SOURCES.items():
         if path in guard.BYTECODE:
             continue
-        if src == guard.LSM_FLAG:
+        if src == guard.SESSION_PROFILE:
+            if profile.lstat().st_nlink != 1:
+                raise ValueError("Unexpected session profile link")
+            contents = guard.read_file(profile, 4096)
+            session_account(contents)
+            data[path] = contents
+        elif src == guard.LSM_FLAG:
             # Reject links, pipes and unknown versions before incorporating
             # this exact marker into the package inventory.
             if marker.lstat().st_nlink != 1:
@@ -63,7 +84,7 @@ def files():
             data[path] = (ROOT/src).read_bytes()
     # Check the exact payload, including the extensionless launcher, before any sudo step.
     for path, contents in data.items():
-        if path.endswith(".py") or path == guard.LIB+"/hearthav":
+        if path.endswith(".py") or path in (guard.LIB+"/hearthav", guard.SESSION_COMMAND):
             try:
                 compile(contents, path, "exec", dont_inherit=True)
             except (SyntaxError, ValueError) as exc:
@@ -71,7 +92,7 @@ def files():
     if guard.BYTECODE:
         import py_compile
         if sys.implementation.cache_tag != "cpython-310":
-            raise ValueError("The LSM build requires CPython 3.10")
+            raise ValueError("The optional build requires CPython 3.10")
         # Generate deterministic checked-hash entries from these exact bytes.
         # Never accept bytecode from the source tree or the user's cache.
         with tempfile.TemporaryDirectory(prefix="hearthav-compile-") as tmp:
@@ -83,7 +104,7 @@ def files():
                                    invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)
                 data[dest] = output.read_bytes()
     machine = {"amd64":62, "arm64":183, "riscv64":243, "ppc64el":21}[ARCH]
-    for helper in guard.EXEC - {guard.LIB+"/hearthav"}:
+    for helper in guard.EXEC - {guard.LIB+"/hearthav", guard.SESSION_COMMAND}:
         engine = data.get(helper, b"")
         if engine[:6]!=b"\x7fELF\x02\x01" or int.from_bytes(engine[18:20],"little") != machine:
             raise ValueError("Build a matching native "+helper+" before packaging")

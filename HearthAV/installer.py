@@ -235,11 +235,12 @@ def inventory(monitor, installed):
     guard_identity(allow_missing=True, identity="hearthav-shield", description="HearthAV execution policy")
     require(installed in (None, "2.0.0", "2.0.1", "2.1.0", "2.1.1", "2.2.0", "2.2.1", "3.0.0", guard.RELEASE), "Different system package version. Review migration first.")
     if installed is None:
-        for folder in ("/usr/lib/hearthav", "/usr/share/hearthav", "/"+guard.LSM_LIB):
+        for folder in ("/usr/lib/hearthav", "/usr/share/hearthav", "/"+guard.LSM_LIB, "/"+guard.SESSION_DIR):
             if os.path.lexists(folder):
                 directory(Path(folder), 0)
                 require(not any(Path(folder).iterdir()), "Unexpected files in the system installation directory.")
-        for name in (*guard.SOURCES, *guard.LINKS, guard.MANIFEST, "usr/lib/systemd/system/hearthav-lsm@.service"):
+        for name in (*guard.SOURCES, *guard.LINKS, guard.MANIFEST, guard.SESSION_COMMAND,
+                     "usr/lib/systemd/system/hearthav-lsm@.service"):
             require(not os.path.lexists("/"+name), "A system installation path already exists.")
         # DynamicUser leaves this root-owned reference behind on package removal.
         checkpoint = Path("/var/lib/hearthav-guard")
@@ -356,6 +357,10 @@ def main():
     inventory(monitor, installed)
     if args.operation == "install":
         blob = trusted_package(args.sha256)
+        if guard.SESSION:
+            profile = package.files()[0][guard.LIB+"/"+guard.SESSION_PROFILE]
+            require(package.session_account(profile) == user.pw_name,
+                    "The optional profile must match the enrolled account.")
         dependencies()
         layout = legacy_layout(home)
         state_folder(home, user.pw_uid)

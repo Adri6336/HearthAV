@@ -73,6 +73,56 @@ class Packages(Temporary):
     def verified(self, policy):
         return policy.verify(self.stage, os.getuid())["ok"]
 
+    @unittest.skipUnless(sys.implementation.cache_tag == "cpython-310", "Session targets Python 3.10")
+    def test_session_inventory_and_template(self):
+        shutil.copytree(ROOT/"apparmor", self.source/"apparmor")
+        generator = load(self.source/"apparmor/profile.py")
+        marker = self.source/guard.SESSION_PROFILE
+        raw = generator.render("alice")
+        marker.write_bytes(raw)
+        # Exercise the package validation using the rebuilt native binary
+        # as a stand-in for this edition's separate Python executable.
+        shutil.copyfile(ROOT/"hearth-engine", self.source/"hearth-python3")
+        policy, build = self.build_inputs(False)
+        self.assertTrue(policy.SESSION)
+        self.assertFalse(policy.LSM)
+        self.assertEqual(build.session_account(raw), "alice")
+        self.assertIn("apparmor", build.DEPENDENCIES)
+        self.assertFalse(any(k.startswith("etc/apparmor") for k in policy.SOURCES))
+        build.stage(self.stage)
+        self.assertTrue(self.verified(policy))
+        alias = self.stage/(policy.SESSION_PYTHON+".10")
+        self.assertEqual(os.readlink(alias), "python3")
+        alias.unlink()
+        alias.symlink_to("/usr/bin/python3")
+        self.assertFalse(self.verified(policy))
+        alias.unlink()
+        alias.symlink_to("python3")
+        for path in (policy.SESSION_COMMAND, policy.SESSION_PYTHON, policy.LIB+"/"+policy.SESSION_PROFILE):
+            target = self.stage/path
+            data = target.read_bytes()
+            target.write_bytes(data+b"\n")
+            self.assertFalse(self.verified(policy))
+            target.write_bytes(data)
+        extra = (self.stage/policy.SESSION_PYTHON).with_name("extra")
+        extra.touch()
+        self.assertFalse(self.verified(policy))
+        extra.unlink()
+        self.assertTrue(self.verified(policy))
+        for malformed in (b"", raw+b"\n", raw.replace(b"alice", b"root"),
+                          raw.replace(b"alice", b"bad/name"), raw.replace(b"deny ", b"")):
+            marker.write_bytes(malformed)
+            with self.assertRaises(ValueError):
+                build.files()
+        marker.unlink()
+        with self.assertRaises(ValueError):
+            build.files()
+        marker.write_bytes(raw)
+        mixed_policy, mixed_build = self.build_inputs(True)
+        self.assertTrue(mixed_policy.LSM and mixed_policy.SESSION)
+        with self.assertRaisesRegex(ValueError, "separate optional builds"):
+            mixed_build.files()
+
     @unittest.skipUnless(sys.implementation.cache_tag == "cpython-310", "Optional edition targets Python 3.10")
     def test_checked_bytecode_and_directory_are_verified(self):
         policy, build = self.build_inputs(True)

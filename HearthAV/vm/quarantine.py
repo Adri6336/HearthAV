@@ -44,6 +44,11 @@ def guest_only():
     if DESK.exists():
         require(Path(sys.executable) == FIXTURE and os.path.samefile("/proc/self/exe", FIXTURE),
                 "The protected guest must run the workload using the dedicated test executable")
+    if (LIB/"hearthav-session.profile").exists():
+        label = Path("/proc/self/attr/apparmor/current").read_text().strip()
+        require(os.path.samefile("/proc/self/exe", "/usr/lib/hearthav-session/bin/python3") and
+                label == "hearthav-session-alex (enforce)", "Missing supervised test session")
+        output("protected_session", profile=label, executable=sys.executable)
     for path in (HOME, STATE):
         require(path.resolve() == path and path.stat().st_uid == 1000 and
                 stat.S_IMODE(path.stat().st_mode) == 0o700, "Unexpected guest home or state")
@@ -153,6 +158,9 @@ def observe(db, path, mode, *, data=DATA, rule=None):
         file.write(data)
         file.flush()
         original = os.fstat(file.fileno())
+        # Bracket close itself so a descheduled writer cannot make the
+        # close-to-response target look faster than it was.
+        closing_at = monotonic()
     published = monotonic()
     first = ident = None
     actions = []
@@ -186,6 +194,7 @@ def observe(db, path, mode, *, data=DATA, rule=None):
                 # Each commit lies between the previous poll start and current poll end.
                 low, high = max(0, previous - first[1]), after - first[0]
                 return original, seq, dict(lower_ms=math.floor(low * 1000), upper_ms=math.ceil(high * 1000),
+                                           close_upper_ms=math.ceil((after - closing_at) * 1000),
                                            close_to_observed_ms=round((after - published) * 1000, 2))
         previous = before
         sleep(0.004)

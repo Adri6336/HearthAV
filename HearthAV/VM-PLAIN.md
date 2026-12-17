@@ -2,6 +2,8 @@
 
 **16 December 2026 · Unreleased x86-64 sources**
 
+The [later session tests](VM-SESSION.md) revisit the minimal guest after reducing responder imports, including a separate opt-in configuration with BPF LSM disabled and Python data reads permitted.
+
 Seven boots with the [BPF LSM policy](DOWNLOADS-LSM.md) active denied **1,120 of 1,120** immediate attempts in ordinary Downloads, including 420 by system Python 3. All 1,120 corresponding reads by `cat` succeeded. A separate boot without active BPF LSM verified that the loader refused readiness. The guest root filesystem permitted execution and Downloads shared its parent's mount ID. There was no second disk or bind mount for Downloads.
 
 ## Cold quarantine

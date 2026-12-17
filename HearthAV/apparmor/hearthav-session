@@ -1,0 +1,150 @@
+#!/usr/bin/python3 -IBS
+# SPDX-License-Identifier: GPL-2.0-only
+"""Opt in an unconfined user's supervised command to an already loaded AppArmor profile."""
+import errno
+import os
+from pathlib import Path
+import pwd
+import re
+import shutil
+import stat
+import sys
+
+HERE = Path("/usr/bin/hearthav-session")
+LIB = Path("/usr/lib/hearthav")
+PROFILE = LIB / "hearthav-session.profile"
+BIN = Path("/usr/lib/hearthav-session/bin")
+PATH = f"{BIN}:/usr/bin:/bin"
+AA_EXEC = "/usr/bin/aa-exec"
+PYTHON = "/usr/bin/python3"
+
+
+def require(ok, problem):
+    if not ok:
+        raise ValueError(problem)
+
+
+def label():
+    try:
+        return Path("/proc/self/attr/apparmor/current").read_text().strip()
+    except FileNotFoundError:
+        return Path("/proc/self/attr/current").read_text().strip()
+
+
+def trusted(path, *, executable=False):
+    for parent in path.parents:
+        st = parent.lstat()
+        require(stat.S_ISDIR(st.st_mode) and st.st_uid == 0 and not st.st_mode & 0o022,
+                "unsafe system directory")
+    st = path.lstat()
+    require(stat.S_ISREG(st.st_mode) and st.st_uid == 0 and not st.st_mode & 0o6022
+            and (not executable or st.st_mode & 0o111), "unsafe system file")
+    if executable:
+        try:
+            os.getxattr(path, "security.capability", follow_symlinks=False)
+        except OSError as exc:
+            if exc.errno not in (errno.ENODATA, errno.ENOTSUP):
+                raise
+        else:
+            raise ValueError("unexpected file capabilities")
+
+
+def account():
+    uid = os.getuid()
+    gid = os.getgid()
+    require(1000 <= uid < 60000 and os.getresuid() == (uid,)*3 and
+            gid != 0 and os.getresgid() == (gid,)*3,
+            "ordinary user required")
+    status = Path("/proc/self/status").read_text(encoding="ascii", errors="replace")
+    for field in ("CapPrm", "CapEff", "CapInh", "CapAmb"):
+        require(re.search(rf"^{field}:\s*0+$", status, re.M), "unexpected process capabilities")
+    entry = pwd.getpwuid(uid)
+    name = entry.pw_name
+    require(re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", name) and name not in ("root", "nobody"),
+            "unsupported account name")
+    home = Path("/home") / name
+    require(entry.pw_dir == os.environ.get("HOME") == str(home) and
+            os.environ.get("XDG_CONFIG_HOME", str(home / ".config")) == str(home / ".config"),
+            "unexpected home or desktop configuration")
+    return name, home
+
+
+def scope(name, home):
+    import guard
+    require(guard.verify()["ok"], "package integrity check failed")
+    import scanner
+    import preservation
+    profile = "hearthav-session-" + name
+    rules = PROFILE.read_text(encoding="ascii").splitlines()
+    root = home / "Downloads"
+    require("profile " + profile + " flags=(mediate_deleted) {" in rules and
+            f"    deny {root}/** mx," in rules, "packaged profile is for a different account")
+    require(scanner.response_root(home=home) == root, "expected the literal home Downloads folder")
+    with preservation.directory(home) as parent, preservation.directory(root) as target:
+        require(preservation.mount(parent) == preservation.mount(target),
+                "Downloads must be on the ordinary home mount")
+    return profile
+
+
+def command_path(name):
+    # The package pins libpython3.10. Never silently substitute that runtime
+    # for a requested, distinct version of system Python.
+    require(sys.implementation.cache_tag == "cpython-310", "session requires system CPython 3.10")
+    if re.fullmatch(r"(?:(?:/usr)?/bin/)?python3(?:\.10)?", name):
+        return str(BIN / "python3")
+    command = shutil.which(name, path=PATH)
+    require(command, "executable unavailable")
+    if os.path.samefile(command, PYTHON):
+        return str(BIN / "python3")
+    require(not re.fullmatch(r"(?:(?:/usr)?/bin/)?python3\.[0-9]+", os.path.normpath(name)),
+            "unsupported system Python version")
+    return command
+
+
+def confirm(argv):
+    # Even if called independently, this stage only executes when the kernel
+    # already reports the exact enforcing label. It never loads any policy.
+    try:
+        name, _ = account()
+        require(label() == f"hearthav-session-{name} (enforce)", "session profile is not enforcing")
+        require(argv and os.path.isabs(argv[0]), "missing absolute command")
+        command = command_path(argv[0])
+        os.execve(command, [command, *argv[1:]], {**os.environ, "PATH": PATH})
+    except (OSError, ValueError, KeyError) as exc:
+        raise SystemExit(f"HearthAV session refused: {exc}") from None
+
+
+def launch(argv):
+    require(sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode and
+            Path(__file__) == HERE and sys.executable == PYTHON, "use the installed session launcher")
+    require(argv and (os.path.isabs(argv[0]) or "/" not in argv[0]), "use a command name or absolute path")
+    require(Path("/sys/module/apparmor/parameters/enabled").read_text().strip() in ("Y", "1"),
+            "AppArmor is disabled")
+    require(label() == "unconfined", "refusing to change an existing security profile")
+    name, home = account()
+    for path in (HERE, Path(AA_EXEC), BIN / "python3", Path(PYTHON).resolve(strict=True)):
+        trusted(path, executable=True)
+    trusted(LIB / "guard.py")
+    trusted(PROFILE)
+    sys.path.insert(0, str(LIB))
+    profile = scope(name, home)
+    command = command_path(argv[0])
+    env = {key: value for key, value in os.environ.items() if key in (
+        "LANG", "LC_ALL", "LC_CTYPE", "TERM", "COLORTERM", "DISPLAY", "XAUTHORITY",
+        "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XDG_SESSION_TYPE")}
+    env.update(HOME=str(home), USER=name, LOGNAME=name, PATH=PATH)
+    # Enter before the first exec so normal application-specific profile
+    # transitions remain in force. No shell, string interpolation or fallback.
+    stage = ("import runpy,sys; "
+             "runpy.run_path('/usr/bin/hearthav-session')['confirm'](sys.argv[1:])")
+    os.execve(AA_EXEC, [AA_EXEC, "-i", "-p", profile, "--", PYTHON, "-IBS", "-c", stage,
+                        command, *argv[1:]], env)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        raise SystemExit("Usage: /usr/bin/hearthav-session COMMAND [ARG ...]")
+    try:
+        launch(sys.argv[1:])
+    except (OSError, RuntimeError, ValueError, KeyError, ImportError) as exc:
+        raise SystemExit(f"HearthAV session refused: {exc}") from None

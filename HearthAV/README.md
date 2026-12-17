@@ -2,6 +2,8 @@
 
 **Unreleased source changes.** See the [audit follow-up](AUDIT-FOLLOWUP.md) for the new functionality, measurements and remaining gaps. The installation steps refer to the original signed release. Run `python3 -IB check-source.py` with development headers and current databases to build and test the updated sources in a temporary folder.
 
+The [AppArmor session](apparmor/README.md) can protect a supervised command tree without BPF LSM or a Downloads mount. Its [Python 3.10 launcher](python-policy/README.md) checks scripts and imports while allowing normal file reads. This opt-in build leaves unrelated sessions and system interpreters alone. See the [guest results](VM-SESSION.md) and [cold startup changes](COLD-START.md).
+
 The [ordinary Downloads tests](VM-PLAIN.md) cover an optional [BPF LSM build](DOWNLOADS-LSM.md) for direct launches, system Python, Bash and Dash without a bind mount. This policy also blocks legitimate interpreter reads. The new [on-demand pattern verifier](DAILY-PATTERN.md) independently confirmed distinct files with one known rule. The full rescan still takes seconds.
 
 The [mount-based guest tests](VM-INTAKE.md) cover a [Downloads mount on existing storage](MOUNT-POLICY.md), the optional [interpreter gate](INTERPRETERS.md) and [independent on-demand verification](DAILY-HASH.md) of eligible whole-file hashes. The [warm responder](WARM-RESPONSE.md) covers a wider range of matches when memory permits. For the in-home fanotify service, review the [separate guest tests](VM-SHIELD.md) and the [new setup privilege](SHIELD.md#why-this-needs-elevated-access). [Local warning latency](FAST-DETECTION.md) and [time to quarantine](RESPONSE-TIMING.md) were measured separately.

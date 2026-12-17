@@ -2,6 +2,8 @@
 
 **Experimental source build for a single x86-64 desktop account. Disabled by default.** This option works with an ordinary directory on executable storage. It requires an administrator, kernel BTF, active [BPF LSM support](https://docs.kernel.org/bpf/prog_lsm.html) and both of the specific hooks below. It does not create a mount, replace the system interpreter, change boot parameters, or wait for a scanner verdict. See the [disposable guest tests](VM-PLAIN.md).
 
+For a supervised process tree on an AppArmor system without BPF LSM, see the separate [session build](apparmor/README.md). It preserves ordinary reads and checks Python execution only in its selected interpreter. The optional builds are mutually exclusive.
+
 ## What the policy does
 
 The [kernel program](lsm/gate.bpf.c) checks the real UID of the requesting task and the current kernel-resolved file path. The only enrolled prefix is `/home/<login>/Downloads/`, including the final slash. The loader accepts a regular desktop account with a matching home. The policy is in force only after the links attach and until they detach.

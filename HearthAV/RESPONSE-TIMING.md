@@ -1,5 +1,7 @@
 # Timing an automatic quarantine
 
+The [supervised guest tests](VM-SESSION.md) use a fresh independent worker per file and include a conservative upper bound from the start of file close. See [startup measurements](COLD-START.md) for the impact of fewer imports.
+
 The [pattern tests](VM-PLAIN.md) report both detection-to-commit bounds and the interval from file close through observation for distinct digests with one common signature.
 
 See the [cold and warm guest measurements](VM-INTAKE.md) for the [exact SHA-256 verifier](DAILY-HASH.md) and its full-engine control. The historical direct timings below used full engines.

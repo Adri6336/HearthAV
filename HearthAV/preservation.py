@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Create a fresh, manually detached Documents copy or check one against an external pin."""
-import argparse
 from contextlib import contextmanager
 import datetime
 import hashlib
@@ -326,6 +325,8 @@ def verify(path, expected):
 
 
 def cli(argv):
+    import argparse
+
     parser = argparse.ArgumentParser(prog="hearthav preserve", description=__doc__)
     parser.add_argument("directory", type=Path, help="private external destination or existing snapshot for --verify")
     parser.add_argument("--verify", metavar="MANIFEST_SHA256", help="check a snapshot against a separately saved hash")

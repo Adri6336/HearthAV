@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Named, unattached profile for one supervised, ordinary-user process tree.
+abi <abi/3.0>,
+
+profile hearthav-session-alex flags=(mediate_deleted) {
+    # Keep existing program-specific profile transitions when present.
+    / r,
+    /** pix,
+    /** rwklm,
+    deny /home/alex/Downloads/** mx,
+
+    network,
+    unix,
+    dbus,
+    signal,
+    ptrace (read, readby) peer=hearthav-session-alex,
+}

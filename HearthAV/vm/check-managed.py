@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -IB
 # SPDX-License-Identifier: GPL-2.0-only
-"""Exercise a managed account with existing storage or a second disposable volume."""
+"""Exercise a managed account with ordinary, restricted or session-scoped Downloads."""
 import argparse
 import json
 import os
@@ -72,6 +72,50 @@ for cap in CapInh CapPrm CapEff CapAmb; do
     test "$(grep "$cap" "/proc/$pid/status" | awk '{print $2}')" = 0000000000000000
 done
 as_user /usr/bin/hearth-fixture -IBS /plain.py
+"""
+SESSION = r"""
+mv Downloads/control outside
+echo 'XDG_DOWNLOAD_DIR="$HOME/Downloads"' > .config/user-dirs.dirs
+test ! -b /dev/vdb
+cat /sys/kernel/security/lsm
+echo
+if grep -qw bpf /sys/kernel/security/lsm; then exit 1; fi
+grep -qw apparmor /sys/kernel/security/lsm
+test ! -e /usr/lib/hearthav-lsm/hearth-gate
+as_user /usr/bin/python3 -IBS /usr/lib/hearthav/guard.py verify
+profile=/usr/lib/hearthav/hearthav-session.profile
+if as_user /usr/bin/hearthav-session /usr/bin/true; then exit 1; fi
+echo SESSION_NO_PROFILE_REFUSED
+/usr/sbin/apparmor_parser --config-file /dev/null -K -a "$profile"
+as_user /usr/bin/hearthav-session python3 -IBS /session.py
+as_user /bin/sh -c 'echo "print(73)" > Downloads/cli.py'
+for python in /usr/bin/python3 /usr/bin/python3.10 /bin/python3; do
+    if out=$(as_user /usr/bin/hearthav-session "$python" Downloads/cli.py 2>&1); then exit 1; fi
+    echo "$out" | grep -q 'HearthAV: blocked Python execution from Downloads'
+    test "$(as_user /usr/bin/hearthav-session "$python" -c 'print(open("Downloads/cli.py").read().strip())')" = 'print(73)'
+done
+as_user /usr/bin/unlink Downloads/cli.py
+echo SESSION_ABSOLUTE_PASS
+"""
+SESSION_END = r"""
+/usr/sbin/apparmor_parser --config-file /dev/null -K -R "$profile"
+if as_user /usr/bin/hearthav-session /usr/bin/true; then exit 1; fi
+echo SESSION_UNLOADED_REFUSED
+"""
+SESSION_NEGATIVE = r"""
+# Deliberately invalid states only in the throwaway policy-only guest.
+grep -qw hearth_vm_fixture /proc/cmdline || exit 1
+/usr/sbin/apparmor_parser --config-file /dev/null -K -a -C "$profile"
+if out=$(as_user /usr/bin/hearthav-session /usr/bin/true 2>&1); then exit 1; fi
+echo "$out" | grep -q 'session profile is not enforcing'
+echo SESSION_COMPLAIN_REFUSED
+/usr/sbin/apparmor_parser --config-file /dev/null -K -R "$profile"
+/usr/sbin/apparmor_parser --config-file /dev/null -K -a "$profile"
+printf '\n' >> "$profile"
+if out=$(as_user /usr/bin/hearthav-session /usr/bin/true 2>&1); then exit 1; fi
+echo "$out" | grep -q 'package integrity check failed'
+echo SESSION_DRIFT_REFUSED
+/usr/sbin/apparmor_parser --config-file /dev/null -K -R "$profile"
 """
 DETACH = r"""
 test "$(systemctl show hearthav-lsm@alex.service -p MainPID --value)" = "$pid"
@@ -230,6 +274,13 @@ def prepare(base, guest, args):
         for source in ROOT.glob(pattern):
             shutil.copy(source, work/source.name)
     shutil.copytree(ROOT/"system", work/"system")
+    if args.session:
+        shutil.copytree(ROOT/"apparmor", work/"apparmor")
+        subprocess.run([ROOT/"python-policy/build.sh", work/"hearth-python3"], check=True)
+        copy_deps(work/"hearth-python3", guest)
+        with (work/"hearthav-session.profile").open("xb") as output:
+            subprocess.run(["/usr/bin/python3", "-IBS", work/"apparmor/profile.py", "alex"],
+                           stdout=output, check=True)
     if args.plain:
         for name in ("hearth-gate", "hearth-desk", "hearth-lsm.enabled"):
             shutil.copy(args.plain/name, work/name)
@@ -309,16 +360,25 @@ def prepare(base, guest, args):
     if args.bind:
         start, end = check.index("test -b /dev/vdb"), check.index('chmod 755 "$install_root"')
         check = check[:start] + BIND + check[end:]
-    if args.inputs or args.plain:
+    if args.inputs or args.plain or args.session:
         for binary in ("/usr/bin/dash", "/usr/bin/bash"):
             shutil.copy(binary, guest/binary.lstrip("/"))
             copy_deps(binary, guest)
-    if args.plain:
+    if args.session or args.plain:
         # As on a distribution install, exercise the ordinary symlink and
         # its canonical versioned interpreter, including after an update.
         interpreter = guest/"usr/bin/python3"
         interpreter.rename(interpreter.with_name(version))
         interpreter.symlink_to(version)
+    if args.session:
+        for binary in ("/usr/sbin/apparmor_parser", "/usr/bin/aa-exec", "/usr/bin/env", "/usr/bin/true"):
+            shutil.copy(binary, guest/binary.lstrip("/"))
+            copy_deps(binary, guest)
+        (guest/"etc/apparmor.d/abi").mkdir(parents=True)
+        shutil.copy("/etc/apparmor.d/abi/3.0", guest/"etc/apparmor.d/abi/3.0")
+        shutil.copy(HERE/"session.py", guest/"session.py")
+        check = check[:check.index("install_root=")] + SESSION
+    if args.plain:
         shutil.copy("/usr/bin/python3", guest/"usr/bin/hearth-fixture")
         shutil.copy(HERE/"plain.py", guest/"plain.py")
         (wants/"hearthav-lsm@alex.service").symlink_to("/usr/lib/systemd/system/hearthav-lsm@.service")
@@ -328,7 +388,7 @@ def prepare(base, guest, args):
         (wants/"hearthav-input@alex.service").symlink_to("/usr/lib/systemd/system/hearthav-input@.service")
         check += INPUTS
     if args.race_only:
-        if not args.plain:
+        if not (args.plain or args.session):
             check += NEGATIVE
         if args.inputs:
             check += r"""
@@ -385,6 +445,13 @@ assert gate == dict(state="active", denied=40, unknown=0, overflow=0)'
 as_user /usr/bin/hearthav status | grep 'Downloads execution and script policy .* active'
 """
             check += DETACH
+    if args.session:
+        for workload in ("cold", "quarantine"):
+            check = check.replace(f"/usr/bin/python3 -IBS /{workload}.py",
+                                  f"/usr/bin/hearthav-session python3 -IBS /{workload}.py")
+        check += SESSION_END
+        if args.race_only:
+            check += SESSION_NEGATIVE
     (guest/"check").write_text(check+"echo MANAGED-VM-PASS\n")
     init = guest/"init"
     init.write_text(init.read_text().replace("chown -R 0:0 /etc", "chown -R 0:0 /var /etc"))
@@ -405,6 +472,7 @@ def main():
     parser.add_argument("--require-subsecond", action="store_true",
                         help="fail if any measured detection-to-commit upper bound reaches 1 s")
     parser.add_argument("--bind", action="store_true", help="use only the existing root filesystem")
+    parser.add_argument("--session", action="store_true", help="ordinary Downloads with AppArmor and no BPF LSM")
     parser.add_argument("--plain", type=Path, metavar="LSM_BUILD",
                         help="test a trusted lsm/build.sh output on unmounted ~/Downloads")
     parser.add_argument("--no-bpf", action="store_true", help="check the service refuses an unavailable hook")
@@ -421,6 +489,8 @@ def main():
     mode.add_argument("--calibrate", action="store_true")
     mode.add_argument("--cold", action="store_true", help="start a new independent engine for each trial")
     args = parser.parse_args()
+    if args.session and (args.plain or args.bind or args.inputs):
+        parser.error("--session uses its own policy on unmounted Downloads")
     if args.plain and (args.bind or args.inputs):
         parser.error("--plain uses the unmounted home directory and a separate LSM policy")
     if args.no_bpf and not (args.race_only and args.plain):
@@ -445,8 +515,10 @@ def main():
                "systemd.show_status=0 systemd.log_target=console"]
         if args.plain:
             cmd[-1] += " lsm=landlock,lockdown,yama,integrity,apparmor" + ("" if args.no_bpf else ",bpf")
+        elif args.session:
+            cmd[-1] += " apparmor=1 lsm=landlock,lockdown,yama,integrity,apparmor"
         for name, size, stage in (("guest", "1200M", ["-d", guest]), ("inbox", "128M", [])):
-            if (args.bind or args.plain) and name == "inbox":
+            if (args.bind or args.plain or args.session) and name == "inbox":
                 continue
             disk = base/(name+".raw")
             subprocess.run(["mke2fs", "-q", "-t", "ext4", *stage, "-F", "-E", "root_owner=0:0",
@@ -474,7 +546,7 @@ def main():
                     if args.cold and value.startswith("COLD_RESULT {"):
                         result = json.loads(value.split(" ", 1)[1])
                         timing = result["upper_ms"]
-                        closed = max(x["close_to_observed_ms"] for x in result["positive"])
+                        closed = max(x["close_upper_ms"] for x in result["positive"])
                     elif not args.cold and value.startswith("HEARTHAV_QUARANTINE {"):
                         report = json.loads(value.split(" ", 1)[1])
                         if report.get("stage") == "pass":

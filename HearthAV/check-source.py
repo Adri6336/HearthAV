@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """Build and test the working sources without replacing signed release artifacts."""
+import argparse
 import os
 from pathlib import Path
 import shutil
@@ -12,9 +13,13 @@ ROOT = Path(__file__).resolve().parent
 
 
 def main():
-    if os.getuid() == 0 or os.geteuid() != os.getuid() or len(sys.argv) > 2:
-        raise SystemExit("Run check-source.py [unpacked-development-headers] as an ordinary user.")
-    headers = [str(Path(sys.argv[1]).resolve(strict=True))] if len(sys.argv) == 2 else []
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("headers", nargs="?", type=Path, help="unpacked development headers")
+    parser.add_argument("--session", action="store_true", help="also run offline AppArmor and CPython tests")
+    args = parser.parse_args()
+    if os.getuid() == 0 or os.geteuid() != os.getuid():
+        parser.error("Run as an ordinary user.")
+    headers = [str(args.headers.resolve(strict=True))] if args.headers else []
     with tempfile.TemporaryDirectory(prefix="hearthav-check-") as folder:
         work = Path(folder)/"src"
         home = Path(folder)/"home"
@@ -25,6 +30,9 @@ def main():
             for source in ROOT.glob(pattern):
                 shutil.copy(source, work/source.name)
         shutil.copytree(ROOT/"system", work/"system")
+        shutil.copytree(ROOT/"apparmor", work/"apparmor", ignore=shutil.ignore_patterns("__pycache__"))
+        if args.session:
+            shutil.copytree(ROOT/"python-policy", work/"python-policy", ignore=shutil.ignore_patterns("__pycache__"))
         env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
 
         def run(*args):
@@ -42,6 +50,9 @@ def main():
         run(sys.executable, "-IB", "package.py")
         run("./hearthav", "self-test")
         run(sys.executable, "-B", "-m", "unittest", "discover", "-p", "test*.py")
+        if args.session:
+            run(sys.executable, "-IBS", "apparmor/test_session.py")
+            run(sys.executable, "-IB", "python-policy/test_launcher.py")
 
 
 if __name__ == "__main__":
