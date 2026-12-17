@@ -34,7 +34,7 @@ struct invocation {
 static int select_route(int argc, char **argv, struct invocation *job) {
     static const char *const commands[] = {
         "status", "gui", "monitor", "self-test", "vault", "settings", "preserve",
-        "audit", "mcp", "scan", "alerts", "quarantine", "restore", "-h", "--help"
+        "audit", "mcp", "scan", "alerts", "quarantine", "restore", "-h", "--help", "--version"
     };
     if(argc < 2) return 0;
     *job = (struct invocation){.argc=argc-1, .argv=argv+1};

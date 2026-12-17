@@ -62,9 +62,39 @@ int main(int argc, char **argv) {
         return 0;
     }
     assert(!stat("Incoming folder",&expected) && actual.st_ino==expected.st_ino);
+    maintain_tree(monotime());
     mark_tree(dup(download_fd),0,"");
     assert(!gaps && directories==1 && marks==1);
     drop();
+    if(getenv("CHURN")) {
+        int root_wd=branches[0].wd;
+        for(int i=0;i<MAX_DIRS+32;i++) {
+            assert(!mkdir("Incoming folder/temp",0700));
+            drain();
+            assert(!gaps && directories==2);
+            assert(!rmdir("Incoming folder/temp"));
+            drain();
+            assert(!gaps && directories==1 && branches[0].wd==root_wd);
+        }
+        assert(!mkdir("Incoming folder/a",0700));
+        assert(!mkdir("Incoming folder/a/sub",0700));
+        assert(!mkdir("Incoming folder/ab",0700));
+        drain();
+        assert(!gaps && directories==4);
+        assert(!rename("Incoming folder/a","Incoming folder/c"));
+        drain();
+        maintain_tree(monotime()+1500);
+        assert(!gaps && directories==4 && branches[0].wd==root_wd);
+        assert(!rename("Incoming folder/c","detached"));
+        drain();
+        assert(!gaps && directories==2 && !strcmp(branches[1].relative,"ab"));
+        maintain_tree(monotime()+1500);
+        assert(gaps);
+        assert(!mkdir("Incoming folder/ab/later",0700));
+        drain();
+        assert(directories==3 && !strcmp(branches[2].relative,"ab/later"));
+        return 0;
+    }
     assert(!mkdir("Incoming folder/added",0700));
     drain();
     assert(!gaps && directories==2 && marks==2);
@@ -89,9 +119,11 @@ int main(int argc, char **argv) {
     assert(fcntl(e.fd,F_GETFD)==-1 && errno==EBADF);
     assert(!rename("Incoming folder/bundle","outside"));
     drain();
-    assert(gaps);
+    maintain_tree(monotime()+1500);
+    assert(gaps && directories==3);
     assert(!mkdir("outside/after",0700));
-    drain();
+    struct pollfd pending={tree,POLLIN,0};
+    assert(poll(&pending,1,0)==0);
     assert(marks==5);
     gaps=0;
     assert(!rename(".config/user-dirs.dirs",".config/old"));
@@ -102,5 +134,12 @@ int main(int argc, char **argv) {
     assert(!mkdir("Incoming folder/over-limit",0700));
     drain();
     assert(gaps && marks==5);
+    maintain_tree(work_until-1);
+    assert(entries==MAX_ENTRIES);
+    maintain_tree(work_until);
+    assert(gaps && !entries);
+    assert(!mkdir("Incoming folder/next-window",0700));
+    drain();
+    assert(gaps && marks==6 && entries>0);
     return 0;
 }

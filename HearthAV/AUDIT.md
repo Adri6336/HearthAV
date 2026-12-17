@@ -91,7 +91,11 @@ Review the [platform guide](PLATFORM.md) before interpreting these fields. Use t
 
 The chain is local and unkeyed. Compare `activity.sequence` and `activity.head` with independent copies of the monitor’s `activity_checkpoint` journal entries at matching sequences. Review unexplained regressions, missing checkpoints and integrity failures before trusting decisions. A compromised account could fabricate an internally consistent history. Read-only queries provide no access to raw system journal entries, arbitrary files or administrator commands.
 
-## Protection status in 4.0
+## Protection status
+
+The 4.1 desktop can display events from the [optional core](CORE.md#desktop-and-guard-integration). In `hearthav audit list` and MCP results, `sensor.*` identifies a behavioral advisory, `protect.*` identifies a kernel denial and `coverage.*` can indicate missing observations. For example, `sensor.credential_local_dns` records a sequence of attempts. It cannot establish whether a resolver forwarded a request. A denial counter can combine multiple operations.
+
+In `hearthav audit security`, compare `guard.core_manifest` (the pinned digest) with `guard.core_observed` (the observed digest). If `guard.problems` includes `core_manifest_drift`, check the guard journal and independently verify the installed files. Follow the [approval procedure](CORE.md#approving-a-core-upgrade-or-removal) only for an intended change. The MCP server reports the desktop version. The separate audit API version remains `1.5`.
 
 The installed security query includes `shield`. The optional policy reports `off`, `active`, `stale` or `degraded`, along with counts for blocked execution attempts, protected system changes, watched directories, watches, queue overflows and gaps. Treat absent or stale data as unknown. A direct execution denial in Downloads does not prove malware. The policy cannot mediate every way of loading code. Inspect the configured service and local journal before drawing conclusions.
 

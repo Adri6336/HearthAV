@@ -1,0 +1,413 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Offline host tests. No BPF syscall, capability change or service start.
+#define _GNU_SOURCE
+#include <assert.h>
+#include <fcntl.h>
+#include <linux/types.h>
+#include <pwd.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+// Exercise the real fd walk with simulated ownership in unprivileged tests.
+static struct passwd account = {.pw_uid = 1200, .pw_dir = "/tmp"};
+static struct stat home;
+static int writable, foreign;
+
+static int metadata(int fd, struct stat *st) {
+    if (fstat(fd, st)) return -1;
+    if (st->st_dev == home.st_dev && st->st_ino == home.st_ino)
+        st->st_uid = account.pw_uid;
+    else
+        st->st_uid = S_ISREG(st->st_mode) && foreign ? 99 : 0;
+    if (writable && S_ISDIR(st->st_mode)) st->st_mode |= 0020;
+    return 0;
+}
+#define fstat metadata
+#define getpwuid(id) ((id) == account.pw_uid ? &account : NULL)
+#include "config.c"
+#undef fstat
+#undef getpwuid
+
+// Run the actual hook bodies using ordinary memory and scripted helpers.
+#define HEARTH_GATE_TEST
+#define __noinline __attribute__((noinline))
+static int path_kfunc = 1;
+#define bpf_ksym_exists(symbol) path_kfunc
+#define bpf_path_d_path bpf_d_path
+#define SEC(section)
+#define __uint(name, value) int name
+#define __type(name, type) type name
+#define BPF_PROG(name, ...) name(void *ctx, __VA_ARGS__)
+#define bpf_strncmp(a, size, b) strncmp((a), (b), (size))
+static int probe_failed;
+#define bpf_probe_read_kernel(buf, size, src) (probe_failed ? -EFAULT : (memcpy((buf), (src), (size)), 0))
+static __u64 uid = 1200, pid = 12;
+static struct task_struct *task_ptr;
+#define bpf_get_current_uid_gid() uid
+#define bpf_get_current_pid_tgid() (pid << 32)
+#define bpf_get_current_task_btf() task_ptr
+struct path;
+static long bpf_d_path(const struct path *source, char *buf, unsigned size);
+static long bpf_probe_read_kernel_str(void *buf, unsigned size, const void *str);
+static void *bpf_map_lookup_elem(void *map, const void *raw);
+#include "gate.bpf.c"
+
+static struct policy rule = {.uid=1200, .loader=42, .core=1, .home="/data/test/", .home_len=11};
+static struct buffer scratch_buf;
+static __u32 seen;
+static struct totals stats;
+
+static long bpf_probe_read_kernel_str(void *buf, unsigned size, const void *str) {
+    if (!str) return -ENOENT;
+    size_t n = strlen(str) + 1;
+    if (n > size) return -ENAMETOOLONG;
+    memcpy(buf, str, n);
+    return n;
+}
+
+static long bpf_d_path(const struct path *source, char *buf, unsigned size) {
+    return bpf_probe_read_kernel_str(buf, size, source->dentry);
+}
+
+static void *bpf_map_lookup_elem(void *map, const void *raw) {
+    if (map == &names) {
+        for (int i = 0; zones[i].scope; i++)
+            if (!memcmp(&zones[i].key, raw, sizeof(zones[i].key))) return (void *)&zones[i].scope;
+        return NULL;
+    }
+    const __u32 *key = raw;
+    if (map == &denials) {
+        assert(*key > 0 && *key < SCOPE_COUNT);
+        return &stats.count[*key];
+    }
+    assert(!*key);
+    if (map == &rules) return &rule;
+    if (map == &observed) return &seen;
+    assert(map == &scratch);
+    return &scratch_buf;
+}
+
+static void grants(void) {
+    char *args[] = {"hearth-gate", "--core", "1200", "--ssh", "/usr/bin/true", "--cloud", "/usr/bin/true"};
+    int fds[MAX_GRANTS];
+    struct policy p = {0};
+    assert(!stat(account.pw_dir, &home));
+    assert(configure(2, args, &p, fds));
+    assert(configure(4, args, &p, fds));
+    assert(configure(5+2*MAX_GRANTS, args, &p, fds));
+    char *bad[] = {"0", "1199", "01200", "+1200", "1200 ", "1200x", "60000"};
+    for (size_t i=0; i<sizeof(bad)/sizeof(*bad); i++) {
+        args[2] = bad[i];
+        assert(configure(3, args, &p, fds));
+    }
+    args[2] = "1200";
+    assert(!configure(3, args, &p, fds) && p.core && !p.grants[0].ino);
+    assert(!configure(7, args, &p, fds));
+    assert((fcntl(fds[0], F_GETFD) & FD_CLOEXEC) && p.grants[0].ino);
+    __u32 rights = rights_for(&p, p.grants[0].dev, p.grants[0].ino);
+    assert(rights == (SCOPE_BIT(SSH) | SCOPE_BIT(CLOUD)));
+    assert(!missing_scope(SSH, rights) && !missing_scope(CLOUD, rights));
+    assert(missing_scope(GNUPG, rights) == GNUPG);
+    assert(!changed(7, args, &p));
+    p.grants[0].ino++;
+    assert(changed(7, args, &p));
+    close(fds[0]);
+    close(fds[1]);
+    char *pairs[][2] = {{"--browser", "--ssh"}, {"--ssh", "--browser"},
+                        {"--browser", "--browser"}, {"--startup", "--developer"}};
+    for (size_t i=0; i<sizeof(pairs)/sizeof(*pairs); i++) {
+        args[3] = pairs[i][0];
+        args[5] = pairs[i][1];
+        assert(!configure(7, args, &p, fds));
+        rights = rights_for(&p, p.grants[0].dev, p.grants[0].ino);
+        assert(rights == (SCOPE_BIT(scope_of(args[3])) | SCOPE_BIT(scope_of(args[5]))));
+        assert(!p.grants[1].ino && !changed(7, args, &p));
+        close(fds[0]);
+        close(fds[1]);
+    }
+    writable = 1;
+    assert(configure(5, args, &p, fds));
+    writable = 0;
+    foreign = 1;
+    assert(configure(5, args, &p, fds));
+    foreign = 0;
+    args[3] = "--unknown";
+    assert(configure(5, args, &p, fds));
+    args[3] = "--documents";
+    char *invalid[] = {"true", "/usr/bin/../bin/true", "/usr//bin/true", "/usr/bin/",
+                       "/tmp/", "/usr", "/proc/self/exe", "/etc/passwd"};
+    for (size_t i=0; i<sizeof(invalid)/sizeof(*invalid); i++) {
+        args[4] = invalid[i];
+        assert(configure(5, args, &p, fds));
+    }
+}
+
+static void aliases_and_depth(void) {
+    struct dentry root = {.d_name.name=(unsigned char *)"/"};
+    root.d_parent = &root;
+    struct fs_struct fs = {.root.dentry=&root};
+    task_ptr->fs = &fs;
+    struct dentry folder = {.d_parent=&root, .d_name.name=(unsigned char *)".ssh"};
+    struct dentry leaf = {.d_parent=&folder, .d_name.name=(unsigned char *)"file"};
+    struct dentry dest = {.d_name.name=(unsigned char *)"other"};
+    struct path outside = {.dentry="/data/test"}, inside = {.dentry="/data/test/.ssh"};
+    __u64 initial = stats.count[HARDLINK];
+    assert(hearth_link(NULL, &leaf, &outside, &dest, -EPERM) == -EPERM);
+    assert(stats.count[HARDLINK] == initial);
+    assert(hearth_link(NULL, &leaf, &outside, &dest, 0) == -EACCES);
+    assert(stats.count[HARDLINK] == initial + 1);
+    assert(ancestry(&leaf, READ_OPEN) == SSH);
+    folder.d_name.name = (unsigned char *)"Documents";
+    assert(ancestry(&leaf, READ_OPEN) == OTHER);
+    assert(ancestry(&leaf, WRITE_OPEN) == DOCUMENTS);
+    assert(hearth_link(NULL, &leaf, &outside, &dest, 0) == -EACCES);
+    folder.d_name.name = (unsigned char *)"systemd";
+    assert(ancestry(&leaf, READ_OPEN) == OTHER);
+    assert(ancestry(&leaf, WRITE_OPEN) == STARTUP);
+    assert(ancestry(&leaf, LINK) == STARTUP);
+    folder.d_name.name = (unsigned char *)".git-credentials";
+    assert(ancestry(&leaf, READ_OPEN) == DEVELOPER);
+    assert(ancestry(&leaf, LINK) == DEVELOPER);
+    folder.d_name.name = (unsigned char *)"Documents-old";
+    assert(!hearth_link(NULL, &leaf, &outside, &dest, 0));
+    assert(hearth_link(NULL, &leaf, &inside, &dest, 0) == -EACCES);
+    uid++;
+    assert(!hearth_link(NULL, &leaf, &inside, &dest, 0));
+    uid--;
+    struct file file = {.f_path.dentry=&leaf};
+    struct vm_area_struct vma = {.vm_file=&file};
+    path_kfunc = 0;
+    rule.grants[0].ino++;
+    assert(!hearth_mprotect(NULL, &vma, 0, PROT_EXEC, 0));
+    folder.d_name.name = (unsigned char *)"Downloads";
+    assert(hearth_mprotect(NULL, &vma, 0, PROT_EXEC, 0) == -EACCES);
+    path_kfunc = 1;
+    rule.grants[0].ino--;
+    folder.d_name.name = (unsigned char *)"ordinary";
+    fs.root.dentry = &folder;
+    assert(ancestry(&leaf, WRITE_OPEN) == UNRESOLVED);
+    folder.d_parent = &leaf;
+    assert(ancestry(&leaf, LINK) == UNRESOLVED);
+    assert(hearth_link(NULL, &leaf, &outside, &dest, 0) == -EACCES);
+    task_ptr->fs = NULL;
+}
+
+static void scoped_paths(void) {
+    static const struct {
+        const char *path;
+        int read, write;
+    } cases[] = {
+        {".ssh/authorized_keys", SSH, SSH},
+        {".azure/session", CLOUD, CLOUD},
+        {".config/gcloud/private", CLOUD, CLOUD},
+        {".git-credentials", DEVELOPER, DEVELOPER},
+        {".netrc", DEVELOPER, DEVELOPER},
+        {".npmrc", DEVELOPER, DEVELOPER},
+        {".pypirc", DEVELOPER, DEVELOPER},
+        {".docker/config.json", DEVELOPER, DEVELOPER},
+        {".config/gh/hosts.yml", DEVELOPER, DEVELOPER},
+        {".local/share/systemd/user/subdir/unit", OTHER, STARTUP},
+        {".local/share/dbus-1/services/test", OTHER, STARTUP},
+        {".claude/settings.json", OTHER, STARTUP},
+        {".config", OTHER, CONFIG_PARENT},
+        {".docker", OTHER, DEVELOPER},
+        {".local", OTHER, STARTUP},
+        {".local/share", OTHER, STARTUP},
+        {".local/share/systemd", OTHER, STARTUP},
+        {".local/share/dbus-1", OTHER, STARTUP},
+        {".claude", OTHER, STARTUP},
+        {".azure-other/session", OTHER, OTHER},
+        {".config/gcloud-notes", OTHER, OTHER},
+        {".config/gh-old/file", OTHER, OTHER},
+        {".git-credentials-old", OTHER, OTHER},
+        {".pypirc/data", OTHER, OTHER},
+        {".docker/config.json.old", OTHER, OTHER},
+        {".docker/other", OTHER, OTHER},
+        {".claude/notes.json", OTHER, OTHER},
+        {".local/share/systemd/user-old/a", OTHER, OTHER},
+        {".local/share/dbus-1/services2", OTHER, OTHER},
+    };
+    struct policy legacy = rule;
+    legacy.core = 0;
+    for (size_t i=0; i<sizeof(cases)/sizeof(*cases); i++) {
+        char path[256];
+        snprintf(path, sizeof(path), "%s%s", rule.home, cases[i].path);
+        assert(classify(&rule, path, 0, 0) == cases[i].read);
+        assert(classify(&rule, path, 0, 1) == cases[i].write);
+        assert(classify(&rule, path, 1, 0) == OTHER);
+        assert(classify(&legacy, path, 0, 1) == OTHER);
+    }
+    __u32 rights = SCOPE_BIT(BROWSER) | SCOPE_BIT(DEVELOPER) | SCOPE_BIT(CLOUD);
+    assert(!missing_scope(CONFIG_PARENT, rights));
+    assert(missing_scope(CONFIG_PARENT, rights & ~SCOPE_BIT(BROWSER)) == BROWSER);
+    assert(missing_scope(CONFIG_PARENT, rights & ~SCOPE_BIT(DEVELOPER)) == DEVELOPER);
+    assert(missing_scope(CONFIG_PARENT, rights & ~SCOPE_BIT(CLOUD)) == CLOUD);
+}
+
+static void grant_integrity(void) {
+    struct cred cred = {.uid.val = rule.uid};
+    task_ptr->real_cred = &cred;
+    assert(hearth_ptrace(NULL, task_ptr, 0, -EPERM) == -EPERM);
+    assert(!hearth_ptrace(NULL, task_ptr, 0x01 | 0x08, 0));
+    assert(!hearth_ptrace(NULL, task_ptr, 0x01 | 0x10, 0));
+    assert(hearth_ptrace(NULL, task_ptr, PTRACE_MODE_ATTACH, -EPERM) == -EPERM);
+    assert(!stats.count[PTRACE]);
+    assert(hearth_ptrace(NULL, task_ptr, PTRACE_MODE_ATTACH | 0x08, 0) == -EACCES);
+    assert(hearth_ptrace(NULL, task_ptr, PTRACE_MODE_ATTACH | 0x10, 0) == -EACCES);
+    assert(stats.count[PTRACE] == 2);
+    cred.uid.val++;
+    assert(!hearth_ptrace(NULL, task_ptr, PTRACE_MODE_ATTACH, 0));
+    task_ptr->real_cred = NULL;
+    struct inode inode = {.i_mode=IFREG|0755};
+    struct file file = {.f_inode=&inode, .f_path.dentry="/usr/lib/fixture.so"};
+    struct vm_area_struct vma = {.vm_file=&file};
+    assert(hearth_mprotect(NULL, &vma, 0, PROT_EXEC, -EPERM) == -EPERM);
+    assert(!hearth_mprotect(NULL, &vma, 0, PROT_EXEC, 0));
+    assert(!hearth_mmap(NULL, &file, 0, PROT_EXEC, 0, 0));
+    assert(hearth_mmap(NULL, &file, 0, PROT_WRITE|PROT_EXEC, 0, 0) == -EACCES);
+    assert(hearth_mmap(NULL, NULL, 0, PROT_EXEC, 0, 0) == -EACCES);
+    inode.i_mode |= 0020;
+    assert(hearth_mmap(NULL, &file, 0, PROT_EXEC, 0, 0) == -EACCES);
+    assert(hearth_mprotect(NULL, &vma, 0, PROT_EXEC, 0) == -EACCES);
+    inode.i_mode &= ~0020;
+    inode.i_uid.val = rule.uid;
+    assert(!hearth_mprotect(NULL, &vma, 0, PROT_WRITE, 0));
+    assert(hearth_mprotect(NULL, &vma, 0, PROT_EXEC, 0) == -EACCES);
+    assert(hearth_mmap(NULL, &file, 0, PROT_EXEC, 0, 0) == -EACCES);
+    assert(stats.count[MAPPING] == 6);
+    const unsigned rx = PROT_READ | PROT_EXEC;
+    struct vm_area_struct empty = {0};
+    for (int scope = SSH; scope <= STARTUP; scope++) {
+        rule.grants[0].rights = SCOPE_BIT(scope);
+        int expected = scope == BROWSER ? 0 : -EACCES;
+        assert(hearth_mmap(NULL, NULL, 0, rx, 0, 0) == expected);
+        assert(hearth_mprotect(NULL, &empty, 0, rx, 0) == expected);
+        assert(hearth_mprotect(NULL, &empty, 0, PROT_EXEC, 0) == -EACCES);
+        assert(hearth_mmap(NULL, NULL, 0, rx|PROT_WRITE, 0, 0) == -EACCES);
+        assert(hearth_mprotect(NULL, &empty, 0, rx|PROT_WRITE, 0) == -EACCES);
+        assert(hearth_mmap(NULL, &file, 0, rx, 0, 0) == -EACCES);
+        assert(hearth_mprotect(NULL, &vma, 0, rx, 0) == -EACCES);
+        rule.grants[0].rights |= SCOPE_BIT(BROWSER);
+        assert(hearth_mmap(NULL, NULL, 0, rx, 0, 0) == expected);
+        assert(hearth_mprotect(NULL, &empty, 0, rx, 0) == expected);
+    }
+    rule.grants[0].rights = SCOPE_BIT(SSH);
+    file.f_mode = FMODE_READ;
+    file.f_path.dentry = "/data/test/.ssh/file";
+    task_ptr->ptrace = 1;
+    assert(hearth_open(NULL, &file, 0) == -EACCES);
+    task_ptr->ptrace = 0;
+    assert(!hearth_open(NULL, &file, 0));
+}
+
+static void mutations(void) {
+    struct path outside = {.dentry="/data/test"}, docs = {.dentry="/data/test/Documents"};
+    struct path secret = {.dentry="/data/test/.aws/config"};
+    struct dentry name = {.d_name.name=(unsigned char *)"note"};
+    struct dentry folder = {.d_name.name=(unsigned char *)"Documents"};
+    assert(hearth_truncate(NULL, &secret, -EPERM) == -EPERM);
+    assert(hearth_truncate(NULL, &secret, 0) == -EACCES);
+    assert(hearth_unlink(NULL, &docs, &name, 0) == -EACCES);
+    assert(hearth_rmdir(NULL, &outside, &folder, 0) == -EACCES);
+    assert(hearth_rename(NULL, &docs, &name, &outside, &name, 0, -EPERM) == -EPERM);
+    assert(hearth_rename(NULL, &docs, &name, &outside, &name, 0, 0) == -EACCES);
+    assert(hearth_rename(NULL, &outside, &name, &docs, &name, 0, 0) == -EACCES);
+    assert(hearth_rename(NULL, &outside, &name, &outside, &folder, 0, 0) == -EACCES);
+    assert(!hearth_rename(NULL, &outside, &name, &outside, &name, 0, 0));
+    folder.d_name.name = (unsigned char *)".config";
+    assert(hearth_rename(NULL, &outside, &folder, &outside, &name, 0, 0) == -EACCES);
+    struct path config = {.dentry="/data/test/.config"};
+    assert(!hearth_unlink(NULL, &config, &name, 0));
+}
+
+static void hooks(void) {
+    struct super_block sb = {.s_dev=7};
+    struct inode image_inode = {.i_ino=55, .i_sb=&sb};
+    struct file image = {.f_inode=&image_inode, .f_path.dentry="/usr/bin/test"};
+    struct mm_struct mm = {.exe_file=&image};
+    struct task_struct task = {.mm=&mm};
+    task_ptr = &task;
+    struct inode node = {.i_mode=IFREG};
+    struct file file = {.f_mode=FMODE_READ, .f_inode=&node, .f_path.dentry="/data/test/Downloads/file"};
+    struct linux_binprm bprm = {.file=&file};
+    assert(hearth_open(NULL, &file, -EPERM) == -EPERM);
+    assert(hearth_exec(NULL, &bprm, -EPERM) == -EPERM);
+    assert(hearth_mmap(NULL, &file, 0, PROT_EXEC, 0, -EPERM) == -EPERM);
+    assert(!hearth_mmap(NULL, NULL, 0, PROT_EXEC, 0, 0));
+    probe_failed = 1;
+    assert(hearth_mmap(NULL, &file, 0, PROT_EXEC, 0, 0) == -EACCES);
+    uid++;
+    assert(!hearth_mmap(NULL, &file, 0, PROT_EXEC, 0, 0));
+    uid--;
+    probe_failed = 0;
+    assert(!hearth_mmap(NULL, &file, 0, 1, 0, 0));
+    assert(hearth_mmap(NULL, &file, 0, PROT_EXEC|1, 0, 0) == -EACCES);
+    assert(hearth_exec(NULL, &bprm, 0) == -EACCES);
+    assert(!hearth_open(NULL, &file, 0));
+    uid++;
+    pid = 42;
+    assert(!hearth_exec(NULL, &bprm, 0));
+    assert(!hearth_open(NULL, &file, 0) && seen == OBSERVED_OPEN);
+    assert(!hearth_mmap(NULL, &file, 0, PROT_EXEC, 0, 0));
+    assert(seen == (OBSERVED_OPEN|OBSERVED_MMAP));
+    uid--;
+    pid = 12;
+    char *outside[] = {"/data/test/Downloads", "/data/test/Downloads2/file", "/data/test/.ssh-old/secret",
+                       "/data/test2/.aws/config", "/data/test/data/Documents/report", "/usr/bin/tool"};
+    for (size_t i=0; i<sizeof(outside)/sizeof(*outside); i++) {
+        file.f_path.dentry = outside[i];
+        assert(!hearth_open(NULL, &file, 0) && !hearth_exec(NULL, &bprm, 0));
+    }
+    char *protected[] = {"/data/test/.aws/config", "/data/test/.kube/config",
+                         "/data/test/.gnupg/private-keys-v1.d/secret", "/data/test/.mozilla/firefox/a/key4.db",
+                         "/data/test/.config/chromium/Default/Cookies", "/data/test/.config/google-chrome/a",
+                         "/data/test/.config/BraveSoftware/Brave-Browser/a"};
+    rule.grants[0] = (struct grant){.rights=SCOPE_BIT(SSH), .dev=7, .ino=55};
+    aliases_and_depth();
+    grant_integrity();
+    for (size_t i=0; i<sizeof(protected)/sizeof(*protected); i++) {
+        file.f_path.dentry = protected[i];
+        assert(hearth_open(NULL, &file, 0) == -EACCES);
+    }
+    file.f_path.dentry = "/data/test/.ssh/private";
+    assert(!hearth_open(NULL, &file, 0));
+    sb.s_dev++;
+    assert(hearth_open(NULL, &file, 0) == -EACCES);
+    sb.s_dev--;
+    image_inode.i_ino++;
+    assert(hearth_open(NULL, &file, 0) == -EACCES);
+    task.mm = NULL;
+    assert(hearth_open(NULL, &file, 0) == -EACCES);
+    task.mm = &mm;
+    file.f_path.dentry = "/data/test/Documents/subtree/report";
+    assert(!hearth_open(NULL, &file, 0));
+    file.f_flags = O_TRUNC;
+    assert(hearth_open(NULL, &file, 0) == -EACCES);
+    file.f_flags = 0;
+    file.f_mode = FMODE_WRITE;
+    assert(hearth_open(NULL, &file, 0) == -EACCES);
+    file.f_mode |= FMODE_READ;
+    assert(hearth_open(NULL, &file, 0) == -EACCES);
+    mutations();
+    rule.grants[MAX_GRANTS-1] = (struct grant){.rights=SCOPE_BIT(DOCUMENTS), .dev=7, .ino=56};
+    assert(!hearth_open(NULL, &file, 0));
+    file.f_path.dentry = NULL;
+    assert(hearth_open(NULL, &file, 0) == -EACCES);
+    assert(hearth_exec(NULL, &bprm, 0) == -EACCES);
+    rule.core = 0;
+    file.f_path.dentry = "/data/test/.ssh/private";
+    assert(!hearth_open(NULL, &file, 0));
+    file.f_path.dentry = "/data/test/Downloads/file";
+    assert(!hearth_open(NULL, &file, 0));
+    strcpy(rule.readers[0].name, "/usr/bin/test");
+    assert(hearth_open(NULL, &file, 0) == -EACCES);
+    assert(hearth_exec(NULL, &bprm, 0) == -EACCES);
+}
+
+int main(void) {
+    grants();
+    scoped_paths();
+    hooks();
+    puts("LSM offline policy and loader configuration tests passed.");
+}

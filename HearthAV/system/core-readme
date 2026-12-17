@@ -1,0 +1,39 @@
+HearthAV core development build
+
+For disposable test systems only. No service starts on installation. Read
+HearthAV/CORE.md in the matching source tree before enabling anything.
+The desktop monitor and the ClamAV scanner are distributed separately.
+
+hearthav-sensor@UID.service observes a numeric UID (1000 through 59999).
+Its journal contains advisory behavior signals and loss notifications.
+Loopback DNS and remote network attempts have separate advisories.
+Loss leaves gaps in the observations and preserves bounded earlier evidence.
+An alert alone never authorizes quarantine or a process action.
+
+hearthav-protect@UID.service enforces a separate kernel policy. Without
+administrator-configured grants it blocks access to the user's SSH, GPG,
+cloud, developer and browser credential stores, and changes to Documents
+and selected startup files. It also denies
+execution and executable file mappings from Downloads, including later
+permission changes. New protected hard links are restricted even for
+granted applications. A browser grant alone allows anonymous read-execute
+pages. Simultaneous write and execute permissions stay blocked for grants.
+Attach-mode checks remain restricted. A grant can still break a JIT runtime.
+The journal reports cumulative denial counts.
+Keep an independent administrator session available. Stop this unit to
+detach the policy. Pre-existing aliases and descriptors can remain usable.
+
+Both services need POSIX ACLs on /run to share redacted data privately
+with the enrolled UID. Upgrade the native sensor and Python consumer
+together. The service uses a private binary protocol.
+
+hearth-sandbox runs offline commands in private disposable project copies.
+hearthav-job@UID.service runs /bin/sh ./run.sh in /tmp/hearthav-job-UID
+as that UID inside the sandbox. Start it manually only for an intended
+desktop account. Never start it against an unreviewed existing directory.
+
+Stop jobs and disable and stop enabled instances before removal or upgrade.
+If the desktop guard has pinned this installation, follow the exact digest
+transition procedure in CORE.md before changing or removing the package.
+After package changes run systemctl daemon-reload. Recheck identities,
+unit definitions, kernel support and grants before restarting services.

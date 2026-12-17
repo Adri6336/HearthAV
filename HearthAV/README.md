@@ -1,14 +1,14 @@
-# HearthAV 4.0.0 · Linux desktop guide
+# HearthAV 4.1 RC1 · Linux desktop guide
 
-**Unreleased source changes.** See the [audit follow-up](AUDIT-FOLLOWUP.md) for the new functionality, measurements and remaining gaps. The installation steps refer to the original signed release. Run `python3 -IB check-source.py` with development headers and current databases to build and test the updated sources in a temporary folder.
+**Desktop source version `4.1.0~rc1`.** See the [audit follow-up](AUDIT-FOLLOWUP.md#defense-core-review) and [isolated build instructions](#rebuild-from-source) to evaluate this unsigned candidate. The [installation instructions](#installation-and-rebuild) use the signed 4.0.0 archive. Keep its installer, source and package together.
 
-The [system execution gate](exec-gate/README.md) applies to direct launches under ordinary home Downloads folders on one mount. It requires administrator opt-in. A separate [CPython site integration](python-policy/SYSTEM.md) checks ordinary scripts for matching accounts. See [system VM results](VM-SYSTEM.md) for two-account coverage, the full independent verifier, and a new [ZIP review](ARCHIVE-STORES.md) based on metadata.
+## Experimental defense core
 
-The [AppArmor session](apparmor/README.md) can protect a supervised command tree without BPF LSM or a Downloads mount. Its [Python 3.10 launcher](python-policy/README.md) checks scripts and imports while allowing normal file reads. This opt-in build leaves unrelated sessions and system interpreters alone. See the [guest results](VM-SESSION.md) and [cold startup changes](COLD-START.md).
+The optional [core package](CORE.md) has its own version, `0.1.0~rc1`. In a disposable guest, start with the [sensor](sensor/README.md). The rebuilt managed desktop displays advisories and denial counts in **Activity** and **Advanced**. Use [audit and MCP](AUDIT.md#protection-status) to investigate them. The [file policy](lsm/README.md) needs separate administrator configuration. Review grants first to avoid blocking browsers, editors or SSH. The [offline launcher](sandbox/README.md) runs only jobs you select.
 
-The [ordinary Downloads tests](VM-PLAIN.md) cover an optional [BPF LSM build](DOWNLOADS-LSM.md) for direct launches, system Python, Bash and Dash without a bind mount. This policy also blocks legitimate interpreter reads. The new [on-demand pattern verifier](DAILY-PATTERN.md) independently confirmed distinct files with one known rule. The full rescan still takes seconds.
+The desktop installer leaves the core and its services alone. Once the guard records a core installation, follow the [digest approval procedure](CORE.md#approving-a-core-upgrade-or-removal) before changing or removing it. See [earlier execution gates](CORE.md#earlier-deployments) for compatibility and fallback testing.
 
-The [mount-based guest tests](VM-INTAKE.md) cover a [Downloads mount on existing storage](MOUNT-POLICY.md), the optional [interpreter gate](INTERPRETERS.md) and [independent on-demand verification](DAILY-HASH.md) of eligible whole-file hashes. The [warm responder](WARM-RESPONSE.md) covers a wider range of matches when memory permits. For the in-home fanotify service, review the [separate guest tests](VM-SHIELD.md) and the [new setup privilege](SHIELD.md#why-this-needs-elevated-access). [Local warning latency](FAST-DETECTION.md) and [time to quarantine](RESPONSE-TIMING.md) were measured separately.
+## Desktop installation overview
 
 **Start with alerts only.** The [settings and response guide](PROTECTION.md) describes all 14 options, the local learning profiles and how to reverse a quarantine. [Review the evidence and limitations](VM-4.md) and the [security review](SECURITY.md). A finding needs investigation. A quiet dashboard cannot establish that a system is clean.
 
@@ -123,6 +123,8 @@ systemctl --user status hearthav-notify.service
 
 ## Installation and rebuild
 
+The following installation and removal steps apply to **signed 4.0.0**. Work in a fresh directory extracted from the [verified archive](VERIFY.md). The source checkout expects a different package version.
+
 Target environment is a single desktop account on amd64 Pop!_OS 22.04 with systemd 249+, a graphical systemd session, Python 3.10+, SQLite 3.35+, GTK 3, ClamAV 1.5.x with libclamav.so.12 and Linux Landlock ABI 3+. The account needs a conventional home under /home and a username of up to 31 lowercase letters, digits, underscores or hyphens, starting with a letter or underscore. The installer checks package versions and existing paths. Home and state directories must be owner-controlled with no group or other write permission. Login-unlocked homes may delay scanning.
 
 These are the runtime packages on a compatible APT system. The installer does not fetch them. A fresh system needs the main, daily and bytecode databases before scans can succeed.
@@ -176,14 +178,22 @@ Disable and stop the [optional shield](SHIELD.md) first if enabled. Run ./uninst
 
 ### Rebuild from source
 
-Development packages are only needed to recompile the native helper. Build as an ordinary user. A different compiler or distribution can produce a different binary and package hash. Verify rebuilt artifacts independently.
+For **4.1 RC1**, start in the checkout's `HearthAV/` directory as an ordinary user with the runtime dependencies and current ClamAV databases. The first check builds in a temporary directory. Use a private copy for the manual build so the tracked 4.0.0 native helpers stay intact.
 
 ~~~sh
 sudo apt install build-essential libclamav-dev libssl-dev dpkg-dev
+/usr/bin/python3 -IB check-source.py --core
+work=$(mktemp -d)
+cp -a . "$work/HearthAV"
+cd "$work/HearthAV" || exit 1
 ./build.sh
 ./build-shield.sh
 python3 -I -B package.py
+./hearthav --version
+dpkg-deb --info hearthav_4.1.0~rc1_amd64.deb
 ./test_security.py
 ~~~
 
-The package builder uses a fixed timestamp for repeatable archives. This project is distributed under GPL version 2. The source and license are in this folder. ClamAV comes from the operating system.
+The candidate installer recognizes managed 4.0.0 installations. A full desktop upgrade and reboot still need validation. Use a disposable guest, preserve private state and review [settings migration](PROTECTION.md#if-hearthav-cannot-verify-settings) first. Build the [core](CORE.md#build-and-verify-without-installing) separately.
+
+The package builder uses a fixed timestamp for repeatable archives. Compiler and distribution differences can change package hashes. Verify rebuilt artifacts independently. This project is distributed under GPL version 2. The source and license are in this folder. ClamAV comes from the operating system.

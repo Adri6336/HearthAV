@@ -234,7 +234,7 @@ class Window(Gtk.Window):
             put(side, nav)
             self.nav[name] = nav
         self.sidebar = label("Local protection", wrap=True, role="muted")
-        side.pack_end(label("HearthAV    4.0", role="muted"), False, False, 4)
+        side.pack_end(label(f"HearthAV    {guard.RELEASE}", role="muted"), False, False, 4)
         side.pack_end(self.sidebar, False, False, 4)
         self.actions = [
             button("Quick scan", lambda *_: self.start("scan"), True),
@@ -801,7 +801,9 @@ class Window(Gtk.Window):
                 quiet = True
         volume = d.get("volume_policy")
         gate = d.get("input_gate", {})
-        if (volume == "unavailable" or (shield and shield["state"] in ("stale", "degraded"))
+        if (volume == "unavailable" or d.get("kernel_alerts") == "unavailable"
+                or d.get("kernel_denials") == "unavailable"
+                or (shield and shield["state"] in ("stale", "degraded"))
                 or gate.get("state") in ("degraded", "unconfirmed")):
             title, quiet = "Check kernel protection coverage", False
         if d.get("audit", {}).get("valid") is False:
@@ -906,6 +908,10 @@ class Window(Gtk.Window):
             )
         if not lines:
             lines.append("Fanotify barrier    " + ("Off" if shield else "Requires a managed installation"))
+        if d["active"] and d.get("kernel_alerts") in ("connected", "unavailable"):
+            lines.append("Kernel behavior alerts    " + d["kernel_alerts"].capitalize())
+        if d["active"] and d.get("kernel_denials") in ("connected", "unavailable"):
+            lines.append("Kernel denial counters    " + d["kernel_denials"].capitalize())
         if d.get("verifier_status") and p.get("auto_quarantine"):
             lines.append("Independent quarantine scanner    " + (
                 "Warm" if d["active"] and d["verifier_status"] == "warm" else

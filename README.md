@@ -1,16 +1,26 @@
-# HearthAV 4.0
+# HearthAV 4.1 RC1
 
-**Development checkout.** The [audit follow-up](HearthAV/AUDIT-FOLLOWUP.md) describes changes beyond the signed 4.0.0 release, including experimental detection, faster alerting and installation limits. The bundled binaries, package and signature still belong to 4.0.0. Use the [isolated source check](HearthAV/check-source.py) to evaluate the updated code.
+HearthAV is a Linux desktop antivirus for investigating warnings, reviewing evidence and deciding what happens next. Scans and investigations run locally.
 
-A new [system service](HearthAV/exec-gate/README.md) can intercept direct launches from ordinary home Downloads folders across accounts without BPF LSM or a supervised session. A separate [CPython option](HearthAV/python-policy/SYSTEM.md) checks common script use. Read the [disposable VM results](HearthAV/VM-SYSTEM.md) for full independent verification timings and a [signature-independent archive check](HearthAV/ARCHIVE-STORES.md).
+## Choose a build
 
-The experimental [AppArmor session](HearthAV/apparmor/README.md) blocks direct launches from Downloads without BPF LSM or a special mount. Its [Python launcher](HearthAV/python-policy/README.md) checks execution and lets tools read the same files as data. Coverage is limited to the supervised session and selected interpreter. See the [VM results](HearthAV/VM-SESSION.md) for the interception tests and cold quarantine timings.
+| Build | What it includes | Where to start |
+| --- | --- | --- |
+| Desktop `4.1.0~rc1` | Source candidate with kernel alerts in Activity, audit and MCP, plus independent checks of the optional core | [Build and test the desktop](HearthAV/README.md#rebuild-from-source) |
+| Core `0.1.0~rc1` | Separate experimental sensor, file policy and offline project sandbox | [Test in a disposable guest](HearthAV/CORE.md) |
+| Signed desktop `4.0.0` | Bundled archive, Debian package, native helpers and recovery tools | [Verify the release files](#signed-400-release-files) |
 
-The [separate BPF VM results](HearthAV/VM-PLAIN.md) cover ordinary `python3 script.py` and direct launches in `~/Downloads` on a normal filesystem. The optional [Linux security hooks](HearthAV/DOWNLOADS-LSM.md) require an active BPF LSM and also block legitimate interpreter reads. [Cold pattern verification](HearthAV/DAILY-PATTERN.md) extends independent quarantine to selected official ClamAV rules across files with different digests.
+**Both candidates are unsigned.** The 4.0.0 signature covers the original release. Use its extracted archive for installation. See the [audit findings, test results and remaining limits](HearthAV/AUDIT-FOLLOWUP.md#defense-core-review).
 
-The [single-disk VM tests](HearthAV/VM-INTAKE.md) cover direct launches, interpreted scripts and a cold independent verifier. An administrator can use [existing storage](HearthAV/MOUNT-POLICY.md) to block direct launches even in brand-new folders. The separate [interpreter gate](HearthAV/INTERPRETERS.md) can deny script opens by selected interpreters. The [in-home service](HearthAV/VM-SHIELD.md) still has a registration window. The [warm responder](HearthAV/WARM-RESPONSE.md) keeps an independent scanner ready for opted-in users with enough memory. The [cold verifier](HearthAV/DAILY-HASH.md) accelerates a limited subset of exact SHA-256 matches. See the separate [warning](HearthAV/FAST-DETECTION.md) and [quarantine](HearthAV/RESPONSE-TIMING.md) measurements.
+## Experimental defense core
 
-A Linux desktop antivirus for people who want to investigate a warning, understand the evidence and decide what happens next. Everything runs locally. Open **Overview** for a quick scan, **Activity** to review findings and **Investigate** to see related events. **Protection** and **Advanced** contain 14 settings.
+Start with the [sensor](HearthAV/sensor/README.md) to review short-lived processes, credential access followed by network activity, and rapid document changes. The [file policy](HearthAV/lsm/README.md) can separately deny access to credential stores, changes to selected files and execution from Downloads. **Review grants before enabling enforcement.** Without them, ordinary desktop applications can lose access to their files.
+
+The [offline launcher](HearthAV/sandbox/README.md) runs a selected job in a disposable project copy. Each component is opt-in. Alerts alone never freeze a job or quarantine a file. See [earlier execution gates](HearthAV/CORE.md#earlier-deployments) for compatibility and fallback options.
+
+## Desktop overview
+
+Open **Overview** for a quick scan, **Activity** to review findings and **Investigate** to see related events. **Protection** and **Advanced** contain 14 settings.
 
 ![HearthAV in the Pop!_OS test guest](HearthAV/HearthAV4-overview.png)
 
@@ -36,7 +46,7 @@ Select a finding in **Activity** and press **Ctrl+I**. In **Investigate**, selec
 
 For a confirmed false positive, use **Mark safe**. File decisions match the recorded SHA-256, path and rule. Open **Safe list** and choose **Undo safe** to restore alerts. An AI needs a separately authorized decision session to change approvals. Approvals do not override the kernel policy.
 
-## Release files
+## Signed 4.0.0 release files
 
 [Verify the signed checksum list](HearthAV/VERIFY.md) with a public-key fingerprint obtained through a separate trusted channel. The release-specific key by itself cannot establish publisher identity.
 

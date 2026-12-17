@@ -15,19 +15,30 @@ import sys
 import tempfile
 import time
 
-RELEASE = "4.0.0"
+RELEASE = "4.1.0~rc1"
 SYSUSERS = "usr/lib/sysusers.d/hearthav.conf"
 LIB = "usr/lib/hearthav"
 MANIFEST = "usr/share/hearthav/integrity.json"
 RUNTIME = Path("/run/hearthav-guard/health.json")
 PERSIST = Path("/var/lib/hearthav-guard/checkpoint.json")
 WANTS = Path("/etc/systemd/system/multi-user.target.wants")
+CORE_LIB = "usr/lib/hearthav-core"
+CORE_DOC = "usr/share/doc/hearthav-core"
+CORE_MANIFEST = CORE_DOC+"/SHA256SUMS"
+CORE_TRANSITION = "run/hearthav-core-transition"
+CORE_COMMANDS = {CORE_LIB+"/hearth-sensor", CORE_LIB+"/hearth-gate", "usr/bin/hearth-sandbox"}
+CORE_FILES = CORE_COMMANDS | {CORE_LIB+"/core.py", CORE_LIB+"/correlation.py",
+                              CORE_DOC+"/README", CORE_DOC+"/copyright"} | {
+    f"usr/lib/systemd/system/hearthav-{role}@.service" for role in ("sensor", "protect", "job")}
+CORE_ROLES = {"sensor": ("sensor", "all", "Kernel event stream connected"),
+              "protect": ("guard", "main", "Core file and executable mapping policy active")}
+CORE_UID = re.compile(r"[1-9][0-9]{3}|[1-5][0-9]{4}")
 SOURCES = {f"{LIB}/{name}": name for name in (
     "guard.py", "notify.py", "hearthav", "hearth-engine", "decisions.py", "audit.py",
     "audit_mcp.py", "events.py", "behavior.py", "monitor.py", "scanner.py", "vault.py",
     "hearth-shield", "inspection.py", "investigation.py", "browser.py", "preservation.py",
     "desktop.py", "ledger.py", "adaptive.py", "preferences.py", "response.py", "resume.py", "mountpolicy.py",
-    "script_guest.py")}
+    "script_guest.py", "core_alerts.py", "correlation.py")}
 LSM_LIB = "usr/lib/hearthav-lsm"
 LSM_FLAG = "hearth-lsm.enabled"
 LSM_MARKER = b"1\n"
@@ -210,6 +221,89 @@ def verify(root=Path("/"), owner=0):
     return dict(ok=not failures, manifest=sha(raw), failures=failures)
 
 
+def verify_core(root=Path("/"), owner=0):
+    """Independent optional inventory. Never execute a command or follow a name from SHA256SUMS."""
+    failures = []
+    try:
+        present = False
+        for name in CORE_FILES | {CORE_MANIFEST, CORE_DOC, CORE_LIB}:
+            try:
+                (root/name).lstat()
+                present = True
+                break
+            except FileNotFoundError:
+                continue
+        if not present:
+            return {"manifest": None, "failures": []}
+        trusted_parent(root, CORE_MANIFEST, owner)
+        raw = read_file(root/CORE_MANIFEST, 4096, owner, 0o644)
+        expected = {}
+        for line in raw.decode("ascii").splitlines():
+            digest, sep, name = line.partition("  ")
+            if (not sep or not re.fullmatch("[a-f0-9]{64}", digest)
+                    or name not in CORE_FILES or name in expected):
+                raise ValueError("invalid inventory entry")
+            expected[name] = digest
+        if expected.keys() != CORE_FILES:
+            raise ValueError("incomplete inventory")
+    except (ValueError, OSError):
+        return {"manifest": None, "failures": [dict(path=CORE_MANIFEST, cause="manifest_invalid")]}
+    for relative in sorted(CORE_FILES):
+        try:
+            trusted_parent(root, relative, owner)
+            mode = 0o755 if relative in CORE_COMMANDS else 0o644
+            if sha(read_file(root/relative, MAX, owner, mode)) != expected[relative]:
+                failures.append(dict(path=relative, cause="content"))
+        except FileNotFoundError:
+            failures.append(dict(path=relative, cause="missing"))
+        except (ValueError, OSError):
+            failures.append(dict(path=relative, cause="metadata_or_access"))
+    try:
+        trusted_parent(root, CORE_LIB+"/x", owner)
+        if any(CORE_LIB+"/"+path.name not in CORE_FILES for path in (root/CORE_LIB).iterdir()):
+            failures.append(dict(path=CORE_LIB, cause="unexpected_entries"))
+    except (ValueError, OSError):
+        failures.append(dict(path=CORE_LIB, cause="directory_access"))
+    return {"manifest": sha(raw), "failures": failures}
+
+
+def approved_transition(before, after, root, owner):
+    """An administrator can authorize one exact digest change or removal.
+
+    Keep this out of the package. The package's own checksums cannot vouch
+    for a new baseline. Never accept a wildcard, symlink or writable record.
+    """
+    try:
+        trusted_parent(root, CORE_TRANSITION, owner)
+        record = read_file(root/CORE_TRANSITION, 130, owner, 0o644)
+        return record == f"{before} {after or 'absent'}\n".encode("ascii")
+    except (OSError, ValueError):
+        return False
+
+
+def inspect_packages(previous, root=Path("/"), owner=0):
+    # Keep the desktop pre-start check independent. A broken optional
+    # package should raise a guard alarm while its monitor can still run.
+    inspection = verify(root, owner)
+    core = verify_core(root, owner)
+    observed = core["manifest"]
+    pinned = previous.get("core_manifest")
+    last = previous.get("core_observed", pinned)
+    if last != observed:
+        report(4, "core_inventory_changed", before=last, after=observed)
+    if core["failures"]:
+        inspection["ok"] = False
+        inspection["failures"].extend(core["failures"])
+    # A partial installation must never become a trusted first observation.
+    if inspection["ok"] and not previous.get("corrupt") and observed != pinned:
+        if pinned is None or approved_transition(pinned, observed, root, owner):
+            report(5, "core_manifest_enrolled", before=pinned, after=observed)
+            pinned = observed
+    inspection.update(core_manifest=pinned, core_observed=observed,
+                      core_drift=pinned is not None and observed != pinned)
+    return inspection
+
+
 @contextmanager
 def _survey_directory(root, relative):
     """Pin the directory one component at a time, starting at the supplied root."""
@@ -380,7 +474,7 @@ def during_shutdown(issues, prior):
     Retain earlier failures and all integrity or configuration evidence.
     Never treat a failed query as evidence that shutdown is in progress.
     """
-    inactive = {role+"_inactive" for role in ("monitor", "updates", "exec_gate", *OPTIONAL)} - set(prior)
+    inactive = {role+"_inactive" for role in ("monitor", "updates", "exec_gate", *OPTIONAL, *CORE_ROLES)} - set(prior)
     if not inactive.intersection(issues):
         return issues
     try:
@@ -430,14 +524,69 @@ def execution_status(properties):
                 denied=denied, allowed=allowed, unknown=unknown, overflow=overflow)
 
 
-def units(observations=None, *, inputs=None, lsm=None, execution=None):
+def grant_override(unit, source, root=Path("/"), owner=0):
+    """Accept only the documented, readable per-instance ExecStart replacement."""
+    directory = f"/etc/systemd/system/{unit}.d/"
+    if not source.startswith(directory) or not re.fullmatch(r"[A-Za-z0-9_.-]+\.conf", source[len(directory):]):
+        return False
+    try:
+        relative = source[1:]
+        trusted_parent(root, relative, owner)
+        data = read_file(root/relative, 4096, owner, 0o644).decode("ascii")
+        lines = [s.strip() for s in data.split("\n") if s.strip() and not s.lstrip().startswith("#")]
+        if len(lines) != 3 or lines[:2] != ["[Service]", "ExecStart="] or "\\" in data:
+            return False
+        command = lines[2].split(" ")
+        uid = unit.split("@")[1].split(".")[0]
+        if (command[:2] != ["ExecStart=/usr/lib/hearthav-core/hearth-gate", "--core"]
+                or not 5 <= len(command) <= 35 or len(command) % 2 == 0 or command[2] not in ("%i", uid)):
+            return False
+        return all(scope in ("--ssh", "--gnupg", "--cloud", "--browser", "--documents",
+                             "--developer", "--startup")
+                   and re.fullmatch(r"/[A-Za-z0-9_./+-]+", path) and ".." not in Path(path).parts
+                   for scope, path in zip(command[3::2], command[4::2]))
+    except (OSError, ValueError):
+        return False
+
+
+def core_units(enabled, runtime):
+    # Also inspect manually started services for as long as their runtime
+    # directories exist. Only explicitly enabled instances must stay up.
+    names, issues = {}, []
+    for role in CORE_ROLES:
+        prefix = f"hearthav-{role}@"
+        for name in enabled:
+            if not name.startswith(prefix):
+                continue
+            if name.endswith(".service") and CORE_UID.fullmatch(name[len(prefix):-8]):
+                names[name] = role
+            else:
+                issues.append(role+"_orphan")
+    try:
+        with os.scandir(runtime) as paths:
+            for i, entry in enumerate(paths):
+                if i >= 4096:
+                    issues.append("runtime_inventory_limit")
+                    break
+                match = re.fullmatch(r"hearthav-(sensor|protect)-([0-9]{4,5})", entry.name)
+                if match and CORE_UID.fullmatch(match[2]):
+                    names[f"hearthav-{match[1]}@{match[2]}.service"] = match[1]
+    except OSError:
+        issues.append("runtime_inventory_unavailable")
+    return sorted(names.items()), issues
+
+
+def units(observations=None, *, inputs=None, lsm=None, execution=None, runtime=Path("/run")):
     """Query the effective system units from PID 1. Never run a command found in a unit."""
     names = [("hearthav-guard.service", "guard"), ("clamav-freshclam.service", "updates")]
     gaps = []
     try:
         enabled = {p.name for p in WANTS.iterdir() if p.name.startswith("hearthav-")}
+    except FileNotFoundError:
+        enabled = set()
     except OSError:
-        return ["unit_inventory_unavailable"]
+        enabled = set()
+        gaps.append("unit_inventory_unavailable")
     monitors = sorted(name for name in enabled if INSTANCE.fullmatch(name))
     if not monitors:
         gaps.append("no_boot_scanner")
@@ -455,6 +604,9 @@ def units(observations=None, *, inputs=None, lsm=None, execution=None):
     names.extend((monitor, "monitor") for monitor in monitors)
     expected = {unit: role for monitor in monitors for role, unit in optional_units(monitor).items()}
     names.extend((unit, role) for unit, role in expected.items() if unit in enabled)
+    core, issues = core_units(enabled, runtime)
+    names.extend(core)
+    gaps.extend(issues)
     for role in OPTIONAL:
         if any(name.startswith(f"hearthav-{role}@") and name not in expected for name in enabled):
             gaps.append(role+"_orphan")
@@ -466,14 +618,14 @@ def units(observations=None, *, inputs=None, lsm=None, execution=None):
         try:
             check = subprocess.run(["/usr/bin/systemctl", "--system", "--no-pager", "--full", "show",
                                     "-p", "ActiveState,SubState,UnitFileState,FragmentPath,DropInPaths,"
-                                          "NeedDaemonReload,StatusText,"+OPTIONAL_PROPERTIES,
+                                          "NeedDaemonReload,StatusText,DynamicUser,"+OPTIONAL_PROPERTIES,
                                     unit], env={"PATH": "/usr/bin:/bin", "LANG": "C"}, stdout=subprocess.PIPE,
                                    stderr=subprocess.DEVNULL, text=True, timeout=4, check=True)
             props = dict(line.split("=", 1) for line in check.stdout.splitlines() if "=" in line)
             if (props.get("ActiveState") not in ("active", "activating", "reloading")
                     or props.get("SubState") == "auto-restart"):
                 gaps.append(role+"_inactive")
-            if props.get("UnitFileState") != "enabled":
+            if (unit in enabled or role not in CORE_ROLES) and props.get("UnitFileState") != "enabled":
                 gaps.append(role+"_not_enabled")
             if role == "monitor" and observations is not None and props.get("ActiveState") == "active":
                 if props.get("NotifyAccess") != "main" or props.get("WatchdogUSec") in (None,"0","infinity"):
@@ -486,9 +638,22 @@ def units(observations=None, *, inputs=None, lsm=None, execution=None):
                 if role == "lsm" and (props.get("StatusText") != "Downloads exec and interpreter hooks active"
                                       or props.get("ActiveState") != "active"):
                     gaps.append("lsm_unconfirmed")
+                dropins = props.get("DropInPaths")
+                if role in CORE_ROLES:
+                    account, access, ready = CORE_ROLES[role]
+                    uid = unit.split("@")[1].split(".")[0]
+                    if props.get("User") != f"hearth-{account}-{uid}" or props.get("DynamicUser") != "yes":
+                        gaps.append(role+"_identity")
+                    if (props.get("Type") != "notify" or props.get("NotifyAccess") != access
+                            or props.get("WatchdogUSec") in (None, "", "0", "infinity")):
+                        gaps.append(role+"_watchdog_disabled")
+                    if props.get("ActiveState") == "active" and props.get("StatusText") != ready:
+                        gaps.append(role+"_unconfirmed")
+                    if role == "protect" and dropins and grant_override(unit, dropins):
+                        dropins = None
                 if (props.get("FragmentPath") not in ("/lib/systemd/system/"+template,
                                                       "/usr/lib/systemd/system/"+template)
-                        or props.get("DropInPaths") or props.get("NeedDaemonReload") == "yes"):
+                        or dropins or props.get("NeedDaemonReload") == "yes"):
                     gaps.append(role+"_override")
                 if role == "exec_gate" and not any(issue.startswith("exec_gate_") for issue in gaps):
                     status = execution_status(props)
@@ -541,6 +706,8 @@ def advance(previous, inspection, services, current, now):
     if (previous.get("version") == RELEASE and previous.get("manifest")
             and inspection["manifest"] != previous["manifest"]):
         problems.append("manifest_drift")
+    if inspection.get("core_drift"):
+        problems.append("core_manifest_drift")
     if previous.get("corrupt"):
         problems.append("checkpoint_invalid")
     latest = previous.get("last_incident")
@@ -560,6 +727,7 @@ def advance(previous, inspection, services, current, now):
     if sensitive:
         report(2, "sensitive_configuration_changed", count=len(sensitive), paths=sensitive[:32])
     state = dict(version=RELEASE, manifest=inspection["manifest"], problems=problems,
+                 core_manifest=inspection.get("core_manifest"), core_observed=inspection.get("core_observed"),
                  last_sensitive_change=now if sensitive else previous.get("last_sensitive_change"),
                  failures=inspection["failures"], last_incident=latest, snapshot=current,
                  last_change=now if changes else previous.get("last_change"))
@@ -871,6 +1039,8 @@ def _checkpoint(path):
             or not isinstance(state["snapshot"].get("gaps"), list)
             or not isinstance(state["snapshot"].get("roots", []), list)
             or not all(isinstance(root, str) for root in state["snapshot"].get("roots", []))
+            or any(state.get(k) is not None and (type(state[k]) is not str or
+                   not re.fullmatch("[0-9a-f]{64}", state[k])) for k in ("core_manifest", "core_observed"))
             or state.get("audit_anchor") is not None and not valid_anchor(state["audit_anchor"])
             or "platform" in state and not valid_platform(state["platform"])
             or not isinstance(state.get("problems"), list)):
@@ -914,9 +1084,10 @@ def watch():
     count = 0
     file_cache = {}
     while True:
-        inspection = verify()
+        inspection = inspect_packages(previous)
         if not count:
-            report(5, "package_inspected", manifest=inspection["manifest"], ok=inspection["ok"])
+            report(5, "package_inspected", manifest=inspection["manifest"],
+                   ok=inspection["ok"] and not inspection["core_drift"])
         if count % 4 == 0:
             current = snapshot()
             if count % 240 == 0:
@@ -938,12 +1109,12 @@ def watch():
             candidate, issue = evaluate(anchor, unit, status, time.monotonic())
             if issue:
                 services.append(issue)
-            elif inspection["ok"] and not services and not previous.get("corrupt") and (
+            elif inspection["ok"] and not inspection["core_drift"] and not services and not previous.get("corrupt") and (
                     previous.get("version") != RELEASE or previous.get("manifest") == inspection["manifest"]):
                 anchor = candidate
         if count < 2:
             services = [x for x in previous.get("problems", []) if x not in
-                        ("package_integrity", "checkpoint_invalid", "manifest_drift")]
+                        ("package_integrity", "checkpoint_invalid", "manifest_drift", "core_manifest_drift")]
         state, public = advance(previous, inspection, services, current, now)
         state["platform"], public["platform"] = platform_check(previous.get("platform"), now, inventory)
         if anchor != previous.get("audit_anchor"):

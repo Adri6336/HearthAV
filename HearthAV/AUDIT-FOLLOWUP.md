@@ -1,6 +1,24 @@
 # HearthAV security audit follow-up
 
-**16 December 2026 · Development sources for Linux x86-64**
+**16 December 2026 · Linux x86-64 · Desktop 4.1 RC1 and core 0.1 RC1**
+
+## Defense core review
+
+The independent follow-up on `hearthav-core` dev3 (`827bdec`) reported that all five findings below were resolved. The reviewer reported no remaining critical or high-severity bypasses in the mechanisms examined. This assessment covers the reviewed sensor, policy, local communications and guard behavior. It establishes neither a detection rate nor compatibility with every desktop or kernel.
+
+| Finding | Change | Evidence and remaining limit |
+| --- | --- | --- |
+| Read-only process checks raised tracing alerts | Restrict the denial to attach-mode access checks | The guest could read executable and mapping metadata. Memory access requests remained blocked. |
+| Browser grants blocked executable memory needed by JITs | A browser-only grant permits anonymous pages to switch from writable to executable. Simultaneous write and execute access stays blocked. | Empty-page controls passed. Browser wrappers, JIT engines and WebAssembly workloads still need application tests. |
+| Inline scripts and sensitive changes escaped review | Correlate recognized interpreters with credential access and connection attempts. Cover additional developer, cloud and startup files. | Inline and piped fixtures triggered advisories, as did an authorized-keys write request. Legitimate administration can produce similar events. |
+| Separate mounts obscured file events | Add directory anchors and follow one mount boundary where supported | The guest covered a separate Documents filesystem, a Downloads bind mount and the managed volume path. Nested mounts and fallback hooks can reduce coverage. |
+| A replacement core could supply matching checksums | Keep the first verified inventory digest across guard restarts and desktop upgrades. Require explicit approval for a different digest or removal. | [Guard tests](test_core_guard.py) cover replacement, checkpoint reload, approved changes and removal. Verify the initial installation independently. |
+
+**Candidate validation.** The extracted files from the local `0.1.0~rc1` and `0~dev3` builds were byte-identical. The [disconnected Linux 7.0.9 guests](CORE.md#disposable-vm-checks) passed with BPF LSM enabled and disabled. The latter confirmed the policy refuses readiness while the sensor continues to report. The [synthetic replay](../benchmarks/core_replay.md) records both expected detections and benign sequences that trigger reviews.
+
+**Deployment.** Build the [desktop candidate](README.md#rebuild-from-source) and [optional core](CORE.md#build-and-verify-without-installing) separately. Start with the sensor. Read the [grant rules](lsm/README.md#coverage) before enforcement and the [guard procedure](CORE.md#approving-a-core-upgrade-or-removal) before an upgrade or removal. Alerts remain advisory. Job freezing requires an explicitly launched offline job and manual action.
+
+## Earlier desktop changes
 
 The [system service](exec-gate/README.md) checks direct launches across home accounts on the marked mount. An additional [CPython integration](python-policy/SYSTEM.md) covers ordinary site-enabled scripts. [Guest tests](VM-SYSTEM.md) time full independent verification after startup and a separate cold full control. [Archive reviews](ARCHIVE-STORES.md) inspect a bounded subset of ZIP metadata for unusual combinations without requiring a known hash.
 
@@ -81,12 +99,13 @@ Use a disposable profile for any manual testing. Reading settings can migrate th
 On a development machine with the [build dependencies](README.md#installation-and-rebuild), a current official database and an unprivileged desktop account, run this from the HearthAV source directory.
 
 ~~~sh
-python3 -IB check-source.py
+/usr/bin/python3 -IB check-source.py --core --session --system-gate
+/usr/bin/python3 -IBS lsm/test_desk.py
 ~~~
 
 The optional first argument is a directory of unpacked development headers for the installed `libclamav.so.12`. The script copies sources into temporary storage, rebuilds the worker and shield, builds and validates the Debian package, runs the engine self-test and discovers `test*.py` with a disposable home. A test needs a local Unix datagram socket. The script removes its temporary build on exit. It leaves release files and system configuration alone.
 
-The Pop!_OS 22.04 x86-64 run passed **371 tests**. ClamAV 1.5.5 loaded daily database 28213 with 3,628,208 signatures and reported Landlock ABI 10. Self-tests covered clean text, the inert EICAR antivirus test string, compressed EICAR, repeated embedded reviews, separated indicators, layer and byte limits, and signature precedence. Two test package builds were byte-identical.
+The full candidate checks also need the [session](apparmor/README.md), [system gate](exec-gate/README.md) and [embedded launcher](DOWNLOADS-LSM.md) build dependencies. The local x86-64 runs passed **532 Python tests** across the discovery, sandbox, AppArmor, Python launcher and embedded launcher suites (491, 5, 9, 15 and 12). ClamAV 1.5.5 loaded daily database 28213 with 3,628,208 signatures and reported Landlock ABI 10. Self-tests covered clean text, the inert EICAR antivirus test string, compressed EICAR, repeated embedded reviews, separated indicators, layer and byte limits, and signature precedence. Two test package builds were byte-identical.
 
 The unprivileged fixture uses real inotify, directory handles and capability dropping with simulated permission events and marks. The separate [QEMU harness](vm/check-shield.py) exercises real permissions and denial across accounts. See the [fanotify report](VM-SHIELD.md), [dedicated volume results](VM-MANAGED.md) and [single-disk checks](VM-INTAKE.md) for reproduction and limits. The guest separately tested the pause timer on a benign sleeping process. No full GTK session, signature-triggered process pause, real malware, held-out incident corpus or frontier model was used.
 
@@ -106,4 +125,4 @@ These timings exclude queueing, live monitoring, desktop delivery and any subseq
 
 1. Extend the minimal ext4 guest results to a complete managed desktop, more kernel versions, XFS and Btrfs. Measure simultaneous load, fanotify pressure, watchdog recovery and startup gaps. Time actual desktop display and the managed quarantine path under sustained load and memory pressure.
 2. Evaluate the new rules against opt-in, de-identified Linux activity traces with independent labels and benign workloads such as builds, syncing and backups. Keep later time periods, related applications and threat families out of calibration. [TESSERACT](https://www.usenix.org/conference/usenixsecurity19/presentation/pendlebury) motivates time-aware evaluation and realistic prevalence. Compare cold and mature profiles, dropped events, recalls by family, false reviews per endpoint-day, peak resident memory and tail latency. Track false interventions separately from alerts. With zero false interventions in independent representative trials, the one-sided 95% upper bound is `1 − 0.05^(1/n)`. It takes 2,995 such trials to put that bound below 0.1%. Correlated fixture repetitions cannot support that inference.
-3. Test a distinct version and upgrade path with authenticated release inputs, including retained settings and guard checkpoints. Rebuild and sign the complete release through the publisher's release process. The current development package retains the 4.0.0 version for local validation only.
+3. Test a complete upgrade from the signed 4.0.0 desktop to the new desktop version in a managed guest, including retained settings, guard checkpoints and a reboot. The candidate installer recognizes 4.0.0 and the guard tests cover digest retention. Rebuild and sign the complete release through the publisher's release process.

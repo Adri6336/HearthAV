@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 import audit as a
 import audit_mcp as m
 import events
+import core_alerts
 
 
 def packet(method, args=None, ident=1):
@@ -124,6 +125,26 @@ class Audit(unittest.TestCase):
         self.assertEqual(detail["event"]["pid"], 11)
         self.assertEqual([x["id"] for x in detail["related"]["events"]], [7])
 
+    def test_kernel_signals_reach_mcp_with_fixed_codes(self):
+        expected = []
+        for rule, summary in core_alerts.SUMMARIES.items():
+            self.log.emit("review", "Kernel sensor", summary+" (PID 42)")
+            expected.append(("sensor."+rule, summary, 42))
+        for scope, summary in core_alerts.DENIALS.items():
+            self.log.emit("review", "Kernel policy", summary)
+            expected.append(("protect."+scope, summary, None))
+        for code, summary in core_alerts.NOTICES.items():
+            self.log.emit("change" if code.endswith("_history") else "error", "Kernel sensor", summary)
+            expected.append(("coverage."+code, summary, None))
+        args = dict(name="hearthav_list_events", arguments=dict(after_id=5, limit=50))
+        server = m.Server()
+        server.handle(packet("initialize", {"protocolVersion": "2025-11-25"}))
+        response = server.handle(packet("tools/call", args))["result"]["structuredContent"]
+        self.assertEqual([(r["rule_id"], r["reason"], r["pid"]) for r in response["events"]], expected)
+        self.assertFalse(response["local_details_included"])
+        self.assertTrue(all("local_details" not in row for row in response["events"]))
+        self.assertEqual(self.call("get_event", id=6)["related"]["basis"], "same_sensor_and_pid_within_5s")
+
     def test_gap_and_unknown_cursor(self):
         with self.log.db:
             self.log.db.execute("DELETE FROM events WHERE id<4")
@@ -177,6 +198,7 @@ class Audit(unittest.TestCase):
         server=m.Server()
         out=server.handle(packet("initialize", {"protocolVersion": "2025-11-25"}))
         self.assertEqual(out["result"]["serverInfo"]["name"], "hearthav-audit")
+        self.assertEqual(out["result"]["serverInfo"]["version"], a.guard.RELEASE)
         for tool in server.handle(packet("tools/list"))["result"]["tools"]:
             self.assertTrue(tool["annotations"]["readOnlyHint"])
             self.assertFalse(tool["annotations"]["openWorldHint"])

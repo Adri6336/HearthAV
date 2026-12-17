@@ -1,0 +1,198 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Read redacted advisories and denial counters from the two optional services."""
+import json
+import os
+from pathlib import Path
+import socket
+import stat
+import struct
+import time
+
+from correlation import SUMMARIES
+
+DENIALS = {
+    "downloads": "Kernel policy blocked execution from Downloads.",
+    "ssh": "Kernel policy blocked access to the SSH directory.",
+    "gnupg": "Kernel policy blocked access to the GnuPG directory.",
+    "cloud": "Kernel policy blocked access to cloud credentials.",
+    "developer": "Kernel policy blocked access to developer credentials.",
+    "startup": "Kernel policy blocked a change to a user startup or agent configuration file.",
+    "browser": "Kernel policy blocked access to a browser profile.",
+    "documents": "Kernel policy blocked a change to Documents.",
+    "hardlink": "Kernel policy blocked a hard link involving a protected path.",
+    "mapping": "Kernel policy blocked an executable mapping for a granted program.",
+    "ptrace": "Kernel policy blocked process access involving a granted program.",
+    "unresolved": "Kernel policy denied an operation because it could not resolve the path.",
+}
+COUNTER_SCOPES = {1: DENIALS.keys() - {"developer", "startup"}, 2: DENIALS.keys()}
+NOTICES = {
+    "sensor_unavailable": "Kernel alert stream unavailable. Check the sensor service.",
+    "sensor_expired": "Some alerts expired before delivery. Check the service journal.",
+    "telemetry_loss": "Kernel events were lost. Related activity may be missing.",
+    "sensor_history": "Earlier sensor alerts are available in the service journal.",
+    "policy_unavailable": "Kernel denial counters unavailable. Check the file policy service.",
+    "policy_history": "Earlier kernel policy denials are available in the service journal.",
+}
+
+
+def endpoint(role, uid):
+    # /run is administrator-owned. The service grants search to the enrolled UID.
+    folder = Path(f"/run/hearthav-{role}-{uid}")
+    try:
+        info = folder.lstat()
+    except FileNotFoundError:
+        # An enabled instance can fail before the first successful connection.
+        unit = f"/etc/systemd/system/multi-user.target.wants/hearthav-{role}@{uid}.service"
+        if os.path.lexists(unit):
+            raise ValueError("Enabled service has no runtime directory")
+        return None, None
+    if (not stat.S_ISDIR(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o710 or
+            not 61184 <= info.st_uid <= 65519 or info.st_uid == uid):
+        raise ValueError("Unexpected service directory")
+    return folder, info.st_uid
+
+
+def snapshot(uid):
+    folder, owner = endpoint("sensor", uid)
+    if folder is None:
+        return None
+    with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as sock:
+        sock.settimeout(.05)
+        sock.connect(str(folder/"alerts"))
+        _, peer, _ = struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+        if peer != owner:
+            raise ValueError("Unexpected sensor peer")
+        packet = sock.recv(4097)
+        if len(packet) > 4096:
+            raise ValueError("Oversized sensor response")
+        return json.loads(packet.decode("ascii"))
+
+
+def validate(packet, now):
+    if type(packet) is not list or len(packet) != 2:
+        raise ValueError("Invalid sensor packet")
+    generation, rows = packet
+    if (type(generation) is not int or not 0 < generation <= now or
+            type(rows) is not list or len(rows) > 32):
+        raise ValueError("Invalid sensor header")
+    previous = 0
+    for row in rows:
+        if type(row) is not list or len(row) != 4:
+            raise ValueError("Invalid sensor alert")
+        number, rule, pid, ts = row
+        if (type(number) is not int or not 0 < number < 1 << 64 or
+                (previous and number != previous + 1) or type(rule) is not str or
+                (rule not in SUMMARIES and rule != "telemetry_loss") or
+                type(pid) is not int or not 0 <= pid < 1 << 31 or
+                (pid == 0) != (rule == "telemetry_loss") or type(ts) is not int or not 0 < ts <= now):
+            raise ValueError("Invalid sensor alert fields")
+        previous = number
+    return generation, rows
+
+
+class Alerts:
+    def __init__(self):
+        self.generation = self.number = 0
+        self.state = "off"
+
+    def poll(self, emit):
+        try:
+            packet = snapshot(os.getuid())
+            if packet is None and not self.generation:
+                self.state = "off"
+                return
+            now = time.monotonic_ns()
+            generation, rows = validate(packet, now)
+        except (ValueError, OSError, RecursionError):
+            if self.state != "unavailable":
+                emit("error", "Kernel sensor", NOTICES["sensor_unavailable"])
+            self.state = "unavailable"
+            return
+        self.state = "connected"
+        if generation != self.generation:
+            self.generation, self.number = generation, 0
+        if rows and rows[0][0] > self.number + 1:
+            emit("error", "Kernel sensor", NOTICES["sensor_expired"])
+        historical = False
+        for number, rule, pid, ts in rows:
+            if number <= self.number:
+                continue
+            if now - ts > 60_000_000_000:
+                historical = True
+            elif rule == "telemetry_loss":
+                emit("error", "Kernel sensor", NOTICES["telemetry_loss"])
+            else:
+                emit("review", "Kernel sensor", f"{SUMMARIES[rule]} (PID {pid})")
+            self.number = number
+        if historical:
+            emit("change", "Kernel sensor", NOTICES["sensor_history"])
+
+
+def unique_fields(items):
+    values = dict(items)
+    if len(items) != len(values):
+        raise ValueError("Duplicate denial field")
+    return values
+
+
+def counters(uid):
+    folder, owner = endpoint("protect", uid)
+    if folder is None:
+        return None
+    # Pin a single publication even if the loader atomically replaces it
+    # during this read. Inspect the inode before opening it for data.
+    fd = os.open(folder/"denials", os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != owner or info.st_nlink > 1
+                or stat.S_IMODE(info.st_mode) != 0o644 or not 0 < info.st_size <= 1024):
+            raise ValueError("Unexpected denial file")
+        with open(f"/proc/self/fd/{fd}", "rb") as stream:
+            data = stream.read(1025)
+        if len(data) != info.st_size:
+            raise ValueError("Unstable denial file")
+    finally:
+        os.close(fd)
+    return json.loads(data.decode("ascii"), object_pairs_hook=unique_fields)
+
+
+class Denials:
+    def __init__(self):
+        self.generation = self.updated = 0
+        self.counts = {}
+        self.state = "off"
+
+    def poll(self, emit):
+        uid = os.getuid()
+        try:
+            data = counters(uid)
+            if data is None and not self.generation:
+                self.state = "off"
+                return
+            now = time.monotonic_ns()
+            if (type(data) is not dict or data.keys() != {"v", "uid", "generation", "ts", "counts"}
+                    or any(type(data[k]) is not int for k in ("v", "uid", "generation", "ts"))
+                    or data["v"] not in COUNTER_SCOPES or data["uid"] != uid
+                    or not 0 < data["generation"] <= data["ts"] <= now
+                    or data["generation"] < self.generation or data["ts"] < self.updated):
+                raise ValueError("Invalid denial header")
+            counts = data["counts"]
+            previous = self.counts if self.generation == data["generation"] else {}
+            if (type(counts) is not dict or counts.keys() != COUNTER_SCOPES[data["v"]] or
+                    (previous and counts.keys() != previous.keys()) or
+                    any(type(n) is not int or not previous.get(k, 0) <= n < 1 << 64
+                        for k, n in counts.items())):
+                raise ValueError("Invalid denial counts")
+        except (ValueError, OSError, RecursionError):
+            if self.state != "unavailable":
+                emit("error", "Kernel policy", NOTICES["policy_unavailable"])
+            self.state = "unavailable"
+            return
+        self.state = "connected"
+        self.generation, self.updated, self.counts = data["generation"], data["ts"], counts
+        changes = [k for k in DENIALS if counts.get(k, 0) > previous.get(k, 0)]
+        if changes and now - self.updated > 60_000_000_000:
+            emit("change", "Kernel policy", NOTICES["policy_history"])
+        else:
+            for scope in changes:
+                emit("review", "Kernel policy", DENIALS[scope])

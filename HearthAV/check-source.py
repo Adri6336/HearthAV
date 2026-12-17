@@ -17,6 +17,7 @@ def main():
     parser.add_argument("headers", nargs="?", type=Path, help="unpacked development headers")
     parser.add_argument("--session", action="store_true", help="also run offline AppArmor and CPython tests")
     parser.add_argument("--system-gate", action="store_true", help="also build and test both system gate packages offline")
+    parser.add_argument("--core", action="store_true", help="also test the LSM policy offline and the project sandbox locally")
     args = parser.parse_args()
     if os.getuid() == 0 or os.geteuid() != os.getuid():
         parser.error("Run as an ordinary user.")
@@ -32,7 +33,7 @@ def main():
                 shutil.copy(source, work/source.name)
         shutil.copytree(ROOT/"system", work/"system")
         shutil.copytree(ROOT/"apparmor", work/"apparmor", ignore=shutil.ignore_patterns("__pycache__"))
-        for name in ("python-policy", "exec-gate"):
+        for name in ("python-policy", "exec-gate", "sensor", "lsm", "sandbox"):
             shutil.copytree(ROOT/name, work/name, ignore=shutil.ignore_patterns("__pycache__"))
         env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
 
@@ -51,6 +52,11 @@ def main():
         run(sys.executable, "-IB", "package.py")
         run("./hearthav", "self-test")
         run(sys.executable, "-B", "-m", "unittest", "discover", "-p", "test*.py")
+        if args.core:
+            run("cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
+                "-D_FORTIFY_SOURCE=2", "lsm/test_gate.c", "-o", "test-lsm")
+            run("./test-lsm")
+            run(sys.executable, "-IBS", "sandbox/test_sandbox.py")
         if args.session:
             run(sys.executable, "-IBS", "apparmor/test_session.py")
             run(sys.executable, "-IB", "python-policy/test_launcher.py")
