@@ -1,0 +1,30 @@
+[Unit]
+Description=HearthAV offline scratch job for UID %i
+After=local-fs.target
+
+[Service]
+# Manual only. Start this instance for the desktop user's numeric UID.
+Type=exec
+User=%i
+ExecStart=/usr/bin/hearth-sandbox /tmp/hearthav-job-%i -- /bin/sh ./run.sh
+KillMode=control-group
+TimeoutStopSec=5s
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateNetwork=yes
+IPAddressDeny=any
+ProtectControlGroups=yes
+ProtectSystem=strict
+ReadWritePaths=/tmp
+ProtectHome=yes
+PrivateDevices=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+LimitCORE=0
+TasksMax=128
+MemoryMax=1G
+CPUQuota=100%
