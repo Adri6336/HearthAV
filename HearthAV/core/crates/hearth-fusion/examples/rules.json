@@ -1,0 +1,21 @@
+{
+  "sigma": [
+    {
+      "id": "zone_document_read",
+      "detection": {
+        "selection": {
+          "event.action": "open",
+          "target.class": "document",
+          "agent.zone": true
+        },
+        "condition": "selection"
+      }
+    }
+  ],
+  "eql": [
+    {
+      "id": "document_then_https",
+      "query": "sequence by process.entity_id with maxspan=30s [any where event.action == \"open\" and target.class == \"document\"] [any where event.action == \"connect\" and destination.port == 443]"
+    }
+  ]
+}

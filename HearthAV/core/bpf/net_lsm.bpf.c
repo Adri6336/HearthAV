@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+#include "include/app_permissions.h"
 // Denials are synchronous. No userspace wait or authorization by process name.
 static __always_inline __u32 active_slot(void) {
     __u32 zero = 0;
@@ -43,7 +44,8 @@ static __always_inline int service_verdict(struct dns_key *k, __u16 port,
     struct outgoing_key key = {.bits=32};
     __u32 *mode = bpf_map_lookup_elem(trie,&key);
     if (!mode) return NORMAL;
-    int fallback = *mode == 1 ? SHADOW : STRICT_DENY;
+    __u32 selected = *mode;
+    int fallback = selected == 1 ? SHADOW : STRICT_DENY;
     key.bits = k->family == 2 ? 64 : 160;
     key.family = k->family;
     key.protocol = protocol;
@@ -54,6 +56,8 @@ static __always_inline int service_verdict(struct dns_key *k, __u16 port,
     key.port = 0;
     match = bpf_map_lookup_elem(trie,&key);
     if (match && (!rank || *match < rank)) rank = *match;
+    // No overrides of explicit rules, zones, feed hits, or Lockdown.
+    if (!rank && selected == 2 && protocol == 6 && !k->zone && app_retry(k,port)) return NORMAL;
     return (rank & 1) ? NORMAL : fallback;
 }
 
@@ -66,6 +70,22 @@ static __always_inline int verdict(struct dns_key *k, __u16 port, __u32 protocol
         if (!expiry || *expiry <= bpf_ktime_get_boot_ns()) return ZONE_DENY;
     }
     return service_verdict(k, port, protocol, slot);
+}
+
+static __noinline void network_event(struct dns_key *k,__u16 host,int type,__u32 kind,int reason){
+    if (monitored()) {
+        int category = socket_class(k->family == 10,k->ip,host,type == 1);
+        if (!reason && (!category || (type != 1 && type != 2))) return;
+        struct frame e = {};
+        current(&e,kind);
+        e.reason = reason;
+        e.family = k->family;
+        e.port = host;
+        e.protocol = type == 1 ? 6 : 17;
+        e.category = category;
+        __builtin_memcpy(e.ip, k->ip, sizeof(e.ip));
+        emit(&e);
+    }
 }
 
 static __always_inline int check_socket(struct socket *s, void *name, int len, __u32 kind, int size) {
@@ -107,7 +127,14 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
     // conntrack can distinguish that from a new destination on sendto.
     int outbound = kind == CONNECT || (name && len && s->type == 2 && !sk->__sk_common.skc_num);
     int reason = blocked ? ISOLATION : verdict(&k,host,outbound ? sk->sk_protocol : 0);
-    if (!blocked && k.family == 2 && k.ip[0]==127 && k.ip[1]==0 && k.ip[2]==0 && k.ip[3]==54) {
+    // Both families use the same per-zone port. Never grant an IPv6
+    // socket with an IPv4-mapped peer the native IPv6 resolver exception.
+    __be32 v6[4];
+    __builtin_memcpy(v6,k.ip,16);
+    int local = k.family == 2 ?
+        (k.ip[0]==127 && k.ip[1]==0 && k.ip[2]==0 && k.ip[3]==54) :
+        (!v6[0] && !v6[1] && !v6[2] && v6[3] == bpf_htonl(1));
+    if (!blocked && local) {
         __u32 port_key = host;
         __u32 *owner = bpf_map_lookup_elem(&stub_owners,&port_key);
         if (owner && (!z || *z != *owner)) reason = ZONE_DENY;
@@ -115,12 +142,11 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
     if (!blocked && k.zone) {
         if (!((s->type == 1 && sk->sk_protocol == 6) ||
               (s->type == 2 && sk->sk_protocol == 17))) reason = ZONE_DENY;
-        else if (z && k.family == 2 && sk->__sk_common.skc_family == 2) {
+        else if (z && k.family == sk->__sk_common.skc_family) {
             __u32 *stub = bpf_map_lookup_elem(&zone_stubs,&k.zone);
-            // Before cgroup/connect4 or sendmsg4 the destination is the
-            // requested resolver. Connected sockets expose the local peer.
-            int local = k.ip[0]==127 && k.ip[1]==0 && k.ip[2]==0 && k.ip[3]==54;
-            if (stub && *stub && ((host == 53 && name && len >= 16) ||
+            // The matching cgroup hook rewrites the requested resolver.
+            // A connected socket already exposes the private loopback peer.
+            if (stub && *stub && ((host == 53 && name && len >= (k.family == 2 ? 16 : 24)) ||
                                   (local && host == *stub))) reason = NORMAL;
         }
     }
@@ -137,19 +163,7 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
         cache->reason = reason;
         if (!reason && size > 0) __sync_fetch_and_add(&cache->bytes_out,(__u64)size);
     }
-    if (monitored()) {
-        int category = socket_class(k.family == 10,k.ip,host,s->type == 1);
-        if (!reason && (!category || (s->type != 1 && s->type != 2))) return 0;
-        struct frame e = {};
-        current(&e,kind);
-        e.reason = reason;
-        e.family = k.family;
-        e.port = host;
-        e.protocol = s->type == 1 ? 6 : 17;
-        e.category = category;
-        __builtin_memcpy(e.ip, k.ip, sizeof(e.ip));
-        emit(&e);
-    }
+    network_event(&k,host,s->type,kind,reason);
     return !reason || reason == SHADOW ? 0 : -EPERM;
 invalid:
     return blocked || k.zone ? refuse(kind,blocked ? ISOLATION : ZONE_DENY) : 0;
@@ -168,7 +182,15 @@ SEC("lsm/socket_sendmsg")
 int BPF_PROG(check_send, struct socket *s, struct msghdr *msg, int size, int ret) {
     (void)ctx;
     if (ret) return ret;
-    if (unix_zone(s)) return refuse(SENDMSG,ZONE_DENY);
+    if (unix_zone(s)) {
+        // PID 1's root launcher must return the selected UID over its
+        // inherited socketpair before it can drop credentials and exec.
+        // Never exempt a job UID, new connection or named destination.
+        struct task_struct *task = bpf_get_current_task_btf();
+        if (!msg->msg_name && !msg->msg_namelen && !(__u32)bpf_get_current_uid_gid() &&
+            task->real_parent->tgid == 1) return 0;
+        return refuse(SENDMSG,ZONE_DENY);
+    }
     return check_socket(s,msg->msg_name,msg->msg_namelen,SENDMSG,size);
 }
 

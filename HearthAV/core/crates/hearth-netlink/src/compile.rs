@@ -1,4 +1,4 @@
-use hearth_policy::{Action, Cidr, Direction, Policy, Profile, Protocol};
+use hearth_policy::{Action, Cidr, Direction, EndpointKind, Policy, Profile, Protocol};
 use std::net::IpAddr;
 
 pub(crate) const MARKER: &str = "HearthAV unified firewall v1";
@@ -77,11 +77,11 @@ fn user_rules(out: &mut String, policy: &Policy, direction: Direction, early: bo
     }
 }
 
-fn meters(out: &mut String, v6: bool) {
-    let (n, addr, ip) = if v6 {
-        (6, "ipv6_addr", "ip6")
+fn meter_sets(out: &mut String, v6: bool) {
+    let (n, addr) = if v6 {
+        (6, "ipv6_addr")
     } else {
-        (4, "ipv4_addr", "ip")
+        (4, "ipv4_addr")
     };
     for (name, interval) in [
         ("seen", "10s"),
@@ -100,6 +100,10 @@ fn meters(out: &mut String, v6: bool) {
         };
         out.push_str(&format!("  set {name}{n} {{ type {addr}{suffix}; flags dynamic,timeout; timeout {interval}; size 65536; }}\n"));
     }
+}
+
+fn escalation(out: &mut String, v6: bool) {
+    let (n, ip) = if v6 { (6, "ip6") } else { (4, "ip") };
     out.push_str(&format!("  chain escalate{n} {{
     {ip} saddr @prior{n} add @serial{n} {{ {ip} saddr }} counter drop
     {ip} saddr @history{n} add @prior{n} {{ {ip} saddr }} add @repeat{n} {{ {ip} saddr }} counter drop
@@ -107,17 +111,28 @@ fn meters(out: &mut String, v6: bool) {
   }}\n"));
 }
 
-fn rate_rules(out: &mut String, v6: bool, profile: Profile) {
+fn rate_rules(out: &mut String, v6: bool, policy: &Policy) {
     let (n, ip) = if v6 { (6, "ip6") } else { (4, "ip") };
-    let ssh = match profile {
+    let ssh = match policy.profile() {
         Profile::Public => 6,
         Profile::Server => 24,
         _ => 12,
     };
-    out.push_str(&format!("    {ip} saddr @ban{n} drop
+    out.push_str(&format!(
+        "    {ip} saddr @ban{n} drop
     {ip} saddr @repeat{n} drop
     {ip} saddr @serial{n} drop
-    ct state new tcp dport 22 update @ssh{n} {{ {ip} saddr limit rate over {ssh}/minute burst 12 packets }} jump escalate{n}\n"));
+"
+    ));
+    let mut ports = std::collections::BTreeSet::from([22u16]);
+    for endpoint in policy.endpoints() {
+        if endpoint.kind == EndpointKind::Ssh && endpoint.direction == Direction::In {
+            ports.insert(endpoint.port);
+        }
+    }
+    for port in ports {
+        out.push_str(&format!("    ct state new tcp dport {port} update @ssh{n} {{ {ip} saddr limit rate over {ssh}/minute burst 12 packets }} jump escalate{n}\n"));
+    }
 }
 
 /// Generate the only text accepted by the nftnl/mnl backend. Identifiers are
@@ -131,6 +146,88 @@ pub(super) fn render(policy: &Policy, rate_exempt: &[IpAddr]) -> String {
     // set definitions on ADD, so keep both commands in the same transaction.
     let mut out =
         format!("create table inet avfw {{ comment \"{MARKER}\"; }}\nadd table inet avfw {{\n");
+    body(&mut out, policy, rate_exempt, false);
+    out
+}
+
+// Preserve timed kernel objects without dumping peer addresses into user
+// space, resetting timeouts or losing packets in a dump/recreate race. Old
+// chains are released before their static sets, all in one transaction.
+pub(super) fn refresh(policy: &Policy, rate_exempt: &[IpAddr], old: &Layout) -> String {
+    let mut out = format!("delete chain inet avfw {}\n", old.marker);
+    for action in ["flush", "delete"] {
+        for chain in old.chains() {
+            out.push_str(&format!("{action} chain inet avfw {chain}\n"));
+        }
+    }
+    for n in [4, 6] {
+        for set in ["protected", "inbound", "c2_", "rate_exempt"] {
+            out.push_str(&format!("delete set inet avfw {set}{n}\n"));
+        }
+        // Dynamic expressions retain the token rate used at creation.
+        // Changing SSH profiles must switch to the new rate immediately.
+        if old.marker != Layout::marker(policy.profile()) {
+            out.push_str(&format!("flush set inet avfw ssh{n}\n"));
+        }
+    }
+    out.push_str("add table inet avfw {\n");
+    body(&mut out, policy, rate_exempt, true);
+    out
+}
+
+pub(super) struct Layout {
+    marker: &'static str,
+    strict: bool,
+}
+impl Layout {
+    const PUBLIC: &'static str = "hearth_public_v2";
+    const SERVER: &'static str = "hearth_server_v2";
+    const STANDARD: &'static str = "hearth_standard_v2";
+    const SHADOW: &'static str = "hearth_shadow_v2";
+    fn marker(profile: Profile) -> &'static str {
+        match profile {
+            Profile::Public => Self::PUBLIC,
+            Profile::Server => Self::SERVER,
+            Profile::Shadow => Self::SHADOW,
+            _ => Self::STANDARD,
+        }
+    }
+    fn chains(&self) -> Vec<&'static str> {
+        let mut chains = vec![
+            "early_threat_drop",
+            "host_input",
+            "host_output",
+            "host_forward",
+        ];
+        if self.marker != Self::SHADOW {
+            chains.extend(["rate_guard", "escalate4", "escalate6"]);
+        }
+        if self.strict {
+            chains.push("app_services");
+        }
+        chains
+    }
+    // Never interpolate arbitrary kernel object names into a command. An
+    // unknown or tampered layout requires rebuilding the entire owned table.
+    pub(super) fn recognized(names: &[String]) -> Option<Self> {
+        let marker = [Self::PUBLIC, Self::SERVER, Self::STANDARD, Self::SHADOW]
+            .into_iter()
+            .find(|s| names.iter().any(|n| n == s))?;
+        let layout = Self {
+            marker,
+            strict: names.iter().any(|n| n == "app_services"),
+        };
+        let chains = layout.chains();
+        (names.len() == chains.len() + 1 && chains.iter().all(|s| names.iter().any(|n| n == s)))
+            .then_some(layout)
+    }
+}
+
+fn body(out: &mut String, policy: &Policy, rate_exempt: &[IpAddr], retain: bool) {
+    out.push_str(&format!(
+        "  chain {} {{}}\n",
+        Layout::marker(policy.profile())
+    ));
     let shadow = policy.profile().log_only();
     let blocked = deny(policy);
     let input = if shadow { "accept" } else { "drop" };
@@ -143,21 +240,27 @@ pub(super) fn render(policy: &Policy, rate_exempt: &[IpAddr]) -> String {
     let mut protect = hearth_policy::reserved();
     protect.extend_from_slice(policy.protected());
     for (n, v6) in [(4, false), (6, true)] {
-        set(&mut out, &format!("protected{n}"), v6, &protect);
-        set(&mut out, &format!("inbound{n}"), v6, policy.inbound());
-        set(&mut out, &format!("c2_{n}"), v6, policy.outbound());
-        if !shadow {
-            // No feed-protected prefix can enter the local exemption set.
-            set(&mut out, &format!("rate_exempt{n}"), v6, &exempt);
-            meters(&mut out, v6);
+        set(out, &format!("protected{n}"), v6, &protect);
+        set(out, &format!("inbound{n}"), v6, policy.inbound());
+        set(out, &format!("c2_{n}"), v6, policy.outbound());
+        // Shadow retains timers without consulting or updating them.
+        set(out, &format!("rate_exempt{n}"), v6, &exempt);
+        if !retain {
+            meter_sets(out, v6);
         }
+        if !shadow {
+            escalation(out, v6);
+        }
+    }
+    if policy.profile() == Profile::Strict {
+        out.push_str("  chain app_services {\n  }\n");
     }
     // Enforce prior bans and SSH meters before application/service allowances.
     // Returning from this subchain preserves all subsequent user and feed checks.
     if !shadow {
         out.push_str("  chain rate_guard {\n    ip saddr @rate_exempt4 return\n    ip6 saddr @rate_exempt6 return\n");
-        rate_rules(&mut out, false, policy.profile());
-        rate_rules(&mut out, true, policy.profile());
+        rate_rules(out, false, policy);
+        rate_rules(out, true, policy);
         out.push_str("  }\n");
     }
     out.push_str(&format!(
@@ -172,8 +275,8 @@ pub(super) fn render(policy: &Policy, rate_exempt: &[IpAddr]) -> String {
         out.push_str("    jump rate_guard\n");
     }
     out.push_str("    ip saddr @protected4 return\n    ip6 saddr @protected6 return\n");
-    user_rules(&mut out, policy, Direction::In, true, false);
-    user_rules(&mut out, policy, Direction::In, true, true);
+    user_rules(out, policy, Direction::In, true, false);
+    user_rules(out, policy, Direction::In, true, true);
     for (n, ip) in [(4, "ip"), (6, "ip6")] {
         out.push_str(&format!(
             "    {ip} saddr @c2_{n} {blocked}\n    {ip} saddr @inbound{n} {blocked}\n"
@@ -186,7 +289,7 @@ pub(super) fn render(policy: &Policy, rate_exempt: &[IpAddr]) -> String {
     iifname \"lo\" accept
     ct state invalid {blocked}\n"
     ));
-    user_rules(&mut out, policy, Direction::In, false, false);
+    user_rules(out, policy, Direction::In, false, false);
     out.push_str(
         "    ct state established,related accept
     meta l4proto 58 accept
@@ -208,8 +311,8 @@ pub(super) fn render(policy: &Policy, rate_exempt: &[IpAddr]) -> String {
     oifname \"lo\" accept
     ct state invalid {blocked}\n"
     ));
-    user_rules(&mut out, policy, Direction::Out, false, false);
-    user_rules(&mut out, policy, Direction::Out, false, true);
+    user_rules(out, policy, Direction::Out, false, false);
+    user_rules(out, policy, Direction::Out, false, true);
     out.push_str(&format!(
         "    ip daddr @c2_4 {blocked}
     ip6 daddr @c2_6 {blocked}
@@ -219,6 +322,9 @@ pub(super) fn render(policy: &Policy, rate_exempt: &[IpAddr]) -> String {
     udp sport 68 udp dport 67 accept
     udp sport 546 udp dport 547 accept\n"
     ));
+    if policy.profile() == Profile::Strict {
+        out.push_str("    jump app_services\n");
+    }
     if policy.profile().restricts_output() {
         out.push_str(&format!("    {blocked}\n"));
     }
@@ -233,5 +339,28 @@ pub(super) fn render(policy: &Policy, rate_exempt: &[IpAddr]) -> String {
   }}
 }}\n"
     ));
-    out
+}
+
+/// Explicit boot recovery only. This intentionally accepts SSH on the standard
+/// port, never a range of ports read from a damaged or unconfirmed checkpoint.
+pub(super) fn recovery() -> String {
+    format!(
+        "create table inet avfw {{ comment \"{MARKER}\"; }}
+add table inet avfw {{
+  chain recovery_input {{
+    type filter hook input priority 10; policy drop;
+    iifname \"lo\" accept
+    ct state invalid drop
+    ct state established,related accept
+    meta l4proto 58 accept
+    ip protocol 1 accept
+    udp sport 67 udp dport 68 accept
+    udp sport 547 udp dport 546 accept
+    ct state new tcp dport 22 accept
+  }}
+  chain recovery_output {{
+    type filter hook output priority 10; policy accept;
+  }}
+}}\n"
+    )
 }

@@ -6,4 +6,5 @@ license = "GPL-2.0-only"
 publish = false
 
 [dependencies]
+hearth-ipc={path="../hearth-ipc"}
 libc="0.2"

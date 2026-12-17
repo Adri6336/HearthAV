@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
+mod handover;
 use crate::{anchors::Anchors, labels::LABELS, safemode, wire::*};
+pub use handover::Handover;
 use libbpf_rs::{
     btf::{
         types::{Func, FuncProto},
@@ -21,6 +23,9 @@ use std::{
     sync::mpsc::{sync_channel, Receiver},
     time::Duration,
 };
+
+#[path = "apps.rs"]
+mod apps;
 
 const ELF: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/plane.o"));
 const ZERO: [u8; 4] = [0; 4];
@@ -186,7 +191,8 @@ impl Plane {
     }
 
     /// Experimental opt-in mode. Existing FDs, privileged administrators
-    /// and PID 1 stay outside the guard. Never pins a link across exit.
+    /// and PID 1 stay outside the guard. Handover is explicitly managed
+    /// by the service manager and does not use persistent bpffs paths.
     pub fn load_guarded(uids: &[u32]) -> Result<Self> {
         Self::start(uids, true, true)
     }
@@ -198,6 +204,15 @@ impl Plane {
         }
         let obj = prepare(lsm, guard)?;
         let mut anchors = Anchors::open()?;
+        if guard {
+            for identity in anchors.guarded()? {
+                put(&obj, "protected_disk", &identity, &1u32.to_ne_bytes())?;
+            }
+            MapHandle::try_from(&map(&obj, "protected_disk")?)
+                .map_err(Error::other)?
+                .freeze()
+                .map_err(Error::other)?;
+        }
         let mut users = BTreeMap::new();
         for &uid in uids {
             let (cfg, home) = anchors.account(uid);
@@ -253,7 +268,9 @@ impl Plane {
                 protect(1, m.info().map_err(Error::other)?.info.id)?;
             }
             for link in &links {
-                protect(2, link.info().map_err(Error::other)?.id)?;
+                let info = link.info().map_err(Error::other)?;
+                protect(2, info.id)?;
+                protect(3, info.prog_id)?;
             }
             MapHandle::try_from(&map(&obj, "protected_bpf_objs")?)
                 .map_err(Error::other)?
@@ -462,10 +479,55 @@ impl Plane {
         self.membership("quarantine_lineage_map", key, u32::from(isolate))
     }
     pub fn bind_zone(&mut self, cgroup: u64, zone: u32) -> Result<()> {
-        if !self.lsm {
+        if !self.lsm || zone == 0 || !self.stubs.contains_key(&zone) {
             return Err(bad("agent zones require LSM"));
         }
         self.membership("agent_cgroups", cgroup, zone)
+    }
+    /// Only retire a previously pinned, empty job scope. A mismatch cannot
+    /// detach a different scope or clear another zone's resolver grants.
+    pub fn unbind_zone(&mut self, cgroup: u64, zone: u32) -> Result<()> {
+        if !self.lsm
+            || zone == 0
+            || cgroup <= 1
+            || read(&self.obj, "agent_cgroups", &cgroup.to_ne_bytes())? != zone.to_ne_bytes()
+        {
+            return Err(bad("invalid or stale job binding"));
+        }
+        let grants = map(&self.obj, "zone_dns_allow_map")?;
+        let target = zone.to_ne_bytes();
+        let keys: Vec<_> = grants
+            .keys()
+            .take(32768)
+            .filter(|k| k.starts_with(&target))
+            .collect();
+        for key in keys {
+            grants.delete(&key).map_err(Error::other)?;
+        }
+        if map(&self.obj, "quarantine_cgroup_map")?
+            .lookup(&cgroup.to_ne_bytes(), MapFlags::ANY)
+            .map_err(Error::other)?
+            .is_some()
+        {
+            self.quarantine(cgroup, false)?;
+        }
+        self.membership("agent_cgroups", cgroup, 0)
+    }
+    /// Rotate the listener only after the previous job has been retired.
+    /// Never expose a new scope to an old socket or queued answer.
+    pub fn retire_stub(&mut self, zone: u32) -> Result<()> {
+        let port = self
+            .stubs
+            .get(&zone)
+            .ok_or_else(|| bad("unknown job resolver"))?;
+        map(&self.obj, "zone_stubs")?
+            .delete(&zone.to_ne_bytes())
+            .map_err(Error::other)?;
+        map(&self.obj, "stub_owners")?
+            .delete(&u32::from(*port).to_ne_bytes())
+            .map_err(Error::other)?;
+        self.stubs.remove(&zone);
+        Ok(())
     }
     pub fn allow_dns(&mut self, zone: u32, addr: IpAddr, expires_boot_ns: u64) -> Result<()> {
         let key = dns_key(zone, addr)?;
@@ -677,15 +739,25 @@ impl Plane {
     /// The administrative caller must first validate the root-owned upgrade
     /// record. The kernel re-arms on expiry even if userspace hangs.
     pub fn transition(&mut self, ttl: Duration) -> Result<()> {
+        if ttl.is_zero() || ttl > Duration::from_secs(120) {
+            return Err(bad("invalid timeout"));
+        }
+        let until = clock(libc::CLOCK_BOOTTIME)?
+            .checked_add(ttl.as_nanos() as u64)
+            .ok_or_else(|| bad("timeout overflow"))?;
+        self.transition_until(until)
+    }
+
+    /// Absolute CLOCK_BOOTTIME deadline in nanoseconds. A delayed map update
+    /// or a suspended daemon must never lengthen a signed maintenance window.
+    pub fn transition_until(&mut self, until: u64) -> Result<()> {
         let mut cfg: [u8; 24] = read(&self.obj, "self_protect_cfg", &ZERO)?
             .try_into()
             .map_err(|_| bad("invalid guard state"))?;
-        if cfg[4] == 0 || ttl.is_zero() || ttl > Duration::from_secs(120) {
+        let left = until.saturating_sub(clock(libc::CLOCK_BOOTTIME)?);
+        if cfg[4] == 0 || !(1..=120_000_000_000).contains(&left) {
             return Err(bad("not armed or invalid timeout"));
         }
-        let until = clock(libc::CLOCK_MONOTONIC)?
-            .checked_add(ttl.as_nanos() as u64)
-            .ok_or_else(|| bad("timeout overflow"))?;
         cfg[4] = 2;
         cfg[16..24].copy_from_slice(&until.to_ne_bytes());
         put(&self.obj, "self_protect_cfg", &ZERO, &cfg)

@@ -155,6 +155,89 @@ impl Anchors {
     pub fn into_pins(self) -> Vec<File> {
         self.pins
     }
+
+    /// Only immutable, administrator-owned deployment inputs. The service
+    /// ledger, runtime sockets and other writable application data must stay
+    /// available to a replacement daemon and independent recovery tools.
+    pub fn guarded(&mut self) -> Result<Vec<[u8; 16]>> {
+        const LIMIT: usize = 256;
+        let mut ids = Vec::new();
+        let mut save = |file: File| -> Result<()> {
+            let st = file.metadata()?;
+            if st.uid() != 0 || st.mode() & 0o022 != 0 || (!st.is_dir() && !st.is_file()) {
+                return Err(bad("untrusted protected deployment object"));
+            }
+            if ids.len() >= LIMIT {
+                return Err(bad("too many protected deployment objects"));
+            }
+            ids.push(super::live::identity(st.dev(), st.ino())?);
+            self.pins.push(file);
+            Ok(())
+        };
+        save(
+            OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_PATH)
+                .open("/proc/self/exe")?,
+        )?;
+        for path in [
+            "/etc/hearthd",
+            "/usr/lib/hearthav-core",
+            "/usr/lib/hearthav-core/jobs",
+            "/usr/share/doc/hearthav-core",
+        ] {
+            let root = match Anchor::open(path, 0) {
+                Err(e) if path != "/etc/hearthd" && e.kind() == std::io::ErrorKind::NotFound => {
+                    continue
+                }
+                other => other?,
+            };
+            // Pin direct regular children as well as the parent. This also
+            // recognizes alternate hard-link names outside those directories.
+            // A searchable-only directory still gets parent protection.
+            let dir = format!("/proc/self/fd/{}", root.dir.as_raw_fd());
+            match std::fs::read_dir(&dir) {
+                Ok(entries) => {
+                    for entry in entries {
+                        let entry = entry?;
+                        if entry.file_type()?.is_file() {
+                            save(
+                                OpenOptions::new()
+                                    .read(true)
+                                    .custom_flags(libc::O_PATH | libc::O_NOFOLLOW)
+                                    .open(entry.path())?,
+                            )?;
+                        }
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => (),
+                Err(e) => return Err(e),
+            }
+            save(root.dir)?;
+        }
+        for path in [
+            "/usr/lib/systemd/system/hearthd.service",
+            "/usr/lib/systemd/system/hearth-recovery.service",
+            "/usr/lib/systemd/system/hearth-online@.service",
+            "/usr/bin/hearth-ctl",
+        ] {
+            let (parent, leaf) = path
+                .rsplit_once('/')
+                .ok_or_else(|| bad("invalid deployment path"))?;
+            let file = Anchor::open(parent, 0).and_then(|dir| {
+                OpenOptions::new()
+                    .read(true)
+                    .custom_flags(libc::O_PATH | libc::O_NOFOLLOW)
+                    .open(format!("/proc/self/fd/{}/{leaf}", dir.dir.as_raw_fd()))
+            });
+            match file {
+                Ok(f) => save(f)?,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(ids)
+    }
 }
 
 #[cfg(test)]

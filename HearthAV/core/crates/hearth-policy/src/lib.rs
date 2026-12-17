@@ -68,12 +68,64 @@ pub struct Flow {
 // candidate before any state file, ledger entry or kernel update is written.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(transparent)]
-pub struct Policy(Document, #[serde(skip)] String);
+pub struct Policy(
+    Document,
+    #[serde(skip)] String,
+    #[serde(skip)] Vec<Cidr>,
+    #[serde(skip)] Vec<Cidr>,
+);
 
 impl Default for Policy {
     fn default() -> Self {
-        Self(Document::default(), "profile = \"balanced\"\n".into())
+        Self(
+            Document::default(),
+            "profile = \"balanced\"\n".into(),
+            Vec::new(),
+            Vec::new(),
+        )
     }
+}
+
+/// An administrator-declared management or VPN endpoint. This supplies
+/// preflight inputs, never an implicit service allow rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EndpointKind {
+    Ssh,
+    Wireguard,
+    OpenvpnUdp,
+    OpenvpnTcp,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Endpoint {
+    pub kind: EndpointKind,
+    pub direction: Direction,
+    pub peer: IpAddr,
+    pub port: u16,
+    /// Destination port in the reverse direction, when static.
+    pub reply_port: Option<u16>,
+}
+impl Endpoint {
+    pub fn flow(self) -> Flow {
+        Flow {
+            direction: self.direction,
+            protocol: match self.kind {
+                EndpointKind::Ssh | EndpointKind::OpenvpnTcp => Protocol::Tcp,
+                EndpointKind::Wireguard | EndpointKind::OpenvpnUdp => Protocol::Udp,
+            },
+            peer: self.peer,
+            port: self.port,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Snapshot {
+    expires: u64,
+    ranges: Vec<Cidr>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -88,6 +140,10 @@ struct Document {
     c2: Vec<Cidr>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     rules: Vec<Rule>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    endpoints: Vec<Endpoint>,
+    inbound_feed: Option<Snapshot>,
+    c2_feed: Option<Snapshot>,
 }
 
 impl Policy {
@@ -98,14 +154,31 @@ impl Policy {
         // Suppress raw input and parser diagnostics in potentially public logs.
         let mut doc: Document =
             toml::from_str(source).map_err(|_| "Invalid TOML or unknown policy field")?;
-        if doc.rules.len() > 512 || doc.protected.len() > 2048 {
+        if doc.protected.len() > 2048 || doc.endpoints.len() > 128 {
             return Err("Too many policy entries".into());
         }
-        for rule in &doc.rules {
-            if rule.port == Some(0) || rule.cidr.is_none() && rule.port.is_none() {
-                return Err("Provide a network or a nonzero port for each rule".into());
+        for endpoint in &doc.endpoints {
+            if endpoint.port == 0
+                || endpoint.reply_port == Some(0)
+                || endpoint.peer.is_unspecified()
+                || endpoint.peer.is_multicast()
+                || endpoint.peer.to_canonical() != endpoint.peer
+                || endpoint.peer == IpAddr::V4(std::net::Ipv4Addr::BROADCAST)
+            {
+                return Err("An endpoint requires a unicast peer and nonzero ports".into());
             }
         }
+        for snapshot in [doc.inbound_feed.as_mut(), doc.c2_feed.as_mut()]
+            .into_iter()
+            .flatten()
+        {
+            if snapshot.expires == 0 {
+                return Err("Missing feed expiry".into());
+            }
+            snapshot.ranges = filtered(&snapshot.ranges, &[])?;
+            validate_change(&[], &snapshot.ranges)?;
+        }
+        Self::validate_rules(&doc.rules)?;
         if doc.protected.iter().any(|c| c.prefix() == 0) {
             return Err("The entire internet cannot be protected".into());
         }
@@ -116,8 +189,23 @@ impl Policy {
         Self::canonical(doc)
     }
     fn canonical(doc: Document) -> Result<Self, String> {
+        // Manual indicators retain independent provenance. Expiring a signed
+        // range can never remove or widen an administrator's manual deny.
+        let merge = |manual: &[Cidr], snapshot: &Option<Snapshot>| -> Result<Vec<Cidr>, String> {
+            let Some(feed) = snapshot else {
+                return Ok(manual.to_vec());
+            };
+            let mut ranges = manual.to_vec();
+            ranges.extend_from_slice(&feed.ranges);
+            filtered(&ranges, &doc.protected)
+        };
+        let inbound = merge(&doc.inbound, &doc.inbound_feed)?;
+        let outbound = merge(&doc.c2, &doc.c2_feed)?;
         let text = toml::to_string(&doc).map_err(|_| "Unable to serialize policy")?;
-        Ok(Self(doc, text))
+        if text.len() > 32 * 1024 * 1024 {
+            return Err("Canonical policy exceeds checkpoint limit".into());
+        }
+        Ok(Self(doc, text, inbound, outbound))
     }
     pub fn render(&self) -> String {
         self.1.clone()
@@ -141,21 +229,110 @@ impl Policy {
         &self.0.rules
     }
     pub fn inbound(&self) -> &[Cidr] {
-        &self.0.inbound
+        &self.2
     }
     pub fn outbound(&self) -> &[Cidr] {
-        &self.0.c2
+        &self.3
     }
 
+    /// Return only administrator-editable fields. Signed snapshots are
+    /// managed separately from the policy editor and its size limit.
+    pub fn settings(&self) -> Result<Self, String> {
+        let mut manual = self.0.clone();
+        manual.inbound_feed = None;
+        manual.c2_feed = None;
+        Self::canonical(manual)
+    }
+    pub fn with_settings(&self, settings: &Self) -> Result<Self, String> {
+        if settings.0.inbound_feed.is_some() || settings.0.c2_feed.is_some() {
+            return Err("Signed feed snapshots cannot be submitted as manual settings".into());
+        }
+        let mut next = settings.0.clone();
+        next.inbound_feed = self.0.inbound_feed.clone();
+        next.c2_feed = self.0.c2_feed.clone();
+        Self::canonical(next)
+    }
+    fn validate_rules(rules: &[Rule]) -> Result<(), String> {
+        if rules.len() > 512 {
+            return Err("Too many service rules".into());
+        }
+        for rule in rules {
+            if rule.port == Some(0) || rule.cidr.is_none() && rule.port.is_none() {
+                return Err("Provide a network or a nonzero port for each rule".into());
+            }
+        }
+        Ok(())
+    }
+    /// Build an editor document. Merge via with_settings on the receiver to
+    /// retain the receiver's current signed snapshots.
+    pub fn with_rules(&self, rules: Vec<Rule>) -> Result<Self, String> {
+        Self::validate_rules(&rules)?;
+        let mut manual = self.settings()?.0;
+        manual.rules = rules;
+        Self::canonical(manual)
+    }
+    pub fn with_profile(&self, profile: Profile) -> Result<Self, String> {
+        let mut next = self.0.clone();
+        next.profile = profile;
+        Self::canonical(next)
+    }
+    pub fn endpoints(&self) -> &[Endpoint] {
+        &self.0.endpoints
+    }
+
+    fn snapshot(&self, c2: bool) -> Option<&Snapshot> {
+        if c2 {
+            self.0.c2_feed.as_ref()
+        } else {
+            self.0.inbound_feed.as_ref()
+        }
+    }
+    /// Previous sanitized snapshot for this tier before local network carving.
+    pub fn feed(&self, c2: bool) -> &[Cidr] {
+        self.snapshot(c2)
+            .map_or(&[], |entry| entry.ranges.as_slice())
+    }
+    pub fn feed_expiry(&self, c2: bool) -> Option<u64> {
+        self.snapshot(c2).map(|entry| entry.expires)
+    }
+    fn replace_snapshot(&self, c2: bool, snapshot: Option<Snapshot>) -> Result<Self, String> {
+        let mut next = self.0.clone();
+        if c2 {
+            next.c2_feed = snapshot;
+        } else {
+            next.inbound_feed = snapshot;
+        }
+        Self::canonical(next)
+    }
+    /// A caller verifies the signature and freshness before publishing a tier.
+    pub fn with_feed(&self, c2: bool, ranges: &[Cidr], expires: u64) -> Result<Self, String> {
+        if expires == 0 || self.feed_expiry(c2).is_some_and(|old| expires < old) {
+            return Err("Missing or regressing feed expiry".into());
+        }
+        let ranges = filtered(ranges, &[])?;
+        if self.feed_expiry(c2) == Some(expires) && ranges != self.feed(c2) {
+            return Err("Conflicting feed snapshots share the same expiry".into());
+        }
+        validate_change(self.feed(c2), &ranges)?;
+        if filtered(&ranges, self.protected())?.is_empty() {
+            return Err("No usable indicators after exclusions".into());
+        }
+        self.replace_snapshot(c2, Some(Snapshot { expires, ranges }))
+    }
+    pub fn without_feed(&self, c2: bool) -> Result<Self, String> {
+        self.replace_snapshot(c2, None)
+    }
+
+    /// Replace the manual indicator lists, leaving expiring snapshots intact.
     pub fn with_feeds(&self, inbound: &[Cidr], c2: &[Cidr]) -> Result<Self, String> {
         let mut next = self.0.clone();
         next.inbound = filtered(inbound, self.protected())?;
         next.c2 = filtered(c2, self.protected())?;
-        if !inbound.is_empty() || !self.inbound().is_empty() {
-            validate_change(self.inbound(), &next.inbound)?;
+        if !inbound.is_empty() || !self.0.inbound.is_empty() {
+            validate_change(&self.0.inbound, &next.inbound)?;
         }
-        if !c2.is_empty() || !self.outbound().is_empty() {
-            validate_change(self.outbound(), &next.c2)?;
+        if !c2.is_empty() || !self.0.c2.is_empty() {
+            validate_change(&self.0.c2, &next.c2)?;
         }
         Self::canonical(next)
     }
@@ -186,8 +363,8 @@ impl Policy {
         if next.protected.len() > 2048 {
             return Err("Too many protected peers".into());
         }
-        next.c2 = filtered(self.outbound(), &next.protected)?;
-        next.inbound = filtered(self.inbound(), &next.protected)?;
+        next.c2 = filtered(&self.0.c2, &next.protected)?;
+        next.inbound = filtered(&self.0.inbound, &next.protected)?;
         Self::canonical(next)
     }
 

@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-2.0-only
+[Unit]
+Description=HearthAV optional journal metadata stream
+ConditionPathExists=/etc/hearthd/journal
+Before=hearthd.service
+
+[Socket]
+ListenStream=/run/hearth-journal.sock
+SocketUser=root
+SocketGroup=hearthd
+SocketMode=0660
+Accept=yes
+MaxConnections=2
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

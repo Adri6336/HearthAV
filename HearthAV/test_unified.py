@@ -6,6 +6,7 @@ import stat
 import os
 from pathlib import Path
 import struct
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -162,6 +163,83 @@ class IndependentGuard(unittest.TestCase):
                 guard.unified_proof(old, raw)
         with self.assertRaises(ValueError):
             guard.unified_proof(expected, zero+first)
+
+    def test_learning_exception_is_exact_and_narrow(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            name = "/etc/systemd/system/hearthd.service.d/learning.conf"
+            file = root/name[1:]
+            file.parent.mkdir(parents=True, mode=0o755)
+            for directory in file.parents:
+                if directory == root:
+                    break
+                directory.chmod(0o755)
+            file.write_text("[Service]\nLoadCredential=learning.key:/etc/hearthd-secrets/learning.key\n")
+            file.chmod(0o644)
+            self.assertTrue(guard.learning_override(name, root, os.getuid()))
+            self.assertFalse(guard.learning_override(name+" /tmp/other.conf", root, os.getuid()))
+            file.chmod(0o664)
+            self.assertFalse(guard.learning_override(name, root, os.getuid()))
+            file.chmod(0o644)
+            file.write_text(file.read_text()+"ExecStart=/bin/false\n")
+            self.assertFalse(guard.learning_override(name, root, os.getuid()))
+
+    def test_signed_transition_cannot_be_replaced_with_legacy_or_replayed(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            seed = root/"test.pem"
+            public = root/"etc/hearthd/upgrade.pub"
+            public.parent.mkdir(parents=True)
+            private = ["/usr/bin/openssl", "genpkey", "-algorithm", "Ed25519", "-out", seed]
+            subprocess.run(private, check=True)
+            der = subprocess.check_output(["/usr/bin/openssl", "pkey", "-in", seed, "-pubout", "-outform", "DER"])
+            public.write_text(der[-32:].hex()+"\n")
+            public.chmod(0o644)
+            boot = root/"proc/sys/kernel/random/boot_id"
+            boot.parent.mkdir(parents=True)
+            boot.write_text("73349225-20a5-4b5f-a513-d4ac7ac70004")
+            record = root/guard.CORE_TRANSITION
+            record.parent.mkdir()
+            a, b = "a"*64, "b"*64
+            body = f"hearth-upgrade-v1 {boot.read_text()} {a} {b} 100 220\n"
+            record.write_text(body)
+            record.chmod(0o644)
+            sign = subprocess.check_output(["/usr/bin/openssl", "pkeyutl", "-sign", "-rawin", "-inkey", seed, "-in", record])
+            signed = body+sign.hex()+"\n"
+            with patch.object(guard.time, "clock_gettime", return_value=110) as now:
+                record.write_text(signed)
+                self.assertTrue(guard.approved_transition(a, b, root, os.getuid()))
+                self.assertFalse(guard.approved_transition(b, a, root, os.getuid()))
+                for bad in (f"{a} {b}\n", signed.replace("220", "219"), body+"00"*64+"\n"):
+                    record.write_text(bad)
+                    self.assertFalse(guard.approved_transition(a, b, root, os.getuid()))
+                record.write_text(signed)
+                removal = body.replace(b+" ", "absent ")
+                record.write_text(removal)
+                signature = subprocess.check_output(["/usr/bin/openssl", "pkeyutl", "-sign", "-rawin", "-inkey", seed, "-in", record])
+                record.write_text(removal+signature.hex()+"\n")
+                self.assertTrue(guard.approved_transition(a, None, root, os.getuid(), True))
+                self.assertFalse(guard.approved_transition(a, b, root, os.getuid(), True))
+                record.write_text(signed)
+                now.return_value = 220
+                self.assertFalse(guard.approved_transition(a, b, root, os.getuid()))
+                now.return_value = 110
+                boot.write_text("bb349225-20a5-4b5f-a513-d4ac7ac70004")
+                self.assertFalse(guard.approved_transition(a, b, root, os.getuid()))
+
+    def test_missing_key_and_unified_package_never_enable_unsigned_removal(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            path = root/guard.CORE_TRANSITION
+            path.parent.mkdir(mode=0o755)
+            old = "a"*64
+            path.write_text(old+" absent\n")
+            path.chmod(0o644)
+            prior = dict(core_manifest=old, core_unified=True)
+            with patch.object(guard, "verify", return_value={"ok":True, "failures":[]}), patch.object(guard,"report"):
+                new = guard.inspect_packages(prior, root, os.getuid())
+                self.assertEqual(new["core_manifest"], old)
+                self.assertTrue(new["core_unified"] and new["core_drift"])
 
     def test_transition_is_bounded_and_digest_specific(self):
         with tempfile.TemporaryDirectory() as work:

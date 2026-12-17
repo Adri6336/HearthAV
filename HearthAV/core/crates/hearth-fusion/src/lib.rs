@@ -4,13 +4,16 @@
 //! confer positive package trust through the wire format.
 #![forbid(unsafe_code)]
 
+pub mod checkpoint;
+mod declarative;
 mod graph;
+pub mod journal;
 pub mod packages;
 mod rules;
 pub mod scorer;
 
 use graph::{recent, Graph, Lineage};
-use hearth_abi::{Class, Event, Kind, Reason, MEMFD, SECOND};
+use hearth_abi::{Class, Event, Kind, Reason, AGENT, DOWNLOAD, MEMFD, QUARANTINED, SECOND, WATCH};
 use rules::{Rule, RULES};
 use scorer::{FactorizedEvent, HierarchicalMarkovScorer, Learner, SurpriseScorer};
 use std::collections::HashMap;
@@ -29,6 +32,8 @@ pub struct Card {
     pub cgroup: u64,
     pub lineage: u64,
     pub rule: &'static str,
+    /// Identifier of an administrator-defined advisory. Never a command.
+    pub external_id: Option<String>,
     pub major: bool,
     pub score: f32,
     pub p: f32,
@@ -47,6 +52,7 @@ pub struct Context {
 
 pub struct Pipeline {
     graph: Graph,
+    external: declarative::Catalog,
     packages: packages::PackageIndex,
     learners: HashMap<u32, Learner>,
     factory: fn() -> Box<dyn SurpriseScorer>,
@@ -106,6 +112,7 @@ impl Pipeline {
     pub fn with_scorer(factory: fn() -> Box<dyn SurpriseScorer>) -> Self {
         Self {
             graph: Graph::default(),
+            external: declarative::Catalog::default(),
             packages: packages::PackageIndex::default(),
             learners: HashMap::new(),
             factory,
@@ -148,6 +155,7 @@ impl Pipeline {
             Kind::Heartbeat => return Ok(cards),
             Kind::Loss => {
                 learner.lost();
+                self.external.lost(e.uid);
                 cards.push(Card {
                     rule: "sensor.telemetry_loss",
                     uid: e.uid,
@@ -228,14 +236,27 @@ impl Pipeline {
                 l.exclude()
             }
         }
+        let matches = self.external.evaluate(&e, &mut proc.external, &l);
         let memory = e.class == Class::MemfdExec || e.taint_flags & MEMFD != 0;
-        if rule.is_some() || unusual || proc.ephemeral || e.zone_id != 0 || memory {
+        let excluded_origin = e.taint_flags & (AGENT | DOWNLOAD | WATCH | QUARANTINED) != 0;
+        if rule.is_some()
+            || unusual
+            || proc.ephemeral
+            || e.zone_id != 0
+            || memory
+            || excluded_origin
+        {
             l.exclude()
         }
         // A missing birth record may indicate an evicted, tainted
         // process. Continue detection without automatic training.
         if proc.known_birth {
-            learner.observe(e.ts, event, &l.unsafe_lineage);
+            learner.observe(
+                e.ts,
+                event,
+                &l.unsafe_lineage,
+                self.packages.in_grace(e.ts, proc.package),
+            );
         }
 
         let adjustment = if report.is_some() || unusual {
@@ -260,6 +281,13 @@ impl Pipeline {
                 .map(|t| (t.feature, t.surprisal_nats)),
             ..Card::default()
         };
+        for (rule, id) in matches {
+            cards.push(Card {
+                rule,
+                external_id: Some(id),
+                ..card.clone()
+            });
+        }
         if let Some(r) = report {
             cards.push(Card {
                 rule: r.id(),

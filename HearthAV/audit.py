@@ -319,8 +319,8 @@ def classify(level, reason):
         rule = SIGNALS[reason]
         kind = ("coverage" if level in ("limit", "error") or rule.startswith("coverage.") else
                 "browser" if rule.startswith("browser.") else
-                "kernel_policy" if rule.startswith(("shield.", "protect.", "fw.", "agent.")) else
-                "process" if rule.startswith("sensor.") or rule == "fusion.major" else
+                "kernel_policy" if rule.startswith(("shield.", "protect.", "fw.", "agent.", "app.")) else
+                "process" if rule.startswith(("sensor.", "fusion.", "journal.")) else
                 "process" if pid is not None else "startup" if level == "change" else
                 "bulk_activity" if rule.startswith("activity.") else "file_heuristic")
         return kind, rule, reason, pid
@@ -449,6 +449,14 @@ def kernel_guidance(rule):
         return "Open Network and check the current profile before trying any further changes."
     if rule == "fw.tamper":
         return "Ask your administrator to verify the active rules and check for changes by other firewall software."
+    if rule == "fw.feed_expired":
+        return "Ask an administrator to check the signed list and its expiry date. Manual rules remain in place."
+    if rule == "app.paused":
+        return "Open Network and choose Manage apps. Review the app and its helpers before resuming the group."
+    if rule.startswith("journal."):
+        return "Check the time against your activity. Ask an administrator to review the system log if it was unexpected."
+    if rule in ("fusion.sigma", "fusion.eql", "fusion.slow_drift"):
+        return "Check for a recent install, scheduled task or change in how you use the app. A rule match alone cannot confirm infection."
     if rule.startswith("fw."):
         return ("Check the app and the network it was trying to reach. If unsure, keep the block. "
                 "A blocked attempt alone does not establish infection.")

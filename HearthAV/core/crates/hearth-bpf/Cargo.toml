@@ -5,13 +5,15 @@ edition = "2021"
 license = "GPL-2.0-only"
 
 [features]
-live = ["dep:libbpf-rs", "dep:libc", "dep:libbpf-sys"]
+live = ["dep:libbpf-rs", "dep:libc", "dep:libbpf-sys", "dep:nix", "dep:sha2"]
 
 [dependencies]
 hearth-policy = { path = "../hearth-policy" }
 libbpf-rs = { version = "0.26", optional = true }
 libbpf-sys = { version = "1.6", optional = true }
 libc = { version = "0.2", optional = true }
+nix = { version = "0.30", features = ["socket", "uio", "fs"], optional = true }
+sha2 = { version = "0.10", optional = true }
 
 [[example]]
 name = "plane-probe"

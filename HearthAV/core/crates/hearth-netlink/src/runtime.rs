@@ -1,6 +1,6 @@
 use crate::Revision;
 use crate::{
-    compile::{render, MARKER},
+    compile::{refresh, render, Layout, MARKER},
     socket::{attr, messages, request, Socket},
 };
 use std::ffi::{c_char, c_void, CString};
@@ -23,7 +23,7 @@ extern "C" {
     fn nft_ctx_get_error_buffer(ctx: *mut c_void) -> *const c_char;
 }
 
-fn transact(program: &str) -> Result<(), String> {
+pub(super) fn transact(program: &str) -> Result<(), String> {
     let text = CString::new(program).map_err(|_| "Invalid compiler output")?;
     // SAFETY: context is owned locally, the buffer lives through the call, and
     // no output pointers are used after freeing the context.
@@ -68,7 +68,7 @@ fn owned_table(body: &[u8]) -> Result<Option<u64>, String> {
     )))
 }
 
-fn existing() -> Result<Option<u64>, String> {
+pub(super) fn existing() -> Result<Option<u64>, String> {
     let mut handle = None;
     request(
         libc::NETLINK_NETFILTER,
@@ -87,15 +87,68 @@ fn existing() -> Result<Option<u64>, String> {
     Ok(handle)
 }
 
+fn layout() -> Result<Option<Layout>, String> {
+    let mut names = Vec::new();
+    request(
+        libc::NETLINK_NETFILTER,
+        SUBSYS + 4,
+        &[INET, 0, 0, 0],
+        Some(SUBSYS + 3),
+        |body| {
+            let attrs = body.get(4..).ok_or("Missing chain header")?;
+            if body.first() == Some(&INET)
+                && attr(attrs, 1)? == Some(b"avfw\0")
+                && names.len() <= 10
+            {
+                let name = attr(attrs, 3)?
+                    .and_then(|s| s.strip_suffix(&[0]))
+                    .ok_or("Missing chain name")?;
+                names.push(String::from_utf8_lossy(name).into_owned());
+            }
+            Ok(())
+        },
+    )?;
+    Ok(Layout::recognized(&names))
+}
+
 pub(super) fn install(revision: Option<&Revision>) -> Result<(), String> {
+    if let Some(next) = revision {
+        if let Some(handle) = existing()? {
+            if let Some(old) = layout()? {
+                if existing()? != Some(handle) {
+                    return Err("Firewall changed during preparation".into());
+                }
+                return transact(&refresh(&next.effective, &next.rate_exempt, &old));
+            }
+        }
+    }
+    rebuild(revision)
+}
+
+/// Recovery must not get stuck behind a damaged or incompatible retained
+/// set. Recheck ownership before the fallback transaction. Ordinary policy
+/// updates never retry by throwing away active bans.
+pub(super) fn restore(revision: Option<&Revision>) -> Result<(), String> {
+    install(revision).or_else(|_| rebuild(revision))
+}
+
+pub(super) fn rebuild(revision: Option<&Revision>) -> Result<(), String> {
+    replace(revision.map(|r| render(&r.effective, &r.rate_exempt)))
+}
+
+pub(super) fn recovery() -> Result<(), String> {
+    replace(Some(crate::compile::recovery()))
+}
+
+fn replace(program: Option<String>) -> Result<(), String> {
     // Delete by handle to avoid touching a same-name replacement in a race.
     // CREATE (exclusive) fails atomically if any unowned table appears.
     let mut commands = String::new();
     if let Some(handle) = existing()? {
         commands.push_str(&format!("delete table inet handle {handle}\n"));
     }
-    if let Some(revision) = revision {
-        commands.push_str(&render(&revision.effective, &revision.rate_exempt));
+    if let Some(program) = program {
+        commands.push_str(&program);
     }
     if !commands.is_empty() {
         transact(&commands)?;

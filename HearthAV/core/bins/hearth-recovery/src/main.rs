@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    if std::fs::read_to_string("/proc/cmdline")?
+    let safe = std::fs::read_to_string("/proc/cmdline")?
         .split_ascii_whitespace()
-        .any(|token| matches!(token, "avfw.safemode=1" | "hearth.safemode=1"))
-    {
-        return Ok(());
-    }
+        .any(|token| matches!(token, "avfw.safemode=1" | "hearth.safemode=1"));
     use std::os::unix::fs::MetadataExt;
     for (path, dir) in [("/etc/hearthd", true), ("/etc/hearthd/firewall", false)] {
         let m = std::fs::symlink_metadata(path)?;
@@ -21,7 +18,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     if std::fs::read_to_string("/etc/hearthd/firewall")?.trim() == "enabled" {
-        hearth_netlink::recover(std::path::Path::new("/var/lib/hearthd"))?;
+        let state = std::path::Path::new("/var/lib/hearthd");
+        if safe {
+            hearth_netlink::safe_mode(state)?
+        } else {
+            hearth_netlink::recover(state)?
+        }
     }
     Ok(())
 }

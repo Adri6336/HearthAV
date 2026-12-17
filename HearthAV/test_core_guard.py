@@ -164,7 +164,7 @@ class CoreGuard(unittest.TestCase):
     def test_optional_and_complete_inventory(self):
         self.assertEqual(self.check(), {"manifest": None, "failures": []})
         manifest = self.stage()
-        self.assertEqual(self.check(), {"manifest": guard.sha(manifest.read_bytes()), "failures": []})
+        self.assertEqual(self.check(), {"manifest": guard.sha(manifest.read_bytes()), "failures": [], "unified": False})
         (self.root/guard.CORE_LIB/"other.py").touch()
         self.assertEqual(self.check()["failures"][0]["cause"], "unexpected_entries")
 

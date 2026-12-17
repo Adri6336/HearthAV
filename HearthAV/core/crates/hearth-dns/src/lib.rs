@@ -12,7 +12,7 @@ use std::{
     net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket},
     sync::{
         mpsc::{self, Receiver, SyncSender, TryRecvError},
-        LazyLock,
+        Arc, LazyLock, Weak,
     },
     time::Duration,
 };
@@ -178,7 +178,9 @@ struct Response {
 pub struct Stub {
     pub zone: u32,
     udp: UdpSocket,
+    udp6: UdpSocket,
     queue: Receiver<Response>,
+    _lifetime: Arc<()>,
 }
 impl Stub {
     pub fn open(zone: u32, names: &[&str]) -> Result<Self> {
@@ -186,17 +188,42 @@ impl Stub {
             return Err(bad());
         }
         let allow = names.iter().map(|s| s.to_string()).collect::<BTreeSet<_>>();
-        let udp = UdpSocket::bind("127.0.0.54:0")?;
-        let tcp = TcpListener::bind(udp.local_addr()?)?;
-        udp.set_read_timeout(Some(Duration::from_millis(20)))?;
-        udp.set_write_timeout(Some(Duration::from_millis(1)))?;
-        tcp.set_nonblocking(true)?;
+        // Reserve the same ephemeral port for all four sockets before
+        // registering a zone. Never redirect a job to an unowned listener.
+        let (udp, tcp, udp6, tcp6) = (0..16)
+            .find_map(|_| {
+                let udp = UdpSocket::bind("127.0.0.54:0").ok()?;
+                let addr = udp.local_addr().ok()?;
+                let addr6 = (std::net::Ipv6Addr::LOCALHOST, addr.port());
+                Some((
+                    udp,
+                    TcpListener::bind(addr).ok()?,
+                    UdpSocket::bind(addr6).ok()?,
+                    TcpListener::bind(addr6).ok()?,
+                ))
+            })
+            .ok_or_else(|| io::Error::other("dual-stack job resolver unavailable"))?;
         let (sender, queue) = mpsc::sync_channel(BATCH);
-        let listener = udp.try_clone()?;
-        std::thread::Builder::new()
-            .name("zone-dns".into())
-            .spawn(move || listen(listener, tcp, allow, sender))?;
-        Ok(Self { zone, udp, queue })
+        let lifetime = Arc::new(());
+        for (socket, listener) in [(&udp, tcp), (&udp6, tcp6)] {
+            socket.set_read_timeout(Some(Duration::from_millis(20)))?;
+            socket.set_write_timeout(Some(Duration::from_millis(1)))?;
+            listener.set_nonblocking(true)?;
+            let socket = socket.try_clone()?;
+            let active = Arc::downgrade(&lifetime);
+            let tx = sender.clone();
+            let names = allow.clone();
+            std::thread::Builder::new()
+                .name("zone-dns".into())
+                .spawn(move || listen(socket, listener, names, tx, active))?;
+        }
+        Ok(Self {
+            zone,
+            udp,
+            udp6,
+            queue,
+            _lifetime: lifetime,
+        })
     }
     pub fn port(&self) -> Result<u16> {
         Ok(self.udp.local_addr()?.port())
@@ -207,7 +234,12 @@ impl Stub {
         drain(&self.queue, grant, |dest, answer| {
             match dest {
                 Dest::Udp(addr) => {
-                    if self.udp.send_to(answer, addr)? != answer.len() {
+                    let socket = if addr.is_ipv6() {
+                        &self.udp6
+                    } else {
+                        &self.udp
+                    };
+                    if socket.send_to(answer, addr)? != answer.len() {
                         return Err(io::ErrorKind::WriteZero.into());
                     }
                 }
@@ -259,8 +291,14 @@ fn drain(
     Ok(stats)
 }
 
-fn listen(udp: UdpSocket, tcp: TcpListener, allow: BTreeSet<String>, tx: SyncSender<Response>) {
-    loop {
+fn listen(
+    udp: UdpSocket,
+    tcp: TcpListener,
+    allow: BTreeSet<String>,
+    tx: SyncSender<Response>,
+    active: Weak<()>,
+) {
+    while active.strong_count() != 0 {
         let mut buf = [0; MAX_PACKET + 1];
         let (n, dest) = if let Ok((mut client, _)) = tcp.accept() {
             let mut len = [0; 2];

@@ -6,9 +6,11 @@ license = "GPL-2.0-only"
 publish = false
 
 [dependencies]
+hearth-trust={path="../../crates/hearth-trust"}
 hearth-abi = { path = "../../crates/hearth-abi" }
 hearth-feed = {path="../../crates/hearth-feed"}
 libc="0.2"
+zeroize = "1"
 serde_json="1"
 sha2="0.10"
 hearth-ipc={path="../../crates/hearth-ipc"}

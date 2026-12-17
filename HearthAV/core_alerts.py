@@ -200,6 +200,20 @@ class Denials:
 # Service packets contain only a fixed rule ID, PID and local monotonic times.
 # Never render a string supplied by the daemon as a description or instruction.
 UNIFIED = {
+    "app.paused": "HearthAV paused a managed app after a serious alert. Open Network to review it.",
+    "coverage.apps": "App permissions are temporarily unavailable. Strict mode is still blocking those connections.",
+    "coverage.learning": "The saved activity baseline could not be verified or updated. Live monitoring continues.",
+    "coverage.rules": "Extra detection rules could not be loaded. Built-in checks continue.",
+    "coverage.journal": "The optional system activity stream is unavailable. Check its service.",
+    "fw.feed_expired": "An expired threat list was removed. Check for an updated list.",
+    "fusion.sigma": "An app matched a detection rule. Review its recent actions.",
+    "fusion.eql": "A sequence of actions matched a detection rule. Review the app before continuing.",
+    "fusion.slow_drift": "The usual activity for this account has changed over time. Check for new apps or workflows.",
+    "journal.auth_failed": "A sign-in attempt failed. Check whether it was yours.",
+    "journal.ssh_session": "A remote sign-in session started. Check whether you expected it.",
+    "journal.privileged_session": "An administrator session started. Check whether you expected it.",
+    "journal.timer_started": "A scheduled task started. Check whether you recognize it.",
+    "journal.kernel_critical": "The system reported a critical kernel event. Ask an administrator to check the system log.",
     "fw.feed": "A connection matched a blocked network. Check which app started it.",
     "fw.uncategorized": "The firewall blocked an outgoing connection. Check which app made the request.",
     "fw.tamper": "The firewall rules changed outside HearthAV. Check recent administrator activity.",
@@ -331,9 +345,11 @@ class Unified:
                 history = True
             elif rule == "sensor.telemetry_loss":
                 emit("error", "HearthAV", NOTICES["telemetry_loss"])
+            elif rule in ("journal.timer_started", "journal.ssh_session", "journal.privileged_session"):
+                emit("change", "System activity", UNIFIED[rule])
             elif rule.startswith("coverage."):
                 emit("error", "HearthAV", UNIFIED[rule])
-            elif rule in ("fw.rollback", "fw.shadow_complete"):
+            elif rule in ("fw.rollback", "fw.shadow_complete", "fw.feed_expired"):
                 emit("change", "Firewall", UNIFIED[rule])
             else:
                 text = SUMMARIES[rule[7:]] if rule.startswith("sensor.") else UNIFIED[rule]

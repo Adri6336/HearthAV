@@ -1,7 +1,7 @@
 //! Socket diagnostics, protected networks, and cookie-scoped termination for
 //! confirmed outbound denials. No wildcard conntrack or SOCK_DESTROY requests.
 use crate::socket::{attr, field, request};
-use hearth_policy::{Action, Cidr, Direction, Flow, Policy, Protocol};
+use hearth_policy::{Action, Cidr, Direction, EndpointKind, Flow, Policy, Protocol};
 use std::{
     fs::File,
     io::Read,
@@ -78,6 +78,12 @@ fn local_networks(rate_exempt: &mut Vec<IpAddr>) -> Result<Vec<Cidr>, String> {
                 let gateway = ip(family, bytes)?.to_canonical();
                 rate_exempt.push(gateway);
                 result.push(Cidr::host(gateway));
+            } else if *kind == 2 && *proto == 2 {
+                // RTN_LOCAL covers host-only /32 and /128 interface addresses
+                // with no connected subnet, including point-to-point tunnels.
+                if let Some(bytes) = attr(attrs, 1)? {
+                    result.push(Cidr::host(ip(family, bytes)?.to_canonical()));
+                }
             } else if *bits > 0 && *kind == 1 && *proto == 2 {
                 // RTN_UNICAST, RTPROT_KERNEL
                 if let Some(bytes) = attr(attrs, 1)? {
@@ -132,12 +138,15 @@ fn protected_port(protocol: Protocol, port: u16) -> bool {
 }
 
 pub fn prepare(policy: &Policy) -> Result<Policy, String> {
-    prepare_with_rates(policy).map(|(effective, _)| effective)
+    prepare_with_rates(policy, None).map(|(effective, _)| effective)
 }
 
 // Rate exemptions are individual infrastructure and active SSH endpoints only.
 // Neither connected prefixes nor configured feed carve-outs grant these rights.
-pub(super) fn prepare_with_rates(policy: &Policy) -> Result<(Policy, Vec<IpAddr>), String> {
+pub(super) fn prepare_with_rates(
+    policy: &Policy,
+    previous: Option<&Policy>,
+) -> Result<(Policy, Vec<IpAddr>), String> {
     let mut rate_exempt = Vec::new();
     let mut protected = local_networks(&mut rate_exempt)?;
     let mut flows = Vec::new();
@@ -154,14 +163,52 @@ pub(super) fn prepare_with_rates(policy: &Policy) -> Result<(Policy, Vec<IpAddr>
             });
         }
     }
+    // WireGuard's unconnected UDP socket does not identify a peer via
+    // SOCK_DIAG. Use only declared endpoints. WG_CMD_GET_DEVICE would
+    // disclose the interface private key and its peers' preshared keys.
+    for endpoint in policy.endpoints() {
+        let flow = endpoint.flow();
+        protected.push(Cidr::host(flow.peer));
+        flows.push(flow);
+        if !flow.peer.is_loopback() && !policy.profile().log_only() {
+            // A reply may use an ephemeral port. In that case test any
+            // matching all-port deny, or a deny covering a known reply port.
+            let reply = Flow {
+                direction: match flow.direction {
+                    Direction::In => Direction::Out,
+                    Direction::Out => Direction::In,
+                },
+                port: endpoint.reply_port.unwrap_or_default(),
+                ..flow
+            };
+            if policy.explicit(reply) == Some(Action::Deny) {
+                return Err("A rule blocks replies for a configured management endpoint".into());
+            }
+        }
+    }
     connections(|conn| {
         let peer = conn.remote.to_canonical();
         for (direction, port, reply, reply_port) in [
             (Direction::In, conn.sport, Direction::Out, conn.dport),
             (Direction::Out, conn.dport, Direction::In, conn.sport),
         ] {
-            if protected_port(conn.proto, port) {
-                if conn.proto == Protocol::Tcp && port == 22 {
+            // Removing a custom endpoint from a candidate must not hide an
+            // existing SSH or connected VPN session from this preflight.
+            let declared = policy
+                .endpoints()
+                .iter()
+                .chain(previous.into_iter().flat_map(Policy::endpoints))
+                .find(|e| {
+                    e.peer == peer
+                        && e.port == port
+                        && e.direction == direction
+                        && e.flow().protocol == conn.proto
+                        && e.reply_port.is_none_or(|p| p == reply_port)
+                });
+            if protected_port(conn.proto, port) || declared.is_some() {
+                if conn.proto == Protocol::Tcp
+                    && (port == 22 || declared.is_some_and(|e| e.kind == EndpointKind::Ssh))
+                {
                     rate_exempt.push(peer);
                 }
                 let response = Flow {
@@ -286,13 +333,14 @@ impl Connection {
 }
 
 pub(crate) fn terminate(policy: &Policy, peer: IpAddr) -> Result<usize, String> {
+    let peer = peer.to_canonical();
     let protected = prepare(policy)?;
     if peer.is_loopback() || !protected.bpf_outbound()?.iter().any(|c| c.contains(peer)) {
         return Err("Peer must be denied without exceptions".into());
     }
     let mut selected = Vec::new();
     connections(|conn| {
-        if conn.remote == peer && field::<8>(&conn.id, 40)? != [0xffu8; 8] {
+        if conn.remote.to_canonical() == peer && field::<8>(&conn.id, 40)? != [0xffu8; 8] {
             if selected.len() == 4096 {
                 return Err("Termination batch over limit".into());
             }

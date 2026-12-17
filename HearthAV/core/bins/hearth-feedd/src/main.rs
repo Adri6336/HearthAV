@@ -12,7 +12,9 @@ use std::{
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-fn work() -> Result<()> {
+// The installed binary always selects WebPKI. Only the isolated unit-test
+// executable can supply the generated fixture root.
+fn work(roots: ureq::tls::RootCerts) -> Result<()> {
     let file = Path::new("/etc/hearthd/feed");
     ipc::check_dir(Path::new("/etc/hearthd"), 0)?;
     let m = file.symlink_metadata()?;
@@ -23,6 +25,7 @@ fn work() -> Result<()> {
     let mirror = Mirror::parse(&conf)?;
     let owner = ipc::account("hearthd")?;
     let agent: ureq::Agent = ureq::Agent::config_builder()
+        .tls_config(ureq::tls::TlsConfig::builder().root_certs(roots).build())
         .proxy(None)
         .https_only(true)
         .max_redirects(0)
@@ -51,8 +54,11 @@ fn work() -> Result<()> {
     Ok(())
 }
 fn main() {
-    if work().is_err() {
+    if work(ureq::tls::RootCerts::WebPki).is_err() {
         eprintln!("Feed unavailable or rejected. Existing policy unchanged.");
         std::process::exit(1)
     }
 }
+
+#[cfg(test)]
+mod guest;

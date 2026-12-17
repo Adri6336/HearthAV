@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 VERSION = "0.1.0~rc1"
 DEB = f"hearthav-core_{VERSION}_amd64.deb"
-UNIFIED_VERSION = "0.2.0~dev4.1"
+UNIFIED_VERSION = "0.2.0~dev5"
 UNIFIED_DEB = f"hearthav-core_{UNIFIED_VERSION}_amd64.deb"
 
 
@@ -36,7 +36,7 @@ def unified_stage(dest, lib, units, commands):
     users.mkdir(parents=True)
     shutil.copyfile(workspace/"system/hearthd.conf", users/"hearthd.conf")
     for name in ("hearthd.service", "hearth-recovery.service", "hearth-feedd.service",
-                 "hearth-feedd.timer", "hearth-agent.slice"):
+                 "hearth-feedd.timer", "hearth-agent.slice", "hearth-journal.socket", "hearth-journal@.service", "hearth-online@.service"):
         shutil.copyfile(workspace/"system"/name, units/name)
     shutil.copyfile(ROOT/"system/hearthav-job@.service", units/"hearthav-job@.service")
 
@@ -100,7 +100,7 @@ Architecture: amd64
 Section: utils
 Priority: optional
 Maintainer: HearthAV maintainers <noreply@users.noreply.github.com>
-Depends: python3 (>= 3.10), systemd (>= 249), {deps.split("=", 1)[1]}
+Depends: python3 (>= 3.10), {"openssl (>= 3.0), " if unified else ""}systemd (>= 249), {deps.split("=", 1)[1]}
 Description: Experimental HearthAV kernel sensor and offline project sandbox
  Optional network and file controls, advisory detection and job isolation.
  Services require separate administrator configuration.

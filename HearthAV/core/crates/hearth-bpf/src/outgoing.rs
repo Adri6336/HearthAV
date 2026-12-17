@@ -29,7 +29,14 @@ pub(crate) fn project(policy: &Policy) -> Vec<(Key, u32)> {
     // cannot be a network key. The ruleset is bounded to 512 source rules.
     let mut mode = [0; 24];
     mode[..4].copy_from_slice(&32u32.to_ne_bytes());
-    entries.push((mode, if policy.profile().log_only() { 1 } else { 2 }));
+    entries.push((
+        mode,
+        match policy.profile() {
+            hearth_policy::Profile::Shadow => 1,
+            hearth_policy::Profile::Strict => 2,
+            _ => 3,
+        },
+    ));
     let mut prior = Vec::new();
     for (index, rule) in policy.rules().iter().enumerate() {
         if rule.direction != Direction::Out {
@@ -122,7 +129,7 @@ port=53"#;
             ("balanced", None),
             ("shadow", Some(1)),
             ("strict", Some(2)),
-            ("lockdown", Some(2)),
+            ("lockdown", Some(3)),
         ] {
             let policy = Policy::parse(&format!("profile='{profile}'\n{text}"))?;
             let entries = project(&policy);

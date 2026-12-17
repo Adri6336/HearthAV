@@ -1,6 +1,8 @@
 #![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 //! Linux firewall controller. Only an explicitly enabled daemon opens this.
 //! Preview compilation never opens a socket, reads live peers or changes a host.
+mod apps;
+pub use apps::AppGrant;
 mod compile;
 mod diag;
 mod runtime;
@@ -19,13 +21,54 @@ use std::{
         unix::fs::{MetadataExt, OpenOptionsExt},
     },
     path::{Path, PathBuf},
-    time::{Duration, Instant},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 const CANDIDATE: &str = "fw-candidate.toml";
+const REFRESH: &str = "fw-refresh.toml";
 const LAST_GOOD: &str = "fw-confirmed.toml";
 const CONFIRM: Duration = Duration::from_secs(30);
 const SHADOW: Duration = Duration::from_secs(24 * 3600);
+
+// CLOCK_BOOTTIME includes suspend. Moving the wall clock or closing a
+// laptop must never extend a preview or a lockout confirmation window.
+fn uptime() -> Result<Duration, String> {
+    let mut ts = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: clock_gettime initializes the pointed-to timespec on success.
+    if unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut ts) } != 0
+        || ts.tv_sec < 0
+        || !(0..1_000_000_000).contains(&ts.tv_nsec)
+    {
+        return Err("Unable to check firewall deadline".into());
+    }
+    Ok(Duration::new(ts.tv_sec as u64, ts.tv_nsec as u32))
+}
+
+fn now() -> Result<u64, String> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|t| t.as_secs())
+        .map_err(|_| "Invalid system time".into())
+}
+
+fn expired(policy: &Policy, at: u64) -> bool {
+    [false, true]
+        .into_iter()
+        .any(|c2| policy.feed_expiry(c2).is_some_and(|t| t <= at))
+}
+
+fn prune(policy: &Policy, at: u64) -> Result<Policy, String> {
+    let mut next = policy.clone();
+    for c2 in [false, true] {
+        if next.feed_expiry(c2).is_some_and(|t| t <= at) {
+            next = next.without_feed(c2)?;
+        }
+    }
+    Ok(next)
+}
 
 struct Store {
     path: PathBuf,
@@ -93,14 +136,29 @@ impl Store {
         Ok(Some(Policy::parse(&data)?))
     }
     fn stage(&self, candidate: &Policy) -> Result<(), String> {
+        self.write(candidate, CANDIDATE)
+    }
+    fn write(&self, candidate: &Policy, name: &str) -> Result<(), String> {
         let mut file = OpenOptions::new()
             .write(true)
             .create_new(true)
             .mode(0o600)
-            .open(self.path.join(CANDIDATE))
+            .open(self.path.join(name))
             .map_err(io)?;
         file.write_all(candidate.render().as_bytes()).map_err(io)?;
         file.sync_all().map_err(io)?;
+        self.directory.sync_all().map_err(io)
+    }
+    // Write the cleaned checkpoint independently of any pending confirmation.
+    // A crash leaves either the old timestamped file or the complete new file.
+    fn refresh(&self, policy: &Policy) -> Result<(), String> {
+        match fs::remove_file(self.path.join(REFRESH)) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(io(e)),
+        }
+        self.write(policy, REFRESH)?;
+        fs::rename(self.path.join(REFRESH), self.path.join(LAST_GOOD)).map_err(io)?;
         self.directory.sync_all().map_err(io)
     }
     fn clear(&self) -> Result<(), String> {
@@ -128,7 +186,19 @@ impl Store {
         if source.is_none() && !interrupted {
             return Ok(None);
         }
-        let checkpoint = match source.map(Revision::prepare).transpose() {
+        let checkpoint = match source
+            .map(|policy| {
+                let at = now()?;
+                if expired(&policy, at) {
+                    let next = prune(&policy, at)?;
+                    self.refresh(&next)?;
+                    Revision::prepare(next)
+                } else {
+                    Revision::prepare(policy)
+                }
+            })
+            .transpose()
+        {
             Ok(policy) => policy,
             Err(error) => {
                 // No previously confirmed policy is safe for this network.
@@ -138,7 +208,7 @@ impl Store {
                 return Err(error);
             }
         };
-        runtime::install(checkpoint.as_ref())?;
+        runtime::restore(checkpoint.as_ref())?;
         self.clear()?;
         Ok(checkpoint)
     }
@@ -152,8 +222,18 @@ struct Revision {
     rate_exempt: Vec<IpAddr>,
 }
 impl Revision {
+    fn pruned(&self, at: u64) -> Result<Self, String> {
+        Ok(Self {
+            source: prune(&self.source, at)?,
+            effective: prune(&self.effective, at)?,
+            rate_exempt: self.rate_exempt.clone(),
+        })
+    }
     fn prepare(source: Policy) -> Result<Self, String> {
-        let (effective, rate_exempt) = diag::prepare_with_rates(&source)?;
+        Self::prepare_change(source, None)
+    }
+    fn prepare_change(source: Policy, previous: Option<&Policy>) -> Result<Self, String> {
+        let (effective, rate_exempt) = diag::prepare_with_rates(&source, previous)?;
         Ok(Self {
             source,
             effective,
@@ -164,8 +244,8 @@ impl Revision {
 
 enum State {
     Stable,
-    Pending(Revision, Instant),
-    Shadow(Revision, Instant),
+    Pending(Revision, Duration),
+    Shadow(Revision, Duration),
 }
 
 pub struct Firewall {
@@ -214,28 +294,33 @@ impl Firewall {
             }
             State::Stable => {}
         }
-        let candidate = Revision::prepare(policy.clone())?;
+        if expired(policy, now()?) {
+            return Err("The proposed feed has expired".into());
+        }
+        let candidate = Revision::prepare_change(policy.clone(), self.source())?;
         // Crash before the atomic rename always restores the previous revision.
+        let deadline = uptime()? + CONFIRM;
         self.store.stage(&candidate.source)?;
         if let Err(err) = runtime::install(Some(&candidate)) {
             self.store.clear()?;
             return Err(err);
         }
-        self.state = State::Pending(candidate, Instant::now() + CONFIRM);
+        self.state = State::Pending(candidate, deadline);
         Ok(())
     }
     pub fn confirm(&mut self) -> Result<(), String> {
         let State::Pending(candidate, by) = &self.state else {
             return Err("No unconfirmed change".into());
         };
-        if Instant::now() >= *by {
+        if uptime()? >= *by || expired(&candidate.source, now()?) {
             self.rollback()?;
             self.reverted = true;
             return Err("Confirmation expired".into());
         }
         if candidate.source.profile().log_only() {
+            let deadline = uptime()? + SHADOW;
             if let State::Pending(next, _) = std::mem::replace(&mut self.state, State::Stable) {
-                self.state = State::Shadow(next, Instant::now() + SHADOW);
+                self.state = State::Shadow(next, deadline);
             }
             return Ok(());
         }
@@ -246,10 +331,24 @@ impl Firewall {
         self.store.directory.sync_all().map_err(io)
     }
     pub fn rollback(&mut self) -> Result<(), String> {
+        self.revert(false)
+    }
+
+    fn revert(&mut self, tampered: bool) -> Result<(), String> {
         if matches!(self.state, State::Stable) {
             return Err("No pending change".into());
         }
-        runtime::install(self.confirmed.as_ref())?;
+        let at = now()?;
+        if let Some(revision) = self.confirmed.as_ref().filter(|r| expired(&r.source, at)) {
+            let next = revision.pruned(at)?;
+            self.store.refresh(&next.source)?;
+            self.confirmed = Some(next);
+        }
+        if tampered {
+            runtime::rebuild(self.confirmed.as_ref())?;
+        } else {
+            runtime::restore(self.confirmed.as_ref())?;
+        }
         self.store.clear()?;
         self.state = State::Stable;
         Ok(())
@@ -261,16 +360,36 @@ impl Firewall {
             return Ok(Some("fw.rollback"));
         }
         if let State::Pending(_, by) | State::Shadow(_, by) = &self.state {
-            if Instant::now() >= *by {
+            if uptime()? >= *by {
                 self.rollback()?;
                 return Ok(Some("fw.rollback"));
             }
         }
-        if self.watcher.changed()? && self.current().is_some() {
+        let at = now()?;
+        if let Some(revision) = self.revision().filter(|r| expired(&r.source, at)) {
+            // A pending revision ID refers to a specific document. Never
+            // silently confirm a different subset of the reviewed indicators.
             if self.pending() {
                 self.rollback()?;
+                return Ok(Some("fw.rollback"));
+            }
+            let next = revision.pruned(at)?;
+            if matches!(self.state, State::Stable) {
+                self.store.refresh(&next.source)?;
+            }
+            runtime::install(Some(&next))?;
+            if let State::Shadow(current, _) = &mut self.state {
+                *current = next;
             } else {
-                runtime::install(self.revision())?;
+                self.confirmed = Some(next);
+            }
+            return Ok(Some("fw.feed_expired"));
+        }
+        if self.watcher.changed()? && self.current().is_some() {
+            if self.pending() {
+                self.revert(true)?;
+            } else {
+                runtime::rebuild(self.revision())?;
             }
             return Ok(Some("fw.tamper"));
         }
@@ -283,6 +402,18 @@ impl Firewall {
         }
         diag::terminate(self.current().ok_or("No confirmed policy")?, peer)
     }
+}
+
+/// Only for explicit boot recovery. Keep the last confirmed policy intact.
+/// A durable pending marker ensures the next normal boot also clears recovery
+/// rules on machines which do not yet have a confirmed policy.
+pub fn safe_mode(path: &Path) -> Result<(), String> {
+    let store = Store::open(path)?;
+    runtime::existing()?; // reject an unowned table before writing a marker
+    if !store.path.join(CANDIDATE).try_exists().map_err(io)? {
+        store.stage(&Policy::default())?;
+    }
+    runtime::recovery()
 }
 
 pub fn recover(path: &Path) -> Result<(), String> {

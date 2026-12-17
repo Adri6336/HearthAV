@@ -128,19 +128,19 @@ impl HierarchicalMarkovScorer {
             regime_id: e.regime(),
         }
     }
-    fn parse(bytes: &[u8]) -> Result<Self, &'static str> {
-        if !bytes.starts_with(b"HMM1")
-            || bytes.len() > 4 + 16 * LIMIT
-            || !(bytes.len() - 4).is_multiple_of(16)
-        {
+    pub(crate) fn parse(bytes: &[u8]) -> Result<Self, &'static str> {
+        let data = bytes.strip_prefix(b"HMM1").ok_or("bad model version")?;
+        if data.len() > 16 * LIMIT || !data.len().is_multiple_of(16) {
             return Err("bad model length");
         }
         let mut result = Self::default();
         let mut sums = HashMap::<u64, u64>::new();
-        for unit in bytes[4..].chunks_exact(16) {
-            let context = u64::from_le_bytes(unit[..8].try_into().unwrap());
-            let outcome = u32::from_le_bytes(unit[8..12].try_into().unwrap());
-            let count = u32::from_le_bytes(unit[12..].try_into().unwrap());
+        for unit in data.chunks_exact(16) {
+            let (key, rest) = unit.split_first_chunk().ok_or("bad model context")?;
+            let (value, weight) = rest.split_first_chunk().ok_or("bad model outcome")?;
+            let context = u64::from_le_bytes(*key);
+            let outcome = u32::from_le_bytes(*value);
+            let count = u32::from_le_bytes(weight.try_into().map_err(|_| "bad model total")?);
             if context >> 40 > 6
                 || count == 0
                 || result.counts.insert((context, outcome), count).is_some()
@@ -213,7 +213,7 @@ impl SurpriseScorer for HierarchicalMarkovScorer {
 
 #[derive(Default)]
 pub struct Calibrator {
-    windows: [VecDeque<(f32, u8)>; 5],
+    pub(crate) windows: [VecDeque<(f32, u8)>; 5],
 }
 
 impl Calibrator {
@@ -252,11 +252,15 @@ struct Sample {
     ts: u64,
     event: FactorizedEvent,
     unsafe_lineage: Arc<AtomicBool>,
+    package_change: bool,
 }
 pub(crate) struct Learner {
     pub model: Box<dyn SurpriseScorer>,
     pub calibrator: Calibrator,
     pending: VecDeque<Sample>,
+    pub(crate) committed: u64,
+    // Only mature clean observations, excluding package adaptation. Never persisted.
+    pub(crate) recent: VecDeque<(u64, FactorizedEvent)>,
 }
 impl Learner {
     pub fn new(model: Box<dyn SurpriseScorer>) -> Self {
@@ -264,10 +268,18 @@ impl Learner {
             model,
             calibrator: Calibrator::default(),
             pending: VecDeque::new(),
+            committed: 0,
+            recent: VecDeque::new(),
         }
     }
 
-    pub fn observe(&mut self, ts: u64, event: FactorizedEvent, unsafe_lineage: &Arc<AtomicBool>) {
+    pub fn observe(
+        &mut self,
+        ts: u64,
+        event: FactorizedEvent,
+        unsafe_lineage: &Arc<AtomicBool>,
+        package_change: bool,
+    ) {
         // Bound RAM by sampling at most once per minute per UID. Shared flag
         // revokes *all* pending samples of an implicated lineage in O(1).
         // A long idle period cannot force the poll loop to drain a
@@ -280,7 +292,9 @@ impl Learner {
                 .is_some_and(|s| ts.saturating_sub(s.ts) >= DELAY)
         {
             budget -= 1;
-            let sample = self.pending.pop_front().unwrap();
+            let Some(sample) = self.pending.pop_front() else {
+                break;
+            };
             if !sample.unsafe_lineage.load(Ordering::Relaxed) && ts - sample.ts <= 3 * DELAY {
                 // Re-evaluate against the current baseline before adding to
                 // the reference distribution. Never learn calibration tails.
@@ -288,6 +302,13 @@ impl Learner {
                 if self.calibrator.p_value(&prediction) >= 0.01 {
                     self.calibrator.observe(&prediction, 1);
                     self.model.commit_clean_batch(&[(sample.event, 1)]);
+                    self.committed = self.committed.saturating_add(1);
+                    if !sample.package_change {
+                        if self.recent.len() >= 64 {
+                            self.recent.pop_front();
+                        }
+                        self.recent.push_back((self.committed, sample.event));
+                    }
                 }
             }
         }
@@ -302,6 +323,7 @@ impl Learner {
                 ts,
                 event,
                 unsafe_lineage: unsafe_lineage.clone(),
+                package_change,
             });
         }
     }
@@ -375,13 +397,51 @@ mod tests {
         let clean = Arc::new(AtomicBool::new(false));
         let flag = Arc::new(AtomicBool::new(false));
         let initial = learner.model.export_checkpoint().unwrap();
-        learner.observe(1, FactorizedEvent::default(), &flag);
+        learner.observe(1, FactorizedEvent::default(), &flag, false);
         flag.store(true, Ordering::Relaxed);
-        learner.observe(DELAY + 1, FactorizedEvent::default(), &clean);
+        learner.observe(DELAY + 1, FactorizedEvent::default(), &clean, false);
         learner.lost();
-        learner.observe(DELAY * 2 + 1, FactorizedEvent::default(), &clean);
+        learner.observe(DELAY * 2 + 1, FactorizedEvent::default(), &clean, false);
         assert_eq!(learner.model.export_checkpoint().unwrap(), initial);
-        learner.observe(DELAY * 3 + 1, FactorizedEvent::default(), &clean);
+        learner.observe(DELAY * 3 + 1, FactorizedEvent::default(), &clean, false);
         assert_ne!(learner.model.export_checkpoint().unwrap(), initial);
+    }
+
+    #[test]
+    fn two_weeks_of_increasing_tainted_traffic_never_reach_the_model() {
+        let mut learner = Learner::new(Box::<HierarchicalMarkovScorer>::default());
+        let mut reference = HierarchicalMarkovScorer::default();
+        let normal = FactorizedEvent::default();
+        let suspect = FactorizedEvent {
+            actor_role: 2,
+            action_verb: 3,
+            target_class: 1,
+            ..normal
+        };
+        let mut eligible = 0;
+        for minute in 0..14 * 1440u64 {
+            let day = minute / 1440;
+            let flagged = minute % 1440 < 2 * (day + 1);
+            let lineage = Arc::new(AtomicBool::new(false));
+            learner.observe(
+                1 + minute * 60 * SECOND,
+                if flagged { suspect } else { normal },
+                &lineage,
+                false,
+            );
+            // Mark after the provisional observation has entered quarantine.
+            // Day 14 remains pending because of the minimum 24-hour delay.
+            if flagged {
+                lineage.store(true, Ordering::Relaxed);
+            } else if day < 13 {
+                eligible += 1;
+                reference.commit_clean_batch(&[(normal, 1)]);
+            }
+        }
+        assert_eq!(learner.committed, eligible);
+        assert_eq!(
+            learner.model.export_checkpoint().unwrap(),
+            reference.export_checkpoint().unwrap()
+        );
     }
 }

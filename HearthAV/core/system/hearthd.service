@@ -2,13 +2,15 @@
 Description=HearthAV unified protection (experimental)
 After=local-fs.target systemd-sysusers.service
 ConditionPathExists=/etc/hearthd/enroll
-StartLimitIntervalSec=120
+# Cover three complete startup timeouts, shutdowns and restart delays.
+StartLimitIntervalSec=12min
 StartLimitBurst=3
 OnFailure=hearth-recovery.service
 
 [Service]
 Type=notify
 TimeoutStartSec=120s
+TimeoutStopSec=30s
 User=hearthd
 Group=hearthd
 WorkingDirectory=/
@@ -19,12 +21,17 @@ StateDirectory=hearthd
 StateDirectoryMode=0700
 WatchdogSec=15s
 NotifyAccess=main
+# Keep the previous generation during restart jobs only. PID 1 releases the
+# store on a complete stop or a terminal failure. No bpffs pins are created.
+Environment=HEARTH_LINK_STORE=1
+FileDescriptorStoreMax=512
+LimitNOFILE=8192
 Restart=on-failure
 RestartSec=5
 UMask=0077
 LimitCORE=0
 LimitMEMLOCK=128M
-TasksMax=32
+TasksMax=64
 MemoryMax=512M
 CapabilityBoundingSet=CAP_BPF CAP_PERFMON CAP_NET_ADMIN
 AmbientCapabilities=CAP_BPF CAP_PERFMON CAP_NET_ADMIN
@@ -33,7 +40,7 @@ ProtectHome=read-only
 PrivateDevices=yes
 PrivateTmp=yes
 ProtectSystem=strict
-ReadWritePaths=/run/hearthd /var/lib/hearthd -/sys/fs/bpf/hearth -/sys/fs/cgroup/hearth.slice/hearth-agent.slice
+ReadWritePaths=/run/hearthd /var/lib/hearthd -/sys/fs/cgroup/hearth.slice/hearth-agent.slice
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes

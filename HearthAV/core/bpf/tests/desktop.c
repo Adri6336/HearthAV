@@ -4,6 +4,7 @@
 #include <assert.h>
 #include <arpa/inet.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <grp.h>
 #include <linux/bpf.h>
 #include <stdio.h>
@@ -65,6 +66,33 @@ static void root_audit(void) {
     assert(fd>=0 && !close(fd));
     puts("ROOT_LOAD_UNBLOCKED");
 }
+
+// Guest root or a test UID with DAC_OVERRIDE can normally open the inert
+// fixture. Assert that only the non-root process is restricted while armed.
+static void disk_check(int denied) {
+    const char *file="/etc/hearthd/guard-fixture";
+    const char *alias="/guard-alias";
+    assert(getuid()==1000 || (!getuid() && !denied));
+    int readfd=open(file,O_RDONLY|O_CLOEXEC);
+    assert(readfd>=0);
+    close(readfd);
+    const char *names[]={file,alias};
+    for (int i=0;i<2;i++) {
+        int fd=open(names[i],O_WRONLY|O_CLOEXEC);
+        if(denied) assert(fd<0 && errno==EPERM);
+        else {assert(fd>=0);close(fd);}
+    }
+    if(denied) {
+        assert(truncate(file,0)<0 && errno==EPERM);
+        assert(rename(file,"/etc/hearthd/new-fixture")<0 && errno==EPERM);
+        assert(unlink(file)<0 && errno==EPERM);
+        assert(open("/etc/hearthd/extra-fixture",O_WRONLY|O_CREAT|O_EXCL,0600)<0 && errno==EPERM);
+        assert(symlink("guard-fixture","/etc/hearthd/fake-fixture")<0 && errno==EPERM);
+        puts("DISK_GUARD_DENIAL_PASS");
+    } else {
+        puts(getuid() ? "DISK_RELEASE_PASS" : "ROOT_RECOVERY_PASS");
+    }
+}
 // A synthetic upstream in a machine without a network adapter. Each answer
 // maps a different address assigned to the guest loopback, never an external
 // peer. The target socket uses payload-free UDP connect only.
@@ -113,6 +141,31 @@ static void agent(void) {
     unsigned char answer[32]={};
     assert(recv(fd,answer,sizeof(answer),0)==12 && (answer[3]&15)==5);
     puts("STUB_REFUSED");
+    // Both UDP source restoration and the connected TCP peer must report
+    // the caller's resolver, even though this VM has no route to it.
+    struct sockaddr_in6 ns6={.sin6_family=AF_INET6,.sin6_port=htons(53)}, source={};
+    assert(inet_pton(AF_INET6,"2001:db8::53",&ns6.sin6_addr)==1);
+    int spec=socket(AF_INET6,SOCK_DGRAM|SOCK_CLOEXEC,0);
+    assert(spec>=0);
+    socklen_t n=sizeof(source);
+    assert(sendto(spec,q,sizeof(q),0,(struct sockaddr *)&ns6,sizeof(ns6))==sizeof(q));
+    assert(recvfrom(spec,answer,sizeof(answer),0,(struct sockaddr *)&source,&n)==12);
+    assert((answer[3]&15)==5 && source.sin6_port==htons(53));
+    assert(!memcmp(&source.sin6_addr,&ns6.sin6_addr,16));
+    ns6.sin6_addr.s6_addr[15]++;
+    assert(sendto(spec,q,sizeof(q),0,(struct sockaddr *)&ns6,sizeof(ns6))<0 && errno==EPERM);
+    close(spec);
+    spec=socket(AF_INET6,SOCK_STREAM|SOCK_CLOEXEC,0);
+    assert(spec>=0 && !connect(spec,(struct sockaddr *)&ns6,sizeof(ns6)));
+    n=sizeof(source);
+    assert(!getpeername(spec,(struct sockaddr *)&source,&n));
+    assert(source.sin6_port==htons(53) && !memcmp(&source.sin6_addr,&ns6.sin6_addr,16));
+    unsigned char framed[2+sizeof(q)]={0,sizeof(q)};
+    memcpy(framed+2,q,sizeof(q));
+    assert(send(spec,framed,sizeof(framed),0)==sizeof(framed));
+    assert(recv(spec,answer,14,MSG_WAITALL)==14 && answer[1]==12 && (answer[5]&15)==5);
+    close(spec);
+    puts("DNS6_UDP_TCP_PASS");
     unsigned char allowed[]={0,1,1,0,0,1,0,0,0,0,0,0,7,'a','l','l','o','w','e','d',7,'e','x','a','m','p','l','e',0,0,1,0,1};
     for(int i=1;i<=ANSWERS;i++){
         struct sockaddr_in peer={.sin_family=AF_INET,.sin_port=htons(443)};
@@ -229,6 +282,37 @@ static void connect_service(int port, int denied) {
         close(fd);
     }
 }
+// Sample a payload-free UDP connect across the crash and replacement.
+// nftables OUTPUT cannot satisfy this assertion since no packet is sent.
+static void continuity(void) {
+    assert(!getuid());
+    alarm(330);
+    unsigned samples=0;
+    while(access("/run/end-handover",F_OK)) {
+        struct sockaddr_in dst={.sin_family=AF_INET,.sin_port=htons(8080)};
+        assert(inet_pton(AF_INET,"203.0.113.42",&dst.sin_addr)==1);
+        int fd=socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC,0);
+        assert(fd>=0 && connect(fd,(struct sockaddr *)&dst,sizeof(dst))<0 && errno==EPERM);
+        close(fd);
+        if(!samples++) assert(!mkdir("/run/monitor-ready",0700));
+        usleep(20000);
+    }
+    assert(samples>10);
+    printf("CONTINUOUS_DENIAL_SAMPLES=%u\n",samples);
+}
+static void no_links(void) {
+    assert(!getuid());
+    // Admin stop must drop the BPF-only denial. The separate firewall
+    // retains the confirmed output rule for this local veth destination.
+    connect_service(8080,0);
+    struct sockaddr_in dst={.sin_family=AF_INET,.sin_port=htons(8080)};
+    assert(inet_pton(AF_INET,"198.51.100.2",&dst.sin_addr)==1);
+    int fd=socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC,0);
+    assert(fd>=0 && !connect(fd,(struct sockaddr *)&dst,sizeof(dst)));
+    assert(send(fd,"",0,MSG_NOSIGNAL)<0 && errno==EPERM);
+    close(fd);
+    puts("KERNEL_RELEASED_NFTABLES_RETAINED");
+}
 // Check the redacted desktop packet, rather than an internal BPF counter.
 static void reported(int preview, int expected) {
     char denied[64];
@@ -325,10 +409,25 @@ int main(int argc,char **argv) {
         !strstr(cmdline," hearth_vm_fixture ") || fclose(boot)) return 1;
     if (!strcmp(argv[1],"upstream")) {upstream();return 0;}
     if (!strcmp(argv[1],"root-audit")) {root_audit();return 0;}
+    if (!strcmp(argv[1],"--guarded")) {disk_check(1);return 0;}
+    if (!strcmp(argv[1],"--disk-open")) {disk_check(0);return 0;}
     if (!strcmp(argv[1],"unix-resolver")) {unix_resolver();return 0;}
     if (!strcmp(argv[1],"agent")) {agent();return 0;}
     if (!strcmp(argv[1],"release")) {assert(!strcmp(admin("release 33"),"released"));return 0;}
     if (!strcmp(argv[1],"policy")) {policy();return 0;}
+    if (!strcmp(argv[1],"--monitor")) {continuity();return 0;}
+    if (!strcmp(argv[1],"--retained")) {datapath(1);return 0;}
+    if (!strcmp(argv[1],"--released")) {no_links();return 0;}
+    if (!strcmp(argv[1],"--safe")) {
+        datapath(0);
+        assert(!strncmp(admin("apply\nprofile='strict'"),"refused ",8));
+        return 0;
+    }
+    if (!strcmp(argv[1],"--pending")) {
+        assert(!strncmp(admin("apply\nprofile='balanced'"),"pending ",8));
+        datapath(0);
+        return 0;
+    }
     if (getuid()==1001) {
         assert(channel("alerts")==-1);
         puts("OTHER_UID_DENIED");

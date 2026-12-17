@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """GTK desktop console. Heavy reads and scanning stay out of the GTK event loop."""
+import json
+import re
 import sqlite3
 import subprocess
 import threading
@@ -656,10 +658,12 @@ class Window(Gtk.Window):
         panel, body = card(True, 8)
         head = box()
         head.pack_start(label("Blocked connections", role="smallhead"), True, True, 0)
-        put(head, button("View activity", lambda *_: self.show_page("Activity")))
+        self.manage_apps = button("Manage apps", self.network_apps)
+        self.manage_apps.set_no_show_all(True)
+        put(head, self.manage_apps, button("View activity", lambda *_: self.show_page("Activity")))
         put(body, head, label("Check which program was running before allowing a connection. If you’re unsure, keep it blocked.", role="muted", wrap=True))
         put(page, panel)
-        advanced = Gtk.Expander(label="Advanced · Preview custom rules")
+        advanced = Gtk.Expander(label="Advanced · Firewall rules")
         editor = box(True, 8, pad=10)
         self.policy_text = Gtk.TextView(monospace=True)
         self.policy_text.get_accessible().set_name("Draft firewall policy in TOML")
@@ -667,8 +671,18 @@ class Window(Gtk.Window):
         self.policy_text.set_size_request(-1, 130)
         self.policy_result = label(wrap=True, role="muted")
         self.policy_result.set_selectable(True)
-        put(editor, label("Check a draft policy locally. This preview does not change your connections.", wrap=True),
-            self.policy_text, button("Check rules", self.network_preview), self.policy_result)
+        self.policy_checked = self.policy_revision = None
+        self.policy_try = button("Try rules", self.policy_apply)
+        self.policy_load_button = button("Load current rules", self.policy_load)
+        self.policy_try.set_sensitive(False)
+        self.policy_text.get_buffer().connect("changed", self.policy_changed)
+        self.policy_text.set_wrap_mode(Gtk.WrapMode.CHAR)
+        self.policy_result.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        actions = box(gap=6)
+        put(actions, self.policy_load_button, button("Edit table", self.policy_table),
+            button("Check rules", self.network_preview), self.policy_try)
+        put(editor, label("Load current rules before making live changes. Checking a draft keeps your connections unchanged.", wrap=True),
+            actions, self.policy_text, self.policy_result)
         advanced.add(editor)
         put(page, advanced)
         self.network_advanced = advanced
@@ -686,7 +700,7 @@ class Window(Gtk.Window):
         if mode == "unavailable" or (not mode and (installed or data.get("unified"))):
             title, detail = "Firewall status unavailable", "Previously applied rules may still be active. Ask your administrator to check the protection service."
         elif mode == "safe":
-            title, detail = "Safe mode", "Additional HearthAV rules are paused for recovery."
+            title, detail = "Safe mode", "Kernel monitoring is off for recovery. Basic firewall rules may still apply."
         elif profile == "off":
             title = "No active profile reported"
             detail = ("Choose a profile below to try network protection." if net.get("control")
@@ -720,10 +734,17 @@ class Window(Gtk.Window):
                 self.network_choice.set_active_id(profile)
             self.network_configured = True
         self.network_mode = mode
+        self.network_profile = profile
+        self.manage_apps.set_visible(installed and mode == "lsm")
         self.network_controls.set_visible(installed and mode in ("lsm", "cgroup", "firewall"))
         self.network_advanced.set_visible(installed)
         self.network_ready = net.get("control") is True and not net.get("pending")
-        self.network_try.set_sensitive(self.network_ready and not self.network_busy and profile != "shadow")
+        editable = self.network_ready and not self.network_busy and profile != "shadow"
+        self.network_try.set_sensitive(editable)
+        self.apps_ready = installed and mode == "lsm" and not net.get("pending")
+        self.manage_apps.set_sensitive(self.apps_ready and not self.network_busy)
+        self.policy_load_button.set_sensitive(editable)
+        self.policy_try.set_sensitive(editable and bool(self.policy_revision) and self.policy_checked is not None)
         self.network_end.set_visible(profile == "shadow")
         self.network_end.set_sensitive(self.network_ready and not self.network_busy)
         if not self.network_busy and not self.network_feedback:
@@ -731,21 +752,233 @@ class Window(Gtk.Window):
                 if self.network_ready else ("Waiting for confirmation." if net.get("pending")
                 else "Firewall changes require administrator setup."))
 
-    def network_preview(self, *_):
+    def network_read(self, args, finished, text=None, admin=False):
+        """Read-only queries and local policy parsing, always off the GTK thread."""
+        program = self.network_tool
+        def worker():
+            command = [program, *args]
+            if admin:
+                command = ["/usr/bin/pkexec", "--disable-internal-agent", *command]
+            try:
+                result = subprocess.check_output(command, input=text, text=True, timeout=60 if admin else 5,
+                                                 stderr=subprocess.DEVNULL)
+            except (OSError, subprocess.SubprocessError, UnicodeError):
+                result = None
+            GLib.idle_add(lambda: False if self.closed else finished(result))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def network_question(self, title, explanation, action):
+        dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
+                                   text=title)
+        dialog.format_secondary_text(explanation)
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button(action, Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        accepted = dialog.run() == Gtk.ResponseType.OK
+        dialog.destroy()
+        return accepted
+
+    def network_apps(self, *_):
+        self.network_note.set_text("Checking managed apps…")
+        self.network_read(["apps"], self.network_apps_ready)
+
+    def network_apps_ready(self, raw):
+        try:
+            apps = json.loads(raw or "null")
+            if type(apps) is not list or len(apps) > 32:
+                raise ValueError()
+            for row in apps:
+                if (type(row) is not list or len(row) != 9 or type(row[0]) is not str
+                        or not re.fullmatch("[0-9a-f]{64}", row[0]) or type(row[1]) is not str
+                        or not re.fullmatch("[a-z0-9-]{1,32}", row[1]) or type(row[2]) is not int
+                        or not 1 <= row[2] <= 65535 or not all(type(flag) is bool for flag in row[3:])):
+                    raise ValueError()
+        except (ValueError, TypeError, RecursionError):
+            self.network_note.set_text("Could not check app permissions. Try again when monitoring is available.")
+            return
+        if not apps:
+            self.network_note.set_text("No managed apps. An administrator can assign a separate group and destination to an app.")
+            return
+        self.network_note.set_text("Each permission applies only to the assigned destination.")
+        dialog = Gtk.Dialog(title="Managed apps", transient_for=self, modal=True)
+        dialog.set_default_size(575, 310)
+        dialog.add_button("Close", Gtk.ResponseType.CLOSE)
+        pane = box(True, 12, pad=18)
+        put(pane, label("A permission covers the app and its helpers in the same group. "
+                        "It applies only in Strict mode. Block rules still take priority.", wrap=True, role="muted"))
+        choice = []
+        def choose(button, name, action, token, detail):
+            choice.append((name, action, token, button.get_label(), detail))
+            dialog.response(Gtk.ResponseType.OK)
+        for token, name, port, auto, paused, permanent, retry, governed, unavailable in apps:
+            card_box, body = card(True, 8)
+            state = ("Paused" if paused else "Saved permission" if permanent else
+                     "One retry available" if retry else "No exception")
+            if governed:
+                state += " · A firewall rule takes priority for this destination"
+            elif unavailable:
+                state += " · Permissions are unavailable for now"
+            if auto:
+                state += " · Pauses on a major alert"
+            put(body, label(f"{name}  ·  TCP {port}", role="smallhead"), label(state, role="muted", wrap=True))
+            row = box(gap=6)
+            actions = []
+            if self.network_profile == "strict" and not (paused or permanent or governed or unavailable):
+                actions.extend([("Allow once", "once", "Allow one connection attempt in the next minute. Retry in the app."),
+                                ("Always allow", "always", "Save this permission until you remove it or the app registration changes.")])
+            if permanent or retry:
+                actions.append(("Remove permission", "block", "Future requests will follow the usual firewall rules."))
+            actions.append(("Resume", "resume", "Let this group run and use its current network permissions.") if paused
+                           else ("Pause", "pause", "Pause this group and close its network connections. Unsaved transfers may be lost."))
+            for title, action, detail in actions:
+                item = Gtk.Button.new_with_label(title)
+                item.connect("clicked", choose, name, action, token, detail)
+                put(row, item)
+            put(body, row)
+            put(pane, card_box)
+        dialog.get_content_area().pack_start(scroll(pane), True, True, 0)
+        dialog.show_all()
+        dialog.run()
+        dialog.destroy()
+        if choice:
+            name, action, token, title, detail = choice[0]
+            if self.network_question(f"{title} for {name}?", detail+" Administrator approval is required.", title):
+                self.network_command(["app", action, token])
+
+    def policy_draft(self):
         buf = self.policy_text.get_buffer()
-        text = buf.get_text(*buf.get_bounds(), False)
+        return buf.get_text(*buf.get_bounds(), False)
+
+    def policy_changed(self, *_):
+        self.policy_checked = None
+        self.policy_try.set_sensitive(False)
+        self.policy_result.set_text("Check the draft before trying it.")
+
+    def policy_load(self, *_):
+        before = self.policy_draft()
+        if not self.network_question("Load the current rules?", "This replaces your draft with the shared firewall settings. "
+                                     "The rules may contain private network addresses.", "Load rules"):
+            return
+        self.policy_result.set_text("Waiting for administrator approval…")
+        def done(reply):
+            revision, _, doc = (reply or "").partition("\n")
+            if self.policy_draft() != before:
+                self.policy_result.set_text("Your draft changed while loading. It has been kept.")
+            elif not re.fullmatch("[0-9a-f]{64}", revision) or not doc or len(doc.encode()) > 60000:
+                self.policy_result.set_text("Rules could not be loaded. Your draft is unchanged.")
+            else:
+                self.policy_revision = revision
+                self.policy_text.get_buffer().set_text(doc)
+                self.policy_result.set_text("Current rules loaded. Signed feeds are kept separately.")
+        self.network_read(["settings"], done, admin=True)
+
+    def policy_table(self, *_):
+        before = self.policy_draft()
+        if len(before.encode()) > 60000:
+            self.policy_result.set_text("This draft is too large. Keep it under 60 KB.")
+            return
+        def ready(raw):
+            if self.policy_draft() != before:
+                return
+            try:
+                rows = json.loads(raw or "null")
+                if type(rows) is not list or len(rows) > 512:
+                    raise ValueError()
+                model = Gtk.ListStore(str, str, str, str, str)
+                keys = ("direction", "action", "protocol", "port", "cidr")
+                for rule in rows:
+                    if type(rule) is not dict or set(rule) != set(keys):
+                        raise ValueError()
+                    model.append([str(rule[k] or "") for k in keys])
+            except (ValueError, TypeError, RecursionError):
+                self.policy_result.set_text("Check the draft syntax before opening the rule table.")
+                return
+            dialog = Gtk.Dialog(title="Edit service rules", transient_for=self, modal=True)
+            dialog.set_default_size(680, 390)
+            dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+            dialog.add_button("Update draft", Gtk.ResponseType.OK)
+            dialog.set_default_response(Gtk.ResponseType.CANCEL)
+            body = box(True, 10, pad=14)
+            put(body, label("The first matching rule wins. Double-click a cell to edit. Leave the port or network blank to match any.", wrap=True))
+            grid = Gtk.TreeView(model=model)
+            grid.set_reorderable(True)
+            for index, (title, options) in enumerate([("Direction", ("in","out")), ("Action", ("allow","deny")),
+                    ("Protocol", ("tcp","udp")), ("Port", ()), ("Network", ())]):
+                if options:
+                    values = Gtk.ListStore(str)
+                    for value in options:
+                        values.append([value])
+                    cell = Gtk.CellRendererCombo(model=values, text_column=0, has_entry=False, editable=True)
+                else:
+                    cell = Gtk.CellRendererText(editable=True)
+                cell.connect("edited", lambda _, path, text, i=index: model.set_value(model.get_iter(path), i, text.strip()))
+                column = Gtk.TreeViewColumn(title, cell, text=index)
+                column.set_expand(True)
+                grid.append_column(column)
+            view = Gtk.ScrolledWindow()
+            view.add(grid)
+            body.pack_start(view, True, True, 0)
+            def add(*_):
+                if len(model) < 512:
+                    it = model.append(["out","deny","tcp","",""])
+                    grid.set_cursor(model.get_path(it), grid.get_column(3), True)
+            def remove(*_):
+                _, it = grid.get_selection().get_selected()
+                if it is not None:
+                    model.remove(it)
+            actions = box()
+            put(actions, button("Add rule", add), button("Remove selected", remove),
+                label("Drag to reorder", role="muted"))
+            put(body, actions)
+            error = label(wrap=True)
+            put(body, error)
+            dialog.get_content_area().pack_start(body, True, True, 0)
+            dialog.show_all()
+            def checked(value):
+                if not dialog.get_visible():
+                    return
+                dialog.set_response_sensitive(Gtk.ResponseType.OK, True)
+                if not value or len(value.encode()) > 60000:
+                    error.set_text("Check the port numbers and networks. Every rule needs at least one of them.")
+                else:
+                    if self.policy_draft() == before:
+                        self.policy_text.get_buffer().set_text(value)
+                    dialog.response(Gtk.ResponseType.CLOSE)
+            while dialog.run() == Gtk.ResponseType.OK:
+                result = []
+                try:
+                    for row in model:
+                        if row[3] and not re.fullmatch("[0-9]{1,5}", row[3]):
+                            raise ValueError()
+                        result.append(dict(zip(keys, (row[0], row[1], row[2], int(row[3]) if row[3] else None, row[4] or None))))
+                except ValueError:
+                    error.set_text("Enter a port from 1 to 65535, or leave it blank.")
+                    continue
+                dialog.set_response_sensitive(Gtk.ResponseType.OK, False)
+                self.network_read(["render-rules"], checked, json.dumps([before, result]))
+            dialog.destroy()
+        self.network_read(["rules"], ready, before)
+
+    def policy_apply(self, *_):
+        doc = self.policy_draft()
+        if not self.network_ready or not self.policy_revision or self.policy_checked != doc:
+            return
+        if self.network_question("Try these rules for 30 seconds?", "This replaces the shared manual rules for everyone. "
+                                 "Some apps may lose network access. Keep a local console available.", "Try rules"):
+            self.network_command(["edit", self.policy_revision, "--confirm", "30s"], doc)
+
+    def network_preview(self, *_):
+        text = self.policy_draft()
         if len(text.encode()) > 60000:
             self.policy_result.set_text("This draft is too large. Keep it under 60 KB.")
             return
-        def preview():
-            try:
-                reply = subprocess.run([self.network_tool, "diff", "-"], input=text, text=True,
-                                       capture_output=True, timeout=4, check=True)
-                msg = reply.stdout
-            except (OSError, subprocess.SubprocessError):
-                msg = "Check the profile, network addresses and port numbers, then try again."
-            GLib.idle_add(self.policy_result.set_text, msg)
-        threading.Thread(target=preview, daemon=True).start()
+        def checked(reply):
+            if self.policy_draft() != text:
+                return
+            self.policy_checked = text if reply else None
+            self.policy_try.set_sensitive(bool(reply and self.policy_revision and self.network_ready and not self.network_busy))
+            self.policy_result.set_text(reply or "Check the profile, network addresses and port numbers, then try again.")
+        self.network_read(["diff", "-"], checked, text)
 
     def network_change(self, *_):
         profile = self.network_choice.get_active_id()
@@ -764,17 +997,21 @@ class Window(Gtk.Window):
         if accept:
             self.network_command(["profile", profile, "--confirm", "30s"])
 
-    def network_command(self, args):
-        if self.network_busy or not self.network_ready:
+    def network_command(self, args, text=None):
+        ready = self.apps_ready if args[0] == "app" else self.network_ready
+        if self.network_busy or not ready:
             return
         self.network_busy = True
+        self.network_action = args[1] if args[0] == "app" else ""
+        self.policy_try.set_sensitive(False)
+        self.manage_apps.set_sensitive(False)
         self.network_try.set_sensitive(False)
         self.network_end.set_sensitive(False)
         self.network_note.set_text("Waiting for administrator approval…")
         def worker():
             try:
-                out = subprocess.check_output(["/usr/bin/pkexec", self.network_tool, *args],
-                                              text=True, stderr=subprocess.DEVNULL, timeout=60).strip()
+                out = subprocess.check_output(["/usr/bin/pkexec", "--disable-internal-agent", self.network_tool, *args],
+                                              input=text, text=True, stderr=subprocess.DEVNULL, timeout=60).strip()
             except (OSError, subprocess.SubprocessError):
                 out = ""
             GLib.idle_add(self.network_reply, out)
@@ -808,7 +1045,19 @@ class Window(Gtk.Window):
                 self.network_command(["confirm" if response == Gtk.ResponseType.OK else "rollback", token])
                 return False
         self.network_feedback = True
-        self.network_note.set_text({"confirmed": "Settings saved.", "restored": "Previous settings restored."}.get(
+        if reply == "confirmed":
+            self.policy_revision = None
+        app_result = {"once": "You have one minute to retry the connection in the app.",
+                      "always": "Permission saved. You can remove it under Manage apps.",
+                      "block": "Permission removed. Existing connections may stay open.",
+                      "pause": "App paused. Use Manage apps to resume it.",
+                      "resume": "App resumed."}.get(getattr(self, "network_action", ""))
+        if app_result and reply != "updated":
+            self.network_note.set_text("The change wasn’t confirmed. Reopen Manage apps to check its current permissions.")
+            self.refresh()
+            return False
+        self.network_note.set_text({"updated": app_result or "Permission updated.",
+            "confirmed": "Settings saved.", "restored": "Previous settings restored."}.get(
             reply, "Change not confirmed. Check the firewall status. Temporary changes expire after 30 seconds."))
         self.refresh()
         return False

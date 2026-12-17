@@ -67,11 +67,66 @@ def check(window, tmp, capture):
         request.assert_not_called()
         window.network_feedback = False
 
+    # Treat policy and app replies as untrusted. Never replace a draft
+    # during an asynchronous query or elevate without another confirmation.
+    with patch.object(window, "network_command") as request, patch.object(window, "network_question", return_value=True), \
+            patch.object(window, "network_read") as read:
+        token = "f"*64
+        doc = 'profile = "balanced"\n'
+        window.policy_load()
+        read.call_args.args[1](token+"\n"+doc)
+        assert window.policy_revision == token and window.policy_draft() == doc
+        window.network_preview()
+        read.call_args.args[1]("preview")
+        assert window.policy_try.get_sensitive()
+        window.policy_apply()
+        request.assert_called_once_with(["edit",token,"--confirm","30s"],doc)
+        window.policy_load()
+        window.policy_text.get_buffer().set_text('profile = "public"\n')
+        read.call_args.args[1](token+"\n"+doc)
+        assert "public" in window.policy_draft() and not window.policy_try.get_sensitive()
+        window.network_apps_ready('[["bad","editor",443,false,false,false,false,false,false]]')
+        assert "Could not" in window.network_note.get_text()
+        window.network_apps_ready("[]")
+        assert "No managed" in window.network_note.get_text()
+        status(profile="strict")
+        def choose():
+            def visit(widget):
+                if isinstance(widget,Gtk.Button) and widget.get_label()=="Allow once":
+                    widget.clicked()
+                    return True
+                return isinstance(widget,Gtk.Container) and any(visit(w) for w in widget.get_children())
+            for dialog in Gtk.Window.list_toplevels():
+                if isinstance(dialog,Gtk.Dialog) and dialog.get_transient_for() == window:
+                    if not visit(dialog):
+                        dialog.response(Gtk.ResponseType.CANCEL)
+            return False
+        GLib.idle_add(choose)
+        window.network_apps_ready('[["'+token+'","editor",443,false,false,false,false,false,false]]')
+        request.assert_called_with(["app","once",token])
+        def edit():
+            for dialog in Gtk.Window.list_toplevels():
+                if isinstance(dialog,Gtk.Dialog) and dialog.get_transient_for() == window:
+                    dialog.response(Gtk.ResponseType.CANCEL)
+            return False
+        GLib.idle_add(edit)
+        window.policy_table()
+        read.call_args.args[1]('[{"direction":"out","action":"deny","protocol":"tcp","port":443,"cidr":null}]')
+        request.reset_mock()
+        GLib.idle_add(choose)
+        window.network_apps_ready('[["'+token+'","editor",443,false,false,false,false,true,false]]')
+        request.assert_not_called()
+    status(control=False)
+    assert window.manage_apps.get_sensitive() and not window.network_try.get_sensitive()
     status(pending=True)
+    assert not window.manage_apps.get_sensitive()
     assert not window.network_try.get_sensitive()
     assert "Temporary" in window.network_title.get_text()
     status(profile="shadow", preview_count=1242)
     assert window.network_end.get_visible() and "1,242" in window.network_detail.get_text()
+    status(mode="safe", control=False, profile="off")
+    assert "Basic firewall" in window.network_detail.get_text()
+    assert not window.network_controls.get_visible() and not window.manage_apps.get_visible()
     status(mode="cgroup", partial=True)
     window.network_choice.set_active_id("shadow")
     window.network_change()

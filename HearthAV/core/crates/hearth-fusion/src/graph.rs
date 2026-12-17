@@ -189,6 +189,7 @@ pub struct Activity {
 
 #[derive(Default)]
 pub struct Process {
+    pub external: crate::declarative::Tracker,
     seen: u64,
     pub lineage: Arc<Mutex<Lineage>>,
     pub activity: Activity,
@@ -208,6 +209,9 @@ pub struct Graph {
 }
 
 impl Graph {
+    pub fn is_cold(&self) -> bool {
+        self.serial == 0
+    }
     fn discard(proc: Process) {
         // Under pressure, pending training from this lineage must be dropped.
         proc.lineage.lock().unwrap().exclude();

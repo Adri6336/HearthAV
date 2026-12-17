@@ -6,8 +6,12 @@ use std::io::{self, Read, Write};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn record(c: &Card) -> Value {
-    json!({"uid":c.uid,"pid":c.pid,"start":c.start,"ts":c.ts,"zone":c.zone_id,"cgroup":c.cgroup,
-        "lineage":c.lineage,"rule":c.rule,"major":c.major,"score":c.score,"p":c.p,"factors":c.factors})
+    let mut value = json!({"uid":c.uid,"pid":c.pid,"start":c.start,"ts":c.ts,"zone":c.zone_id,"cgroup":c.cgroup,
+        "lineage":c.lineage,"rule":c.rule,"major":c.major,"score":c.score,"p":c.p,"factors":c.factors});
+    if let (Some(id), Some(map)) = (&c.external_id, value.as_object_mut()) {
+        map.insert("external".into(), json!(id));
+    }
+    value
 }
 fn replay(mut src: impl Read, mut dst: impl Write, size: usize) -> Result<()> {
     let mut pipeline = Pipeline::default();

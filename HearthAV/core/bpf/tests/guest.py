@@ -25,6 +25,7 @@ chown -R 0:0 /etc /usr /bin
 chown 0:0 /home
 chown -R 1000:1000 /home/alex
 mkdir /sys/fs/cgroup/fixture
+mkdir -p /etc/hearthd
 ip addr add 203.0.113.9/32 dev lo
 mkdir /run
 chmod 1777 /run
@@ -51,6 +52,17 @@ wait "$loader"
 echo HEARTH_PLANE_PASS
 """
 SCOPE = r"""
+if grep -qx guarded /etc/hearthd/kernel; then
+    echo fixture >/etc/hearthd/guard-fixture
+    chmod 0644 /etc/hearthd/guard-fixture
+    ln /etc/hearthd/guard-fixture /guard-alias
+    disk_actor() {
+        /bin/hearth-setpriv --reuid=1000 --regid=1000 --clear-groups \
+            --inh-caps=-all,+dac_override --ambient-caps=-all,+dac_override \
+            --bounding-set=-all,+dac_override --no-new-privs /bin/desktop "$1"
+    }
+    disk_actor --disk-open
+fi
 if test "$plane" = lsm; then
     scope=/sys/fs/cgroup/hearth.slice/hearth-agent.slice/hearth-agent-check.scope
     mkdir -p "$scope"
@@ -77,6 +89,10 @@ for field in CapEff CapBnd CapAmb CapPrm; do
     grep -Eq "^$field:[[:space:]]+0*c000001000$" /proc/$pid/status
 done
 grep -Eq "^NoNewPrivs:[[:space:]]+1$" /proc/$pid/status
+if grep -qx guarded /etc/hearthd/kernel; then
+    /bin/desktop --disk-open
+    disk_actor --guarded
+fi
 if test "$plane" = lsm; then /bin/desktop root-audit; fi
 /bin/hearth-setpriv --reuid=1001 --regid=1001 --clear-groups /bin/desktop $plane
 /bin/hearth-setpriv --reuid=1000 --regid=1000 --clear-groups /bin/desktop $plane
@@ -139,6 +155,100 @@ echo enabled >/etc/hearthd/firewall
 """
 
 
+HANDOVER = r"""
+stored() { systemctl show -p NFileDescriptorStore --value hearthd.service; }
+count=$(stored)
+echo "FD_STORE_INITIAL=$count"
+test "$count" -gt 8
+/bin/desktop --monitor &
+monitor=$!
+while ! test -d /run/monitor-ready; do kill -0 "$monitor"; sleep .05; done
+kill -KILL "$pid"
+while test -e /proc/$pid; do sleep .05; done
+/bin/desktop --retained
+if grep -qx guarded /etc/hearthd/kernel; then disk_actor --guarded; fi
+echo DENIAL_DURING_CRASH
+until test "$(systemctl show --value -p ActiveState hearthd.service)" = active; do
+    test "$(systemctl show --value -p ActiveState hearthd.service)" != failed
+    sleep 3
+done
+new=$(systemctl show --value -p MainPID hearthd.service)
+test "$(systemctl show --value -p NRestarts hearthd.service)" = 1
+test "$new" -gt 1
+test "$new" != "$pid"
+test "$(stored)" = "$count"
+/bin/desktop --retained
+echo CRASH_HANDOVER_PASS
+systemctl restart hearthd.service
+test "$(systemctl show --value -p MainPID hearthd.service)" != "$new"
+test "$(stored)" = "$count"
+/bin/desktop --retained
+touch /run/end-handover
+wait "$monitor"
+echo CLEAN_HANDOVER_PASS
+systemctl stop hearthd.service
+test "$(stored)" = 0
+/bin/desktop --released
+if grep -qx guarded /etc/hearthd/kernel; then disk_actor --disk-open; fi
+echo ADMIN_STOP_PASS
+"""
+
+RECOVERY = r"""
+stored() { systemctl show -p NFileDescriptorStore --value hearthd.service; }
+test "$(stored)" -gt 8
+/bin/desktop --pending
+# Simulate a replacement which cannot start. A pending policy must be
+# discarded when the start limit is reached. The last confirmed firewall
+# stays active and the manager releases the failed service's BPF links.
+echo bad-fixture >/etc/hearthd/kernel
+kill -KILL "$pid"
+until test "$(systemctl show --value -p ActiveState hearthd.service)" = failed; do sleep .3; done
+test "$(stored)" = 0
+for t in $(seq 1 100); do
+    if test "$(systemctl show --value -p ExecMainStatus hearth-recovery.service)" = 0 &&
+        test "$(systemctl show --value -p ExecMainPID hearth-recovery.service)" -gt 1 &&
+        test "$(systemctl show --value -p ActiveState hearth-recovery.service)" = inactive; then
+        break
+    fi
+    sleep .1
+done
+systemctl --no-pager show -p Result -p ExecMainStatus hearth-recovery.service
+test "$(systemctl show --value -p Result hearth-recovery.service)" = success
+/bin/desktop --released
+echo CRASH_LIMIT_RECOVERY_PASS
+# A manager refusing descriptor storage must not produce a false READY.
+if test -f /etc/hearthd/zones; then mv /etc/hearthd/zones /run/fixture-zones; fi
+echo cgroup >/etc/hearthd/kernel
+mkdir -p /etc/systemd/system/hearthd.service.d
+printf '[Service]\nFileDescriptorStoreMax=0\nRestart=no\n' >/etc/systemd/system/hearthd.service.d/test.conf
+systemctl daemon-reload
+systemctl reset-failed hearthd.service
+if systemctl start hearthd.service; then exit 1; fi
+test "$(stored)" = 0
+journalctl -a --no-pager -u hearthd.service | grep 'systemd did not retain the kernel generation'
+/bin/desktop --released
+echo UNAVAILABLE_STORE_REJECTED
+"""
+
+
+def stage_handover(root, recovery):
+    core = Path(__file__).resolve().parents[2]
+    if recovery:
+        shutil.copy(core/"system/hearth-recovery.service", root/"usr/lib/systemd/system")
+        shutil.copy(recovery, root/"usr/lib/hearthav-core/hearth-recovery")
+        (root/"usr/lib/systemd/system/hearth-recovery.service").chmod(0o644)
+        (root/"usr/lib/hearthav-core/hearth-recovery").chmod(0o755)
+    target = root/"check"
+    script = target.read_text()
+    stop = "systemctl stop hearthd.service"
+    assert script.count(stop) == 1
+    target.write_text(script.replace(stop, RECOVERY if recovery else HANDOVER))
+    # Preserve verifier/startup errors in the disposable guest serial log.
+    (root/"etc/systemd").mkdir(exist_ok=True)
+    (root/"etc/systemd/journald.conf").write_text(
+        "[Journal]\nForwardToConsole=yes\nTTYPath=/dev/ttyS0\n")
+
+
 def stage_firewall(root, modules, systemd):
     core = Path(__file__).resolve().parents[2]
     names = runpy.run_path(str(core/"crates/hearth-netlink/guest.py"))["MODULES"]
@@ -162,6 +272,9 @@ def stage_unit(base, root, daemon, mode, guarded):
     shutil.copy(core/"system/hearthd.service", root/"usr/lib/systemd/system")
     (root/"usr/lib/hearthav-core").mkdir()
     shutil.copy(daemon, root/"usr/lib/hearthav-core/hearthd")
+    # Match build-core.py even when a local debug tree is group-writable.
+    (root/"usr/lib/systemd/system/hearthd.service").chmod(0o644)
+    (root/"usr/lib/hearthav-core/hearthd").chmod(0o755)
     for name in ("passwd", "group"):
         file = root/"etc"/name
         file.write_text(file.read_text().replace("hearthav-shield", "hearthd"))
@@ -181,19 +294,33 @@ def main():
     parser.add_argument("--firewall", type=Path, metavar="MODULE_TREE",
                         help="test daemon policy changes with matching uncompressed guest modules")
     parser.add_argument("--systemd", action="store_true", help="test the actual daemon unit in the dev3 guest")
+    persistence = parser.add_mutually_exclusive_group()
+    persistence.add_argument("--reboots", action="store_true", help="pending policy, rollback, recovery boot, normal boot")
+    persistence.add_argument("--handover", action="store_true", help="test crash and clean restart, then admin stop")
+    persistence.add_argument("--recovery", type=Path, metavar="BINARY", help="test start limit and recovery unit")
     parser.add_argument("--guarded", action="store_true", help="opt the daemon into the experimental object guard")
+    parser.add_argument("--controls", help="path to hearth-ctl for the Strict app guest")
+    parser.add_argument("--jobs", help="path to hearth-ctl for the online service lifecycle guest")
     parser.add_argument("--kernel", required=True)
     parser.add_argument("--qemu", default="qemu-system-x86_64")
     parser.add_argument("--bios")
     parser.add_argument("--firmware")
     parser.add_argument("--no-bpf-lsm", action="store_true")
     args = parser.parse_args()
+    if args.reboots and (not args.systemd or not args.firewall or args.controls or args.jobs or args.guarded):
+        parser.error("--reboots requires a separate --systemd --firewall guest")
+    if args.controls and (not args.firewall or args.no_bpf_lsm or args.handover or args.recovery):
+        parser.error("--controls requires an ordinary LSM --firewall guest")
+    if args.jobs and (not args.systemd or args.no_bpf_lsm or args.controls or args.handover or args.recovery):
+        parser.error("--jobs requires a separate LSM --systemd guest")
     if args.guarded and (args.no_bpf_lsm or not args.daemon):
         parser.error("--guarded requires --daemon and an LSM boot")
     if args.systemd and not args.daemon:
         parser.error("--systemd requires --daemon")
     if args.firewall and not args.daemon:
         parser.error("--firewall requires --daemon")
+    if (args.handover or args.recovery) and not (args.systemd and args.firewall):
+        parser.error("--handover and --recovery require --systemd with --firewall")
     if os.getuid() == 0 or os.getuid() != os.geteuid():
         raise SystemExit("Run unprivileged")
     os.umask(0o022)  # Do not populate guest configuration with group-write access.
@@ -210,8 +337,13 @@ def main():
         binaries = [test, ("/usr/bin/setpriv", "hearth-setpriv")]
         if args.firewall:
             binaries.append(("/usr/sbin/ip", "hearth-ip"))
+        if args.controls or args.jobs:
+            binaries.append((args.controls or args.jobs,"hearth-ctl"))
+            if args.controls and args.guarded:
+                binaries.append(("/usr/bin/openssl","openssl"))
         for src, dst in binaries:
             shutil.copy(src, root/"bin"/dst)
+            (root/"bin"/dst).chmod(0o755)
             deps = subprocess.check_output(["ldd", src], text=True)
             if "not found" in deps:
                 raise SystemExit(deps)
@@ -231,6 +363,15 @@ def main():
             (root/"init").chmod(0o755)
         if args.firewall:
             stage_firewall(root, args.firewall, args.systemd)
+        if args.handover or args.recovery:
+            stage_handover(root, args.recovery)
+        if args.controls:
+            runpy.run_path(str(Path(__file__).with_name("controls.py")))["stage"](root,args.firewall,args.systemd,args.guarded)
+        if args.jobs:
+            runpy.run_path(str(Path(__file__).with_name("online.py")))["stage"](root)
+        if args.reboots:
+            boots = runpy.run_path(str(Path(__file__).with_name("reboots.py")))
+            boots["stage"](root)
         image = Path(folder)/"root.raw"
         subprocess.run(["mke2fs", "-q", "-t", "ext4", "-d", root, "-F", "-E", "root_owner=0:0", image, "180M"], check=True)
         lsm = "landlock,yama" if args.no_bpf_lsm else "landlock,yama,bpf"
@@ -243,9 +384,12 @@ def main():
             cmd.extend(["-bios", args.bios])
         if args.firmware:
             cmd.extend(["-L", args.firmware])
+        if args.reboots:
+            boots["run"](cmd, folder)
+            return
         try:
             result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                stdin=subprocess.DEVNULL, env=dict(os.environ,TMPDIR=folder), timeout=180)
+                                stdin=subprocess.DEVNULL, env=dict(os.environ,TMPDIR=folder), timeout=510 if args.handover or args.jobs or args.recovery or args.controls else 240)
         except subprocess.TimeoutExpired as exc:
             print((exc.stdout or b"").decode(errors="replace"))
             raise SystemExit("Guest timed out") from exc
@@ -254,6 +398,15 @@ def main():
         marker = "HEARTH_DAEMON_PASS" if args.daemon else "HEARTH_PLANE_PASS"
         if args.firewall and "BPF_NFTABLES_APPLY_CONFIRM_ROLLBACK_PASS" not in text.splitlines():
             raise SystemExit("Combined policy verification failed")
+        if args.controls and "DEDICATED_APP_CONTROLS_PASS" not in text.splitlines():
+            raise SystemExit("Application controls failed")
+        if args.jobs and "ONLINE_SERVICE_LIFECYCLE_PASS" not in text.splitlines():
+            raise SystemExit("Online service lifecycle failed")
+        if args.handover and "ADMIN_STOP_PASS" not in text.splitlines():
+            raise SystemExit("Handover verification failed")
+        if args.recovery and ("CRASH_LIMIT_RECOVERY_PASS" not in text.splitlines() or
+                              "UNAVAILABLE_STORE_REJECTED" not in text.splitlines()):
+            raise SystemExit("Recovery verification failed")
         if result.returncode or marker not in text.splitlines():
             raise SystemExit("Plane verification failed")
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 use hearth_ipc::{self as ipc, ROOT};
 use hearth_policy::Policy;
-use sha2::{Digest, Sha256};
+use hearth_trust::{is_digest, RECORD};
 use std::{
     fs,
     io::{self, Read, Write},
@@ -30,6 +30,14 @@ fn admin(data: &str) -> Result<()> {
     ipc::send(&sock, data.as_bytes(), None)?;
     let (buf, _) = ipc::receive(&sock, false)?;
     let text = std::str::from_utf8(&buf)?;
+    if data == "settings" && !text.starts_with("refused ") {
+        let (id, doc) = text.split_once('\n').ok_or("invalid settings")?;
+        if !is_digest(id) || doc.len() > 60000 || Policy::parse(doc)?.settings()?.render() != doc {
+            return Err("untrusted policy document".into());
+        }
+        print!("{text}");
+        return Ok(());
+    }
     if text.len() > 512 || text.chars().any(char::is_control) {
         return Err("invalid service reply".into());
     }
@@ -60,42 +68,95 @@ fn status() -> Result<()> {
     );
     Ok(())
 }
-fn unlock(next: &str) -> Result<()> {
-    if unsafe { libc::geteuid() } != 0
-        || next.len() != 64
-        || !next.bytes().all(|b| matches!(b,b'a'..=b'f'|b'0'..=b'9'))
+fn apps() -> Result<()> {
+    let uid = unsafe { libc::getuid() };
+    let sock = ipc::connect(
+        &Path::new(ROOT).join(format!("uid-{uid}/apps")),
+        ipc::account("hearthd")?,
+    )?;
+    let (buf, _) = ipc::receive(&sock, false)?;
+    let entries = serde_json::from_slice::<
+        Vec<(String, String, u16, bool, bool, bool, bool, bool, bool)>,
+    >(&buf)?;
+    if entries.len() > 32
+        || entries.iter().any(|(token, name, port, ..)| {
+            !is_digest(token)
+                || *port == 0
+                || name.is_empty()
+                || name.len() > 32
+                || !name
+                    .bytes()
+                    .all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == b'-')
+        })
     {
-        return Err("root and an exact next manifest SHA-256 are required".into());
+        return Err("invalid app list".into());
     }
-    let before = Sha256::digest(fs::read("/usr/share/doc/hearthav-core/SHA256SUMS")?);
-    let mut ts = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    if unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut ts) } != 0 {
-        return Err(io::Error::last_os_error().into());
+    println!("{}", serde_json::to_string(&entries)?);
+    Ok(())
+}
+fn unlock() -> Result<()> {
+    if unsafe { libc::geteuid() } != 0 {
+        return Err("administrator authorization required".into());
     }
-    let tmp = "/run/hearthav-core-transition.new";
+    let mut record = String::new();
+    io::stdin().take(513).read_to_string(&mut record)?;
+    if record.len() > 512 {
+        return Err("oversized approval".into());
+    }
+    hearth_trust::check(&record)?;
+    ipc::check_dir(Path::new("/run"), 0)?;
+    let tmp = format!("{RECORD}.{}", std::process::id());
     let mut file = fs::OpenOptions::new()
         .create_new(true)
         .write(true)
         .mode(0o600)
-        .open(tmp)?;
-    writeln!(file, "{before:x} {next} {} {}", ts.tv_sec, ts.tv_sec + 120)?;
+        .open(&tmp)?;
+    file.write_all(record.as_bytes())?;
     file.set_permissions(fs::Permissions::from_mode(0o644))?;
     file.sync_all()?;
-    fs::rename(tmp, "/run/hearthav-core-transition")?;
+    fs::rename(tmp, RECORD)?;
     if Path::new("/run/hearthd/control").try_exists()? {
-        admin("transition")?;
+        if let Err(error) = admin("transition") {
+            return Err(format!("Signed record published, but the daemon did not confirm the window. Check protection before continuing. {error}").into());
+        }
     }
-    println!("Authorized this exact package transition for 120 seconds.");
+    println!("Signed transition recorded for the remaining approval window.");
     Ok(())
 }
 fn main() -> Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     let args = args.iter().map(String::as_str).collect::<Vec<_>>();
     match args.as_slice(){
+        ["job-bind",uid]=>{hearth_contain::job::bind(uid)?;Ok(())}
+        ["job-run",uid]=>{hearth_contain::job::run(uid)?;Ok(())}
+        ["prepare-feed",source,consent,expires]=>{
+            use std::io::IsTerminal;
+            if io::stdout().is_terminal(){return Err("redirect the binary signing payload to a file".into())}
+            let mut text=String::new();
+            io::stdin().take(hearth_policy::MAX_FEED_BYTES as u64+1).read_to_string(&mut text)?;
+            let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
+            io::stdout().write_all(&hearth_feed::prepare(source, consent, expires.parse()?, now, &text)?)?;
+            Ok(())
+        }
         ["status"]=>status(),
+        ["settings"]=>admin("settings"),
+        ["edit",id,"--confirm","30s"] if is_digest(id)=>{
+            let doc=policy("-")?.render();
+            if doc.len()>60000{return Err("editor limit exceeded".into())}
+            admin(&format!("edit {id}\n{doc}"))
+        }
+        ["rules"]=>{let p=policy("-")?;println!("{}",serde_json::to_string(p.rules())?);Ok(())}
+        ["render-rules"]=>{
+            let mut buf=String::new();
+            io::stdin().take(256*1024+1).read_to_string(&mut buf)?;
+            if buf.len()>256*1024{return Err("oversized draft".into())}
+            let (doc,rules):(String,Vec<hearth_policy::Rule>)=serde_json::from_str(&buf)?;
+            let policy=Policy::parse(&doc)?.with_rules(rules)?;
+            print!("{}",policy.render());
+            Ok(())
+        }
+        ["apps"]=>apps(),
+        ["app",action,token] if matches!(*action,"once"|"always"|"block"|"pause"|"resume")&&is_digest(token)=>admin(&format!("app {action} {token}")) ,
         ["diff",path]=>{let p=policy(path)?;println!("{}\n{}",p.summary(),hearth_netlink::preview(&p));Ok(())}
         ["apply",path,"--confirm","30s"]=>admin(&format!("apply\n{}",policy(path)?.render())),
         ["profile",profile,"--confirm","30s"] if matches!(*profile,"balanced"|"public"|"server"|"lockdown"|"strict"|"shadow")=>admin(&format!("profile {profile}")),
@@ -104,12 +165,13 @@ fn main() -> Result<()> {
         ["release",id]=>admin(&format!("release {}",id.parse::<u32>()?)),
         ["terminate",peer]=>admin(&format!("terminate {}",peer.parse::<std::net::IpAddr>()?)),
         ["end-preview"]=>admin("end-preview"),
-        ["unlock","--reason","upgrade","--ttl","120s","--next",next]=>unlock(next),
+        ["transition-request","--next",next]=>{print!("{}",hearth_trust::request(next)?);Ok(())}
+        ["unlock","--reason","upgrade","--signed","-"]=>unlock(),
         ["run","--zone","offline",project,"--",command,rest @ ..]=>{
             use std::os::unix::process::CommandExt;
             if unsafe{libc::geteuid()}==0{return Err("start jobs as an ordinary user".into())}
             Err(std::process::Command::new("/usr/bin/hearth-sandbox").args([project,&"--",command]).args(rest).exec().into())
         }
-        _=>Err("use status, diff FILE, apply FILE --confirm 30s, profile NAME --confirm 30s, confirm ID, rollback ID, end-preview, use-feed --confirm 30s, unlock --reason upgrade --ttl 120s --next SHA256 or run --zone offline PROJECT -- PROGRAM [ARGS]".into())
+        _=>Err("use status, prepare-feed SOURCE CONSENT EXPIRY, diff FILE, apply FILE --confirm 30s, profile NAME --confirm 30s, confirm ID, rollback ID, end-preview, use-feed --confirm 30s, settings, edit REVISION --confirm 30s, apps, app ACTION TOKEN, transition-request --next SHA256|absent, unlock --reason upgrade --signed - or run --zone offline PROJECT -- PROGRAM [ARGS]".into())
     }
 }

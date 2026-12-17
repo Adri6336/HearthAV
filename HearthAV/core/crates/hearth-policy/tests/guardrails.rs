@@ -215,3 +215,111 @@ fn canonical_revisions_match_mutations_and_reserved_ranges() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn independent_signed_tiers_and_manual_changes() -> TestResult {
+    let manual = Policy::parse("profile='server'\ninbound=['203.0.113.20']\nc2=['2001:db8::17']\n[[rules]]\ndirection='in'\naction='allow'\nprotocol='tcp'\nport=22")?;
+    let outbound: Cidr = "2001:db8::/64".parse()?;
+    let inbound: Cidr = "203.0.113.0/24".parse()?;
+    let live = manual
+        .with_feed(true, &[outbound], 200)?
+        .with_feed(false, &[inbound], 500)?;
+    assert_eq!(live.settings()?, manual);
+    assert_eq!(live.inbound(), &[inbound]);
+    assert_eq!(live.outbound(), &[outbound]);
+    assert_eq!(live.feed_expiry(true), Some(200));
+    assert_eq!(live.feed_expiry(false), Some(500));
+    assert_eq!(Policy::parse(&live.render())?, live);
+    assert!(live.with_feed(false, &[inbound], 400).is_err());
+    assert!(live.with_feed(false, &[outbound], 600).is_err());
+    assert!(live.with_feed(false, &[], 600).is_err());
+    assert!(manual.with_settings(&live).is_err());
+    let profile = live.with_profile(Profile::Public)?;
+    assert_eq!(profile.feed(true), &[outbound]);
+    assert_eq!(profile.profile(), Profile::Public);
+    let settings = Policy::parse("profile='balanced'\nprotected=['203.0.113.40']")?;
+    let edited = live.with_settings(&settings)?;
+    assert_eq!(edited.settings()?, settings);
+    assert_eq!(edited.feed(false), &[inbound]);
+    let peer = "203.0.113.40".parse()?;
+    assert!(!edited.inbound().iter().any(|c| c.contains(peer)));
+    assert_eq!(edited.with_settings(&manual)?, live);
+    let partial = live.without_feed(true)?;
+    assert_eq!(partial.outbound(), manual.outbound());
+    assert_eq!(partial.inbound(), &[inbound]);
+    let carved = live.protecting(&["203.0.113.40".parse()?])?;
+    assert_eq!(carved.without_feed(false)?.inbound(), manual.inbound());
+    assert_eq!(partial.without_feed(false)?, manual);
+    Ok(())
+}
+
+#[test]
+fn declared_management_endpoints_are_unicast_and_do_not_open_ports() -> TestResult {
+    let source =
+        "profile='public'\n[[endpoints]]\nkind='ssh'\ndirection='in'\npeer='fd00::a'\nport=2222";
+    let policy = Policy::parse(source)?;
+    let endpoint = policy.endpoints().first().ok_or("missing endpoint")?;
+    assert_eq!(policy.decide(endpoint.flow(), false, false), Action::Deny);
+    assert_eq!(Policy::parse(&policy.render())?, policy);
+    for peer in [
+        "::ffff:192.0.2.12",
+        "::",
+        "ff02::1",
+        "0.0.0.0",
+        "10.0.0.0/8",
+        "255.255.255.255",
+    ] {
+        assert!(Policy::parse(&source.replace("fd00::a", peer)).is_err());
+    }
+    assert!(Policy::parse(&source.replace("2222", "0")).is_err());
+    assert!(Policy::parse(&format!("{source}\nreply_port=0")).is_err());
+    Ok(())
+}
+
+#[test]
+fn editing_validates_rules_and_returns_only_manual_settings() -> TestResult {
+    let source = Policy::parse("profile='public'\nc2=['203.0.113.9']\nprotected=['2001:db8::1']")?
+        .with_feed(true, &["203.0.113.18".parse()?], 200)?;
+    let allow = Rule {
+        action: Action::Allow,
+        direction: Direction::Out,
+        protocol: Protocol::Udp,
+        port: Some(53),
+        cidr: None,
+    };
+    let mut deny = allow.clone();
+    deny.action = Action::Deny;
+    let manual = source.with_rules(vec![allow.clone(), deny.clone()])?;
+    assert_eq!(manual.profile(), Profile::Public);
+    assert_eq!(manual.protected(), source.protected());
+    assert!(manual.feed(true).is_empty());
+    assert_eq!(manual.rules(), &[allow.clone(), deny.clone()]);
+    assert_eq!(source.with_settings(&manual)?.feed(true), source.feed(true));
+    assert!(source.with_rules(vec![allow.clone(); 512]).is_ok());
+    assert!(source.with_rules(vec![allow; 513]).is_err());
+    deny.port = None;
+    assert!(source.with_rules(vec![deny.clone()]).is_err());
+    deny.port = Some(0);
+    assert!(source.with_rules(vec![deny]).is_err());
+    Ok(())
+}
+
+#[test]
+fn equal_expiry_requires_identical_indicators_in_the_same_tier() -> TestResult {
+    let ten = (1..=10)
+        .map(|n| format!("203.0.113.{n}").parse::<Cidr>())
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut changed = ten.clone();
+    *changed.last_mut().ok_or("empty test list")? = "203.0.113.11".parse()?;
+    validate_change(&ten, &changed)?;
+    for tier in [true, false] {
+        let old = Policy::default().with_feed(tier, &ten, 500)?;
+        let old = Policy::parse(&old.render())?;
+        assert_eq!(old.with_feed(tier, &ten, 500)?, old);
+        assert!(old.with_feed(tier, &changed, 500).is_err());
+        assert!(old.with_feed(tier, &changed, 499).is_err());
+        assert_eq!(old.with_feed(tier, &changed, 501)?.feed(tier), changed);
+        assert_eq!(old.with_feed(!tier, &changed, 500)?.feed(!tier), changed);
+    }
+    Ok(())
+}

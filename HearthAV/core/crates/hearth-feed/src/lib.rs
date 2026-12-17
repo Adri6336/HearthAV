@@ -5,6 +5,20 @@
 use ed25519_dalek::{Signature, VerifyingKey};
 use hearth_policy::{decode_feed, Cidr, MAX_FEED_BYTES};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+mod prepare;
+pub use prepare::prepare;
+fn tier(source: &str, consent: &str) -> Result<&'static str> {
+    let kind = match (source, consent) {
+        ("feodo" | "sslbl", "mirror") => "c2",
+        ("blocklist.de" | "et-open", "mirror") => "inbound",
+        (
+            "dshield" | "cins" | "firehol" | "spamhaus" | "crowdsec" | "taxii" | "custom",
+            "license-accepted",
+        ) => "inbound",
+        _ => return Err("invalid source or missing license acknowledgement".into()),
+    };
+    Ok(kind)
+}
 pub struct Mirror<'a> {
     source: &'a str,
     pub url: &'a str,
@@ -17,15 +31,7 @@ impl<'a> Mirror<'a> {
         let [source, consent, url, key] = fields.as_slice() else {
             return Err("expected source consent url key".into());
         };
-        let kind = match (*source, *consent) {
-            ("feodo" | "sslbl", "mirror") => "c2",
-            ("blocklist.de" | "et-open", "mirror") => "inbound",
-            (
-                "dshield" | "cins" | "firehol" | "spamhaus" | "crowdsec" | "taxii" | "custom",
-                "license-accepted",
-            ) => "inbound",
-            _ => return Err("invalid source or missing license acknowledgement".into()),
-        };
+        let kind = tier(source, consent)?;
         if !url.starts_with("https://")
             || url.contains(['@', '#', '?'])
             || key.len() != 64
@@ -45,6 +51,9 @@ impl<'a> Mirror<'a> {
         })
     }
     pub fn verify(&self, data: &[u8], now: u64) -> Result<Vec<Cidr>> {
+        Ok(self.snapshot(data, now)?.0)
+    }
+    pub fn snapshot(&self, data: &[u8], now: u64) -> Result<(Vec<Cidr>, u64)> {
         if !(82..=MAX_FEED_BYTES).contains(&data.len()) {
             return Err("invalid feed length".into());
         }
@@ -54,14 +63,20 @@ impl<'a> Mirror<'a> {
         let payload = signed
             .strip_prefix(format!("hearth-feed-v1 {}\n", self.source).as_bytes())
             .ok_or("wrong feed source")?;
-        if payload.len() < 8 {
-            return Err("invalid feed header".into());
-        }
-        let expires = u64::from_be_bytes(payload[..8].try_into()?);
+        let (stamp, body) = payload
+            .split_first_chunk::<8>()
+            .ok_or("invalid feed header")?;
+        let expires = u64::from_be_bytes(*stamp);
         if expires <= now || expires - now > 86400 {
             return Err("invalid feed lifetime".into());
         }
-        Ok(decode_feed(&payload[8..])?)
+        let ranges = decode_feed(body)?;
+        if matches!(self.source, "feodo" | "sslbl" | "blocklist.de" | "cins")
+            && ranges.iter().any(|c| *c != Cidr::host(c.addr()))
+        {
+            return Err("host-only feed contains a prefix".into());
+        }
+        Ok((ranges, expires))
     }
 }
 #[test]
@@ -83,12 +98,20 @@ fn signature_domain_and_lifetime() {
         .unwrap()]));
     let mut data = signing.sign(&text).to_bytes().to_vec();
     data.extend(text);
-    assert!(mirror.verify(&data, 99).is_ok());
+    assert!(matches!(mirror.snapshot(&data, 99), Ok((_, 100))));
     assert!(mirror.verify(&data, 100).is_err());
     assert!(Mirror::parse(&config.replace("feodo", "sslbl"))
         .unwrap()
         .verify(&data, 99)
         .is_err());
+    let mut broad = b"hearth-feed-v1 feodo\n".to_vec();
+    broad.extend(100u64.to_be_bytes());
+    broad.extend(hearth_policy::encode_feed(&["203.0.113.0/24"
+        .parse()
+        .unwrap()]));
+    let mut signed = signing.sign(&broad).to_bytes().to_vec();
+    signed.extend(broad);
+    assert!(mirror.verify(&signed, 99).is_err());
     data[70] ^= 1;
     assert!(mirror.verify(&data, 99).is_err());
     assert_eq!(

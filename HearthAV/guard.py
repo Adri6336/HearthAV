@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 
-RELEASE = "4.1.0~rc2~dev4.1"
+RELEASE = "4.1.0~rc2~dev5"
 SYSUSERS = "usr/lib/sysusers.d/hearthav.conf"
 LIB = "usr/lib/hearthav"
 MANIFEST = "usr/share/hearthav/integrity.json"
@@ -35,7 +35,7 @@ UNIFIED_COMMANDS = {"usr/bin/hearth-sandbox", "usr/bin/hearth-ctl"} | {
 UNIFIED_FILES = UNIFIED_COMMANDS | {CORE_DOC+"/README", CORE_DOC+"/copyright",
     "usr/lib/sysusers.d/hearthd.conf"} | {"usr/lib/systemd/system/"+name for name in (
     "hearthav-job@.service", "hearthd.service", "hearth-recovery.service", "hearth-feedd.service",
-    "hearth-feedd.timer", "hearth-agent.slice")}
+    "hearth-feedd.timer", "hearth-agent.slice", "hearth-journal.socket", "hearth-journal@.service", "hearth-online@.service")}
 CORE_ROLES = {"sensor": ("sensor", "all", "Kernel event stream connected"),
               "protect": ("guard", "main", "Core file and executable mapping policy active")}
 CORE_UID = re.compile(r"[1-9][0-9]{3}|[1-5][0-9]{4}")
@@ -275,7 +275,7 @@ def verify_core(root=Path("/"), owner=0):
             failures.append(dict(path=CORE_LIB, cause="unexpected_entries"))
     except (ValueError, OSError):
         failures.append(dict(path=CORE_LIB, cause="directory_access"))
-    return {"manifest": sha(raw), "failures": failures}
+    return {"manifest": sha(raw), "failures": failures, "unified": inventory == UNIFIED_FILES}
 
 
 def unified_proof(pin, raw):
@@ -308,7 +308,46 @@ def unified_anchor(pin):
     return unified_proof(pin, read_file(path, 40+32*8192, uid, 0o644))
 
 
-def approved_transition(before, after, root, owner):
+def signed_transition(record, key, before, after, boot, now):
+    """Independently verify the exact boot-bound Ed25519 approval with OpenSSL."""
+    try:
+        if (not re.fullmatch(rb"[0-9a-f]{64}\n?", key) or
+                not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", boot) or
+                not re.fullmatch(r"[0-9a-f]{64}", before or "")
+                or not re.fullmatch(r"(?:[0-9a-f]{64}|absent)", after or "")
+                or before == after):
+            return False
+        prefix = f"hearth-upgrade-v1 {boot} {before} {after} ".encode("ascii")
+        match = re.fullmatch(re.escape(prefix)+rb"(0|[1-9][0-9]{0,17}) ([1-9][0-9]{0,17})\n([0-9a-f]{128})\n", record)
+        if not match:
+            return False
+        start, stop = (int(match[i]) for i in (1, 2))
+        if not start <= now < stop <= start+120:
+            return False
+        public = bytes.fromhex(key.decode("ascii").strip())
+        if public in (bytes(32), b"\x01"+bytes(31)):
+            return False
+        der = bytes.fromhex("302a300506032b6570032100") + public
+        # The helper sees only the pinned public key, message and signature.
+        with ExitStack() as stack:
+            files = [stack.enter_context(tempfile.TemporaryFile()) for _ in range(3)]
+            for f, data in zip(files, (der, record[:match.start(3)], bytes.fromhex(match[3].decode("ascii")))):
+                f.write(data)
+                f.seek(0)
+            inputs = [f.fileno() for f in files]
+            pub, body, signature = (f"/proc/self/fd/{fd}" for fd in inputs)
+            result = subprocess.run(
+                ["/usr/bin/openssl", "pkeyutl", "-verify", "-rawin", "-pubin", "-keyform", "DER",
+                 "-inkey", pub, "-in", body, "-sigfile", signature],
+                env={"PATH": "/usr/bin:/bin", "LANG": "C", "OPENSSL_CONF": "/dev/null"},
+                pass_fds=inputs, cwd="/", timeout=3, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return result.returncode == 0
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
+def approved_transition(before, after, root, owner, require_signed=False):
     """An administrator can authorize one exact digest change or removal.
 
     Keep this out of the package. The package's own checksums cannot vouch
@@ -316,7 +355,19 @@ def approved_transition(before, after, root, owner):
     """
     try:
         trusted_parent(root, CORE_TRANSITION, owner)
-        record = read_file(root/CORE_TRANSITION, 192, owner, 0o644)
+        record = read_file(root/CORE_TRANSITION, 512, owner, 0o644)
+        key_path = "etc/hearthd/upgrade.pub"
+        try:
+            (root/key_path).lstat()
+        except FileNotFoundError:
+            if require_signed or (root/CORE_LIB/"hearthd").exists():
+                return False
+        else:
+            trusted_parent(root, key_path, owner)
+            key = read_file(root/key_path, 65, owner, 0o644)
+            boot = (root/"proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
+            return signed_transition(record, key, before, after or "absent", boot, time.clock_gettime(time.CLOCK_BOOTTIME))
+        # Legacy inventory and removal records only.
         pair = f"{before} {after or 'absent'}".encode("ascii")
         if record == pair+b"\n":
             return True  # original exact two-digest protocol
@@ -337,6 +388,12 @@ def inspect_packages(previous, root=Path("/"), owner=0):
     observed = core["manifest"]
     pinned = previous.get("core_manifest")
     last = previous.get("core_observed", pinned)
+    # Preserve the enrolled inventory type even if both the key and the
+    # entire package disappear. Older, unknown pins require signed approval
+    # until rechecked against the unchanged inventory.
+    unified = previous.get("core_unified", pinned is not None)
+    if pinned and pinned == observed and not core["failures"]:
+        unified = core.get("unified", True)
     if last != observed:
         report(4, "core_inventory_changed", before=last, after=observed)
     if core["failures"]:
@@ -344,10 +401,11 @@ def inspect_packages(previous, root=Path("/"), owner=0):
         inspection["failures"].extend(core["failures"])
     # A partial installation must never become a trusted first observation.
     if inspection["ok"] and not previous.get("corrupt") and observed != pinned:
-        if pinned is None or approved_transition(pinned, observed, root, owner):
+        if pinned is None or approved_transition(pinned, observed, root, owner, unified):
             report(5, "core_manifest_enrolled", before=pinned, after=observed)
             pinned = observed
-    inspection.update(core_manifest=pinned, core_observed=observed,
+            unified = core.get("unified", False)
+    inspection.update(core_manifest=pinned, core_unified=unified, core_observed=observed,
                       core_drift=pinned is not None and observed != pinned)
     return inspection
 
@@ -572,6 +630,19 @@ def execution_status(properties):
                 denied=denied, allowed=allowed, unknown=unknown, overflow=overflow)
 
 
+def learning_override(dropins, root=Path("/"), owner=0):
+    """Allow only the documented local credential. No arbitrary unit overrides."""
+    relative = "etc/systemd/system/hearthd.service.d/learning.conf"
+    expected = b"[Service]\nLoadCredential=learning.key:/etc/hearthd-secrets/learning.key\n"
+    if dropins != "/"+relative:
+        return False
+    try:
+        trusted_parent(root, relative, owner)
+        return read_file(root/relative, len(expected), owner, 0o644) == expected
+    except (OSError, ValueError):
+        return False
+
+
 def grant_override(unit, source, root=Path("/"), owner=0):
     """Accept only the documented, readable per-instance ExecStart replacement."""
     directory = f"/etc/systemd/system/{unit}.d/"
@@ -690,6 +761,8 @@ def units(observations=None, *, inputs=None, lsm=None, execution=None, runtime=P
                     gaps.append("lsm_unconfirmed")
                 dropins = props.get("DropInPaths")
                 if role == "unified":
+                    if dropins and learning_override(dropins):
+                        dropins = None
                     if props.get("User") != "hearthd" or props.get("DynamicUser") != "no" or props.get("Type") != "notify":
                         gaps.append("unified_identity")
                     if props.get("NotifyAccess") != "main" or props.get("WatchdogUSec") in (None, "", "0", "infinity"):
@@ -782,6 +855,7 @@ def advance(previous, inspection, services, current, now):
     if sensitive:
         report(2, "sensitive_configuration_changed", count=len(sensitive), paths=sensitive[:32])
     state = dict(version=RELEASE, manifest=inspection["manifest"], problems=problems,
+                 core_unified=inspection.get("core_unified", False),
                  core_manifest=inspection.get("core_manifest"), core_observed=inspection.get("core_observed"),
                  last_sensitive_change=now if sensitive else previous.get("last_sensitive_change"),
                  failures=inspection["failures"], last_incident=latest, snapshot=current,
@@ -1096,6 +1170,7 @@ def _checkpoint(path):
             or not all(isinstance(root, str) for root in state["snapshot"].get("roots", []))
             or any(state.get(k) is not None and (type(state[k]) is not str or
                    not re.fullmatch("[0-9a-f]{64}", state[k])) for k in ("core_manifest", "core_observed"))
+            or ("core_unified" in state and type(state["core_unified"]) is not bool)
             or state.get("audit_anchor") is not None and not valid_anchor(state["audit_anchor"])
             or state.get("unified_anchor") is not None and (
                 not isinstance(state["unified_anchor"], dict) or set(state["unified_anchor"]) != {"sequence", "head"}

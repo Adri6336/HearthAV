@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! One writer owns all live state. Desktop peers cannot issue control commands.
 use super::*;
+#[path = "analysis.rs"]
+mod analysis;
+#[path = "applications.rs"]
+mod applications;
 #[path = "zones.rs"]
 mod zones;
+use applications::Applications;
 use hearth_bpf::Plane;
 use hearth_ipc::{self as ipc, Listener, ROOT, STATE};
 use hearth_ledger::Ledger;
@@ -18,12 +23,11 @@ use std::{
 };
 use zones::Zone;
 
-fn transition_ttl(start: u64, end: u64, t: u64) -> Result<Duration> {
+fn transition_deadline(start: u64, end: u64, t: u64) -> Result<u64> {
     if t < start || end.saturating_sub(t) < 2 || end.saturating_sub(start) > 120 {
         return Err("expired transition".into());
     }
-    // The record contains whole seconds. Leave one second for rounding.
-    Ok(Duration::from_secs(end - t - 1))
+    Ok(end.checked_mul(1_000_000_000).ok_or("invalid deadline")?)
 }
 
 fn missing_tasks(
@@ -43,6 +47,9 @@ fn missing_tasks(
     Some(missing)
 }
 
+fn digest(text: &str) -> String {
+    format!("{:x}", Sha256::digest(text.as_bytes()))
+}
 fn now() -> u64 {
     let mut ts = libc::timespec {
         tv_sec: 0,
@@ -53,16 +60,36 @@ fn now() -> u64 {
     ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64
 }
 fn config(name: &str) -> Result<Option<String>> {
+    config_limit(name, 4096)
+}
+fn config_limit(name: &str, limit: u64) -> Result<Option<String>> {
+    use std::os::unix::fs::OpenOptionsExt;
     let path = Path::new("/etc/hearthd").join(name);
     let m = match path.symlink_metadata() {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         r => r?,
     };
     ipc::check_dir(Path::new("/etc/hearthd"), 0)?;
-    if !m.is_file() || m.uid() != 0 || m.mode() & 0o022 != 0 || m.len() > 4096 {
+    if !m.is_file() || m.uid() != 0 || m.mode() & 0o022 != 0 || m.len() > limit {
         return Err("untrusted configuration".into());
     }
-    Ok(Some(fs::read_to_string(path)?.trim().to_owned()))
+    let mut file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    let pinned = file.metadata()?;
+    if pinned.ino() != m.ino() || pinned.dev() != m.dev() || pinned.nlink() != 1 {
+        return Err("untrusted configuration".into());
+    }
+    let mut content = String::new();
+    if Read::by_ref(&mut file)
+        .take(limit + 1)
+        .read_to_string(&mut content)? as u64
+        > limit
+    {
+        return Err("oversize configuration".into());
+    }
+    Ok(Some(content.trim().to_owned()))
 }
 fn enroll(raw: &str) -> Result<Vec<u32>> {
     let mut uids = Vec::new();
@@ -84,6 +111,7 @@ fn enroll(raw: &str) -> Result<Vec<u32>> {
 }
 struct Desktop {
     listener: Listener,
+    apps: Listener,
     serial: u64,
     shadow_count: u64,
     latest: Option<Value>,
@@ -104,6 +132,7 @@ impl Desktop {
 }
 struct Host {
     plane: Option<Plane>,
+    apps: Applications,
     zones: BTreeMap<u32, Zone>,
     firewall: Option<Firewall>,
     ledger: Ledger,
@@ -113,6 +142,8 @@ struct Host {
     staged: Option<Vec<u8>>,
     shadow_until: Option<Instant>,
     gen: u64,
+    retained: bool,
+    apps_warned: bool,
     coverage: &'static str,
 }
 impl Host {
@@ -122,6 +153,15 @@ impl Host {
             d.push(rule, 0)
         }
         Ok(())
+    }
+    fn revision(&self) -> String {
+        self.source()
+            .map(|p| digest(&p.render()))
+            .unwrap_or_else(|| digest("off"))
+    }
+    fn edit(&mut self, doc: &str) -> Result<String> {
+        let current = self.source().cloned().unwrap_or_default();
+        self.apply(current.with_settings(&Policy::parse(doc)?)?)
     }
     fn policy(&self) -> Option<&Policy> {
         self.firewall.as_ref().and_then(Firewall::current)
@@ -135,6 +175,8 @@ impl Host {
         if let Some(plane) = self.plane.as_mut() {
             plane.replace_policy(&policy)?;
         }
+        self.apps
+            .refresh(self.plane.as_mut(), self.firewall.as_ref(), true)?;
         self.syncing = false;
         Ok(())
     }
@@ -152,12 +194,19 @@ impl Host {
             return Err("preview requires LSM monitoring".into());
         }
         let source = candidate.render();
-        if source.len() > 96 * 1024 {
+        let settings = candidate.settings()?.render();
+        if settings.len() > 96 * 1024 {
             return Err("policy exceeds local revision limit".into());
         }
-        let id = format!("{:x}", Sha256::digest(format!("{}:{source}", now())));
+        let id = format!(
+            "{:x}",
+            Sha256::new()
+                .chain_update(now().to_le_bytes())
+                .chain_update(source.as_bytes())
+                .finalize()
+        );
         self.ledger
-            .add("fw.revision", json!({"id":id,"policy":source}))?;
+            .add("fw.revision", json!({"id":id,"settings":settings,"digest":digest(&source),"inbound":candidate.inbound().len(),"outbound":candidate.outbound().len()}))?;
         self.firewall
             .as_mut()
             .ok_or("firewall control is disabled")?
@@ -183,21 +232,79 @@ impl Host {
     }
     fn admin(&mut self, data: &[u8]) -> Result<String> {
         let raw = std::str::from_utf8(data)?;
+        if let Some(args) = raw.strip_prefix("job-bind ") {
+            if !self.retained || self.coverage != "lsm" || self.syncing {
+                return Err("requires retained kernel protection".into());
+            }
+            let fields = args.split(' ').collect::<Vec<_>>();
+            let [uid, inode, pid] = fields.as_slice() else {
+                return Err("invalid admission".into());
+            };
+            let uid: u32 = uid.parse()?;
+            let (&id, zone) = self
+                .zones
+                .iter_mut()
+                .find(|(_, z)| z.service_for(uid))
+                .ok_or("unknown service")?;
+            zone.bind(
+                self.plane.as_mut().ok_or("no kernel coverage")?,
+                inode.parse()?,
+                pid.parse()?,
+            )?;
+            self.ledger
+                .add("agent.bound", json!({"uid":uid,"zone":id}))?;
+            return Ok("bound".into());
+        }
+        if raw == "settings" {
+            if self.pending.is_some() || self.firewall.is_none() {
+                return Err("settings unavailable".into());
+            }
+            let current = self.source().cloned().unwrap_or_default();
+            let text = current.settings()?.render();
+            if text.len() > 60000 {
+                return Err("settings exceed editor limit".into());
+            }
+            return Ok(format!("{}\n{text}", self.revision()));
+        }
+        if let Some(command) = raw.strip_prefix("app ") {
+            if self.pending.is_some() {
+                return Err("wait for confirmation".into());
+            }
+            let (action, token) = command.split_once(' ').ok_or("missing app decision")?;
+            return self.apps.decide(
+                action,
+                token,
+                self.plane.as_mut().ok_or("requires kernel monitoring")?,
+                self.firewall.as_ref(),
+                &mut self.ledger,
+            );
+        }
+        if let Some(update) = raw.strip_prefix("edit ") {
+            let (expected, doc) = update.split_once('\n').ok_or("invalid draft")?;
+            if expected != self.revision() {
+                return Err("settings changed".into());
+            }
+            return self.edit(doc);
+        }
         if let Some(doc) = raw.strip_prefix("apply\n") {
-            return self.apply(Policy::parse(doc)?);
+            return self.edit(doc);
         }
         if let Some(profile) = raw.strip_prefix("profile ") {
-            if !matches!(
-                profile,
-                "balanced" | "public" | "server" | "lockdown" | "strict" | "shadow"
-            ) {
-                return Err("invalid profile".into());
-            }
-            let current = self.source().cloned().unwrap_or_default().render();
-            let (_, rest) = current
-                .split_once('\n')
-                .ok_or("invalid normalized policy")?;
-            return self.apply(Policy::parse(&format!("profile = \"{profile}\"\n{rest}"))?);
+            let requested = match profile {
+                "balanced" => Profile::Balanced,
+                "public" => Profile::Public,
+                "server" => Profile::Server,
+                "strict" => Profile::Strict,
+                "lockdown" => Profile::Lockdown,
+                "shadow" => Profile::Shadow,
+                _ => return Err("invalid profile".into()),
+            };
+            return self.apply(
+                self.source()
+                    .cloned()
+                    .unwrap_or_default()
+                    .with_profile(requested)?,
+            );
         }
         if raw == "end-preview"
             && self.pending.is_none()
@@ -221,39 +328,12 @@ impl Host {
             if config("kernel")?.as_deref() != Some("guarded") {
                 return Ok("guard inactive".into());
             }
-            let record = Path::new("/run/hearthav-core-transition");
-            let m = record.symlink_metadata()?;
-            if !m.is_file()
-                || m.nlink() != 1
-                || m.uid() != 0
-                || m.mode() & 0o7777 != 0o644
-                || m.len() > 192
-            {
-                return Err("untrusted transition".into());
-            }
-            let record = fs::read_to_string(record)?;
-            let parts = record.split_ascii_whitespace().collect::<Vec<_>>();
-            let [before, after, issued, end] = parts.as_slice() else {
-                return Err("invalid transition".into());
-            };
-            let current = Sha256::digest(fs::read("/usr/share/doc/hearthav-core/SHA256SUMS")?);
-            if *before != format!("{current:x}")
-                || after.len() != 64
-                || !after.bytes().all(|b| b.is_ascii_hexdigit())
-            {
-                return Err("transition digest mismatch".into());
-            }
-            let start = issued.parse::<u64>()?;
-            let end = end.parse::<u64>()?;
-            let mut clock = libc::timespec {
-                tv_sec: 0,
-                tv_nsec: 0,
-            };
-            if unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut clock) } != 0 {
-                return Err(io::Error::last_os_error().into());
-            }
-            let t = clock.tv_sec as u64;
-            let ttl = transition_ttl(start, end, t)?;
+            let hearth_trust::Transition {
+                before,
+                after,
+                start,
+                end,
+            } = hearth_trust::published()?;
             self.ledger.add(
                 "protect.transition",
                 json!({"before":before,"after":after,"end":end}),
@@ -261,7 +341,7 @@ impl Host {
             self.plane
                 .as_mut()
                 .ok_or("no kernel provider")?
-                .transition(ttl)?;
+                .transition_until(transition_deadline(start, end, hearth_trust::seconds()?)?)?;
             return Ok("transition".into());
         }
         if let Some(peer) = raw.strip_prefix("terminate ") {
@@ -277,16 +357,12 @@ impl Host {
         if raw == "use-feed" {
             let config = config("feed")?.ok_or("missing feed configuration")?;
             let mirror = hearth_feed::Mirror::parse(&config)?;
-            let feed = mirror.verify(
+            let (feed, expires) = mirror.snapshot(
                 self.staged.as_deref().ok_or("no staged feed")?,
                 SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
             )?;
             let old = self.source().cloned().unwrap_or_default();
-            let candidate = if mirror.kind == "c2" {
-                old.with_feeds(old.inbound(), &feed)?
-            } else {
-                old.with_feeds(&feed, old.outbound())?
-            };
+            let candidate = old.with_feed(mirror.kind == "c2", &feed, expires)?;
             return self.apply(candidate);
         }
         let (verb, id) = raw.split_once(' ').ok_or("invalid request")?;
@@ -296,12 +372,20 @@ impl Host {
         match verb {
             "confirm" => {
                 let fw = self.firewall.as_mut().ok_or("firewall control disabled")?;
-                fw.confirm()?;
+                if let Err(error) = fw.confirm() {
+                    if !fw.pending() {
+                        self.pending = None;
+                        self.sync_plane()?;
+                    }
+                    return Err(error.into());
+                }
                 self.pending = None;
                 self.shadow_until = self
                     .policy()
                     .is_some_and(|p| p.profile() == Profile::Shadow)
                     .then(|| Instant::now() + Duration::from_secs(86400));
+                self.apps
+                    .refresh(self.plane.as_mut(), self.firewall.as_ref(), true)?;
                 self.ledger.add("fw.confirmed", json!({"id":id}))?;
                 Ok("confirmed".into())
             }
@@ -332,6 +416,12 @@ impl Host {
             })?;
         }
 
+        self.apps
+            .refresh(self.plane.as_mut(), self.firewall.as_ref(), false)?;
+        if self.apps.unavailable && !self.apps_warned {
+            self.notice("coverage.apps")?;
+        }
+        self.apps_warned = self.apps.unavailable;
         let profile = self
             .policy()
             .map(|p| format!("{:?}", p.profile()).to_ascii_lowercase())
@@ -342,6 +432,15 @@ impl Host {
             .map(|p| p.missing_homes())
             .unwrap_or_default();
         for (&uid, d) in &mut self.clients {
+            if let Some(peer) = d.apps.accept(uid)? {
+                let _ = ipc::send(
+                    &peer,
+                    &self
+                        .apps
+                        .status(uid, self.firewall.as_ref().and_then(Firewall::current))?,
+                    None,
+                );
+            }
             if let Some(peer) = d.listener.accept(uid)? {
                 let packet = json!([
                     self.gen,
@@ -367,19 +466,12 @@ impl Host {
         let mirror = hearth_feed::Mirror::parse(&config)?;
         let kind = mirror.kind;
         let bytes = ipc::read_sealed(fd, 16 * 1024 * 1024)?;
-        let ranges = mirror.verify(
+        let (ranges, expires) = mirror.snapshot(
             &bytes,
             SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
         )?;
         let current = self.source().cloned().unwrap_or_default();
-        hearth_policy::validate_change(
-            if kind == "c2" {
-                current.outbound()
-            } else {
-                current.inbound()
-            },
-            &ranges,
-        )?;
+        current.with_feed(kind == "c2", &ranges, expires)?;
         self.ledger
             .add("fw.feed_staged", json!({"tier":kind,"count":ranges.len()}))?;
         self.staged = Some(bytes);
@@ -387,6 +479,7 @@ impl Host {
     }
 }
 pub(super) fn run() -> Result<()> {
+    let mut handover = hearth_bpf::Handover::receive()?;
     let uid = ipc::account("hearthd")?;
     if unsafe { libc::geteuid() } != uid || unsafe { libc::getuid() } != uid {
         return Err("use the packaged service account".into());
@@ -407,6 +500,7 @@ pub(super) fn run() -> Result<()> {
             id,
             Desktop {
                 listener: Listener::desktop(id)?,
+                apps: Listener::bind(&runtime.join(format!("uid-{id}/apps")), 0o622)?,
                 serial: 0,
                 shadow_count: 0,
                 latest: None,
@@ -456,7 +550,11 @@ pub(super) fn run() -> Result<()> {
             }
         }
     }
-    let firewall = if config("firewall")?.as_deref() == Some("enabled") && !safe {
+    let controlled = config("firewall")?.as_deref() == Some("enabled");
+    if controlled && safe {
+        hearth_netlink::safe_mode(state)?;
+    }
+    let firewall = if controlled && !safe {
         Some(Firewall::open(state)?)
     } else {
         None
@@ -479,7 +577,19 @@ pub(super) fn run() -> Result<()> {
     } else {
         BTreeMap::new()
     };
+    let apps = if coverage == "lsm" {
+        Applications::open(
+            config("apps")?.as_deref().unwrap_or(""),
+            &ids,
+            &zones,
+            state,
+            plane.as_mut().ok_or("no kernel monitoring")?,
+        )?
+    } else {
+        Applications::default()
+    };
     let mut host = Host {
+        apps,
         zones,
         syncing: false,
         plane,
@@ -488,6 +598,8 @@ pub(super) fn run() -> Result<()> {
         ledger,
         pending: None,
         gen: now(),
+        retained: false,
+        apps_warned: false,
         coverage,
         staged: None,
         shadow_until: None,
@@ -497,6 +609,7 @@ pub(super) fn run() -> Result<()> {
     let mut feed = Listener::bind(&runtime.join("feed"), 0o622)?;
     let mut pipeline = Pipeline::default();
     let _ = pipeline.load_packages(Path::new("/etc/hearthd/package.index"));
+    let mut analysis = analysis::Analysis::load(&mut pipeline, &ids, state, &mut host)?;
     let mut checkpoint = Instant::now();
     let mut verify = Instant::now();
     let mut watch = Instant::now();
@@ -515,6 +628,10 @@ pub(super) fn run() -> Result<()> {
             sock.connect(path)?;
         }
         sock.set_nonblocking(true)?;
+        let retained = handover.commit(host.plane.as_ref(), &sock)?;
+        host.retained = retained;
+        host.ledger
+            .add("coverage.handover", json!({"retained":retained}))?;
         sock.send(b"READY=1\nSTATUS=Unified monitor initialized")?;
         Some(sock)
     } else {
@@ -552,6 +669,7 @@ pub(super) fn run() -> Result<()> {
             };
             let _ = ipc::send(client, if accepted { b"staged" } else { b"rejected" }, None);
         }
+        dirty |= analysis.tick(&pipeline, &mut host)?;
         if checkpoint.elapsed() >= Duration::from_secs(2) {
             if dirty || idle.elapsed() >= Duration::from_secs(10) {
                 host.ledger.publish(runtime)?;
@@ -645,6 +763,15 @@ pub(super) fn run() -> Result<()> {
                 continue;
             };
             for c in cards {
+                if let Some(plane) = host.plane.as_mut() {
+                    if let Some(rule) = host.apps.contain(&c, plane) {
+                        host.ledger.add(rule, record(&c))?;
+                        if let Some(client) = host.clients.get_mut(&c.uid) {
+                            client.push(rule, c.pid);
+                        }
+                        dirty = true;
+                    }
+                }
                 let Some(client) = host.clients.get_mut(&c.uid) else {
                     continue;
                 };
@@ -683,12 +810,14 @@ fn reject_invalid_or_duplicate_enrollment() {
 
 #[test]
 fn last_second_never_requests_rearm_as_a_transition() -> Result<()> {
-    assert_eq!(transition_ttl(100, 220, 218)?, Duration::from_secs(1));
+    assert_eq!(transition_deadline(100, 220, 218)?, 220_000_000_000);
+    assert_eq!(transition_deadline(100, 220, 101)?, 220_000_000_000);
+    assert!(transition_deadline(u64::MAX - 100, u64::MAX, u64::MAX - 5).is_err());
     for now in [99, 219, 220, u64::MAX] {
-        assert!(transition_ttl(100, 220, now).is_err());
+        assert!(transition_deadline(100, 220, now).is_err());
     }
-    assert!(transition_ttl(100, 221, 100).is_err());
-    assert!(transition_ttl(200, 100, 201).is_err());
+    assert!(transition_deadline(100, 221, 100).is_err());
+    assert!(transition_deadline(200, 100, 201).is_err());
     Ok(())
 }
 

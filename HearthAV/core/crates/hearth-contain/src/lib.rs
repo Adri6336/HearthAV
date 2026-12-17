@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! A dedicated empty delegation must be provisioned before attaching a zone.
 //! Never derive a freeze target from a PID, event label, or a peer-supplied path.
+pub mod job;
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Write},
@@ -28,8 +29,39 @@ pub struct Scope {
     freeze: File,
     pub isolated: bool,
 }
+// cgroup.freeze affects all descendants, so refuse a hierarchy even if
+// the direct tasks belong to the expected account. Only the freezer file
+// may be delegated to the daemon.
+fn verify_leaf(dir: &Path) -> io::Result<()> {
+    for location in [
+        dir.join("cgroup.procs"),
+        dir.join("cgroup.threads"),
+        dir.to_owned(),
+    ] {
+        let m = location.metadata()?;
+        if m.uid() != 0 || m.mode() & 0o022 != 0 {
+            return Err(io::Error::other("delegated group"));
+        }
+    }
+    if fs::read_to_string(dir.join("cgroup.type"))?.trim() != "domain"
+        || !fs::read_to_string(dir.join("cgroup.stat"))?
+            .lines()
+            .any(|s| s == "nr_descendants 0")
+    {
+        return Err(io::Error::other("expected a dedicated cgroup leaf"));
+    }
+    Ok(())
+}
 impl Scope {
     pub fn open(name: &str) -> io::Result<Self> {
+        Self::checked(name, false)
+    }
+    /// Only administrators can provision dedicated application scopes. Unlike
+    /// a new online zone, this group can survive a monitor restart populated.
+    pub fn app(name: &str) -> io::Result<Self> {
+        Self::checked(name, true)
+    }
+    fn checked(name: &str, app: bool) -> io::Result<Self> {
         let path = Path::new(ROOT).join(scope_name(name)?);
         if fs::canonicalize(&path)? != path {
             return Err(io::Error::other("unsafe group path"));
@@ -45,29 +77,50 @@ impl Scope {
         if unsafe { libc::fstatfs(directory.as_raw_fd(), info.as_mut_ptr()) } != 0
             || unsafe { info.assume_init() }.f_type != libc::CGROUP2_SUPER_MAGIC
             || id <= 1
-            || !fs::read_to_string(dir.join("cgroup.events"))?
-                .lines()
-                .any(|s| s == "populated 0")
-            || fs::read_to_string(dir.join("cgroup.freeze"))?.trim() != "0"
+            || (!app
+                && !fs::read_to_string(dir.join("cgroup.events"))?
+                    .lines()
+                    .any(|s| s == "populated 0"))
         {
             return Err(io::Error::other(
                 "expected an empty, unfrozen cgroup v2 delegation",
             ));
         }
+        let frozen = fs::read_to_string(dir.join("cgroup.freeze"))?;
+        if !matches!(frozen.trim(), "0" | "1") || (!app && frozen.trim() != "0") {
+            return Err(io::Error::other("unexpected freeze state"));
+        }
+        verify_leaf(&dir)?;
         let freeze = OpenOptions::new()
             .write(true)
             .custom_flags(libc::O_NOFOLLOW)
             .open(dir.join("cgroup.freeze"))?;
+        let m = freeze.metadata()?;
+        if m.uid() != hearth_ipc::account("hearthd")? || m.mode() & 0o022 != 0 {
+            return Err(io::Error::other("unexpected freeze delegation"));
+        }
         Ok(Self {
             id,
             directory,
             freeze,
-            isolated: false,
+            isolated: frozen.trim() == "1",
         })
+    }
+    pub fn same_path(&self, name: &str) -> io::Result<bool> {
+        let p = Path::new(ROOT).join(scope_name(name)?);
+        let dir = Path::new("/proc/self/fd").join(self.directory.as_raw_fd().to_string());
+        verify_leaf(&dir)?;
+        Ok(fs::canonicalize(&p)? == p
+            && p.metadata()?.ino() == self.id
+            && self.directory.metadata()?.nlink() > 0)
     }
     pub fn freeze(&mut self, value: bool) -> io::Result<()> {
         if self.directory.metadata()?.ino() != self.id {
             return Err(io::Error::other("cgroup identity changed"));
+        }
+        if value {
+            let dir = Path::new("/proc/self/fd").join(self.directory.as_raw_fd().to_string());
+            verify_leaf(&dir)?;
         }
         self.freeze.write_all(if value { b"1" } else { b"0" })?;
         Ok(())

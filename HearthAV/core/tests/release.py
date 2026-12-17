@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
-"""Offline checks for a trusted local build of the two unsigned dev4 packages."""
+"""Offline checks for a trusted local build of the two unsigned dev5 packages."""
 from pathlib import Path
 import array
 import io
@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import guard
@@ -47,6 +48,22 @@ def worker_test(program, work):
                 process.wait(timeout=5)
 
 
+def feed_boundaries(ctl):
+    """Exercise the installed publisher at the full limit without loading a firewall."""
+    deadline = int(time.time())+3600
+    cmd = [ctl, "prepare-feed", "feodo", "mirror", str(deadline)]
+    raw = ("203.0.113.19\n"+"".join(f"2001:db8:{i >> 16:x}::{i & 65535:x}\n" for i in range(249999))).encode()
+    payload = subprocess.check_output(cmd, input=raw, timeout=30)
+    prefix = b"hearth-feed-v1 feodo\n"+deadline.to_bytes(8,"big")+b"HAF1"
+    assert payload.startswith(prefix) and len(payload) == len(prefix)+250000*18
+    assert payload[len(prefix):len(prefix)+2] == bytes([4,32])
+    assert payload[-18:-16] == bytes([6,128])
+    for bad in (raw+b"203.0.113.21\n", b"203.0.113.0/24\n", b"192.168.0.1\n"):
+        result = subprocess.run(cmd, input=bad, capture_output=True, timeout=30)
+        assert result.returncode and not result.stdout
+    print("PASS offline 250,000-host conversion, overflow, reserved and host-only rejection")
+
+
 def check(directory, work):
     tree = work/"root"
     for mask in ["hearthav_*.deb", "hearthav-core_*.deb"]:
@@ -69,6 +86,7 @@ def check(directory, work):
         result = subprocess.run([ctl, "diff", "-"], capture_output=True, input=draft, text=True, timeout=3)
         assert (result.returncode == 0) == success
         assert ("table inet avfw" in result.stdout) == success
+    feed_boundaries(ctl)
     worker_test(tree/guard.CORE_LIB/"hearth-scan-worker", work)
     print("PASS package inventories, binary protections, offline policy checks and sandboxed YARA-X worker")
 

@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: GPL-2.0-only
+[Unit]
+Description=HearthAV restricted metadata reader
+ConditionPathExists=/etc/hearthd/journal
+BindsTo=hearthd.service
+After=hearthd.service
+
+[Service]
+Type=exec
+DynamicUser=yes
+SupplementaryGroups=systemd-journal
+StandardInput=null
+StandardOutput=socket
+StandardError=null
+ExecStart=/usr/bin/journalctl --no-pager --quiet --follow --lines=0 --output=json \
+    --output-fields=_TRANSPORT,_UID,_AUDIT_LOGINUID,_AUDIT_TYPE,AUDIT_FIELD_RES,AUDIT_FIELD_COMM,PRIORITY,MESSAGE_ID,_COMM,_SYSTEMD_UNIT,_SYSTEMD_USER_UNIT,USER_UNIT \
+    _TRANSPORT=audit _UID=0 _AUDIT_TYPE=1100 _AUDIT_TYPE=1105 + \
+    _TRANSPORT=kernel PRIORITY=0 PRIORITY=1 PRIORITY=2 + \
+    _TRANSPORT=journal _COMM=systemd _SYSTEMD_USER_UNIT=init.scope MESSAGE_ID=39f53479d3a045ac8e11786248231fbf
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+LimitCORE=0
+MemoryMax=64M
+TasksMax=4
+PrivateNetwork=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+InaccessiblePaths=-/etc/hearthd -/var/lib/hearthd -/run/hearthd -/run/credentials
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
