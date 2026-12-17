@@ -144,7 +144,7 @@ static int downloads(int user_home, const char *home) {
     if(home_wd<0) gaps++;
     int config=pinned(user_home,".config",1);
     if(config<0) {
-        if(errno!=ENOENT) gaps++;
+        if(errno!=ENOENT) return -1;
         return selected_root(user_home,"Downloads");
     }
     config_wd=watch_directory(config,events|IN_CLOSE_WRITE|IN_ATTRIB);
@@ -174,7 +174,10 @@ static int downloads(int user_home, const char *home) {
         }
     }
     if(node>=0) close(node);
-    if(!name && !missing) gaps++;
+    // The dedicated noexec profile is outside home and already enforced by
+    // the VFS. Never substitute an unrelated home folder on an unsupported
+    // setting, inaccessible file or malformed configuration.
+    if(!name && !missing) { errno=EINVAL; return -1; }
     return selected_root(user_home,name ? name : "Downloads");
 }
 static int child_path(char *out, const char *parent, const char *name) {

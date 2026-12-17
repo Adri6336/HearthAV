@@ -150,25 +150,125 @@ def findings(cursor, *, verified=True):
 
 
 job = None
+MANAGED = Path(__file__).resolve() == Path("/usr/lib/hearthav/notify.py")
+RESPONDER = ["/usr/bin/python3", "-I", "-B", "-S", "/usr/lib/hearthav/response.py"]
+RELOAD = 3
+
+
+def launch(*, warm=False):
+    return subprocess.Popen(
+        [*RESPONDER, "--warm"] if warm else RESPONDER,
+        stdin=subprocess.PIPE if warm else subprocess.DEVNULL,
+        stdout=subprocess.PIPE if warm else subprocess.DEVNULL,
+        bufsize=0, close_fds=True, cwd="/",
+        env={"HOME":str(Path.home()), "PATH":"/usr/bin:/bin"})
+
+
+def completion(success):
+    if success:
+        send(False, "Response review finished", "Check activity and quarantine in HearthAV.")
+    else:
+        send(True, "Automatic response incomplete", "Review detections and the local activity log.")
+
+
+class WarmRelay:
+    """Own one independent process. No request data crosses either private pipe."""
+    def __init__(self):
+        self.worker = None
+        self.waiting = self.retry_at = 0
+
+    def check(self, cursor, health, status, now):
+        """Return whether the warm path owns the queue, and any previous outcome."""
+        protections = status.get("protections")
+        enabled = bool(MANAGED and isinstance(protections, dict)
+                       and protections.get("auto_quarantine") is True and status.get("engine")
+                       and not issues(health, status, now) and guard.readiness(health) == "ready")
+        finished = None
+        worker = self.worker
+        if worker is not None:
+            if self.waiting:
+                try:
+                    ack = os.read(worker.stdout.fileno(), 1)
+                except BlockingIOError:
+                    ack = None
+                except OSError:
+                    ack = b""
+                if ack in (b"0", b"1"):
+                    cursor["response_id"] = self.waiting
+                    self.waiting = 0
+                    finished = ack == b"1"
+                elif ack is not None:
+                    worker.stdin.close()
+            exited = worker.poll()
+            if exited is not None:
+                worker.stdin.close()
+                worker.stdout.close()
+                self.worker = None
+                self.retry_at = now if not enabled or exited == RELOAD else now + 60
+                if self.waiting:
+                    self.waiting = 0
+                    finished = False
+                # An unacknowledged ID remains eligible for a cold check.
+                worker = None
+            elif not enabled:
+                worker.stdin.close()
+            if worker and (worker.stdin.closed or self.waiting):
+                return True, finished
+        if not enabled:
+            return False, finished
+        request = number(status, "request_id")
+        pending = request > number(cursor, "response_id")
+        if worker is None:
+            # Use the original one-shot job if a request is already waiting.
+            if pending or now < self.retry_at:
+                return False, finished
+            self.retry_at = now + 60
+            if guard.verify()["ok"]:
+                try:
+                    self.worker = launch(warm=True)
+                    os.set_blocking(self.worker.stdin.fileno(), False)
+                    os.set_blocking(self.worker.stdout.fileno(), False)
+                except OSError:
+                    if self.worker is not None:
+                        self.worker.stdin.close()
+            return True, finished
+        if pending:
+            if not guard.verify()["ok"]:
+                worker.stdin.close()
+            else:
+                try:
+                    os.write(worker.stdin.fileno(), b"R")
+                    self.waiting = request
+                except OSError:
+                    worker.stdin.close()
+        return True, finished
+
+
+warm_relay = WarmRelay()
 
 
 def respond(cursor, health, status, now):
     global job
+    previous = None
     if job is not None:
         if job.poll() is None:
             return
-        if job.returncode:
-            send(True, "Automatic response incomplete", "Review detections and the local activity log.")
-        else:
-            send(False, "Response review finished", "Check activity and quarantine in HearthAV.")
+        previous = job.returncode == 0
         job = None
-    request = number(status,"request_id")
-    if (not request or request <= number(cursor,"response_id") or issues(health,status,now)
-            or guard.readiness(health)!="ready" or not guard.verify()["ok"]):
-        return
-    job = subprocess.Popen(["/usr/bin/python3","-I","-B","-S","/usr/lib/hearthav/response.py"],
-                           stdin=subprocess.DEVNULL, cwd="/", env={"HOME":str(Path.home()), "PATH":"/usr/bin:/bin"})
-    cursor["response_id"] = request
+    try:
+        owned, finished = warm_relay.check(cursor, health, status, now)
+        if finished is not None:
+            previous = finished
+        request = number(status,"request_id")
+        if (owned or not request or request <= number(cursor,"response_id") or issues(health,status,now)
+                or guard.readiness(health)!="ready" or not guard.verify()["ok"]):
+            return
+        job = launch()
+        cursor["response_id"] = request
+    finally:
+        # A slow desktop notification must not hold up a queued wakeup.
+        if previous is not None:
+            completion(previous)
 
 
 def tick():
@@ -176,8 +276,8 @@ def tick():
     saved = load(CURSOR)
     cursor = dict(saved)
     health, status = guard.health(), load(STATE/"status.json")
-    alarms(cursor, health, status, now)
     respond(cursor,health,status,now)
+    alarms(cursor, health, status, now)
     try:
         findings(cursor, verified=not issues(health, status, now))
         cursor.pop("unreadable", None)
@@ -242,12 +342,26 @@ def wait_status(fd):
         return
     poll = select.poll()
     poll.register(fd, select.POLLIN)
+    worker = warm_relay.worker
+    # The independent verifier only needs a wakeup. Keep a smaller
+    # coalescing window for that path without periodic idle polling.
+    interval = min(0.1, MIN_INTERVAL) if worker is not None else MIN_INTERVAL
+    if worker is not None:
+        poll.register(worker.stdout, select.POLLIN)
     start = time.monotonic()
     deadline = start + FALLBACK
     try:
         while True:
             left = deadline - time.monotonic()
-            if left <= 0 or not poll.poll(left * 1000):
+            if left <= 0:
+                return
+            ready = poll.poll(left * 1000)
+            if not ready:
+                return
+            if any(source != fd for source, _ in ready):
+                # Acknowledgement, EOF or exit. Recheck the worker and the
+                # latest request together, still bounding relay wakeups.
+                time.sleep(max(0, start + interval - time.monotonic()))
                 return
             # Drain the relay's own cursor rename immediately. Deferring the
             # read can cost a second interval when a review follows it.
@@ -255,7 +369,7 @@ def wait_status(fd):
             events = os.read(fd, 65536)
             changed = not events or status_changed(events)
             # Bound both full checks and unrelated wakeups under sustained load.
-            earliest = (start if changed else before) + MIN_INTERVAL
+            earliest = (start if changed else before) + interval
             delay = min(earliest, deadline) - time.monotonic()
             if delay > 0:
                 time.sleep(delay)

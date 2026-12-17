@@ -2,7 +2,7 @@
 
 **Unreleased source changes.** See the [audit follow-up](AUDIT-FOLLOWUP.md) for the new functionality, measurements and remaining gaps. The installation steps refer to the original signed release. Run `python3 -IB check-source.py` with development headers and current databases to build and test the updated sources in a temporary folder.
 
-For pre-execution protection, review the [disposable VM results](VM-SHIELD.md) and the [new setup privilege](SHIELD.md#why-this-needs-elevated-access) before deployment. [Local warning latency](FAST-DETECTION.md) and [time to quarantine](RESPONSE-TIMING.md) were measured separately.
+The [managed VM results](VM-MANAGED.md) cover a [dedicated Downloads volume](MOUNT-POLICY.md) that blocks direct launches immediately and an [opt-in warm responder](WARM-RESPONSE.md) for independently verified quarantine. For the in-home fanotify service, review the [separate guest tests](VM-SHIELD.md) and the [new setup privilege](SHIELD.md#why-this-needs-elevated-access). [Local warning latency](FAST-DETECTION.md) and [time to quarantine](RESPONSE-TIMING.md) were measured separately.
 
 **Start with alerts only.** The [settings and response guide](PROTECTION.md) describes all 14 options, the local learning profiles and how to reverse a quarantine. [Review the evidence and limitations](VM-4.md) and the [security review](SECURITY.md). A finding needs investigation. A quiet dashboard cannot establish that a system is clean.
 

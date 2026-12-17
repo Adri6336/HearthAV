@@ -1,6 +1,6 @@
 # HearthAV 4.0.0 security review
 
-**The original release validation included privileged installation, guest reboots and tamper tests.** The [new source changes](AUDIT-FOLLOWUP.md) have separate unprivileged evidence. See the [4.0 kernel and recovery tests](VM-4.md), the [3.0 Pop!_OS results and Debian user-space checks](VM-3.md), the [2.2.1 virtual UEFI results](UEFI-VM-TESTS.md), the [2.1.1 Pop!_OS results](POP-VM-TESTS.md) and the [earlier Ubuntu tests](VM-TESTS.md). The implementer performed this review. It carries no independent certification.
+**The original release validation included privileged installation, guest reboots and tamper tests.** The [new source changes](AUDIT-FOLLOWUP.md) have separate [managed guest](VM-MANAGED.md) and [fanotify guest](VM-SHIELD.md) results. See the [4.0 kernel and recovery tests](VM-4.md), the [3.0 Pop!_OS results and Debian user-space checks](VM-3.md), the [2.2.1 virtual UEFI results](UEFI-VM-TESTS.md), the [2.1.1 Pop!_OS results](POP-VM-TESTS.md) and the [earlier Ubuntu tests](VM-TESTS.md). The implementer performed this review. It carries no independent certification.
 
 The review covered the installer, Debian archive, service definitions, Python entry points, file traversal, native ClamAV worker, desktop relay, GTK decisions, MCP tools, SQLite storage and quarantine. It did not audit the source of the kernel, distribution packages, Python, GTK, systemd or ClamAV. No claim is made about catching all malware, AI-generated or otherwise.
 
@@ -26,6 +26,10 @@ The scanner blocks additional process creation, keyring, signaling and memory-re
 [Landlock ABI negotiation](https://docs.kernel.org/userspace-api/landlock.html) keeps the ABI 3 filesystem minimum, adds TCP restrictions at ABI 4, device ioctl at 5, abstract Unix socket and signal scopes at 6, pathname Unix socket resolution at 9 and UDP at 10. Unavailable features leave the older restrictions in force. The existing helper executables predate these changes. Rebuild to evaluate them.
 
 [Settings verification](PROTECTION.md#if-hearthav-cannot-verify-settings) binds action scope and effective preferences to the activity journal. This helps detect unsynchronized changes. The same user can still operate the legitimate controls. [Kernel policy](SHIELD.md) remains separate.
+
+An administrator can provision a [dedicated volume](MOUNT-POLICY.md) to remove the delay before directory registration. The kernel denies direct execution through the restricted mount while its flags hold. The monitor and responder check the relevant mount in their own namespaces. The application has no authority to provision or repair this mount. The two private siblings keep moves on one filesystem. Interpreters, aliases in other namespaces and copies outside the volume remain risks.
+
+The [warm responder](WARM-RESPONSE.md) keeps one independent engine available when opted in and resources allow. A private wakeup only requests a queue check. A malformed or timed-out exchange closes the scan channel so a late verdict cannot be reused. The vault rechecks file identity, metadata, digest and authorization before an automatic move. The same-account and rename limitations below still apply.
 
 ### Changes in 4.0
 

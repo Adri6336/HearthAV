@@ -1,0 +1,435 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+"""Warm response with private pipes, disposable downloads and simulated process control."""
+import os
+from pathlib import Path
+import signal
+import socket
+import sys
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import events
+import guard
+import notify
+import preferences
+import response as r
+import scanner
+import test_response
+import vault
+
+
+def mock(test, obj, key, *args, **kwargs):
+    stub = patch.object(obj, key, *args, **kwargs)
+    test.addCleanup(stub.stop)
+    return stub.start()
+
+
+class Worker(unittest.TestCase):
+    def setUp(self):
+        test_response.Responses.setUp(self)
+        now = int(time.time())
+        self.health = dict(healthy=True, checked_at=now, unit_checks_pending=False)
+        mock(self, guard, "health", return_value=self.health)
+        self.verify = mock(self, guard, "verify", return_value={"ok": True})
+        self.memory = mock(self, r, "headroom", return_value=r.START_BYTES)
+        events.save("status.json", dict(pid=13, updated=now, db_time=now, engine=True,
+                                        audit={"valid": True}, protections=self.config))
+        self.engine.db = ("fixture",)
+        self.engine.proc = Mock()
+        self.engine.proc.poll.return_value = None
+        self.engine.sock = Mock()
+        self.engine.sock.fileno.return_value = 7
+        self.engine_type = scanner.Engine
+        self.stamp = mock(self, scanner, "database_stamp", return_value=self.engine.db)
+        self.constructor = mock(self, scanner, "Engine")
+        self.constructor.return_value.__enter__.return_value = self.engine
+        self.reader, writer = os.pipe()
+        self.ack, self.sender = os.pipe()
+        os.set_blocking(self.ack, False)
+        self.writer = os.fdopen(writer, "wb", buffering=0)
+        self.addCleanup(self.writer.close)
+        for fd in (self.reader, self.ack, self.sender):
+            self.addCleanup(os.close, fd)
+
+    def run_worker(self, *commands):
+        # Each callback runs after a ready heartbeat. No sleeps or background jobs.
+        pending = iter(commands)
+        status = r.warm_status
+
+        def heartbeat(ready):
+            status(ready)
+            if ready:
+                command = next(pending, None)
+                if command is None:
+                    self.writer.close()
+                else:
+                    command()
+
+        with patch.object(r, "warm_status", side_effect=heartbeat):
+            return r.warm(self.reader, self.sender)
+
+    def send(self):
+        self.assertTrue(events.load("responder.json")["ready"])
+        self.writer.write(b"R")
+
+    def unclaimed(self):
+        self.assertEqual(self.log.db.execute("SELECT claimed FROM responses").fetchone(), (0,))
+        self.assertTrue(self.path.exists())
+        self.assertFalse(events.load("responder.json")["ready"])
+
+    def test_two_requests_reuse_one_engine(self):
+        second = self.path.with_name("second")
+
+        def another():
+            self.assertFalse(self.path.exists())
+            self.assertEqual(os.read(self.ack, 1), b"1")
+            second.write_bytes(b"inert")
+            second.chmod(0o600)
+            self.log.emit("match", second, self.rule, self.sha)
+            self.assertTrue(r.request(self.log, second, self.sha, self.rule, self.config))
+            self.send()
+
+        self.assertEqual(self.run_worker(self.send, another), 0)
+        self.assertEqual(os.read(self.ack, 1), b"1")
+        self.assertFalse(events.load("responder.json")["ready"])
+        self.constructor.assert_called_once()
+        self.constructor.return_value.__exit__.assert_called_once()
+        self.assertFalse(second.exists())
+        self.assertTrue(self.log.integrity()["valid"])
+        self.assertEqual(len(list(vault.items())), 2)
+
+    def test_status_hint_cannot_enable_worker(self):
+        preferences.save({"auto_quarantine": False}, self.log)
+        self.assertEqual(self.run_worker(), 2)
+        self.constructor.assert_not_called()
+        self.unclaimed()
+
+    def test_memory_prevents_start(self):
+        self.memory.return_value = r.START_BYTES - 1
+        with self.assertRaises(ValueError):
+            self.run_worker()
+        self.constructor.assert_not_called()
+        self.unclaimed()
+
+    def test_memory_and_health_and_db_rechecked_before_claim(self):
+        for condition in ("memory", "guard", "integrity", "definitions", "expiry"):
+            with self.subTest(condition=condition):
+                self.memory.return_value = r.START_BYTES
+                self.health["healthy"] = True
+                self.verify.return_value = {"ok": True}
+                self.stamp.return_value = self.engine.db
+                self.engine.info["db_time"] = time.time()
+
+                def invalidate():
+                    if condition == "memory":
+                        self.memory.return_value = r.RESERVE_BYTES - 1
+                    elif condition == "guard":
+                        self.health["healthy"] = False
+                    elif condition == "integrity":
+                        self.verify.return_value = {"ok": False}
+                    elif condition == "definitions":
+                        self.stamp.return_value = ("new",)
+                    else:
+                        self.engine.info["db_time"] = 0
+                    self.send()
+
+                with self.assertRaises(ValueError):
+                    self.run_worker(invalidate)
+                self.unclaimed()
+
+    def test_opt_out_during_rescan(self):
+        def scan(fd):
+            preferences.save({"auto_quarantine": False}, self.log)
+            return "match", self.rule
+
+        self.engine.scan = scan
+        self.assertEqual(self.run_worker(self.send), 0)
+        self.assertEqual(os.read(self.ack, 1), b"0")
+        self.assertTrue(self.path.exists())
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_definition_change_during_rescan(self):
+        def scan(fd):
+            self.stamp.return_value = ("new",)
+            return "match", self.rule
+
+        self.engine.scan = scan
+        with self.assertRaises(ValueError):
+            self.run_worker(self.send)
+        self.assertTrue(self.path.exists())
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_unrecognized_byte(self):
+        self.assertEqual(self.run_worker(lambda: self.writer.write(b"/")), 2)
+        self.unclaimed()
+
+    def test_memory_falls_while_loading(self):
+        def load(*, startup_check):
+            self.memory.return_value = r.RESERVE_BYTES - 1
+            startup_check()
+
+        self.constructor.side_effect = load
+        with self.assertRaisesRegex(ValueError, "memory"):
+            self.run_worker(self.send)
+        self.unclaimed()
+
+    def test_opt_out_while_loading(self):
+        def load(*, startup_check):
+            preferences.save({"auto_quarantine": False}, self.log)
+            startup_check()
+
+        self.constructor.side_effect = load
+        with self.assertRaisesRegex(ValueError, "disabled"):
+            self.run_worker(self.send)
+        self.unclaimed()
+
+    def test_crashed_engine_loses_readiness(self):
+        self.engine.proc.poll.return_value = 1
+        with self.assertRaisesRegex(ValueError, "engine exited"):
+            self.run_worker(self.send)
+        self.unclaimed()
+
+    def broken_channel(self, failure):
+        engine = self.engine_type.__new__(self.engine_type)
+        engine.info, engine.db, engine.proc = self.engine.info, self.engine.db, self.engine.proc
+        engine.sock, peer = socket.socketpair(type=socket.SOCK_SEQPACKET)
+        self.addCleanup(engine.sock.close)
+        self.addCleanup(peer.close)
+        engine.receive = Mock(side_effect=[failure, "HIT Test.Inert"])
+        self.constructor.return_value.__enter__.return_value = engine
+        return engine
+
+    def test_cold_timeout_cannot_confirm_second_file_with_late_reply(self):
+        second = self.path.with_name("second")
+        second.write_bytes(b"inert")
+        second.chmod(0o600)
+        self.log.emit("match", second, self.rule, self.sha)
+        self.assertTrue(r.request(self.log, second, self.sha, self.rule, self.config))
+        engine = self.broken_channel(TimeoutError())
+        with patch.object(socket, "send_fds") as send:
+            self.assertEqual(r.run(), 2)
+            send.assert_called_once()
+        engine.receive.assert_called_once()
+        self.assertEqual(engine.sock.fileno(), -1)
+        self.assertTrue(self.path.exists() and second.exists())
+        self.assertEqual(list(vault.items()), [])
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_warm_invalid_reply_retires_engine(self):
+        engine = self.broken_channel("unexpected")
+        with patch.object(socket, "send_fds"), self.assertRaisesRegex(ValueError, "engine exited"):
+            self.run_worker(self.send)
+        engine.receive.assert_called_once()
+        self.assertEqual(engine.sock.fileno(), -1)
+        self.assertFalse(events.load("responder.json")["ready"])
+        self.assertTrue(self.path.exists())
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_parent_disconnect_and_lock(self):
+        with r.exclusive(), self.assertRaises(BlockingIOError):
+            self.run_worker()
+        self.assertEqual(self.run_worker(), 0)
+        self.unclaimed()
+
+    def test_combined_move_during_pause(self):
+        self.config.update(pause_process=True)
+        preferences.save(self.config, self.log)
+        with self.log.db:
+            self.log.db.execute("UPDATE responses SET policy=?", (r.ledger.digest(self.config),))
+
+        def pause(path, identity, *, during):
+            during()
+            self.assertFalse(path.exists())
+            self.assertEqual(len(list(vault.items())), 1)
+            return True
+
+        with patch.object(r, "binding", return_value=(self.path.stat(), True)), \
+             patch.object(r, "pause_one", side_effect=pause) as stopped:
+            r.handle(self.log, self.engine, self.ident)
+            stopped.assert_called_once()
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_rescue_timer_arms_only_on_intent_to_pause(self):
+        send = mock(self, signal, "pidfd_send_signal")
+        for outcome, expected in ((b"", False), (b"1", False), (b"A1", False),
+                                  (b"A0", True), (b"A", True)):
+            with self.subTest(outcome=outcome):
+                read, write = os.pipe()
+                try:
+                    os.write(write, outcome)
+                    os.close(write)
+                    r.resume_watch(read, 999, r.PAUSE)
+                    if expected:
+                        send.assert_called_once_with(999, signal.SIGCONT)
+                    else:
+                        send.assert_not_called()
+                    send.reset_mock()
+                finally:
+                    os.close(read)
+
+    def test_delayed_check_cannot_pause_after_rescue_deadline(self):
+        proc = self.path.parent
+        (proc / "stat").write_bytes(b"2 (fixture) R 0")
+        mock(self, r, "same_image", return_value=True)
+        mock(self, os, "fork", return_value=1234)
+        mock(self, os, "waitpid")
+        mock(self, time, "monotonic", side_effect=[10., 17.])
+        send = mock(self, signal, "pidfd_send_signal")
+        self.assertFalse(r.timed_pause(999, proc, self.path, object()))
+        send.assert_not_called()
+
+    def test_resume_even_if_callback_fails(self):
+        proc = self.path.parent
+        (proc / "stat").write_bytes(b"2 (fixture) R 0")
+        order = []
+        mock(self, r, "same_image", return_value=True)
+        mock(self, os, "fork", return_value=1234)
+        wait = mock(self, os, "waitpid")
+        mock(self, os, "write", return_value=1)
+        mock(self, signal, "pidfd_send_signal", side_effect=lambda fd, sig: order.append(sig))
+
+        def action():
+            order.append("move")
+            raise ValueError("failed authorization")
+
+        with self.assertRaises(ValueError):
+            r.timed_pause(999, proc, self.path, object(), during=action)
+        self.assertEqual(order, [signal.SIGSTOP, "move", signal.SIGCONT])
+        wait.assert_called_once_with(1234, 0)
+
+
+class Relay(unittest.TestCase):
+    def setUp(self):
+        self.now = int(time.time())
+        self.health = dict(healthy=True, checked_at=self.now, unit_checks_pending=False)
+        self.status = dict(pid=12, updated=self.now, db_time=self.now, engine=True,
+                           audit={"valid": True}, protections={"auto_quarantine": True})
+        self.cursor = {}
+        self.read_fd, writer = os.pipe()
+        reader, self.ack_fd = os.pipe()
+        os.set_blocking(self.read_fd, False)
+        self.worker = SimpleNamespace(stdin=os.fdopen(writer, "wb", buffering=0),
+                                      stdout=os.fdopen(reader, "rb", buffering=0),
+                                      poll=Mock(return_value=None))
+        self.addCleanup(self.worker.stdin.close)
+        self.addCleanup(self.worker.stdout.close)
+        self.addCleanup(os.close, self.read_fd)
+        self.addCleanup(os.close, self.ack_fd)
+        self.launch = mock(self, notify, "launch", return_value=self.worker)
+        mock(self, notify, "MANAGED", True)
+        mock(self, notify, "send")
+        mock(self, notify, "job", None)
+        mock(self, notify, "warm_relay", notify.WarmRelay())
+        self.verify = mock(self, guard, "verify", return_value={"ok": True})
+
+    def step(self, request=0):
+        notify.respond(self.cursor, self.health, dict(self.status, request_id=request), self.now)
+
+    def test_one_wake_at_a_time_without_losing_followup(self):
+        self.step()
+        self.launch.assert_called_once_with(warm=True)
+        self.step(4)
+        self.step(9)
+        self.assertEqual(os.read(self.read_fd, 10), b"R")
+        self.assertEqual(self.cursor, {})
+        os.write(self.ack_fd, b"1")
+        self.step(9)
+        self.assertEqual(self.cursor, {"response_id": 4})
+        self.assertEqual(os.read(self.read_fd, 10), b"R")
+        os.write(self.ack_fd, b"0")
+        self.step(9)
+        self.assertEqual(self.cursor, {"response_id": 9})
+        with self.assertRaises(BlockingIOError):
+            os.read(self.read_fd, 1)
+        self.launch.assert_called_once()
+        self.assertEqual(self.verify.call_count, 3)
+
+    def test_worker_death_retries_unacknowledged_id_cold(self):
+        self.step()
+        self.step(4)
+        self.worker.poll.return_value = 2
+        self.step(4)
+        self.assertEqual(self.launch.call_count, 2)
+        self.launch.assert_called_with()
+        self.assertEqual(self.cursor, {"response_id": 4})
+        self.assertTrue(self.worker.stdin.closed)
+
+    def test_no_prewarm_without_managed_opt_in_and_health(self):
+        with patch.object(notify, "MANAGED", False):
+            self.step()
+        self.status["protections"]["auto_quarantine"] = False
+        self.step()
+        self.status["protections"]["auto_quarantine"] = True
+        self.health["unit_checks_pending"] = True
+        self.step()
+        self.launch.assert_not_called()
+        self.health["unit_checks_pending"] = False
+        self.step()
+        self.verify.return_value = {"ok": False}
+        self.step(9)
+        self.assertTrue(self.worker.stdin.closed)
+        self.assertEqual(self.cursor, {})
+        self.launch.assert_called_once()
+
+    def test_stays_warm_and_backs_off_after_failure(self):
+        self.step()
+        self.worker.poll.return_value = 2
+        self.launch.side_effect = OSError()
+        self.step()
+        self.now += 55
+        self.health["checked_at"] = self.status["updated"] = self.now
+        self.step()
+        self.launch.assert_called_once()
+        self.now += 10
+        self.step()
+        self.step()
+        self.assertEqual(self.launch.call_count, 2)
+
+    def test_prompt_reload_on_definition_change(self):
+        self.step()
+        self.worker.poll.return_value = notify.RELOAD
+        self.launch.side_effect = OSError()
+        self.step()
+        self.assertEqual(self.launch.call_count, 2)
+
+    def test_ack_wakes_without_a_new_monitor_publication(self):
+        self.step()
+        self.step(4)
+        os.write(self.ack_fd, b"1")
+        other, writer = os.pipe()
+        self.addCleanup(os.close, other)
+        self.addCleanup(os.close, writer)
+        with patch.object(notify, "FALLBACK", 1), patch.object(notify, "MIN_INTERVAL", .02):
+            start = time.monotonic()
+            notify.wait_status(other)
+            self.assertLess(time.monotonic() - start, .9)
+        self.step(4)
+        self.assertEqual(self.cursor, {"response_id": 4})
+
+
+class Memory(unittest.TestCase):
+    def test_cgroup_ancestors_and_machine_cap(self):
+        gib = 1024**3
+        files = {"/proc/meminfo": "MemAvailable: 3145728 kB", "/proc/self/cgroup": "0::/u/app",
+                 "/sys/fs/cgroup/cgroup.controllers": "memory"}
+        for level in ("/sys/fs/cgroup/u", "/sys/fs/cgroup/u/app"):
+            files.update({level + "/memory.current": str(gib), level + "/memory.max": "max",
+                          level + "/memory.high": "max"})
+        with patch.object(Path, "read_text", lambda path: files[str(path)]), \
+             patch.object(Path, "is_file", lambda path: str(path) in files):
+            self.assertEqual(r.headroom(), 3 * gib)
+            files["/sys/fs/cgroup/u/memory.max"] = str(3 * gib)
+            self.assertEqual(r.headroom(), 2 * gib)
+            files["/sys/fs/cgroup/u/app/memory.high"] = str(gib + 1)
+            self.assertEqual(r.headroom(), 1)
+            files["/proc/self/cgroup"] = "0::/../../hidden"
+            self.assertEqual(r.headroom(), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

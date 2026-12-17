@@ -44,9 +44,28 @@ class DirectoryPolicy(unittest.TestCase):
                 self.assertEqual(scanner.xdg_dirs("Downloads"), [home/"Incoming folder"])
                 self.assertEqual(scanner.response_root(), home/"Incoming folder")
                 self.assertEqual(audit.location(os.fsencode(home/"Incoming folder/fixture")), "downloads")
-            result = subprocess.run([self.binary, directory], cwd=home, capture_output=True, timeout=5,
-                                    env={"EXPECT_GAP":"1"} if gap else {})
-            self.assertEqual(result.returncode, 0, result.stderr)
+            result = subprocess.run([self.binary, directory], cwd=home, capture_output=True, timeout=5, env={})
+            self.assertEqual(result.returncode, 2 if gap else 0, result.stderr)
+
+    def test_no_unintended_mark_when_external_or_inaccessible(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            (home/"Downloads").mkdir(mode=0o700)
+            def verify(code):
+                result = subprocess.run([self.binary, directory], cwd=home, capture_output=True,
+                                        timeout=5, env={"DEFAULT": "1"})
+                self.assertEqual(result.returncode, code, result.stderr)
+            verify(0)
+            config = home/".config"
+            config.mkdir(mode=0o700)
+            verify(0)
+            settings = config/"user-dirs.dirs"
+            settings.write_text('XDG_DOWNLOAD_DIR="/srv/hearthav/1000/Downloads"\n')
+            settings.chmod(0o600)
+            verify(2)
+            config.rename(home/"elsewhere")
+            config.symlink_to("elsewhere")
+            verify(2)
 
     def test_custom_root_and_directory_events(self):
         for prefix in ("$HOME", "ABSOLUTE_HOME"):

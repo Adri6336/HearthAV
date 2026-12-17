@@ -1,0 +1,25 @@
+# Faster automatic quarantine
+
+The desktop default is **alerts only**. On a managed installation, enable automatic quarantine in **Protection** or run `hearthav settings auto_quarantine=true`. To return to alerts only, run `hearthav settings auto_quarantine=false pause_process=false`. The monitor normally picks up changes within ten seconds. A running worker checks the saved choice independently before acting.
+
+## What stays ready
+
+The managed desktop relay can keep one additional sandboxed ClamAV engine ready. Loading signatures ahead of time shortens the delay between a confirmed live match and a committed move. The independent worker runs as the desktop account. It checks the installation, guard, monitor heartbeat, activity chain and saved opt-in before loading. It stays available through idle periods while conditions allow. The monitor remains read-only over downloads.
+
+The relay exchanges one-byte wakeups and acknowledgements over inherited private pipes. Paths, digests, rules and process IDs never travel over these pipes. A wakeup prompts a review of the existing local queue. The relay only acknowledges the corresponding request after the worker replies and checks for subsequent requests. A directory lock prevents overlapping warm and on-demand response engines for the same state directory.
+
+The [existing response restrictions](PROTECTION.md#when-hearthav-can-act) apply. Each move still needs a fresh, unapproved strong signature match, an independent scan at the recorded path with the same rule and SHA-256, and renewed authorization in the vault transaction. File identity and metadata must remain consistent from the independent scan through the final source check. The initial request records the path, digest and rule without pinning an inode. The admission limit remains eight requests per three minutes. An advisory review or learned anomaly cannot trigger quarantine. With the separate brief pause option enabled, an eligible move can proceed during the pause. The independent resume timer remains active. A running program can continue after quarantine.
+
+## Resources and fallback
+
+Preloading requires at least **2 GiB of estimated headroom**. The worker retires if a check finds less than **512 MiB** available. It uses Linux [MemAvailable](https://man7.org/linux/man-pages/man5/proc_meminfo.5.html) and the smallest remaining allowance under visible [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) `memory.high` and `memory.max` limits, accounting for `memory.current` at each level. Unavailable accounting can prevent preloading. These estimates cannot reserve memory or predict other applications’ allocations. The native engine retains its 3 GiB address-space ceiling.
+
+The worker checks for loss of consent, connectivity, health and memory during startup at roughly one-second intervals, when idle every 15 seconds and on a wakeup. It rechecks conditions before an action. Changed definitions trigger replacement. Startup failure or pressure normally delays another preload by a minute. Unclaimed requests can still use the existing on-demand path, which incurs loading time and memory cost. A failed or interrupted claim is never automatically replayed. Check **Activity** and `hearthav vault` for the actual outcome.
+
+The private `~/.local/state/hearthav/responder.json` heartbeat contains only `ready`, `pid` and `updated` in Unix seconds. Treat readiness as a hint for less than 45 seconds. It grants no authorization. A busy or interrupted worker can miss a heartbeat.
+
+## Timing and limits
+
+The subsecond goal starts **after the first confirmed signature**. With a warm worker present the relay shortens its usual 500 ms wakeup interval to 100 ms. Arrival, queueing, initial scanning, large files, busy disks, contention, loading signatures and unavailable desktop services can all increase exposure. A file may execute before detection. See [response measurements](RESPONSE-TIMING.md) for the exact test boundaries and [the execution barrier](SHIELD.md) for a separate prevention option.
+
+Run `python3 -IB test_warm_response.py` from this directory for disposable-file tests with simulated signatures, signals and desktop jobs.

@@ -648,7 +648,7 @@ class Window(Gtk.Window):
                     page,
                     label("Automatic response", role="smallhead"),
                     label(
-                        "Optional for new signature detections in your configured Downloads folder during an installed desktop session. Pausing does not terminate an application.",
+                        "Optional for confirmed signatures in Downloads. Automatic quarantine keeps a second scanner ready when memory permits. It can use about 1 GiB of extra RAM. Check Advanced for its status.",
                         wrap=True,
                         role="muted",
                     ),
@@ -742,9 +742,10 @@ class Window(Gtk.Window):
                     250, flags[1], raw_paths=True, safe_only=flags[0], with_ids=True
                 ) if load_rows else None
                 latest = self.log.recent(1, False)
-                state = (
-                    guard.readiness(guard.health()) if HERE == Path("/usr/lib/hearthav") else "portable"
-                )
+                health = guard.health() if HERE == Path("/usr/lib/hearthav") else None
+                state = guard.readiness(health) if health is not None else "portable"
+                d["verifier_status"] = audit.verifier_status(d, health) if health is not None else None
+                d["volume_policy"] = audit.downloads_policy()
                 hit = (
                     self.log.open_matches(d.get("started", 0))
                     if d.get("counts", {}).get("match")
@@ -797,7 +798,8 @@ class Window(Gtk.Window):
                     else "Monitoring is active"
                 )
                 quiet = True
-        if shield and shield["state"] in ("stale", "degraded"):
+        volume = d.get("volume_policy")
+        if volume == "unavailable" or (shield and shield["state"] in ("stale", "degraded")):
             title, quiet = "Check kernel protection coverage", False
         if d.get("audit", {}).get("valid") is False:
             title, quiet = "Critical · Check activity integrity", False
@@ -824,8 +826,11 @@ class Window(Gtk.Window):
             else "You can still run a manual scan."
         )
         mode = "Energy saver" if d.get("power", {}).get("economy") else "Normal power"
-        if shield and shield["state"] != "off":
-            policy = "Downloads barrier" if shield["state"] == "active" else "Check barrier"
+        if volume in ("ready", "unavailable") or (shield and shield["state"] != "off"):
+            if volume in ("ready", "unavailable"):
+                policy = "Noexec volume" if volume == "ready" else "Check volume"
+            else:
+                policy = "Downloads barrier" if shield["state"] == "active" else "Check barrier"
             response = policy if response == "Alerts only" else policy + "\nAuto response"
         self.sidebar.set_text((response + "\n" + mode) if d.get("active") else "Monitor offline")
         for w, v in zip(
@@ -883,17 +888,23 @@ class Window(Gtk.Window):
             if d["active"] and p.get("watch_processes") and p.get("inspect_maps")
             else "Process mapping and connection coverage off or unavailable"
         )
-        if not shield or shield["state"] == "off":
-            self.shield_info.set_text(
-                "Kernel protection    " + ("Off. An administrator can enable it." if shield else "Requires a managed installation.")
-            )
-        else:
-            self.shield_info.set_text(
-                f"Kernel protection    {shield['state'].capitalize()}    ·    {shield['directories']} directories    ·    "
+        lines = []
+        if volume in ("ready", "unavailable"):
+            lines.append("Dedicated noexec volume in this session    " + volume)
+        if shield and shield["state"] != "off":
+            lines.append(
+                f"Fanotify barrier    {shield['state'].capitalize()}    ·    {shield['directories']} directories    ·    "
                 f"{shield['blocked']} executions blocked    ·    {shield['system_changes']} system changes    ·    "
                 f"{shield['overflows']} queue overflows    ·    {shield['watches']} watches    ·    "
                 f"{shield['gaps']} coverage gaps"
             )
+        if not lines:
+            lines.append("Fanotify barrier    " + ("Off" if shield else "Requires a managed installation"))
+        if d.get("verifier_status") and p.get("auto_quarantine"):
+            lines.append("Independent quarantine scanner    " + (
+                "Warm" if d["active"] and d["verifier_status"] == "warm" else
+                "Readiness unconfirmed. A new check can take several seconds."))
+        self.shield_info.set_text("\n".join(lines))
         self.learning.set_text(
             "    ·    ".join(x.split("samples")[0] + "samples" for x in descriptions)
             if p.get("learn") and d["active"]

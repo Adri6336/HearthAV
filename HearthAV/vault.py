@@ -9,27 +9,45 @@ import stat
 import uuid
 import events
 import ledger
+import mountpolicy
+import scanner
+from preservation import mount, PIN, NEW, opened
 
 from scanner import HOME, STATE, HERE, LIMIT, digest, pinned, regular, stamp
 
 VAULT = STATE / "quarantine"
 
 
-def move_once(source, destination, identity):
+def _same_mount(fd, ident):
+    if mount(fd) != ident:
+        raise ValueError("Quarantine requires the original file and vault on the same mount")
+
+
+def move_once(source, destination, identity, ident, *, managed, destination_fd=None):
     """Atomic rename, confined to open parent directories; never replace a destination."""
     left = pinned(source.parent)
     try:
-        right = pinned(destination.parent)
+        right = pinned(destination.parent) if destination_fd is None else os.dup(destination_fd)
         try:
+            if managed and mountpolicy.verify() != ident:
+                raise ValueError(mountpolicy.UNSAFE)
+            _same_mount(left, ident)
+            _same_mount(right, ident)
             if not stat.S_ISDIR(os.fstat(left).st_mode) or not stat.S_ISDIR(os.fstat(right).st_mode):
                 raise ValueError("unsafe directory")
-            src = os.stat(source.name, dir_fd=left, follow_symlinks=False)
-            if stamp(src) != stamp(identity):
-                raise ValueError("source changed")
+            if (os.readlink(f"/proc/self/fd/{left}") != str(source.parent)
+                    or os.readlink(f"/proc/self/fd/{right}") != str(destination.parent)):
+                raise ValueError("quarantine directory changed")
             libc = ctypes.CDLL(None, use_errno=True)
             rename = libc.renameat2
             rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
-            if rename(left, os.fsencode(source.name), right, os.fsencode(destination.name), 1):
+            src_name, dest_name = os.fsencode(source.name), os.fsencode(destination.name)
+            # Finish symbol lookup and encoding before the final check. Linux
+            # renameat2 cannot atomically require a particular source inode.
+            src = os.stat(src_name, dir_fd=left, follow_symlinks=False)
+            if stamp(src) != stamp(identity):
+                raise ValueError("source changed")
+            if rename(left, src_name, right, dest_name, 1):
                 err = ctypes.get_errno()
                 raise OSError(err, os.strerror(err))
             dest = os.stat(destination.name, dir_fd=right, follow_symlinks=False)
@@ -41,16 +59,24 @@ def move_once(source, destination, identity):
         os.close(left)
 
 
-def home_path(path):
+def home_path(path, *, restoring=False):
     path = Path(os.path.abspath(path))
+    if path.is_relative_to(mountpolicy.BASE):
+        if (mountpolicy.downloads() in path.parents
+                and (restoring or scanner.response_root() == mountpolicy.downloads())):
+            return path
+        raise ValueError(mountpolicy.UNSAFE)
     if HOME not in path.parents or STATE in path.parents or HERE in path.parents:
-        raise ValueError("choose a file in your home directory outside HearthAV")
+        raise ValueError("choose a file in your home outside HearthAV or the verified Downloads folder")
     return path
 
 
-def isolate(path, expected, actor="gui", *, authorize=None):
+def isolate(path, expected, actor="gui", *, authorize=None, verified_stamp=None):
+    if actor == "automatic" and verified_stamp is None:
+        raise ValueError("Missing independently verified download identity")
     key = uuid.uuid4().hex
-    return audited(key, actor, "quarantine", lambda proof: _isolate(path, expected, key), authorize)
+    return audited(key, actor, "quarantine",
+                   lambda proof: _isolate(path, expected, key, verified_stamp), authorize)
 
 
 def audited(key, actor, operation, perform, authorize=None):
@@ -86,27 +112,47 @@ def audited(key, actor, operation, perform, authorize=None):
         log.close()
 
 
-def _isolate(path, expected, key):
+def _isolate(path, expected, key, verified_stamp):
     path = home_path(path)
     if not re.fullmatch("[0-9a-f]{64}", expected):
         raise ValueError("provide the exact SHA-256 from a recent scan")
+    managed = mountpolicy.downloads() in path.parents
+    folder = mountpolicy.quarantine() if managed else VAULT
+    profile = mountpolicy.verify() if managed else None
     with regular(path) as fd:
+        ident = mount(fd)
+        if managed and ident != profile:
+            raise ValueError(mountpolicy.UNSAFE)
         before = os.fstat(fd)
+        if verified_stamp is not None and stamp(before) != verified_stamp:
+            raise ValueError("Download identity changed after independent verification")
         if (before.st_uid != os.getuid() or before.st_nlink != 1 or
                 before.st_size > LIMIT or before.st_mode & 0o7000):
             raise ValueError("requires one ordinary, unshared file you own, up to 256 MiB")
         if digest(fd, before.st_size) != expected or stamp(before) != stamp(os.fstat(fd)):
             raise ValueError("hash mismatch or file changed. Rescan first.")
-        box = VAULT / key
-        VAULT.mkdir(mode=0o700, exist_ok=True)
-        st = VAULT.lstat()
-        if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
-            raise ValueError("unsafe quarantine folder")
-        box.mkdir(mode=0o700)
+        box = folder / key
+        if not managed:
+            folder.mkdir(mode=0o700, exist_ok=True)
         info = dict(path=str(path), mode=before.st_mode & 0o777, sha=expected)
-        with (box / "info.json").open("x") as f:
-            json.dump(info, f)
-        move_once(path, box / "payload", before)
+        root = pinned(folder)
+        try:
+            _same_mount(root, ident)
+            st = os.fstat(root)
+            if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
+                raise ValueError("unsafe quarantine folder")
+            os.mkdir(key, 0o700, dir_fd=root)
+            with opened(key, PIN, root) as node:
+                _same_mount(node, ident)
+                box_info = os.fstat(node)
+                if (not stat.S_ISDIR(box_info.st_mode) or box_info.st_uid != os.getuid()
+                        or stat.S_IMODE(box_info.st_mode) != 0o700):
+                    raise ValueError("unsafe quarantine record directory")
+                with os.fdopen(os.open("info.json", NEW, 0o600, dir_fd=node), "w") as f:
+                    json.dump(info, f)
+                move_once(path, box / "payload", before, ident, managed=managed, destination_fd=node)
+        finally:
+            os.close(root)
         # Keep owner read access for verification. Strip all execute bits.
         os.fchmod(fd, 0o400)
         return key, ledger.digest([key, info])
@@ -116,27 +162,85 @@ def restore(key, actor="gui"):
     return audited(key, actor, "restore", lambda proof: _restore(key, proof))
 
 
+def _locations():
+    yield VAULT, None
+    # A user can revert their XDG setting before restoring a previously
+    # isolated item. The volume itself must still pass every check.
+    try:
+        ident = mountpolicy.verify()
+    except (OSError, ValueError):
+        return
+    yield mountpolicy.quarantine(), ident
+
+
+def _metadata(box, profile):
+    with regular(box / "info.json") as fd:
+        if profile is not None:
+            _same_mount(fd, profile)
+        if os.fstat(fd).st_size > 65536:
+            raise ValueError("Oversized quarantine record")
+        info = json.loads(os.pread(fd, 65536, 0))
+    if (not isinstance(info, dict) or type(info.get("path")) is not str
+            or type(info.get("sha")) is not str or not re.fullmatch("[0-9a-f]{64}", info["sha"])
+            or type(info.get("mode")) is not int or not 0 <= info["mode"] <= 0o777):
+        raise ValueError("Invalid quarantine record")
+    dest = home_path(info["path"], restoring=True)
+    if (mountpolicy.downloads() in dest.parents) != (profile is not None):
+        raise ValueError("Wrong vault for recorded path")
+    return info, dest
+
+
 def _restore(key, proof):
     if not re.fullmatch("[0-9a-f]{32}", key):
         raise ValueError("invalid quarantine ID")
-    box = VAULT / key
-    with regular(box / "info.json") as fd:
-        info = json.loads(os.pread(fd, 65536, 0))
+    for folder, profile in _locations():
+        box = folder / key
+        try:
+            info, dest = _metadata(box, profile)
+        except FileNotFoundError:
+            continue
+        break
+    else:
+        raise ValueError("Quarantine item unavailable. Check the original mount and ID.")
     if not proof or ledger.digest([key, info]) != proof:
         raise ValueError("Missing or changed quarantine record. Leave isolated for manual review.")
-    dest = home_path(info["path"])
     with regular(box / "payload") as fd:
+        ident = mount(fd)
+        if profile is not None and profile != ident:
+            raise ValueError(mountpolicy.UNSAFE)
         before = os.fstat(fd)
         if (before.st_uid != os.getuid() or before.st_nlink != 1 or before.st_size > LIMIT or
                 stat.S_IMODE(before.st_mode) != 0o400 or digest(fd, before.st_size) != info["sha"]
                 or stamp(before) != stamp(os.fstat(fd))):
             raise ValueError("quarantined item changed. Restore cancelled.")
-        move_once(box / "payload", dest, before)
+        move_once(box / "payload", dest, before, ident, managed=profile is not None)
         os.fchmod(fd, int(info["mode"]) & 0o777)
     return dest, proof
 
 
 def items():
-    for blob in sorted(VAULT.glob("*/payload")):
-        with regular(blob.parent / "info.json") as fd:
-            yield blob.parent.name, json.loads(os.pread(fd, 65536, 0))
+    for folder, profile in _locations():
+        try:
+            root = pinned(folder)
+        except FileNotFoundError:
+            continue
+        try:
+            if not stat.S_ISDIR(os.fstat(root).st_mode):
+                raise ValueError("unsafe quarantine folder")
+            if profile is not None:
+                _same_mount(root, profile)
+            with os.scandir(f"/proc/self/fd/{root}") as entries:
+                keys = sorted(row.name for row in entries if re.fullmatch("[0-9a-f]{32}", row.name)
+                              and row.is_dir(follow_symlinks=False))
+            for key in keys:
+                with opened(key, PIN, root) as node:
+                    try:
+                        st = os.stat("payload", dir_fd=node, follow_symlinks=False)
+                    except FileNotFoundError:
+                        continue  # Retained metadata after a successful restore.
+                    if not stat.S_ISREG(st.st_mode):
+                        raise ValueError("unsafe quarantined item")
+                info, _ = _metadata(folder / key, profile)
+                yield key, info
+        finally:
+            os.close(root)

@@ -1,0 +1,99 @@
+#!/usr/bin/python3 -IB
+# SPDX-License-Identifier: GPL-2.0-only
+"""Read-only verifier status is a bounded hint, never a quarantine decision."""
+import json
+import os
+from pathlib import Path
+import runpy
+import sys
+import tempfile
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import audit
+import events
+import guard
+import notify
+import preferences
+import scanner
+
+
+class VerifierStatus(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        state = Path(tmp.name)
+        mock = patch.object(preferences, "STATE", state)
+        mock.start()
+        self.addCleanup(mock.stop)
+        self.status = state/"responder.json"
+        now = int(time.time())
+        self.report = dict(updated=now, ready=True, pid=os.getpid())
+        self.monitor = dict(updated=now, pid=os.getpid(), protections=dict(auto_quarantine=True),
+                            engine="1.5.5", db_time=now, audit=dict(valid=True))
+        self.health = dict(healthy=True, checked_at=now, unit_checks_pending=False)
+
+    def test_ready_guard_does_not_mask_unavailable_downloads_volume(self):
+        cli = runpy.run_path(str(Path(__file__).with_name("hearthav")))
+        status = dict(active=True, phase="Monitoring", engine="1.5.5", database=1, signatures=1,
+                      db_time=int(time.time()), landlock=4, watches=1, startup=1, checked_processes=1,
+                      counts={}, pending=0, coverage_errors=0, last_drained=None)
+        shield = dict(state="off", directories=0, blocked=0, system_changes=0)
+        with patch.object(scanner, "HERE", Path("/usr/lib/hearthav")), \
+             patch.object(events, "status", return_value=status), \
+             patch.object(guard, "health", return_value=self.health), \
+             patch.object(guard, "shield_status", return_value=shield), \
+             patch.object(audit, "downloads_policy", side_effect=["ready", "unavailable"]), \
+             patch("builtins.print"):
+            self.assertEqual(cli["show_status"](), 0)
+            self.assertEqual(cli["show_status"](), 2)
+
+    def test_only_preloaded_relay_shortens_the_coalescing_window(self):
+        for worker, expected in ((None, 0.5), (SimpleNamespace(stdout=22), 0.1)):
+            with patch.object(notify.warm_relay, "worker", worker), \
+                 patch.object(notify.select, "poll") as factory, \
+                 patch.object(notify.os, "read", return_value=b""), \
+                 patch.object(notify.time, "monotonic", return_value=30), \
+                 patch.object(notify.time, "sleep") as sleep:
+                factory.return_value.poll.return_value = [(11, 1)]
+                notify.wait_status(11)
+                self.assertAlmostEqual(sleep.call_args.args[0], expected)
+                factory.return_value.poll.assert_called_once_with(10000)
+
+    def write(self, **changes):
+        self.status.write_text(json.dumps(self.report | changes))
+        self.status.chmod(0o600)
+
+    def test_settings_and_health_gate_the_advisory(self):
+        self.write()
+        self.assertEqual(audit.verifier_status(self.monitor, self.health), "warm")
+        for changes in (dict(config_error=True), dict(xdg_changed=True),
+                        dict(engine=None), dict(audit=dict(valid=False)), dict(updated=0)):
+            self.assertEqual(audit.verifier_status(self.monitor | changes, self.health), "unconfirmed")
+        for changes in (dict(healthy=False), dict(unit_checks_pending=True), dict(checked_at=0)):
+            self.assertEqual(audit.verifier_status(self.monitor, self.health | changes), "unconfirmed")
+        self.monitor["protections"]["auto_quarantine"] = False
+        self.assertEqual(audit.verifier_status(self.monitor, self.health), "off")
+
+    def test_no_claim_on_missing_stale_or_unsafe_report(self):
+        def check():
+            self.assertEqual(audit.verifier_status(self.monitor, self.health), "unconfirmed")
+        check()
+        for changes in (dict(updated=self.report["updated"]-45), dict(updated=self.report["updated"]+90),
+                        dict(ready=False), dict(ready=1), dict(pid=-1), dict(pid=True), dict(extra="a"*1024)):
+            self.write(**changes)
+            check()
+        self.write()
+        self.status.chmod(0o644)
+        check()
+        moved = self.status.rename(self.status.with_name("other"))
+        moved.chmod(0o600)
+        self.status.symlink_to(moved)
+        check()
+
+
+if __name__ == "__main__":
+    unittest.main()

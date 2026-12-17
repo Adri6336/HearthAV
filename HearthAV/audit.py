@@ -12,7 +12,8 @@ import sqlite3
 import stat
 import time
 
-from scanner import HOME, STATE, STALE, response_root, safe, stamp, xdg_dirs
+from scanner import HOME, STATE, STALE, downloads_target, safe, stamp, xdg_dirs
+import mountpolicy
 import preservation
 import decisions
 import ledger
@@ -126,7 +127,33 @@ def history(*, writable=False):
         yield db
 
 
-def heartbeat():
+def verifier_status(data, health):
+    """A recent self-report for display only. This never authorizes a move."""
+    import notify
+    import preferences
+
+    try:
+        if data.get("config_error") or not isinstance(data.get("protections"), dict):
+            return "unconfirmed"
+        if data["protections"].get("auto_quarantine") is False:
+            return "off"
+        now = int(time.time())
+        if (data["protections"].get("auto_quarantine") is not True
+                or data.get("xdg_changed") or not data.get("engine")
+                or guard.readiness(health) != "ready" or notify.issues(health, data, now)):
+            return "unconfirmed"
+        report = preferences.private_json("responder.json", limit=1024)
+        if (report.get("ready") is True and type(report.get("updated")) is int
+                and 0 <= now - report["updated"] < 45
+                and type(report.get("pid")) is int and 1 < report["pid"] < 2**31
+                and (Path("/proc") / str(report["pid"])).stat().st_uid == os.getuid()):
+            return "warm"
+    except (AttributeError, TypeError, OSError, ValueError, RecursionError, OverflowError):
+        pass
+    return "unconfirmed"
+
+
+def heartbeat(*, health=None):
     path = STATE / "status.json"
     try:
         private(path)
@@ -136,6 +163,7 @@ def heartbeat():
         current = "stopped" if not data.get("pid") else "recent" if 0 <= age < 30 else "stale"
         engine = str(data.get("engine", ""))
         return {"heartbeat": current, "updated_at": utc(data["updated"]),
+                "quarantine_verifier": verifier_status(data, health) if health is not None else None,
                 "engine": engine if re.fullmatch(r"\d+(?:\.\d+){1,3}", engine) else None,
                 "database": int(data["database"]) if data.get("database") else None,
                 "definitions_stale": time.time()-data["db_time"] > STALE if data.get("db_time") else None,
@@ -161,12 +189,8 @@ def heartbeat():
 
 def _local_mounts():
     # Match the kernel mount ID, never a pathname prefix or device number.
-    with open("/proc/self/mountinfo", "rb") as stream:
-        rows = stream.read(1048577)
-    if len(rows) > 1048576 or rows.count(b"\n") > 4096 or not rows.endswith(b"\n"):
-        raise ValueError("Incomplete mount table")
-    return {row.partition(b" ")[0] for row in rows.split(b"\n")
-            if row.partition(b" - ")[2].partition(b" ")[0] in (b"ext4", b"btrfs", b"xfs", b"tmpfs")}
+    return {ident for ident, row in mountpolicy.mount_table().items()
+            if row.filesystem in mountpolicy.LOCAL}
 
 
 @contextlib.contextmanager
@@ -205,9 +229,10 @@ def _local_node(path):
             os.close(fd)
 
 
-def downloads_mount():
+def _downloads_snapshot():
     """Only this caller's view of the configured directory. No enforcement claim."""
     result = dict(state="unknown", namespace="caller", mountpoint=None, noexec=None, nosuid=None, nodev=None)
+    policy = dict(state="unknown", namespace="caller")
 
     @contextlib.contextmanager
     def config_open(path):
@@ -218,19 +243,37 @@ def downloads_mount():
                 yield f.fileno()
 
     try:
-        root = response_root(home=HOME, config_open=config_open)
-        if root is not None:
-            with _local_node(root) as (fd, info, mountpoint):
-                if stat.S_ISDIR(info.st_mode):
-                    flags = os.fstatvfs(fd).f_flag
-                    if response_root(home=HOME, config_open=config_open) != root:
-                        return result
-                    return dict(state="observed", namespace="caller", mountpoint=mountpoint,
-                                noexec=bool(flags & os.ST_NOEXEC), nosuid=bool(flags & os.ST_NOSUID),
-                                nodev=bool(flags & os.ST_NODEV))
+        root = downloads_target(HOME, config_open)
+        if root.is_relative_to(mountpolicy.BASE):
+            policy["state"] = "unavailable"
+            if root == mountpolicy.downloads():
+                mountpolicy.verify()
+                if downloads_target(HOME, config_open) == root:
+                    # The mountpoint is the admin-owned parent, never Downloads itself.
+                    policy["state"] = "ready"
+                    return dict(state="observed", namespace="caller", mountpoint=False,
+                                noexec=True, nosuid=True, nodev=True), policy
+            return result, policy
+        policy["state"] = "unconfigured"
+        with _local_node(root) as (fd, info, mountpoint):
+            if stat.S_ISDIR(info.st_mode):
+                flags = os.fstatvfs(fd).f_flag
+                if downloads_target(HOME, config_open) != root:
+                    return result, dict(state="unknown", namespace="caller")
+                return dict(state="observed", namespace="caller", mountpoint=mountpoint,
+                            noexec=bool(flags & os.ST_NOEXEC), nosuid=bool(flags & os.ST_NOSUID),
+                            nodev=bool(flags & os.ST_NODEV)), policy
     except (OSError, ValueError):
         pass
-    return result
+    return result, policy
+
+
+def downloads_mount():
+    return _downloads_snapshot()[0]
+
+
+def downloads_policy():
+    return _downloads_snapshot()[1]["state"]
 
 
 def classify(level, reason):
@@ -455,11 +498,13 @@ def invoke(tool, arguments, details=False, *, writer=None):
                 check = ledger.verify(db)
         except (OSError, ValueError, sqlite3.Error, AuditError):
             check = {"valid": False, "issue": "history_unavailable"}
+        location, policy = _downloads_snapshot()
+        health = guard.health() if installed else None
         return dict(api_version=VERSION, as_of=utc(time.time()), handling=NOTICE,
-                    installation="system" if installed else "source", monitor=heartbeat(),
-                    guard=guard.health() if installed else None, package=guard.verify() if installed else None,
+                    installation="system" if installed else "source", monitor=heartbeat(health=health),
+                    guard=health, package=guard.verify() if installed else None,
                     shield=guard.shield_status() if installed else None, activity=check,
-                    downloads_mount=downloads_mount())
+                    downloads_mount=location, downloads_policy=policy)
     try:
         if tool in WRITES:
             if writer not in ("mcp", "cli"):

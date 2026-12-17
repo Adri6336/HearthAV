@@ -17,17 +17,24 @@ import scanner as s
 
 
 def show_status():
+    import audit
     d = events.status()
     boot_ready = True
+    policy = audit.downloads_policy()
+    if policy in ("ready", "unavailable"):
+        print("Dedicated noexec volume in this session ·", policy)
+        if policy == "unavailable":
+            boot_ready = False
     if s.HERE == Path("/usr/lib/hearthav"):
         import guard
         health = guard.health()
         state = guard.readiness(health)
-        boot_ready = state == "ready"
+        boot_ready = boot_ready and state == "ready"
         print("Boot guard ·", {"ready": "healthy", "pending": "checking startup services",
                                "alert": "ALERT, inspect the system journal"}[state])
+        print("Automatic quarantine verifier ·", audit.verifier_status(d, health))
         shield = guard.shield_status()
-        print("Kernel barrier ·", shield["state"], "·", shield["directories"], "directories ·",
+        print("Fanotify barrier ·", shield["state"], "·", shield["directories"], "directories ·",
               shield["blocked"], "denials ·", shield["system_changes"], "protected changes")
         if shield["state"] in ("stale","degraded"):
             boot_ready = False

@@ -326,10 +326,11 @@ class Scans(threading.Thread):
                         request = response.request(self.responder, path, sha, message, p)
                         if request:
                             self.request_id = request
-                            if self.wake:
-                                self.wake()
                     except (ValueError, OSError, RuntimeError, sqlite3.Error):
                         self.emit("error", path, "Could not request an automatic response.")
+                # Publish the match and its optional response ID together.
+                if level == "match" and self.wake:
+                    self.wake()
 
     def run(self):
         try:
@@ -428,7 +429,7 @@ class Monitor:
 
     def emit(self, level, *args, **kwargs):
         recorded = self.log.emit(level, *args, **kwargs)
-        if recorded is not False and level in ("review", "match"):
+        if recorded is not False and level == "review":
             self.reviews.set()
         return recorded
 

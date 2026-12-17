@@ -2,6 +2,8 @@
 
 **16 December 2026 · Linux x86-64 · Unreleased development sources**
 
+These measurements cover the implementation in `b5f6df7`. See the [follow-up guest results](VM-MANAGED.md) for stricter XDG validation and the dedicated-volume option.
+
 Three fresh guest boots passed. In each, the guest denied all 100 timed direct launches from a marked directory and allowed a control outside the selected tree. The program under test was a harmless [compiled fixture](vm/probe.c). The guest ran the [rebuilt helper](shield.c) with the [actual systemd template](system/hearthav-shield@.service) and no unit overrides.
 
 The key result was a correction to private folder coverage. Before the split, a new directory with mode `0700` produced a gap and the fixture still ran after a 2.2 second wait. The service account lacked access. The [registration child](SHIELD.md#why-this-needs-elevated-access) now uses the enrolled account’s directory access. The same launch after observed registration returned `EPERM`. There remains a window between folder creation and registration. [Inode marks do not cover new descendants automatically](https://man7.org/linux/man-pages/man7/fanotify.7.html).

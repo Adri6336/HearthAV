@@ -1,26 +1,52 @@
 # Timing an automatic quarantine
 
-**A fast alert can still precede containment by seconds.** In one local test on 16 December 2026, HearthAV took **11.66 seconds** from a confirmed EICAR finding to a completed automatic quarantine. Starting the second scanning engine accounted for 11.24 seconds. A process could finish before this check completes. The benchmark kept the harmless [EICAR test file](https://www.eicar.org/download-anti-malware-testfile/) without execute permissions and never launched it. This test provides no evidence of protection against unknown threats.
+**A fast alert can still precede containment by seconds.** In a local test on 16 December 2026, quarantine took **12.92 seconds** when the responder had to start a second engine on demand. With both engines already loaded, the median time from a confirmed EICAR finding to a completed automatic quarantine was **114.31 ms** across five trials. These are direct responder measurements. Discovery and the desktop relay can introduce additional delays. A process could finish before containment. The benchmark kept the harmless [EICAR test file](https://www.eicar.org/download-anti-malware-testfile/) without execute permissions and never launched it. This test provides no evidence of protection against unknown threats.
 
 ## What ran
 
-The [opt-in benchmark](../benchmarks/response_timing.py) built the current worker in a private temporary directory. It used Linux, ClamAV 1.5.5, daily database 28213, 3,628,208 loaded signatures and Landlock ABI 10. The first worker loaded before the timer for the confirmed finding began. The benchmark closed it before starting the second worker to bound memory consumption.
+The [opt-in benchmark](../benchmarks/response_timing.py) built the worker in a private temporary directory. It used Linux, ClamAV 1.5.5, daily database 28213, 3,628,208 loaded signatures and Landlock ABI 10. Both modes started the timer at the stable signature and digest callback, before the monitor recorded its finding. They stopped it after the independent responder returned from quarantine and committed its last activity record.
+
+### Warm independent engine
+
+The monitor's scanner and the responder used two concurrent native engines. A separate Python responder took 12.93 seconds from process launch to loading its engine. The benchmark waited for readiness before writing five distinct files. It called the monitor scan method, then sent the normal one-byte wakeup directly through a private pipe. The responder verified a temporary package inventory with the test user's ownership, claimed each request, scanned the same inode again and checked the policy twice. The benchmark checked both engine identities, both signature results, the ten authorizations, ledger order, file contents, permissions and inode continuity.
+
+| Trial | Stable match to committed response |
+| --- | ---: |
+| 1 | 106.12 ms |
+| 2 | 101.04 ms |
+| 3 | 129.07 ms |
+| 4 | 114.31 ms |
+| 5 | 120.55 ms |
+
+An earlier run before the startup checks were added measured a 113.40 ms median and 137.90 ms maximum. The temporary monitor heartbeat, guard account and health record were fixtures. This test omitted the managed relay's wakeup, the independent guard service and verification of an installed root-owned package. Keeping a second signature engine resident also costs memory. Cold startup remains relevant while the responder loads or when memory is limited.
+
+### Sequential cold engines
+
+This mode closed the first engine before loading the second to bound memory consumption. The table shows the latest run with file identity rechecked inside the vault transaction. Earlier runs measured 11.66 and 14.28 seconds from the first stable match to completion.
 
 | Measured interval | Elapsed |
 | --- | ---: |
-| Initial engine startup, outside the confirmed-finding interval | 11,507.91 ms |
-| Initial worker ready to first stable match and digest | 1.93 ms |
-| First stable match to queued request | 37.48 ms |
-| First worker shutdown, specific to this sequential test | 315.27 ms |
-| Independent engine startup | 11,240.08 ms |
-| Independent worker ready to repeated signature verdict | 2.69 ms |
-| Repeated verdict to completed quarantine and activity record | 44.97 ms |
-| Total from direct responder entry to completion | 11,300.02 ms |
-| Total from first stable match to completion | **11,661.67 ms** |
+| Initial engine startup, outside the confirmed-finding interval | 12,925.93 ms |
+| Initial worker ready to first stable match and digest | 1.99 ms |
+| First stable match to queued request | 37.25 ms |
+| First worker shutdown, specific to this sequential test | 315.44 ms |
+| Independent engine startup | 12,501.95 ms |
+| Independent worker ready to repeated signature verdict | 2.71 ms |
+| Repeated verdict to completed quarantine and activity record | 37.14 ms |
+| Total from direct responder entry to completion | 12,553.67 ms |
+| Total from first stable match to completion | **12,922.43 ms** |
 
 The totals overlap. They include bookkeeping beyond the listed individual phases. The test invoked [the monitor’s scan method](monitor.py) and [the responder](response.py) directly in the same Python program. Each used a separate native worker. A temporary health file and test account lookup supplied a ready guard. The test exercised the local activity chain, policy checks, request claiming, independent scan, exact digest comparison and authorization inside the [vault transaction](vault.py). It verified rejection of group-writable input, both authorization checks, the original inode and bytes, a mode of `0400` on the isolated file and `0700` on private directories.
 
-The benchmark excludes file discovery, relay scheduling, desktop notifications, Python job launch, installed-package verification and the independent guard service. A deployed monitor normally remains resident during response. This run cannot predict latency under concurrent load or demonstrate the installed privilege boundary.
+The sequential run excludes file discovery, relay scheduling, desktop notifications, Python job launch, installed-package verification and the independent guard service. A deployed monitor normally remains resident during response. The two modes use different verification paths and sample sizes. These results cannot predict production latency under load.
+
+### Managed guest measurement
+
+See the [managed VM results and timing bounds](VM-MANAGED.md) for the complete path from the monitor through the desktop relay and the independent responder.
+
+The [guest workload](vm/quarantine.py) runs only in the [disposable VM](vm/check-managed.py) as its test account. It waits for an installed monitor, healthy guard and activity checkpoint, opts in to automatic quarantine with process pausing disabled and starts the packaged desktop relay. It checks for distinct native worker children and observes five quarantines followed by one group-writable file that must remain in place. The guest then disables automatic quarantine, checks that the independent responder and its engine exit and requires another EICAR alert to leave its file intact. It manually restores the first quarantined item, verifies the original inode, data and permissions and waits for the guard to anchor the final activity. A headless display substitute accepts notifications. This test cannot verify visible desktop delivery.
+
+The guest cannot observe an internal Python callback from another process. It polls committed SQLite records with a 4 ms sleep and reports lower and upper bounds for elapsed time from the committed signature finding to the committed response. Each commit lies between the previous poll start and the first poll end that sees the record. The guest also reports time from file close to observing the result. These measurements include relay scheduling. CPU scheduling and guest disk latency can affect them substantially.
 
 ## Reproduce with local dependencies
 
@@ -28,6 +54,7 @@ Use an ordinary account from the repository root with the worker build dependenc
 
 ~~~sh
 python3 -IB benchmarks/response_timing.py --run
+python3 -IB benchmarks/response_timing.py --run --warm
 ~~~
 
-For locally unpacked development headers, add `--headers /path/to/unpacked-directory` as supported by [build.sh](build.sh). The benchmark prints aggregate JSON after cleanup. Without `--run` it only prints help.
+For locally unpacked development headers, add `--headers /path/to/unpacked-directory` as supported by [build.sh](build.sh). The benchmark prints timing data as JSON after cleanup. Without `--run` it only prints help.

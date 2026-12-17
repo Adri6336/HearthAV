@@ -41,8 +41,8 @@ int main(int argc, char **argv) {
     struct stat actual, expected;
     assert(!fstat(download_fd,&actual));
     // The test driver supplies a real temporary root. No account lookups.
-    if(getenv("EXPECT_GAP")) {
-        assert(gaps && !stat("Downloads",&expected) && actual.st_ino==expected.st_ino);
+    if(getenv("DEFAULT")) {
+        assert(!gaps && !stat("Downloads",&expected) && actual.st_ino==expected.st_ino);
         return 0;
     }
     if(getenv("NESTED")) {

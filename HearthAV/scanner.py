@@ -3,6 +3,7 @@
 import contextlib
 import hashlib
 import inspection
+import mountpolicy
 import functools
 import os
 from pathlib import Path
@@ -70,15 +71,27 @@ def _user_dirs(home, *, strict=False, config_open=None):
     return paths
 
 
+def downloads_target(home, config_open=None):
+    """Parse a bounded location for diagnostics. Does not authorize a response."""
+    path = _user_dirs(home, strict=True, config_open=config_open).get("DOWNLOAD", home / "Downloads")
+    if path.is_relative_to(mountpolicy.BASE):
+        return path
+    parts = path.relative_to(home).parts
+    if not parts or any(p.startswith(".") for p in parts) or len(os.fsencode(path)) >= 4096:
+        raise ValueError("Unsupported Downloads folder")
+    return path
+
+
 def response_root(*, home=None, config_open=None):
-    """Only a distinct, non-hidden folder under this home can opt in to actions."""
+    """Only an eligible home folder or the verified, fixed admin profile can opt in."""
     home = HOME if home is None else home
     try:
-        path = _user_dirs(home, strict=True, config_open=config_open).get("DOWNLOAD", home / "Downloads")
-        parts = path.relative_to(home).parts
-        if (parts and not any(p.startswith(".") for p in parts)
-                and len(os.fsencode(path)) < 4096):
-            return path
+        path = downloads_target(home, config_open)
+        if path.is_relative_to(mountpolicy.BASE):
+            if path != mountpolicy.downloads():
+                return None
+            mountpolicy.verify()
+        return path
     except (OSError, ValueError):
         pass
     return None
@@ -142,10 +155,11 @@ def regular(path):
 def walk(root, error, watch=None, *, optional=False, links=False, dirs_only=False):
     """Yield (path, lstat). Walk iteratively, never follow symlinks, skip special files."""
     root = Path(os.path.abspath(root))
+    external_vault = mountpolicy.quarantine()
     pending = [root]
     while pending:
         path = pending.pop()
-        if path == STATE or STATE in path.parents:
+        if path == STATE or STATE in path.parents or path.is_relative_to(external_vault):
             continue
         try:
             node = pinned(path)
@@ -225,7 +239,7 @@ def database_stamp():
 
 
 class Engine:
-    def __init__(self):
+    def __init__(self, *, startup_check=None):
         self.proc = self.sock = self.tmp = None
         self.info = {}
         try:
@@ -241,6 +255,18 @@ class Engine:
                     stdout=subprocess.DEVNULL, cwd=self.tmp.name,
                     env={"PATH": "/usr/bin:/bin", "LANG": "C", "TMPDIR": self.tmp.name})
             self.sock.settimeout(120)
+            if startup_check is not None:
+                # A warm responder can lose consent, its parent or memory
+                # headroom while signatures load. Preserve the overall deadline.
+                import select
+                deadline = time.monotonic() + self.sock.gettimeout()
+                while True:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError("ClamAV startup timed out")
+                    if select.select([self.sock], [], [], min(remaining, 1))[0]:
+                        break
+                    startup_check()
             reply = self.receive().split()
             if len(reply) != 6 or reply[0] != "READY":
                 raise RuntimeError("invalid ClamAV startup response")
@@ -258,10 +284,15 @@ class Engine:
         return packet.decode("utf-8", "replace")
 
     def scan(self, fd):
+        if self.sock.fileno() < 0:
+            raise RuntimeError("ClamAV connection closed")
         try:
             socket.send_fds(self.sock, [b"S"], [fd])
             result = self.receive()
-        except OSError as exc:
+        except (OSError, RuntimeError) as exc:
+            # Replies have no request ID. A late verdict must never be
+            # accepted as confirmation of a subsequent file in the batch.
+            self.sock.close()
             raise RuntimeError(f"ClamAV communication failure ({exc})") from exc
         if result == "OK":
             return None
@@ -274,7 +305,8 @@ class Engine:
         kind, _, message = result.partition(" ")
         if kind == "ERR":
             return "error", "ClamAV could not finish scanning. " + message
-        if kind not in ("HIT", "REVIEW"):
+        if kind not in ("HIT", "REVIEW") or not message:
+            self.sock.close()
             raise RuntimeError("invalid ClamAV scan response")
         if message.startswith(("Heuristics.Encrypted", "Heuristics.Limits", "Heuristics.Max")):
             return "limit", "ClamAV could not fully inspect this file. " + message
