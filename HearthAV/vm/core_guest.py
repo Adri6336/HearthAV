@@ -1,0 +1,158 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Stage benign controls for both core services in check-shield's offline guest."""
+from pathlib import Path
+import runpy
+import shutil
+import sys
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+
+CHECK = r"""#!/bin/sh
+set -eu
+grep -qw hearth_vm_fixture /proc/cmdline || exit 1
+sensor=hearthav-sensor@1000.service
+gate=hearthav-protect@1000.service
+job=hearthav-job@1000.service
+finish() {
+    rc=$?
+    trap - EXIT
+    journalctl -a --no-pager -u "$sensor" -u "$gate" -u "$job" -n 30 || :
+    echo "HEARTH-VM-EXIT $rc"
+    poweroff -f
+}
+trap finish EXIT
+cd /home/alex
+export HOME=/home/alex
+as_user() { /usr/bin/setpriv --reuid=1000 --regid=1000 --clear-groups "$@"; }
+identity() {
+    proc="/proc/$1/status"
+    grep -E '^(Uid|Gid|Cap|NoNewPrivs|Seccomp)' "$proc"
+    for field in CapEff CapInh CapPrm CapAmb; do
+        grep -Eq "^$field:[[:space:]]+0+$" "$proc"
+    done
+    grep -Eq '^NoNewPrivs:[[:space:]]+1$' "$proc"
+    grep -Eq '^Seccomp:[[:space:]]+2$' "$proc"
+    awk '/^Uid:/{exit ($2<61184 || $2>65519 || $2!=$3 || $2!=$4 || $2!=$5)}' "$proc"
+}
+systemctl start "$sensor"
+pid=$(systemctl show --value -p MainPID "$sensor")
+identity "$pid"
+child=$(cat "/proc/$pid/task/$pid/children" | awk 'NF==1 {print $1}')
+test -n "$child"
+identity "$child"
+as_user /usr/bin/npm -IBS /sensor_guest.py
+# A different local UID cannot obtain the desktop's snapshot.
+/usr/bin/setpriv --reuid=980 --regid=980 --clear-groups /usr/bin/python3 -IBS -c '
+import socket
+s = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+s.settimeout(2)
+s.connect("/run/hearthav-sensor-1000/alerts")
+if s.recv(4096):
+    raise RuntimeError("Unexpected access to another account")
+'
+# Credential enforcement is separately optional. No launch gate is expected yet.
+probe allow Downloads/control
+if grep -qw hearth_vm_no_lsm /proc/cmdline; then
+    if systemctl start "$gate"; then exit 1; fi
+    journalctl --no-pager -u "$gate" | grep -q 'Cannot confirm BPF LSM hooks'
+    echo CORE_INACTIVE_PASS
+else
+    systemctl start "$gate"
+    identity "$(systemctl show --value -p MainPID "$gate")"
+    as_user /usr/bin/python3 -IBS /lsm_guest.py
+    systemctl is-active "$sensor" "$gate"
+    # A fresh inode at an approved filename must not inherit the grant.
+    cp /usr/bin/cat /usr/bin/new-cat
+    mv /usr/bin/new-cat /usr/bin/cat
+    sleep 2
+    systemctl show --value -p StatusText "$gate" | grep 'Policy identity changed'
+    if as_user /usr/bin/cat .ssh/core-fixture; then exit 1; fi
+fi
+systemctl stop "$gate"
+probe allow Downloads/control
+# Deliberately pre-scope two benign sleeping children in a separate offline job.
+chown 0:0 /tmp
+chmod 1777 /tmp
+systemctl start dbus.socket dbus.service
+scratch=/tmp/hearthav-job-1000
+as_user mkdir -m 700 "$scratch"
+as_user /bin/sh -c 'printf "sleep 60 &\nsleep 60 &\nwait\n" > /tmp/hearthav-job-1000/run.sh'
+systemctl start "$job"
+cg=/sys/fs/cgroup$(systemctl show --value -p ControlGroup "$job")
+test "$cg" != /sys/fs/cgroup
+i=0
+while test "$(wc -l < "$cg/cgroup.procs")" -lt 3; do
+    i=$((i+1))
+    test "$i" -lt 50
+    usleep 50000
+done
+systemctl freeze "$job"
+grep -q '^frozen 1$' "$cg/cgroup.events"
+systemctl is-active "$sensor"
+systemctl thaw "$job"
+grep -q '^frozen 0$' "$cg/cgroup.events"
+systemctl stop "$job"
+echo CORE_JOB_PASS
+# Stop just the native event loop. The consumer must stop reporting health.
+kill -STOP "$pid"
+sleep 7
+test ! -f "/proc/$child/status" || grep -Eq '^State:[[:space:]]+Z' "/proc/$child/status"
+kill -CONT "$pid"
+i=0
+until systemctl is-active --quiet "$sensor" && test "$(systemctl show --value -p MainPID "$sensor")" != "$pid"; do
+    i=$((i+1))
+    test "$i" -lt 20
+    sleep 1
+done
+echo CORE_WATCHDOG_PASS
+systemctl stop "$sensor"
+test ! -e /run/hearthav-sensor-1000/alerts
+echo HEARTH-VM-PASS
+"""
+
+
+def prepare(stage, guest):
+    copy_deps = runpy.run_path(str(HERE/"check-managed.py"))["copy_deps"]
+    lib = guest/"usr/lib/hearthav-core"
+    lib.mkdir()
+    for name in ("hearth-gate", "hearth-sensor", "core.py", "correlation.py"):
+        src = stage/"usr/lib/hearthav-core"/name
+        shutil.copy(src, lib/name)
+        if not name.endswith(".py"):
+            copy_deps(src, guest)
+    shutil.copy(stage/"usr/bin/hearth-sandbox", guest/"usr/bin/hearth-sandbox")
+    copy_deps(stage/"usr/bin/hearth-sandbox", guest)
+    for role in ("sensor", "protect", "job"):
+        unit = "usr/lib/systemd/system/hearthav-"+role+"@.service"
+        shutil.copy(stage/unit, guest/unit)
+    override = guest/"etc/systemd/system/hearthav-protect@1000.service.d"
+    override.mkdir()
+    # Test-only grant. Never trust a generic reader on a workstation.
+    (override/"test.conf").write_text("[Service]\nExecStart=\nExecStart=/usr/lib/hearthav-core/"
+                                     "hearth-gate --core 1000 --ssh /usr/bin/cat\n")
+    for folder in (".ssh", ".aws", ".config/chromium", "Documents", ".gnupg"):
+        dest = guest/"home/alex"/folder
+        dest.mkdir(mode=0o700)
+        (dest/"core-fixture").write_bytes(b"fixture\n")
+    # systemctl freeze uses the system bus even for root.
+    for name in ("usr/share/dbus-1/system.conf", "usr/share/dbus-1/system.d/org.freedesktop.systemd1.conf",
+                 "usr/lib/systemd/system/dbus.socket", "usr/lib/systemd/system/dbus.service"):
+        (guest/name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy("/"+name, guest/name)
+    with (guest/"etc/passwd").open("a") as f:
+        print("messagebus:x:981:981::/:/bin/false", file=f)
+    with (guest/"etc/group").open("a") as f:
+        print("messagebus:x:981:", file=f)
+    for path in ("usr/bin/python3", "usr/bin/cat", "usr/bin/dbus-daemon"):
+        shutil.copy("/"+path, guest/path)
+        copy_deps("/"+path, guest)
+    # An inert process name drives the package-manager rule. No package install.
+    shutil.copy(guest/"usr/bin/python3", guest/"usr/bin/npm")
+    stdlib = f"usr/lib/python{sys.version_info.major}.{sys.version_info.minor}"
+    shutil.copytree("/"+stdlib, guest/stdlib, symlinks=True,
+                    ignore=shutil.ignore_patterns("__pycache__", "site-packages", "dist-packages"))
+    shutil.copy(ROOT/"lsm/guest.py", guest/"lsm_guest.py")
+    shutil.copy(HERE/"sensor_guest.py", guest/"sensor_guest.py")
+    shutil.copy(ROOT/"core_alerts.py", lib/"core_alerts.py")
+    (guest/"check").write_text(CHECK)

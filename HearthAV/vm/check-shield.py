@@ -5,6 +5,7 @@ import argparse
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -232,20 +233,29 @@ def main():
     parser.add_argument("--bios")
     parser.add_argument("--firmware")
     parser.add_argument("--lib-path")
+    parser.add_argument("--core", type=Path, help="test a build-core.py staging tree instead of fanotify")
+    parser.add_argument("--no-bpf-lsm", action="store_true", help="test sensor operation and gate refusal without BPF LSM")
     args = parser.parse_args()
+    if args.no_bpf_lsm and not args.core:
+        parser.error("--no-bpf-lsm requires --core")
     os.umask(0o022)  # Guest home and directories must not be group writable.
     with tempfile.TemporaryDirectory(prefix="hearth-shield-") as folder:
         base = Path(folder)
         guest = base/"guest"
         disk = base/"guest.raw"
         stage(base, guest)
+        if args.core:
+            runpy.run_path(str(HERE/"core_guest.py"))["prepare"](args.core, guest)
         subprocess.run(["mke2fs", "-q", "-t", "ext4", "-d", guest, "-F", "-E", "root_owner=0:0",
                         disk, "160M"], check=True)
+        extra = ""
+        if args.core:
+            extra = " lsm=landlock,yama hearth_vm_no_lsm" if args.no_bpf_lsm else " lsm=landlock,yama,bpf"
         cmd = [args.qemu, "-no-user-config", "-nodefaults", "-display", "none", "-serial", "stdio",
                "-monitor", "none", "-nic", "none", "-accel", "tcg", "-cpu", "max", "-m", "512M",
                "-no-reboot", "-kernel", args.kernel, "-append",
                "console=ttyS0 root=/dev/vda rw init=/init panic=-1 loglevel=3 hearth_vm_fixture "
-               "systemd.show_status=0 systemd.log_target=console",
+               "systemd.show_status=0 systemd.log_target=console" + extra,
                "-drive", f"file={disk},if=virtio,format=raw,snapshot=on"]
         if args.bios:
             cmd.extend(["-bios", args.bios])
@@ -264,6 +274,9 @@ def main():
             raise SystemExit("Guest timed out.")
         lines = out.decode(errors="replace").splitlines()
         print("\n".join(lines))
+        policy = "CORE_INACTIVE_PASS" if args.no_bpf_lsm else "CORE_LSM_PASS"
+        if args.core and not {"CORE_SENSOR_PASS", policy, "CORE_JOB_PASS", "CORE_WATCHDOG_PASS"}.issubset(lines):
+            raise SystemExit("Missing core guest checks.")
         if result.returncode or "HEARTH-VM-PASS" not in lines or "HEARTH-VM-EXIT 0" not in lines:
             raise SystemExit("Guest verification failed.")
 

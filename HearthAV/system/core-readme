@@ -1,0 +1,24 @@
+HearthAV core development build
+
+For disposable test systems only. No service starts on installation. Read
+HearthAV/CORE.md in the matching source tree before enabling anything.
+The desktop monitor and the ClamAV scanner are distributed separately.
+
+hearthav-sensor@UID.service observes a numeric UID (1000 through 59999).
+Its journal contains advisory behavior signals and loss notifications.
+An alert alone never authorizes quarantine or a process action.
+
+hearthav-protect@UID.service enforces a separate kernel policy. Without
+administrator-configured grants it blocks access to the user's SSH, GPG,
+cloud and browser profile files and changes to Documents. It also denies
+execution and executable file mappings from Downloads. Keep an independent
+administrator session available. Stop this unit to detach the policy.
+
+hearth-sandbox runs offline commands in private disposable project copies.
+hearthav-job@UID.service runs /bin/sh ./run.sh in /tmp/hearthav-job-UID
+as that UID inside the sandbox. Start it manually only for an intended
+desktop account. Never start it against an unreviewed existing directory.
+
+Stop jobs and disable and stop enabled instances before removal or upgrade.
+After package changes run systemctl daemon-reload. Recheck identities,
+unit definitions, kernel support and grants before restarting services.
