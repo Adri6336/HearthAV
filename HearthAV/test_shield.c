@@ -62,6 +62,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     assert(!stat("Incoming folder",&expected) && actual.st_ino==expected.st_ino);
+    maintain_tree(monotime());
     mark_tree(dup(download_fd),0,"");
     assert(!gaps && directories==1 && marks==1);
     drop();
@@ -82,10 +83,13 @@ int main(int argc, char **argv) {
         assert(!gaps && directories==4);
         assert(!rename("Incoming folder/a","Incoming folder/c"));
         drain();
-        assert(directories==4 && branches[0].wd==root_wd);
+        maintain_tree(monotime()+1500);
+        assert(!gaps && directories==4 && branches[0].wd==root_wd);
         assert(!rename("Incoming folder/c","detached"));
         drain();
-        assert(directories==2 && !strcmp(branches[1].relative,"ab"));
+        assert(!gaps && directories==2 && !strcmp(branches[1].relative,"ab"));
+        maintain_tree(monotime()+1500);
+        assert(gaps);
         assert(!mkdir("Incoming folder/ab/later",0700));
         drain();
         assert(directories==3 && !strcmp(branches[2].relative,"ab/later"));
@@ -115,6 +119,7 @@ int main(int argc, char **argv) {
     assert(fcntl(e.fd,F_GETFD)==-1 && errno==EBADF);
     assert(!rename("Incoming folder/bundle","outside"));
     drain();
+    maintain_tree(monotime()+1500);
     assert(gaps && directories==3);
     assert(!mkdir("outside/after",0700));
     struct pollfd pending={tree,POLLIN,0};
@@ -129,5 +134,12 @@ int main(int argc, char **argv) {
     assert(!mkdir("Incoming folder/over-limit",0700));
     drain();
     assert(gaps && marks==5);
+    maintain_tree(work_until-1);
+    assert(entries==MAX_ENTRIES);
+    maintain_tree(work_until);
+    assert(gaps && !entries);
+    assert(!mkdir("Incoming folder/next-window",0700));
+    drain();
+    assert(gaps && marks==6 && entries>0);
     return 0;
 }

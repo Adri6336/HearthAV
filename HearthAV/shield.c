@@ -33,7 +33,7 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { MAX_DIRS=256, MAX_ENTRIES=32768, MAX_DEPTH=12 };
+enum { MAX_DIRS=256, MAX_ENTRIES=32768, MAX_DEPTH=12, MAX_MOVES=64, WORK_MS=60000 };
 static int barrier, tree, roots, runtime, notify_fd;
 static int download_fd=-1, config_wd=-1, home_wd=-1;
 static struct ancestor {
@@ -43,6 +43,8 @@ static struct ancestor {
 static unsigned parent_count;
 static uid_t owner;
 static unsigned directories, entries, protected, gaps;
+static long work_until;
+static struct { uint32_t cookie; long expires; } moves[MAX_MOVES];
 static unsigned long long denied, changes, overflow;
 static struct branch {
     int wd, depth;
@@ -61,6 +63,35 @@ static long monotime(void) {
     struct timespec ts;
     if (clock_gettime(CLOCK_MONOTONIC, &ts)) fail("clock");
     return ts.tv_sec*1000L + ts.tv_nsec/1000000L;
+}
+// A new window permits future registrations. A previous missed registration
+// still warrants review, so this never clears an existing gap.
+static void maintain_tree(long now) {
+    if(now>=work_until) { entries=0; work_until=now+WORK_MS; }
+    for(unsigned i=0;i<MAX_MOVES;i++) {
+        if(moves[i].cookie && now>=moves[i].expires) {
+            moves[i].cookie=0;
+            gaps=1; // fanotify marks may have followed a move outside the tree
+        }
+    }
+}
+// The two halves of a rename can arrive in different reads. Only retain
+// bounded, short-lived kernel cookies, never a pathname to reopen later.
+static void moved_from(uint32_t cookie) {
+    if(cookie) for(unsigned i=0;i<MAX_MOVES;i++) {
+        if(moves[i].cookie) continue;
+        moves[i].cookie=cookie;
+        moves[i].expires=monotime()+1000;
+        return;
+    }
+    gaps=1;
+}
+static void moved_to(uint32_t cookie) {
+    if(cookie) for(unsigned i=0;i<MAX_MOVES;i++) {
+        if(moves[i].cookie!=cookie) continue;
+        moves[i].cookie=0;
+        return;
+    }
 }
 static const struct open_how below={.flags=O_RDONLY|O_CLOEXEC|O_DIRECTORY|O_NONBLOCK,
     .resolve=RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_XDEV};
@@ -292,11 +323,12 @@ static void directory_event(const struct inotify_event *e) {
         if(!child_path(child,b->relative,e->name)) { gaps=1; return; }
         if(e->mask&IN_MOVED_FROM) {
             retire_branch(child);
-            gaps=1; // established fanotify marks can follow moved directories
+            moved_from(e->cookie);
             return;
         }
+        if(e->mask&IN_MOVED_TO) moved_to(e->cookie);
         if(download_fd<0 || entries>=MAX_ENTRIES) { gaps=1; return; }
-        entries++; // include failed enrollments in the per-run work bound
+        entries++; // include failed enrollments in the work budget
         // Always resolve from the original root, never from a moved-out parent.
         mark_tree(pinned(download_fd,child,1),b->depth+1,child);
         return;
@@ -489,6 +521,7 @@ static void registrar(pid_t parent, int report, int user_home, const char *home)
     int initial=dup(download_fd);
     if(initial<0) fail("duplicate root");
     confine(report);
+    maintain_tree(monotime());
     mark_tree(initial,0,"");
     if(!directories) _exit(1);
     struct pollfd p={tree,POLLIN,0};
@@ -499,6 +532,7 @@ static void registrar(pid_t parent, int report, int user_home, const char *home)
     long next=0;
     for(;;) {
         long now=monotime();
+        maintain_tree(now);
         struct registration state={directories,!!gaps,overflow};
         if(now>=next || last.directories!=directories || last.gaps!=state.gaps || last.overflow!=overflow) {
             ssize_t n=write(report,&state,sizeof(state));
