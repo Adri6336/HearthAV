@@ -1,0 +1,296 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! Local, advisory-only evaluation of a single boot's normalized events.
+//! A replay has no I/O, no authority to contain a process and no way to
+//! confer positive package trust through the wire format.
+#![forbid(unsafe_code)]
+
+mod graph;
+pub mod packages;
+mod rules;
+pub mod scorer;
+
+use graph::{recent, Graph, Lineage};
+use hearth_abi::{Class, Event, Kind, Reason, MEMFD, SECOND};
+use rules::{Rule, RULES};
+use scorer::{FactorizedEvent, HierarchicalMarkovScorer, Learner, SurpriseScorer};
+use std::collections::HashMap;
+
+const MAX_USERS: usize = 64;
+const MAJOR_THRESHOLD: f32 = 8.;
+const FUSION_WINDOW: u64 = 5 * 60 * SECOND;
+
+#[derive(Clone, Debug, Default)]
+pub struct Card {
+    pub uid: u32,
+    pub pid: u32,
+    pub start: u64,
+    pub ts: u64,
+    pub zone_id: u32,
+    pub cgroup: u64,
+    pub lineage: u64,
+    pub rule: &'static str,
+    pub major: bool,
+    pub score: f32,
+    pub p: f32,
+    pub factors: [(&'static str, f32); 3],
+}
+
+/// Supplementary, locally derived predicates. None may authorize an action.
+#[derive(Default, Clone, Copy)]
+pub struct Context {
+    pub hour_bucket: Option<u8>,
+    pub idle: Option<bool>,
+    pub ephemeral_exec: bool,
+    pub tls_mismatch: bool,
+    pub network_burst: bool,
+}
+
+pub struct Pipeline {
+    graph: Graph,
+    packages: packages::PackageIndex,
+    learners: HashMap<u32, Learner>,
+    factory: fn() -> Box<dyn SurpriseScorer>,
+}
+
+impl Default for Pipeline {
+    fn default() -> Self {
+        Self::with_scorer(|| Box::<HierarchicalMarkovScorer>::default())
+    }
+}
+
+fn network_class(e: &Event) -> u8 {
+    use std::net::IpAddr;
+    if !matches!(e.kind, Kind::Connect | Kind::Sendmsg) {
+        return 0;
+    }
+    if e.class == Class::LocalDns {
+        return 1;
+    }
+    if e.class == Class::Dns {
+        return 2;
+    }
+    match e.destination().map(|ip| ip.to_canonical()) {
+        Some(IpAddr::V4(v)) if v.is_link_local() || v.is_private() => 3,
+        Some(IpAddr::V6(v)) if v.is_unicast_link_local() || v.is_unique_local() => 3,
+        _ => match e.port {
+            0 => 4,
+            80 | 443 => 5,
+            22 => 6,
+            1..=1023 => 7,
+            _ => 8,
+        },
+    }
+}
+
+fn fused(l: &Lineage, ts: u64, context: f32) -> (f32, u32) {
+    let mut symbolic = 0.;
+    let mut tactics = 0u32;
+    for &r in RULES {
+        if r.weight() > 0. && recent(ts, l.last_rule[r as usize], FUSION_WINDOW) {
+            symbolic += r.weight();
+            if r.weight() >= 0.8 {
+                tactics |= r.tactic()
+            }
+        }
+    }
+    let n = tactics.count_ones();
+    symbolic *= 1. + 0.15 * n.saturating_sub(1) as f32;
+    let neural = (0.35 * l.potential.value(ts, false)).min(4.);
+    (
+        symbolic + neural + 0.4 * (symbolic * neural).sqrt() + context,
+        n,
+    )
+}
+
+impl Pipeline {
+    pub fn with_scorer(factory: fn() -> Box<dyn SurpriseScorer>) -> Self {
+        Self {
+            graph: Graph::default(),
+            packages: packages::PackageIndex::default(),
+            learners: HashMap::new(),
+            factory,
+        }
+    }
+    /// Optional system inventory. No file access in the default replay path.
+    pub fn load_packages(&mut self, path: &std::path::Path) -> std::io::Result<()> {
+        self.packages = packages::PackageIndex::load(path)?;
+        Ok(())
+    }
+    pub fn feed(&mut self, frame: &[u8]) -> Result<Vec<Card>, &'static str> {
+        self.feed_with_context(frame, Context::default())
+    }
+    pub fn feed_with_context(
+        &mut self,
+        frame: &[u8],
+        context: Context,
+    ) -> Result<Vec<Card>, &'static str> {
+        self.feed_observed(frame, context, |_| {})
+    }
+
+    /// Offline evaluation hook. The service uses feed_with_context, which
+    /// drops the categorical observations.
+    pub fn feed_observed(
+        &mut self,
+        frame: &[u8],
+        context: Context,
+        observe: impl FnOnce(&FactorizedEvent),
+    ) -> Result<Vec<Card>, &'static str> {
+        let e = Event::decode(frame)?;
+        let mut cards = Vec::new();
+        if !self.learners.contains_key(&e.uid) && self.learners.len() >= MAX_USERS {
+            return Err("sensor account limit");
+        }
+        let learner = self
+            .learners
+            .entry(e.uid)
+            .or_insert_with(|| Learner::new((self.factory)()));
+        match e.kind {
+            Kind::Heartbeat => return Ok(cards),
+            Kind::Loss => {
+                learner.lost();
+                cards.push(Card {
+                    rule: "sensor.telemetry_loss",
+                    uid: e.uid,
+                    ts: e.ts,
+                    p: 1.,
+                    ..Card::default()
+                });
+                return Ok(cards);
+            }
+            Kind::Exit if e.reason == Reason::None => {
+                self.graph.exit(&e);
+                return Ok(cards);
+            }
+            _ => (),
+        }
+
+        let mut proc = self.graph.begin(&e);
+        let family = proc.lineage.clone();
+        let mut l = family.lock().unwrap();
+        let known = self.graph.lookup(&e, &mut l);
+        let source = rules::provenance(&e, &mut proc, &mut l, known);
+        if e.kind == Kind::Exec && e.reason == Reason::None {
+            proc.package = self.packages.lookup(e.ts, e.dev, e.ino);
+            proc.ephemeral = context.ephemeral_exec || known || e.class == Class::Download;
+        }
+
+        let event = FactorizedEvent {
+            actor_role: proc.actor_role,
+            parent_role: proc.parent_role,
+            action_verb: e.kind as u8,
+            target_class: e.class as u16,
+            net_class: network_class(&e),
+            hour_bucket: context.hour_bucket.filter(|&x| x < 8).unwrap_or(8),
+            idle_regime: context.idle.map_or(2, u8::from),
+            is_agent_zone: e.zone_id != 0,
+            log_dt_bucket: e
+                .ts
+                .saturating_sub(l.last_event)
+                .checked_ilog2()
+                .unwrap_or(0) as u8,
+            previous: l.previous,
+        };
+        if e.ts >= l.last_event {
+            l.previous = [event.action_verb + 1, l.previous[0]];
+            l.last_event = e.ts
+        }
+        observe(&event);
+        let prediction = learner.model.score_event(&event, l.id);
+        let p = learner.calibrator.p_value(&prediction);
+        let unusual = p < 0.01;
+        if unusual {
+            l.potential.add(e.ts, -p.ln())
+        }
+
+        let kernel = rules::reason_rule(e.reason);
+        // A denied attempt is not a second, successful observation of the
+        // underlying action. Avoid advancing document counts on denials.
+        let rule = kernel.or_else(|| rules::correlate(&e, &mut proc, &mut l));
+        let hard = rules::tier_zero(&e);
+        let report = rule.filter(|&r| l.report(r, e.ts));
+
+        for (weak, matched) in [
+            (
+                Rule::ScriptSecret,
+                e.kind == Kind::Open
+                    && e.class == Class::Credential
+                    && proc.activity.interpreter != 0,
+            ),
+            (
+                Rule::Startup,
+                e.class == Class::Persistence && matches!(e.kind, Kind::Write | Kind::Rename),
+            ),
+            (Rule::TlsMismatch, context.tls_mismatch),
+            (Rule::NetworkBurst, context.network_burst),
+        ] {
+            if matched {
+                l.last_rule[weak as usize] = e.ts;
+                l.exclude()
+            }
+        }
+        let memory = e.class == Class::MemfdExec || e.taint_flags & MEMFD != 0;
+        if rule.is_some() || unusual || proc.ephemeral || e.zone_id != 0 || memory {
+            l.exclude()
+        }
+        // A missing birth record may indicate an evicted, tainted
+        // process. Continue detection without automatic training.
+        if proc.known_birth {
+            learner.observe(e.ts, event, &l.unsafe_lineage);
+        }
+
+        let adjustment = if report.is_some() || unusual {
+            self.packages.adjustment(e.ts, proc.package)
+        } else {
+            0.
+        } + if proc.ephemeral { 1.5 } else { 0. }
+            + if memory || e.zone_id != 0 { 2. } else { 0. };
+        let (score, tactics) = fused(&l, e.ts, adjustment);
+        let card = Card {
+            uid: e.uid,
+            pid: e.pid,
+            start: e.start,
+            ts: e.ts,
+            zone_id: e.zone_id,
+            cgroup: e.cgroup,
+            lineage: l.id,
+            p,
+            score,
+            factors: prediction
+                .top_factors
+                .map(|t| (t.feature, t.surprisal_nats)),
+            ..Card::default()
+        };
+        if let Some(r) = report {
+            cards.push(Card {
+                rule: r.id(),
+                ..card.clone()
+            })
+        }
+        if unusual && (l.last_quiet == 0 || e.ts.saturating_sub(l.last_quiet) >= SECOND) {
+            l.last_quiet = e.ts;
+            cards.push(Card {
+                rule: "fusion.suspicion",
+                ..card.clone()
+            })
+        }
+        // Weak or statistical evidence alone never raises a major alarm.
+        // Hard invariants bypass numerical thresholds, not output dedup.
+        if (hard
+            || (report.is_some_and(|r| r.weight() >= 0.8)
+                && tactics >= 2
+                && score >= MAJOR_THRESHOLD))
+            && (l.last_major == 0 || e.ts.saturating_sub(l.last_major) >= 60 * SECOND)
+        {
+            l.last_major = e.ts;
+            cards.push(Card {
+                rule: "fusion.major",
+                major: true,
+                ..card
+            })
+        }
+
+        drop(l);
+        self.graph.finish(&e, proc, source);
+        Ok(cards)
+    }
+}

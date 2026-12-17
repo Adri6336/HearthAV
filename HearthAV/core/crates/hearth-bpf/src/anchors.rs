@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! Trusted, descriptor-relative classification anchors. No account process
+//! supplies a pathname, inode number or file descriptor to the service.
+use crate::wire::bad;
+use std::{
+    ffi::CString,
+    fs::{File, OpenOptions},
+    io::{Error, Read, Result},
+    os::{
+        fd::{AsRawFd, FromRawFd},
+        unix::fs::{MetadataExt, OpenOptionsExt},
+    },
+};
+
+const DIR: i32 = libc::O_PATH | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
+const PASSWD_LIMIT: u64 = 4 * 1024 * 1024;
+pub type Settings = [u8; 120];
+
+fn child(parent: &File, name: &str) -> Result<File> {
+    if matches!(name, "" | "." | "..") || name.contains('/') {
+        return Err(bad("invalid anchor component"));
+    }
+    let c = CString::new(name).map_err(|_| bad("invalid anchor name"))?;
+    // SAFETY: parent and c outlive the call, DIR never creates files, and a
+    // nonnegative return is a fresh descriptor owned solely by the File.
+    let fd = unsafe { libc::openat(parent.as_raw_fd(), c.as_ptr(), DIR) };
+    if fd < 0 {
+        return Err(Error::last_os_error());
+    }
+    Ok(unsafe { File::from_raw_fd(fd) })
+}
+
+struct Anchor {
+    id: [u8; 16],
+    dir: File,
+}
+impl Anchor {
+    fn checked(dir: File, uid: u32) -> Result<Self> {
+        let st = dir.metadata()?;
+        if !st.is_dir() || st.uid() != uid || (uid == 0 && st.mode() & 0o022 != 0) {
+            return Err(bad("untrusted anchor directory"));
+        }
+        let id = super::live::identity(st.dev(), st.ino())?;
+        Ok(Self { id, dir })
+    }
+
+    // All ancestors of an account root are administrator-controlled. This
+    // prevents swapping an intermediate directory with a same-name decoy.
+    fn open(path: &str, owner: u32) -> Result<Self> {
+        let path = path
+            .strip_prefix('/')
+            .ok_or_else(|| bad("relative anchor"))?;
+        let mut components = path.split('/').peekable();
+        let root = OpenOptions::new().read(true).custom_flags(DIR).open("/")?;
+        let mut dir = Self::checked(root, 0)?;
+        while let Some(name) = components.next() {
+            let uid = if components.peek().is_none() {
+                owner
+            } else {
+                0
+            };
+            dir = Self::checked(child(&dir.dir, name)?, uid)?;
+        }
+        Ok(dir)
+    }
+
+    fn subdir(&self, name: &str, owner: u32) -> Result<Self> {
+        Self::checked(child(&self.dir, name)?, owner)
+    }
+
+    fn pin(self, slot: &mut [u8; 16], pins: &mut Vec<File>) {
+        *slot = self.id;
+        pins.push(self.dir);
+    }
+}
+
+// Match one local account. Concurrent replacement of passwd cannot change
+// the file while it is being read. Duplicate uid entries are ambiguous.
+fn home_for(passwd: &str, uid: u32) -> Option<&str> {
+    let mut home = None;
+    for row in passwd.lines() {
+        let mut fields = row.split(':');
+        if fields.nth(2).and_then(|v| v.parse::<u32>().ok()) != Some(uid) {
+            continue;
+        }
+        let path = fields.nth(2)?;
+        fields.next()?;
+        if fields.next().is_some() || home.is_some() || path.len() >= libc::PATH_MAX as usize {
+            return None;
+        }
+        home = Some(path);
+    }
+    home
+}
+
+pub struct Anchors {
+    passwd: String,
+    system: [[u8; 16]; 3],
+    pins: Vec<File>,
+}
+impl Anchors {
+    pub fn open() -> Result<Self> {
+        let mut pins = vec![];
+        let mut system = [[0; 16]; 3];
+        Anchor::open("/etc", 0)?.pin(&mut system[0], &mut pins);
+        Anchor::open("/usr", 0)?.pin(&mut system[2], &mut pins);
+        if let Ok(spool) = Anchor::open("/var/spool", 0) {
+            spool.pin(&mut system[1], &mut pins);
+        }
+        let file = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open("/etc/passwd")?;
+        let st = file.metadata()?;
+        if !st.is_file() || st.uid() != 0 || st.mode() & 0o022 != 0 || st.len() > PASSWD_LIMIT {
+            return Err(bad("untrusted local account database"));
+        }
+        let mut passwd = String::new();
+        if file.take(PASSWD_LIMIT + 1).read_to_string(&mut passwd)? as u64 > PASSWD_LIMIT {
+            return Err(bad("oversize local account database"));
+        }
+        Ok(Self {
+            passwd,
+            system,
+            pins,
+        })
+    }
+
+    pub fn account(&mut self, uid: u32) -> (Settings, Option<String>) {
+        let mut slots = [[0u8; 16]; 7];
+        slots[1..4].copy_from_slice(&self.system);
+        let home = home_for(&self.passwd, uid).and_then(|path| {
+            let home = Anchor::open(path, uid).ok()?;
+            // The final home descriptor needs no search permission. With a
+            // private 0700 home the BPF walk still classifies by child name.
+            for (name, slot) in [("Documents", 4), ("Downloads", 5)] {
+                if let Ok(child) = home.subdir(name, uid) {
+                    child.pin(&mut slots[slot], &mut self.pins);
+                }
+            }
+            home.pin(&mut slots[0], &mut self.pins);
+            Some(path.to_owned())
+        });
+        if let Ok(dir) = Anchor::open(&format!("/srv/hearthav/{uid}/Downloads"), uid) {
+            dir.pin(&mut slots[6], &mut self.pins);
+        }
+        let mut cfg = [0; 120];
+        for (out, id) in cfg.chunks_exact_mut(16).zip(slots) {
+            out.copy_from_slice(&id);
+        }
+        cfg[112..116].copy_from_slice(&uid.to_ne_bytes());
+        (cfg, home)
+    }
+
+    pub fn into_pins(self) -> Vec<File> {
+        self.pins
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn single_local_home_only() {
+        let row = "alex:x:1000:1000::/home/alex:/bin/sh\n";
+        assert_eq!(home_for(row, 1000), Some("/home/alex"));
+        assert_eq!(home_for(row, 1001), None);
+        assert_eq!(home_for(&row.repeat(2), 1000), None);
+        assert_eq!(home_for("alex:x:1000:1000::/home/alex", 1000), None);
+        assert_eq!(home_for("alex:x:1000:1000::/home/alex::", 1000), None);
+    }
+
+    #[test]
+    fn components_are_pinned_without_following_links() -> Result<()> {
+        use std::{fs, os::unix::fs::symlink};
+        let path = std::env::temp_dir().join(format!("hearth-anchors-{}", std::process::id()));
+        fs::create_dir(&path)?;
+        let parent = File::open(&path)?;
+        fs::create_dir(path.join("real"))?;
+        symlink("real", path.join("alias"))?;
+        for component in ["", ".", "..", "a/b", "bad\0name", "alias"] {
+            assert!(child(&parent, component).is_err());
+        }
+        let real = child(&parent, "real")?;
+        let uid = real.metadata()?.uid();
+        assert!(Anchor::checked(real.try_clone()?, uid ^ 1).is_err());
+        let pinned = Anchor::checked(real, uid)?;
+        fs::remove_dir(path.join("real"))?;
+        fs::create_dir(path.join("real"))?;
+        assert_ne!(
+            pinned.dir.metadata()?.ino(),
+            child(&parent, "real")?.metadata()?.ino()
+        );
+        fs::remove_dir_all(path)
+    }
+}

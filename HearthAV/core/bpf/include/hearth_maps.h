@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#pragma once
+#include "hearth_abi.h"
+
+#define MAP(name,kind,k,v,n,f) struct { __uint(type, BPF_MAP_TYPE_##kind); \
+    __uint(max_entries,n); __uint(map_flags,f); __type(key,k); __type(value,v); } name SEC(".maps")
+#define CONFIG(name,k,v,n) MAP(name,HASH,k,v,n,BPF_F_RDONLY_PROG)
+#define STATE(name,v) MAP(name,ARRAY,__u32,v,1,BPF_F_RDONLY_PROG)
+#define TRACK(name,k,v,n) MAP(name,LRU_HASH,k,v,n,BPF_F_RDONLY)
+#define RING(name,mb) struct { __uint(type, BPF_MAP_TYPE_RINGBUF); __uint(max_entries, mb * 1024 * 1024); } name SEC(".maps")
+CONFIG(enrolled_uids,__u32,struct settings,64);
+CONFIG(categories,struct component,__u32,128);
+MAP(drops,HASH,__u32,__u64,64,BPF_F_NO_PREALLOC);
+RING(rb_telemetry,8);
+RING(rb_priority,2);
+TRACK(origins,struct origin_key,struct hint,16384);
+TRACK(inputs,struct process_key,__u64,8192);
+TRACK(proc_lineage_map,struct process_key,struct proc_lineage,65536);
+CONFIG(quarantine_cgroup_map,__u64,__u32,4096);
+CONFIG(quarantine_lineage_map,__u64,__u32,4096);
+CONFIG(agent_cgroups,__u64,__u32,4096);
+MAP(zone_dns_allow_map,LRU_HASH,struct dns_key,__u64,32768,BPF_F_RDONLY_PROG);
+STATE(global_policy_epoch,__u64);
+STATE(active_slot_idx,__u32);
+STATE(self_protect_cfg,struct self_cfg);
+MAP(observed,ARRAY,__u32,__u32,1,BPF_F_RDONLY);
+MAP(daemon_start,ARRAY,__u32,__u64,1,BPF_F_RDONLY);
+MAP(sk_verdict_storage,SK_STORAGE,int,struct sk_policy_cache,0,BPF_F_NO_PREALLOC);
+
+#define LPM(name,k) struct name { __uint(type, BPF_MAP_TYPE_LPM_TRIE); \
+    __uint(map_flags, BPF_F_NO_PREALLOC); __uint(max_entries,250000); \
+    __type(key,k); __type(value,__u32); }
+#define SLOTS(name,t) struct { __uint(type,BPF_MAP_TYPE_ARRAY_OF_MAPS); \
+    __uint(max_entries,2); __type(key,__u32); __array(values,struct t); } name SEC(".maps")
+LPM(v4_trie,struct v4_key) v4_initial SEC(".maps");
+LPM(v6_trie,struct v6_key) v6_initial SEC(".maps");
+SLOTS(blocklist_v4_outer,v4_trie) = {.values={&v4_initial}};
+SLOTS(blocklist_v6_outer,v6_trie) = {.values={&v6_initial}};
+// First 32 key bits discriminate protocol and destination port. Port 0
+// matches all ports. Family 0 holds the mode for this exact revision.
+struct outgoing_key { __u32 bits; __u8 family, protocol; __be16 port; __u8 ip[16]; };
+_Static_assert(sizeof(struct outgoing_key)==24, "outbound service ABI");
+struct outgoing_trie {
+    __uint(type, BPF_MAP_TYPE_LPM_TRIE);
+    __uint(map_flags, BPF_F_NO_PREALLOC);
+    __uint(max_entries,1025);
+    __type(key,struct outgoing_key);
+    __type(value,__u32);
+} outgoing_initial SEC(".maps");
+SLOTS(outgoing_slots,outgoing_trie) = {.values={&outgoing_initial}};
+CONFIG(stub_owners,__u32,__u32,256);
+CONFIG(zone_stubs,__u32,__u32,256);
+struct resolver { __u32 zone; __be32 original; };
+MAP(dns_origins,SK_STORAGE,int,struct resolver,0,BPF_F_NO_PREALLOC);

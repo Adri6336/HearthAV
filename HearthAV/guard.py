@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 
-RELEASE = "4.1.0~rc1"
+RELEASE = "4.1.0~rc2~dev4.1"
 SYSUSERS = "usr/lib/sysusers.d/hearthav.conf"
 LIB = "usr/lib/hearthav"
 MANIFEST = "usr/share/hearthav/integrity.json"
@@ -30,6 +30,12 @@ CORE_COMMANDS = {CORE_LIB+"/hearth-sensor", CORE_LIB+"/hearth-gate", "usr/bin/he
 CORE_FILES = CORE_COMMANDS | {CORE_LIB+"/core.py", CORE_LIB+"/correlation.py",
                               CORE_DOC+"/README", CORE_DOC+"/copyright"} | {
     f"usr/lib/systemd/system/hearthav-{role}@.service" for role in ("sensor", "protect", "job")}
+UNIFIED_COMMANDS = {"usr/bin/hearth-sandbox", "usr/bin/hearth-ctl"} | {
+    CORE_LIB+"/"+name for name in ("hearthd", "hearth-recovery", "hearth-feedd", "hearth-scan-worker")}
+UNIFIED_FILES = UNIFIED_COMMANDS | {CORE_DOC+"/README", CORE_DOC+"/copyright",
+    "usr/lib/sysusers.d/hearthd.conf"} | {"usr/lib/systemd/system/"+name for name in (
+    "hearthav-job@.service", "hearthd.service", "hearth-recovery.service", "hearth-feedd.service",
+    "hearth-feedd.timer", "hearth-agent.slice")}
 CORE_ROLES = {"sensor": ("sensor", "all", "Kernel event stream connected"),
               "protect": ("guard", "main", "Core file and executable mapping policy active")}
 CORE_UID = re.compile(r"[1-9][0-9]{3}|[1-5][0-9]{4}")
@@ -226,7 +232,7 @@ def verify_core(root=Path("/"), owner=0):
     failures = []
     try:
         present = False
-        for name in CORE_FILES | {CORE_MANIFEST, CORE_DOC, CORE_LIB}:
+        for name in CORE_FILES | UNIFIED_FILES | {CORE_MANIFEST, CORE_DOC, CORE_LIB}:
             try:
                 (root/name).lstat()
                 present = True
@@ -241,18 +247,23 @@ def verify_core(root=Path("/"), owner=0):
         for line in raw.decode("ascii").splitlines():
             digest, sep, name = line.partition("  ")
             if (not sep or not re.fullmatch("[a-f0-9]{64}", digest)
-                    or name not in CORE_FILES or name in expected):
+                    or name not in CORE_FILES | UNIFIED_FILES or name in expected):
                 raise ValueError("invalid inventory entry")
             expected[name] = digest
-        if expected.keys() != CORE_FILES:
+        inventory = UNIFIED_FILES if CORE_LIB+"/hearthd" in expected else CORE_FILES
+        if expected.keys() != inventory:
             raise ValueError("incomplete inventory")
     except (ValueError, OSError):
         return {"manifest": None, "failures": [dict(path=CORE_MANIFEST, cause="manifest_invalid")]}
-    for relative in sorted(CORE_FILES):
+    for relative in sorted((CORE_FILES | UNIFIED_FILES) - inventory):
+        if os.path.lexists(root/relative):
+            failures.append(dict(path=relative, cause="unexpected_entries"))
+    for relative in sorted(inventory):
         try:
             trusted_parent(root, relative, owner)
-            mode = 0o755 if relative in CORE_COMMANDS else 0o644
-            if sha(read_file(root/relative, MAX, owner, mode)) != expected[relative]:
+            mode = 0o755 if relative in CORE_COMMANDS | UNIFIED_COMMANDS else 0o644
+            limit = 48*1024**2 if relative in UNIFIED_COMMANDS else MAX
+            if sha(read_file(root/relative, limit, owner, mode)) != expected[relative]:
                 failures.append(dict(path=relative, cause="content"))
         except FileNotFoundError:
             failures.append(dict(path=relative, cause="missing"))
@@ -260,11 +271,41 @@ def verify_core(root=Path("/"), owner=0):
             failures.append(dict(path=relative, cause="metadata_or_access"))
     try:
         trusted_parent(root, CORE_LIB+"/x", owner)
-        if any(CORE_LIB+"/"+path.name not in CORE_FILES for path in (root/CORE_LIB).iterdir()):
+        if any(CORE_LIB+"/"+path.name not in inventory for path in (root/CORE_LIB).iterdir()):
             failures.append(dict(path=CORE_LIB, cause="unexpected_entries"))
     except (ValueError, OSError):
         failures.append(dict(path=CORE_LIB, cause="directory_access"))
     return {"manifest": sha(raw), "failures": failures}
+
+
+def unified_proof(pin, raw):
+    """Recompute the commitment chain across the previous independently pinned head."""
+    if not 72 <= len(raw) <= 40+32*8192 or len(raw) % 32 != 8:
+        raise ValueError("Bad proof length")
+    seq = int.from_bytes(raw[:8], "little")
+    head = raw[8:40]
+    if seq >= 2**63-8192 or (seq == 0 and any(head)) or (pin and seq > pin["sequence"]):
+        raise ValueError("Unverifiable proof baseline")
+    for offset in range(40, len(raw), 32):
+        if pin and seq == pin["sequence"] and head.hex() != pin["head"]:
+            raise ValueError("Divergent history")
+        head = hashlib.sha256(bytes([1])+head+raw[offset:offset+32]).digest()
+        seq += 1
+    if pin and (seq < pin["sequence"] or seq == pin["sequence"] and head.hex() != pin["head"]):
+        raise ValueError("Rolled back history")
+    return {"sequence": seq, "head": head.hex()}
+
+
+def unified_anchor(pin):
+    path = Path("/run/hearthd/checkpoint")
+    if not pin and not os.path.lexists(path):
+        if not os.path.lexists(WANTS/"hearthd.service"):
+            return None
+    uid = pwd.getpwnam("hearthd").pw_uid
+    parent = path.parent.lstat()
+    if not uid or not stat.S_ISDIR(parent.st_mode) or parent.st_uid != uid or parent.st_mode & 0o022:
+        raise ValueError("Untrusted proof directory")
+    return unified_proof(pin, read_file(path, 40+32*8192, uid, 0o644))
 
 
 def approved_transition(before, after, root, owner):
@@ -275,8 +316,15 @@ def approved_transition(before, after, root, owner):
     """
     try:
         trusted_parent(root, CORE_TRANSITION, owner)
-        record = read_file(root/CORE_TRANSITION, 130, owner, 0o644)
-        return record == f"{before} {after or 'absent'}\n".encode("ascii")
+        record = read_file(root/CORE_TRANSITION, 192, owner, 0o644)
+        pair = f"{before} {after or 'absent'}".encode("ascii")
+        if record == pair+b"\n":
+            return True  # original exact two-digest protocol
+        match = re.fullmatch(re.escape(pair)+rb" ([0-9]{1,18}) ([0-9]{1,18})\n", record)
+        if not match:
+            return False
+        begin, end = map(int, match.groups())
+        return begin <= time.clock_gettime(time.CLOCK_BOOTTIME) < end <= begin+120
     except (OSError, ValueError):
         return False
 
@@ -581,7 +629,7 @@ def units(observations=None, *, inputs=None, lsm=None, execution=None, runtime=P
     names = [("hearthav-guard.service", "guard"), ("clamav-freshclam.service", "updates")]
     gaps = []
     try:
-        enabled = {p.name for p in WANTS.iterdir() if p.name.startswith("hearthav-")}
+        enabled = {p.name for p in WANTS.iterdir() if p.name.startswith("hearthav-") or p.name == "hearthd.service"}
     except FileNotFoundError:
         enabled = set()
     except OSError:
@@ -604,6 +652,8 @@ def units(observations=None, *, inputs=None, lsm=None, execution=None, runtime=P
     names.extend((monitor, "monitor") for monitor in monitors)
     expected = {unit: role for monitor in monitors for role, unit in optional_units(monitor).items()}
     names.extend((unit, role) for unit, role in expected.items() if unit in enabled)
+    if "hearthd.service" in enabled:
+        names.append(("hearthd.service", "unified"))
     core, issues = core_units(enabled, runtime)
     names.extend(core)
     gaps.extend(issues)
@@ -632,13 +682,18 @@ def units(observations=None, *, inputs=None, lsm=None, execution=None, runtime=P
                     gaps.append("monitor_watchdog_disabled")
                 observations[unit] = props.get("StatusText", "")
             if role != "updates":
-                template = unit if role in ("guard", "exec_gate") else f"hearthav-{role}@.service"
+                template = unit if role in ("guard", "exec_gate", "unified") else f"hearthav-{role}@.service"
                 if role in OPTIONAL or role == "exec_gate":
                     gaps.extend(optional_issues(role, props))
                 if role == "lsm" and (props.get("StatusText") != "Downloads exec and interpreter hooks active"
                                       or props.get("ActiveState") != "active"):
                     gaps.append("lsm_unconfirmed")
                 dropins = props.get("DropInPaths")
+                if role == "unified":
+                    if props.get("User") != "hearthd" or props.get("DynamicUser") != "no" or props.get("Type") != "notify":
+                        gaps.append("unified_identity")
+                    if props.get("NotifyAccess") != "main" or props.get("WatchdogUSec") in (None, "", "0", "infinity"):
+                        gaps.append("unified_watchdog_disabled")
                 if role in CORE_ROLES:
                     account, access, ready = CORE_ROLES[role]
                     uid = unit.split("@")[1].split(".")[0]
@@ -1042,6 +1097,9 @@ def _checkpoint(path):
             or any(state.get(k) is not None and (type(state[k]) is not str or
                    not re.fullmatch("[0-9a-f]{64}", state[k])) for k in ("core_manifest", "core_observed"))
             or state.get("audit_anchor") is not None and not valid_anchor(state["audit_anchor"])
+            or state.get("unified_anchor") is not None and (
+                not isinstance(state["unified_anchor"], dict) or set(state["unified_anchor"]) != {"sequence", "head"}
+                or not valid_anchor(dict(state["unified_anchor"], database=0, instance="0"*64)))
             or "platform" in state and not valid_platform(state["platform"])
             or not isinstance(state.get("problems"), list)):
         raise ValueError("Invalid checkpoint")
@@ -1115,7 +1173,17 @@ def watch():
         if count < 2:
             services = [x for x in previous.get("problems", []) if x not in
                         ("package_integrity", "checkpoint_invalid", "manifest_drift", "core_manifest_drift")]
+        unified = previous.get("unified_anchor")
+        if previous.get("core_manifest") and not inspection.get("core_manifest") and inspection["ok"]:
+            unified = None
+        if count >= 2 and inspection["ok"] and not inspection["core_drift"] and not previous.get("corrupt"):
+            try:
+                unified = unified_anchor(unified)
+            except (OSError, KeyError, ValueError):
+                services.append("unified_history_unverified")
         state, public = advance(previous, inspection, services, current, now)
+        if unified:
+            state["unified_anchor"] = public["unified_anchor"] = unified
         state["platform"], public["platform"] = platform_check(previous.get("platform"), now, inventory)
         if anchor != previous.get("audit_anchor"):
             report(5, "activity_anchored", **anchor)

@@ -1,0 +1,9 @@
+[package]
+name = "hearth-dns"
+version = "0.2.0"
+edition = "2021"
+license = "GPL-2.0-only"
+publish = false
+
+[dependencies]
+hearth-policy = { path = "../hearth-policy" }

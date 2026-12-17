@@ -148,6 +148,7 @@ def triage(records, valid, limit):
         # Never de-prioritize a detection on the basis of a failed integrity check.
         approved = valid and item["approval_id"] is not None
         urgent = item["kind"] in ("bulk_activity", "kernel_policy") or item["rule_id"] in (
+            "fusion.major", "fw.tamper", "agent.denied", "fw.feed",
             "sensor.credential_egress", "sensor.credential_local_dns", "sensor.document_burst",
             "process.remote_credentials", "process.credential_then_tcp", "script.recursive_encryption",
             "embedded.recursive_encryption", "coverage.shield", "coverage.preferences"

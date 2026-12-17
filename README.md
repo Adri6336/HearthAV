@@ -1,4 +1,4 @@
-# HearthAV 4.1 RC1
+# HearthAV 4.1 · Unified development build
 
 HearthAV is a Linux desktop antivirus for investigating warnings, reviewing evidence and deciding what happens next. Scans and investigations run locally.
 
@@ -6,13 +6,16 @@ HearthAV is a Linux desktop antivirus for investigating warnings, reviewing evid
 
 | Build | What it includes | Where to start |
 | --- | --- | --- |
-| Desktop `4.1.0~rc1` | Source candidate with kernel alerts in Activity, audit and MCP, plus independent checks of the optional core | [Build and test the desktop](HearthAV/README.md#rebuild-from-source) |
-| Core `0.1.0~rc1` | Separate experimental sensor, file policy and offline project sandbox | [Test in a disposable guest](HearthAV/CORE.md) |
+| Desktop `4.1.0~rc2~dev4.1` | Network profiles, local rule preview, alert explanations and independent verification | [Build and test the desktop](HearthAV/README.md#rebuild-from-source) |
+| Unified core `0.2.0~dev4.1` | Optional Rust daemon, kernel monitoring, firewall and offline sandbox | [Guest tests and release blockers](HearthAV/UNIFIED.md) |
+| Legacy core `0.1.0~rc1` | Separate experimental sensor, file policy and offline project sandbox | [Legacy guest guide](HearthAV/CORE.md) |
 | Signed desktop `4.0.0` | Bundled archive, Debian package, native helpers and recovery tools | [Verify the release files](#signed-400-release-files) |
 
-**Both candidates are unsigned.** The 4.0.0 signature covers the original release. Use its extracted archive for installation. See the [audit findings, test results and remaining limits](HearthAV/AUDIT-FOLLOWUP.md#defense-core-review).
+**The development packages are unsigned and for disposable guests only.** The 4.0.0 signature covers the original release. Use its extracted archive for installation. See the [unified assessment](HearthAV/UNIFIED.md) and [earlier audit](HearthAV/AUDIT-FOLLOWUP.md#defense-core-review).
 
 ## Experimental defense core
+
+Use [the unified guide](HearthAV/UNIFIED.md) for the new build. **Network** keeps custom policy text collapsed and asks for administrator approval before changing rules. The next two paragraphs describe the older core, which remains available as a separate build.
 
 Start with the [sensor](HearthAV/sensor/README.md) to review short-lived processes, credential access followed by network activity, and rapid document changes. The [file policy](HearthAV/lsm/README.md) can separately deny access to credential stores, changes to selected files and execution from Downloads. **Review grants before enabling enforcement.** Without them, ordinary desktop applications can lose access to their files.
 

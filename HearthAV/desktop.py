@@ -11,6 +11,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib, Pango, GdkPixbuf, Gdk
 import audit
+import core_alerts
 import investigation
 import events
 import guard
@@ -220,6 +221,7 @@ class Window(Gtk.Window):
             ("Activity", "view-list-symbolic"),
             ("Investigate", "system-search-symbolic"),
             ("Protection", "security-high-symbolic"),
+            ("Network", "network-wired-symbolic"),
             ("Advanced", "preferences-system-symbolic"),
         ):
             nav = Gtk.Button()
@@ -245,6 +247,7 @@ class Window(Gtk.Window):
         self.overview()
         self.activity_page()
         self.review_page()
+        self.network_page()
         self.options = {}
         try:
             self.saved_settings = preferences.read(self.log)
@@ -289,6 +292,10 @@ class Window(Gtk.Window):
         for key, b in self.nav.items():
             getattr(b.get_style_context(), "add_class" if key == name else "remove_class")("current")
             b.get_accessible().set_description("Current page" if key == name else "")
+        if name == "Network" and not self.job:
+            self.result.set_text("Network changes apply to every account on this computer.")
+        elif not self.job and self.result.get_text().startswith("Network changes apply"):
+            self.result.set_text("Quick scan checks Downloads, Desktop and local programs.")
         if name == "Activity":
             self.refresh()
         elif name == "Investigate":
@@ -604,6 +611,208 @@ class Window(Gtk.Window):
         dialog.destroy()
         return False
 
+    def network_page(self):
+        page = box(True, 14)
+        self.stack.add_named(scroll(page), "Network")
+        put(page, label("Network", role="heading"))
+        panel, body = card(True, 8, 20, "hero")
+        self.network_title = label("Checking firewall status…", role="heading", wrap=True)
+        self.network_detail = label(wrap=True, role="muted")
+        put(body, self.network_title, self.network_detail)
+        put(page, panel)
+        self.network_busy = self.network_ready = False
+        self.network_feedback = False
+        self.network_configured = False
+        self.network_mode = None
+        self.network_choices = {
+            "balanced": ("Balanced", "Block unexpected incoming connections. Apps can go online unless a rule blocks them."),
+            "public": ("Public Wi-Fi", "Use tighter limits on repeated remote login attempts when you travel."),
+            "shadow": ("Preview for 24 hours", "Count what would be blocked. While previewing, HearthAV stops blocking network traffic. Your other firewall stays in place."),
+            "server": ("Server", "Allow more remote login attempts. Set up rules for the services you want to share."),
+            "strict": ("Strict", "Block outgoing connections unless a rule allows them. Some apps may go offline."),
+            "lockdown": ("Lockdown", "Restrict both incoming and outgoing connections. Check your access rules first."),
+        }
+        panel, body = card(True, 10)
+        self.network_choice = Gtk.ComboBoxText()
+        for key, (title, _) in self.network_choices.items():
+            self.network_choice.append(key, title)
+        self.network_choice.get_accessible().set_name("Firewall profile")
+        self.network_explain = label(wrap=True, role="muted")
+        self.network_choice.connect("changed", lambda w: self.network_explain.set_text(
+            self.network_choices[w.get_active_id()][1]))
+        self.network_choice.set_active_id("balanced")
+        self.network_try = button("Try for 30 seconds", self.network_change, True)
+        self.network_end = button("End preview", lambda *_: self.network_command(["end-preview"]))
+        self.network_end.set_no_show_all(True)
+        row = box()
+        row.pack_start(self.network_choice, True, True, 0)
+        put(row, self.network_try, self.network_end)
+        self.network_note = label(wrap=True, role="muted")
+        put(body, label("Choose a firewall profile", role="smallhead"), row, self.network_explain, self.network_note)
+        self.network_controls = panel
+        panel.set_no_show_all(True)
+        body.show_all()
+        put(page, panel)
+        panel, body = card(True, 8)
+        head = box()
+        head.pack_start(label("Blocked connections", role="smallhead"), True, True, 0)
+        put(head, button("View activity", lambda *_: self.show_page("Activity")))
+        put(body, head, label("Check which program was running before allowing a connection. If you’re unsure, keep it blocked.", role="muted", wrap=True))
+        put(page, panel)
+        advanced = Gtk.Expander(label="Advanced · Preview custom rules")
+        editor = box(True, 8, pad=10)
+        self.policy_text = Gtk.TextView(monospace=True)
+        self.policy_text.get_accessible().set_name("Draft firewall policy in TOML")
+        self.policy_text.get_buffer().set_text('profile = "balanced"\n')
+        self.policy_text.set_size_request(-1, 130)
+        self.policy_result = label(wrap=True, role="muted")
+        self.policy_result.set_selectable(True)
+        put(editor, label("Check a draft policy locally. This preview does not change your connections.", wrap=True),
+            self.policy_text, button("Check rules", self.network_preview), self.policy_result)
+        advanced.add(editor)
+        put(page, advanced)
+        self.network_advanced = advanced
+        editor.show_all()
+        self.network_tool = Path("/usr/bin/hearth-ctl")
+
+    def network_status(self, data):
+        net = data.get("unified") if data.get("active") else {}
+        if not isinstance(net, dict):
+            net = {}
+        mode, profile = net.get("mode"), net.get("profile")
+        installed = self.network_tool.is_file()
+        title = "Network protection is optional"
+        detail = "The HearthAV firewall tools aren’t installed. You can still scan files and review activity."
+        if mode == "unavailable" or (not mode and (installed or data.get("unified"))):
+            title, detail = "Firewall status unavailable", "Previously applied rules may still be active. Ask your administrator to check the protection service."
+        elif mode == "safe":
+            title, detail = "Safe mode", "Additional HearthAV rules are paused for recovery."
+        elif profile == "off":
+            title = "No active profile reported"
+            detail = ("Choose a profile below to try network protection." if net.get("control")
+                      else "Firewall management is disabled. Previously applied rules may still be active.")
+        elif isinstance(profile, str) and profile in self.network_choices:
+            title = "Firewall · " + self.network_choices[profile][0]
+            detail = ("Check your apps during the 24-hour preview. HearthAV is only observing connections."
+                      if profile == "shadow" else "Network rules are active for everyone using this computer.")
+            if net.get("pending"):
+                title = "Temporary settings"
+                detail = "These changes will be undone unless an administrator confirms them."
+        if type(net.get("preview_count")) is int and (profile == "shadow" or net["preview_count"]):
+            detail += f' Preview recorded {net["preview_count"]:,} connection alerts for this account.'
+        if mode == "cgroup":
+            detail += " Kernel file blocking and some checks on existing connections are unavailable."
+        elif mode == "firewall":
+            detail += " Kernel monitoring is off. File scans work independently."
+        if net.get("partial") is True:
+            detail += " Home folder monitoring is incomplete."
+        factors = net.get("factors")
+        if isinstance(factors, list) and len(factors) == 3 and all(type(k) is str and k in core_alerts.FACTORS for k in factors):
+            self.evidence.set_text("What stood out in the latest high-priority alert  ·  "
+                                   + ", ".join(core_alerts.FACTORS[k] for k in factors))
+            self.evidence.show()
+        else:
+            self.evidence.hide()
+        self.network_title.set_text(title)
+        self.network_detail.set_text(detail)
+        if mode in ("lsm", "cgroup", "firewall") and not self.network_configured:
+            if isinstance(profile, str) and profile in self.network_choices:
+                self.network_choice.set_active_id(profile)
+            self.network_configured = True
+        self.network_mode = mode
+        self.network_controls.set_visible(installed and mode in ("lsm", "cgroup", "firewall"))
+        self.network_advanced.set_visible(installed)
+        self.network_ready = net.get("control") is True and not net.get("pending")
+        self.network_try.set_sensitive(self.network_ready and not self.network_busy and profile != "shadow")
+        self.network_end.set_visible(profile == "shadow")
+        self.network_end.set_sensitive(self.network_ready and not self.network_busy)
+        if not self.network_busy and not self.network_feedback:
+            self.network_note.set_text("Administrator approval is required. Test your connection before keeping any change."
+                if self.network_ready else ("Waiting for confirmation." if net.get("pending")
+                else "Firewall changes require administrator setup."))
+
+    def network_preview(self, *_):
+        buf = self.policy_text.get_buffer()
+        text = buf.get_text(*buf.get_bounds(), False)
+        if len(text.encode()) > 60000:
+            self.policy_result.set_text("This draft is too large. Keep it under 60 KB.")
+            return
+        def preview():
+            try:
+                reply = subprocess.run([self.network_tool, "diff", "-"], input=text, text=True,
+                                       capture_output=True, timeout=4, check=True)
+                msg = reply.stdout
+            except (OSError, subprocess.SubprocessError):
+                msg = "Check the profile, network addresses and port numbers, then try again."
+            GLib.idle_add(self.policy_result.set_text, msg)
+        threading.Thread(target=preview, daemon=True).start()
+
+    def network_change(self, *_):
+        profile = self.network_choice.get_active_id()
+        if profile == "shadow" and self.network_mode != "lsm":
+            self.network_note.set_text("Preview needs full kernel monitoring. Your current settings are unchanged.")
+            return
+        title, detail = self.network_choices[profile]
+        prompt = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
+                                   text=f"Try {title} on this computer?")
+        prompt.format_secondary_text(detail + "\n\nThis affects everyone using the computer. Test your connection before keeping the change.")
+        prompt.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        prompt.add_button("Try settings", Gtk.ResponseType.OK)
+        prompt.set_default_response(Gtk.ResponseType.CANCEL)
+        accept = prompt.run() == Gtk.ResponseType.OK
+        prompt.destroy()
+        if accept:
+            self.network_command(["profile", profile, "--confirm", "30s"])
+
+    def network_command(self, args):
+        if self.network_busy or not self.network_ready:
+            return
+        self.network_busy = True
+        self.network_try.set_sensitive(False)
+        self.network_end.set_sensitive(False)
+        self.network_note.set_text("Waiting for administrator approval…")
+        def worker():
+            try:
+                out = subprocess.check_output(["/usr/bin/pkexec", self.network_tool, *args],
+                                              text=True, stderr=subprocess.DEVNULL, timeout=60).strip()
+            except (OSError, subprocess.SubprocessError):
+                out = ""
+            GLib.idle_add(self.network_reply, out)
+        threading.Thread(target=worker, daemon=True).start()
+
+    def network_reply(self, reply):
+        if self.closed:
+            return False
+        self.network_busy = False
+        prefix, _, token = reply.partition(" ")
+        if prefix == "pending" and len(token) == 64 and all(c in "0123456789abcdef" for c in token):
+            dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
+                                       text="Can you still connect?")
+            dialog.add_button("Undo changes", Gtk.ResponseType.CANCEL)
+            dialog.add_button("Keep settings", Gtk.ResponseType.OK)
+            dialog.set_default_response(Gtk.ResponseType.CANCEL)
+            deadline = time.monotonic() + 29
+            def countdown():
+                seconds = max(0, int(deadline-time.monotonic()))
+                dialog.format_secondary_text(f"Try a site or app you use. Settings revert automatically in about {seconds} seconds unless you confirm.")
+                if not seconds:
+                    dialog.response(Gtk.ResponseType.CLOSE)
+                return True
+            countdown()
+            timer = GLib.timeout_add(500, countdown)
+            response = dialog.run()
+            GLib.source_remove(timer)
+            dialog.destroy()
+            if response in (Gtk.ResponseType.OK, Gtk.ResponseType.CANCEL):
+                self.network_ready = True
+                self.network_command(["confirm" if response == Gtk.ResponseType.OK else "rollback", token])
+                return False
+        self.network_feedback = True
+        self.network_note.set_text({"confirmed": "Settings saved.", "restored": "Previous settings restored."}.get(
+            reply, "Change not confirmed. Check the firewall status. Temporary changes expire after 30 seconds."))
+        self.refresh()
+        return False
+
     def settings_page(self, name, settings):
         page = box(True, 12)
         holder = box(True, 10)
@@ -620,6 +829,7 @@ class Window(Gtk.Window):
             self.scope = label(wrap=True, role="muted")
             self.model_info = label(wrap=True, role="muted")
             self.audit_info = label(wrap=True, role="muted")
+            self.evidence = label(wrap=True, role="muted")
             self.shield_info = label(wrap=True, role="muted")
             self.probes = label(wrap=True, role="muted")
             panel, body = card(True, 7)
@@ -629,6 +839,7 @@ class Window(Gtk.Window):
                 self.scope,
                 self.model_info,
                 self.audit_info,
+                self.evidence,
                 self.shield_info,
                 self.probes,
             )
@@ -763,6 +974,7 @@ class Window(Gtk.Window):
     def refresh_failed(self, msg):
         self.loading = False
         if not self.closed:
+            self.network_status({"active": False, "unified": {"mode": "unavailable"}})
             self.title_line.set_text("Status unavailable")
             self.result.set_text(msg)
         return False
@@ -779,11 +991,14 @@ class Window(Gtk.Window):
         self.activity.set_text("Safe list" if show_safe else "Activity")
         self.allow.set_label("Undo safe…" if show_safe else "Mark safe…")
         self.limits.set_sensitive(not show_safe)
+        self.network_status(d)
         counts = d.get("counts", {})
         title = "Monitor inactive"
         quiet = False
         if d["active"]:
-            if not d.get("engine"):
+            if d.get("on_demand") and not hit:
+                title = "Limited background scanning"
+            elif not d.get("engine"):
                 title = "Loading protection…"
             elif time.time() - d["db_time"] > STALE:
                 title = "Signature update overdue"
@@ -806,6 +1021,9 @@ class Window(Gtk.Window):
                 or (shield and shield["state"] in ("stale", "degraded"))
                 or gate.get("state") in ("degraded", "unconfirmed")):
             title, quiet = "Check kernel protection coverage", False
+        net = d.get("unified", {})
+        if isinstance(net, dict) and (net.get("mode") in ("unavailable", "safe") or net.get("partial") is True):
+            title, quiet = "Check additional protection", False
         if d.get("audit", {}).get("valid") is False:
             title, quiet = "Critical · Check activity integrity", False
         if boot == "alert":
@@ -830,6 +1048,9 @@ class Window(Gtk.Window):
             if d.get("engine")
             else "You can still run a manual scan."
         )
+        if d.get("on_demand"):
+            self.sub.set_text("Fast checks run first. Only flagged or incomplete files get an automatic signature scan.")
+            self.hero_hint.set_text("Choose Quick scan for a full signature check of your usual folders.")
         mode = "Energy saver" if d.get("power", {}).get("economy") else "Normal power"
         if volume in ("ready", "unavailable") or (shield and shield["state"] != "off"):
             if volume in ("ready", "unavailable"):
@@ -1117,8 +1338,10 @@ class Window(Gtk.Window):
             Gtk.main_quit()
 
 
-def run():
+def run(*, activity=False):
     GLib.set_prgname("hearthav")
     window = Window()
+    if activity:
+        window.show_page("Activity")
     window.show_all()
     Gtk.main()

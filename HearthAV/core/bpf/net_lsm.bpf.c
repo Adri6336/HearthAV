@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Denials are synchronous. No userspace wait or authorization by process name.
+static __always_inline __u32 active_slot(void) {
+    __u32 zero = 0;
+    __u32 *active = bpf_map_lookup_elem(&active_slot_idx,&zero);
+    return active ? *active : 0;
+}
+static __always_inline int denied_prefix(struct dns_key *target, __u32 slot) {
+    if (target->family == 2) {
+        struct v4_key key = {.bits=32};
+        __builtin_memcpy(key.ip,target->ip,4);
+        void *trie = bpf_map_lookup_elem(&blocklist_v4_outer,&slot);
+        return trie && bpf_map_lookup_elem(trie,&key);
+    }
+    struct v6_key key = {.bits=128};
+    __builtin_memcpy(key.ip,target->ip,16);
+    void *trie = bpf_map_lookup_elem(&blocklist_v6_outer,&slot);
+    return trie && bpf_map_lookup_elem(trie,&key);
+}
+
+static __always_inline void normalize(struct dns_key *k) {
+    // IPv4 mapped IPv6 must receive identical IPv4 policy.
+    const __u8 *a = k->ip;
+    if (k->family == 10 && !a[0] && !a[1] && !a[2] && !a[3] && !a[4] && !a[5] &&
+        !a[6] && !a[7] && !a[8] && !a[9] && a[10]==255 && a[11]==255) {
+        __builtin_memcpy(k->ip,k->ip+12,4);
+        __builtin_memset(k->ip+4,0,12);
+        k->family=2;
+    }
+}
+
+// Exact port and any-port matches carry their original policy order.
+// Never apply a new-flow default to data on an accepted server socket.
+static __always_inline int service_verdict(struct dns_key *k, __u16 port,
+                                           __u32 protocol, __u32 slot) {
+    if (!port || (protocol != 6 && protocol != 17)) return NORMAL;
+    // The DHCP exceptions depend on the chosen source port. Leave
+    // those two UDP services to the packet rules on both hook types.
+    if (protocol == 17 && (port == 67 || port == 547)) return NORMAL;
+    if (k->family == 2 ? !external_ipv4(k->ip) : !external_ipv6(k->ip)) return NORMAL;
+    void *trie = bpf_map_lookup_elem(&outgoing_slots,&slot);
+    if (!trie) return NORMAL;
+    struct outgoing_key key = {.bits=32};
+    __u32 *mode = bpf_map_lookup_elem(trie,&key);
+    if (!mode) return NORMAL;
+    int fallback = *mode == 1 ? SHADOW : STRICT_DENY;
+    key.bits = k->family == 2 ? 64 : 160;
+    key.family = k->family;
+    key.protocol = protocol;
+    key.port = bpf_htons(port);
+    __builtin_memcpy(key.ip,k->ip,16);
+    __u32 *match = bpf_map_lookup_elem(trie,&key);
+    __u32 rank = match ? *match : 0;
+    key.port = 0;
+    match = bpf_map_lookup_elem(trie,&key);
+    if (match && (!rank || *match < rank)) rank = *match;
+    return (rank & 1) ? NORMAL : fallback;
+}
+
+static __always_inline int verdict(struct dns_key *k, __u16 port, __u32 protocol) {
+    __u32 slot = active_slot();
+    if (denied_prefix(k,slot)) return THREAT;
+    if (k->zone) {
+        if (!port || port == 853 || port == 53) return ZONE_DENY;
+        __u64 *expiry = bpf_map_lookup_elem(&zone_dns_allow_map,k);
+        if (!expiry || *expiry <= bpf_ktime_get_boot_ns()) return ZONE_DENY;
+    }
+    return service_verdict(k, port, protocol, slot);
+}
+
+static __always_inline int check_socket(struct socket *s, void *name, int len, __u32 kind, int size) {
+    struct sock *sk = s->sk;
+    if (!sk) return 0;
+    struct dns_key k = {.family=sk->__sk_common.skc_family};
+    if (k.family != 2 && k.family != 10) return 0;
+    __u64 id = bpf_get_current_cgroup_id();
+    __u32 *z = bpf_map_lookup_elem(&agent_cgroups,&id);
+    struct proc_lineage *p = actor();
+    k.zone = z ? *z : p ? p->zone : 0;
+    int blocked = isolated();
+    if (kind == OPEN) {
+        if (blocked || k.zone) return refuse(OPEN, blocked ? ISOLATION : ZONE_DENY);
+        return 0;
+    }
+    __be16 port = 0;
+    if (name && len) {
+        struct { __u16 family; __be16 port; } h = {};
+        if (len < 4 || bpf_probe_read_kernel(&h,4,name)) goto invalid;
+        if (!h.family && kind == CONNECT) return 0; // disconnect
+        k.family = h.family;
+        port = h.port;
+        if (k.family == 2) {
+            if (len < 16 || bpf_probe_read_kernel(k.ip,4,name+4)) goto invalid;
+        } else if (k.family == 10) {
+            if (len < 24 || bpf_probe_read_kernel(k.ip,16,name+8)) goto invalid;
+        } else goto invalid;
+    } else {
+        port = sk->__sk_common.skc_dport;
+        if (k.family == 2) {
+            __be32 ip = sk->__sk_common.skc_daddr;
+            __builtin_memcpy(k.ip,&ip,4);
+        } else if (bpf_probe_read_kernel(k.ip,16,&sk->__sk_common.skc_v6_daddr)) goto invalid;
+    }
+    normalize(&k);
+    __u16 host = bpf_ntohs(port);
+    // A bound UDP socket can be replying to an incoming client. Only
+    // conntrack can distinguish that from a new destination on sendto.
+    int outbound = kind == CONNECT || (name && len && s->type == 2 && !sk->__sk_common.skc_num);
+    int reason = blocked ? ISOLATION : verdict(&k,host,outbound ? sk->sk_protocol : 0);
+    if (!blocked && k.family == 2 && k.ip[0]==127 && k.ip[1]==0 && k.ip[2]==0 && k.ip[3]==54) {
+        __u32 port_key = host;
+        __u32 *owner = bpf_map_lookup_elem(&stub_owners,&port_key);
+        if (owner && (!z || *z != *owner)) reason = ZONE_DENY;
+    }
+    if (!blocked && k.zone) {
+        if (!((s->type == 1 && sk->sk_protocol == 6) ||
+              (s->type == 2 && sk->sk_protocol == 17))) reason = ZONE_DENY;
+        else if (z && k.family == 2 && sk->__sk_common.skc_family == 2) {
+            __u32 *stub = bpf_map_lookup_elem(&zone_stubs,&k.zone);
+            // Before cgroup/connect4 or sendmsg4 the destination is the
+            // requested resolver. Connected sockets expose the local peer.
+            int local = k.ip[0]==127 && k.ip[1]==0 && k.ip[2]==0 && k.ip[3]==54;
+            if (stub && *stub && ((host == 53 && name && len >= 16) ||
+                                  (local && host == *stub))) reason = NORMAL;
+        }
+    }
+    __u32 zero = 0;
+    __u64 *epoch = bpf_map_lookup_elem(&global_policy_epoch,&zero);
+    // Last-observed policy only. Never reuse an allow across destinations,
+    // socket transfers, updated TTLs or concurrent unconnected datagrams.
+    struct sk_policy_cache *cache = bpf_sk_storage_get(&sk_verdict_storage,sk,0,
+                                                       BPF_LOCAL_STORAGE_GET_F_CREATE);
+    if (cache && epoch) {
+        cache->epoch = *epoch;
+        cache->cgroup = id;
+        cache->zone = k.zone;
+        cache->reason = reason;
+        if (!reason && size > 0) __sync_fetch_and_add(&cache->bytes_out,(__u64)size);
+    }
+    if (monitored()) {
+        int category = socket_class(k.family == 10,k.ip,host,s->type == 1);
+        if (!reason && (!category || (s->type != 1 && s->type != 2))) return 0;
+        struct frame e = {};
+        current(&e,kind);
+        e.reason = reason;
+        e.family = k.family;
+        e.port = host;
+        e.protocol = s->type == 1 ? 6 : 17;
+        e.category = category;
+        __builtin_memcpy(e.ip, k.ip, sizeof(e.ip));
+        emit(&e);
+    }
+    return !reason || reason == SHADOW ? 0 : -EPERM;
+invalid:
+    return blocked || k.zone ? refuse(kind,blocked ? ISOLATION : ZONE_DENY) : 0;
+}
+
+SEC("lsm/socket_connect")
+int BPF_PROG(check_connect, struct socket *s, void *name, int len, int ret) {
+    (void)ctx;
+    if (ret) return ret;
+    observe(OBSERVED_SOCK);
+    if (unix_zone(s)) return refuse(CONNECT,ZONE_DENY);
+    return check_socket(s,name,len,CONNECT,0);
+}
+
+SEC("lsm/socket_sendmsg")
+int BPF_PROG(check_send, struct socket *s, struct msghdr *msg, int size, int ret) {
+    (void)ctx;
+    if (ret) return ret;
+    if (unix_zone(s)) return refuse(SENDMSG,ZONE_DENY);
+    return check_socket(s,msg->msg_name,msg->msg_namelen,SENDMSG,size);
+}
+
+SEC("lsm/socket_bind")
+int BPF_PROG(check_bind, struct socket *s, void *name, int len, int ret) {
+    (void)ctx;
+    return ret ? ret : check_socket(s,name,len,OPEN,0);
+}

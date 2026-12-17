@@ -1,0 +1,502 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Derived from ../../sensor/sensor.bpf.c, sharing the dev3 classifiers.
+static __always_inline int monitored(void) {
+    __u32 uid = bpf_get_current_uid_gid();
+    return bpf_map_lookup_elem(&enrolled_uids, &uid) != 0;
+}
+
+static __always_inline void process(struct frame *e, __u32 kind,
+                                    struct task_struct *task, struct task_struct *parent) {
+    e->uid = bpf_get_current_uid_gid();
+    e->ts = bpf_ktime_get_ns();
+    e->kind = kind;
+    e->pid = task->tgid;
+    e->start = task->group_leader->start_boottime;
+    e->ppid = parent->tgid;
+    e->pstart = parent->group_leader->start_boottime;
+    e->cgroup = bpf_get_current_cgroup_id();
+    bpf_get_current_comm(e->comm, sizeof(e->comm));
+}
+
+static __always_inline void current(struct frame *e, __u32 kind) {
+    struct task_struct *task = bpf_get_current_task_btf();
+    process(e, kind, task, task->real_parent);
+}
+
+// The process cache is advisory. A dedicated cgroup binding is authoritative
+// even after LRU eviction. Never inherit a recycled PID or a different UID.
+static __always_inline void enrich(struct frame *e) {
+    struct process_key key = {e->start, e->pid, 0};
+    struct proc_lineage *p = bpf_map_lookup_elem(&proc_lineage_map, &key);
+    if (p && p->uid == e->uid) {
+        e->taint_flags = p->flags;
+        e->agent_zone_id = p->zone;
+    }
+    __u32 *zone = bpf_map_lookup_elem(&agent_cgroups, &e->cgroup);
+    if (zone) e->agent_zone_id = *zone;
+    if (e->agent_zone_id) e->taint_flags |= AGENT_LINEAGE;
+}
+
+static __noinline void lineage(struct frame *e) {
+    struct process_key self = {e->start,e->pid,0};
+    struct process_key parent = {e->pstart,e->ppid,0};
+    struct proc_lineage *p = bpf_map_lookup_elem(&proc_lineage_map, &self);
+    if (!p) p = bpf_map_lookup_elem(&proc_lineage_map, &parent);
+    struct proc_lineage next = {.tgid=e->pid,.ppid=e->ppid,.start=e->start,.pstart=e->pstart,
+        .cgroup=e->cgroup,.uid=e->uid,.root=e->start ^ ((__u64)e->pid << 32)};
+    if (p && p->uid == e->uid) {
+        next.root = p->root;
+        next.exe = p->exe;
+        next.zone = p->zone;
+        next.flags = p->flags;
+    }
+    if (e->kind == EXEC) {
+        next.exe = (struct file_key){e->ino,e->dev,e->generation};
+        next.flags &= ~SCRIPT_HOST;
+        if (e->category == DOWNLOAD) next.flags |= DOWNLOAD_ORIGIN;
+        if (e->category == MEMFD_EXEC) next.flags |= MEMFD_ORIGIN;
+        if (e->category == INTERPRETER) next.flags |= SCRIPT_HOST;
+    }
+    __u32 *zone = bpf_map_lookup_elem(&agent_cgroups, &e->cgroup);
+    if (zone) next.zone = *zone;
+    if (next.zone) next.flags |= AGENT_LINEAGE;
+    bpf_map_update_elem(&proc_lineage_map,&self,&next,BPF_ANY);
+}
+
+static __noinline void emit(struct frame *e) {
+    if (!e->reason && (e->kind == FORK || e->kind == EXEC)) lineage(e);
+    enrich(e);
+    __u64 *count = bpf_map_lookup_elem(&drops, &e->uid);
+    if (count) e->dropped = *count;
+    long rc = e->reason && e->reason != SHADOW ?
+        bpf_ringbuf_output(&rb_priority,e,sizeof(*e),0) :
+        bpf_ringbuf_output(&rb_telemetry,e,sizeof(*e),0);
+    if (rc && count) __sync_fetch_and_add(count,1);
+    if (e->kind == EXIT) {
+        struct process_key key = {e->start,e->pid,0};
+        bpf_map_delete_elem(&proc_lineage_map,&key);
+    }
+}
+
+static __noinline __u32 component_label(const unsigned char *name, __u64 n) {
+    struct component key = {};
+    if (n >= sizeof(key) || bpf_probe_read_kernel(&key, n, name)) return UNKNOWN;
+    __u32 *value = bpf_map_lookup_elem(&categories, &key);
+    return value ? *value : UNKNOWN;
+}
+
+static __always_inline __u32 label(struct dentry *d) {
+    return component_label(d->d_name.name, d->d_name.len);
+}
+
+static __noinline int interpreter(struct dentry *d) {
+    __u32 tag = label(d);
+    if (tag == INTERPRETER_NAME || tag == FISH) return 1;
+    struct component name = {};
+    __u32 n = d->d_name.len;
+    return n < sizeof(name) && !bpf_probe_read_kernel(&name, n, d->d_name.name) &&
+           versioned_interpreter(&name);
+}
+
+static __always_inline int anchored(struct inode *inode, const struct anchor *root) {
+    // Combine both differences before branching. Two short-circuit branches
+    // per anchor make verification of a 256-component path very expensive.
+    return !((inode->i_ino ^ root->ino) | (inode->i_sb->s_dev ^ root->dev));
+}
+
+// A bind mount may start midway through a filesystem. At its vfsmount
+// root, switch to the covering dentry in the caller's namespace. Use
+// explicit CO-RE reads for pointers derived from the enclosing mount.
+// This works even if the loader cannot search a private home directory.
+static __noinline __u32 mounted_folder(struct vfsmount *vfs) {
+    const __u32 key = bpf_get_current_uid_gid();
+    const struct settings *cfg = bpf_map_lookup_elem(&enrolled_uids, &key);
+    if (!vfs || !cfg) return OTHER;
+    struct mount *m = (void *)vfs - bpf_core_field_offset(struct mount, mnt);
+    struct mount *outer = BPF_CORE_READ(m, mnt_parent);
+    if (!outer || outer == m) return OTHER;
+    struct dentry *top = BPF_CORE_READ(m, mnt_mountpoint);
+    struct dentry *parent = BPF_CORE_READ(top, d_parent);
+    struct inode *node = BPF_CORE_READ(parent, d_inode);
+    if (BPF_CORE_READ(node, i_ino) == cfg->home.ino &&
+        BPF_CORE_READ(node, i_sb, s_dev) == cfg->home.dev &&
+        BPF_CORE_READ(node, i_uid.val) == cfg->uid) {
+        __u32 tag = component_label(BPF_CORE_READ(top, d_name.name),
+                                    BPF_CORE_READ(top, d_name.len));
+        if (tag == DOCS) return DOCUMENT;
+        if (tag == INBOX) return DOWNLOAD;
+    }
+    return OTHER;
+}
+
+static __noinline int site_file(struct dentry *leaf) {
+    __u32 n = leaf->d_name.len;
+    char suffix[4];
+    return n >= 4 && n <= 255 &&
+           !bpf_probe_read_kernel(suffix, 4, leaf->d_name.name + n - 4) &&
+           suffix[0] == '.' && suffix[1] == 'p' && suffix[2] == 't' && suffix[3] == 'h' &&
+           label(leaf->d_parent) == PYTHON_SITE;
+}
+
+// Ascend to a pinned inode first. An inner name cannot hide Documents,
+// and a similarly named directory in a source tree cannot create an alert.
+static __noinline __u32 classify(struct dentry *leaf, struct vfsmount *mnt) {
+    const __u32 key = bpf_get_current_uid_gid();
+    const struct settings *cfg = bpf_map_lookup_elem(&enrolled_uids, &key);
+    if (!cfg) return OTHER;
+    struct dentry *top = leaf, *second = leaf, *third = leaf, *fourth = leaf;
+    struct dentry *root = mnt ? mnt->mnt_root : 0;
+#pragma clang loop unroll(disable)
+    for (int i = 0; i < 256; i++) {
+        if (top == root) return mounted_folder(mnt);
+        struct dentry *parent = top->d_parent;
+        if (parent == top) break;
+        struct inode *node = parent->d_inode;
+        if (!node || !node->i_ino) break; // Unset optional anchors have inode zero.
+        if (anchored(node, &cfg->home) && node->i_uid.val == cfg->uid) {
+            __u32 first = label(top), next = label(second);
+            if (first == LOCAL_DIR && next == SHARE_DIR && fourth != leaf) {
+                __u32 local = local_class(label(third), label(fourth));
+                if (local) return local;
+            }
+            // Only the one- and two-component rules require exact depth.
+            int depth = top == leaf ? 1 : second == leaf ? 2 : 3;
+            __u32 category = home_class(first, next, label(leaf), depth);
+            if (category) return category;
+            return site_file(leaf) ? PERSISTENCE : OTHER;
+        }
+        if (anchored(node, &cfg->documents)) return DOCUMENT;
+        if (anchored(node, &cfg->downloads) || anchored(node, &cfg->dedicated)) return DOWNLOAD;
+        if (anchored(node, &cfg->etc)) return etc_class(label(top), top == leaf);
+        if (anchored(node, &cfg->spool)) return label(top) == CRON ? PERSISTENCE : OTHER;
+        if (anchored(node, &cfg->usr)) return site_file(leaf) ? PERSISTENCE : OTHER;
+        fourth = third;
+        third = second;
+        second = top;
+        top = parent;
+    }
+    return OTHER;
+}
+
+static __always_inline int recent(__u64 ts, __u64 then, __u64 seconds) {
+    return ts >= then && ts - then <= seconds * 1000000000ULL;
+}
+
+static __always_inline int source(__u32 tag) {
+    return tag == SOURCE || tag == FIREFOX || tag == CHROMIUM;
+}
+
+static __noinline int origin_writer(struct frame *e) {
+    struct component key = {};
+    __builtin_memcpy(key.bytes, e->comm, sizeof(e->comm));
+    __u32 *value = bpf_map_lookup_elem(&categories, &key);
+    if (value && source(*value)) return 1;
+    struct task_struct *task = bpf_get_current_task_btf();
+    struct file *image = task->mm->exe_file;
+    return image && source(label(image->f_path.dentry));
+}
+
+static __always_inline void metadata(struct frame *e, struct inode *inode) {
+    e->generation = inode->i_generation;
+    e->ino = inode->i_ino;
+    e->dev = inode->i_sb->s_dev;
+}
+
+// Ordinary writes by a downloader or soon after a tainted read update a
+// bounded inode hint without emitting a record for every cache operation.
+// The next reader sees the hint even after a rename or through a hard link.
+static __noinline void provenance(struct frame *e, struct inode *inode, int read, int write) {
+    struct origin_key key = {{e->ino, e->dev, inode->i_generation}, e->uid, 0};
+    struct process_key task = {e->start, e->pid, e->uid};
+    struct hint mark = {.ts=e->ts};
+    int remember = e->category == DOWNLOAD;
+    int cache = e->category == CACHE_DATA;
+    if (cache) e->category = OTHER;
+    // Keep credential reads visible even if their inode is also marked.
+    if (read && !remember && (e->kind == EXEC || e->category != CREDENTIAL)) {
+        struct hint *hit = bpf_map_lookup_elem(&origins, &key);
+        if (hit && recent(e->ts, hit->ts, 900) && (e->kind == EXEC || e->start != hit->producer))
+            e->category = DOWNLOAD;
+    }
+    if (read && e->category == DOWNLOAD)
+        bpf_map_update_elem(&inputs, &task, &e->ts, BPF_ANY);
+    if (write && !e->category) {
+        __u64 *input = bpf_map_lookup_elem(&inputs, &task);
+        if (input && recent(e->ts, *input, 10)) remember = 1;
+        else if (!cache && origin_writer(e)) {
+            remember = 1;
+            mark.producer = e->start;
+        }
+    }
+    if (remember) bpf_map_update_elem(&origins, &key, &mark, BPF_ANY);
+}
+
+static __noinline int memfd_image(struct file *file) {
+    struct dentry *d = file->f_path.dentry;
+    unsigned long magic = file->f_inode->i_sb->s_magic;
+    if ((magic != TMPFS_MAGIC && magic != HUGETLBFS_MAGIC) || d != d->d_parent) return 0;
+    char prefix[6];
+    return !bpf_probe_read_kernel(prefix, sizeof(prefix), d->d_name.name) && memfd_name(prefix);
+}
+
+SEC("tp_btf/sched_process_fork")
+int BPF_PROG(on_fork, struct task_struct *parent, struct task_struct *child) {
+    (void)ctx;
+    if (child->pid == child->tgid && monitored()) {
+        struct frame e = {};
+        process(&e, FORK, child, parent);
+        struct process_key from = {e.pstart, e.ppid, e.uid}, to = {e.start, e.pid, e.uid};
+        __u64 *input = bpf_map_lookup_elem(&inputs, &from);
+        if (input && recent(e.ts, *input, 10)) {
+            __u64 ts = *input;
+            bpf_map_update_elem(&inputs, &to, &ts, BPF_ANY);
+        }
+        emit(&e);
+    }
+    return 0;
+}
+
+SEC("tp_btf/sched_process_exec")
+int BPF_PROG(on_exec, struct task_struct *task, int old_pid, struct linux_binprm *bprm) {
+    (void)ctx; (void)old_pid;
+    if (monitored()) {
+        struct frame e = {};
+        process(&e, EXEC, task, task->real_parent);
+        struct file *file = bprm->file;
+        struct inode *inode = file->f_inode;
+        metadata(&e, inode);
+        if (memfd_image(file)) e.category = MEMFD_EXEC;
+        else {
+            e.category = read_class(classify(file->f_path.dentry, file->f_path.mnt));
+            provenance(&e, inode, 1, 0);
+            e.category = image_class(e.category, inode->i_uid.val, inode->i_mode);
+            if (e.category == OTHER && interpreter(file->f_path.dentry))
+                e.category = INTERPRETER;
+        }
+        emit(&e);
+    }
+    return 0;
+}
+
+SEC("tp_btf/sched_process_exit")
+int BPF_PROG(on_exit_group, struct task_struct *task) {
+    (void)ctx;
+    if (monitored() && !task->signal->live.counter) {
+        struct frame e = {};
+        process(&e, EXIT, task, task->real_parent);
+        struct process_key key = {e.start, e.pid, e.uid};
+        bpf_map_delete_elem(&inputs, &key);
+        emit(&e);
+    }
+    return 0;
+}
+
+SEC("fentry/security_file_open")
+int BPF_PROG(on_open, struct file *file) {
+    (void)ctx;
+    if (!monitored() || (file->f_inode->i_mode & 0170000) != 0100000) return 0;
+    unsigned int mode = file->f_mode;
+    struct frame e = {};
+    current(&e, OPEN);
+    int read = mode & 1;                            // FMODE_READ
+    int write = (mode & 2) || (file->f_flags & O_TRUNC); // FMODE_WRITE or truncation
+    metadata(&e, file->f_inode);
+    __u32 location = classify(file->f_path.dentry, file->f_path.mnt);
+    e.category = read_class(location);
+    provenance(&e, file->f_inode, read, write);
+    if (e.category == OTHER) return 0;
+    if (read) emit(&e);
+    if (write) {
+        // A moved download opened read-write in Documents still counts
+        // toward the write burst as well as the origin of the read.
+        if (location != OTHER && location != CACHE_DATA) e.category = change_class(location);
+        e.kind = WRITE;
+        emit(&e);
+    }
+    return 0;
+}
+
+static __noinline void mutation(struct dentry *d, struct inode *inode, __u32 kind, struct vfsmount *mnt) {
+    if (!inode || (inode->i_mode & 0170000) != 0100000) return;
+    __u32 category = change_class(classify(d, mnt));
+    if (category == OTHER || category == CACHE_DATA) return;
+    struct frame e = {};
+    current(&e, kind);
+    metadata(&e, inode);
+    e.category = category;
+    if (kind == RENAME && category == DOWNLOAD) provenance(&e, inode, 0, 1);
+    emit(&e);
+}
+
+static __always_inline void rename_entries(struct dentry *old, struct dentry *dest,
+                                           struct vfsmount *from, struct vfsmount *to) {
+    struct inode *node = old->d_inode;
+    mutation(old, node, RENAME, from);
+    // An overwrite can affect two distinct inodes. The receiver deduplicates
+    // repeated observations of the same document by (device, inode).
+    struct inode *replaced = dest->d_inode;
+    mutation(dest, replaced ? replaced : node, RENAME, to);
+}
+
+SEC("fentry/security_path_unlink")
+int BPF_PROG(on_path_unlink, struct path *dir, struct dentry *d) {
+    (void)ctx;
+    if (monitored()) mutation(d, d->d_inode, UNLINK, dir->mnt);
+    return 0;
+}
+
+SEC("fentry/security_path_rename")
+int BPF_PROG(on_path_rename, struct path *from, struct dentry *old,
+             struct path *to, struct dentry *dest) {
+    (void)ctx;
+    if (monitored()) rename_entries(old, dest, from->mnt, to->mnt);
+    return 0;
+}
+
+SEC("fentry/security_path_truncate")
+int BPF_PROG(on_path_truncate, struct path *path) {
+    (void)ctx;
+    if (monitored()) mutation(path->dentry, path->dentry->d_inode, TRUNCATE, path->mnt);
+    return 0;
+}
+
+SEC("fentry/security_file_truncate")
+int BPF_PROG(on_file_truncate, struct file *file) {
+    (void)ctx;
+    if (monitored()) mutation(file->f_path.dentry, file->f_inode, TRUNCATE, file->f_path.mnt);
+    return 0;
+}
+
+// On builds without the path hooks, retain dentry and inode-anchor
+// coverage. These hooks have no mount pointer.
+SEC("fentry/security_inode_unlink")
+int BPF_PROG(on_inode_unlink, struct inode *dir, struct dentry *d) {
+    (void)ctx; (void)dir;
+    if (monitored()) mutation(d, d->d_inode, UNLINK, 0);
+    return 0;
+}
+
+SEC("fentry/security_inode_rename")
+int BPF_PROG(on_inode_rename, struct inode *from, struct dentry *old,
+             struct inode *to, struct dentry *dest) {
+    (void)ctx; (void)from; (void)to;
+    if (monitored()) rename_entries(old, dest, 0, 0);
+    return 0;
+}
+
+static __always_inline int resized(struct dentry *d, struct iattr *attr) {
+    if ((attr->ia_valid & 8) && monitored()) // ATTR_SIZE
+        mutation(d, d->d_inode, TRUNCATE, 0);
+    return 0;
+}
+
+SEC("fentry/security_inode_setattr")
+int BPF_PROG(on_setattr, void *idmap, struct dentry *d, struct iattr *attr) {
+    (void)ctx; (void)idmap;
+    return resized(d, attr);
+}
+
+SEC("fentry/security_inode_setattr")
+int BPF_PROG(on_old_setattr, struct dentry *d, struct iattr *attr) {
+    (void)ctx;
+    return resized(d, attr);
+}
+
+// Only inspect the kernel's address copy. For connected sendmsg() without
+// msg_name use the socket peer, including connections inherited across exec.
+static __always_inline int network(struct socket *sock, void *name, int len, __u32 kind) {
+    struct sock *sk = sock->sk;
+    if (!sk || (sock->type != 1 && sock->type != 2)) return 0;
+    __u16 family = sk->__sk_common.skc_family;
+    if (family != 2 && family != 10) return 0;
+    __be16 port = 0;
+    __u8 a[16] = {};
+    if (name) {
+        struct { __u16 family; __be16 port; } header;
+        if (len < (int)sizeof(header) || bpf_probe_read_kernel(&header, sizeof(header), name))
+            return 0;
+        family = header.family;
+        port = header.port;
+        if (family == 2) {
+            if (len < 16 || bpf_probe_read_kernel(a, 4, name + 4)) return 0;
+        } else if (family == 10) {
+            if (len < 24 || bpf_probe_read_kernel(a, 16, name + 8)) return 0;
+        } else return 0;
+    } else if (kind == SENDMSG) {
+        port = sk->__sk_common.skc_dport;
+        if (family == 2) {
+            __be32 addr = sk->__sk_common.skc_daddr;
+            __builtin_memcpy(a, &addr, sizeof(addr));
+        } else if (bpf_probe_read_kernel(a, sizeof(a), &sk->__sk_common.skc_v6_daddr))
+            return 0;
+    }
+    int category = socket_class(family == 10, a, bpf_ntohs(port), sock->type == 1);
+    if (!category) return 0;
+    struct frame e = {};
+    current(&e, kind);
+    e.category = category;
+    e.family = family;
+    e.port = bpf_ntohs(port);
+    e.protocol = sock->type == 1 ? 6 : 17;
+    __builtin_memcpy(e.ip, a, sizeof(a));
+    emit(&e);
+    return 0;
+}
+
+SEC("fentry/security_socket_connect")
+int BPF_PROG(on_connect, struct socket *sock, void *address, int len) {
+    (void)ctx;
+    return monitored() ? network(sock, address, len, CONNECT) : 0;
+}
+
+SEC("fentry/security_socket_sendmsg")
+int BPF_PROG(on_sendmsg, struct socket *sock, struct msghdr *msg) {
+    (void)ctx;
+    return monitored() ? network(sock, msg->msg_name, msg->msg_namelen, SENDMSG) : 0;
+}
+
+// clone and clone3 both use kernel_clone. Inspect the kernel's own flags
+// after copy-in so a later userspace edit cannot change this observation.
+SEC("fentry/kernel_clone")
+int BPF_PROG(on_clone, struct kernel_clone_args *args) {
+    (void)ctx;
+    if ((args->flags & CLONE_NEWUSER) && monitored()) {
+        struct frame e = {};
+        current(&e, USERNS);
+        emit(&e);
+    }
+    return 0;
+}
+
+// Native x86-64 syscall ABI. Skip IA32 compatibility calls with overlapping IDs.
+SEC("tp_btf/sys_enter")
+int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
+    (void)ctx;
+    int kind;
+    switch (id) {
+    case __NR_memfd_create: kind = MEMFD; break;
+    case __NR_execveat: kind = EXECVEAT; break;
+    case __NR_ptrace: kind = PTRACE; break;
+    case __NR_process_vm_writev: kind = VM_WRITEV; break;
+    case __NR_io_uring_setup: kind = IO_URING; break;
+    case __NR_init_module:
+    case __NR_finit_module: kind = MODULE; break;
+    case __NR_unshare:
+        if (!(regs->di & CLONE_NEWUSER)) return 0;
+        kind = USERNS;
+        break;
+    case __NR_mmap:
+    case __NR_mprotect:
+    case __NR_pkey_mprotect:
+        kind = memory_kind(id, regs->dx, regs->r10);
+        if (kind == NUM_KINDS) return 0;
+        break;
+    default: return 0;
+    }
+    if (regs->cs == 0x33 && monitored()) {
+        struct frame e = {};
+        current(&e, kind);
+        emit(&e);
+    }
+    return 0;
+}

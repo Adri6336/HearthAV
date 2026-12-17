@@ -820,15 +820,18 @@ def inspect_static(path, fd, st):
     return _static(path, fd, st)[0]
 
 
-def inspect_file(path, engine, observer=None, *, deep=True):
+def inspect_file(path, engine, observer=None, *, deep=True, triage=None):
     """Return all findings, a hash for actionable files, and a stable metadata stamp."""
     with regular(path) as fd:
         initial = os.fstat(fd)
         findings, data = _static(path, fd, initial)
         if 0 < initial.st_size <= LIMIT:
-            outcome = engine.scan(fd)
-            if outcome:
-                findings.append(outcome)
+            if triage is not None:
+                triage(fd, initial.st_size, findings)
+            else:
+                outcome = engine.scan(fd)
+                if outcome:
+                    findings.append(outcome)
         if observer is not None and initial.st_size and initial.st_size <= LIMIT:
             if stamp(initial) == stamp(os.fstat(fd)) == stamp(path.lstat()):
                 extra = observer(path, data, initial, not findings)

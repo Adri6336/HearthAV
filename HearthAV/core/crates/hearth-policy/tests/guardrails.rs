@@ -1,0 +1,217 @@
+#![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
+use hearth_policy::*;
+use std::net::IpAddr;
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+#[test]
+fn canonical_and_bounded() -> TestResult {
+    for record in [
+        "0.0.0.0/0",
+        "10.0.0.0/8",
+        "0.0.0.0/7",
+        "::/0",
+        "::/15",
+        "::ffff:127.0.0.1",
+        "",
+        " \n#empty\n",
+        "127.0.0.1",
+        "169.254.169.254",
+        "100.64.0.1",
+        "192.168.0.0/16",
+        "fd00:ec2::254",
+        "8.8.8.8/24",
+        "2001:db8::/129",
+        "1.2.3.4; drop",
+        "invalid",
+        "x\0x",
+    ] {
+        assert!(
+            sanitize_feed(record, &[], &[]).is_err(),
+            "accepted {record}"
+        );
+    }
+    for host in ["0.0.0.0", "255.255.255.255", "::", "fffe:1234::1"] {
+        let address = host.parse::<IpAddr>()?;
+        let all = if address.is_ipv4() {
+            "0.0.0.0/0".parse::<Cidr>()?
+        } else {
+            "::/0".parse::<Cidr>()?
+        };
+        assert!(all.contains(address));
+        let rest = carve(&[all], &[Cidr::host(address)])?;
+        assert!(rest.iter().all(|c| !c.contains(address)));
+        assert_eq!(rest.len(), if address.is_ipv4() { 32 } else { 128 });
+    }
+    Ok(())
+}
+
+#[test]
+fn carve_exact_for_disjoint_nested_duplicate_and_overlapping_exemptions() -> TestResult {
+    let holes = [
+        "203.0.113.12/30".parse::<Cidr>()?,
+        "203.0.113.14".parse::<Cidr>()?,
+        "203.0.113.128/26".parse::<Cidr>()?,
+        "203.0.113.0".parse::<Cidr>()?,
+        "2001:db8::7".parse::<Cidr>()?,
+        "203.0.113.14".parse::<Cidr>()?,
+    ];
+    let input = "203.0.113.0/24\n203.0.113.64/26\n2001:db8::/120\n";
+    let got = sanitize_feed(input, &[], &holes)?;
+    for n in 0..=255 {
+        for host in [format!("203.0.113.{n}"), format!("2001:db8::{n:x}")] {
+            let address = host.parse::<IpAddr>()?;
+            let want = !holes.iter().any(|c| c.contains(address));
+            assert_eq!(
+                got.iter().filter(|c| c.contains(address)).count(),
+                want as usize
+            );
+        }
+    }
+    assert_eq!(decode_feed(&encode_feed(&got))?, got);
+    Ok(())
+}
+
+#[test]
+fn churn_limit_and_hostile_binary() -> TestResult {
+    let rows = (0..10)
+        .map(|n| format!("198.51.100.{n}").parse::<Cidr>())
+        .collect::<Result<Vec<_>, _>>()?;
+    assert!(validate_change(&rows, rows.get(..7).ok_or("short sample")?).is_ok());
+    assert!(validate_change(&rows, rows.get(..6).ok_or("short sample")?).is_err());
+    assert!(validate_change(&rows, &["198.51.100.99".parse::<Cidr>()?; 10]).is_err());
+    let raw = encode_feed(&rows);
+    for n in 0..raw.len() {
+        if n < 22 || n % 18 != 4 {
+            assert!(decode_feed(raw.get(..n).ok_or("short record")?).is_err());
+        }
+    }
+    for n in 0..=255 {
+        let mut malformed = raw.clone();
+        *malformed.get_mut(5).ok_or("short record")? = n;
+        let result = decode_feed(&malformed);
+        if n != 32 {
+            assert!(result.is_err());
+        }
+    }
+    for invalid in [
+        vec!["127.0.0.1".parse::<Cidr>()?],
+        vec!["10.0.0.0/8".parse::<Cidr>()?],
+        vec!["1.1.1.1".parse::<Cidr>()?, "1.1.1.1".parse::<Cidr>()?],
+        vec!["0.0.0.0/0".parse::<Cidr>()?],
+    ] {
+        assert!(decode_feed(&encode_feed(&invalid)).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn strict_fields_no_text_injection() {
+    for text in [
+        "",
+        "profile='x'",
+        "profile='public'\nprofile='strict'",
+        "profile='balanced'\nprotected=['0.0.0.0/0']",
+        "profile='balanced'\nunknown='value'",
+        "profile='balanced'\nprotected=['::1; flush ruleset']",
+        "profile='server'\n[[rules]]\naction='allow'\nprotocol='tcp'\ndirection='in'\nport=0",
+    ] {
+        assert!(Policy::parse(text).is_err());
+    }
+}
+
+#[test]
+fn first_match_and_map_projection_respect_service_allow() -> TestResult {
+    let source = r#"profile = "strict"
+protected = ["203.0.113.9"]
+c2 = ["203.0.113.0/24"]
+inbound = ["198.51.100.12"]
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "tcp"
+port = 443
+cidr = "203.0.113.4"
+[[rules]]
+direction = "out"
+action = "deny"
+protocol = "tcp"
+port = 443"#;
+    let p = Policy::parse(source)?;
+    assert_eq!(p, Policy::parse(&p.render())?);
+    let flow = Flow {
+        direction: Direction::Out,
+        protocol: Protocol::Tcp,
+        port: 443,
+        peer: "203.0.113.4".parse()?,
+    };
+    assert_eq!(p.decide(flow, false, false), Action::Allow);
+    assert_eq!(p.decide(flow, true, false), Action::Deny);
+    assert_eq!(p.decide(flow, false, true), Action::Deny);
+    assert!(p.preflight(&[flow]).is_ok());
+    assert!(p.preflight(&[Flow { port: 22, ..flow }]).is_err());
+    let blocked = p.bpf_outbound()?;
+    for n in 0..=255 {
+        let address = format!("203.0.113.{n}").parse()?;
+        assert_eq!(
+            blocked.iter().any(|c| c.contains(address)),
+            n != 4 && n != 9
+        );
+    }
+    let shadow = Policy::parse(&source.replace("strict", "shadow"))?;
+    assert!(shadow.bpf_outbound()?.is_empty());
+    assert!(shadow.preflight(&[Flow { port: 22, ..flow }]).is_ok());
+    assert_eq!(shadow.decide(flow, false, true), Action::Deny);
+    let balanced = Policy::default().with_feeds(&["203.0.113.4".parse::<Cidr>()?], &[])?;
+    assert_eq!(balanced.decide(flow, false, false), Action::Allow);
+    assert_eq!(
+        balanced.decide(
+            Flow {
+                direction: Direction::In,
+                ..flow
+            },
+            false,
+            false
+        ),
+        Action::Deny
+    );
+    Ok(())
+}
+
+#[test]
+fn canonical_revisions_match_mutations_and_reserved_ranges() -> TestResult {
+    let initial = Policy::default();
+    assert_eq!(Policy::parse(&initial.render())?, initial);
+    let network = "203.0.113.0/24".parse()?;
+    let with_feed = initial.with_feeds(&[], &[network])?;
+    let carved = with_feed.protecting(&["203.0.113.40".parse()?])?;
+    assert_ne!(carved.render(), with_feed.render());
+    for revision in [with_feed, carved] {
+        assert_eq!(Policy::parse(&revision.render())?, revision);
+        assert_eq!(toml::to_string(&revision)?, revision.render());
+    }
+    let reserved_text = reserved()
+        .into_iter()
+        .map(|prefix| prefix.to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        reserved_text,
+        [
+            "0.0.0.0/8",
+            "10.0.0.0/8",
+            "100.64.0.0/10",
+            "127.0.0.0/8",
+            "169.254.0.0/16",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "224.0.0.0/4",
+            "240.0.0.0/4",
+            "::/128",
+            "::1/128",
+            "::ffff:0.0.0.0/96",
+            "fc00::/7",
+            "fe80::/10",
+            "ff00::/8"
+        ]
+    );
+    Ok(())
+}

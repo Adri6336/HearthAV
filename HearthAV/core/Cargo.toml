@@ -1,0 +1,13 @@
+[workspace]
+members = ["crates/*", "bins/*"]
+resolver = "2"
+
+[profile.release]
+panic = "abort"
+lto = "thin"
+overflow-checks = true
+strip = "symbols"
+codegen-units = 1
+
+[profile.dev]
+debug = 0

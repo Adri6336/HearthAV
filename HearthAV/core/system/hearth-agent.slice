@@ -1,0 +1,6 @@
+[Unit]
+Description=Isolated HearthAV jobs
+[Slice]
+MemoryMax=2G
+TasksMax=256
+CPUQuota=200%

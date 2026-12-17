@@ -1,8 +1,10 @@
-# HearthAV 4.1 RC1 · Linux desktop guide
+# HearthAV 4.1 · Linux desktop guide
 
-**Desktop source version `4.1.0~rc1`.** See the [audit follow-up](AUDIT-FOLLOWUP.md#defense-core-review) and [isolated build instructions](#rebuild-from-source) to evaluate this unsigned candidate. The [installation instructions](#installation-and-rebuild) use the signed 4.0.0 archive. Keep its installer, source and package together.
+**Desktop source version `4.1.0~rc2~dev4.1`.** Use the [isolated build instructions](#rebuild-from-source) and [unified test report](UNIFIED.md) to evaluate this unsigned candidate in a disposable guest. The [installation instructions](#installation-and-rebuild) use the signed 4.0.0 archive. Keep its installer, source and package together.
 
 ## Experimental defense core
+
+The [unified core](UNIFIED.md) adds a **Network** page with administrator-approved changes. File scans still work without the core. Open **Activity** to review a warning. The desktop keeps full background signature scanning by default. The older setup below remains available for compatibility tests.
 
 The optional [core package](CORE.md) has its own version, `0.1.0~rc1`. In a disposable guest, start with the [sensor](sensor/README.md). The rebuilt managed desktop displays advisories and denial counts in **Activity** and **Advanced**. Use [audit and MCP](AUDIT.md#protection-status) to investigate them. The [file policy](lsm/README.md) needs separate administrator configuration. Review grants first to avoid blocking browsers, editors or SSH. The [offline launcher](sandbox/README.md) runs only jobs you select.
 
@@ -178,19 +180,20 @@ Disable and stop the [optional shield](SHIELD.md) first if enabled. Run ./uninst
 
 ### Rebuild from source
 
-For **4.1 RC1**, start in the checkout's `HearthAV/` directory as an ordinary user with the runtime dependencies and current ClamAV databases. The first check builds in a temporary directory. Use a private copy for the manual build so the tracked 4.0.0 native helpers stay intact.
+For the current desktop candidate, start in the checkout's `HearthAV/` directory as an ordinary user with the runtime dependencies and current ClamAV databases. The first check builds in a temporary directory. Use a private copy for the manual build so the tracked 4.0.0 native helpers stay intact.
 
 ~~~sh
 sudo apt install build-essential libclamav-dev libssl-dev dpkg-dev
 /usr/bin/python3 -IB check-source.py --core
 work=$(mktemp -d)
-cp -a . "$work/HearthAV"
+mkdir "$work/HearthAV"
+tar --exclude=./core/target -cf - . | tar -xf - -C "$work/HearthAV"
 cd "$work/HearthAV" || exit 1
 ./build.sh
 ./build-shield.sh
 python3 -I -B package.py
 ./hearthav --version
-dpkg-deb --info hearthav_4.1.0~rc1_amd64.deb
+dpkg-deb --info hearthav_4.1.0~rc2~dev4.1_amd64.deb
 ./test_security.py
 ~~~
 

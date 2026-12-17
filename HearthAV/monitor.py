@@ -10,6 +10,8 @@ import pwd
 import select
 import signal
 import socket
+import subprocess
+import struct
 import sqlite3
 import stat
 import threading
@@ -194,6 +196,47 @@ class Queue:
             self.cv.notify_all()
 
 
+class FastWorker:
+    """One long-lived worker per enrolled monitor. Only bounded read-only files are sent."""
+    PROGRAM = Path("/usr/lib/hearthav-core/hearth-scan-worker")
+
+    def __init__(self):
+        self.client = self.proc = None
+        self.retry = 0.
+
+    def close(self):
+        if self.client:
+            self.client.close()
+            self.client = None
+        if self.proc:
+            self.proc.kill()
+            self.proc.wait()
+            self.proc = None
+
+    def check(self, fd):
+        if time.monotonic() < self.retry:
+            return None
+        try:
+            if self.proc is None:
+                info = self.PROGRAM.lstat()
+                if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+                    raise ValueError("Unsafe scan worker")
+                self.client, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+                with child:
+                    self.proc = subprocess.Popen([self.PROGRAM], stdin=child, stdout=subprocess.DEVNULL,
+                                                 stderr=subprocess.DEVNULL, env={"RAYON_NUM_THREADS": "1"})
+                self.client.settimeout(2)
+            self.client.sendmsg([b"scan"], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, struct.pack("i", fd))])
+            verdict = self.client.recv(32)
+            if verdict not in (b"review", b"no-match"):
+                raise ValueError("Invalid worker reply")
+            return verdict == b"review"
+        except (OSError, ValueError):
+            self.close()
+            self.retry = time.monotonic() + 60
+            raise
+
+
 class EarlyReview(threading.Thread):
     """Give new scripts a first pass even while ClamAV is inside a large archive."""
     HASH_LIMIT = 8 * 1024**2
@@ -206,6 +249,8 @@ class EarlyReview(threading.Thread):
         self.urgent = threading.Event()
         self.emit = emit
         self.new_path = new_path
+        self.fast = None
+        self.fast_enabled = False
         self.stop = False
 
     def submit(self, path):
@@ -229,6 +274,13 @@ class EarlyReview(threading.Thread):
             if len(data) != min(SAMPLE, info.st_size):
                 return
             flags = rules(path, data, info.st_mode)
+            if (self.fast_enabled and self.fast and 0 < info.st_size <= 16*1024**2 and
+                    (info.st_mode & 0o111 or data.startswith((b"#!", b"\x7fELF", b"MZ")))):
+                try:
+                    if self.fast.check(fd):
+                        flags.append(core_alerts.UNIFIED["fusion.yara"])
+                except (ValueError, OSError):
+                    self.emit("error", "HearthAV", core_alerts.UNIFIED["coverage.fast_scan"])
             if info.st_size <= SAMPLE and inspection.archive_stores(fd, info.st_size, data):
                 flags.append(inspection.ARCHIVE_STORES)
             if not flags:
@@ -260,6 +312,59 @@ class EarlyReview(threading.Thread):
                 self.inspect(path)
             except (ValueError, OSError):
                 continue
+
+
+def use_fast_background():
+    """Administrator-selected guest trial only. Never change how an explicit scan works."""
+    if os.environ.get("HEARTHAV_BOOT") != "1" or not FastWorker.PROGRAM.is_file():
+        return False
+    try:
+        guard.trusted_parent(Path("/"), "etc/hearthd/scan", 0)
+        return guard.read_file(Path("/etc/hearthd/scan"), 64, 0, 0o644) == b"on-demand\n"
+    except (ValueError, OSError):
+        return False
+
+
+class OnDemand:
+    """YARA first. Fall back to signatures if the fast pass could not finish."""
+    def __init__(self):
+        self.fast = FastWorker()
+        self.heavy = None
+        self.db = database_stamp()
+        self.info = {"on_demand": True, "database": 0, "signatures": 0}
+        self.used = 0.
+
+    def inspect(self, fd, size, findings):
+        verdict = None
+        if size <= 16*1024**2:
+            try:
+                verdict = self.fast.check(fd)
+            except (ValueError, OSError):
+                findings.append(("error", core_alerts.UNIFIED["coverage.fast_scan"]))
+        if verdict is True:
+            findings.append(("review", core_alerts.UNIFIED["fusion.yara"]))
+        if verdict is False and not findings:
+            return
+        if self.heavy is None:
+            self.heavy = Engine()
+            self.info.update(self.heavy.info)
+        outcome = self.heavy.scan(fd)
+        self.used = time.monotonic()
+        if outcome:
+            findings.append(outcome)
+
+    def idle(self):
+        if self.heavy and time.monotonic()-self.used >= 60:
+            self.heavy.close()
+            self.heavy = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.fast.close()
+        if self.heavy:
+            self.heavy.close()
 
 
 class Scans(threading.Thread):
@@ -310,7 +415,12 @@ class Scans(threading.Thread):
 
     def check(self, path, engine):
         try:
-            if self.profile is None:
+            if isinstance(engine, OnDemand):
+                outcomes, sha, tag = inspect_file(path, engine, self.observe if self.profile else None,
+                                                  deep=self.settings["deep_review"], triage=engine.inspect)
+                with self.lock:
+                    self.info = dict(engine.info)
+            elif self.profile is None:
                 outcomes, sha, tag = inspect_file(path, engine)
             else:
                 outcomes, sha, tag = inspect_file(path, engine, self.observe, deep=self.settings["deep_review"])
@@ -352,7 +462,7 @@ class Scans(threading.Thread):
             while not self.tasks.stop:
                 self.last_progress = time.monotonic()
                 self.phase = "Loading signatures"
-                with Engine() as engine:
+                with (OnDemand() if use_fast_background() else Engine()) as engine:
                     with self.lock:
                         self.info = dict(engine.info)
                         if engine.db != previous_db:
@@ -367,6 +477,8 @@ class Scans(threading.Thread):
                             if database_stamp() != engine.db:
                                 break
                             db_check = time.monotonic() + 300
+                        if isinstance(engine, OnDemand):
+                            engine.idle()
                         path = self.tasks.next()
                         if path is not None:
                             try:
@@ -424,6 +536,7 @@ class Monitor:
         self.shield = {}
         self.shield_misses = 0
         self.shield_wake = ShieldWake()
+        self.unified = core_alerts.Unified()
         self.kernel_alerts = core_alerts.Alerts()
         self.kernel_denials = core_alerts.Denials()
         self.sweeps = deque()
@@ -646,7 +759,7 @@ class Monitor:
                     audit=self.integrity, watches=len(self.watches.paths), pending=remaining, enumerating=bool(self.sweeps),
                     checked_processes=self.process_count, startup=len(self.startup.checked),
                     mappings=dict(self.processes.stats) if self.processes else {},
-                    kernel_alerts=self.kernel_alerts.state,
+                    unified=self.unified.status, kernel_alerts=self.kernel_alerts.state,
                     kernel_denials=self.kernel_denials.state,
                     counts=counts, last_walk=self.last_reconcile, early_review_drops=self.quick.dropped,
                     last_drained=self.last_full, coverage_errors=self.coverage_errors,
@@ -704,7 +817,7 @@ class Monitor:
                     startup_at = now + (30 if self.power["economy"] else 15)
                 self.sample_processes(now)
                 _, info, current_generation = self.worker.summary()
-                if now >= freshness_at and info:
+                if now >= freshness_at and info.get("db_time"):
                     if time.time()-info["db_time"] > STALE:
                         self.log.emit("error", "FreshClam", "Definitions are over 72 hours old. Check clamav-freshclam.")
                     freshness_at = now + 1800
@@ -746,6 +859,11 @@ class Monitor:
                 request = self.worker.request_id
                 periodic = now >= publish_at
                 if periodic and os.environ.get("HEARTHAV_BOOT") == "1":
+                    self.unified.poll(self.emit)
+                    self.quick.fast_enabled = not info.get("on_demand") and self.unified.status.get("mode") in ("lsm", "cgroup")
+                    if (self.quick.fast_enabled and self.quick.fast is None
+                            and FastWorker.PROGRAM.exists()):
+                        self.quick.fast = FastWorker()
                     self.kernel_alerts.poll(self.emit)
                     self.kernel_denials.poll(self.emit)
                 self.refresh_shield(time.monotonic(), periodic)
@@ -763,7 +881,9 @@ class Monitor:
             self.watches.close()
             self.reviews.close()
             self.shield_wake.close()
-            self.quick.join(timeout=1.2)
+            self.quick.join(timeout=2.2)
+            if self.quick.fast and not self.quick.is_alive():
+                self.quick.fast.close()
             self.worker.join(timeout=3)
             self.checkpoint_model()
             self.log.record("monitor_stopped", "monitor")

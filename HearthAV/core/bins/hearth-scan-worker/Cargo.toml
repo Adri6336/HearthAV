@@ -1,0 +1,11 @@
+[package]
+name = "hearth-scan-worker"
+version = "0.2.0"
+edition = "2021"
+license = "GPL-2.0-only"
+publish = false
+
+[dependencies]
+hearth-ipc={path="../../crates/hearth-ipc"}
+libc="0.2"
+yara-x={version="=1.25.0",default-features=false,features=["generate-proto-code","constant-folding","fast-regexp"]}

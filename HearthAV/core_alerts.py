@@ -196,3 +196,148 @@ class Denials:
         else:
             for scope in changes:
                 emit("review", "Kernel policy", DENIALS[scope])
+
+# Service packets contain only a fixed rule ID, PID and local monotonic times.
+# Never render a string supplied by the daemon as a description or instruction.
+UNIFIED = {
+    "fw.feed": "A connection matched a blocked network. Check which app started it.",
+    "fw.uncategorized": "The firewall blocked an outgoing connection. Check which app made the request.",
+    "fw.tamper": "The firewall rules changed outside HearthAV. Check recent administrator activity.",
+    "fw.rollback": "HearthAV restored the previous firewall settings.",
+    "fw.shadow_complete": "The 24-hour firewall preview ended. Review the results before changing protection.",
+    "protect.denied": "File protection stopped a restricted operation.",
+    "protect.quarantine": "An isolated program tried to access a protected resource.",
+    "protect.self_defense": "An attempt to change HearthAV protection was blocked.",
+    "protect.rogue_bpf": "A program requested kernel monitoring access. Check whether an administrator started it.",
+    "agent.isolated": "HearthAV requested a pause and blocked network access for an isolated tool.",
+    "agent.dns_denied": "An isolated tool could not look up a site. Check the approved sites for this task.",
+    "coverage.dns_reply": "An isolated tool could not receive a site lookup result. Check its connection and try again.",
+    "coverage.isolation": "The tool may still be running. Stop its job and check its network access.",
+    "agent.denied": "An isolated tool tried to reach a destination outside its permissions.",
+    "fusion.major": "Several related actions look unusual. Review this program before continuing.",
+    "fusion.yara": "A fast file check found a pattern worth reviewing. Run a signature scan.",
+    "coverage.cross_view": "Repeated process checks disagreed. Check system permissions and review from trusted media.",
+    "coverage.unified": "The additional protection service stopped responding. Check its status.",
+    "coverage.invalid_frame": "Some program activity could not be read. The timeline may be incomplete.",
+    "coverage.fast_scan": "The fast file check was unavailable. Signature scanning continues.",
+    "coverage.unified_history": "Some protection events are over a minute old. Ask an administrator to review the service history.",
+}
+PROFILES = ("off", "balanced", "public", "server", "lockdown", "strict", "shadow")
+MODES = ("lsm", "cgroup", "firewall", "safe")
+
+
+def unified_snapshot(uid):
+    import pwd
+    base = Path("/run/hearthd")
+    folder = base/f"uid-{uid}"
+    try:
+        info = folder.lstat()
+    except FileNotFoundError:
+        return None
+    owner = pwd.getpwnam("hearthd").pw_uid
+    parent = base.lstat()
+    if (not owner or owner == uid or not stat.S_ISDIR(parent.st_mode) or parent.st_uid != owner
+            or parent.st_mode & 0o022 or not stat.S_ISDIR(info.st_mode) or info.st_uid != owner
+            or stat.S_IMODE(info.st_mode) != 0o710):
+        raise ValueError("Untrusted service directory")
+
+    with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
+        client.settimeout(.2)
+        client.connect(str(folder/"alerts"))
+        creds = client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+        if struct.unpack("3i", creds)[1] != owner:
+            raise ValueError("Unexpected peer")
+        raw = client.recv(4097)
+        if len(raw) > 4096:
+            raise ValueError("Oversized packet")
+        packet = json.loads(raw.decode("ascii"))
+    validate_unified(packet, time.monotonic_ns())
+    return packet
+
+
+FACTORS = {"target": "what the program accessed", "transition": "the order of actions",
+           "activity_time": "the time of day", "network": "the kind of connection"}
+
+
+def validate_unified(packet, now):
+    if type(packet) is not list or len(packet) not in (7, 9):
+        raise ValueError("Invalid packet")
+    epoch, mode, profile, pending, partial, control, alerts = packet[:7]
+    count, latest = packet[7:] or (0, None)
+    if type(count) is not int or not 0 <= count < 1 << 64:
+        raise ValueError("Invalid observation count")
+    if latest is not None:
+        if (type(latest) is not list or len(latest) != 2 or type(latest[0]) is not int or
+                not 0 < latest[0] < 1 << 64 or type(latest[1]) is not list or len(latest[1]) != 3):
+            raise ValueError("Invalid activity explanation")
+        for factor in latest[1]:
+            if (type(factor) is not list or len(factor) != 2 or type(factor[0]) is not str
+                    or factor[0] not in FACTORS or type(factor[1]) not in (float, int) or not 0 <= factor[1] <= 1000):
+                raise ValueError("Invalid activity factor")
+    if (type(epoch) is not int or not 0 < epoch <= now or mode not in MODES or profile not in PROFILES
+            or type(pending) is not bool or type(partial) is not bool or type(control) is not bool
+            or type(alerts) is not list or len(alerts) > 32):
+        raise ValueError("Invalid protection status")
+    last = stamp = 0
+    for row in alerts:
+        if type(row) is not list or len(row) != 4:
+            raise ValueError("Invalid alert")
+        seq, rule, pid, ts = row
+        if (type(seq) is not int or not 0 < seq < 1 << 64 or last and seq != last+1
+                or type(rule) is not str or not (rule in UNIFIED or rule == "sensor.telemetry_loss"
+                    or rule.startswith("sensor.") and rule[7:] in SUMMARIES)
+                or type(pid) is not int or not 0 <= pid < 1 << 31
+                or type(ts) is not int or not epoch <= ts <= now or ts < stamp):
+            raise ValueError("Invalid alert fields")
+        last, stamp = seq, ts
+    return packet
+
+
+class Unified:
+    def __init__(self):
+        self.generation = self.number = 0
+        self.status = {}
+
+    def poll(self, emit):
+        try:
+            packet = unified_snapshot(os.getuid())
+            if packet is None and not self.generation:
+                return
+            now = time.monotonic_ns()
+            generation, mode, profile, pending, partial, control, rows = validate_unified(packet, now)[:7]
+            if generation < self.generation or (generation == self.generation and self.number
+                    and (not rows or rows[-1][0] < self.number)):
+                raise ValueError("Stale protection status")
+        except (ValueError, KeyError, OSError, RecursionError):
+            if self.status.get("mode") != "unavailable":
+                emit("error", "HearthAV", UNIFIED["coverage.unified"])
+            self.status = {"mode": "unavailable"}
+            return
+        self.status = dict(mode=mode, profile=profile, pending=pending, partial=partial, control=control)
+        count, latest = packet[7:] or (0, None)
+        self.status["preview_count"] = count
+        if latest and any(row[0] == latest[0] and row[1] == "fusion.major" for row in rows):
+            self.status["factors"] = [key for key, value in latest[1]]
+        if generation != self.generation:
+            self.generation, self.number = generation, 0
+        if rows and rows[0][0] > self.number+1:
+            emit("error", "HearthAV", NOTICES["telemetry_loss"])
+        history = False
+        for number, rule, pid, ts in rows:
+            if number <= self.number:
+                continue
+            self.number = number
+            if now-ts > 60_000_000_000:
+                history = True
+            elif rule == "sensor.telemetry_loss":
+                emit("error", "HearthAV", NOTICES["telemetry_loss"])
+            elif rule.startswith("coverage."):
+                emit("error", "HearthAV", UNIFIED[rule])
+            elif rule in ("fw.rollback", "fw.shadow_complete"):
+                emit("change", "Firewall", UNIFIED[rule])
+            else:
+                text = SUMMARIES[rule[7:]] if rule.startswith("sensor.") else UNIFIED[rule]
+                subject = "Firewall" if rule.startswith("fw.") else "Program activity"
+                emit("review", subject, text + (f" (PID {pid})" if pid else ""))
+        if history:
+            emit("change", "HearthAV", UNIFIED["coverage.unified_history"])

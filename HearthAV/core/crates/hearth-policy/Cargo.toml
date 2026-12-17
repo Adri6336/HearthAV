@@ -1,0 +1,9 @@
+[package]
+name = "hearth-policy"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-only"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"

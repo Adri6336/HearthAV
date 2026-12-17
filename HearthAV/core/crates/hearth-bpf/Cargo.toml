@@ -1,0 +1,18 @@
+[package]
+name = "hearth-bpf"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-only"
+
+[features]
+live = ["dep:libbpf-rs", "dep:libc", "dep:libbpf-sys"]
+
+[dependencies]
+hearth-policy = { path = "../hearth-policy" }
+libbpf-rs = { version = "0.26", optional = true }
+libbpf-sys = { version = "1.6", optional = true }
+libc = { version = "0.2", optional = true }
+
+[[example]]
+name = "plane-probe"
+required-features = ["live"]

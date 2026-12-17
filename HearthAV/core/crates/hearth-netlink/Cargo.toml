@@ -1,0 +1,9 @@
+[package]
+name = "hearth-netlink"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-only"
+
+[dependencies]
+hearth-policy = { path = "../hearth-policy" }
+libc = "0.2"

@@ -1,0 +1,27 @@
+[Unit]
+Description=HearthAV recovery of last confirmed firewall
+After=local-fs.target
+ConditionPathExists=/etc/hearthd/firewall
+
+[Service]
+Type=oneshot
+User=hearthd
+Group=hearthd
+ExecStart=/usr/lib/hearthav-core/hearth-recovery
+StateDirectory=hearthd
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+MemoryDenyWriteExecute=yes
+LimitCORE=0

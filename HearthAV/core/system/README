@@ -1,0 +1,4 @@
+Experimental unified build. Nothing is enabled during installation.
+Use only in a disposable guest. See UNIFIED.md in the source tree.
+Keep legacy sensor and protect instances stopped before enabling hearthd.
+A static service account and an explicit numeric enrollment are required.

@@ -92,6 +92,12 @@ SIGNALS = {
     "Kernel events were lost. Behavior correlation restarted.": "coverage.telemetry_loss",
 }
 SIGNALS.update(inspection.SIGNALS)
+# Preserve the original identifiers when reading earlier dev4 messages.
+SIGNALS.update({
+    "A connection was blocked because the app has no matching permission.": "fw.uncategorized",
+    "An unfamiliar program requested kernel monitoring access.": "protect.rogue_bpf",
+})
+SIGNALS.update({text: rule for rule, text in core_alerts.UNIFIED.items()})
 for prefix, messages in (("sensor.", core_alerts.SUMMARIES), ("protect.", core_alerts.DENIALS),
                          ("coverage.", core_alerts.NOTICES)):
     SIGNALS.update({message: prefix + code for code, message in messages.items()})
@@ -180,7 +186,13 @@ def heartbeat(*, health=None):
         recent = guard.fresh(data, "updated", 30, time.time())
         current = "stopped" if not data.get("pid") else "recent" if recent else "stale"
         engine = str(data.get("engine", ""))
+        net = data.get("unified")
+        if not isinstance(net, dict):
+            net = {}
         return {"heartbeat": current, "updated_at": utc(data["updated"]),
+                "background_signatures": "on_demand" if data.get("on_demand") is True else "standard",
+                "kernel_mode": net.get("mode") if net.get("mode") in core_alerts.MODES else None,
+                "firewall_profile": net.get("profile") if net.get("profile") in core_alerts.PROFILES else None,
                 "quarantine_verifier": verifier_status(data, health) if health is not None else None,
                 "engine": engine if re.fullmatch(r"\d+(?:\.\d+){1,3}", engine) else None,
                 "database": int(data["database"]) if data.get("database") else None,
@@ -305,10 +317,10 @@ def classify(level, reason):
     reason = LEGACY.get(reason, reason)
     if reason in SIGNALS:
         rule = SIGNALS[reason]
-        kind = ("coverage" if level in ("limit", "error") or rule in ("coverage.sensor_history", "coverage.policy_history") else
+        kind = ("coverage" if level in ("limit", "error") or rule.startswith("coverage.") else
                 "browser" if rule.startswith("browser.") else
-                "kernel_policy" if rule.startswith(("shield.", "protect.")) else
-                "process" if rule.startswith("sensor.") else
+                "kernel_policy" if rule.startswith(("shield.", "protect.", "fw.", "agent.")) else
+                "process" if rule.startswith("sensor.") or rule == "fusion.major" else
                 "process" if pid is not None else "startup" if level == "change" else
                 "bulk_activity" if rule.startswith("activity.") else "file_heuristic")
         return kind, rule, reason, pid
@@ -433,6 +445,21 @@ def check_args(tool, args):
 
 
 def kernel_guidance(rule):
+    if rule in ("fw.rollback", "fw.shadow_complete"):
+        return "Open Network and check the current profile before trying any further changes."
+    if rule == "fw.tamper":
+        return "Ask your administrator to verify the active rules and check for changes by other firewall software."
+    if rule.startswith("fw."):
+        return ("Check the app and the network it was trying to reach. If unsure, keep the block. "
+                "A blocked attempt alone does not establish infection.")
+    if rule.startswith("agent."):
+        return "Check the tool's assigned task. Keep it isolated until you can explain the attempted connection."
+    if rule == "fusion.major":
+        return ("Review the program and related events together. If you didn't start it, stop using the "
+                "program and scan its file. An unusual sequence alone cannot confirm malware.")
+    if rule == "protect.rogue_bpf":
+        return ("Security and diagnostic tools can request this access. Ask an administrator to check "
+                "the service history. This alert alone cannot tell you whether access was granted.")
     if rule.startswith("protect."):
         return ("Check the file policy journal and the grants for this account. A denied operation can "
                 "come from a legitimate program. Review its purpose before expanding access.")
