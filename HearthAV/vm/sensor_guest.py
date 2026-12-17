@@ -14,6 +14,7 @@ if (Path(__file__).resolve() != Path("/sensor_guest.py") or os.getuid() != 1000
     raise SystemExit("Requires a disposable guest with no network adapter")
 
 sys.path.insert(0, "/usr/lib/hearthav-core")
+sys.path.insert(0, "/usr/lib/hearthav")
 import core_alerts
 from correlation import SUMMARIES
 
@@ -21,27 +22,40 @@ from correlation import SUMMARIES
 def check():
     stream = core_alerts.Alerts()
     reports = []
+    # A project subdirectory with a familiar name is outside the policy.
+    project = Path("project/Documents")
+    project.mkdir(parents=True)
+    for index in range(5):
+        (project/str(index)).touch()
     child = os.fork()
     if not child:
         # Attempt to open the harmless fixture. No bytes are read or sent.
         os.close(os.open(".aws/core-fixture", os.O_RDONLY))
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
             sock.connect_ex(("192.0.2.1", 53))
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect_ex(("127.0.0.53", 53))
         os._exit(0)
     if os.waitpid(child, 0)[1]:
         raise RuntimeError("Child failed")
-    for index in range(5):
-        Path(f"Documents/empty-{index}").touch()
+    # Only mutations of pre-existing empty fixtures. No writable opens here.
+    nested = Path("Documents/Downloads").joinpath(*(["sub"] * 16))
+    (nested/"0").rename(nested/"moved")
+    (nested/"1").rename("renamed")
+    (nested/"2").unlink()
+    (nested/"3").unlink()
+    os.truncate(nested/"4", 0)
     expected = [("review", "Kernel sensor", f"{SUMMARIES[rule]} (PID {pid})")
-                for rule, pid in (("credential_egress", child), ("document_burst", os.getpid()))]
+                for rule, pid in (("credential_egress", child), ("credential_local_dns", child),
+                                  ("document_burst", os.getpid()))]
     for _ in range(50):
         stream.poll(lambda *args: reports.append(args))
-        if len(reports) >= 2:
+        if len(reports) >= len(expected):
             break
-        time.sleep(.05)
+        time.sleep(.2)
     stream.poll(lambda *args: reports.append(args))
     if reports != expected or stream.state != "connected":
-        raise RuntimeError(f"Expected two redacted advisories, received {reports!r}")
+        raise RuntimeError(f"Expected three redacted advisories, received {reports!r}")
     print("CORE_SENSOR_PASS", flush=True)
 
 

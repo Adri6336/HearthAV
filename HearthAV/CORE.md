@@ -9,7 +9,7 @@
 | [Offline launcher](sandbox/README.md) | Run a build step or local agent in a disposable project copy with no socket creation | Ordinary user runs `hearth-sandbox` |
 | [Offline job](system/hearthav-job@.service) | Limit a sandboxed job and freeze or resume its cgroup as a unit | Administrator starts a single job for a desktop UID |
 
-The sensor and policy each take a desktop UID from 1000 through 59999. Review enrollment when an account or UID changes. The sensor and policy run under distinct systemd dynamic accounts. Both clear their active capabilities after attaching their programs. The Python consumer starts only after this step. The installer for the signed desktop release does not manage these services or verify this separate build.
+The sensor and policy each take a desktop UID from 1000 through 59999. Review enrollment when an account or UID changes. The sensor and policy run under distinct systemd dynamic accounts. Both clear their active capabilities after attaching their programs. The Python consumer starts only after this step. Both services require POSIX ACLs on `/run`. Upgrade the native sensor and its Python consumer together. The new private pipe uses fixed 88-byte frames. The installer for the signed desktop release does not manage these services or verify this separate build.
 
 ## Build and verify without installing
 
@@ -20,16 +20,17 @@ work=$(mktemp -d)
 /usr/bin/python3 -IBS build-core.py "$work/core"
 (cd "$work/core" && sha256sum -c usr/share/doc/hearthav-core/SHA256SUMS)
 /usr/bin/python3 -IBS test_core.py
+/usr/bin/python3 -IBS test_core_guard.py
 /usr/bin/python3 -IBS test_correlation.py
 /usr/bin/python3 -IBS sandbox/test_sandbox.py
 /usr/bin/python3 -IBS ../benchmarks/core_replay.py
 ```
 
-The output contains a staging tree under `usr/`. On Debian-family systems add `--deb` to the builder command to also produce `hearthav-core_0~dev1_amd64.deb` using dpkg-dev. The package has no maintainer scripts. The unkeyed checksums can check a local build for accidental changes. They do not authenticate a distributor.
+The output contains a staging tree under `usr/`. On Debian-family systems add `--deb` to the builder command to also produce `hearthav-core_0~dev2_amd64.deb` using dpkg-dev. The package has no maintainer scripts. The unkeyed checksums can check a local build for accidental changes. They do not authenticate a distributor.
 
 Use `--tools /absolute/tree` for an unpacked compiler under `usr/bin` and `--libbpf /absolute/library` for a directory containing `libbpf.a` and `include/bpf/`. For a system compiler with a different name set `CLANG` to the executable's absolute path. The desktop's [isolated source check](check-source.py) also accepts `--core` to include sandbox and simulated policy tests. It needs the normal desktop build dependencies and ClamAV database.
 
-For recorded [v1 events](sensor/README.md#v1-stream-and-limits), run `/usr/bin/python3 -IBS core.py --replay 1000 < events.jsonl` with the corresponding UID. This reads only the supplied stream and emits advisory JSON lines. Keep diagnostic recordings private. A malformed record, a UID mismatch or a truncated final record stops replay.
+For recorded [v1 events](sensor/README.md#internal-frames-and-v1-diagnostics), run `/usr/bin/python3 -IBS core.py --replay 1000 < events.jsonl` with the corresponding UID. This reads only the supplied stream and emits advisory JSON lines. Keep diagnostic recordings private. A malformed record, a UID mismatch or a truncated final record stops replay.
 
 ## Disposable VM checks
 
@@ -40,7 +41,9 @@ Run from the source directory on a Debian-family build machine with systemd, dbu
 /usr/bin/python3 -IBS vm/check-shield.py --kernel /path/to/vmlinuz --core "$work/core" --no-bpf-lsm
 ```
 
-Both configurations passed locally on Linux 7.0.9 with systemd 249 and Python 3.10. The [guest](vm/core_guest.py) checks the loader and consumer credentials, a short-lived child, a non-loopback UDP connection attempt with no payload, five distinct writable opens, cross-account alert privacy, job freeze and thaw, and recovery from a stalled native reader. The [policy controls](lsm/guest.py) check direct execution and mapping, ordinary reads, credential access, document mutations and one test-only grant. Replacing the approved executable changes its inode, triggers a drift warning and denies access. The second boot expects the policy to refuse readiness when the hooks never fire. The tracing sensor still reports activity. These results do not establish coverage on other distributions.
+Both configurations passed locally on Linux 7.0.9 with systemd 249 and Python 3.10. The [guest](vm/core_guest.py) checks loader and consumer credentials, package verification, effective units, cross-account access controls, job freeze and thaw, and recovery from a stalled native reader. The [sensor controls](vm/sensor_guest.py) use a short-lived child, local and non-loopback UDP connection attempts with no payload, and five distinct changes using rename, unlink and truncate alone. A nested `Documents/Downloads` tree remains in scope. A project directory named Documents stays outside it.
+
+The [policy controls](lsm/guest.py) check execution, mappings and protection changes, hard links, ordinary and overlong paths, credential access, document mutations, two test-only grants and redacted denial delivery. Replacing an approved executable triggers an identity warning and denies access. The guard sees the warning. The second boot expects the policy to refuse readiness when the hooks never fire. Tracing still reports activity. These results cover the tested guest configuration.
 
 ## Observe and investigate
 
@@ -48,25 +51,36 @@ For a verified local build in a disposable Debian-family guest, install the deve
 
 ```sh
 getent passwd 1000
-sudo dpkg -i ./hearthav-core_0~dev1_amd64.deb
+sudo dpkg -i ./hearthav-core_0~dev2_amd64.deb
 sudo systemctl daemon-reload
 sudo systemctl start hearthav-sensor@1000.service
 systemctl status hearthav-sensor@1000.service
 sudo journalctl -u hearthav-sensor@1000.service --no-pager -n 30
 ```
 
-The sensor reads the kernel ring continuously. [Correlation](correlation.py) tracks up to 8,192 process identities using PID and start time, expiring inactive entries after five minutes. It also retains up to 8,192 short-lived device and inode hints for two minutes. Browser and downloader writes, Downloads, interpreter opens and recent copy or extraction inputs can add suspicion. Renames and hard links can retain inode identity. Hints are neither permanent origin marks nor trustworthy authorization. Process names can be chosen by an application.
+The [sensor](sensor/README.md#filtering-and-limits) filters ordinary opens before they reach the ring. It classifies locations relative to pinned directory inodes. [Correlation](correlation.py) tracks up to 8,192 processes by PID and start time, expiring inactive entries after five minutes. It retains up to 8,192 device and inode hints for 15 minutes. A user-owned or writable executable, a download, recent copy inputs, package and build tools or a combination of runtime signals can contribute evidence. Process names remain user-controlled. Hints can expire, be evicted or be wrong.
 
 | Advisory | Evidence |
 | --- | --- |
-| Credential access followed by network activity | A package or download-related process tree tries to open a credential store, followed within 30 seconds by a non-loopback connection or send attempt |
-| Document burst | One process or a related high-risk family requests write access to five distinct files classified as Documents in two seconds |
-| Persistence | A writable open of a startup or persistence file accompanies download, recent credential or unusual memory evidence |
-| Memory execution | A memory-backed file request precedes an execveat attempt within ten seconds, or a download-related process requests writable executable memory |
+| Credential access followed by network activity | A process tree with additional risk signals attempts to open a credential store and then contacts a non-loopback address within 30 seconds |
+| Credential access followed by local DNS | The same sequence reaches loopback port 53, including 127.0.0.53. Forwarding remains unknown. Resolver requests over Unix sockets are outside coverage |
+| Document burst | A process or related tools request changes to five distinct Documents files in two seconds, including writable opens, renames, unlinks and truncations |
+| Persistence | A change to a startup or persistence file accompanies download, recent credential or runtime evidence |
+| Memory execution | Execution from a memory-backed image, a recent memfd request followed by execution, or corroborated executable memory requests including permission changes |
+| Process interference | Tracing or a process memory write request accompanies another process access or origin signal |
+| Kernel activity | User namespace, io_uring or kernel module requests coincide with other relevant requests or origin signals |
 
-**An attempt can fail.** No rule proves data was read, transmitted or encrypted. The [synthetic benchmark](../benchmarks/core_replay.md) reproduced benign alerts on a dependency fetch over SSH and a bulk sync. Rules have a 60-second cooldown per tracked family. A reported ring loss clears correlation state. The sensor keeps raw records in memory and sends only redacted advisories to the journal. Those include rule, summary, UID, PID, process start value and event time. Journal access and retention follow local configuration.
+**An attempt can fail.** No rule proves data was read, transmitted or encrypted. The [synthetic benchmark](../benchmarks/core_replay.md) shows both transport throughput and benign overlaps involving SSH, sync and local DNS. Rules have a 60-second cooldown per tracked family. A ring loss generates a coverage warning. Retained observations can span the gap and still expire on schedule. Missing events cannot be reconstructed. Loss reporting and filtering reduce the impact of bursts. Sustained overload can still drop events.
 
-A rebuilt, managed desktop monitor checks the local alert socket about every two seconds. It checks directory ownership and kernel peer credentials. The service sends only the latest 32 rule records to clients of the enrolled UID. The monitor reconstructs summaries locally and reports skipped records or older history. See **Activity** and **Advanced**, or `hearthav status`. Connected means the alert stream responded. File policy readiness must be checked separately. The desktop's process preference governs its existing polling. Administrator-controlled tracing is independent. Sensor alerts never trigger automatic quarantine or suspension.
+The journal receives redacted advisories including rule, summary, UID, PID, process start value and event time. The file policy journals cumulative denial counts by scope, without process names, PIDs or paths. Journal access and retention follow local configuration.
+
+### Desktop and guard integration
+
+A rebuilt, managed desktop monitor polls both services independently about every two seconds. The sensor accepts up to eight clients per one-second window, checks kernel peer credentials and returns at most 32 recent records. The monitor checks the service identity and reads the policy's bounded counter snapshot. It emits a review for each scope that increased, subject to normal desktop deduplication. The journal retains more detail. Both service directories restrict traversal to their owner and the enrolled UID.
+
+See **Activity** and **Advanced**, or `hearthav status`. Connected describes the data source. Check policy readiness separately. The desktop's process preference governs its existing polling. Administrator-controlled tracing is independent. Sensor reviews and denials never trigger automatic quarantine or suspension. The [audit reader](audit.py) and MCP use stable `sensor.*`, `protect.*` and `coverage.*` rule IDs.
+
+The rebuilt [guard](guard.py) checks the optional core package against a fixed inventory and its root-owned SHA256SUMS. It logs inventory changes. A missing or changed component raises an integrity alarm while the separate desktop pre-start check remains available. The guard checks enabled sensor and policy instances and running instances with runtime directories. It inspects systemd identities, templates, watchdogs and readiness text. For a grant override, use a single root-owned mode 0644 per-instance file following the [documented format](lsm/README.md#build-and-configure). Other overrides require review. A stopped, manually started instance without boot enablement can disappear without a unit alarm.
 
 ## Enforce only after review
 
@@ -109,4 +123,4 @@ Review remaining administrator drop-ins and private scratch files separately. Th
 
 The new build selects one kernel enforcement implementation. It excludes the old fanotify, root-mount, interpreter and site-based gates. Keep those older deployments separate. Where BPF LSM is unavailable, a reviewed [noexec mount](MOUNT-POLICY.md) or [AppArmor session](apparmor/README.md) offers narrower execution controls. Neither supplies the same credential and document policy. No fallback activates silently.
 
-The [legacy shield](SHIELD.md) now retires obsolete watch slots on deletion and subtree moves. The registration race and total work budget remain. Existing [desktop LSM](DOWNLOADS-LSM.md), [system gate](exec-gate/README.md), [Python policy](python-policy/SYSTEM.md) and [input mount](INTERPRETERS.md) instructions remain for compatibility. The desktop scanner, independent verifier, signed release files and recovery reader retain their previous boundaries.
+The [legacy shield](SHIELD.md) now retires obsolete watch slots on deletion and subtree moves. The work budget renews each minute. A successful in-tree rename no longer leaves a permanent warning. The registration race remains. Existing [desktop LSM](DOWNLOADS-LSM.md), [system gate](exec-gate/README.md), [Python policy](python-policy/SYSTEM.md) and [input mount](INTERPRETERS.md) instructions remain for compatibility. The desktop scanner, independent verifier, signed release files and recovery reader retain their previous boundaries.

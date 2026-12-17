@@ -6,13 +6,23 @@ The desktop monitor and the ClamAV scanner are distributed separately.
 
 hearthav-sensor@UID.service observes a numeric UID (1000 through 59999).
 Its journal contains advisory behavior signals and loss notifications.
+Loopback DNS and remote network attempts have separate advisories.
+Loss leaves gaps in the observations and preserves bounded earlier evidence.
 An alert alone never authorizes quarantine or a process action.
 
 hearthav-protect@UID.service enforces a separate kernel policy. Without
 administrator-configured grants it blocks access to the user's SSH, GPG,
 cloud and browser profile files and changes to Documents. It also denies
-execution and executable file mappings from Downloads. Keep an independent
-administrator session available. Stop this unit to detach the policy.
+execution and executable file mappings from Downloads, including later
+permission changes. New protected hard links are restricted even for
+granted applications. Grants restrict executable mappings and tracing and
+can break JIT runtimes. The journal reports cumulative denial counts.
+Keep an independent administrator session available. Stop this unit to
+detach the policy. Pre-existing aliases and descriptors can remain usable.
+
+Both services need POSIX ACLs on /run to share redacted data privately
+with the enrolled UID. Upgrade the native sensor and Python consumer
+together. The service uses a private binary protocol.
 
 hearth-sandbox runs offline commands in private disposable project copies.
 hearthav-job@UID.service runs /bin/sh ./run.sh in /tmp/hearthav-job-UID

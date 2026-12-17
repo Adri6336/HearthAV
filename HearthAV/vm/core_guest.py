@@ -3,6 +3,7 @@
 from pathlib import Path
 import runpy
 import shutil
+import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -36,6 +37,20 @@ identity() {
     awk '/^Uid:/{exit ($2<61184 || $2>65519 || $2!=$3 || $2!=$4 || $2!=$5)}' "$proc"
 }
 systemctl start "$sensor"
+check_guard() {
+    /usr/bin/python3 -IBS -c '
+import sys
+sys.path.insert(0, "/usr/lib/hearthav")
+import guard
+inventory = guard.verify_core()
+if inventory["failures"] or not inventory["manifest"]:
+    raise RuntimeError(inventory)
+issues = [code for code in guard.units() if code.startswith(("sensor_", "protect_", "unit_", "runtime_"))]
+if issues != sys.argv[1:]:
+    raise RuntimeError(issues)
+' "$@"
+}
+check_guard
 pid=$(systemctl show --value -p MainPID "$sensor")
 identity "$pid"
 child=$(cat "/proc/$pid/task/$pid/children" | awk 'NF==1 {print $1}')
@@ -47,9 +62,12 @@ as_user /usr/bin/npm -IBS /sensor_guest.py
 import socket
 s = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
 s.settimeout(2)
-s.connect("/run/hearthav-sensor-1000/alerts")
-if s.recv(4096):
-    raise RuntimeError("Unexpected access to another account")
+try:
+    s.connect("/run/hearthav-sensor-1000/alerts")
+except PermissionError:
+    pass
+else:
+    raise RuntimeError("Another account could enter the accept queue")
 '
 # Credential enforcement is separately optional. No launch gate is expected yet.
 probe allow Downloads/control
@@ -60,13 +78,38 @@ if grep -qw hearth_vm_no_lsm /proc/cmdline; then
 else
     systemctl start "$gate"
     identity "$(systemctl show --value -p MainPID "$gate")"
+    check_guard
     as_user /usr/bin/python3 -IBS /lsm_guest.py
+    sleep 2
+    as_user /usr/bin/python3 -IBS -c '
+import sys
+sys.path.insert(0, "/usr/lib/hearthav")
+import core_alerts
+stream = core_alerts.Denials()
+events = []
+for _ in range(2):
+    stream.poll(lambda *args: events.append(args))
+expected = [("review", "Kernel policy", text) for name, text in core_alerts.DENIALS.items()
+            if name != "unresolved"]
+if stream.state != "connected" or events != expected:
+    raise RuntimeError((events, stream.counts))
+print("CORE_DENIALS_PASS", flush=True)
+'
+    /usr/bin/setpriv --reuid=980 --regid=980 --clear-groups /usr/bin/python3 -IBS -c '
+try:
+    open("/run/hearthav-protect-1000/denials").close()
+except PermissionError:
+    pass
+else:
+    raise RuntimeError("Another account could read denial counters")
+'
     systemctl is-active "$sensor" "$gate"
     # A fresh inode at an approved filename must not inherit the grant.
     cp /usr/bin/cat /usr/bin/new-cat
     mv /usr/bin/new-cat /usr/bin/cat
     sleep 2
     systemctl show --value -p StatusText "$gate" | grep 'Policy identity changed'
+    check_guard protect_unconfirmed
     if as_user /usr/bin/cat .ssh/core-fixture; then exit 1; fi
 fi
 systemctl stop "$gate"
@@ -116,6 +159,7 @@ def prepare(stage, guest):
     copy_deps = runpy.run_path(str(HERE/"check-managed.py"))["copy_deps"]
     lib = guest/"usr/lib/hearthav-core"
     lib.mkdir()
+    shutil.copytree(stage/"usr/share/doc/hearthav-core", guest/"usr/share/doc/hearthav-core")
     for name in ("hearth-gate", "hearth-sensor", "core.py", "correlation.py"):
         src = stage/"usr/lib/hearthav-core"/name
         shutil.copy(src, lib/name)
@@ -128,13 +172,20 @@ def prepare(stage, guest):
         shutil.copy(stage/unit, guest/unit)
     override = guest/"etc/systemd/system/hearthav-protect@1000.service.d"
     override.mkdir()
+    (guest/"etc/systemd/system/multi-user.target.wants").mkdir(exist_ok=True)
     # Test-only grant. Never trust a generic reader on a workstation.
     (override/"test.conf").write_text("[Service]\nExecStart=\nExecStart=/usr/lib/hearthav-core/"
-                                     "hearth-gate --core 1000 --ssh /usr/bin/cat\n")
+                                     "hearth-gate --core 1000 --ssh /usr/bin/cat --ssh /usr/bin/lsm-probe\n")
+    subprocess.run(["cc", "-static", "-O2", "-Wall", "-Wextra", "-Werror", ROOT/"lsm/guest-probe.c",
+                    "-o", guest/"usr/bin/lsm-probe"], check=True)
     for folder in (".ssh", ".aws", ".config/chromium", "Documents", ".gnupg"):
         dest = guest/"home/alex"/folder
         dest.mkdir(mode=0o700)
         (dest/"core-fixture").write_bytes(b"fixture\n")
+    nested = guest/"home/alex/Documents/Downloads"/("/".join(["sub"] * 16))
+    nested.mkdir(parents=True)
+    for number in range(5):
+        (nested/str(number)).touch()
     # systemctl freeze uses the system bus even for root.
     for name in ("usr/share/dbus-1/system.conf", "usr/share/dbus-1/system.d/org.freedesktop.systemd1.conf",
                  "usr/lib/systemd/system/dbus.socket", "usr/lib/systemd/system/dbus.service"):
@@ -152,7 +203,11 @@ def prepare(stage, guest):
     stdlib = f"usr/lib/python{sys.version_info.major}.{sys.version_info.minor}"
     shutil.copytree("/"+stdlib, guest/stdlib, symlinks=True,
                     ignore=shutil.ignore_patterns("__pycache__", "site-packages", "dist-packages"))
+    copy_deps(next((guest/stdlib/"lib-dynload").glob("_ctypes.*.so")), guest)
     shutil.copy(ROOT/"lsm/guest.py", guest/"lsm_guest.py")
     shutil.copy(HERE/"sensor_guest.py", guest/"sensor_guest.py")
-    shutil.copy(ROOT/"core_alerts.py", lib/"core_alerts.py")
+    desktop = guest/"usr/lib/hearthav"
+    desktop.mkdir(exist_ok=True)
+    for name in ("core_alerts.py", "correlation.py", "guard.py"):
+        shutil.copy(ROOT/name, desktop/name)
     (guest/"check").write_text(CHECK)

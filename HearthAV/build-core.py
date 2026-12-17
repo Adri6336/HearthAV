@@ -11,7 +11,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-DEB = "hearthav-core_0~dev1_amd64.deb"
+VERSION = "0~dev2"
+DEB = f"hearthav-core_{VERSION}_amd64.deb"
 
 
 def stage(dest, tools=None, libbpf=None):
@@ -65,7 +66,7 @@ def package(root):
     if not deps.startswith("shlibs:Depends=") or "\n" in deps:
         raise ValueError("Unexpected shared library dependencies")
     (control/"control").write_text(f"""Package: hearthav-core
-Version: 0~dev1
+Version: {VERSION}
 Architecture: amd64
 Section: utils
 Priority: optional

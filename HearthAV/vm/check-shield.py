@@ -277,6 +277,8 @@ def main():
         policy = "CORE_INACTIVE_PASS" if args.no_bpf_lsm else "CORE_LSM_PASS"
         if args.core and not {"CORE_SENSOR_PASS", policy, "CORE_JOB_PASS", "CORE_WATCHDOG_PASS"}.issubset(lines):
             raise SystemExit("Missing core guest checks.")
+        if args.core and not args.no_bpf_lsm and "CORE_DENIALS_PASS" not in lines:
+            raise SystemExit("Missing denial counter check.")
         if result.returncode or "HEARTH-VM-PASS" not in lines or "HEARTH-VM-EXIT 0" not in lines:
             raise SystemExit("Guest verification failed.")
 
