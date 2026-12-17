@@ -25,6 +25,7 @@ WANTS = Path("/etc/systemd/system/multi-user.target.wants")
 CORE_LIB = "usr/lib/hearthav-core"
 CORE_DOC = "usr/share/doc/hearthav-core"
 CORE_MANIFEST = CORE_DOC+"/SHA256SUMS"
+CORE_TRANSITION = "run/hearthav-core-transition"
 CORE_COMMANDS = {CORE_LIB+"/hearth-sensor", CORE_LIB+"/hearth-gate", "usr/bin/hearth-sandbox"}
 CORE_FILES = CORE_COMMANDS | {CORE_LIB+"/core.py", CORE_LIB+"/correlation.py",
                               CORE_DOC+"/README", CORE_DOC+"/copyright"} | {
@@ -266,6 +267,43 @@ def verify_core(root=Path("/"), owner=0):
     return {"manifest": sha(raw), "failures": failures}
 
 
+def approved_transition(before, after, root, owner):
+    """An administrator can authorize one exact digest change or removal.
+
+    Keep this out of the package. The package's own checksums cannot vouch
+    for a new baseline. Never accept a wildcard, symlink or writable record.
+    """
+    try:
+        trusted_parent(root, CORE_TRANSITION, owner)
+        record = read_file(root/CORE_TRANSITION, 130, owner, 0o644)
+        return record == f"{before} {after or 'absent'}\n".encode("ascii")
+    except (OSError, ValueError):
+        return False
+
+
+def inspect_packages(previous, root=Path("/"), owner=0):
+    # Keep the desktop pre-start check independent. A broken optional
+    # package should raise a guard alarm while its monitor can still run.
+    inspection = verify(root, owner)
+    core = verify_core(root, owner)
+    observed = core["manifest"]
+    pinned = previous.get("core_manifest")
+    last = previous.get("core_observed", pinned)
+    if last != observed:
+        report(4, "core_inventory_changed", before=last, after=observed)
+    if core["failures"]:
+        inspection["ok"] = False
+        inspection["failures"].extend(core["failures"])
+    # A partial installation must never become a trusted first observation.
+    if inspection["ok"] and not previous.get("corrupt") and observed != pinned:
+        if pinned is None or approved_transition(pinned, observed, root, owner):
+            report(5, "core_manifest_enrolled", before=pinned, after=observed)
+            pinned = observed
+    inspection.update(core_manifest=pinned, core_observed=observed,
+                      core_drift=pinned is not None and observed != pinned)
+    return inspection
+
+
 @contextmanager
 def _survey_directory(root, relative):
     """Pin the directory one component at a time, starting at the supplied root."""
@@ -503,7 +541,8 @@ def grant_override(unit, source, root=Path("/"), owner=0):
         if (command[:2] != ["ExecStart=/usr/lib/hearthav-core/hearth-gate", "--core"]
                 or not 5 <= len(command) <= 35 or len(command) % 2 == 0 or command[2] not in ("%i", uid)):
             return False
-        return all(scope in ("--ssh", "--gnupg", "--cloud", "--browser", "--documents")
+        return all(scope in ("--ssh", "--gnupg", "--cloud", "--browser", "--documents",
+                             "--developer", "--startup")
                    and re.fullmatch(r"/[A-Za-z0-9_./+-]+", path) and ".." not in Path(path).parts
                    for scope, path in zip(command[3::2], command[4::2]))
     except (OSError, ValueError):
@@ -667,6 +706,8 @@ def advance(previous, inspection, services, current, now):
     if (previous.get("version") == RELEASE and previous.get("manifest")
             and inspection["manifest"] != previous["manifest"]):
         problems.append("manifest_drift")
+    if inspection.get("core_drift"):
+        problems.append("core_manifest_drift")
     if previous.get("corrupt"):
         problems.append("checkpoint_invalid")
     latest = previous.get("last_incident")
@@ -686,6 +727,7 @@ def advance(previous, inspection, services, current, now):
     if sensitive:
         report(2, "sensitive_configuration_changed", count=len(sensitive), paths=sensitive[:32])
     state = dict(version=RELEASE, manifest=inspection["manifest"], problems=problems,
+                 core_manifest=inspection.get("core_manifest"), core_observed=inspection.get("core_observed"),
                  last_sensitive_change=now if sensitive else previous.get("last_sensitive_change"),
                  failures=inspection["failures"], last_incident=latest, snapshot=current,
                  last_change=now if changes else previous.get("last_change"))
@@ -997,6 +1039,8 @@ def _checkpoint(path):
             or not isinstance(state["snapshot"].get("gaps"), list)
             or not isinstance(state["snapshot"].get("roots", []), list)
             or not all(isinstance(root, str) for root in state["snapshot"].get("roots", []))
+            or any(state.get(k) is not None and (type(state[k]) is not str or
+                   not re.fullmatch("[0-9a-f]{64}", state[k])) for k in ("core_manifest", "core_observed"))
             or state.get("audit_anchor") is not None and not valid_anchor(state["audit_anchor"])
             or "platform" in state and not valid_platform(state["platform"])
             or not isinstance(state.get("problems"), list)):
@@ -1040,17 +1084,10 @@ def watch():
     count = 0
     file_cache = {}
     while True:
-        inspection = verify()
-        # Keep the desktop pre-start check independent. A broken optional
-        # package should raise a guard alarm while its monitor can still run.
-        core = verify_core()
-        if core["failures"]:
-            inspection["ok"] = False
-            inspection["failures"].extend(core["failures"])
-        if previous.get("core_manifest") != core["manifest"]:
-            report(4, "core_inventory_changed", before=previous.get("core_manifest"), after=core["manifest"])
+        inspection = inspect_packages(previous)
         if not count:
-            report(5, "package_inspected", manifest=inspection["manifest"], ok=inspection["ok"])
+            report(5, "package_inspected", manifest=inspection["manifest"],
+                   ok=inspection["ok"] and not inspection["core_drift"])
         if count % 4 == 0:
             current = snapshot()
             if count % 240 == 0:
@@ -1072,14 +1109,13 @@ def watch():
             candidate, issue = evaluate(anchor, unit, status, time.monotonic())
             if issue:
                 services.append(issue)
-            elif inspection["ok"] and not services and not previous.get("corrupt") and (
+            elif inspection["ok"] and not inspection["core_drift"] and not services and not previous.get("corrupt") and (
                     previous.get("version") != RELEASE or previous.get("manifest") == inspection["manifest"]):
                 anchor = candidate
         if count < 2:
             services = [x for x in previous.get("problems", []) if x not in
-                        ("package_integrity", "checkpoint_invalid", "manifest_drift")]
+                        ("package_integrity", "checkpoint_invalid", "manifest_drift", "core_manifest_drift")]
         state, public = advance(previous, inspection, services, current, now)
-        state["core_manifest"] = public["core_manifest"] = core["manifest"]
         state["platform"], public["platform"] = platform_check(previous.get("platform"), now, inventory)
         if anchor != previous.get("audit_anchor"):
             report(5, "activity_anchored", **anchor)
