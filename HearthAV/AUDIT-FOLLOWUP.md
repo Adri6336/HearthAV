@@ -1,0 +1,76 @@
+# HearthAV security audit follow-up
+
+**16 December 2026 · Development sources for Linux x86-64**
+
+The highest priority is preventing harm before a signature is available. In this build, only the optional Downloads barrier can deny a direct launch ahead of execution. It applies to every launch in a marked directory, including legitimate programs. The other changes help a person spot and investigate unfamiliar activity sooner. A file score, a behavior sequence or a burst of writes cannot independently move files or stop processes.
+
+**Release status.** The packaged executables, Debian package, tarball, ISO and signatures are still the original 4.0.0 artifacts. The original signed checksum list correctly reports mismatches for the two edited sources it covers, `scanner.py` and `inspection.py`. Use an intact release for release verification. The current sources require a new build. The updated shield ran only in disposable guests. No host service was installed, enabled or restarted.
+
+## Measured latency by stage
+
+| Measurement | Result | Scope |
+| --- | --- | --- |
+| [Direct launch to kernel denial](VM-SHIELD.md) | All 300 timed attempts denied. Per-boot 95th percentile 2.004–2.531 ms | Three fresh guest boots on ext4. Mark already present. |
+| [New and moved private folders](VM-SHIELD.md) | Expected registration counts visible in 100–120 ms | Benign direct launches denied after the count changed. A launch can precede registration. |
+| [File arrival to local warning](FAST-DETECTION.md) | 34.5–42.1 ms to commit, 500.1–502.7 ms to relay wake | 12 inert arrivals during a simulated busy scan. Excludes desktop display. |
+| [Launch to process probe](BEHAVIOR-RESEARCH.md) | Median 199.77 ms for ten benign processes at staggered times | Probe timing only. A process can exit between samples. |
+| [Confirmed match to completed quarantine](RESPONSE-TIMING.md) | **11.66 seconds** | One sequential EICAR trial with simulated guard readiness. Loading an independent scanner took 11.24 seconds. |
+
+These measure distinct stages under different workloads. None estimates protection against a frontier model. The launch barrier applies a location policy even when the executable is unfamiliar. Alerting can happen after code has run.
+
+## Audit disposition
+
+| Finding | Changes in the working sources | Remaining limit |
+| --- | --- | --- |
+| Preferences could silently disable protection | Fixed the ledger field collision that discarded the settings digest. The monitor and responder check a separate binding in the verified transaction. Unverified choices cause a warning and alert-only defaults. Reconstruct legacy settings only from a complete verified history. [Recovery and opt-ins](PROTECTION.md#if-hearthav-cannot-verify-settings) | A process controlling the account can still use normal settings commands. A crash between file replacement and database commit can require a reset. |
+| Empty boot inventory | The guard reports a gap unless it hashed at least one matching boot file. An interpreter entry or a symlink alone cannot satisfy the check. | Hashes establish a comparison point. They cannot validate an already compromised boot environment. |
+| Inconsistent Downloads paths | Scanner, audit hints, responder and kernel policy support localized XDG folders. Automatic consent binds the chosen folder. The monitor warns about changes to the startup folder list. [Folder constraints](SHIELD.md#folder-selection) | Enforcement uses a narrower path grammar than read-only scanning. Review folder changes before restarting services. |
+| New subdirectories outside the barrier | A separate confined child can register new private and moved subtrees under a pinned root. The listener answers denial requests independently. Both clear active capability sets before readiness. [Kernel behavior and new setup privilege](SHIELD.md) | Registration can lag creation. Lost directory events suspend new registration. Interpreter input, other locations, in-memory execution and outages remain outside coverage. A [mount diagnostic](DOWNLOADS-MOUNT.md) reports a separate kernel option. |
+| Static detection depth | Three layers of literal decoding share one budget. The 1.5 worker checks combinations inside nested text samples without exporting their contents. ClamAV verdicts keep priority. [Inspection rules](INSPECTION.md#static-checks) | Official definitions only. Selected layers and byte windows can miss relevant content. Repeated archive scans may cost more CPU. |
+| Process blind spots | Check up to 24 newly allocated PID numbers per rapid pass. Rotate 48 descriptor observations across up to 1,024 entries on scheduled passes. Revisit recent signals within the existing mapping budget. Live file warnings can trigger a rate-limited extra pass. [Process research and tests](BEHAVIOR-RESEARCH.md) | Snapshot sampling still misses short-lived activity, high descriptors, other accounts and network namespaces. There is no UDP or DNS inspection. |
+| Learning and drift | Wider file sampling, a fixed threshold for paired danger signals, limits on repetitive training and a holdout for high-error observations after 128 updates. Only real updates consume training quotas. [File research and tests](ADAPTIVE-RESEARCH.md) | Similar workloads can take longer to learn. Sustained poisoning and a compromised initial profile remain possible. |
+| Response latency and memory | Wake the monitor on committed warnings and shield status changes. Publish requests on the next pass. Wake the desktop relay on status replacement with a ten-second fallback. Reuse an independent scan worker for requests arriving during a batch, capped at eight. | A new worker still has a substantial startup cost. A five-second pause ends automatically. Quarantine cannot stop an already running program. |
+| Worker isolation | Expanded startup denials, added a default-deny scan phase and negotiated newer Landlock restrictions through ABI 10. [Sandbox details](SECURITY.md#development-changes-after-the-40-audit) | Validate additional parser paths and architectures before release. The minimum remains ABI 3. |
+| Platform and recovery scope | Kept the existing supported installer and offline reader boundaries. | The managed baseline is still one desktop account. The offline reader remains ext4-only with the documented LUKS and LVM limits. Additional filesystems require independent read-only recovery tests and mount semantics review. |
+
+## Two immune-inspired experiments
+
+**Short-term process evidence.** Keep per-signal timestamps for the same validated process, expire each cue independently and spend a bounded number of probes on follow-ups. An earlier credential-related file descriptor plus a later verified TCP socket can raise review even when the first descriptor has closed. In a synthetic replay with 180 processes and no competing urgent work, the next sample arrived at simulated second 3. Ordinary rotation would have returned at second 30. This tests the scheduler. A socket observation cannot establish what was transferred.
+
+**Learning under uncertainty.** For the 12 features, compute the mean of the squared reconstruction errors. The normal threshold is `max(floor, mean + k × standard deviation)`. With a corroborated target and capability in script or executable text, use the configured floor. The test profile gave an unfamiliar combination 0.14317, below the usual 0.25296 but above the balanced floor of 0.085. Among 500 identical observations with distinct identities, only 16 changed the model in one training period. A score has no calibrated interpretation as an infection probability.
+
+These experiments adapt ideas from [time-windowed immune detection](https://arxiv.org/abs/1006.1512), [NIST's adversarial learning taxonomy](https://csrc.nist.gov/pubs/ai/100/2/e2025/final) and [research on continual learning in security](https://www.usenix.org/conference/usenixsecurity26/presentation/he-yiling). The budgets, thresholds and rules are local choices. There is no measured detection rate against novel threats or evidence that authorship can be identified.
+
+## Reproducing the checks
+
+Use a disposable profile for any manual testing. Reading settings can migrate the journal and an older build cannot verify the new policy digest. The [portable build](PORTABLE.md) supports manual scans and foreground monitoring. The kernel service and automated actions need a managed installation.
+
+On a development machine with the [build dependencies](README.md#installation-and-rebuild), a current official database and an unprivileged desktop account, run this from the HearthAV source directory.
+
+~~~sh
+python3 -IB check-source.py
+~~~
+
+The optional first argument is a directory of unpacked development headers for the installed `libclamav.so.12`. The script copies sources into temporary storage, rebuilds the worker and shield, builds and validates the Debian package, runs the engine self-test and discovers `test*.py` with a disposable home. A test needs a local Unix datagram socket. The script removes its temporary build on exit. It leaves release files and system configuration alone.
+
+The Pop!_OS 22.04 x86-64 run passed **291 tests**. ClamAV 1.5.5 loaded daily database 28213 with 3,628,208 signatures and reported Landlock ABI 10. Self-tests covered clean text, the inert EICAR antivirus test string, compressed EICAR, repeated embedded reviews, separated indicators, layer and byte limits, and signature precedence. Two test package builds were byte-identical.
+
+The unprivileged fixture uses real inotify, directory handles and capability dropping with simulated permission events and marks. The separate [QEMU harness](vm/check-shield.py) exercises real permissions and denial across accounts. See the [guest report](VM-SHIELD.md) for reproduction and limits. No full GTK session, live automatic process pause, real malware, held-out incident corpus or frontier model was used.
+
+### Local timing sample
+
+One worker startup took 11.63 seconds. Resident size after the checks was about 962 MiB. For each row, one warm worker inspected the same small temporary file 100 times through `scanner.inspect_file`. The table shows the median and the 95th ordered time. The inputs were inert text and a deflated ZIP of the same review fixture.
+
+| Fixture | Median | 95th percentile |
+| --- | ---: | ---: |
+| Ordinary text | 9.35 ms | 10.02 ms |
+| Script indicator pair | 9.39 ms | 10.20 ms |
+| Embedded indicator pair | 12.40 ms | 13.00 ms |
+
+These timings exclude queueing, live monitoring, desktop delivery and any subsequent independent action. A cold responder can take seconds even for tiny files. The desktop wake-up test verifies a replacement during a 500 ms coalescing window and the timed fallback separately.
+
+## Before release
+
+1. Extend the minimal ext4 guest results to a complete managed desktop, more kernel versions, XFS and Btrfs. Measure simultaneous load, fanotify pressure, watchdog recovery and startup gaps. Time actual desktop display and the full managed quarantine path with its independent guard and package checks.
+2. Evaluate the new rules against opt-in, de-identified Linux activity traces with independent labels and benign workloads such as builds, syncing and backups. Keep later time periods, related applications and threat families out of calibration. [TESSERACT](https://www.usenix.org/conference/usenixsecurity19/presentation/pendlebury) motivates time-aware evaluation and realistic prevalence. Compare cold and mature profiles, dropped events, recalls by family, false reviews per endpoint-day, peak resident memory and tail latency. Track false interventions separately from alerts. With zero false interventions in independent representative trials, the one-sided 95% upper bound is `1 − 0.05^(1/n)`. It takes 2,995 such trials to put that bound below 0.1%. Correlated fixture repetitions cannot support that inference.
+3. Test a distinct version and upgrade path with authenticated release inputs, including retained settings and guard checkpoints. Rebuild and sign the complete release through the publisher's release process. The current development package retains the 4.0.0 version for local validation only.

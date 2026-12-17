@@ -201,8 +201,10 @@ class Resilience(unittest.TestCase):
         self.assertFalse(behavior.mapping_rules(data.replace(b"r-xp",b"r--p"),"/usr/bin/idle"))
         self.assertFalse(behavior.mapping_rules(data.replace(b"/tmp/",b"/usr/lib/"),"/usr/bin/idle"))
         self.assertFalse(behavior.mapping_rules(b"0000-0010 rwxp 0000 00:00 0 [heap]\n","/usr/bin/idle"))
-        deleted = data.replace(b"/tmp/fixture.so",os.fsencode(str(behavior.HOME)+"/private.so (deleted)"))
-        self.assertEqual(behavior.mapping_rules(deleted,"/usr/bin/idle"),{behavior.DELETED_MAPPING})
+        # Keep the home case distinct even when the suite runs with HOME under /tmp.
+        deleted = data.replace(b"/tmp/fixture.so", b"/home/fixture/private.so (deleted)")
+        with patch.object(behavior, "HOME", Path("/home/fixture")):
+            self.assertEqual(behavior.mapping_rules(deleted,"/usr/bin/idle"),{behavior.DELETED_MAPPING})
         log = self.open_log()
         log.emit("review", "/usr/bin/idle", behavior.TEMP_MAPPING+" (PID 42)")
         response = audit.invoke("hearthav_get_event",{"id":1})

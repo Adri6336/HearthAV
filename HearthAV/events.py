@@ -90,15 +90,21 @@ class Log:
     def integrity(self):
         with self.lock, self.db:
             self.db.execute("BEGIN")
-            try:
-                info = (STATE / "history.sqlite").lstat()
-                original = (os.path.samestat(info, self.identity) and info.st_nlink == 1 and
-                            info.st_uid == os.getuid() and not info.st_mode & 0o077)
-            except OSError:
-                original = False
-            check = ledger.verify(self.db) if original else {"valid": False, "issue": "history_replaced"}
-            self.trust_approvals = check["valid"]
-            return check
+            return self.verify_snapshot()
+
+    def verify_snapshot(self):
+        """The caller holds the log lock and uses this transaction for dependent reads."""
+        if not self.db.in_transaction:
+            raise RuntimeError("Activity verification outside transaction")
+        try:
+            info = (STATE / "history.sqlite").lstat()
+            original = (os.path.samestat(info, self.identity) and info.st_nlink == 1 and
+                        info.st_uid == os.getuid() and not info.st_mode & 0o077)
+        except OSError:
+            original = False
+        check = ledger.verify(self.db) if original else {"valid": False, "issue": "history_replaced"}
+        self.trust_approvals = check["valid"]
+        return check
 
     def emit(self, level, path, reason, sha="", *, context=""):
         """Return False only for a recorded, exact suppression. Keep repeat counts privately."""

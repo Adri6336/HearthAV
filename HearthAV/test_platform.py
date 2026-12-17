@@ -123,6 +123,21 @@ class Platform(unittest.TestCase):
         self.assertIn("BootOptions",public["gaps"])
         self.assertIn("visibility_reduced",public["last_critical"]["reasons"])
 
+    def test_boot_inventory_requires_an_inspected_file(self):
+        (self.root / "boot").chmod(0o755)
+
+        def gaps():
+            return guard.system_files(self.root, {}, os.getuid())[1]
+
+        image = self.root / "boot/initrd.img-test"
+        self.assertNotIn("boot_inventory", gaps())
+        image.unlink()
+        self.assertIn("boot_inventory", gaps())
+        image.symlink_to(self.root / "usr/bin/test")
+        self.assertIn("boot_inventory", gaps())
+        self.write("boot/vmlinuz-test", b"fixture")
+        self.assertNotIn("boot_inventory", gaps())
+
     def test_file_cache_change_and_redaction(self):
         for directory in ("boot","usr","usr/bin","usr/lib"):
             (self.root/directory).chmod(0o755)

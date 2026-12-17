@@ -32,23 +32,69 @@ STARTUP = tuple(HOME / p for p in (
                             "/etc/xdg/autostart", "/etc/systemd/system"))
 
 
-def xdg_dirs(*names):
+def _user_dirs(home, *, strict=False, config_open=None):
     paths = {}
+    opened = False
     try:
-        with regular(HOME / ".config/user-dirs.dirs") as fd:
-            config = os.pread(fd, 65536, 0).decode("utf-8", "replace")
-        for key, value in re.findall(r'^XDG_(\w+)_DIR="([^"\n]+)"', config, re.M):
+        config = home / ".config/user-dirs.dirs"
+        # The mount audit supplies a local-only opener with its own path recheck.
+        with (config_open or regular)(config) as fd:
+            opened = True
+            st = os.fstat(fd)
+            raw = os.pread(fd, 65537, 0)
+            if (len(raw) != st.st_size or len(raw) > 65536 or b"\0" in raw
+                    or (config_open is None and stamp(st) != stamp(config.lstat()))
+                    or stamp(st) != stamp(os.fstat(fd))):
+                raise ValueError("Incomplete desktop folder settings")
+            if strict and (st.st_uid != os.getuid() or st.st_mode & 0o022 or st.st_nlink != 1):
+                raise ValueError("Unsafe desktop folder settings")
+        for line in raw.decode("utf-8").split("\n"):
+            m = re.fullmatch(r'XDG_(\w+)_DIR="([^"\n]+)"[ \t]*', line)
+            if not m:
+                if strict and line.lstrip().startswith("XDG_DOWNLOAD_DIR"):
+                    raise ValueError("Unsupported Downloads setting")
+                continue
+            key, value = m.groups()
             if value == "$HOME" or value.startswith("$HOME/"):
-                value = str(HOME) + value[5:]
+                value = str(home) + value[5:]
+            if strict and key == "DOWNLOAD":
+                if (key in paths or not value.startswith("/") or str(Path(value)) != value
+                        or ".." in Path(value).parts or any(c in value for c in ("\\", "$", chr(96)))
+                        or any(ord(c) < 32 or ord(c) == 127 for c in value)):
+                    raise ValueError("Ambiguous Downloads setting")
             if value.startswith("/"):
                 paths[key] = Path(os.path.normpath(value))
+    except FileNotFoundError:
+        if opened:
+            raise ValueError("Desktop folder settings disappeared during read") from None
+    return paths
+
+
+def response_root(*, home=None, config_open=None):
+    """Only a distinct, non-hidden folder under this home can opt in to actions."""
+    home = HOME if home is None else home
+    try:
+        path = _user_dirs(home, strict=True, config_open=config_open).get("DOWNLOAD", home / "Downloads")
+        parts = path.relative_to(home).parts
+        if (parts and not any(p.startswith(".") for p in parts)
+                and len(os.fsencode(path)) < 4096):
+            return path
     except (OSError, ValueError):
         pass
+    return None
+
+
+def xdg_dirs(*names, home=None):
+    home = HOME if home is None else home
+    try:
+        paths = _user_dirs(home)
+    except (OSError, ValueError):
+        paths = {}
     out = []
     for name in names:
         key = "DOWNLOAD" if name == "Downloads" else name.upper()
-        path = paths.get(key, HOME / name)
-        if path not in (HOME, Path("/")) and path not in out:
+        path = paths.get(key, home / name)
+        if path not in (home, Path("/"), Path("//")) and path not in out:
             out.append(path)
     return out
 
@@ -219,6 +265,12 @@ class Engine:
             raise RuntimeError(f"ClamAV communication failure ({exc})") from exc
         if result == "OK":
             return None
+        if result == "LAYER STORES":
+            return "review", inspection.LAYER_STORES
+        if result == "LAYER CHANGES":
+            return "review", inspection.LAYER_CHANGES
+        if result == "LAYER PARTIAL":
+            return "limit", inspection.LAYER_PARTIAL
         kind, _, message = result.partition(" ")
         if kind == "ERR":
             return "error", "ClamAV could not finish scanning. " + message
@@ -392,8 +444,7 @@ def rules(path, data, mode, *, command=False):
         if extra:
             findings.extend([inspection.OBSCURED, *extra])
     for embedded in inspection.literals(projected):
-        # One layer only. Never decompress, interpret, fetch a URL or open an embedded path.
-        extra = _script_rules(path, inspection.normalized(embedded).lower(), launcher)
+        extra = _script_rules(path, embedded.lower(), launcher)
         if extra:
             findings.extend([inspection.EMBEDDED, *extra])
     return list(dict.fromkeys(findings))
@@ -517,5 +568,30 @@ def test_engine():
                         k == "match" and "eicar" in m.lower() for k, m in results)):
                     raise RuntimeError(f"{name} check failed {results}")
                 print("PASS", name)
+        if tuple(map(int, engine.info["engine"].split(".")[:2])) >= (1, 5):
+            # Inert text fragments only. No valid program or real account data.
+            for members, expected in (
+                ([b"key4.db", b"requests.post("], None),
+                ([b"KEY4.db requests.post("], ("review", inspection.LAYER_STORES)),
+                ([b"os.walk( .encrypt( .unlink("], ("review", inspection.LAYER_CHANGES)),
+                ([b"key4.db requests.post(", data], "signature"),
+                ([b"fixture text"] * 65, ("limit", inspection.LAYER_PARTIAL)),
+                ([b"fixture text" * 5000] * 18, ("limit", inspection.LAYER_PARTIAL)),
+            ):
+                with tempfile.TemporaryDirectory() as td:
+                    path = Path(td) / "test.zip"
+                    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+                        for i, member in enumerate(members):
+                            z.writestr(f"{i}.txt", member)
+                    for _ in range(2):  # A cached clean verdict must not mask a review.
+                        with regular(path) as fd:
+                            actual = engine.scan(fd)
+                        if expected == "signature":
+                            if actual and actual[0] == "match" and "eicar" in actual[1].lower():
+                                continue
+                        elif actual == expected:
+                            continue
+                        raise RuntimeError(f"Embedded check expected {expected}, got {actual}")
+            print("PASS embedded reviews, limits and signature precedence")
         if time.time() - engine.info["db_time"] > STALE:
             raise RuntimeError("ClamAV definitions are over 72 hours old")

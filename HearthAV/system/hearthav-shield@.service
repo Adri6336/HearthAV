@@ -1,7 +1,7 @@
 [Unit]
 Description=HearthAV optional direct execution barrier for %i and protected system change sensor
 After=local-fs.target
-RequiresMountsFor=/home/%i/Downloads
+RequiresMountsFor=/home/%i
 StartLimitIntervalSec=180
 StartLimitBurst=4
 
@@ -20,9 +20,10 @@ TimeoutStartSec=10s
 TimeoutStopSec=3s
 Restart=on-failure
 RestartSec=10s
-# Required during setup only. The listener clears all capabilities before READY.
-CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_READ_SEARCH
-AmbientCapabilities=CAP_SYS_ADMIN CAP_DAC_READ_SEARCH
+# Setup only. One child switches effective UID for directory registration.
+# Both processes clear all capability sets except the bounding set before READY.
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_READ_SEARCH CAP_SETUID
+AmbientCapabilities=CAP_SYS_ADMIN CAP_DAC_READ_SEARCH CAP_SETUID
 NoNewPrivileges=yes
 UMask=0077
 MemoryMax=32M

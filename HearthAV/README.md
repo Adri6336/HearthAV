@@ -1,5 +1,9 @@
 # HearthAV 4.0.0 · Linux desktop guide
 
+**Unreleased source changes.** See the [audit follow-up](AUDIT-FOLLOWUP.md) for the new functionality, measurements and remaining gaps. The installation steps refer to the original signed release. Run `python3 -IB check-source.py` with development headers and current databases to build and test the updated sources in a temporary folder.
+
+For pre-execution protection, review the [disposable VM results](VM-SHIELD.md) and the [new setup privilege](SHIELD.md#why-this-needs-elevated-access) before deployment. [Local warning latency](FAST-DETECTION.md) and [time to quarantine](RESPONSE-TIMING.md) were measured separately.
+
 **Start with alerts only.** The [settings and response guide](PROTECTION.md) describes all 14 options, the local learning profiles and how to reverse a quarantine. [Review the evidence and limitations](VM-4.md) and the [security review](SECURITY.md). A finding needs investigation. A quiet dashboard cannot establish that a system is clean.
 
 For a managed Pop!_OS desktop use the [signed release verification steps](VERIFY.md) before the [installation section](#installation-and-rebuild). For other distro families or a foreground monitor use the [portable build](PORTABLE.md). The desktop installation changes system files and boot settings. The [research notes](THREAT-REVIEW.md) explain why some alerts focus on developer tools and package changes.
@@ -40,7 +44,7 @@ Expect `enabled` and `active`. HearthAV checks for database changes every five m
 | Documents and Pictures | A burst of changes to 30 distinct files with recognized document or media extensions in 10 seconds raises a review alert. These folders receive no routine content scan. Downloads and Desktop also receive burst checks. |
 | Running processes | At the default plugged-in interval of three seconds, the monitor samples visible processes belonging to your user. It reviews executable paths and selected interpreter arguments. It also samples file-backed executable mappings for temporary paths or deleted files in your home directory. The mapping check reads metadata only. Short-lived activity can escape sampling. |
 | Browser code | Selected browser extension files and native messaging registrations. See [what this covers](INSPECTION.md#browser-files). |
-| Execution attempts | Only an administrator-enabled [barrier](SHIELD.md) blocks direct launches in marked Downloads directories. New subdirectories require a service restart. |
+| Execution attempts | Only an administrator-enabled [barrier](SHIELD.md) blocks direct launches in marked Downloads directories. The updated listener attempts to mark new subdirectories. Check for gaps before relying on it. |
 | Any other local file or folder | Choose **Scan file** or **Scan folder**. Only scan folders you trust HearthAV to read. |
 
 HearthAV uses the configured XDG desktop folder paths when available. A folder mapped to the entire home directory or filesystem root is omitted. Existing content is checked on service startup, on a database reload, and after 24 hours of continuous operation. At the default plugged-in setting, a walk every 15 minutes reconciles changed files and directory watches. If a monitored root was missing at startup, it can take that long to be discovered after creation.
@@ -91,7 +95,7 @@ If your terminal cannot find the command, use `/usr/bin/hearthav` instead. Manua
 
 ## Privacy, resources and limits
 
-- File contents stay local. The monitor opens no network listener and sends no cloud submissions. FreshClam has its own network access for updates. The desktop relay checks new findings every ten seconds. Scan limits are available in history.
+- File contents stay local. The monitor opens no network listener and sends no cloud submissions. FreshClam has its own network access for updates. After ten seconds of login grace, the desktop relay wakes on monitor status replacements, normally every two seconds and earlier for new response requests. It combines rapid updates and checks at least every ten seconds while idle. Slow checks or notifications can add delay. Scan limits are available in history.
 - Session state lives in ~/.local/state/hearthav with owner-only directory permissions. It includes startup fingerprints, status, alert paths, timestamps, reasons and hashes where relevant. The process monitor stores a fingerprint for eligible observations, without recording raw arguments. Ordinary history is pruned periodically to approximately 5,000 recent entries and 90 days. Active safe decisions keep their source events. The local decision log records changes even after undo. Quarantined files persist separately.
 - The monitor runs as your user with a systemd CPU quota of one core and a 3 GiB memory limit. The [Landlock](https://docs.kernel.org/userspace-api/landlock.html) worker restricts new file opens to its private temporary directory after loading signatures. The supervisor supplies read-only descriptors. Scanned files are never executed by HearthAV.
 - Files over 256 MiB get only a sample check. ClamAV has a 768 MiB expanded-data budget, 25 levels of nesting, 20,000 archive entries and a 60-second engine budget per file. Some formats, internal errors or parser limits can prevent full inspection without an explicit warning. Symbolic links and special files are skipped. Inaccessible folders and dropped events can reduce coverage.

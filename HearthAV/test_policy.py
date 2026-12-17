@@ -1,0 +1,313 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+"""Real journals and disposable settings. No desktop notifications or file actions."""
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+import sqlite3
+import sys
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import events
+import guard
+import ledger
+import monitor
+import notify
+import preferences as p
+import response
+import scanner
+
+
+class Policy(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.home = Path(directory.name)
+        self.state = self.home / "state"
+        self.file = self.state / p.NAME
+        self.xdg = self.home / ".config/user-dirs.dirs"
+        self.xdg.parent.mkdir()
+        self.xdg.touch(mode=0o600)
+        for module, name, path in ((scanner, "HOME", self.home), (events, "STATE", self.state),
+                                   (p, "STATE", self.state)):
+            replace = patch.object(module, name, path)
+            replace.start()
+            self.addCleanup(replace.stop)
+        self.log = self.open_log()
+        self.db = self.log.db
+
+    def open_log(self):
+        log = events.Log()
+        self.addCleanup(log.close)
+        return log
+
+    def monitor(self):
+        instance = monitor.Monitor(self.log, [self.home], [], [])
+        self.addCleanup(instance.watches.close)
+        instance.configure()
+        return instance
+
+    def legacy_save(self, changes):
+        """Write the actual legacy journal shape, including its overwritten policy field."""
+        with self.db as db:
+            db.execute("BEGIN IMMEDIATE")
+            seq, head, policy = db.execute("SELECT sequence,head,policy FROM activity_meta").fetchone()
+            body = json.dumps(dict(changes=changes, policy=policy), sort_keys=True, separators=(",", ":"))
+            row = [seq + 1, 1000, "preferences_saved", "user", body, head]
+            token = ledger.digest(row)
+            db.execute("INSERT INTO activity VALUES(?,?,?,?,?,?,?)", (*row, token))
+            db.execute("UPDATE activity_meta SET sequence=?,head=?", (seq + 1, token))
+
+    def prune(self):
+        with patch.object(ledger, "RETENTION", 50), self.db as db:
+            db.execute("BEGIN IMMEDIATE")
+            for _ in range(100):
+                ledger.add(db, "scan_started", "manual")
+
+    def test_first_install_and_unsolicited_file(self):
+        self.assertEqual(p.read(self.log), p.DEFAULTS)
+        self.assertFalse(self.file.exists())
+        events.save(p.NAME, p.DEFAULTS | {"watch_processes": False, "auto_quarantine": True})
+        instance = self.monitor()
+        self.assertTrue(instance.config_error)
+        self.assertEqual(instance.worker.settings, p.DEFAULTS)
+        self.assertEqual(self.log.recent()[0][1:3], ("error", "Preferences"))
+        with self.assertRaises(ValueError):
+            p.save({"energy": "economy"}, self.log)
+        with patch("builtins.print"):
+            p.cli(["reset"])
+        instance.configure()
+        self.assertFalse(instance.config_error)
+        self.assertEqual(p.read(), p.DEFAULTS)
+
+    def test_gui_and_cli_save_bind_exact_effective_options(self):
+        with patch("builtins.print"):
+            p.cli(["sensitivity=sensitive", "auto_quarantine=true"])
+        values = p.save({"learn": False}, self.log)
+        self.assertEqual(values, p.DEFAULTS | dict(sensitivity="sensitive", auto_quarantine=True, learn=False))
+        fields = json.loads(self.db.execute("SELECT data FROM activity ORDER BY seq DESC LIMIT 1").fetchone()[0])
+        self.assertEqual(fields["preferences"], ledger.digest(values))
+        self.assertNotEqual(fields["policy"], fields["preferences"])
+        self.assertNotIn(fields["preferences"], json.dumps(ledger.page(self.db, 0, 50)))
+        self.assertEqual(p.read(self.log), values)
+        instance = self.monitor()
+        self.assertEqual(instance.settings, values)
+        events.save(p.NAME, values | {"watch_processes": False, "inspect_maps": False})
+        with patch.object(self.log, "emit", wraps=self.log.emit) as emit:
+            instance.configure()
+            instance.configure()
+            emit.assert_called_once()
+        self.assertTrue(instance.config_error)
+        self.assertEqual(instance.settings, p.DEFAULTS)
+        self.assertEqual(instance.worker.settings, p.DEFAULTS)
+        events.save(p.NAME, values)
+        instance.configure()
+        self.assertFalse(instance.config_error)
+        self.assertEqual(instance.settings, values)
+
+    def test_disable_observation_clears_process_context(self):
+        instance = self.monitor()
+        for setting in ("watch_processes", "inspect_maps"):
+            instance.processes.pending["fixture"] = {}
+            p.save({setting: False}, self.log)
+            instance.configure()
+            self.assertFalse(instance.processes.pending)
+            p.save({setting: True}, self.log)
+
+    def test_dialog_cannot_apply_stale_choices_or_changed_downloads(self):
+        saved = p.read(self.log)
+        approved = scanner.response_root()
+        self.xdg.write_text('XDG_DOWNLOAD_DIR="$HOME/Inbox"\n')
+        with self.assertRaisesRegex(ValueError, "Downloads folder changed"):
+            p.save({"auto_quarantine": True}, self.log, expected=saved, approved_root=approved)
+        p.save({"learn": False}, self.log)
+        with self.assertRaisesRegex(ValueError, "Settings changed elsewhere"):
+            p.save(saved | {"pause_process": True}, self.log, expected=saved)
+        self.assertEqual(p.read(self.log), p.DEFAULTS | {"learn": False})
+
+    def test_deletion_malformed_and_nonregular_file(self):
+        p.save({}, self.log, reset=True)
+        self.file.unlink()
+        with self.assertRaises(ValueError):
+            p.read(self.log)
+        os.mkfifo(self.file)
+        with self.assertRaises(ValueError):
+            p.read(self.log)
+        p.save({}, self.log, reset=True)
+        self.file.write_text("{")
+        with self.assertRaises(ValueError):
+            p.read(self.log)
+
+    def test_binding_survives_pruning_and_unrelated_events(self):
+        values = p.save({"energy": "performance"}, self.log)
+        self.prune()
+        self.assertFalse(self.db.execute("SELECT 1 FROM activity WHERE action='preferences_saved'").fetchone())
+        self.assertEqual(p.read(self.log), values)
+        events.save(p.NAME, p.DEFAULTS)
+        with self.assertRaises(ValueError):
+            p.read(self.log)
+
+    def test_legacy_replay_never_adopts_unsigned_settings(self):
+        self.legacy_save({"sensitivity": "cautious"})
+        self.legacy_save({"auto_quarantine": True})
+        values = p.DEFAULTS | dict(sensitivity="cautious", auto_quarantine=True)
+        events.save(p.NAME, values | {"learn": False})
+        with self.assertRaises(ValueError):
+            p.read(self.log)
+        events.save(p.NAME, values)
+        self.xdg.write_text('XDG_DOWNLOAD_DIR="$HOME/Custom"\n')
+        with self.assertRaises(ValueError):
+            p.read(self.log)
+        self.assertIsNone(self.db.execute("SELECT * FROM preference_binding").fetchone())
+        self.xdg.unlink()
+        self.assertEqual(p.read(self.log), values)
+        self.assertEqual(self.db.execute("SELECT digest FROM preference_binding").fetchone()[0],
+                         ledger.digest(values))
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_incomplete_legacy_history_requires_reset(self):
+        self.prune()
+        self.legacy_save({"auto_quarantine": True})
+        events.save(p.NAME, p.DEFAULTS | {"auto_quarantine": True})
+        with self.assertRaises(ValueError):
+            p.read(self.log)
+        self.assertEqual(p.save({}, self.log, reset=True), p.DEFAULTS)
+
+    def test_torn_commit_cannot_authorize_a_file(self):
+        original = ledger.add
+
+        def fail(db, action, *args, **kwargs):
+            if action == "preferences_saved":
+                raise sqlite3.OperationalError("simulated write failure")
+            original(db, action, *args, **kwargs)
+
+        with patch.object(ledger, "add", side_effect=fail), self.assertRaises(sqlite3.OperationalError):
+            p.save({"pause_process": True}, self.log)
+        self.assertTrue(json.loads(self.file.read_bytes())["pause_process"])
+        self.assertTrue(self.log.integrity()["valid"])
+        with self.assertRaises(ValueError):
+            p.read(self.log)
+        self.assertEqual(self.monitor().settings, p.DEFAULTS)
+
+    def test_concurrent_save_and_read_wait_for_commit(self):
+        reader, writer = self.open_log(), self.open_log()
+        published, release, started = threading.Event(), threading.Event(), threading.Event()
+        reader.db.set_trace_callback(lambda sql: started.set() if sql == "BEGIN IMMEDIATE" else None)
+        original = events.save
+
+        def pause(name, values):
+            original(name, values)
+            published.set()
+            self.assertTrue(release.wait(5))
+
+        with patch.object(events, "save", side_effect=pause), ThreadPoolExecutor(3) as pool:
+            first = pool.submit(p.save, {"learn": False}, self.log)
+            try:
+                self.assertTrue(published.wait(3))
+                snapshot = pool.submit(p.read, reader)
+                self.assertTrue(started.wait(3))
+                self.assertFalse(snapshot.done())
+                second = pool.submit(p.save, {"energy": "performance"}, writer)
+            finally:
+                release.set()
+            self.assertFalse(first.result()["learn"])
+            self.assertFalse(snapshot.result()["learn"])
+            self.assertEqual(second.result(), p.DEFAULTS | dict(learn=False, energy="performance"))
+        self.assertEqual(p.read(self.log), second.result())
+
+    def test_corrupt_binding_and_unavailable_checkpoint(self):
+        p.save({"energy": "economy"}, self.log)
+        with patch.object(guard, "local_anchor", side_effect=ValueError):
+            instance = self.monitor()
+            self.assertTrue(instance.config_error)
+            self.assertEqual(instance.settings, p.DEFAULTS)
+            self.assertFalse(instance.integrity["valid"])
+            with self.assertRaises(ValueError):
+                p.save({}, self.log, reset=True)
+        with self.db:
+            self.db.execute("UPDATE preference_binding SET digest=?", (ledger.digest(p.DEFAULTS),))
+        events.save(p.NAME, p.DEFAULTS)
+        self.assertFalse(self.log.integrity()["valid"])
+        with self.assertRaises(ValueError):
+            p.read(self.log)
+        with self.db:
+            self.db.execute("UPDATE activity_meta SET policy=?", (ledger.policy(self.db),))
+        self.log.record("monitor_started", "monitor")
+        self.assertEqual(self.log.integrity()["issue"], "policy_mismatch")
+
+    def test_untrusted_binding_view_rejected(self):
+        values = p.DEFAULTS | {"auto_quarantine": True}
+        events.save(p.NAME, values)
+        with self.db as db:
+            db.execute("DROP TABLE preference_binding")
+            db.execute(f"CREATE VIEW preference_binding AS SELECT 1 AS id, '{ledger.digest(values)}' AS digest")
+        self.assertFalse(self.log.integrity()["valid"])
+        with self.assertRaises(ValueError):
+            p.read(self.log)
+
+    def test_response_checks_policy_and_canonical_folder_together(self):
+        self.xdg.write_text('XDG_DOWNLOAD_DIR="$HOME/Inbox"\n')
+        root = self.home / "Inbox"
+        source = root / "fixture"
+        options = p.save({"auto_quarantine": True}, self.log)
+        self.assertEqual(self.db.execute("SELECT digest FROM preference_binding").fetchone()[0],
+                         ledger.digest([options, str(root)]))
+        rule, sha = "ClamAV · Fixture", "f" * 64
+        self.log.emit("match", source, rule, sha)
+        events.save(p.NAME, p.DEFAULTS)
+        self.assertFalse(response.request(self.log, source, sha, rule, options))
+        events.save(p.NAME, options)
+        ident = response.request(self.log, source, sha, rule, options)
+        self.assertGreater(ident, 0)
+        self.xdg.write_text('XDG_DOWNLOAD_DIR="$HOME/Elsewhere"\n')
+        with self.assertRaises(ValueError):
+            p.read(self.log)
+        with self.db as db:
+            db.execute("BEGIN IMMEDIATE")
+            self.assertFalse(p.allows_response(db, options, self.home / "Elsewhere/fixture"))
+            with patch.object(scanner, "response_root", return_value=root):
+                self.assertFalse(p.allows_response(db, options, self.home / "Elsewhere/fixture"))
+            with self.assertRaises(ValueError):
+                response.confirm(db, ident, options, (source, sha, rule))
+
+    def test_changed_desktop_coverage_is_reported(self):
+        instance = monitor.Monitor(self.log, processes=False)
+        self.addCleanup(instance.watches.close)
+        instance.configure()
+        self.assertFalse(instance.xdg_changed)
+        self.xdg.write_text('XDG_DOWNLOAD_DIR="$HOME/New folder"\n')
+        instance.configure()
+        self.assertTrue(instance.xdg_changed)
+        self.assertEqual(self.log.recent()[0][1:3], ("error", "Desktop folders"))
+        self.assertNotIn(self.home/"New folder", instance.roots)
+
+    def test_invalid_download_root_blocks_only_opt_in(self):
+        self.xdg.write_text('XDG_DOWNLOAD_DIR="$HOME"\n')
+        self.assertFalse(p.save({"learn": False}, self.log)["learn"])
+        with self.assertRaises(ValueError):
+            p.save({"pause_process": True}, self.log)
+        self.assertFalse(p.read(self.log)["pause_process"])
+
+    def test_relay_warns_and_withholds_response(self):
+        health = dict(healthy=True, checked_at=100, unit_checks_pending=False)
+        status = dict(pid=9, updated=100, started=90, audit={"valid": True}, config_error=True, request_id=1)
+        cursor = {}
+        with patch.object(notify, "send", return_value=True) as send, patch.object(notify, "job", None), \
+             patch.object(notify.subprocess, "Popen") as spawn:
+            notify.alarms(cursor, health, status, 100)
+            notify.alarms(cursor, health, status, 101)
+            notify.respond(cursor, health, status, 101)
+            send.assert_called_once()
+            self.assertTrue(send.call_args.args[0])
+            self.assertIn("Preferences", send.call_args.args[1])
+            spawn.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -16,7 +16,7 @@ import events
 import guard
 import preferences
 import vault
-from scanner import HERE, STALE, safe
+from scanner import HERE, STALE, response_root, safe
 
 ICON = (
     HERE / "system/hearthav.svg"
@@ -246,6 +246,10 @@ class Window(Gtk.Window):
         self.activity_page()
         self.review_page()
         self.options = {}
+        try:
+            self.saved_settings = preferences.read(self.log)
+        except (ValueError, OSError, RecursionError, sqlite3.Error):
+            self.saved_settings = None
         self.settings_page("Protection", OPTIONS[:8])
         self.settings_page("Advanced", OPTIONS[8:])
         footer = box()
@@ -609,16 +613,9 @@ class Window(Gtk.Window):
         put(top, button("Save settings", self.save_settings, True))
         put(holder, top)
         holder.pack_start(scroll(page), True, True, 0)
-        try:
-            values = preferences.read()
-        except (ValueError, OSError, RecursionError):
-            values = preferences.DEFAULTS
-            put(
-                page,
-                label(
-                    "Settings file is invalid. Review preferences.json before making changes.", wrap=True
-                ),
-            )
+        values = self.saved_settings or preferences.DEFAULTS
+        if self.saved_settings is None:
+            put(page, label(preferences.MISMATCH, wrap=True))
         if name == "Advanced":
             self.scope = label(wrap=True, role="muted")
             self.model_info = label(wrap=True, role="muted")
@@ -651,7 +648,7 @@ class Window(Gtk.Window):
                     page,
                     label("Automatic response", role="smallhead"),
                     label(
-                        "Optional for new signature detections in ~/Downloads during an installed desktop session. Pausing does not terminate an application.",
+                        "Optional for new signature detections in your configured Downloads folder during an installed desktop session. Pausing does not terminate an application.",
                         wrap=True,
                         role="muted",
                     ),
@@ -675,23 +672,35 @@ class Window(Gtk.Window):
         put(page, label("Save settings applies changes from both settings pages.", role="muted"))
 
     def save_settings(self, *_):
+        if self.saved_settings is None:
+            self.result.set_text(preferences.MISMATCH)
+            return
         changes = {
             k: preferences.CHOICES[k][w.get_active()] if k in preferences.CHOICES else w.get_active()
             for k, w in self.options.items()
         }
-        if any(changes[k] for k in ("pause_process", "auto_quarantine")) and not self.confirm(
-            "Allow automatic responses?",
-            "Enabled actions can move files or briefly interrupt a matching "
-            "download. Signature matches can be false positives. Restore files from Activity.",
-            "Save settings",
-        ):
-            return
-        self.background(
-            lambda: (
-                preferences.save(changes, self.log)
-                and "Settings saved. The monitor will pick them up shortly."
+        folder = None
+        if changes["pause_process"] or changes["auto_quarantine"]:
+            folder = response_root()
+            if folder is None:
+                self.result.set_text("Automatic response requires an eligible Downloads folder.")
+                return
+            if not self.confirm(
+                "Allow automatic responses?",
+                "Enabled actions can move files or briefly interrupt a matching download. "
+                "Signature matches can be false positives. Restore files from Activity. "
+                f"These actions apply to files under {safe(folder)}",
+                "Save settings",
+            ):
+                return
+
+        def save():
+            self.saved_settings = preferences.save(
+                changes, self.log, expected=self.saved_settings, approved_root=folder
             )
-        )
+            return "Settings saved. The monitor will pick them up shortly."
+
+        self.background(save)
 
     def background(self, fn):
         if self.busy:

@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
+#include <sys/stat.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -75,6 +76,14 @@ static void isolate(void) {
         DENY(io_uring_register), DENY(execve), DENY(execveat), DENY(ptrace),
         DENY(process_vm_readv), DENY(process_vm_writev), DENY(pidfd_getfd),
         DENY(pidfd_send_signal), DENY(kill), DENY(bpf), DENY(unshare), DENY(setns),
+        DENY(clone), DENY(clone3), DENY(userfaultfd), DENY(memfd_create),
+        DENY(keyctl), DENY(add_key), DENY(request_key), DENY(tkill), DENY(tgkill),
+#ifdef SYS_fork
+        DENY(fork),
+#endif
+#ifdef SYS_vfork
+        DENY(vfork),
+#endif
         BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_ALLOW)
     };
     struct sock_fprog filter = {.len = sizeof code / sizeof code[0], .filter = code};
@@ -84,12 +93,54 @@ static void isolate(void) {
         fail("socket restriction self-check");
 }
 
-// Restrict new filesystem opens after loading the official signatures.
-// Rights bits 0..14 cover all filesystem rights up to Landlock ABI 3.
+// Stack a default-deny filter before reading any scan input. The initial
+// architecture and x32 checks remain in effect. No more changes to the sandbox.
+#define ALLOW(name) BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_##name, 0, 1), \
+    BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_ALLOW)
+static void scan_filter(void) {
+    struct sock_filter code[] = {
+        BPF_STMT(BPF_LD|BPF_W|BPF_ABS, offsetof(struct seccomp_data, nr)),
+        ALLOW(read), ALLOW(write), ALLOW(readv), ALLOW(writev), ALLOW(recvmsg),
+        ALLOW(pread64), ALLOW(pwrite64), ALLOW(lseek), ALLOW(close), ALLOW(fcntl),
+        ALLOW(dup), ALLOW(dup3), ALLOW(fstat), ALLOW(newfstatat), ALLOW(statx),
+        ALLOW(openat), ALLOW(getdents64), ALLOW(ftruncate), ALLOW(mkdirat),
+        ALLOW(unlinkat), ALLOW(renameat2), ALLOW(readlinkat), ALLOW(faccessat),
+        ALLOW(fsync), ALLOW(fdatasync), ALLOW(fstatfs), ALLOW(getcwd),
+#ifdef SYS_open
+        ALLOW(open), ALLOW(stat), ALLOW(lstat), ALLOW(access), ALLOW(readlink),
+        ALLOW(unlink), ALLOW(rmdir), ALLOW(mkdir), ALLOW(rename), ALLOW(dup2),
+#endif
+#ifdef SYS_renameat
+        ALLOW(renameat),
+#endif
+        ALLOW(brk), ALLOW(mmap), ALLOW(munmap), ALLOW(mprotect), ALLOW(mremap),
+        ALLOW(madvise), ALLOW(futex), ALLOW(sched_yield), ALLOW(getrandom),
+        ALLOW(clock_gettime), ALLOW(gettimeofday), ALLOW(clock_nanosleep),
+        ALLOW(getpid), ALLOW(gettid), ALLOW(getuid), ALLOW(geteuid),
+        ALLOW(getgid), ALLOW(getegid), ALLOW(getrusage), ALLOW(times),
+        ALLOW(rt_sigreturn), ALLOW(rt_sigaction), ALLOW(rt_sigprocmask),
+        ALLOW(restart_syscall), ALLOW(exit), ALLOW(exit_group),
+        BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_ERRNO | EPERM)
+    };
+    struct sock_fprog filter = {.len = sizeof code / sizeof code[0], .filter = code};
+    if (syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0, &filter) ||
+        prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) != -1 || errno != EPERM)
+        fail("scan filter self-check");
+}
+
+// Use the stable UAPI layout even when building against older headers.
+// Unknown rights stay zero. The minimum supported version remains ABI 3.
 static int restrict_files(const char *dir) {
     int abi = syscall(SYS_landlock_create_ruleset, NULL, 0, LANDLOCK_CREATE_RULESET_VERSION);
     if (abi < 3) fail("Landlock ABI 3 or later required");
-    struct landlock_ruleset_attr rules = { .handled_access_fs = (1ULL << 15) - 1 };
+    struct { uint64_t fs, net, scoped; } rules = {
+        .fs = (1ULL << 15) - 1, // through TRUNCATE (ABI 3)
+        .net = abi >= 4 ? 3 : 0, // TCP bind and connect
+        .scoped = abi >= 6 ? 3 : 0 // abstract UNIX sockets and signals
+    };
+    if (abi >= 5) rules.fs |= 1ULL << 15; // IOCTL_DEV
+    if (abi >= 9) rules.fs |= 1ULL << 16; // RESOLVE_UNIX
+    if (abi >= 10) rules.net |= 3ULL << 2; // UDP bind and connect/send
     int set = syscall(SYS_landlock_create_ruleset, &rules, sizeof(rules), 0);
     if (set == -1) fail("cannot create Landlock ruleset");
     int tmp = open(dir, O_PATH | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
@@ -137,6 +188,67 @@ static void reply(const char *text) {
     if (write(CHANNEL, text, strlen(text)) < 0) fail(strerror(errno));
 }
 
+#if CLAMAV_VERSION_NUM >= 0x010500
+// Keep member bytes, names and parser state inside the sandbox. This callback
+// cannot stop a scan, suppress a signature, or create an actionable verdict.
+struct review {
+    size_t layers, bytes;
+    const char *signal;
+    int partial;
+};
+enum { LAYER_LIMIT = 64, PREFIX = 65536, TOTAL = 1024 * 1024 };
+static cl_error_t inspect_layer(cl_scan_layer_t *layer, void *context) {
+    struct review *r = context;
+    if (!r || r->signal || r->partial) return CL_SUCCESS;
+    uint32_t depth;
+    if (cl_scan_layer_get_recursion_level(layer, &depth) != CL_SUCCESS) {
+        r->partial = 1;
+        return CL_SUCCESS;
+    }
+    if (!depth) return CL_SUCCESS;
+    cl_fmap_t *map = NULL;
+    size_t size, got;
+    const uint8_t *data = NULL;
+    if (++r->layers > LAYER_LIMIT || r->bytes >= TOTAL ||
+        cl_scan_layer_get_fmap(layer, &map) != CL_SUCCESS || !map ||
+        cl_fmap_get_size(map, &size) != CL_SUCCESS) {
+        r->partial = 1;
+        return CL_SUCCESS;
+    }
+    if (!size) return CL_SUCCESS; // a zero-length request would map the rest
+    size_t length = size < PREFIX ? size : PREFIX;
+    if (length > TOTAL - r->bytes) {
+        length = TOTAL - r->bytes;
+        r->partial = 1;
+    }
+    r->bytes += length;
+    if (cl_fmap_get_data(map, 0, length, &data, &got) != CL_SUCCESS ||
+        !data || got != length) {
+        r->partial = 1;
+        return CL_SUCCESS;
+    }
+    // Never combine indicators across separate members. Skip binary samples.
+    if (memchr(data, 0, length)) return CL_SUCCESS;
+    char sample[PREFIX+1];
+    for (size_t i = 0; i < length; i++) {
+        unsigned char c = data[i];
+        sample[i] = c >= 'A' && c <= 'Z' ? c + ('a'-'A') : c;
+    }
+    sample[length] = 0;
+    if ((strstr(sample, "key4.db") || strstr(sample, ".aws/credentials") ||
+         strstr(sample, ".ssh/id_") || strstr(sample, "cookies.sqlite") ||
+         strstr(sample, ".git-credentials") || strstr(sample, "logins.json")) &&
+        (strstr(sample, "requests.post(") || strstr(sample, "requests.put(") ||
+         strstr(sample, ".sendall(") || strstr(sample, ".upload_file(")))
+        r->signal = "LAYER STORES";
+    else if ((strstr(sample, "os.walk(") || strstr(sample, ".rglob(")) &&
+             (strstr(sample, ".encrypt(") || strstr(sample, "encryptor(")) &&
+             (strstr(sample, ".unlink(") || strstr(sample, "os.remove(")))
+        r->signal = "LAYER CHANGES";
+    return CL_SUCCESS;
+}
+#endif
+
 int main(int argc, char **argv) {
     if (argc == 2 && geteuid() && strcmp(argv[1], "--database-directory") == 0) {
         puts(cl_retdbdir());
@@ -155,6 +267,11 @@ int main(int argc, char **argv) {
     check(cl_engine_set_num(engine, CL_ENGINE_MAX_RECURSION, 25));
     check(cl_engine_set_num(engine, CL_ENGINE_MAX_FILES, 20000));
     check(cl_engine_set_num(engine, CL_ENGINE_MAX_SCANTIME, 60000));
+#if CLAMAV_VERSION_NUM >= 0x010500
+    // The library's clean-cache knows nothing about our advisory signals.
+    check(cl_engine_set_num(engine, CL_ENGINE_DISABLE_CACHE, 1));
+    cl_engine_set_scan_callback(engine, inspect_layer, CL_SCAN_CALLBACK_PRE_SCAN);
+#endif
     unsigned int sigs = 0;
     check(cl_load(cl_retdbdir(), engine, &sigs, CL_DB_STDOPT | CL_DB_OFFICIAL_ONLY));
     check(cl_engine_compile(engine));
@@ -162,6 +279,7 @@ int main(int argc, char **argv) {
     long long timestamp = cl_engine_get_num(engine, CL_ENGINE_DB_TIME, NULL);
     if (!sigs || version <= 0 || timestamp <= 0) fail("incomplete ClamAV database");
     int abi = restrict_files(argv[1]);
+    scan_filter();
     char buf[768];
     snprintf(buf, sizeof(buf), "READY %s %u %lld %lld %d", cl_retver(), sigs, version, timestamp, abi);
     reply(buf);
@@ -177,10 +295,11 @@ int main(int argc, char **argv) {
         };
 #if CLAMAV_VERSION_NUM >= 0x010500
         cl_verdict_t verdict = CL_VERDICT_NOTHING_FOUND;
+        struct review review = {0};
         const char *alert = NULL;
         uint64_t scanned = 0;
         cl_error_t result = cl_scandesc_ex(fd, NULL, &verdict, &alert, &scanned,
-                                            engine, &opts, NULL, NULL, NULL, NULL, NULL, NULL);
+                                            engine, &opts, &review, NULL, NULL, NULL, NULL, NULL);
         close(fd);
         if (result == CL_VIRUS) { verdict = CL_VERDICT_STRONG_INDICATOR; result = CL_SUCCESS; }
         if (verdict == CL_VERDICT_STRONG_INDICATOR || verdict == CL_VERDICT_POTENTIALLY_UNWANTED) {
@@ -193,7 +312,7 @@ int main(int argc, char **argv) {
             snprintf(buf, sizeof(buf), "ERR %.500s", cl_strerror(result));
             reply(buf);
         } else if (verdict == CL_VERDICT_NOTHING_FOUND || verdict == CL_VERDICT_TRUSTED) {
-            reply("OK");
+            reply(review.signal ? review.signal : review.partial ? "LAYER PARTIAL" : "OK");
         } else reply("ERR Unknown verdict");
 #elif CLAMAV_VERSION_NUM >= 0x010400
         // The LTS API has no independent verdict classification.

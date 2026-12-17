@@ -7,6 +7,9 @@ import struct
 
 OBSCURED = "High-risk script indicators recovered after joining or unescaping text"
 EMBEDDED = "Encoded script text contains high-risk behavior indicators"
+LAYER_STORES = "Embedded content references a private credential store and outbound transfer"
+LAYER_CHANGES = "Embedded content combines recursive file search, encryption and deletion"
+LAYER_PARTIAL = "Embedded content review reached a layer or byte limit or could not read a layer"
 REMOTE_CODE = "Script combines a remote data source with dynamic execution"
 SECRET_BUNDLE = "Script combines credential store references with collection and archiving"
 SECRET_STORES = "Binary references multiple credential families and network transfer functions"
@@ -25,6 +28,9 @@ DESTRUCTIVE_RUSH = "Multiple document types rapidly removed or moved. Check for 
 SIGNALS = {
     OBSCURED: "script.obscured",
     EMBEDDED: "script.embedded",
+    LAYER_STORES: "embedded.credential_transfer",
+    LAYER_CHANGES: "embedded.recursive_encryption",
+    LAYER_PARTIAL: "coverage.embedded",
     REMOTE_CODE: "script.remote_code",
     SECRET_BUNDLE: "script.credential_archive",
     SECRET_STORES: "file.secret_stores",
@@ -49,12 +55,13 @@ _ESCAPE = re.compile(rb"(?:\\[xX]|\\[uU]00|%)([a-fA-F0-9]{2})")
 _JOIN = re.compile(rb"""['"\x60][ \t]{0,24}(?:[+&.][ \t]{0,24})?['"\x60]""")
 _INVISIBLE = re.compile(rb"\xe2(?:\x80[\x8b-\x8f\xaa-\xae]|\x81[\xa0\xa6-\xa9])|\xef\xbb\xbf")
 # An initial run-length check and non-overlapping greedy tail avoid retrying
-# the same long run from every starting byte. No nested expansion or inflation.
+# the same long run from every starting byte. Both transforms shrink their input.
 _TOKEN = re.compile(rb"(?<![a-zA-Z0-9+/_-])[a-zA-Z0-9+/_-]{24,}={0,2}")
 _PRINTABLE = bytes(range(32, 127)) + b"\n\t\r"
 MAX_TOKEN = 65536
 MAX_TOKENS = 12
 MAX_DECODED = 131072
+MAX_LAYERS = 3
 
 
 def unescape(m):
@@ -75,28 +82,35 @@ def normalized(data):
 
 
 def literals(data):
-    """Yield small, mostly printable byte strings from at most one encoding layer."""
+    """Breadth-first, with one global work budget across all branches and depths."""
     tried = total = 0
-    for candidate in _TOKEN.finditer(data):
-        length = candidate.end() - candidate.start()
-        if length > MAX_TOKEN:
-            continue
-        token = candidate.group()
-        tried += 1
-        try:
-            if length % 2 == 0 and re.fullmatch(rb"[0-9a-fA-F]+", token):
-                decoded = binascii.unhexlify(token)
-            else:
-                decoded = base64.b64decode(token + b"=" * (-length % 4), altchars=b"-_", validate=True)
-        except (binascii.Error, ValueError):
-            decoded = b""
-        total += len(decoded)
-        if total > MAX_DECODED:
-            return
-        if decoded and len(decoded.translate(None, _PRINTABLE)) * 5 < len(decoded):
-            yield decoded
-        if tried >= MAX_TOKENS:
-            return
+    pending = [(data, 1)]
+    for content, depth in pending:
+        for candidate in _TOKEN.finditer(content):
+            length = candidate.end() - candidate.start()
+            if length > MAX_TOKEN:
+                continue
+            if tried >= MAX_TOKENS:
+                return
+            tried += 1
+            token = candidate.group()
+            hex_text = length % 2 == 0 and re.fullmatch(rb"[0-9a-fA-F]+", token)
+            bound = length // 2 if hex_text else len(token.rstrip(b"=")) * 3 // 4
+            if total + bound > MAX_DECODED:
+                continue
+            try:
+                if hex_text:
+                    decoded = binascii.unhexlify(token)
+                else:
+                    decoded = base64.b64decode(token + b"=" * (-length % 4), altchars=b"-_", validate=True)
+            except (binascii.Error, ValueError):
+                continue
+            total += len(decoded)
+            if decoded and len(decoded.translate(None, _PRINTABLE)) * 5 < len(decoded):
+                projected = normalized(decoded)
+                yield projected
+                if depth < MAX_LAYERS:
+                    pending.append((projected, depth + 1))
 
 
 def wx_segment(prefix):

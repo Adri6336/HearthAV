@@ -1,5 +1,9 @@
 # HearthAV 4.0
 
+**Development checkout.** The [audit follow-up](HearthAV/AUDIT-FOLLOWUP.md) describes changes beyond the signed 4.0.0 release, including experimental detection, faster alerting and installation limits. The bundled binaries, package and signature still belong to 4.0.0. Use the [isolated source check](HearthAV/check-source.py) to evaluate the updated code.
+
+The [kernel barrier report](HearthAV/VM-SHIELD.md) covers three disposable Linux guests, private folders, interrupted registration and recovery. See [warning latency](HearthAV/FAST-DETECTION.md) and [quarantine timing](HearthAV/RESPONSE-TIMING.md) for the separate monitor measurements.
+
 A Linux desktop antivirus for people who want to investigate a warning, understand the evidence and decide what happens next. Everything runs locally. Open **Overview** for a quick scan, **Activity** to review findings and **Investigate** to see related events. **Protection** and **Advanced** contain 14 settings.
 
 ![HearthAV in the Pop!_OS test guest](HearthAV/HearthAV4-overview.png)

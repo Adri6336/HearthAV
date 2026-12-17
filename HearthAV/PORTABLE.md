@@ -1,5 +1,7 @@
 # HearthAV portable Linux build
 
+**Development build.** Test on a disposable account with its own home. Reading or saving settings may migrate a 4.0.0 journal to the new preference binding. Earlier versions cannot validate that binding. Keep the development profile separate from any existing installation. The self-test uses temporary fixture files and leaves the journal alone.
+
 Use this version for a manual scan, local GTK application, foreground monitor, vault or stdio audit client outside the packaged Pop!_OS setup. It builds a private folder. It makes no startup changes. The separate kernel policy, service guard and automatic response require the managed desktop installation. Leave the automatic settings off in portable mode. Do not use a portable profile to manage a running system installation, since both use the same account history.
 
 ## Requirements

@@ -38,7 +38,7 @@ class Responses(unittest.TestCase):
             (vault, "STATE", state),
             (vault, "VAULT", state / "quarantine"),
             (vault, "HOME", home),
-            (r, "DOWNLOADS", self.path.parent),
+            (scanner, "HOME", home),
             (guard, "health", lambda: dict(healthy=True, unit_checks_pending=False)),
         ]:
             mock = patch.object(mod, k, v)
@@ -65,6 +65,45 @@ class Responses(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), b"inert")
         self.assertTrue(self.log.integrity()["valid"])
         self.assertFalse(r.request(self.log, self.path, self.sha, self.rule, self.config))
+
+    def test_request_during_independent_engine_load(self):
+        extra = self.path.with_name("second")
+        extra.write_bytes(b"inert")
+        extra.chmod(0o600)
+
+        def arriving():
+            self.log.emit("match", extra, self.rule, self.sha)
+            self.assertGreater(r.request(self.log, extra, self.sha, self.rule, self.config), 0)
+            return self.engine
+
+        with patch.object(scanner, "Engine") as worker:
+            worker.return_value.__enter__.side_effect = arriving
+            self.assertEqual(r.run(), 0)
+            worker.assert_called_once()
+        self.assertFalse(extra.exists() or self.path.exists())
+        self.assertEqual(len(list(vault.items())), 2)
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_localized_folder_quarantine(self):
+        home = scanner.HOME
+        config = home/".config/user-dirs.dirs"
+        config.parent.mkdir()
+        config.write_text('XDG_DOWNLOAD_DIR="$HOME/Téléchargements"\n')
+        config.chmod(0o600)
+        with self.assertRaises(ValueError):
+            r.handle(self.log, self.engine, self.ident)
+        p.save({}, self.log, reset=True)
+        p.save(self.config, self.log)
+        path = home/"Téléchargements"/"test"
+        path.parent.mkdir()
+        path.write_bytes(b"inert")
+        path.chmod(0o600)
+        self.log.emit("match", path, self.rule, self.sha)
+        ident = r.request(self.log, path, self.sha, self.rule, self.config)
+        r.handle(self.log, self.engine, ident)
+        self.assertFalse(path.exists())
+        self.assertTrue(self.path.exists())
+        self.assertTrue(self.log.integrity()["valid"])
 
     def test_policy_disabled(self):
         p.save({"auto_quarantine": False}, self.log)

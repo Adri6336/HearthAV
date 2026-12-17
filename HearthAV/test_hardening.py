@@ -8,7 +8,7 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -19,6 +19,47 @@ import notify
 
 
 class Hardening(unittest.TestCase):
+    def test_live_review_can_advance_sampling_without_displacing_periodic_work(self):
+        with tempfile.TemporaryDirectory() as folder:
+            service = monitor.Monitor(Mock(), [Path(folder)], [], [])
+            self.addCleanup(service.watches.close)
+            service.processes.check = Mock(return_value=4)
+            service.sample_processes(10)
+            sample = Path(folder)/"inert.py"
+            sample.write_bytes(b"key4.db requests.post(")
+            release = threading.Event()
+            with patch.object(monitor, "digest", side_effect=lambda *_: release.wait(3)):
+                service.quick.start()
+                try:
+                    service.quick.submit(sample)
+                    self.assertTrue(service.quick.urgent.wait(2))
+                    service.sample_processes(10.1)
+                    self.assertEqual(service.processes.check.call_count, 2)
+                    for _ in range(100):
+                        service.quick.urgent.set()
+                        service.sample_processes(10.2)
+                    self.assertEqual(service.processes.check.call_count, 2)
+                    service.sample_processes(13)
+                    self.assertEqual(service.processes.check.call_count, 3)
+                finally:
+                    service.quick.stop = True
+                    release.set()
+                    service.quick.join(3)
+
+    def test_extra_checks_respect_controls(self):
+        service = monitor.Monitor(Mock(), [], [], [])
+        self.addCleanup(service.watches.close)
+        service.processes.check = Mock()
+        service.process_at = 200
+        for key in ("economy", "deep_review", "watch_processes"):
+            service.settings = monitor.preferences.DEFAULTS.copy()
+            service.power["economy"] = key == "economy"
+            if key != "economy":
+                service.settings[key] = False
+            service.quick.urgent.set()
+            service.sample_processes(100)
+        service.processes.check.assert_not_called()
+
     def test_snapshot_during_checks(self):
         tasks = monitor.Queue()
         worker = monitor.Scans(tasks, lambda *a: True)
@@ -71,6 +112,9 @@ class Hardening(unittest.TestCase):
             status["audit"]["issue"] = "checkpoint_mismatch"
             notify.alarms({}, health, status, 105)
             self.assertEqual(send.call_count, 2)
+            status["audit"] = None
+            notify.alarms({}, health, status, 105)
+            self.assertEqual(send.call_count, 3)
 
     def test_shutdown_is_not_failure(self):
         issues = ["monitor_inactive", "updates_inactive", "guard_override"]

@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Local typed preferences. No paths, shell commands, callbacks or rule code."""
+from contextlib import closing
 import json
 import os
 from pathlib import Path
-from scanner import STATE, regular
+import ledger
+import scanner
+from scanner import STATE, regular, stamp
 
 DEFAULTS = dict(
     energy="adaptive",
@@ -30,6 +33,7 @@ CHOICES = dict(
     burst_count=(15, 30, 60, 120),
 )
 NAME = "preferences.json"
+MISMATCH = "Settings could not be verified. Review the activity log before using hearthav settings reset."
 
 
 def validate(data):
@@ -53,28 +57,131 @@ def private_json(name, limit=16384):
             or not 0 < st.st_size <= limit
         ):
             raise ValueError("Expected a private, bounded data file")
-        return json.loads(os.pread(fd, limit + 1, 0))
+        raw = os.pread(fd, limit + 1, 0)
+        if len(raw) != st.st_size or stamp(st) != stamp((STATE / name).lstat()):
+            raise ValueError("Data file changed during read")
+        return json.loads(raw)
 
 
-def read():
+def _legacy_binding(db):
+    """Reconstruct 4.0 changes from a verified, complete journal, never from the file."""
+    # 4.0 ledger.add overwrote the preferences digest with its own policy digest.
+    values = None
+    for actor, body in db.execute(
+        "SELECT actor,data FROM activity WHERE action='preferences_saved' ORDER BY seq LIMIT ?",
+        (ledger.RETENTION + 100,),
+    ):
+        if values is None:
+            if db.execute("SELECT baseline FROM activity_meta WHERE id=1").fetchone()[0]:
+                raise ValueError(MISMATCH)
+            values = DEFAULTS
+        changes = json.loads(body).get("changes")
+        if actor != "user" or type(changes) is not dict or not changes:
+            raise ValueError(MISMATCH)
+        values = validate(values | changes)
+    return ledger.digest(values) if values is not None else None
+
+
+def _digest(values, root):
+    if values["auto_quarantine"] or values["pause_process"]:
+        if root is None:
+            raise ValueError("Automatic response requires an eligible Downloads folder.")
+        if root != scanner.HOME / "Downloads":
+            return ledger.digest([values, str(root)])
+    return ledger.digest(values)
+
+
+def _current(db, root):
+    """Called only after verifying the chain in this same writer transaction."""
+    if not db.in_transaction:
+        raise RuntimeError("Settings read outside transaction")
+    row = ledger.preference_binding(db)
+    expected = row[0] if row else _legacy_binding(db)
     try:
-        return validate(private_json(NAME))
+        values = validate(private_json(NAME))
     except FileNotFoundError:
-        return DEFAULTS.copy()
+        if expected is None:
+            return DEFAULTS.copy()
+        raise ValueError(MISMATCH) from None
+    if _digest(values, root) != expected:
+        raise ValueError(MISMATCH)
+    if not row:
+        ledger.add(db, "preferences_migrated", "system", preferences=expected)
+    return values
 
 
-def save(changes, log):
+def allows_response(db, options, path):
+    """Compare against the verified snapshot, including any intervening opt-out."""
+    if not db.in_transaction or not ledger.verify(db)["valid"]:
+        return False
+    # Authorize this path and check the consent digest with the same root snapshot.
+    root = scanner.response_root()
+    if root is None or root not in path.parents:
+        return False
+    try:
+        current = _current(db, root)
+    except (OSError, ValueError, RecursionError):
+        return False
+    return current == options and (current["auto_quarantine"] or current["pause_process"])
+
+
+def snapshot(log):
+    """One audit pass per monitor tick. Serialize file reads against settings saves."""
+    with log.lock, log.db as db:
+        db.execute("BEGIN IMMEDIATE")
+        check = log.verify_snapshot()
+        if check["valid"]:
+            try:
+                return check, _current(db, scanner.response_root())
+            except (OSError, ValueError, RecursionError):
+                pass
+        return check, None
+
+
+def read(log=None):
     import events
-    import ledger
 
-    current = read()
-    updated = validate(current | changes)
-    if updated != current:
-        actions = {k: v for k, v in updated.items() if current[k] != v}
-        log.record("preferences_requested", "user", changes=actions)
-        events.save(NAME, updated)
-        log.record("preferences_saved", "user", policy=ledger.digest(updated), changes=actions)
-    return updated
+    if log is None:
+        with closing(events.Log()) as log:
+            return read(log)
+    _, values = snapshot(log)
+    if values is None:
+        raise ValueError(MISMATCH)
+    return values
+
+
+def save(changes, log, *, reset=False, expected=None, approved_root=None):
+    import events
+
+    with log.lock, log.db as db:
+        db.execute("BEGIN IMMEDIATE")
+        if not log.verify_snapshot()["valid"]:
+            raise ValueError("Activity verification failed. Check the log before changing settings.")
+        root = scanner.response_root()
+        if reset:
+            if changes:
+                raise ValueError("Reset cannot be combined with settings changes")
+            current = {}
+        else:
+            try:
+                current = _current(db, root)
+            except (ValueError, OSError, RecursionError):
+                raise ValueError(MISMATCH) from None
+        if expected is not None and current != expected:
+            raise ValueError("Settings changed elsewhere. Reopen HearthAV before saving.")
+        if approved_root is not None and root != approved_root:
+            raise ValueError("Downloads folder changed. Review the folder before saving.")
+        updated = validate(current | changes)
+        if updated != current:
+            binding = _digest(updated, root)
+            actions = {k: v for k, v in updated.items() if current.get(k) != v}
+            ledger.add(db, "preferences_requested", "user", changes=actions)
+            events.save(NAME, updated)
+            # File replacement and SQLite commit cannot form one atomic operation.
+            # A failed commit leaves a mismatch. Only an explicit reset can rebind it.
+            ledger.add(db, "preferences_saved", "user", preferences=binding,
+                       changes=actions, reset=reset)
+        return updated
 
 
 def battery(root=Path("/sys/class/power_supply")):
@@ -103,16 +210,17 @@ def schedule(p, discharging):
 def cli(changes):
     import events
 
+    reset = changes == ["reset"]
     updates = {}
-    for pair in changes:
+    for pair in ([] if reset else changes):
         key, sep, value = pair.partition("=")
         if not sep or key not in DEFAULTS:
             raise ValueError("Use a setting name followed by = and a value")
         updates[key] = value if type(DEFAULTS[key]) is str else json.loads(value)
-    if updates:
+    if updates or reset:
         log = events.Log()
         try:
-            result = save(updates, log)
+            result = save(updates, log, reset=reset)
         finally:
             log.close()
     else:

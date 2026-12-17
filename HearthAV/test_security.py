@@ -42,8 +42,13 @@ class Fixture(unittest.TestCase):
 
 class Packaging(Fixture):
     def test_archive_content_and_digest(self):
+        # Exercise this checkout, without replacing the signed release artifact.
+        self.swap(package, "PACKAGE", self.root/"fixture.deb")
+        package.build(package.PACKAGE)
         blob = package.PACKAGE.read_bytes()
         self.assertEqual(installer.trusted_package(guard.sha(blob)), blob)
+        package.build(package.PACKAGE)
+        self.assertEqual(package.PACKAGE.read_bytes(), blob)
         with self.assertRaises(ValueError):
             installer.trusted_package("a"*64)
         for invalid in (blob[:-20], blob+b"unexpected", blob.replace(b"control.tar.xz",b"outside.tar.xz")):

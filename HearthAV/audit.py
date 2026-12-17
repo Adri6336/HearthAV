@@ -2,6 +2,7 @@
 """HearthAV audit v1. Read the local event journal without opening flagged files."""
 import contextlib
 import datetime as dt
+import functools
 import hashlib
 import json
 import os
@@ -11,7 +12,8 @@ import sqlite3
 import stat
 import time
 
-from scanner import HOME, STATE, STALE, safe
+from scanner import HOME, STATE, STALE, response_root, safe, stamp, xdg_dirs
+import preservation
 import decisions
 import ledger
 import guard
@@ -33,6 +35,10 @@ GUIDE = {
 # Stable IDs for present and historical messages. Unknown messages stay generic
 # in the default view because errors can contain attacker-controlled paths.
 SIGNALS = {
+    "Desktop folder locations changed. Check monitor coverage.": "coverage.folders",
+    "Preferences could not be verified. Using alert-only defaults.": "coverage.preferences",
+    "Credential-related descriptor followed by a non-loopback TCP connection within 30 seconds": "process.credential_then_tcp",
+    "Unusual executable mapping followed by a non-loopback TCP connection within 30 seconds": "process.mapping_then_tcp",
     "Browser extension combines broad site access with sensitive capabilities": "browser.permissions",
     "Browser native messaging registration added or changed": "browser.native_messaging",
     "Browser extension code added or changed": "browser.extension_change",
@@ -134,6 +140,8 @@ def heartbeat():
                 "database": int(data["database"]) if data.get("database") else None,
                 "definitions_stale": time.time()-data["db_time"] > STALE if data.get("db_time") else None,
                 "pending": int(data["pending"]), "watch_errors": int(data["coverage_errors"]),
+                "folder_locations_changed": data.get("xdg_changed") is True,
+                "settings_unverified": data.get("config_error") is True,
                 "learning": {k: {j: int(data.get("baseline",{}).get(k,{}).get(j,0))
                                  for j in ("samples","alerts","ready","seconds")} for k in ("file","process")},
                 "protections": {k:data.get("protections",{}).get(k) is True
@@ -143,10 +151,86 @@ def heartbeat():
                 "economy": data.get("power",{}).get("economy") is True,
                 "mapping_probes": {k: int(data.get("mappings", {}).get(k, 0))
                                    for k in ("inspected", "unavailable", "partial", "tcp_checks",
-                                             "tcp_partial", "tcp_correlated", "fd_partial")},
+                                             "tcp_partial", "tcp_correlated", "fd_partial",
+                                             "credential_then_tcp", "mapping_then_tcp", "followups",
+                                             "rapid_checks", "rapid_probed", "rapid_alerts", "rapid_partial")},
                 "enumerating": bool(data.get("enumerating"))}
     except (AttributeError, OSError, KeyError, TypeError, ValueError, OverflowError, RecursionError, AuditError):
         return {"heartbeat": "unavailable"}
+
+
+def _local_mounts():
+    # Match the kernel mount ID, never a pathname prefix or device number.
+    with open("/proc/self/mountinfo", "rb") as stream:
+        rows = stream.read(1048577)
+    if len(rows) > 1048576 or rows.count(b"\n") > 4096 or not rows.endswith(b"\n"):
+        raise ValueError("Incomplete mount table")
+    return {row.partition(b" ")[0] for row in rows.split(b"\n")
+            if row.partition(b" - ")[2].partition(b" ")[0] in (b"ext4", b"btrfs", b"xfs", b"tmpfs")}
+
+
+@contextlib.contextmanager
+def _local_node(path):
+    """Pin each component without following links or activating an automount."""
+    if path.anchor != "/" or ".." in path.parts or len(path.parts) > 32:
+        raise ValueError("Unsupported path")
+    fd = mount_id = None
+    crossings = 0
+    try:
+        for index, part in enumerate(path.parts):
+            child = os.open(part, preservation.PIN, dir_fd=fd)
+            if fd is not None:
+                os.close(fd)
+            fd = child
+            try:
+                parent_id, mount_id = mount_id, preservation.mount(fd)
+                # Check newly encountered mount IDs only after pinning them.
+                if mount_id != parent_id:
+                    crossings += 1
+                    if crossings > 4 or mount_id not in _local_mounts():
+                        raise ValueError("Unverified local mount")
+            except FileNotFoundError:
+                raise ValueError("Mount information unavailable") from None
+            info = os.fstat(fd)
+            in_home = index >= len(HOME.parts)-1
+            if (stat.S_ISLNK(info.st_mode)
+                    or (info.st_mode & 0o022 and (in_home or not info.st_mode & stat.S_ISVTX))
+                    or (in_home and info.st_uid != os.getuid())):
+                raise ValueError("Unsafe component")
+        yield fd, info, mount_id != parent_id
+        if os.readlink(f"/proc/self/fd/{fd}") != str(path) or stamp(info) != stamp(os.fstat(fd)):
+            raise ValueError("Path changed")
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def downloads_mount():
+    """Only this caller's view of the configured directory. No enforcement claim."""
+    result = dict(state="unknown", namespace="caller", mountpoint=None, noexec=None, nosuid=None, nodev=None)
+
+    @contextlib.contextmanager
+    def config_open(path):
+        with _local_node(path) as (fd, info, _):
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 65536:
+                raise ValueError("Invalid desktop configuration")
+            with os.fdopen(os.open(f"/proc/self/fd/{fd}", os.O_RDONLY | os.O_CLOEXEC | os.O_NONBLOCK), "rb") as f:
+                yield f.fileno()
+
+    try:
+        root = response_root(home=HOME, config_open=config_open)
+        if root is not None:
+            with _local_node(root) as (fd, info, mountpoint):
+                if stat.S_ISDIR(info.st_mode):
+                    flags = os.fstatvfs(fd).f_flag
+                    if response_root(home=HOME, config_open=config_open) != root:
+                        return result
+                    return dict(state="observed", namespace="caller", mountpoint=mountpoint,
+                                noexec=bool(flags & os.ST_NOEXEC), nosuid=bool(flags & os.ST_NOSUID),
+                                nodev=bool(flags & os.ST_NODEV))
+    except (OSError, ValueError):
+        pass
+    return result
 
 
 def classify(level, reason):
@@ -183,12 +267,19 @@ def classify(level, reason):
             "Unmapped event. Review the original message locally.", pid)
 
 
+@functools.lru_cache(maxsize=4)
+def desktop_locations(home):
+    # A per-session snapshot of the fixed XDG config. Never follow an event path.
+    return tuple((base, label) for name, label in (("Downloads", "downloads"), ("Desktop", "desktop"))
+                 for base in xdg_dirs(name, home=home))
+
+
 def location(raw):
     # Use lexical hints only. Never resolve, stat, follow or execute an event path.
     p = Path(os.fsdecode(raw))
     if not p.is_absolute():
         return "component"
-    for base, label in ((HOME/"Downloads", "downloads"), (HOME/"Desktop", "desktop"),
+    for base, label in (*desktop_locations(HOME),
                         (HOME/".local/bin", "local_bin"), (HOME, "home"), ("/tmp", "temporary"),
                         ("/dev/shm", "temporary"), ("/var/tmp", "temporary"),
                         ("/etc", "system_config"), ("/usr", "system")):
@@ -367,7 +458,8 @@ def invoke(tool, arguments, details=False, *, writer=None):
         return dict(api_version=VERSION, as_of=utc(time.time()), handling=NOTICE,
                     installation="system" if installed else "source", monitor=heartbeat(),
                     guard=guard.health() if installed else None, package=guard.verify() if installed else None,
-                    shield=guard.shield_status() if installed else None, activity=check)
+                    shield=guard.shield_status() if installed else None, activity=check,
+                    downloads_mount=downloads_mount())
     try:
         if tool in WRITES:
             if writer not in ("mcp", "cli"):

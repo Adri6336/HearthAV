@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Unprivileged fixture. Real directory handles and inotify, simulated permission group.
+#define _GNU_SOURCE
+#include <assert.h>
+#include <sys/fanotify.h>
+
+static int marks;
+static int fake_mark(int group, unsigned flags, uint64_t mask, int fd, const char *name);
+#define fanotify_mark(...) fake_mark(__VA_ARGS__)
+#define main shield_main
+#include "shield.c"
+#undef main
+
+static int fake_mark(int group, unsigned flags, uint64_t mask, int fd, const char *name) {
+    struct stat st;
+    assert(group==barrier && flags==(FAN_MARK_ADD|FAN_MARK_ONLYDIR));
+    assert(mask==(FAN_OPEN_EXEC_PERM|FAN_EVENT_ON_CHILD) && !name);
+    assert(!fstat(fd,&st) && S_ISDIR(st.st_mode) && st.st_uid==owner && !(st.st_mode&0022));
+    marks++;
+    return 0;
+}
+
+static void drain(void) {
+    struct pollfd p={tree,POLLIN,0};
+    assert(poll(&p,1,500)==1);
+    do notices(tree); while(poll(&p,1,0)==1);
+}
+
+int main(int argc, char **argv) {
+    assert(argc==2 && getuid()!=0);
+    owner=getuid();
+    int fds[2];
+    assert(!socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_NONBLOCK,0,fds));
+    barrier=fds[0];
+    tree=inotify_init1(IN_NONBLOCK|IN_CLOEXEC);
+    assert(tree>=0);
+    int home=open(".",O_DIRECTORY|O_RDONLY);
+    assert(home>=0);
+    download_fd=downloads(home,argv[1]);
+    if(download_fd<0) return 2;
+    struct stat actual, expected;
+    assert(!fstat(download_fd,&actual));
+    // The test driver supplies a real temporary root. No account lookups.
+    if(getenv("EXPECT_GAP")) {
+        assert(gaps && !stat("Downloads",&expected) && actual.st_ino==expected.st_ino);
+        return 0;
+    }
+    if(getenv("NESTED")) {
+        assert(!stat("outer/inner",&expected) && actual.st_ino==expected.st_ino);
+        mark_tree(dup(download_fd),0,"");
+        assert(!gaps && directories==1 && marks==1);
+        assert(!rename("outer","elsewhere"));
+        drain();
+        assert(gaps && download_fd<0);
+        assert(!mkdir("elsewhere/inner/new",0700));
+        drain();
+        assert(marks==1);
+        return 0;
+    }
+    assert(!stat("Incoming folder",&expected) && actual.st_ino==expected.st_ino);
+    mark_tree(dup(download_fd),0,"");
+    assert(!gaps && directories==1 && marks==1);
+    drop();
+    assert(!mkdir("Incoming folder/added",0700));
+    drain();
+    assert(!gaps && directories==2 && marks==2);
+    assert(!mkdir("Incoming folder/added/child",0700));
+    drain();
+    assert(!gaps && directories==3 && marks==3);
+    assert(!mkdir("outside",0700) && !mkdir("outside/preexisting",0700));
+    assert(!rename("outside","Incoming folder/bundle"));
+    drain();
+    assert(!gaps && directories==5 && marks==5);
+    assert(!symlink("../.config","Incoming folder/link"));
+    drain();
+    assert(!gaps && directories==5);
+    // Confirm fixed denial and descriptor cleanup with a synthetic request.
+    struct fanotify_event_metadata e={.event_len=sizeof(e), .vers=FANOTIFY_METADATA_VERSION,
+        .metadata_len=sizeof(e), .mask=FAN_OPEN_EXEC_PERM, .fd=dup(home), .pid=1};
+    assert(e.fd>=0 && write(fds[1],&e,sizeof(e))==sizeof(e));
+    answer();
+    struct fanotify_response reply;
+    assert(read(fds[1],&reply,sizeof(reply))==sizeof(reply));
+    assert(reply.fd==e.fd && reply.response==FAN_DENY && denied==1);
+    assert(fcntl(e.fd,F_GETFD)==-1 && errno==EBADF);
+    assert(!rename("Incoming folder/bundle","outside"));
+    drain();
+    assert(gaps);
+    assert(!mkdir("outside/after",0700));
+    drain();
+    assert(marks==5);
+    gaps=0;
+    assert(!rename(".config/user-dirs.dirs",".config/old"));
+    drain();
+    assert(gaps);
+    gaps=0;
+    entries=MAX_ENTRIES;
+    assert(!mkdir("Incoming folder/over-limit",0700));
+    drain();
+    assert(gaps && marks==5);
+    return 0;
+}

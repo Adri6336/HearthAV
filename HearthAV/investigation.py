@@ -75,12 +75,19 @@ def entry(row, labels):
 
 
 def advice(item):
-    if item["kind"] == "bulk_activity" or item["rule_id"] == "script.recursive_encryption":
+    if item["kind"] == "bulk_activity" or item["rule_id"] in (
+            "script.recursive_encryption", "embedded.recursive_encryption"):
         return ("Confirm whether a sync or bulk edit was expected. If documents keep changing "
                 "unexpectedly, isolate the device from the network and protect offline backups.")
     if item["kind"] == "browser":
         return ("Compare installed extensions and permissions with expected updates. "
                 "Verify the publisher and any access to local applications before trusting a change.")
+    if item["rule_id"] == "coverage.folders":
+        return ("Compare the monitored folders with your desktop settings. Restart the monitor after "
+                "reviewing any change. Check the separate Downloads barrier if enabled.")
+    if item["rule_id"] == "coverage.preferences":
+        return ("The monitor reverted to alert-only defaults. Review local settings, the Downloads folder "
+                "and the activity log before restoring automatic actions.")
     if item["rule_id"] == "coverage.shield":
         return ("Check Advanced for missed events or directory changes. An administrator can "
                 "review the kernel policy journal and restart the barrier to refresh its folder list.")
@@ -90,14 +97,14 @@ def advice(item):
                     "The denial alone cannot show whether the file was malicious or ran elsewhere.")
         return ("Confirm recent administrator changes against trusted records. Investigate unexplained "
                 "changes on independent recovery media.")
-    if item["rule_id"] in ("process.remote_credentials", "process.credential_client"):
+    if item["rule_id"] in ("process.remote_credentials", "process.credential_client", "process.credential_then_tcp"):
         return ("Check which application had access and whether the action was authorized. "
                 "A connection or a command argument alone cannot establish that credentials left the device.")
     if item["kind"] == "process":
         return ("Check expected activity at this time. The observed process may have exited. "
                 "Matching an executable or a recycled process ID cannot establish identity.")
     if item["rule_id"] in ("developer.token_transfer", "script.credentials_transfer",
-                            "script.credential_archive", "file.secret_stores"):
+                            "script.credential_archive", "file.secret_stores", "embedded.credential_transfer"):
         return ("Verify the publisher and inspect recent account sessions from a trusted device. "
                 "A text pattern alone cannot prove that credentials were transmitted.")
     return audit.GUIDE[item["level"]]
@@ -138,7 +145,8 @@ def triage(records, valid, limit):
         # Never de-prioritize a detection on the basis of a failed integrity check.
         approved = valid and item["approval_id"] is not None
         urgent = item["kind"] in ("bulk_activity", "kernel_policy") or item["rule_id"] in (
-            "process.remote_credentials", "script.recursive_encryption", "coverage.shield"
+            "process.remote_credentials", "process.credential_then_tcp", "script.recursive_encryption",
+            "embedded.recursive_encryption", "coverage.shield", "coverage.preferences"
         )
         rank = 1 if urgent else RANK[item["level"]]
         return approved, rank, -item["id"]

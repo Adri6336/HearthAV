@@ -2,14 +2,15 @@
 """Unprivileged session monitor. Live file events take priority over scheduled scans."""
 from collections import Counter, OrderedDict, deque
 import fcntl
+import hashlib
 import os
 from pathlib import Path
 import json
+import pwd
 import select
 import signal
 import socket
 import sqlite3
-import queue
 import stat
 import threading
 import time
@@ -18,11 +19,115 @@ import behavior as bh
 import adaptive
 import browser
 import guard
+import notify
 import preferences
 import response
 import events
 from scanner import (STATE, STALE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs, inspect_file,
                      safe, stamp, walk, xdg_dirs)
+
+
+class ReviewWake:
+    """Coalesce committed findings without blocking a producer or waking on every file."""
+    INTERVAL = .25
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.fd = None
+        self.pending = False
+        self.next_at = 0.
+
+    def start(self):
+        with self.lock:
+            if self.fd is None:
+                try:
+                    self.fd = os.eventfd(int(self.pending), os.EFD_NONBLOCK | os.EFD_CLOEXEC)
+                except (AttributeError, OSError):
+                    # The pending flag still works on the regular monitor loop.
+                    pass
+
+    def close(self):
+        with self.lock:
+            if self.fd is not None:
+                os.close(self.fd)
+                self.fd = None
+
+    def set(self):
+        with self.lock:
+            if self.pending:
+                return
+            self.pending = True
+            if self.fd is not None:
+                os.eventfd_write(self.fd, 1)
+
+    def take(self, now):
+        with self.lock:
+            if not self.pending or now < self.next_at:
+                return False
+            if self.fd is not None:
+                os.eventfd_read(self.fd)
+            self.pending = False
+            self.next_at = now + self.INTERVAL
+            return True
+
+    def wait(self, watch, timeout, shield=None):
+        fds = [watch]
+        with self.lock:
+            if self.pending:
+                # A signaled descriptor must not spin during the cooldown.
+                timeout = min(timeout, max(0., self.next_at - time.monotonic()))
+            elif self.fd is not None:
+                fds.append(self.fd)
+        if shield is not None and shield.fd is not None:
+            if shield.pending:
+                timeout = min(timeout, max(0., shield.next_at - time.monotonic()))
+            else:
+                fds.append(shield.fd)
+        readable = select.select(fds, [], [], timeout)[0]
+        if shield is not None and shield.fd in readable:
+            shield.pending = True
+
+
+class ShieldWake:
+    """Watch the active shield's atomic counter publications, never its targets."""
+    def __init__(self):
+        self.fd = None
+        self.pending = False
+        self.next_at = self.retry_at = 0.
+
+    def arm(self, now):
+        if self.fd is not None or now < self.retry_at:
+            return False
+        self.retry_at = now + 10
+        try:
+            name = pwd.getpwuid(os.getuid()).pw_name
+            if guard.INSTANCE.fullmatch("hearthav-monitor@" + name + ".service"):
+                self.fd = notify.directory_watch(Path("/run/hearthav-shield-" + name))
+        except (OSError, KeyError):
+            return False
+        if self.fd is not None:
+            self.retry_at = 0.
+        return self.fd is not None
+
+    def close(self):
+        self.pending = False
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
+
+    def take(self, now):
+        if not self.pending or now < self.next_at:
+            return False
+        self.pending = False
+        self.next_at = now + .25
+        try:
+            data = os.read(self.fd, 65536)
+            changed, lost = notify.status_events(data) if data else (True, True)
+        except OSError:
+            changed, lost = True, True
+        if lost:
+            self.close()
+        return changed
 
 
 class Queue:
@@ -79,43 +184,75 @@ class Queue:
 
 class EarlyReview(threading.Thread):
     """Give new scripts a first pass even while ClamAV is inside a large archive."""
-    def __init__(self, emit):
+    HASH_LIMIT = 8 * 1024**2
+
+    def __init__(self, emit, new_path=None):
         super().__init__(daemon=True)
-        self.pending = queue.Queue(maxsize=2048)
+        self.pending = OrderedDict()
+        self.cv = threading.Condition()
+        self.dropped = 0
+        self.urgent = threading.Event()
         self.emit = emit
+        self.new_path = new_path
         self.stop = False
 
     def submit(self, path):
-        try:
-            self.pending.put_nowait(path)
-        except queue.Full:
-            # The same file is already queued for normal analysis.
-            pass
+        with self.cv:
+            if len(self.pending) >= 2048 and path not in self.pending:
+                # The same path is already queued for normal analysis.
+                self.dropped += 1
+                return
+            self.pending[path] = None
+            self.cv.notify()
+
+    def finish(self):
+        with self.cv:
+            self.stop = True
+            self.cv.notify_all()
+
+    def inspect(self, path):
+        with regular(path) as fd:
+            info = os.fstat(fd)
+            data = os.pread(fd, SAMPLE, 0)
+            if len(data) != min(SAMPLE, info.st_size):
+                return
+            flags = rules(path, data, info.st_mode)
+            if not flags:
+                return
+            # Request observation only, even while waiting for evidence.
+            self.urgent.set()
+            if info.st_size <= SAMPLE:
+                sha = hashlib.sha256(data).hexdigest()
+            elif info.st_size > LIMIT:
+                sha = ""
+            elif info.st_size > self.HASH_LIMIT and self.new_path and self.new_path(path):
+                # One event-only preview. Never present a prefix hash as a
+                # file identity. The normal queue retains the full inspection.
+                sha, flags = "", flags[:1]
+            else:
+                sha = digest(fd, info.st_size)
+            if stamp(os.fstat(fd)) == stamp(info) == stamp(path.lstat()):
+                for reason in flags:
+                    self.emit("review", path, reason, sha)
 
     def run(self):
         while not self.stop:
+            with self.cv:
+                self.cv.wait_for(lambda: self.stop or self.pending, timeout=1)
+                if self.stop or not self.pending:
+                    continue
+                path = self.pending.popitem(last=False)[0]
             try:
-                path = self.pending.get(timeout=1)
-            except queue.Empty:
-                continue
-            try:
-                with regular(path) as fd:
-                    info = os.fstat(fd)
-                    flags = rules(path, os.pread(fd, SAMPLE, 0), info.st_mode)
-                    if not flags:
-                        continue
-                    sha = digest(fd, info.st_size) if info.st_size <= LIMIT else ""
-                    if stamp(os.fstat(fd)) == stamp(info) == stamp(path.lstat()):
-                        for reason in flags:
-                            self.emit("review", path, reason, sha)
+                self.inspect(path)
             except (ValueError, OSError):
                 continue
 
 
 class Scans(threading.Thread):
-    def __init__(self, tasks, emit):
+    def __init__(self, tasks, emit, wake=None):
         super().__init__(daemon=True)
         self.tasks, self.emit = tasks, emit
+        self.wake = wake
         self.lock = threading.RLock()
         self.counts = Counter()
         self.cache = OrderedDict()
@@ -189,6 +326,8 @@ class Scans(threading.Thread):
                         request = response.request(self.responder, path, sha, message, p)
                         if request:
                             self.request_id = request
+                            if self.wake:
+                                self.wake()
                     except (ValueError, OSError, RuntimeError, sqlite3.Error):
                         self.emit("error", path, "Could not request an automatic response.")
 
@@ -257,23 +396,27 @@ class Monitor:
         self.bulk = xdg_dirs("Documents", "Pictures") if bulk is None else bulk
         self.watches = bh.Watches()
         self.tasks = Queue()
-        self.worker = Scans(self.tasks, log.emit)
+        self.reviews = ReviewWake()
+        self.worker = Scans(self.tasks, self.emit, self.reviews.set)
         if os.environ.get("HEARTHAV_BOOT") == "1":
             self.worker.responder = log
-        self.quick = EarlyReview(log.emit)
-        self.startup = bh.Startup(log.emit, self.tasks.submit, startup)
-        self.processes = bh.Processes(log.emit, xdg_dirs("Downloads")) if processes else None
-        self.burst = bh.Changes(log.emit)
+        self.quick = EarlyReview(self.emit, self.new_path)
+        self.startup = bh.Startup(self.emit, self.tasks.submit, startup)
+        self.processes = bh.Processes(self.emit, xdg_dirs("Downloads")) if processes else None
+        self.burst = bh.Changes(self.emit)
         self.watch_profile = roots is None and startup is bh.STARTUP
-        self.browser = browser.Browser(log.emit, self.tasks.submit)
+        self.browser = browser.Browser(self.emit, self.tasks.submit)
         self.shield = {}
         self.shield_misses = 0
+        self.shield_wake = ShieldWake()
         self.sweeps = deque()
         self.stop = False
         self.last_reconcile = 0
         self.coverage_errors = 0
         self.last_full = 0
         self.process_count = 0
+        self.process_at = self.extra_at = 0
+        self.xdg_changed = False
         self.reset_at = None
         self.started = time.time()
         self.integrity = {"valid": None}
@@ -283,35 +426,83 @@ class Monitor:
         self.profile = adaptive.Baseline()
         self.worker.profile = self.profile
 
+    def emit(self, level, *args, **kwargs):
+        recorded = self.log.emit(level, *args, **kwargs)
+        if recorded is not False and level in ("review", "match"):
+            self.reviews.set()
+        return recorded
+
+    def new_path(self, path):
+        # A previous review may have an exact approval. In that case obtain
+        # the full hash and let Log.emit verify the decision as usual.
+        with self.log.lock:
+            return self.log.db.execute(
+                "SELECT 1 FROM events WHERE level='review' AND path=? LIMIT 1",
+                (os.fsencode(path),)).fetchone() is None
+
     def configure(self):
+        previous_verified = self.integrity["valid"]
         try:
-            self.settings = preferences.read()
-            self.config_error = False
-        except (OSError, ValueError, RecursionError):
+            self.integrity, settings = preferences.snapshot(self.log)
+        except (OSError, ValueError, RecursionError, sqlite3.Error):
+            self.integrity, settings = {"valid": False, "issue": "unreadable"}, None
+        if settings is None:
             self.settings = preferences.DEFAULTS.copy()
-            if not self.config_error:
-                self.log.emit("error", "Preferences", "Invalid preferences. Using alert-only defaults.")
-            self.config_error = True
+            # The guard independently reports broken history and startup checkpoint gaps.
+            if self.integrity["valid"] and (not self.config_error or not previous_verified):
+                self.log.emit("error", "Preferences", "Preferences could not be verified. Using alert-only defaults.")
+        else:
+            self.settings = settings
+        self.config_error = settings is None
         p = self.settings
         self.power = preferences.schedule(p, preferences.battery())
         self.worker.settings = p
         self.worker.economy = self.power["economy"]
         self.burst.threshold = p["burst_count"]
         self.startup.developer = p["developer_watch"] and self.startup.roots == bh.STARTUP
+        if self.watch_profile:
+            changed = desktop_dirs() != self.roots
+            if changed and not self.xdg_changed:
+                self.log.emit("error", "Desktop folders", "Desktop folder locations changed. Check monitor coverage.")
+            self.xdg_changed = changed
         if self.processes:
+            if not p["watch_processes"] or not p["inspect_maps"]:
+                self.processes.pending.clear()
             self.processes.batch = self.power["mappings"] if p["inspect_maps"] else 0
             self.processes.baseline = self.profile if p["learn"] else None
             self.processes.sensitivity = p["sensitivity"]
             self.processes.rescan = self.tasks.submit if p["deep_review"] else None
 
-    def check_shield(self):
-        if os.environ.get("HEARTHAV_BOOT") != "1":
+    def sample_processes(self, now):
+        if self.processes:
+            self.processes.rapid(now, self.settings["watch_processes"] and
+                                 self.settings["deep_review"] and not self.power["economy"])
+        if not self.processes or not self.settings["watch_processes"]:
+            self.quick.urgent.clear()
             return
+        scheduled = now >= self.process_at
+        extra = (self.quick.urgent.is_set() and now >= self.extra_at
+                 and self.settings["deep_review"] and not self.power["economy"])
+        if not scheduled and not extra:
+            return
+        self.quick.urgent.clear()
+        if scheduled:
+            self.process_at = now + self.power["interval"]
+        else:
+            # A file storm must neither starve periodic sampling nor cause a busy loop.
+            self.extra_at = now + 10
+        self.process_count = self.processes.check()
+
+    def check_shield(self, *, periodic=True):
+        if os.environ.get("HEARTHAV_BOOT") != "1":
+            return "off"
         sample = guard.shield_status()
         if sample["state"] == "stale":
+            if not periodic:
+                return "stale"
             self.shield_misses += 1
             if self.shield_misses < 3:
-                return
+                return "stale"
         else:
             self.shield_misses = 0
         for key, reason in (("blocked", "Direct execution from Downloads denied by kernel policy"),
@@ -321,6 +512,20 @@ class Monitor:
         if sample["state"] in ("degraded", "stale") and sample["state"] != self.shield.get("state"):
             self.log.emit("error", "Kernel policy", "Kernel protection coverage incomplete")
         self.shield = sample
+        return sample["state"]
+
+    def refresh_shield(self, now, periodic):
+        if not self.shield_wake.take(now) and not periodic:
+            return
+        previous = self.shield
+        state = self.check_shield(periodic=periodic)
+        if state in ("active", "degraded") and self.shield_wake.arm(now):
+            # Close the race between the validated read and watch registration.
+            state = self.check_shield(periodic=False)
+        if state not in ("active", "degraded"):
+            self.shield_wake.close()
+        if not periodic and self.shield != previous:
+            self.reviews.set()
 
     def checkpoint_model(self):
         try:
@@ -391,11 +596,11 @@ class Monitor:
                     audit=self.integrity, watches=len(self.watches.paths), pending=remaining, enumerating=bool(self.sweeps),
                     checked_processes=self.process_count, startup=len(self.startup.checked),
                     mappings=dict(self.processes.stats) if self.processes else {},
-                    counts=counts, last_walk=self.last_reconcile,
+                    counts=counts, last_walk=self.last_reconcile, early_review_drops=self.quick.dropped,
                     last_drained=self.last_full, coverage_errors=self.coverage_errors,
                     baseline=self.profile.summary(), power=self.power, browser=self.browser.status, shield=self.shield,
                     request_id=self.worker.request_id, protections=self.settings, config_error=self.config_error,
-                    profile_error=self.profile_error, **info)
+                    profile_error=self.profile_error, xdg_changed=self.xdg_changed, **info)
         events.save("status.json", data)
 
     def run(self):
@@ -409,11 +614,12 @@ class Monitor:
             self.log.emit("error", "Baseline", "Invalid local baseline. Review or reset it.")
             self.profile_error = True
         self.configure()
+        self.reviews.start()
         self.worker.start()
         self.quick.start()
-        startup_at = process_at = sweep_at = publish_at = freshness_at = 0
-        generation = 0
-        checkpoint_at = config_at = 0
+        startup_at = sweep_at = publish_at = freshness_at = 0
+        generation = published_request = 0
+        config_at = time.monotonic() + 10
         profile_at = time.monotonic()+60
         previous_head = None
         full_at = time.monotonic() + 86400
@@ -440,20 +646,14 @@ class Monitor:
                 if now >= profile_at:
                     self.checkpoint_model()
                     profile_at = now + (180 if self.power["economy"] else 60)
-                if now >= checkpoint_at:
-                    check = self.log.integrity()
-                    if previous_head != check:
-                        print(("<5>" if check["valid"] else "<2>") +
-                              json.dumps(dict(event="activity_checkpoint", **check)), flush=True)
-                        previous_head = check
-                    self.integrity = check
-                    checkpoint_at = now + 10
+                if previous_head != self.integrity:
+                    print(("<5>" if self.integrity["valid"] else "<2>") +
+                          json.dumps(dict(event="activity_checkpoint", **self.integrity)), flush=True)
+                    previous_head = self.integrity
                 if now >= startup_at:
                     self.startup.check()
                     startup_at = now + (30 if self.power["economy"] else 15)
-                if now >= process_at and self.processes and self.settings["watch_processes"]:
-                    self.process_count = self.processes.check()
-                    process_at = now + self.power["interval"]
+                self.sample_processes(now)
                 _, info, current_generation = self.worker.summary()
                 if now >= freshness_at and info:
                     if time.time()-info["db_time"] > STALE:
@@ -494,17 +694,23 @@ class Monitor:
                         self.log.record("queue_drained", "monitor", watch_errors=self.coverage_errors,
                                         **self.worker.summary()[0])
                         drained = True
-                if now >= publish_at:
-                    self.check_shield()
+                request = self.worker.request_id
+                periodic = now >= publish_at
+                self.refresh_shield(time.monotonic(), periodic)
+                if self.reviews.take(time.monotonic()) or periodic or request != published_request:
+                    published_request = request
                     self.publish()
+                if periodic:
                     heartbeat(self.integrity, info)
                     publish_at = now + 2
-                select.select([self.watches.fd], [], [], self.power["idle"] if walking else .4)
+                self.reviews.wait(self.watches.fd, self.power["idle"] if walking else .4, self.shield_wake)
         finally:
             self.stop = True
             self.tasks.finish()
-            self.quick.stop = True
+            self.quick.finish()
             self.watches.close()
+            self.reviews.close()
+            self.shield_wake.close()
             self.quick.join(timeout=1.2)
             self.worker.join(timeout=3)
             self.checkpoint_model()

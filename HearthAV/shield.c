@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Fixed-policy fanotify barrier and privileged persistence tripwires. Never reads
-// event contents, interprets an executable, accepts IPC or waits for a scanner.
+// event contents, interprets an executable, accepts external IPC or waits for a scanner.
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <linux/capability.h>
+#include <linux/audit.h>
+#include <linux/filter.h>
+#include <linux/landlock.h>
+#include <linux/seccomp.h>
 #include <linux/magic.h>
 #include <sys/vfs.h>
 #include <linux/openat2.h>
 #include <poll.h>
 #include <pwd.h>
+#include <signal.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,9 +34,19 @@
 
 enum { MAX_DIRS=256, MAX_ENTRIES=32768, MAX_DEPTH=12 };
 static int barrier, tree, roots, runtime, notify_fd;
+static int download_fd=-1, config_wd=-1, home_wd=-1;
+static struct ancestor {
+    int wd;
+    char name[NAME_MAX+1];
+} parents[MAX_DEPTH+1];
+static unsigned parent_count;
 static uid_t owner;
 static unsigned directories, entries, protected, gaps;
 static unsigned long long denied, changes, overflow;
+static struct branch {
+    int wd, depth;
+    char relative[PATH_MAX];
+} branches[MAX_DIRS];
 
 static int refuse(const char *reason) {
     fprintf(stderr,"Setup refused: %s\n",reason);
@@ -42,42 +59,215 @@ static void fail(const char *op) {
 static long monotime(void) {
     struct timespec ts;
     if (clock_gettime(CLOCK_MONOTONIC, &ts)) fail("clock");
-    return ts.tv_sec;
+    return ts.tv_sec*1000L + ts.tv_nsec/1000000L;
 }
+static const struct open_how below={.flags=O_RDONLY|O_CLOEXEC|O_DIRECTORY|O_NONBLOCK,
+    .resolve=RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_XDEV};
 static int pinned(int fd, const char *name, int child) {
-    struct open_how how = { .flags=O_RDONLY|O_CLOEXEC|O_DIRECTORY|O_NONBLOCK,
-        .resolve=RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|(child ? RESOLVE_NO_XDEV:0) };
-    return syscall(SYS_openat2, fd, name, &how, sizeof(how));
+    static const struct open_how user_home={.flags=O_RDONLY|O_CLOEXEC|O_DIRECTORY|O_NONBLOCK,
+        .resolve=RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS};
+    return syscall(SYS_openat2,fd,name,child ? &below : &user_home,sizeof(below));
 }
-static void mark_tree(int fd, int depth) {
-    struct stat st;
-    if (fd<0) { gaps++; return; }
-    DIR *d=fdopendir(fd);
-    if (!d) { close(fd); gaps++; return; }
+static int watch_directory(int fd, uint32_t mask) {
     char path[64];
     snprintf(path,sizeof(path),"/proc/self/fd/%d",fd);
+    return inotify_add_watch(tree,path,mask|IN_MOVE_SELF|IN_DELETE_SELF|IN_ONLYDIR);
+}
+// Reject truncated and non-canonical Unicode, matching strict UTF-8 decoding
+// in the scanner. This check also covers comments and unrelated settings.
+static int utf8(const unsigned char *s, size_t len) {
+    for(size_t i=0;i<len;) {
+        unsigned c=s[i++];
+        if(c<=0x7f) continue;
+        if(c<0xc2 || c>0xf4) return 0;
+        unsigned n=(c<0xe0 ? 1 : c<0xf0 ? 2 : 3);
+        if(len-i<n || (c==0xe0 && s[i]<0xa0) || (c==0xed && s[i]>=0xa0) ||
+           (c==0xf0 && s[i]<0x90) || (c==0xf4 && s[i]>=0x90)) return 0;
+        while(n--) if((s[i++]&0xc0)!=0x80) return 0;
+    }
+    return 1;
+}
+// Match a deliberately small common subset of user-dirs.dirs. No shell,
+// substitutions, hidden trees, home-wide policies or paths outside this home.
+static const char *download_setting(char *data, const char *home) {
+    const char key[]="XDG_DOWNLOAD_DIR";
+    const char *result=NULL;
+    char *line;
+    while ((line=strsep(&data,"\n"))) {
+        char *start=line+strspn(line," \t\r\v\f");
+        if(strncmp(start,key,sizeof(key)-1)) continue;
+        if(start!=line || result || strncmp(line+sizeof(key)-1,"=\"",2)) return NULL;
+        char *path=line+sizeof(key)+1, *end=strchr(path,'"');
+        if(!end || end[1+strspn(end+1," \t")]) return NULL;
+        *end=0;
+        if(!strncmp(path,"$HOME/",6)) path+=6;
+        else if(!strncmp(path,home,strlen(home)) && path[strlen(home)]=='/') path+=strlen(home)+1;
+        else return NULL;
+        size_t len=strlen(path);
+        if(!len || len+strlen(home)+1>=PATH_MAX || path[len-1]=='/') return NULL;
+        for(size_t i=0;i<len;i++) {
+            unsigned char c=path[i];
+            if(c<32 || c==127 || c=='\\' || c=='$' || c==96 ||
+               ((i==0 || path[i-1]=='/') && (c=='/' || c=='.'))) return NULL;
+        }
+        result=path;
+    }
+    return result ? result : "Downloads";
+}
+// Watch every parent for replacement, including when the final directory's
+// own inode receives no notification. Never open a renamed tree by its old fd.
+static int selected_root(int user_home, const char *path) {
+    char copy[PATH_MAX], *tail=copy, *part;
+    if(strlen(path)>=sizeof(copy)) return -1;
+    strcpy(copy,path);
+    int parent=dup(user_home), wd=home_wd;
+    while(parent>=0 && (part=strsep(&tail,"/"))) {
+        if(parent_count>=MAX_DEPTH+1 || strlen(part)>NAME_MAX) { close(parent); return -1; }
+        struct ancestor *a=&parents[parent_count++];
+        a->wd=wd;
+        strcpy(a->name,part);
+        int fd=pinned(parent,part,1);
+        close(parent);
+        if(fd<0) return -1;
+        struct stat st;
+        if(fstat(fd,&st) || st.st_uid!=owner || (st.st_mode&0022)) { close(fd); return -1; }
+        if(!tail) return fd;
+        wd=watch_directory(fd,IN_DELETE|IN_MOVED_FROM|IN_ATTRIB);
+        if(wd<0) { close(fd); return -1; }
+        parent=fd;
+    }
+    return -1;
+}
+static int downloads(int user_home, const char *home) {
+    const uint32_t events=IN_CREATE|IN_MOVED_TO|IN_MOVED_FROM|IN_DELETE|IN_ATTRIB;
+    home_wd=watch_directory(user_home,events);
+    if(home_wd<0) gaps++;
+    int config=pinned(user_home,".config",1);
+    if(config<0) {
+        if(errno!=ENOENT) gaps++;
+        return selected_root(user_home,"Downloads");
+    }
+    config_wd=watch_directory(config,events|IN_CLOSE_WRITE|IN_ATTRIB);
+    if(config_wd<0) gaps++;
+    struct open_how how={.flags=O_PATH|O_CLOEXEC,
+        .resolve=RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_XDEV};
+    int node=syscall(SYS_openat2,config,"user-dirs.dirs",&how,sizeof(how));
+    int missing=node<0 && errno==ENOENT;
+    close(config);
+    // Only reopen an already pinned regular inode, never a device or FIFO.
+    struct stat st, after;
+    static char data[65537];
+    const char *name=NULL;
+    if(node>=0 && !fstat(node,&st) && S_ISREG(st.st_mode) && st.st_nlink==1 &&
+       st.st_uid==owner && !(st.st_mode&0022) && st.st_size>=0 && st.st_size<=65536) {
+        char path[64];
+        snprintf(path,sizeof(path),"/proc/self/fd/%d",node);
+        int fd=open(path,O_RDONLY|O_CLOEXEC|O_NONBLOCK);
+        if(fd>=0) {
+            ssize_t n=pread(fd,data,sizeof(data),0);
+            if(n==st.st_size && !memchr(data,0,n) && utf8((unsigned char *)data,n) && !fstat(fd,&after) &&
+               st.st_ctim.tv_sec==after.st_ctim.tv_sec && st.st_ctim.tv_nsec==after.st_ctim.tv_nsec) {
+                data[n]=0;
+                name=download_setting(data,home);
+            }
+            close(fd);
+        }
+    }
+    if(node>=0) close(node);
+    if(!name && !missing) gaps++;
+    return selected_root(user_home,name ? name : "Downloads");
+}
+static int child_path(char *out, const char *parent, const char *name) {
+    int n=snprintf(out,PATH_MAX,"%s%s%s",parent,*parent ? "/":"",name);
+    return n>0 && n<PATH_MAX;
+}
+#define BRANCH_EVENTS (IN_CREATE|IN_MOVED_TO|IN_ATTRIB)
+static void mark_tree(int fd, int depth, const char *relative) {
+    struct stat st;
+    if (fd<0) { gaps++; return; }
+    int wd;
     // Scope only private, local, ordinary directories belonging to the enrolled user.
     if (fstat(fd,&st) || st.st_uid!=owner || (st.st_mode&0022) ||
         depth>MAX_DEPTH || directories>=MAX_DIRS ||
-        inotify_add_watch(tree,path,IN_CREATE|IN_MOVED_TO|IN_MOVE_SELF|IN_DELETE_SELF|IN_ONLYDIR)<0 ||
-        fanotify_mark(barrier,FAN_MARK_ADD|FAN_MARK_ONLYDIR,
-                   FAN_OPEN_EXEC_PERM|FAN_EVENT_ON_CHILD,fd,NULL)) {
-        gaps++; closedir(d); return;
+        (wd=watch_directory(fd,BRANCH_EVENTS))<0) {
+        gaps++; close(fd); return;
     }
-    directories++;
-    for (;;) {
-        errno=0;
-        struct dirent *e=readdir(d);
-        if (!e) { if(errno) gaps++; break; }
-        if (++entries>MAX_ENTRIES) { gaps++; break; }
-        if (!strcmp(e->d_name,".") || !strcmp(e->d_name,"..")) continue;
-        if (e->d_type==DT_DIR || e->d_type==DT_UNKNOWN) {
-            int next=pinned(fd,e->d_name,1);
-            if (next<0 && (errno==ENOTDIR || errno==ELOOP)) continue;
-            mark_tree(next,depth+1);
+    // A pending create event may already have been covered by enumeration.
+    for(unsigned i=0;i<directories;i++) {
+        if(branches[i].wd==wd) {
+            if(strcmp(branches[i].relative,relative)) gaps++;
+            close(fd);
+            return;
         }
     }
-    closedir(d);
+    if(fanotify_mark(barrier,FAN_MARK_ADD|FAN_MARK_ONLYDIR,
+                     FAN_OPEN_EXEC_PERM|FAN_EVENT_ON_CHILD,fd,NULL)) {
+        inotify_rm_watch(tree,wd);
+        gaps++; close(fd); return;
+    }
+    struct branch *branch=&branches[directories++];
+    branch->wd=wd;
+    branch->depth=depth;
+    strcpy(branch->relative,relative);
+    // No dynamic memory mappings are allowed in the registration sandbox.
+    _Alignas(struct dirent64) char buf[8192];
+    ssize_t n=0, i=0;
+    for (;;) {
+        if(i==n) {
+            n=getdents64(fd,buf,sizeof(buf));
+            if(n<=0) { if(n) gaps++; break; }
+            i=0;
+        }
+        struct dirent64 *e=(void *)(buf+i);
+        if(e->d_reclen<=offsetof(struct dirent64,d_name) || e->d_reclen>n-i) _exit(1);
+        i+=e->d_reclen;
+        if (entries>=MAX_ENTRIES) { gaps++; break; }
+        entries++;
+        if (!strcmp(e->d_name,".") || !strcmp(e->d_name,"..")) continue;
+        if (e->d_type==DT_DIR || e->d_type==DT_UNKNOWN) {
+            char child[PATH_MAX];
+            if(!child_path(child,relative,e->d_name)) { gaps++; continue; }
+            int next=pinned(download_fd,child,1);
+            if (next<0 && (errno==ENOTDIR || errno==ELOOP)) continue;
+            mark_tree(next,depth+1,child);
+        }
+    }
+    close(fd);
+}
+static void directory_event(const struct inotify_event *e) {
+    if(!e->len && (e->mask&IN_ATTRIB)) gaps=1;
+    for(unsigned i=0;i<parent_count;i++) {
+        if(e->wd==parents[i].wd && ((!e->len && (e->mask&IN_ATTRIB)) ||
+           (e->mask&(IN_MOVE_SELF|IN_DELETE_SELF|IN_IGNORED|IN_UNMOUNT)) ||
+           ((e->mask&(IN_MOVED_FROM|IN_DELETE|IN_ATTRIB)) && e->len && !strcmp(e->name,parents[i].name)))) {
+            download_fd=-1; // Keep the reserved fd pinned but stop adding marks.
+            gaps=1;
+            return;
+        }
+    }
+    if(e->wd==home_wd || e->wd==config_wd) {
+        if(e->len && !strcmp(e->name,e->wd==home_wd ? ".config":"user-dirs.dirs")) gaps=1;
+        return;
+    }
+    if(e->mask&(IN_MOVE_SELF|IN_DELETE_SELF|IN_IGNORED|IN_UNMOUNT)) {
+        if(directories && e->wd==branches[0].wd && download_fd>=0) {
+            download_fd=-1;
+        }
+        return;
+    }
+    if(!(e->mask&IN_ISDIR) || !(e->mask&(IN_CREATE|IN_MOVED_TO)) || !e->len) return;
+    if(download_fd<0 || directories>=MAX_DIRS || entries>=MAX_ENTRIES) { gaps=1; return; }
+    entries++; // include failed enrollments in the per-run work bound
+    for(unsigned i=0;i<directories;i++) {
+        const struct branch *b=&branches[i];
+        if(b->wd!=e->wd) continue;
+        char child[PATH_MAX];
+        if(!child_path(child,b->relative,e->name)) { gaps=1; return; }
+        // Always resolve from the original root, never from a moved-out parent.
+        mark_tree(pinned(download_fd,child,1),b->depth+1,child);
+        return;
+    }
+    gaps=1;
 }
 // Only kernel-delivered event metadata is consumed. Never export a filename or secret.
 static const char *const sensors[]={
@@ -125,10 +315,16 @@ static void notices(int fd) {
         struct inotify_event *e=(void *)(data+i);
         i+=sizeof(*e)+e->len;
         if (i>(size_t)n) exit(1);
-        if (e->mask & IN_Q_OVERFLOW) { overflow++; continue; }
+        if (e->mask & IN_Q_OVERFLOW) {
+            overflow++;
+            // A parent replacement may have been lost. Keep all established
+            // marks but never extend coverage from a possibly detached root.
+            if(fd==tree) { download_fd=-1; gaps=1; }
+            continue;
+        }
         if (e->mask & (IN_IGNORED|IN_DELETE_SELF|IN_MOVE_SELF|IN_UNMOUNT)) gaps=1;
         if(fd==tree) {
-            if(e->mask&IN_ISDIR) gaps=1;
+            directory_event(e);
         } else {
             const char *area=category(e);
             if(area && !(e->mask&IN_IGNORED)) {
@@ -143,6 +339,12 @@ static void answer(void) {
     _Alignas(struct fanotify_event_metadata) unsigned char data[16384];
     ssize_t n=read(barrier,data,sizeof(data));
     if(n<0 && (errno==EAGAIN || errno==EINTR)) return;
+    // Failure to open one event fd need not mean the group has failed.
+    // The kernel consumes that event. Do not release other pending requests.
+    if(n<0 && (errno==ESTALE || errno==ENOENT || errno==EACCES || errno==EPERM)) {
+        gaps=1;
+        return;
+    }
     if(n<=0) fail("fanotify");
     for(struct fanotify_event_metadata *e=(void *)data; FAN_EVENT_OK(e,n);e=FAN_EVENT_NEXT(e,n)) {
         if(e->vers!=FANOTIFY_METADATA_VERSION) exit(1);
@@ -171,16 +373,122 @@ static void drop(void) {
        syscall(SYS_capset,&hdr,caps) || syscall(SYS_capget,&hdr,caps)) fail("drop capabilities");
     for(int i=0;i<2;i++) if(caps[i].effective||caps[i].inheritable||caps[i].permitted) exit(1);
 }
-static void progress(long now) {
+// The registrar has the desktop user's effective UID, but cannot run user
+// programs or open files. The parent alone can consume permission requests.
+#if defined(__x86_64__) && !defined(__ILP32__)
+#define NATIVE_ABI AUDIT_ARCH_X86_64
+#elif defined(__aarch64__)
+#define NATIVE_ABI AUDIT_ARCH_AARCH64
+#elif defined(__riscv) && __riscv_xlen == 64
+#define NATIVE_ABI AUDIT_ARCH_RISCV64
+#elif defined(__powerpc64__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+#define NATIVE_ABI AUDIT_ARCH_PPC64LE
+#else
+#error Unsupported seccomp architecture
+#endif
+#define LOAD(field) BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(struct seccomp_data,field))
+#define REFUSE BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_ERRNO|EPERM)
+#define ALLOW(call) BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,SYS_##call,0,1), \
+    BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_ALLOW)
+#define CHECK(call,word,value,match) BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,SYS_##call,0,4), \
+    BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(struct seccomp_data,args)+(word)*4), \
+    BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,(uint32_t)(value),match,1-(match)), REFUSE, LOAD(nr)
+#define REQUIRE(call,arg,x) CHECK(call,(arg)*2,x,1)
+#define PRESERVE(fd) CHECK(close,0,fd,0)
+static void confine(int report) {
+    int abi=syscall(SYS_landlock_create_ruleset,NULL,0,LANDLOCK_CREATE_RULESET_VERSION);
+    if(abi<3) fail("Landlock ABI 3 required for registration");
+    struct landlock_ruleset_attr policy={.handled_access_fs=(1ULL<<15)-1};
+    int set=syscall(SYS_landlock_create_ruleset,&policy,sizeof(policy),0);
+    struct landlock_path_beneath_attr rule={.parent_fd=download_fd,.allowed_access=LANDLOCK_ACCESS_FS_READ_DIR};
+    if(set<0 || syscall(SYS_landlock_add_rule,set,LANDLOCK_RULE_PATH_BENEATH,&rule,0) ||
+       syscall(SYS_landlock_restrict_self,set,0)) fail("confine registration");
+    close(set);
+    if(open("/etc/passwd",O_RDONLY|O_CLOEXEC)!=-1 || errno!=EACCES) _exit(1);
+    // Only allow openat2 from the pinned root with the exact constant options
+    // in read-only memory. No descriptor duplication or remapping afterwards.
+    struct sock_filter code[]={
+        LOAD(arch), BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,NATIVE_ABI,1,0),
+        BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_KILL_PROCESS), LOAD(nr),
+        REQUIRE(read,0,tree), ALLOW(read),
+        REQUIRE(write,0,report), ALLOW(write),
+        PRESERVE(report), PRESERVE(tree), PRESERVE(barrier), PRESERVE(download_fd), ALLOW(close),
+        REQUIRE(openat2,0,download_fd), REQUIRE(openat2,2,(uintptr_t)&below),
+        CHECK(openat2,5,(uintptr_t)&below>>32,1), REQUIRE(openat2,3,sizeof(below)),
+        CHECK(openat2,7,0,1), ALLOW(openat2),
+        REQUIRE(inotify_add_watch,0,tree),
+        REQUIRE(inotify_add_watch,2,BRANCH_EVENTS|IN_MOVE_SELF|IN_DELETE_SELF|IN_ONLYDIR),
+        ALLOW(inotify_add_watch),
+        REQUIRE(inotify_rm_watch,0,tree), ALLOW(inotify_rm_watch),
+        REQUIRE(fanotify_mark,0,barrier), REQUIRE(fanotify_mark,1,FAN_MARK_ADD|FAN_MARK_ONLYDIR),
+        REQUIRE(fanotify_mark,2,FAN_OPEN_EXEC_PERM|FAN_EVENT_ON_CHILD), CHECK(fanotify_mark,5,0,1),
+        REQUIRE(fanotify_mark,4,0), CHECK(fanotify_mark,9,0,1), ALLOW(fanotify_mark),
+#ifdef SYS_poll
+        ALLOW(poll),
+#endif
+#ifdef SYS_fstat
+        ALLOW(fstat),
+#endif
+        ALLOW(newfstatat), ALLOW(getdents64), ALLOW(ppoll), ALLOW(clock_gettime),
+        ALLOW(restart_syscall), ALLOW(rt_sigreturn), ALLOW(exit), ALLOW(exit_group), REFUSE
+    };
+    struct sock_fprog filter={.len=sizeof(code)/sizeof(code[0]),.filter=code};
+    if(syscall(SYS_seccomp,SECCOMP_SET_MODE_FILTER,0,&filter)) fail("registration filter");
+    if(syscall(SYS_getpid)!=-1 || errno!=EPERM || read(barrier,NULL,0)!=-1 || errno!=EPERM ||
+       write(barrier,"",0)!=-1 || errno!=EPERM || pinned(download_fd,".",0)!=-1 || errno!=EPERM)
+        _exit(1);
+}
+struct registration { unsigned directories, gaps; unsigned long long overflow; };
+static void registrar(pid_t parent, int report, int user_home, const char *home) {
+    close(roots);
+    close(runtime);
+    close(notify_fd);
+    // Keep real and saved IDs on the locked account, so the enrolled user
+    // cannot signal or trace this process. Changing credentials clears PDEATHSIG.
+    if(setresuid(-1,owner,-1) || geteuid()!=owner) fail("switch registration identity");
+    drop();
+    if(prctl(PR_SET_PDEATHSIG,SIGKILL) || getppid()!=parent) _exit(1);
+    gaps=0;
+    download_fd=downloads(user_home,home);
+    close(user_home);
+    if(download_fd<0 || home_wd<0) fail("unsafe or unavailable download tree");
+    int initial=dup(download_fd);
+    if(initial<0) fail("duplicate root");
+    confine(report);
+    mark_tree(initial,0,"");
+    if(!directories) _exit(1);
+    struct pollfd p={tree,POLLIN,0};
+    // Drain a bounded batch before announcing initial coverage.
+    for(int i=0;i<8 && poll(&p,1,0)>0;i++) notices(tree);
+    if(poll(&p,1,0)>0) gaps=1;
+    struct registration last={0};
+    long next=0;
+    for(;;) {
+        long now=monotime();
+        struct registration state={directories,!!gaps,overflow};
+        if(now>=next || last.directories!=directories || last.gaps!=state.gaps || last.overflow!=overflow) {
+            ssize_t n=write(report,&state,sizeof(state));
+            if(n==sizeof(state)) { last=state; next=now+1000; }
+            else if(n<0 && (errno==EAGAIN || errno==EINTR)) next=now+100;
+            else _exit(1);
+        }
+        int rc=poll(&p,1,next-now);
+        if(rc<0 && errno==EINTR) continue;
+        if(rc<0 || (p.revents&~POLLIN)) _exit(1);
+        if(rc) notices(tree);
+    }
+}
+static void progress(long now, unsigned long long missed) {
     int fd=openat(runtime,"pending",O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
     if(fd<0) fail("status");
     int rc=dprintf(fd,"{\"monotonic\":%ld,\"directories\":%u,\"watches\":%u,\"gaps\":%u,"
         "\"overflows\":%llu,\"blocked\":%llu,\"system_changes\":%llu}\n",
-        now,directories,protected,gaps,overflow,denied,changes);
+        now/1000,directories,protected,gaps,overflow+missed,denied,changes);
     if(rc<=0 || fchmod(fd,0644) || close(fd) ||
        renameat(runtime,"pending",runtime,"status.json")) fail("publish");
     const char *msg="READY=1\nWATCHDOG=1";
-    if(send(notify_fd,msg,strlen(msg),MSG_DONTWAIT|MSG_NOSIGNAL)<0) fail("watchdog");
+    if(send(notify_fd,msg,strlen(msg),MSG_DONTWAIT|MSG_NOSIGNAL)<0 &&
+       errno!=EINTR && errno!=EAGAIN && errno!=ENOBUFS) fail("watchdog");
 }
 int main(int argc, char **argv) {
     if(argc!=2 || geteuid()==0 || geteuid()!=getuid() || !argv[1][0] || strlen(argv[1])>31 ||
@@ -213,23 +521,60 @@ int main(int argc, char **argv) {
     if(user_home<0 || fstatfs(user_home,&fs) ||
        (fs.f_type!=EXT4_SUPER_MAGIC && fs.f_type!=BTRFS_SUPER_MAGIC && fs.f_type!=XFS_SUPER_MAGIC)) return refuse("home filesystem requires ext4, Btrfs or XFS and openat2");
     if(fstat(user_home,&st) || st.st_uid!=owner || (st.st_mode&0022)) return refuse("unsafe home owner or mode");
-    mark_tree(pinned(user_home,"Downloads",1),0);
-    close(user_home);
     close(base);
+    int channel[2];
+    if(pipe2(channel,O_NONBLOCK|O_CLOEXEC) || signal(SIGCHLD,SIG_IGN)==SIG_ERR) fail("channel");
+    pid_t parent=getpid(), child=fork();
+    if(child<0) fail("fork");
+    if(!child) {
+        close(channel[0]);
+        registrar(parent,channel[1],user_home,home);
+        _exit(1);
+    }
+    close(channel[1]);
+    close(user_home);
+    close(tree);
     drop();
-    if(!directories) { fprintf(stderr,"No safe Downloads directory. Check ownership, modes and filesystem.\n"); return 1; }
     if(unlinkat(runtime,"pending",0) && errno!=ENOENT) fail("stale status");
-    struct pollfd p[3]={{barrier,POLLIN,0},{tree,POLLIN,0},{roots,POLLIN,0}};
-    long next=0;
+    struct pollfd p[3]={{barrier,POLLIN,0},{channel[0],POLLIN,0},{roots,POLLIN,0}};
+    long last=0, heard=monotime();
+    unsigned long long missed=0, old_missed=0, old_denied=0, old_changes=0;
+    unsigned old_dirs=0, old_gaps=0;
     for(;;) {
         long now=monotime();
-        if(now>=next) { progress(now); next=now+2; }
-        int ret=poll(p,3,2000);
+        if(now-heard>4000) gaps=1;
+        int dirty=directories!=old_dirs || gaps!=old_gaps || old_denied!=denied ||
+                  old_changes!=changes || old_missed!=overflow+missed;
+        long next=last+(dirty ? 100 : 2000);
+        if(directories && (!last || now>=next)) {
+            progress(now,missed);
+            old_dirs=directories; old_gaps=gaps; old_denied=denied;
+            old_changes=changes; old_missed=overflow+missed;
+            last=now; next=now+2000;
+        }
+        int ret=poll(p,3,directories ? next-now : 2000);
         if(ret<0 && errno==EINTR) continue;
         if(ret<0) fail("poll");
-        for(int i=0;i<3;i++){
-            if(p[i].revents&~POLLIN) exit(1);
-            if(p[i].revents&POLLIN) { if(i) notices(p[i].fd); else answer(); }
+        if(p[0].revents&~POLLIN || p[2].revents&~POLLIN) exit(1);
+        if(p[0].revents) answer();
+        if(p[1].revents) {
+            struct registration state;
+            ssize_t n=read(p[1].fd,&state,sizeof(state));
+            if(n<0 && (errno==EAGAIN || errno==EINTR)) continue;
+            if(n!=sizeof(state) || !state.directories || state.directories<directories ||
+               state.directories>MAX_DIRS || state.gaps>1 || state.overflow<missed ||
+               state.overflow>UINT64_MAX/2) {
+                fprintf(stderr,"Directory registration unavailable. Check Downloads policy and sandbox.\n");
+                if(!directories) return 1;
+                // Preserve existing kernel marks and keep answering, even if
+                // the registrar fails. Recovery requires explicit restart.
+                close(p[1].fd); p[1].fd=-1; gaps=1;
+            } else {
+                heard=monotime();
+                directories=state.directories; missed=state.overflow;
+                if(state.gaps) gaps=1;
+            }
         }
+        if(p[2].revents) notices(roots);
     }
 }

@@ -41,7 +41,14 @@ class Static(unittest.TestCase):
             reasons = s.rules(Path("project.py"), b"opaque = '" + item + b"'", 0)
             self.assertIn(i.EMBEDDED, reasons)
             self.assertIn(TRANSFER, reasons)
-        self.assertFalse(s.rules(Path("project.py"), base64.b64encode(base64.b64encode(LABELS)), 0))
+        nested = LABELS
+        for _ in range(i.MAX_LAYERS):
+            nested = base64.b64encode(nested)
+            self.assertIn(TRANSFER, s.rules(Path("project.py"), nested, 0))
+        self.assertFalse(s.rules(Path("project.py"), base64.b64encode(nested), 0))
+        mixed = base64.b64encode(LABELS.hex().encode())
+        self.assertIn(TRANSFER, s.rules(Path("project.py"), mixed, 0))
+        self.assertLessEqual(len(list(i.literals((mixed + b"\n") * 10))), i.MAX_TOKENS)
 
     def test_normal_text(self):
         for item in (b"# " + LABELS, b"font = '" + base64.b64encode(b"x" * 1024) + b"'",

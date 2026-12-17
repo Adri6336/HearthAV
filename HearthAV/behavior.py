@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Defensive observations only. No process intervention or collection of raw arguments."""
-from collections import OrderedDict, deque
+from collections import OrderedDict, deque, namedtuple
 import ctypes
 import adaptive
 import inspection
 import ipaddress
+from itertools import islice
 import sys
 import os
 from pathlib import Path
@@ -235,6 +236,12 @@ def mapping_rules(data, exe):
 
 TCP_LIMIT = 512 * 1024
 FD_LIMIT = 48
+FD_ENUM_LIMIT = 1024
+CONTEXT_LIMIT = 256
+CONTEXT_SECONDS = 30
+CREDENTIAL_THEN_TCP = "Credential-related descriptor followed by a non-loopback TCP connection within 30 seconds"
+MAPPING_THEN_TCP = "Unusual executable mapping followed by a non-loopback TCP connection within 30 seconds"
+Previous = namedtuple("Previous", "read written code wx sample")
 
 
 def remote_tcp(data, uid):
@@ -278,24 +285,31 @@ def tcp_snapshot(stats):
     return inodes
 
 
-def fd_observations(base, stats):
+def fd_observations(base, stats, sample=0):
     """Read descriptor metadata only. Return ephemeral socket IDs and a credential flag."""
     sockets = {}
     credential = False
     with os.scandir(base + "/fd") as fds:
-        for i, fd in enumerate(fds):
-            if i >= FD_LIMIT:
-                stats["fd_partial"] += 1
-                break
-            try:
-                target = os.readlink(fd.path)
-            except OSError:
-                stats["fd_partial"] += 1
-                continue
-            if target.startswith("socket:[") and target.endswith("]"):
-                sockets[fd.path] = target[8:-1]
-            elif target.startswith(str(HOME) + "/") and SECRETS.search(os.fsencode(target).lower()):
-                credential = True
+        entries = list(islice(fds, FD_ENUM_LIMIT))
+    if len(entries) > FD_LIMIT:
+        stats["fd_partial"] += 1
+        # Keep standard I/O in every sample. Rotate the remaining link budget
+        # by observation number so unrelated process churn cannot reset it.
+        fixed = [fd for fd in entries if fd.name in ("0", "1")]
+        rest = [fd for fd in entries if fd.name not in ("0", "1")]
+        count = FD_LIMIT - len(fixed)
+        first = sample * count % len(rest)
+        entries = fixed + [rest[(first + i) % len(rest)] for i in range(count)]
+    for fd in entries:
+        try:
+            target = os.readlink(fd.path)
+        except OSError:
+            stats["fd_partial"] += 1
+            continue
+        if target.startswith("socket:[") and target.endswith("]"):
+            sockets[fd.path] = target[8:-1]
+        elif target.startswith(str(HOME) + "/") and SECRETS.search(os.fsencode(target).lower()):
+            credential = True
     return sockets, credential
 
 
@@ -333,6 +347,45 @@ def interpreter(exe):
     return program in SHELLS | TRANSFERS or program.startswith("python3.")
 
 
+RAPID_INTERVAL = 0.25
+RAPID_PIDS = 24
+RAPID_REVIEWS = 4
+RAPID_SECONDS = 0.008
+
+
+def allocation_cursor():
+    """A namespace-local hint. Never infer existence, ownership or execution from it."""
+    if os.readlink("/proc/self") != str(os.getpid()):
+        raise ValueError("Mismatched procfs PID namespace")
+    with open("/proc/sys/kernel/ns_last_pid", "rb") as f:
+        data = f.read(16)
+    if len(data) == 16 or not data.strip().isdigit() or not 0 < int(data) < 2**31:
+        raise ValueError("Invalid PID cursor")
+    return int(data)
+
+
+def process_identity(base, pid):
+    exe = os.readlink(base + "/exe")
+    # Field 22 is the start time. A process can also exec in place.
+    with open(base + "/stat", "rb") as f:
+        start = f.read(4096).rsplit(b") ", 1)[-1].split()[19]
+    return pid, start, exe
+
+
+def launch_evidence(base, identity, downloads):
+    pid, _, exe = identity
+    args = []
+    if interpreter(exe):
+        with open(base + "/cmdline", "rb") as f:
+            args = f.read(32768).split(b"\0")
+    reasons = process_rules(exe, args, downloads)
+    if reasons:
+        context = process_context(base, exe, args)
+        if process_identity(base, pid) == identity and os.stat(base).st_uid == os.getuid():
+            return reasons, context
+    return [], ""
+
+
 class Processes:
     def __init__(self, emit, downloads):
         self.emit = emit
@@ -344,14 +397,115 @@ class Processes:
         self.baseline = self.rescan = None
         self.sensitivity = "balanced"
         self.previous_io = {}
+        self.pending = OrderedDict()
+        self.rapid_pid = None
+        self.rapid_at = 0
+        self.rapid_reported = OrderedDict()
         self.last_rescan = 0.
         self.stats = {"inspected": 0, "unavailable": 0, "partial": 0,
-                      "tcp_checks": 0, "tcp_partial": 0, "fd_partial": 0, "tcp_correlated": 0}
+                      "tcp_checks": 0, "tcp_partial": 0, "fd_partial": 0, "tcp_correlated": 0,
+                      "followups": 0, "credential_then_tcp": 0, "mapping_then_tcp": 0,
+                      "rapid_checks": 0, "rapid_probed": 0, "rapid_alerts": 0, "rapid_partial": 0}
         self.tcp = None
         self.network_alerts = {}
         self.flagged_launches = set()
 
-    def dynamic(self, identity, data, hits):
+    def rapid_launch(self, pid):
+        # Pin the proc directory across all reads. Numeric candidates can be
+        # individual threads, so require a same-user thread-group leader.
+        fd = os.open("/proc/" + pid, os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW)
+        try:
+            if os.fstat(fd).st_uid != os.getuid():
+                return None
+            base = f"/proc/self/fd/{fd}"
+            with open(base + "/status", "rb") as f:
+                lines = f.read(1024).splitlines()
+            leader = [b"Tgid:", pid.encode("ascii")]
+            if not any(line.split() == leader for line in lines):
+                return None
+            identity = process_identity(base, pid)
+            if identity in self.seen or identity in self.rapid_reported:
+                return None
+            reasons, context = launch_evidence(base, identity, self.downloads)
+            self.stats["rapid_probed"] += 1
+            if reasons:
+                return identity, reasons, context
+        finally:
+            os.close(fd)
+        return None
+
+    def rapid(self, now, enabled):
+        """Check new PID candidates between ordinary passes. Never enumerate /proc here."""
+        if not enabled:
+            self.rapid_pid = None
+            self.rapid_at = 0
+            self.rapid_reported.clear()
+            return
+        if now < self.rapid_at:
+            return
+        self.rapid_at = now + RAPID_INTERVAL
+        self.stats["rapid_checks"] += 1
+        try:
+            previous, self.rapid_pid = self.rapid_pid, allocation_cursor()
+        except (OSError, ValueError):
+            self.rapid_at = now + 10
+            self.rapid_pid = None
+            self.stats["rapid_partial"] += 1
+            return
+        newest = self.rapid_pid
+        if previous is None or newest == previous:
+            return
+        partial = newest < previous or newest - previous > RAPID_PIDS
+        lower = max(1, newest - RAPID_PIDS, previous if newest > previous else 1)
+        remaining = RAPID_REVIEWS
+        deadline = time.monotonic() + RAPID_SECONDS
+        for number in range(newest, lower, -1):
+            if not remaining or time.monotonic() >= deadline:
+                partial = True
+                break
+            if number == os.getpid():
+                continue
+            try:
+                observation = self.rapid_launch(str(number))
+            except (OSError, IndexError):
+                # Allocation gaps, other users and already-exited candidates are routine.
+                continue
+            if observation is None:
+                continue
+            identity, reasons, context = observation
+            partial |= len(reasons) > remaining
+            selected = reasons[:remaining]
+            for reason in selected:
+                if self.emit("review", identity[2], reason + f" (PID {number})", context=context) is not False:
+                    self.stats["rapid_alerts"] += 1
+            remaining -= len(selected)
+            self.rapid_reported[identity] = context, selected
+            if len(self.rapid_reported) > 256:
+                self.rapid_reported.popitem(last=False)
+        self.stats["rapid_partial"] += int(partial)
+
+    def recent(self, identity, now):
+        # Independent lifetimes. A repeated mapping cannot renew a credential observation.
+        return {rule: at for rule, at in self.pending.get(identity, {}).items()
+                if 0 <= now - at <= CONTEXT_SECONDS}
+
+    def correlate(self, identity, credential, mapping, connected, now):
+        """Combine validated observations in memory. A cue alone buys another look."""
+        cues = self.recent(identity, now)
+        self.pending.pop(identity, None)
+        if connected:
+            return next((rule for rule in (CREDENTIAL_THEN_TCP, MAPPING_THEN_TCP) if rule in cues), None)
+        if credential:
+            cues[CREDENTIAL_THEN_TCP] = now
+        if mapping:
+            cues[MAPPING_THEN_TCP] = now
+        if cues:
+            self.pending[identity] = cues
+            if len(self.pending) > CONTEXT_LIMIT:
+                self.pending.popitem(last=False)
+        return None
+
+    def dynamic(self, identity, data, hits, partial=False):
         # Same-user observations. No retention of addresses, socket endpoints or arguments.
         pid, started, exe = identity
         base = "/proc/"+pid
@@ -363,47 +517,58 @@ class Processes:
         with open(base+"/io","rb") as f:
             counters = dict(x.split(b": ",1) for x in f.read(2048).splitlines() if b": " in x)
         read, written = int(counters.get(b"rchar",0)), int(counters.get(b"wchar",0))
-        fds, credential = fd_observations(base, self.stats)
+        prev = self.previous_io.get(identity, Previous(read, written, len(code), False, 0))
+        fds, credential = fd_observations(base, self.stats, prev.sample)
         sockets = len(fds)
         suspicious = bool(hits) or risky_origin(exe, self.downloads)
         flagged = identity in self.flagged_launches
         stdio = base + "/fd/0" in fds and base + "/fd/1" in fds
-        connection = None
-        if sockets and (suspicious or flagged or ((credential or stdio) and interpreter(exe))):
+        connected = shared = False
+        credential = credential and (suspicious or flagged or interpreter(exe))
+        if sockets and (suspicious or flagged or credential or identity in self.pending or (stdio and interpreter(exe))):
             if self.tcp is None:
                 self.tcp = tcp_snapshot(self.stats)
-            if stdio and interpreter(exe) and remote_stdio(base, fds, self.tcp):
-                connection = inspection.STDIO_TCP
-            elif still_connected(fds, self.tcp):
-                if credential:
-                    connection = inspection.CREDENTIAL_TCP
-                elif suspicious:
-                    connection = inspection.ORIGIN_TCP
-                elif flagged:
-                    connection = inspection.LAUNCH_TCP
+            shared = stdio and interpreter(exe) and remote_stdio(base, fds, self.tcp)
+            connected = shared or still_connected(fds, self.tcp)
         with open(base+"/stat","rb") as f:
             status = f.read(4096).rsplit(b") ",1)[-1].split()
         if status[19] != started or os.readlink(base+"/exe") != exe or os.stat(base).st_uid != os.getuid():
             return
+        connection = self.correlate(identity, credential, bool(hits), connected,
+                                    time.clock_gettime(time.CLOCK_BOOTTIME))
+        if connected:
+            # Prefer direct evidence, then the more specific credential sequence.
+            if shared:
+                connection = inspection.STDIO_TCP
+            elif credential:
+                connection = inspection.CREDENTIAL_TCP
+            elif connection != CREDENTIAL_THEN_TCP:
+                if suspicious:
+                    connection = inspection.ORIGIN_TCP
+                elif flagged:
+                    connection = inspection.LAUNCH_TCP
         if connection:
             self.stats["tcp_correlated"] += 1
             alerts = self.network_alerts.setdefault(identity, set())
             if connection not in alerts:
                 self.emit("review", exe, connection + f" (PID {pid})")
                 alerts.add(connection)
-        prev = self.previous_io.get(identity, (read, written, len(code), False))
-        self.previous_io[identity] = read, written, len(code), wx
+                if connection == CREDENTIAL_THEN_TCP:
+                    self.stats["credential_then_tcp"] += 1
+                elif connection == MAPPING_THEN_TCP:
+                    self.stats["mapping_then_tcp"] += 1
+        self.previous_io[identity] = Previous(read, written, len(code), wx, prev.sample + 1)
         risky = wx and (volatile or downloaded or hits)
-        if risky and not prev[3]:
+        if risky and not prev.wx:
             self.emit("review", exe, f"New writable executable mapping and unusual executable origin (PID {pid})")
-        if self.baseline is None:
+        if self.baseline is None or partial:
             return
         vector = [float(downloaded), float(volatile), float(exe.endswith(" (deleted)")),
                   adaptive.scale(len(code), 9), float(wx), float(any(len(f)==5 for f in code)),
-                  float(bool(hits)), adaptive.scale(read-prev[0]), adaptive.scale(written-prev[1]),
-                  adaptive.scale(sockets,6), adaptive.scale(int(status[17]),8), float(len(code)>prev[2])]
+                  float(bool(hits)), adaptive.scale(read-prev.read), adaptive.scale(written-prev.written),
+                  adaptive.scale(sockets,6), adaptive.scale(int(status[17]),8), float(len(code)>prev.code)]
         if self.baseline.score("process", identity, vector, not (hits or volatile or downloaded or flagged or connection
-                               or vector[2] or wx), self.sensitivity):
+                               or identity in self.pending or vector[2] or wx), self.sensitivity):
             self.emit("review", exe, adaptive.LIVE + f" (PID {pid})")
             now = time.monotonic()
             if self.rescan and now-self.last_rescan >= 60 and Path(exe).is_relative_to(HOME):
@@ -416,6 +581,10 @@ class Processes:
         self.flagged_launches.intersection_update(current)
         self.previous_io = {k:v for k,v in self.previous_io.items() if k in current}
         self.mapped = {key: value for key, value in self.mapped.items() if key in current}
+        now = time.clock_gettime(time.CLOCK_BOOTTIME)
+        for key in list(self.pending):
+            if self.batch <= 0 or key not in current or not self.recent(key, now):
+                del self.pending[key]
         pids = sorted(current, key=lambda item: int(item[0]))
         if not pids or self.batch <= 0:
             return
@@ -425,6 +594,14 @@ class Processes:
         urgent = [p for p in pids if p not in self.seen and (
             p in self.flagged_launches or risky_origin(p[2], self.downloads))]
         urgent = urgent[:self.batch // 2]
+        # Revisit primed processes while the evidence is still fresh. Limit
+        # these probes to spare priority slots and keep normal rotation intact.
+        room = min(self.batch // 4, self.batch // 2 - len(urgent))
+        followups = [p for p in self.pending if p not in urgent][:room]
+        for p in followups:
+            self.pending.move_to_end(p)
+        self.stats["followups"] += len(followups)
+        urgent.extend(followups)
         rotation = [p for p in pids[first:]+pids[:first] if p not in urgent][:self.batch-len(urgent)]
         if rotation:
             self.cursor = int(rotation[-1][0])
@@ -441,16 +618,16 @@ class Processes:
             except (OSError, IndexError):
                 self.stats["unavailable"] += 1
                 continue
-            if len(chunk) > MAP_LIMIT:
+            partial = len(chunk) > MAP_LIMIT
+            if partial:
                 self.stats["partial"] += 1
                 chunk = chunk[:MAP_LIMIT].rpartition(b"\n")[0]
             self.stats["inspected"] += 1
             hits = mapping_rules(chunk, exe)
-            if len(chunk)<MAP_LIMIT:
-                try:
-                    self.dynamic(identity,chunk,hits)
-                except (IndexError,OSError,ValueError):
-                    self.stats["unavailable"] += 1
+            try:
+                self.dynamic(identity, chunk, hits, partial)
+            except (IndexError,OSError,ValueError):
+                self.stats["unavailable"] += 1
             for reason in sorted(hits - self.mapped.get(identity, set())):
                 self.emit("review", exe, reason + f" (PID {pid})")
             self.mapped[identity] = hits
@@ -464,27 +641,25 @@ class Processes:
             try:
                 if item.stat().st_uid != os.getuid() or int(item.name) == os.getpid():
                     continue
-                exe = os.readlink(item.path + "/exe")
-                # Field 22 is the process start time. A process may also exec in place.
-                with open(item.path + "/stat", "rb") as f:
-                    start = f.read(4096).rsplit(b") ", 1)[-1].split()[19]
-                identity = item.name, start, exe
+                identity = process_identity(item.path, item.name)
                 current.add(identity)
                 if identity in self.seen:
                     continue
-                args = []
-                if interpreter(exe):
-                    with open(item.path + "/cmdline", "rb") as f:
-                        args = f.read(32768).split(b"\0")
-                reasons = process_rules(exe, args, self.downloads)
+                # Preserve priority for mapping checks. Re-evaluate the full launch
+                # and skip only evidence already reported in this sampling period.
+                prior_context, prior = self.rapid_reported.get(identity, (None, ()))
+                if prior:
+                    self.flagged_launches.add(identity)
+                reasons, context = launch_evidence(item.path, identity, self.downloads)
                 if reasons:
                     self.flagged_launches.add(identity)
-                    context = process_context(item.path, exe, args)
                     for reason in reasons:
-                        self.emit("review", exe, reason + f" (PID {item.name})", context=context)
+                        if context != prior_context or reason not in prior:
+                            self.emit("review", identity[2], reason + f" (PID {item.name})", context=context)
             except (OSError, IndexError):
                 continue
         self.inspect_mappings(current)
+        self.rapid_reported.clear()
         self.seen = current
         return len(current)
 

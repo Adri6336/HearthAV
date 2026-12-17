@@ -11,6 +11,8 @@ import time
 
 ZERO = "0"*64
 RETENTION = 20000
+POLICY_CHANGES = {"mark_safe", "undo_safe", "quarantined", "restored",
+                  "preferences_saved", "preferences_migrated"}
 
 
 def digest(data):
@@ -18,11 +20,32 @@ def digest(data):
                                      separators=(",", ":"), allow_nan=False).encode()).hexdigest()
 
 
+def preference_binding(db):
+    """Read-only 4.0 journals do not yet have this table."""
+    entry = db.execute("SELECT type FROM main.sqlite_schema WHERE name='preference_binding' COLLATE NOCASE").fetchone()
+    if not entry:
+        return None
+    if entry[0] != "table":
+        raise ValueError("Unexpected preference binding schema")
+    rows = db.execute("SELECT digest,nonce FROM main.preference_binding WHERE id=1 LIMIT 2").fetchall()
+    if not rows:
+        return None
+    if (len(rows) != 1 or not re.fullmatch("[0-9a-f]{64}", rows[0][0])
+            or not re.fullmatch("[0-9a-f]{32}", rows[0][1])):
+        raise ValueError("Invalid preference binding")
+    return list(rows[0])
+
+
 def policy(db):
     rows = db.execute("""SELECT a.key,a.event_id,a.marked,a.actor,e.safety_key,e.at,e.level,hex(e.path),e.reason,e.sha
         FROM approvals a LEFT JOIN events e ON e.id=a.event_id ORDER BY a.key""")
     proofs = db.execute("SELECT item,binding FROM vault_proofs ORDER BY item")
-    return digest([[list(r) for r in rows], [list(r) for r in proofs]])
+    state = [[list(r) for r in rows], [list(r) for r in proofs]]
+    # The nonce keeps the small settings space out of reach of activity exports.
+    binding = preference_binding(db)
+    if binding:
+        state.append(binding)
+    return digest(state)
 
 
 def initialize(db):
@@ -33,8 +56,10 @@ def initialize(db):
         id INTEGER PRIMARY KEY CHECK(id=1), sequence INTEGER, head TEXT, baseline INTEGER,
         anchor TEXT, policy TEXT)""")
     db.execute("CREATE TABLE IF NOT EXISTS vault_proofs(item TEXT PRIMARY KEY,binding TEXT NOT NULL)")
+    db.execute("""CREATE TABLE IF NOT EXISTS preference_binding(
+        id INTEGER PRIMARY KEY CHECK(id=1), digest TEXT NOT NULL, nonce TEXT NOT NULL)""")
     if not db.execute("SELECT 1 FROM activity_meta").fetchone():
-        if db.execute("SELECT 1 FROM activity LIMIT 1").fetchone():
+        if db.execute("SELECT 1 FROM activity LIMIT 1").fetchone() or preference_binding(db):
             raise ValueError("Audit head missing")
         db.execute("INSERT INTO activity_meta VALUES(1,0,?,0,?,?)", (ZERO,ZERO,policy(db)))
         add(db, "history_baseline", "system", rows=db.execute("SELECT count(*) FROM events").fetchone()[0],
@@ -72,7 +97,10 @@ def add(db, action, actor, **fields):
     now = int(time.time())
     seq, head, _, _, signature = db.execute(
         "SELECT sequence,head,baseline,anchor,policy FROM activity_meta WHERE id=1").fetchone()
-    if action in ("mark_safe", "undo_safe", "quarantined", "restored"):
+    if action in ("preferences_saved", "preferences_migrated"):
+        db.execute("""INSERT OR REPLACE INTO preference_binding VALUES(1,?,lower(hex(randomblob(16))))""",
+                   (fields["preferences"],))
+    if action in POLICY_CHANGES:
         signature = policy(db)
     seq += 1
     fields["policy"] = signature
@@ -94,16 +122,21 @@ def verify(db):
             "SELECT sequence,head,baseline,anchor,policy FROM activity_meta WHERE id=1").fetchone()
         if first == 0 and link != ZERO:
             return {"valid": False, "issue": "invalid_anchor"}
+        if first < 0 or not 0 < last - first < RETENTION + 100:
+            return {"valid": False, "issue": "head_mismatch"}
         expected = first
         last_policy = None
         evidence = {}
-        for seq, at, action, actor, body, previous, token in db.execute("SELECT * FROM activity ORDER BY seq"):
+        for seq, at, action, actor, body, previous, token in db.execute(
+                "SELECT * FROM activity ORDER BY seq LIMIT ?", (RETENTION + 100,)):
             expected += 1
             if (seq != expected or link != previous or len(body) > 8192 or
                     token != digest([seq,at,action,actor,body,previous])):
                 return {"valid": False, "issue": "chain_break", "at_sequence": expected}
             link = token
             fields = json.loads(body)
+            if last_policy is not None and fields["policy"] != last_policy and action not in POLICY_CHANGES:
+                return {"valid": False, "issue": "policy_mismatch", "at_sequence": seq}
             last_policy = fields["policy"]
             if action == "detection":
                 evidence[fields["event_id"]] = fields["evidence"]
@@ -138,7 +171,7 @@ def page(db, after, size):
             "SELECT * FROM activity WHERE seq>? ORDER BY seq LIMIT ?", (after, size+1)):
         data = json.loads(body)
         # Do not relay arbitrary strings from the local database.
-        clean = {k:v for k,v in data.items() if re.fullmatch("[a-z_]{1,32}", k) and (
+        clean = {k:v for k,v in data.items() if k != "preferences" and re.fullmatch("[a-z_]{1,32}", k) and (
             type(v) is int or (isinstance(v,str) and re.fullmatch("[a-f0-9]{64}",v)))}
         if not (re.fullmatch("[a-z_]{1,40}", action) and re.fullmatch("[a-z_]{1,16}", actor)
                 and re.fullmatch("[a-f0-9]{64}", token)):

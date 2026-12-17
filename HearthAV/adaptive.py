@@ -38,6 +38,7 @@ D, H = len(FILE), 5
 MODEL = "baseline-v1.json"
 WARM = 128
 MIN_AGE = 1800
+FILE_GROUP_LIMIT = 16
 THRESHOLDS = {"sensitive": (3.0, 0.055), "balanced": (4.0, 0.085), "cautious": (5.0, 0.13)}
 ALERT = "Unusual combination of file properties for this device"
 LIVE = "Unusual process activity for this device"
@@ -57,20 +58,51 @@ def entropy(sample):
 def file_features(path, data, st):
     from scanner import REMOTE, EXEC, SECRETS, PERSIST, DECODE, OUTBOUND, SCRIPT
 
-    sample = data[:8192]
-    binary = sample.startswith((b"\x7fELF", b"MZ"))
-    script = sample.startswith(b"#!") or path.suffix.lower() in SCRIPT
-    text = b"" if binary else sample.lower()
+    binary = data.startswith((b"\x7fELF", b"MZ"))
+    script = data.startswith(b"#!") or path.suffix.lower() in SCRIPT
+    executable = bool(st.st_mode & 0o111)
+    # The observer already has the scanner's head sample. Spend up to 16 KiB
+    # on code and keep the existing text budget for other files.
+    if binary or script or executable:
+        if len(data) > 16384:
+            mid = len(data) // 2
+            windows = (data[:8192], data[mid:mid+4096], data[-4096:])
+        else:
+            windows = (data,)
+        spread = entropy(b"".join(windows))
+    else:
+        windows = (data[:8192],)
+        spread = entropy(data[:4096])
+    # Match independently so gaps cannot become part of a token.
+    texts = () if binary else tuple(window.lower() for window in windows)
+
+    def present(pattern):
+        return float(any(pattern.search(text) for text in texts))
+
     return [
         float(binary),
         float(script),
-        float(bool(st.st_mode & 0o111)),
+        float(executable),
         scale(st.st_size, 28),
-        entropy(sample[:4096]),
-        *[float(bool(pattern.search(text))) for pattern in (REMOTE, EXEC, SECRETS, PERSIST, DECODE)],
-        float(path.suffix in (".service", ".desktop")),
-        float(bool(OUTBOUND.search(text))),
+        spread,
+        *[present(pattern) for pattern in (REMOTE, EXEC, SECRETS, PERSIST, DECODE)],
+        float(path.suffix.lower() in (".service", ".desktop")),
+        present(OUTBOUND),
     ]
+
+
+def _corroborated_file(x):
+    # A target plus remote access, decoding or transfer. Invoking a process
+    # alone is common in local service management scripts. Target and capability
+    # indicators are never positive in eligible file training examples.
+    _, script, executable, _, _, remote, _, secrets, persist, decode, _, transfer = x
+    return bool((script or executable) and (secrets or persist) and
+                (remote or decode or transfer))
+
+
+def _check_vector(x):
+    if len(x) != D or any(not 0 <= a <= 1 for a in x):
+        raise ValueError("Invalid feature vector")
 
 
 def activate(x):
@@ -115,20 +147,22 @@ class Model:
     def ready(self):
         return self.samples >= WARM and self.age >= MIN_AGE
 
-    def observe(self, x, safe, sensitivity):
-        if len(x) != D or any(not 0 <= a <= 1 for a in x):
-            raise ValueError("Invalid feature vector")
+    def observe(self, x, safe, sensitivity, *, corroborated=False):
+        _check_vector(x)
         h = layer(self.encoder, x)
         y = layer(self.decoder, h)
         errors = [a - b for a, b in zip(x, y)]
         loss = sum(e * e for e in errors) / D
         sigma, floor = THRESHOLDS[sensitivity]
-        threshold = max(floor, self.mean + sigma * math.sqrt(self.variance))
-        novel = self.ready() and loss > threshold
+        # In a corroborated context, early training errors or a drifting
+        # workload must not inflate the review threshold above its fixed floor.
+        threshold = floor if corroborated else max(floor, self.mean + sigma * math.sqrt(self.variance))
+        outlier = self.samples >= WARM and loss > threshold
+        novel = self.ready() and outlier
         if novel:
             self.alerts += 1
-        # No reinforcement from alerts, failed scans or large outliers after warmup.
-        if safe and not novel:
+        # Withhold high-loss observations even while waiting for the age gate.
+        if safe and not outlier and not corroborated:
             self.samples += 1
             rate = max(0.004, 1 / min(self.samples, 250))
             delta = loss - self.mean
@@ -158,15 +192,18 @@ class Baseline:
         self.seen = OrderedDict()
         self.last = self.period = time.monotonic()
         self.used = Counter()
+        self.file_groups = Counter()
         self.last_alert = {}
         self.last_score = {}
         self.dirty = False
 
     def score(self, kind, identity, vector, safe, sensitivity):
+        _check_vector(vector)
         now = time.monotonic()
         with self.lock:
             if now - self.period >= 60:
                 self.used.clear()
+                self.file_groups.clear()
                 self.period = now
             key = (kind, identity)
             if now - self.seen.get(key, -1000) < 60:
@@ -177,10 +214,22 @@ class Baseline:
                 self.seen.popitem(last=False)
             model = self.models[kind]
             train = safe and self.used[kind] < 64
-            novel, loss, threshold, ranks = model.observe(vector, train, sensitivity)
-            if train:
+            group = None
+            corroborated = kind == "file" and _corroborated_file(vector)
+            if kind == "file" and train:
+                # Reserve space for different file types within the same minute.
+                # Only actual updates allocate counters, so at most 64 are live.
+                group = tuple(round(v * 8) for v in vector[:5])
+                train = not any(vector[5:]) and self.file_groups[group] < FILE_GROUP_LIMIT
+            before = model.samples
+            novel, loss, threshold, ranks = model.observe(vector, train, sensitivity,
+                                                          corroborated=corroborated)
+            updated = model.samples != before
+            if updated:
                 self.used[kind] += 1
-            self.dirty |= train or novel
+                if group is not None:
+                    self.file_groups[group] += 1
+            self.dirty |= updated or novel
             if novel and now - self.last_alert.get(kind, -1000) >= 60:
                 self.last_alert[kind] = now
                 labels = FILE if kind == "file" else PROCESS
@@ -189,6 +238,8 @@ class Baseline:
                     threshold=round(threshold, 5),
                     factors=[labels[i] for i in ranks],
                 )
+                if corroborated:
+                    self.last_score[kind]["corroborated"] = True
                 return True
             return False
 

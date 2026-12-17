@@ -549,8 +549,6 @@ def system_files(root, cache, owner=0):
                     raise ValueError()
                 if entry.name.startswith(("vmlinuz", "initrd.img", "config-", "System.map-")):
                     names.append("boot/"+entry.name)
-        if len(names) == len(CORE):
-            gaps.append("boot_inventory")
     except (OSError, ValueError):
         gaps.append("boot_inventory")
     budget = 1024**3
@@ -603,6 +601,9 @@ def system_files(root, cache, owner=0):
             gaps.append(name)
             content = ["metadata_only", st.st_mtime_ns, st.st_ctime_ns]
         records[name] = sha(canonical(identity+[content]).encode())
+    # Count files actually hashed, not the interpreter, symlinks or unreadable entries.
+    if not any(name.startswith("boot/") for name in fresh):
+        gaps.append("boot_inventory")
     cache.clear()
     cache.update(fresh)
     return records, sorted(set(gaps))

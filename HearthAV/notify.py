@@ -1,10 +1,14 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """Desktop relay. Independent of scanner modules and its decision API."""
+import ctypes
 import json
+import select
+import struct
 import sys
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 import guard
 import os
 import sqlite3
@@ -18,6 +22,14 @@ STATE = Path.home()/".local/state/hearthav"
 GUARD = Path("/run/hearthav-guard/health.json")
 CURSOR = STATE/"relay.json"
 INTERVAL = 900
+FALLBACK = 10
+MIN_INTERVAL = 0.5
+MOVED_TO, DELETE_SELF, MOVE_SELF = 0x80, 0x400, 0x800
+ONLYDIR, DONT_FOLLOW = 0x01000000, 0x02000000
+EVENT = struct.Struct("iIII")
+libc = ctypes.CDLL(None)
+libc.inotify_init1.argtypes = (ctypes.c_int,)
+libc.inotify_add_watch.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32)
 
 
 def load(path):
@@ -57,6 +69,8 @@ def issues(health, status, now):
         return "Scanner heartbeat missing"
     if not isinstance(status.get("audit"), dict) or status["audit"].get("valid") is not True:
         return "Activity verification failed"
+    if status.get("config_error"):
+        return "Preferences could not be verified"
     if not status.get("engine") and now-number(status,"started") > 150:
         return "Scanning engine unavailable"
     if status.get("engine") and not -3600 <= now-number(status,"db_time") < 72*3600:
@@ -69,7 +83,8 @@ def alarms(cursor, health, status, now):
     # The first monitor poll may precede the guard's first checkpoint.
     # Only defer this one specific startup condition, never trust approvals for it.
     if (current == "Activity verification failed" and health.get("unit_checks_pending") is True
-            and status.get("audit",{}).get("issue") == "checkpoint_unavailable"
+            and isinstance(status.get("audit"), dict)
+            and status["audit"].get("issue") == "checkpoint_unavailable"
             and 0 <= now-number(status,"started") < 25):
         return
     incident = number(health.get("last_incident"), "time")
@@ -77,8 +92,11 @@ def alarms(cursor, health, status, now):
     if current or unseen:
         title = current or "Earlier protection failure"
         if unseen or cursor.get("title") != title or not 0 <= now-number(cursor, "alert") < INTERVAL:
-            if send(True, title, "Inspect the guard journal with journalctl -u hearthav-guard.service. "
-                    "Verify the installation before trusting the scanner."):
+            message = ("HearthAV is using alert-only defaults. Check settings and local activity."
+                       if current == "Preferences could not be verified" else
+                       "Inspect the guard journal with journalctl -u hearthav-guard.service. "
+                       "Verify the installation before trusting the scanner.")
+            if send(True, title, message):
                 cursor.update(incident=incident, title=title, alert=now)
     else:
         cursor.pop("title", None)
@@ -173,15 +191,101 @@ def tick():
         os.replace(f.name, CURSOR)
 
 
+def status_watch():
+    """Watch the directory because each monitor publication replaces the inode."""
+    try:
+        info = STATE.lstat()
+    except OSError:
+        return None
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        return None
+    return directory_watch(STATE)
+
+
+def directory_watch(parent):
+    """Watch only replacement hints. Each reader independently validates its fixed status path."""
+    fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+    if fd < 0:
+        return None
+    mask = MOVED_TO | MOVE_SELF | DELETE_SELF | ONLYDIR | DONT_FOLLOW
+    if libc.inotify_add_watch(fd, os.fsencode(parent), mask) < 0:
+        os.close(fd)
+        return None
+    return fd
+
+
+def status_events(events):
+    """Return whether to read the fixed status path and whether to retire this watch."""
+    pos = 0
+    changed = False
+    while pos < len(events):
+        _, mask, _, length = EVENT.unpack_from(events, pos)
+        pos += EVENT.size
+        # All non-rename events on this watch imply watch loss or overflow.
+        # Never open a name from an event. Even a matching name is only a hint.
+        if not mask & MOVED_TO:
+            return True, True
+        if events[pos:pos+length].rstrip(b"\0") == b"status.json":
+            changed = True
+        pos += length
+    return changed, False
+
+
+def status_changed(events):
+    return status_events(events)[0]
+
+
+def wait_status(fd):
+    """Coalesce bursts. Unrelated renames cannot push back the guard check."""
+    if fd is None:
+        time.sleep(FALLBACK)
+        return
+    poll = select.poll()
+    poll.register(fd, select.POLLIN)
+    start = time.monotonic()
+    deadline = start + FALLBACK
+    try:
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0 or not poll.poll(left * 1000):
+                return
+            # Drain the relay's own cursor rename immediately. Deferring the
+            # read can cost a second interval when a review follows it.
+            before = time.monotonic()
+            events = os.read(fd, 65536)
+            changed = not events or status_changed(events)
+            # Bound both full checks and unrelated wakeups under sustained load.
+            earliest = (start if changed else before) + MIN_INTERVAL
+            delay = min(earliest, deadline) - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+            if changed:
+                return
+    except OSError:
+        time.sleep(max(0, deadline - time.monotonic()))
+
+
+def relay():
+    time.sleep(10)  # Allow concurrent boot or package transitions to publish a heartbeat.
+    while True:
+        # Arm before reading current state, including after queue overflow,
+        # directory replacement or a previous failure to allocate a watch.
+        fd = status_watch()
+        try:
+            try:
+                tick()
+            except OSError:
+                print("<2>Unable to persist the desktop alert cursor", flush=True)
+                time.sleep(FALLBACK)
+            else:
+                wait_status(fd)
+        finally:
+            if fd is not None:
+                os.close(fd)
+
+
 if __name__ == "__main__":
     if os.geteuid() == 0:
         raise SystemExit("Desktop account required")
     os.umask(0o077)
-    time.sleep(10)  # Give a concurrent boot or package transition a chance to publish a heartbeat.
-    while True:
-        try:
-            tick()
-        except OSError:
-            print("<2>Unable to persist the desktop alert cursor", flush=True)
-            time.sleep(50)
-        time.sleep(10)
+    relay()

@@ -26,7 +26,6 @@ import vault
 TTL = 180
 LIMIT = 8
 PAUSE = 5
-DOWNLOADS = scanner.HOME / "Downloads"
 DIGEST = re.compile("[a-f0-9]{64}")
 RULE = re.compile(r"ClamAV · (?!Heuristics\.|PUA\.)[A-Za-z0-9_.:-]{1,180}")
 ARCHIVES = {
@@ -53,7 +52,7 @@ def eligible(path, sha, reason):
         and RULE.fullmatch(reason)
         and path.is_absolute()
         and ".." not in path.parts
-        and DOWNLOADS in path.parents
+        and scanner.response_root() in path.parents
         and path.suffix.lower() not in ARCHIVES
     )
 
@@ -78,7 +77,7 @@ def request(log, path, sha, reason, options):
                          ORDER BY id DESC LIMIT 1""",
             (os.fsencode(path), sha, reason, now - TTL, now),
         ).fetchone()
-        if not row or not ledger.can_suppress(db):
+        if not row or not preferences.allows_response(db, options, path):
             return 0
         if (
             db.execute("SELECT count(*) FROM responses WHERE created>=?", (now - TTL,)).fetchone()[0]
@@ -208,16 +207,15 @@ def pause_one(path, identity):
 
 def confirm(db, ident, options, expected):
     if (
-        options != preferences.read()
+        not preferences.allows_response(db, options, expected[0])
         or guard.readiness(guard.health()) != "ready"
         or evidence(db, ident, options) != expected
-        or not ledger.verify(db)["valid"]
     ):
         raise ValueError("State changed while verifying")
 
 
 def handle(log, engine, ident):
-    options = preferences.read()
+    options = preferences.read(log)
     if not (options["pause_process"] or options["auto_quarantine"]):
         raise ValueError("Response disabled")
     original = evidence(log.db, ident, options)
@@ -235,9 +233,12 @@ def handle(log, engine, ident):
     identity, native = binding(path, sha)
     if scanner.stamp(identity) != tag:
         raise ValueError("Changed after scan")
-    confirm(log.db, ident, options, original)
+    with log.lock, log.db as db:
+        db.execute("BEGIN IMMEDIATE")
+        confirm(db, ident, options, original)
+        if options["pause_process"] and native:
+            ledger.add(db, "pause_requested", "automatic", event_id=ident)
     if options["pause_process"] and native:
-        log.record("pause_requested", "automatic", event_id=ident)
         paused = pause_one(path, identity)
         log.record("pause_resumed" if paused else "pause_skipped", "automatic", event_id=ident)
     if options["auto_quarantine"]:
@@ -250,31 +251,40 @@ def handle(log, engine, ident):
         log.record("pause_skipped", "automatic", event_id=ident)
 
 
+def claim(log, remaining):
+    with log.db as db:
+        db.execute("BEGIN IMMEDIATE")
+        if not log.verify_snapshot()["valid"] or guard.readiness(guard.health()) != "ready":
+            raise ValueError("Unverified response queue")
+        now = int(time.time())
+        ids = [r[0] for r in db.execute(
+            """SELECT event_id FROM responses WHERE claimed=0
+               AND created BETWEEN ? AND ? ORDER BY event_id LIMIT ?""",
+            (now - TTL, now, remaining),
+        )]
+        db.executemany("UPDATE responses SET claimed=1 WHERE event_id=?", [(i,) for i in ids])
+        return ids
+
+
 def run():
     log = events.Log()
     try:
-        with log.db as db:
-            db.execute("BEGIN IMMEDIATE")
-            if not ledger.verify(db)["valid"] or guard.readiness(guard.health()) != "ready":
-                return 2
-            ids = [
-                r[0]
-                for r in db.execute(
-                    """SELECT event_id FROM responses WHERE claimed=0
-                       AND created BETWEEN ? AND ? ORDER BY event_id LIMIT ?""",
-                    (int(time.time()) - TTL, int(time.time()), LIMIT),
-                )
-            ]
-            db.executemany("UPDATE responses SET claimed=1 WHERE event_id=?", [(i,) for i in ids])
+        remaining = LIMIT
+        ids = claim(log, remaining)
         failed = False
         if ids:
             with scanner.Engine() as engine:
-                for ident in ids:
-                    try:
-                        handle(log, engine, ident)
-                    except (ValueError, OSError, RuntimeError, sqlite3.Error, RecursionError):
-                        failed = True
-                        log.record("response_skipped", "automatic", event_id=ident)
+                while ids:
+                    for ident in ids:
+                        try:
+                            handle(log, engine, ident)
+                        except (ValueError, OSError, RuntimeError, sqlite3.Error, RecursionError):
+                            failed = True
+                            log.record("response_skipped", "automatic", event_id=ident)
+                    # Include new requests received during signature load or a
+                    # previous recheck, without keeping another resident engine.
+                    remaining -= len(ids)
+                    ids = claim(log, remaining) if remaining else []
         return 2 if failed else 0
     finally:
         log.close()
