@@ -37,7 +37,7 @@ struct task_struct {
     struct task_struct *real_parent, *group_leader;
     struct signal_struct *signal;
 };
-struct pt_regs { unsigned long di, dx, r10, cs; };
+struct pt_regs { unsigned long di, si, ax, dx, r10, cs; };
 struct kernel_clone_args { __u64 flags; };
 struct sock_common {
     unsigned short skc_family;

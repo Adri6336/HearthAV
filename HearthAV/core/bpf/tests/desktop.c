@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <grp.h>
+#include <sched.h>
 #include <linux/bpf.h>
 #include <stdio.h>
 #include <stdint.h>
@@ -46,7 +47,12 @@ static int snapshot(const char *mode) {
         assert(strstr(reply,",false,false,true,["));
     else
         assert(strstr(reply,",false,false,false,["));
-    assert(!strstr(reply,".ssh") && !strstr(reply,"/home") && !strstr(reply,"203.0."));
+    // A structured journal.ssh_* ID is allowed. Paths and addresses are not.
+    assert(!strchr(reply,'/') && !strchr(reply,'\\') && !strstr(reply,"203.0."));
+    for (char *p=reply;(p=strstr(p,".ssh"));p+=4) {
+        assert(p>=reply+8 && !memcmp(p-8,"\"journal",8));
+        assert(strstr(p,".ssh_unattributed\"")==p || strstr(p,".ssh_session\"")==p);
+    }
     return strstr(reply,"\"protect.rogue_bpf\",0,")!=NULL;
 }
 
@@ -340,6 +346,176 @@ static void reported(int preview, int expected) {
     }
     assert(0 && "missing policy report");
 }
+// One process and a unique destination port per case. Require exactly one
+// visible app report, an exact Preview increment, and the syscall result.
+static void udp_report(int preview, unsigned expected) {
+    char event[80];
+    int n=snprintf(event,sizeof(event),"\"fw.%s\",%ld,",preview?"shadow":"uncategorized",(long)getpid());
+    assert(n>0 && (size_t)n<sizeof(event));
+    int seen=0;
+    for(int i=0;i<50;i++) {
+        usleep(seen ? 120000 : 30000);
+        int fd=channel("alerts");
+        char reply[4097]={};
+        assert(recv(fd,reply,sizeof(reply)-1,0)>0);
+        close(fd);
+        if(strstr(reply,"\"cgroup\"")) { assert(!preview); return; }
+        assert(strstr(reply,"\"lsm\"") && !strstr(reply,"203.0.") && !strstr(reply,"2001:db8"));
+        const char *row=strstr(reply,event);
+        if(preview) {
+            const char *count=strstr(reply,"]],");
+            if(!count) count=strstr(reply,"[],");
+            unsigned value=0;
+            assert(count && sscanf(count+3,"%u",&value)==1 && value<=expected);
+            if(value<expected) {
+                if(i==49) fprintf(stderr,"missing preview %u: %s\n",expected,reply);
+                continue;
+            }
+        } else {
+            if(!row) {
+                if(i==49) fprintf(stderr,"missing %s: %s\n",event,reply);
+                continue;
+            }
+            assert(!strstr(row+1,event));
+        }
+        if(seen) return;
+        seen=1;
+    }
+    assert(0 && "missing UDP report");
+}
+static struct sockaddr_storage address(int family,const char *ip,int port) {
+    struct sockaddr_storage addr={.ss_family=family};
+    if(family==AF_INET) {
+        struct sockaddr_in *v4=(void *)&addr;
+        v4->sin_port=htons(port);
+        if(ip) assert(inet_pton(family,ip,&v4->sin_addr)==1);
+    } else {
+        struct sockaddr_in6 *v6=(void *)&addr;
+        v6->sin6_port=htons(port);
+        if(ip) assert(inet_pton(family,ip,&v6->sin6_addr)==1);
+    }
+    return addr;
+}
+static void udp_trial(int family,int mode,int preview,unsigned expected) {
+    int fd=socket(family,SOCK_DGRAM|SOCK_CLOEXEC,0);
+    assert(fd>=0);
+    int v6=family==AF_INET6;
+    socklen_t len=v6?sizeof(struct sockaddr_in6):sizeof(struct sockaddr_in);
+    int port=8500+mode;
+    struct sockaddr_storage target=address(family,v6?"2001:db8:7::2":"203.0.113.42",port);
+    if(mode==1 || mode==3) {
+        struct sockaddr_storage local=address(family,NULL,mode==3?16812:0);
+        assert(!bind(fd,(struct sockaddr *)&local,len));
+    } else if(mode==2) {
+        struct sockaddr_storage local=address(family,v6?"::1":"127.0.0.1",port);
+        assert(!sendto(fd,"",0,0,(struct sockaddr *)&local,len));
+    }
+    int rc;
+    if(mode==4) {
+        rc=connect(fd,(struct sockaddr *)&target,len);
+        if(!rc) assert(!send(fd,"",0,MSG_NOSIGNAL));
+    } else rc=sendto(fd,"",0,0,(struct sockaddr *)&target,len);
+    assert(preview ? rc==0 : rc<0 && errno==EPERM);
+    close(fd);
+    udp_report(preview,expected);
+}
+// The same socket replies to an inbound datagram, then contacts a different
+// port. Only the latter is a new outbound connection. Use a separate flow
+// for the fixed DHCP source/destination exemption. All addresses are on the
+// VM's veth pair. No host or Internet interface is involved.
+static int udp_listener(int family, int port) {
+    int s=socket(family,SOCK_DGRAM|SOCK_CLOEXEC,0);
+    struct sockaddr_storage local=address(family,NULL,port);
+    assert(s>=0 && !bind(s,(struct sockaddr *)&local,
+                         family==AF_INET6?sizeof(struct sockaddr_in6):sizeof(struct sockaddr_in)));
+    return s;
+}
+static void udp_reply(int family,int preview,unsigned before) {
+    alarm(12);
+    int v6=family==AF_INET6;
+    const char *host=v6?"2001:db8:7::1":"198.51.100.1";
+    const char *peer=v6?"2001:db8:7::2":"198.51.100.2";
+    socklen_t len=v6?sizeof(struct sockaddr_in6):sizeof(struct sockaddr_in);
+    int service=udp_listener(family,16003), dhcp=udp_listener(family,v6?546:68);
+    pid_t client=fork();
+    assert(client>=0);
+    if(!client) {
+        alarm(8);
+        close(service);
+        close(dhcp);
+        int ns=open("/run/netns/server",O_RDONLY|O_CLOEXEC);
+        assert(ns>=0 && !setns(ns,CLONE_NEWNET));
+        close(ns);
+        int s=udp_listener(family,16004);
+        struct sockaddr_storage target=address(family,host,16003);
+        char c=0;
+        assert(sendto(s,"q",1,0,(struct sockaddr *)&target,len)==1);
+        assert(recv(s,&c,1,0)==1 && c=='r');
+        _exit(0);
+    }
+    // Only this enrolled unprivileged process is observed.
+    assert(!setgroups(0,NULL) && !setgid(1000) && !setuid(1000));
+    char c=0;
+    struct sockaddr_storage origin={};
+    socklen_t used=sizeof(origin);
+    assert(recvfrom(service,&c,1,0,(struct sockaddr *)&origin,&used)==1 && c=='q');
+    assert(sendto(service,"r",1,0,(struct sockaddr *)&origin,used)==1);
+    int status=0;
+    assert(waitpid(client,&status,0)==client && WIFEXITED(status) && !WEXITSTATUS(status));
+    struct sockaddr_storage request=address(family,peer,v6?547:67);
+    assert(!sendto(dhcp,"",0,0,(struct sockaddr *)&request,len));
+    close(dhcp);
+    // Let both decisions reach the desktop before testing the new peer.
+    usleep(200000);
+    int fd=channel("alerts");
+    char reply[4097]={}, event[80]={};
+    assert(recv(fd,reply,sizeof(reply)-1,0)>0);
+    close(fd);
+    snprintf(event,sizeof(event),"\"fw.uncategorized\",%ld,",(long)getpid());
+    assert(!strstr(reply,event));
+    if(preview) {
+        const char *count=strstr(reply,"]],");
+        if(!count) count=strstr(reply,"[],");
+        unsigned value=0;
+        assert(count && sscanf(count+3,"%u",&value)==1 && value==before);
+    }
+    struct sockaddr_storage other=address(family,peer,16005);
+    int rc=sendto(service,"",0,0,(struct sockaddr *)&other,len);
+    assert(preview ? rc==0 : rc<0 && errno==EPERM);
+    close(service);
+    udp_report(preview,before+1);
+}
+
+static void udp_replies(void) {
+    alarm(75);
+    const char *profiles[]={"shadow","strict","lockdown"};
+    for(unsigned i=0;i<3;i++) {
+        char change[1024], rollback[100];
+        int n=snprintf(change,sizeof(change),"apply\nprofile='%s'\n"
+            "[[rules]]\naction='allow'\ndirection='out'\nprotocol='udp'\nport=53\n"
+            "[[rules]]\naction='allow'\ndirection='out'\nprotocol='tcp'\nport=53\n"
+            "[[rules]]\naction='allow'\ndirection='in'\nprotocol='udp'\nport=16003\n"
+            "[[rules]]\naction='allow'\ndirection='out'\nprotocol='udp'\nport=16003",profiles[i]);
+        assert(n>0 && (size_t)n<sizeof(change));
+        const char *reply=admin(change);
+        assert(!strncmp(reply,"pending ",8) && strlen(reply)==72);
+        n=snprintf(rollback,sizeof(rollback),"rollback %s",reply+8);
+        assert(n>0 && (size_t)n<sizeof(rollback));
+        for(unsigned stack=0;stack<2;stack++) {
+            pid_t child=fork();
+            assert(child>=0);
+            if(!child) {
+                udp_reply(stack?AF_INET6:AF_INET,i==0,stack);
+                _exit(0);
+            }
+            int status=0;
+            assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
+        }
+        assert(!strcmp(admin(rollback),"restored"));
+        printf("UDP_%s_DUAL_REPLY_DHCP_NEW_PEER_PASS\n",profiles[i]);
+    }
+}
+
 static void profile_trial(const char *profile) {
     char change[1024],rollback[100];
     int preview=!strcmp(profile,"shadow");
@@ -372,12 +548,37 @@ static void profile_trial(const char *profile) {
     }
     int status=0;
     assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
+    unsigned expected=1;
+    int dual=!access("/run/udp6-fixture",F_OK);
+    for(int stack=0;stack<=dual;stack++) {
+        for(int mode=0;mode<5;mode++) {
+            expected++;
+            child=fork();
+            assert(child>=0);
+            if(!child) {
+                assert(!setgroups(0,NULL) && !setgid(1000) && !setuid(1000));
+                udp_trial(stack?AF_INET6:AF_INET,mode,preview,expected);
+                _exit(0);
+            }
+            assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
+        }
+        printf("UDP_%s_V%d_FRESH_BOUND_AUTOMATIC_FIXED_CONNECTED_PASS\n",profile,stack?6:4);
+    }
+    if(dual) {
+        child=fork();
+        assert(child>=0);
+        if(!child) {
+            execl("/bin/packet-counts","packet-counts",profile,NULL);
+            _exit(1);
+        }
+        assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
+    }
     assert(!strcmp(admin(rollback),"restored"));
     datapath(1);
     printf("ORDERED_%s_PASS\n",profile);
 }
 static void policy(void) {
-    alarm(45);
+    alarm(100);
     const char *apply="apply\nprofile='balanced'\nc2=['203.0.113.42']\n"
         "[[rules]]\naction='deny'\ndirection='out'\nprotocol='udp'\nport=8080\ncidr='198.51.100.2'";
     datapath(0);
@@ -400,6 +601,27 @@ static void policy(void) {
     profile_trial("lockdown");
     puts("BPF_NFTABLES_APPLY_CONFIRM_ROLLBACK_PASS");
 }
+// Only the enrolled user may query the daemon. Inspect the same bounded
+// packet the desktop receives, including the host-wide redaction boundary.
+static void provider_alerts(int expired) {
+    for (int n=0;n<50;n++) {
+        int fd=channel("alerts");
+        char data[4097]={};
+        assert(recv(fd,data,sizeof(data)-1,0)>0);
+        close(fd);
+        assert(!strstr(data,"sshd") && !strstr(data,"fixture-private"));
+        assert(!strstr(data,expired ? "learning_integrity" : "learning_expired"));
+        if (strstr(data,expired ? "\"coverage.learning_expired\",0," : "\"coverage.learning_integrity\",0,")
+            && strstr(data,"\"journal.auth_failed\",0,")
+            && strstr(data,"\"journal.ssh_unattributed\",0,")
+            && strstr(data,"\"coverage.journal_loss\",0,")) {
+            puts(expired ? "EXPIRED_ARCHIVE_NOTICE" : "INTEGRITY_PAUSE_NOTICE");
+            return;
+        }
+        usleep(100000);
+    }
+    assert(0 && "missing provider alert");
+}
 int main(int argc,char **argv) {
     alarm(10);
     assert(argc==2);
@@ -414,9 +636,12 @@ int main(int argc,char **argv) {
     if (!strcmp(argv[1],"unix-resolver")) {unix_resolver();return 0;}
     if (!strcmp(argv[1],"agent")) {agent();return 0;}
     if (!strcmp(argv[1],"release")) {assert(!strcmp(admin("release 33"),"released"));return 0;}
+    if (!strcmp(argv[1],"udp-replies")) {udp_replies();return 0;}
     if (!strcmp(argv[1],"policy")) {policy();return 0;}
     if (!strcmp(argv[1],"--monitor")) {continuity();return 0;}
     if (!strcmp(argv[1],"--retained")) {datapath(1);return 0;}
+    if (!strcmp(argv[1],"--expired")) {provider_alerts(1);return 0;}
+    if (!strcmp(argv[1],"--integrity")) {provider_alerts(0);return 0;}
     if (!strcmp(argv[1],"--released")) {no_links();return 0;}
     if (!strcmp(argv[1],"--safe")) {
         datapath(0);

@@ -159,7 +159,7 @@ fn frozen_reference_rotates_and_warns_only_on_repeated_rising_drift() {
         .unwrap()
         .unwrap();
     assert_eq!(
-        latest.anchors.map(|a| a.born),
+        latest.state.anchors.map(|a| a.born),
         [NOW + 84 * DAY, NOW + 90 * DAY, NOW + 90 * DAY]
     );
 }
@@ -177,4 +177,230 @@ fn grace_skips_drift_sampling_and_unapproved_observations_stay_volatile() {
     );
     assert_eq!(user.committed, 1);
     assert!(user.recent.is_empty());
+}
+
+#[test]
+fn boundary_restore_and_expiry_archive_without_overwriting_evidence() {
+    let (dir, store, pipeline) = fixture();
+    store.save(&pipeline, UID, NOW).unwrap();
+    let active = store.path(UID);
+    let old = fs::read(&active).unwrap();
+    let expired = NOW + MAX_AGE + 1;
+    let mut cold = Pipeline::default();
+    assert_eq!(
+        store
+            .restore_or_archive(&mut Pipeline::default(), UID, expired - 1)
+            .unwrap(),
+        Restore::Restored
+    );
+    assert!(store.restore(&mut cold, UID, expired).is_err());
+    assert!(store.save(&pipeline, UID, expired).is_err());
+    assert_eq!(fs::read(&active).unwrap(), old);
+    let slot = |i| {
+        dir.path()
+            .join(format!("learning-{UID}.expired-{i}.signed"))
+    };
+    fs::write(slot(0), b"retained").unwrap();
+    symlink(&active, slot(1)).unwrap();
+    let restart = Store::open(dir.path(), &KEY, &trust()).unwrap();
+    assert_eq!(
+        restart.restore_or_archive(&mut cold, UID, expired).unwrap(),
+        Restore::Expired
+    );
+    assert!(cold.learners.is_empty());
+    assert!(!active.exists());
+    assert_eq!(fs::read(slot(0)).unwrap(), b"retained");
+    assert!(slot(1).is_symlink());
+    assert_eq!(fs::read(slot(2)).unwrap(), old);
+    assert_eq!(fs::metadata(slot(2)).unwrap().mode() & 0o777, 0o600);
+    assert_eq!(
+        restart
+            .restore_or_archive(&mut cold, UID, expired + 1)
+            .unwrap(),
+        Restore::Missing
+    );
+    restart.save(&cold, UID, expired + 2).unwrap();
+    assert!(!active.exists());
+
+    // A replacement that reappears before the first clean save is suspect.
+    fs::copy(slot(2), &active).unwrap();
+    assert!(restart.save(&pipeline, UID, expired + DAY).is_err());
+    assert!(restart
+        .restore_or_archive(&mut cold, UID, expired + DAY)
+        .is_err());
+    assert_eq!(fs::read(&active).unwrap(), old);
+    assert!(!slot(3).exists());
+}
+
+#[test]
+fn idle_expiry_cold_resets_only_one_user_and_resumes_after_clean_learning() {
+    let (dir, store, mut pipeline) = fixture();
+    let expired = NOW + 10 * DAY;
+    store.save(&pipeline, UID, NOW).unwrap();
+    let old = fs::read(store.path(UID)).unwrap();
+    let other = UID + 1;
+    let mut unrelated = Learner::new(Box::<HierarchicalMarkovScorer>::default());
+    unrelated.committed = 7;
+    pipeline.learners.insert(other, unrelated);
+    let snapshot = Snapshot::capture(&pipeline, UID).unwrap().unwrap();
+    assert_eq!(
+        store.maintain(snapshot, expired).unwrap(),
+        Maintenance::Expired
+    );
+    pipeline.restart_learning(UID);
+    assert_eq!(pipeline.learners[&other].committed, 7);
+    assert!(Snapshot::capture(&pipeline, UID).unwrap().is_none());
+    let learner = pipeline.learners.get_mut(&UID).unwrap();
+    let clean = Arc::new(AtomicBool::new(false));
+    let event = FactorizedEvent {
+        actor_role: 5,
+        ..Default::default()
+    };
+    learner.observe(1, event, &clean, false);
+    assert_eq!(learner.committed, 0);
+    learner.observe(1 + DAY * hearth_abi::SECOND, event, &clean, false);
+    assert_eq!(learner.committed, 1);
+    let snapshot = Snapshot::capture(&pipeline, UID).unwrap().unwrap();
+    assert_eq!(
+        store.maintain(snapshot, expired + DAY).unwrap(),
+        Maintenance::Complete { drift: false }
+    );
+    let verified = store
+        .read(UID, expired + DAY, &mut HashMap::new())
+        .unwrap()
+        .unwrap();
+    assert_eq!(verified.state.saved, expired + DAY);
+    assert_eq!(verified.state.committed, 1);
+    assert!(verified
+        .state
+        .anchors
+        .iter()
+        .all(|anchor| anchor.born == expired + DAY));
+    assert_eq!(
+        fs::read(dir.path().join("learning-1000.expired-0.signed")).unwrap(),
+        old
+    );
+    let restart = Store::open(dir.path(), &KEY, &trust()).unwrap();
+    assert_eq!(
+        restart
+            .restore_or_archive(&mut Pipeline::default(), UID, expired + DAY)
+            .unwrap(),
+        Restore::Restored
+    );
+}
+
+#[test]
+fn archive_capacity_and_private_directory_changes_pause_writes() {
+    let (dir, store, pipeline) = fixture();
+    let now = NOW + MAX_AGE + 1;
+    store.save(&pipeline, UID, NOW).unwrap();
+    let old = fs::read(store.path(UID)).unwrap();
+    let mut cold = Pipeline::default();
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(store.restore_or_archive(&mut cold, UID, now).is_err());
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    for i in 0..ARCHIVE_SLOTS {
+        fs::write(
+            dir.path()
+                .join(format!("learning-{UID}.expired-{i}.signed")),
+            b"reserved",
+        )
+        .unwrap();
+    }
+    let error = store.restore_or_archive(&mut cold, UID, now).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+    assert_eq!(fs::read(store.path(UID)).unwrap(), old);
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), ARCHIVE_SLOTS + 1);
+    assert!(cold.learners.is_empty());
+}
+
+#[test]
+fn old_corruption_credential_change_and_changed_floor_are_never_expiry() {
+    let (dir, store, pipeline) = fixture();
+    store.save(&pipeline, UID, NOW).unwrap();
+    let path = store.path(UID);
+    let old = fs::read(&path).unwrap();
+    let expired = NOW + MAX_AGE + 1;
+    let verify = |uid: u32, seed: &[u8], floor: u64, now: u64| {
+        let pin = format!("{} {floor}", public_key(seed).unwrap());
+        let restart = Store::open(dir.path(), seed, &pin).unwrap();
+        let before = fs::read(restart.path(uid)).unwrap();
+        let mut cold = Pipeline::default();
+        assert_eq!(
+            restart
+                .restore_or_archive(&mut cold, uid, now)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::InvalidData
+        );
+        assert!(cold.learners.is_empty());
+        assert_eq!(fs::read(restart.path(uid)).unwrap(), before);
+        assert!(!dir
+            .path()
+            .join(format!("learning-{uid}.expired-0.signed"))
+            .exists());
+    };
+    verify(UID, &[33; 32], NOW - 1, expired);
+    verify(UID, &KEY, NOW + 1, expired);
+    verify(UID, &KEY, NOW - 2, NOW - 1);
+    fs::copy(&path, store.path(UID + 1)).unwrap();
+    verify(UID + 1, &KEY, NOW - 1, expired);
+    let mut corrupt = old;
+    corrupt[0] ^= 1;
+    fs::write(&path, corrupt).unwrap();
+    verify(UID, &KEY, NOW - 1, expired);
+    let snapshot = Snapshot::capture(&pipeline, UID).unwrap().unwrap();
+    assert_eq!(
+        store.maintain(snapshot, expired).unwrap_err().kind(),
+        io::ErrorKind::InvalidData
+    );
+}
+
+#[test]
+fn signed_but_inconsistent_expired_drift_anchors_are_preserved_for_review() {
+    let (dir, store, pipeline) = fixture();
+    store.save(&pipeline, UID, NOW).unwrap();
+    let file = store.path(UID);
+    let old = fs::read(&file).unwrap();
+    let signed = |state: &State| {
+        let mut encoded = DOMAIN.to_vec();
+        serde_json::to_writer(&mut encoded, state).unwrap();
+        let mut bytes = store.key.sign(&encoded).to_bytes().to_vec();
+        bytes.extend_from_slice(&encoded);
+        bytes
+    };
+    for case in 0..8 {
+        let mut state: State = serde_json::from_slice(&old[64 + DOMAIN.len()..]).unwrap();
+        let anchor = &mut state.anchors[1];
+        match case {
+            0 => anchor.model = "00".into(),
+            1 => anchor.model = "invalid".into(),
+            2 => anchor.through = 0,
+            3 => anchor.through += 1,
+            4 => anchor.compared += 1,
+            5 => anchor.streak = 1,
+            6 => anchor.previous = -1.,
+            _ => {
+                let mut other = HierarchicalMarkovScorer::default();
+                other.commit_clean_batch(&[(
+                    FactorizedEvent {
+                        actor_role: 7,
+                        ..Default::default()
+                    },
+                    1,
+                )]);
+                anchor.model = hex::encode(other.export_checkpoint().unwrap());
+                state.committed += 1;
+            }
+        }
+        let evidence = signed(&state);
+        fs::write(&file, &evidence).unwrap();
+        let fresh = Store::open(dir.path(), &KEY, &trust()).unwrap();
+        let mut cold = Pipeline::default();
+        let result = fresh.restore_or_archive(&mut cold, UID, NOW + 10 * DAY);
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert!(cold.learners.is_empty());
+        assert_eq!(fs::read(&file).unwrap(), evidence);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
 }

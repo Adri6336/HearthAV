@@ -87,6 +87,26 @@ pub(super) fn existing() -> Result<Option<u64>, String> {
     Ok(handle)
 }
 
+// NFT_MSG_GETSET dumps set definitions only. No timed peers or per-user
+// element values are copied into the daemon.
+pub(super) fn app_sets() -> Result<u32, String> {
+    let mut mask = 0;
+    request(
+        libc::NETLINK_NETFILTER,
+        SUBSYS + 10,
+        &[INET, 0, 0, 0],
+        Some(SUBSYS + 9),
+        |body| {
+            let attrs = body.get(4..).ok_or("Missing set header")?;
+            if body.first() == Some(&INET) && attr(attrs, 1)? == Some(b"avfw\0") {
+                mask |= super::apps::set_bit(attr(attrs, 2)?.ok_or("Missing set name")?);
+            }
+            Ok(())
+        },
+    )?;
+    Ok(mask)
+}
+
 fn layout() -> Result<Option<Layout>, String> {
     let mut names = Vec::new();
     request(
@@ -115,10 +135,11 @@ pub(super) fn install(revision: Option<&Revision>) -> Result<(), String> {
     if let Some(next) = revision {
         if let Some(handle) = existing()? {
             if let Some(old) = layout()? {
+                let previous = app_sets()?;
                 if existing()? != Some(handle) {
                     return Err("Firewall changed during preparation".into());
                 }
-                return transact(&refresh(&next.effective, &next.rate_exempt, &old));
+                return transact(&refresh(&next.effective, &next.rate_exempt, &old, previous));
             }
         }
     }

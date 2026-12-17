@@ -88,6 +88,8 @@ static __noinline void network_event(struct dns_key *k,__u16 host,int type,__u32
     }
 }
 
+#include "include/udp_reporting.h"
+
 static __always_inline int check_socket(struct socket *s, void *name, int len, __u32 kind, int size) {
     struct sock *sk = s->sk;
     if (!sk) return 0;
@@ -163,6 +165,9 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
         cache->reason = reason;
         if (!reason && size > 0) __sync_fetch_and_add(&cache->bytes_out,(__u64)size);
     }
+    if (kind == SENDMSG && !reason && !outbound && name && len &&
+        s->type == 2 && sk->sk_protocol == 17 && epoch)
+        remember_udp(&k,host,sk->__sk_common.skc_num,*epoch);
     network_event(&k,host,s->type,kind,reason);
     return !reason || reason == SHADOW ? 0 : -EPERM;
 invalid:
@@ -181,6 +186,7 @@ int BPF_PROG(check_connect, struct socket *s, void *name, int len, int ret) {
 SEC("lsm/socket_sendmsg")
 int BPF_PROG(check_send, struct socket *s, struct msghdr *msg, int size, int ret) {
     (void)ctx;
+    forget_udp();
     if (ret) return ret;
     if (unix_zone(s)) {
         // PID 1's root launcher must return the selected UID over its

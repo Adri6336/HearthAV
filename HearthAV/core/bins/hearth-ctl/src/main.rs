@@ -44,8 +44,20 @@ fn admin(data: &str) -> Result<()> {
     if text.starts_with("refused ") {
         return Err(text.to_owned().into());
     }
+    // A supervisor must never admit a job on an unknown or truncated reply.
+    if data.starts_with("zone-ready ") && text != "ready" {
+        return Err("zone readiness was not confirmed".into());
+    }
     println!("{text}");
     Ok(())
+}
+fn zone_query(id: &str, inode: &str) -> Result<String> {
+    let zone = id.parse::<u32>()?;
+    let leaf = inode.parse::<u64>()?;
+    if zone == 0 || leaf <= 1 || id != zone.to_string() || inode != leaf.to_string() {
+        return Err("expected a zone number and the dedicated cgroup inode".into());
+    }
+    Ok(format!("zone-ready {zone} {leaf}"))
 }
 fn status() -> Result<()> {
     let uid = unsafe { libc::getuid() };
@@ -54,7 +66,14 @@ fn status() -> Result<()> {
         ipc::account("hearthd")?,
     )?;
     let (buf, _) = ipc::receive(&sock, false)?;
-    let data = serde_json::from_slice::<serde_json::Value>(&buf)?;
+    println!("{}", status_summary(&buf)?);
+    Ok(())
+}
+fn status_summary(buf: &[u8]) -> Result<String> {
+    let data = serde_json::from_slice::<Vec<serde_json::Value>>(buf)?;
+    if !matches!(data.len(), 7 | 9 | 10) {
+        return Err("unknown status format".into());
+    }
     let mode = match data[1].as_str() {
         Some("lsm") => "Kernel monitoring",
         Some("cgroup") => "Limited monitoring (no file policy)",
@@ -62,11 +81,27 @@ fn status() -> Result<()> {
         Some("safe") => "Safe mode",
         _ => return Err("unknown coverage".into()),
     };
-    println!(
-        "{mode}. Firewall profile {}. Pending confirmation {}. Home coverage incomplete {}.",
-        data[2], data[3], data[4]
-    );
-    Ok(())
+    let profile = match data[2].as_str() {
+        Some(p @ ("off" | "strict" | "balanced" | "shadow" | "public" | "lockdown" | "server")) => {
+            p
+        }
+        _ => return Err("unknown firewall profile".into()),
+    };
+    let mut message = format!("{mode}. Firewall profile {profile}.");
+    if data[3].as_bool().ok_or("invalid pending status")? {
+        message.push_str(" Waiting for confirmation.");
+    }
+    if data[4].as_bool().ok_or("invalid coverage")? {
+        message.push_str(" Home folder monitoring is incomplete.");
+    }
+    if let Some(paused) = data.get(9) {
+        if paused.as_bool().ok_or("invalid external task status")? {
+            message.push_str(
+                " An online task is on hold. Ask an administrator to check its isolation.",
+            );
+        }
+    }
+    Ok(message)
 }
 fn apps() -> Result<()> {
     let uid = unsafe { libc::getuid() };
@@ -162,6 +197,7 @@ fn main() -> Result<()> {
         ["profile",profile,"--confirm","30s"] if matches!(*profile,"balanced"|"public"|"server"|"lockdown"|"strict"|"shadow")=>admin(&format!("profile {profile}")),
         ["use-feed","--confirm","30s"]=>admin("use-feed"),
         [action @ ("confirm"|"rollback"),id] if id.len()==64&&id.bytes().all(|b|b.is_ascii_hexdigit())=>admin(&format!("{action} {id}")),
+        ["zone-ready",id,inode]=>admin(&zone_query(id,inode)?),
         ["release",id]=>admin(&format!("release {}",id.parse::<u32>()?)),
         ["terminate",peer]=>admin(&format!("terminate {}",peer.parse::<std::net::IpAddr>()?)),
         ["end-preview"]=>admin("end-preview"),
@@ -172,6 +208,38 @@ fn main() -> Result<()> {
             if unsafe{libc::geteuid()}==0{return Err("start jobs as an ordinary user".into())}
             Err(std::process::Command::new("/usr/bin/hearth-sandbox").args([project,&"--",command]).args(rest).exec().into())
         }
-        _=>Err("use status, prepare-feed SOURCE CONSENT EXPIRY, diff FILE, apply FILE --confirm 30s, profile NAME --confirm 30s, confirm ID, rollback ID, end-preview, use-feed --confirm 30s, settings, edit REVISION --confirm 30s, apps, app ACTION TOKEN, transition-request --next SHA256|absent, unlock --reason upgrade --signed - or run --zone offline PROJECT -- PROGRAM [ARGS]".into())
+        _=>Err("use status, zone-ready ZONE INODE, release ZONE, prepare-feed SOURCE CONSENT EXPIRY, diff FILE, apply FILE --confirm 30s, profile NAME --confirm 30s, confirm ID, rollback ID, end-preview, use-feed --confirm 30s, settings, edit REVISION --confirm 30s, apps, app ACTION TOKEN, transition-request --next SHA256|absent, unlock --reason upgrade --signed - or run --zone offline PROJECT -- PROGRAM [ARGS]".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn readiness_requires_an_exact_zone_and_inode() -> Result<()> {
+        assert_eq!(zone_query("25", "902")?, "zone-ready 25 902");
+        for (id, inode) in [
+            ("0", "4"),
+            ("1", "1"),
+            ("+1", "222"),
+            ("4", "9 7"),
+            ("4294967296", "99"),
+            ("3", "18446744073709551616"),
+        ] {
+            assert!(zone_query(id, inode).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn status_reports_a_hold_without_implying_admission() -> Result<()> {
+        let old = br#"[1,"lsm","balanced",false,false,true,[]]"#;
+        let paused = br#"[1,"lsm","strict",false,false,true,[],0,null,true]"#;
+        let invalid = br#"[1,"lsm","strict",false,false,true,[],0,null,1]"#;
+        assert!(!status_summary(old)?.contains("ready"));
+        assert!(status_summary(paused)?.contains("on hold"));
+        assert!(status_summary(invalid).is_err());
+        Ok(())
     }
 }

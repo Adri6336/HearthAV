@@ -3,7 +3,7 @@
 #include "../../../sensor/policy.h"
 
 enum taints { AGENT_LINEAGE=1, DOWNLOAD_ORIGIN=2, MEMFD_ORIGIN=4, SCRIPT_HOST=8, WATCH=16, ISOLATED=32 };
-enum reason { NORMAL, FILE_POLICY, SELF_DEFENSE, ISOLATION, THREAT, ZONE_DENY, STRICT_DENY, SHADOW, BPF_ACTIVITY };
+enum reason { NORMAL, FILE_POLICY, SELF_DEFENSE, ISOLATION, THREAT, ZONE_DENY, STRICT_DENY, SHADOW, BPF_ACTIVITY, UDP_PACKET_DENIED, UDP_PACKET_SHADOW };
 struct frame {
     // This prefix is identical to the private sensor/event.h stream.
     __u64 ts, start, pstart, cgroup, ino, dropped;

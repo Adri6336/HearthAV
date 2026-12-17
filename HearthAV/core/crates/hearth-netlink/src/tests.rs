@@ -822,6 +822,11 @@ fn app_guest(fw: &mut Firewall) -> TestResult {
     let policy = fw.source().ok_or("missing policy")?.clone();
     check(true, "1000", "app-deny")?;
     fw.app_grants(std::slice::from_ref(&grant))?;
+    assert_eq!(runtime::app_sets()?, 1);
+    fw.app_grants(&[grant.clone(), grant.clone()])?;
+    assert_eq!(runtime::app_sets()?, 3);
+    fw.app_grants(std::slice::from_ref(&grant))?;
+    assert_eq!(runtime::app_sets()?, 1);
     check(false, "1000", "app-deny")?;
     check(true, "1001", "app-deny")?;
     let mut server = remote("serve-v6")
@@ -831,6 +836,7 @@ fn app_guest(fw: &mut Firewall) -> TestResult {
     check(true, "1000", "app-allow")?;
     assert!(server.wait()?.success());
     fw.apply(&policy)?;
+    assert_eq!(runtime::app_sets()?, 0);
     assert!(fw.app_grants(std::slice::from_ref(&grant)).is_err());
     fw.confirm()?;
     check(true, "1000", "app-deny")?;
@@ -839,6 +845,7 @@ fn app_guest(fw: &mut Firewall) -> TestResult {
     std::thread::sleep(Duration::from_millis(1100));
     check(true, "1000", "app-deny")?;
     fw.app_grants(&[])?;
+    assert_eq!(runtime::app_sets()?, 0);
     grant.seconds = 60;
     let explicit=Policy::parse(&format!("{}\n[[rules]]\naction='deny'\nprotocol='tcp'\ndirection='out'\nport=7007\ncidr='2001:db8:113::9'",policy.render()))?;
     let blocked = policy.with_feed(true, &["2001:db8:113::9".parse()?], now()? + 120)?;
@@ -848,6 +855,14 @@ fn app_guest(fw: &mut Firewall) -> TestResult {
         fw.app_grants(std::slice::from_ref(&grant))?;
         check(true, "1000", "app-deny")?;
     }
+    fw.apply(&Policy::default())?;
+    assert_eq!(runtime::app_sets()?, 0);
+    // An upgrade can start from a legacy orphan even outside Strict.
+    runtime::fixture("add set inet avfw app_uid31 { type uid; flags timeout; size 1; }\n")?;
+    assert_eq!(runtime::app_sets()?, 1 << 31);
+    fw.rollback()?;
+    assert_eq!(runtime::app_sets()?, 0);
+    println!("Strict app grant set cleanup on shrink, revoke, profile switch and rollback passed");
     println!("Strict app grant exact UID and cgroup, revocation, timeout, explicit deny and C2 precedence passed");
     Ok(())
 }
@@ -870,7 +885,8 @@ fn refresh_has_fixed_scope_and_keeps_timed_sets() -> TestResult {
     names.push("unexpected".into());
     assert!(compile::Layout::recognized(&names).is_none());
     let strict = Policy::parse("profile='strict'")?;
-    let change = compile::refresh(&strict, &[], &layout);
+    let change = compile::refresh(&strict, &[], &layout, 1);
+    assert!(change.contains("delete set inet avfw app_uid0"));
     assert!(
         !change.contains("flush table")
             && !change.contains("delete table")

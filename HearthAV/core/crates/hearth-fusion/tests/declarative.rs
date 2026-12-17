@@ -168,8 +168,77 @@ fn external_matches_revoke_delayed_learning_even_when_deduplicated() {
     ] {
         let mut frame = event(at, kind, class);
         frame[48] = if at < 90_000 { 6 } else { 7 };
-        assert!(p.feed(&frame).unwrap().is_empty());
+        let cards = p.feed(&frame).unwrap();
+        if at == 62 {
+            assert_eq!(cards.len(), 1);
+            assert!(cards[0].grouped);
+        } else {
+            assert!(cards.is_empty());
+        }
     }
     store.save(&p, 1000, 90_000).unwrap();
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn distinct_lineages_share_only_the_desktop_notice() {
+    for (config, action, class) in [
+        (
+            format!("{{\"sigma\":[{SIGMA}]}}"),
+            Kind::Open,
+            Class::Document,
+        ),
+        (eql(QUERY), Kind::Connect, Class::Tcp),
+    ] {
+        let mut p = Pipeline::default();
+        p.load_rules(&config).unwrap();
+        let mut first = None;
+        for (ts, uid, pid, grouped) in [
+            (10, 1000u32, 5, false),
+            (11, 1000, 6, true),
+            (12, 1001, 6, false),
+            (70, 1000, 6, false),
+        ] {
+            let make = |kind, class| {
+                let mut frame = event(ts, kind, class);
+                frame[48] = pid;
+                frame[68..72].copy_from_slice(&uid.to_le_bytes());
+                frame
+            };
+            if action == Kind::Connect {
+                p.feed(&make(Kind::Write, Class::Document)).unwrap();
+            }
+            let cards = p.feed(&make(action, class)).unwrap();
+            assert_eq!(cards.len(), 1);
+            assert_eq!(cards[0].grouped, grouped);
+            assert_eq!(cards[0].uid, uid);
+            assert!(!cards[0].major);
+            if grouped {
+                assert_ne!(first, Some(cards[0].lineage));
+            }
+            first = Some(cards[0].lineage);
+            assert!(p.feed(&make(action, class)).unwrap().is_empty());
+        }
+    }
+}
+
+#[test]
+fn repeated_pid_churn_cannot_grow_lineage_history_or_desktop_output() {
+    let mut p = Pipeline::default();
+    let config = format!("{{\"sigma\":[{SIGMA}]}}");
+    p.load_rules(&config).unwrap();
+    let mut recorded = 0;
+    let mut desktop = 0;
+    for pid in 1..=20_000u32 {
+        let mut frame = event(10, Kind::Open, Class::Document);
+        frame[48..52].copy_from_slice(&pid.to_le_bytes());
+        for card in p.feed(&frame).unwrap() {
+            recorded += 1;
+            desktop += usize::from(!card.grouped);
+        }
+    }
+    assert_eq!((recorded, desktop), (8, 1));
+    let cards = p.feed(&event(70, Kind::Open, Class::Document)).unwrap();
+    assert_eq!(cards.len(), 1);
+    assert!(!cards[0].grouped);
 }

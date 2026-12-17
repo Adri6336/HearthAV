@@ -44,7 +44,7 @@ The compiler accepts one JSON object containing `sigma`, `eql` or both. Limits a
 - The Sigma subset accepts a JSON `detection` object with a single `selection` mapping and `condition` equal to `selection`. All fields in a selection must match.
 - The EQL subset accepts `sequence by process.entity_id with maxspan=30s` followed by two to four `[any where ...]` clauses. Replace 30 with an integer from 1 to 300. Use exact ` == ` comparisons with JSON scalars, joined by ` and `. The account, agent zone, PID and process start must all match. Exiting a process, losing observations or evicting graph state clears partial matches.
 - Both support `event.action` (required), `target.class`, `process.name`, `destination.port` and `agent.zone`. The [compiler](src/declarative.rs) lists the action and class vocabulary. The short task name is an untrusted case-sensitive hint. Ports are integers from 1 to 65535 on network events. The zone flag is boolean. These are event attempts, including denials. Wildcards, scripts, regex, arbitrary YAML and commands are unsupported.
-- A match excludes the affected lineage from automatic learning, including repeated matches during the 60-second per-account, per-rule cooldown. These checks are advisory. They carry no independent power to freeze, kill, grant access or change a Major Alarm threshold.
+- Each account and rule has a 60-second window starting with its first match. The first match sends one desktop notice. The private ledger records the first eight distinct lineages in the window, once each. All matches exclude their lineage from automatic learning, including repeats and those beyond the limit. These checks are advisory. They carry no independent power to freeze, kill, grant access or change a Major Alarm threshold.
 
 ## Optional signed learning state
 
@@ -69,7 +69,13 @@ For an existing seed, `hearth-learning-key --public` accepts exactly 32 bytes fr
 
 The daemon staggers saves by account about once an hour. A single background worker checks and writes the detached snapshot. A write pending over 30 seconds produces a coverage notice. Without 24 hours of eligible observations there may be no file at all. A private per-UID file, `learning-UID.signed`, stores only mature aggregate categorical counts, calibration windows, counters and frozen model references. An Ed25519 signature covers the format, UID, time and payload. A new file replaces the old one via a private temporary file, synchronization and atomic rename. Each file is limited to 512 KiB. Signatures authenticate data. They provide no encryption.
 
-On startup, future timestamps, saves below the administrative floor and saves more than seven days old are rejected. Invalid state is left for review and that account starts cold. Archive a rejected file offline before restarting with a fresh baseline. Also reset or rotate trust when reassigning a UID or changing the policy that defines clean activity. Unchanged data does not receive a fresh timestamp. While running, the service checks the previous save time and commit count before replacing a checkpoint. Across a restart, a valid older file inside the permitted window can still be replayed. A trusted clock and administrative floor are required. Compromise of the signing credential or live service defeats this trust boundary.
+Unchanged data keeps its original timestamp. At startup and on scheduled writes the daemon checks the signature, UID, administrative floor, timestamp, model counts, calibration windows and frozen drift references. While running, it remembers the previous signature and rejects unexpected replacement, creation or deletion.
+
+- **Expired history.** A verified checkpoint remains eligible at exactly seven days. After that, the daemon atomically moves the original bytes to the first vacant private archive slot, `learning-UID.expired-0.signed` through `learning-UID.expired-3.signed`. It never overwrites a slot. The affected user sees `coverage.learning_expired`. A new baseline needs fresh clean observations and the full learning delay. Expiry during an idle session also discards the old learner and its pending samples. A strict library restore or direct save still refuses an expired file. Only the daemon recovery path archives it.
+- **Verification failed.** A future save, a save below the administrative floor, an invalid signature, inconsistent state or an unexpected replacement produces `coverage.learning_integrity`. The disputed checkpoint stays in place. That account's scheduled writes are paused. Live detection continues.
+- **Storage or configuration problem.** A full archive, unavailable atomic move, unreadable state or unavailable credentials produce `coverage.learning`. Check the private directory, clock, pin, credential and available storage. Preserve any disputed files offline before changing state. For full slots, move reviewed archives to protected offline storage. Restart the service after correcting the cause. It will recheck any active checkpoint.
+
+Reset or rotate trust when reassigning a UID or changing which activity qualifies for learning. Across a restart, a valid older file inside the permitted window can still be replayed. A trusted clock and administrative floor are required. Compromise of the signing credential or live service defeats this trust boundary.
 
 Separate frozen models rotate after 7, 30 and 90 days on the next clean save. At most once per day, compare up to 64 newly committed clean samples with each frozen model. Samples collected during a verified package change grace period are omitted. At least 32 eligible samples are required. Three successive increases of at least 0.1 nat with a gap of at least 0.5 nat above the current scorer trigger `fusion.slow_drift`. This experimental threshold can also reflect ordinary workload changes. It requests review without automatically resetting the model or restricting applications.
 
@@ -88,7 +94,9 @@ sudo systemctl restart hearthd.service
 
 Keep `hearthd` out of the journal group. To disable the reader, remove the opt-in file, disable and stop the socket and restart the service. No general-purpose query channel is exposed. A missing or disconnected reader produces a coverage notice. The daemon processes at most 16 KiB per 250 ms poll and reports each type of journal notice at most once per account per minute.
 
-Authentication failures and SSH, sudo and pkexec session starts require an enrolled audit login UID. User timer starts require the matching user manager. Critical kernel priority is reported across enrolled accounts. These advisories do not enter learning or containment. Missing audit configuration, unsupported metadata fields and records over 4096 bytes can leave gaps. No free-text journal messages, user-supplied queries or historical backlog are requested. The reader's journal group permits broad local access, so enable this only after reviewing the service boundary.
+Personal authentication alerts and SSH, sudo and pkexec session starts require an enrolled audit login UID. A root audit record for failed USER_AUTH with the explicit unset UID 4294967295 and actor sshd or sshd-session gets a separate host-wide `journal.ssh_unattributed` advisory at most once per minute. The private ledger stores no UID for it. Missing or ambiguous IDs never imply a user or a host SSH failure. User timer starts require the matching user manager. Critical kernel priority is reported across enrolled accounts. These advisories do not enter learning or containment.
+
+The parser accepts JSON escapes and ignores unrelated fields with repeated values, byte arrays or nulls. Every field used for a decision must contain a single usable string. A malformed, truncated or oversized row, or a row with unusable required metadata, increments a loss counter once. The maximum row length is 4096 bytes before the newline. The private ledger records only aggregate dropped counts under `coverage.journal_loss`. The desktop gets at most one loss notice per minute. On disconnect the final partial interval is recorded. Counts cover only received records. Missing audit configuration or messages dropped before reaching the parser can leave further gaps. No free-text journal messages, user-supplied queries or historical backlog are requested. The reader's journal group permits broad local access, so enable this only after reviewing the service boundary.
 
 ## Synthetic validation
 
@@ -109,14 +117,27 @@ cargo build --locked --offline --release -p hearth-fusion --example build_replay
 python3 -IBS crates/hearth-fusion/examples/build_load.py "${CARGO_TARGET_DIR:-target}/release/examples/build_replay"
 ```
 
-Each run sent 60,000 synthetic events in 300 bursts over six seconds. All six runs completed without late 20 ms bursts, advisories or Major Alarms. Each row summarizes three local runs.
+Each run sent 60,000 synthetic events in 300 bursts over six seconds. All nine runs completed without late 20 ms bursts, advisories or Major Alarms. Each row summarizes three local runs.
 
 | Run conditions | Replay CPU, one core | Peak child RSS, KiB | 99th percentile call time |
 | --- | ---: | ---: | ---: |
 | Initial generated builds | 0.79 to 0.92% | 12,200 to 12,324 | 2.54 to 3.38 µs |
-| Final sources, concurrent release build | 1.67 to 1.71% | 12,268 to 12,644 | 3.87 to 3.99 µs |
+| Dev5, concurrent release build | 1.67 to 1.71% | 12,268 to 12,644 | 3.87 to 3.99 µs |
+| Dev5.1, concurrent release build and guest tests | 1.69 to 1.73% | 12,312 to 12,476 | 3.91 to 4.00 µs |
 
-The final 1.71% run exceeded the proposed 1.7% whole-system CPU target on the replay process alone. The CPU budget remains unproven. Child measurements use `wait4` and can include launcher overhead. The fixture observes no actual compiler events. The full daemon, event loss at the kernel boundary, enforcement, checkpoint I/O and long-term steady memory still require separate workload tests.
+Two dev5.1 runs exceeded the proposed 1.7% whole-system CPU target on the replay process alone. The CPU budget remains unproven. Child measurements use `wait4` and can include launcher overhead. The fixture observes no actual compiler events. The full daemon, event loss at the kernel boundary, enforcement, checkpoint I/O and long-term steady memory still require separate workload tests.
+
+## Recovery and grouping regression checks
+
+Run these from the core workspace with the cached dependencies.
+
+```sh
+cargo test --locked --offline -p hearth-fusion --all-features --all-targets
+cargo test --locked --offline -p hearthd --all-features service::analysis::tests
+cargo clippy --locked --offline -p hearth-fusion -p hearthd --all-features --all-targets -- -D warnings
+```
+
+The synthetic cases cover the seven-day boundary, ten-day idle recovery, corrupted signatures, key and floor changes, validly signed malformed anchors, private archive collisions, capacity limits, UID isolation and new clean commitments after recovery. Journal cases include escaped and repeated fields, binary arrays, nulls, missing and duplicate IDs, explicit unset SSH login UIDs, partial reads and aggregate losses. A churn test feeds 20,000 distinct process identities and checks eight ledger records and one desktop notice in a single custom rule window. The [expired checkpoint generator](tests/probes/expired_fixture.rs) uses a publicly known test seed and emits a synthetic pin and checkpoint for disposable guests only. Never use this seed or pin on an installed system.
 
 ## Isolated journal verification
 

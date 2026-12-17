@@ -147,11 +147,40 @@ impl Predicate {
     }
 }
 
+// The ledger does synchronous work. Retain the first eight distinct
+// families in each account/rule window without creating a PID-sized cache.
+const MAX_LINEAGES: usize = 8;
+
+#[derive(Default)]
+struct ReportWindow {
+    started: u64,
+    lineages: Vec<u64>,
+}
+
+impl ReportWindow {
+    // Some(false) starts the group, Some(true) records one additional family.
+    fn record(&mut self, ts: u64, lineage: u64) -> Option<bool> {
+        if self.lineages.is_empty() || ts.saturating_sub(self.started) >= 60 * SECOND {
+            self.started = ts;
+            self.lineages.clear();
+        }
+        if ts < self.started
+            || self.lineages.len() >= MAX_LINEAGES
+            || self.lineages.contains(&lineage)
+        {
+            return None;
+        }
+        let grouped = !self.lineages.is_empty();
+        self.lineages.push(lineage);
+        Some(grouped)
+    }
+}
+
 struct Rule {
     id: String,
     stages: Vec<Predicate>,
     span: u64,
-    reported: HashMap<u32, u64>,
+    reported: HashMap<u32, ReportWindow>,
 }
 
 fn sequence(eql: Eql) -> Result<Rule> {
@@ -269,7 +298,7 @@ impl Catalog {
         e: &Event,
         t: &mut Tracker,
         family: &Lineage,
-    ) -> Vec<(&'static str, String)> {
+    ) -> Vec<(&'static str, String, bool)> {
         let mut out = Vec::new();
         if self.rules.is_empty() {
             return out;
@@ -309,9 +338,8 @@ impl Catalog {
             if matched {
                 // Always revoke learning, even during output deduplication.
                 family.exclude();
-                let last = rule.reported.entry(e.uid).or_default();
-                if *last == 0 || e.ts.saturating_sub(*last) >= 60 * SECOND {
-                    *last = e.ts;
+                let window = rule.reported.entry(e.uid).or_default();
+                if let Some(grouped) = window.record(e.ts, family.id) {
                     out.push((
                         if rule.span == 0 {
                             "fusion.sigma"
@@ -319,6 +347,7 @@ impl Catalog {
                             "fusion.eql"
                         },
                         rule.id.clone(),
+                        grouped,
                     ));
                 }
             }

@@ -140,7 +140,7 @@ impl Applications {
                 || list.iter().any(|a| a.scope.id == scope.id)
                 || zones
                     .values()
-                    .any(|z| z.cgroup() == Some(scope.id) || z.service_for(grant.uid))
+                    .any(|z| z.owns_scope(scope.id) || z.service_for(grant.uid))
             {
                 return Err("duplicate or overlapping application scope".into());
             }

@@ -128,6 +128,30 @@ impl HierarchicalMarkovScorer {
             regime_id: e.regime(),
         }
     }
+    // Online learning only increments counts. A frozen reference cannot
+    // contain a later event or more observations than its signed watermark.
+    pub(crate) fn consistent_at(&self, committed: u64, current: &Self) -> bool {
+        let mut totals = [0u64; 7];
+        for (&(context, outcome), &count) in &self.counts {
+            if current
+                .counts
+                .get(&(context, outcome))
+                .is_none_or(|&latest| latest < count)
+            {
+                return false;
+            }
+            if outcome == TOTAL {
+                let Some(total) = totals.get_mut((context >> 40) as usize) else {
+                    return false;
+                };
+                *total += u64::from(count);
+            }
+        }
+        // Once full, the model may have skipped unseen outcomes. The first
+        // observation always populated all seven tables.
+        totals.iter().all(|&total| (1..=committed).contains(&total))
+    }
+
     pub(crate) fn parse(bytes: &[u8]) -> Result<Self, &'static str> {
         let data = bytes.strip_prefix(b"HMM1").ok_or("bad model version")?;
         if data.len() > 16 * LIMIT || !data.len().is_multiple_of(16) {

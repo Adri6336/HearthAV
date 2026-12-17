@@ -153,13 +153,19 @@ pub(super) fn render(policy: &Policy, rate_exempt: &[IpAddr]) -> String {
 // Preserve timed kernel objects without dumping peer addresses into user
 // space, resetting timeouts or losing packets in a dump/recreate race. Old
 // chains are released before their static sets, all in one transaction.
-pub(super) fn refresh(policy: &Policy, rate_exempt: &[IpAddr], old: &Layout) -> String {
+pub(super) fn refresh(
+    policy: &Policy,
+    rate_exempt: &[IpAddr],
+    old: &Layout,
+    app_sets: u32,
+) -> String {
     let mut out = format!("delete chain inet avfw {}\n", old.marker);
     for action in ["flush", "delete"] {
         for chain in old.chains() {
             out.push_str(&format!("{action} chain inet avfw {chain}\n"));
         }
     }
+    super::apps::remove_sets(&mut out, app_sets);
     for n in [4, 6] {
         for set in ["protected", "inbound", "c2_", "rate_exempt"] {
             out.push_str(&format!("delete set inet avfw {set}{n}\n"));

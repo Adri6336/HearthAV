@@ -14,7 +14,7 @@ serde_json = "1"
 libc = "0.2"
 tempfile = "3"
 zeroize = "1"
-nix = { version = "0.30", features = ["socket", "user"] }
+nix = { version = "0.30", features = ["socket", "user", "fs"] }
 
 [features]
 synthetic-validation = []
@@ -26,4 +26,9 @@ required-features = ["synthetic-validation"]
 [[example]]
 name = "journal_guest"
 path = "tests/probes/journal_guest.rs"
+required-features = ["synthetic-validation"]
+
+[[example]]
+name = "expired_fixture"
+path = "tests/probes/expired_fixture.rs"
 required-features = ["synthetic-validation"]

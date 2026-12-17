@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 mod handover;
+mod udp;
 use crate::{anchors::Anchors, labels::LABELS, safemode, wire::*};
 pub use handover::Handover;
 use libbpf_rs::{
@@ -47,11 +48,19 @@ fn read(obj: &Object, name: &str, key: &[u8]) -> Result<Vec<u8>> {
         .ok_or_else(|| bad("missing map value"))
 }
 
-fn prepare(lsm: bool, guard: bool) -> Result<Object> {
-    let mut open = ObjectBuilder::default()
-        .open_memory(ELF)
-        .map_err(Error::other)?;
+fn prepare(lsm: bool, guard: bool, observe_udp: bool) -> Result<Object> {
     let btf = Btf::from_vmlinux().map_err(Error::other)?;
+    let mut builder = ObjectBuilder::default();
+    let _types = if observe_udp && btf.type_by_name::<Func>("nft_do_chain").is_none() {
+        let types = udp::module_types()?;
+        builder
+            .btf_custom_path(format!("/proc/self/fd/{}", types.as_raw_fd()))
+            .map_err(Error::other)?;
+        Some(types)
+    } else {
+        None
+    };
+    let mut open = builder.open_memory(ELF).map_err(Error::other)?;
     let arity = |s: &str| {
         btf.type_by_name::<Func>(s)
             .and_then(|f| f.next_type())
@@ -74,6 +83,7 @@ fn prepare(lsm: bool, guard: bool) -> Result<Object> {
         let enable = match prog.name().to_str().unwrap_or("") {
             "guard_bpf4" => lsm && bpf_arity == 4,
             "guard_bpf3" => lsm && bpf_arity == 3,
+            "udp_packet" | "udp_verdict" => lsm && observe_udp,
             name if name.starts_with("guard_") => guard,
             "close_tcp" | "close_udp" => lsm && arity("bpf_sock_destroy") == 1,
             "audit_tasks" | "audit_progs" => lsm,
@@ -174,6 +184,7 @@ fn accepted(frame: &[u8; 128], users: &BTreeMap<u32, Account>) -> bool {
 
 pub struct Plane {
     _links: Vec<Link>,
+    udp_reporting: bool,
     priority: Lane,
     telemetry: Lane,
     _anchors: Vec<File>,
@@ -181,28 +192,45 @@ pub struct Plane {
     users: BTreeMap<u32, Account>,
     pins: BTreeMap<u32, Vec<File>>,
     stubs: BTreeMap<u32, u16>,
+    external: BTreeMap<u64, (u32, u32, File)>,
     epoch: u64,
     slot: u32,
     lsm: bool,
 }
 impl Plane {
     pub fn load(uids: &[u32], lsm: bool) -> Result<Self> {
-        Self::start(uids, lsm, false)
+        Self::start(uids, lsm, false, false)
     }
 
     /// Experimental opt-in mode. Existing FDs, privileged administrators
     /// and PID 1 stay outside the guard. Handover is explicitly managed
     /// by the service manager and does not use persistent bpffs paths.
     pub fn load_guarded(uids: &[u32]) -> Result<Self> {
-        Self::start(uids, true, true)
+        Self::start(uids, true, true, false)
     }
 
-    fn start(uids: &[u32], lsm: bool, guard: bool) -> Result<Self> {
+    /// Enable optional UDP observation only for a managed LSM firewall.
+    pub fn load_firewall(uids: &[u32], guarded: bool) -> Result<Self> {
+        Self::start(uids, true, guarded, true)
+    }
+
+    fn start(uids: &[u32], lsm: bool, guard: bool, firewall: bool) -> Result<Self> {
         enroll(uids)?;
         if safemode(&fs::read_to_string("/proc/cmdline")?) {
             return Err(bad("kernel safe mode"));
         }
-        let obj = prepare(lsm, guard)?;
+        // Optional observation uses module BTF and conntrack fields that
+        // can be absent even when the enforcement hooks are fully supported.
+        // Never downgrade or disable an enforcement hook on probe failure.
+        let observe_udp = lsm
+            && firewall
+            && (Path::new("/sys/kernel/btf/nf_tables").exists()
+                || Btf::from_vmlinux()
+                    .is_ok_and(|btf| btf.type_by_name::<Func>("nft_do_chain").is_some()));
+        let obj = match prepare(lsm, guard, observe_udp) {
+            Err(_) if observe_udp => prepare(lsm, guard, false)?,
+            other => other?,
+        };
         let mut anchors = Anchors::open()?;
         if guard {
             for identity in anchors.guarded()? {
@@ -243,10 +271,19 @@ impl Plane {
         let telemetry = Lane::open(&obj, "rb_telemetry")?;
         let cg = File::open("/sys/fs/cgroup")?;
         let mut links = Vec::new();
+        let mut observers = Vec::new();
         for p in obj
             .progs_mut()
             .filter(|p| p.autoload() && !p.section().as_encoded_bytes().starts_with(b"iter/"))
         {
+            if p.name() == "udp_verdict" || p.name() == "udp_packet" {
+                if let Ok(link) = p.attach() {
+                    if handover::native_link(link.as_fd()) {
+                        observers.push(link);
+                    }
+                }
+                continue;
+            }
             let link = if p.section().as_encoded_bytes().starts_with(b"cgroup/") {
                 p.attach_cgroup(cg.as_raw_fd())
             } else {
@@ -254,8 +291,22 @@ impl Plane {
             };
             links.push(link.map_err(|e| Error::other(format!("attach {:?}: {e}", p.name())))?);
         }
+        let udp_reporting = observers.len() == 2 && udp::enable(&obj).is_ok();
+        if udp_reporting {
+            links.append(&mut observers);
+        }
+        drop(observers);
         if lsm {
             probe(&obj)?;
+            // The load audit is active in both LSM modes. Capture the leader's
+            // kernel identity before any generation becomes eligible for retention.
+            let start: [u8; 8] = read(&obj, "daemon_start", &ZERO)?
+                .try_into()
+                .map_err(|_| bad("invalid daemon identity"))?;
+            if start == [0; 8] {
+                return Err(bad("daemon identity unavailable"));
+            }
+            cfg[8..16].copy_from_slice(&start);
         }
         if guard {
             let protect = |kind: u32, id: u32| -> Result<()> {
@@ -276,18 +327,17 @@ impl Plane {
                 .map_err(Error::other)?
                 .freeze()
                 .map_err(Error::other)?;
-            let start: [u8; 8] = read(&obj, "daemon_start", &ZERO)?
-                .try_into()
-                .map_err(|_| bad("invalid daemon identity"))?;
-            if start == [0; 8] {
-                return Err(bad("daemon identity unavailable"));
-            }
             cfg[4] = 1;
-            cfg[8..16].copy_from_slice(&start);
+        }
+        if lsm {
             put(&obj, "self_protect_cfg", &ZERO, &cfg)?;
+            if read(&obj, "self_protect_cfg", &ZERO)? != cfg {
+                return Err(bad("daemon identity check failed"));
+            }
         }
         Ok(Self {
             _links: links,
+            udp_reporting,
             priority,
             telemetry,
             _anchors: anchors.into_pins(),
@@ -295,10 +345,16 @@ impl Plane {
             users,
             pins: BTreeMap::new(),
             stubs: BTreeMap::new(),
+            external: BTreeMap::new(),
             epoch: 0,
             slot: 0,
             lsm,
         })
+    }
+
+    /// True only when the optional owned-chain UDP observer is attached.
+    pub fn udp_reporting(&self) -> bool {
+        self.udp_reporting
     }
 
     pub fn missing_homes(&self) -> Vec<u32> {
@@ -483,6 +539,54 @@ impl Plane {
             return Err(bad("agent zones require LSM"));
         }
         self.membership("agent_cgroups", cgroup, zone)
+    }
+    /// A blocked scope must retain its AF_UNIX zone check as well as the
+    /// Internet socket quarantine. No DNS listener is necessary to block.
+    pub fn hold_external(&mut self, cgroup: u64, zone: u32) -> Result<()> {
+        if !self.lsm || cgroup <= 1 || zone == 0 {
+            return Err(bad("invalid external scope"));
+        }
+        self.quarantine(cgroup, true)?;
+        self.membership("agent_cgroups", cgroup, zone)?;
+        self.verify_external(cgroup, zone, true)
+    }
+    pub fn verify_external(&self, cgroup: u64, zone: u32, held: bool) -> Result<()> {
+        let key = cgroup.to_ne_bytes();
+        let marker = map(&self.obj, "quarantine_cgroup_map")?
+            .lookup(&key, MapFlags::ANY)
+            .map_err(Error::other)?;
+        if !self.lsm
+            || zone == 0
+            || cgroup <= 1
+            || read(&self.obj, "agent_cgroups", &key)? != zone.to_ne_bytes()
+            || marker != held.then(|| 1u32.to_ne_bytes().to_vec())
+        {
+            return Err(bad("external zone restriction unavailable"));
+        }
+        Ok(())
+    }
+    /// Pass only a verified dedicated cgroup directory to the manager.
+    /// It is an identity pin and confers no freezer or migration rights.
+    pub fn retain_external(
+        &mut self,
+        zone: u32,
+        uid: u32,
+        directory: File,
+        held: bool,
+    ) -> Result<()> {
+        let m = directory.metadata()?;
+        let id = m.ino();
+        if !m.is_dir()
+            || m.dev() != fs::metadata("/sys/fs/cgroup")?.dev()
+            || !self.users.contains_key(&uid)
+            || self.external.contains_key(&id)
+            || self.external.len() >= 32
+        {
+            return Err(bad("unexpected external zone directory"));
+        }
+        self.verify_external(id, zone, held)?;
+        self.external.insert(id, (zone, uid, directory));
+        Ok(())
     }
     /// Only retire a previously pinned, empty job scope. A mismatch cannot
     /// detach a different scope or clear another zone's resolver grants.

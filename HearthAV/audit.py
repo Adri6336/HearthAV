@@ -445,6 +445,25 @@ def check_args(tool, args):
 
 
 def kernel_guidance(rule):
+    if rule == "coverage.udp_reporting":
+        return ("Some apps use a type of connection called UDP that HearthAV can’t fully report on this computer. "
+                "Check your apps during the 30-second trial before keeping a new firewall profile.")
+    if rule == "coverage.zone_paused":
+        return ("Leave the task on hold. Ask an administrator to close the old job and check its isolation "
+                "before starting a new one. You can keep using other apps.")
+    if rule == "coverage.zone_ready":
+        return "Check the task’s status before starting it again. This notice only confirms that its isolation is ready."
+    if rule == "coverage.learning_expired":
+        return ("After more than seven days without an update, HearthAV starts learning your usual activity again. "
+                "You can keep using the computer normally.")
+    if rule == "coverage.learning_integrity":
+        return ("Ask an administrator to check the saved history, signing key and system clock. Keep the original "
+                "file for review. Your file scans and live protection work independently.")
+    if rule == "coverage.journal_loss":
+        return "Ask an administrator to check the system log around this time. Activity may be missing some entries."
+    if rule == "journal.ssh_unattributed":
+        return ("A failed remote sign-in does not mean someone gained access. If attempts keep happening, ask an "
+                "administrator to review remote access and check the sign-in log.")
     if rule in ("fw.rollback", "fw.shadow_complete"):
         return "Open Network and check the current profile before trying any further changes."
     if rule == "fw.tamper":

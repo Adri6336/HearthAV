@@ -5,6 +5,8 @@ import shutil
 import subprocess
 
 SETUP = r"""
+/bin/hearth-ip -6 addr add 2001:db8:7::1/64 dev local0 nodad
+touch /run/udp6-fixture
 app=/sys/fs/cgroup/hearth.slice/hearth-agent.slice/hearth-agent-editor.scope
 mkdir -p "$app"
 chown 980:980 "$app/cgroup.freeze"
@@ -17,6 +19,8 @@ set -e
 /bin/hearth-ip link set remote0 netns server
 /bin/hearth-ip netns exec server /bin/hearth-ip addr add 198.51.100.2/24 dev remote0
 /bin/hearth-ip netns exec server /bin/hearth-ip link set remote0 up
+/bin/hearth-ip netns exec server /bin/hearth-ip -6 addr add 2001:db8:7::2/64 dev remote0 nodad
+/bin/desktop udp-replies
 /bin/hearth-ip netns exec server /bin/controls listen &
 server=$!
 while ! test -f /run/app-listener; do kill -0 "$server"; sleep .1; done
@@ -42,6 +46,7 @@ owner /bin/controls block
 in_group allow
 in_group block
 "$ctl" app always "$token"
+/bin/packet-counts granted
 in_group allow
 in_group allow
 owner /bin/controls block
@@ -50,6 +55,7 @@ grep -q 'frozen 1' "$app/cgroup.events"
 "$ctl" app resume "$token"
 in_group allow
 "$ctl" app block "$token"
+/bin/packet-counts revoked
 in_group block
 mkdir "$app/nested"
 if "$ctl" app pause "$token"; then exit 1; fi
@@ -114,6 +120,9 @@ def stage(root, modules, systemd, guarded):
         shutil.copy(next(modules.rglob(name+".ko")),root)
     subprocess.run(["cc","-Wall","-Wextra","-Werror","-O2","-static",
                     Path(__file__).with_name("controls.c"),"-o",root/"bin/controls"],check=True)
+    subprocess.run(["cc","-Wall","-Wextra","-Werror","-O2",
+                    Path(__file__).with_name("packet_counts.c"),"-l:libnftables.so.1",
+                    "-o",root/"bin/packet-counts"],check=True)
     script = root/("check" if systemd else "init")
     text = script.read_text()
     marker = "echo enabled >/etc/hearthd/firewall"

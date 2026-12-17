@@ -29,6 +29,7 @@ const MAX_LINKS: usize = 96;
 const PIN_BATCH: usize = 160;
 const MAX_PINS: usize = 3 + 256 + 64 * (4 + 16);
 const MAGIC: &[u8] = b"hearth inode pins v1";
+const SCOPE: &[u8] = b"hearth scope v1";
 const NAME: &str = "hearth-bpf-v1-";
 
 fn send(sock: &UnixDatagram, msg: &[u8], fds: &[RawFd]) -> Result<()> {
@@ -71,10 +72,17 @@ fn barrier(sock: &UnixDatagram) -> Result<()> {
     Ok(())
 }
 
+/// Optional probes must also survive manager handover. Exclude fallback
+/// attachments without a kernel link identity before advertising coverage.
+pub(super) fn native_link(fd: impl AsFd) -> bool {
+    Inventory::default().link(fd).is_ok()
+}
+
 #[derive(Default)]
 struct Inventory {
     links: BTreeSet<(u32, u32, u32)>,
     pins: Vec<(u64, u64, bool)>,
+    scopes: BTreeMap<u64, (u32, u32, File)>,
 }
 impl Inventory {
     fn link(&mut self, fd: impl AsFd) -> Result<()> {
@@ -114,26 +122,46 @@ impl Inventory {
         self.pins.push((st.dev(), st.ino(), st.is_dir()));
         Ok(())
     }
+    fn scope(&mut self, zone: u32, uid: u32, pin: File) -> Result<()> {
+        let st = pin.metadata()?;
+        if !st.is_dir()
+            || st.dev() != fs::metadata("/sys/fs/cgroup")?.dev()
+            || st.ino() <= 1
+            || !(1000..60000).contains(&uid)
+            || zone == 0
+            || self.scopes.len() >= 32
+            || self.scopes.insert(st.ino(), (zone, uid, pin)).is_some()
+        {
+            return Err(bad("invalid external scope pin"));
+        }
+        Ok(())
+    }
     // A consistency check over the manager-owned descriptors, never a
     // signature or a source of policy. The replacement always reloads
     // trusted configuration, executable identities and the confirmed policy.
-    fn name(mut self) -> Result<String> {
+    fn name(&mut self) -> Result<String> {
         if self.links.is_empty() || self.pins.is_empty() {
             return Err(bad("incomplete BPF generation"));
         }
         self.pins.sort_unstable();
         let mut hash = Sha256::new();
         hash.update(NAME);
-        for (link, prog, kind) in self.links {
+        for (link, prog, kind) in &self.links {
             hash.update([b'L']);
             hash.update(link.to_le_bytes());
             hash.update(prog.to_le_bytes());
             hash.update(kind.to_le_bytes());
         }
-        for (dev, ino, dir) in self.pins {
+        for &(dev, ino, dir) in &self.pins {
             hash.update([b'P', u8::from(dir)]);
             hash.update(dev.to_le_bytes());
             hash.update(ino.to_le_bytes());
+        }
+        for (id, (zone, uid, _)) in &self.scopes {
+            hash.update([b'Z']);
+            hash.update(id.to_le_bytes());
+            hash.update(zone.to_le_bytes());
+            hash.update(uid.to_le_bytes());
         }
         Ok(format!("{NAME}{:x}", hash.finalize()))
     }
@@ -171,6 +199,16 @@ fn inspect_pins(socket: &File, inventory: &mut Inventory) -> Result<()> {
         }
         msg.bytes
     };
+    if let Some([a, b, c, d, e, f, g, h]) = text.get(..n).and_then(|t| t.strip_prefix(SCOPE)) {
+        if pins.len() != 1 {
+            return Err(bad("unexpected external pin count"));
+        }
+        return inventory.scope(
+            u32::from_le_bytes([*a, *b, *c, *d]),
+            u32::from_le_bytes([*e, *f, *g, *h]),
+            pins.pop().ok_or_else(|| bad("missing external scope"))?,
+        );
+    }
     if text.get(..n) != Some(MAGIC) || pins.is_empty() || pins.len() > PIN_BATCH {
         return Err(bad("unrecognized inode inventory"));
     }
@@ -215,6 +253,7 @@ pub struct Handover {
     managed: bool,
     previous: BTreeMap<String, Vec<File>>,
     committed: bool,
+    scopes: BTreeMap<u64, (u32, u32, File)>,
 }
 impl Handover {
     /// Call exactly once at service startup, before opening other descriptors.
@@ -248,6 +287,7 @@ impl Handover {
             };
             previous.entry(name).or_default().push(handle);
         }
+        let mut scopes = BTreeMap::new();
         for (expected, files) in &previous {
             let mut inventory = Inventory::default();
             for file in files {
@@ -260,12 +300,26 @@ impl Handover {
             if inventory.name()? != *expected {
                 return Err(bad("incomplete or changed kernel descriptor set"));
             }
+            for (id, (zone, uid, pin)) in inventory.scopes {
+                if let Some((z, u, _)) = scopes.insert(id, (zone, uid, pin)) {
+                    if z != zone || u != uid {
+                        return Err(bad("conflicting retained scopes"));
+                    }
+                }
+            }
         }
         Ok(Self {
             managed,
             previous,
             committed: false,
+            scopes,
         })
+    }
+
+    /// Validated dedicated directory identities from previous generations.
+    /// Keep the actual link set until every survivor has a replacement fence.
+    pub fn take_external(&mut self) -> Vec<(u32, u32, File)> {
+        std::mem::take(&mut self.scopes).into_values().collect()
     }
 
     /// Called only after live probes, policy restoration and scope binding.
@@ -313,6 +367,9 @@ impl Handover {
             inventory.pin(file)?;
             pins.push(file.as_raw_fd());
         }
+        for (zone, uid, file) in plane.external.values() {
+            inventory.scope(*zone, *uid, file.try_clone()?)?;
+        }
         let name = inventory.name()?;
         if self.previous.contains_key(&name) {
             return Err(bad("duplicate kernel generation"));
@@ -322,6 +379,16 @@ impl Handover {
         for group in pins.chunks(PIN_BATCH) {
             let (writer, reader) = UnixDatagram::pair()?;
             send(&writer, MAGIC, group)?;
+            descriptors.push(reader.as_raw_fd());
+            checks.push(writer);
+            batches.push(reader);
+        }
+        for (zone, uid, file) in inventory.scopes.values() {
+            let (writer, reader) = UnixDatagram::pair()?;
+            let mut record = SCOPE.to_vec();
+            record.extend_from_slice(&zone.to_le_bytes());
+            record.extend_from_slice(&uid.to_le_bytes());
+            send(&writer, &record, &[file.as_raw_fd()])?;
             descriptors.push(reader.as_raw_fd());
             checks.push(writer);
             batches.push(reader);
@@ -361,6 +428,7 @@ mod tests {
         Inventory {
             links: BTreeSet::from([(1, 2, 3)]),
             pins: Vec::new(),
+            scopes: BTreeMap::new(),
         }
     }
 

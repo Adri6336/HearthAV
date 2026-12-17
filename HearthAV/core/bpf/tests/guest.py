@@ -295,6 +295,8 @@ def main():
                         help="test daemon policy changes with matching uncompressed guest modules")
     parser.add_argument("--systemd", action="store_true", help="test the actual daemon unit in the dev3 guest")
     persistence = parser.add_mutually_exclusive_group()
+    persistence.add_argument("--providers", type=Path, help="test journal and learning with expired_fixture output")
+    persistence.add_argument("--zones", action="store_true", help="test occupied external scope recovery")
     persistence.add_argument("--reboots", action="store_true", help="pending policy, rollback, recovery boot, normal boot")
     persistence.add_argument("--handover", action="store_true", help="test crash and clean restart, then admin stop")
     persistence.add_argument("--recovery", type=Path, metavar="BINARY", help="test start limit and recovery unit")
@@ -307,6 +309,11 @@ def main():
     parser.add_argument("--firmware")
     parser.add_argument("--no-bpf-lsm", action="store_true")
     args = parser.parse_args()
+    if args.providers and (not args.systemd or args.controls or args.jobs or args.no_bpf_lsm
+                           or args.guarded or args.firewall):
+        parser.error("--providers requires a separate LSM --systemd guest")
+    if args.zones and (not args.systemd or args.controls or args.jobs or args.no_bpf_lsm):
+        parser.error("--zones requires its own LSM --systemd guest")
     if args.reboots and (not args.systemd or not args.firewall or args.controls or args.jobs or args.guarded):
         parser.error("--reboots requires a separate --systemd --firewall guest")
     if args.controls and (not args.firewall or args.no_bpf_lsm or args.handover or args.recovery):
@@ -363,6 +370,10 @@ def main():
             (root/"init").chmod(0o755)
         if args.firewall:
             stage_firewall(root, args.firewall, args.systemd)
+        if args.providers:
+            runpy.run_path(str(Path(__file__).with_name("providers.py")))["stage"](root, args.providers)
+        if args.zones:
+            runpy.run_path(str(Path(__file__).with_name("zones.py")))["stage"](root)
         if args.handover or args.recovery:
             stage_handover(root, args.recovery)
         if args.controls:
@@ -389,7 +400,7 @@ def main():
             return
         try:
             result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                stdin=subprocess.DEVNULL, env=dict(os.environ,TMPDIR=folder), timeout=510 if args.handover or args.jobs or args.recovery or args.controls else 240)
+                                stdin=subprocess.DEVNULL, env=dict(os.environ,TMPDIR=folder), timeout=510 if args.handover or args.zones or args.jobs or args.recovery or args.controls else 240)
         except subprocess.TimeoutExpired as exc:
             print((exc.stdout or b"").decode(errors="replace"))
             raise SystemExit("Guest timed out") from exc
@@ -402,6 +413,10 @@ def main():
             raise SystemExit("Application controls failed")
         if args.jobs and "ONLINE_SERVICE_LIFECYCLE_PASS" not in text.splitlines():
             raise SystemExit("Online service lifecycle failed")
+        if args.providers and "PROVIDERS_PASS" not in text.splitlines():
+            raise SystemExit("Journal and checkpoint recovery failed")
+        if args.zones and "EXTERNAL_RECOVERY_PASS" not in text.splitlines():
+            raise SystemExit("External zone recovery failed")
         if args.handover and "ADMIN_STOP_PASS" not in text.splitlines():
             raise SystemExit("Handover verification failed")
         if args.recovery and ("CRASH_LIMIT_RECOVERY_PASS" not in text.splitlines() or

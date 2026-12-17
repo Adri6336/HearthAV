@@ -232,6 +232,22 @@ impl Host {
     }
     fn admin(&mut self, data: &[u8]) -> Result<String> {
         let raw = std::str::from_utf8(data)?;
+        if let Some(args) = raw.strip_prefix("zone-ready ") {
+            if !self.retained || self.coverage != "lsm" || self.syncing {
+                return Err("requires retained kernel protection".into());
+            }
+            let (zone, inode) = args.split_once(' ').ok_or("expected zone and inode")?;
+            let id = zone.parse::<u32>()?;
+            let cg = inode.parse::<u64>()?;
+            if id.to_string() != zone || cg.to_string() != inode {
+                return Err("invalid zone or inode".into());
+            }
+            self.zones
+                .get(&id)
+                .ok_or("unknown zone")?
+                .ready_for(self.plane.as_ref().ok_or("no kernel coverage")?, cg)?;
+            return Ok("ready".into());
+        }
         if let Some(args) = raw.strip_prefix("job-bind ") {
             if !self.retained || self.coverage != "lsm" || self.syncing {
                 return Err("requires retained kernel protection".into());
@@ -315,11 +331,16 @@ impl Host {
         }
         if let Some(id) = raw.strip_prefix("release ") {
             let zone = id.parse::<u32>()?;
-            let uid = self
-                .zones
-                .get_mut(&zone)
-                .ok_or("unknown zone")?
-                .release(self.plane.as_mut().ok_or("no kernel coverage")?)?;
+            let group = self.zones.get_mut(&zone).ok_or("unknown zone")?;
+            let paused = group.paused();
+            let uid = group.release(self.plane.as_mut().ok_or("no kernel coverage")?)?;
+            if paused && !self.zones.values().any(|z| z.uid() == uid && z.paused()) {
+                self.ledger
+                    .add("coverage.zone_ready", json!({"uid":uid,"zone":zone}))?;
+                if let Some(client) = self.clients.get_mut(&uid) {
+                    client.push("coverage.zone_ready", 0);
+                }
+            }
             self.ledger
                 .add("agent.released", json!({"uid":uid,"zone":zone}))?;
             return Ok("released".into());
@@ -451,7 +472,8 @@ impl Host {
                     self.firewall.is_some(),
                     d.rows,
                     d.shadow_count,
-                    d.latest
+                    d.latest,
+                    self.zones.values().any(|z| z.paused() && z.uid() == uid)
                 ]);
                 let _ = ipc::send(&peer, &serde_json::to_vec(&packet)?, None);
             }
@@ -512,11 +534,21 @@ pub(super) fn run() -> Result<()> {
         .split_whitespace()
         .any(|p| matches!(p, "hearth.safemode=1" | "avfw.safemode=1"));
     let mode = config("kernel")?.unwrap_or("lsm".into());
+    let controlled = config("firewall")?.as_deref() == Some("enabled");
+    if controlled && !safe && matches!(mode.as_str(), "lsm" | "guarded") {
+        // The optional reporting hook checks module BTF while loading.
+        // A failed inventory must not disable enforcement. Firewall::open
+        // independently verifies ownership and restores the confirmed policy.
+        let _ = hearth_netlink::probe_firewall();
+    }
     let mut ledger = Ledger::open(&state.join("activity.sqlite"))?;
     let (mut plane, coverage) = if safe {
         (None, "safe")
     } else {
         match mode.as_str() {
+            "lsm" | "guarded" if controlled => {
+                (Some(Plane::load_firewall(&ids, mode == "guarded")?), "lsm")
+            }
             "lsm" => (Some(Plane::load(&ids, true)?), "lsm"),
             "guarded" => (Some(Plane::load_guarded(&ids)?), "lsm"),
             "cgroup" => (Some(Plane::load(&ids, false)?), "cgroup"),
@@ -550,7 +582,6 @@ pub(super) fn run() -> Result<()> {
             }
         }
     }
-    let controlled = config("firewall")?.as_deref() == Some("enabled");
     if controlled && safe {
         hearth_netlink::safe_mode(state)?;
     }
@@ -564,14 +595,25 @@ pub(super) fn run() -> Result<()> {
     }
     ledger.add("coverage.start", json!({"mode":coverage}))?;
     ledger.publish(runtime)?;
+    let retained_scopes = handover.take_external();
     let zones = if !safe {
-        if let Some(text) = config("zones")? {
+        let text = config("zones")?.unwrap_or_default();
+        if !text.is_empty() {
+            if coverage != "lsm" {
+                return Err("external zones require BPF LSM".into());
+            }
             Zone::enroll(
                 &text,
                 plane.as_mut().ok_or("zones need kernel monitoring")?,
                 &ids,
+                retained_scopes,
             )?
         } else {
+            for (_, _, pin) in retained_scopes {
+                if hearth_contain::Scope::previous(pin)?.is_some() {
+                    return Err("drain occupied external scopes before removing zones".into());
+                }
+            }
             BTreeMap::new()
         }
     } else {
@@ -605,6 +647,24 @@ pub(super) fn run() -> Result<()> {
         shadow_until: None,
     };
     host.sync_plane()?;
+    if host.coverage == "lsm"
+        && host.firewall.is_some()
+        && !host.plane.as_ref().is_some_and(Plane::udp_reporting)
+    {
+        host.notice("coverage.udp_reporting")?;
+    }
+    for (&id, z) in &host.zones {
+        if z.paused() {
+            eprintln!(
+                "External zone {id} paused. Drain and verify the empty scope before release."
+            );
+            host.ledger
+                .add("coverage.zone_paused", json!({"uid":z.uid(),"zone":id}))?;
+            if let Some(client) = host.clients.get_mut(&z.uid()) {
+                client.push("coverage.zone_paused", 0);
+            }
+        }
+    }
     let mut control = Listener::bind(&runtime.join("control"), 0o600)?;
     let mut feed = Listener::bind(&runtime.join("feed"), 0o622)?;
     let mut pipeline = Pipeline::default();
@@ -628,11 +688,20 @@ pub(super) fn run() -> Result<()> {
             sock.connect(path)?;
         }
         sock.set_nonblocking(true)?;
+        if let Some(plane) = host.plane.as_ref() {
+            for zone in host.zones.values() {
+                zone.verify(plane)?;
+            }
+        }
         let retained = handover.commit(host.plane.as_ref(), &sock)?;
         host.retained = retained;
         host.ledger
             .add("coverage.handover", json!({"retained":retained}))?;
-        sock.send(b"READY=1\nSTATUS=Unified monitor initialized")?;
+        if host.zones.values().any(Zone::paused) {
+            sock.send(b"READY=1\nSTATUS=Protection running. External job paused pending administrator review")?;
+        } else {
+            sock.send(b"READY=1\nSTATUS=Unified monitor initialized")?;
+        }
         Some(sock)
     } else {
         None
@@ -642,8 +711,16 @@ pub(super) fn run() -> Result<()> {
     let mut dirty = false;
     let mut idle = Instant::now();
     let mut invalid = false;
+    let mut zone_warning = host.zones.values().any(Zone::paused);
     loop {
         host.tick()?;
+        let unavailable = host.zones.values().any(Zone::paused);
+        if zone_warning && !unavailable {
+            if let Some(sock) = &notify {
+                let _ = sock.send(b"STATUS=Unified monitor initialized");
+            }
+        }
+        zone_warning = unavailable;
         if watch.elapsed() >= Duration::from_secs(2) {
             if let Some(sock) = &notify {
                 let _ = sock.send(b"WATCHDOG=1");
@@ -669,7 +746,7 @@ pub(super) fn run() -> Result<()> {
             };
             let _ = ipc::send(client, if accepted { b"staged" } else { b"rejected" }, None);
         }
-        dirty |= analysis.tick(&pipeline, &mut host)?;
+        dirty |= analysis.tick(&mut pipeline, &mut host)?;
         if checkpoint.elapsed() >= Duration::from_secs(2) {
             if dirty || idle.elapsed() >= Duration::from_secs(10) {
                 host.ledger.publish(runtime)?;
@@ -779,10 +856,12 @@ pub(super) fn run() -> Result<()> {
                 dirty = true;
                 if c.rule == "fw.shadow" {
                     client.shadow_count = client.shadow_count.saturating_add(1);
-                } else if c.major {
+                } else if c.major && !c.grouped {
                     client.latest = Some(json!([client.serial + 1, c.factors]));
                 }
-                client.push(c.rule, c.pid);
+                if !c.grouped {
+                    client.push(c.rule, c.pid);
+                }
                 if let (Some(zone), Some(p)) = (host.zones.get_mut(&c.zone_id), host.plane.as_mut())
                 {
                     if zone.matches(&c) {

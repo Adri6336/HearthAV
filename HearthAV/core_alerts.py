@@ -203,13 +203,20 @@ UNIFIED = {
     "app.paused": "HearthAV paused a managed app after a serious alert. Open Network to review it.",
     "coverage.apps": "App permissions are temporarily unavailable. Strict mode is still blocking those connections.",
     "coverage.learning": "The saved activity baseline could not be verified or updated. Live monitoring continues.",
+    "coverage.learning_expired": "HearthAV archived old activity history and started learning again. Protection is still running.",
+    "coverage.learning_integrity": "HearthAV couldn’t verify your saved activity history. Monitoring continues, but saving is paused.",
+    "coverage.zone_paused": "An online task is on hold. Ask an administrator to check it before restarting it.",
+    "coverage.zone_ready": "The online task can be started again. Check with your administrator if you still need it.",
     "coverage.rules": "Extra detection rules could not be loaded. Built-in checks continue.",
     "coverage.journal": "The optional system activity stream is unavailable. Check its service.",
+    "coverage.journal_loss": "Some system events couldn’t be read. Activity may be incomplete.",
+    "coverage.udp_reporting": "Some network alerts may be missing. This affects reporting, including the Preview count.",
     "fw.feed_expired": "An expired threat list was removed. Check for an updated list.",
     "fusion.sigma": "An app matched a detection rule. Review its recent actions.",
     "fusion.eql": "A sequence of actions matched a detection rule. Review the app before continuing.",
     "fusion.slow_drift": "The usual activity for this account has changed over time. Check for new apps or workflows.",
     "journal.auth_failed": "A sign-in attempt failed. Check whether it was yours.",
+    "journal.ssh_unattributed": "A remote sign-in attempt failed on this computer. HearthAV couldn’t link it to an account.",
     "journal.ssh_session": "A remote sign-in session started. Check whether you expected it.",
     "journal.privileged_session": "An administrator session started. Check whether you expected it.",
     "journal.timer_started": "A scheduled task started. Check whether you recognize it.",
@@ -274,10 +281,12 @@ FACTORS = {"target": "what the program accessed", "transition": "the order of ac
 
 
 def validate_unified(packet, now):
-    if type(packet) is not list or len(packet) not in (7, 9):
+    if type(packet) is not list or len(packet) not in (7, 9, 10):
         raise ValueError("Invalid packet")
     epoch, mode, profile, pending, partial, control, alerts = packet[:7]
-    count, latest = packet[7:] or (0, None)
+    count, latest = packet[7:9] or (0, None)
+    if len(packet) == 10 and type(packet[9]) is not bool:
+        raise ValueError("Invalid task status")
     if type(count) is not int or not 0 <= count < 1 << 64:
         raise ValueError("Invalid observation count")
     if latest is not None:
@@ -328,7 +337,8 @@ class Unified:
             self.status = {"mode": "unavailable"}
             return
         self.status = dict(mode=mode, profile=profile, pending=pending, partial=partial, control=control)
-        count, latest = packet[7:] or (0, None)
+        count, latest = packet[7:9] or (0, None)
+        self.status["zones_unavailable"] = len(packet) == 10 and packet[9]
         self.status["preview_count"] = count
         if latest and any(row[0] == latest[0] and row[1] == "fusion.major" for row in rows):
             self.status["factors"] = [key for key, value in latest[1]]
@@ -345,6 +355,10 @@ class Unified:
                 history = True
             elif rule == "sensor.telemetry_loss":
                 emit("error", "HearthAV", NOTICES["telemetry_loss"])
+            elif rule in ("coverage.learning_expired", "coverage.zone_ready"):
+                emit("change", "HearthAV", UNIFIED[rule])
+            elif rule == "journal.ssh_unattributed":
+                emit("review", "System activity", UNIFIED[rule])
             elif rule in ("journal.timer_started", "journal.ssh_session", "journal.privileged_session"):
                 emit("change", "System activity", UNIFIED[rule])
             elif rule.startswith("coverage."):

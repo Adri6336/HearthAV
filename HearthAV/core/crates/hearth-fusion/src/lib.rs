@@ -34,6 +34,8 @@ pub struct Card {
     pub rule: &'static str,
     /// Identifier of an administrator-defined advisory. Never a command.
     pub external_id: Option<String>,
+    /// Preserve this lineage in the ledger under the existing desktop notice.
+    pub grouped: bool,
     pub major: bool,
     pub score: f32,
     pub p: f32,
@@ -175,6 +177,30 @@ impl Pipeline {
         let mut proc = self.graph.begin(&e);
         let family = proc.lineage.clone();
         let mut l = family.lock().unwrap();
+        // A bound UDP send already has a normal activity frame from
+        // socket_sendmsg. Its later packet verdict may arrive first via
+        // the priority lane. Apply exclusion and the same lineage cooldown
+        // in either order, without a second score, transition or observation.
+        if matches!(e.reason, Reason::PacketDenied | Reason::PacketShadow) {
+            l.exclude();
+            if let Some(rule) = rules::reason_rule(e.reason).filter(|&r| l.report(r, e.ts)) {
+                cards.push(Card {
+                    rule: rule.id(),
+                    uid: e.uid,
+                    pid: e.pid,
+                    start: e.start,
+                    ts: e.ts,
+                    zone_id: e.zone_id,
+                    cgroup: e.cgroup,
+                    lineage: l.id,
+                    p: 1.,
+                    ..Card::default()
+                });
+            }
+            drop(l);
+            self.graph.finish(&e, proc, false);
+            return Ok(cards);
+        }
         let known = self.graph.lookup(&e, &mut l);
         let source = rules::provenance(&e, &mut proc, &mut l, known);
         if e.kind == Kind::Exec && e.reason == Reason::None {
@@ -281,10 +307,11 @@ impl Pipeline {
                 .map(|t| (t.feature, t.surprisal_nats)),
             ..Card::default()
         };
-        for (rule, id) in matches {
+        for (rule, id, grouped) in matches {
             cards.push(Card {
                 rule,
                 external_id: Some(id),
+                grouped,
                 ..card.clone()
             });
         }
@@ -320,5 +347,82 @@ impl Pipeline {
         drop(l);
         self.graph.finish(&e, proc, source);
         Ok(cards)
+    }
+}
+
+#[cfg(test)]
+mod udp_tests {
+    use super::*;
+    use std::sync::atomic::Ordering;
+
+    fn make_frame(ts: u64, reason: Reason) -> [u8; 128] {
+        let mut f = [0; 128];
+        f[..8].copy_from_slice(&ts.to_le_bytes());
+        f[8] = 1;
+        f[48] = 7;
+        f[60] = Kind::Sendmsg as u8;
+        f[64] = Class::Udp as u8;
+        f[68..72].copy_from_slice(&1000u32.to_le_bytes());
+        f[104..108].copy_from_slice(&[198, 51, 100, 2]);
+        f[120..122].copy_from_slice(&4321u16.to_le_bytes());
+        f[122] = 2;
+        f[123] = 17;
+        f[124] = reason as u8;
+        f
+    }
+
+    #[test]
+    fn packet_supplement_keeps_cooldown_and_exclusion_without_replaying_activity(
+    ) -> Result<(), &'static str> {
+        for (reason, original, rule) in [
+            (
+                Reason::PacketDenied,
+                Reason::Uncategorized,
+                "fw.uncategorized",
+            ),
+            (Reason::PacketShadow, Reason::Shadow, "fw.shadow"),
+        ] {
+            for priority_first in [false, true] {
+                let mut pipeline = Pipeline::default();
+                let regular = make_frame(SECOND, Reason::None);
+                let decision = make_frame(SECOND + 1, reason);
+                let mut observations = 0;
+                for frame in if priority_first {
+                    [&decision, &regular]
+                } else {
+                    [&regular, &decision]
+                } {
+                    let cards =
+                        pipeline.feed_observed(frame, Context::default(), |_| observations += 1)?;
+                    if frame == &decision {
+                        assert!(
+                            matches!(&cards[..],[c] if !c.major && c.rule==rule && c.p==1.0 && c.score==0.0 && c.pid==7)
+                        );
+                    } else {
+                        assert!(cards.is_empty());
+                    }
+                }
+                assert_eq!(observations, 1);
+                let evt = Event::decode(&decision)?;
+                let proc = pipeline.graph.begin(&evt);
+                {
+                    let l = proc.lineage.lock().map_err(|_| "poisoned lineage")?;
+                    assert!(l.unsafe_lineage.load(Ordering::Relaxed));
+                    assert_eq!(l.previous, [Kind::Sendmsg as u8 + 1, 0]);
+                    assert_eq!(l.last_event, SECOND);
+                }
+                pipeline.graph.finish(&evt, proc, false);
+                assert!(pipeline
+                    .feed_with_context(&make_frame(SECOND + 2, original), Context::default())?
+                    .is_empty());
+                assert!(pipeline
+                    .feed_with_context(&make_frame(60 * SECOND, reason), Context::default())?
+                    .is_empty());
+                assert!(
+                    matches!(&pipeline.feed_with_context(&make_frame(62*SECOND,reason),Context::default())?[..],[c] if c.rule==rule)
+                );
+            }
+        }
+        Ok(())
     }
 }

@@ -30,6 +30,13 @@ const LAST_GOOD: &str = "fw-confirmed.toml";
 const CONFIRM: Duration = Duration::from_secs(30);
 const SHADOW: Duration = Duration::from_secs(24 * 3600);
 
+/// Request the existing table inventory without changing policy. On an
+/// opted-in host this lets the kernel resolve the nftables subsystem before
+/// the loader checks for the optional UDP observation hook.
+pub fn probe_firewall() -> Result<(), String> {
+    runtime::existing().map(|_| ())
+}
+
 // CLOCK_BOOTTIME includes suspend. Moving the wall clock or closing a
 // laptop must never extend a preview or a lockout confirmation window.
 fn uptime() -> Result<Duration, String> {

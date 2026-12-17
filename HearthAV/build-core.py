@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 VERSION = "0.1.0~rc1"
 DEB = f"hearthav-core_{VERSION}_amd64.deb"
-UNIFIED_VERSION = "0.2.0~dev5"
+UNIFIED_VERSION = "0.2.0~dev5.1"
 UNIFIED_DEB = f"hearthav-core_{UNIFIED_VERSION}_amd64.deb"
 
 

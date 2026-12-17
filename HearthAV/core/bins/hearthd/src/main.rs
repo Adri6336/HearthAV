@@ -10,6 +10,7 @@ fn record(c: &Card) -> Value {
         "lineage":c.lineage,"rule":c.rule,"major":c.major,"score":c.score,"p":c.p,"factors":c.factors});
     if let (Some(id), Some(map)) = (&c.external_id, value.as_object_mut()) {
         map.insert("external".into(), json!(id));
+        map.insert("grouped".into(), json!(c.grouped));
     }
     value
 }

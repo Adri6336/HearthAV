@@ -32,7 +32,7 @@ wire_enum!(Kind: Fork,Exec,Exit,Open,Write,Connect,Sendmsg,Memfd,Execveat,Rwx,
            Truncate,Loss,Heartbeat);
 wire_enum!(Class: Other,Credential,Document,Persistence,Download,Tcp,Udp,Dns,
            LocalDns,MemfdExec,UserExec,Interpreter,SensitivePersistence);
-wire_enum!(Reason: None,File,SelfDefense,Quarantine,Feed,Zone,Uncategorized,Shadow,RogueBpf);
+wire_enum!(Reason: None,File,SelfDefense,Quarantine,Feed,Zone,Uncategorized,Shadow,RogueBpf,PacketDenied,PacketShadow);
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -131,6 +131,22 @@ impl Event {
                 || e.dev != 0)
         {
             return Err("invalid program-load notice");
+        }
+        // A packet supplement is valid only for an already observed named
+        // UDP send. It cannot masquerade as a process or file operation.
+        if matches!(e.reason, Reason::PacketDenied | Reason::PacketShadow)
+            && (e.kind != Kind::Sendmsg
+                || e.protocol != 17
+                || matches!(e.port, 0 | 67 | 547)
+                || e.class != if e.port == 53 { Class::Dns } else { Class::Udp }
+                || e.ino != 0
+                || e.dev != 0
+                || e.generation != 0
+                || e.destination().is_none_or(|ip| {
+                    ip.is_unspecified() || ip.is_loopback() || ip != ip.to_canonical()
+                }))
+        {
+            return Err("invalid UDP packet decision");
         }
         use Kind::*;
         if matches!(e.kind, Loss | Heartbeat) {
@@ -251,5 +267,59 @@ mod tests {
         b[8] = 0;
         b[48] = 0;
         assert!(Event::decode(&b).is_ok());
+    }
+}
+
+#[test]
+fn udp_packet_decisions_are_strictly_scoped() {
+    for tag in [Reason::PacketDenied, Reason::PacketShadow] {
+        for (port, class) in [(53u16, Class::Dns), (8500, Class::Udp)] {
+            let mut frame = [0; V2_SIZE];
+            frame[0] = 1;
+            frame[8] = 1;
+            frame[48] = 5;
+            frame[60] = Kind::Sendmsg as u8;
+            frame[64] = class as u8;
+            frame[68..72].copy_from_slice(&1000u32.to_le_bytes());
+            frame[104..108].copy_from_slice(&[198, 51, 100, 2]);
+            frame[120..122].copy_from_slice(&port.to_le_bytes());
+            frame[122] = 2;
+            frame[123] = 17;
+            frame[124] = tag as u8;
+            assert!(matches!(Event::decode(&frame), Ok(e) if e.reason==tag));
+            for (index, bad) in [
+                (32, 1),
+                (56, 1),
+                (60, Kind::Connect as u8),
+                (64, Class::Tcp as u8),
+                (88, 1),
+                (104, 127),
+                (122, 0),
+                (123, 6),
+                (124, 11),
+            ] {
+                let mut malformed = frame;
+                malformed[index] = bad;
+                assert!(Event::decode(&malformed).is_err());
+            }
+            for bad in [0u16, 67, 547, if port == 53 { 8500 } else { 53 }] {
+                let mut malformed = frame;
+                malformed[120..122].copy_from_slice(&bad.to_le_bytes());
+                assert!(Event::decode(&malformed).is_err());
+            }
+            frame[122] = 10;
+            frame[104..120].copy_from_slice(&std::net::Ipv6Addr::LOCALHOST.octets());
+            assert!(Event::decode(&frame).is_err());
+            frame[104..120].copy_from_slice(
+                &std::net::Ipv4Addr::new(192, 0, 2, 1)
+                    .to_ipv6_mapped()
+                    .octets(),
+            );
+            assert!(Event::decode(&frame).is_err());
+            frame[104..120].copy_from_slice(
+                &std::net::Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1).octets(),
+            );
+            assert!(matches!(Event::decode(&frame), Ok(e) if e.reason==tag));
+        }
     }
 }

@@ -3,8 +3,8 @@
 //! protection, replace the disputed file, or affect a different account.
 use super::*;
 use hearth_fusion::{
-    checkpoint::{Snapshot, Store},
-    journal::Journal,
+    checkpoint::{Maintenance, Restore, Snapshot, Store},
+    journal::{Journal, SSH_UNATTRIBUTED},
 };
 use std::os::unix::fs::OpenOptionsExt;
 use std::{
@@ -17,7 +17,7 @@ struct WriteTask {
     uid: u32,
     started: Instant,
     warned: bool,
-    task: JoinHandle<io::Result<bool>>,
+    task: JoinHandle<io::Result<Maintenance>>,
 }
 
 fn submit(store: &Arc<Store>, pipeline: &Pipeline, uid: u32) -> io::Result<Option<WriteTask>> {
@@ -28,7 +28,7 @@ fn submit(store: &Arc<Store>, pipeline: &Pipeline, uid: u32) -> io::Result<Optio
     let now = time()?;
     let task = thread::Builder::new()
         .name("learning-save".into())
-        .spawn(move || store.persist(snapshot, now))?;
+        .spawn(move || store.maintain(snapshot, now))?;
     Ok(Some(WriteTask {
         uid,
         started: Instant::now(),
@@ -37,7 +37,38 @@ fn submit(store: &Arc<Store>, pipeline: &Pipeline, uid: u32) -> io::Result<Optio
     }))
 }
 
+#[derive(Default)]
+struct JournalLoss {
+    pending: u64,
+    last: Option<Instant>,
+}
+
+impl JournalLoss {
+    // Only an aggregate count reaches the ledger. Flush a final partial
+    // interval on disconnect without a second desktop interruption.
+    fn collect(&mut self, count: u64, now: Instant, closed: bool) -> Option<(u64, bool)> {
+        self.pending = self.pending.saturating_add(count);
+        let due = self
+            .last
+            .is_none_or(|last| now.saturating_duration_since(last) >= Duration::from_secs(60));
+        if self.pending == 0 || (!due && !closed) {
+            return None;
+        }
+        self.last = Some(now);
+        Some((std::mem::take(&mut self.pending), due))
+    }
+}
+
+fn learning_failure(err: &io::Error) -> &'static str {
+    if err.kind() == io::ErrorKind::InvalidData {
+        "coverage.learning_integrity"
+    } else {
+        "coverage.learning"
+    }
+}
+
 pub(super) struct Analysis {
+    journal_loss: JournalLoss,
     journal: Option<Journal>,
     store: Option<Arc<Store>>,
     writer: Option<WriteTask>,
@@ -111,36 +142,55 @@ impl Analysis {
         }
         if let Some(store) = store.as_ref() {
             for (n, &uid) in ids.iter().enumerate() {
-                if time()
-                    .and_then(|at| store.restore(pipeline, uid, at))
-                    .is_ok()
-                {
-                    schedule
-                        .push_back((Instant::now() + Duration::from_secs(3600 + n as u64), uid));
-                } else {
-                    report(host, uid, "coverage.learning")?;
+                match time().and_then(|at| store.restore_or_archive(pipeline, uid, at)) {
+                    Ok(Restore::Missing | Restore::Restored) => (),
+                    Ok(Restore::Expired) => report(host, uid, "coverage.learning_expired")?,
+                    Err(err) => {
+                        report(host, uid, learning_failure(&err))?;
+                        continue;
+                    }
                 }
+                schedule.push_back((Instant::now() + Duration::from_secs(3600 + n as u64), uid));
             }
         }
         Ok(Self {
             store: store.map(Arc::new),
+            journal_loss: JournalLoss::default(),
             writer: None,
             journal,
             schedule,
             poll: Instant::now(),
         })
     }
-    pub(super) fn tick(&mut self, pipeline: &Pipeline, host: &mut Host) -> Result<bool> {
+    pub(super) fn tick(&mut self, pipeline: &mut Pipeline, host: &mut Host) -> Result<bool> {
         if self.poll.elapsed() < Duration::from_millis(250) {
             return Ok(false);
         }
         self.poll = Instant::now();
         let mut dirty = false;
         if let Some(j) = self.journal.as_mut() {
-            match j.poll() {
+            let events = j.poll();
+            if let Some((dropped, notify)) =
+                self.journal_loss
+                    .collect(j.take_lost(), self.poll, events.is_err())
+            {
+                host.ledger
+                    .add("coverage.journal_loss", json!({"dropped": dropped}))?;
+                if notify {
+                    for client in host.clients.values_mut() {
+                        client.push("coverage.journal_loss", 0);
+                    }
+                }
+                dirty = true;
+            }
+            match events {
                 Ok(events) => {
                     for (uid, rule) in events {
-                        report(host, uid, rule)?;
+                        if (uid, rule) == (0, SSH_UNATTRIBUTED) {
+                            host.notice(SSH_UNATTRIBUTED)?;
+                        } else {
+                            report(host, uid, rule)?;
+                        }
                         dirty = true;
                     }
                 }
@@ -160,16 +210,28 @@ impl Analysis {
         {
             if let Some(job) = self.writer.take() {
                 match job.task.join() {
-                    Ok(Ok(drift)) => {
-                        if drift {
-                            report(host, job.uid, "fusion.slow_drift")?;
-                            dirty = true;
+                    Ok(Ok(outcome)) => {
+                        match outcome {
+                            Maintenance::Complete { drift: true } => {
+                                report(host, job.uid, "fusion.slow_drift")?;
+                                dirty = true;
+                            }
+                            Maintenance::Complete { drift: false } => (),
+                            Maintenance::Expired => {
+                                pipeline.restart_learning(job.uid);
+                                report(host, job.uid, "coverage.learning_expired")?;
+                                dirty = true;
+                            }
                         }
                         self.schedule
                             .push_back((Instant::now() + Duration::from_secs(3600), job.uid));
                     }
-                    _ => {
-                        report(host, job.uid, "coverage.learning")?;
+                    failure => {
+                        let rule = match failure {
+                            Ok(Err(err)) => learning_failure(&err),
+                            _ => "coverage.learning",
+                        };
+                        report(host, job.uid, rule)?;
                         dirty = true;
                     }
                 }
@@ -203,5 +265,48 @@ impl Analysis {
             }
         }
         Ok(dirty)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loss_counter_groups_without_losing_the_last_partial_interval() {
+        let mut loss = JournalLoss::default();
+        let now = Instant::now();
+        assert_eq!(loss.collect(0, now, false), None);
+        assert_eq!(loss.collect(1, now, false), Some((1, true)));
+        assert_eq!(loss.collect(2, now, false), None);
+        assert_eq!(loss.collect(4, now + Duration::from_secs(59), false), None);
+        assert_eq!(
+            loss.collect(0, now + Duration::from_secs(60), false),
+            Some((6, true))
+        );
+        assert_eq!(
+            loss.collect(u64::MAX, now + Duration::from_secs(61), false),
+            None
+        );
+        assert_eq!(
+            loss.collect(1, now + Duration::from_secs(62), true),
+            Some((u64::MAX, false))
+        );
+    }
+
+    #[test]
+    fn checkpoint_verification_and_io_failures_are_distinguishable() {
+        assert_eq!(
+            learning_failure(&io::ErrorKind::InvalidData.into()),
+            "coverage.learning_integrity"
+        );
+        assert_eq!(
+            learning_failure(&io::ErrorKind::PermissionDenied.into()),
+            "coverage.learning"
+        );
+        assert_eq!(
+            learning_failure(&io::ErrorKind::AlreadyExists.into()),
+            "coverage.learning"
+        );
     }
 }

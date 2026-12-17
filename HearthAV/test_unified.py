@@ -53,6 +53,45 @@ class UnifiedAlerts(unittest.TestCase):
             self.assertEqual(audit.classify(level, text)[1], rule)
 
     @patch.object(core_alerts.time, "monotonic_ns", return_value=100)
+    def test_zone_hold_is_current_even_without_recent_alerts(self, clock):
+        packet = self.packet[:6]+[[], 0, None, True]
+        stream = core_alerts.Unified()
+        with patch.object(core_alerts, "unified_snapshot", return_value=packet):
+            stream.poll(Mock())
+            self.assertTrue(stream.status["zones_unavailable"])
+            packet[9] = False
+            stream.poll(Mock())
+            self.assertFalse(stream.status["zones_unavailable"])
+        for invalid in (0, 1, None, [], "yes"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                core_alerts.validate_unified(packet[:9]+[invalid], 100)
+        with self.assertRaises(ValueError):
+            core_alerts.validate_unified(packet+[False], 100)
+
+    @patch.object(core_alerts.time, "monotonic_ns", return_value=100)
+    def test_service_advisories_are_private_actionable_and_delivered_once(self, clock):
+        levels = {
+            "journal.ssh_unattributed": "review", "coverage.journal_loss": "error",
+            "coverage.learning_expired": "change", "coverage.learning_integrity": "error",
+            "coverage.zone_paused": "error", "coverage.zone_ready": "change",
+            "coverage.udp_reporting": "error",
+        }
+        rows = [[i, rule, 57 if rule.startswith("journal.") else 0, 90]
+                for i, rule in enumerate(levels, 1)]
+        packet = self.packet[:6]+[rows, 0, None, False]
+        stream = core_alerts.Unified()
+        emit = Mock()
+        with patch.object(core_alerts, "unified_snapshot", return_value=packet):
+            stream.poll(emit)
+            stream.poll(emit)
+        self.assertEqual(len(emit.call_args_list), len(levels))
+        for (rule, level), call in zip(levels.items(), emit.call_args_list):
+            self.assertEqual(call.args[0], level)
+            self.assertEqual(call.args[2], core_alerts.UNIFIED[rule])
+            self.assertIsNotNone(audit.kernel_guidance(rule))
+            self.assertEqual(audit.classify(level, call.args[2])[1], rule)
+
+    @patch.object(core_alerts.time, "monotonic_ns", return_value=100)
     def test_preview_and_redacted_explanations_only_for_matching_alert(self, clock):
         factors = [["target", 1.2], ["transition", 3], ["network", 1.0]]
         packet = [1, "lsm", "shadow", False, False, True, [[1, "fusion.major", 42, 90]], 12, [1, factors]]

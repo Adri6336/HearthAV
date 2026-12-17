@@ -51,8 +51,8 @@ pub fn reason_rule(reason: Reason) -> Option<Rule> {
         Reason::Quarantine => Rule::Quarantine,
         Reason::Feed => Rule::Threat,
         Reason::Zone => Rule::Zone,
-        Reason::Uncategorized => Rule::Uncategorized,
-        Reason::Shadow => Rule::Shadow,
+        Reason::Uncategorized | Reason::PacketDenied => Rule::Uncategorized,
+        Reason::Shadow | Reason::PacketShadow => Rule::Shadow,
         Reason::RogueBpf => Rule::RogueBpf,
     })
 }

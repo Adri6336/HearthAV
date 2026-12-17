@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+#include "include/daemon_identity.h"
 // Load attempts are audited on LSM boots. Object enforcement is opt-in.
 // Never treat a caller's FD number as a kernel object ID.
 // Only a verified kernel bpf_map ID or an explicit object-ID request is
@@ -19,12 +20,12 @@ static __always_inline int armed(void) {
     // basename, and the daemon is identified by PID and kernel start time.
     struct task_struct *task=bpf_get_current_task_btf();
     return (__u32)bpf_get_current_uid_gid()!=0 && task->tgid!=1 &&
-        ((__u32)task->tgid!=cfg->daemon || task->group_leader->start_boottime!=cfg->start);
+        !matches_daemon(cfg->daemon,cfg->start,task->tgid,task->group_leader->start_boottime);
 }
 static __always_inline int daemon_task(struct task_struct *t) {
     __u32 key=0;
     struct self_cfg *cfg=bpf_map_lookup_elem(&self_protect_cfg,&key);
-    return cfg && (__u32)t->tgid==cfg->daemon && t->group_leader->start_boottime==cfg->start;
+    return cfg && matches_daemon(cfg->daemon,cfg->start,t->tgid,t->group_leader->start_boottime);
 }
 SEC("lsm/bpf_map")
 int BPF_PROG(guard_map,struct bpf_map *map,unsigned int mode,int ret) {
@@ -38,9 +39,7 @@ static __always_inline int guard_request(int cmd,union bpf_attr *attr,int ret) {
     // never proof of installation. Include administrators and service UIDs
     // while preserving all prior decisions and emergency recovery access.
     if (cmd==BPF_PROG_LOAD) {
-        __u32 zero=0;
-        struct self_cfg *cfg=bpf_map_lookup_elem(&self_protect_cfg,&zero);
-        if (!cfg || cfg->daemon==(bpf_get_current_pid_tgid() >> 32)) return ret;
+        if (daemon_task(bpf_get_current_task_btf())) return ret;
         __u32 type=attr->prog_type;
         if (type==BPF_PROG_TYPE_LSM || type==BPF_PROG_TYPE_KPROBE ||
             type==BPF_PROG_TYPE_RAW_TRACEPOINT || type==BPF_PROG_TYPE_RAW_TRACEPOINT_WRITABLE ||

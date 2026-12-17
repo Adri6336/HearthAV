@@ -31,7 +31,9 @@ def check(window, tmp, capture):
     assert window.network_controls.get_visible() and window.network_try.get_sensitive()
     assert not window.network_advanced.get_expanded()
     assert window.network_choice.get_active_id() == "balanced"
-    if capture:
+    def screenshot(suffix):
+        if not capture:
+            return
         import cairo
         start = time.monotonic()
         while time.monotonic()-start < .5:
@@ -40,9 +42,16 @@ def check(window, tmp, capture):
             time.sleep(.01)
         surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, window.get_allocated_width(), window.get_allocated_height())
         window.draw(cairo.Context(surface))
-        with open(capture, "xb") as out:
+        path = Path(capture)
+        with path.with_name(path.stem+suffix+path.suffix).open("xb") as out:
             surface.write_to_png(out)
 
+    screenshot("")
+    status(zones_unavailable=True)
+    assert window.zone_warning.get_visible() and window.network_try.get_sensitive()
+    screenshot("-task")
+    status(zones_unavailable=False)
+    assert not window.zone_warning.get_visible()
     def respond(answer):
         for dialog in Gtk.Window.list_toplevels():
             if isinstance(dialog, Gtk.MessageDialog) and dialog.get_transient_for() == window:
@@ -124,6 +133,16 @@ def check(window, tmp, capture):
     assert "Temporary" in window.network_title.get_text()
     status(profile="shadow", preview_count=1242)
     assert window.network_end.get_visible() and "1,242" in window.network_detail.get_text()
+    assert not window.network_try.get_visible() and not window.network_choice.get_visible()
+    assert "estimate" in window.network_help.get_text()
+    screenshot("-preview")
+    status(profile="shadow", preview_count=1)
+    assert "1 connection alert for" in window.network_detail.get_text()
+    status(profile="shadow", preview_count=0)
+    assert "0 connection alerts" in window.network_detail.get_text()
+    status(profile="strict")
+    assert window.network_choice.get_active_id() == "strict" and window.network_try.get_visible()
+    assert not window.network_end.get_visible()
     status(mode="safe", control=False, profile="off")
     assert "Basic firewall" in window.network_detail.get_text()
     assert not window.network_controls.get_visible() and not window.manage_apps.get_visible()
@@ -146,6 +165,21 @@ def check(window, tmp, capture):
     assert "unavailable" in window.network_title.get_text()
     window.show_page("Overview")
     assert "Network changes" not in window.result.get_text()
+    flags = (window.safe_list.get_active(), window.limits.get_active())
+    summary = dict(active=True, pending=0, enumerating=False, engine="fixture",
+                   signatures=100, db_time=time.time(), unified=dict(mode="lsm", profile="shadow", control=True))
+    window.apply_status(flags, [], [], summary, "verified", False)
+    assert window.network_shortcut.get_visible() and "preview" in window.title_line.get_text()
+    summary["unified"].update(profile="balanced", zones_unavailable=True)
+    window.apply_status(flags, [], [], summary, "verified", False)
+    assert "on hold" in window.title_line.get_text()
+    window.network_shortcut.clicked()
+    assert window.stack.get_visible_child_name() == "Network" and window.zone_warning.get_visible()
+    window.apply_status(flags, [], [], summary, "alert", False)
+    assert "Critical" in window.title_line.get_text() and not window.network_shortcut.get_visible()
+    summary["unified"]["zones_unavailable"] = False
+    window.apply_status(flags, [], [], summary, "verified", False)
+    assert not window.zone_warning.get_visible() and not window.network_shortcut.get_visible()
 
 
 if __name__ == "__main__":

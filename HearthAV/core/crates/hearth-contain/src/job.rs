@@ -98,27 +98,16 @@ impl Scope {
     }
 
     pub fn retired(&self) -> Result<bool> {
-        // kernfs can retain a positive link count on an open descriptor to
-        // a removed cgroup. Only a task-free leaf can be removed. The
-        // admission code never accepts a job name containing whitespace.
-        let proc = procdir(&self.directory);
-        if fs::read_link(&proc)?
-            .as_os_str()
-            .as_encoded_bytes()
-            .ends_with(b" (deleted)")
-        {
+        if super::removed(&self.directory)? {
             return Ok(true);
         }
-        let st = self.directory.metadata()?;
-        if st.ino() != self.id {
+        if self.directory.metadata()?.ino() != self.id {
             return Err(Error::other("job cgroup changed"));
         }
-        if st.nlink() == 0 {
-            return Ok(true);
-        }
-        Ok(fs::read_to_string(proc.join("cgroup.events"))?
-            .lines()
-            .any(|s| s == "populated 0"))
+        Ok(!super::flag(
+            &fs::read_to_string(procdir(&self.directory).join("cgroup.events"))?,
+            "populated ",
+        )?)
     }
 }
 
