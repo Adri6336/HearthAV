@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #define _GNU_SOURCE
 #include <bpf/bpf.h>
+#include <bpf/btf.h>
 #include <bpf/libbpf.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -55,7 +56,15 @@ static int configure(struct bpf_object *obj, __u32 uid) {
         struct component key;
         __u32 label;
     } labels[] = {
-        {{".ssh"}, SECRET}, {{".aws"}, SECRET}, {{".gnupg"}, SECRET}, {{".kube"}, SECRET},
+        {{".ssh"}, SSH_DIR}, {{"authorized_keys"}, AUTHORIZED}, {{"authorized_keys2"}, AUTHORIZED},
+        {{".aws"}, SECRET}, {{".gnupg"}, SECRET}, {{".kube"}, SECRET}, {{".azure"}, SECRET},
+        {{".git-credentials"}, CREDENTIAL_FILE}, {{".netrc"}, CREDENTIAL_FILE},
+        {{".npmrc"}, CREDENTIAL_FILE}, {{".pypirc"}, CREDENTIAL_FILE},
+        {{".docker"}, DOCKER_DIR}, {{"config.json"}, DOCKER_CONFIG},
+        {{"gh"}, CLOUD_DIR}, {{"gcloud"}, CLOUD_DIR},
+        {{".claude"}, CLAUDE_DIR}, {{"settings.json"}, CLAUDE_SETTINGS},
+        {{".local"}, LOCAL_DIR}, {{"share"}, SHARE_DIR}, {{"user"}, USER_DIR},
+        {{"dbus-1"}, DBUS_DIR}, {{"services"}, SERVICES_DIR},
         {{"Documents"}, DOCS}, {{"Downloads"}, INBOX}, {{".cache"}, CACHE},
         {{".mozilla"}, MOZILLA}, {{"firefox"}, FIREFOX}, {{".config"}, CONFIG},
         {{"chromium"}, CHROMIUM}, {{"google-chrome"}, CHROMIUM}, {{"BraveSoftware"}, CHROMIUM},
@@ -73,7 +82,11 @@ static int configure(struct bpf_object *obj, __u32 uid) {
         {{"curl"}, SOURCE}, {{"wget"}, SOURCE}, {{"wget2"}, SOURCE}, {{"aria2c"}, SOURCE},
         {{"firefox-esr"}, SOURCE}, {{"chrome"}, SOURCE}, {{"brave"}, SOURCE},
         {{"thunderbird"}, SOURCE}, {{"telegram-deskto"}, SOURCE}, {{"discord"}, SOURCE},
-        {{"slack"}, SOURCE}, {{"git"}, SOURCE}, {{"git-remote-http"}, SOURCE}
+        {{"slack"}, SOURCE}, {{"git"}, SOURCE}, {{"git-remote-http"}, SOURCE},
+        {{"sh"}, INTERPRETER_NAME}, {{"bash"}, INTERPRETER_NAME}, {{"dash"}, INTERPRETER_NAME},
+        {{"zsh"}, INTERPRETER_NAME}, {{"ksh"}, INTERPRETER_NAME}, {{"tcsh"}, INTERPRETER_NAME},
+        {{"node"}, INTERPRETER_NAME}, {{"nodejs"}, INTERPRETER_NAME}, {{"deno"}, INTERPRETER_NAME},
+        {{"bun"}, INTERPRETER_NAME}, {{"pypy"}, INTERPRETER_NAME}, {{"pypy3"}, INTERPRETER_NAME}
     };
     struct settings cfg = {.uid=uid};
     struct passwd *account = getpwuid(uid);
@@ -84,6 +97,16 @@ static int configure(struct bpf_object *obj, __u32 uid) {
     }
     // A minimal guest may have no spool directory.
     (void)pin("/var/spool", 0, &cfg.spool);
+    // These anchors are optional. The service cannot search a private 0700
+    // home. Path-aware hooks can also follow a mount back to its mountpoint.
+    char path[PATH_MAX];
+    int n = snprintf(path, sizeof(path), "%s/Documents", account->pw_dir);
+    if (n > 0 && n < (int)sizeof(path)) (void)pin(path, uid, &cfg.documents);
+    n = snprintf(path, sizeof(path), "%s/Downloads", account->pw_dir);
+    if (n > 0 && n < (int)sizeof(path)) (void)pin(path, uid, &cfg.downloads);
+    snprintf(path, sizeof(path), "/srv/hearthav/%u/Downloads", uid);
+    (void)pin(path, uid, &cfg.dedicated);
+    _Static_assert(sizeof(labels)/sizeof(*labels) <= 128, "component map capacity");
     int target = bpf_object__find_map_fd_by_name(obj, "target");
     int categories = bpf_object__find_map_fd_by_name(obj, "categories");
     const __u32 key = 0;
@@ -93,6 +116,45 @@ static int configure(struct bpf_object *obj, __u32 uid) {
         if (bpf_map_update_elem(categories, &labels[i].key, &labels[i].label, BPF_NOEXIST))
             return -1;
     return bpf_map_freeze(categories);
+}
+
+static int arity(const struct btf *btf, const char *name) {
+    int id = btf__find_by_name_kind(btf, name, BTF_KIND_FUNC);
+    if (id < 0) return -1;
+    const struct btf_type *f = btf__type_by_id(btf, id);
+    const struct btf_type *proto = f ? btf__type_by_id(btf, f->type) : NULL;
+    return proto && btf_is_func_proto(proto) ? (int)btf_vlen(proto) : -1;
+}
+
+// Resolve available LSM wrappers before loading. Older kernels use the
+// path hook for ftruncate too. A kernel advertising a hook but rejecting
+// attachment fails startup rather than claiming partial coverage.
+static int select_hooks(struct bpf_object *obj) {
+    struct btf *btf = btf__load_vmlinux_btf();
+    if (!btf || libbpf_get_error(btf)) return -1;
+    int rename_path = arity(btf, "security_path_rename") >= 4;
+    int unlink_path = arity(btf, "security_path_unlink") == 2;
+    int truncate_path = arity(btf, "security_path_truncate") == 1;
+    int truncate_file = arity(btf, "security_file_truncate") == 1;
+    int setattr = arity(btf, "security_inode_setattr");
+    btf__free(btf);
+    if (!truncate_path && setattr != 2 && setattr != 3) return -1;
+    if (!rename_path || !unlink_path || !truncate_path)
+        fputs("Using inode fallback for missing path hooks. Mount coverage is reduced.\n", stderr);
+    if (!truncate_file && truncate_path)
+        fputs("No separate descriptor truncate hook. Tracking path truncate calls.\n", stderr);
+    const struct { const char *program; int enabled; } selections[] = {
+        {"on_path_rename", rename_path}, {"on_inode_rename", !rename_path},
+        {"on_path_unlink", unlink_path}, {"on_inode_unlink", !unlink_path},
+        {"on_path_truncate", truncate_path}, {"on_file_truncate", truncate_file},
+        {"on_setattr", !truncate_path && setattr == 3},
+        {"on_old_setattr", !truncate_path && setattr == 2}
+    };
+    for (size_t i = 0; i < sizeof(selections)/sizeof(*selections); i++) {
+        struct bpf_program *prog = bpf_object__find_program_by_name(obj, selections[i].program);
+        if (!prog || bpf_program__set_autoload(prog, selections[i].enabled)) return -1;
+    }
+    return 0;
 }
 
 static int relinquish(void) {
@@ -209,7 +271,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     struct bpf_object *obj = bpf_object__open_mem(program, sizeof(program), NULL);
-    if (!obj || libbpf_get_error(obj) || bpf_object__load(obj) || configure(obj, out.uid)) {
+    if (!obj || libbpf_get_error(obj) || select_hooks(obj) || bpf_object__load(obj) || configure(obj, out.uid)) {
         fputs("Cannot load or configure HearthAV telemetry\n", stderr);
         return 1;
     }
@@ -223,9 +285,10 @@ int main(int argc, char **argv) {
     struct bpf_program *prog;
     // No pins. All links are owned by this process and die on every exit path.
     bpf_object__for_each_program(prog, obj) {
+        if (!bpf_program__autoload(prog)) continue;
         struct bpf_link *link = bpf_program__attach(prog);
         if (!link || libbpf_get_error(link)) {
-            fputs("Cannot attach all HearthAV telemetry hooks\n", stderr);
+            fprintf(stderr, "Cannot attach HearthAV hook %s\n", bpf_program__name(prog));
             return 1;
         }
     }

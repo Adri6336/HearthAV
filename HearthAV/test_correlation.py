@@ -56,6 +56,9 @@ class Correlation(unittest.TestCase):
             engine.feed(record)
             kinds.add(record["kind"])
         self.assertEqual(kinds, c._KINDS)
+        self.assertIn("interpreter", {r.get("class") for r in records if r["kind"] == "exec"})
+        self.assertEqual({r["kind"] for r in records if r.get("class") == "sensitive_persistence"},
+                         {"write", "rename", "unlink", "truncate"})
 
     def test_package_tree_across_siblings_after_reader_exit(self):
         records = [
@@ -78,7 +81,7 @@ class Correlation(unittest.TestCase):
         self.assertEqual(replay(*json.loads(json.dumps(records))), alerts)
 
     def test_network_requires_prior_risk_read_and_external_peer(self):
-        for name in ("firefox", "ssh", "node", "python", "tool"):
+        for name in ("firefox", "ssh", "tool", "python-helper", "node-dev", "bashrc"):
             self.assertFalse(replay(event("exec", 100, comm=name), SECRET, NETWORK))
         self.assertFalse(replay(PACKAGE, NETWORK, event("open", 103, "credential")))
         self.assertFalse(replay(SECRET, event("exec", 102, comm="npm"), event("connect", 103, "udp")))
@@ -99,6 +102,74 @@ class Correlation(unittest.TestCase):
                 self.assertNotIn("non-loopback", alerts[0]["summary"])
         with self.assertRaises(ValueError):
             replay(event("sendmsg", 102, "local_dns"))
+
+    def test_interpreter_without_download_uses_image_or_initial_name(self):
+        dns = event("connect", 102, "dns", external=False)
+        remote = event("sendmsg", 103, "udp")
+        # No script, command line or download evidence. The comm field
+        # need not identify the image and may change after exec.
+        image = event("exec", 100, "interpreter", comm="task")
+        alerts = replay(image, SECRET, dns, remote)
+        self.assertEqual([a["rule"] for a in alerts], ["credential_local_dns", "credential_egress"])
+        self.assertFalse(replay(image, SECRET))
+        self.assertFalse(replay(image, dns, remote))
+        self.assertFalse(replay(image, SECRET, event("connect", 102, "tcp", start=21)))
+        self.assertFalse(replay(image, SECRET, event("connect", 102 + c.CREDENTIAL_WINDOW, "tcp")))
+        for name in ("python", "python3.13t", "node", "nodejs", "bash", "dash", "perl", "ruby3.1"):
+            with self.subTest(name=name):
+                self.assertTrue(replay(event("exec", 100, comm=name), SECRET, NETWORK))
+                self.assertTrue(replay(event("open", 101, "credential", comm=name), dns))
+        # A later task label alone cannot turn a known application into
+        # an interpreter.
+        self.assertFalse(replay(event("exec", 100, comm="editor"),
+                                event("open", 101, "credential", comm="node"), NETWORK))
+
+    def test_shell_does_not_mark_unrelated_commands(self):
+        shell = event("exec", 100, "interpreter", comm="bash")
+        fork = event("fork", 101, pid=21, parent=(20, 20))
+        ssh = event("exec", 102, pid=21, comm="ssh", parent=(20, 20))
+        read = event("open", 103, "credential", pid=21, comm="ssh")
+        send = event("connect", 104, "tcp", pid=21, comm="ssh")
+        self.assertFalse(replay(shell, fork, ssh, read, send))
+        self.assertFalse(replay(shell, fork, ssh, event("open", 103, "credential"), send))
+        self.assertFalse(replay(shell, event("exec", 101, comm="ssh"),
+                                event("open", 102, "credential"), event("sendmsg", 103, "tcp")))
+        self.assertFalse(replay(shell, event("rwx", 101), event("ptrace", 102)))
+        # Before exec a fork still runs the same interpreter.
+        self.assertEqual(replay(shell, fork, read, send)[0]["rule"], "credential_egress")
+
+    def test_interpreter_access_follows_helpers_without_refresh(self):
+        image = event("exec", 100, "interpreter")
+        child = event("fork", 102, pid=21, parent=(20, 20))
+        helper = event("exec", 103, pid=21, comm="client")
+        send = event("sendmsg", 104, "udp", pid=21)
+        alerts = replay(image, SECRET, child, helper, send, event("connect", 105, "tcp"),
+                        event("connect", 106, "dns", external=False))
+        self.assertEqual([(a["rule"], a["pid"]) for a in alerts],
+                         [("credential_egress", 21), ("credential_local_dns", 20)])
+        # Later accesses by the shell cannot refresh a previous helper's window.
+        at = 102 + c.CREDENTIAL_WINDOW
+        self.assertFalse(replay(image, SECRET, child, helper, event("open", at, "credential"),
+                                event("connect", at+1, "tcp", pid=21)))
+        # A helper started after the window does not inherit a risky origin.
+        self.assertFalse(replay(image, SECRET, event("fork", at, pid=21, parent=(20, 20)),
+                                event("exec", at+1, pid=21, comm="ssh"),
+                                event("open", at+2, "credential", pid=21),
+                                event("connect", at+3, "tcp", pid=21)))
+
+    def test_sensitive_persistence_mutations_need_no_previous_cue(self):
+        # The sensor classifies authorized_keys as credential for a read
+        # and sensitive persistence for a requested modification.
+        self.assertFalse(replay(SECRET, event("write", 102, "credential")))
+        for operation in ("write", "rename", "unlink", "truncate"):
+            change = event(operation, 103, "sensitive_persistence")
+            self.assertEqual([a["rule"] for a in replay(change, change)], ["persistence_write"])
+        self.assertFalse(replay(event("exec", 100, "interpreter", comm="pip"),
+                                event("write", 101, "persistence")))
+        for kind, category in (("open", "sensitive_persistence"), ("exec", "sensitive_persistence"),
+                               ("write", "interpreter"), ("open", "interpreter")):
+            with self.assertRaises(ValueError):
+                replay(event(kind, 100, category))
 
     def test_provenance_independent_of_task_labels(self):
         for name in ("git", "git-fetch", "make", "gcc", "g++", "go", "clang-16"):

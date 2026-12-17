@@ -36,7 +36,8 @@ needs neither system services nor a guest.
 
 The service runs `hearth-sensor --service UID` under a distinct dynamic identity.
 It needs CAP_BPF and CAP_PERFMON during setup, native x86-64 Linux, readable
-kernel BTF, ring buffers, BPF trampolines and all the tracing targets below.
+kernel BTF, ring buffers, BPF trampolines and the tracing targets below
+or the listed alternatives for file changes.
 A BPF LSM is optional for this sensor. A missing required hook or a rejected
 program stops startup. Each instance adds its own set of system-wide hooks and
 filters by the caller's real UID inside each program.
@@ -47,8 +48,11 @@ absolute path without symlink components and be reachable through searchable
 ancestors. The service uses `ProtectHome=read-only` with normal file permissions.
 The loader requires no permission to list the home or read its contents. It
 also pins root-owned `/etc` and `/usr`, and `/var/spool` when accessible.
-Restart after replacing a pinned directory. Review instances when accounts,
-home paths or UID assignments change.
+It tries to pin user-owned `~/Documents`, `~/Downloads` and
+`/srv/hearthav/UID/Downloads` when reachable. These additional anchors
+recognize separate volumes and aliases of their roots. Restart after
+replacing a pinned directory or changing mounts. Review instances when
+accounts, home paths or UID assignments change.
 
 The loader embeds the object, freezes target and category maps, attaches all
 links, drops ambient, inheritable, permitted and effective capabilities and
@@ -90,7 +94,7 @@ up to 15 bytes, with characters outside `[A-Za-z0-9_+.-]` replaced by underscore
 | `sched_process_exec` | Executable identity at successful exec. For a script this can be the interpreter. `memfd` identifies a self-parented tmpfs or hugetlbfs dentry with the kernel's memfd prefix. Outside download context, non-root ownership or group/other write bits give `user_exec`. |
 | `sched_process_exit` | Exit when the signal group's live thread count has reached zero. |
 | `security_file_open` | Selected regular-file open attempts. Read mode produces `open`. Write mode or truncation produces `write`. Both can occur for one open. |
-| `security_inode_rename`, `security_inode_unlink`, `do_truncate` | Changes at sensitive locations, including both rename endpoints and descriptor truncations that reach the hook. A single operation can yield several records. Document bursts count distinct device/inode pairs. |
+| `security_path_rename`, `security_path_unlink`, `security_path_truncate`, `security_file_truncate` | Changes at sensitive locations, including both rename endpoints and descriptor truncations that reach a hook. A single operation can yield several records. Document bursts count distinct device/inode pairs. |
 | `security_socket_connect`, `security_socket_sendmsg` | IPv4 and IPv6 attempts, including connected socket peers. `external=true` includes private and local non-loopback addresses. Stream and datagram socket types suggest TCP and UDP. Loopback port 53, including 127.0.0.53 and ::1, produces `dns` with `external=false`. Other loopback requests are ignored. |
 | `kernel_clone` | Requests for a new user namespace via clone or clone3, using the flags copied into the kernel. |
 | `sys_enter` | Selected native syscall attempts including memfd_create, execveat, executable mprotect/pkey_mprotect, anonymous executable or writable executable mappings, ptrace, process_vm_writev, io_uring_setup, unshare with CLONE_NEWUSER and module loads. |
@@ -102,6 +106,14 @@ not establish that bytes changed. Port 53 suggests DNS. A local resolver
 request cannot establish forwarding or a transfer. IPC to a resolver over a
 Unix socket is outside this coverage.
 
+An exec with no stronger classification receives `interpreter` when the
+kernel executable basename matches a selected shell, Python, Perl, Ruby or
+JavaScript runtime. This includes common versioned names such as `python3.12`.
+This context can accompany scripts supplied inline or by pipe. The sensor
+does not inspect script input, distinguish invocation styles or establish
+that the interpreter ran untrusted code. Renamed binaries and multi-call
+executables can miss this label.
+
 The classifier walks up to 256 dentry levels looking for a pinned directory's
 device and inode. [Labels](sensor.c) and [position checks](policy.h) distinguish
 `~/Documents/` from a project directory called Documents. The outer home
@@ -109,6 +121,27 @@ directory determines the category even under `~/Documents/Downloads/`.
 Selected browser databases require a matching profile tree. Python `.pth`
 files require a site-packages or dist-packages parent under the home or
 `/usr`. System startup targets use the pinned system directories.
+
+Credential locations include the `.ssh`, `.aws`, `.gnupg`, `.kube`, `.azure`,
+`.config/gh` and `.config/gcloud` trees under the home and the specific files
+`.git-credentials`, `.netrc`, `.npmrc`, `.pypirc` and `.docker/config.json`.
+Read opens of `.ssh/authorized_keys` and `.ssh/authorized_keys2` are credential
+events. Attempts to write, rename, truncate or unlink either file receive
+`sensitive_persistence`, as do changes to `.claude/settings.json` or files in
+`.config/autostart`, `.config/systemd`, `.local/share/systemd/user` or
+`.local/share/dbus-1/services`.
+
+Where a mount pointer is available, the classifier also checks the covering
+mountpoint in the caller's namespace. A mount directly on Documents or
+Downloads under the pinned home works even when a private home prevents
+the loader from pinning those directories. This checks one boundary. A
+mount deeper in a classified tree or a stack of overmounts can hide it.
+For missing path hooks, the loader checks kernel BTF and logs a fallback to
+`security_inode_rename`, `security_inode_unlink` or the size-change bit at
+`security_inode_setattr`. These fallbacks lack mount context and depend on
+inode anchors. A kernel without `security_file_truncate` can report descriptor
+truncation only if it reaches another selected hook. A rejected load or
+attachment stops startup.
 
 Ordinary file opens stay out of the ring. A bounded kernel cache of 8,192
 origin hints tracks device, inode and inode generation for up to 15 minutes.

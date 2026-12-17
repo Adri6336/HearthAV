@@ -35,7 +35,8 @@ static int encode(char *line, const struct event *e) {
     static const char *const classes[NUM_CLASSES] = {
         [OTHER]="other", [CREDENTIAL]="credential", [DOCUMENT]="document",
         [PERSISTENCE]="persistence", [DOWNLOAD]="download", [TCP]="tcp", [UDP]="udp", [DNS]="dns",
-        [LOCAL_DNS]="dns", [MEMFD_EXEC]="memfd", [USER_EXEC]="user_exec"
+        [LOCAL_DNS]="dns", [MEMFD_EXEC]="memfd", [USER_EXEC]="user_exec",
+        [INTERPRETER]="interpreter", [SENSITIVE_PERSISTENCE]="sensitive_persistence"
     };
     if (e->kind == LOSS) {
         int n = snprintf(line, LINE_SIZE, "{\"v\":1,\"kind\":\"loss\",\"ts\":%llu,"

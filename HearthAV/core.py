@@ -28,7 +28,7 @@ KINDS = ("fork", "exec", "exit", "open", "write", "connect", "sendmsg", "memfd",
          "rwx", "mprotect", "anon_exec", "ptrace", "process_vm_writev", "io_uring", "userns",
          "module", "rename", "unlink", "truncate", "loss", "heartbeat")
 CATEGORIES = ("other", "credential", "document", "persistence", "download", "tcp", "udp",
-              "dns", "local_dns", "memfd", "user_exec")
+              "dns", "local_dns", "memfd", "user_exec", "interpreter", "sensitive_persistence")
 
 
 def decode_frame(fields, uid):

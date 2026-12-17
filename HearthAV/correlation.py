@@ -29,7 +29,8 @@ _NETWORK = _PROCESS | {"external"}
 _CHANGES = {"write", "rename", "unlink", "truncate"}
 _FILES = _CHANGES | {"open", "exec"}
 _FILE_CLASSES = {"credential", "document", "persistence", "download", "other"}
-_EXEC_CLASSES = _FILE_CLASSES | {"memfd", "user_exec"}
+_EXEC_CLASSES = _FILE_CLASSES | {"memfd", "user_exec", "interpreter"}
+_CHANGE_CLASSES = _FILE_CLASSES | {"sensitive_persistence"}
 _SOCKETS = {"connect", "sendmsg"}
 _INTERFERENCE = {"ptrace", "process_vm_writev"}
 _KERNEL = {"io_uring", "userns", "module"}
@@ -38,7 +39,7 @@ _KINDS = _FILES | _SOCKETS | _RUNTIME | {"loss", "fork", "exit"}
 _COMM = re.compile(r"[A-Za-z0-9_+.-]{0,15}")
 _BUILD = re.compile(r"pip(?:[23](?:\.[0-9]+)?)?|pipx|npm|npx|pnpm|yarn|cargo|poetry|uv|git|git-.+|"
                     r"make|gmake|cmake|ninja|rustc|go|cc|c\+\+|(?:gcc|g\+\+|clang|clang\+\+)(?:-\d+)?")
-_SCRIPTS = re.compile(r"python(?:[23](?:\.[0-9]+)?)?|node|nodejs|perl|ruby|bash|sh|dash|zsh|fish")
+_SCRIPTS = re.compile(r"(?:python|perl|ruby)(?:\d(?:\.\d{1,2}t?)?)?|node|nodejs|bash|sh|dash|zsh|fish|ksh")
 _SOURCES = {"curl", "wget", "wget2", "aria2c", "firefox", "firefox-esr", "chrome", "chromium",
             "brave", "thunderbird", "telegram-deskto", "discord", "slack"}
 
@@ -49,8 +50,8 @@ SUMMARIES = {
                             "store and then to reach loopback port 53 within 30 seconds. Forwarding is unknown.",
     "document_burst": "A process or related tools requested changes to five distinct files "
                       "in Documents within two seconds. Check for unexpected bulk changes.",
-    "persistence_write": "A process with additional risk signals attempted to change a startup "
-                         "or persistence file.",
+    "persistence_write": "A process attempted to change a sensitive or otherwise unusual startup "
+                         "or persistence target. Check whether this change was expected.",
     "memory_execution": "A process ran a memory-backed image or combined an execution request "
                         "with another memory or origin signal.",
     "process_interference": "A tracing or process memory write request coincided with another "
@@ -86,6 +87,8 @@ def _valid(event, uid):
         classes = _FILE_CLASSES if kind in _FILES else {"other"}
         if kind == "exec":
             classes = _EXEC_CLASSES
+        elif kind in _CHANGES:
+            classes = _CHANGE_CLASSES
     return (_uint(event["pid"], 31, 1) and _uint(event["ppid"], 31)
             and _uint(event["start"], minimum=1) and _uint(event["pstart"])
             and _uint(event["cgroup"]) and _uint(event["dev"], 32) and _uint(event["ino"])
@@ -97,14 +100,25 @@ def _recent(now, when, window):
     return when > 0 and 0 <= now - when <= window
 
 
+@dataclass(frozen=True, slots=True)
+class _Exposure:
+    # Helpers can share this observation and its cooldown without inheriting
+    # future observations from a long-lived shell.
+    ts: int
+    reported: dict
+
+
 @dataclass(slots=True)
 class _Sequence:
     # Shared by a risky root and its descendants. Ordinary applications never
     # share evidence just because they started from the same desktop or shell.
     origin: int = 0
-    credential: int = 0
+    credential: _Exposure | None = None
     documents: dict = field(default_factory=dict)
     reported: dict = field(default_factory=dict)
+
+    def exposed(self, ts):
+        return self.credential is not None and _recent(ts, self.credential.ts, CREDENTIAL_WINDOW)
 
     def burst(self, ts, file):
         # Keep only the most recent distinct files. Reopening one, including
@@ -123,6 +137,7 @@ class _Sequence:
 class _Process:
     seen: int
     sequence: _Sequence = field(default_factory=_Sequence)
+    interpreter: int = 0
     download: int = 0
     copy_input: int = 0
     runtime_risk: int = 0
@@ -181,12 +196,19 @@ class Correlator:
         proc = self._processes.get(key)
         if proc is None:
             proc = _Process(self._latest)
+            # A process may predate the sensor. Only use its initial task
+            # name as a fallback. A later rename cannot erase interpreter status.
+            if event["kind"] != "exec" and _SCRIPTS.fullmatch(event["comm"].lower()):
+                proc.interpreter = event["ts"]
             parent = self._processes.get((event["ppid"], event["pstart"]))
             if parent:
                 if 0 < parent.sequence.origin <= event["ts"]:
                     proc.sequence = parent.sequence
                     proc.download = parent.download
+                elif parent.sequence.exposed(event["ts"]):
+                    proc.sequence.credential = parent.sequence.credential
                 if event["kind"] == "fork":
+                    proc.interpreter = parent.interpreter or proc.interpreter
                     proc.copy_input = parent.copy_input
                     proc.signals = parent.signals.copy()
             if len(self._processes) >= PROCESS_LIMIT:
@@ -207,12 +229,15 @@ class Correlator:
         source = (event["class"] == "download"
                   or _recent(ts, self._origins.get(file, 0), ORIGIN_WINDOW))
         if kind == "exec":
+            # Interpreter status belongs to this image. Starting a shell
+            # alone never makes its subsequent commands a risky family.
+            proc.interpreter = ts if event["class"] == "interpreter" or _SCRIPTS.fullmatch(name) else 0
             # user_exec is derived from the image inode, independent of comm
             # and any short-lived file origin hint. Keep the input timestamp
             # across exec so a helper can inherit it without extending it.
             if (event["class"] == "user_exec" or _BUILD.fullmatch(name)) and not proc.sequence.origin:
                 proc.sequence.origin = ts
-        if source and (kind == "exec" or (kind == "open" and _SCRIPTS.fullmatch(name))):
+        if source and (kind == "exec" or (kind == "open" and 0 < proc.interpreter <= ts)):
             proc.download = ts
             if not proc.sequence.origin:
                 proc.sequence.origin = ts
@@ -220,7 +245,7 @@ class Correlator:
             # A renamed interpreter or copier may expose no recognizable name.
             # Reading data alone only provides a short window of context.
             proc.copy_input = max(ts, proc.copy_input)
-        if (kind in ("write", "rename") and file[1] and event["class"] != "credential"
+        if (kind in ("write", "rename") and file[1] and event["class"] not in ("credential", "sensitive_persistence")
                 and (event["class"] == "download" or name in _SOURCES or 0 < proc.sequence.origin <= ts
                      or _recent(ts, proc.copy_input, COPY_WINDOW))):
             self._origins[file] = max(ts, self._origins.get(file, 0))
@@ -252,22 +277,26 @@ class Correlator:
         if kind in _FILES:
             self._provenance(proc, event, file)
         rule = None
+        reported = seq.reported
         if kind == "open" and category == "credential":
-            if 0 < seq.origin <= ts or _recent(ts, proc.copy_input, CREDENTIAL_WINDOW):
-                seq.credential = max(ts, seq.credential)
-                if not seq.origin:
-                    seq.origin = ts
-        elif kind in _SOCKETS and _recent(ts, seq.credential, CREDENTIAL_WINDOW):
+            if not seq.origin and _recent(ts, proc.copy_input, CREDENTIAL_WINDOW):
+                seq.origin = ts
+            if 0 < seq.origin <= ts or 0 < proc.interpreter <= ts:
+                if seq.credential is None or seq.credential.ts < ts:
+                    seq.credential = _Exposure(ts, reported)
+        elif kind in _SOCKETS and seq.exposed(ts):
+            reported = seq.credential.reported
             if event["external"]:
                 rule = "credential_egress"
             elif category in ("dns", "local_dns"):
                 rule = "credential_local_dns"
         elif kind in _CHANGES and category == "document" and file[1] and seq.burst(ts, file):
             rule = "document_burst"
-        elif kind in _CHANGES and category == "persistence":
-            # Package managers commonly write .pth files. Require another cue.
-            if (0 < proc.download <= ts or _recent(ts, proc.runtime_risk, MEMORY_WINDOW)
-                    or _recent(ts, seq.credential, CREDENTIAL_WINDOW)):
+        elif kind in _CHANGES and category in ("persistence", "sensitive_persistence"):
+            # Sensitive mutations (including authorized_keys) stand alone.
+            # Keep requiring another cue for ordinary startup and .pth writes.
+            if (category == "sensitive_persistence" or 0 < proc.download <= ts
+                    or _recent(ts, proc.runtime_risk, MEMORY_WINDOW) or seq.exposed(ts)):
                 rule = "persistence_write"
         elif kind in _RUNTIME:
             rule = proc.runtime(ts, kind, category)
@@ -276,7 +305,7 @@ class Correlator:
                 if not seq.origin:
                     seq.origin = ts
 
-        if rule is None or ts - seq.reported.get(rule, -COOLDOWN) < COOLDOWN:
+        if rule is None or ts - reported.get(rule, -COOLDOWN) < COOLDOWN:
             return []
-        seq.reported[rule] = ts
+        reported[rule] = ts
         return [dict(rule=rule, uid=self.uid, pid=key[0], start=key[1], ts=ts, summary=SUMMARIES[rule])]

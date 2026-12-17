@@ -3,6 +3,7 @@
 #include <linux/fcntl.h>
 #include <linux/magic.h>
 #include <bpf/bpf_helpers.h>
+#include <bpf/bpf_core_read.h>
 #include <bpf/bpf_tracing.h>
 #include <bpf/bpf_endian.h>
 #include "policy.h"
@@ -11,7 +12,14 @@
 #pragma clang attribute push(__attribute__((preserve_access_index)), apply_to=record)
 struct qstr { unsigned int len; const unsigned char *name; };
 struct dentry { struct dentry *d_parent; struct qstr d_name; struct inode *d_inode; };
-struct path { struct dentry *dentry; };
+struct vfsmount { struct dentry *mnt_root; };
+struct mount {
+    struct vfsmount mnt;
+    struct dentry *mnt_mountpoint;
+    struct mount *mnt_parent;
+};
+struct path { struct dentry *dentry; struct vfsmount *mnt; };
+struct iattr { unsigned int ia_valid; };
 struct super_block { unsigned int s_dev; unsigned long s_magic; };
 struct inode {
     unsigned long i_ino;
@@ -128,16 +136,54 @@ static __always_inline void current(struct event *e, __u32 kind) {
     process(e, kind, task, task->real_parent);
 }
 
-static __noinline __u32 label(struct dentry *d) {
+static __noinline __u32 component_label(const unsigned char *name, __u64 n) {
     struct component key = {};
-    __u32 n = d->d_name.len;
-    if (n >= sizeof(key) || bpf_probe_read_kernel(&key, n, d->d_name.name)) return UNKNOWN;
+    if (n >= sizeof(key) || bpf_probe_read_kernel(&key, n, name)) return UNKNOWN;
     __u32 *value = bpf_map_lookup_elem(&categories, &key);
     return value ? *value : UNKNOWN;
 }
 
+static __always_inline __u32 label(struct dentry *d) {
+    return component_label(d->d_name.name, d->d_name.len);
+}
+
+static __noinline int interpreter(struct dentry *d) {
+    __u32 tag = label(d);
+    if (tag == INTERPRETER_NAME || tag == FISH) return 1;
+    struct component name = {};
+    __u32 n = d->d_name.len;
+    return n < sizeof(name) && !bpf_probe_read_kernel(&name, n, d->d_name.name) &&
+           versioned_interpreter(&name);
+}
+
 static __always_inline int anchored(struct inode *inode, const struct anchor *root) {
-    return inode->i_ino == root->ino && inode->i_sb->s_dev == root->dev;
+    // Combine both differences before branching. Two short-circuit branches
+    // per anchor make verification of a 256-component path very expensive.
+    return !((inode->i_ino ^ root->ino) | (inode->i_sb->s_dev ^ root->dev));
+}
+
+// A bind mount may start midway through a filesystem. At its vfsmount
+// root, switch to the covering dentry in the caller's namespace. Use
+// explicit CO-RE reads for pointers derived from the enclosing mount.
+// This works even if the loader cannot search a private home directory.
+static __noinline __u32 mounted_folder(struct vfsmount *vfs) {
+    const __u32 key = 0;
+    const struct settings *cfg = bpf_map_lookup_elem(&target, &key);
+    if (!vfs || !cfg) return OTHER;
+    struct mount *m = (void *)vfs - bpf_core_field_offset(struct mount, mnt);
+    struct mount *outer = BPF_CORE_READ(m, mnt_parent);
+    if (!outer || outer == m) return OTHER;
+    struct dentry *top = BPF_CORE_READ(m, mnt_mountpoint);
+    struct dentry *parent = BPF_CORE_READ(top, d_parent);
+    struct inode *node = BPF_CORE_READ(parent, d_inode);
+    if (BPF_CORE_READ(node, i_ino) == cfg->home.ino &&
+        BPF_CORE_READ(node, i_sb, s_dev) == cfg->home.dev) {
+        __u32 tag = component_label(BPF_CORE_READ(top, d_name.name),
+                                    BPF_CORE_READ(top, d_name.len));
+        if (tag == DOCS) return DOCUMENT;
+        if (tag == INBOX) return DOWNLOAD;
+    }
+    return OTHER;
 }
 
 static __noinline int site_file(struct dentry *leaf) {
@@ -151,24 +197,38 @@ static __noinline int site_file(struct dentry *leaf) {
 
 // Ascend to a pinned inode first. An inner name cannot hide Documents,
 // and a similarly named directory in a source tree cannot create an alert.
-static __noinline __u32 classify(struct dentry *leaf) {
+static __noinline __u32 classify(struct dentry *leaf, struct vfsmount *mnt) {
     const __u32 key = 0;
     const struct settings *cfg = bpf_map_lookup_elem(&target, &key);
     if (!cfg) return OTHER;
-    struct dentry *top = leaf, *second = leaf;
+    struct dentry *top = leaf, *second = leaf, *third = leaf, *fourth = leaf;
+    struct dentry *root = mnt ? mnt->mnt_root : 0;
 #pragma clang loop unroll(disable)
     for (int i = 0; i < 256; i++) {
+        if (top == root) return mounted_folder(mnt);
         struct dentry *parent = top->d_parent;
         if (parent == top) break;
         struct inode *node = parent->d_inode;
+        if (!node || !node->i_ino) break; // Unset optional anchors have inode zero.
         if (anchored(node, &cfg->home)) {
-            __u32 category = home_class(label(top), label(second), label(leaf), top == leaf);
+            __u32 first = label(top), next = label(second);
+            if (first == LOCAL_DIR && next == SHARE_DIR && fourth != leaf) {
+                __u32 local = local_class(label(third), label(fourth));
+                if (local) return local;
+            }
+            // Only the one- and two-component rules require exact depth.
+            int depth = top == leaf ? 1 : second == leaf ? 2 : 3;
+            __u32 category = home_class(first, next, label(leaf), depth);
             if (category) return category;
             return site_file(leaf) ? PERSISTENCE : OTHER;
         }
+        if (anchored(node, &cfg->documents)) return DOCUMENT;
+        if (anchored(node, &cfg->downloads) || anchored(node, &cfg->dedicated)) return DOWNLOAD;
         if (anchored(node, &cfg->etc)) return etc_class(label(top), top == leaf);
         if (anchored(node, &cfg->spool)) return label(top) == CRON ? PERSISTENCE : OTHER;
         if (anchored(node, &cfg->usr)) return site_file(leaf) ? PERSISTENCE : OTHER;
+        fourth = third;
+        third = second;
         second = top;
         top = parent;
     }
@@ -263,9 +323,11 @@ int BPF_PROG(on_exec, struct task_struct *task, int old_pid, struct linux_binprm
         metadata(&e, inode);
         if (memfd_image(file)) e.category = MEMFD_EXEC;
         else {
-            e.category = classify(file->f_path.dentry);
+            e.category = read_class(classify(file->f_path.dentry, file->f_path.mnt));
             provenance(&e, inode, 1, 0);
             e.category = image_class(e.category, inode->i_uid.val, inode->i_mode);
+            if (e.category == OTHER && interpreter(file->f_path.dentry))
+                e.category = INTERPRETER;
         }
         emit(&e);
     }
@@ -295,24 +357,24 @@ int BPF_PROG(on_open, struct file *file) {
     int read = mode & 1;                            // FMODE_READ
     int write = (mode & 2) || (file->f_flags & O_TRUNC); // FMODE_WRITE or truncation
     metadata(&e, file->f_inode);
-    __u32 location = classify(file->f_path.dentry);
-    e.category = location;
+    __u32 location = classify(file->f_path.dentry, file->f_path.mnt);
+    e.category = read_class(location);
     provenance(&e, file->f_inode, read, write);
     if (e.category == OTHER) return 0;
     if (read) emit(&e);
     if (write) {
         // A moved download opened read-write in Documents still counts
         // toward the write burst as well as the origin of the read.
-        if (location != OTHER && location != CACHE_DATA) e.category = location;
+        if (location != OTHER && location != CACHE_DATA) e.category = change_class(location);
         e.kind = WRITE;
         emit(&e);
     }
     return 0;
 }
 
-static __noinline void mutation(struct dentry *d, struct inode *inode, __u32 kind) {
+static __noinline void mutation(struct dentry *d, struct inode *inode, __u32 kind, struct vfsmount *mnt) {
     if (!inode || (inode->i_mode & 0170000) != 0100000) return;
-    __u32 category = classify(d);
+    __u32 category = change_class(classify(d, mnt));
     if (category == OTHER || category == CACHE_DATA) return;
     struct event e = {};
     current(&e, kind);
@@ -322,33 +384,78 @@ static __noinline void mutation(struct dentry *d, struct inode *inode, __u32 kin
     emit(&e);
 }
 
+static __always_inline void rename_entries(struct dentry *old, struct dentry *dest,
+                                           struct vfsmount *from, struct vfsmount *to) {
+    struct inode *node = old->d_inode;
+    mutation(old, node, RENAME, from);
+    // An overwrite can affect two distinct inodes. The receiver deduplicates
+    // repeated observations of the same document by (device, inode).
+    struct inode *replaced = dest->d_inode;
+    mutation(dest, replaced ? replaced : node, RENAME, to);
+}
+
+SEC("fentry/security_path_unlink")
+int BPF_PROG(on_path_unlink, struct path *dir, struct dentry *d) {
+    (void)ctx;
+    if (monitored()) mutation(d, d->d_inode, UNLINK, dir->mnt);
+    return 0;
+}
+
+SEC("fentry/security_path_rename")
+int BPF_PROG(on_path_rename, struct path *from, struct dentry *old,
+             struct path *to, struct dentry *dest) {
+    (void)ctx;
+    if (monitored()) rename_entries(old, dest, from->mnt, to->mnt);
+    return 0;
+}
+
+SEC("fentry/security_path_truncate")
+int BPF_PROG(on_path_truncate, struct path *path) {
+    (void)ctx;
+    if (monitored()) mutation(path->dentry, path->dentry->d_inode, TRUNCATE, path->mnt);
+    return 0;
+}
+
+SEC("fentry/security_file_truncate")
+int BPF_PROG(on_file_truncate, struct file *file) {
+    (void)ctx;
+    if (monitored()) mutation(file->f_path.dentry, file->f_inode, TRUNCATE, file->f_path.mnt);
+    return 0;
+}
+
+// On builds without the path hooks, retain dentry and inode-anchor
+// coverage. These hooks have no mount pointer.
 SEC("fentry/security_inode_unlink")
-int BPF_PROG(on_unlink, struct inode *dir, struct dentry *d) {
+int BPF_PROG(on_inode_unlink, struct inode *dir, struct dentry *d) {
     (void)ctx; (void)dir;
-    if (monitored()) mutation(d, d->d_inode, UNLINK);
+    if (monitored()) mutation(d, d->d_inode, UNLINK, 0);
     return 0;
 }
 
 SEC("fentry/security_inode_rename")
-int BPF_PROG(on_rename, struct inode *from, struct dentry *old,
+int BPF_PROG(on_inode_rename, struct inode *from, struct dentry *old,
              struct inode *to, struct dentry *dest) {
     (void)ctx; (void)from; (void)to;
-    if (!monitored()) return 0;
-    struct inode *node = old->d_inode;
-    mutation(old, node, RENAME);
-    // An overwrite can affect two distinct inodes. The receiver deduplicates
-    // repeated observations of the same document by (device, inode).
-    struct inode *replaced = dest->d_inode;
-    mutation(dest, replaced ? replaced : node, RENAME);
+    if (monitored()) rename_entries(old, dest, 0, 0);
     return 0;
 }
 
-// Both truncate and ftruncate reach do_truncate on supported kernels.
-SEC("fentry/do_truncate")
-int BPF_PROG(on_truncate, void *idmap, struct dentry *d) {
-    (void)ctx; (void)idmap;
-    if (monitored()) mutation(d, d->d_inode, TRUNCATE);
+static __always_inline int resized(struct dentry *d, struct iattr *attr) {
+    if ((attr->ia_valid & 8) && monitored()) // ATTR_SIZE
+        mutation(d, d->d_inode, TRUNCATE, 0);
     return 0;
+}
+
+SEC("fentry/security_inode_setattr")
+int BPF_PROG(on_setattr, void *idmap, struct dentry *d, struct iattr *attr) {
+    (void)ctx; (void)idmap;
+    return resized(d, attr);
+}
+
+SEC("fentry/security_inode_setattr")
+int BPF_PROG(on_old_setattr, struct dentry *d, struct iattr *attr) {
+    (void)ctx;
+    return resized(d, attr);
 }
 
 // Only inspect the kernel's address copy. For connected sendmsg() without

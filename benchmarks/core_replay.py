@@ -75,6 +75,18 @@ def trace(group, index, data, expected):
         for _ in range(6):
             emit(3, "code", "write", "document", 28)
         emit(3, "code", "exit")
+        # An ordinary shell launching an SSH client does not make the
+        # newly executed client an interpreter.
+        emit(4, "bash", "exec", "interpreter", 29)
+        emit(5, "bash", "fork", parent=4)
+        emit(5, "ssh", "exec", file=30, parent=4)
+        emit(5, "ssh", "open", "credential", 31, parent=4)
+        emit(5, "ssh", "connect", "tcp", parent=4)
+        emit(5, "ssh", "exit", parent=4)
+        emit(4, "bash", "exit")
+        emit(6, "pip", "exec", "interpreter", 32)
+        emit(6, "pip", "write", "persistence", 33)
+        emit(6, "pip", "exit")
     elif group == "benign_overlap":
         # Legitimate dependency access over SSH and bulk document sync can
         # satisfy the rules. Count these advisories separately and explicitly.
@@ -95,6 +107,14 @@ def trace(group, index, data, expected):
         emit(3, "importer", "open", "credential", 12)
         emit(3, "importer", "sendmsg", "dns", external=False)
         emit(3, "importer", "exit")
+        # A scripted API client and an intentional authorized_keys update
+        # both match even in the absence of download evidence.
+        emit(4, "client", "exec", "interpreter", 13)
+        emit(4, "client", "open", "credential", 14)
+        emit(4, "client", "connect", "tcp")
+        emit(4, "client", "exit")
+        emit(5, "editor", "rename", "sensitive_persistence", 15)
+        emit(5, "editor", "exit")
     else:
         emit(0, "pip", "exec", file=1)
         emit(1, "pip", "fork", parent=0)
@@ -132,6 +152,16 @@ def trace(group, index, data, expected):
         emit(9, "tool", "io_uring", signal="kernel_activity")
         emit(9, "tool", "module")  # shared cooldown for the same rule
         emit(9, "tool", "exit")
+        emit(10, "tool", "exec", "interpreter", 15)
+        emit(10, "worker", "open", "credential", 16)
+        emit(10, "worker", "sendmsg", "dns", external=False, signal="credential_local_dns")
+        emit(11, "worker", "fork", parent=10)
+        emit(11, "client", "exec", file=17, parent=10)
+        emit(11, "client", "connect", "tcp", parent=10, signal="credential_egress")
+        emit(11, "client", "exit", parent=10)
+        emit(10, "worker", "exit")
+        emit(12, "tool", "write", "sensitive_persistence", 18, signal="persistence_write")
+        emit(12, "tool", "exit")
 
 
 def measure(group, binary):

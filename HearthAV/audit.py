@@ -86,6 +86,7 @@ SIGNALS = {
     "within two seconds. Check for unexpected bulk changes.": "sensor.document_burst",
     "A process with download or other risk signals attempted to open a startup or "
     "persistence file for writing.": "sensor.persistence_write",
+    "A process with additional risk signals attempted to change a startup or persistence file.": "sensor.persistence_write",
     "A process requested descriptor execution after a memory file request, "
     "or writable executable memory after a download signal.": "sensor.memory_execution",
     "Kernel events were lost. Behavior correlation restarted.": "coverage.telemetry_loss",

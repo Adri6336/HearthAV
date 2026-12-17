@@ -68,7 +68,7 @@ static void test_classification(void) {
     assert(home_class(CONFIG, CHROMIUM, UNKNOWN, 0) == CACHE_DATA);
     assert(home_class(MOZILLA, FIREFOX, DATABASE, 0) == CREDENTIAL);
     assert(home_class(MOZILLA, UNKNOWN, DATABASE, 0) == OTHER);
-    assert(home_class(CONFIG, SYSTEMD, UNKNOWN, 0) == PERSISTENCE);
+    assert(home_class(CONFIG, SYSTEMD, UNKNOWN, 3) == SENSITIVE_PERSISTENCE);
     assert(home_class(CONFIG, CONFIGURED_TOOL, MCP, 0) == PERSISTENCE);
     assert(etc_class(PRELOAD, 1) == PERSISTENCE);
     assert(etc_class(PRELOAD, 0) == OTHER);
@@ -80,6 +80,29 @@ static void test_classification(void) {
     assert(image_class(DOWNLOAD, 1000, 0700) == DOWNLOAD);
     assert(memfd_name("memfd:fixture"));
     assert(!memfd_name("memfd.fixture"));
+    assert(home_class(CREDENTIAL_FILE, UNKNOWN, CREDENTIAL_FILE, 1) == CREDENTIAL);
+    assert(home_class(CREDENTIAL_FILE, UNKNOWN, CREDENTIAL_FILE, 2) == OTHER);
+    assert(home_class(SSH_DIR, AUTHORIZED, AUTHORIZED, 2) == AUTHORIZED_KEY);
+    assert(home_class(SSH_DIR, UNKNOWN, AUTHORIZED, 3) == CREDENTIAL);
+    assert(read_class(AUTHORIZED_KEY) == CREDENTIAL);
+    assert(change_class(AUTHORIZED_KEY) == SENSITIVE_PERSISTENCE);
+    assert(read_class(SENSITIVE_PERSISTENCE) == PERSISTENCE);
+    assert(change_class(SENSITIVE_PERSISTENCE) == SENSITIVE_PERSISTENCE);
+    assert(home_class(DOCKER_DIR, DOCKER_CONFIG, DOCKER_CONFIG, 2) == CREDENTIAL);
+    assert(home_class(DOCKER_DIR, UNKNOWN, DOCKER_CONFIG, 3) == OTHER);
+    assert(home_class(CONFIG, CLOUD_DIR, UNKNOWN, 3) == CREDENTIAL);
+    assert(home_class(CLAUDE_DIR, CLAUDE_SETTINGS, CLAUDE_SETTINGS, 2) == SENSITIVE_PERSISTENCE);
+    assert(local_class(SYSTEMD, USER_DIR) == SENSITIVE_PERSISTENCE);
+    assert(local_class(DBUS_DIR, SERVICES_DIR) == SENSITIVE_PERSISTENCE);
+    assert(local_class(SYSTEMD, SERVICES_DIR) == OTHER);
+    assert(versioned_interpreter(&(struct component){"python3.12"}));
+    assert(versioned_interpreter(&(struct component){"python3.14t"}));
+    assert(versioned_interpreter(&(struct component){"python"}));
+    assert(versioned_interpreter(&(struct component){"perl"}));
+    assert(versioned_interpreter(&(struct component){"ruby3.1"}));
+    assert(!versioned_interpreter(&(struct component){"python-config"}));
+    assert(!versioned_interpreter(&(struct component){"python3.10-doc"}));
+    assert(!versioned_interpreter(&(struct component){"python3."}));
 }
 
 static void fixture(int binary, const struct event *frame) {
@@ -114,7 +137,9 @@ static void test_encoding(int binary) {
         e.dev = file ? ~0u : 0;
         e.ino = file ? ~0ull : 0;
         for (e.category = 0; e.category < NUM_CLASSES; e.category++) {
-            if (e.category >= MEMFD_EXEC) {
+            if (e.category == SENSITIVE_PERSISTENCE) {
+                if (e.kind != WRITE && e.kind < RENAME) continue;
+            } else if (e.category >= MEMFD_EXEC) {
                 if (e.kind != EXEC) continue;
             } else if (net) {
                 if (e.category < TCP) continue;
