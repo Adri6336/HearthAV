@@ -185,14 +185,14 @@ static int child_path(char *out, const char *parent, const char *name) {
     int n=snprintf(out,PATH_MAX,"%s%s%s",parent,*parent ? "/":"",name);
     return n>0 && n<PATH_MAX;
 }
-#define BRANCH_EVENTS (IN_CREATE|IN_MOVED_TO|IN_ATTRIB)
+#define BRANCH_EVENTS (IN_CREATE|IN_MOVED_TO|IN_MOVED_FROM|IN_ATTRIB)
 static void mark_tree(int fd, int depth, const char *relative) {
     struct stat st;
     if (fd<0) { gaps++; return; }
     int wd;
     // Scope only private, local, ordinary directories belonging to the enrolled user.
     if (fstat(fd,&st) || st.st_uid!=owner || (st.st_mode&0022) ||
-        depth>MAX_DEPTH || directories>=MAX_DIRS ||
+        depth>MAX_DEPTH ||
         (wd=watch_directory(fd,BRANCH_EVENTS))<0) {
         gaps++; close(fd); return;
     }
@@ -204,7 +204,7 @@ static void mark_tree(int fd, int depth, const char *relative) {
             return;
         }
     }
-    if(fanotify_mark(barrier,FAN_MARK_ADD|FAN_MARK_ONLYDIR,
+    if(directories>=MAX_DIRS || fanotify_mark(barrier,FAN_MARK_ADD|FAN_MARK_ONLYDIR,
                      FAN_OPEN_EXEC_PERM|FAN_EVENT_ON_CHILD,fd,NULL)) {
         inotify_rm_watch(tree,wd);
         gaps++; close(fd); return;
@@ -238,6 +238,23 @@ static void mark_tree(int fd, int depth, const char *relative) {
     }
     close(fd);
 }
+// Descendants receive no MOVE_SELF when their parent moves. Retire their
+// inotify registrations together, keeping the root in slot zero. Never reopen
+// an old pathname or remove a fanotify mark from a replacement inode.
+static void retire_branch(const char *relative) {
+    char prefix[PATH_MAX];
+    strcpy(prefix,relative); // relative may point into the compacted array
+    size_t n=strlen(prefix);
+    for(unsigned i=1;i<directories;) {
+        struct branch *b=&branches[i];
+        if(strncmp(b->relative,prefix,n) || (b->relative[n] && b->relative[n]!='/')) {
+            i++;
+            continue;
+        }
+        if(inotify_rm_watch(tree,b->wd) && errno!=EINVAL) gaps=1;
+        *b=branches[--directories];
+    }
+}
 static void directory_event(const struct inotify_event *e) {
     if(!e->len && (e->mask&IN_ATTRIB)) gaps=1;
     for(unsigned i=0;i<parent_count;i++) {
@@ -250,23 +267,36 @@ static void directory_event(const struct inotify_event *e) {
         }
     }
     if(e->wd==home_wd || e->wd==config_wd) {
+        if(e->mask&(IN_MOVE_SELF|IN_DELETE_SELF|IN_IGNORED|IN_UNMOUNT)) gaps=1;
         if(e->len && !strcmp(e->name,e->wd==home_wd ? ".config":"user-dirs.dirs")) gaps=1;
         return;
     }
     if(e->mask&(IN_MOVE_SELF|IN_DELETE_SELF|IN_IGNORED|IN_UNMOUNT)) {
-        if(directories && e->wd==branches[0].wd && download_fd>=0) {
-            download_fd=-1;
+        for(unsigned i=0;i<directories;i++) {
+            if(e->wd!=branches[i].wd) continue;
+            if(!i) { download_fd=-1; gaps=1; }
+            else {
+                if(!(e->mask&IN_DELETE_SELF)) gaps=1;
+                retire_branch(branches[i].relative);
+            }
+            break;
         }
+        // Ignore a trailing IN_IGNORED for a retired watch.
         return;
     }
-    if(!(e->mask&IN_ISDIR) || !(e->mask&(IN_CREATE|IN_MOVED_TO)) || !e->len) return;
-    if(download_fd<0 || directories>=MAX_DIRS || entries>=MAX_ENTRIES) { gaps=1; return; }
-    entries++; // include failed enrollments in the per-run work bound
+    if(!(e->mask&IN_ISDIR) || !(e->mask&(IN_CREATE|IN_MOVED_TO|IN_MOVED_FROM)) || !e->len) return;
     for(unsigned i=0;i<directories;i++) {
         const struct branch *b=&branches[i];
         if(b->wd!=e->wd) continue;
         char child[PATH_MAX];
         if(!child_path(child,b->relative,e->name)) { gaps=1; return; }
+        if(e->mask&IN_MOVED_FROM) {
+            retire_branch(child);
+            gaps=1; // established fanotify marks can follow moved directories
+            return;
+        }
+        if(download_fd<0 || entries>=MAX_ENTRIES) { gaps=1; return; }
+        entries++; // include failed enrollments in the per-run work bound
         // Always resolve from the original root, never from a moved-out parent.
         mark_tree(pinned(download_fd,child,1),b->depth+1,child);
         return;
@@ -326,10 +356,10 @@ static void notices(int fd) {
             if(fd==tree) { download_fd=-1; gaps=1; }
             continue;
         }
-        if (e->mask & (IN_IGNORED|IN_DELETE_SELF|IN_MOVE_SELF|IN_UNMOUNT)) gaps=1;
         if(fd==tree) {
             directory_event(e);
         } else {
+            if (e->mask & (IN_IGNORED|IN_DELETE_SELF|IN_MOVE_SELF|IN_UNMOUNT)) gaps=1;
             const char *area=category(e);
             if(area && !(e->mask&IN_IGNORED)) {
                 changes++;
@@ -735,7 +765,7 @@ int main(int argc, char **argv) {
             struct registration state;
             ssize_t n=read(p[1].fd,&state,sizeof(state));
             if(n<0 && (errno==EAGAIN || errno==EINTR)) continue;
-            if(n!=sizeof(state) || !state.directories || state.directories<directories ||
+            if(n!=sizeof(state) || !state.directories ||
                state.directories>MAX_DIRS || state.gaps>1 || state.overflow<missed ||
                state.overflow>UINT64_MAX/2) {
                 fprintf(stderr,"Directory registration unavailable. Check Downloads policy and sandbox.\n");

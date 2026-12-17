@@ -26,7 +26,7 @@ class DirectoryPolicy(unittest.TestCase):
         subprocess.run(["cc", "-std=c11", "-O2", "-D_FORTIFY_SOURCE=2", "-Wall", "-Wextra",
                         "-Werror", str(ROOT/"test_shield.c"), "-o", cls.binary], check=True)
 
-    def check(self, setting, gap=False, unsafe=False):
+    def check(self, setting, gap=False, unsafe=False, churn=False):
         with tempfile.TemporaryDirectory() as directory, patch.object(scanner, "HOME", Path(directory)), \
                 patch.object(audit, "HOME", Path(directory)):
             home = scanner.HOME
@@ -44,8 +44,12 @@ class DirectoryPolicy(unittest.TestCase):
                 self.assertEqual(scanner.xdg_dirs("Downloads"), [home/"Incoming folder"])
                 self.assertEqual(scanner.response_root(), home/"Incoming folder")
                 self.assertEqual(audit.location(os.fsencode(home/"Incoming folder/fixture")), "downloads")
-            result = subprocess.run([self.binary, directory], cwd=home, capture_output=True, timeout=5, env={})
+            result = subprocess.run([self.binary, directory], cwd=home, capture_output=True, timeout=5,
+                                    env={"CHURN": "1"} if churn else {})
             self.assertEqual(result.returncode, 2 if gap else 0, result.stderr)
+
+    def test_slots_reused_across_deletion_and_subtree_moves(self):
+        self.check('XDG_DOWNLOAD_DIR="$HOME/Incoming folder"\n', churn=True)
 
     def test_no_unintended_mark_when_external_or_inaccessible(self):
         with tempfile.TemporaryDirectory() as directory:
