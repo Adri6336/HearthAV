@@ -1,0 +1,2 @@
+# HearthAV optional system interpreter policy. Use only the frozen import machinery and a fixed installed path.
+import sys, posix; sys.implementation.cache_tag == 'cpython-310' and 1000 <= posix.getuid() < 60000 and posix.getuid() == posix.geteuid() and posix.getgid() == posix.getegid() and '_hearthav_policy' not in sys.modules and sys.modules['_frozen_importlib']._load(sys.modules['_frozen_importlib_external'].spec_from_file_location('_hearthav_policy', '/usr/lib/hearthav/_hearthav_policy.so'))

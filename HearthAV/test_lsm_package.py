@@ -73,6 +73,50 @@ class Packages(Temporary):
     def verified(self, policy):
         return policy.verify(self.stage, os.getuid())["ok"]
 
+    @unittest.skipUnless(sys.implementation.cache_tag == "cpython-310", "Optional site targets Python 3.10")
+    def test_system_gate_inventory_and_python_option(self):
+        shutil.copytree(ROOT/"exec-gate", self.source/"exec-gate")
+        shutil.copytree(ROOT/"python-policy", self.source/"python-policy")
+        # Stand-in ELF objects check file inventory only. The VM builds and
+        # exercises the actual helper and interpreter extension.
+        shutil.copyfile(ROOT/"hearth-engine", self.source/guard.SITE_SO)
+        _, orphan = self.build_inputs(False)
+        with self.assertRaisesRegex(ValueError, "execution gate"):
+            orphan.files()
+        shutil.copyfile(ROOT/"hearth-engine", self.source/"hearth-exec-gate")
+        policy, build = self.build_inputs(False)
+        self.assertTrue(policy.SYSTEM and policy.SYSTEM_PYTHON)
+        self.assertFalse(any("wants/"+policy.EXEC_GATE in key for key in policy.LINKS))
+        build.stage(self.stage)
+        self.assertTrue(self.verified(policy))
+        for name in (guard.EXEC_UNIT, guard.SITE_FILE, guard.LIB+"/"+guard.SITE_SO, guard.LIB+"/hearth-exec-gate"):
+            path = self.stage/name
+            original = path.read_bytes()
+            path.write_bytes(original+b"x")
+            self.assertFalse(self.verified(policy))
+            path.write_bytes(original)
+        self.assertTrue(self.verified(policy))
+        startup = self.source/policy.SOURCES[guard.SITE_FILE]
+        startup.write_bytes(startup.read_bytes()+b"\n")
+        with self.assertRaisesRegex(ValueError, "site bootstrap"):
+            build.files()
+        with self.subTest("linked gate"):
+            alias = self.source/"alias"
+            os.link(self.source/"hearth-exec-gate", alias)
+            with self.assertRaisesRegex(ValueError, "Unexpected link"):
+                build.files()
+            alias.unlink()
+        (self.source/guard.SITE_SO).unlink()
+        with self.assertRaisesRegex(ValueError, "execution gate"):
+            build.files()
+        native, build = self.build_inputs(False)
+        self.assertTrue(native.SYSTEM)
+        self.assertFalse(native.SYSTEM_PYTHON)
+        self.assertNotIn(guard.SITE_FILE, build.files()[0])
+        _, mixed = self.build_inputs(True)
+        with self.assertRaisesRegex(ValueError, "execution gate"):
+            mixed.files()
+
     @unittest.skipUnless(sys.implementation.cache_tag == "cpython-310", "Session targets Python 3.10")
     def test_session_inventory_and_template(self):
         shutil.copytree(ROOT/"apparmor", self.source/"apparmor")
@@ -240,6 +284,7 @@ class Maintenance(Temporary):
         if "is-active" in args:
             return self.enrolled if args[-1] == GATE else "inactive"
         self.assertEqual(args[-1], "hearthav-lsm@*.service")
+        self.assertIn(guard.EXEC_GATE, args)
         self.assertIn("--system", args)
         if "list-unit-files" in args:
             self.assertIn("--state=enabled,enabled-runtime", args)
@@ -265,6 +310,17 @@ class Maintenance(Temporary):
                     installer.inventory(MONITOR, version)
                 self.loaded = ""
                 installer.inventory(MONITOR, version)
+        self.admin.assert_not_called()
+
+    def test_system_gate_requires_shutdown_even_on_edition_change(self):
+        self.loaded = guard.EXEC_GATE+" loaded active running policy"
+        with self.assertRaisesRegex(ValueError, "execution gate"):
+            installer.inventory(MONITOR, guard.RELEASE)
+        self.loaded = guard.EXEC_GATE+" loaded inactive dead policy"
+        installer.inventory(MONITOR, guard.RELEASE)
+        self.enabled = guard.EXEC_GATE+" enabled"
+        with self.assertRaisesRegex(ValueError, "execution gate"):
+            installer.inventory(MONITOR, guard.RELEASE)
         self.admin.assert_not_called()
 
     def test_unknown_and_transitional_states_are_not_treated_as_stopped(self):

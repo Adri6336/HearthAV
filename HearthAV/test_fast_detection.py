@@ -276,6 +276,28 @@ class LiveReview(unittest.TestCase):
         self.large(staging)
         self.measure_arrival(lambda: os.replace(staging, self.path), "review")
 
+    def test_verified_preference_change_publishes_on_next_idle_turn(self):
+        # Use deterministic loop time. The ledger, atomic save and status
+        # publication operate normally, without starting a real scanner.
+        observed = []
+        clock = SimpleNamespace(time=time.time, monotonic=lambda: len(observed) * .4)
+
+        def wait(*args):
+            status = events.load("status.json")
+            observed.append(status["protections"]["auto_quarantine"])
+            if len(observed) == 1:
+                preferences.save({"auto_quarantine": True}, self.log)
+            else:
+                self.monitor.stop = True
+
+        with patch.object(monitor, "time", clock), patch.object(monitor, "Engine") as engine, \
+             patch.object(self.monitor.reviews, "wait", side_effect=wait), redirect_stdout(io.StringIO()):
+            engine.return_value.__enter__.return_value = SimpleNamespace(
+                db=(1,), info=dict(database=1, engine="test", signatures=1, db_time=time.time()))
+            self.monitor.run()
+        self.assertEqual(observed, [False, True])
+        self.assertTrue(self.log.integrity()["valid"])
+
     def measure_arrival(self, arrive, level):
         # Let the normal worker enter a simulated slow scan before the fixture
         # appears. The monitor loop, early thread, ledger and relay watch are real.

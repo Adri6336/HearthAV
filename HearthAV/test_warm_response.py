@@ -35,10 +35,11 @@ class Worker(unittest.TestCase):
         now = int(time.time())
         self.health = dict(healthy=True, checked_at=now, unit_checks_pending=False)
         mock(self, guard, "health", return_value=self.health)
-        self.verify = mock(self, guard, "verify", return_value={"ok": True})
+        self.verify = mock(self, guard, "verify", return_value={"ok": True, "manifest": "installed"})
         self.memory = mock(self, r, "headroom", return_value=r.START_BYTES)
-        events.save("status.json", dict(pid=13, updated=now, db_time=now, engine=True,
+        events.save("status.json", dict(pid=13, updated=now, db_time=now, engine=True, database=42,
                                         audit={"valid": True}, protections=self.config))
+        self.engine.info["database"] = 42
         self.engine.db = ("fixture",)
         self.engine.proc = Mock()
         self.engine.proc.poll.return_value = None
@@ -121,7 +122,7 @@ class Worker(unittest.TestCase):
             with self.subTest(condition=condition):
                 self.memory.return_value = r.START_BYTES
                 self.health["healthy"] = True
-                self.verify.return_value = {"ok": True}
+                self.verify.return_value = {"ok": True, "manifest": "installed"}
                 self.stamp.return_value = self.engine.db
                 self.engine.info["db_time"] = time.time()
 
@@ -141,6 +142,40 @@ class Worker(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.run_worker(invalidate)
                 self.unclaimed()
+
+    def test_missing_verified_manifest_prevents_preload(self):
+        self.verify.return_value = {"ok": True}
+        with self.assertRaisesRegex(ValueError, "installation"):
+            self.run_worker()
+        self.constructor.assert_not_called()
+        self.unclaimed()
+
+    def test_monitor_drift_prevents_claim(self):
+        status = events.load("status.json")
+        for change in ({"xdg_changed": True}, {"database": 43}, {"database": None},
+                       {"protections": {}}, {"protections": {"auto_quarantine": False}}):
+            with self.subTest(change=change):
+                events.save("status.json", status)
+
+                def invalidate():
+                    events.save("status.json", status | change)
+                    self.send()
+
+                with self.assertRaises(ValueError):
+                    self.run_worker(invalidate)
+                self.unclaimed()
+
+    def test_monitor_version_change_after_scan_prevents_move(self):
+        def scan(fd):
+            events.save("status.json", events.load("status.json") | {"database": 43})
+            return "match", self.rule
+
+        self.engine.scan = scan
+        with self.assertRaisesRegex(ValueError, "versions differ"):
+            self.run_worker(self.send)
+        self.assertTrue(self.path.exists())
+        self.assertFalse(list(vault.items()))
+        self.assertTrue(self.log.integrity()["valid"])
 
     def test_opt_out_during_rescan(self):
         def scan(fd):
@@ -329,6 +364,59 @@ class Relay(unittest.TestCase):
 
     def step(self, request=0):
         notify.respond(self.cursor, self.health, dict(self.status, request_id=request), self.now)
+
+    def grace(self, *statuses):
+        clock = [0.]
+        snapshots = iter(statuses)
+        latest = statuses[-1]
+
+        def read(path):
+            return self.cursor if path == notify.CURSOR else next(snapshots, latest)
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        with patch.object(notify, "load", side_effect=read), \
+             patch.object(guard, "health", return_value=self.health), \
+             patch.object(notify.time, "time", return_value=self.now), \
+             patch.object(notify.time, "monotonic", side_effect=lambda: clock[0]), \
+             patch.object(notify.time, "sleep", side_effect=sleep), \
+             patch.object(notify, "tick") as tick:
+            notify.login_grace()
+            tick.assert_not_called()
+        self.assertEqual(clock[0], 10.)
+        self.assertEqual(self.cursor, {})
+        with self.assertRaises(BlockingIOError):
+            os.read(self.read_fd, 1)
+
+    def test_grace_starts_idle_worker_after_verified_monitor_opt_in(self):
+        self.grace({}, self.status | {"protections": {}}, self.status)
+        self.verify.assert_called_once()
+        self.launch.assert_called_once_with(warm=True)
+        self.step(9)
+        self.assertEqual(os.read(self.read_fd, 10), b"R")
+        self.launch.assert_called_once()
+
+    def test_pending_request_at_login_keeps_cold_path(self):
+        self.grace(self.status | {"request_id": 7})
+        self.launch.assert_not_called()
+        self.step(7)
+        self.launch.assert_called_once_with()
+        self.assertEqual(self.cursor, {"response_id": 7})
+
+    def test_grace_respects_mode_coverage_opt_in_health_and_package(self):
+        with patch.object(notify, "ON_DEMAND", True):
+            self.grace(self.status)
+        self.grace(self.status | {"xdg_changed": True})
+        self.grace(self.status | {"protections": {"auto_quarantine": False}})
+        self.health["unit_checks_pending"] = True
+        self.grace(self.status)
+        self.verify.assert_not_called()
+        self.health["unit_checks_pending"] = False
+        self.verify.return_value = {"ok": False}
+        self.grace(self.status)
+        self.verify.assert_called_once()
+        self.launch.assert_not_called()
 
     def test_one_wake_at_a_time_without_losing_followup(self):
         self.step()

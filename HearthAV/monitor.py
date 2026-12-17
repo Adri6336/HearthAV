@@ -19,6 +19,7 @@ import behavior as bh
 import adaptive
 import browser
 import guard
+import inspection
 import notify
 import preferences
 import response
@@ -227,6 +228,8 @@ class EarlyReview(threading.Thread):
             if len(data) != min(SAMPLE, info.st_size):
                 return
             flags = rules(path, data, info.st_mode)
+            if info.st_size <= SAMPLE and inspection.archive_stores(fd, info.st_size, data):
+                flags.append(inspection.ARCHIVE_STORES)
             if not flags:
                 return
             # Request observation only, even while waiting for evidence.
@@ -433,6 +436,8 @@ class Monitor:
         self.started = time.time()
         self.integrity = {"valid": None}
         self.settings = preferences.DEFAULTS.copy()
+        self.settings_stamp = None
+        self.settings_probe_at = self.settings_verify_at = 0.
         self.power = preferences.schedule(self.settings, False)
         self.config_error = self.profile_error = False
         self.profile = adaptive.Baseline()
@@ -451,6 +456,29 @@ class Monitor:
             return self.log.db.execute(
                 "SELECT 1 FROM events WHERE level='review' AND path=? LIMIT 1",
                 (os.fsencode(path),)).fetchone() is None
+
+    def refresh_preferences(self, now):
+        """A metadata change can only request the usual verified settings snapshot."""
+        periodic = now >= self.settings_verify_at
+        if not periodic and now < self.settings_probe_at:
+            return False
+        try:
+            current = stamp((preferences.STATE / preferences.NAME).lstat())
+        except OSError:
+            current = None
+        changed = current != self.settings_stamp
+        # Use existing loop wakeups. Bound extra ledger checks under rapid
+        # replacement, without postponing the regular integrity check.
+        delay = 1 if changed and not periodic else .25
+        self.settings_probe_at = max(self.settings_probe_at, now + delay)
+        if not periodic and not changed:
+            return False
+        if periodic:
+            self.settings_verify_at = now + 10
+        # Capture before configure, so a concurrent save remains observable.
+        self.settings_stamp = current
+        self.configure()
+        return True
 
     def configure(self):
         previous_verified = self.integrity["valid"]
@@ -630,13 +658,12 @@ class Monitor:
         except (ValueError, OSError, RecursionError, TypeError):
             self.log.emit("error", "Baseline", "Invalid local baseline. Review or reset it.")
             self.profile_error = True
-        self.configure()
+        self.refresh_preferences(time.monotonic())
         self.reviews.start()
         self.worker.start()
         self.quick.start()
         startup_at = sweep_at = publish_at = freshness_at = 0
         generation = published_request = 0
-        config_at = time.monotonic() + 10
         profile_at = time.monotonic()+60
         previous_head = None
         full_at = time.monotonic() + 86400
@@ -657,9 +684,7 @@ class Monitor:
                     self.watches = bh.Watches()
                     self.sweeps.clear()
                     self.reset_at, sweep_at = None, 0
-                if now >= config_at:
-                    self.configure()
-                    config_at = now + 10
+                configured = self.refresh_preferences(now)
                 if now >= profile_at:
                     self.checkpoint_model()
                     profile_at = now + (180 if self.power["economy"] else 60)
@@ -714,7 +739,7 @@ class Monitor:
                 request = self.worker.request_id
                 periodic = now >= publish_at
                 self.refresh_shield(time.monotonic(), periodic)
-                if self.reviews.take(time.monotonic()) or periodic or request != published_request:
+                if self.reviews.take(time.monotonic()) or periodic or configured or request != published_request:
                     published_request = request
                     self.publish()
                 if periodic:

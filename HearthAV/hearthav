@@ -50,6 +50,15 @@ def show_status():
         print("Boot guard ·", {"ready": "healthy", "pending": "checking startup services",
                                "alert": "ALERT, inspect the system journal"}[state])
         print("Automatic quarantine verifier ·", audit.verifier_status(d, health))
+        if guard.SYSTEM:
+            direct = health.get("execution_gate", {})
+            state = direct.get("state", "unconfirmed")
+            print("System Downloads execution gate ·", state, "·", direct.get("denied", 0), "denials ·",
+                  direct.get("unknown", 0), "unknown paths ·", direct.get("overflow", 0), "overflows")
+            if state in ("unconfirmed", "degraded"):
+                boot_ready = False
+            if guard.SYSTEM_PYTHON:
+                print("System CPython site policy · installed · per-process coverage varies")
         if guard.LSM:
             kernel = health.get("downloads_gate", {}).get("state", "unconfirmed")
             if kernel == "active" and (d.get("lsm_scope") is not True or d.get("xdg_changed")):

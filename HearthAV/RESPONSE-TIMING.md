@@ -1,5 +1,7 @@
 # Timing an automatic quarantine
 
+The [system guest tests](VM-SYSTEM.md) separate the cost of loading the full independent engine from verifying new files with it, including nested ZIP input. They also measure a fresh full load on demand.
+
 The [supervised guest tests](VM-SESSION.md) use a fresh independent worker per file and include a conservative upper bound from the start of file close. See [startup measurements](COLD-START.md) for the impact of fewer imports.
 
 The [pattern tests](VM-PLAIN.md) report both detection-to-commit bounds and the interval from file close through observation for distinct digests with one common signature.

@@ -501,16 +501,21 @@ def warm(read_fd, write_fd):
             raise ValueError("Low available memory")
         health = guard.health()
         status = notify.load(scanner.STATE / "status.json")
+        protections = status.get("protections")
         if (guard.readiness(health) != "ready" or not status.get("engine")
+                or status.get("xdg_changed") or not isinstance(protections, dict)
+                or protections.get("auto_quarantine") is not True
                 or notify.issues(health, status, int(time.time()))):
             raise ValueError("Independent response unavailable")
         check = guard.verify()
-        if not check["ok"] or manifest is not None and check.get("manifest") != manifest:
+        if not check["ok"] or not check.get("manifest") or manifest is not None and check["manifest"] != manifest:
             raise ValueError("Managed installation changed")
-        manifest = check.get("manifest")
+        manifest = check["manifest"]
         if engine is not None:
             if scanner.database_stamp() != engine.db:
                 raise DefinitionsChanged("Independent definitions changed")
+            if engine.info["database"] != status.get("database"):
+                raise ValueError("Independent and monitor definition versions differ")
             if not -3600 <= time.time() - engine.info["db_time"] < scanner.STALE:
                 raise ValueError("Expired definitions")
             if engine.sock.fileno() < 0 or engine.proc.poll() is not None:

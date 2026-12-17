@@ -86,6 +86,48 @@ class Policy(unittest.TestCase):
         self.assertFalse(instance.config_error)
         self.assertEqual(p.read(), p.DEFAULTS)
 
+    def test_settings_hint_cannot_enable_tampered_preferences(self):
+        instance = self.monitor()
+        self.assertTrue(instance.refresh_preferences(0))
+        events.save(p.NAME, p.DEFAULTS | {"auto_quarantine": True})
+        self.assertFalse(instance.refresh_preferences(.24))
+        self.assertTrue(instance.refresh_preferences(.25))
+        self.assertTrue(instance.config_error)
+        self.assertFalse(instance.worker.settings["auto_quarantine"])
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_settings_hint_coalesces_churn_without_delaying_periodic_check(self):
+        instance = self.monitor()
+        self.assertTrue(instance.refresh_preferences(0))
+        current = p.save({"auto_quarantine": True}, self.log)
+        self.assertTrue(instance.refresh_preferences(9.75))
+        self.assertEqual(instance.worker.settings, current)
+        p.save({"auto_quarantine": False}, self.log)
+        self.assertFalse(instance.refresh_preferences(9.99))
+        # A queued action still rechecks actual consent during the cooldown.
+        with self.db as db:
+            db.execute("BEGIN IMMEDIATE")
+            self.assertFalse(p.allows_response(db, current, self.home / "Downloads" / "fixture"))
+        self.assertTrue(instance.refresh_preferences(10))
+        self.assertFalse(instance.worker.settings["auto_quarantine"])
+        p.save({"learn": False}, self.log)
+        for i in range(75):
+            self.assertFalse(instance.refresh_preferences(10 + i / 100))
+        self.assertTrue(instance.refresh_preferences(10.75))
+        self.assertFalse(instance.worker.settings["learn"])
+        self.assertFalse(instance.refresh_preferences(19.99))
+        self.assertTrue(instance.refresh_preferences(20))
+
+    def test_periodic_reverification_catches_drift_without_settings_writes(self):
+        p.save({"auto_quarantine": True}, self.log)
+        instance = self.monitor()
+        self.assertTrue(instance.refresh_preferences(0))
+        self.xdg.write_text('XDG_DOWNLOAD_DIR="$HOME/Inbox"\n')
+        self.assertFalse(instance.refresh_preferences(9.99))
+        self.assertTrue(instance.refresh_preferences(10))
+        self.assertTrue(instance.config_error)
+        self.assertFalse(instance.worker.settings["auto_quarantine"])
+
     def test_gui_and_cli_save_bind_exact_effective_options(self):
         with patch("builtins.print"):
             p.cli(["sensitivity=sensitive", "auto_quarantine=true"])

@@ -2,6 +2,8 @@
 
 **Development checkout.** The [audit follow-up](HearthAV/AUDIT-FOLLOWUP.md) describes changes beyond the signed 4.0.0 release, including experimental detection, faster alerting and installation limits. The bundled binaries, package and signature still belong to 4.0.0. Use the [isolated source check](HearthAV/check-source.py) to evaluate the updated code.
 
+A new [system service](HearthAV/exec-gate/README.md) can intercept direct launches from ordinary home Downloads folders across accounts without BPF LSM or a supervised session. A separate [CPython option](HearthAV/python-policy/SYSTEM.md) checks common script use. Read the [disposable VM results](HearthAV/VM-SYSTEM.md) for full independent verification timings and a [signature-independent archive check](HearthAV/ARCHIVE-STORES.md).
+
 The experimental [AppArmor session](HearthAV/apparmor/README.md) blocks direct launches from Downloads without BPF LSM or a special mount. Its [Python launcher](HearthAV/python-policy/README.md) checks execution and lets tools read the same files as data. Coverage is limited to the supervised session and selected interpreter. See the [VM results](HearthAV/VM-SESSION.md) for the interception tests and cold quarantine timings.
 
 The [separate BPF VM results](HearthAV/VM-PLAIN.md) cover ordinary `python3 script.py` and direct launches in `~/Downloads` on a normal filesystem. The optional [Linux security hooks](HearthAV/DOWNLOADS-LSM.md) require an active BPF LSM and also block legitimate interpreter reads. [Cold pattern verification](HearthAV/DAILY-PATTERN.md) extends independent quarantine to selected official ClamAV rules across files with different digests.

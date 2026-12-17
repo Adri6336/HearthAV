@@ -766,6 +766,13 @@ def _samples(path, fd, st):
 def _static(path, fd, st):
     head, content, gap = _samples(path, fd, st)
     findings = [("review", reason) for reason in rules(path, content, st.st_mode)]
+    if st.st_size <= LIMIT and head.startswith(b"PK\x03\x04"):
+        try:
+            if inspection.archive_stores(fd, st.st_size, head):
+                findings.append(("review", inspection.ARCHIVE_STORES))
+        except OSError:
+            # Preserve the normal signature scan even on a short metadata read.
+            findings.append(("limit", inspection.ARCHIVE_PARTIAL))
     if gap:
         findings.append(("limit", gap))
     return findings, head

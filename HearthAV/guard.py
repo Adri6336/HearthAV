@@ -38,6 +38,12 @@ SESSION = os.path.lexists(Path(__file__).with_name(SESSION_PROFILE))
 SESSION_DIR = "usr/lib/hearthav-session"
 SESSION_COMMAND = "usr/bin/hearthav-session"
 SESSION_PYTHON = SESSION_DIR+"/bin/python3"
+EXEC_GATE = "hearthav-exec-gate.service"
+EXEC_UNIT = "usr/lib/systemd/system/"+EXEC_GATE
+SYSTEM = os.path.lexists(Path(__file__).with_name("hearth-exec-gate"))
+SITE_SO = "_hearthav_policy.so"
+SITE_FILE = "usr/lib/python3/dist-packages/hearthav-policy.pth"
+SYSTEM_PYTHON = os.path.lexists(Path(__file__).with_name(SITE_SO))
 OPTIONAL = ("shield", "input") + (("lsm",) if LSM else ())
 OPTIONAL_PROPERTIES = "Type,User,Group,NotifyAccess,WatchdogUSec"
 for role in OPTIONAL:
@@ -56,12 +62,19 @@ LINKS = {"usr/bin/hearthav": "../lib/hearthav/hearthav",
              "../hearthav-notify.service"}
 EXEC = {LIB+"/hearthav", LIB+"/hearth-engine", LIB+"/hearth-shield"}
 BYTECODE = {}
+if SYSTEM:
+    SOURCES[EXEC_UNIT] = "exec-gate/"+EXEC_GATE
+    SOURCES[LIB+"/hearth-exec-gate"] = "hearth-exec-gate"
+    EXEC.add(LIB+"/hearth-exec-gate")
+if SYSTEM_PYTHON:
+    SOURCES[LIB+"/"+SITE_SO] = SITE_SO
+    SOURCES[SITE_FILE] = "python-policy/hearthav-policy.pth"
 if SESSION:
     SOURCES.update({LIB+"/"+SESSION_PROFILE: SESSION_PROFILE,
                     SESSION_COMMAND: "apparmor/hearthav-session", SESSION_PYTHON: "hearth-python3"})
     EXEC.update({SESSION_COMMAND, SESSION_PYTHON})
     LINKS[SESSION_PYTHON+".10"] = "python3"
-if LSM or SESSION:
+if LSM or SESSION or SYSTEM_PYTHON:
     # Only the version-pinned editions ship checked-hash bytecode. Each
     # entry is independently authenticated along with the source file.
     for module in ("scanner", "inspection", "mountpolicy", "events", "decisions",
@@ -177,6 +190,9 @@ def verify(root=Path("/"), owner=0):
         failures.append(dict(path=SESSION_DIR, cause="unexpected_entries"))
     if not LSM and os.path.lexists(root/"usr/lib/systemd/system/hearthav-lsm@.service"):
         failures.append(dict(path="usr/lib/systemd/system/hearthav-lsm@.service", cause="unexpected_entries"))
+    for path in (EXEC_UNIT, SITE_FILE):
+        if path not in SOURCES and os.path.lexists(root/path):
+            failures.append(dict(path=path, cause="unexpected_entries"))
     for directory in directories:
         try:
             trusted_parent(root, directory+"/x", owner)
@@ -315,7 +331,7 @@ def during_shutdown(issues, prior):
     Retain earlier failures and all integrity or configuration evidence.
     Never treat a failed query as evidence that shutdown is in progress.
     """
-    inactive = {role+"_inactive" for role in ("monitor", "updates", *OPTIONAL)} - set(prior)
+    inactive = {role+"_inactive" for role in ("monitor", "updates", "exec_gate", *OPTIONAL)} - set(prior)
     if not inactive.intersection(issues):
         return issues
     try:
@@ -355,7 +371,17 @@ def input_status(properties):
                 denied=denied, unknown=unknown, overflow=overflow)
 
 
-def units(observations=None, *, inputs=None, lsm=None):
+def execution_status(properties):
+    match = re.fullmatch(r"denied=(\d{1,20}) allowed=(\d{1,20}) unknown=(\d{1,20}) overflow=(\d{1,20})",
+                         properties.get("StatusText", ""), re.ASCII)
+    if not match or properties.get("ActiveState") != "active" or optional_issues("exec_gate", properties):
+        return {"state": "unconfirmed"}
+    denied, allowed, unknown, overflow = map(int, match.groups())
+    return dict(state="degraded" if unknown or overflow else "active",
+                denied=denied, allowed=allowed, unknown=unknown, overflow=overflow)
+
+
+def units(observations=None, *, inputs=None, lsm=None, execution=None):
     """Query the effective system units from PID 1. Never run a command found in a unit."""
     names = [("hearthav-guard.service", "guard"), ("clamav-freshclam.service", "updates")]
     gaps = []
@@ -370,6 +396,13 @@ def units(observations=None, *, inputs=None, lsm=None):
         inputs["state"] = "off"
     if lsm is not None:
         lsm["state"] = "off"
+    if execution is not None:
+        execution["state"] = "unconfirmed" if EXEC_GATE in enabled else "off"
+    if EXEC_GATE in enabled:
+        if SYSTEM:
+            names.append((EXEC_GATE, "exec_gate"))
+        else:
+            gaps.append("exec_gate_orphan")
     names.extend((monitor, "monitor") for monitor in monitors)
     expected = {unit: role for monitor in monitors for role, unit in optional_units(monitor).items()}
     names.extend((unit, role) for unit, role in expected.items() if unit in enabled)
@@ -398,8 +431,8 @@ def units(observations=None, *, inputs=None, lsm=None):
                     gaps.append("monitor_watchdog_disabled")
                 observations[unit] = props.get("StatusText", "")
             if role != "updates":
-                template = unit if role == "guard" else f"hearthav-{role}@.service"
-                if role in OPTIONAL:
+                template = unit if role in ("guard", "exec_gate") else f"hearthav-{role}@.service"
+                if role in OPTIONAL or role == "exec_gate":
                     gaps.extend(optional_issues(role, props))
                 if role == "lsm" and (props.get("StatusText") != "Downloads exec and interpreter hooks active"
                                       or props.get("ActiveState") != "active"):
@@ -408,6 +441,12 @@ def units(observations=None, *, inputs=None, lsm=None):
                                                       "/usr/lib/systemd/system/"+template)
                         or props.get("DropInPaths") or props.get("NeedDaemonReload") == "yes"):
                     gaps.append(role+"_override")
+                if role == "exec_gate" and not any(issue.startswith("exec_gate_") for issue in gaps):
+                    status = execution_status(props)
+                    if execution is not None:
+                        execution.update(status)
+                    if status["state"] == "unconfirmed":
+                        gaps.append("exec_gate_unconfirmed")
                 if (role == "lsm" and lsm is not None and len(monitors) == 1
                         and not any(issue.startswith("lsm_") for issue in gaps)):
                     lsm["state"] = "active"
@@ -801,7 +840,8 @@ def watch():
         observations = {}
         inputs = {"state": "unconfirmed"}
         lsm = {"state": "unconfirmed"}
-        services = units(observations, inputs=inputs, lsm=lsm) + definitions() if count >= 2 else []
+        execution = {"state": "unconfirmed"}
+        services = units(observations, inputs=inputs, lsm=lsm, execution=execution) + definitions() if count >= 2 else []
         services = during_shutdown(services, previous.get("problems", []))
         anchor = previous.get("audit_anchor")
         if len(observations) > 1:
@@ -826,6 +866,8 @@ def watch():
         public["interpreter_gate"] = inputs
         if LSM:
             public["downloads_gate"] = lsm
+        if SYSTEM:
+            public["execution_gate"] = execution
         if state != previous:
             atomic(PERSIST, state, 0o600)
         atomic(RUNTIME, public, 0o644)

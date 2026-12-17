@@ -16,6 +16,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("headers", nargs="?", type=Path, help="unpacked development headers")
     parser.add_argument("--session", action="store_true", help="also run offline AppArmor and CPython tests")
+    parser.add_argument("--system-gate", action="store_true", help="also build and test both system gate packages offline")
     args = parser.parse_args()
     if os.getuid() == 0 or os.geteuid() != os.getuid():
         parser.error("Run as an ordinary user.")
@@ -31,8 +32,8 @@ def main():
                 shutil.copy(source, work/source.name)
         shutil.copytree(ROOT/"system", work/"system")
         shutil.copytree(ROOT/"apparmor", work/"apparmor", ignore=shutil.ignore_patterns("__pycache__"))
-        if args.session:
-            shutil.copytree(ROOT/"python-policy", work/"python-policy", ignore=shutil.ignore_patterns("__pycache__"))
+        for name in ("python-policy", "exec-gate"):
+            shutil.copytree(ROOT/name, work/name, ignore=shutil.ignore_patterns("__pycache__"))
         env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
 
         def run(*args):
@@ -53,6 +54,14 @@ def main():
         if args.session:
             run(sys.executable, "-IBS", "apparmor/test_session.py")
             run(sys.executable, "-IB", "python-policy/test_launcher.py")
+        if args.system_gate:
+            run("cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2", "-D_FORTIFY_SOURCE=2",
+                "exec-gate/test_gate.c", "-o", "test-gate")
+            run("./test-gate")
+            run("./exec-gate/build.sh", work/"hearth-exec-gate")
+            run(sys.executable, "-IB", "package.py")
+            run("./python-policy/build-site.sh", work/"_hearthav_policy.so")
+            run(sys.executable, "-IB", "package.py")
 
 
 if __name__ == "__main__":

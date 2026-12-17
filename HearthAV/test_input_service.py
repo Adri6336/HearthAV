@@ -75,6 +75,24 @@ class InputService(unittest.TestCase):
             self.assertEqual(guard.input_status(props)["state"], state)
             self.assertEqual(guard.input_status(props | {"ActiveState": "failed"})["state"], "unconfirmed")
 
+    def test_system_gate_needs_a_verified_effective_unit_and_valid_counters(self):
+        (self.root / guard.EXEC_GATE).touch()
+        active = "denied=5 allowed=23 unknown=0 overflow=0"
+        for changes, expected, issue in (({}, "active", None),
+                ({"StatusText": active.replace("unknown=0", "unknown=1")}, "degraded", None),
+                ({"StatusText": "denied=1"}, "unconfirmed", "exec_gate_unconfirmed"),
+                ({"ActiveState": "failed"}, "unconfirmed", "exec_gate_inactive"),
+                ({"User": "root"}, "unconfirmed", "exec_gate_identity"),
+                ({"DropInPaths": "/tmp/other"}, "unconfirmed", "exec_gate_override")):
+            def show(args, **kwargs):
+                values = {"StatusText": active} | changes if args[-1] == guard.EXEC_GATE else {}
+                return SimpleNamespace(stdout=properties(args[-1], values))
+            state = {}
+            with patch.object(subprocess, "run", side_effect=show), patch.object(guard, "SYSTEM", True):
+                issues = guard.units(execution=state)
+            self.assertEqual(issues, [issue] if issue else [])
+            self.assertEqual(state["state"], expected)
+
     def test_lsm_requires_an_active_attributed_readiness_report(self):
         (self.root / LSM).touch()
         active = {"StatusText": "Downloads exec and interpreter hooks active"}
@@ -163,7 +181,7 @@ class InputService(unittest.TestCase):
             return "inactive" if "is-active" in args else ""
         run = self.mock(installer, "run", side_effect=inactive)
         installer.inventory(MONITOR, guard.RELEASE)
-        for unit in (INPUT, SHIELD, LSM):
+        for unit in (INPUT, SHIELD, LSM, guard.EXEC_GATE):
             run.side_effect = lambda *args, **kw: "active" if args[-1] == unit else "inactive"
             with self.assertRaisesRegex(ValueError, unit):
                 installer.inventory(MONITOR, guard.RELEASE)

@@ -55,6 +55,11 @@ def session_account(profile):
 
 
 def files():
+    if (os.path.lexists(ROOT/"hearth-exec-gate") != guard.SYSTEM
+            or os.path.lexists(ROOT/guard.SITE_SO) != guard.SYSTEM_PYTHON
+            or (guard.SYSTEM_PYTHON and not guard.SYSTEM)
+            or (guard.SYSTEM and (guard.SESSION or guard.LSM))):
+        raise ValueError("Invalid system execution gate edition")
     profile = ROOT / guard.SESSION_PROFILE
     if os.path.lexists(profile) != guard.SESSION or (guard.SESSION and guard.LSM):
         raise ValueError("Session and BPF LSM are separate optional builds")
@@ -65,7 +70,17 @@ def files():
     for path, src in guard.SOURCES.items():
         if path in guard.BYTECODE:
             continue
-        if src == guard.SESSION_PROFILE:
+        if path in (guard.EXEC_UNIT, guard.SITE_FILE, guard.LIB+"/hearth-exec-gate", guard.LIB+"/"+guard.SITE_SO):
+            item = ROOT/src
+            if item.lstat().st_nlink != 1:
+                raise ValueError("Unexpected link in system gate package")
+            data[path] = guard.read_file(item, guard.MAX)
+            # A .pth file runs at interpreter startup. Reject any change to
+            # the reviewed bootstrap, including an extra search path.
+            if (path == guard.SITE_FILE and guard.sha(data[path]) !=
+                    "58e92188f63dc3ddce131a3a87e0e4c1f472c6ffc6733071020aad72de9cee0d"):
+                raise ValueError("Unexpected Python site bootstrap")
+        elif src == guard.SESSION_PROFILE:
             if profile.lstat().st_nlink != 1:
                 raise ValueError("Unexpected session profile link")
             contents = guard.read_file(profile, 4096)
@@ -104,7 +119,10 @@ def files():
                                    invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)
                 data[dest] = output.read_bytes()
     machine = {"amd64":62, "arm64":183, "riscv64":243, "ppc64el":21}[ARCH]
-    for helper in guard.EXEC - {guard.LIB+"/hearthav", guard.SESSION_COMMAND}:
+    helpers = guard.EXEC - {guard.LIB+"/hearthav", guard.SESSION_COMMAND}
+    if guard.SYSTEM_PYTHON:
+        helpers.add(guard.LIB+"/"+guard.SITE_SO)
+    for helper in helpers:
         engine = data.get(helper, b"")
         if engine[:6]!=b"\x7fELF\x02\x01" or int.from_bytes(engine[18:20],"little") != machine:
             raise ValueError("Build a matching native "+helper+" before packaging")

@@ -156,6 +156,7 @@ MANAGED = Path(__file__).resolve() == Path("/usr/lib/hearthav/notify.py")
 ON_DEMAND = False
 RESPONDER = ["/usr/bin/python3", "-I", "-B", "-S", "/usr/lib/hearthav/response.py"]
 RELOAD = 3
+LOGIN_GRACE = 10
 
 
 def launch(*, warm=False):
@@ -187,6 +188,7 @@ class WarmRelay:
         protections = status.get("protections")
         enabled = bool(MANAGED and isinstance(protections, dict)
                        and protections.get("auto_quarantine") is True and status.get("engine")
+                       and not status.get("xdg_changed")
                        and not issues(health, status, now) and guard.readiness(health) == "ready")
         self.opted_in = enabled
         enabled = enabled and not ON_DEMAND
@@ -393,8 +395,35 @@ def wait_status(fd):
         time.sleep(max(0, deadline - time.monotonic()))
 
 
+def login_grace():
+    """Overlap verified, idle preloading with the desktop's startup grace."""
+    if not MANAGED or ON_DEMAND:
+        time.sleep(LOGIN_GRACE)
+        return
+    deadline = time.monotonic() + LOGIN_GRACE
+    # The monitor may first publish the saved opt-in during this interval.
+    # Only call check with no worker. It can start an idle verifier, never
+    # send a wakeup here. Pending requests retain their on-demand fallback.
+    for _ in range(LOGIN_GRACE):
+        if warm_relay.worker is not None or job is not None:
+            break
+        status = load(STATE / "status.json")
+        cursor = load(CURSOR)
+        if number(status, "request_id") > number(cursor, "response_id"):
+            break
+        now = int(time.time())
+        warm_relay.check(cursor, guard.health(), status, now)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        if warm_relay.worker is not None or now < warm_relay.retry_at:
+            break
+        time.sleep(min(1, remaining))
+    time.sleep(max(0, deadline - time.monotonic()))
+
+
 def relay():
-    time.sleep(10)  # Allow concurrent boot or package transitions to publish a heartbeat.
+    login_grace()
     while True:
         # Arm before reading current state, including after queue overflow,
         # directory replacement or a previous failure to allocate a watch.

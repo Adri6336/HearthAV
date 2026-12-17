@@ -2,6 +2,8 @@
 
 **16 December 2026 · Unreleased x86-64 sources**
 
+The [subsequent system tests](VM-SYSTEM.md) cover direct execution and ordinary site-enabled Python without a supervised session.
+
 Six disposable guests tested the same opt-in [AppArmor session](apparmor/README.md) with the [CPython 3.10 launcher](python-policy/README.md). Each verified that the active kernel security modules included AppArmor and excluded BPF. Downloads shared the executable ext4 home filesystem. There was no second disk, bind mount or file watcher involved in the execution decisions.
 
 All 20 eligible cold quarantines in this configuration completed within **962 ms of file close**. The separate full-load control took up to **13.344 seconds**. These results apply to small, sequential inputs that matched known signatures, with the primary scanner and desktop relay already running.

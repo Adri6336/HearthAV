@@ -2,6 +2,8 @@
 
 **16 December 2026 · Development sources for Linux x86-64**
 
+The [system service](exec-gate/README.md) checks direct launches across home accounts on the marked mount. An additional [CPython integration](python-policy/SYSTEM.md) covers ordinary site-enabled scripts. [Guest tests](VM-SYSTEM.md) time full independent verification after startup and a separate cold full control. [Archive reviews](ARCHIVE-STORES.md) inspect a bounded subset of ZIP metadata for unusual combinations without requiring a known hash.
+
 The [supervised session](apparmor/README.md) uses AppArmor for executable files and mappings and a [CPython launcher](python-policy/README.md) for script execution. It leaves ordinary data reads available in the tested applications. [New guest runs](VM-SESSION.md) exercise this mode with BPF LSM disabled and [reduce cold responder startup](COLD-START.md) while retaining independent checks. It covers only the selected session and Python runtime.
 
 The [optional Linux security hooks](DOWNLOADS-LSM.md) protect the ordinary Downloads path without a separate mount. They cover direct execution and file reads by the system Python 3, Bash and Dash while active. See the [VM results](VM-PLAIN.md) and [independent cold pattern verification](DAILY-PATTERN.md) for new coverage and limits.

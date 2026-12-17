@@ -202,15 +202,15 @@ def check_gates_stopped():
     """Discover even transient or manually started gates from an older edition."""
     common = (SYSTEMCTL, "--system", "--no-pager", "--no-legend", "--full", "--plain")
     pattern = "hearthav-lsm@*.service"
-    require(not run(*common, "--state=enabled,enabled-runtime", "list-unit-files", pattern),
-            "Disable and stop all HearthAV LSM units before maintenance.")
+    require(not run(*common, "--state=enabled,enabled-runtime", "list-unit-files", guard.EXEC_GATE, pattern),
+            "Disable and stop all HearthAV execution gate and LSM units before maintenance.")
     # Never use a returned name as a command argument. An unreadable manager
     # or ambiguous result must not be mistaken for a detached file-open gate.
-    for line in run(*common, "--all", "list-units", pattern).splitlines():
+    for line in run(*common, "--all", "list-units", guard.EXEC_GATE, pattern).splitlines():
         fields = line.split(None, 4)
-        require(len(fields) >= 4 and fields[0].startswith("hearthav-lsm@")
+        require(len(fields) >= 4 and (fields[0] == guard.EXEC_GATE or fields[0].startswith("hearthav-lsm@"))
                 and fields[2] in ("inactive", "failed") and fields[3] in ("dead", "failed"),
-                "Stop all HearthAV LSM units and check their state before maintenance.")
+                "Stop all HearthAV execution gate and LSM units and check their state before maintenance.")
 
 
 def inventory(monitor, installed):
@@ -221,6 +221,7 @@ def inventory(monitor, installed):
     # package includes the optional gate. Check both editions before removal.
     known = guard.optional_units(monitor)
     known["lsm"] = monitor.replace("monitor@", "lsm@", 1)
+    known["exec_gate"] = guard.EXEC_GATE
     for role, optional in known.items():
         others.update(name for name in enabled if name.startswith(f"hearthav-{role}@") and name != optional)
         require(optional not in enabled and
@@ -240,7 +241,7 @@ def inventory(monitor, installed):
                 directory(Path(folder), 0)
                 require(not any(Path(folder).iterdir()), "Unexpected files in the system installation directory.")
         for name in (*guard.SOURCES, *guard.LINKS, guard.MANIFEST, guard.SESSION_COMMAND,
-                     "usr/lib/systemd/system/hearthav-lsm@.service"):
+                     guard.EXEC_UNIT, guard.SITE_FILE, "usr/lib/systemd/system/hearthav-lsm@.service"):
             require(not os.path.lexists("/"+name), "A system installation path already exists.")
         # DynamicUser leaves this root-owned reference behind on package removal.
         checkpoint = Path("/var/lib/hearthav-guard")
@@ -258,6 +259,9 @@ def check_units(monitor):
         units.extend(((GUARD, GUARD), (monitor, "hearthav-monitor@.service")))
         optional = {unit: role for role, unit in guard.optional_units(monitor).items()}
         units.extend((unit, f"hearthav-{role}@.service") for unit, role in optional.items())
+        if guard.SYSTEM:
+            optional[guard.EXEC_GATE] = "exec_gate"
+            units.append((guard.EXEC_GATE, guard.EXEC_GATE))
     for name, fragment in units:
         output = run(SYSTEMCTL, "--system", "--no-pager", "show",
                      "-p", "LoadState,FragmentPath,DropInPaths,NeedDaemonReload,"+guard.OPTIONAL_PROPERTIES, name)

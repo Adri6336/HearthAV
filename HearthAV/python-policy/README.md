@@ -4,6 +4,8 @@ This launcher helps prevent accidentally running a freshly downloaded script. Wi
 
 **Do not run untrusted code with this launcher.** It checks where CPython gets code. It cannot establish what that code does or contain a compromised session. The normal system interpreter and unrelated processes are unchanged.
 
+For the separate opt-in integration with the distribution interpreter, see [system CPython checks](SYSTEM.md).
+
 ## Use
 
 The optional HearthAV session package supplies `/usr/lib/hearthav-session/bin/python3`. The [session launcher](../apparmor/hearthav-session) puts that directory first on the session's command search path. The AppArmor profile has separate execution and mapping rules. These Python checks also work without a profile when the binary is explicitly selected.

@@ -2,6 +2,8 @@
 
 **Unreleased source changes.** See the [audit follow-up](AUDIT-FOLLOWUP.md) for the new functionality, measurements and remaining gaps. The installation steps refer to the original signed release. Run `python3 -IB check-source.py` with development headers and current databases to build and test the updated sources in a temporary folder.
 
+The [system execution gate](exec-gate/README.md) applies to direct launches under ordinary home Downloads folders on one mount. It requires administrator opt-in. A separate [CPython site integration](python-policy/SYSTEM.md) checks ordinary scripts for matching accounts. See [system VM results](VM-SYSTEM.md) for two-account coverage, the full independent verifier, and a new [ZIP review](ARCHIVE-STORES.md) based on metadata.
+
 The [AppArmor session](apparmor/README.md) can protect a supervised command tree without BPF LSM or a Downloads mount. Its [Python 3.10 launcher](python-policy/README.md) checks scripts and imports while allowing normal file reads. This opt-in build leaves unrelated sessions and system interpreters alone. See the [guest results](VM-SESSION.md) and [cold startup changes](COLD-START.md).
 
 The [ordinary Downloads tests](VM-PLAIN.md) cover an optional [BPF LSM build](DOWNLOADS-LSM.md) for direct launches, system Python, Bash and Dash without a bind mount. This policy also blocks legitimate interpreter reads. The new [on-demand pattern verifier](DAILY-PATTERN.md) independently confirmed distinct files with one known rule. The full rescan still takes seconds.

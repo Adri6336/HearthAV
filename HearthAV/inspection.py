@@ -2,6 +2,7 @@
 """Bounded data transforms and binary checks. Never load the file as code."""
 import base64
 import binascii
+import os
 import re
 import struct
 
@@ -12,6 +13,8 @@ LAYER_CHANGES = "Embedded content combines recursive file search, encryption and
 LAYER_PARTIAL = "Embedded content review reached a layer or byte limit or could not read a layer"
 REMOTE_CODE = "Script combines a remote data source with dynamic execution"
 SECRET_BUNDLE = "Script combines credential store references with collection and archiving"
+ARCHIVE_STORES = "ZIP lists several types of private credential files. Check that this collection is expected."
+ARCHIVE_PARTIAL = "Could not finish reading ZIP directory metadata for the private-store check."
 SECRET_STORES = "Binary references multiple credential families and network transfer functions"
 WX_LOADER = "ELF has a writable executable segment and unusual runtime loading indicators"
 OVERSIZE = "File exceeds 256 MiB. Only eight static content windows were inspected."
@@ -33,6 +36,8 @@ SIGNALS = {
     LAYER_PARTIAL: "coverage.embedded",
     REMOTE_CODE: "script.remote_code",
     SECRET_BUNDLE: "script.credential_archive",
+    ARCHIVE_STORES: "archive.private_stores",
+    ARCHIVE_PARTIAL: "coverage.archive_directory",
     SECRET_STORES: "file.secret_stores",
     WX_LOADER: "file.executable_segments",
     OVERSIZE: "coverage.size",
@@ -149,6 +154,122 @@ def multiple_stores(content):
             if found >= 2:
                 return True
     return False
+
+
+# A narrow, read-only subset of PKWARE APPNOTE 4.3. No zipfile import on the
+# scan path, decompression, filesystem lookup of member names or extraction.
+_ZIP_END = struct.Struct("<4s4H2IH")
+_ZIP_CENTRAL = struct.Struct("<4s6H3I5H2I")
+_ZIP_LOCAL = struct.Struct("<4s5H3I2H")
+_ZIP_ENTRIES = 32
+_ZIP_DIRECTORY = 65536
+_ZIP_NAME = 1024
+_KEYS = {b"id_ed25519", b"id_ed25519_sk", b"id_ecdsa", b"id_ecdsa_sk", b"id_rsa"}
+
+
+def _private_collection(files):
+    """Count a family once. Extra copies cannot outweigh unrelated files."""
+    names = set()
+    profiles = {}
+    for path, size in files:
+        if not size:
+            continue
+        parent, _, name = path.rpartition(b"/")
+        folder = parent.rpartition(b"/")[2]
+        if folder == b".ssh" and name in _KEYS:
+            names.add("ssh")
+        elif folder == b".aws" and name == b"credentials":
+            names.add("cloud")
+        elif name == b".git-credentials" or (b"/" + path).endswith(b"/.config/git/credentials"):
+            names.add("git")
+        elif name == b".pypirc":
+            names.add("publishing")
+        elif name in (b"key4.db", b"logins.json"):
+            profiles.setdefault(parent, set()).add(name)
+    paired = any(len(pair) == 2 for pair in profiles.values())
+    families = len(names) + paired
+    # Require an SSH private-key name or a browser key/login pair, independent
+    # families, and at least half of all file entries explained by those names.
+    return (paired or "ssh" in names) and families >= 3 and 2 * (families + paired) >= len(files)
+
+
+def archive_stores(fd, size, head):
+    """Review only compact, internally consistent classic ZIP directories.
+
+    The scanner already holds a regular read-only descriptor and head sample.
+    An unsupported layout supplies no evidence. A short read is a coverage gap.
+    """
+    if not head.startswith(b"PK\x03\x04") or size < _ZIP_END.size:
+        return False
+
+    def read(offset, length):
+        if offset + length <= len(head):
+            return head[offset:offset + length]
+        data = os.pread(fd, length, offset)
+        if len(data) != length:
+            raise OSError("Short ZIP metadata read")
+        return data
+
+    # No spanned volumes, ZIP64, prefixed data or directory signatures.
+    tail = min(size, _ZIP_END.size + 4096)
+    end = read(size - tail, tail)
+    at = end.rfind(b"PK\x05\x06")
+    if at < 0 or at + _ZIP_END.size > tail:
+        return False
+    _, disk, start, here, count, length, offset, comment = _ZIP_END.unpack_from(end, at)
+    if (at + _ZIP_END.size + comment != tail or disk or start or here != count
+            or not 3 <= count <= _ZIP_ENTRIES or not count * _ZIP_CENTRAL.size <= length <= _ZIP_DIRECTORY
+            or offset + length != size - tail + at):
+        return False
+    directory = read(offset, length)
+    cursor = 0
+    entries = {}
+    paths = set()
+    files = []
+    for _ in range(count):
+        if cursor + _ZIP_CENTRAL.size > length:
+            return False
+        row = _ZIP_CENTRAL.unpack_from(directory, cursor)
+        sign, _, version, flags, method, _, _, _, packed, plain, n, extra, note, volume, _, attrs, pos = row
+        cursor += _ZIP_CENTRAL.size
+        # Support ordinary stored/deflated entries with known sizes, no encryption
+        # or trailing descriptors. Reject ambiguous paths and special-file entries.
+        if (sign != b"PK\x01\x02" or volume or not 10 <= version <= 20 or flags & ~0x806
+                or method not in (0, 8) or (method == 0 and packed != plain)
+                or (plain and not packed) or plain == 0xffffffff or not 0 < n <= _ZIP_NAME
+                or cursor + n + extra + note > length or pos in entries
+                or pos + _ZIP_LOCAL.size + n + packed > offset):
+            return False
+        raw = bytes(directory[cursor:cursor + n])
+        cursor += n + extra + note
+        folder = raw.endswith(b"/")
+        kind = (attrs >> 16) & 0o170000
+        path = raw.removesuffix(b"/")
+        if (b"\x00" in path or b"\\" in path or path in paths
+                or any(p in (b"", b".", b"..") for p in path.split(b"/"))
+                or kind not in (0, 0o040000 if folder else 0o100000)
+                or (attrs & 0x10 and not folder) or (folder and plain)):
+            return False
+        paths.add(path)
+        entries[pos] = row[2:11], raw
+        if not folder:
+            files.append((path, plain))
+    if cursor != length or not _private_collection(files):
+        return False
+
+    # Corroborate every name with its local header. Distinct file offsets,
+    # matching sizes and contiguous ranges are required before any review.
+    expected = 0
+    for pos in sorted(entries):
+        if pos != expected:
+            return False
+        fields, raw = entries[pos]
+        header = read(pos, _ZIP_LOCAL.size + len(raw))
+        local = _ZIP_LOCAL.unpack_from(header)
+        if (local[0] != b"PK\x03\x04" or local[1:10] != fields or header[_ZIP_LOCAL.size:] != raw):
+            return False
+        expected = pos + len(header) + local[10] + local[7]
+    return expected == offset
 
 
 def binary(data):

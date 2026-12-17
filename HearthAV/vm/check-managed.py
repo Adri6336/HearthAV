@@ -73,6 +73,58 @@ for cap in CapInh CapPrm CapEff CapAmb; do
 done
 as_user /usr/bin/hearth-fixture -IBS /plain.py
 """
+SYSTEM_GATE = r"""
+test ! -b /dev/vdb
+cat /sys/kernel/security/lsm
+echo
+if grep -qw bpf /sys/kernel/security/lsm; then exit 1; fi
+mv Downloads/control outside
+echo 'XDG_DOWNLOAD_DIR="$HOME/Downloads"' > .config/user-dirs.dirs
+mkdir -m 700 /home/second /home/second/Downloads
+cp outside /home/second/outside
+chown -R 1001:1001 /home/second
+as_user /usr/bin/python3 -IBS /usr/lib/hearthav/guard.py verify
+unit=hearthav-exec-gate.service
+if ! systemctl start "$unit"; then journalctl --no-pager -u "$unit"; exit 1; fi
+pid=$(systemctl show "$unit" -p MainPID --value)
+grep -E 'Uid:|Gid:|Cap|NoNewPrivs|Seccomp' "/proc/$pid/status"
+for cap in CapInh CapPrm CapEff CapAmb; do
+    grep -Eq "^$cap:[[:space:]]+0+$" "/proc/$pid/status"
+done
+grep -Eq '^Seccomp:[[:space:]]+2$' "/proc/$pid/status"
+as_user /usr/bin/python3 -IBS /system_gate.py
+(cd /home/second && HOME=/home/second /usr/bin/setpriv --reuid=1001 --regid=1001 --clear-groups /usr/bin/python3 -IBS /system_gate.py)
+sleep 1
+test "$(systemctl show "$unit" -p MainPID --value)" = "$pid"
+systemctl show "$unit" -p StatusText --value | grep -E '^denied=40 allowed=[1-9][0-9]* unknown=0 overflow=0$'
+echo SYSTEM_GATE_PASS
+"""
+SYSTEM_BURST = r"""
+as_user /usr/bin/python3 -IBS /system_gate.py --burst
+sleep 1
+systemctl show "$unit" -p StatusText --value | grep -E '^denied=168 allowed=[1-9][0-9]* unknown=0 overflow=0$'
+"""
+SYSTEM_END = r"""
+test "$(systemctl show "$unit" -p MainPID --value)" = "$pid"
+systemctl stop "$unit"
+as_user cp outside Downloads/control
+rc=0
+as_user Downloads/control || rc=$?
+test "$rc" = 73
+echo SYSTEM_STOP_PASS
+"""
+SYSTEM_CHECK_FAILURES = r"""
+# This negative test runs only in the disposable synthetic account image.
+# A second mount in the protected tree must prevent a readiness claim.
+grep -qw hearth_vm_fixture /proc/cmdline || exit 1
+test "$unit" = hearthav-exec-gate.service
+mount -t tmpfs -o size=1M,nodev,nosuid tmpfs /home/second/Downloads
+if systemctl start "$unit"; then exit 1; fi
+systemctl stop "$unit"
+journalctl --no-pager -u "$unit" | grep 'Execution gate refused: unsupported home mount'
+umount /home/second/Downloads
+echo SYSTEM_NESTED_REFUSED
+"""
 SESSION = r"""
 mv Downloads/control outside
 echo 'XDG_DOWNLOAD_DIR="$HOME/Downloads"' > .config/user-dirs.dirs
@@ -274,6 +326,12 @@ def prepare(base, guest, args):
         for source in ROOT.glob(pattern):
             shutil.copy(source, work/source.name)
     shutil.copytree(ROOT/"system", work/"system")
+    if args.system_gate:
+        shutil.copytree(ROOT/"exec-gate", work/"exec-gate")
+        subprocess.run([work/"exec-gate/build.sh", work/"hearth-exec-gate"], check=True)
+        if args.python_site:
+            shutil.copytree(ROOT/"python-policy", work/"python-policy")
+            subprocess.run([work/"python-policy/build-site.sh", work/"_hearthav_policy.so"], check=True)
     if args.session:
         shutil.copytree(ROOT/"apparmor", work/"apparmor")
         subprocess.run([ROOT/"python-policy/build.sh", work/"hearth-python3"], check=True)
@@ -364,12 +422,22 @@ def prepare(base, guest, args):
         for binary in ("/usr/bin/dash", "/usr/bin/bash"):
             shutil.copy(binary, guest/binary.lstrip("/"))
             copy_deps(binary, guest)
-    if args.session or args.plain:
+    if args.session or args.plain or args.system_gate:
         # As on a distribution install, exercise the ordinary symlink and
         # its canonical versioned interpreter, including after an update.
         interpreter = guest/"usr/bin/python3"
         interpreter.rename(interpreter.with_name(version))
         interpreter.symlink_to(version)
+    if args.system_gate:
+        accounts = guest/"etc/passwd"
+        accounts.write_text(accounts.read_text().replace("hearthav-shield:x:980:980::/:/bin/false",
+                            "hearthav-shield:x:980:980::/nonexistent:/usr/sbin/nologin")
+                            + "second:x:1001:1001::/home/second:/bin/sh\n")
+        with (guest/"etc/group").open("a") as f:
+            print("second:x:1001:", file=f)
+        shutil.copy(HERE/"system_gate.py", guest/"system_gate.py")
+        (wants/"hearthav-exec-gate.service").symlink_to("/usr/lib/systemd/system/hearthav-exec-gate.service")
+        check = check[:check.index("install_root=")] + SYSTEM_GATE
     if args.session:
         for binary in ("/usr/sbin/apparmor_parser", "/usr/bin/aa-exec", "/usr/bin/env", "/usr/bin/true"):
             shutil.copy(binary, guest/binary.lstrip("/"))
@@ -388,7 +456,7 @@ def prepare(base, guest, args):
         (wants/"hearthav-input@alex.service").symlink_to("/usr/lib/systemd/system/hearthav-input@.service")
         check += INPUTS
     if args.race_only:
-        if not (args.plain or args.session):
+        if not (args.plain or args.session or args.system_gate):
             check += NEGATIVE
         if args.inputs:
             check += r"""
@@ -421,7 +489,10 @@ echo GUEST_CACHES_DROPPED
                     control += " --pattern"
                 check += "as_user /usr/bin/python3 -IBS /cold.py --samples 5" + control + "\n"
             else:
-                check += "as_user /usr/bin/python3 -IBS /quarantine.py\n"
+                if args.full_only:
+                    shutil.copy(HERE/"cold.py", guest/"cold.py")
+                    shutil.copy(ROOT/"test_archive_stores.py", guest/"archive.py")
+                check += "as_user /usr/bin/python3 -IBS /quarantine.py" + (" --full-only" if args.full_only else "") + "\n"
     if args.inputs and not args.race_only:
         check += r"""
 systemctl is-active --quiet hearthav-input@alex.service
@@ -452,6 +523,14 @@ as_user /usr/bin/hearthav status | grep 'Downloads execution and script policy .
         check += SESSION_END
         if args.race_only:
             check += SESSION_NEGATIVE
+    if args.system_gate:
+        if args.race_only:
+            check += SYSTEM_BURST
+        else:
+            check += "as_user /usr/bin/hearthav status | grep 'System Downloads execution gate .* active'\n"
+        check += SYSTEM_END
+        if args.race_only:
+            check += SYSTEM_CHECK_FAILURES
     (guest/"check").write_text(check+"echo MANAGED-VM-PASS\n")
     init = guest/"init"
     init.write_text(init.read_text().replace("chown -R 0:0 /etc", "chown -R 0:0 /var /etc"))
@@ -473,6 +552,8 @@ def main():
                         help="fail if any measured detection-to-commit upper bound reaches 1 s")
     parser.add_argument("--bind", action="store_true", help="use only the existing root filesystem")
     parser.add_argument("--session", action="store_true", help="ordinary Downloads with AppArmor and no BPF LSM")
+    parser.add_argument("--system-gate", action="store_true", help="mount-wide direct launches, no BPF LSM")
+    parser.add_argument("--python-site", action="store_true", help="also test the optional system Python site build")
     parser.add_argument("--plain", type=Path, metavar="LSM_BUILD",
                         help="test a trusted lsm/build.sh output on unmounted ~/Downloads")
     parser.add_argument("--no-bpf", action="store_true", help="check the service refuses an unavailable hook")
@@ -481,22 +562,27 @@ def main():
     parser.add_argument("--system-bytecode", action="store_true",
                         help="also compile the guest Python standard library as on an installed distribution")
     parser.add_argument("--require-close", action="store_true",
-                        help="also require cold file close to observed quarantine below one second")
+                        help="also require file close to observed quarantine below one second")
     parser.add_argument("--full-control", action="store_true", help="also measure a full independent load")
     parser.add_argument("--pattern", action="store_true", help="use distinct ClamAV body-pattern fixtures")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--race-only", action="store_true")
     mode.add_argument("--calibrate", action="store_true")
     mode.add_argument("--cold", action="store_true", help="start a new independent engine for each trial")
+    mode.add_argument("--full-only", action="store_true", help="ready full workers with no narrow rule, plus archive controls")
     args = parser.parse_args()
+    if args.python_site and not args.system_gate:
+        parser.error("--python-site requires --system-gate")
+    if args.system_gate and (args.session or args.plain or args.bind or args.inputs):
+        parser.error("--system-gate uses its own policy on ordinary Downloads")
     if args.session and (args.plain or args.bind or args.inputs):
         parser.error("--session uses its own policy on unmounted Downloads")
     if args.plain and (args.bind or args.inputs):
         parser.error("--plain uses the unmounted home directory and a separate LSM policy")
     if args.no_bpf and not (args.race_only and args.plain):
         parser.error("--no-bpf requires --race-only and --plain")
-    if args.require_close and not args.cold:
-        parser.error("--require-close requires --cold")
+    if args.require_close and not (args.cold or args.full_only):
+        parser.error("--require-close requires --cold or --full-only")
     if (args.full_control or args.drop_cache or args.pattern) and not args.cold:
         parser.error("--full-control, --pattern and --drop-cache require --cold")
     if args.require_subsecond and (args.calibrate or args.race_only):
@@ -515,10 +601,10 @@ def main():
                "systemd.show_status=0 systemd.log_target=console"]
         if args.plain:
             cmd[-1] += " lsm=landlock,lockdown,yama,integrity,apparmor" + ("" if args.no_bpf else ",bpf")
-        elif args.session:
+        elif args.session or args.system_gate:
             cmd[-1] += " apparmor=1 lsm=landlock,lockdown,yama,integrity,apparmor"
         for name, size, stage in (("guest", "1200M", ["-d", guest]), ("inbox", "128M", [])):
-            if (args.bind or args.plain or args.session) and name == "inbox":
+            if (args.bind or args.plain or args.session or args.system_gate) and name == "inbox":
                 continue
             disk = base/(name+".raw")
             subprocess.run(["mke2fs", "-q", "-t", "ext4", *stage, "-F", "-E", "root_owner=0:0",
@@ -551,6 +637,7 @@ def main():
                         report = json.loads(value.split(" ", 1)[1])
                         if report.get("stage") == "pass":
                             timing = report["slowest_upper_ms"]
+                            closed = report["slowest_close_ms"]
             finally:
                 timer.cancel()
             if process.wait() or len(marks) != 2:

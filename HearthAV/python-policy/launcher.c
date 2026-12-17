@@ -58,7 +58,14 @@ static int under_root(const char *path) {
 // or a not-yet-created cache. Resolve the nearest existing ancestor too.
 static int check_name(const char *name) {
     char path[PATH_MAX], resolved[PATH_MAX];
-    if (!valid_root() || strlen(name) >= sizeof(path)) return -1;
+    if (strlen(name) >= sizeof(path)) return -1;
+#ifdef HEARTHAV_SYSTEM_SITE
+    // A later redirection must not disable unrelated imports throughout
+    // the desktop. Keep checking explicit names and resolved paths.
+    if (under_root(name)) return 1;
+#else
+    if (!valid_root()) return -1;
+#endif
     strcpy(path, name);
     for (;;) {
         if (realpath(path, resolved)) return under_root(resolved);
@@ -177,6 +184,47 @@ static int audit(const char *event, PyObject *args, void *context) {
     return 0;
 }
 
+#ifdef HEARTHAV_SYSTEM_SITE
+#if PY_MAJOR_VERSION != 3 || PY_MINOR_VERSION != 10
+#error The optional distribution site integration targets CPython 3.10.
+#endif
+// Optional site build. The system interpreter has already initialized, so
+// only subsequent events are covered. Never claim control of earlier imports.
+static struct PyModuleDef module = {
+    PyModuleDef_HEAD_INIT, .m_name="_hearthav_policy", .m_size=-1
+};
+
+PyMODINIT_FUNC PyInit__hearthav_policy(void) {
+    static int installed;
+    uid_t uid = getuid();
+    char path[PATH_MAX];
+    if (installed) return PyModule_Create(&module);
+    if (uid < 1000 || uid >= 60000 || !ordinary() ||
+        !realpath("/proc/self/exe", path) || strcmp(path, "/usr/bin/python3.10"))
+        return PyModule_Create(&module);
+    struct passwd *pw = getpwuid(uid);
+    if (!pw || !pw->pw_dir || strncmp(pw->pw_dir, "/home/", 6) ||
+        !pw->pw_dir[6] || strchr(pw->pw_dir+6, '/') ||
+        !realpath(pw->pw_dir, path) || strcmp(path, pw->pw_dir))
+        return PyModule_Create(&module);
+    if (!set_root(path)) {
+        PyErr_SetString(PyExc_ImportError, REFUSAL);
+        return NULL;
+    }
+    // The audit hook checks run_file, imports, regular stdin and exec.
+    // Retain an existing open_code hook if an embedder installed one.
+    if (PySys_AddAuditHook(audit, NULL)) {
+        if (!PyErr_Occurred()) PyErr_SetString(PyExc_ImportError, REFUSAL);
+        return NULL;
+    }
+    installed = 1;
+    if (PyFile_SetOpenCodeHook(open_code, NULL)) {
+        PyErr_Clear();
+        fputs("HearthAV: Python code-opening checks unavailable\n", stderr);
+    }
+    return PyModule_Create(&module);
+}
+#else
 // Preserve a venv or PATH symlink as sys.executable, independently of argv[0].
 // The program is linked directly to the system libpython. No PATH search.
 static int executable(char *out, size_t size) {
@@ -229,3 +277,4 @@ int main(int argc, char **argv) {
     const struct passwd *account = ordinary() ? getpwuid(getuid()) : NULL;
     return launch(argc, argv, account ? account->pw_dir : NULL);
 }
+#endif

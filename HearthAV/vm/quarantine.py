@@ -252,7 +252,7 @@ def opt_out(log, relay, root, stopped, first):
     else:
         raise RuntimeError("Missing detection or relay acknowledgement after opt-out")
 
-    key, dest, prior = first
+    key, dest, prior, restored = first
     require(vault.restore(key, actor="cli") == dest and
             not log.db.execute("SELECT 1 FROM vault_proofs WHERE item=?", (ledger.digest(key),)).fetchone(),
             "Restore did not consume the expected proof")
@@ -261,10 +261,81 @@ def opt_out(log, relay, root, stopped, first):
     require(not log.db.execute("SELECT 1 FROM activity WHERE seq>? AND actor='automatic'", (before,)).fetchone()
             and not log.db.execute("SELECT 1 FROM responses WHERE event_id=?", (row[0],)).fetchone()
             and len(list(vault.items())) == SAMPLES - 1, "Automatic activity after opt-out")
-    for item, identity in ((path, original), (dest, prior)):
+    for item, identity, expected in ((path, original, DATA), (dest, prior, restored)):
         st = item.lstat()
         require(os.path.samestat(st, identity) and st.st_uid == 1000 and st.st_nlink == 1 and
-                stat.S_IMODE(st.st_mode) == 0o600 and item.read_bytes() == DATA, "Unexpected file after opt-out")
+                stat.S_IMODE(st.st_mode) == 0o600 and item.read_bytes() == expected, "Unexpected file after opt-out")
+
+
+def full_only():
+    """These inert whitespace variants require a full verdict on the tested definitions."""
+    import scanner
+    from io import BytesIO
+    import zipfile
+    def packed(body, name="inert.txt"):
+        out = BytesIO()
+        with zipfile.ZipFile(out, "w") as archive:
+            archive.writestr(zipfile.ZipInfo(name), body, compress_type=zipfile.ZIP_DEFLATED)
+        return out.getvalue()
+
+    rule = "ClamAV · Eicar-Signature"
+    cases = [DATA+b"\n", DATA+b"\r\n", packed(DATA+b"\r"), packed(DATA+b" "),
+             packed(packed(DATA+b"\t"), "inner.zip"), DATA+b"\n\n"]
+    digests = {sha256(blob).hexdigest() for blob in cases}
+    require(len(digests) == SAMPLES+1, "Expected distinct cases")
+    hashes = scanner._daily_snapshot(b"daily.hsb")
+    patterns = scanner._daily_snapshot(b"daily.ndb")
+    require(hashes[:-1] == patterns[:-1], "Unstable definitions")
+    for digest in digests:
+        require(not scanner._exact_record(hashes[-1], digest, rule) and
+                scanner._pattern_record(patterns[-1], digest, rule) is None,
+                "Test now has a narrow verifier")
+    return cases, rule
+
+
+def archive_reviews(log, root):
+    """Publish two new synthetic archives while auto-quarantine is enabled."""
+    import audit
+    import inspection
+    entries = []
+    for kind in ("control", "fixture"):
+        staged = HOME / (kind+".zip")
+        digest = subprocess.check_output(["/usr/bin/python3", "-IBS", "/archive.py", "--"+kind,
+                                          str(staged)], text=True, timeout=10).strip()
+        require(sha256(staged.read_bytes()).hexdigest() == digest, "Invalid guest fixture")
+        # Give each new, synthetic ZIP a distinct digest independent of the
+        # member names. The detector does not use this random comment.
+        import zipfile
+        with zipfile.ZipFile(staged, "a") as archive:
+            archive.comment = os.urandom(16).hex().encode("ascii")
+        digest = sha256(staged.read_bytes()).hexdigest()
+        original = staged.stat()
+        path = root/staged.name
+        start = monotonic()
+        staged.rename(path)
+        entries.append((path, original, digest))
+    while True:
+        events = log.db.execute("SELECT id,level,reason,sha FROM events WHERE path=? OR path=?",
+                                tuple(os.fsencode(p) for p, _, _ in entries)).fetchall()
+        if events:
+            break
+        require(monotonic()-start < 15, "Missing independent archive review")
+        sleep(.005)
+    elapsed = math.ceil((monotonic()-start)*1000)
+    sleep(2)
+    for index, (path, original, digest) in enumerate(entries):
+        rows = log.db.execute("SELECT id,level,reason,sha FROM events WHERE path=?", (os.fsencode(path),)).fetchall()
+        require(len(rows) == index, "Unexpected number of events for synthetic ZIP")
+        if index:
+            ident, level, reason, match = rows[0]
+            require(level == "review" and reason == inspection.ARCHIVE_STORES and match == digest
+                    and audit.SIGNALS[reason] == "archive.private_stores"
+                    and log.db.execute("SELECT 1 FROM responses WHERE event_id=?", (ident,)).fetchone() is None,
+                    "Review produced incorrect evidence or a response")
+        require(os.path.samestat(path.lstat(), original) and sha256(path.read_bytes()).hexdigest() == digest,
+                "Review must not alter the file")
+    output("archive_review", observed_ms=elapsed, control_events=0, review_events=1, automatic_actions=0,
+           sha256=entries[1][2])
 
 
 def main():
@@ -275,6 +346,9 @@ def main():
     import preferences
     root = downloads()
     status, _ = ready()
+    strict = sys.argv[1:] == ["--full-only"]
+    require(strict or len(sys.argv) == 1, "Unexpected guest arguments")
+    cases, rule = full_only() if strict else ([DATA]*(SAMPLES+1), None)
     require(str(root) in status["folders"], "Unmonitored guest")
     output("monitor", profile=str(root), launcher=DESK.name if DESK.exists() else "python3",
            engine=status["engine"], database=status["database"],
@@ -289,20 +363,35 @@ def main():
             primary, secondary = workers(monitor["pid"]), workers(warm["pid"])
             require(len(primary) == len(secondary) == 1 and primary.isdisjoint(secondary),
                     "Expected two distinct native engines")
-            output("ready", relay_start_ms=round((monotonic() - start) * 1000, 2))
+            for pid in primary | secondary:
+                argv = command(pid)
+                require(len(argv) == 2 and argv[0] == os.fsencode(LIB/"hearth-engine") and
+                        argv[1].startswith(b"/"), "Expected unfiltered full engine")
+            if strict:
+                sys.path.insert(0, "/")
+                from cold import watching
+                while not watching(relay):
+                    require(relay.poll() is None and monotonic()-start < 120, "Relay watch missing")
+                    sleep(.01)
+            output("ready", relay_start_ms=round((monotonic() - start) * 1000, 2),
+                   primary=sorted(primary), independent=sorted(secondary), full_only=strict, rule=rule)
             samples = []
             for index in range(SAMPLES + 1):
                 shared = index == SAMPLES
                 path = root / f"fixture-{index}.txt"
-                original, seq, sample = observe(log.db, path, 0o620 if shared else 0o600)
-                key = verify(log, path, original, min(index + 1, SAMPLES))
+                data = cases[index]
+                original, seq, sample = observe(log.db, path, 0o620 if shared else 0o600, data=data, rule=rule)
+                key = verify(log, path, original, min(index + 1, SAMPLES), data=data)
                 if index == 0:
-                    first = key, path, original
+                    first = key, path, original, data
                 require(primary == workers(monitor["pid"]) and secondary == workers(warm["pid"])
                         and relay.poll() is None, "Workers changed during trial")
-                output("refused" if shared else "isolated", index=index, **sample)
+                output("refused" if shared else "isolated", index=index, sha256=sha256(data).hexdigest(), **sample)
                 if not shared:
                     samples.append(sample)
+            if strict:
+                archive_reviews(log, root)
+                seq = log.db.execute("SELECT sequence FROM activity_meta WHERE id=1").fetchone()[0]
             current, responder = ready(relay, checkpoint=seq)
             require(monitor["pid"] == current["pid"] and warm["pid"] == responder["pid"] and
                     secondary == workers(warm["pid"]), "Responder changed before opt-out")
@@ -312,6 +401,7 @@ def main():
                    unloaded=True, alert_after_opt_out=True,
                    median_lower_ms=median(s["lower_ms"] for s in samples),
                    median_upper_ms=median(s["upper_ms"] for s in samples),
+                   slowest_close_ms=max(s["close_upper_ms"] for s in samples),
                    slowest_upper_ms=max(s["upper_ms"] for s in samples))
         finally:
             relay.terminate()
