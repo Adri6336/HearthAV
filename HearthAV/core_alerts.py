@@ -15,6 +15,8 @@ DENIALS = {
     "ssh": "Kernel policy blocked access to the SSH directory.",
     "gnupg": "Kernel policy blocked access to the GnuPG directory.",
     "cloud": "Kernel policy blocked access to cloud credentials.",
+    "developer": "Kernel policy blocked access to developer credentials.",
+    "startup": "Kernel policy blocked a change to a user startup or agent configuration file.",
     "browser": "Kernel policy blocked access to a browser profile.",
     "documents": "Kernel policy blocked a change to Documents.",
     "hardlink": "Kernel policy blocked a hard link involving a protected path.",
@@ -22,6 +24,7 @@ DENIALS = {
     "ptrace": "Kernel policy blocked process access involving a granted program.",
     "unresolved": "Kernel policy denied an operation because it could not resolve the path.",
 }
+COUNTER_SCOPES = {1: DENIALS.keys() - {"developer", "startup"}, 2: DENIALS.keys()}
 NOTICES = {
     "sensor_unavailable": "Kernel alert stream unavailable. Check the sensor service.",
     "sensor_expired": "Some alerts expired before delivery. Check the service journal.",
@@ -169,13 +172,14 @@ class Denials:
             now = time.monotonic_ns()
             if (type(data) is not dict or data.keys() != {"v", "uid", "generation", "ts", "counts"}
                     or any(type(data[k]) is not int for k in ("v", "uid", "generation", "ts"))
-                    or data["v"] != 1 or data["uid"] != uid
+                    or data["v"] not in COUNTER_SCOPES or data["uid"] != uid
                     or not 0 < data["generation"] <= data["ts"] <= now
                     or data["generation"] < self.generation or data["ts"] < self.updated):
                 raise ValueError("Invalid denial header")
             counts = data["counts"]
             previous = self.counts if self.generation == data["generation"] else {}
-            if (type(counts) is not dict or counts.keys() != DENIALS.keys() or
+            if (type(counts) is not dict or counts.keys() != COUNTER_SCOPES[data["v"]] or
+                    (previous and counts.keys() != previous.keys()) or
                     any(type(n) is not int or not previous.get(k, 0) <= n < 1 << 64
                         for k, n in counts.items())):
                 raise ValueError("Invalid denial counts")
@@ -186,7 +190,7 @@ class Denials:
             return
         self.state = "connected"
         self.generation, self.updated, self.counts = data["generation"], data["ts"], counts
-        changes = [k for k in DENIALS if counts[k] > previous.get(k, 0)]
+        changes = [k for k in DENIALS if counts.get(k, 0) > previous.get(k, 0)]
         if changes and now - self.updated > 60_000_000_000:
             emit("change", "Kernel policy", NOTICES["policy_history"])
         else:

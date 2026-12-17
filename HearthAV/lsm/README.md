@@ -9,13 +9,15 @@ All paths are relative to the home directory registered for the UID. The loader 
 | Paths | Operations denied | Scoped executable grant |
 | --- | --- | --- |
 | `Downloads/` | Direct execution and executable file mappings, including changes to `PROT_EXEC` with `mprotect` | None |
-| `.ssh/` | Regular-file read and write opens and covered mutations | `--ssh` |
+| `.ssh/`, including `.ssh/authorized_keys` | Regular-file read and write opens and covered mutations | `--ssh` |
 | `.gnupg/` | Same | `--gnupg` |
-| `.aws/`, `.kube/` | Same | `--cloud` |
+| `.aws/`, `.kube/`, `.azure/`, `.config/gcloud/` | Same | `--cloud` |
+| `.git-credentials`, `.netrc`, `.npmrc`, `.pypirc`, `.docker/config.json`, `.config/gh/` | Same | `--developer` |
 | `.mozilla/firefox/`, `.config/chromium/`, `.config/google-chrome/`, `.config/BraveSoftware/Brave-Browser/` | Same, across the **whole profile tree**, including database journals | `--browser` |
 | `Documents/` | Writable or truncating regular-file opens and covered mutations. Ordinary reads remain available. | `--documents` |
+| `.local/share/systemd/user/`, `.local/share/dbus-1/services/`, `.claude/settings.json` | Same write restrictions as Documents. Ordinary reads remain available. | `--startup` |
 
-Covered mutations include path truncation, unlink, rmdir and both ends of a rename, including the named directory itself. Renaming or removing the exact browser parent directories `.config`, `.config/BraveSoftware` and `.mozilla` also requires a browser grant. Other children of those parents remain available. Component boundaries distinguish `Documents-old` from `Documents`. The [hooks](gate.bpf.c) preserve earlier denials.
+Covered mutations include path truncation, unlink, rmdir and both ends of a rename, including the named directory itself. Renaming or removing a parent directory requires the grants for all protected paths beneath it. For example, a move of `.config` requires browser, developer and cloud grants on the same executable. A move of `.local/share` requires the startup grant. Unrelated children remain available. Component boundaries distinguish `Documents-old` from `Documents`. The [hooks](gate.bpf.c) preserve earlier denials.
 
 **Hard links.** A grant never authorizes creating a hard link from or into the covered trees, including Downloads. The kernel's [path_link hook](https://github.com/torvalds/linux/blob/v7.0/include/linux/lsm_hook_defs.h) supplies the source directory entry without the mount. The source check walks at most 128 entries, including the leaf, and conservatively denies matching components anywhere on the filesystem. For example, a developer tree with an unrelated directory named `Documents` can also trigger this check. The destination uses its resolved parent and the requested leaf. An incomplete check denies the operation. Ordinary links such as those between unrelated build files remain available.
 
@@ -47,11 +49,15 @@ The [loader](config.c) accepts up to 16 pairs of a scope and a canonical, absolu
 
 ## Grants and denial reporting
 
-For a process whose executable holds any grant, the mapping and protection-change hooks require executable pages to be backed by regular files owned by UID 0 with no group or other write bit. They reject simultaneous write and execute permissions and anonymous executable mappings. This restriction can stop a browser or other JIT runtime from working. The ptrace access hook rejects access checks against a granted image running under the enrolled UID, including some read-only procfs queries. A traced task cannot use a grant for file access.
+All granted executables face two restrictions on both `mmap` and `mprotect`. They cannot request simultaneous write and execute permissions. Executable file mappings require regular files owned by UID 0 with no group or other write bit.
+
+By default granted processes cannot map anonymous executable pages. An image granted **only** `--browser` may request anonymous read-execute pages, including a transition from read-write to read-execute. This permits some JIT runtimes to generate code and increases the trust placed in that image. A second distinct grant for the same device and inode restores strict handling, in either argument order. JITs that need writable executable pages or user-owned executable file mappings can still fail. Test the actual browser and its subprocesses before deployment.
+
+The ptrace hook rejects `PTRACE_MODE_ATTACH` checks against a granted image running under the enrolled UID, including opening its `/proc/PID/mem`. Ordinary read-mode metadata checks such as `/proc/PID/exe` and `/proc/PID/maps` retain the system's existing permissions and do not generate policy denials. A traced task cannot use a grant for file access.
 
 Grant decisions still depend on the executable inode. Start the service before the session. These checks do not revoke earlier mappings or tracing sessions, establish code integrity, authenticate libraries by hash or prevent a granted application from interpreting data as commands. A granted process can still act on another application's behalf. Verify these assumptions before configuring a grant.
 
-Core mode atomically counts denials per scope. The [reporter](report.c) publishes an initial snapshot at `/run/hearthav-protect-UID/denials` and checks for changes once a second. Changes produce a replacement snapshot and at most one journal line per interval. The record includes a format version, enrolled UID, monotonic generation and sample times, and cumulative counts. It omits paths, command lines, process identifiers and file contents. Counts restart with the service. Operations denied by an earlier policy do not increment these counters. A stop before the next sample can lose recent counts.
+Core mode atomically counts denials per scope. The [reporter](report.c) publishes an initial snapshot at `/run/hearthav-protect-UID/denials` and checks for changes once a second. Changes produce a replacement snapshot and at most one journal line per interval. Version 2 includes the enrolled UID, monotonic generation and sample times, and 12 cumulative counts. It adds `developer` and `startup` to the ten version 1 counters. A denied shared parent move counts once under the first missing grant. The record omits paths, command lines, process identifiers and file contents. Counts restart with the service. Operations denied by an earlier policy do not increment these counters. A stop before the next sample can lose recent counts.
 
 The systemd runtime directory starts private. After dropping capabilities the loader grants the enrolled UID search-only access via a POSIX ACL. Startup fails if it cannot protect that directory or publish the initial snapshot. After startup, publication errors are logged and retried while enforcement remains attached. Files appear as mode 0644 inside the restricted directory. Other ordinary UIDs cannot traverse it.
 
@@ -61,6 +67,6 @@ The native loader freezes the policy map, attaches the required links and clears
 
 The policy checks kernel-resolved paths at specific operations. It does not track all aliases, mount namespaces, copies, previously opened or transferred descriptors, every metadata change, or alternate profile locations. Creating an empty directory entry can precede a denied file open. Pre-existing hard links, aliases made by another UID, remounts, and races with path changes can expose data. Downloads protection does not prevent copying a file elsewhere, executing anonymous code in an ungranted process or interpreting scripts as data. The per-CPU scratch buffer can retain a resolved path until reuse.
 
-The [disposable guest test](guest.py) and [static control](guest-probe.c) check direct launches, mappings and protection changes, hard links in both directions, long paths, a scoped grant, a separately copied executable, read-only procfs access and file mutations. They never execute a mapped test page. Both test grants are for the disposable guest only.
+The [disposable guest test](guest.py) and [static control](guest-probe.c) check direct launches, mappings and protection changes, hard links in both directions, long paths, SSH and browser grants, a separately copied executable and file mutations. They check procfs metadata and a denied open of `/proc/PID/mem` without reading process memory, tracing a process or executing a mapped test page. All test grants are for the disposable guest only.
 
 For compatibility, the original `lsm/build.sh OUTPUT_DIRECTORY` package workflow and `hearth-gate LOGIN` invocation remain available. That mode retains its Downloads interpreter read policy and checks executable mappings and protection changes. Core grants, hard-link controls and denial reporting are absent in this compatibility mode. Its separate desktop launcher still requires the matching CPython version. Avoid running both policies for the same account.

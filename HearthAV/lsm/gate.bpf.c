@@ -32,6 +32,8 @@ extern int bpf_path_d_path(const struct path *path, char *buf, unsigned long buf
 #define FMODE_READ 1
 #define FMODE_WRITE 2
 #define O_TRUNC 01000
+#define PTRACE_MODE_ATTACH 0x02
+#define PROT_READ 1
 #define PROT_EXEC 4
 #define PROT_WRITE 2
 #define IFMT 0170000
@@ -106,7 +108,7 @@ struct {
 
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 16);
+    __uint(max_entries, 32);
     __uint(map_flags, BPF_F_RDONLY_PROG);
     __type(key, struct component);
     __type(value, __u32);
@@ -133,7 +135,7 @@ static __noinline int ancestry(struct dentry *d, int op) {
             if (op == LINK) return *zone;
             if (op == EXECUTE && *zone == DOWNLOADS) return DOWNLOADS;
             if (op != EXECUTE && *zone != DOWNLOADS &&
-                (op == WRITE_OPEN || *zone != DOCUMENTS)) return *zone;
+                (op == WRITE_OPEN || (*zone != DOCUMENTS && *zone != STARTUP))) return *zone;
         }
         struct dentry *parent = d->d_parent;
         if (parent == d) {
@@ -153,19 +155,20 @@ static __always_inline int unresolved_path(const struct path *path, int op) {
     return scope == OTHER ? 0 : deny(scope);
 }
 
-// A scope of zero asks whether the process holds *any* grant.
-static __always_inline int image_matches(const struct policy *rule, struct task_struct *task, int scope) {
+static __always_inline __u32 image_rights(const struct policy *rule, struct task_struct *task) {
     struct mm_struct *mm = task->mm;
     if (!mm) return 0;
     struct file *image = mm->exe_file;
     if (!image) return 0;
     struct inode *inode = image->f_inode;
-    return granted(rule, scope, inode->i_sb->s_dev, inode->i_ino);
+    return rights_for(rule, inode->i_sb->s_dev, inode->i_ino);
 }
 
-static __always_inline int allowed_image(const struct policy *rule, int scope) {
+static __always_inline int enforce_scope(const struct policy *rule, int scope) {
     struct task_struct *task = bpf_get_current_task_btf();
-    return !task->ptrace && image_matches(rule, task, scope);
+    __u32 rights = task->ptrace ? 0 : image_rights(rule, task);
+    int blocked = missing_scope(scope, rights);
+    return blocked == OTHER ? 0 : deny(blocked);
 }
 
 // All hooks honor a prior denial. No userspace round trip or pathname watch.
@@ -180,14 +183,32 @@ static __always_inline int restrict_path(struct file *file, int exec, __u32 prob
         if (seen) *seen |= probe;
     }
     if (rule->uid != (__u32)bpf_get_current_uid_gid()) return 0;
-    if (prot && rule->core && rule->grants[0].ino &&
-        image_matches(rule, bpf_get_current_task_btf(), 0)) {
-        if (!file || (prot & PROT_WRITE)) return deny(MAPPING);
-        struct inode *inode = file->f_inode;
-        if (inode->i_uid.val || (inode->i_mode & (IFMT | 0022)) != IFREG)
-            return deny(MAPPING);
+    // mmap_file really can receive NULL. A verifier may assume non-null BTF
+    // arguments and prune direct pointer tests. Check a scalar copy before
+    // any dereference and retain the trusted pointer for path helpers.
+    int anonymous = 0;
+    if (prot) {
+        __u64 address;
+        if (bpf_probe_read_kernel(&address, sizeof(address), &file))
+            return deny(UNRESOLVED);
+        anonymous = !address;
     }
-    if (!file) return 0;
+    if (prot && rule->core && rule->grants[0].ino) {
+        __u32 rights = image_rights(rule, bpf_get_current_task_btf());
+        if (rights) {
+            if (prot & PROT_WRITE) return deny(MAPPING);
+            // A browser-only grant permits anonymous RX, including RW to RX.
+            // A separate grant on the same inode always restores strict mode.
+            if (anonymous || !file) {
+                if (rights == SCOPE_BIT(BROWSER) && (prot & PROT_READ)) return 0;
+                return deny(MAPPING);
+            }
+            struct inode *inode = file->f_inode;
+            if (inode->i_uid.val || (inode->i_mode & (IFMT | 0022)) != IFREG)
+                return deny(MAPPING);
+        }
+    }
+    if (anonymous || !file) return 0;
     int writing = 0;
     if (!exec) {
         if ((file->f_inode->i_mode & IFMT) != IFREG) return 0;
@@ -213,7 +234,7 @@ static __always_inline int restrict_path(struct file *file, int exec, __u32 prob
     if (scope == OTHER) return 0;
     if (exec) return deny(scope);
     if (!rule->core) return interpreter(rule, buf) ? deny(scope) : 0;
-    return allowed_image(rule, scope) ? 0 : deny(scope);
+    return enforce_scope(rule, scope);
 }
 
 SEC("lsm/file_open")
@@ -248,12 +269,13 @@ int BPF_PROG(hearth_mprotect, struct vm_area_struct *vma, unsigned long reqprot,
 
 SEC("lsm/ptrace_access_check")
 int BPF_PROG(hearth_ptrace, struct task_struct *target, unsigned int mode, int ret) {
-    (void)ctx; (void)mode;
-    if (ret) return ret;
+    (void)ctx;
+    // Ordinary procfs metadata queries carry READ instead of ATTACH.
+    if (ret || !(mode & PTRACE_MODE_ATTACH)) return ret;
     __u32 key = 0;
     const struct policy *rule = bpf_map_lookup_elem(&rules, &key);
     if (rule && rule->core && rule->grants[0].ino && rule->uid == target->real_cred->uid.val &&
-        image_matches(rule, target, 0)) return deny(PTRACE);
+        image_rights(rule, target)) return deny(PTRACE);
     return 0;
 }
 
@@ -281,7 +303,7 @@ static __always_inline int mutation(const struct path *path, struct dentry *leaf
     if (link && (scope != OTHER || classify(rule, buf->bytes, 1, 0) != OTHER))
         return deny(HARDLINK);
     if (scope == OTHER) return 0;
-    return allowed_image(rule, scope) ? 0 : deny(scope);
+    return enforce_scope(rule, scope);
 }
 
 SEC("lsm/path_truncate")

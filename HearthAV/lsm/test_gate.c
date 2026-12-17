@@ -40,6 +40,8 @@ static int path_kfunc = 1;
 #define __type(name, type) type name
 #define BPF_PROG(name, ...) name(void *ctx, __VA_ARGS__)
 #define bpf_strncmp(a, size, b) strncmp((a), (b), (size))
+static int probe_failed;
+#define bpf_probe_read_kernel(buf, size, src) (probe_failed ? -EFAULT : (memcpy((buf), (src), (size)), 0))
 static __u64 uid = 1200, pid = 12;
 static struct task_struct *task_ptr;
 #define bpf_get_current_uid_gid() uid
@@ -103,14 +105,27 @@ static void grants(void) {
     assert(!configure(3, args, &p, fds) && p.core && !p.grants[0].ino);
     assert(!configure(7, args, &p, fds));
     assert((fcntl(fds[0], F_GETFD) & FD_CLOEXEC) && p.grants[0].ino);
-    assert(granted(&p, SSH, p.grants[0].dev, p.grants[0].ino));
-    assert(granted(&p, CLOUD, p.grants[0].dev, p.grants[0].ino));
-    assert(!granted(&p, GNUPG, p.grants[0].dev, p.grants[0].ino));
+    __u32 rights = rights_for(&p, p.grants[0].dev, p.grants[0].ino);
+    assert(rights == (SCOPE_BIT(SSH) | SCOPE_BIT(CLOUD)));
+    assert(!missing_scope(SSH, rights) && !missing_scope(CLOUD, rights));
+    assert(missing_scope(GNUPG, rights) == GNUPG);
     assert(!changed(7, args, &p));
     p.grants[0].ino++;
     assert(changed(7, args, &p));
     close(fds[0]);
     close(fds[1]);
+    char *pairs[][2] = {{"--browser", "--ssh"}, {"--ssh", "--browser"},
+                        {"--browser", "--browser"}, {"--startup", "--developer"}};
+    for (size_t i=0; i<sizeof(pairs)/sizeof(*pairs); i++) {
+        args[3] = pairs[i][0];
+        args[5] = pairs[i][1];
+        assert(!configure(7, args, &p, fds));
+        rights = rights_for(&p, p.grants[0].dev, p.grants[0].ino);
+        assert(rights == (SCOPE_BIT(scope_of(args[3])) | SCOPE_BIT(scope_of(args[5]))));
+        assert(!p.grants[1].ino && !changed(7, args, &p));
+        close(fds[0]);
+        close(fds[1]);
+    }
     writable = 1;
     assert(configure(5, args, &p, fds));
     writable = 0;
@@ -147,6 +162,13 @@ static void aliases_and_depth(void) {
     assert(ancestry(&leaf, READ_OPEN) == OTHER);
     assert(ancestry(&leaf, WRITE_OPEN) == DOCUMENTS);
     assert(hearth_link(NULL, &leaf, &outside, &dest, 0) == -EACCES);
+    folder.d_name.name = (unsigned char *)"systemd";
+    assert(ancestry(&leaf, READ_OPEN) == OTHER);
+    assert(ancestry(&leaf, WRITE_OPEN) == STARTUP);
+    assert(ancestry(&leaf, LINK) == STARTUP);
+    folder.d_name.name = (unsigned char *)".git-credentials";
+    assert(ancestry(&leaf, READ_OPEN) == DEVELOPER);
+    assert(ancestry(&leaf, LINK) == DEVELOPER);
     folder.d_name.name = (unsigned char *)"Documents-old";
     assert(!hearth_link(NULL, &leaf, &outside, &dest, 0));
     assert(hearth_link(NULL, &leaf, &inside, &dest, 0) == -EACCES);
@@ -171,15 +193,71 @@ static void aliases_and_depth(void) {
     task_ptr->fs = NULL;
 }
 
+static void scoped_paths(void) {
+    static const struct {
+        const char *path;
+        int read, write;
+    } cases[] = {
+        {".ssh/authorized_keys", SSH, SSH},
+        {".azure/session", CLOUD, CLOUD},
+        {".config/gcloud/private", CLOUD, CLOUD},
+        {".git-credentials", DEVELOPER, DEVELOPER},
+        {".netrc", DEVELOPER, DEVELOPER},
+        {".npmrc", DEVELOPER, DEVELOPER},
+        {".pypirc", DEVELOPER, DEVELOPER},
+        {".docker/config.json", DEVELOPER, DEVELOPER},
+        {".config/gh/hosts.yml", DEVELOPER, DEVELOPER},
+        {".local/share/systemd/user/subdir/unit", OTHER, STARTUP},
+        {".local/share/dbus-1/services/test", OTHER, STARTUP},
+        {".claude/settings.json", OTHER, STARTUP},
+        {".config", OTHER, CONFIG_PARENT},
+        {".docker", OTHER, DEVELOPER},
+        {".local", OTHER, STARTUP},
+        {".local/share", OTHER, STARTUP},
+        {".local/share/systemd", OTHER, STARTUP},
+        {".local/share/dbus-1", OTHER, STARTUP},
+        {".claude", OTHER, STARTUP},
+        {".azure-other/session", OTHER, OTHER},
+        {".config/gcloud-notes", OTHER, OTHER},
+        {".config/gh-old/file", OTHER, OTHER},
+        {".git-credentials-old", OTHER, OTHER},
+        {".pypirc/data", OTHER, OTHER},
+        {".docker/config.json.old", OTHER, OTHER},
+        {".docker/other", OTHER, OTHER},
+        {".claude/notes.json", OTHER, OTHER},
+        {".local/share/systemd/user-old/a", OTHER, OTHER},
+        {".local/share/dbus-1/services2", OTHER, OTHER},
+    };
+    struct policy legacy = rule;
+    legacy.core = 0;
+    for (size_t i=0; i<sizeof(cases)/sizeof(*cases); i++) {
+        char path[256];
+        snprintf(path, sizeof(path), "%s%s", rule.home, cases[i].path);
+        assert(classify(&rule, path, 0, 0) == cases[i].read);
+        assert(classify(&rule, path, 0, 1) == cases[i].write);
+        assert(classify(&rule, path, 1, 0) == OTHER);
+        assert(classify(&legacy, path, 0, 1) == OTHER);
+    }
+    __u32 rights = SCOPE_BIT(BROWSER) | SCOPE_BIT(DEVELOPER) | SCOPE_BIT(CLOUD);
+    assert(!missing_scope(CONFIG_PARENT, rights));
+    assert(missing_scope(CONFIG_PARENT, rights & ~SCOPE_BIT(BROWSER)) == BROWSER);
+    assert(missing_scope(CONFIG_PARENT, rights & ~SCOPE_BIT(DEVELOPER)) == DEVELOPER);
+    assert(missing_scope(CONFIG_PARENT, rights & ~SCOPE_BIT(CLOUD)) == CLOUD);
+}
+
 static void grant_integrity(void) {
     struct cred cred = {.uid.val = rule.uid};
     task_ptr->real_cred = &cred;
     assert(hearth_ptrace(NULL, task_ptr, 0, -EPERM) == -EPERM);
+    assert(!hearth_ptrace(NULL, task_ptr, 0x01 | 0x08, 0));
+    assert(!hearth_ptrace(NULL, task_ptr, 0x01 | 0x10, 0));
+    assert(hearth_ptrace(NULL, task_ptr, PTRACE_MODE_ATTACH, -EPERM) == -EPERM);
     assert(!stats.count[PTRACE]);
-    assert(hearth_ptrace(NULL, task_ptr, 0, 0) == -EACCES);
-    assert(stats.count[PTRACE] == 1);
+    assert(hearth_ptrace(NULL, task_ptr, PTRACE_MODE_ATTACH | 0x08, 0) == -EACCES);
+    assert(hearth_ptrace(NULL, task_ptr, PTRACE_MODE_ATTACH | 0x10, 0) == -EACCES);
+    assert(stats.count[PTRACE] == 2);
     cred.uid.val++;
-    assert(!hearth_ptrace(NULL, task_ptr, 0, 0));
+    assert(!hearth_ptrace(NULL, task_ptr, PTRACE_MODE_ATTACH, 0));
     task_ptr->real_cred = NULL;
     struct inode inode = {.i_mode=IFREG|0755};
     struct file file = {.f_inode=&inode, .f_path.dentry="/usr/lib/fixture.so"};
@@ -198,6 +276,23 @@ static void grant_integrity(void) {
     assert(hearth_mprotect(NULL, &vma, 0, PROT_EXEC, 0) == -EACCES);
     assert(hearth_mmap(NULL, &file, 0, PROT_EXEC, 0, 0) == -EACCES);
     assert(stats.count[MAPPING] == 6);
+    const unsigned rx = PROT_READ | PROT_EXEC;
+    struct vm_area_struct empty = {0};
+    for (int scope = SSH; scope <= STARTUP; scope++) {
+        rule.grants[0].rights = SCOPE_BIT(scope);
+        int expected = scope == BROWSER ? 0 : -EACCES;
+        assert(hearth_mmap(NULL, NULL, 0, rx, 0, 0) == expected);
+        assert(hearth_mprotect(NULL, &empty, 0, rx, 0) == expected);
+        assert(hearth_mprotect(NULL, &empty, 0, PROT_EXEC, 0) == -EACCES);
+        assert(hearth_mmap(NULL, NULL, 0, rx|PROT_WRITE, 0, 0) == -EACCES);
+        assert(hearth_mprotect(NULL, &empty, 0, rx|PROT_WRITE, 0) == -EACCES);
+        assert(hearth_mmap(NULL, &file, 0, rx, 0, 0) == -EACCES);
+        assert(hearth_mprotect(NULL, &vma, 0, rx, 0) == -EACCES);
+        rule.grants[0].rights |= SCOPE_BIT(BROWSER);
+        assert(hearth_mmap(NULL, NULL, 0, rx, 0, 0) == expected);
+        assert(hearth_mprotect(NULL, &empty, 0, rx, 0) == expected);
+    }
+    rule.grants[0].rights = SCOPE_BIT(SSH);
     file.f_mode = FMODE_READ;
     file.f_path.dentry = "/data/test/.ssh/file";
     task_ptr->ptrace = 1;
@@ -240,6 +335,12 @@ static void hooks(void) {
     assert(hearth_exec(NULL, &bprm, -EPERM) == -EPERM);
     assert(hearth_mmap(NULL, &file, 0, PROT_EXEC, 0, -EPERM) == -EPERM);
     assert(!hearth_mmap(NULL, NULL, 0, PROT_EXEC, 0, 0));
+    probe_failed = 1;
+    assert(hearth_mmap(NULL, &file, 0, PROT_EXEC, 0, 0) == -EACCES);
+    uid++;
+    assert(!hearth_mmap(NULL, &file, 0, PROT_EXEC, 0, 0));
+    uid--;
+    probe_failed = 0;
     assert(!hearth_mmap(NULL, &file, 0, 1, 0, 0));
     assert(hearth_mmap(NULL, &file, 0, PROT_EXEC|1, 0, 0) == -EACCES);
     assert(hearth_exec(NULL, &bprm, 0) == -EACCES);
@@ -262,7 +363,7 @@ static void hooks(void) {
                          "/data/test/.gnupg/private-keys-v1.d/secret", "/data/test/.mozilla/firefox/a/key4.db",
                          "/data/test/.config/chromium/Default/Cookies", "/data/test/.config/google-chrome/a",
                          "/data/test/.config/BraveSoftware/Brave-Browser/a"};
-    rule.grants[0] = (struct grant){.scope=SSH, .dev=7, .ino=55};
+    rule.grants[0] = (struct grant){.rights=SCOPE_BIT(SSH), .dev=7, .ino=55};
     aliases_and_depth();
     grant_integrity();
     for (size_t i=0; i<sizeof(protected)/sizeof(*protected); i++) {
@@ -289,7 +390,7 @@ static void hooks(void) {
     file.f_mode |= FMODE_READ;
     assert(hearth_open(NULL, &file, 0) == -EACCES);
     mutations();
-    rule.grants[MAX_GRANTS-1] = (struct grant){.scope=DOCUMENTS, .dev=7, .ino=56};
+    rule.grants[MAX_GRANTS-1] = (struct grant){.rights=SCOPE_BIT(DOCUMENTS), .dev=7, .ino=56};
     assert(!hearth_open(NULL, &file, 0));
     file.f_path.dentry = NULL;
     assert(hearth_open(NULL, &file, 0) == -EACCES);
@@ -306,6 +407,7 @@ static void hooks(void) {
 
 int main(void) {
     grants();
+    scoped_paths();
     hooks();
     puts("LSM offline policy and loader configuration tests passed.");
 }

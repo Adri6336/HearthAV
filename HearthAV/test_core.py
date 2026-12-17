@@ -138,7 +138,7 @@ class Denials(unittest.TestCase):
     def setUp(self):
         self.stream = core_alerts.Denials()
         self.emit = Mock()
-        self.packet = dict(v=1, uid=os.getuid(), generation=1, ts=90_000_000_000,
+        self.packet = dict(v=2, uid=os.getuid(), generation=1, ts=90_000_000_000,
                            counts=dict.fromkeys(core_alerts.DENIALS, 0))
 
     def poll(self, packet):
@@ -173,6 +173,18 @@ class Denials(unittest.TestCase):
         self.assertNotIn("private", str(self.emit.call_args))
         self.poll(dict(self.packet, ts=10, counts=counts | {"ssh": 1}))
         self.assertEqual(self.emit.call_args.args[0], "change")
+
+    def test_versioned_denial_scopes_and_service_upgrade(self):
+        old = dict.fromkeys(core_alerts.COUNTER_SCOPES[1], 0)
+        self.poll(dict(self.packet, v=1, counts=old | {"ssh": 2}))
+        self.emit.assert_called_once_with("review", "Kernel policy", core_alerts.DENIALS["ssh"])
+        self.poll(self.packet)  # Cannot change schema in the same generation.
+        self.assertEqual(self.stream.state, "unavailable")
+        self.poll(dict(self.packet, generation=2, counts=self.packet["counts"] | {"developer": 1}))
+        self.assertEqual(self.stream.state, "connected")
+        self.assertEqual(self.emit.call_args.args[2], core_alerts.DENIALS["developer"])
+        self.poll(dict(self.packet, generation=3, counts=old))
+        self.assertEqual(self.stream.state, "unavailable")
 
     def test_regular_counter_file_only(self):
         with tempfile.TemporaryDirectory() as temp, \

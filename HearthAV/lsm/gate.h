@@ -10,10 +10,13 @@
 #define OBSERVED_MMAP 2
 
 enum scope { OTHER, DOWNLOADS, SSH, GNUPG, CLOUD, BROWSER, DOCUMENTS,
-             HARDLINK, MAPPING, PTRACE, UNRESOLVED, SCOPE_COUNT };
+             DEVELOPER, STARTUP, HARDLINK, MAPPING, PTRACE, UNRESOLVED,
+             SCOPE_COUNT, CONFIG_PARENT };
+
+#define SCOPE_BIT(scope) (1u << (scope))
 
 struct totals { __u64 count[SCOPE_COUNT]; };
-struct component { char name[16]; };
+struct component { char name[24]; };
 
 struct identity {
     __u64 ino;
@@ -23,7 +26,7 @@ struct identity {
 struct grant {
     __u64 ino;
     __u32 dev;
-    __u32 scope;
+    __u32 rights;
 };
 struct policy {
     __u32 uid;

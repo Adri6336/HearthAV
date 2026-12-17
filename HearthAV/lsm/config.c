@@ -17,7 +17,11 @@ const struct zone zones[] = {
     {{"Downloads"}, DOWNLOADS}, {{"Documents"}, DOCUMENTS}, {{".ssh"}, SSH},
     {{".gnupg"}, GNUPG}, {{".aws"}, CLOUD}, {{".kube"}, CLOUD},
     {{"firefox"}, BROWSER}, {{"chromium"}, BROWSER},
-    {{"google-chrome"}, BROWSER}, {{"Brave-Browser"}, BROWSER}, {{""}, OTHER}
+    {{"google-chrome"}, BROWSER}, {{"Brave-Browser"}, BROWSER},
+    {{".git-credentials"}, DEVELOPER}, {{".netrc"}, DEVELOPER}, {{".npmrc"}, DEVELOPER},
+    {{".pypirc"}, DEVELOPER}, {{".docker"}, DEVELOPER}, {{"gh"}, DEVELOPER},
+    {{".azure"}, CLOUD}, {{"gcloud"}, CLOUD}, {{"systemd"}, STARTUP},
+    {{"dbus-1"}, STARTUP}, {{".claude"}, STARTUP}, {{""}, OTHER}
 };
 
 static int readers(struct policy *p) {
@@ -60,6 +64,8 @@ static int scope_of(const char *arg) {
     if (!strcmp(arg, "--cloud")) return CLOUD;
     if (!strcmp(arg, "--browser")) return BROWSER;
     if (!strcmp(arg, "--documents")) return DOCUMENTS;
+    if (!strcmp(arg, "--developer")) return DEVELOPER;
+    if (!strcmp(arg, "--startup")) return STARTUP;
     return OTHER;
 }
 
@@ -136,12 +142,19 @@ int configure(int argc, char *const argv[], struct policy *p, int pins[MAX_GRANT
     p->loader = getpid();
     p->core = 1;
     for (int i = 0; i < (argc-3)/2; i++) {
-        struct grant *g = &p->grants[i];
-        g->scope = scope_of(argv[3+2*i]);
-        if (!g->scope || (pins[i] = pin_image(argv[4+2*i], g)) < 0) {
+        int scope = scope_of(argv[3+2*i]);
+        struct grant image = {0};
+        if (!scope || (pins[i] = pin_image(argv[4+2*i], &image)) < 0) {
             while (i) close(pins[--i]);
             return -1;
         }
+        // One entry per inode. A second grant must never inherit the more
+        // permissive browser-only mapping policy, in either argument order.
+        int j = 0;
+        while (j < i && p->grants[j].ino &&
+               (p->grants[j].ino != image.ino || p->grants[j].dev != image.dev)) j++;
+        image.rights = p->grants[j].rights | SCOPE_BIT(scope);
+        p->grants[j] = image;
     }
     return 0;
 }

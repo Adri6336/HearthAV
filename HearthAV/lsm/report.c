@@ -44,12 +44,13 @@ static int publish(const struct report *out, const struct totals *totals, int jo
     static const char *const names[SCOPE_COUNT] = {
         [DOWNLOADS]="downloads", [SSH]="ssh", [GNUPG]="gnupg", [CLOUD]="cloud",
         [BROWSER]="browser", [DOCUMENTS]="documents", [HARDLINK]="hardlink",
+        [DEVELOPER]="developer", [STARTUP]="startup",
         [MAPPING]="mapping", [PTRACE]="ptrace", [UNRESOLVED]="unresolved"
     };
     __u64 ts = timestamp();
     if (!ts) return -1;
     char line[768];
-    int n = snprintf(line, sizeof(line), "{\"v\":1,\"uid\":%u,\"generation\":%llu,"
+    int n = snprintf(line, sizeof(line), "{\"v\":2,\"uid\":%u,\"generation\":%llu,"
                      "\"ts\":%llu,\"counts\":{", out->uid, out->generation, ts);
     if (n <= 0 || n >= (int)sizeof(line)) return -1;
     for (int i = 1; i < SCOPE_COUNT; i++) {
