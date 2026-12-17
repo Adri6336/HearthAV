@@ -75,6 +75,9 @@ def entry(row, labels):
 
 
 def advice(item):
+    guidance = audit.kernel_guidance(item["rule_id"])
+    if guidance:
+        return guidance
     if item["kind"] == "bulk_activity" or item["rule_id"] in (
             "script.recursive_encryption", "embedded.recursive_encryption"):
         return ("Confirm whether a sync or bulk edit was expected. If documents keep changing "
@@ -145,6 +148,7 @@ def triage(records, valid, limit):
         # Never de-prioritize a detection on the basis of a failed integrity check.
         approved = valid and item["approval_id"] is not None
         urgent = item["kind"] in ("bulk_activity", "kernel_policy") or item["rule_id"] in (
+            "sensor.credential_egress", "sensor.credential_local_dns", "sensor.document_burst",
             "process.remote_credentials", "process.credential_then_tcp", "script.recursive_encryption",
             "embedded.recursive_encryption", "coverage.shield", "coverage.preferences"
         )

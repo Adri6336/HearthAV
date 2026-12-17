@@ -19,6 +19,7 @@ import decisions
 import ledger
 import guard
 import inspection
+import core_alerts
 
 VERSION = "1.5"
 LEVELS = ("match", "review", "change", "limit", "error")
@@ -78,8 +79,21 @@ SIGNALS = {
     "File changed during inspection. Rescan required.": "coverage.changed",
     "Definitions are over 72 hours old. Check clamav-freshclam.": "coverage.stale",
     "Definitions are over 72 hours old.": "coverage.stale",
+    # Early development builds used these summaries.
+    "A package or download-related process tree attempted to open a credential store, "
+    "then attempted non-loopback network access within 30 seconds.": "sensor.credential_egress",
+    "A process or related tools requested write access to five distinct files in Documents "
+    "within two seconds. Check for unexpected bulk changes.": "sensor.document_burst",
+    "A process with download or other risk signals attempted to open a startup or "
+    "persistence file for writing.": "sensor.persistence_write",
+    "A process requested descriptor execution after a memory file request, "
+    "or writable executable memory after a download signal.": "sensor.memory_execution",
+    "Kernel events were lost. Behavior correlation restarted.": "coverage.telemetry_loss",
 }
 SIGNALS.update(inspection.SIGNALS)
+for prefix, messages in (("sensor.", core_alerts.SUMMARIES), ("protect.", core_alerts.DENIALS),
+                         ("coverage.", core_alerts.NOTICES)):
+    SIGNALS.update({message: prefix + code for code, message in messages.items()})
 LEGACY = decisions.LEGACY
 for change in ("Added", "Removed", "Changed"):
     SIGNALS[change + " a startup or login entry. Verify this was expected."] = "startup." + change.lower()
@@ -290,9 +304,10 @@ def classify(level, reason):
     reason = LEGACY.get(reason, reason)
     if reason in SIGNALS:
         rule = SIGNALS[reason]
-        kind = ("coverage" if level in ("limit", "error") else
+        kind = ("coverage" if level in ("limit", "error") or rule in ("coverage.sensor_history", "coverage.policy_history") else
                 "browser" if rule.startswith("browser.") else
-                "kernel_policy" if rule.startswith("shield.") else
+                "kernel_policy" if rule.startswith(("shield.", "protect.")) else
+                "process" if rule.startswith("sensor.") else
                 "process" if pid is not None else "startup" if level == "change" else
                 "bulk_activity" if rule.startswith("activity.") else "file_heuristic")
         return kind, rule, reason, pid
@@ -363,7 +378,8 @@ def related(db, row, item):
     if item["pid"] is not None:
         clause, values = "path=? AND at BETWEEN ? AND ? AND reason LIKE ?", (
             row["path"], row["at"]-5, row["at"]+5, f"%(PID {item['pid']})")
-        basis = "same_executable_and_pid_within_5s"
+        basis = ("same_sensor_and_pid_within_5s" if item["rule_id"].startswith("sensor.") else
+                 "same_executable_and_pid_within_5s")
     elif item["sha256"]:
         clause, values = "sha=? COLLATE NOCASE", (item["sha256"],)
         basis = "same_sha256"
@@ -415,6 +431,21 @@ def check_args(tool, args):
                 invalid("Invalid UTC date or time.")
 
 
+def kernel_guidance(rule):
+    if rule.startswith("protect."):
+        return ("Check the file policy journal and the grants for this account. A denied operation can "
+                "come from a legitimate program. Review its purpose before expanding access.")
+    if rule in ("sensor.credential_egress", "sensor.credential_local_dns"):
+        return ("Check whether the application needed credential access and a network lookup or connection. "
+                "An attempt cannot establish that a resolver forwarded a request or that data left the device.")
+    if rule == "sensor.document_burst":
+        return ("Check for a scheduled sync or bulk edit. If changes are unexpected, review the affected "
+                "documents and protect offline backups.")
+    if rule == "coverage.telemetry_loss":
+        return ("Check the sensor journal for lost event counts. Related observations may span a gap.")
+    return None
+
+
 def query(db, tool, args, details):
     floor, last = db.execute("SELECT min(id), max(id) FROM events").fetchone()
     last = last or 0
@@ -443,7 +474,8 @@ def query(db, tool, args, details):
         status = event_decision(db, row)
         event["marked_safe"] = status["marked_safe"]
         changes = decisions.trail(db, row["safety_key"]) if upgraded else []
-        result.update(event=event, related=related(db, row, event), review_guidance=guidance,
+        result.update(event=event, related=related(db, row, event),
+                      review_guidance=kernel_guidance(event["rule_id"]) or guidance,
                       decision=status, decision_history=changes)
         return result
 

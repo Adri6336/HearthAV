@@ -425,6 +425,7 @@ class Monitor:
         self.shield_misses = 0
         self.shield_wake = ShieldWake()
         self.kernel_alerts = core_alerts.Alerts()
+        self.kernel_denials = core_alerts.Denials()
         self.sweeps = deque()
         self.stop = False
         self.last_reconcile = 0
@@ -646,6 +647,7 @@ class Monitor:
                     checked_processes=self.process_count, startup=len(self.startup.checked),
                     mappings=dict(self.processes.stats) if self.processes else {},
                     kernel_alerts=self.kernel_alerts.state,
+                    kernel_denials=self.kernel_denials.state,
                     counts=counts, last_walk=self.last_reconcile, early_review_drops=self.quick.dropped,
                     last_drained=self.last_full, coverage_errors=self.coverage_errors,
                     baseline=self.profile.summary(), power=self.power, browser=self.browser.status, shield=self.shield,
@@ -745,6 +747,7 @@ class Monitor:
                 periodic = now >= publish_at
                 if periodic and os.environ.get("HEARTHAV_BOOT") == "1":
                     self.kernel_alerts.poll(self.emit)
+                    self.kernel_denials.poll(self.emit)
                 self.refresh_shield(time.monotonic(), periodic)
                 if self.reviews.take(time.monotonic()) or periodic or configured or request != published_request:
                     published_request = request

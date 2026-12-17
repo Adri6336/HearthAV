@@ -221,6 +221,17 @@ class Investigation(unittest.TestCase):
         self.assertIn("denied", review.advice(timeline[1]))
         self.assertTrue(timeline[2]["coverage_gap"])
 
+    def test_sensor_and_policy_advice_in_redacted_investigation(self):
+        self.emit(100, "review", "Kernel sensor",
+                  audit.core_alerts.SUMMARIES["credential_local_dns"]+" (PID 31415)")
+        self.emit(101, "review", "Kernel policy", audit.core_alerts.DENIALS["ssh"])
+        result = self.call("investigate", id=1)
+        self.assertNotIn("PID 31415", json.dumps(result))
+        first, second = result["timeline"]
+        self.assertIn("resolver", review.advice(first))
+        self.assertIn("grants", review.advice(second))
+        self.assertEqual(self.call("get_event", id=1)["review_guidance"], review.advice(first))
+
     def test_typed_guard_and_monitor_status(self):
         events.save("status.json", {
             "updated": int(time.time()), "pid": 1, "db_time": int(time.time()), "pending": 0,
