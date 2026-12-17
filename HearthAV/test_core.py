@@ -3,9 +3,11 @@
 """Offline validation of the private native pipe and advisory-only desktop handoff."""
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -28,22 +30,43 @@ class Input(unittest.TestCase):
                 core_alerts.snapshot(1000)
 
     def test_rejects_user_owned_sensor_endpoint(self):
-        for owner in (0, 1000):
-            with patch.object(Path, "lstat", return_value=Mock(st_uid=owner, st_mode=0o40755)), \
-                    self.assertRaises(ValueError):
-                core_alerts.snapshot(1000)
+        for owner, mode in ((0, 0o40710), (1000, 0o40710), (62000, 0o40755), (62000, 0o40730)):
+            for role in ("sensor", "protect"):
+                with patch.object(Path, "lstat", return_value=Mock(st_uid=owner, st_mode=mode)), \
+                        self.assertRaises(ValueError):
+                    core_alerts.endpoint(role, 1000)
 
     def test_fragmented_stream(self):
         data = encode(PACKAGE, SECRET, NETWORK)
-        consumer = core.Stream(1000, live=True)
+        consumer = core.Stream(1000)
         alerts = []
-        self.assertEqual(list(consumer.feed(b"\n")), [])
         for byte in data:
             alerts.extend(consumer.feed(bytes([byte])))
         alert, = alerts
         self.assertEqual(alert["rule"], "credential_egress")
         self.assertNotIn(PACKAGE["comm"], json.dumps(alert))
         self.assertFalse(consumer.partial)
+
+    def test_binary_heartbeat_and_fragmentation(self):
+        def frame(e):
+            return core.FRAME.pack(e["ts"], e["start"], e["pstart"], e["cgroup"], e["ino"], 0,
+                                   e["pid"], e["ppid"], e["dev"], core.KINDS.index(e["kind"]),
+                                   core.CATEGORIES.index(e["class"]), e["uid"], e["comm"].encode())
+        heartbeat = core.FRAME.pack(*([0]*9), core.KINDS.index("heartbeat"), 0, 1000, b"")
+        data = heartbeat + frame(PACKAGE) + frame(SECRET) + heartbeat + frame(NETWORK)
+        for stride in (1, 87, 88, 89, 4096):
+            stream = core.BinaryStream(1000)
+            alerts = [a for i in range(0, len(data), stride) for a in stream.feed(data[i:i+stride])]
+            self.assertEqual([a["rule"] for a in alerts], ["credential_egress"])
+            self.assertFalse(stream.partial)
+
+    def test_rejects_malformed_frames(self):
+        for index, value in ((9, 100), (10, 99), (11, 1001), (12, b"a\0b"), (12, b"a"*16),
+                             (12, b"!!"), (5, 1), (9, 20), (9, 21), (9, 5), (10, 8)):
+            fields = [1, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1000, b"x"]
+            fields[index] = value
+            with self.subTest(index=index, value=value), self.assertRaises(ValueError):
+                list(core.BinaryStream(1000).feed(core.FRAME.pack(*fields)))
 
     def test_replay_is_offline_and_redacted(self):
         command = [sys.executable, "-IBS", ROOT/"core.py", "--replay", "1000"]
@@ -109,6 +132,67 @@ class Handoff(unittest.TestCase):
         self.assertEqual(self.emit.call_count, 1)
         self.assertEqual(self.emit.call_args.args[0], "error")
         self.assertNotIn("injected", str(self.emit.call_args))
+
+
+class Denials(unittest.TestCase):
+    def setUp(self):
+        self.stream = core_alerts.Denials()
+        self.emit = Mock()
+        self.packet = dict(v=1, uid=os.getuid(), generation=1, ts=90_000_000_000,
+                           counts=dict.fromkeys(core_alerts.DENIALS, 0))
+
+    def poll(self, packet):
+        with patch.object(core_alerts, "counters", return_value=packet), \
+                patch.object(core_alerts.time, "monotonic_ns", return_value=100_000_000_000):
+            self.stream.poll(self.emit)
+
+    def test_cumulative_changes_restart_and_loss(self):
+        self.poll(None)
+        self.poll(self.packet)
+        self.emit.assert_not_called()
+        changed = dict(self.packet, counts=self.packet["counts"] | {"ssh": 50})
+        self.poll(changed)
+        self.poll(changed)
+        self.emit.assert_called_once_with("review", "Kernel policy", core_alerts.DENIALS["ssh"])
+        self.poll(self.packet)  # A decrease in this generation is invalid.
+        self.poll(None)
+        self.assertEqual(self.emit.call_count, 2)
+        self.assertEqual(self.stream.state, "unavailable")
+        self.poll(dict(self.packet, generation=3))
+        self.poll(dict(changed, generation=3))
+        self.assertEqual(self.emit.call_count, 3)
+        self.assertEqual(self.stream.state, "connected")
+
+    def test_untrusted_and_historical(self):
+        counts = self.packet["counts"]
+        for malformed in (dict(v=True), dict(uid=-1), dict(ts=0), dict(counts={}),
+                          dict(counts=counts | {"raw": 2}), dict(counts=counts | {"ssh": True}),
+                          dict(counts=counts | {"ssh": 1 << 64}), dict(extra="private")):
+            self.poll(self.packet | malformed)
+        self.assertEqual(self.emit.call_count, 1)
+        self.assertNotIn("private", str(self.emit.call_args))
+        self.poll(dict(self.packet, ts=10, counts=counts | {"ssh": 1}))
+        self.assertEqual(self.emit.call_args.args[0], "change")
+
+    def test_regular_counter_file_only(self):
+        with tempfile.TemporaryDirectory() as temp, \
+                patch.object(core_alerts, "endpoint", return_value=(Path(temp), os.getuid())):
+            path = Path(temp)/"denials"
+            path.write_text(json.dumps(self.packet))
+            path.chmod(0o644)
+            self.assertEqual(core_alerts.counters(1000), self.packet)
+            path.write_text('{"v":2,' + json.dumps(self.packet)[1:])
+            with self.assertRaises(ValueError):
+                core_alerts.counters(1000)
+            path.write_text(json.dumps(self.packet))
+            path.chmod(0o666)
+            with self.assertRaises(ValueError):
+                core_alerts.counters(1000)
+            target = path.rename(Path(temp)/"other")
+            target.chmod(0o644)
+            path.symlink_to(target)
+            with self.assertRaises(ValueError):
+                core_alerts.counters(1000)
 
 
 if __name__ == "__main__":

@@ -5,6 +5,10 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/capability.h>
+#include <limits.h>
+#include <pwd.h>
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <sys/mman.h>
@@ -12,36 +16,81 @@
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
+#include "policy.h"
 #include "wire.h"
 #include "program.h"
+
+// Resolve each component without following symlinks. Keep the final O_PATH
+// descriptor open for the sensor lifetime so its inode cannot be recycled.
+// This needs search permission on ancestors, never on the home contents.
+static int pin(const char *path, uid_t uid, struct anchor *anchor) {
+    char copy[PATH_MAX];
+    if (!path || *path != '/' || strlen(path) >= sizeof(copy)) return -1;
+    strcpy(copy, path);
+    char *next = copy + 1;
+    int fd = open("/", O_DIRECTORY|O_PATH|O_CLOEXEC);
+    while (fd >= 0 && next) {
+        char *part = strsep(&next, "/");
+        if (!*part || !strcmp(part, ".") || !strcmp(part, "..")) {
+            close(fd);
+            return -1;
+        }
+        int child = openat(fd, part, O_PATH|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+        close(fd);
+        fd = child;
+    }
+    struct stat st;
+    if (fd < 0) return -1;
+    if (fstat(fd, &st) || !st.st_ino || st.st_uid != uid) {
+        close(fd);
+        return -1;
+    }
+    anchor->ino = st.st_ino;
+    anchor->dev = (major(st.st_dev) << 20) | minor(st.st_dev);
+    return 0;
+}
 
 static int configure(struct bpf_object *obj, __u32 uid) {
     static const struct {
         struct component key;
-        __u32 category;
+        __u32 label;
     } labels[] = {
-        {{".ssh"}, CREDENTIAL}, {{".aws"}, CREDENTIAL}, {{".gnupg"}, CREDENTIAL},
-        {{".kube"}, CREDENTIAL}, {{"key4.db"}, CREDENTIAL}, {{"logins.json"}, CREDENTIAL},
-        {{"cookies.sqlite"}, CREDENTIAL}, {{"Cookies"}, CREDENTIAL}, {{"Login Data"}, CREDENTIAL},
-        {{"Login Data For Account"}, CREDENTIAL}, {{"Web Data"}, CREDENTIAL},
-        {{"Documents"}, DOCUMENT}, {{"Downloads"}, DOWNLOAD},
-        {{".bashrc"}, PERSISTENCE}, {{".bash_profile"}, PERSISTENCE},
-        {{".bash_login"}, PERSISTENCE}, {{".profile"}, PERSISTENCE},
-        {{".zshrc"}, PERSISTENCE}, {{".zprofile"}, PERSISTENCE}, {{".zshenv"}, PERSISTENCE},
-        {{"config.fish"}, PERSISTENCE}, {{"ld.so.preload"}, PERSISTENCE},
-        {{"autostart"}, PERSISTENCE}, {{"systemd"}, PERSISTENCE},
-        {{"cron"}, PERSISTENCE}, {{"crontab"}, PERSISTENCE}, {{"cron.d"}, PERSISTENCE},
-        {{"cron.daily"}, PERSISTENCE}, {{"cron.hourly"}, PERSISTENCE},
-        {{"cron.weekly"}, PERSISTENCE}, {{"cron.monthly"}, PERSISTENCE},
-        {{"mcp.json"}, PERSISTENCE}, {{".mcp.json"}, PERSISTENCE}
+        {{".ssh"}, SECRET}, {{".aws"}, SECRET}, {{".gnupg"}, SECRET}, {{".kube"}, SECRET},
+        {{"Documents"}, DOCS}, {{"Downloads"}, INBOX}, {{".cache"}, CACHE},
+        {{".mozilla"}, MOZILLA}, {{"firefox"}, FIREFOX}, {{".config"}, CONFIG},
+        {{"chromium"}, CHROMIUM}, {{"google-chrome"}, CHROMIUM}, {{"BraveSoftware"}, CHROMIUM},
+        {{"key4.db"}, DATABASE}, {{"logins.json"}, DATABASE}, {{"cookies.sqlite"}, DATABASE},
+        {{"Cookies"}, DATABASE}, {{"Login Data"}, DATABASE}, {{"Login Data For Account"}, DATABASE},
+        {{"Web Data"}, DATABASE}, {{".bashrc"}, STARTUP}, {{".bash_profile"}, STARTUP},
+        {{".bash_login"}, STARTUP}, {{".profile"}, STARTUP}, {{".zshrc"}, STARTUP},
+        {{".zprofile"}, STARTUP}, {{".zshenv"}, STARTUP}, {{"fish"}, FISH},
+        {{"config.fish"}, FISH_INIT}, {{"ld.so.preload"}, PRELOAD}, {{"autostart"}, AUTOSTART},
+        {{"systemd"}, SYSTEMD}, {{"cron"}, CRON}, {{"crontab"}, CRON}, {{"cron.d"}, CRON},
+        {{"cron.daily"}, CRON}, {{"cron.hourly"}, CRON}, {{"cron.weekly"}, CRON},
+        {{"cron.monthly"}, CRON}, {{"mcp.json"}, MCP}, {{".mcp.json"}, MCP},
+        {{".cursor"}, EDITOR}, {{".vscode"}, EDITOR}, {{"Code"}, CONFIGURED_TOOL},
+        {{"Cursor"}, CONFIGURED_TOOL}, {{"site-packages"}, PYTHON_SITE}, {{"dist-packages"}, PYTHON_SITE},
+        {{"curl"}, SOURCE}, {{"wget"}, SOURCE}, {{"wget2"}, SOURCE}, {{"aria2c"}, SOURCE},
+        {{"firefox-esr"}, SOURCE}, {{"chrome"}, SOURCE}, {{"brave"}, SOURCE},
+        {{"thunderbird"}, SOURCE}, {{"telegram-deskto"}, SOURCE}, {{"discord"}, SOURCE},
+        {{"slack"}, SOURCE}, {{"git"}, SOURCE}, {{"git-remote-http"}, SOURCE}
     };
+    struct settings cfg = {.uid=uid};
+    struct passwd *account = getpwuid(uid);
+    if (!account || account->pw_uid != uid || pin(account->pw_dir, uid, &cfg.home) ||
+        pin("/etc", 0, &cfg.etc) || pin("/usr", 0, &cfg.usr)) {
+        fputs("Cannot identify monitored home or system directories\n", stderr);
+        return -1;
+    }
+    // A minimal guest may have no spool directory.
+    (void)pin("/var/spool", 0, &cfg.spool);
     int target = bpf_object__find_map_fd_by_name(obj, "target");
     int categories = bpf_object__find_map_fd_by_name(obj, "categories");
     const __u32 key = 0;
-    if (target < 0 || categories < 0 || bpf_map_update_elem(target, &key, &uid, BPF_ANY) ||
+    if (target < 0 || categories < 0 || bpf_map_update_elem(target, &key, &cfg, BPF_ANY) ||
         bpf_map_freeze(target)) return -1;
     for (size_t i = 0; i < sizeof(labels)/sizeof(*labels); i++)
-        if (bpf_map_update_elem(categories, &labels[i].key, &labels[i].category, BPF_NOEXIST))
+        if (bpf_map_update_elem(categories, &labels[i].key, &labels[i].label, BPF_NOEXIST))
             return -1;
     return bpf_map_freeze(categories);
 }
@@ -87,10 +136,17 @@ struct context {
     __u64 reported, next_report;
 };
 
-static int send_line(int fd, const char *line, int len) {
+static int send_event(int fd, const struct event *e) {
+    char line[LINE_SIZE];
+    const void *bytes = e;
+    int len = sizeof(*e);
+    if (fd == STDOUT_FILENO) {
+        bytes = line;
+        len = encode(line, e);
+    }
     if (len < 1) return -1;
     ssize_t written;
-    do written = write(fd, line, len); while (written < 0 && errno == EINTR);
+    do written = write(fd, bytes, len); while (written < 0 && errno == EINTR);
     return written == len ? 0 : -1;
 }
 
@@ -98,20 +154,19 @@ static int send_line(int fd, const char *line, int len) {
 // for half a second, and tolerate cross-CPU delivery of older snapshots.
 static int report_loss(struct context *out, __u64 total, __u64 ts) {
     if (total <= out->reported || ts < out->next_report) return 0;
-    char line[LINE_SIZE];
-    int n = encode_loss(line, out->uid, ts, total - out->reported);
+    struct event loss = {.kind=LOSS, .uid=out->uid, .ts=ts, .dropped=total-out->reported};
     out->reported = total;
     out->next_report = ts + 500000000;
-    return send_line(out->fd, line, n);
+    return send_event(out->fd, &loss);
 }
 
 static int receive(void *ctx, void *data, size_t size) {
     struct context *out = ctx;
     const struct event *e = data;
-    char line[LINE_SIZE];
-    if (size != sizeof(*e) || report_loss(out, e->dropped, e->ts)) return -1;
-    int n = encode(line, out->uid, e);
-    return send_line(out->fd, line, n);
+    struct event frame;
+    if (size != sizeof(*e) || prepare(&frame, out->uid, e) ||
+        report_loss(out, e->dropped, e->ts)) return -1;
+    return send_event(out->fd, &frame);
 }
 
 static int run(struct context *out, const __u64 *drops, struct ring_buffer *ring) {
@@ -129,9 +184,10 @@ static int run(struct context *out, const __u64 *drops, struct ring_buffer *ring
             __u64 ts = now.tv_sec * 1000000000ULL + now.tv_nsec;
             if (report_loss(out, total, ts)) return -1;
         }
-        // Only the private service pipe uses blank lines as idle heartbeats.
-        // The diagnostic stdout stream contains JSON records exclusively.
-        if (out->fd != STDOUT_FILENO && send_line(out->fd, "\n", 1)) return -1;
+        // Diagnostics contain JSON events only. The private service stream
+        // includes a fixed-width heartbeat after each idle timeout.
+        const struct event heartbeat = {.kind=HEARTBEAT, .uid=out->uid};
+        if (out->fd != STDOUT_FILENO && send_event(out->fd, &heartbeat)) return -1;
     }
 }
 

@@ -14,6 +14,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 import correlation as c
+import core
 
 
 def event(kind, ts, category="other", pid=20, start=None, parent=(1, 1),
@@ -45,10 +46,13 @@ class Correlation(unittest.TestCase):
             subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
                             ROOT / "sensor/test_sensor.c", "-o", binary], check=True)
             lines = subprocess.check_output([binary]).splitlines()
+            frames = subprocess.check_output([binary, "--binary"])
+        records = [json.loads(line) for line in lines]
+        decoded = [core.decode_frame(fields, 1000) for fields in core.FRAME.iter_unpack(frames)]
+        self.assertEqual(decoded, records + [None])
         engine = c.Correlator(1000)
         kinds = set()
-        for line in lines:
-            record = json.loads(line)
+        for record in records:
             engine.feed(record)
             kinds.add(record["kind"])
         self.assertEqual(kinds, c._KINDS)
@@ -84,6 +88,51 @@ class Correlation(unittest.TestCase):
         for name in ("pip", "npm", "yarn", "cargo", "uv"):
             self.assertTrue(replay(event("exec", 100, comm=name), SECRET, NETWORK))
 
+    def test_local_resolver_is_not_external_egress(self):
+        for kind in ("connect", "sendmsg"):
+            for category in ("dns", "local_dns"):
+                local = event(kind, 102, category, external=False)
+                self.assertFalse(replay(SECRET, local))
+                alerts = replay(PACKAGE, SECRET, local, local, event(kind, 103, "dns"))
+                self.assertEqual([a["rule"] for a in alerts], ["credential_local_dns", "credential_egress"])
+                self.assertIn("Forwarding is unknown", alerts[0]["summary"])
+                self.assertNotIn("non-loopback", alerts[0]["summary"])
+        with self.assertRaises(ValueError):
+            replay(event("sendmsg", 102, "local_dns"))
+
+    def test_provenance_independent_of_task_labels(self):
+        for name in ("git", "git-fetch", "make", "gcc", "g++", "go", "clang-16"):
+            self.assertTrue(replay(event("exec", 100, comm=name), SECRET, NETWORK))
+        # Only the image classification supplies the risk signal. Later
+        # records share identity but their names carry no evidence.
+        image = event("exec", 100, "user_exec", comm="worker")
+        later = 121 * c.SECOND
+        alerts = replay(image, event("open", later, "credential", comm="tool"),
+                        event("sendmsg", later + 1, "udp", comm="other"))
+        self.assertEqual(alerts[0]["rule"], "credential_egress")
+        self.assertFalse(replay(image, event("open", later, "credential", start=21),
+                                event("sendmsg", later + 1, "udp", start=21)))
+        # An unlabelled reader gets a brief signal for tainted data. A
+        # subsequent credential request can be followed by a child.
+        data = event("open", 100, "download", comm="worker", ino=11)
+        self.assertFalse(replay(data, NETWORK))
+        self.assertTrue(replay(data, SECRET, event("connect", 102, "tcp", pid=21, parent=(20, 20))))
+        self.assertTrue(replay(data, event("fork", 101, pid=21, parent=(20, 20)),
+                               event("exec", 102, pid=21), event("open", 103, "credential", pid=21),
+                               event("sendmsg", 104, "udp", pid=21)))
+        self.assertFalse(replay(data, event("open", later, "credential"), event("connect", later+1, "tcp")))
+
+    def test_moved_and_built_output_survives_older_hint_limit(self):
+        later = 121 * c.SECOND
+        for mark in (event("rename", 10, "download", pid=10, ino=111),
+                     event("write", 10, "download", pid=10, ino=111)):
+            alerts = replay(mark, event("exec", later, ino=111), event("open", later+1, "credential"),
+                            event("connect", later+2, "tcp"))
+            self.assertEqual(alerts[0]["rule"], "credential_egress")
+        self.assertTrue(replay(event("exec", 80, pid=10, comm="make"),
+                               event("write", 90, pid=11, parent=(10, 10), ino=222),
+                               event("exec", 100, ino=222), SECRET, NETWORK))
+
     def test_window_cooldown_and_rearming(self):
         at = SECRET["ts"] + c.CREDENTIAL_WINDOW
         self.assertFalse(replay(PACKAGE, SECRET, event("sendmsg", at + 1, "udp")))
@@ -107,13 +156,13 @@ class Correlation(unittest.TestCase):
     def test_origin_survives_move_copy_and_exec(self):
         for tool in ("firefox", "curl", "wget", "thunderbird"):
             written = event("write", 90, comm=tool, pid=15, ino=101)
-            for copier in ("cp", "tar", "unzip"):
+            for copier in ("cp", "tar", "unzip", "worker"):
                 chain = [written, event("open", 91, comm=copier, pid=16, ino=101),
                          event("write", 92, comm=copier, pid=16, ino=102)]
                 self.assertTrue(replay(*chain, event("exec", 100, ino=102), SECRET, NETWORK))
                 self.assertTrue(replay(*chain, event("open", 100, ino=102, comm="python3"), SECRET, NETWORK))
                 self.assertFalse(replay(*chain, event("exec", 100, ino=102, dev=2), SECRET, NETWORK))
-                self.assertFalse(replay(*chain, event("open", 100, ino=102, comm="cat"), SECRET, NETWORK))
+                self.assertTrue(replay(*chain, event("open", 100, ino=102, comm="cat"), SECRET, NETWORK))
             self.assertTrue(replay(written, event("exec", 100, ino=101), SECRET, NETWORK))
 
     def test_origin_and_copy_expiration(self):
@@ -140,6 +189,18 @@ class Correlation(unittest.TestCase):
         self.assertFalse(replay(event("exec", 100, comm="sh"), *split))
         self.assertEqual(replay(PACKAGE, *split)[0]["rule"], "document_burst")
 
+    def test_mutations_count_unique_files_even_across_operations(self):
+        for operation in ("unlink", "truncate", "rename"):
+            changes = [event(operation, 100+i, "document", ino=i) for i in range(1, 6)]
+            self.assertEqual(replay(*changes)[0]["rule"], "document_burst")
+            self.assertFalse(replay(*(dict(record, **{"class": "other"}) for record in changes)))
+        mixed = [event(kind, 100+i, "document", ino=i)
+                 for i, kind in enumerate(("write", "rename", "unlink", "truncate"), 1)]
+        self.assertFalse(replay(*mixed, event("truncate", 105, "document", ino=2)))
+        self.assertEqual(replay(*mixed, event("unlink", 105, "document", ino=5))[0]["rule"], "document_burst")
+        self.assertEqual(replay(event("exec", 100, "download"),
+                                event("rename", 101, "persistence"))[0]["rule"], "persistence_write")
+
     def test_memory_and_persistence_need_corroboration(self):
         startup = event("write", 103, "persistence")
         self.assertFalse(replay(PACKAGE, event("rwx", 101), startup))
@@ -151,17 +212,54 @@ class Correlation(unittest.TestCase):
         alerts = replay(event("memfd", 100), event("fork", 101, pid=21, parent=(20, 20)),
                         event("execveat", 102, pid=21))
         self.assertEqual(alerts[0]["rule"], "memory_execution")
-        self.assertFalse(replay(*(event(kind, i) for i, kind in enumerate(
-            ("ptrace", "process_vm_writev", "userns", "module", "io_uring", "anon_exec", "mprotect"), 100))))
+        for kind in ("ptrace", "process_vm_writev", "userns", "module", "io_uring", "anon_exec", "mprotect"):
+            self.assertFalse(replay(event(kind, 100), event(kind, 101)))
 
-    def test_loss_forgets_sequences_and_inodes(self):
+    def test_execution_and_memory_signals(self):
+        for kind in ("exec", "execveat", "rwx", "anon_exec", "mprotect"):
+            with self.subTest(kind=kind):
+                sequence = replay(event("memfd", 100), event(kind, 101))
+                self.assertEqual(sequence[0]["rule"], "memory_execution")
+                self.assertFalse(replay(event("memfd", 100), event(kind, 101, start=21)))
+                self.assertFalse(replay(event("memfd", 100), event(kind, 101+c.MEMORY_WINDOW)))
+        self.assertEqual(replay(event("exec", 100, "memfd"))[0]["rule"], "memory_execution")
+        for kind in ("rwx", "anon_exec", "mprotect"):
+            self.assertFalse(replay(PACKAGE, event(kind, 101)))
+            self.assertEqual(replay(event("exec", 100, "download"), event(kind, 101))[0]["rule"],
+                             "memory_execution")
+
+    def test_process_interference_and_kernel_pairs(self):
+        for rule, kinds in (("process_interference", ("ptrace", "process_vm_writev")),
+                            ("kernel_activity", ("io_uring", "userns", "module"))):
+            for kind in kinds:
+                self.assertEqual(replay(event("exec", 100, "download"), event(kind, 101))[0]["rule"], rule)
+                for other in kinds:
+                    if other == kind:
+                        continue
+                    self.assertEqual(replay(event(kind, 100), event(other, 101))[0]["rule"], rule)
+                    self.assertFalse(replay(event(kind, 100), event(other, 101+c.MEMORY_WINDOW)))
+                    self.assertFalse(replay(event(kind, 100), event(other, 99)))
+                    self.assertFalse(replay(event(kind, 100), event(other, 101, start=21)))
+        # Parent namespace request precedes child observation.
+        alerts = replay(event("userns", 100), event("fork", 101, pid=21, parent=(20, 20)),
+                        event("module", 102, pid=21), event("open", 103, "credential", pid=21),
+                        event("sendmsg", 104, "tcp", pid=21))
+        self.assertEqual([a["rule"] for a in alerts], ["kernel_activity", "credential_egress"])
+
+    def test_loss_reports_gaps_and_retains_bounded_evidence(self):
         loss = dict(v=1, kind="loss", ts=102, uid=1000, count=18)
-        alerts = replay(event("write", 99, "download", pid=19), PACKAGE, SECRET, loss,
-                        event("connect", 103, "tcp"), event("exec", 104),
-                        event("open", 105, "credential"), event("connect", 106, "tcp"))
-        self.assertEqual([a["rule"] for a in alerts], ["telemetry_loss"])
+        alerts = replay(event("write", 99, "download", pid=19, ino=111), PACKAGE, SECRET, loss,
+                        event("connect", 103, "tcp"), event("exec", 104, pid=21, ino=111),
+                        event("open", 105, "credential", pid=21), event("connect", 106, "tcp", pid=21))
+        self.assertEqual([a["rule"] for a in alerts], ["telemetry_loss", "credential_egress", "credential_egress"])
         self.assertEqual((alerts[0]["pid"], alerts[0]["start"]), (0, 0))
         self.assertIn("18", alerts[0]["summary"])
+        self.assertIn("gap", alerts[0]["summary"])
+        self.assertEqual(len(replay(PACKAGE, SECRET, loss, event("connect", 103, "tcp", start=21))), 1)
+        self.assertEqual(len(replay(PACKAGE, SECRET, loss,
+                                    event("connect", 103 + c.CREDENTIAL_WINDOW, "tcp"))), 1)
+        self.assertEqual(len(replay(PACKAGE, loss, event("open", 103, "credential"),
+                                    event("connect", 104, "tcp"))), 2)
 
     def test_expiry_and_eviction(self):
         engine = c.Correlator(1000)
@@ -171,7 +269,7 @@ class Correlation(unittest.TestCase):
             self.assertEqual(len(engine._processes), 3)
             self.assertEqual(len(engine._origins), 2)
             self.assertNotIn((1, 1), engine._origins)
-            engine.feed(event("exec", 201 + c.PROCESS_IDLE))
+            engine.feed(event("exec", 201 + max(c.PROCESS_IDLE, c.ORIGIN_WINDOW)))
             self.assertEqual(len(engine._processes), 1)
             self.assertFalse(engine._origins)
         self.assertFalse(replay(PACKAGE, event("open", 101 + c.PROCESS_IDLE, "credential"),

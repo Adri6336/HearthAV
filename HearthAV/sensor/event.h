@@ -10,10 +10,11 @@
 enum kind {
     FORK, EXEC, EXIT, OPEN, WRITE, CONNECT, SENDMSG, MEMFD, EXECVEAT,
     RWX, MPROTECT, ANON_EXEC, PTRACE, VM_WRITEV, IO_URING, USERNS, MODULE,
-    NUM_KINDS
+    RENAME, UNLINK, TRUNCATE, LOSS, HEARTBEAT, NUM_KINDS
 };
 enum category {
-    OTHER, CREDENTIAL, DOCUMENT, PERSISTENCE, DOWNLOAD, TCP, UDP, DNS, NUM_CLASSES
+    OTHER, CREDENTIAL, DOCUMENT, PERSISTENCE, DOWNLOAD, TCP, UDP, DNS, LOCAL_DNS,
+    MEMFD_EXEC, USER_EXEC, NUM_CLASSES
 };
 struct component {
     char bytes[32];
@@ -21,9 +22,10 @@ struct component {
 
 struct event {
     __u64 ts, start, pstart, cgroup, ino, dropped;
-    __u32 pid, ppid, dev, kind, category, reserved;
+    __u32 pid, ppid, dev, kind, category, uid;
     char comm[16];
 };
+_Static_assert(sizeof(struct event) == 88, "binary stream ABI");
 
 static inline int memory_kind(long id, unsigned long prot, unsigned long flags) {
     if (!(prot & PROT_EXEC)) return NUM_KINDS;
@@ -42,5 +44,16 @@ static inline int external_ipv6(const unsigned char *a) {
         return 1;
     if (a[10] == 255 && a[11] == 255) return external_ipv4(a + 12);
     return a[10] || a[11] || a[12] || a[13] || a[14] || a[15] > 1;
+}
+
+static inline int socket_class(int ipv6, const unsigned char *a, __u16 port, int stream) {
+    if (!port) return OTHER;
+    if (ipv6 ? external_ipv6(a) : external_ipv4(a))
+        return port == 53 ? DNS : stream ? TCP : UDP;
+    // Keep localhost resolvers distinct from remote endpoints. Ignore
+    // unspecified addresses, including the IPv4-mapped form.
+    if (port == 53 && (ipv6 ? (a[10] == 255 ? a[12] == 127 : a[15] == 1)
+                            : a[0] == 127)) return LOCAL_DNS;
+    return OTHER;
 }
 #endif
