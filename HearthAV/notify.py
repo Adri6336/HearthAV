@@ -34,13 +34,10 @@ libc.inotify_add_watch.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_uint3
 
 def load(path):
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd, "rb") as f:
-            info = os.fstat(fd)
-            if not stat.S_ISREG(info.st_mode) or info.st_size > 65536:
-                return {}
-            obj = json.loads(f.read(65537))
-            return obj if isinstance(obj, dict) else {}
+        # Pin the inode before opening it for I/O. These are private files
+        # published by replacement, with a single link and stable metadata.
+        obj = json.loads(guard.read_file(path, 65536, os.getuid(), 0o600))
+        return obj if isinstance(obj, dict) else {}
     except (OSError, ValueError, RecursionError):
         return {}
 
@@ -62,10 +59,17 @@ def number(obj, key):
     return int(value) if type(value) in (int, float) and 0 < value < 2**63 else 0
 
 
+def uptime(status, now):
+    start = status.get("started_monotonic")
+    if type(start) in (int, float) and 0 <= start <= time.monotonic():
+        return time.monotonic() - start
+    return now - number(status, "started")
+
+
 def issues(health, status, now):
-    if health.get("healthy") is not True or not 0 <= now-number(health,"checked_at") < 90:
+    if health.get("healthy") is not True or not guard.fresh(health, "checked_at", 90, now):
         return "Protection or integrity check failed"
-    if not number(status, "pid") or not 0 <= now-number(status,"updated") < 45:
+    if not number(status, "pid") or not guard.fresh(status, "updated", 45, now):
         return "Scanner heartbeat missing"
     if not isinstance(status.get("audit"), dict) or status["audit"].get("valid") is not True:
         return "Activity verification failed"
@@ -73,7 +77,7 @@ def issues(health, status, now):
         return "Preferences could not be verified"
     if guard.LSM and health.get("downloads_gate", {}).get("state") == "active" and status.get("lsm_scope") is not True:
         return "Downloads folder outside the kernel policy"
-    if not status.get("engine") and now-number(status,"started") > 150:
+    if not status.get("engine") and uptime(status, now) > 150:
         return "Scanning engine unavailable"
     if status.get("engine") and not -3600 <= now-number(status,"db_time") < 72*3600:
         return "Check signature updates"
@@ -87,7 +91,7 @@ def alarms(cursor, health, status, now):
     if (current == "Activity verification failed" and health.get("unit_checks_pending") is True
             and isinstance(status.get("audit"), dict)
             and status["audit"].get("issue") == "checkpoint_unavailable"
-            and 0 <= now-number(status,"started") < 25):
+            and 0 <= uptime(status, now) < 25):
         return
     incident = number(health.get("last_incident"), "time")
     unseen = incident > number(cursor,"incident")
@@ -129,10 +133,16 @@ def alarms(cursor, health, status, now):
 
 def findings(cursor, *, verified=True):
     dbpath = STATE/"history.sqlite"
-    info = dbpath.lstat()
-    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
-            info.st_uid != os.getuid() or info.st_mode & 0o077):
-        raise ValueError()
+    for suffix in ("", "-wal", "-shm", "-journal"):
+        try:
+            info = dbpath.with_name(dbpath.name + suffix).lstat()
+        except FileNotFoundError:
+            if suffix:
+                continue
+            raise
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+                info.st_uid != os.getuid() or info.st_mode & 0o077):
+            raise ValueError()
     with closing(sqlite3.connect(dbpath.as_uri()+"?mode=ro", uri=True, timeout=1)) as db:
         db.execute("PRAGMA trusted_schema=OFF")
         db.execute("PRAGMA query_only=ON")
@@ -152,11 +162,14 @@ def findings(cursor, *, verified=True):
 
 
 job = None
+job_deadline = 0
 MANAGED = Path(__file__).resolve() == Path("/usr/lib/hearthav/notify.py")
 ON_DEMAND = False
 RESPONDER = ["/usr/bin/python3", "-I", "-B", "-S", "/usr/lib/hearthav/response.py"]
 RELOAD = 3
 LOGIN_GRACE = 10
+ACK_TIMEOUT = 90
+STOP_GRACE = 3
 
 
 def launch(*, warm=False):
@@ -182,6 +195,22 @@ class WarmRelay:
         self.worker = None
         self.opted_in = False
         self.waiting = self.retry_at = 0
+        self.deadline = self.stopping = None
+        self.idle_check = 0
+        self.terminated = False
+
+    def retire(self, worker, clock):
+        """Allow orderly shutdown, then signal only our own unreaped child."""
+        worker.stdin.close()
+        if self.stopping is None:
+            self.stopping = clock + STOP_GRACE
+        elif clock >= self.stopping:
+            if self.terminated:
+                worker.kill()
+            else:
+                worker.terminate()
+                self.terminated = True
+            self.stopping = clock + STOP_GRACE
 
     def check(self, cursor, health, status, now):
         """Return whether the warm path owns the queue, and any previous outcome."""
@@ -194,6 +223,7 @@ class WarmRelay:
         enabled = enabled and not ON_DEMAND
         finished = None
         worker = self.worker
+        clock = time.monotonic()
         if worker is not None:
             if self.waiting:
                 try:
@@ -205,22 +235,32 @@ class WarmRelay:
                 if ack in (b"0", b"1"):
                     cursor["response_id"] = self.waiting
                     self.waiting = 0
+                    self.deadline = None
+                    self.idle_check = clock + 30
                     finished = ack == b"1"
-                elif ack is not None:
+                elif ack is not None or clock >= self.deadline:
                     worker.stdin.close()
             exited = worker.poll()
             if exited is not None:
                 worker.stdin.close()
                 worker.stdout.close()
                 self.worker = None
+                self.deadline = self.stopping = None
+                self.terminated = False
                 self.retry_at = now if not enabled or exited == RELOAD else now + 60
                 if self.waiting:
                     self.waiting = 0
                     finished = False
                 # An unacknowledged ID remains eligible for a cold check.
                 worker = None
-            elif not enabled:
-                worker.stdin.close()
+            elif not enabled or worker.stdin.closed:
+                self.retire(worker, clock)
+            elif not self.waiting and clock >= self.idle_check:
+                report = load(STATE / "responder.json")
+                if (report.get("pid") != worker.pid or report.get("ready") is not True
+                        or not guard.fresh(report, "updated", 45, now)):
+                    self.retire(worker, clock)
+                self.idle_check = clock + 30
             if worker and (worker.stdin.closed or self.waiting):
                 return True, finished
         if not enabled:
@@ -235,6 +275,7 @@ class WarmRelay:
             if guard.verify()["ok"]:
                 try:
                     self.worker = launch(warm=True)
+                    self.idle_check = clock + 130  # Full engine startup timeout plus one relay poll.
                     os.set_blocking(self.worker.stdin.fileno(), False)
                     os.set_blocking(self.worker.stdout.fileno(), False)
                 except OSError:
@@ -248,6 +289,7 @@ class WarmRelay:
                 try:
                     os.write(worker.stdin.fileno(), b"R")
                     self.waiting = request
+                    self.deadline = clock + ACK_TIMEOUT
                 except OSError:
                     worker.stdin.close()
         return True, finished
@@ -257,10 +299,13 @@ warm_relay = WarmRelay()
 
 
 def respond(cursor, health, status, now):
-    global job
+    global job, job_deadline
     previous = None
     if job is not None:
         if job.poll() is None:
+            if time.monotonic() >= job_deadline:
+                job.kill()
+                job_deadline = time.monotonic() + STOP_GRACE
             return
         previous = job.returncode == 0
         job = None
@@ -273,6 +318,7 @@ def respond(cursor, health, status, now):
                 or guard.readiness(health)!="ready" or not guard.verify()["ok"]):
             return
         job = launch()
+        job_deadline = time.monotonic() + 210  # Request TTL plus the pause rescue window.
         cursor["response_id"] = request
     finally:
         # A slow desktop notification must not hold up a queued wakeup.
@@ -366,6 +412,9 @@ def wait_status(fd):
     # A second detection can arrive as a one-shot job exits. Revisit the
     # queue promptly even if the last status change preceded that exit.
     deadline = start + (0.1 if job is not None else FALLBACK)
+    for timeout in (warm_relay.stopping, warm_relay.deadline if warm_relay.stopping is None else None):
+        if timeout is not None:
+            deadline = min(deadline, timeout)
     try:
         while True:
             left = deadline - time.monotonic()
@@ -383,16 +432,17 @@ def wait_status(fd):
             # read can cost a second interval when a review follows it.
             before = time.monotonic()
             events = os.read(fd, 65536)
-            changed = not events or status_changed(events)
+            changed, lost = status_events(events) if events else (True, True)
             # Bound both full checks and unrelated wakeups under sustained load.
             earliest = (start if changed else before) + interval
             delay = min(earliest, deadline) - time.monotonic()
             if delay > 0:
                 time.sleep(delay)
             if changed:
-                return
+                return lost
     except OSError:
         time.sleep(max(0, deadline - time.monotonic()))
+        return True
 
 
 def login_grace():
@@ -424,21 +474,24 @@ def login_grace():
 
 def relay():
     login_grace()
-    while True:
-        # Arm before reading current state, including after queue overflow,
-        # directory replacement or a previous failure to allocate a watch.
-        fd = status_watch()
-        try:
+    fd = None
+    try:
+        while True:
+            # Arm before reading current state and rearm only on watch loss.
+            if fd is None:
+                fd = status_watch()
             try:
                 tick()
             except OSError:
                 print("<2>Unable to persist the desktop alert cursor", flush=True)
                 time.sleep(FALLBACK)
             else:
-                wait_status(fd)
-        finally:
-            if fd is not None:
-                os.close(fd)
+                if wait_status(fd) and fd is not None:
+                    os.close(fd)
+                    fd = None
+    finally:
+        if fd is not None:
+            os.close(fd)
 
 
 if __name__ == "__main__":

@@ -46,7 +46,8 @@ class FileContext(unittest.TestCase):
             vector = features(bytes(data))
             self.assertLessEqual(len(measure.call_args.args[0]), 16384)
         self.assertEqual((vector[5], vector[7]), (1., 1.))
-        self.assertFalse(any(features(b"\x7fELF" + bytes(data), "x.bin", 0o755)[5:]))
+        binary = features(b"\x7fELF" + bytes(data), "x.bin", 0o755)
+        self.assertEqual((binary[0], binary[5], binary[7]), (1., 1., 1.))
 
     def test_no_token_joined_across_a_gap(self):
         data = b" " * 8188 + b"key4" + b" " * 8192 + b".db " + b" " * 16380
@@ -142,6 +143,19 @@ class Training(unittest.TestCase):
         self.assertFalse(p.score("file", 21, NORMAL, False, "balanced"))
         self.assertFalse(p.dirty or p.used or p.file_groups)
         self.assertEqual(p.models["file"].samples, 0)
+
+    def test_warmed_model_learns_single_low_risk_cues_only(self):
+        p = warmed()
+        for index in range(5, a.D):
+            vector = NORMAL.copy()
+            vector[index] = 1.
+            before = p.models["file"].samples
+            p.score("file", index, vector, True, "balanced")
+            self.assertEqual(p.models["file"].samples - before, int(index in (5, 6, 9, 10)))
+        before = p.models["file"].samples
+        p.score("file", 13, PAIR, True, "balanced")
+        p.score("file", 14, NORMAL, False, "balanced")
+        self.assertEqual(p.models["file"].samples, before)
 
     def test_outliers_pay_no_training_cost_before_or_after_age_gate(self):
         p = a.Baseline()

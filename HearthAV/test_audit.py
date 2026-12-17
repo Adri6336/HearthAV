@@ -163,6 +163,16 @@ class Audit(unittest.TestCase):
         with patch.object(a, "STATE", unseen):
             self.error("unsafe_state", "summary")
 
+    def test_internal_value_error_is_redacted_and_not_a_parse_failure(self):
+        out = io.StringIO()
+        data = b"broken\n" + json.dumps(packet("ping", ident=17)).encode() + b"\n"
+        with patch.object(m.Server, "handle", side_effect=ValueError("private error")):
+            m.serve(stream=io.BytesIO(data), output=out)
+        invalid, internal = map(json.loads, out.getvalue().splitlines())
+        self.assertEqual(invalid["error"]["code"], -32700)
+        self.assertEqual((internal["id"], internal["error"]["code"]), (17, -32603))
+        self.assertNotIn("private error", out.getvalue())
+
     def test_mcp_legacy_and_permissions(self):
         server=m.Server()
         out=server.handle(packet("initialize", {"protocolVersion": "2025-11-25"}))

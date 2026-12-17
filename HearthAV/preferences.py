@@ -69,7 +69,7 @@ def _legacy_binding(db):
     values = None
     for actor, body in db.execute(
         "SELECT actor,data FROM activity WHERE action='preferences_saved' ORDER BY seq LIMIT ?",
-        (ledger.RETENTION + 100,),
+        (ledger.MAX_BACKLOG + 100,),
     ):
         if values is None:
             if db.execute("SELECT baseline FROM activity_meta WHERE id=1").fetchone()[0]:
@@ -114,6 +114,11 @@ def allows_response(db, options, path):
     """Compare against the verified snapshot, including any intervening opt-out."""
     if not db.in_transaction or not ledger.verify(db)["valid"]:
         return False
+    return verified_response(db, options, path)
+
+
+def verified_response(db, options, path):
+    """Use only inside the caller's verified writer transaction."""
     # Authorize this path and check the consent digest with the same root snapshot.
     root = scanner.response_root()
     if root is None or root not in path.parents:
@@ -128,8 +133,7 @@ def allows_response(db, options, path):
 def snapshot(log):
     """One audit pass per monitor tick. Serialize file reads against settings saves."""
     with log.lock, log.db as db:
-        db.execute("BEGIN IMMEDIATE")
-        check = log.verify_snapshot()
+        check = log.begin_verified()
         if check["valid"]:
             try:
                 return check, _current(db, scanner.response_root())
@@ -154,8 +158,7 @@ def save(changes, log, *, reset=False, expected=None, approved_root=None):
     import events
 
     with log.lock, log.db as db:
-        db.execute("BEGIN IMMEDIATE")
-        if not log.verify_snapshot()["valid"]:
+        if not log.begin_verified()["valid"]:
             raise ValueError("Activity verification failed. Check the log before changing settings.")
         root = scanner.response_root()
         if reset:

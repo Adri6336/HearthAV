@@ -193,7 +193,7 @@ def main():
                 _, timing = trial(q, log, relay, monitor, primary, root / f"cold-{index}.txt",
                                   0o600, index + 1, data=payloads[index], rule=rule, expected=expected, used=used)
                 positive.append(timing)
-            seq, refusal = trial(q, log, relay, monitor, primary, root / "cold-shared.txt", 0o620, samples,
+            seq, refusal = trial(q, log, relay, monitor, primary, root / "cold-shared.txt", 0o602, samples,
                                  data=payloads[samples], rule=rule, expected=expected, used=used)
             full = None
             if args.full_control:

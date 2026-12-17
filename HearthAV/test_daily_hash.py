@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """Independent daily rescan checks. Synthetic metadata is never fed to ClamAV."""
+import gzip
 import hashlib
 import os
 from pathlib import Path
@@ -79,6 +80,22 @@ class Daily(unittest.TestCase):
                           archive(self.now, row=ROW.replace(b"Test", b"Best"))):
             with self.assertRaises(ValueError):
                 self.records(candidate)
+
+    def test_compressed_daily_archive(self):
+        cvd = self.cld.with_suffix(".cvd")
+        self.cld.rename(cvd)
+        data = archive(self.now)
+        compressed = data[:512] + gzip.compress(data[512:])
+        with patch.object(s, "DAILY", self.cld):
+            for content, okay in ((compressed, True), (compressed[:-2], False),
+                                  (compressed + gzip.compress(b"trailing"), False)):
+                cvd.write_bytes(content)
+                identity = ((), s.stamp(cvd.stat()), cvd.name)
+                with patch.object(s, "_daily_identity", return_value=identity):
+                    self.assertEqual(s.daily_candidate(SHA, RULE), okay)
+            self.cld.touch()
+            with self.assertRaises(ValueError):
+                s._daily_path()
 
     def test_preflight_never_authenticates_a_database(self):
         # Even plausible table data cannot replace the native signed load.

@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """File access, native scanner lifecycle, and local review rules."""
 import contextlib
+import gzip
 import hashlib
+import zlib
 import inspection
 import mountpolicy
 import functools
@@ -34,7 +36,7 @@ STARTUP = tuple(HOME / p for p in (
                             "/etc/xdg/autostart", "/etc/systemd/system"))
 
 
-def _user_dirs(home, *, strict=False, config_open=None):
+def _user_dirs(home, *, strict=None, config_open=None):
     paths = {}
     opened = False
     try:
@@ -53,17 +55,17 @@ def _user_dirs(home, *, strict=False, config_open=None):
         for line in raw.decode("utf-8").split("\n"):
             m = re.fullmatch(r'XDG_(\w+)_DIR="([^"\n]+)"[ \t]*', line)
             if not m:
-                if strict and line.lstrip().startswith("XDG_DOWNLOAD_DIR"):
-                    raise ValueError("Unsupported Downloads setting")
+                if strict and line.lstrip().startswith("XDG_"+strict+"_DIR"):
+                    raise ValueError("Unsupported desktop folder setting")
                 continue
             key, value = m.groups()
             if value == "$HOME" or value.startswith("$HOME/"):
                 value = str(home) + value[5:]
-            if strict and key == "DOWNLOAD":
+            if key == strict:
                 if (key in paths or not value.startswith("/") or str(Path(value)) != value
                         or ".." in Path(value).parts or any(c in value for c in ("\\", "$", chr(96)))
                         or any(ord(c) < 32 or ord(c) == 127 for c in value)):
-                    raise ValueError("Ambiguous Downloads setting")
+                    raise ValueError("Ambiguous desktop folder setting")
             if value.startswith("/"):
                 paths[key] = Path(os.path.normpath(value))
     except FileNotFoundError:
@@ -72,9 +74,16 @@ def _user_dirs(home, *, strict=False, config_open=None):
     return paths
 
 
+def documents_target(home):
+    source = _user_dirs(home, strict="DOCUMENTS").get("DOCUMENTS", home / "Documents")
+    if home not in source.parents or any(p.startswith(".") for p in source.relative_to(home).parts):
+        raise ValueError("Choose a non-hidden Documents directory below your home")
+    return source
+
+
 def downloads_target(home, config_open=None):
     """Parse a bounded location for diagnostics. Does not authorize a response."""
-    path = _user_dirs(home, strict=True, config_open=config_open).get("DOWNLOAD", home / "Downloads")
+    path = _user_dirs(home, strict="DOWNLOAD", config_open=config_open).get("DOWNLOAD", home / "Downloads")
     if path.is_relative_to(mountpolicy.BASE):
         return path
     parts = path.relative_to(home).parts
@@ -358,10 +367,18 @@ def _daily_owners():
     return 0, uid if 0 < uid < 1000 else 0
 
 
+def _daily_path():
+    # Never guess which of two simultaneous versions libclamav would use.
+    choices = [p for p in (DAILY, DAILY.with_suffix(".cvd")) if os.path.lexists(p)]
+    if len(choices) != 1:
+        raise ValueError("Missing or ambiguous daily database")
+    return choices[0]
+
+
 def _daily_identity():
-    """Only the fixed system database and its trusted updater can supply a CLD."""
+    """Only the fixed system database and its trusted updater can supply signatures."""
     owners = _daily_owners()
-    if database_directory() != DAILY.parent or os.path.lexists(DAILY.with_suffix(".cvd")):
+    if database_directory() != DAILY.parent:
         raise ValueError("Unsupported daily database layout")
     parents = []
     for folder in reversed(DAILY.parents):
@@ -370,23 +387,37 @@ def _daily_identity():
         if not stat.S_ISDIR(st.st_mode) or st.st_uid not in allowed or st.st_mode & 0o022:
             raise ValueError("Untrusted database directory")
         parents.append((st.st_dev, st.st_ino, st.st_uid, st.st_mode))
-    st = DAILY.lstat()
+    path = _daily_path()
+    st = path.lstat()
     if (not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid not in owners
             or st.st_mode & 0o7022 or not 0 < st.st_size <= 512 * 1024**2):
         raise ValueError("Untrusted daily database")
-    return tuple(parents), stamp(st)
+    return tuple(parents), stamp(st), path.name
 
 
 def _daily_records(fd, length, table=b"daily.hsb"):
-    """Read bounded, plain CLD members without extracting or decompressing anything.
+    """Bound compressed input and expanded bytes. Keep only the selected members."""
+    if not 512 < length <= 512 * 1024**2 or table not in (b"daily.hsb", b"daily.ndb"):
+        raise ValueError("Unsupported daily database")
+    with open(f"/proc/self/fd/{fd}", "rb") as stream:
+        stream.seek(512)
+        if os.pread(fd, 2, 512) != b"\x1f\x8b":
+            return _daily_members(stream, table, length - 512)
+        try:
+            with gzip.GzipFile(fileobj=stream) as archive:
+                return _daily_members(archive, table, None)
+        except (OSError, EOFError, zlib.error) as exc:
+            raise ValueError("Invalid compressed daily archive") from exc
 
-    This is only an eligibility filter. Libclamav must authenticate the same
-    archive and independently return a strong match before any response.
-    """
-    pos = 512  # ClamAV header, followed by an uncompressed V7 tar archive.
-    members = {}
-    while pos < length:
-        block = os.pread(fd, 512, pos)
+
+def _daily_members(stream, table, length):
+    limits = {b"daily.info": 65536, table: (2 if table == b"daily.ndb" else 16) * 1024**2}
+    members, selected = {}, {}
+    pos = 0
+    while True:
+        block = stream.read(512)
+        if not block:
+            break
         if len(block) != 512 or len(members) >= 512 or block[156:] != bytes(356):
             raise ValueError("Unsupported daily archive")
         name = block[:100].rstrip(b"\0")
@@ -395,21 +426,25 @@ def _daily_records(fd, length, table=b"daily.hsb"):
         if (not re.fullmatch(rb"[a-zA-Z0-9._-]{1,99}", name) or name in members
                 or checksum != sum(block[:148]) + 8 * 32 or size < 0):
             raise ValueError("Ambiguous database member")
-        members[name] = (pos + 512, size)
+        members[name] = size
         pos += 512 + (size + 511) // 512 * 512
-    if pos != length or {n for n in members if n.endswith(b".info")} != {b"daily.info"}:
+        if pos > 512 * 1024**2 or length is not None and pos > length:
+            raise ValueError("Daily archive exceeds bounds")
+        if name in limits:
+            if not 0 < size <= limits[name]:
+                raise ValueError("Missing or oversized database member")
+            data = stream.read(size)
+            if len(data) != size or not data.endswith(b"\n"):
+                raise ValueError("Incomplete database member")
+            selected[name] = data
+        # Forward only. GzipFile.seek discards skipped data in bounded chunks.
+        offset = pos if length is None else pos + 512
+        if stream.seek(offset) != offset:
+            raise ValueError("Truncated daily database")
+    if ((length is not None and pos != length) or selected.keys() != limits.keys()
+            or {n for n in members if n.endswith(b".info")} != {b"daily.info"}):
         raise ValueError("Unsupported database manifest")
-
-    def member(name, limit):
-        offset, size = members.get(name, (0, 0))
-        if not 0 < size <= limit:
-            raise ValueError("Missing or oversized database member")
-        data = os.pread(fd, size, offset)
-        if len(data) != size or not data.endswith(b"\n"):
-            raise ValueError("Incomplete database member")
-        return data
-
-    info = member(b"daily.info", 65536).splitlines()
+    info = selected[b"daily.info"].splitlines()
     if len(info) < 3 or not info[-1].startswith(b"DSIG:"):
         raise ValueError("Missing database signature")
     header = info[0].split(b":")
@@ -418,14 +453,12 @@ def _daily_records(fd, length, table=b"daily.hsb"):
     files = {}
     for line in info[1:-1]:
         name, size, digest_hex = line.split(b":")
-        if name in files or name not in members or members[name][1] != int(size):
+        if name in files or name not in members or members[name] != int(size):
             raise ValueError("Incomplete daily database")
         files[name] = digest_hex
-    if table not in (b"daily.hsb", b"daily.ndb"):
-        raise ValueError("Unsupported daily signature family")
     if any(name != table and name.lower().endswith(table[5:]) for name in members):
         raise ValueError("Ambiguous daily signature family")
-    data = member(table, (2 if table == b"daily.ndb" else 16) * 1024**2)
+    data = selected[table]
     if files.get(table) != hashlib.sha256(data).hexdigest().encode():
         raise ValueError("Daily member hash mismatch")
     return int(header[2]), int(header[8]), int(header[4]), b"\n" + data
@@ -433,7 +466,7 @@ def _daily_records(fd, length, table=b"daily.hsb"):
 
 def _daily_snapshot(table=b"daily.hsb"):
     identity = _daily_identity()
-    with regular(DAILY) as fd:
+    with regular(_daily_path()) as fd:
         if stamp(os.fstat(fd)) != identity[1]:
             raise ValueError("Daily database replaced")
         version, created, min_feature, data = _daily_records(fd, identity[1][2], table)
@@ -588,7 +621,8 @@ PIPE = re.compile(rb"\|\s{0,24}(?:sudo\s{1,8})?(?:/[\w/.-]{1,128}/)?(?:ba|da|z)?
 DECODE = re.compile(rb"b64decode|frombase64string|fromhex\(|fromcharcode\(|base64\s{1,10}(?:-d|--decode)|\batob\(")
 EXEC = re.compile(rb"\b(?:eval|exec|invoke-expression|iex|new function)\b|child_process|subprocess\.")
 OUTBOUND = re.compile(rb"requests\.(?:post|put)\b|webhook|send_document|\.sendall\(|\.upload_file\(|\.sendfile\(")
-TRANSFER = re.compile(rb"curl\b[^\n]{0,300}(?:--data|--upload-file|-f |-t )")
+TRANSFER = re.compile(rb"\bcurl\b[^\n]{0,300}[ \t](?:--data|--upload-file|--json|--form|-[dft][ \t@])")
+HTTP_UPLOAD = re.compile(rb"(?:urlopen|(?:urllib\.request\.)?request)\([^\n]{0,256}\bdata\s*=|\.request\([ \t]*['\"](?:post|put)['\"]")
 SECRETS = re.compile(rb"\.npmrc|\.pypirc|\.docker/config\.json|\.kube/config|\.config/gh/hosts|\.git-credentials|\.azure/|\.config/gcloud|\.netrc|login data|\.ssh/id_|key4\.db|\.aws/credentials|wallet\.dat|logins\.json|cookies\.sqlite")
 REMOTE = re.compile(rb"\b(?:curl|wget)\b|https?://|urlopen\(|requests\.get\(")
 PERSIST = re.compile(rb"\.config/autostart|systemctl\s{1,24}--user|authorized_keys|\.bashrc|crontab\b")
@@ -638,9 +672,10 @@ def _script_rules(path, content, launcher):
     pipe = _download_pipe(content)
     outbound = (any(k in content for k in (b"requests.", b"webhook", b"send", b"upload"))
                 and OUTBOUND.search(content))
-    if not outbound and b"curl" in content and any(
-            k in content for k in (b"--data", b"--upload-file", b"-f ", b"-t ")):
+    if not outbound and b"curl" in content:
         outbound = TRANSFER.search(content)
+    if not outbound and (b"urlopen(" in content or b"request(" in content):
+        outbound = HTTP_UPLOAD.search(content)
     secrets = SECRETS.search(content)
     remote = (any(k in content for k in (b"curl", b"wget", b"http", b"urlopen", b"requests.get"))
               and REMOTE.search(content))
@@ -667,9 +702,11 @@ def _script_rules(path, content, launcher):
     if secrets and outbound:
         findings.append("References private credential stores and outbound data transfer")
     if (b"os.walk(" in content or b".rglob(" in content) and (
-            b".encrypt(" in content or b"encryptor(" in content) and (
-            b".unlink(" in content or b"os.remove(" in content):
-        findings.append("Combines recursive file search, encryption and deletion")
+            b".encrypt(" in content or b"encryptor(" in content):
+        if b".unlink(" in content or b"os.remove(" in content:
+            findings.append("Combines recursive file search, encryption and deletion")
+        elif b".write_bytes(" in content or b".truncate(" in content:
+            findings.append(inspection.RECURSIVE_WRITE)
     if remote and PERSIST.search(content) and (
             re.search(rb"\bchmod[ \t]|\bsystemctl\b[^\n]{0,80}\benable\b|(?<!>)>>(?!>)[ \t]*[^ \t\d]", content)):
         findings.append("References remote access and changes to startup or login settings")
@@ -859,6 +896,7 @@ def test_engine():
                 ([b"key4.db", b"requests.post("], None),
                 ([b"KEY4.db requests.post("], ("review", inspection.LAYER_STORES)),
                 ([b"os.walk( .encrypt( .unlink("], ("review", inspection.LAYER_CHANGES)),
+                ([b"key4.db\0requests.post("], ("review", inspection.LAYER_STORES)),
                 ([b"key4.db requests.post(", data], "signature"),
                 ([b"fixture text"] * 65, ("limit", inspection.LAYER_PARTIAL)),
                 ([b"fixture text" * 5000] * 18, ("limit", inspection.LAYER_PARTIAL)),

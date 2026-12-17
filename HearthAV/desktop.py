@@ -161,7 +161,7 @@ OPTIONS = [
     (
         "pause_process",
         "Briefly pause a confirmed program",
-        "Pause one matching native download for five seconds, then resume it.",
+        "Pause up to 16 matching native processes together for about five seconds.",
     ),
     ("energy", "Power mode", "Adaptive reduces background work while the battery is discharging."),
     ("sensitivity", "Novelty sensitivity", "Higher sensitivity may produce more false alarms."),
@@ -687,7 +687,7 @@ class Window(Gtk.Window):
                 return
             if not self.confirm(
                 "Allow automatic responses?",
-                "Enabled actions can move files or briefly interrupt a matching download. "
+                "Enabled actions can move files or briefly interrupt up to 16 matching processes. "
                 "Signature matches can be false positives. Restore files from Activity. "
                 f"These actions apply to files under {safe(folder)}",
                 "Save settings",

@@ -20,7 +20,7 @@ Use **Investigate → Save .txt…** to prepare a [redacted AI handoff](AUDIT.md
 
 After [installation](#installation-and-rebuild), systemd starts a monitor for one configured account at boot. A separate integrity service monitors the installed files. Look for **HearthAV** in Applications, or run `hearthav gui`. The boot monitor continues when you close the window. Closing the window during a manual scan cancels that manual scan.
 
-**Actions are opt-in.** The installed desktop responder can move confirmed downloads to the vault or pause a matching native program for five seconds. It never requests process termination. Review unexpected activity promptly. Never open an unfamiliar file to inspect an alert. A clean result means no enabled rule matched the data examined. Malware can still be missed.
+**Actions are opt-in.** The installed desktop responder can move confirmed downloads to the vault or pause up to 16 matching native processes together for about five seconds. It never requests termination of a detected program. Review unexpected activity promptly. Never open an unfamiliar file to inspect an alert. A clean result means no enabled rule matched the data examined. Malware can still be missed.
 
 ## Audit detections with an AI
 

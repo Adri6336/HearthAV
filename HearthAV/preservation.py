@@ -291,7 +291,8 @@ def check(snapshot, expected):
 def create(destination):
     user()
     home = account_home()
-    source = home / "Documents"
+    from scanner import documents_target
+    source = documents_target(home)
     require(not destination.is_relative_to(source), "Keep the destination outside Documents")
     name = "HearthAV-" + datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ-") + secrets.token_hex(8)
     with directory(home) as base, directory(source) as docs, directory(destination, destination=True) as out:
@@ -301,8 +302,10 @@ def create(destination):
             inv = Inventory()
             with fresh_dir(snap, "Documents") as target:
                 inv.walk(docs, target)
-            if not unchanged(base, "Documents", docs, original):
-                inv.gap("Documents", "Source root changed")
+            with directory(source) as current:
+                if (stamp(os.fstat(current)) != stamp(original) or stamp(os.fstat(docs)) != stamp(original)
+                        or documents_target(home) != source):
+                    inv.gap("Documents", "Source root changed")
             if not inv.files:
                 inv.gap("Documents", "No regular files copied")
             h = hashlib.sha256()

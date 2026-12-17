@@ -6,7 +6,10 @@ The boot monitor remains read-only over downloads. A desktop job independently
 rechecks evidence. No arbitrary process control, deletion or permanent stop.
 """
 from contextlib import closing, contextmanager, ExitStack
+import errno
 import fcntl
+import grp
+import pwd
 import os
 from pathlib import Path
 import re
@@ -14,6 +17,7 @@ import select
 import signal
 import sqlite3
 import stat
+import subprocess
 import sys
 import time
 
@@ -24,6 +28,7 @@ import guard
 import ledger
 import notify
 import preferences
+import resume
 import scanner
 import vault
 
@@ -70,7 +75,8 @@ def request(log, path, sha, reason, options):
         return 0
     now = int(time.time())
     with log.lock, log.db as db:
-        db.execute("BEGIN IMMEDIATE")
+        if not log.begin_verified()["valid"]:
+            return 0
         db.execute(
             """CREATE TABLE IF NOT EXISTS responses (
             event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
@@ -84,7 +90,7 @@ def request(log, path, sha, reason, options):
                          ORDER BY id DESC LIMIT 1""",
             (os.fsencode(path), sha, reason, now - TTL, now),
         ).fetchone()
-        if not row or not preferences.allows_response(db, options, path):
+        if not row or not preferences.verified_response(db, options, path):
             return 0
         if (
             db.execute("SELECT count(*) FROM responses WHERE created>=?", (now - TTL,)).fetchone()[0]
@@ -118,13 +124,32 @@ def evidence(db, ident, options):
     return path, sha, reason
 
 
+def private_group(fd, st):
+    """Allow the account's own user-private group, never a shared group or ACL."""
+    try:
+        owner = pwd.getpwuid(st.st_uid)
+        group = grp.getgrgid(st.st_gid)
+        if (owner.pw_gid != st.st_gid or group.gr_name != owner.pw_name
+                or set(group.gr_mem) - {owner.pw_name}
+                or any(p.pw_uid != st.st_uid and p.pw_gid == st.st_gid for p in pwd.getpwall())):
+            return False
+        try:
+            os.getxattr(fd, "system.posix_acl_access")
+        except OSError as exc:
+            return exc.errno == errno.ENODATA
+    except (OSError, KeyError):
+        pass
+    return False
+
+
 def binding(path, sha):
     with scanner.regular(path) as fd:
         st = os.fstat(fd)
         if (
             st.st_nlink != 1
             or st.st_uid != os.getuid()
-            or st.st_mode & 0o7022
+            or st.st_mode & 0o7002
+            or (st.st_mode & 0o020 and not private_group(fd, st))
             or not 0 < st.st_size <= scanner.LIMIT
             or scanner.digest(fd, st.st_size) != sha
             or scanner.stamp(st) != scanner.stamp(os.fstat(fd))
@@ -148,92 +173,106 @@ def same_image(proc, path, identity):
     )
 
 
-def resume_watch(read, pidfd, seconds):
-    # Do not start the rescue deadline while the parent is still checking
-    # the executable. EOF before arming means it never sent a stop.
-    if os.read(read, 1) != b"A":
-        return
-    if not select.select([read], [], [], seconds + 1)[0] or os.read(read, 1) != b"1":
-        signal.pidfd_send_signal(pidfd, signal.SIGCONT)
+def eligible_image(proc, path, identity):
+    state = (proc / "stat").read_bytes().rsplit(b") ", 1)[-1].split()[0]
+    return state in (b"R", b"S") and same_image(proc, path, identity)
 
 
-def timed_pause(pidfd, proc, path, identity, seconds=PAUSE, *, during=None):
-    """Pin the PID. An independent timeout also resumes on a responder crash."""
-    def eligible_now():
-        return (same_image(proc, path, identity)
-                and (proc / "stat").read_bytes().rsplit(b") ", 1)[-1].split()[0] in (b"R", b"S"))
+class ResumeError(OSError):
+    pass
 
-    if not eligible_now():
-        return False
-    # The single-threaded desktop job forks only a timer holding the pidfd.
-    read, write = os.pipe()
-    try:
-        child = os.fork()
-        if child == 0:
-            try:
-                os.close(write)
-                resume_watch(read, pidfd, seconds)
-            finally:
-                os._exit(0)
-        os.close(read)
-        read = -1
-        resume_needed = False
+
+@contextmanager
+def watchdog(pidfds):
+    """A clean interpreter owns only the rescue pipe and the selected pidfds."""
+    helper = str(Path(__file__).resolve().with_name("resume.py"))
+    with subprocess.Popen(["/usr/bin/python3", "-IBS", helper, *map(str, pidfds)],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          pass_fds=pidfds, close_fds=True, bufsize=0, cwd="/", env={}) as child:
         try:
-            deadline = time.monotonic() + 0.5
-            if not eligible_now() or time.monotonic() >= deadline:
-                return False
-            # Abandon a delayed signal rather than pausing without a live
-            # watchdog. Allow the timer a full second beyond the normal pause.
-            if os.write(write, b"A") != 1 or time.monotonic() >= deadline:
-                return False
-            signal.pidfd_send_signal(pidfd, signal.SIGSTOP)
-            resume_needed = True
-            try:
-                stopped = time.monotonic()
-                if stopped >= deadline or not same_image(proc, path, identity):
-                    return False
-                if during is not None:
-                    during()
-                time.sleep(max(0., stopped + seconds - time.monotonic()))
-                return True
-            finally:
-                signal.pidfd_send_signal(pidfd, signal.SIGCONT)
-                resume_needed = False
+            if not select.select([child.stdout], [], [], 2)[0] or child.stdout.read(1) != b"R":
+                raise OSError("Pause watchdog unavailable")
+            yield child.stdin
         finally:
+            child.stdin.close()
             try:
-                # A failed direct resume leaves the watchdog armed.
-                os.write(write, b"0" if resume_needed else b"1")
-            except BrokenPipeError:
-                pass
-            os.waitpid(child, 0)
-    finally:
-        if read != -1:
-            os.close(read)
-        os.close(write)
+                child.wait(timeout=resume.RESCUE_SECONDS + 1)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                raise ResumeError("Pause watchdog did not exit") from None
 
 
-def pause_one(path, identity, *, during=None):
-    if not hasattr(os, "pidfd_open") or not hasattr(signal, "pidfd_send_signal"):
-        return False
-    for proc in Path("/proc").iterdir():
-        if not proc.name.isdecimal() or int(proc.name) in (1, os.getpid(), os.getppid()):
-            continue
+@contextmanager
+def pause_matching(path, identity, seconds=PAUSE):
+    """Share one pause window across independently rechecked, pinned processes."""
+    with ExitStack() as stack:
+        targets = []
+        if hasattr(os, "pidfd_open") and hasattr(signal, "pidfd_send_signal"):
+            for proc in Path("/proc").iterdir():
+                if not proc.name.isdecimal() or int(proc.name) in (1, os.getpid(), os.getppid()):
+                    continue
+                try:
+                    if not same_image(proc, path, identity) or not eligible_image(proc, path, identity):
+                        continue
+                    fd = os.pidfd_open(int(proc.name))
+                    stack.callback(os.close, fd)
+                    targets.append((proc, fd))
+                    if len(targets) >= resume.MAX_IMAGES:
+                        break
+                except (OSError, IndexError):
+                    continue
+        if not targets:
+            yield 0
+            return
         try:
-            if not same_image(proc, path, identity):
-                continue
-            fd = os.pidfd_open(int(proc.name))
-            try:
-                return timed_pause(fd, proc, path, identity, during=during)
-            finally:
-                os.close(fd)
-        except (OSError, IndexError):
-            continue
-    return False
+            control = stack.enter_context(watchdog(tuple(fd for _, fd in targets)))
+        except OSError:
+            yield 0
+            return
+        stopped = []
+        deadline = time.monotonic() + 0.5
+        try:
+            for index, (proc, fd) in enumerate(targets):
+                try:
+                    if not eligible_image(proc, path, identity):
+                        continue
+                    if time.monotonic() >= deadline or control.write(bytes([index])) != 1:
+                        break
+                    if time.monotonic() >= deadline:
+                        break
+                    signal.pidfd_send_signal(fd, signal.SIGSTOP)
+                    stopped.append(fd)
+                    if not same_image(proc, path, identity):
+                        signal.pidfd_send_signal(fd, signal.SIGCONT)
+                        stopped.pop()
+                except (OSError, IndexError):
+                    continue
+            until = time.monotonic() + seconds
+            yield len(stopped)
+            if stopped:
+                time.sleep(max(0., until - time.monotonic()))
+        finally:
+            resumed = True
+            for fd in stopped:
+                try:
+                    signal.pidfd_send_signal(fd, signal.SIGCONT)
+                except ProcessLookupError:
+                    pass
+                except OSError:
+                    resumed = False
+            if resumed:
+                try:
+                    control.write(resume.DONE)
+                except BrokenPipeError:
+                    pass
+            else:
+                raise ResumeError("Could not confirm process resume")
 
 
 def confirm(db, ident, options, expected):
+    """Caller holds a verified writer transaction."""
     if (
-        not preferences.allows_response(db, options, expected[0])
+        not preferences.verified_response(db, options, expected[0])
         or guard.readiness(guard.health()) != "ready"
         or evidence(db, ident, options) != expected
     ):
@@ -350,44 +389,48 @@ def handle(log, engine, ident, *, current=None):
         if current:
             current()
 
-    moved = False
+    pause = options["pause_process"] and native
+    with log.lock, log.db as db:
+        if not log.begin_verified()["valid"]:
+            raise ValueError("Unverified response")
+        authorize(db)
+        # The directory lock serializes verifiers. Consume this ID only after
+        # scanning, before the first possible action. A dead verifier cannot
+        # strand the rest of its batch or force a duplicate pause.
+        if not db.execute("UPDATE responses SET claimed=1 WHERE event_id=? AND claimed=0", (ident,)).rowcount:
+            raise ValueError("Response already consumed")
+        if pause:
+            ledger.add(db, "pause_requested", "automatic", event_id=ident)
 
-    def quarantine():
-        nonlocal moved
-        # Recheck policy inside the vault transaction, even during a pause.
-        vault.isolate(path, sha, actor="automatic", authorize=authorize, verified_stamp=tag)
-        moved = True
+    paused = 0
+    resume_failed = False
+    try:
+        with ExitStack() as active:
+            def start_pause():
+                nonlocal paused
+                paused = active.enter_context(pause_matching(path, identity))
+
+            if options["auto_quarantine"]:
+                # Complete hashing and durable preparation before the pause.
+                # Hold the pause through the rename and final audit commit.
+                vault.isolate(path, sha, actor="automatic", authorize=authorize, verified_stamp=tag,
+                              before_move=start_pause if pause else None)
+            elif pause:
+                start_pause()
+    except ResumeError:
+        resume_failed = bool(paused)
+        raise
+    finally:
+        if options["pause_process"]:
+            outcome = "pause_unconfirmed" if resume_failed else "pause_resumed" if paused else "pause_skipped"
+            log.record(outcome, "automatic", event_id=ident, processes=paused)
+    if options["auto_quarantine"]:
         log.record("response_quarantined", "automatic", event_id=ident)
 
-    with log.lock, log.db as db:
-        db.execute("BEGIN IMMEDIATE")
-        authorize(db)
-        if options["pause_process"] and native:
-            ledger.add(db, "pause_requested", "automatic", event_id=ident)
-    if options["pause_process"] and native:
-        failures = []
 
-        def during():
-            # Preserve the resume outcome even on a failed move. Do not pass
-            # a vault I/O error to the loop looking for a live process.
-            try:
-                quarantine()
-            except (ValueError, OSError, RuntimeError, sqlite3.Error, RecursionError) as exc:
-                failures.append(exc)
-
-        paused = pause_one(path, identity, during=during if options["auto_quarantine"] else None)
-        log.record("pause_resumed" if paused else "pause_skipped", "automatic", event_id=ident)
-        if failures:
-            raise failures[0]
-    if options["auto_quarantine"] and not moved:
-        quarantine()
-    elif not options["auto_quarantine"] and not native:
-        log.record("pause_skipped", "automatic", event_id=ident)
-
-
-def claim(log, remaining):
+def pending(log, remaining):
     with log.db as db:
-        db.execute("BEGIN IMMEDIATE")
+        db.execute("BEGIN")
         if not log.verify_snapshot()["valid"] or guard.readiness(guard.health()) != "ready":
             raise ValueError("Unverified response queue")
         now = int(time.time())
@@ -396,7 +439,6 @@ def claim(log, remaining):
                AND created BETWEEN ? AND ? ORDER BY event_id LIMIT ?""",
             (now - TTL, now, remaining),
         )]
-        db.executemany("UPDATE responses SET claimed=1 WHERE event_id=?", [(i,) for i in ids])
         return ids
 
 
@@ -409,14 +451,17 @@ def drain(log, engine, ids, current=None):
                 handle(log, engine, ident, current=current)
             except (ValueError, OSError, RuntimeError, sqlite3.Error, RecursionError):
                 failed = True
-                log.record("response_skipped", "automatic", event_id=ident)
+                with log.db as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    db.execute("UPDATE responses SET claimed=1 WHERE event_id=?", (ident,))
+                    ledger.add(db, "response_skipped", "automatic", event_id=ident)
         remaining -= len(ids)
         if not remaining:
             break
         if current:
             current()
         # Pick up requests arriving during initialization or an earlier recheck.
-        ids = claim(log, remaining)
+        ids = pending(log, remaining)
     return 2 if failed else 0
 
 
@@ -433,7 +478,7 @@ def exclusive():
 
 def run():
     with closing(events.Log()) as log, exclusive():
-        ids = claim(log, LIMIT)
+        ids = pending(log, LIMIT)
         if ids:
             with OnDemand() as engine:
                 return drain(log, engine, ids)
@@ -478,7 +523,7 @@ def headroom():
 
 
 def warm_status(ready):
-    events.save("responder.json", dict(ready=ready, pid=os.getpid(), updated=int(time.time())))
+    events.save("responder.json", dict(ready=ready, pid=os.getpid(), updated=int(time.time()), **guard.heartbeat()))
 
 
 class DefinitionsChanged(ValueError):
@@ -548,7 +593,7 @@ def warm(read_fd, write_fd):
                     current()
                     if not preferences.read(log)["auto_quarantine"]:
                         return 0
-                    result = drain(log, engine, claim(log, LIMIT), current)
+                    result = drain(log, engine, pending(log, LIMIT), current)
                     os.write(write_fd, b"0" if result else b"1")
         finally:
             warm_status(False)

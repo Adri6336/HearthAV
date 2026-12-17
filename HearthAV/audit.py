@@ -115,6 +115,9 @@ def history(*, writable=False):
     private(STATE, True)
     path = STATE / "history.sqlite"
     private(path)
+    for suffix in ("-wal", "-shm", "-journal"):
+        with contextlib.suppress(FileNotFoundError):
+            private(path.with_name(path.name + suffix))
     mode = "rw" if writable else "ro"
     with contextlib.closing(sqlite3.connect(path.as_uri()+"?mode="+mode, uri=True, timeout=2)) as db:
         db.row_factory = sqlite3.Row
@@ -144,7 +147,7 @@ def verifier_status(data, health):
             return "unconfirmed"
         report = preferences.private_json("responder.json", limit=1024)
         if (report.get("ready") is True and type(report.get("updated")) is int
-                and 0 <= now - report["updated"] < 45
+                and guard.fresh(report, "updated", 45, now)
                 and type(report.get("pid")) is int and 1 < report["pid"] < 2**31
                 and (Path("/proc") / str(report["pid"])).stat().st_uid == os.getuid()):
             return "warm"
@@ -159,8 +162,8 @@ def heartbeat(*, health=None):
         private(path)
         with path.open("rb") as f:
             data = json.loads(f.read(65536))
-        age = time.time() - float(data["updated"])
-        current = "stopped" if not data.get("pid") else "recent" if 0 <= age < 30 else "stale"
+        recent = guard.fresh(data, "updated", 30, time.time())
+        current = "stopped" if not data.get("pid") else "recent" if recent else "stale"
         engine = str(data.get("engine", ""))
         return {"heartbeat": current, "updated_at": utc(data["updated"]),
                 "quarantine_verifier": verifier_status(data, health) if health is not None else None,
@@ -500,9 +503,10 @@ def invoke(tool, arguments, details=False, *, writer=None):
             check = {"valid": False, "issue": "history_unavailable"}
         location, policy = _downloads_snapshot()
         health = guard.health() if installed else None
+        public = {k: v for k, v in health.items() if k not in ("boot_id", "monotonic")} if health else health
         return dict(api_version=VERSION, as_of=utc(time.time()), handling=NOTICE,
                     installation="system" if installed else "source", monitor=heartbeat(health=health),
-                    guard=health, package=guard.verify() if installed else None,
+                    guard=public, package=guard.verify() if installed else None,
                     shield=guard.shield_status() if installed else None, activity=check,
                     downloads_mount=location, downloads_policy=policy)
     try:

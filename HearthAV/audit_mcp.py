@@ -123,12 +123,15 @@ def serve(details=False, stream=None, output=None, *, allow_decisions=False):
         else:
             try:
                 req = json.loads(line.decode("utf-8"), parse_constant=reject_constant)
-                reply = server.handle(req)
             except (ValueError, RecursionError, OverflowError):
                 reply = error(None, -32700, "Invalid JSON")
-            except Exception:
-                # Do not include traces, untrusted values or local paths in protocol errors.
-                reply = error(None, -32603, "Internal error")
+            else:
+                try:
+                    reply = server.handle(req)
+                except Exception:
+                    # Keep internal failures separate from parse errors and redact details.
+                    ident = req.get("id") if isinstance(req, dict) else None
+                    reply = error(ident if type(ident) in (str, int) else None, -32603, "Internal error")
         if reply is not None:
             try:
                 print(encode(reply), file=output, flush=True)

@@ -12,6 +12,27 @@ The highest priority is preventing harm before a signature is available. The [Do
 
 **Release status.** The packaged executables, Debian package, tarball, ISO and signatures are still the original 4.0.0 artifacts. The original signed checksum list correctly reports mismatches for the two edited sources it covers, `scanner.py` and `inspection.py`. Use an intact release for release verification. The current sources require a new build. The updated shield ran only in disposable guests. No host service was installed, enabled or restarted.
 
+## Independent review of the development sources
+
+The review described the working tree after 2dde27b. These changes were checked against 664bb72. Automatic response remains off by default.
+
+| Finding | Change and remaining limit |
+| --- | --- |
+| Startup files missed under load | The [guard](guard.py) visits configured roots first and rotates between directory trees. It pins directories beneath the survey root. Gaps still report exhausted entry or byte budgets. |
+| Ordinary downloads skipped | The [responder](response.py) accepts a group-writable file only after checking local private-group membership and excluding access ACLs. Shared and world-writable files remain ineligible. |
+| Pause safety | The [watchdog](resume.py) runs in a fresh interpreter. Hashing and durable preparation precede the pause. Up to 16 matching processes share a window through the move and audit commit, with a 30-second rescue deadline. |
+| Script decoding, archive and process coverage | Only printable decodes spend the twelve-result budget. Input bytes and attempts remain bounded. [Inspection](INSPECTION.md) handles isolated NULs in embedded text, more upload and rewrite indicators, relative script arguments and more file extensions for burst alerts. [Learning](ADAPTIVE-RESEARCH.md) now considers binary strings and can learn selected single cues after warm-up. |
+| Lost history and damaged checkpoints | Retention waits for the guard up to a bounded backlog. The guard syncs and checksums two copies. A disputed pin, exhausted backlog or loss of both copies still needs [manual recovery](SECURITY.md#checkpoint-recovery). |
+| Stalled responder | The [relay](notify.py) reuses its watch, validates private files and retires unresponsive jobs. Unconsumed IDs can be checked again after worker exit. An interrupted action needs manual review. |
+| Database contention and suspend | The ledger normally verifies in a WAL reader snapshot and rechecks for concurrent changes under the writer lock. Full checks remain linear in retained history. Heartbeats use a boot identifier and a monotonic clock. |
+| Cold verification | The [daily verifier](DAILY-HASH.md) accepts a single CLD or CVD with bounded decompression and independent native confirmation. Other layouts use the full verifier. |
+| Interrupted vault operation | The [vault](vault.py) commits an inode-bound restore proof before renaming the file. The final transaction rechecks authorization. A failed final write can leave a recoverable item, so inspect the vault after an interrupted action. |
+| Installation, audit and backup | The installer revalidates sudo after the updater wait. MCP preserves request IDs on internal failures and separates them from parse errors. Documents snapshots support a checked in-home XDG location. |
+
+**Validation.** The isolated source build passed 443 Python tests, nine AppArmor tests, 15 Python launcher tests, native scanner and execution gate checks, and package builds. A separate local test retained a valid pin across 23,000 new activities. Two disposable programs paused and resumed together, and the watchdog resumed a stopped test process on pipe loss. The installed daily 28213 CLD passed the live exact-hash and pattern checks. CVD coverage used compressed fixtures. The new code has yet to run through a privileged installation or reboot in a managed guest.
+
+The optional execution policies still have different coverage. Polling can miss short-lived processes and piped input. TCP sampling does not cover UDP. The monitor and responder still share the desktop account, and [on-demand verification](DAILY-HASH.md#using-the-on-demand-path) remains available to avoid an idle second engine. Managed platform requirements, the 256 MiB signature limit, private backup permissions and read-only recovery mounts remain in place.
+
 ## Measured latency by stage
 
 | Measurement | Result | Scope |

@@ -229,11 +229,16 @@ static cl_error_t inspect_layer(cl_scan_layer_t *layer, void *context) {
         r->partial = 1;
         return CL_SUCCESS;
     }
-    // Never combine indicators across separate members. Skip binary samples.
-    if (memchr(data, 0, length)) return CL_SUCCESS;
+    // Isolated NULs are separators. Skip mostly binary samples and never
+    // combine indicators across separate members.
+    size_t controls = 0;
     char sample[PREFIX+1];
     for (size_t i = 0; i < length; i++) {
         unsigned char c = data[i];
+        if (c < ' ' && c != '\t' && c != '\r' && c != '\n') {
+            if (++controls > 1 + length / 16) return CL_SUCCESS;
+            c = ' ';
+        }
         sample[i] = c >= 'A' && c <= 'Z' ? c + ('a'-'A') : c;
     }
     sample[length] = 0;
@@ -287,7 +292,7 @@ static const char *scan_result(char *buf, size_t size, int pattern,
     return "ERR Unknown verdict";
 }
 
-// Load the signed CLD itself. Retain one official signature family and
+// Load the signed daily archive itself. Retain one official signature family and
 // false-positive controls. The supervisor checks the exact table entry.
 static int daily_filter(const char *type, const char *name, unsigned int custom, void *context) {
     (void)name;
@@ -328,7 +333,15 @@ int main(int argc, char **argv) {
     check(cl_engine_set_num(engine, CL_ENGINE_DISABLE_CACHE, 1));
     if (daily) {
         if (strcmp(database, "/var/lib/clamav")) fail("unsupported database location");
-        database = "/var/lib/clamav/daily.cld";
+        struct stat cld_stat, cvd_stat;
+        const char *cld = "/var/lib/clamav/daily.cld", *cvd = "/var/lib/clamav/daily.cvd";
+        int have_cld = lstat(cld, &cld_stat) == 0;
+        if (!have_cld && errno != ENOENT) fail("daily.cld unavailable");
+        int have_cvd = lstat(cvd, &cvd_stat) == 0;
+        if ((!have_cvd && errno != ENOENT) || have_cld == have_cvd ||
+            !S_ISREG(have_cld ? cld_stat.st_mode : cvd_stat.st_mode))
+            fail("missing or ambiguous daily archive");
+        database = have_cld ? cld : cvd;
         cl_engine_set_clcb_sigload(engine, daily_filter, &selected);
         if (pattern) cl_engine_set_scan_callback(engine, pattern_layer, CL_SCAN_CALLBACK_PRE_SCAN);
     } else {

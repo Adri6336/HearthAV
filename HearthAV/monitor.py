@@ -286,7 +286,7 @@ class Scans(threading.Thread):
             return None
         key = (st.st_dev, st.st_ino, st.st_ctime_ns)
         features = adaptive.file_features(path, data, st)
-        if self.profile.score("file", key, features, clean and not any(features[5:]),
+        if self.profile.score("file", key, features, clean,
                               p["sensitivity"]):
             return adaptive.ALERT
         return None
@@ -434,6 +434,7 @@ class Monitor:
         self.lsm_scope = None
         self.reset_at = None
         self.started = time.time()
+        self.started_monotonic = time.monotonic()
         self.integrity = {"valid": None}
         self.settings = preferences.DEFAULTS.copy()
         self.settings_stamp = None
@@ -636,7 +637,8 @@ class Monitor:
         _, remaining = self.tasks.load()
         counts, info, _ = self.worker.summary()
         data = dict(pid=os.getpid() if not self.stop else 0, started=self.started,
-                    updated=time.time(), phase=self.worker.phase if not self.stop else "Stopped",
+                    updated=time.time(), started_monotonic=self.started_monotonic, **guard.heartbeat(),
+                    phase=self.worker.phase if not self.stop else "Stopped",
                     folders=[str(p) for p in self.roots], bulk=[str(p) for p in self.bulk],
                     audit=self.integrity, watches=len(self.watches.paths), pending=remaining, enumerating=bool(self.sweeps),
                     checked_processes=self.process_count, startup=len(self.startup.checked),

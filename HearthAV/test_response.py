@@ -3,6 +3,7 @@
 """Automatic actions tested against disposable user files. No real process signals."""
 from pathlib import Path
 import os
+import sqlite3
 import tempfile
 import sys
 import time
@@ -55,6 +56,73 @@ class Responses(unittest.TestCase):
         self.log.emit("match", self.path, self.rule, self.sha)
         self.ident = r.request(self.log, self.path, self.sha, self.rule, self.config)
         self.assertGreater(self.ident, 0)
+
+    def test_user_private_group_download_and_shared_file_rejections(self):
+        self.path.chmod(0o664)
+        account = SimpleNamespace(pw_name="fixture", pw_uid=os.getuid(), pw_gid=self.path.stat().st_gid)
+        group = SimpleNamespace(gr_name="fixture", gr_mem=[])
+        with patch.object(r.grp, "getgrgid", return_value=group), \
+             patch.object(r.pwd, "getpwuid", return_value=account), \
+             patch.object(r.pwd, "getpwall", return_value=[account]) as users:
+            group.gr_mem.append("someone")
+            with self.assertRaises(ValueError):
+                r.binding(self.path, self.sha)
+            group.gr_mem.clear()
+            users.return_value.append(SimpleNamespace(pw_uid=123, pw_gid=account.pw_gid))
+            with self.assertRaises(ValueError):
+                r.binding(self.path, self.sha)
+            users.return_value.pop()
+            with patch.object(os, "getxattr", return_value=b"acl"), self.assertRaises(ValueError):
+                r.binding(self.path, self.sha)
+            self.path.chmod(0o666)
+            with self.assertRaises(ValueError):
+                r.binding(self.path, self.sha)
+            self.path.chmod(0o664)
+            r.handle(self.log, self.engine, self.ident)
+        key, info = next(vault.items())
+        self.assertEqual(info["mode"], 0o664)
+        vault.restore(key)
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o664)
+
+    def test_proof_survives_failed_final_audit_commit(self):
+        add = r.ledger.add
+        def fail(db, action, *args, **kwargs):
+            add(db, action, *args, **kwargs)
+            if action == "quarantined":
+                raise sqlite3.OperationalError("simulated failure")
+        with patch.object(r.ledger, "add", side_effect=fail), self.assertRaises(sqlite3.OperationalError):
+            vault.isolate(self.path, self.sha)
+        self.assertFalse(self.path.exists())
+        key, _ = next(vault.items())
+        self.assertTrue(self.log.integrity()["valid"])
+        vault.restore(key)
+        self.assertEqual(self.path.read_bytes(), b"inert")
+        self.assertFalse((vault.VAULT / key).exists())
+
+    def test_interruption_after_rename_before_chmod(self):
+        with patch.object(os, "fchmod", side_effect=OSError()), self.assertRaises(OSError):
+            vault.isolate(self.path, self.sha)
+        key, _ = next(vault.items())
+        self.assertFalse(self.path.exists())
+        vault.restore(key)
+        self.assertEqual(self.path.read_bytes(), b"inert")
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_refused_move_cleans_prepared_proof_and_metadata(self):
+        with patch.object(vault, "move_once", side_effect=OSError()), self.assertRaises(OSError):
+            vault.isolate(self.path, self.sha)
+        self.assertFalse(list(vault.VAULT.iterdir()))
+        self.assertEqual(self.log.db.execute("SELECT count(*) FROM vault_proofs").fetchone()[0], 0)
+        self.assertEqual(self.path.read_bytes(), b"inert")
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_interrupted_scan_is_retryable_only_until_action(self):
+        with patch.object(scanner, "inspect_file", side_effect=InterruptedError("stall")):
+            with self.assertRaises(InterruptedError):
+                r.handle(self.log, self.engine, self.ident)
+        self.assertEqual(r.pending(self.log, r.LIMIT), [self.ident])
+        r.handle(self.log, self.engine, self.ident)
+        self.assertEqual(r.pending(self.log, r.LIMIT), [])
 
     def test_quarantine_and_restore(self):
         r.handle(self.log, self.engine, self.ident)
@@ -169,7 +237,7 @@ class Responses(unittest.TestCase):
         p.save(self.config, self.log)
         with self.log.db:
             self.log.db.execute("UPDATE responses SET policy=?", (r.ledger.digest(self.config),))
-        with patch.object(r, "pause_one") as pause:
+        with patch.object(r, "pause_matching") as pause:
             r.handle(self.log, self.engine, self.ident)
             pause.assert_not_called()
         self.assertTrue(self.path.exists())

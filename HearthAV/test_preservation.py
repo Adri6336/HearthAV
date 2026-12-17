@@ -63,6 +63,20 @@ class Copies(unittest.TestCase):
         self.assertEqual((snap/"Documents"/"file.txt").read_bytes(), b"version one")
         self.assertEqual(row, p.verify(snap, digest))
 
+    def test_localized_source_and_rejected_redirections(self):
+        config = self.home / ".config/user-dirs.dirs"
+        config.parent.mkdir()
+        config.touch(mode=0o600)
+        self.docs.rename(self.home / "Unterlagen")
+        config.write_text('XDG_DOCUMENTS_DIR="$HOME/Unterlagen"')
+        row, snap, _ = self.create()
+        self.assertTrue(row["complete"])
+        self.assertEqual((snap / "Documents/file.txt").read_bytes(), b"version one")
+        for bad in ("$HOME", "$HOME/../elsewhere", "$HOME/.ssh", "/tmp", "$OTHER"):
+            config.write_text(f'XDG_DOCUMENTS_DIR="{bad}"')
+            with self.assertRaises(ValueError):
+                self.create()
+
     def test_same_device(self):
         with p.directory(self.home) as home, p.directory(self.docs) as source, p.directory(self.out) as out:
             with self.assertRaises(ValueError):

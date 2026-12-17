@@ -28,6 +28,7 @@ class Wakeup(unittest.TestCase):
     def publish(self, **status):
         source = self.state / "pending"
         source.write_text(json.dumps(status))
+        source.chmod(0o600)
         os.replace(source, self.state / "status.json")
 
     def watch(self):
@@ -114,6 +115,26 @@ class Wakeup(unittest.TestCase):
             notify.relay()
         self.assertEqual(steps, [10, "watch", 10, "watch"])
         self.assertEqual(tick.call_count, 2)
+
+    def test_watch_reused_until_loss(self):
+        with patch.object(notify, "login_grace"), patch.object(notify, "status_watch", side_effect=[7,8]) as arm, \
+             patch.object(notify, "tick", side_effect=[None, None, StopIteration]), \
+             patch.object(notify, "wait_status", side_effect=[False, True]), \
+             patch.object(os, "close") as close, self.assertRaises(StopIteration):
+            notify.relay()
+        self.assertEqual(arm.call_count, 2)
+        self.assertEqual([call.args for call in close.call_args_list], [(7,), (8,)])
+
+    def test_private_report_mode_owner_and_links(self):
+        self.publish(request_id=12)
+        path = self.state / "status.json"
+        with patch.object(notify.os, "getuid", return_value=os.getuid()+1):
+            self.assertEqual(notify.load(path), {})
+        path.chmod(0o644)
+        self.assertEqual(notify.load(path), {})
+        path.chmod(0o600)
+        os.link(path, self.state / "linked")
+        self.assertEqual(notify.load(path), {})
 
     def test_status_hint_cannot_authorize_a_response(self):
         now = int(time.time())

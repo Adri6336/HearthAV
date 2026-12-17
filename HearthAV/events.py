@@ -11,6 +11,7 @@ from pathlib import Path
 from scanner import STATE, safe
 import decisions
 import ledger
+import guard
 import stat
 
 
@@ -53,7 +54,7 @@ def format_time(t):
 
 def status():
     state = load("status.json", {})
-    state["active"] = bool(state.get("pid")) and 0 <= time.time()-state.get("updated", 0) < 30
+    state["active"] = bool(state.get("pid")) and guard.fresh(state, "updated", 30, time.time())
     if state["active"]:
         try:
             os.kill(state["pid"], 0)
@@ -73,6 +74,7 @@ class Log:
         self.db = sqlite3.connect(STATE / "history.sqlite", timeout=5, check_same_thread=False)
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.execute("PRAGMA trusted_schema=OFF")
+        self.db.execute("PRAGMA journal_mode=WAL")
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             self.db.execute("""CREATE TABLE IF NOT EXISTS events (
@@ -80,7 +82,7 @@ class Log:
             self.db.execute("CREATE INDEX IF NOT EXISTS by_time ON events(at)")
             decisions.initialize(self.db)
             ledger.initialize(self.db)
-            self.trust_approvals = ledger.verify(self.db)["valid"]
+        self.integrity()
 
     def record(self, action, actor, **fields):
         with self.lock, self.db:
@@ -92,17 +94,24 @@ class Log:
             self.db.execute("BEGIN")
             return self.verify_snapshot()
 
+    def begin_verified(self):
+        return self._check_identity(ledger.begin_verified(self.db))
+
     def verify_snapshot(self):
         """The caller holds the log lock and uses this transaction for dependent reads."""
         if not self.db.in_transaction:
             raise RuntimeError("Activity verification outside transaction")
+        return self._check_identity(ledger.verify(self.db))
+
+    def _check_identity(self, check):
         try:
             info = (STATE / "history.sqlite").lstat()
             original = (os.path.samestat(info, self.identity) and info.st_nlink == 1 and
                         info.st_uid == os.getuid() and not info.st_mode & 0o077)
         except OSError:
             original = False
-        check = ledger.verify(self.db) if original else {"valid": False, "issue": "history_replaced"}
+        if not original:
+            check = {"valid": False, "issue": "history_replaced"}
         self.trust_approvals = check["valid"]
         return check
 

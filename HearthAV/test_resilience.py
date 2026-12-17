@@ -56,6 +56,26 @@ class Resilience(unittest.TestCase):
             units.assert_called_once_with(None)
             admin.assert_called_once_with("systemctl","enable","--now",installer.UPDATER)
 
+    def test_refreshes_sudo_after_wait_before_staging(self):
+        actions = []
+        def run(command, **kwargs):
+            self.assertEqual(command[0], "/usr/bin/sudo")
+            actions.append(command[1])
+        def stage(blob):
+            actions.append("stage")
+            raise ValueError("test complete")
+        with patch.object(sys, "argv", ["installer", "install"]), patch.object(os, "umask"), \
+             patch.object(installer, "account", return_value=(Path.home(), UNIT)), \
+             patch.object(Path, "is_dir", return_value=True), patch.object(guard, "SESSION", False), \
+             patch.multiple(installer, session=lambda *a: None, version_of=lambda *a: None,
+                            inventory=lambda *a: None, trusted_package=lambda _: b"fixture",
+                            dependencies=lambda: None, legacy_layout=lambda *_: None, state_folder=lambda *a: None,
+                            receipt=lambda *a, **kw: None, prepare_definitions=lambda: actions.append("wait"),
+                            staged_install=stage), patch.object(installer.subprocess, "run", side_effect=run), \
+             patch("builtins.print"), self.assertRaisesRegex(ValueError, "test complete"):
+            installer.main()
+        self.assertEqual(actions, ["-v", "wait", "-v", "stage", "-k"])
+
     def test_missing_signatures_timeout_and_stopped_updater(self):
         with patch.object(installer,"check_units"), patch.object(installer,"admin"), \
                 patch.object(installer,"run",return_value="active") as service, \
@@ -68,6 +88,88 @@ class Resilience(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"FreshClam stopped"):
                 installer.prepare_definitions()
             self.assertEqual(wait.call_count,120)
+
+    def test_survey_shares_capacity_and_stays_below_root(self):
+        config = self.root / "tree/etc"
+        for folder in ("clamav", "cron.d", "pam.d", "systemd/system"):
+            (config / folder).mkdir(parents=True)
+        link = self.root / "alias"
+        link.symlink_to(self.root)
+        (config / "ssh").symlink_to(self.root)
+        for name in ("ld.so.preload", "sudoers", "cron.d/job", "pam.d/policy", "systemd/system/service"):
+            (config / name).write_bytes(b"configuration")
+        for i in range(4100):
+            (config / "clamav" / str(i)).touch()
+        result = guard.snapshot(link / "tree")
+        self.assertIn("entry_limit", result["gaps"])
+        self.assertIn("etc/ssh/sshd_config", result["gaps"])
+        self.assertLessEqual(len(result["entries"]), 4096)
+        for name in ("ld.so.preload", "sudoers", "cron.d/job", "pam.d/policy", "systemd/system/service"):
+            self.assertIn("etc/" + name, result["entries"])
+
+    def test_mirror_recovers_pin_without_trusting_invalid_state(self):
+        path = self.root / "checkpoint.json"
+        pin, _ = guard.evaluate(None, UNIT, self.status(), 100)
+        state = dict(snapshot=dict(entries={}, gaps=[]), problems=[], audit_anchor=pin)
+        with patch.object(guard, "PERSIST", path), patch.object(guard, "report"):
+            self.assertEqual(guard.load_checkpoint(), {})
+            guard.save_checkpoint(state)
+            path.write_bytes(b"bad")
+            recovered = guard.load_checkpoint()
+            self.assertEqual(recovered["audit_anchor"], pin)
+            self.assertEqual(guard._checkpoint(path), recovered)
+            path.write_bytes(path.read_bytes().replace(b'"sequence": 7', b'"sequence": 8'))
+            self.assertEqual(guard.load_checkpoint()["audit_anchor"], pin)
+            path.write_bytes(b"bad")
+            path.with_suffix(".backup").write_bytes(b"bad")
+            invalid = guard.load_checkpoint()
+            self.assertTrue(invalid["corrupt"])
+            guard.save_checkpoint(invalid)
+            self.assertEqual(path.read_bytes(), b"bad")
+
+    def test_monotonic_freshness_across_clock_changes_and_reboots(self):
+        clock = dict(boot_id="fixture", monotonic=100.)
+        health = dict(clock, checked_at=1, healthy=True)
+        status = dict(clock, updated=1, pid=1, started=10000, audit={"valid": True})
+        with patch.object(guard, "heartbeat", return_value=clock):
+            for now in (-100, 5000):
+                self.assertEqual(notify.issues(health, status, now), "")
+            clock["monotonic"] += 50
+            self.assertEqual(notify.issues(health, status, 2), "Scanner heartbeat missing")
+            clock["boot_id"] = "other"
+            self.assertFalse(guard.fresh(health, "checked_at", 90, 2))
+
+    def test_retention_waits_for_guard_and_catches_up(self):
+        log = self.open_log()
+        pin = log.integrity()
+        with patch.object(ledger, "RETENTION", 50):
+            for unavailable in (False, True):
+                with patch.object(guard, "local_anchor", return_value=pin,
+                                  side_effect=ValueError if unavailable else None), log.db as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    for _ in range(200):
+                        ledger.add(db, "scan_started", "manual")
+            with patch.object(guard, "local_anchor", return_value=pin):
+                new = log.integrity()
+                self.assertTrue(new["valid"])
+                self.assertLessEqual(new["retained_after"], pin["sequence"])
+            with patch.object(guard, "local_anchor", return_value=new), log.db as db:
+                db.execute("BEGIN IMMEDIATE")
+                for _ in range(100):
+                    ledger.add(db, "scan_started", "manual")
+            self.assertEqual(log.integrity()["retained_after"], new["sequence"])
+
+    def test_concurrent_change_during_reader_verification_rechecked(self):
+        first, other = self.open_log(), self.open_log()
+        verify = ledger.verify
+        def interfere(db):
+            result = verify(db)
+            if result["valid"]:
+                with other.db:
+                    other.db.execute("UPDATE activity SET actor='changed' WHERE seq=1")
+            return result
+        with patch.object(ledger, "verify", side_effect=interfere), first.db:
+            self.assertEqual(first.begin_verified()["issue"], "chain_break")
 
     def test_malformed_guard_anchor(self):
         for pin in ({}, {"sequence":1}, [1], {"sequence":-1,"database":1,"instance":ZERO,"head":ZERO}):
@@ -138,11 +240,11 @@ class Resilience(unittest.TestCase):
     def test_previously_valid_snapshot_rejected(self):
         log = self.open_log()
         old = self.root/"old.db"
-        shutil.copyfile(self.state/"history.sqlite",old)
-        log.record("scan_started","manual")
-        pin = log.integrity()
         import sqlite3
         db = sqlite3.connect(old)
+        log.db.backup(db)
+        log.record("scan_started","manual")
+        pin = log.integrity()
         self.addCleanup(db.close)
         self.assertTrue(ledger.verify(db)["valid"])
         with patch.object(guard,"local_anchor",return_value=pin):

@@ -1,6 +1,8 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """Independent integrity checker. No imports from the monitored application."""
+from collections import deque
+from contextlib import contextmanager, ExitStack
 import hashlib
 import json
 import os
@@ -24,7 +26,7 @@ SOURCES = {f"{LIB}/{name}": name for name in (
     "guard.py", "notify.py", "hearthav", "hearth-engine", "decisions.py", "audit.py",
     "audit_mcp.py", "events.py", "behavior.py", "monitor.py", "scanner.py", "vault.py",
     "hearth-shield", "inspection.py", "investigation.py", "browser.py", "preservation.py",
-    "desktop.py", "ledger.py", "adaptive.py", "preferences.py", "response.py", "mountpolicy.py",
+    "desktop.py", "ledger.py", "adaptive.py", "preferences.py", "response.py", "resume.py", "mountpolicy.py",
     "script_guest.py")}
 LSM_LIB = "usr/lib/hearthav-lsm"
 LSM_FLAG = "hearth-lsm.enabled"
@@ -208,50 +210,97 @@ def verify(root=Path("/"), owner=0):
     return dict(ok=not failures, manifest=sha(raw), failures=failures)
 
 
-def snapshot(root=Path("/")):
-    """Bounded read-only survey of system startup settings. Never descend through a link."""
-    queue = list(WATCH)
-    entries = {}
-    gaps = []
-    budget = 32*1024**2
-    while queue:
-        name = queue.pop()
-        if len(entries) >= 4096:
-            gaps.append("entry_limit")
-            break
+@contextmanager
+def _survey_directory(root, relative):
+    """Pin the directory one component at a time, starting at the supplied root."""
+    flags = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    fd = os.open(root, flags | os.O_PATH)
+    try:
+        for part in relative.parts:
+            child = os.open(part, flags | os.O_PATH, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        yield Path(f"/proc/self/fd/{fd}")
+    finally:
+        os.close(fd)
+
+
+def _survey(root, name, gaps):
+    """Yield one entry per turn. Keep at most one open iterator per watched root."""
+    folders = deque()
+
+    def visit(relative, path):
         try:
-            path = root/name
-            if any(p.is_symlink() for p in path.parents if p != root):
-                raise ValueError("symlink parent")
             st = path.lstat()
-            meta = [st.st_uid, st.st_gid, st.st_mode]
-            if stat.S_ISLNK(st.st_mode):
-                meta += ["link", os.readlink(path)]
-            elif stat.S_ISDIR(st.st_mode):
-                with os.scandir(path) as it:
-                    for entry in it:
-                        if len(queue) + len(entries) >= 4096:
-                            gaps.append("entry_limit")
-                            break
-                        queue.append(name+"/"+entry.name)
-            elif stat.S_ISREG(st.st_mode) and st.st_size <= min(2**20, budget):
-                budget -= st.st_size
-                meta.append(sha(read_file(path, 2**20)))
-            else:
-                meta += ["metadata", st.st_size, st.st_mtime_ns]
-                gaps.append(name)
-            entries[name] = sha(canonical(meta).encode())
+            if stat.S_ISDIR(st.st_mode):
+                folders.append(relative)
+            return st
         except FileNotFoundError:
-            continue
-        except (ValueError, OSError):
-            gaps.append(name)
-            if name not in entries and not any(p.is_symlink() for p in path.parents if p != root):
-                try:
-                    denied = path.lstat()
-                    entries[name] = sha(canonical([denied.st_uid, denied.st_gid, denied.st_mode,
-                                                 denied.st_size, denied.st_mtime_ns]).encode())
-                except OSError:
-                    pass
+            return None
+        except OSError:
+            gaps.append(relative)
+            return None
+
+    target = Path(name)
+    try:
+        with _survey_directory(root, target.parent) as parent:
+            path = parent / target.name
+            yield name, path, visit(name, path)
+    except FileNotFoundError:
+        return
+    except OSError:
+        gaps.append(name)
+        return
+    while folders:
+        folder = folders.popleft()
+        try:
+            with _survey_directory(root, Path(folder)) as parent, os.scandir(parent) as it:
+                for entry in it:
+                    child = folder+"/"+entry.name
+                    path = parent / entry.name
+                    yield child, path, visit(child, path)
+        except OSError:
+            gaps.append(folder)
+
+
+def snapshot(root=Path("/")):
+    """Inspect all top-level targets first, then share both budgets across trees."""
+    entries, gaps = {}, []
+    budget = 32*1024**2
+    with ExitStack() as stack:
+        queue = deque()
+        for name in WATCH:
+            survey = _survey(root, name, gaps)
+            stack.callback(survey.close)
+            queue.append(survey)
+        examined = 0
+        while queue:
+            survey = queue.popleft()
+            try:
+                name, path, st = next(survey)
+            except StopIteration:
+                continue
+            queue.append(survey)
+            examined += 1
+            if examined > 4096:
+                gaps.append("entry_limit")
+                break
+            if st is None:
+                continue
+            meta = [st.st_uid, st.st_gid, st.st_mode]
+            try:
+                if stat.S_ISLNK(st.st_mode):
+                    meta += ["link", os.readlink(path)]
+                elif stat.S_ISREG(st.st_mode) and st.st_size <= min(2**20, budget):
+                    budget -= st.st_size
+                    meta.append(sha(read_file(path, st.st_size)))
+                elif not stat.S_ISDIR(st.st_mode):
+                    meta += ["metadata", st.st_size, st.st_mtime_ns]
+                    gaps.append(name)
+            except (ValueError, OSError):
+                gaps.append(name)
+                meta += [st.st_size, st.st_mtime_ns]
+            entries[name] = sha(canonical(meta).encode())
     return {"entries": entries, "gaps": sorted(set(gaps)), "roots": list(WATCH)}
 
 
@@ -467,6 +516,11 @@ def atomic(path, data, mode):
         os.fchmod(f.fileno(), mode)
         os.fsync(f.fileno())
     os.replace(f.name, path)
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
 
 
 def report(priority, action, **data):
@@ -805,24 +859,57 @@ def valid_platform(data):
     return all(data.get(k) is None or isinstance(data[k], dict) for k in ("last_event","last_critical"))
 
 
+def _checkpoint(path):
+    state = json.loads(read_file(path, 4*MAX, os.getuid(), 0o600))
+    if isinstance(state, dict) and "checksum" in state:
+        checksum = state.pop("checksum")
+        if checksum != sha(canonical(state).encode()):
+            raise ValueError("Damaged guard checkpoint")
+    if (not isinstance(state, dict) or state.get("corrupt")
+            or not isinstance(state.get("snapshot"), dict)
+            or not isinstance(state["snapshot"].get("entries"), dict)
+            or not isinstance(state["snapshot"].get("gaps"), list)
+            or not isinstance(state["snapshot"].get("roots", []), list)
+            or not all(isinstance(root, str) for root in state["snapshot"].get("roots", []))
+            or state.get("audit_anchor") is not None and not valid_anchor(state["audit_anchor"])
+            or "platform" in state and not valid_platform(state["platform"])
+            or not isinstance(state.get("problems"), list)):
+        raise ValueError("Invalid checkpoint")
+    return state
+
+
+def load_checkpoint():
+    mirror = PERSIST.with_suffix(".backup")
+    missing = 0
+    for path in (PERSIST, mirror):
+        try:
+            state = _checkpoint(path)
+        except FileNotFoundError:
+            missing += 1
+            continue
+        except (ValueError, RecursionError, OSError):
+            continue
+        if path == mirror:
+            report(2, "checkpoint_recovered")
+            state["last_incident"] = dict(time=int(time.time()), issues=["checkpoint_recovered"])
+            save_checkpoint(state)
+        return state
+    # Never enroll a fresh baseline over evidence of a damaged or disputed pin.
+    return {} if missing == 2 else {"corrupt": True}
+
+
+def save_checkpoint(state):
+    if not state.get("corrupt"):
+        # Publish neither a new runtime pin nor a new primary without its durable copy.
+        saved = dict(state, checksum=sha(canonical(state).encode()))
+        atomic(PERSIST.with_suffix(".backup"), saved, 0o600)
+        atomic(PERSIST, saved, 0o600)
+
+
 def watch():
     if os.geteuid() == 0 or os.environ.get("STATE_DIRECTORY") != str(PERSIST.parent):
         raise SystemExit("Use the packaged non-root integrity service")
-    try:
-        previous = json.loads(read_file(PERSIST, 4*MAX))
-        if (not isinstance(previous, dict) or not isinstance(previous.get("snapshot"), dict)
-                or not isinstance(previous["snapshot"].get("entries"), dict)
-                or not isinstance(previous["snapshot"].get("gaps"), list)
-                or not isinstance(previous["snapshot"].get("roots", []), list)
-                or not all(isinstance(root, str) for root in previous["snapshot"].get("roots", []))
-                or previous.get("audit_anchor") is not None and not valid_anchor(previous["audit_anchor"])
-                or "platform" in previous and not valid_platform(previous["platform"])
-                or not isinstance(previous.get("problems"), list)):
-            raise ValueError()
-    except FileNotFoundError:
-        previous = {}
-    except (ValueError, RecursionError, OSError):
-        previous = {"corrupt": True}
+    previous = load_checkpoint()
     report(5, "guard_start", version=RELEASE)
     count = 0
     file_cache = {}
@@ -868,8 +955,9 @@ def watch():
             public["downloads_gate"] = lsm
         if SYSTEM:
             public["execution_gate"] = execution
-        if state != previous:
-            atomic(PERSIST, state, 0o600)
+        if state != previous or not count:
+            save_checkpoint(state)
+        public.update(heartbeat())
         atomic(RUNTIME, public, 0o644)
         previous = state
         count += 1
@@ -910,6 +998,26 @@ def shield_status():
         return dict(empty, state="stale")
 
 
+def heartbeat():
+    # /run is volatile, but monitor and responder reports survive reboot.
+    boot_id = virtual(Path("/proc/sys/kernel/random/boot_id"), 64).strip().decode("ascii")
+    return dict(monotonic=time.monotonic(), boot_id=boot_id)
+
+
+def fresh(data, field, limit, now):
+    if "monotonic" not in data and "boot_id" not in data:
+        # Allow an in-place upgrade from reports using Unix timestamps.
+        tick = data.get(field)
+        return type(tick) in (int, float) and 0 < tick < 2**63 and 0 <= int(now)-int(tick) < limit
+    tick = data.get("monotonic")
+    try:
+        current = heartbeat()
+        return (type(tick) in (int, float) and tick >= 0 and data.get("boot_id") == current["boot_id"]
+                and 0 <= current["monotonic"] - tick < limit)
+    except (OSError, ValueError):
+        return False
+
+
 def health():
     try:
         owner = pwd.getpwnam("hearthav-verify").pw_uid
@@ -918,7 +1026,7 @@ def health():
                 or parent.st_mode & 0o022):
             raise ValueError("Untrusted runtime directory")
         data = json.loads(read_file(RUNTIME, 65536, owner, 0o644))
-        if not isinstance(data, dict) or not 0 <= time.time()-data["checked_at"] < 90:
+        if not isinstance(data, dict) or not fresh(data, "checked_at", 90, time.time()):
             raise ValueError()
         return data
     except (OSError, ValueError, KeyError, TypeError, RecursionError):

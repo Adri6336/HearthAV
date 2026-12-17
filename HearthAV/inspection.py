@@ -9,6 +9,7 @@ import struct
 OBSCURED = "High-risk script indicators recovered after joining or unescaping text"
 EMBEDDED = "Encoded script text contains high-risk behavior indicators"
 LAYER_STORES = "Embedded content references a private credential store and outbound transfer"
+RECURSIVE_WRITE = "Combines recursive file search, encryption and file rewriting"
 LAYER_CHANGES = "Embedded content combines recursive file search, encryption and deletion"
 LAYER_PARTIAL = "Embedded content review reached a layer or byte limit or could not read a layer"
 REMOTE_CODE = "Script combines a remote data source with dynamic execution"
@@ -32,6 +33,7 @@ SIGNALS = {
     OBSCURED: "script.obscured",
     EMBEDDED: "script.embedded",
     LAYER_STORES: "embedded.credential_transfer",
+    RECURSIVE_WRITE: "script.recursive_rewrite",
     LAYER_CHANGES: "embedded.recursive_encryption",
     LAYER_PARTIAL: "coverage.embedded",
     REMOTE_CODE: "script.remote_code",
@@ -65,6 +67,8 @@ _TOKEN = re.compile(rb"(?<![a-zA-Z0-9+/_-])[a-zA-Z0-9+/_-]{24,}={0,2}")
 _PRINTABLE = bytes(range(32, 127)) + b"\n\t\r"
 MAX_TOKEN = 65536
 MAX_TOKENS = 12
+MAX_ATTEMPTS = 512
+MAX_ENCODED = 1024 * 1024
 MAX_DECODED = 131072
 MAX_LAYERS = 3
 
@@ -88,16 +92,17 @@ def normalized(data):
 
 def literals(data):
     """Breadth-first, with one global work budget across all branches and depths."""
-    tried = total = 0
+    tried = accepted = encoded = total = 0
     pending = [(data, 1)]
     for content, depth in pending:
         for candidate in _TOKEN.finditer(content):
             length = candidate.end() - candidate.start()
             if length > MAX_TOKEN:
                 continue
-            if tried >= MAX_TOKENS:
+            if accepted >= MAX_TOKENS or tried >= MAX_ATTEMPTS or encoded + length > MAX_ENCODED:
                 return
             tried += 1
+            encoded += length
             token = candidate.group()
             hex_text = length % 2 == 0 and re.fullmatch(rb"[0-9a-fA-F]+", token)
             bound = length // 2 if hex_text else len(token.rstrip(b"=")) * 3 // 4
@@ -110,8 +115,9 @@ def literals(data):
                     decoded = base64.b64decode(token + b"=" * (-length % 4), altchars=b"-_", validate=True)
             except (binascii.Error, ValueError):
                 continue
-            total += len(decoded)
             if decoded and len(decoded.translate(None, _PRINTABLE)) * 5 < len(decoded):
+                accepted += 1
+                total += len(decoded)
                 projected = normalized(decoded)
                 yield projected
                 if depth < MAX_LAYERS:

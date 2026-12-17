@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """Warm response with private pipes, disposable downloads and simulated process control."""
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import signal
@@ -277,65 +278,67 @@ class Worker(unittest.TestCase):
         with self.log.db:
             self.log.db.execute("UPDATE responses SET policy=?", (r.ledger.digest(self.config),))
 
-        def pause(path, identity, *, during):
-            during()
+        @contextmanager
+        def pause(path, identity):
+            self.assertTrue(path.exists())
+            yield 1
             self.assertFalse(path.exists())
             self.assertEqual(len(list(vault.items())), 1)
-            return True
 
         with patch.object(r, "binding", return_value=(self.path.stat(), True)), \
-             patch.object(r, "pause_one", side_effect=pause) as stopped:
+             patch.object(r, "pause_matching", side_effect=pause) as stopped:
             r.handle(self.log, self.engine, self.ident)
             stopped.assert_called_once()
         self.assertTrue(self.log.integrity()["valid"])
 
-    def test_rescue_timer_arms_only_on_intent_to_pause(self):
+    def test_watchdog_starts_in_fresh_interpreter_and_exits_disarmed(self):
+        fd = os.pidfd_open(os.getpid())
+        self.addCleanup(os.close, fd)
+        with r.watchdog((fd,)) as control:
+            self.assertEqual(control.write(r.resume.DONE), 1)
+
+    def test_rescue_only_resumes_armed_descriptors(self):
         send = mock(self, signal, "pidfd_send_signal")
-        for outcome, expected in ((b"", False), (b"1", False), (b"A1", False),
-                                  (b"A0", True), (b"A", True)):
+        for outcome, expected in ((b"", []), (b"\x01" + r.resume.DONE, []),
+                                  (b"\x00", [998]), (b"\x00\x01", [998, 999])):
             with self.subTest(outcome=outcome):
                 read, write = os.pipe()
                 try:
                     os.write(write, outcome)
                     os.close(write)
-                    r.resume_watch(read, 999, r.PAUSE)
-                    if expected:
-                        send.assert_called_once_with(999, signal.SIGCONT)
-                    else:
-                        send.assert_not_called()
+                    r.resume.watch(read, (998, 999))
+                    self.assertEqual(sorted(call.args for call in send.call_args_list),
+                                     [(fd, signal.SIGCONT) for fd in expected])
                     send.reset_mock()
                 finally:
                     os.close(read)
 
-    def test_delayed_check_cannot_pause_after_rescue_deadline(self):
-        proc = self.path.parent
-        (proc / "stat").write_bytes(b"2 (fixture) R 0")
+    def fake_images(self):
+        mock(self, Path, "iterdir", return_value=[Path("/proc/1234567"), Path("/proc/1234568")])
+        mock(self, os, "pidfd_open", side_effect=[998, 999])
+        mock(self, os, "close")
         mock(self, r, "same_image", return_value=True)
-        mock(self, os, "fork", return_value=1234)
-        mock(self, os, "waitpid")
-        mock(self, time, "monotonic", side_effect=[10., 17.])
-        send = mock(self, signal, "pidfd_send_signal")
-        self.assertFalse(r.timed_pause(999, proc, self.path, object()))
+        mock(self, r, "eligible_image", return_value=True)
+        pipe = mock(self, r, "watchdog").return_value.__enter__.return_value
+        pipe.write.return_value = 1
+        return mock(self, signal, "pidfd_send_signal")
+
+    def test_delayed_check_cannot_pause_after_rescue_deadline(self):
+        send = self.fake_images()
+        mock(self, time, "monotonic", side_effect=[10., 17., 17.])
+        with r.pause_matching(self.path, object()) as count:
+            self.assertEqual(count, 0)
         send.assert_not_called()
 
-    def test_resume_even_if_callback_fails(self):
-        proc = self.path.parent
-        (proc / "stat").write_bytes(b"2 (fixture) R 0")
-        order = []
-        mock(self, r, "same_image", return_value=True)
-        mock(self, os, "fork", return_value=1234)
-        wait = mock(self, os, "waitpid")
-        mock(self, os, "write", return_value=1)
-        mock(self, signal, "pidfd_send_signal", side_effect=lambda fd, sig: order.append(sig))
-
-        def action():
-            order.append("move")
-            raise ValueError("failed authorization")
-
+    def test_resume_all_even_if_callback_fails(self):
+        send = self.fake_images()
         with self.assertRaises(ValueError):
-            r.timed_pause(999, proc, self.path, object(), during=action)
-        self.assertEqual(order, [signal.SIGSTOP, "move", signal.SIGCONT])
-        wait.assert_called_once_with(1234, 0)
+            with r.pause_matching(self.path, object()) as count:
+                self.assertEqual(count, 2)
+                raise ValueError("failed authorization")
+        self.assertEqual([call.args for call in send.call_args_list],
+                         [(998, signal.SIGSTOP), (999, signal.SIGSTOP),
+                          (998, signal.SIGCONT), (999, signal.SIGCONT)])
 
 
 class Relay(unittest.TestCase):
@@ -366,7 +369,8 @@ class Relay(unittest.TestCase):
         notify.respond(self.cursor, self.health, dict(self.status, request_id=request), self.now)
 
     def grace(self, *statuses):
-        clock = [0.]
+        start = time.monotonic()
+        clock = [start]
         snapshots = iter(statuses)
         latest = statuses[-1]
 
@@ -384,7 +388,7 @@ class Relay(unittest.TestCase):
              patch.object(notify, "tick") as tick:
             notify.login_grace()
             tick.assert_not_called()
-        self.assertEqual(clock[0], 10.)
+        self.assertAlmostEqual(clock[0] - start, 10.)
         self.assertEqual(self.cursor, {})
         with self.assertRaises(BlockingIOError):
             os.read(self.read_fd, 1)
@@ -436,6 +440,28 @@ class Relay(unittest.TestCase):
             os.read(self.read_fd, 1)
         self.launch.assert_called_once()
         self.assertEqual(self.verify.call_count, 3)
+
+    def test_hung_worker_escalates_and_falls_back_only_after_exit(self):
+        self.worker.terminate, self.worker.kill = Mock(), Mock()
+        with patch.object(time, "monotonic", return_value=100) as clock:
+            self.step()
+            self.step(7)
+            clock.return_value += notify.ACK_TIMEOUT
+            self.step(7)
+            self.assertTrue(self.worker.stdin.closed)
+            self.worker.terminate.assert_not_called()
+            clock.return_value += notify.STOP_GRACE
+            self.step(7)
+            self.worker.terminate.assert_called_once()
+            clock.return_value += notify.STOP_GRACE
+            self.step(7)
+            self.worker.kill.assert_called_once()
+            self.launch.assert_called_once()
+            self.assertFalse(self.cursor)
+            self.worker.poll.return_value = -9
+            self.step(7)
+            self.launch.assert_called_with()
+            self.assertEqual(self.cursor, {"response_id": 7})
 
     def test_worker_death_retries_unacknowledged_id_cold(self):
         self.step()

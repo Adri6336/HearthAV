@@ -19,7 +19,8 @@ from decisions import fingerprint
 
 
 DOCUMENTS = DOC | {".odt", ".ods", ".pptx", ".rtf", ".zip", ".svg", ".psd", ".raw",
-                   ".heic", ".md", ".xlsx", ".odg", ".odp", ".epub", ".tex", ".sql"}
+                   ".heic", ".md", ".xlsx", ".odg", ".odp", ".epub", ".tex", ".sql", ".db", ".sqlite", ".sqlite3",
+                   ".py", ".js", ".ts", ".rs", ".go", ".c", ".cpp", ".java"}
 ROUTINE = {".tmp", ".temp", ".bak", ".backup", ".old", ".part", ".partial", ".swp",
            ".crdownload", ".gpg", ".age", ".sig", ".asc", ".gz", ".xz", ".zst", ".bz2"}
 
@@ -157,7 +158,7 @@ UPLOAD = (b"--data", b"--form", b"--upload-file", b"--post-file", b"--body-file"
           b"-F", b"-T", b"-d")
 
 
-def process_rules(exe, args, downloads):
+def process_rules(exe, args, downloads, *, cwd=None):
     reasons = []
     path = exe.removesuffix(" (deleted)")
     if path.startswith(TEMP_DIRS):
@@ -173,19 +174,26 @@ def process_rules(exe, args, downloads):
         if any(SECRETS.search(a.lower()) for a in args[1:]):
             reasons.append(inspection.CREDENTIAL_CLIENT)
     if program in SHELLS or program.startswith("python3."):
-        for i, arg in enumerate(args[1:5], 1):
+        for i, arg in enumerate(args[1:17], 1):
             if arg in (b"-c", b"-lc", b"-ec", b"-e", b"--eval") and i + 1 < len(args):
                 reasons.extend(rules(Path("command"), args[i+1][:32768], 0, command=True))
                 break
-            if arg.startswith(b"/"):
-                script = os.fsdecode(arg)
-                if script.startswith(TEMP_DIRS):
-                    reasons.append("Interpreter started with a script in a temporary directory")
-                elif any(Path(script).is_relative_to(root) for root in downloads):
-                    reasons.append(inspection.DOWNLOAD_SCRIPT)
+            if arg in (b"-m", b"-", b"--module"):
                 break
-            if arg and not arg.startswith(b"-"):
-                break
+            if not arg or arg.startswith(b"-"):
+                continue
+            script = os.fsdecode(arg)
+            if not script.startswith("/"):
+                if not cwd or not os.path.isabs(cwd) or cwd.endswith(" (deleted)"):
+                    break
+                script = os.path.join(cwd, script)
+            # Lexical hint only. Never dereference a path supplied by argv.
+            script = os.path.normpath(script)
+            if any(Path(script).is_relative_to(root) for root in downloads):
+                reasons.append(inspection.DOWNLOAD_SCRIPT)
+            elif script.startswith(TEMP_DIRS):
+                reasons.append("Interpreter started with a script in a temporary directory")
+            break
     return reasons
 
 
@@ -378,7 +386,13 @@ def launch_evidence(base, identity, downloads):
     if interpreter(exe):
         with open(base + "/cmdline", "rb") as f:
             args = f.read(32768).split(b"\0")
-    reasons = process_rules(exe, args, downloads)
+    cwd = None
+    if args:
+        try:
+            cwd = os.readlink(base + "/cwd")
+        except OSError:
+            pass
+    reasons = process_rules(exe, args, downloads, cwd=cwd)
     if reasons:
         context = process_context(base, exe, args)
         if process_identity(base, pid) == identity and os.stat(base).st_uid == os.getuid():

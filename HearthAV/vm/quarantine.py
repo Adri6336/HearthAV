@@ -185,7 +185,7 @@ def observe(db, path, mode, *, data=DATA, rule=None):
             if action in ("response_quarantined", "response_skipped"):
                 expected = ["response_requested"]
                 if mode == 0o600:
-                    expected += ["quarantine_requested", "quarantined", "response_quarantined"]
+                    expected += ["quarantine_requested", "quarantine_prepared", "quarantined", "response_quarantined"]
                 else:
                     expected += ["response_skipped"]
                 require(actions == expected and event == ident, f"Unexpected actions {actions}")
@@ -206,9 +206,9 @@ def verify(log, path, original, count, *, data=DATA):
     import vault
     entries = dict(vault.items())
     require(len(entries) == count and log.integrity()["valid"], "Invalid vault count or activity chain")
-    if stat.S_IMODE(original.st_mode) == 0o620:
+    if stat.S_IMODE(original.st_mode) == 0o602:
         require(os.path.samestat(path.lstat(), original) and path.read_bytes() == data and
-                stat.S_IMODE(path.lstat().st_mode) == 0o620, "Shared file changed")
+                stat.S_IMODE(path.lstat().st_mode) == 0o602, "Shared file changed")
         return
     require(not os.path.lexists(path), "Original file still present")
     key, = (key for key, info in entries.items() if info["path"] == str(path))
@@ -380,7 +380,7 @@ def main():
                 shared = index == SAMPLES
                 path = root / f"fixture-{index}.txt"
                 data = cases[index]
-                original, seq, sample = observe(log.db, path, 0o620 if shared else 0o600, data=data, rule=rule)
+                original, seq, sample = observe(log.db, path, 0o602 if shared else 0o600, data=data, rule=rule)
                 key = verify(log, path, original, min(index + 1, SAMPLES), data=data)
                 if index == 0:
                     first = key, path, original, data

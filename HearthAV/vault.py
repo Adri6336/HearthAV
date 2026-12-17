@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Explicit, hash-bound isolation of a single file on the same filesystem."""
+from contextlib import closing, contextmanager, suppress
 import ctypes
 import json
 import os
@@ -71,48 +72,58 @@ def home_path(path, *, restoring=False):
     return path
 
 
-def isolate(path, expected, actor="gui", *, authorize=None, verified_stamp=None):
-    if actor == "automatic" and verified_stamp is None:
-        raise ValueError("Missing independently verified download identity")
-    key = secrets.token_hex(16)
-    return audited(key, actor, "quarantine",
-                   lambda proof: _isolate(path, expected, key, verified_stamp), authorize)
-
-
-def audited(key, actor, operation, perform, authorize=None):
-    if actor == "automatic" and (operation != "quarantine" or authorize is None):
-        raise ValueError("Missing automatic authorization")
+@contextmanager
+def audited(key, actor, operation):
     if actor not in ("gui", "cli", "automatic") or not re.fullmatch("[0-9a-f]{32}", key):
         raise ValueError("invalid quarantine request")
     item = ledger.digest(key)
-    log = events.Log()
-    try:
+    with closing(events.Log()) as log:
         log.record(operation+"_requested", actor, item=item)
         try:
-            with log.db:
-                log.db.execute("BEGIN IMMEDIATE")
-                if not ledger.verify(log.db)["valid"]:
-                    raise ValueError("Audit integrity failed. Check the activity log.")
-                row = log.db.execute("SELECT binding FROM vault_proofs WHERE item=?", (item,)).fetchone()
-                if authorize is not None:
-                    authorize(log.db)
-                result, binding = perform(row[0] if row else None)
-                if operation == "quarantine":
-                    log.db.execute("INSERT INTO vault_proofs VALUES(?,?)", (item, binding))
-                    action = "quarantined"
-                else:
-                    log.db.execute("DELETE FROM vault_proofs WHERE item=?", (item,))
-                    action = "restored"
-                ledger.add(log.db, action, actor, item=item, binding=binding)
-                return result
+            yield log, item
         except Exception:
             log.record(operation+"_failed", actor, item=item)
             raise
-    finally:
-        log.close()
 
 
-def _isolate(path, expected, key, verified_stamp):
+@contextmanager
+def transaction(log):
+    with log.db as db:
+        if not log.begin_verified()["valid"]:
+            raise ValueError("Audit integrity failed. Check the activity log.")
+        yield db
+
+
+def _sync_dir(fd):
+    with opened(".", os.O_RDONLY | os.O_DIRECTORY, fd) as directory:
+        os.fsync(directory)
+
+
+def _discard_empty(root, key, node):
+    """Only retire our pinned record after verifying that no payload remains."""
+    if not os.path.samestat(os.fstat(node), os.stat(key, dir_fd=root, follow_symlinks=False)):
+        return False
+    try:
+        os.stat("payload", dir_fd=node, follow_symlinks=False)
+        return False
+    except FileNotFoundError:
+        pass
+    with suppress(FileNotFoundError):
+        os.unlink("info.json", dir_fd=node)
+    os.rmdir(key, dir_fd=root)
+    _sync_dir(root)
+    return True
+
+
+def isolate(path, expected, actor="gui", *, authorize=None, verified_stamp=None, before_move=None):
+    if actor == "automatic" and (verified_stamp is None or authorize is None):
+        raise ValueError("Missing independent verification or automatic authorization")
+    key = secrets.token_hex(16)
+    with audited(key, actor, "quarantine") as (log, item):
+        return _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, before_move)
+
+
+def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, before_move):
     path = home_path(path)
     if not re.fullmatch("[0-9a-f]{64}", expected):
         raise ValueError("provide the exact SHA-256 from a recent scan")
@@ -148,18 +159,72 @@ def _isolate(path, expected, key, verified_stamp):
                 if (not stat.S_ISDIR(box_info.st_mode) or box_info.st_uid != os.getuid()
                         or stat.S_IMODE(box_info.st_mode) != 0o700):
                     raise ValueError("unsafe quarantine record directory")
-                with os.fdopen(os.open("info.json", NEW, 0o600, dir_fd=node), "w") as f:
-                    json.dump(info, f)
-                move_once(path, box / "payload", before, ident, managed=managed, destination_fd=node)
+                prepared = False
+                binding = ledger.digest([key, info])
+                pending = ledger.digest(["prepared", key, info, before.st_ino])
+                try:
+                    with os.fdopen(os.open("info.json", NEW, 0o600, dir_fd=node), "w") as f:
+                        json.dump(info, f)
+                        f.flush()
+                        os.fsync(f.fileno())
+                    _sync_dir(node)
+                    _sync_dir(root)
+                    if not os.path.samestat(box_info, box.lstat()):
+                        raise ValueError("Quarantine directory changed")
+                    # Commit a restore proof *before* any rename. A crash or a
+                    # failed final audit commit cannot strand an unbound payload.
+                    with transaction(log) as db:
+                        db.execute("INSERT INTO vault_proofs VALUES(?,?)", (item, pending))
+                        ledger.add(db, "quarantine_prepared", actor, item=item, binding=pending)
+                    prepared = True
+                    with transaction(log) as db:
+                        proof = db.execute("SELECT binding FROM vault_proofs WHERE item=?", (item,)).fetchone()
+                        if not proof or proof[0] != pending or _metadata(box, profile)[0] != info:
+                            raise ValueError("Quarantine record changed")
+                        if authorize is not None:
+                            authorize(db)
+                        if stamp(os.fstat(fd)) != stamp(before) or stamp(path.lstat()) != stamp(before):
+                            raise ValueError("Download identity changed after independent verification")
+                        if before_move is not None:
+                            before_move()
+                        move_once(path, box / "payload", before, ident, managed=managed, destination_fd=node)
+                        os.fchmod(fd, 0o400)
+                        os.fsync(fd)
+                        _sync_dir(node)
+                        db.execute("UPDATE vault_proofs SET binding=? WHERE item=?", (binding, item))
+                        ledger.add(db, "quarantined", actor, item=item, binding=binding)
+                except Exception:
+                    # Never undo an isolation on a logging error or remove
+                    # metadata for a payload that might already have moved.
+                    with suppress(OSError):
+                        if _discard_empty(root, key, node) and prepared:
+                            with transaction(log) as db:
+                                db.execute("DELETE FROM vault_proofs WHERE item=? AND binding=?", (item, pending))
+                                ledger.add(db, "quarantine_cancelled", actor, item=item)
+                    raise
         finally:
             os.close(root)
-        # Keep owner read access for verification. Strip all execute bits.
-        os.fchmod(fd, 0o400)
-        return key, ledger.digest([key, info])
+        return key
 
 
 def restore(key, actor="gui"):
-    return audited(key, actor, "restore", lambda proof: _restore(key, proof))
+    if actor == "automatic":
+        raise ValueError("Automatic restore is not allowed")
+    with audited(key, actor, "restore") as (log, item):
+        with transaction(log) as db:
+            row = db.execute("SELECT binding FROM vault_proofs WHERE item=?", (item,)).fetchone()
+            dest, box = _restore(key, row[0] if row else None)
+            db.execute("DELETE FROM vault_proofs WHERE item=?", (item,))
+            ledger.add(db, "restored", actor, item=item, binding=row[0])
+        # Retain metadata until the restore is committed. Never follow links.
+        with suppress(OSError):
+            root = pinned(box.parent)
+            try:
+                with opened(key, PIN, root) as node:
+                    _discard_empty(root, key, node)
+            finally:
+                os.close(root)
+        return dest
 
 
 def _locations():
@@ -202,20 +267,26 @@ def _restore(key, proof):
         break
     else:
         raise ValueError("Quarantine item unavailable. Check the original mount and ID.")
-    if not proof or ledger.digest([key, info]) != proof:
-        raise ValueError("Missing or changed quarantine record. Leave isolated for manual review.")
+    if not proof:
+        raise ValueError("Missing quarantine proof. Leave isolated for manual review.")
     with regular(box / "payload") as fd:
         ident = mount(fd)
         if profile is not None and profile != ident:
             raise ValueError(mountpolicy.UNSAFE)
         before = os.fstat(fd)
+        # An interruption between rename and chmod leaves the original mode.
+        # Only a committed preparation for this inode can admit it.
+        pending = ledger.digest(["prepared", key, info, before.st_ino]) == proof
+        if not pending and ledger.digest([key, info]) != proof:
+            raise ValueError("Missing or changed quarantine record. Leave isolated for manual review.")
+        allowed = (0o400, info["mode"]) if pending else (0o400,)
         if (before.st_uid != os.getuid() or before.st_nlink != 1 or before.st_size > LIMIT or
-                stat.S_IMODE(before.st_mode) != 0o400 or digest(fd, before.st_size) != info["sha"]
+                stat.S_IMODE(before.st_mode) not in allowed or digest(fd, before.st_size) != info["sha"]
                 or stamp(before) != stamp(os.fstat(fd))):
             raise ValueError("quarantined item changed. Restore cancelled.")
         move_once(box / "payload", dest, before, ident, managed=profile is not None)
         os.fchmod(fd, int(info["mode"]) & 0o777)
-    return dest, proof
+    return dest, box
 
 
 def items():
@@ -237,7 +308,7 @@ def items():
                     try:
                         st = os.stat("payload", dir_fd=node, follow_symlinks=False)
                     except FileNotFoundError:
-                        continue  # Retained metadata after a successful restore.
+                        continue  # Prepared or interrupted operation.
                     if not stat.S_ISREG(st.st_mode):
                         raise ValueError("unsafe quarantined item")
                 info, _ = _metadata(folder / key, profile)

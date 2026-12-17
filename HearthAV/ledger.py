@@ -11,7 +11,10 @@ import time
 
 ZERO = "0"*64
 RETENTION = 20000
-POLICY_CHANGES = {"mark_safe", "undo_safe", "quarantined", "restored",
+# Allow a burst or an unavailable guard to delay pruning. Bound worst-case
+# verification and storage even if an installation never sees its guard again.
+MAX_BACKLOG = 80000
+POLICY_CHANGES = {"mark_safe", "undo_safe", "quarantine_prepared", "quarantine_cancelled", "quarantined", "restored",
                   "preferences_saved", "preferences_migrated"}
 
 
@@ -95,7 +98,7 @@ def add(db, action, actor, **fields):
     if not db.in_transaction:
         raise RuntimeError("Audit write outside transaction")
     now = int(time.time())
-    seq, head, _, _, signature = db.execute(
+    seq, head, baseline, _, signature = db.execute(
         "SELECT sequence,head,baseline,anchor,policy FROM activity_meta WHERE id=1").fetchone()
     if action in ("preferences_saved", "preferences_migrated"):
         db.execute("""INSERT OR REPLACE INTO preference_binding VALUES(1,?,lower(hex(randomblob(16))))""",
@@ -110,10 +113,48 @@ def add(db, action, actor, **fields):
     db.execute("UPDATE activity_meta SET sequence=?,head=?,policy=? WHERE id=1", (seq, token, signature))
     if seq > RETENTION and seq % 100 == 0:
         cut = seq-RETENTION
+        try:
+            pin = guard.local_anchor()
+        except ValueError:
+            # A restarting guard may still have a durable pin at the baseline.
+            cut = baseline
+        else:
+            if pin is not None:
+                cut = min(cut, pin["sequence"])
+        cut = max(cut, seq-MAX_BACKLOG)
+        if cut <= baseline:
+            return
         anchor = db.execute("SELECT hash FROM activity WHERE seq=?", (cut,)).fetchone()
         if anchor:
             db.execute("UPDATE activity_meta SET baseline=?,anchor=? WHERE id=1", (cut,anchor[0]))
             db.execute("DELETE FROM activity WHERE seq<=?", (cut,))
+
+
+def begin_verified(db):
+    """Enter a writer transaction with a verified snapshot, normally hashing as a reader.
+
+    The caller serializes this connection and owns the final commit/rollback.
+    Never cache verification across operations. data_version on this same
+    connection changes when another writer commits between the two snapshots.
+    """
+    db.execute("BEGIN")
+    version = db.execute("PRAGMA data_version").fetchone()[0]
+    check = verify(db)
+    db.commit()
+    db.execute("BEGIN IMMEDIATE")
+    if version != db.execute("PRAGMA data_version").fetchone()[0]:
+        return verify(db)
+    if check["valid"]:
+        try:
+            pin = guard.local_anchor()
+        except ValueError:
+            return {"valid": False, "issue": "checkpoint_unavailable"}
+        issue = checkpoint_issue(db, pin)
+        if issue:
+            return {"valid": False, "issue": issue}
+        check.update(verified_sequence=pin["sequence"] if pin else 0,
+                     verified_head=pin["head"] if pin else ZERO)
+    return check
 
 
 def verify(db):
@@ -122,13 +163,13 @@ def verify(db):
             "SELECT sequence,head,baseline,anchor,policy FROM activity_meta WHERE id=1").fetchone()
         if first == 0 and link != ZERO:
             return {"valid": False, "issue": "invalid_anchor"}
-        if first < 0 or not 0 < last - first < RETENTION + 100:
+        if first < 0 or not 0 < last - first < MAX_BACKLOG + 100:
             return {"valid": False, "issue": "head_mismatch"}
         expected = first
         last_policy = None
         evidence = {}
         for seq, at, action, actor, body, previous, token in db.execute(
-                "SELECT * FROM activity ORDER BY seq LIMIT ?", (RETENTION + 100,)):
+                "SELECT * FROM activity ORDER BY seq LIMIT ?", (MAX_BACKLOG + 100,)):
             expected += 1
             if (seq != expected or link != previous or len(body) > 8192 or
                     token != digest([seq,at,action,actor,body,previous])):

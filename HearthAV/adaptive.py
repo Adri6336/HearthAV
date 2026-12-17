@@ -74,7 +74,8 @@ def file_features(path, data, st):
         windows = (data[:8192],)
         spread = entropy(data[:4096])
     # Match independently so gaps cannot become part of a token.
-    texts = () if binary else tuple(window.lower() for window in windows)
+    # Embedded string indicators in a binary are hints, never proof of behavior.
+    texts = tuple(window.lower() for window in windows)
 
     def present(pattern):
         return float(any(pattern.search(text) for text in texts))
@@ -93,8 +94,7 @@ def file_features(path, data, st):
 
 def _corroborated_file(x):
     # A target plus remote access, decoding or transfer. Invoking a process
-    # alone is common in local service management scripts. Target and capability
-    # indicators are never positive in eligible file training examples.
+    # alone is common in local service management scripts.
     _, script, executable, _, _, remote, _, secrets, persist, decode, _, transfer = x
     return bool((script or executable) and (secrets or persist) and
                 (remote or decode or transfer))
@@ -220,7 +220,12 @@ class Baseline:
                 # Reserve space for different file types within the same minute.
                 # Only actual updates allocate counters, so at most 64 are live.
                 group = tuple(round(v * 8) for v in vector[:5])
-                train = not any(vector[5:]) and self.file_groups[group] < FILE_GROUP_LIMIT
+                # After a conservative warm-up, learn isolated everyday features
+                # on clean scans. Keep secrets, persistence, transfers and all
+                # combinations out of training, even below the outlier threshold.
+                ordinary = (model.ready() and sum(bool(v) for v in vector[5:]) == 1
+                            and not (vector[7] or vector[8] or vector[11]))
+                train = (not any(vector[5:]) or ordinary) and self.file_groups[group] < FILE_GROUP_LIMIT
             before = model.samples
             novel, loss, threshold, ranks = model.observe(vector, train, sensitivity,
                                                           corroborated=corroborated)

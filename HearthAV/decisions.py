@@ -92,8 +92,7 @@ def change(db, ident, token, mark, actor):
     if actor not in ("gui", "cli", "mcp") or type(ident) is not int or type(mark) is not bool:
         raise ValueError("Invalid decision.")
     with db:
-        db.execute("BEGIN IMMEDIATE")
-        if not ledger.verify(db)["valid"]:
+        if not ledger.begin_verified(db)["valid"]:
             raise ValueError("Audit integrity check failed. Review activity before changing approvals.")
         row = db.execute("SELECT safety_key FROM events WHERE id=?", (ident,)).fetchone()
         if row is None:

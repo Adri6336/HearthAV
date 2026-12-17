@@ -10,11 +10,11 @@ The monitor can ask a person to review an unfamiliar file. A model score never a
 
 For a script or executable text file, references to credentials or persistence together with remote access, decoding or outbound transfer select the fixed sensitivity floor. The file must still exceed it. This keeps changing workload variance from raising the threshold for this combination. Local process invocation alone is common in service management tools and does not qualify. The status summary records the score, threshold, largest residuals and whether the paired signals selected the threshold.
 
-The model uses up to 16 KiB of the first 512 KiB supplied by the scanner for code. Large samples contribute the first 8 KiB, 4 KiB starting midway and the last 4 KiB of that buffer. Entropy pools the bytes. Pattern matching keeps the windows separate and skips ELF and MZ binary content. Other files retain the 8 KiB text and 4 KiB entropy budgets. This costs extra CPU for code without additional file reads.
+The model uses up to 16 KiB of the first 512 KiB supplied by the scanner for code. Large samples contribute the first 8 KiB, 4 KiB starting midway and the last 4 KiB of that buffer. Entropy pools the bytes. Pattern matching keeps the windows separate and includes embedded strings in sampled ELF and MZ bytes. Other files retain the 8 KiB text and 4 KiB entropy budgets. This costs extra CPU for code without additional file reads.
 
 ## Limiting influence
 
-- File findings and any of the seven file indicators after entropy disqualify training from the first observation. A burst of similar files can use at most 16 of 64 updates per 60-second window. The group uses binary, script and execute flags plus scaled size and entropy rounded to eighths. Only successful updates consume either quota.
+- During warm-up, any positive file indicator after entropy excludes the sample. Once ready, the model can learn a single remote, execution, encoding or launcher cue from a clean scan below the outlier threshold. Findings, credential stores, persistence, transfers and combinations of indicators remain excluded. A burst of similar files can use at most 16 of 64 updates per 60-second window. The group uses binary, script and execute flags plus scaled size and entropy rounded to eighths. Only successful updates consume either quota.
 - After 128 accepted updates, both models withhold above-threshold samples even while waiting for 30 minutes of enabled checkpoint time. Reviews still require both milestones. Recent identities and quotas stay in memory. The saved numeric profile format is unchanged.
 
 ## Reproducible checks

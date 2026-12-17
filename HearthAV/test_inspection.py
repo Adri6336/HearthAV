@@ -58,6 +58,20 @@ class Static(unittest.TestCase):
         self.assertFalse(s.rules(Path("unknown"), b"X" * 24, 0o755))
         self.assertFalse(s.rules(Path("demo.desktop"), b"[Desktop Entry]\nExec=word-processor", 0))
 
+    def test_nontext_candidates_do_not_exhaust_the_text_budget(self):
+        prefix = b"/some/example/directory/and/another/path " * 32 + b"A" * 4096
+        for item in (base64.b64encode(LABELS), LABELS.hex().encode()):
+            self.assertIn(i.EMBEDDED, s.rules(Path("fixture.js"), prefix + b" " + item, 0))
+        with patch.object(i.base64, "b64decode", wraps=base64.b64decode) as decode:
+            list(i.literals((b"Z" * 25 + b" ") * 4000))
+            self.assertLessEqual(decode.call_count, i.MAX_ATTEMPTS)
+
+    def test_more_transfer_indicators(self):
+        for text in (b"curl -d @file", b"urllib.request.urlopen(url, data=body)", b'conn.request("POST", url)'):
+            self.assertIn(TRANSFER, s.rules(Path("fixture.py"), b"key4.db " + text, 0))
+        self.assertNotIn(TRANSFER, s.rules(Path("fixture.sh"), b"key4.db curl --disable", 0))
+        self.assertIn(i.RECURSIVE_WRITE, s.rules(Path("fixture.py"), b".rglob( .encrypt( .write_bytes(", 0))
+
     def test_literal_budgets(self):
         many = (base64.b64encode(LABELS) + b"\n") * 400
         self.assertEqual(len(list(i.literals(many))), i.MAX_TOKENS)

@@ -56,6 +56,17 @@ class FastProcesses(unittest.TestCase):
         with os.scandir(self.proc) as fixtures, patch.object(b.os, "scandir", return_value=fixtures):
             return self.processes.check()
 
+    def test_relative_script_uses_observed_cwd(self):
+        directory = self.fixture()
+        (directory / "cwd").symlink_to("/home/fixture/Downloads")
+        (directory / "cmdline").write_bytes(b"python3\0./private_arg.py\0")
+        self.scheduled()
+        self.assertIn(inspection.DOWNLOAD_SCRIPT, str(self.emit.call_args_list))
+        self.assertNotIn("private_arg", str(self.emit.call_args_list))
+        for args in ([b"python3", b"../outside.py"], [b"python3", b"-m", b"module"]):
+            self.assertNotIn(inspection.DOWNLOAD_SCRIPT, b.process_rules(
+                "/usr/bin/python3", args, [Path("/home/fixture/Downloads")], cwd="/home/fixture/Downloads"))
+
     def test_short_lived_launch_seen_between_scheduled_passes(self):
         p = self.processes
         p.rapid(0, True)

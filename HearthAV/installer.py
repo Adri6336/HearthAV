@@ -381,6 +381,9 @@ def main():
             receipt("removed")
             return
         prepare_definitions()
+        # FreshClam may outlive sudo's cached credentials. Revalidate at
+        # this boundary, before staging anything or passing data to sudo -n.
+        subprocess.run(["/usr/bin/sudo", "-v"], check=True, cwd="/", env=ENV)
         staged_install(blob)
         receipt("package_installed", package_sha256=guard.sha(blob))
         activate(monitor, layout)
