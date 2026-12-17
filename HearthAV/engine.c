@@ -247,6 +247,19 @@ static cl_error_t inspect_layer(cl_scan_layer_t *layer, void *context) {
         r->signal = "LAYER CHANGES";
     return CL_SUCCESS;
 }
+
+// The daily rescan loads the signed CLD itself. Keep its whole-file HSB
+// signatures and false-positive controls. The supervisor separately requires
+// an exact SHA-256 record because HSB can also contain older hash formats.
+static int daily_filter(const char *type, const char *name, unsigned int custom, void *context) {
+    (void)name;
+    if (custom || !type) return 1;
+    if (!strcmp(type, "hsb")) {
+        *(int *)context = 1;
+        return 0;
+    }
+    return strcmp(type, "fp") && strcmp(type, "sfp");
+}
 #endif
 
 int main(int argc, char **argv) {
@@ -254,7 +267,8 @@ int main(int argc, char **argv) {
         puts(cl_retdbdir());
         return 0;
     }
-    if (argc != 2 || geteuid() == 0) fail("run via hearthav as a desktop user");
+    int daily = argc == 3 && !strcmp(argv[2], "--daily-hash");
+    if ((argc != 2 && !daily) || geteuid() == 0) fail("run via hearthav as a desktop user");
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) fail("no_new_privs");
     umask(0077);
     isolate();
@@ -267,13 +281,24 @@ int main(int argc, char **argv) {
     check(cl_engine_set_num(engine, CL_ENGINE_MAX_RECURSION, 25));
     check(cl_engine_set_num(engine, CL_ENGINE_MAX_FILES, 20000));
     check(cl_engine_set_num(engine, CL_ENGINE_MAX_SCANTIME, 60000));
+    int found_hsb = 0;
+    const char *database = cl_retdbdir();
 #if CLAMAV_VERSION_NUM >= 0x010500
     // The library's clean-cache knows nothing about our advisory signals.
     check(cl_engine_set_num(engine, CL_ENGINE_DISABLE_CACHE, 1));
-    cl_engine_set_scan_callback(engine, inspect_layer, CL_SCAN_CALLBACK_PRE_SCAN);
+    if (daily) {
+        if (strcmp(database, "/var/lib/clamav")) fail("unsupported database location");
+        database = "/var/lib/clamav/daily.cld";
+        cl_engine_set_clcb_sigload(engine, daily_filter, &found_hsb);
+    } else {
+        cl_engine_set_scan_callback(engine, inspect_layer, CL_SCAN_CALLBACK_PRE_SCAN);
+    }
+#else
+    if (daily) fail("daily hash rescan unavailable");
 #endif
     unsigned int sigs = 0;
-    check(cl_load(cl_retdbdir(), engine, &sigs, CL_DB_STDOPT | CL_DB_OFFICIAL_ONLY));
+    check(cl_load(database, engine, &sigs, CL_DB_STDOPT | CL_DB_OFFICIAL_ONLY));
+    if (daily && !found_hsb) fail("no official HSB signatures");
     check(cl_engine_compile(engine));
     long long version = cl_engine_get_num(engine, CL_ENGINE_DB_VERSION, NULL);
     long long timestamp = cl_engine_get_num(engine, CL_ENGINE_DB_TIME, NULL);
@@ -281,7 +306,11 @@ int main(int argc, char **argv) {
     int abi = restrict_files(argv[1]);
     scan_filter();
     char buf[768];
-    snprintf(buf, sizeof(buf), "READY %s %u %lld %lld %d", cl_retver(), sigs, version, timestamp, abi);
+    if (daily)
+        snprintf(buf, sizeof(buf), "READY-HSB %s %u %lld %lld %d %u",
+                 cl_retver(), sigs, version, timestamp, abi, cl_retflevel());
+    else
+        snprintf(buf, sizeof(buf), "READY %s %u %lld %lld %d", cl_retver(), sigs, version, timestamp, abi);
     reply(buf);
     for (;;) {
         int fd = next_file();
@@ -293,6 +322,8 @@ int main(int argc, char **argv) {
                 CL_SCAN_HEURISTIC_ENCRYPTED_DOC | CL_SCAN_HEURISTIC_MACROS |
                 CL_SCAN_HEURISTIC_PHISHING_CLOAK | CL_SCAN_HEURISTIC_PARTITION_INTXN
         };
+        // No nested or normalized matches can stand in for an exact raw file.
+        if (daily) memset(&opts, 0, sizeof(opts));
 #if CLAMAV_VERSION_NUM >= 0x010500
         cl_verdict_t verdict = CL_VERDICT_NOTHING_FOUND;
         struct review review = {0};

@@ -1,5 +1,7 @@
 # Timing an automatic quarantine
 
+See the [new cold and warm guest measurements](VM-INTAKE.md) for the [exact SHA-256 verifier](DAILY-HASH.md) and its full-engine control. The historical direct timings below used full engines.
+
 **A fast alert can still precede containment by seconds.** In a local test on 16 December 2026, quarantine took **12.92 seconds** when the responder had to start a second engine on demand. With both engines already loaded, the median time from a confirmed EICAR finding to a completed automatic quarantine was **114.31 ms** across five trials. These are direct responder measurements. Discovery and the desktop relay can introduce additional delays. A process could finish before containment. The benchmark kept the harmless [EICAR test file](https://www.eicar.org/download-anti-malware-testfile/) without execute permissions and never launched it. This test provides no evidence of protection against unknown threats.
 
 ## What ran

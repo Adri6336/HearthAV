@@ -28,6 +28,10 @@ static void drain(void) {
 
 int main(int argc, char **argv) {
     assert(argc==2 && getuid()!=0);
+    char bash[]="/usr/bin/bash", php[]="/usr/bin/php8.1", ruby[]="/usr/bin/ruby3.0 (deleted)";
+    char python[]="/usr/bin/python3.10", similar[]="/usr/bin/bashful", no[]="bash";
+    assert(input_interpreter(bash) && input_interpreter(php) && input_interpreter(ruby));
+    assert(!input_interpreter(python) && !input_interpreter(similar) && !input_interpreter(no));
     owner=getuid();
     int fds[2];
     assert(!socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_NONBLOCK,0,fds));

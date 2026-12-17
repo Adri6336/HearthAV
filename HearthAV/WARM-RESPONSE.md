@@ -20,6 +20,6 @@ The private `~/.local/state/hearthav/responder.json` heartbeat contains only `re
 
 ## Timing and limits
 
-The subsecond goal starts **after the first confirmed signature**. With a warm worker present the relay shortens its usual 500 ms wakeup interval to 100 ms. Arrival, queueing, initial scanning, large files, busy disks, contention, loading signatures and unavailable desktop services can all increase exposure. A file may execute before detection. See [response measurements](RESPONSE-TIMING.md) for the exact test boundaries and [the execution barrier](SHIELD.md) for a separate prevention option.
+The subsecond goal starts **after the first confirmed signature**. With automatic quarantine enabled and a healthy managed monitor, the relay shortens its usual 500 ms wakeup interval to 100 ms. [On-demand verification](DAILY-HASH.md) can also use this interval. See [the latest VM results](VM-INTAKE.md) for the difference in coverage and start times. Arrival, queueing, initial scanning, large files, busy disks, contention, loading signatures and unavailable desktop services can all increase exposure. A file may execute before detection. See [response measurements](RESPONSE-TIMING.md) for the exact test boundaries and [the execution barrier](SHIELD.md) for a separate prevention option.
 
 Run `python3 -IB test_warm_response.py` from this directory for disposable-file tests with simulated signatures, signals and desktop jobs.

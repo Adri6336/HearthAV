@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Verify an optional, administrator-provisioned volume. Never mount or remount."""
+"""Verify an optional, administrator-provisioned mount. Never mount or remount."""
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import stat
@@ -9,6 +10,7 @@ from preservation import PIN, mount, opened, require, user
 
 
 BASE = Path("/srv/hearthav")
+SOURCE = Path("/var/lib/hearthav-inbox")
 REQUIRED = os.ST_NODEV | os.ST_NOSUID | os.ST_NOEXEC
 LOCAL = (b"ext4", b"xfs", b"btrfs", b"tmpfs")
 UNSAFE = "Cannot verify the dedicated Downloads and Quarantine mount"
@@ -51,24 +53,11 @@ def _admin_directory(info):
     return stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022
 
 
-def _dedicated(table, ident, parent, path):
-    entry = table.get(ident)
-    # Reject visible aliases (including bind mounts) and child mounts anywhere
-    # on the volume. A bind of a subdirectory also has a different root.
-    require(entry and ident != parent and entry.parent == parent and entry.target == os.fsencode(path)
-            and entry.root == b"/" and entry.filesystem in (b"ext4", b"xfs")
-            and all(other.parent != ident and other.device != entry.device
-                    for key, other in table.items() if key != ident), UNSAFE)
-
-
-def verify():
-    """Return the mount ID in this namespace or raise. Read-only service views are valid."""
-    uid = user()
-    volume = downloads().parent
+@contextmanager
+def _admin_path(path, table):
     fd = ident = None
     try:
-        table = mount_table()
-        for name in volume.parts:
+        for name in path.parts:
             child = os.open(name, PIN, dir_fd=fd)
             if fd is not None:
                 os.close(fd)
@@ -77,7 +66,62 @@ def verify():
             # Check the mount before reading metadata or traversing further.
             require(ident in table and table[ident].filesystem in LOCAL, UNSAFE)
             require(_admin_directory(os.fstat(fd)), UNSAFE)
-        _dedicated(table, ident, parent, volume)
+        require(os.readlink(f"/proc/self/fd/{fd}") == str(path), UNSAFE)
+        yield fd, ident, parent
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def _searchable(fd):
+    return os.access(f"/proc/self/fd/{fd}", os.X_OK, effective_ids=True)
+
+
+def _private_bind(table, ident, uid):
+    entry = table[ident]
+    # Never descend into the original tree. Pin its root-only parent, which
+    # must be on an ordinary filesystem mounted at /, /var or /var/lib.
+    with _admin_path(SOURCE, table) as (fd, backing, _):
+        require(stat.S_IMODE(os.fstat(fd).st_mode) == 0o700 and not _searchable(fd), UNSAFE)
+        origin = table[backing]
+        require(origin.device == entry.device and origin.filesystem == entry.filesystem
+                and origin.root == b"/" and origin.target in {os.fsencode(p) for p in SOURCE.parents},
+                UNSAFE)
+        source = os.fsencode(SOURCE / str(uid))
+        expected = source[len(origin.target.rstrip(b"/")):]
+        require(entry.root == expected, UNSAFE)
+        for key, other in table.items():
+            if key == ident:
+                continue
+            # No overmounts beneath the private source or additional views
+            # of the source tree, even via an alias of an ancestor directory.
+            require(other.target != source and not other.target.startswith(source + b"/"), UNSAFE)
+            if other.device != entry.device:
+                continue
+            require(other.root != expected and not other.root.startswith(expected + b"/"), UNSAFE)
+            ancestor = other.root.rstrip(b"/")
+            if expected.startswith(ancestor + b"/"):
+                require(other.target.rstrip(b"/") + expected[len(ancestor):] == source, UNSAFE)
+
+
+def _layout(table, ident, parent, path, uid):
+    entry = table.get(ident)
+    require(entry and ident != parent and entry.parent == parent and entry.target == os.fsencode(path)
+            and entry.filesystem in (b"ext4", b"xfs")
+            and all(row.parent != ident for row in table.values()), UNSAFE)
+    if entry.root == b"/":
+        require(all(row.device != entry.device for key, row in table.items() if key != ident), UNSAFE)
+    else:
+        _private_bind(table, ident, uid)
+
+
+def verify():
+    """Return the mount ID in this namespace or raise. Read-only service views are valid."""
+    uid = user()
+    volume = downloads().parent
+    table = mount_table()
+    with _admin_path(volume, table) as (fd, ident, parent):
+        _layout(table, ident, parent, volume, uid)
         for name in ("Downloads", "Quarantine"):
             with opened(name, PIN, fd) as node:
                 require(mount(node) == ident, UNSAFE)
@@ -86,8 +130,5 @@ def verify():
                         and stat.S_IMODE(info.st_mode) == 0o700, UNSAFE)
         require(os.fstatvfs(fd).f_flag & REQUIRED == REQUIRED
                 and os.readlink(f"/proc/self/fd/{fd}") == str(volume), UNSAFE)
-        _dedicated(mount_table(), ident, parent, volume)
+        _layout(mount_table(), ident, parent, volume, uid)
         return ident
-    finally:
-        if fd is not None:
-            os.close(fd)

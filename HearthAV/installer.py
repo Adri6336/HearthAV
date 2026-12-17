@@ -198,10 +198,11 @@ def guard_identity(*, allow_missing, identity=IDENTITY, description="HearthAV in
 
 def inventory(monitor, installed):
     check_prefixes()
-    others = [p for p in guard.WANTS.iterdir() if p.name.startswith("hearthav-monitor@") and p.name != monitor]
-    optional = monitor.replace("monitor@", "shield@")
-    others += [p for p in guard.WANTS.iterdir() if p.name.startswith("hearthav-shield@") and p.name != optional]
-    require(not os.path.lexists(guard.WANTS/optional) and
+    enabled = {p.name for p in guard.WANTS.iterdir() if p.name.startswith("hearthav-")}
+    others = {name for name in enabled if name.startswith("hearthav-monitor@") and name != monitor}
+    for role, optional in guard.optional_units(monitor).items():
+        others.update(name for name in enabled if name.startswith(f"hearthav-{role}@") and name != optional)
+        require(optional not in enabled and
                 run(SYSTEMCTL, "is-active", optional, check=False) in ("inactive", "failed", "unknown"),
                 "Disable and stop the optional "+optional+" before maintenance.")
     require(not others, "Another boot scanner is enabled. This installer manages one account per machine.")
@@ -228,17 +229,22 @@ def inventory(monitor, installed):
 
 def check_units(monitor):
     units = [(UPDATER, UPDATER)]
+    optional = {}
     if monitor:
-        units.extend(((GUARD, GUARD), (monitor, "hearthav-monitor@.service"),
-                      (monitor.replace("monitor@", "shield@"), "hearthav-shield@.service")))
+        units.extend(((GUARD, GUARD), (monitor, "hearthav-monitor@.service")))
+        optional = {unit: role for role, unit in guard.optional_units(monitor).items()}
+        units.extend((unit, f"hearthav-{role}@.service") for unit, role in optional.items())
     for name, fragment in units:
         output = run(SYSTEMCTL, "--system", "--no-pager", "show",
-                     "-p", "LoadState,FragmentPath,DropInPaths,NeedDaemonReload", name)
+                     "-p", "LoadState,FragmentPath,DropInPaths,NeedDaemonReload,"+guard.OPTIONAL_PROPERTIES, name)
         props = dict(row.split("=",1) for row in output.splitlines() if "=" in row)
         require(props.get("LoadState") == "loaded" and not props.get("DropInPaths")
                 and props.get("NeedDaemonReload") == "no" and props.get("FragmentPath") in
                 ("/lib/systemd/system/"+fragment, "/usr/lib/systemd/system/"+fragment),
                 "Unexpected effective unit, override or mask. Inspect systemctl cat "+name)
+        if name in optional:
+            require(not guard.optional_issues(optional[name], props),
+                    "Unexpected service identity or readiness settings. Inspect systemctl cat "+name)
 
 
 def prepare_definitions():

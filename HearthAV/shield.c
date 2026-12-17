@@ -27,6 +27,7 @@
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/syscall.h>
 #include <sys/un.h>
 #include <time.h>
@@ -493,7 +494,176 @@ static void progress(long now, unsigned long long missed) {
     if(send(notify_fd,msg,strlen(msg),MSG_DONTWAIT|MSG_NOSIGNAL)<0 &&
        errno!=EINTR && errno!=EAGAIN && errno!=ENOBUFS) fail("watchdog");
 }
+// Interpreter input gate. FAN_MARK_MOUNT must never extend to the root or
+// home filesystem. Pin a separate, admin-owned noexec mount at a fixed path.
+static uint64_t input_mount(int fd) {
+    struct statx info;
+    if(fd<0 || statx(fd,"",AT_EMPTY_PATH|AT_NO_AUTOMOUNT,STATX_MNT_ID,&info) ||
+       !(info.stx_mask&STATX_MNT_ID) || !info.stx_mnt_id) fail("mount identity");
+    return info.stx_mnt_id;
+}
+static int admin_dir(int base, const char *name) {
+    struct stat st;
+    int fd=openat(base,name,O_PATH|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+    if(fd<0 || fstat(fd,&st) || st.st_uid || (st.st_mode&0022)) fail("untrusted mount parent");
+    return fd;
+}
+static int input_root(int *base) {
+    int srv=admin_dir(AT_FDCWD,"/srv");
+    int parent=admin_dir(srv,"hearthav");
+    char id[32];
+    snprintf(id,sizeof(id),"%u",owner);
+    int root=admin_dir(parent,id);
+    uint64_t mount=input_mount(root);
+    struct statfs fs;
+    struct statvfs flags;
+    unsigned long required=ST_NODEV|ST_NOSUID|ST_NOEXEC;
+    if(mount==input_mount(parent) || fstatfs(root,&fs) ||
+       (fs.f_type!=EXT4_SUPER_MAGIC && fs.f_type!=XFS_SUPER_MAGIC) ||
+       fstatvfs(root,&flags) || (flags.f_flag&required)!=required) {
+        errno=EINVAL; fail("expected separate restricted Downloads mount");
+    }
+    const char *names[]={"Downloads","Quarantine"};
+    for(unsigned i=0;i<2;i++) {
+        int fd=openat(root,names[i],O_PATH|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+        struct stat st;
+        if(fd<0 || input_mount(fd)!=mount || fstat(fd,&st) || st.st_uid!=owner ||
+           (st.st_mode&07777)!=0700) { errno=EINVAL; fail("unsafe input directory"); }
+        close(fd);
+    }
+    // fanotify_mark with a null pathname requires a real directory FD.
+    int directory=openat(root,".",O_RDONLY|O_DIRECTORY|O_NONBLOCK|O_CLOEXEC);
+    if(input_mount(directory)!=mount) fail("changed input mount");
+    close(root);
+    *base=parent;
+    close(srv);
+    return directory;
+}
+// Read the kernel's executable link, never argv, comm, script contents or
+// the path of the file being opened. The policy covers these names only.
+static int input_interpreter(char *exe) {
+    static const char *const names[]={
+        "sh","bash","dash","zsh","ksh","ksh93","mksh","fish","yash","csh","tcsh",
+        "node","nodejs","deno","bun","perl","ruby","php","lua","luajit","tclsh","pwsh"
+    };
+    char *name=strrchr(exe,'/');
+    if(!name) return 0;
+    name++;
+    size_t n=strlen(name);
+    if(n>10 && !strcmp(name+n-10," (deleted)")) name[n-10]=0;
+    for(size_t i=0;i<sizeof(names)/sizeof(names[0]);i++)
+        if(!strcmp(name,names[i])) return 1;
+    static const char *const versioned[]={"perl","ruby","php","lua","tclsh","zsh"};
+    for(size_t i=0;i<sizeof(versioned)/sizeof(versioned[0]);i++) {
+        size_t len=strlen(versioned[i]);
+        if(!strncmp(name,versioned[i],len) && name[len]>='0' && name[len]<='9' &&
+           strspn(name+len,"0123456789.")==strlen(name+len)) return 1;
+    }
+    return 0;
+}
+static int input_deny(int proc, int pid) {
+    char link[48], exe[PATH_MAX];
+    snprintf(link,sizeof(link),"%d/exe",pid);
+    ssize_t n=readlinkat(proc,link,exe,sizeof(exe));
+    if(n<=0 || n>=(ssize_t)sizeof(exe)) {
+        // Do not wedge the entire desktop if another identity is unreadable.
+        gaps++;
+        return 0;
+    }
+    exe[n]=0;
+    return input_interpreter(exe);
+}
+static void input_filter(int proc, int base) {
+    struct sock_filter code[]={
+        LOAD(arch), BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,NATIVE_ABI,1,0),
+        BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_KILL_PROCESS), LOAD(nr),
+        REQUIRE(read,0,barrier), ALLOW(read),
+        REQUIRE(write,0,barrier), ALLOW(write),
+        REQUIRE(readlinkat,0,proc), ALLOW(readlinkat),
+        REQUIRE(statx,0,base), REQUIRE(statx,2,AT_SYMLINK_NOFOLLOW|AT_NO_AUTOMOUNT),
+        REQUIRE(statx,3,STATX_MNT_ID), ALLOW(statx),
+        REQUIRE(sendto,0,notify_fd), REQUIRE(sendto,4,0), CHECK(sendto,9,0,1), ALLOW(sendto),
+        PRESERVE(proc), PRESERVE(base), PRESERVE(barrier), PRESERVE(notify_fd), ALLOW(close),
+#ifdef SYS_poll
+        ALLOW(poll),
+#endif
+        ALLOW(ppoll), ALLOW(clock_gettime), ALLOW(restart_syscall),
+        ALLOW(rt_sigreturn), ALLOW(exit), ALLOW(exit_group), REFUSE
+    };
+    struct sock_fprog filter={.len=sizeof(code)/sizeof(code[0]),.filter=code};
+    if(syscall(SYS_seccomp,SECCOMP_SET_MODE_FILTER,0,&filter)) fail("input filter");
+    if(syscall(SYS_getpid)!=-1 || errno!=EPERM || read(proc,NULL,0)!=-1 || errno!=EPERM ||
+       open("/etc/passwd",O_RDONLY)!=-1 || errno!=EPERM) _exit(1);
+}
+static int input_gate(gid_t group) {
+    int base;
+    int root=input_root(&base);
+    uint64_t original=input_mount(root);
+    char id[32];
+    snprintf(id,sizeof(id),"%u",owner);
+    int proc=open("/proc",O_PATH|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+    struct statfs fs;
+    if(proc<0 || fstatfs(proc,&fs) || fs.f_type!=PROC_SUPER_MAGIC) fail("procfs");
+    barrier=fanotify_init(FAN_CLOEXEC|FAN_NONBLOCK|FAN_CLASS_CONTENT,
+                          O_RDONLY|O_LARGEFILE|O_NONBLOCK|O_CLOEXEC);
+    if(barrier<0 || fanotify_mark(barrier,FAN_MARK_ADD|FAN_MARK_MOUNT|FAN_MARK_ONLYDIR,
+                                  FAN_OPEN_PERM,root,NULL)) fail("mark restricted mount");
+    close(root);
+    // procfs checks both filesystem IDs when resolving another task's exe.
+    // Keep real and saved IDs on the locked service account.
+    if(!group || setresgid(-1,group,-1) || getegid()!=group ||
+       setresuid(-1,owner,-1) || geteuid()!=owner) fail("input identity");
+    drop();
+    input_filter(proc,base);
+    struct pollfd p={barrier,POLLIN,0};
+    long next=0;
+    for(;;) {
+        long now=monotime();
+        if(now>=next) {
+            // A replacement mount does not inherit the permission mark.
+            // Stop reporting readiness. A fresh service must validate it.
+            struct statx info;
+            if(statx(base,id,AT_SYMLINK_NOFOLLOW|AT_NO_AUTOMOUNT,STATX_MNT_ID,&info) ||
+               !(info.stx_mask&STATX_MNT_ID) || info.stx_mnt_id!=original) _exit(1);
+            char message[192];
+            int n=snprintf(message,sizeof(message),"READY=1\nWATCHDOG=1\nSTATUS=Interpreter gate denied=%llu unknown=%u overflow=%llu",denied,gaps,overflow);
+            if(n<=0 || n>=(int)sizeof(message) ||
+               send(notify_fd,message,n,MSG_DONTWAIT|MSG_NOSIGNAL)!=n) _exit(1);
+            next=now+1000;
+        }
+        int count=poll(&p,1,next-now);
+        if(!count || (count<0 && errno==EINTR)) continue;
+        if(count<0 || p.revents!=POLLIN) _exit(1);
+        _Alignas(struct fanotify_event_metadata) unsigned char data[8192];
+        ssize_t n=read(barrier,data,sizeof(data));
+        if(n<0 && (errno==EAGAIN || errno==EINTR)) continue;
+        if(n<0 && (errno==ESTALE || errno==ENOENT || errno==EACCES || errno==EPERM)) {
+            gaps++; continue;
+        }
+        if(n<=0) _exit(1);
+        for(struct fanotify_event_metadata *e=(void *)data; FAN_EVENT_OK(e,n);e=FAN_EVENT_NEXT(e,n)) {
+            if(e->vers!=FANOTIFY_METADATA_VERSION) _exit(1);
+            if(e->mask&FAN_Q_OVERFLOW) { overflow++; continue; }
+            if(e->fd<0 || !(e->mask&FAN_OPEN_PERM)) _exit(1);
+            int block=input_deny(proc,e->pid);
+            struct fanotify_response response={.fd=e->fd,.response=block ? FAN_DENY : FAN_ALLOW};
+            ssize_t rc;
+            do rc=write(barrier,&response,sizeof(response)); while(rc<0 && errno==EINTR);
+            int err=errno;
+            close(e->fd);
+            if(rc!=(ssize_t)sizeof(response)) {
+                if(rc<0 && err==ENOENT) continue;
+                _exit(1);
+            }
+            denied+=block;
+        }
+        if(n) _exit(1);
+    }
+}
+
 int main(int argc, char **argv) {
+    int inputs=argc==3 && !strcmp(argv[1],"--inputs");
+    if(inputs) { argc--; argv++; }
     if(argc!=2 || geteuid()==0 || geteuid()!=getuid() || !argv[1][0] || strlen(argv[1])>31 ||
        strspn(argv[1],"abcdefghijklmnopqrstuvwxyz0123456789_-")!=strlen(argv[1])) return refuse("invalid desktop account name");
     struct passwd *account=getpwnam("hearthav-shield");
@@ -509,6 +679,7 @@ int main(int argc, char **argv) {
     struct sockaddr_un addr={.sun_family=AF_UNIX,.sun_path="/run/systemd/notify"};
     notify_fd=socket(AF_UNIX,SOCK_DGRAM|SOCK_CLOEXEC,0);
     if(notify_fd<0 || connect(notify_fd,(struct sockaddr *)&addr,sizeof(addr))) fail("notify");
+    if(inputs) return input_gate(user->pw_gid);
     runtime=open(run,O_DIRECTORY|O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
     struct stat st;
     if(runtime<0 || fstat(runtime,&st) || st.st_uid!=getuid() || (st.st_mode&0022)) return refuse("unsafe service state directory");

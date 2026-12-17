@@ -27,9 +27,13 @@ The scanner blocks additional process creation, keyring, signaling and memory-re
 
 [Settings verification](PROTECTION.md#if-hearthav-cannot-verify-settings) binds action scope and effective preferences to the activity journal. This helps detect unsynchronized changes. The same user can still operate the legitimate controls. [Kernel policy](SHIELD.md) remains separate.
 
-An administrator can provision a [dedicated volume](MOUNT-POLICY.md) to remove the delay before directory registration. The kernel denies direct execution through the restricted mount while its flags hold. The monitor and responder check the relevant mount in their own namespaces. The application has no authority to provision or repair this mount. The two private siblings keep moves on one filesystem. Interpreters, aliases in other namespaces and copies outside the volume remain risks.
+An administrator can provision a [Downloads mount on existing local storage or a separate volume](MOUNT-POLICY.md) to remove the delay before directory registration. The kernel denies direct execution through the restricted mount while its flags hold. The monitor and responder check the relevant mount in their own namespaces. The application has no authority to provision or repair this mount. The two private siblings keep moves on one filesystem. Interpreters, aliases in other namespaces and copies outside the volume remain risks.
 
 The [warm responder](WARM-RESPONSE.md) keeps one independent engine available when opted in and resources allow. A private wakeup only requests a queue check. A malformed or timed-out exchange closes the scan channel so a late verdict cannot be reused. The vault rechecks file identity, metadata, digest and authorization before an automatic move. The same-account and rename limitations below still apply.
+
+The disabled-by-default [interpreter gate](INTERPRETERS.md) is a distinct system service with temporary CAP_SYS_ADMIN, CAP_SETUID and CAP_SETGID. It must operate in the target mount namespace and filters open requests from selected interpreters without reading downloaded contents. Unknown openers are allowed and reported. Read the [privilege boundary](INTERPRETERS.md#privilege-boundary) and the [voluntary Python launcher's limits](PYTHON-INTAKE.md) before deployment.
+
+A new [on-demand verifier](DAILY-HASH.md) uses libclamav to check official daily whole-file hash signatures independently of the monitor. A missing or unsupported hash requires the ordinary full verification path. Guard or policy failure prevents the action. See the [single-disk guest results](VM-INTAKE.md).
 
 ### Changes in 4.0
 

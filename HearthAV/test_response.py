@@ -71,7 +71,7 @@ class Responses(unittest.TestCase):
         extra.write_bytes(b"inert")
         extra.chmod(0o600)
 
-        def arriving():
+        def arriving(*_args):
             self.log.emit("match", extra, self.rule, self.sha)
             self.assertGreater(r.request(self.log, extra, self.sha, self.rule, self.config), 0)
             return self.engine

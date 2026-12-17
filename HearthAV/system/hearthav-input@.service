@@ -1,0 +1,42 @@
+[Unit]
+Description=HearthAV optional interpreter input protection for %i
+After=local-fs.target
+RequiresMountsFor=/srv/hearthav
+StartLimitIntervalSec=180
+StartLimitBurst=4
+
+[Service]
+Type=notify
+User=hearthav-shield
+Group=hearthav-shield
+WorkingDirectory=/
+ExecStart=/usr/lib/hearthav/hearth-shield --inputs %i
+NotifyAccess=main
+WatchdogSec=6s
+WatchdogSignal=SIGKILL
+TimeoutStartSec=10s
+TimeoutStopSec=3s
+Restart=on-failure
+RestartSec=10s
+# Install a single mount mark before permanently clearing capability sets.
+# Mount namespaces would target a private copy instead of the desktop mount.
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SETUID CAP_SETGID
+AmbientCapabilities=CAP_SYS_ADMIN CAP_SETUID CAP_SETGID
+NoNewPrivileges=yes
+UMask=0077
+MemoryMax=24M
+LimitCORE=0
+TasksMax=1
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+SystemCallArchitectures=native
+SystemCallFilter=~@mount @module @swap @reboot @raw-io @debug @obsolete @resources @keyring bpf io_uring_setup io_uring_enter io_uring_register
+SystemCallErrorNumber=EPERM
+SyslogIdentifier=hearthav-input
+
+[Install]
+WantedBy=multi-user.target

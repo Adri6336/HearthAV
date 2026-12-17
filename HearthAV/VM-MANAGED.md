@@ -1,6 +1,8 @@
 # Managed Downloads and quarantine in disposable Linux VMs
 
-**16 December 2026 · Development build · Linux x86-64**
+**16 December 2026 · Development build 8b781fb · Linux x86-64**
+
+The [next set of guest tests](VM-INTAKE.md) covers existing storage, interpreter input and cold response. The measurements below refer to the earlier dedicated-volume implementation.
 
 Three fresh KVM guests denied **120 of 120 first launches** on the dedicated volume before the monitor or desktop responder started. With independent verification ready, all **ten** automatic quarantines completed within **218 ms** of the first committed detection. The second result covers small, sequential test files on one machine. Cold starts and slower systems can exceed one second.
 

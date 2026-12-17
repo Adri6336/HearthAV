@@ -22,7 +22,7 @@ def show_status():
     boot_ready = True
     policy = audit.downloads_policy()
     if policy in ("ready", "unavailable"):
-        print("Dedicated noexec volume in this session ·", policy)
+        print("Downloads noexec mount in this session ·", policy)
         if policy == "unavailable":
             boot_ready = False
     if s.HERE == Path("/usr/lib/hearthav"):
@@ -33,6 +33,12 @@ def show_status():
         print("Boot guard ·", {"ready": "healthy", "pending": "checking startup services",
                                "alert": "ALERT, inspect the system journal"}[state])
         print("Automatic quarantine verifier ·", audit.verifier_status(d, health))
+        gate = health.get("interpreter_gate", {})
+        if gate:
+            print("Interpreter gate ·", gate["state"], "·", gate.get("denied", 0), "denials ·",
+                  gate.get("unknown", 0), "unknown openers ·", gate.get("overflow", 0), "overflows")
+            if gate["state"] in ("unconfirmed", "degraded"):
+                boot_ready = False
         shield = guard.shield_status()
         print("Fanotify barrier ·", shield["state"], "·", shield["directories"], "directories ·",
               shield["blocked"], "denials ·", shield["system_changes"], "protected changes")

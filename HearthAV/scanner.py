@@ -7,6 +7,7 @@ import mountpolicy
 import functools
 import os
 from pathlib import Path
+import pwd
 import re
 import socket
 import stat
@@ -239,6 +240,8 @@ def database_stamp():
 
 
 class Engine:
+    _daily = False
+
     def __init__(self, *, startup_check=None):
         self.proc = self.sock = self.tmp = None
         self.info = {}
@@ -250,11 +253,17 @@ class Engine:
             self.tmp = tempfile.TemporaryDirectory(prefix="hearthav-", dir="/tmp")
             self.sock, child = socket.socketpair(type=socket.SOCK_SEQPACKET)
             with child:
+                command = [str(HERE / "hearth-engine"), self.tmp.name]
+                if self._daily:
+                    command.append("--daily-hash")
                 self.proc = subprocess.Popen(
-                    [str(HERE / "hearth-engine"), self.tmp.name], stdin=child,
+                    command, stdin=child, stderr=subprocess.DEVNULL if self._daily else None,
                     stdout=subprocess.DEVNULL, cwd=self.tmp.name,
                     env={"PATH": "/usr/bin:/bin", "LANG": "C", "TMPDIR": self.tmp.name})
-            self.sock.settimeout(120)
+            if self._daily:
+                self.sock.settimeout(3)
+            else:
+                self.sock.settimeout(120)
             if startup_check is not None:
                 # A warm responder can lose consent, its parent or memory
                 # headroom while signatures load. Preserve the overall deadline.
@@ -268,11 +277,15 @@ class Engine:
                         break
                     startup_check()
             reply = self.receive().split()
-            if len(reply) != 6 or reply[0] != "READY":
+            if self._daily:
+                if len(reply) != 7 or reply[0] != "READY-HSB" or not reply[1].startswith("1.5."):
+                    raise RuntimeError("unsupported daily hash worker")
+                self.feature = int(reply[6])
+            elif len(reply) != 6 or reply[0] != "READY":
                 raise RuntimeError("invalid ClamAV startup response")
             self.info = dict(engine=reply[1], signatures=int(reply[2]), database=int(reply[3]),
                              db_time=int(reply[4]), landlock=int(reply[5]))
-            self.sock.settimeout(80)
+            self.sock.settimeout(3 if self._daily else 80)
         except BaseException:
             self.close()
             raise
@@ -330,6 +343,165 @@ class Engine:
 
     def __exit__(self, *exc):
         self.close()
+
+
+DAILY = Path("/var/lib/clamav/daily.cld")
+
+
+def _daily_owners():
+    try:
+        uid = pwd.getpwnam("clamav").pw_uid
+    except KeyError:
+        uid = 0
+    return 0, uid if 0 < uid < 1000 else 0
+
+
+def _daily_identity():
+    """Only the fixed system database and its trusted updater can supply a CLD."""
+    owners = _daily_owners()
+    if database_directory() != DAILY.parent or os.path.lexists(DAILY.with_suffix(".cvd")):
+        raise ValueError("Unsupported daily database layout")
+    parents = []
+    for folder in reversed(DAILY.parents):
+        st = folder.lstat()
+        allowed = owners if folder == DAILY.parent else owners[:1]
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid not in allowed or st.st_mode & 0o022:
+            raise ValueError("Untrusted database directory")
+        parents.append((st.st_dev, st.st_ino, st.st_uid, st.st_mode))
+    st = DAILY.lstat()
+    if (not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid not in owners
+            or st.st_mode & 0o7022 or not 0 < st.st_size <= 512 * 1024**2):
+        raise ValueError("Untrusted daily database")
+    return tuple(parents), stamp(st)
+
+
+def _daily_records(fd, length):
+    """Read bounded, plain CLD members without extracting or decompressing anything.
+
+    This is only an eligibility filter. Libclamav must authenticate the same
+    archive and independently return a strong match before any response.
+    """
+    pos = 512  # ClamAV header, followed by an uncompressed V7 tar archive.
+    members = {}
+    while pos < length:
+        block = os.pread(fd, 512, pos)
+        if len(block) != 512 or len(members) >= 512 or block[156:] != bytes(356):
+            raise ValueError("Unsupported daily archive")
+        name = block[:100].rstrip(b"\0")
+        size = int(block[124:136].rstrip(b"\0"), 8)
+        checksum = int(block[148:156].rstrip(b"\0"), 8)
+        if (not re.fullmatch(rb"[a-zA-Z0-9._-]{1,99}", name) or name in members
+                or checksum != sum(block[:148]) + 8 * 32 or size < 0):
+            raise ValueError("Ambiguous database member")
+        members[name] = (pos + 512, size)
+        pos += 512 + (size + 511) // 512 * 512
+    if pos != length or {n for n in members if n.endswith(b".info")} != {b"daily.info"}:
+        raise ValueError("Unsupported database manifest")
+
+    def member(name, limit):
+        offset, size = members.get(name, (0, 0))
+        if not 0 < size <= limit:
+            raise ValueError("Missing or oversized database member")
+        data = os.pread(fd, size, offset)
+        if len(data) != size or not data.endswith(b"\n"):
+            raise ValueError("Incomplete database member")
+        return data
+
+    info = member(b"daily.info", 65536).splitlines()
+    if len(info) < 3 or not info[-1].startswith(b"DSIG:"):
+        raise ValueError("Missing database signature")
+    header = info[0].split(b":")
+    if len(header) != 9 or header[0] != b"ClamAV-VDB":
+        raise ValueError("Malformed daily header")
+    files = {}
+    for line in info[1:-1]:
+        name, size, digest_hex = line.split(b":")
+        if name in files or name not in members or members[name][1] != int(size):
+            raise ValueError("Incomplete daily database")
+        files[name] = digest_hex
+    hsb = member(b"daily.hsb", 16 * 1024**2)
+    if files.get(b"daily.hsb") != hashlib.sha256(hsb).hexdigest().encode():
+        raise ValueError("Daily hash member mismatch")
+    return int(header[2]), int(header[8]), int(header[4]), b"\n" + hsb
+
+
+def _daily_snapshot():
+    identity = _daily_identity()
+    with regular(DAILY) as fd:
+        if stamp(os.fstat(fd)) != identity[1]:
+            raise ValueError("Daily database replaced")
+        version, created, min_feature, data = _daily_records(fd, identity[1][2])
+        if identity != _daily_identity() or not -3600 <= time.time() - created < STALE:
+            raise ValueError("Daily database stale or changed")
+    return identity, version, created, min_feature, data
+
+
+def _exact_record(data, sha, reason, *, size=None, feature=None):
+    # .hsb is a mixed format. Ignore MD5, SHA-1, wildcard sizes, duplicate
+    # records and rules with unsupported version ranges.
+    if type(sha) is not str or not re.fullmatch("[0-9a-f]{64}", sha):
+        return False
+    prefix = b"\n" + sha.encode() + b":"
+    offset = data.find(prefix)
+    if offset == -1 or data.rfind(prefix) != offset:
+        return False
+    start = offset + len(prefix)
+    end = data.find(b"\n", start, start + 256)
+    if end == -1:
+        return False
+    match = re.fullmatch(rb"([1-9][0-9]{0,8}):([A-Za-z0-9_.-]{1,180})(?::([0-9]{1,4}))?", data[start:end])
+    return bool(match and not match[2].startswith((b"Heuristics.", b"PUA."))
+                and (size is None or size == int(match[1]))
+                and (feature is None or feature >= int(match[3] or 0))
+                and reason == "ClamAV · " + match[2].decode("ascii"))
+
+
+def daily_candidate(sha, reason):
+    """Cheap preflight hint only. It never authenticates a signature."""
+    try:
+        return _exact_record(_daily_snapshot()[-1], sha, reason)
+    except (ValueError, OSError, RuntimeError, subprocess.SubprocessError):
+        return False
+
+
+class DailyEngine(Engine):
+    """Independent confirmation only. Never use a miss as a clean verdict."""
+    _daily = True
+
+    def __init__(self, *, startup_check=None):
+        self.identity, version, created, minimum, self.records = _daily_snapshot()
+        super().__init__(startup_check=startup_check)
+        try:
+            if (version != self.info["database"] or created != self.info["db_time"]
+                    or not 0 < minimum <= self.feature):
+                raise ValueError("Daily worker version mismatch")
+            self.current()
+        except BaseException:
+            self.close()
+            raise
+
+    def current(self):
+        if (self.proc.poll() is not None or self.sock.fileno() < 0 or self.identity != _daily_identity()
+                or database_stamp() != self.db or not -3600 <= time.time() - self.info["db_time"] < STALE):
+            raise ValueError("Daily worker or database changed")
+
+    def supports(self, sha, reason):
+        return _exact_record(self.records, sha, reason, feature=self.feature)
+
+    def scan(self, fd):
+        self.current()
+        before = os.fstat(fd)
+        if not stat.S_ISREG(before.st_mode) or not 0 < before.st_size <= LIMIT:
+            return None
+        result = super().scan(fd)
+        if not result or result[0] != "match":
+            return None
+        actual = digest(fd, before.st_size)
+        self.current()
+        if (stamp(os.fstat(fd)) == stamp(before)
+                and _exact_record(self.records, actual, result[1], size=before.st_size, feature=self.feature)):
+            return result
+        return None
 
 
 DOC = {".jpg", ".jpeg", ".png", ".pdf", ".doc", ".docx", ".txt", ".gif",

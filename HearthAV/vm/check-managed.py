@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -IB
 # SPDX-License-Identifier: GPL-2.0-only
-"""Exercise an offline, disposable Linux desktop account with a dedicated Downloads volume."""
+"""Exercise a managed account with existing storage or a second disposable volume."""
 import argparse
 import json
 import os
@@ -21,6 +21,9 @@ set -eu
 grep -qw hearth_vm_fixture /proc/cmdline || exit 1
 trap 'rc=$?; trap - EXIT; set +e
 if test "$rc" != 0; then
+    sleep 1
+    systemctl --no-pager status hearthav-input@alex
+    journalctl --no-pager -u hearthav-input@alex -n 15
     systemctl --no-pager status hearthav-guard hearthav-monitor@alex clamav-freshclam
     journalctl --no-pager -u hearthav-guard -u hearthav-monitor@alex -u clamav-freshclam -n 45
     cat /run/hearthav-guard/health.json /home/alex/.local/state/hearthav/status.json
@@ -49,6 +52,48 @@ chown 1000:1000 .config/user-dirs.dirs
 chmod 600 .config/user-dirs.dirs
 as_user /usr/bin/python3 -IBS /usr/lib/hearthav/guard.py verify
 as_user /usr/bin/python3 -IBS /race.py
+"""
+BIND = r"""
+source=/var/lib/hearthav-inbox
+mkdir -m 0700 "$source"
+mkdir -m 0755 "$source"/1000
+mount --bind "$source"/1000 "$install_root"
+mount -o remount,bind,nodev,noexec,nosuid "$install_root"
+test "$(stat -c %d /)" = "$(stat -c %d "$install_root")"
+if as_user test -x "$source"; then exit 1; fi
+echo EXISTING_STORAGE
+"""
+INPUTS = r"""
+unit=hearthav-input@alex.service
+root="$install_root/Downloads"
+if ! systemctl start "$unit"; then
+    journalctl --no-pager -u "$unit"
+    exit 1
+fi
+pid=$(systemctl show "$unit" -p MainPID --value)
+cat "/proc/$pid/status" | grep -E 'Uid:|Gid:|Cap|NoNewPrivs|Seccomp'
+readlink "/proc/$pid/ns/mnt"
+readlink /proc/self/ns/mnt
+test "$(grep CapEff "/proc/$pid/status" | awk '{print $2}')" = 0000000000000000
+test "$(grep -w Seccomp "/proc/$pid/status" | awk '{print $2}')" = 2
+as_user /bin/sh -ec 'mkdir -p "$HOME/.local/share/hearthav/python"
+    echo "import json; print(json.dumps(73))" > "$HOME/.local/share/hearthav/python/test.py"
+    chmod 700 "$HOME/.local/share/hearthav/python"
+    chmod 600 "$HOME/.local/share/hearthav/python/test.py"
+    echo "echo allowed" > "$HOME/Downloads/outside"'
+as_user /usr/bin/python3 -IBS /inputs.py
+launcher=/usr/lib/hearthav/script_guest.py
+out=$(as_user /usr/bin/python3 -IBS "$launcher" /home/alex/.local/share/hearthav/python/test.py 2>&1) || { echo "$out"; exit 1; }
+test "$out" = 73
+for target in /home/alex/Downloads/outside "$root/doc"; do
+    if err=$(as_user /usr/bin/python3 -IBS "$launcher" -c 'import sys; open(sys.argv[1])' "$target" 2>&1); then exit 1; fi
+    echo "$err" | grep PermissionError
+done
+echo PYTHON_LANDLOCK_PASS
+as_user /usr/bin/unlink "$root/doc"
+sleep 1
+systemctl show "$unit" -p StatusText --value | grep -E '^Interpreter gate denied=[1-9]'
+test "$(systemctl show "$unit" -p MainPID --value)" = "$pid"
 """
 NEGATIVE = r"""
 as_user /usr/bin/python3 -IBS /race.py --pause
@@ -193,8 +238,27 @@ def prepare(base, guest, args):
     sender.chmod(0o755)
     shutil.copy(HERE/"race.py", guest/"race.py")
     check = CHECK
+    if args.bind:
+        start, end = check.index("test -b /dev/vdb"), check.index('chmod 755 "$install_root"')
+        check = check[:start] + BIND + check[end:]
+    if args.inputs:
+        for binary in ("/usr/bin/dash", "/usr/bin/bash"):
+            shutil.copy(binary, guest/binary.lstrip("/"))
+            copy_deps(binary, guest)
+        shutil.copy(HERE/"inputs.py", guest/"inputs.py")
+        (wants/"hearthav-input@alex.service").symlink_to("/usr/lib/systemd/system/hearthav-input@.service")
+        check += INPUTS
     if args.race_only:
         check += NEGATIVE
+        if args.inputs:
+            check += r"""
+sleep 2
+if systemctl is-active --quiet hearthav-input@alex.service; then exit 1; fi
+systemctl stop hearthav-input@alex.service
+if systemctl start hearthav-input@alex.service; then exit 1; fi
+systemctl stop hearthav-input@alex.service
+echo INPUT_MOUNT_LOSS_REFUSED
+"""
     else:
         check += SERVICES
         if args.calibrate:
@@ -202,7 +266,31 @@ def prepare(base, guest, args):
             check += READY
         else:
             shutil.copy(HERE/"quarantine.py", guest/"quarantine.py")
-            check += "as_user /usr/bin/python3 -IBS /quarantine.py\n"
+            if args.cold:
+                shutil.copy(HERE/"cold.py", guest/"cold.py")
+                if args.drop_cache:
+                    (guest/"ready.py").write_text(CHECK_READY)
+                    check += READY + r"""
+grep -qw hearth_vm_fixture /proc/cmdline || exit 1
+sync
+echo 3 > /proc/sys/vm/drop_caches
+echo GUEST_CACHES_DROPPED
+"""
+                control = " --full-control" if args.full_control else ""
+                check += "as_user /usr/bin/python3 -IBS /cold.py --samples 5" + control + "\n"
+            else:
+                check += "as_user /usr/bin/python3 -IBS /quarantine.py\n"
+    if args.inputs and not args.race_only:
+        check += r"""
+systemctl is-active --quiet hearthav-input@alex.service
+test "$(systemctl show hearthav-input@alex.service -p MainPID --value)" = "$pid"
+as_user /usr/bin/python3 -IBS -c 'import sys
+sys.path.insert(0,"/usr/lib/hearthav")
+import guard
+gate = guard.health().get("interpreter_gate")
+print("VERIFIED_GATE", gate)
+assert gate == dict(state="active", denied=40, unknown=0, overflow=0)'
+"""
     (guest/"check").write_text(check+"echo MANAGED-VM-PASS\n")
     init = guest/"init"
     init.write_text(init.read_text().replace("chown -R 0:0 /etc", "chown -R 0:0 /var /etc"))
@@ -221,11 +309,18 @@ def main():
     parser.add_argument("--kvm", action="store_true", help="use the host's existing /dev/kvm access")
     parser.add_argument("--long-startup", action="store_true")
     parser.add_argument("--require-subsecond", action="store_true",
-                        help="fail if any measured warm detection-to-commit upper bound reaches 1 s")
+                        help="fail if any measured detection-to-commit upper bound reaches 1 s")
+    parser.add_argument("--bind", action="store_true", help="use only the existing root filesystem")
+    parser.add_argument("--inputs", action="store_true", help="test the optional interpreter opening policy")
+    parser.add_argument("--drop-cache", action="store_true", help="drop guest caches once after monitor startup")
+    parser.add_argument("--full-control", action="store_true", help="also measure a full independent load")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--race-only", action="store_true")
     mode.add_argument("--calibrate", action="store_true")
+    mode.add_argument("--cold", action="store_true", help="start a new independent engine for each trial")
     args = parser.parse_args()
+    if (args.full_control or args.drop_cache) and not args.cold:
+        parser.error("--full-control and --drop-cache require --cold")
     if args.require_subsecond and (args.calibrate or args.race_only):
         parser.error("the latency goal requires the full managed run")
     os.umask(0o022)
@@ -241,6 +336,8 @@ def main():
                "console=ttyS0 root=/dev/vda rw init=/init panic=-1 loglevel=3 hearth_vm_fixture "
                "systemd.show_status=0 systemd.log_target=console"]
         for name, size, stage in (("guest", "1200M", ["-d", guest]), ("inbox", "128M", [])):
+            if args.bind and name == "inbox":
+                continue
             disk = base/(name+".raw")
             subprocess.run(["mke2fs", "-q", "-t", "ext4", *stage, "-F", "-E", "root_owner=0:0",
                             disk, size], check=True)
@@ -264,7 +361,9 @@ def main():
                     print(value, flush=True)
                     if value in ("MANAGED-VM-EXIT 0", "MANAGED-VM-PASS"):
                         marks.add(value)
-                    if value.startswith("HEARTHAV_QUARANTINE {"):
+                    if args.cold and value.startswith("COLD_RESULT {"):
+                        timing = json.loads(value.split(" ", 1)[1])["upper_ms"]
+                    elif not args.cold and value.startswith("HEARTHAV_QUARANTINE {"):
                         report = json.loads(value.split(" ", 1)[1])
                         if report.get("stage") == "pass":
                             timing = report["slowest_upper_ms"]

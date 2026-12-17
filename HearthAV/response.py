@@ -5,7 +5,7 @@
 The boot monitor remains read-only over downloads. A desktop job independently
 rechecks evidence. No arbitrary process control, deletion or permanent stop.
 """
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, ExitStack
 import fcntl
 import os
 from pathlib import Path
@@ -240,6 +240,68 @@ def confirm(db, ident, options, expected):
         raise ValueError("State changed while verifying")
 
 
+class OnDemand(ExitStack):
+    """One cold job. Select the verifier before doing anything to a file."""
+    def __init__(self):
+        super().__init__()
+        self.daily = self.full = None
+        self.manifest = None
+
+    def _installed(self):
+        check = guard.verify()
+        health = guard.health()
+        status = notify.load(scanner.STATE / "status.json")
+        if (not check["ok"] or not check.get("manifest") or
+                self.manifest is not None and check["manifest"] != self.manifest or
+                guard.readiness(health) != "ready" or notify.issues(health, status, int(time.time())) or
+                status.get("xdg_changed") or not status.get("engine")):
+            raise ValueError("Unverified on-demand response")
+        self.manifest = check["manifest"]
+        return status
+
+    def _current(self):
+        status = self._installed()
+        engine = self.daily or self.full
+        if (engine.info["database"] != status.get("database") or
+                engine.db != scanner.database_stamp() or engine.proc.poll() is not None or
+                engine.sock.fileno() < 0):
+            raise ValueError("Independent verifier or definitions changed")
+        if self.daily:
+            self.daily.current()
+
+    def inspect(self, original, options):
+        path, sha, reason = original
+        if notify.MANAGED:
+            self._installed()
+        if (self.full is None and notify.MANAGED and options["auto_quarantine"]
+                and not options["pause_process"]):
+            candidate = None
+            try:
+                if self.daily is None and scanner.daily_candidate(sha, reason):
+                    self.daily = self.enter_context(scanner.DailyEngine())
+                if self.daily and self.daily.supports(sha, reason):
+                    hits, actual, tag = scanner.inspect_file(path, self.daily)
+                    if (tag and actual == sha and ("match", reason) in hits
+                            and not any(level in ("error", "limit") for level, _ in hits)):
+                        candidate = hits, actual, tag
+            except (ValueError, OSError, RuntimeError):
+                # A narrow verifier cannot establish cleanliness or authorize
+                # on a partial result. Re-run the ordinary full check below.
+                pass
+            if candidate:
+                self._current()
+                return self.daily, candidate, self._current
+        if self.full is None:
+            self.close()
+            self.daily = None
+            if notify.MANAGED:
+                self._installed()
+            self.full = self.enter_context(scanner.Engine())
+        if notify.MANAGED:
+            self._current()
+        return self.full, scanner.inspect_file(path, self.full), self._current if notify.MANAGED else None
+
+
 def handle(log, engine, ident, *, current=None):
     options = preferences.read(log)
     if not (options["pause_process"] or options["auto_quarantine"]):
@@ -250,9 +312,12 @@ def handle(log, engine, ident, *, current=None):
         current()
     original = evidence(log.db, ident, options)
     path, sha, reason = original
+    if isinstance(engine, OnDemand):
+        engine, (hits, actual, tag), current = engine.inspect(original, options)
+    else:
+        hits, actual, tag = scanner.inspect_file(path, engine)
     if not -3600 <= time.time() - engine.info["db_time"] < scanner.STALE:
         raise ValueError("Stale definitions")
-    hits, actual, tag = scanner.inspect_file(path, engine)
     if (
         not tag
         or actual != sha
@@ -354,7 +419,7 @@ def run():
     with closing(events.Log()) as log, exclusive():
         ids = claim(log, LIMIT)
         if ids:
-            with scanner.Engine() as engine:
+            with OnDemand() as engine:
                 return drain(log, engine, ids)
         return 0
 

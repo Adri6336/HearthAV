@@ -78,6 +78,86 @@ class MountPolicy(unittest.TestCase):
         path = Path(os.readlink(f"/proc/self/fd/{fd}"))
         return b"2" if path.is_relative_to(self.volume) else b"1"
 
+    def bind(self):
+        self.source = self.home.parent / "var/lib/hearthav-inbox"
+        self.source.mkdir(mode=0o700, parents=True)
+        self.replace(policy, "SOURCE", self.source)
+        self.replace(policy, "_searchable", lambda fd: False)
+        self.raw_source = os.fsencode(self.source / str(os.getuid()))
+        self.table[b"2"] = self.table[b"2"]._replace(device=b"8:1", root=self.raw_source)
+
+    def test_bind_on_existing_storage_with_read_only_service_paths(self):
+        self.bind()
+        # The original directory under SOURCE is inaccessible. Verification
+        # only needs to see the search-restricted parent and the mounted copy.
+        self.table[b"3"] = policy.Entry(b"1", b"8:1", b"/home", b"/home", b"ext4")
+        self.table[b"4"] = policy.Entry(b"3", b"8:1", b"/home/user/state", b"/home/user/state", b"ext4")
+        self.flags |= os.ST_RDONLY
+        self.assertEqual(scanner.response_root(), self.root)
+        result = audit.invoke("hearthav_security", {})
+        self.assertEqual(result["downloads_policy"]["state"], "ready")
+        self.assertTrue(result["downloads_mount"]["noexec"])
+        self.flags = policy.REQUIRED
+        key = vault.isolate(self.file, self.sha)
+        self.assertEqual((self.vault / key / "payload").read_bytes(), b"fixture")
+        self.assertEqual(vault.restore(key), self.file)
+
+    def test_bind_separate_var_filesystem(self):
+        self.bind()
+        var = self.source.parent.parent
+        self.table[b"3"] = policy.Entry(b"1", b"8:3", b"/", os.fsencode(var), b"xfs")
+        self.table[b"2"] = self.table[b"2"]._replace(
+            device=b"8:3", root=self.raw_source[len(os.fsencode(var)):], filesystem=b"xfs")
+
+        def separate_var(fd):
+            path = Path(os.readlink(f"/proc/self/fd/{fd}"))
+            return b"3" if path.is_relative_to(var) else self.mount_id(fd)
+
+        with patch.object(policy, "mount", separate_var):
+            self.assertEqual(policy.verify(), b"2")
+            self.table[b"2"] = self.table[b"2"]._replace(root=self.raw_source)
+            self.assertIsNone(scanner.response_root())
+
+    def test_bind_requires_unsearchable_private_source_parent(self):
+        self.bind()
+        self.source.chmod(0o750)
+        self.unavailable()
+        self.source.chmod(0o700)
+        with patch.object(policy, "_searchable", return_value=True):
+            self.unavailable()
+        self.source.rmdir()
+        self.source.symlink_to(self.home)
+        self.unavailable()
+
+    def test_bind_requires_matching_origin_and_flags(self):
+        self.bind()
+        entry = self.table[b"2"]
+        for changed in (entry._replace(device=b"8:9"), entry._replace(root=self.raw_source + b"1"),
+                        entry._replace(filesystem=b"xfs"), entry._replace(root=b"/other")):
+            self.table[b"2"] = changed
+            self.unavailable()
+        self.table[b"2"] = entry
+        self.flags ^= os.ST_NOEXEC
+        self.unavailable()
+
+    def test_bind_rejects_ancestor_subtree_and_source_aliases(self):
+        self.bind()
+        for root in (b"/", os.fsencode(self.source.parent), os.fsencode(self.source),
+                     self.raw_source, self.raw_source + b"/Downloads"):
+            self.table[b"3"] = policy.Entry(b"1", b"8:1", root, b"/other", b"ext4")
+            self.unavailable()
+        for target in (self.raw_source, self.raw_source + b"/nested"):
+            self.table[b"3"] = policy.Entry(b"1", b"8:3", b"/", target, b"xfs")
+            self.unavailable()
+        self.table[b"3"] = policy.Entry(b"2", b"8:3", b"/", b"/nested", b"xfs")
+        self.unavailable()
+
+    def test_bind_rechecks_aliases_before_returning(self):
+        self.bind()
+        alias = policy.Entry(b"1", b"8:1", self.raw_source, b"/alias", b"ext4")
+        with patch.object(policy, "mount_table", side_effect=[self.table, self.table | {b"3": alias}]):
+            self.assertIsNone(scanner.response_root())
+
     def test_snapshot_and_read_only_monitor(self):
         self.assertIn(self.root, scanner.desktop_dirs())
         self.assertEqual(scanner.response_root(), self.root)

@@ -746,6 +746,7 @@ class Window(Gtk.Window):
                 state = guard.readiness(health) if health is not None else "portable"
                 d["verifier_status"] = audit.verifier_status(d, health) if health is not None else None
                 d["volume_policy"] = audit.downloads_policy()
+                d["input_gate"] = (health or {}).get("interpreter_gate", {})
                 hit = (
                     self.log.open_matches(d.get("started", 0))
                     if d.get("counts", {}).get("match")
@@ -799,7 +800,9 @@ class Window(Gtk.Window):
                 )
                 quiet = True
         volume = d.get("volume_policy")
-        if volume == "unavailable" or (shield and shield["state"] in ("stale", "degraded")):
+        gate = d.get("input_gate", {})
+        if (volume == "unavailable" or (shield and shield["state"] in ("stale", "degraded"))
+                or gate.get("state") in ("degraded", "unconfirmed")):
             title, quiet = "Check kernel protection coverage", False
         if d.get("audit", {}).get("valid") is False:
             title, quiet = "Critical · Check activity integrity", False
@@ -828,7 +831,7 @@ class Window(Gtk.Window):
         mode = "Energy saver" if d.get("power", {}).get("economy") else "Normal power"
         if volume in ("ready", "unavailable") or (shield and shield["state"] != "off"):
             if volume in ("ready", "unavailable"):
-                policy = "Noexec volume" if volume == "ready" else "Check volume"
+                policy = "Noexec mount" if volume == "ready" else "Check mount"
             else:
                 policy = "Downloads barrier" if shield["state"] == "active" else "Check barrier"
             response = policy if response == "Alerts only" else policy + "\nAuto response"
@@ -890,7 +893,10 @@ class Window(Gtk.Window):
         )
         lines = []
         if volume in ("ready", "unavailable"):
-            lines.append("Dedicated noexec volume in this session    " + volume)
+            lines.append("Downloads noexec mount in this session    " + volume)
+        if gate and (gate["state"] != "off" or volume == "ready"):
+            lines.append(f"Interpreter gate    {gate['state']}    ·    {gate.get('denied', 0)} denials    ·    "
+                         f"{gate.get('unknown', 0)} unknown openers    ·    {gate.get('overflow', 0)} overflows")
         if shield and shield["state"] != "off":
             lines.append(
                 f"Fanotify barrier    {shield['state'].capitalize()}    ·    {shield['directories']} directories    ·    "

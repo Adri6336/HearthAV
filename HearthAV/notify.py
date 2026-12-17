@@ -151,6 +151,7 @@ def findings(cursor, *, verified=True):
 
 job = None
 MANAGED = Path(__file__).resolve() == Path("/usr/lib/hearthav/notify.py")
+ON_DEMAND = False
 RESPONDER = ["/usr/bin/python3", "-I", "-B", "-S", "/usr/lib/hearthav/response.py"]
 RELOAD = 3
 
@@ -175,6 +176,7 @@ class WarmRelay:
     """Own one independent process. No request data crosses either private pipe."""
     def __init__(self):
         self.worker = None
+        self.opted_in = False
         self.waiting = self.retry_at = 0
 
     def check(self, cursor, health, status, now):
@@ -183,6 +185,8 @@ class WarmRelay:
         enabled = bool(MANAGED and isinstance(protections, dict)
                        and protections.get("auto_quarantine") is True and status.get("engine")
                        and not issues(health, status, now) and guard.readiness(health) == "ready")
+        self.opted_in = enabled
+        enabled = enabled and not ON_DEMAND
         finished = None
         worker = self.worker
         if worker is not None:
@@ -345,11 +349,13 @@ def wait_status(fd):
     worker = warm_relay.worker
     # The independent verifier only needs a wakeup. Keep a smaller
     # coalescing window for that path without periodic idle polling.
-    interval = min(0.1, MIN_INTERVAL) if worker is not None else MIN_INTERVAL
+    interval = min(0.1, MIN_INTERVAL) if worker is not None or warm_relay.opted_in else MIN_INTERVAL
     if worker is not None:
         poll.register(worker.stdout, select.POLLIN)
     start = time.monotonic()
-    deadline = start + FALLBACK
+    # A second detection can arrive as a one-shot job exits. Revisit the
+    # queue promptly even if the last status change preceded that exit.
+    deadline = start + (0.1 if job is not None else FALLBACK)
     try:
         while True:
             left = deadline - time.monotonic()
@@ -401,5 +407,8 @@ def relay():
 if __name__ == "__main__":
     if os.geteuid() == 0:
         raise SystemExit("Desktop account required")
+    if sys.argv[1:] not in ([], ["--on-demand"]):
+        raise SystemExit("Usage: notify.py [--on-demand]")
+    ON_DEMAND = bool(sys.argv[1:])
     os.umask(0o077)
     relay()

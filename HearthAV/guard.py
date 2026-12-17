@@ -24,9 +24,13 @@ SOURCES = {f"{LIB}/{name}": name for name in (
     "guard.py", "notify.py", "hearthav", "hearth-engine", "decisions.py", "audit.py",
     "audit_mcp.py", "events.py", "behavior.py", "monitor.py", "scanner.py", "vault.py",
     "hearth-shield", "inspection.py", "investigation.py", "browser.py", "preservation.py",
-    "desktop.py", "ledger.py", "adaptive.py", "preferences.py", "response.py", "mountpolicy.py")}
+    "desktop.py", "ledger.py", "adaptive.py", "preferences.py", "response.py", "mountpolicy.py",
+    "script_guest.py")}
+OPTIONAL = ("shield", "input")
+OPTIONAL_PROPERTIES = "Type,User,Group,NotifyAccess,WatchdogUSec"
+for role in OPTIONAL:
+    SOURCES[f"usr/lib/systemd/system/hearthav-{role}@.service"] = f"system/hearthav-{role}@.service"
 SOURCES.update({
-    "usr/lib/systemd/system/hearthav-shield@.service": "system/hearthav-shield@.service",
     SYSUSERS: "system/hearthav.conf",
     "usr/lib/systemd/system/hearthav-guard.service": "system/hearthav-guard.service",
     "usr/lib/systemd/system/hearthav-monitor@.service": "system/hearthav-monitor@.service",
@@ -264,7 +268,7 @@ def during_shutdown(issues, prior):
     Retain earlier failures and all integrity or configuration evidence.
     Never treat a failed query as evidence that shutdown is in progress.
     """
-    inactive = {"monitor_inactive", "updates_inactive", "shield_inactive"} - set(prior)
+    inactive = {role+"_inactive" for role in ("monitor", "updates", *OPTIONAL)} - set(prior)
     if not inactive.intersection(issues):
         return issues
     try:
@@ -278,27 +282,58 @@ def during_shutdown(issues, prior):
     return issues
 
 
-def units(observations=None):
+def optional_units(monitor):
+    return {role: monitor.replace("monitor@", role+"@", 1) for role in OPTIONAL}
+
+
+def optional_issues(role, props):
+    issues = []
+    if props.get("User") != "hearthav-shield" or props.get("Group") != "hearthav-shield":
+        issues.append(role+"_identity")
+    if (props.get("Type") != "notify" or props.get("NotifyAccess") != "main"
+            or props.get("WatchdogUSec") in (None, "", "0", "infinity")):
+        issues.append(role+"_watchdog_disabled")
+    return issues
+
+
+def input_status(properties):
+    # Advisory only. One inaccessible opener does not disable quarantine.
+    status = properties.get("StatusText", "")
+    match = re.fullmatch(r"Interpreter gate denied=(\d{1,20}) unknown=(\d{1,10}) overflow=(\d{1,20})",
+                         status, re.ASCII)
+    if not match or properties.get("ActiveState") != "active" or optional_issues("input", properties):
+        return {"state": "unconfirmed"}
+    denied, unknown, overflow = map(int, match.groups())
+    return dict(state="degraded" if unknown or overflow else "active",
+                denied=denied, unknown=unknown, overflow=overflow)
+
+
+def units(observations=None, *, inputs=None):
     """Query the effective system units from PID 1. Never run a command found in a unit."""
-    names = ["hearthav-guard.service", "clamav-freshclam.service"]
+    names = [("hearthav-guard.service", "guard"), ("clamav-freshclam.service", "updates")]
     gaps = []
     try:
-        names += sorted(p.name for p in WANTS.iterdir() if INSTANCE.fullmatch(p.name))
+        enabled = {p.name for p in WANTS.iterdir() if p.name.startswith("hearthav-")}
     except OSError:
         return ["unit_inventory_unavailable"]
-    if len(names) == 2:
+    monitors = sorted(name for name in enabled if INSTANCE.fullmatch(name))
+    if not monitors:
         gaps.append("no_boot_scanner")
-    for unit in names[2:]:
-        shield = unit.replace("monitor@", "shield@")
-        if os.path.lexists(WANTS/shield):
-            names.append(shield)
-    for unit in names[:18]:
-        role = "guard" if unit == names[0] else "updates" if unit == names[1] else "monitor"
-        if unit.startswith("hearthav-shield@"):
-            role = "shield"
+    if inputs is not None:
+        inputs["state"] = "off"
+    names.extend((monitor, "monitor") for monitor in monitors)
+    expected = {unit: role for monitor in monitors for role, unit in optional_units(monitor).items()}
+    names.extend((unit, role) for unit, role in expected.items() if unit in enabled)
+    for role in OPTIONAL:
+        if any(name.startswith(f"hearthav-{role}@") and name not in expected for name in enabled):
+            gaps.append(role+"_orphan")
+    for unit, role in names[:18]:
+        if role == "input" and inputs is not None:
+            inputs["state"] = "unconfirmed"
         try:
             check = subprocess.run(["/usr/bin/systemctl", "--system", "--no-pager", "--full", "show",
-                                    "-p", "ActiveState,SubState,UnitFileState,FragmentPath,DropInPaths,NeedDaemonReload,StatusText,NotifyAccess,WatchdogUSec",
+                                    "-p", "ActiveState,SubState,UnitFileState,FragmentPath,DropInPaths,"
+                                          "NeedDaemonReload,StatusText,"+OPTIONAL_PROPERTIES,
                                     unit], env={"PATH": "/usr/bin:/bin", "LANG": "C"}, stdout=subprocess.PIPE,
                                    stderr=subprocess.DEVNULL, text=True, timeout=4, check=True)
             props = dict(line.split("=", 1) for line in check.stdout.splitlines() if "=" in line)
@@ -313,13 +348,15 @@ def units(observations=None):
                 observations[unit] = props.get("StatusText", "")
             if role != "updates":
                 template = unit if role == "guard" else f"hearthav-{role}@.service"
-                if role == "shield" and (props.get("NotifyAccess") != "main" or
-                                         props.get("WatchdogUSec") in (None,"0","infinity")):
-                    gaps.append("shield_watchdog_disabled")
+                if role in OPTIONAL:
+                    gaps.extend(optional_issues(role, props))
                 if (props.get("FragmentPath") not in ("/lib/systemd/system/"+template,
                                                       "/usr/lib/systemd/system/"+template)
                         or props.get("DropInPaths") or props.get("NeedDaemonReload") == "yes"):
                     gaps.append(role+"_override")
+                if (role == "input" and inputs is not None and len(monitors) == 1 and
+                        not any(issue.startswith("input_") for issue in gaps)):
+                    inputs.update(input_status(props))
         except (OSError, subprocess.SubprocessError, ValueError):
             gaps.append(role+"_check_failed")
     if len(names) > 18:
@@ -705,7 +742,8 @@ def watch():
         now = int(time.time())
         # Allow the other units to finish their initial dependency jobs.
         observations = {}
-        services = units(observations) + definitions() if count >= 2 else []
+        inputs = {"state": "unconfirmed"}
+        services = units(observations, inputs=inputs) + definitions() if count >= 2 else []
         services = during_shutdown(services, previous.get("problems", []))
         anchor = previous.get("audit_anchor")
         if len(observations) > 1:
@@ -727,6 +765,7 @@ def watch():
             report(5, "activity_anchored", **anchor)
         state["audit_anchor"] = public["audit_anchor"] = anchor
         public["unit_checks_pending"] = count < 2
+        public["interpreter_gate"] = inputs
         if state != previous:
             atomic(PERSIST, state, 0o600)
         atomic(RUNTIME, public, 0o644)
