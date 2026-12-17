@@ -18,6 +18,7 @@ import time
 import behavior as bh
 import adaptive
 import browser
+import core_alerts
 import guard
 import inspection
 import notify
@@ -423,6 +424,7 @@ class Monitor:
         self.shield = {}
         self.shield_misses = 0
         self.shield_wake = ShieldWake()
+        self.kernel_alerts = core_alerts.Alerts()
         self.sweeps = deque()
         self.stop = False
         self.last_reconcile = 0
@@ -643,6 +645,7 @@ class Monitor:
                     audit=self.integrity, watches=len(self.watches.paths), pending=remaining, enumerating=bool(self.sweeps),
                     checked_processes=self.process_count, startup=len(self.startup.checked),
                     mappings=dict(self.processes.stats) if self.processes else {},
+                    kernel_alerts=self.kernel_alerts.state,
                     counts=counts, last_walk=self.last_reconcile, early_review_drops=self.quick.dropped,
                     last_drained=self.last_full, coverage_errors=self.coverage_errors,
                     baseline=self.profile.summary(), power=self.power, browser=self.browser.status, shield=self.shield,
@@ -740,6 +743,8 @@ class Monitor:
                         drained = True
                 request = self.worker.request_id
                 periodic = now >= publish_at
+                if periodic and os.environ.get("HEARTHAV_BOOT") == "1":
+                    self.kernel_alerts.poll(self.emit)
                 self.refresh_shield(time.monotonic(), periodic)
                 if self.reviews.take(time.monotonic()) or periodic or configured or request != published_request:
                     published_request = request

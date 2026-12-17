@@ -1,0 +1,145 @@
+#!/usr/bin/python3 -IBS
+# SPDX-License-Identifier: GPL-2.0-only
+"""Replay deterministic, synthetic kernel event records through the advisory engine."""
+from collections import Counter
+import json
+import os
+from pathlib import Path
+import resource
+from statistics import median
+import sys
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "HearthAV"))
+from core import Stream
+
+
+TRIALS = 3
+CYCLES = 1024
+BATCH = 32
+UID = 1000
+
+
+def trace(group, index, data, expected):
+    """Reuse PIDs with fresh start times. Each cycle takes one synthetic second."""
+    base = (index + 1) * 1_000_000_000
+    pid = 200 + (index % 64) * 16
+    ts = base + 1_000_000
+    inode = 1000 + index * 100
+
+    def emit(proc, name, kind, category="other", file=0, *, parent=None, signal=None):
+        nonlocal ts
+        ts += 1_000_000
+        record = dict(v=1, kind=kind, uid=UID, ts=ts, pid=pid+proc, start=base+proc,
+                      ppid=1 if parent is None else pid+parent,
+                      pstart=1 if parent is None else base+parent, cgroup=42, comm=name,
+                      dev=1 if file else 0, ino=inode+file if file else 0)
+        record["class"] = category
+        if kind in ("connect", "sendmsg"):
+            record["external"] = True
+        data.extend(json.dumps(record, separators=(",", ":")).encode("ascii"))
+        data.append(10)
+        if signal:
+            expected[signal, pid+proc, base+proc, ts] += 1
+
+    if group == "developer":
+        emit(0, "cargo", "exec", file=1)
+        emit(0, "cargo", "connect", "tcp")
+        emit(1, "cargo", "fork", parent=0)
+        emit(1, "rustc", "exec", file=2, parent=0)
+        for f in range(3, 23):
+            emit(1, "rustc", "open", file=f, parent=0)
+        emit(1, "rustc", "write", file=23, parent=0)
+        emit(1, "rustc", "exit", parent=0)
+        emit(0, "cargo", "exit")
+        emit(2, "firefox", "exec", file=24)
+        emit(2, "firefox", "open", "credential", 25)
+        emit(2, "firefox", "sendmsg", "tcp")
+        emit(2, "firefox", "write", "download", 26)
+        emit(2, "firefox", "exit")
+        emit(3, "code", "exec", file=27)
+        emit(3, "code", "mprotect")
+        for _ in range(6):
+            emit(3, "code", "write", "document", 28)
+        emit(3, "code", "exit")
+    elif group == "benign_overlap":
+        # Legitimate dependency access over SSH and bulk document sync can
+        # satisfy the rules. Count these advisories separately and explicitly.
+        emit(0, "cargo", "exec", file=1)
+        emit(1, "cargo", "fork", parent=0)
+        emit(1, "ssh", "exec", file=2, parent=0)
+        emit(1, "ssh", "open", "credential", 3, parent=0)
+        emit(1, "ssh", "connect", "tcp", parent=0)
+        emit(1, "ssh", "exit", parent=0)
+        emit(0, "cargo", "exit")
+        emit(2, "syncthing", "exec", file=4)
+        for f in range(5, 10):
+            emit(2, "syncthing", "write", "document", f)
+        emit(2, "syncthing", "exit")
+    else:
+        emit(0, "pip", "exec", file=1)
+        emit(1, "pip", "fork", parent=0)
+        emit(1, "python3", "exec", file=2, parent=0)
+        emit(1, "python3", "open", "credential", 3, parent=0)
+        emit(1, "python3", "exit", parent=0)
+        emit(0, "pip", "sendmsg", "dns", signal="credential_egress")
+        emit(0, "pip", "exit")
+        emit(2, "curl", "write", "download", 4)
+        emit(2, "curl", "exit")
+        emit(3, "python3", "open", "other", 4)
+        emit(3, "python3", "write", "persistence", 5, signal="persistence_write")
+        emit(3, "python3", "exit")
+        emit(4, "tool", "memfd")
+        emit(4, "tool", "execveat", signal="memory_execution")
+        emit(4, "tool", "exit")
+        for f in range(6, 11):
+            emit(5, "tool", "write", "document", f, signal="document_burst" if f == 10 else None)
+        emit(5, "tool", "exit")
+
+
+def measure(group):
+    stream = Stream(UID)
+    events = elapsed = missed = extra = targets = 0
+    advisories = Counter()
+    for start in range(0, CYCLES, BATCH):
+        data, expected = bytearray(), Counter()
+        for i in range(start, start + BATCH):
+            trace(group, i, data, expected)
+        events += data.count(b"\n")
+        targets += expected.total()
+        records = bytes(data)
+        results = []
+        before = time.perf_counter_ns()
+        for offset in range(0, len(records), 16384):
+            results.extend(stream.feed(records[offset:offset+16384]))
+        elapsed += time.perf_counter_ns() - before
+        if stream.partial:
+            raise RuntimeError("Truncated fixture batch")
+        actual = Counter((a["rule"], a["pid"], a["start"], a["ts"]) for a in results)
+        advisories.update(a["rule"] for a in results)
+        missed += (expected - actual).total()
+        extra += (actual - expected).total()
+    return (dict(events=events, expected=targets, missed=missed, extra=extra,
+                 advisories=dict(advisories)), round(events * 1e9 / elapsed))
+
+
+def main():
+    if not os.getuid() or os.getuid() != os.geteuid():
+        raise SystemExit("Run as an ordinary user.")
+    failed = False
+    report = dict(python=sys.version.split()[0], trials=TRIALS, cycles_per_trial=CYCLES)
+    for group in ("developer", "benign_overlap", "positive"):
+        trials = [measure(group) for _ in range(TRIALS)]
+        metrics = trials[0][0]
+        if any(result != metrics for result, _ in trials):
+            raise RuntimeError("Inconsistent results across trials")
+        rates = [rate for _, rate in trials]
+        report[group] = dict(metrics, events_per_second=rates, median=median(rates))
+        failed |= bool(metrics["missed"] or (group != "benign_overlap" and metrics["extra"]))
+    report["peak_rss_kib"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

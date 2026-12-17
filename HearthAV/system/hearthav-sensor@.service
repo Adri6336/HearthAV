@@ -1,0 +1,45 @@
+[Unit]
+Description=HearthAV kernel event sensor and behavior alerts for UID %i
+After=local-fs.target
+Before=systemd-user-sessions.service
+StartLimitIntervalSec=180
+StartLimitBurst=3
+
+[Service]
+Type=notify
+NotifyAccess=all
+WatchdogSec=10s
+WatchdogSignal=SIGKILL
+TimeoutStartSec=20s
+DynamicUser=yes
+User=hearth-sensor-%i
+ExecStart=/usr/lib/hearthav-core/hearth-sensor --service %i
+RuntimeDirectory=hearthav-sensor-%i
+RuntimeDirectoryMode=0755
+TimeoutStopSec=3s
+Restart=on-failure
+RestartSec=3s
+CapabilityBoundingSet=CAP_BPF CAP_PERFMON
+AmbientCapabilities=CAP_BPF CAP_PERFMON
+NoNewPrivileges=yes
+UMask=0077
+LimitMEMLOCK=16M
+MemoryMax=128M
+LimitCORE=0
+TasksMax=2
+ProtectHome=yes
+ProtectSystem=strict
+ProtectControlGroups=yes
+PrivateDevices=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+SystemCallArchitectures=native
+SystemCallFilter=~@mount @module @swap @reboot @raw-io @debug @obsolete @resources @keyring io_uring_setup io_uring_enter io_uring_register
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

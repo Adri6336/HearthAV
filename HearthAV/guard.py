@@ -27,7 +27,7 @@ SOURCES = {f"{LIB}/{name}": name for name in (
     "audit_mcp.py", "events.py", "behavior.py", "monitor.py", "scanner.py", "vault.py",
     "hearth-shield", "inspection.py", "investigation.py", "browser.py", "preservation.py",
     "desktop.py", "ledger.py", "adaptive.py", "preferences.py", "response.py", "resume.py", "mountpolicy.py",
-    "script_guest.py")}
+    "script_guest.py", "core_alerts.py", "correlation.py")}
 LSM_LIB = "usr/lib/hearthav-lsm"
 LSM_FLAG = "hearth-lsm.enabled"
 LSM_MARKER = b"1\n"

@@ -87,6 +87,10 @@ def show_status():
             if last:
                 print("Last critical system change ·", events.format_time(last["time"]), ", ".join(last["reasons"]))
     print("HearthAV ·", d.get("phase") if d["active"] else "Monitor inactive or heartbeat missing")
+    if d["active"] and d.get("kernel_alerts") in ("connected", "unavailable"):
+        print("Kernel behavior alerts ·", d["kernel_alerts"])
+        if d["kernel_alerts"] == "unavailable":
+            boot_ready = False
     if not d.get("phase"):
         return 2
     if d.get("engine"):
