@@ -26,7 +26,14 @@ SOURCES = {f"{LIB}/{name}": name for name in (
     "hearth-shield", "inspection.py", "investigation.py", "browser.py", "preservation.py",
     "desktop.py", "ledger.py", "adaptive.py", "preferences.py", "response.py", "mountpolicy.py",
     "script_guest.py")}
-OPTIONAL = ("shield", "input")
+LSM_LIB = "usr/lib/hearthav-lsm"
+LSM_FLAG = "hearth-lsm.enabled"
+LSM_MARKER = b"1\n"
+DESK = "/" + LSM_LIB + "/hearth-desk"
+# The opt-in build stages this flag alongside guard.py. Removing or adding
+# the flag after packaging causes an inventory mismatch on verification.
+LSM = os.path.lexists(Path(__file__).with_name(LSM_FLAG))
+OPTIONAL = ("shield", "input") + (("lsm",) if LSM else ())
 OPTIONAL_PROPERTIES = "Type,User,Group,NotifyAccess,WatchdogUSec"
 for role in OPTIONAL:
     SOURCES[f"usr/lib/systemd/system/hearthav-{role}@.service"] = f"system/hearthav-{role}@.service"
@@ -43,6 +50,19 @@ LINKS = {"usr/bin/hearthav": "../lib/hearthav/hearthav",
          "usr/lib/systemd/user/graphical-session.target.wants/hearthav-notify.service":
              "../hearthav-notify.service"}
 EXEC = {LIB+"/hearthav", LIB+"/hearth-engine", LIB+"/hearth-shield"}
+BYTECODE = {}
+if LSM:
+    # Only the version-pinned edition ships checked-hash bytecode. Each
+    # entry is independently authenticated along with the source file.
+    for module in ("scanner", "inspection", "mountpolicy", "events", "decisions",
+                   "ledger", "preservation", "vault", "notify", "preferences"):
+        BYTECODE[f"{LIB}/__pycache__/{module}.cpython-310.pyc"] = f"{LIB}/{module}.py"
+    SOURCES.update({cache: SOURCES[src] for cache, src in BYTECODE.items()})
+    SOURCES[LIB+"/"+LSM_FLAG] = LSM_FLAG
+    for helper in ("hearth-desk", "hearth-gate"):
+        relative = LSM_LIB+"/"+helper
+        SOURCES[relative] = helper
+        EXEC.add(relative)
 ORIGINAL_WATCH = ("etc/ld.so.preload", "etc/crontab", "etc/cron.d", "etc/xdg/autostart", "etc/profile.d",
          "etc/systemd/system", "etc/systemd/user", "etc/pam.d", "etc/ssh/sshd_config",
          "etc/ssh/sshd_config.d", "etc/sudoers", "etc/sudoers.d", "etc/polkit-1/rules.d")
@@ -112,7 +132,8 @@ def verify(root=Path("/"), owner=0):
             raise ValueError("manifest metadata")
         expected = manifest["sha256"]
         if (manifest["version"] != RELEASE or not isinstance(expected, dict)
-                or set(expected) != set(SOURCES) or manifest["links"] != LINKS):
+                or set(expected) != set(SOURCES) or manifest["links"] != LINKS
+                or (LSM and expected.get(LIB+"/"+LSM_FLAG) != sha(LSM_MARKER))):
             raise ValueError("unexpected inventory")
     except (ValueError, KeyError, TypeError, OSError, RecursionError):
         return {"ok": False, "manifest": None, "failures": [{"path": MANIFEST, "cause": "manifest_invalid"}]}
@@ -134,10 +155,19 @@ def verify(root=Path("/"), owner=0):
             failures.append(dict(path=relative, cause="missing"))
         except (ValueError, OSError):
             failures.append(dict(path=relative, cause="metadata_or_access"))
-    for directory in (LIB, "usr/share/hearthav"):
+    directories = [LIB, "usr/share/hearthav"]
+    if BYTECODE:
+        directories.append(LIB+"/__pycache__")
+    if LSM or os.path.lexists(root/LSM_LIB):
+        directories.append(LSM_LIB)
+    if not LSM and os.path.lexists(root/"usr/lib/systemd/system/hearthav-lsm@.service"):
+        failures.append(dict(path="usr/lib/systemd/system/hearthav-lsm@.service", cause="unexpected_entries"))
+    for directory in directories:
         try:
             trusted_parent(root, directory+"/x", owner)
             inventory = {str(path.relative_to(root)) for path in (root/directory).iterdir()}
+            if directory == LIB and BYTECODE:
+                inventory.discard(LIB+"/__pycache__")
             if inventory - set(SOURCES) - {MANIFEST}:
                 failures.append(dict(path=directory, cause="unexpected_entries"))
         except (ValueError, OSError):
@@ -308,7 +338,7 @@ def input_status(properties):
                 denied=denied, unknown=unknown, overflow=overflow)
 
 
-def units(observations=None, *, inputs=None):
+def units(observations=None, *, inputs=None, lsm=None):
     """Query the effective system units from PID 1. Never run a command found in a unit."""
     names = [("hearthav-guard.service", "guard"), ("clamav-freshclam.service", "updates")]
     gaps = []
@@ -321,6 +351,8 @@ def units(observations=None, *, inputs=None):
         gaps.append("no_boot_scanner")
     if inputs is not None:
         inputs["state"] = "off"
+    if lsm is not None:
+        lsm["state"] = "off"
     names.extend((monitor, "monitor") for monitor in monitors)
     expected = {unit: role for monitor in monitors for role, unit in optional_units(monitor).items()}
     names.extend((unit, role) for unit, role in expected.items() if unit in enabled)
@@ -328,6 +360,8 @@ def units(observations=None, *, inputs=None):
         if any(name.startswith(f"hearthav-{role}@") and name not in expected for name in enabled):
             gaps.append(role+"_orphan")
     for unit, role in names[:18]:
+        if role == "lsm" and lsm is not None:
+            lsm["state"] = "unconfirmed"
         if role == "input" and inputs is not None:
             inputs["state"] = "unconfirmed"
         try:
@@ -350,10 +384,16 @@ def units(observations=None, *, inputs=None):
                 template = unit if role == "guard" else f"hearthav-{role}@.service"
                 if role in OPTIONAL:
                     gaps.extend(optional_issues(role, props))
+                if role == "lsm" and (props.get("StatusText") != "Downloads exec and interpreter hooks active"
+                                      or props.get("ActiveState") != "active"):
+                    gaps.append("lsm_unconfirmed")
                 if (props.get("FragmentPath") not in ("/lib/systemd/system/"+template,
                                                       "/usr/lib/systemd/system/"+template)
                         or props.get("DropInPaths") or props.get("NeedDaemonReload") == "yes"):
                     gaps.append(role+"_override")
+                if (role == "lsm" and lsm is not None and len(monitors) == 1
+                        and not any(issue.startswith("lsm_") for issue in gaps)):
+                    lsm["state"] = "active"
                 if (role == "input" and inputs is not None and len(monitors) == 1 and
                         not any(issue.startswith("input_") for issue in gaps)):
                     inputs.update(input_status(props))
@@ -743,7 +783,8 @@ def watch():
         # Allow the other units to finish their initial dependency jobs.
         observations = {}
         inputs = {"state": "unconfirmed"}
-        services = units(observations, inputs=inputs) + definitions() if count >= 2 else []
+        lsm = {"state": "unconfirmed"}
+        services = units(observations, inputs=inputs, lsm=lsm) + definitions() if count >= 2 else []
         services = during_shutdown(services, previous.get("problems", []))
         anchor = previous.get("audit_anchor")
         if len(observations) > 1:
@@ -766,6 +807,8 @@ def watch():
         state["audit_anchor"] = public["audit_anchor"] = anchor
         public["unit_checks_pending"] = count < 2
         public["interpreter_gate"] = inputs
+        if LSM:
+            public["downloads_gate"] = lsm
         if state != previous:
             atomic(PERSIST, state, 0o600)
         atomic(RUNTIME, public, 0o644)

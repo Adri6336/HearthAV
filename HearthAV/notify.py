@@ -71,6 +71,8 @@ def issues(health, status, now):
         return "Activity verification failed"
     if status.get("config_error"):
         return "Preferences could not be verified"
+    if guard.LSM and health.get("downloads_gate", {}).get("state") == "active" and status.get("lsm_scope") is not True:
+        return "Downloads folder outside the kernel policy"
     if not status.get("engine") and now-number(status,"started") > 150:
         return "Scanning engine unavailable"
     if status.get("engine") and not -3600 <= now-number(status,"db_time") < 72*3600:
@@ -157,8 +159,9 @@ RELOAD = 3
 
 
 def launch(*, warm=False):
+    command = [guard.DESK, "respond"] if MANAGED and guard.LSM else RESPONDER
     return subprocess.Popen(
-        [*RESPONDER, "--warm"] if warm else RESPONDER,
+        [*command, "--warm"] if warm else command,
         stdin=subprocess.PIPE if warm else subprocess.DEVNULL,
         stdout=subprocess.PIPE if warm else subprocess.DEVNULL,
         bufsize=0, close_fds=True, cwd="/",
@@ -349,7 +352,12 @@ def wait_status(fd):
     worker = warm_relay.worker
     # The independent verifier only needs a wakeup. Keep a smaller
     # coalescing window for that path without periodic idle polling.
-    interval = min(0.1, MIN_INTERVAL) if worker is not None or warm_relay.opted_in else MIN_INTERVAL
+    interval = MIN_INTERVAL
+    if worker is not None:
+        interval = min(0.1, interval)
+    elif warm_relay.opted_in:
+        # A cold verifier still needs its own startup time after the wakeup.
+        interval = min(0.025, interval)
     if worker is not None:
         poll.register(worker.stdout, select.POLLIN)
     start = time.monotonic()

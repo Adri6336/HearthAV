@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Cold response integration on disposable files. All native verdicts here are fixtures."""
 from pathlib import Path
+import hashlib
 import sys
 import time
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import guard
@@ -33,20 +34,109 @@ class Cold(unittest.TestCase):
         self.replace(notify, "MANAGED", new=True)
         self.replace(scanner, "database_stamp", return_value=("stable",))
         self.candidate = self.replace(scanner, "daily_candidate", return_value=True)
+        self.pattern_candidate = self.replace(scanner, "daily_pattern_candidate", return_value=False)
         self.fast = self.replace(scanner, "DailyEngine")
+        self.pattern = self.replace(scanner, "DailyPatternEngine")
         self.full = self.replace(scanner, "Engine")
-        for factory in (self.fast, self.full):
+        for factory in (self.fast, self.pattern, self.full):
             worker = Mock(info=dict(db_time=now, database=42), db=("stable",))
             worker.proc.poll.return_value = None
             worker.sock.fileno.return_value = 5
             worker.scan.return_value = ("match", self.rule)
             factory.return_value.__enter__.return_value = worker
         self.worker = self.fast.return_value.__enter__.return_value
+        self.pattern_worker = self.pattern.return_value.__enter__.return_value
         self.normal = self.full.return_value.__enter__.return_value
+
+    def add_request(self, name):
+        path = self.path.with_name(name)
+        content = ("inert " + name).encode()
+        path.write_bytes(content)
+        path.chmod(0o600)
+        digest = hashlib.sha256(content).hexdigest()
+        self.log.emit("match", path, self.rule, digest)
+        self.assertTrue(response.request(self.log, path, digest, self.rule, self.config))
+        return path, digest
+
+    def test_pattern_selection_repeated_for_each_file(self):
+        self.candidate.return_value = False
+        self.pattern_candidate.return_value = True
+        second, digest = self.add_request("second")
+        self.assertEqual(response.run(), 0)
+        self.fast.assert_not_called()
+        self.full.assert_not_called()
+        self.pattern.assert_called_once()
+        self.assertEqual(self.pattern_worker.supports.call_args_list,
+                         [call(self.sha, self.rule), call(digest, self.rule)])
+        self.assertEqual(self.pattern_worker.scan.call_count, 2)
+        self.assertGreaterEqual(self.pattern_worker.current.call_count, 6)
+        self.assertFalse(self.path.exists() or second.exists())
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_mixed_batch_retires_each_family_before_switch(self):
+        self.candidate.side_effect = [True, False, True]
+        self.pattern_candidate.return_value = True
+        second, sha2 = self.add_request("second")
+        third, sha3 = self.add_request("third")
+        def pattern():
+            self.fast.return_value.__exit__.assert_called_once()
+            return self.pattern.return_value
+        def fast():
+            if self.fast.call_count == 2:
+                self.pattern.return_value.__exit__.assert_called_once()
+            return self.fast.return_value
+        self.pattern.side_effect = pattern
+        self.fast.side_effect = fast
+        self.assertEqual(response.run(), 0)
+        self.assertEqual(self.fast.call_count, 2)
+        self.pattern.assert_called_once()
+        self.pattern_worker.supports.assert_called_once_with(sha2, self.rule)
+        self.assertEqual(self.worker.supports.call_args_list,
+                         [call(self.sha, self.rule), call(sha3, self.rule)])
+        self.full.assert_not_called()
+        self.assertFalse(any(p.exists() for p in (self.path, second, third)))
+
+    def test_change_while_switching_workers_aborts(self):
+        self.candidate.side_effect = [True, False]
+        self.pattern_candidate.return_value = True
+        second, _ = self.add_request("second")
+        def withdraw(*args):
+            self.health["healthy"] = False
+            return False
+        self.fast.return_value.__exit__.side_effect = withdraw
+        with self.assertRaisesRegex(ValueError, "Unverified response queue"):
+            response.run()
+        self.pattern.assert_not_called()
+        self.full.assert_not_called()
+        self.assertFalse(self.path.exists())
+        self.assertTrue(second.exists())
+
+    def test_different_pattern_requires_complete_rescan(self):
+        self.candidate.return_value = False
+        self.pattern_candidate.return_value = True
+        self.pattern_worker.scan.return_value = ("match", self.rule + ".Other")
+        self.normal.scan.return_value = None
+        self.assertEqual(response.run(), 2)
+        self.pattern_worker.scan.assert_called_once()
+        self.pattern.return_value.__exit__.assert_called_once()
+        self.normal.scan.assert_called_once()
+        self.assertTrue(self.path.exists())
+
+    def test_pattern_late_authorization_failure_cannot_fall_back(self):
+        self.candidate.return_value = False
+        self.pattern_candidate.return_value = True
+        self.pattern_worker.current.side_effect = [None, None, ValueError("replaced")]
+        self.assertEqual(response.run(), 2)
+        self.pattern_worker.scan.assert_called_once()
+        self.full.assert_not_called()
+        self.assertTrue(self.path.exists())
+        self.assertTrue(self.log.integrity()["valid"])
 
     def test_exact_match_reauthenticated_in_transaction(self):
         self.assertEqual(response.run(), 0)
         self.fast.assert_called_once()
+        self.pattern_candidate.assert_not_called()
+        self.pattern.assert_not_called()
         self.full.assert_not_called()
         self.worker.scan.assert_called_once()
         self.assertGreaterEqual(self.worker.current.call_count, 3)
@@ -57,6 +147,7 @@ class Cold(unittest.TestCase):
         self.candidate.return_value = False
         self.assertEqual(response.run(), 0)
         self.fast.assert_not_called()
+        self.pattern.assert_not_called()
         self.normal.scan.assert_called_once()
         self.assertFalse(self.path.exists())
 

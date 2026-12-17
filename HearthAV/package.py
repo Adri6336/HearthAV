@@ -25,6 +25,8 @@ if not ARCH:
 PACKAGE = ROOT/f"hearthav_{guard.RELEASE}_{ARCH}.deb"
 DEPENDENCIES = {"python3":"3.10", "python3-gi":"", "gir1.2-gtk-3.0":"", "systemd":"249",
                 "libclamav12":"1.5", "clamav":"1.5", "clamav-freshclam":"1.5", "libnotify-bin":""}
+if guard.LSM:
+    DEPENDENCIES.update({"libelf1":"", "zlib1g":"", "libpython3.10":""})
 DEPS = ", ".join(name+(f" (>= {version})" if version else "") for name, version in DEPENDENCIES.items())
 CONTROL = f"""Package: hearthav
 Version: {guard.RELEASE}
@@ -41,7 +43,24 @@ EPOCH = "1700000000"
 
 
 def files():
-    data = {path:(ROOT/src).read_bytes() for path, src in guard.SOURCES.items()}
+    marker = ROOT / guard.LSM_FLAG
+    if os.path.lexists(marker) != guard.LSM:
+        raise ValueError("LSM package selection changed during the build")
+    data = {}
+    for path, src in guard.SOURCES.items():
+        if path in guard.BYTECODE:
+            continue
+        if src == guard.LSM_FLAG:
+            # Reject links, pipes and unknown versions before incorporating
+            # this exact marker into the package inventory.
+            if marker.lstat().st_nlink != 1:
+                raise ValueError("Unexpected LSM build marker link")
+            contents = guard.read_file(marker, len(guard.LSM_MARKER))
+            if contents != guard.LSM_MARKER:
+                raise ValueError("Unsupported LSM build marker")
+            data[path] = contents
+        else:
+            data[path] = (ROOT/src).read_bytes()
     # Check the exact payload, including the extensionless launcher, before any sudo step.
     for path, contents in data.items():
         if path.endswith(".py") or path == guard.LIB+"/hearthav":
@@ -49,9 +68,23 @@ def files():
                 compile(contents, path, "exec", dont_inherit=True)
             except (SyntaxError, ValueError) as exc:
                 raise ValueError("Invalid Python syntax in "+path) from exc
+    if guard.BYTECODE:
+        import py_compile
+        if sys.implementation.cache_tag != "cpython-310":
+            raise ValueError("The LSM build requires CPython 3.10")
+        # Generate deterministic checked-hash entries from these exact bytes.
+        # Never accept bytecode from the source tree or the user's cache.
+        with tempfile.TemporaryDirectory(prefix="hearthav-compile-") as tmp:
+            source, output = Path(tmp)/"source.py", Path(tmp)/"output.pyc"
+            for dest, path in guard.BYTECODE.items():
+                source.write_bytes(data[path])
+                py_compile.compile(str(source), cfile=str(output), dfile="/"+path,
+                                   doraise=True, optimize=0,
+                                   invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)
+                data[dest] = output.read_bytes()
     machine = {"amd64":62, "arm64":183, "riscv64":243, "ppc64el":21}[ARCH]
-    for helper in ("hearth-engine", "hearth-shield"):
-        engine = data.get(guard.LIB+"/"+helper, b"")
+    for helper in guard.EXEC - {guard.LIB+"/hearthav"}:
+        engine = data.get(helper, b"")
         if engine[:6]!=b"\x7fELF\x02\x01" or int.from_bytes(engine[18:20],"little") != machine:
             raise ValueError("Build a matching native "+helper+" before packaging")
     manifest = {"version":guard.RELEASE, "links":guard.LINKS,

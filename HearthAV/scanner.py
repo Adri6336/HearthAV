@@ -241,6 +241,7 @@ def database_stamp():
 
 class Engine:
     _daily = False
+    _pattern = False
 
     def __init__(self, *, startup_check=None):
         self.proc = self.sock = self.tmp = None
@@ -255,7 +256,7 @@ class Engine:
             with child:
                 command = [str(HERE / "hearth-engine"), self.tmp.name]
                 if self._daily:
-                    command.append("--daily-hash")
+                    command.append("--daily-pattern" if self._pattern else "--daily-hash")
                 self.proc = subprocess.Popen(
                     command, stdin=child, stderr=subprocess.DEVNULL if self._daily else None,
                     stdout=subprocess.DEVNULL, cwd=self.tmp.name,
@@ -278,8 +279,9 @@ class Engine:
                     startup_check()
             reply = self.receive().split()
             if self._daily:
-                if len(reply) != 7 or reply[0] != "READY-HSB" or not reply[1].startswith("1.5."):
-                    raise RuntimeError("unsupported daily hash worker")
+                protocol = "READY-NDB" if self._pattern else "READY-HSB"
+                if len(reply) != 7 or reply[0] != protocol or not reply[1].startswith("1.5."):
+                    raise RuntimeError("unsupported daily worker")
                 self.feature = int(reply[6])
             elif len(reply) != 6 or reply[0] != "READY":
                 raise RuntimeError("invalid ClamAV startup response")
@@ -375,7 +377,7 @@ def _daily_identity():
     return tuple(parents), stamp(st)
 
 
-def _daily_records(fd, length):
+def _daily_records(fd, length, table=b"daily.hsb"):
     """Read bounded, plain CLD members without extracting or decompressing anything.
 
     This is only an eligibility filter. Libclamav must authenticate the same
@@ -419,18 +421,22 @@ def _daily_records(fd, length):
         if name in files or name not in members or members[name][1] != int(size):
             raise ValueError("Incomplete daily database")
         files[name] = digest_hex
-    hsb = member(b"daily.hsb", 16 * 1024**2)
-    if files.get(b"daily.hsb") != hashlib.sha256(hsb).hexdigest().encode():
-        raise ValueError("Daily hash member mismatch")
-    return int(header[2]), int(header[8]), int(header[4]), b"\n" + hsb
+    if table not in (b"daily.hsb", b"daily.ndb"):
+        raise ValueError("Unsupported daily signature family")
+    if any(name != table and name.lower().endswith(table[5:]) for name in members):
+        raise ValueError("Ambiguous daily signature family")
+    data = member(table, (2 if table == b"daily.ndb" else 16) * 1024**2)
+    if files.get(table) != hashlib.sha256(data).hexdigest().encode():
+        raise ValueError("Daily member hash mismatch")
+    return int(header[2]), int(header[8]), int(header[4]), b"\n" + data
 
 
-def _daily_snapshot():
+def _daily_snapshot(table=b"daily.hsb"):
     identity = _daily_identity()
     with regular(DAILY) as fd:
         if stamp(os.fstat(fd)) != identity[1]:
             raise ValueError("Daily database replaced")
-        version, created, min_feature, data = _daily_records(fd, identity[1][2])
+        version, created, min_feature, data = _daily_records(fd, identity[1][2], table)
         if identity != _daily_identity() or not -3600 <= time.time() - created < STALE:
             raise ValueError("Daily database stale or changed")
     return identity, version, created, min_feature, data
@@ -467,9 +473,10 @@ def daily_candidate(sha, reason):
 class DailyEngine(Engine):
     """Independent confirmation only. Never use a miss as a clean verdict."""
     _daily = True
+    _table = b"daily.hsb"
 
     def __init__(self, *, startup_check=None):
-        self.identity, version, created, minimum, self.records = _daily_snapshot()
+        self.identity, version, created, minimum, self.records = _daily_snapshot(self._table)
         super().__init__(startup_check=startup_check)
         try:
             if (version != self.info["database"] or created != self.info["db_time"]
@@ -500,6 +507,73 @@ class DailyEngine(Engine):
         self.current()
         if (stamp(os.fstat(fd)) == stamp(before)
                 and _exact_record(self.records, actual, result[1], size=before.st_size, feature=self.feature)):
+            return result
+        return None
+
+
+def _pattern_record(data, sha, reason):
+    """Return an unambiguous literal for a single generic or PE-targeted rule."""
+    if (type(sha) is not str or not re.fullmatch("[0-9a-f]{64}", sha)
+            or type(reason) is not str or not re.fullmatch(
+                r"ClamAV · (?!Heuristics\.|PUA\.)[A-Za-z0-9_.-]{1,180}", reason)):
+        return None
+    prefix = b"\n" + reason.removeprefix("ClamAV · ").encode("ascii") + b":"
+    offset = data.find(prefix)
+    if offset == -1 or data.rfind(prefix) != offset:
+        return None
+    start = offset + len(prefix)
+    end = data.find(b"\n", start, start + 8200)
+    if end == -1:
+        return None
+    # No modifiers, relative offsets, ranges, wildcards in the body, subsigs
+    # or version conditions. Let libclamav alone apply target type semantics.
+    literal = re.fullmatch(rb"[01]:\*:([0-9a-fA-F]{64,8192})", data[start:end])
+    if not literal or len(literal[1]) % 2:
+        return None
+    return bytes.fromhex(literal[1].decode("ascii"))
+
+
+def daily_pattern_candidate(sha, reason):
+    """A preflight hint only. No pattern or decision leaves this process."""
+    try:
+        return _pattern_record(_daily_snapshot(b"daily.ndb")[-1], sha, reason) is not None
+    except (ValueError, OSError, RuntimeError, subprocess.SubprocessError):
+        return False
+
+
+class DailyPatternEngine(DailyEngine):
+    """Confirm a specific whole-file digest and a signed top-level literal."""
+    _pattern = True
+    _table = b"daily.ndb"
+    _expected = None
+    MAX_BYTES = 16 * 1024**2
+
+    def supports(self, sha, reason):
+        self._expected = None
+        literal = _pattern_record(self.records, sha, reason)
+        if literal is None:
+            return False
+        self._expected = sha, reason, literal
+        return True
+
+    def scan(self, fd):
+        expected, self._expected = self._expected, None
+        if expected is None:
+            return None
+        sha, reason, literal = expected
+        self.current()
+        before = os.fstat(fd)
+        if not stat.S_ISREG(before.st_mode) or not len(literal) <= before.st_size <= self.MAX_BYTES:
+            return None
+        # The sandbox receives only a read-only file descriptor. Neither the
+        # previous verdict nor its rule name is supplied to the native worker.
+        result = Engine.scan(self, fd)
+        if result != ("match", reason):
+            return None
+        data = os.pread(fd, before.st_size, 0)
+        self.current()
+        if (len(data) == before.st_size and stamp(os.fstat(fd)) == stamp(before)
+                and hashlib.sha256(data).hexdigest() == sha and literal in data):
             return result
         return None
 

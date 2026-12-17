@@ -53,6 +53,63 @@ chmod 600 .config/user-dirs.dirs
 as_user /usr/bin/python3 -IBS /usr/lib/hearthav/guard.py verify
 as_user /usr/bin/python3 -IBS /race.py
 """
+PLAIN = r"""
+mv Downloads/control outside
+echo 'XDG_DOWNLOAD_DIR="$HOME/Downloads"' > .config/user-dirs.dirs
+cat /sys/kernel/security/lsm
+echo
+test -r /sys/kernel/btf/vmlinux
+test ! -b /dev/vdb
+as_user /usr/bin/python3 -IBS /usr/lib/hearthav/guard.py verify
+unit=hearthav-lsm@alex.service
+if ! systemctl start "$unit"; then
+    journalctl --no-pager -u "$unit"
+    exit 1
+fi
+pid=$(systemctl show "$unit" -p MainPID --value)
+grep -E 'Uid:|Gid:|Cap|NoNewPrivs|Seccomp' "/proc/$pid/status"
+for cap in CapInh CapPrm CapEff CapAmb; do
+    test "$(grep "$cap" "/proc/$pid/status" | awk '{print $2}')" = 0000000000000000
+done
+as_user /usr/bin/hearth-fixture -IBS /plain.py
+"""
+DETACH = r"""
+test "$(systemctl show hearthav-lsm@alex.service -p MainPID --value)" = "$pid"
+# Simulate an atomic distribution interpreter update. The root-owned
+# replacement has a different inode at the same canonical executable path.
+python=$(readlink -f /usr/bin/python3)
+cp "$python" /usr/bin/python3.next
+mv /usr/bin/python3.next "$python"
+as_user cp outside Downloads/control
+as_user cp /usr/bin/probe Downloads/check.py
+rc=0
+as_user /usr/bin/python3 -c 'open("Downloads/check.py", "rb").close()' 2>/tmp/python-err || rc=$?
+test "$rc" = 1
+grep -q 'PermissionError' /tmp/python-err
+sleep 2
+systemctl show hearthav-lsm@alex.service -p StatusText --value | grep 'Interpreter changed'
+test "$(systemctl show hearthav-lsm@alex.service -p MainPID --value)" = "$pid"
+as_user /usr/bin/hearth-fixture -IBS -c 'import subprocess
+try:
+    subprocess.run(["Downloads/control"], check=True)
+except PermissionError:
+    print("PLAIN_UPGRADE_PASS")
+else:
+    raise SystemExit("Lost native barrier")'
+systemctl stop hearthav-lsm@alex.service
+rc=0
+as_user Downloads/control || rc=$?
+test "$rc" = 73
+as_user /usr/bin/python3 -c 'open("Downloads/control", "rb").close()'
+echo PLAIN_DETACH_PASS
+"""
+NO_BPF = r"""
+if grep -qw bpf /sys/kernel/security/lsm; then exit 1; fi
+if systemctl start "$unit"; then exit 1; fi
+journalctl --no-pager -u "$unit" | grep -E 'Cannot attach LSM|Cannot load HearthAV LSM|Cannot confirm BPF LSM'
+systemctl stop "$unit"
+echo PLAIN_UNAVAILABLE_PASS
+"""
 BIND = r"""
 source=/var/lib/hearthav-inbox
 mkdir -m 0700 "$source"
@@ -173,6 +230,11 @@ def prepare(base, guest, args):
         for source in ROOT.glob(pattern):
             shutil.copy(source, work/source.name)
     shutil.copytree(ROOT/"system", work/"system")
+    if args.plain:
+        for name in ("hearth-gate", "hearth-desk", "hearth-lsm.enabled"):
+            shutil.copy(args.plain/name, work/name)
+        for name in ("hearth-gate", "hearth-desk"):
+            copy_deps(work/name, guest)
     shutil.copy(base/"hearth-shield", work/"hearth-shield")
     if args.long_startup:
         # CPU emulation can take several minutes to load the real definitions.
@@ -195,6 +257,12 @@ def prepare(base, guest, args):
     stdlib = Path("/usr/lib") / version
     shutil.copytree(stdlib, guest/"usr/lib"/version, symlinks=True,
                     ignore=shutil.ignore_patterns("__pycache__", "site-packages", "dist-packages"))
+    if args.system_bytecode:
+        # Distro installations normally compile the standard library. Generate
+        # it from the guest sources, never import a host cache or alter the AV.
+        subprocess.run(["/usr/bin/python3", "-I", "-m", "compileall", "-q", "--invalidation-mode",
+                        "checked-hash", "-s", str(guest), "-p", "/", str(guest/"usr/lib"/version)], check=True)
+        print("Guest standard library with checked-hash bytecode", flush=True)
     for binary in ("/usr/bin/python3", "/usr/bin/dbus-daemon", "/usr/bin/freshclam", "/usr/bin/sleep"):
         shutil.copy(binary, guest/binary.lstrip("/"))
         copy_deps(binary, guest)
@@ -241,15 +309,27 @@ def prepare(base, guest, args):
     if args.bind:
         start, end = check.index("test -b /dev/vdb"), check.index('chmod 755 "$install_root"')
         check = check[:start] + BIND + check[end:]
-    if args.inputs:
+    if args.inputs or args.plain:
         for binary in ("/usr/bin/dash", "/usr/bin/bash"):
             shutil.copy(binary, guest/binary.lstrip("/"))
             copy_deps(binary, guest)
+    if args.plain:
+        # As on a distribution install, exercise the ordinary symlink and
+        # its canonical versioned interpreter, including after an update.
+        interpreter = guest/"usr/bin/python3"
+        interpreter.rename(interpreter.with_name(version))
+        interpreter.symlink_to(version)
+        shutil.copy("/usr/bin/python3", guest/"usr/bin/hearth-fixture")
+        shutil.copy(HERE/"plain.py", guest/"plain.py")
+        (wants/"hearthav-lsm@alex.service").symlink_to("/usr/lib/systemd/system/hearthav-lsm@.service")
+        check = check[:check.index("install_root=")] + PLAIN
+    if args.inputs:
         shutil.copy(HERE/"inputs.py", guest/"inputs.py")
         (wants/"hearthav-input@alex.service").symlink_to("/usr/lib/systemd/system/hearthav-input@.service")
         check += INPUTS
     if args.race_only:
-        check += NEGATIVE
+        if not args.plain:
+            check += NEGATIVE
         if args.inputs:
             check += r"""
 sleep 2
@@ -277,6 +357,8 @@ echo 3 > /proc/sys/vm/drop_caches
 echo GUEST_CACHES_DROPPED
 """
                 control = " --full-control" if args.full_control else ""
+                if args.pattern:
+                    control += " --pattern"
                 check += "as_user /usr/bin/python3 -IBS /cold.py --samples 5" + control + "\n"
             else:
                 check += "as_user /usr/bin/python3 -IBS /quarantine.py\n"
@@ -291,6 +373,18 @@ gate = guard.health().get("interpreter_gate")
 print("VERIFIED_GATE", gate)
 assert gate == dict(state="active", denied=40, unknown=0, overflow=0)'
 """
+    if args.plain:
+        for workload in ("cold", "quarantine"):
+            check = check.replace(f"/usr/bin/python3 -IBS /{workload}.py",
+                                  f"/usr/bin/hearth-fixture -IBS /{workload}.py")
+        if args.no_bpf:
+            check = check[:check.index('if ! systemctl start "$unit"')] + NO_BPF
+        else:
+            if not args.race_only:
+                check += r"""
+as_user /usr/bin/hearthav status | grep 'Downloads execution and script policy .* active'
+"""
+            check += DETACH
     (guest/"check").write_text(check+"echo MANAGED-VM-PASS\n")
     init = guest/"init"
     init.write_text(init.read_text().replace("chown -R 0:0 /etc", "chown -R 0:0 /var /etc"))
@@ -311,16 +405,30 @@ def main():
     parser.add_argument("--require-subsecond", action="store_true",
                         help="fail if any measured detection-to-commit upper bound reaches 1 s")
     parser.add_argument("--bind", action="store_true", help="use only the existing root filesystem")
+    parser.add_argument("--plain", type=Path, metavar="LSM_BUILD",
+                        help="test a trusted lsm/build.sh output on unmounted ~/Downloads")
+    parser.add_argument("--no-bpf", action="store_true", help="check the service refuses an unavailable hook")
     parser.add_argument("--inputs", action="store_true", help="test the optional interpreter opening policy")
     parser.add_argument("--drop-cache", action="store_true", help="drop guest caches once after monitor startup")
+    parser.add_argument("--system-bytecode", action="store_true",
+                        help="also compile the guest Python standard library as on an installed distribution")
+    parser.add_argument("--require-close", action="store_true",
+                        help="also require cold file close to observed quarantine below one second")
     parser.add_argument("--full-control", action="store_true", help="also measure a full independent load")
+    parser.add_argument("--pattern", action="store_true", help="use distinct ClamAV body-pattern fixtures")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--race-only", action="store_true")
     mode.add_argument("--calibrate", action="store_true")
     mode.add_argument("--cold", action="store_true", help="start a new independent engine for each trial")
     args = parser.parse_args()
-    if (args.full_control or args.drop_cache) and not args.cold:
-        parser.error("--full-control and --drop-cache require --cold")
+    if args.plain and (args.bind or args.inputs):
+        parser.error("--plain uses the unmounted home directory and a separate LSM policy")
+    if args.no_bpf and not (args.race_only and args.plain):
+        parser.error("--no-bpf requires --race-only and --plain")
+    if args.require_close and not args.cold:
+        parser.error("--require-close requires --cold")
+    if (args.full_control or args.drop_cache or args.pattern) and not args.cold:
+        parser.error("--full-control, --pattern and --drop-cache require --cold")
     if args.require_subsecond and (args.calibrate or args.race_only):
         parser.error("the latency goal requires the full managed run")
     os.umask(0o022)
@@ -335,8 +443,10 @@ def main():
                "-smp", "2", "-no-reboot", "-kernel", args.kernel, "-append",
                "console=ttyS0 root=/dev/vda rw init=/init panic=-1 loglevel=3 hearth_vm_fixture "
                "systemd.show_status=0 systemd.log_target=console"]
+        if args.plain:
+            cmd[-1] += " lsm=landlock,lockdown,yama,integrity,apparmor" + ("" if args.no_bpf else ",bpf")
         for name, size, stage in (("guest", "1200M", ["-d", guest]), ("inbox", "128M", [])):
-            if args.bind and name == "inbox":
+            if (args.bind or args.plain) and name == "inbox":
                 continue
             disk = base/(name+".raw")
             subprocess.run(["mke2fs", "-q", "-t", "ext4", *stage, "-F", "-E", "root_owner=0:0",
@@ -355,14 +465,16 @@ def main():
             timer = threading.Timer(2500 if not args.race_only else 180, process.kill)
             timer.start()
             try:
-                marks, timing = set(), None
+                marks, timing, closed = set(), None, None
                 for line in process.stdout:
                     value = line.decode(errors="replace").rstrip()
                     print(value, flush=True)
                     if value in ("MANAGED-VM-EXIT 0", "MANAGED-VM-PASS"):
                         marks.add(value)
                     if args.cold and value.startswith("COLD_RESULT {"):
-                        timing = json.loads(value.split(" ", 1)[1])["upper_ms"]
+                        result = json.loads(value.split(" ", 1)[1])
+                        timing = result["upper_ms"]
+                        closed = max(x["close_to_observed_ms"] for x in result["positive"])
                     elif not args.cold and value.startswith("HEARTHAV_QUARANTINE {"):
                         report = json.loads(value.split(" ", 1)[1])
                         if report.get("stage") == "pass":
@@ -371,8 +483,10 @@ def main():
                 timer.cancel()
             if process.wait() or len(marks) != 2:
                 raise SystemExit("Guest verification failed.")
-            if args.require_subsecond and not (timing is not None and 0 < timing < 1000):
+            if (args.require_subsecond or args.require_close) and not (timing is not None and 0 < timing < 1000):
                 raise SystemExit("Subsecond timing goal not met.")
+            if args.require_close and not (closed is not None and 0 < closed < 1000):
+                raise SystemExit("Subsecond close-to-observation goal not met.")
 
 
 if __name__ == "__main__":

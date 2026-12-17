@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Standalone native reply tests. Build with the same headers and library as engine.c.
+#define main engine_main
+#include "engine.c"
+#undef main
+#include <assert.h>
+
+#if CLAMAV_VERSION_NUM >= 0x010500
+static void expect(const char *prefix, int pattern, cl_error_t result,
+                   cl_verdict_t verdict, const char *alert, struct review review) {
+    char buf[768];
+    const char *text = scan_result(buf, sizeof(buf), pattern, result, verdict, alert, &review);
+    assert(!strncmp(text, prefix, strlen(prefix)));
+}
+
+int main(void) {
+    const char *name = "Inert.Test";
+    struct review single = {.layers = 1};
+    for (int pattern = 0; pattern <= 1; ++pattern) {
+        // Full and HSB workers share the non-pattern reply path. A plain
+        // name must never make a weak or missing verdict actionable.
+        expect("HIT Inert.Test", pattern, CL_SUCCESS, CL_VERDICT_STRONG_INDICATOR, name, single);
+        expect("HIT Inert.Test", pattern, CL_VIRUS, CL_VERDICT_STRONG_INDICATOR, name, single);
+        expect("REVIEW ", pattern, CL_VIRUS, CL_VERDICT_STRONG_INDICATOR, NULL, single);
+        expect("REVIEW ", pattern, CL_SUCCESS, CL_VERDICT_STRONG_INDICATOR, "", single);
+        expect("REVIEW ", pattern, CL_SUCCESS, CL_VERDICT_POTENTIALLY_UNWANTED, name, single);
+        expect(pattern ? "ERR " : "REVIEW ", pattern, CL_VIRUS,
+               CL_VERDICT_POTENTIALLY_UNWANTED, name, single);
+        expect(pattern ? "ERR " : "REVIEW ", pattern, CL_ESTAT,
+               CL_VERDICT_STRONG_INDICATOR, name, single);
+        expect("ERR ", pattern, CL_VIRUS, CL_VERDICT_NOTHING_FOUND, name, single);
+        expect("ERR ", pattern, CL_VIRUS, CL_VERDICT_TRUSTED, name, single);
+        expect("OK", pattern, CL_SUCCESS, CL_VERDICT_NOTHING_FOUND, NULL, single);
+        expect("OK", pattern, CL_SUCCESS, CL_VERDICT_TRUSTED, NULL, single);
+    }
+    expect("ERR ", 1, CL_VIRUS, CL_VERDICT_STRONG_INDICATOR, name, (struct review){0});
+    expect("ERR ", 1, CL_VIRUS, CL_VERDICT_STRONG_INDICATOR, name, (struct review){.layers = 2});
+    single.partial = 1;
+    expect("ERR ", 1, CL_SUCCESS, CL_VERDICT_STRONG_INDICATOR, name, single);
+    expect("LAYER PARTIAL", 0, CL_SUCCESS, CL_VERDICT_NOTHING_FOUND, NULL, single);
+    return 0;
+}
+#else
+int main(void) {
+    puts("Skipped on the LTS API without explicit verdicts.");
+    return 77;
+}
+#endif

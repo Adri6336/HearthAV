@@ -244,7 +244,7 @@ class OnDemand(ExitStack):
     """One cold job. Select the verifier before doing anything to a file."""
     def __init__(self):
         super().__init__()
-        self.daily = self.full = None
+        self.daily = self.daily_factory = self.full = None
         self.manifest = None
 
     def _installed(self):
@@ -272,13 +272,29 @@ class OnDemand(ExitStack):
     def inspect(self, original, options):
         path, sha, reason = original
         if notify.MANAGED:
-            self._installed()
+            if self.daily is not None:
+                # Never use an engine switch to bypass a stale worker, guard
+                # or package check between files in the same claimed batch.
+                self._current()
+            else:
+                self._installed()
         if (self.full is None and notify.MANAGED and options["auto_quarantine"]
                 and not options["pause_process"]):
+            factory = None
+            if scanner.daily_candidate(sha, reason):
+                factory = scanner.DailyEngine
+            elif scanner.daily_pattern_candidate(sha, reason):
+                factory = scanner.DailyPatternEngine
+            if self.daily is not None and factory is not self.daily_factory:
+                self.close()
+                self.daily = self.daily_factory = None
+                self._installed()
             candidate = None
             try:
-                if self.daily is None and scanner.daily_candidate(sha, reason):
-                    self.daily = self.enter_context(scanner.DailyEngine())
+                if self.daily is None and factory is not None:
+                    self.daily = self.enter_context(factory())
+                    self.daily_factory = factory
+                # Bind each request separately, even when the engine is reused.
                 if self.daily and self.daily.supports(sha, reason):
                     hits, actual, tag = scanner.inspect_file(path, self.daily)
                     if (tag and actual == sha and ("match", reason) in hits
@@ -293,7 +309,7 @@ class OnDemand(ExitStack):
                 return self.daily, candidate, self._current
         if self.full is None:
             self.close()
-            self.daily = None
+            self.daily = self.daily_factory = None
             if notify.MANAGED:
                 self._installed()
             self.full = self.enter_context(scanner.Engine())

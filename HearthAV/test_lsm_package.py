@@ -1,0 +1,267 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+"""Temporary package trees and simulated maintenance. No real systemd or dpkg calls."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+import guard
+import installer
+
+MONITOR = "hearthav-monitor@alice.service"
+GATE = "hearthav-lsm@alice.service"
+OTHER = "hearthav-lsm@other.service"
+TEMPLATE = "usr/lib/systemd/system/hearthav-lsm@.service"
+
+
+def load(path):
+    spec = importlib.util.spec_from_file_location("fixture_" + path.stem, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class Temporary(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.mock(subprocess, "run", side_effect=AssertionError("Unexpected process"))
+
+    def mock(self, obj, name, **kwargs):
+        change = patch.object(obj, name, **kwargs)
+        self.addCleanup(change.stop)
+        return change.start()
+
+
+class Packages(Temporary):
+    def setUp(self):
+        super().setUp()
+        self.source = self.root / "source"
+        self.source.mkdir()
+        self.stage = self.root / "installed"
+        self.flag = self.source / guard.LSM_FLAG
+        for filename in ("guard.py", "package.py"):
+            shutil.copyfile(ROOT / filename, self.source / filename)
+
+    def build_inputs(self, optional):
+        if optional:
+            self.flag.write_bytes(b"1\n")
+        policy = load(self.source / "guard.py")
+        with patch.dict(sys.modules, {"guard": policy}):
+            build = load(self.source / "package.py")
+        for src in policy.SOURCES.values():
+            path = self.source / src
+            if path.exists():
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            # Stand-in ELF files check the package layout only. No helper runs.
+            original = "hearth-engine" if src in ("hearth-gate", "hearth-desk") else src
+            shutil.copyfile(ROOT / original, path)
+        return policy, build
+
+    def verified(self, policy):
+        return policy.verify(self.stage, os.getuid())["ok"]
+
+    @unittest.skipUnless(sys.implementation.cache_tag == "cpython-310", "Optional edition targets Python 3.10")
+    def test_checked_bytecode_and_directory_are_verified(self):
+        policy, build = self.build_inputs(True)
+        build.stage(self.stage)
+        self.assertTrue(policy.BYTECODE)
+        for dest, source in policy.BYTECODE.items():
+            cache = self.stage/dest
+            data = cache.read_bytes()
+            self.assertEqual(data[:4], importlib.util.MAGIC_NUMBER)
+            self.assertEqual(data[4:8], (3).to_bytes(4, "little"))
+            self.assertEqual(data[8:16], importlib.util.source_hash((self.stage/source).read_bytes()))
+            self.assertEqual(build.files()[0][dest], data)
+        cache.write_bytes(data[:-1])
+        self.assertFalse(self.verified(policy))
+        cache.write_bytes(data)
+        cache.with_name("extra.pyc").touch()
+        self.assertFalse(self.verified(policy))
+
+    @unittest.skipUnless(sys.implementation.cache_tag == "cpython-310", "Optional edition targets Python 3.10")
+    def test_optional_inventory_protects_marker_helpers_and_template(self):
+        policy, build = self.build_inputs(True)
+        self.assertTrue(policy.LSM)
+        self.assertTrue({"libelf1", "zlib1g", "libpython3.10"} <= build.DEPENDENCIES.keys())
+        self.assertFalse(any("hearthav-lsm@" in name for name in policy.LINKS))
+        build.stage(self.stage)
+        self.assertTrue(self.verified(policy))
+        helpers = self.stage / policy.LSM_LIB
+        self.assertEqual({p.name for p in helpers.iterdir()}, {"hearth-gate", "hearth-desk"})
+        for target in (helpers / "hearth-gate", helpers / "hearth-desk", self.stage / TEMPLATE):
+            before = target.read_bytes()
+            target.write_bytes(before + b"\n")
+            self.assertFalse(self.verified(policy))
+            target.write_bytes(before)
+        extra = helpers / "unexpected"
+        extra.touch()
+        self.assertFalse(self.verified(policy))
+        extra.unlink()
+        self.assertTrue(self.verified(policy))
+        marker = self.stage / policy.LIB / policy.LSM_FLAG
+        marker.unlink()
+        self.assertFalse(self.verified(policy))
+        # Reimport without a marker, as a new process would after removal.
+        self.assertFalse(self.verified(load(marker.with_name("guard.py"))))
+
+    @unittest.skipUnless(sys.implementation.cache_tag == "cpython-310", "Optional edition targets Python 3.10")
+    def test_unknown_marker_version_rejected_even_if_listed_in_manifest(self):
+        policy, build = self.build_inputs(True)
+        build.stage(self.stage)
+        marker = policy.LIB + "/" + policy.LSM_FLAG
+        (self.stage / marker).write_bytes(b"2\n")
+        manifest = self.stage / policy.MANIFEST
+        data = json.loads(manifest.read_bytes())
+        data["sha256"][marker] = policy.sha(b"2\n")
+        manifest.write_text(policy.canonical(data))
+        self.assertFalse(self.verified(policy))
+
+    def test_build_refuses_missing_malformed_linked_or_special_flags(self):
+        _, build = self.build_inputs(True)
+        self.flag.unlink()
+        with self.assertRaises(ValueError):
+            build.files()
+        for value in (b"", b"0\n", b"1", b"1\n\n"):
+            self.flag.write_bytes(value)
+            with self.assertRaises(ValueError):
+                build.files()
+        self.flag.unlink()
+        reference = self.root / "marker"
+        reference.write_bytes(b"1\n")
+        for create in (lambda: self.flag.symlink_to(reference),
+                       lambda: os.link(reference, self.flag), lambda: os.mkfifo(self.flag)):
+            create()
+            with self.assertRaises(ValueError):
+                build.files()
+            self.flag.unlink()
+
+    def test_standard_edition_rejects_orphaned_optional_files(self):
+        policy, build = self.build_inputs(False)
+        self.assertFalse(policy.LSM)
+        self.assertNotIn("libpython3.10", build.DEPENDENCIES)
+        build.stage(self.stage)
+        self.assertTrue(self.verified(policy))
+        directory = self.stage / policy.LSM_LIB
+        directory.mkdir(mode=0o755)
+        self.assertTrue(self.verified(policy))
+        helper = directory / "hearth-gate"
+        helper.touch()
+        self.assertFalse(self.verified(policy))
+        helper.unlink()
+        unit = self.stage / TEMPLATE
+        unit.touch()
+        self.assertFalse(self.verified(policy))
+        unit.unlink()
+        self.flag.write_bytes(b"1\n")
+        with self.assertRaises(ValueError):
+            build.files()
+
+
+class Maintenance(Temporary):
+    def setUp(self):
+        super().setUp()
+        self.mock(guard, "WANTS", new=self.root)
+        self.mock(guard, "OPTIONAL", new=("shield", "input"))
+        self.mock(installer, "check_prefixes")
+        self.mock(installer, "guard_identity")
+        self.mock(os.path, "lexists", return_value=False)
+        self.service = self.mock(installer, "run", side_effect=self.query)
+        self.admin = self.mock(installer, "admin")
+        self.session = self.mock(installer, "session")
+        self.enabled = ""
+        self.loaded = ""
+        self.enrolled = "inactive"
+
+    def query(self, *args, **kw):
+        self.assertEqual(args[0], installer.SYSTEMCTL)
+        if "is-active" in args:
+            return self.enrolled if args[-1] == GATE else "inactive"
+        self.assertEqual(args[-1], "hearthav-lsm@*.service")
+        self.assertIn("--system", args)
+        if "list-unit-files" in args:
+            self.assertIn("--state=enabled,enabled-runtime", args)
+            return self.enabled
+        self.assertIn("list-units", args)
+        self.assertIn("--all", args)
+        return self.loaded
+
+    def test_standard_installer_detects_old_or_current_gate(self):
+        for version in ("3.0.0", guard.RELEASE):
+            with self.subTest(version=version):
+                self.enrolled = "active"
+                with self.assertRaisesRegex(ValueError, GATE):
+                    installer.inventory(MONITOR, version)
+                self.enrolled = "inactive"
+                link = self.root / GATE
+                link.symlink_to("absent-template")
+                with self.assertRaisesRegex(ValueError, GATE):
+                    installer.inventory(MONITOR, version)
+                link.unlink()
+                self.loaded = OTHER + " loaded active running policy"
+                with self.assertRaisesRegex(ValueError, "LSM"):
+                    installer.inventory(MONITOR, version)
+                self.loaded = ""
+                installer.inventory(MONITOR, version)
+        self.admin.assert_not_called()
+
+    def test_unknown_and_transitional_states_are_not_treated_as_stopped(self):
+        for state in ("enabled", "enabled-runtime"):
+            self.enabled = OTHER + " " + state
+            with self.assertRaises(ValueError):
+                installer.check_gates_stopped()
+        self.enabled = ""
+        for active in ("activating start", "deactivating stop", "reloading reload",
+                       "active running", "inactive auto-restart", "unreadable"):
+            self.loaded = OTHER + " loaded " + active
+            with self.assertRaises(ValueError):
+                installer.check_gates_stopped()
+        self.loaded = OTHER + " loaded failed failed policy\n" + GATE + " loaded inactive dead policy"
+        installer.check_gates_stopped()
+        self.service.side_effect = subprocess.CalledProcessError(1, ["systemctl"])
+        with self.assertRaises(subprocess.CalledProcessError):
+            installer.check_gates_stopped()
+
+    def test_late_activation_blocks_dpkg_but_cleans_staging(self):
+        installer.inventory(MONITOR, guard.RELEASE)
+        folder = "/run/hearthav-install.1234567890"
+        def stage(program, *args, **kwargs):
+            if program == "mktemp":
+                return folder
+            if program == "sha256sum":
+                self.loaded = OTHER + " loaded active running policy"
+                return guard.sha(b"test") + "  " + folder + "/hearthav.deb"
+        self.admin.side_effect = stage
+        with self.assertRaisesRegex(ValueError, "LSM"):
+            installer.staged_install(b"test")
+        self.assertEqual([call.args[0] for call in self.admin.call_args_list],
+                         ["mktemp", "tee", "sha256sum", "unlink", "rmdir"])
+
+    def test_active_gate_blocks_removal_before_stopping_services(self):
+        self.loaded = OTHER + " loaded active running policy"
+        with self.assertRaisesRegex(ValueError, "LSM"):
+            installer.remove(MONITOR, self.root)
+        self.admin.assert_not_called()
+        self.session.assert_not_called()
+
+    def test_fresh_standard_install_refuses_leftover_template(self):
+        with patch.object(os.path, "lexists", side_effect=lambda name: name == "/" + TEMPLATE):
+            with self.assertRaisesRegex(ValueError, "installation path already exists"):
+                installer.inventory(MONITOR, None)
+        self.admin.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

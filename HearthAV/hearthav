@@ -16,6 +16,23 @@ import events
 import scanner as s
 
 
+def managed_entry():
+    """Re-enter only the separately packaged native build, never a path from user settings."""
+    if s.HERE != Path("/usr/lib/hearthav"):
+        return
+    import guard
+    if not guard.LSM or os.readlink("/proc/self/exe") == guard.DESK:
+        return
+    if not guard.verify()["ok"]:
+        raise RuntimeError("Managed launcher verification failed. Check the installation.")
+    args = sys.argv[1:]
+    monitor = args == ["monitor"]
+    route = args if monitor else ["cli", *args]
+    keep = ("HEARTHAV_BOOT", "NOTIFY_SOCKET") if monitor else ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY")
+    env = {key: os.environ[key] for key in keep if key in os.environ}
+    os.execve(guard.DESK, [guard.DESK, *route], env)
+
+
 def show_status():
     import audit
     d = events.status()
@@ -33,6 +50,13 @@ def show_status():
         print("Boot guard ·", {"ready": "healthy", "pending": "checking startup services",
                                "alert": "ALERT, inspect the system journal"}[state])
         print("Automatic quarantine verifier ·", audit.verifier_status(d, health))
+        if guard.LSM:
+            kernel = health.get("downloads_gate", {}).get("state", "unconfirmed")
+            if kernel == "active" and (d.get("lsm_scope") is not True or d.get("xdg_changed")):
+                kernel = "folder outside policy"
+            print("Downloads execution and script policy ·", kernel)
+            if kernel not in ("active", "off"):
+                boot_ready = False
         gate = health.get("interpreter_gate", {})
         if gate:
             print("Interpreter gate ·", gate["state"], "·", gate.get("denied", 0), "denials ·",
@@ -146,6 +170,7 @@ def main():
     if os.geteuid() == 0:
         raise RuntimeError("Run HearthAV as your desktop user, without sudo.")
     os.umask(0o077)
+    managed_entry()
     if sys.argv[1:2] == ["preserve"]:
         import preservation
         return preservation.cli(sys.argv[2:])

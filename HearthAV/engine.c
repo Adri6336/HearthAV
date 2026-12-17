@@ -188,6 +188,8 @@ static void reply(const char *text) {
     if (write(CHANNEL, text, strlen(text)) < 0) fail(strerror(errno));
 }
 
+struct daily_database { const char *type; int found; };
+
 #if CLAMAV_VERSION_NUM >= 0x010500
 // Keep member bytes, names and parser state inside the sandbox. This callback
 // cannot stop a scan, suppress a signature, or create an actionable verdict.
@@ -248,14 +250,51 @@ static cl_error_t inspect_layer(cl_scan_layer_t *layer, void *context) {
     return CL_SUCCESS;
 }
 
-// The daily rescan loads the signed CLD itself. Keep its whole-file HSB
-// signatures and false-positive controls. The supervisor separately requires
-// an exact SHA-256 record because HSB can also contain older hash formats.
+// Pattern confirmation is limited to a single raw target. The PE parser
+// supplies the target type, but an additional scan layer disqualifies the result.
+static cl_error_t pattern_layer(cl_scan_layer_t *layer, void *context) {
+    struct review *r = context;
+    uint32_t depth;
+    if (r && (++r->layers != 1 ||
+              cl_scan_layer_get_recursion_level(layer, &depth) != CL_SUCCESS || depth))
+        r->partial = 1;
+    return CL_SUCCESS;
+}
+
+static const char *scan_result(char *buf, size_t size, int pattern,
+                               cl_error_t result, cl_verdict_t verdict,
+                               const char *alert, const struct review *review) {
+    // Some 1.5 releases return CL_VIRUS alongside an explicit strong verdict.
+    // The status alone can also indicate a scan limit. Never upgrade a verdict.
+    if (result == CL_VIRUS && verdict == CL_VERDICT_STRONG_INDICATOR)
+        result = CL_SUCCESS;
+    if (pattern && (review->partial || review->layers != 1 || result != CL_SUCCESS))
+        return "ERR Incomplete or layered pattern scan";
+    if (verdict == CL_VERDICT_STRONG_INDICATOR || verdict == CL_VERDICT_POTENTIALLY_UNWANTED) {
+        if (alert && !*alert) alert = NULL;
+        snprintf(buf, size, "%s %.450s%s%.200s",
+            result == CL_SUCCESS && verdict == CL_VERDICT_STRONG_INDICATOR && alert ? "HIT" : "REVIEW",
+            alert ? alert : "Unknown indicator",
+            result ? " / incomplete: " : "", result ? cl_strerror(result) : "");
+        return buf;
+    }
+    if (result != CL_SUCCESS) {
+        snprintf(buf, size, "ERR %.500s", cl_strerror(result));
+        return buf;
+    }
+    if (verdict == CL_VERDICT_NOTHING_FOUND || verdict == CL_VERDICT_TRUSTED)
+        return review->signal ? review->signal : review->partial ? "LAYER PARTIAL" : "OK";
+    return "ERR Unknown verdict";
+}
+
+// Load the signed CLD itself. Retain one official signature family and
+// false-positive controls. The supervisor checks the exact table entry.
 static int daily_filter(const char *type, const char *name, unsigned int custom, void *context) {
     (void)name;
+    struct daily_database *selected = context;
     if (custom || !type) return 1;
-    if (!strcmp(type, "hsb")) {
-        *(int *)context = 1;
+    if (!strcmp(type, selected->type)) {
+        selected->found = 1;
         return 0;
     }
     return strcmp(type, "fp") && strcmp(type, "sfp");
@@ -267,7 +306,8 @@ int main(int argc, char **argv) {
         puts(cl_retdbdir());
         return 0;
     }
-    int daily = argc == 3 && !strcmp(argv[2], "--daily-hash");
+    int pattern = argc == 3 && !strcmp(argv[2], "--daily-pattern");
+    int daily = pattern || (argc == 3 && !strcmp(argv[2], "--daily-hash"));
     if ((argc != 2 && !daily) || geteuid() == 0) fail("run via hearthav as a desktop user");
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) fail("no_new_privs");
     umask(0077);
@@ -281,7 +321,7 @@ int main(int argc, char **argv) {
     check(cl_engine_set_num(engine, CL_ENGINE_MAX_RECURSION, 25));
     check(cl_engine_set_num(engine, CL_ENGINE_MAX_FILES, 20000));
     check(cl_engine_set_num(engine, CL_ENGINE_MAX_SCANTIME, 60000));
-    int found_hsb = 0;
+    struct daily_database selected = {pattern ? "ndb" : "hsb", 0};
     const char *database = cl_retdbdir();
 #if CLAMAV_VERSION_NUM >= 0x010500
     // The library's clean-cache knows nothing about our advisory signals.
@@ -289,16 +329,17 @@ int main(int argc, char **argv) {
     if (daily) {
         if (strcmp(database, "/var/lib/clamav")) fail("unsupported database location");
         database = "/var/lib/clamav/daily.cld";
-        cl_engine_set_clcb_sigload(engine, daily_filter, &found_hsb);
+        cl_engine_set_clcb_sigload(engine, daily_filter, &selected);
+        if (pattern) cl_engine_set_scan_callback(engine, pattern_layer, CL_SCAN_CALLBACK_PRE_SCAN);
     } else {
         cl_engine_set_scan_callback(engine, inspect_layer, CL_SCAN_CALLBACK_PRE_SCAN);
     }
 #else
-    if (daily) fail("daily hash rescan unavailable");
+    if (daily) fail("daily rescan unavailable");
 #endif
     unsigned int sigs = 0;
     check(cl_load(database, engine, &sigs, CL_DB_STDOPT | CL_DB_OFFICIAL_ONLY));
-    if (daily && !found_hsb) fail("no official HSB signatures");
+    if (daily && !selected.found) fail("no selected official signatures");
     check(cl_engine_compile(engine));
     long long version = cl_engine_get_num(engine, CL_ENGINE_DB_VERSION, NULL);
     long long timestamp = cl_engine_get_num(engine, CL_ENGINE_DB_TIME, NULL);
@@ -307,7 +348,7 @@ int main(int argc, char **argv) {
     scan_filter();
     char buf[768];
     if (daily)
-        snprintf(buf, sizeof(buf), "READY-HSB %s %u %lld %lld %d %u",
+        snprintf(buf, sizeof(buf), "%s %s %u %lld %lld %d %u", pattern ? "READY-NDB" : "READY-HSB",
                  cl_retver(), sigs, version, timestamp, abi, cl_retflevel());
     else
         snprintf(buf, sizeof(buf), "READY %s %u %lld %lld %d", cl_retver(), sigs, version, timestamp, abi);
@@ -325,6 +366,7 @@ int main(int argc, char **argv) {
         // No nested or normalized matches can stand in for an exact raw file.
         if (daily) memset(&opts, 0, sizeof(opts));
 #if CLAMAV_VERSION_NUM >= 0x010500
+        if (pattern) opts.parse = CL_SCAN_PARSE_PE;
         cl_verdict_t verdict = CL_VERDICT_NOTHING_FOUND;
         struct review review = {0};
         const char *alert = NULL;
@@ -332,19 +374,7 @@ int main(int argc, char **argv) {
         cl_error_t result = cl_scandesc_ex(fd, NULL, &verdict, &alert, &scanned,
                                             engine, &opts, &review, NULL, NULL, NULL, NULL, NULL);
         close(fd);
-        if (result == CL_VIRUS) { verdict = CL_VERDICT_STRONG_INDICATOR; result = CL_SUCCESS; }
-        if (verdict == CL_VERDICT_STRONG_INDICATOR || verdict == CL_VERDICT_POTENTIALLY_UNWANTED) {
-            snprintf(buf, sizeof(buf), "%s %.450s%s%.200s",
-                result == CL_SUCCESS && verdict == CL_VERDICT_STRONG_INDICATOR && alert ? "HIT" : "REVIEW",
-                alert ? alert : "Unknown indicator",
-                result ? " / incomplete: " : "", result ? cl_strerror(result) : "");
-            reply(buf);
-        } else if (result != CL_SUCCESS) {
-            snprintf(buf, sizeof(buf), "ERR %.500s", cl_strerror(result));
-            reply(buf);
-        } else if (verdict == CL_VERDICT_NOTHING_FOUND || verdict == CL_VERDICT_TRUSTED) {
-            reply(review.signal ? review.signal : review.partial ? "LAYER PARTIAL" : "OK");
-        } else reply("ERR Unknown verdict");
+        reply(scan_result(buf, sizeof(buf), pattern, result, verdict, alert, &review));
 #elif CLAMAV_VERSION_NUM >= 0x010400
         // The LTS API has no independent verdict classification.
         const char *alert = NULL;

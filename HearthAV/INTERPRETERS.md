@@ -2,6 +2,8 @@
 
 **Optional development feature for managed Linux installations.** An administrator can prevent selected interpreters from opening files through the [Downloads mount](MOUNT-POLICY.md). The mount can use a directory on existing storage. This service is independent of the desktop's alert and quarantine settings.
 
+For ordinary system Python or a home Downloads folder on executable storage, see the separate [BPF LSM build](DOWNLOADS-LSM.md). It has different kernel requirements and side effects.
+
 ## What is denied
 
 An explicit interpreter can read a file without asking the kernel to execute it. Linux [execution permission events](https://man7.org/linux/man-pages/man2/fanotify_mark.2.html) alone miss these reads. The new service uses a mount-wide `FAN_OPEN_PERM` mark. While it is ready, each covered file open waits for an immediate local decision. The decision uses the basename of the [kernel executable link](https://man7.org/linux/man-pages/man5/proc_pid_exe.5.html) for the opener. It looks at neither command-line arguments nor the downloaded file. It never waits for a scan.

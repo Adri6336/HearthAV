@@ -51,9 +51,11 @@ class VerifierStatus(unittest.TestCase):
             self.assertEqual(cli["show_status"](), 0)
             self.assertEqual(cli["show_status"](), 2)
 
-    def test_only_preloaded_relay_shortens_the_coalescing_window(self):
-        for worker, expected in ((None, 0.5), (SimpleNamespace(stdout=22), 0.1)):
+    def test_opted_in_relay_shortens_the_coalescing_window(self):
+        for worker, opted, expected in ((None, False, 0.5), (None, True, 0.025),
+                                        (SimpleNamespace(stdout=22), True, 0.1)):
             with patch.object(notify.warm_relay, "worker", worker), \
+                 patch.object(notify.warm_relay, "opted_in", opted), \
                  patch.object(notify.select, "poll") as factory, \
                  patch.object(notify.os, "read", return_value=b""), \
                  patch.object(notify.time, "monotonic", return_value=30), \

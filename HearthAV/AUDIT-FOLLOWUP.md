@@ -2,6 +2,8 @@
 
 **16 December 2026 · Development sources for Linux x86-64**
 
+The [optional Linux security hooks](DOWNLOADS-LSM.md) protect the ordinary Downloads path without a separate mount. They cover direct execution and file reads by the system Python 3, Bash and Dash while active. See the [VM results](VM-PLAIN.md) and [independent cold pattern verification](DAILY-PATTERN.md) for new coverage and limits.
+
 The highest priority is preventing harm before a signature is available. The [Downloads mount](MOUNT-POLICY.md) blocks direct launches from first placement, including legitimate programs. A private directory on existing storage suffices. An optional [interpreter gate](INTERPRETERS.md) blocks file opens from selected programs. The separate [in-home barrier](SHIELD.md) needs time to register new folders. The other changes help a person spot and investigate unfamiliar activity sooner. A file score, a behavior sequence or a burst of writes cannot independently move files or stop processes.
 
 **Release status.** The packaged executables, Debian package, tarball, ISO and signatures are still the original 4.0.0 artifacts. The original signed checksum list correctly reports mismatches for the two edited sources it covers, `scanner.py` and `inspection.py`. Use an intact release for release verification. The current sources require a new build. The updated shield ran only in disposable guests. No host service was installed, enabled or restarted.
@@ -10,6 +12,7 @@ The highest priority is preventing harm before a signature is available. The [Do
 
 | Measurement | Result | Scope |
 | --- | --- | --- |
+| [Cold file patterns](VM-PLAIN.md) | 15 of 15 within 878 ms of file close | Three guests with Python standard-library bytecode. A minimal image without it reached 1,092 ms. One known test rule with different whole-file digests. |
 | [First launch on existing storage](VM-INTAKE.md) | **160 of 160 denied** | Four single-disk KVM guests. Direct execution through the restricted mount. |
 | [Interpreter opens](VM-INTAKE.md) | **160 of 160 denied** | Bash and Dash, invoking and sourcing files on the same four guests. Ordinary document reads passed. |
 | [First launch after placement](VM-MANAGED.md) | 120 of 120 denied on the dedicated volume | Three KVM boots. Half the launches followed a subtree rename. No registration wait. |

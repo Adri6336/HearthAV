@@ -33,7 +33,9 @@ The [warm responder](WARM-RESPONSE.md) keeps one independent engine available wh
 
 The disabled-by-default [interpreter gate](INTERPRETERS.md) is a distinct system service with temporary CAP_SYS_ADMIN, CAP_SETUID and CAP_SETGID. It must operate in the target mount namespace and filters open requests from selected interpreters without reading downloaded contents. Unknown openers are allowed and reported. Read the [privilege boundary](INTERPRETERS.md#privilege-boundary) and the [voluntary Python launcher's limits](PYTHON-INTAKE.md) before deployment.
 
-A new [on-demand verifier](DAILY-HASH.md) uses libclamav to check official daily whole-file hash signatures independently of the monitor. A missing or unsupported hash requires the ordinary full verification path. Guard or policy failure prevents the action. See the [single-disk guest results](VM-INTAKE.md).
+The optional [BPF LSM build](DOWNLOADS-LSM.md) uses CAP_BPF and CAP_PERFMON during setup. Its unpinned links cover direct launches and selected interpreter reads in literal account Downloads while active. The separate, unprivileged CPython launcher and checked-hash modules are part of this build’s verified inventory. See the [guest results and limits](VM-PLAIN.md).
+
+An independent on-demand verifier uses libclamav to check [official daily hashes](DAILY-HASH.md) or [selected literal patterns](DAILY-PATTERN.md). Unsupported or inconclusive results require the full verification path. Guard or policy failure prevents the action. See the [single-disk guest results](VM-INTAKE.md).
 
 ### Changes in 4.0
 

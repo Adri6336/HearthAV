@@ -1,5 +1,7 @@
 # Restricting file input to one Python session
 
+For automatic coverage of the system Python interpreter under ordinary Downloads, see the separate [BPF LSM policy](DOWNLOADS-LSM.md) and its broader read restrictions.
+
 Use this optional launcher for a **trusted Python command or script** that should not read downloaded files. It gives the interpreter read access to the system Python standard library and, when selected, one private script. It leaves out the rest of the home directory, both the ordinary and configured Downloads locations, the private HearthAV state and the entire managed intake profile under `/srv/hearthav`. A blanket rule for Python could also block HearthAV's own scanning and recovery jobs.
 
 This is a voluntary restriction on one invocation. The normal Python executable, shell, GUI file handlers, other interpreters and existing sessions remain unchanged. **Do not use it to run unfamiliar code.** It does not establish a general sandbox, isolate credentials already in memory, prevent all IPC or network activity, or limit CPU and memory. It cannot authenticate code supplied by the caller or stop another program from copying content elsewhere.

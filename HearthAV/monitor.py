@@ -24,7 +24,17 @@ import preferences
 import response
 import events
 from scanner import (STATE, STALE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs, inspect_file,
-                     safe, stamp, walk, xdg_dirs)
+                     response_root, safe, stamp, walk, xdg_dirs)
+
+
+def literal_downloads():
+    """The kernel policy covers only the canonical account Downloads tree."""
+    try:
+        expected = Path.home() / "Downloads"
+        return (response_root() == expected and expected.resolve(strict=True) == expected
+                and expected.is_dir() and expected.stat().st_uid == os.getuid())
+    except (OSError, RuntimeError, ValueError):
+        return False
 
 
 class ReviewWake:
@@ -418,6 +428,7 @@ class Monitor:
         self.process_count = 0
         self.process_at = self.extra_at = 0
         self.xdg_changed = False
+        self.lsm_scope = None
         self.reset_at = None
         self.started = time.time()
         self.integrity = {"valid": None}
@@ -462,6 +473,11 @@ class Monitor:
         self.burst.threshold = p["burst_count"]
         self.startup.developer = p["developer_watch"] and self.startup.roots == bh.STARTUP
         if self.watch_profile:
+            if guard.LSM:
+                covered = literal_downloads()
+                if not covered and self.lsm_scope is not False:
+                    self.log.emit("error", "Kernel policy", "The Downloads folder is outside the supported kernel policy.")
+                self.lsm_scope = covered
             changed = desktop_dirs() != self.roots
             if changed and not self.xdg_changed:
                 self.log.emit("error", "Desktop folders", "Desktop folder locations changed. Check monitor coverage.")
@@ -601,7 +617,7 @@ class Monitor:
                     last_drained=self.last_full, coverage_errors=self.coverage_errors,
                     baseline=self.profile.summary(), power=self.power, browser=self.browser.status, shield=self.shield,
                     request_id=self.worker.request_id, protections=self.settings, config_error=self.config_error,
-                    profile_error=self.profile_error, xdg_changed=self.xdg_changed, **info)
+                    profile_error=self.profile_error, xdg_changed=self.xdg_changed, lsm_scope=self.lsm_scope, **info)
         events.save("status.json", data)
 
     def run(self):
@@ -720,6 +736,9 @@ class Monitor:
 
 
 def serve():
+    if (Path(__file__).resolve() == Path("/usr/lib/hearthav/monitor.py") and guard.LSM
+            and os.readlink("/proc/self/exe") != guard.DESK):
+        raise RuntimeError("Use the installed HearthAV launcher for this monitor.")
     events.prepare()
     with os.fdopen(os.open(STATE / "monitor.lock", os.O_APPEND | os.O_CREAT | os.O_WRONLY |
                             os.O_NOFOLLOW, 0o600), "a") as lock:
@@ -728,7 +747,7 @@ def serve():
         except BlockingIOError:
             raise RuntimeError("A HearthAV monitor is already active")
         log = events.Log(desktop=os.getenv("HEARTHAV_BOOT") != "1")
-        guard = Monitor(log)
+        monitor = Monitor(log)
         for sig in (signal.SIGINT, signal.SIGTERM):
-            signal.signal(sig, lambda *_: setattr(guard, "stop", True))
-        guard.run()
+            signal.signal(sig, lambda *_: setattr(monitor, "stop", True))
+        monitor.run()

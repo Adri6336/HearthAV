@@ -31,6 +31,13 @@ def main():
             subprocess.run(args, cwd=work, env=env, check=True)
 
         run("./build.sh", *headers)
+        flags = ["-I"+headers[0]+"/usr/include", "-I"+headers[0]+"/usr/include/"+
+                 subprocess.check_output(["cc", "-dumpmachine"], text=True).strip()] if headers else []
+        run("cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags, "test_engine.c",
+            "-l:libclamav.so.12" if headers else "-lclamav", "-o", "test-engine")
+        native = subprocess.run(["./test-engine"], cwd=work, env=env)
+        if native.returncode != 77:  # LTS 1.4 has no separate verdict field.
+            native.check_returncode()
         run("./build-shield.sh")
         run(sys.executable, "-IB", "package.py")
         run("./hearthav", "self-test")

@@ -81,6 +81,8 @@ def staged_install(blob):
     try:
         admin("tee", dest, data=blob, discard=True)
         require(admin("sha256sum", "--", dest) == guard.sha(blob)+"  "+dest, "Staging checksum mismatch.")
+        # Definition updates can delay the initial preflight by several minutes.
+        check_gates_stopped()
         admin("dpkg", "--install", dest, discard=True)
     finally:
         try:
@@ -196,16 +198,36 @@ def guard_identity(*, allow_missing, identity=IDENTITY, description="HearthAV in
             "Missing or conflicting service identity. Review the "+identity+" user and group.")
 
 
+def check_gates_stopped():
+    """Discover even transient or manually started gates from an older edition."""
+    common = (SYSTEMCTL, "--system", "--no-pager", "--no-legend", "--full", "--plain")
+    pattern = "hearthav-lsm@*.service"
+    require(not run(*common, "--state=enabled,enabled-runtime", "list-unit-files", pattern),
+            "Disable and stop all HearthAV LSM units before maintenance.")
+    # Never use a returned name as a command argument. An unreadable manager
+    # or ambiguous result must not be mistaken for a detached file-open gate.
+    for line in run(*common, "--all", "list-units", pattern).splitlines():
+        fields = line.split(None, 4)
+        require(len(fields) >= 4 and fields[0].startswith("hearthav-lsm@")
+                and fields[2] in ("inactive", "failed") and fields[3] in ("dead", "failed"),
+                "Stop all HearthAV LSM units and check their state before maintenance.")
+
+
 def inventory(monitor, installed):
     check_prefixes()
     enabled = {p.name for p in guard.WANTS.iterdir() if p.name.startswith("hearthav-")}
     others = {name for name in enabled if name.startswith("hearthav-monitor@") and name != monitor}
-    for role, optional in guard.optional_units(monitor).items():
+    # The incoming package can be the standard build even when the installed
+    # package includes the optional gate. Check both editions before removal.
+    known = guard.optional_units(monitor)
+    known["lsm"] = monitor.replace("monitor@", "lsm@", 1)
+    for role, optional in known.items():
         others.update(name for name in enabled if name.startswith(f"hearthav-{role}@") and name != optional)
         require(optional not in enabled and
                 run(SYSTEMCTL, "is-active", optional, check=False) in ("inactive", "failed", "unknown"),
                 "Disable and stop the optional "+optional+" before maintenance.")
     require(not others, "Another boot scanner is enabled. This installer manages one account per machine.")
+    check_gates_stopped()
     for suffix in ("preinst", "postinst", "prerm", "postrm", "triggers", "config"):
         require(not os.path.lexists("/var/lib/dpkg/info/hearthav."+suffix),
                 "Unexpected existing package scripts. Review with the system administrator.")
@@ -213,10 +235,11 @@ def inventory(monitor, installed):
     guard_identity(allow_missing=True, identity="hearthav-shield", description="HearthAV execution policy")
     require(installed in (None, "2.0.0", "2.0.1", "2.1.0", "2.1.1", "2.2.0", "2.2.1", "3.0.0", guard.RELEASE), "Different system package version. Review migration first.")
     if installed is None:
-        for directory in ("/usr/lib/hearthav", "/usr/share/hearthav"):
-            require(not os.path.lexists(directory) or not any(Path(directory).iterdir()),
-                    "Unexpected files in the system installation directory.")
-        for name in (*guard.SOURCES, *guard.LINKS, guard.MANIFEST):
+        for folder in ("/usr/lib/hearthav", "/usr/share/hearthav", "/"+guard.LSM_LIB):
+            if os.path.lexists(folder):
+                directory(Path(folder), 0)
+                require(not any(Path(folder).iterdir()), "Unexpected files in the system installation directory.")
+        for name in (*guard.SOURCES, *guard.LINKS, guard.MANIFEST, "usr/lib/systemd/system/hearthav-lsm@.service"):
             require(not os.path.lexists("/"+name), "A system installation path already exists.")
         # DynamicUser leaves this root-owned reference behind on package removal.
         checkpoint = Path("/var/lib/hearthav-guard")
@@ -296,8 +319,10 @@ def activate(monitor, layout):
 
 
 def remove(monitor, home):
+    check_gates_stopped()
     session("stop", RELAY)
     admin("systemctl", "disable", "--now", monitor, GUARD)
+    check_gates_stopped()
     admin("dpkg", "--remove", "hearthav", discard=True)
     admin("systemctl", "daemon-reload")
     session("daemon-reload")

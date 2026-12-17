@@ -19,6 +19,7 @@ import package
 MONITOR = "hearthav-monitor@alice.service"
 INPUT = "hearthav-input@alice.service"
 SHIELD = "hearthav-shield@alice.service"
+LSM = "hearthav-lsm@alice.service"
 
 
 def properties(name, changes=None):
@@ -73,6 +74,21 @@ class InputService(unittest.TestCase):
             props["StatusText"] = "Interpreter gate " + line
             self.assertEqual(guard.input_status(props)["state"], state)
             self.assertEqual(guard.input_status(props | {"ActiveState": "failed"})["state"], "unconfirmed")
+
+    def test_lsm_requires_an_active_attributed_readiness_report(self):
+        (self.root / LSM).touch()
+        active = {"StatusText": "Downloads exec and interpreter hooks active"}
+        for changes, problem in ((active, None), ({"StatusText": "Interpreter changed"}, "lsm_unconfirmed"),
+                                 (active | {"ActiveState": "activating"}, "lsm_unconfirmed"),
+                                 (active | {"User": "root"}, "lsm_identity"),
+                                 (active | {"DropInPaths": "/etc/other"}, "lsm_override")):
+            def show(args, **kwargs):
+                return SimpleNamespace(stdout=properties(args[-1], changes if args[-1] == LSM else None))
+            state = {}
+            with patch.object(subprocess, "run", side_effect=show), patch.object(guard, "OPTIONAL", ("lsm",)):
+                issues = guard.units(lsm=state)
+            self.assertEqual(issues, [problem] if problem else [])
+            self.assertEqual(state["state"], "unconfirmed" if problem else "active")
 
     def test_inventory_contains_both_protected_files(self):
         root = self.root / "package"
@@ -143,13 +159,15 @@ class InputService(unittest.TestCase):
         self.mock(installer, "check_prefixes")
         self.mock(installer, "guard_identity")
         self.mock(os.path, "lexists", return_value=False)
-        run = self.mock(installer, "run", return_value="inactive")
+        def inactive(*args, **kw):
+            return "inactive" if "is-active" in args else ""
+        run = self.mock(installer, "run", side_effect=inactive)
         installer.inventory(MONITOR, guard.RELEASE)
-        for unit in (INPUT, SHIELD):
+        for unit in (INPUT, SHIELD, LSM):
             run.side_effect = lambda *args, **kw: "active" if args[-1] == unit else "inactive"
             with self.assertRaisesRegex(ValueError, unit):
                 installer.inventory(MONITOR, guard.RELEASE)
-            run.side_effect = None
+            run.side_effect = inactive
             path = self.root / unit
             path.symlink_to("absent-template")
             with self.assertRaisesRegex(ValueError, unit):
@@ -189,6 +207,7 @@ class InputService(unittest.TestCase):
         for command in admin.call_args_list:
             self.assertNotIn(INPUT, command.args)
             self.assertNotIn(SHIELD, command.args)
+            self.assertNotIn(LSM, command.args)
         admin.assert_any_call("systemctl", "enable", installer.GUARD, MONITOR)
 
 

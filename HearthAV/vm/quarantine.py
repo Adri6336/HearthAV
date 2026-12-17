@@ -17,6 +17,8 @@ from time import monotonic, sleep, time
 HOME = Path("/home/alex")
 MANAGED = Path("/srv/hearthav/1000")
 LIB = Path("/usr/lib/hearthav")
+DESK = Path("/usr/lib/hearthav-lsm/hearth-desk")
+FIXTURE = Path("/usr/bin/hearth-fixture")
 STATE = HOME / ".local/state/hearthav"
 SAMPLES = 5
 # Identical to scanner.test_engine(). This is data only, never executed.
@@ -39,11 +41,51 @@ def guest_only():
             os.getuid() == os.geteuid() == os.getgid() == os.getegid() == 1000 and
             pwd.getpwuid(1000).pw_name == "alex" and Path.home() == HOME and
             sys.flags.isolated and sys.flags.no_site, "Requires isolated test guest and python3 -IBS")
+    if DESK.exists():
+        require(Path(sys.executable) == FIXTURE and os.path.samefile("/proc/self/exe", FIXTURE),
+                "The protected guest must run the workload using the dedicated test executable")
     for path in (HOME, STATE):
         require(path.resolve() == path and path.stat().st_uid == 1000 and
                 stat.S_IMODE(path.stat().st_mode) == 0o700, "Unexpected guest home or state")
     require(all(not (STATE / name).exists() for name in
                 ("preferences.json", "responder.json", "relay.json")), "Expected a fresh guest profile")
+
+
+def command(pid):
+    with Path(f"/proc/{pid}/cmdline").open("rb") as stream:
+        raw = stream.read(4097)
+    require(len(raw) <= 4096, "Unexpectedly long guest command")
+    return raw.rstrip(b"\0").split(b"\0")
+
+
+def is_response(argv):
+    return (os.fsencode(LIB / "response.py") in argv or
+            argv[:2] == [os.fsencode(DESK), b"respond"])
+
+
+def check_response(pid, argv, *, warm):
+    expected = ([os.fsencode(DESK), b"respond"] if DESK.exists() else
+                [b"/usr/bin/python3", b"-I", b"-B", b"-S", os.fsencode(LIB / "response.py")])
+    if warm:
+        expected.append(b"--warm")
+    require(argv == expected and Path(f"/proc/{pid}").stat().st_uid == os.getuid(),
+            "Unexpected responder launcher, mode or account")
+
+
+def downloads():
+    import audit
+    import scanner
+    import vault
+    root = scanner.response_root()
+    require(root in (HOME / "Downloads", MANAGED / "Downloads") and root.resolve(strict=True) == root
+            and root.stat().st_uid == 1000 and stat.S_IMODE(root.stat().st_mode) == 0o700
+            and not any(root.iterdir()) and not list(vault.items()), "Expected empty private Downloads and vault")
+    if root == MANAGED / "Downloads":
+        require(audit.downloads_policy() == "ready", "Unverified managed mount")
+    else:
+        require(audit.downloads_policy() == "unconfigured" and
+                audit.downloads_mount().get("mountpoint") is False, "Unexpected home Downloads mount")
+    return root
 
 
 def workers(pid):
@@ -84,6 +126,10 @@ def ready(relay=None, *, checkpoint=0, stopped=()):
             if relay is not None:
                 require(audit.verifier_status(status, health) == ("off" if stopped else "warm"),
                         "Unexpected verifier status in security audit")
+                if not stopped:
+                    children = Path(f"/proc/{relay.pid}/task/{relay.pid}/children").read_text().split()
+                    require(str(warm["pid"]) in children, "Warm responder is not a relay child")
+                    check_response(warm["pid"], command(warm["pid"]), warm=True)
                 if MANAGED / "Downloads" in map(Path, status["folders"]):
                     require(audit.downloads_policy() == "ready", "Unexpected volume status in security audit")
             return status, warm
@@ -97,13 +143,14 @@ def ready(relay=None, *, checkpoint=0, stopped=()):
     raise RuntimeError("Guest readiness deadline exceeded")
 
 
-def observe(db, path, mode):
+def observe(db, path, mode, *, data=DATA, rule=None):
     """Bound commit times between consecutive SQLite snapshots without holding a read transaction."""
+    digest = sha256(data).hexdigest()
     seq = db.execute("SELECT sequence FROM activity_meta WHERE id=1").fetchone()[0]
     previous = monotonic()
     with path.open("xb") as file:
         os.fchmod(file.fileno(), mode)
-        file.write(DATA)
+        file.write(data)
         file.flush()
         original = os.fstat(file.fileno())
     published = monotonic()
@@ -120,7 +167,8 @@ def observe(db, path, mode):
                 row = db.execute("SELECT reason,sha FROM events WHERE id=? AND level='match' AND path=?",
                                  (event, os.fsencode(path))).fetchone()
                 if row:
-                    require(row[1] == SHA and "eicar" in row[0].lower(), "Wrong signature or digest")
+                    matches = row[0] == rule if rule is not None else "eicar" in row[0].lower()
+                    require(row[1] == digest and matches, "Wrong signature or digest")
                     first, ident = (previous, after), event
             if actor != "automatic":
                 continue
@@ -144,19 +192,19 @@ def observe(db, path, mode):
     raise RuntimeError(f"Response timeout, detection={bool(first)} actions={actions}")
 
 
-def verify(log, path, original, count):
+def verify(log, path, original, count, *, data=DATA):
     import ledger
     import vault
     entries = dict(vault.items())
     require(len(entries) == count and log.integrity()["valid"], "Invalid vault count or activity chain")
     if stat.S_IMODE(original.st_mode) == 0o620:
-        require(os.path.samestat(path.lstat(), original) and path.read_bytes() == DATA and
+        require(os.path.samestat(path.lstat(), original) and path.read_bytes() == data and
                 stat.S_IMODE(path.lstat().st_mode) == 0o620, "Shared file changed")
         return
     require(not os.path.lexists(path), "Original file still present")
     key, = (key for key, info in entries.items() if info["path"] == str(path))
     info = entries[key]
-    require(info == dict(path=str(path), mode=0o600, sha=SHA), "Wrong vault metadata")
+    require(info == dict(path=str(path), mode=0o600, sha=sha256(data).hexdigest()), "Wrong vault metadata")
     require(log.db.execute("SELECT binding FROM vault_proofs WHERE item=?", (ledger.digest(key),))
             .fetchone() == (ledger.digest([key, info]),), "Missing vault proof")
     root = MANAGED / "Quarantine" if MANAGED in path.parents else STATE / "quarantine"
@@ -166,7 +214,7 @@ def verify(log, path, original, count):
     item = box / "payload"
     st = item.lstat()
     require(os.path.samestat(st, original) and st.st_uid == 1000 and st.st_nlink == 1 and
-            stat.S_IMODE(st.st_mode) == 0o400 and item.read_bytes() == DATA, "Unexpected vault payload")
+            stat.S_IMODE(st.st_mode) == 0o400 and item.read_bytes() == data, "Unexpected vault payload")
     return key
 
 
@@ -216,14 +264,11 @@ def main():
     sys.path.insert(0, str(LIB))
     import events
     import preferences
-    import scanner
-    import vault
-    root = scanner.response_root()
-    require(root in (HOME / "Downloads", MANAGED / "Downloads") and root.resolve() == root and
-            root.stat().st_uid == 1000 and not list(root.iterdir()), "Expected empty guest Downloads")
+    root = downloads()
     status, _ = ready()
-    require(str(root) in status["folders"] and not list(vault.items()), "Unmonitored or reused guest")
-    output("monitor", profile=str(root), engine=status["engine"], database=status["database"],
+    require(str(root) in status["folders"], "Unmonitored guest")
+    output("monitor", profile=str(root), launcher=DESK.name if DESK.exists() else "python3",
+           engine=status["engine"], database=status["database"],
            signatures=status["signatures"], landlock=status["landlock"])
     with closing(events.Log()) as log:
         preferences.save({"auto_quarantine": True, "pause_process": False}, log, approved_root=root)

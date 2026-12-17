@@ -2,6 +2,8 @@
 
 A small subset of confirmed downloads can be checked quickly even when the [warm responder](WARM-RESPONSE.md) is unavailable. The managed desktop relay must already have a fresh, unsuppressed signature finding from the full scanner. This path is limited to automatic quarantine with process pausing disabled. The [ordinary restrictions](PROTECTION.md#when-hearthav-can-act), including independent evidence checks and renewed authorization inside the vault transaction, still apply.
 
+The [pattern verifier](DAILY-PATTERN.md) can handle selected official rules after a missed exact lookup. Both checks require full independent agreement with the original file digest and rule. See the [new VM results](VM-PLAIN.md).
+
 ## Scope
 
 The fast check requires an exact [whole-file SHA-256 signature](https://docs.clamav.net/manual/Signatures/HashSignatures.html), byte count and rule name from the installed official `daily.hsb` table. In daily version 28213 only **118 of 54,706** HSB entries had a 64-digit digest and an explicit size. One covered the harmless [EICAR test file](https://www.eicar.org/download-anti-malware-testfile/). Eligibility depends on current definitions. No test signature is built into the verifier.
