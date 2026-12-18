@@ -15,9 +15,40 @@ import guard
 import stat
 
 
+def safe_state_path(path, home=None):
+    """Allow a symlinked parent above HOME (e.g. /home -> /var/home) while rejecting
+    symlinks at STATE itself or anywhere inside HOME down to STATE."""
+    path = Path(path)
+    st = path.lstat()
+    if stat.S_ISLNK(st.st_mode) or st.st_uid != os.getuid():
+        return False
+    if home is None:
+        import scanner
+        home = scanner.HOME
+    home = Path(home)
+    if path.is_relative_to(home):
+        hst = home.lstat()
+        if not stat.S_ISDIR(hst.st_mode) or hst.st_uid != os.getuid():
+            return False
+        rel = path.relative_to(home)
+        current = home
+        for part in rel.parts:
+            current = current / part
+            lst = current.lstat()
+            if stat.S_ISLNK(lst.st_mode) or lst.st_uid != os.getuid():
+                return False
+        return path.resolve() == home.resolve() / rel
+    if path.resolve() != path:
+        for ancestor in path.parents:
+            lst = ancestor.lstat()
+            if stat.S_ISLNK(lst.st_mode) and lst.st_uid != 0:
+                return False
+    return True
+
+
 def prepare():
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if STATE.resolve() != STATE or STATE.stat().st_uid != os.getuid():
+    if not safe_state_path(STATE) or not stat.S_ISDIR(STATE.lstat().st_mode):
         raise RuntimeError("unsafe state directory")
     STATE.chmod(0o700)
     for name in ("history.sqlite", "history.sqlite-wal", "history.sqlite-shm",

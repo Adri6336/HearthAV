@@ -222,6 +222,59 @@ class Correlation(unittest.TestCase):
         self.assertEqual(seen, set(names))
         self.assertEqual(self.p.stats["fd_partial"], sample + 1)
 
+    def test_private_code_and_new_code_excluded_from_safe_training(self):
+        self.p.baseline = Mock()
+        self.p.baseline.score.return_value = False
+        pid, started, exe = NATIVE
+        stat_data = b"(fixture) " + b"0 " * 19 + started
+        anon_map = b"7f000000-7f001000 r-xp 00000000 00:00 0\n"
+        file_map = b"7f001000-7f002000 r-xp 00000000 08:01 123 /usr/bin/example\n"
+        extra_map = file_map + b"7f002000-7f003000 r-xp 00000000 08:01 124 /usr/lib/libfoo.so\n"
+
+        def reading(name, mode):
+            return io.BytesIO(stat_data if name.endswith("/stat") else b"")
+
+        with patch("builtins.open", side_effect=reading), \
+             patch.object(b, "fd_observations", return_value=({}, False)), \
+             patch.object(b.os, "readlink", return_value=exe), \
+             patch.object(b.os, "stat", return_value=SimpleNamespace(st_uid=os.getuid())), \
+             patch.object(b.time, "clock_gettime", return_value=10):
+            # Clean file-backed map -> safe=True
+            self.p.dynamic(NATIVE, file_map, set())
+            self.assertTrue(self.p.baseline.score.call_args.args[3])
+            # Adding a new executable mapping (new_code) -> safe=False
+            self.p.dynamic(NATIVE, extra_map, set())
+            self.assertFalse(self.p.baseline.score.call_args.args[3])
+            # Anonymous private executable mapping (private_code) -> safe=False
+            self.p.dynamic(NATIVE, anon_map, set())
+            self.assertFalse(self.p.baseline.score.call_args.args[3])
+
+    def test_piped_stdin_interpreter_with_tcp_flagged_and_not_trained(self):
+        self.p.baseline = Mock()
+        self.p.baseline.score.return_value = False
+        pid, started, exe = PYTHON
+        stat_data = b"(fixture) " + b"0 " * 19 + started
+
+        def reading(name, mode):
+            return io.BytesIO(stat_data if name.endswith("/stat") else b"")
+
+        def link(name):
+            if name.endswith("/exe"):
+                return exe
+            if name.endswith("/fd/0"):
+                return "pipe:[99999]"
+            return "socket:[42]"
+
+        with patch("builtins.open", side_effect=reading), \
+             patch.object(b, "fd_observations", return_value=({"/proc/23/fd/4": "42"}, False)), \
+             patch.object(b, "tcp_snapshot", return_value={"42"}), \
+             patch.object(b.os, "readlink", side_effect=link), \
+             patch.object(b.os, "stat", return_value=SimpleNamespace(st_uid=os.getuid())), \
+             patch.object(b.time, "clock_gettime", return_value=10):
+            self.p.dynamic(PYTHON, b"", set())
+        self.emit.assert_called_once_with("review", exe, inspection.PIPED_INTERPRETER + " (PID 23)")
+        self.assertFalse(self.p.baseline.score.call_args.args[3])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -267,8 +267,9 @@ pub fn confine(fetch: bool) -> io::Result<()> {
             Ok(n)
         }
     };
-    // SAFETY: Linux x86-64 syscall ABI. Filesystem rights introduced up to ABI 5,
-    // no network connect right granted to scanners. seccomp also rejects socket().
+    // SAFETY: Linux x86-64 syscall ABI. Filesystem rights introduced up to ABI 5;
+    // on Landlock ABI >= 4 non-network workers also restrict handled_access_net
+    // (TCP bind/connect) in addition to seccomp rejecting socket().
     unsafe {
         check(prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) as i64)?;
         let abi = check(syscall(SYS_landlock_create_ruleset, 0, 0, 1))?;
@@ -279,9 +280,25 @@ pub fn confine(fetch: bool) -> io::Result<()> {
             _ => 16,
         };
         let rights = (1u64 << bits) - 1;
-        let rules = OwnedFd::from_raw_fd(
-            check(syscall(SYS_landlock_create_ruleset, &rights, 8, 0))? as i32,
-        );
+        const LANDLOCK_ACCESS_NET_BIND_TCP: u64 = 1 << 0;
+        const LANDLOCK_ACCESS_NET_CONNECT_TCP: u64 = 1 << 1;
+        let (attr, attr_size) = if !fetch && abi >= 4 {
+            (
+                [
+                    rights,
+                    LANDLOCK_ACCESS_NET_BIND_TCP | LANDLOCK_ACCESS_NET_CONNECT_TCP,
+                ],
+                std::mem::size_of::<[u64; 2]>(),
+            )
+        } else {
+            ([rights, 0], std::mem::size_of::<u64>())
+        };
+        let rules = OwnedFd::from_raw_fd(check(syscall(
+            SYS_landlock_create_ruleset,
+            attr.as_ptr(),
+            attr_size,
+            0,
+        ))? as i32);
         if fetch {
             for name in [
                 c"/etc/hosts",
@@ -398,9 +415,20 @@ pub fn confine(fetch: bool) -> io::Result<()> {
     Ok(())
 }
 
+/// Worker confinement validates `AUDIT_ARCH_X86_64` and uses x86-64 syscall
+/// numbers. Fail closed on unsupported architectures rather than running unconfined.
+#[cfg(not(target_arch = "x86_64"))]
+pub fn confine(_fetch: bool) -> io::Result<()> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "hearth_ipc::confine requires x86_64 (AUDIT_ARCH_X86_64 seccomp filter)",
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_arch = "x86_64")]
     #[test]
     fn executable_memory_is_rejected() -> io::Result<()> {
         // confine synchronizes the filter across the entire process. Run

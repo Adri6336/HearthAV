@@ -1,11 +1,27 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Derived from ../../sensor/sensor.bpf.c, sharing the dev3 classifiers.
+#include "include/daemon_identity.h"
+
+static __always_inline int daemon_task(struct task_struct *t) {
+    __u32 key = 0;
+    struct self_cfg *cfg = bpf_map_lookup_elem(&self_protect_cfg, &key);
+    return cfg && matches_daemon(cfg->daemon, cfg->start, t->tgid, t->group_leader->start_boottime);
+}
+
 static __always_inline int monitored(void) {
     __u32 uid = bpf_get_current_uid_gid();
     // Match wire::enroll. This gates desktop telemetry only, never policy
     // checks or the independent host-wide program load audit.
     if (uid < 1000 || uid >= 60000) return 0;
     return bpf_map_lookup_elem(&enrolled_uids, &uid) != 0;
+}
+
+// Low-overhead audit filter for root and system service accounts (UID < 1000).
+// Excludes hearthd itself and only admits high-signal APT primitives.
+static __always_inline int privileged_audit(void) {
+    __u32 uid = bpf_get_current_uid_gid();
+    if (uid >= 1000) return 0;
+    return !daemon_task(bpf_get_current_task_btf());
 }
 
 static __always_inline void process(struct frame *e, __u32 kind,
@@ -67,13 +83,15 @@ static __noinline void lineage(struct frame *e) {
 }
 
 static __noinline int emit(struct frame *e) {
-    if (!e->reason && (e->kind == FORK || e->kind == EXEC)) lineage(e);
-    enrich(e);
-    // A system UID can never name one of the reserved counters. Only
-    // program-load attempts pass the cross-account filter in the reader.
+    if (e->uid >= 1000) {
+        if (!e->reason && (e->kind == FORK || e->kind == EXEC)) lineage(e);
+        enrich(e);
+    }
+    // A system UID can never name one of the reserved counters. Host-level
+    // program-load and privileged-UID audits account losses to HOST_AUDIT_DROPS.
     __u64 *count = e->uid >= 1000 && e->uid < 60000 ?
         bpf_map_lookup_elem(&drops, &e->uid) : 0;
-    if (!count && e->kind == MODULE && e->reason == BPF_ACTIVITY) {
+    if (!count && ((e->kind == MODULE && e->reason == BPF_ACTIVITY) || e->uid < 1000)) {
         __u32 key = HOST_AUDIT_DROPS;
         count = bpf_map_lookup_elem(&drops, &key);
     }
@@ -257,6 +275,88 @@ static __noinline int memfd_image(struct file *file) {
     return !bpf_probe_read_kernel(prefix, sizeof(prefix), d->d_name.name) && memfd_name(prefix);
 }
 
+static __always_inline int is_3char(const unsigned char *name, __u32 len,
+                                    char a, char b, char c) {
+    char s[3];
+    return name && len == 3 && !bpf_probe_read_kernel(s, 3, name) &&
+           s[0] == a && s[1] == b && s[2] == c;
+}
+
+// Detect execution from /tmp/, /var/tmp/, or /dev/shm/ without bpf_d_path
+// (unavailable in tp_btf). Handles both rootfs directories and tmpfs/devtmpfs mounts.
+static __noinline int volatile_exec(struct dentry *leaf, struct vfsmount *mnt) {
+    if (!leaf) return 0;
+    struct dentry *root = mnt ? mnt->mnt_root : 0;
+    struct dentry *top = leaf, *second = leaf, *third = leaf;
+#pragma clang loop unroll(disable)
+    for (int i = 0; i < 64; i++) {
+        if (top == root) break;
+        struct dentry *parent = top->d_parent;
+        if (!parent || parent == top) break;
+        third = second;
+        second = top;
+        top = parent;
+    }
+    if (mnt && top == root) {
+        struct mount *m = (void *)mnt - bpf_core_field_offset(struct mount, mnt);
+        struct mount *outer = BPF_CORE_READ(m, mnt_parent);
+        if (outer && outer != m) {
+            struct dentry *mp = BPF_CORE_READ(m, mnt_mountpoint);
+            struct dentry *mp_parent = BPF_CORE_READ(mp, d_parent);
+            struct dentry *mp_grand = BPF_CORE_READ(mp_parent, d_parent);
+            const unsigned char *mp_name = BPF_CORE_READ(mp, d_name.name);
+            __u32 mp_len = BPF_CORE_READ(mp, d_name.len);
+            const unsigned char *p_name = BPF_CORE_READ(mp_parent, d_name.name);
+            __u32 p_len = BPF_CORE_READ(mp_parent, d_name.len);
+            int mp_at_root = mp_parent && mp_parent == mp_grand;
+            if (mp_at_root && is_3char(mp_name, mp_len, 't', 'm', 'p')) return 1;
+            if (mp_grand && mp_grand == BPF_CORE_READ(mp_grand, d_parent)) {
+                if (is_3char(mp_name, mp_len, 't', 'm', 'p') &&
+                    is_3char(p_name, p_len, 'v', 'a', 'r'))
+                    return 1;
+                if (is_3char(mp_name, mp_len, 's', 'h', 'm') &&
+                    is_3char(p_name, p_len, 'd', 'e', 'v'))
+                    return 1;
+            }
+            if (mp_at_root) {
+                struct mount *outer2 = BPF_CORE_READ(outer, mnt_parent);
+                if (outer2 && outer2 != outer) {
+                    struct dentry *omp = BPF_CORE_READ(outer, mnt_mountpoint);
+                    struct dentry *omp_p = BPF_CORE_READ(omp, d_parent);
+                    if (omp_p && omp_p == BPF_CORE_READ(omp_p, d_parent)) {
+                        const unsigned char *on = BPF_CORE_READ(omp, d_name.name);
+                        __u32 ol = BPF_CORE_READ(omp, d_name.len);
+                        if (is_3char(mp_name, mp_len, 's', 'h', 'm') &&
+                            is_3char(on, ol, 'd', 'e', 'v'))
+                            return 1;
+                        if (is_3char(mp_name, mp_len, 't', 'm', 'p') &&
+                            is_3char(on, ol, 'v', 'a', 'r'))
+                            return 1;
+                    }
+                }
+            }
+            if (mp_at_root && is_3char(mp_name, mp_len, 'v', 'a', 'r') &&
+                second != leaf &&
+                is_3char(second->d_name.name, second->d_name.len, 't', 'm', 'p'))
+                return 1;
+            return 0;
+        }
+    }
+    if (top != root && top->d_parent != top) return 0;
+    if (second != leaf &&
+        is_3char(second->d_name.name, second->d_name.len, 't', 'm', 'p'))
+        return 1;
+    if (third != leaf) {
+        if (is_3char(second->d_name.name, second->d_name.len, 'v', 'a', 'r') &&
+            is_3char(third->d_name.name, third->d_name.len, 't', 'm', 'p'))
+            return 1;
+        if (is_3char(second->d_name.name, second->d_name.len, 'd', 'e', 'v') &&
+            is_3char(third->d_name.name, third->d_name.len, 's', 'h', 'm'))
+            return 1;
+    }
+    return 0;
+}
+
 SEC("tp_btf/sched_process_fork")
 int BPF_PROG(on_fork, struct task_struct *parent, struct task_struct *child) {
     (void)ctx;
@@ -292,13 +392,25 @@ int BPF_PROG(on_exec, struct task_struct *task, int old_pid, struct linux_binprm
                 e.category = INTERPRETER;
         }
         emit(&e);
+    } else if (privileged_audit()) {
+        struct file *file = bprm->file;
+        int is_memfd = memfd_image(file);
+        if (is_memfd || volatile_exec(file->f_path.dentry, file->f_path.mnt)) {
+            struct frame e = {};
+            process(&e, EXEC, task, task->real_parent);
+            metadata(&e, file->f_inode);
+            e.category = is_memfd ? MEMFD_EXEC : USER_EXEC;
+            emit(&e);
+        }
     }
     return 0;
 }
 
+static __always_inline void forget_udp(void);
 SEC("tp_btf/sched_process_exit")
 int BPF_PROG(on_exit_group, struct task_struct *task) {
     (void)ctx;
+    forget_udp();
     if (monitored() && !task->signal->live.counter) {
         struct frame e = {};
         process(&e, EXIT, task, task->real_parent);
@@ -511,7 +623,10 @@ int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
         break;
     default: return 0;
     }
-    if (regs->cs == 0x33 && monitored()) {
+    if (regs->cs != 0x33) return 0;
+    if (monitored() ||
+        ((kind == MEMFD || kind == PTRACE || kind == VM_WRITEV ||
+          kind == MODULE || kind == IO_URING) && privileged_audit())) {
         struct frame e = {};
         current(&e, kind);
         emit(&e);

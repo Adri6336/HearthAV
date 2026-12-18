@@ -23,13 +23,17 @@ import guard
 ARCH = {"x86_64":"amd64", "aarch64":"arm64", "riscv64":"riscv64", "ppc64le":"ppc64el"}.get(platform.machine())
 if not ARCH:
     raise RuntimeError("Unsupported build architecture")
+SUPPORTED_PYTHON = ((3, 10), (3, 11), (3, 12), (3, 13))
+SUPPORTED_TAGS = tuple(f"cpython-{maj}{minor}" for maj, minor in SUPPORTED_PYTHON)
+PY_MINOR = f"{sys.version_info.major}.{sys.version_info.minor}"
+LIBPYTHON = f"libpython{PY_MINOR}" if sys.version_info[:2] in SUPPORTED_PYTHON else "libpython3"
 PACKAGE = ROOT/f"hearthav_{guard.RELEASE}_{ARCH}.deb"
 DEPENDENCIES = {"python3":"3.10", "python3-gi":"", "gir1.2-gtk-3.0":"", "systemd":"249",
                 "libclamav12":"1.5", "clamav":"1.5", "clamav-freshclam":"1.5", "libnotify-bin":""}
 if guard.LSM:
-    DEPENDENCIES.update({"libelf1":"", "zlib1g":"", "libpython3.10":""})
+    DEPENDENCIES.update({"libelf1":"", "zlib1g":"", LIBPYTHON:""})
 if guard.SESSION:
-    DEPENDENCIES.update({"apparmor":"3.0", "libpython3.10":""})
+    DEPENDENCIES.update({"apparmor":"3.0", LIBPYTHON:""})
 DEPS = ", ".join(name+(f" (>= {version})" if version else "") for name, version in DEPENDENCIES.items())
 CONTROL = f"""Package: hearthav
 Version: {guard.RELEASE}
@@ -106,8 +110,8 @@ def files():
                 raise ValueError("Invalid Python syntax in "+path) from exc
     if guard.BYTECODE:
         import py_compile
-        if sys.implementation.cache_tag != "cpython-310":
-            raise ValueError("The optional build requires CPython 3.10")
+        if sys.implementation.cache_tag not in SUPPORTED_TAGS:
+            raise ValueError("The optional build requires CPython 3.10, 3.11, 3.12, or 3.13")
         # Generate deterministic checked-hash entries from these exact bytes.
         # Never accept bytecode from the source tree or the user's cache.
         with tempfile.TemporaryDirectory(prefix="hearthav-compile-") as tmp:

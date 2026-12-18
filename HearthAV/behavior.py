@@ -34,6 +34,10 @@ class Changes:
         self.last = -100
         self.fast = OrderedDict()
         self.last_fast = {}
+        self.slow_window = 120
+        self.slow_threshold = 45
+        self.slow = OrderedDict()
+        self.last_slow = -200
 
     def warn(self, reason, path, now):
         if now - self.last_fast.get(reason, -100) > 60:
@@ -71,11 +75,26 @@ class Changes:
                       f"At least {self.threshold} documents changed, moved or disappeared in 10 seconds. "
                       "Check for unexpected bulk changes.")
             self.last = now
+        if not mask or mask & (MOVED_TO | CLOSE_WRITE | MOVED_FROM | DELETE):
+            while self.slow:
+                oldest = next(iter(self.slow.values()))
+                if now - oldest > self.slow_window or now < oldest:
+                    self.slow.popitem(last=False)
+                else:
+                    break
+            self.slow[path] = now
+            self.slow.move_to_end(path)
+            if len(self.slow) > 512:
+                self.slow.popitem(last=False)
+            if now - self.last_slow > self.slow_window and len(self.slow) >= self.slow_threshold:
+                self.emit("review", path.parent, inspection.SLOW_RANSOMWARE)
+                self.last_slow = now
 
 
 def developer_paths():
     from scanner import pinned
-    for name in (".cursor/mcp.json", ".config/Code/User/mcp.json", ".claude/settings.json", ".mcp.json"):
+    for name in (".cursor/mcp.json", ".config/Code/User/mcp.json", ".claude/settings.json",
+                 ".mcp.json", ".codex/config.toml", ".gemini/settings.json"):
         yield HOME / name
     for version in range(10, 17):
         directory = HOME / f".local/lib/python3.{version}/site-packages"
@@ -158,7 +177,7 @@ UPLOAD = (b"--data", b"--form", b"--upload-file", b"--post-file", b"--body-file"
           b"-F", b"-T", b"-d")
 
 
-def process_rules(exe, args, downloads, *, cwd=None):
+def process_rules(exe, args, downloads, *, cwd=None, stdin_target=None):
     reasons = []
     path = exe.removesuffix(" (deleted)")
     if path.startswith(TEMP_DIRS):
@@ -170,15 +189,30 @@ def process_rules(exe, args, downloads, *, cwd=None):
     if any(Path(path).is_relative_to(root) for root in downloads):
         reasons.append("Program running directly from Downloads")
     program = os.path.basename(path)
-    if program in TRANSFERS and any(a.startswith(UPLOAD) for a in args[1:]):
+    if program in TRANSFERS:
         if any(SECRETS.search(a.lower()) for a in args[1:]):
             reasons.append(inspection.CREDENTIAL_CLIENT)
+        elif (any(a.startswith(UPLOAD) for a in args[1:])
+              and stdin_target and stdin_target.startswith(("pipe:[", "/memfd:"))):
+            reasons.append(inspection.PIPED_TRANSFER)
     if program in SHELLS or program.startswith("python3."):
         for i, arg in enumerate(args[1:17], 1):
             if arg in (b"-c", b"-lc", b"-ec", b"-e", b"--eval") and i + 1 < len(args):
                 reasons.extend(rules(Path("command"), args[i+1][:32768], 0, command=True))
                 break
-            if arg in (b"-m", b"-", b"--module"):
+            if arg in (b"-m", b"--module"):
+                if i + 1 < len(args):
+                    mod = args[i + 1].lower()
+                    if mod in (b"http.server", b"simplehttpserver", b"pty"):
+                        reasons.append(inspection.SUSPICIOUS_MODULE)
+                    elif mod == b"base64" and any(a in (b"-d", b"--decode") for a in args[i+2:i+8]):
+                        reasons.append(inspection.SUSPICIOUS_MODULE)
+                break
+            if arg == b"-":
+                if stdin_target and stdin_target.startswith("/memfd:"):
+                    reasons.append(inspection.PIPED_INTERPRETER)
+                elif any(SECRETS.search(a.lower()) for a in args[i+1:i+17]):
+                    reasons.append(inspection.PIPED_INTERPRETER)
                 break
             if not arg or arg.startswith(b"-"):
                 continue
@@ -380,19 +414,31 @@ def process_identity(base, pid):
     return pid, start, exe
 
 
+def _piped_stdin(base):
+    try:
+        target = os.readlink(base + "/fd/0")
+    except OSError:
+        return False
+    return target.startswith(("pipe:[", "/memfd:"))
+
+
 def launch_evidence(base, identity, downloads):
     pid, _, exe = identity
     args = []
     if interpreter(exe):
         with open(base + "/cmdline", "rb") as f:
             args = f.read(32768).split(b"\0")
-    cwd = None
+    cwd = stdin_target = None
     if args:
         try:
             cwd = os.readlink(base + "/cwd")
         except OSError:
             pass
-    reasons = process_rules(exe, args, downloads, cwd=cwd)
+        try:
+            stdin_target = os.readlink(base + "/fd/0")
+        except OSError:
+            pass
+    reasons = process_rules(exe, args, downloads, cwd=cwd, stdin_target=stdin_target)
     if reasons:
         context = process_context(base, exe, args)
         if process_identity(base, pid) == identity and os.stat(base).st_uid == os.getuid():
@@ -540,9 +586,10 @@ class Processes:
         suspicious = bool(hits) or risky_origin(exe, self.downloads)
         flagged = identity in self.flagged_launches
         stdio = base + "/fd/0" in fds and base + "/fd/1" in fds
+        piped = interpreter(exe) and _piped_stdin(base)
         connected = shared = False
         credential = credential and (suspicious or flagged or interpreter(exe))
-        if sockets and (suspicious or flagged or credential or identity in self.pending or (stdio and interpreter(exe))):
+        if sockets and (suspicious or flagged or credential or piped or identity in self.pending or (stdio and interpreter(exe))):
             if self.tcp is None:
                 tcp_gaps = self.stats["tcp_partial"]
                 self.tcp = tcp_snapshot(self.stats)
@@ -567,6 +614,10 @@ class Processes:
                     connection = inspection.ORIGIN_TCP
                 elif flagged:
                     connection = inspection.LAUNCH_TCP
+                elif piped:
+                    connection = inspection.PIPED_INTERPRETER
+        elif piped and credential and not connection:
+            connection = inspection.PIPED_INTERPRETER
         if connection:
             self.stats["tcp_correlated"] += 1
             alerts = self.network_alerts.setdefault(identity, set())
@@ -588,7 +639,7 @@ class Processes:
                   float(bool(hits)), adaptive.scale(read-prev.read), adaptive.scale(written-prev.written),
                   adaptive.scale(sockets,6), adaptive.scale(int(status[17]),8), float(len(code)>prev.code)]
         if self.baseline.score("process", identity, vector, not (hits or volatile or downloaded or flagged or connection
-                               or identity in self.pending or vector[2] or wx), self.sensitivity):
+                               or identity in self.pending or vector[2] or wx or vector[5] or vector[11] or piped), self.sensitivity):
             self.emit("review", exe, adaptive.LIVE + f" (PID {pid})")
             now = time.monotonic()
             if self.rescan and now-self.last_rescan >= 60 and Path(exe).is_relative_to(HOME):

@@ -98,15 +98,20 @@ class ArchiveStores(unittest.TestCase):
                 self.assertFalse(detects(archive(names)))
 
     def test_backup_controls_and_concentration_threshold(self):
-        for names in (CONTROL, [f"copy-{n}/" + SSH for n in range(12)] + [AWS, GIT],
+        # Single-family or under-threshold backups stay quiet; dummy filler
+        # files cannot dilute a >=3-family credential exfiltration bundle.
+        for names in ([f"copy-{n}/" + SSH for n in range(12)] + [AWS],
                       [".ssh/id_rsa", ".ssh/id_ecdsa", SSH, ".ssh/known_hosts", ".ssh/config"],
                       [*PAIR, "example/profile/cookies.sqlite", "example/profile/places.sqlite"],
                       ["project/.npmrc", "project/example.pub", "project/.gitignore", "README.md"]):
             with self.subTest(names=names):
                 self.assertFalse(detects(archive(names)))
+        # Multi-family credential bundles (SSH + AWS + browser/git) are caught
+        # even when padded with unrelated dummy files (anti-dilution hardening).
+        self.assertTrue(detects(archive(CONTROL)))
         boundary = [SSH, GIT, AWS, "one", "two", "three"]
         self.assertTrue(detects(archive(boundary)))
-        self.assertFalse(detects(archive([*boundary, "four"])))
+        self.assertTrue(detects(archive([*boundary, "four"])))
 
     def test_all_family_combinations_and_metadata_noise(self):
         groups = ([SSH], [AWS], [GIT], ["sample/.pypirc"], PAIR)
@@ -118,7 +123,7 @@ class ArchiveStores(unittest.TestCase):
             with self.subTest(mask=mask):
                 self.assertEqual(detects(archive(files)), expect)
                 self.assertEqual(detects(archive(files + filler)), expect)
-                self.assertFalse(detects(archive(files + filler + ["one-more"])))
+                self.assertEqual(detects(archive(files + filler + ["one-more"])), expect)
 
     def test_unsupported_or_ambiguous_names_and_limits(self):
         for name in ("a/../notes", "/absolute", "a//b", r"a\b", "./label", "x" * 1025):

@@ -30,14 +30,26 @@ static __always_inline void normalize(struct dns_key *k) {
     }
 }
 
+static __always_inline int dhcp_destination(const struct dns_key *k, __u16 port) {
+    if (k->family == 2 && port == 67) {
+        __be32 v4;
+        __builtin_memcpy(&v4, k->ip, 4);
+        return v4 == 0xffffffffU;
+    }
+    if (k->family == 10 && port == 547) {
+        __be32 v6[4];
+        __builtin_memcpy(v6, k->ip, 16);
+        return v6[0] == bpf_htonl(0xff020000U) && !v6[1] && !v6[2] &&
+               v6[3] == bpf_htonl(0x00010002U);
+    }
+    return 0;
+}
+
 // Exact port and any-port matches carry their original policy order.
 // Never apply a new-flow default to data on an accepted server socket.
 static __always_inline int service_verdict(struct dns_key *k, __u16 port,
                                            __u32 protocol, __u32 slot) {
-    if (!port || (protocol != 6 && protocol != 17)) return NORMAL;
-    // The DHCP exceptions depend on the chosen source port. Leave
-    // those two UDP services to the packet rules on both hook types.
-    if (protocol == 17 && (port == 67 || port == 547)) return NORMAL;
+    if (!protocol) return NORMAL;
     if (k->family == 2 ? !external_ipv4(k->ip) : !external_ipv6(k->ip)) return NORMAL;
     void *trie = bpf_map_lookup_elem(&outgoing_slots,&slot);
     if (!trie) return NORMAL;
@@ -45,6 +57,14 @@ static __always_inline int service_verdict(struct dns_key *k, __u16 port,
     __u32 *mode = bpf_map_lookup_elem(trie,&key);
     if (!mode) return NORMAL;
     __u32 selected = *mode;
+    // Block external non-TCP/UDP protocols (ICMP, raw, SCTP, etc.) in Strict/Lockdown
+    // (selected == 2 for Strict, 3 for Lockdown).
+    if (protocol != 6 && protocol != 17)
+        return selected >= 2 ? STRICT_DENY : NORMAL;
+    if (!port) return NORMAL;
+    // Only defer DHCP broadcast / link-local multicast to packet rules so
+    // arbitrary unicast UDP port 67/547 destinations cannot bypass Strict/Lockdown.
+    if (protocol == 17 && dhcp_destination(k, port)) return NORMAL;
     int fallback = selected == 1 ? SHADOW : STRICT_DENY;
     key.bits = k->family == 2 ? 64 : 160;
     key.family = k->family;
@@ -143,7 +163,10 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
     __u16 host = bpf_ntohs(port);
     // A bound UDP socket can be replying to an incoming client. Only
     // conntrack can distinguish that from a new destination on sendto.
-    int outbound = kind == CONNECT || (name && len && s->type == 2 && !sk->__sk_common.skc_num);
+    // Non-TCP/UDP protocols (ICMP, raw, SCTP) always undergo outbound checks.
+    int outbound = kind == CONNECT ||
+                   (sk->sk_protocol != 6 && sk->sk_protocol != 17) ||
+                   (name && len && s->type == 2 && !sk->__sk_common.skc_num);
     int reason = blocked ? ISOLATION : verdict(&k,host,outbound ? sk->sk_protocol : 0);
     // Both families use the same per-zone port. Never grant an IPv6
     // socket with an IPv4-mapped peer the native IPv6 resolver exception.

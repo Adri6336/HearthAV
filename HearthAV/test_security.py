@@ -146,6 +146,47 @@ class Packaging(Fixture):
         self.assertIn("DynamicUser=yes",(ROOT/"system/hearthav-guard.service").read_text())
         self.assertIn("User=%i",(ROOT/"system/hearthav-monitor@.service").read_text())
 
+    def test_polkit_policy_and_python_versions(self):
+        import xml.etree.ElementTree as ET
+        policy = ROOT / "system/org.hearthav.control.policy"
+        self.assertTrue(policy.is_file())
+        tree = ET.parse(policy)
+        action = tree.find(".//action[@id='org.hearthav.control']")
+        self.assertIsNotNone(action)
+        self.assertEqual(action.findtext("defaults/allow_any"), "no")
+        self.assertEqual(action.findtext("defaults/allow_inactive"), "no")
+        self.assertEqual(action.findtext("defaults/allow_active"), "auth_admin")
+        ann = {el.attrib["key"]: el.text for el in action.findall("annotate")}
+        self.assertEqual(ann["org.freedesktop.policykit.exec.path"], "/usr/bin/hearth-ctl")
+        self.assertEqual(ann["org.freedesktop.policykit.exec.allow_gui"], "false")
+        self.assertEqual(package.SUPPORTED_TAGS, ("cpython-310", "cpython-311", "cpython-312", "cpython-313"))
+
+    def test_symlinked_home_allowed_but_state_symlinks_rejected(self):
+        import scanner
+        real_home = self.root / "var/home/alice"
+        real_home.mkdir(parents=True)
+        link_home_root = self.root / "home"
+        link_home_root.symlink_to(self.root / "var/home")
+        home = link_home_root / "alice"
+        state = home / ".local/state/hearthav"
+        with patch.object(scanner, "HOME", home), patch.object(events, "STATE", state):
+            events.prepare()
+            self.assertTrue(state.is_dir())
+            # Replacing a component inside HOME/.local/state with a symlink must fail!
+            target = self.root / "escape"
+            target.mkdir(mode=0o700)
+            import shutil
+            shutil.rmtree(state)
+            state.symlink_to(target)
+            with self.assertRaises(RuntimeError):
+                events.prepare()
+            state.unlink()
+            # Replacing an intermediate component inside HOME (.local/state) with a symlink must also fail!
+            shutil.rmtree(state.parent)
+            state.parent.symlink_to(target)
+            with self.assertRaises(RuntimeError):
+                events.prepare()
+
 
 class Integrity(Fixture):
     def setUp(self):

@@ -21,6 +21,7 @@ struct delivery_stats {
     __u64 udp_candidates, udp_matched, socket_denied, packet_denied, queued;
     __u64 preview_socket, preview_packet, preview_queued;
     __u64 udp_nested, udp_expired, udp_changed;
+    __u64 udp_store_fail, udp_output, udp_returned, udp_overflow, udp_lost;
 };
 MAP(delivery,ARRAY,__u32,struct delivery_stats,1,BPF_F_RDONLY);
 static __always_inline struct delivery_stats *delivery_counts(void) {

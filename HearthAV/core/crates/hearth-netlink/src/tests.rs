@@ -1435,3 +1435,211 @@ fn large_feed_guest() -> TestResult {
     println!("Bounded install, rotation, invalid update rejection, oversized legacy recovery and denial passed");
     Ok(())
 }
+
+#[test]
+fn sock_diag_parses_idiag_uid_at_uapi_offset() -> TestResult {
+    use hearth_policy::Protocol;
+    let mut raw = [0u8; 72];
+    if let Some(b) = raw.get_mut(0) {
+        *b = libc::AF_INET as u8;
+    }
+    if let Some(s) = raw.get_mut(4..6) {
+        s.copy_from_slice(&44321u16.to_be_bytes());
+    }
+    if let Some(d) = raw.get_mut(6..8) {
+        d.copy_from_slice(&51820u16.to_be_bytes());
+    }
+    if let Some(ip) = raw.get_mut(24..28) {
+        ip.copy_from_slice(&[203, 0, 113, 42]);
+    }
+    if let Some(uid) = raw.get_mut(64..68) {
+        uid.copy_from_slice(&1000u32.to_ne_bytes());
+    }
+    let parsed = diag::parse_connection(libc::AF_INET as u8, Protocol::Udp, &raw)?
+        .ok_or("missing parsed connection")?;
+    assert_eq!(parsed.uid, 1000);
+    assert_eq!(parsed.sport, 44321);
+    assert_eq!(parsed.dport, 51820);
+    assert_eq!(parsed.remote, "203.0.113.42".parse::<IpAddr>()?);
+    assert!(diag::parse_connection(
+        libc::AF_INET as u8,
+        Protocol::Udp,
+        raw.get(..71).ok_or("slice")?
+    )
+    .is_err());
+    Ok(())
+}
+
+#[test]
+fn unprivileged_sockets_never_carve_c2_exempt_rates_or_dos_firewall() -> TestResult {
+    use hearth_policy::{Cidr, Protocol};
+    use std::net::Ipv4Addr;
+
+    let conn =
+        |proto: Protocol, sport: u16, dport: u16, remote: IpAddr, uid: u32| diag::Connection {
+            family: if remote.is_ipv4() {
+                libc::AF_INET as u8
+            } else {
+                libc::AF_INET6 as u8
+            },
+            proto,
+            sport,
+            dport,
+            remote,
+            uid,
+            id: [0; 48],
+        };
+
+    let c2_v4: IpAddr = "203.0.113.42".parse()?;
+    let c2_v6: IpAddr = "2001:db8:113::42".parse()?;
+    let policy = Policy::parse("profile='strict'\nc2=['203.0.113.42','2001:db8:113::42']")?;
+
+    // Unprivileged connected UDP sockets to C2 on port 53/51820 and unprivileged
+    // TCP:22 outbound/inbound must NOT carve out C2, exempt rates, or block Strict.
+    let mut collector = diag::Collector::new(&policy, None)?;
+    for c in [
+        conn(Protocol::Udp, 45001, 53, c2_v4, 1000),
+        conn(Protocol::Udp, 45002, 51820, c2_v4, 1000),
+        conn(Protocol::Udp, 51820, 45003, c2_v6, 1000),
+        conn(Protocol::Tcp, 45004, 22, c2_v4, 1000),
+        conn(Protocol::Tcp, 22, 45005, c2_v4, 1000),
+        conn(Protocol::Tcp, 45006, 22, c2_v4, 0), // root outbound TCP:22 is not inbound mgmt
+    ] {
+        collector.visit(c)?;
+    }
+    let (protected, rate_exempt, flows) = collector.finish();
+    assert!(protected.is_empty());
+    assert!(rate_exempt.is_empty());
+    assert!(flows.is_empty());
+    let effective = policy.protecting(&protected)?;
+    assert!(effective.outbound().contains(&Cidr::host(c2_v4)));
+    assert!(effective.outbound().contains(&Cidr::host(c2_v6)));
+    effective.preflight(&flows)?;
+
+    // >4,096 unprivileged connected UDP sockets must NOT trigger a firewall freeze DoS.
+    let mut dos_collector = diag::Collector::new(&policy, None)?;
+    for i in 0..5000u32 {
+        let ip = IpAddr::V4(Ipv4Addr::from(0x0b00_0001u32 + i));
+        dos_collector.visit(conn(Protocol::Udp, 40000, 53, ip, 1000))?;
+        dos_collector.visit(conn(Protocol::Udp, 40001, 51820, ip, 1001))?;
+    }
+    let (protected, rate_exempt, flows) = dos_collector.finish();
+    assert!(protected.is_empty());
+    assert!(rate_exempt.is_empty());
+    assert!(flows.is_empty());
+
+    // Root inbound SSH and system DNS/VPN sockets ARE protected; only root inbound SSH
+    // (or declared SSH endpoint) is rate-exempt.
+    let ssh_peer: IpAddr = "198.51.100.10".parse()?;
+    let dns_peer: IpAddr = "198.51.100.53".parse()?;
+    let mut sys_collector = diag::Collector::new(&policy, None)?;
+    sys_collector.visit(conn(Protocol::Tcp, 22, 54321, ssh_peer, 0))?;
+    sys_collector.visit(conn(Protocol::Udp, 54322, 53, dns_peer, 101))?;
+    let (protected, rate_exempt, flows) = sys_collector.finish();
+    assert!(protected.contains(&Cidr::host(ssh_peer)));
+    assert!(protected.contains(&Cidr::host(dns_peer)));
+    assert_eq!(rate_exempt, [ssh_peer]);
+    assert_eq!(flows.len(), 2);
+
+    // Explicitly declared endpoints are protected and deduplicated even under socket floods.
+    let declared = Policy::parse(
+        "profile='balanced'\n[[endpoints]]\nkind='wireguard'\ndirection='out'\npeer='203.0.113.77'\nport=51820",
+    )?;
+    let wg_peer: IpAddr = "203.0.113.77".parse()?;
+    let mut dup_collector = diag::Collector::new(&declared, None)?;
+    for i in 0..5000u16 {
+        dup_collector.visit(conn(Protocol::Udp, 20000 + i, 51820, wg_peer, 1000))?;
+    }
+    let (protected, _, flows) = dup_collector.finish();
+    assert_eq!(protected, [Cidr::host(wg_peer)]);
+    assert_eq!(flows.len(), 1);
+
+    // Genuine cap on >4,096 distinct system-protected connections remains enforced.
+    let mut cap_collector = diag::Collector::new(&policy, None)?;
+    let mut overflowed = false;
+    for i in 0..4100u32 {
+        let ip = IpAddr::V4(Ipv4Addr::from(0x0b00_0001u32 + i));
+        if cap_collector
+            .visit(conn(Protocol::Udp, 40000, 53, ip, 101))
+            .is_err()
+        {
+            overflowed = true;
+            break;
+        }
+    }
+    assert!(overflowed);
+    Ok(())
+}
+
+#[test]
+fn strict_and_lockdown_harden_icmp_dhcp_forward_and_reply_deny() -> TestResult {
+    for profile in ["strict", "lockdown"] {
+        let policy = Policy::parse(&format!(
+            "profile='{profile}'\n[[rules]]\naction='deny'\ndirection='out'\nprotocol='tcp'\ncidr='10.1.2.3'\nport=4444"
+        ))?;
+        let rules = preview(&policy);
+        assert!(!rules.contains("meta l4proto 58 accept"));
+        assert!(!rules.contains("ip protocol 1 accept"));
+        assert!(!rules.contains("echo-request"));
+        assert!(!rules.contains("echo-reply"));
+        assert!(rules.contains(
+            "icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem, nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } accept"
+        ));
+        assert!(rules.contains(
+            "icmp type { destination-unreachable, time-exceeded, parameter-problem } accept"
+        ));
+        assert!(rules.contains("ip daddr 255.255.255.255 udp sport 68 udp dport 67 accept"));
+        assert!(rules.contains("ip6 daddr ff02::1:2 udp sport 546 udp dport 547 accept"));
+        assert!(rules.contains("ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept"));
+        assert!(!rules.contains("\n    udp sport 68 udp dport 67 accept"));
+        assert!(!rules.contains("\n    udp sport 546 udp dport 547 accept"));
+        assert!(!rules.contains("\n    udp sport 547 udp dport 546 accept"));
+        let (_, forward) = rules
+            .split_once("chain host_forward")
+            .ok_or("missing host_forward")?;
+        assert!(forward.contains("type filter hook forward priority 10; policy drop;"));
+        let (_, early) = rules
+            .split_once("chain early_threat_drop")
+            .ok_or("missing early_threat_drop")?;
+        let (before_protected, _) = early
+            .split_once("ip saddr @protected4 return")
+            .ok_or("missing protected4 return")?;
+        assert!(before_protected.contains(
+            "ct direction reply ct state established ip saddr 10.1.2.3/32 tcp sport 4444 counter drop"
+        ));
+    }
+
+    let balanced = preview(&Policy::default());
+    assert!(!balanced.contains("meta l4proto 58 accept"));
+    assert!(!balanced.contains("ip protocol 1 accept"));
+    assert!(
+        balanced.contains("icmpv6 type { echo-request, echo-reply } limit rate 10/second accept")
+    );
+    assert!(balanced.contains("icmp type { echo-request, echo-reply } limit rate 10/second accept"));
+    let (_, forward) = balanced
+        .split_once("chain host_forward")
+        .ok_or("missing host_forward")?;
+    assert!(forward.contains("type filter hook forward priority 10; policy accept;"));
+    Ok(())
+}
+
+#[test]
+fn netfilter_watcher_handles_enobufs_without_crashing() -> TestResult {
+    let mut changes = runtime::Changes::default();
+    let enobufs = std::io::Error::from_raw_os_error(libc::ENOBUFS);
+    assert!(changes.on_receive_error(&enobufs)?);
+    assert!(changes.take_changed());
+    assert!(!changes.take_changed());
+
+    let eintr = std::io::Error::from_raw_os_error(libc::EINTR);
+    assert!(changes.on_receive_error(&eintr)?);
+    assert!(!changes.take_changed());
+
+    let eagain = std::io::Error::from_raw_os_error(libc::EAGAIN);
+    assert!(!changes.on_receive_error(&eagain)?);
+    assert!(!changes.take_changed());
+
+    let ebadf = std::io::Error::from_raw_os_error(libc::EBADF);
+    assert!(changes.on_receive_error(&ebadf).is_err());
+    Ok(())
+}

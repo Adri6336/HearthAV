@@ -247,19 +247,32 @@ impl Layout {
     }
 }
 
+fn icmp_rules(out: &mut String, strict: bool) {
+    // RFC 4890 essential ICMPv6 errors and Neighbor Discovery, plus essential
+    // ICMPv4 errors only. Never allow unrestricted echo tunneling in Strict/Lockdown.
+    out.push_str(
+        "    icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem, nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } accept\n\
+    icmp type { destination-unreachable, time-exceeded, parameter-problem } accept\n",
+    );
+    if !strict {
+        out.push_str(
+            "    icmpv6 type { echo-request, echo-reply } limit rate 10/second accept\n\
+    icmp type { echo-request, echo-reply } limit rate 10/second accept\n",
+        );
+    }
+}
+
 fn body(out: &mut String, policy: &Policy, rate_exempt: &[IpAddr], retain: bool) {
     out.push_str(&format!(
         "  chain {} {{}}\n",
         Layout::marker(policy.profile())
     ));
     let shadow = policy.profile().log_only();
+    let strict_egress = policy.profile().restricts_output() && !shadow;
     let blocked = deny(policy);
     let input = if shadow { "accept" } else { "drop" };
-    let output = if policy.profile().restricts_output() && !shadow {
-        "drop"
-    } else {
-        "accept"
-    };
+    let output = if strict_egress { "drop" } else { "accept" };
+    let forward = output;
     let exempt: Vec<_> = rate_exempt.iter().copied().map(Cidr::host).collect();
     let mut protect = hearth_policy::reserved();
     protect.extend_from_slice(policy.protected());
@@ -298,9 +311,11 @@ fn body(out: &mut String, policy: &Policy, rate_exempt: &[IpAddr], retain: bool)
     if !shadow {
         out.push_str("    jump rate_guard\n");
     }
+    // Honor explicit outbound Deny/Allow reply rules before @protected exemptions
+    // so LAN/VPN outbound deny rules cannot be bypassed on reply packets.
+    user_rules(out, policy, Direction::In, true, true);
     out.push_str("    ip saddr @protected4 return\n    ip6 saddr @protected6 return\n");
     user_rules(out, policy, Direction::In, true, false);
-    user_rules(out, policy, Direction::In, true, true);
     for (n, ip) in [(4, "ip"), (6, "ip6")] {
         out.push_str(&format!(
             "    {ip} saddr @c2_{n} {blocked}\n    {ip} saddr @inbound{n} {blocked}\n"
@@ -314,12 +329,11 @@ fn body(out: &mut String, policy: &Policy, rate_exempt: &[IpAddr], retain: bool)
     ct state invalid {blocked}\n"
     ));
     user_rules(out, policy, Direction::In, false, false);
+    out.push_str("    ct state established,related accept\n");
+    icmp_rules(out, strict_egress);
     out.push_str(
-        "    ct state established,related accept
-    meta l4proto 58 accept
-    ip protocol 1 accept
-    udp sport 67 udp dport 68 accept
-    udp sport 547 udp dport 546 accept\n",
+        "    udp sport 67 udp dport 68 accept
+    ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept\n",
     );
     if !shadow {
         // Count distinct destination ports for otherwise unaccepted new SYNs.
@@ -340,12 +354,13 @@ fn body(out: &mut String, policy: &Policy, rate_exempt: &[IpAddr], retain: bool)
     out.push_str(&format!(
         "    ip daddr @c2_4 {blocked}
     ip6 daddr @c2_6 {blocked}
-    ct state established,related accept
-    meta l4proto 58 accept
-    ip protocol 1 accept
-    udp sport 68 udp dport 67 accept
-    udp sport 546 udp dport 547 accept\n"
+    ct state established,related accept\n"
     ));
+    icmp_rules(out, strict_egress);
+    out.push_str(
+        "    ip daddr 255.255.255.255 udp sport 68 udp dport 67 accept
+    ip6 daddr ff02::1:2 udp sport 546 udp dport 547 accept\n",
+    );
     if policy.profile() == Profile::Strict {
         out.push_str("    jump app_services\n");
     }
@@ -355,7 +370,7 @@ fn body(out: &mut String, policy: &Policy, rate_exempt: &[IpAddr], retain: bool)
     out.push_str(&format!(
         "  }}
   chain host_forward {{
-    type filter hook forward priority 10; policy accept;
+    type filter hook forward priority 10; policy {forward};
     ip daddr @c2_4 {blocked}
     ip6 daddr @c2_6 {blocked}
     ip saddr @c2_4 {blocked}

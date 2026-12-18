@@ -3,6 +3,7 @@
 //! A replay has no I/O, no authority to contain a process and no way to
 //! confer positive package trust through the wire format.
 #![forbid(unsafe_code)]
+#![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 
 pub mod checkpoint;
 mod declarative;
@@ -13,13 +14,15 @@ mod rules;
 pub mod scorer;
 
 use graph::{recent, Graph, Lineage};
-use hearth_abi::{Class, Event, Kind, Reason, AGENT, DOWNLOAD, MEMFD, QUARANTINED, SECOND, WATCH};
+use hearth_abi::{
+    Class, Event, Kind, Reason, AGENT, DOWNLOAD, INTERPRETER, MEMFD, QUARANTINED, SECOND, WATCH,
+};
 use rules::{Rule, RULES};
 use scorer::{FactorizedEvent, HierarchicalMarkovScorer, Learner, SurpriseScorer};
 use std::collections::HashMap;
 
 const MAX_USERS: usize = 64;
-const MAJOR_THRESHOLD: f32 = 8.;
+const MAJOR_THRESHOLD: f32 = 7.;
 const FUSION_WINDOW: u64 = 5 * 60 * SECOND;
 
 #[derive(Clone, Debug, Default)]
@@ -95,7 +98,8 @@ fn fused(l: &Lineage, ts: u64, context: f32) -> (f32, u32) {
     let mut symbolic = 0.;
     let mut tactics = 0u32;
     for &r in RULES {
-        if r.weight() > 0. && recent(ts, l.last_rule[r as usize], FUSION_WINDOW) {
+        let last = l.last_rule.get(r as usize).copied().unwrap_or(0);
+        if r.weight() > 0. && recent(ts, last, FUSION_WINDOW) {
             symbolic += r.weight();
             if r.weight() >= 0.8 {
                 tactics |= r.tactic()
@@ -103,7 +107,12 @@ fn fused(l: &Lineage, ts: u64, context: f32) -> (f32, u32) {
         }
     }
     let n = tactics.count_ones();
-    symbolic *= 1. + 0.15 * n.saturating_sub(1) as f32;
+    symbolic *= 1. + 0.35 * n.saturating_sub(1) as f32;
+    // Confirmed kill-chain synergy: exfiltration/C2 (tactic 1) paired with
+    // persistence, fileless execution, or process injection (tactics 3/4/5).
+    if (tactics & (1 << 1)) != 0 && (tactics & ((1 << 3) | (1 << 4) | (1 << 5))) != 0 {
+        symbolic += 0.7;
+    }
     let neural = (0.35 * l.potential.value(ts, false)).min(4.);
     (
         symbolic + neural + 0.4 * (symbolic * neural).sqrt() + context,
@@ -193,7 +202,7 @@ impl Pipeline {
         // in either order, without a second score, transition or observation.
         if matches!(e.reason, Reason::PacketDenied | Reason::PacketShadow) {
             let family = self.graph.packet_lineage(&e);
-            let mut l = family.lock().unwrap();
+            let mut l = family.lock().unwrap_or_else(|err| err.into_inner());
             l.exclude();
             if let Some(rule) = rules::reason_rule(e.reason).filter(|&r| l.report(r, e.ts)) {
                 cards.push(Card {
@@ -213,7 +222,7 @@ impl Pipeline {
         }
         let mut proc = self.graph.begin(&e);
         let family = proc.lineage.clone();
-        let mut l = family.lock().unwrap();
+        let mut l = family.lock().unwrap_or_else(|err| err.into_inner());
         let known = self.graph.lookup(&e, &mut l);
         let source = rules::provenance(&e, &mut proc, &mut l, known);
         if e.kind == Kind::Exec && e.reason == Reason::None {
@@ -230,15 +239,18 @@ impl Pipeline {
             hour_bucket: context.hour_bucket.filter(|&x| x < 8).unwrap_or(8),
             idle_regime: context.idle.map_or(2, u8::from),
             is_agent_zone: e.zone_id != 0,
-            log_dt_bucket: e
-                .ts
-                .saturating_sub(l.last_event)
-                .checked_ilog2()
-                .unwrap_or(0) as u8,
+            log_dt_bucket: if l.last_event == 0 {
+                0
+            } else {
+                e.ts.saturating_sub(l.last_event)
+                    .checked_ilog2()
+                    .unwrap_or(0) as u8
+            },
             previous: l.previous,
         };
         if e.ts >= l.last_event {
-            l.previous = [event.action_verb + 1, l.previous[0]];
+            let [prev0, _] = l.previous;
+            l.previous = [event.action_verb.saturating_add(1), prev0];
             l.last_event = e.ts
         }
         observe(&event);
@@ -256,6 +268,58 @@ impl Pipeline {
         let hard = rules::tier_zero(&e);
         let report = rule.filter(|&r| l.report(r, e.ts));
 
+        // Track machine-speed multi-phase automated APT chains.
+        let sensitive_phase = match e.kind {
+            Kind::Exec | Kind::Execveat
+                if proc.ephemeral
+                    || proc.activity.download != 0
+                    || proc.activity.interpreter != 0
+                    || e.zone_id != 0
+                    || matches!(
+                        e.class,
+                        Class::UserExec | Class::MemfdExec | Class::Download | Class::Interpreter
+                    ) =>
+            {
+                Some(0)
+            }
+            Kind::Open if e.class == Class::Credential => Some(1),
+            Kind::Connect | Kind::Sendmsg
+                if matches!(e.class, Class::Tcp | Class::Udp | Class::Dns) =>
+            {
+                Some(2)
+            }
+            Kind::Write | Kind::Rename | Kind::Unlink | Kind::Truncate
+                if matches!(e.class, Class::Persistence | Class::SensitivePersistence) =>
+            {
+                Some(3)
+            }
+            Kind::Memfd
+            | Kind::Rwx
+            | Kind::Mprotect
+            | Kind::AnonExec
+            | Kind::Ptrace
+            | Kind::VmWritev
+            | Kind::IoUring
+            | Kind::Userns
+            | Kind::Module => Some(4),
+            Kind::Write | Kind::Rename | Kind::Unlink | Kind::Truncate
+                if e.class == Class::Document =>
+            {
+                Some(5)
+            }
+            _ => None,
+        };
+        let ai_corroborated = context.ephemeral_exec
+            || proc.ephemeral
+            || e.zone_id != 0
+            || (e.taint_flags & (AGENT | DOWNLOAD | MEMFD) != 0)
+            || (context.network_burst && sensitive_phase == Some(2));
+        let ai_speed_hit =
+            sensitive_phase.is_some_and(|phase| l.ai_cadence.observe(e.ts, phase, ai_corroborated));
+        if ai_speed_hit {
+            l.ai_speed_ts = l.ai_speed_ts.max(e.ts);
+        }
+
         for (weak, matched) in [
             (
                 Rule::ScriptSecret,
@@ -269,9 +333,12 @@ impl Pipeline {
             ),
             (Rule::TlsMismatch, context.tls_mismatch),
             (Rule::NetworkBurst, context.network_burst),
+            (Rule::AiSpeedChain, ai_speed_hit),
         ] {
             if matched {
-                l.last_rule[weak as usize] = e.ts;
+                if let Some(slot) = l.last_rule.get_mut(weak as usize) {
+                    *slot = e.ts;
+                }
                 l.exclude()
             }
         }
@@ -350,8 +417,37 @@ impl Pipeline {
             })
         }
         // Weak or statistical evidence alone never raises a major alarm.
-        // Hard invariants bypass numerical thresholds, not output dedup.
+        // Hard invariants, high-confidence multi-tactic kill chains, and
+        // corroborated single-tactic APT chains escalate to fusion.major.
+        let untrusted_origin = recent(e.ts, proc.activity.download, u64::MAX)
+            || proc.ephemeral
+            || e.zone_id != 0
+            || (e.taint_flags & (AGENT | DOWNLOAD | MEMFD) != 0);
+        let ai_speed = recent(e.ts, l.ai_speed_ts, FUSION_WINDOW);
+        let slow_burn = recent(e.ts, l.slow_burn_ts, FUSION_WINDOW);
+        let single_tactic_major = report.is_some_and(|r| match r {
+            Rule::Memory => untrusted_origin || ai_speed,
+            Rule::DocumentBurst => {
+                slow_burn
+                    || untrusted_origin
+                    || recent(e.ts, proc.activity.interpreter, u64::MAX)
+                    || recent(e.ts, l.origin, u64::MAX)
+                    || ai_speed
+            }
+            Rule::Interference => untrusted_origin || memory || ai_speed,
+            Rule::CredentialEgress => {
+                untrusted_origin
+                    || memory
+                    || ((recent(e.ts, proc.activity.interpreter, u64::MAX)
+                        || recent(e.ts, l.origin, u64::MAX)
+                        || e.taint_flags & INTERPRETER != 0)
+                        && (context.ephemeral_exec || context.network_burst || ai_speed))
+            }
+            Rule::RogueBpf => true,
+            _ => false,
+        });
         if (hard
+            || single_tactic_major
             || (report.is_some_and(|r| r.weight() >= 0.8)
                 && tactics >= 2
                 && score >= MAJOR_THRESHOLD))
@@ -372,6 +468,7 @@ impl Pipeline {
 }
 
 #[test]
+#[allow(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 fn incomplete_evidence_pauses_training_but_keeps_denials_visible() -> Result<(), &'static str> {
     let mut control = Pipeline::default();
     let mut degraded = Pipeline::default();
@@ -399,6 +496,7 @@ fn incomplete_evidence_pauses_training_but_keeps_denials_visible() -> Result<(),
 }
 
 #[cfg(test)]
+#[allow(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 mod udp_tests {
     use super::*;
     use std::sync::atomic::Ordering;

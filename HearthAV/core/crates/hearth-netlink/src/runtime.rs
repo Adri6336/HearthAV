@@ -4,6 +4,9 @@ use crate::{
     socket::{attr, messages, request, Socket},
 };
 use std::ffi::{c_char, c_void, CString};
+use std::io;
+use std::mem::{size_of, zeroed};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
 use std::time::{Duration, Instant};
 
 const SUBSYS: u16 = 10 << 8;
@@ -139,6 +142,7 @@ fn layout(verify: bool) -> Result<Option<Layout>, String> {
                 if verify {
                     match name {
                         b"host_input" => verify_base_chain(attrs, 1)?,
+                        b"host_forward" => verify_base_chain(attrs, 2)?,
                         b"host_output" => verify_base_chain(attrs, 3)?,
                         _ => (),
                     }
@@ -214,7 +218,7 @@ fn replace(program: Option<String>) -> Result<(), String> {
 }
 
 #[derive(Default)]
-struct Changes {
+pub(crate) struct Changes {
     pending: Option<Instant>,
     changed: bool,
 }
@@ -240,15 +244,82 @@ impl Changes {
         }
         Ok(())
     }
+
+    pub(crate) fn on_receive_error(&mut self, err: &io::Error) -> Result<bool, String> {
+        match err.raw_os_error() {
+            // Netlink multicast buffer overflow: the kernel dropped one or more
+            // notifications. Treat this as a non-fatal missed-event signal so
+            // the controller verifies/rebuilds instead of crashing hearthd.
+            Some(libc::ENOBUFS) => {
+                self.pending = None;
+                self.changed = true;
+                Ok(true)
+            }
+            Some(libc::EINTR) => Ok(true),
+            Some(libc::EAGAIN) => Ok(false),
+            _ => Err(err.to_string()),
+        }
+    }
+
+    pub(crate) fn take_changed(&mut self) -> bool {
+        std::mem::take(&mut self.changed)
+    }
 }
+
+fn receive_event<'a>(fd: BorrowedFd<'_>, buf: &'a mut [u8]) -> io::Result<Option<&'a [u8]>> {
+    let mut pfd = libc::pollfd {
+        fd: fd.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    // SAFETY: a single valid descriptor record is supplied.
+    match unsafe { libc::poll(&mut pfd, 1, 0) } {
+        0 => return Ok(None),
+        1 => {}
+        _ => return Err(io::Error::last_os_error()),
+    }
+    // SAFETY: All-zero fields, including padding, are valid for sockaddr_nl.
+    let mut from: libc::sockaddr_nl = unsafe { zeroed() };
+    from.nl_family = libc::AF_NETLINK as _;
+    let mut len = size_of::<libc::sockaddr_nl>() as libc::socklen_t;
+    // SAFETY: receive buffer and sender address are live mutable output ranges.
+    let n = unsafe {
+        libc::recvfrom(
+            pfd.fd,
+            buf.as_mut_ptr().cast(),
+            buf.len(),
+            libc::MSG_TRUNC | libc::MSG_DONTWAIT,
+            (&mut from as *mut libc::sockaddr_nl).cast(),
+            &mut len,
+        )
+    };
+    if n < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if n == 0
+        || n as usize > buf.len()
+        || len as usize != size_of::<libc::sockaddr_nl>()
+        || from.nl_pid != 0
+        || from.nl_family != libc::AF_NETLINK as u16
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Invalid Netlink sender or truncated data",
+        ));
+    }
+    buf.get(..n as usize)
+        .map(Some)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Invalid datagram length"))
+}
+
 pub(crate) struct Watcher {
     socket: Socket,
     changes: Changes,
     buffer: Vec<u8>,
 }
 impl Watcher {
-    pub fn wait_fd(&self) -> std::os::fd::BorrowedFd<'_> {
-        std::os::fd::AsFd::as_fd(&self.socket)
+    pub fn wait_fd(&self) -> BorrowedFd<'_> {
+        self.socket.as_fd()
     }
     pub fn partial(&self) -> bool {
         self.changes.pending.is_some()
@@ -266,10 +337,14 @@ impl Watcher {
     pub fn changed(&mut self) -> Result<bool, String> {
         // A busy machine must still check its rollback deadline every loop.
         for _ in 0..512 {
-            let Some(data) = self.socket.receive(&mut self.buffer, 0)? else {
-                break;
-            };
-            messages(data, |m| self.changes.event(m.kind, m.body))?;
+            match receive_event(self.socket.as_fd(), &mut self.buffer) {
+                Ok(None) => break,
+                Ok(Some(data)) => {
+                    messages(data, |m| self.changes.event(m.kind, m.body))?;
+                }
+                Err(err) if self.changes.on_receive_error(&err)? => continue,
+                Err(_) => break,
+            }
         }
         if self
             .changes
@@ -279,7 +354,7 @@ impl Watcher {
             self.changes.pending = None;
             self.changes.changed = true;
         }
-        Ok(std::mem::take(&mut self.changes.changed))
+        Ok(self.changes.take_changed())
     }
 }
 

@@ -54,27 +54,43 @@ fn dev3_byte_replay() {
     let stride = V1_SIZE + 32;
     assert_eq!(checks.stdout.len() % stride, 0);
     let mut seen = 0;
+    let mut positive_majors = 0;
+    let mut group = 0usize;
     let mut before = 0;
     let now = Instant::now();
     for record in checks.stdout.chunks_exact(stride) {
         let frame = &record[..V1_SIZE];
         let e = Event::decode(frame).unwrap();
         if e.ts < before {
-            p = Pipeline::default()
+            p = Pipeline::default();
+            group += 1;
         }
         before = e.ts;
         let cards = p.feed(frame).unwrap();
         let expected = std::str::from_utf8(&record[V1_SIZE..])
             .unwrap()
             .trim_end_matches('\0');
+        let sensor_cards: Vec<_> = cards.iter().filter(|c| !c.major).collect();
+        let major_cards: Vec<_> = cards.iter().filter(|c| c.major).collect();
         assert_eq!(
-            cards.len(),
+            sensor_cards.len(),
             usize::from(!expected.is_empty()),
-            "frame {} {:?}",
+            "group {group} frame {} {:?}",
             e.ts,
             cards
         );
-        if let Some(card) = cards.first() {
+        if group != 1 {
+            // Zero major false positives on developer and benign_overlap benchmarks.
+            assert!(
+                major_cards.is_empty(),
+                "unexpected major in group {group} frame {} {:?}",
+                e.ts,
+                cards
+            );
+        } else {
+            positive_majors += major_cards.len();
+        }
+        if let Some(card) = sensor_cards.first() {
             assert_eq!(
                 (card.rule, card.pid, card.start, card.ts),
                 (expected, e.pid, e.start, e.ts)
@@ -84,12 +100,14 @@ fn dev3_byte_replay() {
         }
     }
     eprintln!(
-        "{} records, {} exact cards incl. benign overlap, {:?}",
+        "{} records, {} exact cards incl. benign overlap, {} positive majors, {:?}",
         checks.stdout.len() / stride,
         seen,
+        positive_majors,
         now.elapsed()
     );
-    assert!(seen > 1000)
+    assert!(seen > 1000);
+    assert!(positive_majors > 0);
 }
 
 fn frame(ts: u64, kind: Kind, class: Class) -> [u8; V2_SIZE] {
@@ -347,4 +365,199 @@ fn silent_evidence_keeps_parent_and_child_fusion_identical_after_interleaving() 
             .unwrap()
             .is_empty());
     }
+}
+
+#[test]
+fn multi_tactic_apt_chains_reliably_escalate_to_major() {
+    // 1. Memory + CredentialEgress
+    {
+        let mut p = Pipeline::default();
+        p.feed(&frame(SECOND, Kind::Exec, Class::MemfdExec))
+            .unwrap();
+        p.feed(&frame(2 * SECOND, Kind::Open, Class::Credential))
+            .unwrap();
+        let cards = p
+            .feed(&frame(3 * SECOND, Kind::Connect, Class::Tcp))
+            .unwrap();
+        assert!(cards.iter().any(|c| c.rule == "sensor.credential_egress"));
+        assert!(cards.iter().any(|c| c.major && c.rule == "fusion.major"));
+    }
+    // 2. CredentialEgress + Persistence
+    {
+        let mut p = Pipeline::default();
+        p.feed(&frame(SECOND, Kind::Exec, Class::UserExec)).unwrap();
+        p.feed(&frame(2 * SECOND, Kind::Open, Class::Credential))
+            .unwrap();
+        p.feed(&frame(3 * SECOND, Kind::Connect, Class::Tcp))
+            .unwrap();
+        let cards = p
+            .feed(&frame(4 * SECOND, Kind::Write, Class::Persistence))
+            .unwrap();
+        assert!(cards.iter().any(|c| c.rule == "sensor.persistence_write"));
+        assert!(cards.iter().any(|c| c.major && c.rule == "fusion.major"));
+    }
+    // 3. Interference + CredentialEgress
+    {
+        let mut p = Pipeline::default();
+        p.feed(&frame(SECOND, Kind::Ptrace, Class::Other)).unwrap();
+        p.feed(&frame(2 * SECOND, Kind::VmWritev, Class::Other))
+            .unwrap();
+        p.feed(&frame(3 * SECOND, Kind::Open, Class::Credential))
+            .unwrap();
+        let cards = p
+            .feed(&frame(4 * SECOND, Kind::Connect, Class::Tcp))
+            .unwrap();
+        assert!(cards.iter().any(|c| c.rule == "sensor.credential_egress"));
+        assert!(cards.iter().any(|c| c.major && c.rule == "fusion.major"));
+    }
+    // 4. Memory + Persistence
+    {
+        let mut p = Pipeline::default();
+        p.feed(&frame(SECOND, Kind::Exec, Class::MemfdExec))
+            .unwrap();
+        let cards = p
+            .feed(&frame(2 * SECOND, Kind::Write, Class::Persistence))
+            .unwrap();
+        assert!(cards.iter().any(|c| c.rule == "sensor.persistence_write"));
+        assert!(cards.iter().any(|c| c.major && c.rule == "fusion.major"));
+    }
+}
+
+#[test]
+fn single_tactic_corroborated_apt_chains_escalate_to_major() {
+    // 1. Memory from download / agent-zone
+    {
+        let mut p = Pipeline::default();
+        let mut mem = frame(SECOND, Kind::Exec, Class::MemfdExec);
+        mem[92] = 1; // agent zone
+        let cards = p.feed(&mem).unwrap();
+        assert!(cards.iter().any(|c| c.rule == "sensor.memory_execution"));
+        assert!(cards.iter().any(|c| c.major));
+    }
+    // 2. Fast DocumentBurst ransomware from download
+    {
+        let mut p = Pipeline::default();
+        p.feed(&frame(SECOND, Kind::Exec, Class::Download)).unwrap();
+        let mut major = false;
+        for i in 1u64..=5 {
+            let mut w = frame(SECOND + i * 100_000_000, Kind::Write, Class::Document);
+            w[32..40].copy_from_slice(&i.to_le_bytes());
+            let cards = p.feed(&w).unwrap();
+            if cards.iter().any(|c| c.major) {
+                major = true;
+            }
+        }
+        assert!(major);
+    }
+    // 3. CredentialEgress from interpreter with network_burst
+    {
+        let mut p = Pipeline::default();
+        p.feed(&frame(SECOND, Kind::Exec, Class::Interpreter))
+            .unwrap();
+        p.feed(&frame(2 * SECOND, Kind::Open, Class::Credential))
+            .unwrap();
+        let cards = p
+            .feed_with_context(
+                &frame(3 * SECOND, Kind::Connect, Class::Tcp),
+                Context {
+                    network_burst: true,
+                    ..Context::default()
+                },
+            )
+            .unwrap();
+        assert!(cards.iter().any(|c| c.rule == "sensor.credential_egress"));
+        assert!(cards.iter().any(|c| c.major));
+    }
+}
+
+#[test]
+fn slow_burn_ransomware_caught_over_120s_window() {
+    let mut p = Pipeline::default();
+    let mut detected = false;
+    let mut major = false;
+    // 25 distinct documents spaced 3 seconds apart (75s total) evades 5-in-2s.
+    for i in 1u64..=25 {
+        let mut w = frame(i * 3 * SECOND, Kind::Write, Class::Document);
+        w[32..40].copy_from_slice(&i.to_le_bytes());
+        let cards = p.feed(&w).unwrap();
+        if i < 25 {
+            assert!(cards.is_empty(), "unexpected early alert at doc {i}");
+        } else {
+            detected = cards.iter().any(|c| c.rule == "sensor.document_burst");
+            major = cards.iter().any(|c| c.major);
+        }
+    }
+    assert!(detected && major);
+}
+
+#[test]
+fn tainted_credential_exposure_survives_sleep_evasion() {
+    let mut p = Pipeline::default();
+    let mut exec = frame(10 * SECOND, Kind::Exec, Class::Download);
+    exec[96] = hearth_abi::DOWNLOAD as u8;
+    p.feed(&exec).unwrap();
+    let mut open = frame(11 * SECOND, Kind::Open, Class::Credential);
+    open[96] = hearth_abi::DOWNLOAD as u8;
+    p.feed(&open).unwrap();
+    // Sleep 350s (past both 30s CREDENTIAL_WINDOW and 300s PROCESS_IDLE, within 600s TAINTED_CREDENTIAL_WINDOW).
+    let mut connect = frame(361 * SECOND, Kind::Connect, Class::Tcp);
+    connect[96] = hearth_abi::DOWNLOAD as u8;
+    let cards = p.feed(&connect).unwrap();
+    assert!(cards.iter().any(|c| c.rule == "sensor.credential_egress"));
+    assert!(cards.iter().any(|c| c.major));
+}
+
+#[test]
+fn comm_spoofing_cannot_clear_kernel_interpreter_taint() {
+    let mut p = Pipeline::default();
+    let mut exec = frame(SECOND, Kind::Exec, Class::Interpreter);
+    exec[72..79].copy_from_slice(b"python3");
+    exec[96] = hearth_abi::INTERPRETER as u8;
+    p.feed(&exec).unwrap();
+    // Attacker spoofs comm via prctl(PR_SET_NAME, "firefox") before reading creds.
+    let mut open = frame(2 * SECOND, Kind::Open, Class::Credential);
+    open[72..79].copy_from_slice(b"firefox");
+    open[96] = hearth_abi::INTERPRETER as u8;
+    let mut role_seen = 0;
+    p.feed_observed(&open, Context::default(), |ev| role_seen = ev.actor_role)
+        .unwrap();
+    assert_eq!(role_seen, 2);
+    let mut connect = frame(3 * SECOND, Kind::Connect, Class::Tcp);
+    connect[72..79].copy_from_slice(b"firefox");
+    connect[96] = hearth_abi::INTERPRETER as u8;
+    let cards = p.feed(&connect).unwrap();
+    assert!(cards.iter().any(|c| c.rule == "sensor.credential_egress"));
+}
+
+#[test]
+fn azure_and_alibaba_imds_from_zone_trigger_tier_zero_major() {
+    for octets in [[168, 63, 129, 16], [100, 100, 100, 200]] {
+        let mut p = Pipeline::default();
+        let mut block = frame(SECOND, Kind::Connect, Class::Tcp);
+        block[92] = 1; // zone_id
+        block[104..108].copy_from_slice(&octets);
+        block[122] = 2;
+        block[124] = Reason::Zone as u8;
+        let cards = p.feed(&block).unwrap();
+        assert!(cards.iter().any(|c| c.rule == "agent.denied"));
+        assert!(cards.iter().any(|c| c.major && c.rule == "fusion.major"));
+    }
+}
+
+#[test]
+fn ai_speed_multi_phase_chain_triggers_escalation() {
+    let mut p = Pipeline::default();
+    let base = 10 * SECOND;
+    let mut exec = frame(base, Kind::Exec, Class::UserExec);
+    exec[72..78].copy_from_slice(b"python");
+    p.feed(&exec).unwrap();
+    p.feed(&frame(base + 50_000_000, Kind::Open, Class::Credential))
+        .unwrap();
+    p.feed(&frame(base + 100_000_000, Kind::Write, Class::Persistence))
+        .unwrap();
+    let cards = p
+        .feed(&frame(base + 150_000_000, Kind::Connect, Class::Tcp))
+        .unwrap();
+    assert!(cards.iter().any(|c| c.rule == "sensor.credential_egress"));
+    assert!(cards.iter().any(|c| c.major && c.rule == "fusion.major"));
 }

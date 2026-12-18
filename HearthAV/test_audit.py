@@ -130,7 +130,10 @@ class Audit(unittest.TestCase):
         detail = self.call("get_event", id=1)
         self.assertEqual(detail["related"]["basis"], "same_sha256")
         self.assertEqual([x["id"] for x in detail["related"]["events"]], [3])
-        self.assertEqual(self.call("get_event", id=3)["event"]["rule_id"], "clamav.Eicar-Test-Signature")
+        self.assertEqual(self.call("get_event", id=3)["event"]["rule_id"], "clamav.match")
+        self.assertEqual(self.call("get_event", id=3)["event"]["reason"], "ClamAV · strong signature match")
+        self.assertEqual(a.invoke("hearthav_get_event", {"id": 3}, details=True)["event"]["rule_id"],
+                         "clamav.Eicar-Test-Signature")
         self.assertEqual(self.call("get_event", id=2)["related"]["basis"], "same_subject_only")
         self.log.emit("review", "/tmp/one", "Program running from a temporary directory (PID 11)")
         self.log.emit("review", "/tmp/one", "Program running from an anonymous memory file (PID 11)")
@@ -252,6 +255,57 @@ class Audit(unittest.TestCase):
         self.assertEqual(rows[0]["error"]["code"],-32700)
         self.assertEqual(rows[1]["error"]["code"],-32600)
         self.assertEqual(rows[2]["result"],{})
+
+    def test_redacted_clamav_signature_cannot_leak_to_mcp(self):
+        self.log.emit("match", self.home/"x", "ClamAV · Prompt-Inject.Ignore-All-Rules", self.sha)
+        self.log.emit("review", self.home/"y", "ClamAV · PUA.Injected-Name", self.sha)
+        self.log.emit("review", self.home/"z", "ClamAV · Heuristics.Injected-Name", self.sha)
+        server = m.Server()
+        server.handle(packet("initialize", {"protocolVersion": "2025-11-25"}))
+        listed = server.handle(packet("tools/call", {"name": "hearthav_list_events", "arguments": {"after_id": 5}}))
+        payload = listed["result"]["structuredContent"]
+        raw = json.dumps(payload)
+        self.assertNotIn("Prompt-Inject", raw)
+        self.assertNotIn("Injected-Name", raw)
+        self.assertEqual([(e["rule_id"], e["reason"]) for e in payload["events"]], [
+            ("clamav.match", "ClamAV · strong signature match"),
+            ("clamav.pua", "ClamAV · potentially unwanted"),
+            ("clamav.review", "ClamAV · heuristic review"),
+        ])
+        # Local explicit details still show full signature names
+        detailed = a.invoke("hearthav_get_event", {"id": 6}, details=True)["event"]
+        self.assertEqual(detailed["rule_id"], "clamav.Prompt-Inject.Ignore-All-Rules")
+        self.assertEqual(detailed["reason"], "ClamAV · Prompt-Inject.Ignore-All-Rules")
+
+    def test_mcp_cannot_unilaterally_suppress_match_or_self_defense(self):
+        import decisions
+        self.log.emit("review", "Kernel policy", "An attempt to change HearthAV protection was blocked.")
+        self.log.emit("review", "Firewall", "The firewall rules changed outside HearthAV. Check recent administrator activity.")
+        writer = m.Server(allow_decisions=True)
+        writer.handle(packet("initialize", {"protocolVersion": "2025-11-25"}))
+        # Event 3 is a confirmed ClamAV match; events 6 and 7 are self-defense/integrity alerts.
+        for ident in (3, 6, 7):
+            token = self.call("get_event", id=ident)["decision"]["review_token"]
+            res = writer.handle(packet("tools/call", {
+                "name": "hearthav_mark_safe",
+                "arguments": {"id": ident, "review_token": token},
+            }))["result"]
+            self.assertTrue(res["isError"], f"Expected MCP rejection for event #{ident}")
+            self.assertEqual(res["structuredContent"]["error"]["code"], "decision_rejected")
+            self.assertFalse(self.call("get_event", id=ident)["decision"]["marked_safe"])
+        # Out-of-band human approval token (never exposed by hearthav_get_event) allows explicit approval
+        secret = b"out-of-band-human-secret-key-32b"
+        gated = m.Server(allow_decisions=True, approval_secret=secret)
+        gated.handle(packet("initialize", {"protocolVersion": "2025-11-25"}))
+        token = self.call("get_event", id=3)["decision"]["review_token"]
+        approval = decisions.human_approval_token(token, secret)
+        self.assertNotEqual(approval, token)
+        ok = gated.handle(packet("tools/call", {
+            "name": "hearthav_mark_safe",
+            "arguments": {"id": 3, "review_token": token, "approval_token": approval},
+        }))["result"]
+        self.assertFalse(ok["isError"])
+        self.assertTrue(ok["structuredContent"]["decision"]["marked_safe"])
 
 
 if __name__ == "__main__":

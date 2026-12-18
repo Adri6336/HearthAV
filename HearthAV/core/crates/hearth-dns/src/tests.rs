@@ -503,3 +503,135 @@ fn worker_results_are_untrusted() -> Result<()> {
     assert!(checked_records(1, &bytes).is_err());
     Ok(())
 }
+
+#[test]
+fn blocks_expanded_doh_dot_domains_and_public_resolver_ips(
+) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    for blocked in [
+        "dns.nextdns.io",
+        "deadbeef.dns.nextdns.io",
+        "dns.mullvad.net",
+        "adblock.dns.mullvad.net",
+        "doh.mullvad.net",
+        "doh.cleanbrowsing.org",
+        "freedns.controld.com",
+        "dns.controld.com",
+        "mozilla.cloudflare-dns.com",
+        "security.cloudflare-dns.com",
+        "one.one.one.one",
+        "dns.adguard-dns.com",
+        "dns.google.com",
+        "mask.icloud.com",
+        "mask-h2.icloud.com",
+        "doh.dns.apple.com",
+        "use-application-dns.net",
+    ] {
+        assert!(!valid(blocked), "expected {blocked} to be blocked");
+    }
+    assert!(valid("api.example.org"));
+
+    for literal in PUBLIC_DNS {
+        let ip: IpAddr = literal.parse()?;
+        assert!(!allowed_address(ip), "expected {literal} to be denied");
+    }
+    for extra in [
+        "1.1.1.2",
+        "1.0.0.2",
+        "1.1.1.3",
+        "1.0.0.3",
+        "9.9.9.10",
+        "9.9.9.11",
+        "45.90.28.0",
+        "45.90.28.42",
+        "45.90.30.0",
+        "45.90.30.99",
+        "2a07:a8c0::dead:beef",
+        "2a07:a8c1::1",
+        "194.242.2.2",
+        "194.242.2.3",
+        "94.140.14.14",
+        "94.140.15.15",
+        "2a10:50c0::ad1:ff",
+        "2a10:50c0::ad2:ff",
+    ] {
+        let ip: IpAddr = extra.parse()?;
+        assert!(!allowed_address(ip), "expected {extra} to be denied");
+        let q = if ip.is_ipv4() { A } else { AAAA };
+        let mut grants = 0;
+        assert!(fresh_reply(q, &[(ip, 30)], |_, _| {
+            grants += 1;
+            Ok(())
+        })
+        .is_err());
+        assert_eq!(grants, 0);
+    }
+    Ok(())
+}
+
+#[test]
+fn tcp_flood_cannot_starve_udp_resolution() -> std::result::Result<(), Box<dyn std::error::Error>> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Instant;
+
+    let worker: Resolver = Arc::new(|_, _| Ok(vec![1, 0, 0, 0, 30, 93, 184, 216, 34]));
+    let stub = Stub::open(
+        1,
+        &["api.example.org"],
+        || Ok(Duration::from_secs(10)),
+        worker,
+    )?;
+    let port = stub.port()?;
+    let addr: SocketAddr = format!("127.0.0.54:{port}").parse()?;
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let flood_stop = Arc::clone(&stop);
+    let flood = std::thread::spawn(move || {
+        while !flood_stop.load(Ordering::Relaxed) {
+            if let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(50)) {
+                // Immediately send truncated garbage and close so tcp.accept() stays continuously hot.
+                let _ = stream.write_all(&[0, 2]);
+            }
+        }
+    });
+
+    // Give the TCP flood a head start.
+    std::thread::sleep(Duration::from_millis(30));
+
+    let client = UdpSocket::bind("127.0.0.1:0")?;
+    client.set_read_timeout(Some(Duration::from_millis(20)))?;
+    let mut granted = 0u32;
+    let mut answers = 0u32;
+    let start = Instant::now();
+    for seq in 0u8..4 {
+        let mut query = A.to_vec();
+        if let Some(id) = query.get_mut(1) {
+            *id = seq;
+        }
+        client.send_to(&query, addr)?;
+        let mut received = false;
+        while start.elapsed() < Duration::from_secs(3) {
+            let _ = stub.poll(|ip, _| {
+                assert_eq!(ip, IpAddr::from([93, 184, 216, 34]));
+                granted += 1;
+                Ok(())
+            })?;
+            let mut reply_buf = [0u8; MAX_PACKET];
+            if let Ok((n, _)) = client.recv_from(&mut reply_buf) {
+                let pkt = reply_buf.get(..n).ok_or_else(bad)?;
+                if pkt.get(1) == Some(&seq) && pkt.get(7) == Some(&1) {
+                    received = true;
+                    answers += 1;
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(received, "UDP query {seq} starved by TCP flood");
+    }
+
+    stop.store(true, Ordering::Relaxed);
+    let _ = flood.join();
+    assert_eq!(answers, 4);
+    assert!(granted >= 4);
+    Ok(())
+}

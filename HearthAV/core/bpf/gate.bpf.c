@@ -180,8 +180,14 @@ static __always_inline int restrict_path(struct file *file, int exec, __u32 prob
                 return deny(MAPPING);
         }
     }
-    if (anonymous || !file) return 0;
     int managed = managed_readers(rule);
+    if (anonymous || !file) {
+        // Enforce W^X on anonymous mappings in managed mode even for ungranted
+        // processes, while leaving anonymous RX (without PROT_WRITE) available
+        // to non-granted JIT runtimes.
+        if (managed && (prot & PROT_WRITE)) return deny(MAPPING);
+        return 0;
+    }
     struct inode *target = file->f_inode;
     // Cover a direct launch and the dynamic loader mapping the same image.
     // Do not accept an unlinked backing file even when its owner is root.
@@ -280,18 +286,23 @@ int BPF_PROG(hearth_ptrace, struct task_struct *target, unsigned int mode, int r
 // path_* hooks supply a trusted parent path plus a locked dentry. The
 // verifier only accepts a kernel path for bpf_d_path. Append the leaf into
 // the extra space in the per-CPU buffer without manufacturing a path.
-static __always_inline int gate_mutation(const struct path *path, struct dentry *leaf, int link) {
+enum mutation_op { MUT_WRITE, MUT_LINK, MUT_RENAME_SRC };
+static __always_inline int gate_mutation(const struct path *path, struct dentry *leaf, int op) {
     if (isolated()) return refuse(WRITE,ISOLATION);
     __u32 uid = bpf_get_current_uid_gid();
     const struct policy *rule = bpf_map_lookup_elem(&rules, &uid);
     if (!rule || !rule->core) return 0;
+    int managed = managed_readers(rule);
     __u32 key = 0;
     struct buffer *buf = bpf_map_lookup_elem(&scratch, &key);
     if (!buf) return deny(UNRESOLVED);
     long n = bpf_d_path((struct path *)path, buf->bytes, PATH_BYTES);
     if (n == -ENAMETOOLONG) {
-        if (link) return deny(UNRESOLVED);
-        return unresolved_path(path, WRITE_OPEN, managed_readers(rule));
+        if (op == MUT_LINK) return deny(UNRESOLVED);
+        if (op == MUT_RENAME_SRC && managed &&
+            ancestry(path->dentry, READER_ALIAS, 1) != OTHER)
+            return deny(DOWNLOADS);
+        return unresolved_path(path, WRITE_OPEN, managed);
     }
     if (n < 1 || n > PATH_BYTES) return deny(UNRESOLVED);
     if (leaf) {
@@ -300,31 +311,40 @@ static __always_inline int gate_mutation(const struct path *path, struct dentry 
             return deny(UNRESOLVED);
     }
     int scope = gate_classify(rule, buf->bytes, 0, 1);
-    if (link && (scope != OTHER || gate_classify(rule, buf->bytes, 1, 0) != OTHER))
+    if (op == MUT_LINK && (scope != OTHER || gate_classify(rule, buf->bytes, 1, 0) != OTHER))
         return deny(HARDLINK);
-    if (scope == OTHER) return 0;
-    return enforce_scope(rule, scope);
+    if (scope != OTHER) return enforce_scope(rule, scope);
+    if (op == MUT_RENAME_SRC && managed) {
+        // Never allow moving a quarantined sample out of quarantine.
+        if (is_quarantine_path(rule, buf->bytes)) return deny(DOWNLOADS);
+        // Block enrolled interpreters from smuggling scripts/data out of
+        // held directories (Downloads, Desktop, removable media) via rename.
+        if (classify_access(rule, buf->bytes, 0, 0, 1) == DOWNLOADS &&
+            check_interpreter(rule, buf))
+            return deny(DOWNLOADS);
+    }
+    return 0;
 }
 
 SEC("lsm/path_truncate")
 int BPF_PROG(hearth_truncate, const struct path *path, int ret) {
     (void)ctx;
     if (ret) return ret;
-    return gate_mutation(path, NULL, 0);
+    return gate_mutation(path, NULL, MUT_WRITE);
 }
 
 SEC("lsm/path_unlink")
 int BPF_PROG(hearth_unlink, const struct path *dir, struct dentry *dentry, int ret) {
     (void)ctx;
     if (ret) return ret;
-    return gate_mutation(dir, dentry, 0);
+    return gate_mutation(dir, dentry, MUT_WRITE);
 }
 
 SEC("lsm/path_rmdir")
 int BPF_PROG(hearth_rmdir, const struct path *dir, struct dentry *dentry, int ret) {
     (void)ctx;
     if (ret) return ret;
-    return gate_mutation(dir, dentry, 0);
+    return gate_mutation(dir, dentry, MUT_WRITE);
 }
 
 SEC("lsm/path_rename")
@@ -332,9 +352,9 @@ int BPF_PROG(hearth_rename, const struct path *old_dir, struct dentry *old_dentr
              const struct path *new_dir, struct dentry *new_dentry, unsigned int flags, int ret) {
     (void)ctx; (void)flags;
     if (ret) return ret;
-    ret = gate_mutation(old_dir, old_dentry, 0);
+    ret = gate_mutation(old_dir, old_dentry, MUT_RENAME_SRC);
     if (ret) return ret;
-    return gate_mutation(new_dir, new_dentry, 0);
+    return gate_mutation(new_dir, new_dentry, MUT_WRITE);
 }
 
 SEC("lsm/path_link")
@@ -348,5 +368,5 @@ int BPF_PROG(hearth_link, struct dentry *source, const struct path *dir,
     if (!rule || !rule->core) return 0;
     int scope = ancestry(source, LINK, managed_readers(rule));
     if (scope != OTHER) return deny(scope == UNRESOLVED ? UNRESOLVED : HARDLINK);
-    return gate_mutation(dir, dest, 1);
+    return gate_mutation(dir, dest, MUT_LINK);
 }

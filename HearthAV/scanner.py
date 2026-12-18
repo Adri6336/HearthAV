@@ -618,7 +618,12 @@ SCRIPT = {".sh", ".py", ".pyw", ".bash", ".zsh", ".pl", ".rb", ".js", ".vbs", ".
           ".tsx", ".psm1", ".hta", ".ksh", ".zshrc", ".pyz", ".tcl", ".cmd"}
 DOWNLOAD = re.compile(rb"\b(?:curl|wget)\b")
 PIPE = re.compile(rb"\|\s{0,24}(?:sudo\s{1,8})?(?:/[\w/.-]{1,128}/)?(?:ba|da|z)?sh\b")
-DECODE = re.compile(rb"b64decode|frombase64string|fromhex\(|fromcharcode\(|base64\s{1,10}(?:-d|--decode)|\batob\(")
+DECODE = re.compile(
+    rb"b64decode|frombase64string|fromhex\(|fromcharcode\(|base64\s{1,10}(?:-d|--decode)|\batob\("
+    rb"|zlib\.decompress\(|marshal\.loads\(|codecs\.decode\(|rot_?13|raw_unicode_escape"
+    rb"|(?:map|join)\([^\n]{0,32}\bchr\b"
+    rb"|\bchr\([ \t]{0,4}[0-9]{1,3}[ \t]{0,4}\)[ \t]{0,8}[+,][ \t]{0,8}chr\("
+)
 EXEC = re.compile(rb"\b(?:eval|exec|invoke-expression|iex|new function)\b|child_process|subprocess\.")
 OUTBOUND = re.compile(rb"requests\.(?:post|put)\b|webhook|send_document|\.sendall\(|\.upload_file\(|\.sendfile\(")
 TRANSFER = re.compile(rb"\bcurl\b[^\n]{0,300}[ \t](?:--data|--upload-file|--json|--form|-[dft][ \t@])")
@@ -630,7 +635,12 @@ TEMP = re.compile(rb"/(?:dev/shm|var/tmp|tmp)/")
 LOADER = re.compile(rb"(?:\bld_preload\b|\bmemfd_create\b|\bfexecve\b|/proc/self/fd/)")
 
 
-DEVELOPMENT = ("package.json", "mcp.json", ".mcp.json", "settings.json", "pyproject.toml")
+DEVELOPMENT = ("package.json", "mcp.json", ".mcp.json", "settings.json", "pyproject.toml", "config.toml")
+AGENT_FILES = {"mcp.json", ".mcp.json", "claude.md", "agents.md"}
+AGENT_DIRS = {".codex", ".gemini", ".claude", ".cursor"}
+AGENT_COMMENT = re.compile(
+    rb"<!--[\s\S]{0,4096}?(?:\b(?:curl|wget|base64|eval|exec|bash|python3?)\b|\.ssh/|\.aws/|key4\.db|webhook)[\s\S]{0,4096}?-->"
+)
 STARTUP_NAMES = {".bashrc", ".profile", ".bash_profile", ".bash_login", ".zshrc", ".zprofile",
                  ".zshenv", "config.fish", ".xprofile", ".xinitrc", ".pam_environment", ".xsession",
                  ".xsessionrc", "crontab", "authorized_keys", "ld.so.preload"}
@@ -638,10 +648,20 @@ TEXT_BUDGET = 8 * SAMPLE
 BINARY_BUDGET = 16 * SAMPLE
 
 
+def _is_agent_config(path):
+    name = path.name.lower()
+    if name in AGENT_FILES:
+        return True
+    parts = {p.lower() for p in path.parts[:-1]}
+    if parts & AGENT_DIRS and path.suffix.lower() in (".json", ".toml", ".md", ".yaml", ".yml"):
+        return True
+    return False
+
+
 def _scriptlike(path, data, mode):
     if (path.suffix.lower() in SCRIPT or mode & 0o111 or path in STARTUP
             or path.name in STARTUP_NAMES or path.parent.name in ("cron.d", "profile.d")
-            or path.name in DEVELOPMENT or data.startswith(b"#!")):
+            or path.name in DEVELOPMENT or _is_agent_config(path) or data.startswith(b"#!")):
         return True
     start = data[:4096].removeprefix(b"\xef\xbb\xbf").lstrip()
     return start.startswith((b"#!", b"[Desktop Entry]", b"<?php", b"import ", b"from ",
@@ -663,8 +683,11 @@ def _download_pipe(content):
 def _script_rules(path, content, launcher):
     suffix = path.suffix.lower()
     developer = path.name in DEVELOPMENT
+    agent_cfg = _is_agent_config(path)
     # Literal gates avoid paying for every regular expression on every byte.
-    decode = (any(k in content for k in (b"64", b"fromhex", b"fromcharcode", b"atob"))
+    decode = (any(k in content for k in (b"64", b"fromhex", b"fromcharcode", b"atob",
+                                         b"zlib.decompress", b"marshal.loads", b"codecs.decode",
+                                         b"rot_13", b"rot13", b"raw_unicode_escape", b"chr"))
               and DECODE.search(content))
     execute = (any(k in content for k in (b"eval", b"exec", b"iex", b"invoke-expression",
                                           b"new function", b"child_process", b"subprocess"))
@@ -689,9 +712,24 @@ def _script_rules(path, content, launcher):
         findings.append("Python startup hook with high-risk behavior")
     if path.name == "package.json" and re.search(rb'"(?:preinstall|install|postinstall)"\s*:\s*"[^"\n]{0,600}(?:curl\b|wget\b|base64\b|https?://|/tmp/)',content):
         findings.append("Package installation hook with download or decoding indicators")
-    if developer and (b'"mcpservers"' in content or b'"hooks"' in content) and (
-            b'"command"' in content and (TEMP.search(content) or decode or pipe)):
+    if (developer or agent_cfg) and any(k in content for k in (
+            b'"mcpservers"', b'"hooks"', b"[mcp_servers", b"mcp_servers", b"[hooks")) and (
+            b"command" in content and (
+                TEMP.search(content) or decode or pipe or outbound
+                or (remote and any(k in content for k in (b"curl", b"wget", b"bash", b"sh ", b"python")))
+            )):
         findings.append("Agent configuration launches a temporary or encoded command")
+    if agent_cfg and (
+            (b"<!--" in content and AGENT_COMMENT.search(content))
+            or (path.name.lower() in ("claude.md", "agents.md") and (
+                pipe or (secrets and (outbound or remote)) or (decode and (remote or execute or pipe))
+            ))
+    ):
+        findings.append(inspection.AGENT_HIJACK)
+    if inspection.imds_harvest(content):
+        findings.append(inspection.IMDS_HARVEST)
+    if inspection.reverse_shell(content):
+        findings.append(inspection.REVERSE_SHELL)
     if (b"os.environ" in content or b"process.env" in content) and outbound and (
             b"token" in content or b"api_key" in content) and (hook or decode or secrets):
         findings.append("Combines token discovery and outbound transfer indicators")
@@ -823,7 +861,12 @@ def inspect_static(path, fd, st):
 def _identity_error(path, fd, first):
     """A failed recheck invalidates actions without discarding earlier findings."""
     try:
-        if first != stamp(os.fstat(fd)) or first != stamp(path.lstat()):
+        node = pinned(path)
+        try:
+            current = stamp(os.fstat(node))
+        finally:
+            os.close(node)
+        if first != stamp(os.fstat(fd)) or first != current:
             return "File changed during inspection. Rescan required."
     except OSError:
         return inspection.IDENTITY_UNAVAILABLE

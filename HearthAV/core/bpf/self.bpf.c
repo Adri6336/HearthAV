@@ -22,11 +22,7 @@ static __always_inline int armed(void) {
     return (__u32)bpf_get_current_uid_gid()!=0 && task->tgid!=1 &&
         !matches_daemon(cfg->daemon,cfg->start,task->tgid,task->group_leader->start_boottime);
 }
-static __always_inline int daemon_task(struct task_struct *t) {
-    __u32 key=0;
-    struct self_cfg *cfg=bpf_map_lookup_elem(&self_protect_cfg,&key);
-    return cfg && matches_daemon(cfg->daemon,cfg->start,t->tgid,t->group_leader->start_boottime);
-}
+// daemon_task() is defined once in sensor.bpf.c for the shared plane.bpf.c unit.
 SEC("lsm/bpf_map")
 int BPF_PROG(guard_map,struct bpf_map *map,unsigned int mode,int ret) {
     (void)ctx;

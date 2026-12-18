@@ -325,6 +325,80 @@ class Responses(unittest.TestCase):
             pause.assert_not_called()
         self.assertTrue(self.path.exists())
 
+    def test_daily_engine_eligible_with_pause_process(self):
+        now = int(time.time())
+        self.config.update(pause_process=True, auto_quarantine=True)
+        p.save(self.config, self.log)
+        with self.log.db:
+            self.log.db.execute("UPDATE responses SET policy=?", (r.ledger.digest(self.config),))
+        class FakeDaily:
+            info = {"db_time": now, "database": 42}
+            db = ("stable",)
+            proc = SimpleNamespace(poll=lambda: None)
+            sock = SimpleNamespace(fileno=lambda: 5)
+            supports = lambda self_, sha, reason: True
+            current = lambda self_: None
+            scan = lambda self_, fd: ("match", self.rule)
+            __enter__ = lambda self_: self_
+            __exit__ = lambda *a: None
+        fake_daily = FakeDaily()
+        health = dict(healthy=True, unit_checks_pending=False, checked_at=now)
+        monitor_status = dict(pid=123, updated=now, engine="1.5.5", db_time=now, database=42,
+                              protections=self.config, audit=dict(valid=True))
+        with patch.object(notify, "MANAGED", True), \
+             patch.object(notify, "load", return_value=monitor_status), \
+             patch.object(guard, "health", return_value=health), \
+             patch.object(guard, "verify", return_value=dict(ok=True, manifest="ok")), \
+             patch.object(guard, "managed_generation", return_value=None), \
+             patch.object(scanner, "database_stamp", return_value=("stable",)), \
+             patch.object(scanner, "daily_candidate", return_value=True), \
+             patch.object(scanner, "DailyEngine", return_value=fake_daily) as daily_cls, \
+             patch.object(scanner, "Engine", side_effect=AssertionError("Should use DailyEngine")):
+            with r.OnDemand() as od:
+                r.handle(self.log, od, self.ident)
+            daily_cls.assert_called_once()
+        self.assertFalse(self.path.exists())
+
+    def test_keep_paused_and_terminate_on_confirm(self):
+        import contextlib
+        import io
+        import signal as sig
+        for mode, expected_sig in (("keep_paused", None), ("terminate_on_confirm", sig.SIGKILL)):
+            with self.subTest(mode=mode):
+                sent = []
+                control = io.BytesIO()
+                proc = SimpleNamespace(name="99999")
+                with patch.object(Path, "iterdir", return_value=[proc]), \
+                     patch.object(r, "same_image", return_value=True), \
+                     patch.object(r, "eligible_image", return_value=True), \
+                     patch.object(os, "pidfd_open", return_value=77, create=True), \
+                     patch.object(os, "close"), \
+                     patch.object(r, "watchdog", return_value=contextlib.nullcontext(control)), \
+                     patch.object(sig, "pidfd_send_signal", side_effect=lambda fd, s: sent.append((fd, s)), create=True):
+                    with r.pause_matching(self.path, self.path.stat(), **{mode: True}) as count:
+                        self.assertEqual(count, 1)
+                self.assertEqual(sent[0], (77, sig.SIGSTOP))
+                if expected_sig is None:
+                    self.assertEqual(len(sent), 1)
+                else:
+                    self.assertEqual(sent[1:], [(77, expected_sig)])
+                self.assertTrue(control.getvalue().endswith(r.resume.DONE))
+        # On failure inside context, fail-safe still resumes via SIGCONT
+        sent = []
+        control = io.BytesIO()
+        proc = SimpleNamespace(name="99999")
+        with patch.object(Path, "iterdir", return_value=[proc]), \
+             patch.object(r, "same_image", return_value=True), \
+             patch.object(r, "eligible_image", return_value=True), \
+             patch.object(os, "pidfd_open", return_value=77, create=True), \
+             patch.object(os, "close"), \
+             patch.object(r, "watchdog", return_value=contextlib.nullcontext(control)), \
+             patch.object(sig, "pidfd_send_signal", side_effect=lambda fd, s: sent.append((fd, s)), create=True):
+            with self.assertRaises(RuntimeError):
+                with r.pause_matching(self.path, self.path.stat(), terminate_on_confirm=True):
+                    raise RuntimeError("quarantine aborted")
+        self.assertEqual(sent, [(77, sig.SIGSTOP), (77, sig.SIGCONT)])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,9 +2,13 @@
 """Bounded data transforms and binary checks. Never load the file as code."""
 import base64
 import binascii
+import codecs
+from collections import Counter
+import math
 import os
 import re
 import struct
+import zlib
 
 OBSCURED = "High-risk script indicators recovered after joining or unescaping text"
 EMBEDDED = "Encoded script text contains high-risk behavior indicators"
@@ -32,6 +36,14 @@ CREDENTIAL_TCP = "Interpreter, transfer utility or unusual executable has a cred
 CREDENTIAL_CLIENT = "Transfer utility arguments refer to a private credential file and upload options"
 EXTENSION_RUSH = "Several documents rapidly gained the same new extension. Check for unexpected encryption."
 DESTRUCTIVE_RUSH = "Multiple document types rapidly removed or moved. Check for unexpected bulk changes."
+SLOW_RANSOMWARE = "At least 45 documents changed, moved or removed within 2 minutes. Check for slow-burn encryption or bulk changes."
+PACKED_BINARY = "ELF binary is packed or high-entropy with suspicious network, credential or syscall indicators"
+IMDS_HARVEST = "References cloud instance metadata service and credential or token endpoints"
+REVERSE_SHELL = "Contains reverse-shell or interactive remote shell indicators"
+AGENT_HIJACK = "AI agent configuration or instructions contain hidden download, encoded or exfiltration commands"
+SUSPICIOUS_MODULE = "Python interpreter invoked with a high-risk standard module"
+PIPED_INTERPRETER = "Interpreter reading from a pipe or memory file with network or credential activity"
+PIPED_TRANSFER = "Transfer utility reading piped input with upload options"
 SIGNALS = {
     OBSCURED: "script.obscured",
     EMBEDDED: "script.embedded",
@@ -60,20 +72,35 @@ SIGNALS = {
     CREDENTIAL_CLIENT: "process.credential_client",
     EXTENSION_RUSH: "activity.extension_rush",
     DESTRUCTIVE_RUSH: "activity.destructive_rush",
+    SLOW_RANSOMWARE: "activity.slow_changes",
+    PACKED_BINARY: "file.packed_binary",
+    IMDS_HARVEST: "file.cloud_imds",
+    REVERSE_SHELL: "script.reverse_shell",
+    AGENT_HIJACK: "developer.agent_hijack",
+    SUSPICIOUS_MODULE: "process.suspicious_module",
+    PIPED_INTERPRETER: "process.piped_interpreter",
+    PIPED_TRANSFER: "process.piped_transfer",
 }
 
 # These are textual projections, not a parser or a claim about program semantics.
 # Limits on substitutions also bound re.sub's temporary list of pieces.
-_ESCAPE = re.compile(rb"(?:\\[xX]|\\[uU]00|%)([a-fA-F0-9]{2})")
-_JOIN = re.compile(rb"""['"\x60][ \t]{0,24}(?:[+&.][ \t]{0,24})?['"\x60]""")
+_ESCAPE = re.compile(rb"(?:\\[xX]|\\u00|\\U000000|%)([a-fA-F0-9]{2})")
+_JOIN = re.compile(rb"""['"\x60][ \t\r\n]{0,32}(?:[+&.][ \t\r\n]{0,32})?['"\x60]""")
 _INVISIBLE = re.compile(rb"\xe2(?:\x80[\x8b-\x8f\xaa-\xae]|\x81[\xa0\xa6-\xa9])|\xef\xbb\xbf")
+_CHR_CHAIN = re.compile(rb"(?:\bchr\([ \t]{0,4}([0-9]{2,3})[ \t]{0,4}\)(?:[ \t\r\n]{0,8}[+,][ \t\r\n]{0,8})?){4,256}")
+_CHR_ONE = re.compile(rb"\bchr\([ \t]{0,4}([0-9]{2,3})[ \t]{0,4}\)")
 # An initial run-length check and non-overlapping greedy tail avoid retrying
 # the same long run from every starting byte. Both transforms shrink their input.
 _TOKEN = re.compile(rb"(?<![a-zA-Z0-9+/_-])[a-zA-Z0-9+/_-]{24,}={0,2}")
+_MULTILINE_B64 = re.compile(
+    rb"(?<![a-zA-Z0-9+/_-])(?:[a-zA-Z0-9+/_-]{8,128}[ \t]{0,8}\r?\n[ \t]{0,16}){1,256}[a-zA-Z0-9+/_-]{4,128}={0,2}"
+)
+_QUOTED = re.compile(rb"""(['"])([a-zA-Z0-9_./:@() \t-]{16,4096})\1""")
+_WHITESPACE = bytes(b" \t\r\n")
 _PRINTABLE = bytes(range(32, 127)) + b"\n\t\r"
 MAX_TOKEN = 65536
-MAX_TOKENS = 12
-MAX_ATTEMPTS = 512
+MAX_TOKENS = 32
+MAX_ATTEMPTS = 1024
 MAX_ENCODED = 1024 * 1024
 MAX_DECODED = 131072
 MAX_LAYERS = 3
@@ -84,16 +111,50 @@ def unescape(m):
     return bytes([n]) if 32 <= n <= 126 or n in (9, 10, 13) else m.group(0)
 
 
+def _decode_chr_chain(m):
+    chars = []
+    for item in _CHR_ONE.finditer(m.group(0)):
+        n = int(item.group(1))
+        if 32 <= n <= 126 or n in (9, 10, 13):
+            chars.append(n)
+        else:
+            return m.group(0)
+    return bytes(chars)
+
+
 def normalized(data):
-    """Project common byte escapes, continuations, hidden marks and literal joins."""
+    """Project common byte escapes, continuations, hidden marks, chr() chains and literal joins."""
     if b"\xe2" in data or b"\xef\xbb\xbf" in data:
         data = _INVISIBLE.sub(b"", data, 8192)
     if b"\\" in data or b"%" in data:
         data = data.replace(b"\\\r\n", b"").replace(b"\\\n", b"")
         data = _ESCAPE.sub(unescape, data, 8192)
-    if any(c in data for c in (b"+", b"&", b"''", b'""', b"' ", b'" ', b"'.", b'".')):
+    if b"'" in data or b'"' in data or b"`" in data:
         data = _JOIN.sub(b"", data, 8192)
+    if b"chr(" in data:
+        data = _CHR_CHAIN.sub(_decode_chr_chain, data, 256)
     return data
+
+
+def _maybe_inflate(decoded, remaining):
+    """Bounded zlib decompression for base64+zlib obfuscated scripts."""
+    if len(decoded) < 6 or decoded[:2] not in (b"\x78\x01", b"\x78\x5e", b"\x78\x9c", b"\x78\xda"):
+        return None
+    try:
+        decomp = zlib.decompressobj()
+        inflated = decomp.decompress(decoded, remaining + 1)
+        if len(inflated) > remaining or decomp.unconsumed_tail:
+            return None
+        tail = decomp.flush(remaining - len(inflated) + 1)
+        if len(inflated) + len(tail) > remaining:
+            return None
+        return inflated + tail
+    except zlib.error:
+        return None
+
+
+def _is_text(decoded):
+    return bool(decoded) and len(decoded.translate(None, _PRINTABLE)) * 5 < len(decoded)
 
 
 def literals(data):
@@ -101,15 +162,21 @@ def literals(data):
     tried = accepted = encoded = total = 0
     pending = [(data, 1)]
     for content, depth in pending:
-        for candidate in _TOKEN.finditer(content):
-            length = candidate.end() - candidate.start()
-            if length > MAX_TOKEN:
-                continue
+        candidates = []
+        if b"\n" in content:
+            for m in _MULTILINE_B64.finditer(content):
+                compact = m.group().translate(None, _WHITESPACE)
+                if 24 <= len(compact) <= MAX_TOKEN:
+                    candidates.append(compact)
+        for m in _TOKEN.finditer(content):
+            if m.end() - m.start() <= MAX_TOKEN:
+                candidates.append(m.group())
+        for token in candidates:
+            length = len(token)
             if accepted >= MAX_TOKENS or tried >= MAX_ATTEMPTS or encoded + length > MAX_ENCODED:
                 return
             tried += 1
             encoded += length
-            token = candidate.group()
             hex_text = length % 2 == 0 and re.fullmatch(rb"[0-9a-fA-F]+", token)
             bound = length // 2 if hex_text else len(token.rstrip(b"=")) * 3 // 4
             if total + bound > MAX_DECODED:
@@ -121,13 +188,36 @@ def literals(data):
                     decoded = base64.b64decode(token + b"=" * (-length % 4), altchars=b"-_", validate=True)
             except (binascii.Error, ValueError):
                 continue
-            if decoded and len(decoded.translate(None, _PRINTABLE)) * 5 < len(decoded):
-                accepted += 1
-                total += len(decoded)
-                projected = normalized(decoded)
-                yield projected
-                if depth < MAX_LAYERS:
-                    pending.append((projected, depth + 1))
+            if not _is_text(decoded):
+                inflated = _maybe_inflate(decoded, MAX_DECODED - total)
+                if inflated and _is_text(inflated):
+                    decoded = inflated
+                else:
+                    continue
+            accepted += 1
+            total += len(decoded)
+            projected = normalized(decoded)
+            yield projected
+            if depth < MAX_LAYERS:
+                pending.append((projected, depth + 1))
+        low = content.lower()
+        if b"rot_13" in low or b"rot13" in low:
+            for m in _QUOTED.finditer(content):
+                raw = m.group(2)
+                if accepted >= MAX_TOKENS or tried >= MAX_ATTEMPTS or total + len(raw) > MAX_DECODED:
+                    return
+                tried += 1
+                try:
+                    decoded = codecs.decode(raw.decode("ascii"), "rot_13").encode("ascii")
+                except (UnicodeError, ValueError):
+                    continue
+                if _is_text(decoded):
+                    accepted += 1
+                    total += len(decoded)
+                    projected = normalized(decoded)
+                    yield projected
+                    if depth < MAX_LAYERS:
+                        pending.append((projected, depth + 1))
 
 
 def wx_segment(prefix):
@@ -200,9 +290,9 @@ def _private_collection(files):
             profiles.setdefault(parent, set()).add(name)
     paired = any(len(pair) == 2 for pair in profiles.values())
     families = len(names) + paired
-    # Require an SSH private-key name or a browser key/login pair, independent
-    # families, and at least half of all file entries explained by those names.
-    return (paired or "ssh" in names) and families >= 3 and 2 * (families + paired) >= len(files)
+    # Require an SSH private-key name or a browser key/login pair and >=3
+    # independent credential families. Never allow dummy-file dilution to hide it.
+    return (paired or "ssh" in names) and families >= 3
 
 
 def archive_stores(fd, size, head, *, require_complete=False):
@@ -292,6 +382,98 @@ def _archive_stores(fd, size, head):
     return bool(_private_collection(files)) if expected == offset else None
 
 
+_IMDS_HOSTS = (b"169.254.169.254", b"168.63.129.16", b"metadata.google.internal", b"100.100.100.200")
+_IMDS_KEYWORDS = (b"iam", b"token", b"security-credentials", b"instance/attributes", b"meta-data")
+_MKFIFO_LINE = re.compile(rb"\bmkfifo\b[^\n]{0,256}(?:\b(?:nc|ncat|netcat)\b|\|[^\n]{0,128}\b(?:ba|da|z)?sh\b|\b(?:ba|da|z)?sh\b[^\n]{0,64}-i\b)")
+_NETCAT = re.compile(rb"\b(?:nc|ncat|netcat)\b")
+_SOCAT_EXEC = re.compile(rb"\bsocat\b[^\n]{0,256}\bexec:")
+_PTY_SPAWN = re.compile(rb"\bpty\.spawn[ \t]{0,8}\(")
+_ELF_SUSPICIOUS = (
+    b"memfd_create", b"fexecve", b"/proc/self/fd/", b"ptrace", b"process_vm_writev",
+    b"ld_preload", b"curl_easy_perform", b"/api/webhooks/", b"api.telegram.org",
+    b"169.254.169.254", b"metadata.google.internal", b"/dev/tcp/",
+    b"net/http.(*client).post", b"reqwest::", b".ssh/id_", b".aws/credentials",
+    b"key4.db", b"logins.json", b"cookies.sqlite", b"/etc/shadow",
+)
+
+
+def _shannon_entropy(sample):
+    if not sample:
+        return 0.0
+    n = len(sample)
+    return math.log2(n) - sum(c * math.log2(c) for c in Counter(sample).values()) / n
+
+
+def _elf_exec_sample(data, limit=65536):
+    """Extract bounded bytes from ELF PT_LOAD executable segments, or fallback body."""
+    if (len(data) < 64 or not data.startswith(b"\x7fELF")
+            or data[4] not in (1, 2) or data[5] not in (1, 2) or data[6] != 1):
+        return data[64:64 + limit] if len(data) >= 256 else b""
+    endian = "<" if data[5] == 1 else ">"
+    wide = data[4] == 2
+    phoff, = struct.unpack_from(endian + ("Q" if wide else "I"), data, 32 if wide else 28)
+    phent, phnum = struct.unpack_from(endian + "HH", data, 54 if wide else 42)
+    if (phent != (56 if wide else 32) or phoff < (64 if wide else 52)
+            or phnum > 256 or phoff + phent * phnum > min(len(data), 524288)):
+        return data[64:64 + limit] if len(data) >= 256 else b""
+    chunks = []
+    remaining = limit
+    for pos in range(phoff, phoff + phent * phnum, phent):
+        kind, = struct.unpack_from(endian + "I", data, pos)
+        flags, = struct.unpack_from(endian + "I", data, pos + (4 if wide else 24))
+        if kind == 1 and (flags & 1):  # PT_LOAD with PF_X
+            seg_off, = struct.unpack_from(endian + ("Q" if wide else "I"), data, pos + (8 if wide else 4))
+            filesz, = struct.unpack_from(endian + ("Q" if wide else "I"), data, pos + (32 if wide else 16))
+            if seg_off < len(data) and filesz > 0:
+                take = min(filesz, len(data) - seg_off, remaining)
+                if take > 0:
+                    chunks.append(data[seg_off:seg_off + take])
+                    remaining -= take
+                    if remaining <= 0:
+                        break
+    if chunks:
+        return b"".join(chunks)
+    return data[64:64 + limit] if len(data) >= 256 else b""
+
+
+def elf_packed_or_high_entropy(data):
+    """Detect UPX-packed or high-entropy (>7.2/8) ELF payloads with suspicious indicators."""
+    if len(data) < 64 or not data.startswith(b"\x7fELF"):
+        return False
+    has_upx = b"UPX!" in data or (b"UPX0" in data and b"UPX1" in data)
+    high_entropy = False
+    if not has_upx:
+        sample = _elf_exec_sample(data)
+        high_entropy = len(sample) >= 256 and _shannon_entropy(sample) > 7.2
+    if not (has_upx or high_entropy):
+        return False
+    content = data.lower()
+    suspicious = (
+        wx_segment(data)
+        or multiple_stores(content)
+        or any(marker in content for marker in _ELF_SUSPICIOUS)
+    )
+    return suspicious
+
+
+def imds_harvest(content):
+    """Detect cloud instance metadata harvesting references in lowercased bytes."""
+    return any(host in content for host in _IMDS_HOSTS) and any(k in content for k in _IMDS_KEYWORDS)
+
+
+def reverse_shell(content):
+    """Detect common reverse-shell and LOLBin interactive shell patterns in lowercased bytes."""
+    if b"/dev/tcp/" in content:
+        return True
+    if b"mkfifo" in content and (_MKFIFO_LINE.search(content) or _NETCAT.search(content)):
+        return True
+    if b"pty.spawn" in content and _PTY_SPAWN.search(content):
+        return True
+    if b"socat" in content and b"exec:" in content and _SOCAT_EXEC.search(content):
+        return True
+    return False
+
+
 def binary(data):
     """String co-occurrence or ELF layout alone can be benign. Use multiple signals."""
     content = data.lower()
@@ -302,6 +484,10 @@ def binary(data):
         or (b"mprotect" in content and b"dlopen" in content)
     ):
         yield WX_LOADER
+    if elf_packed_or_high_entropy(data):
+        yield PACKED_BINARY
+    if imds_harvest(content):
+        yield IMDS_HARVEST
     if multiple_stores(content) and any(x in content for x in (
         b"curl_easy_perform", b"multipart/form-data", b"net/http.(*client).post",
         b"post /", b"reqwest::", b"senddocument", b"/api/webhooks/",

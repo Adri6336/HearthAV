@@ -2,6 +2,7 @@
 """GTK desktop console. Heavy reads and scanning stay out of the GTK event loop."""
 import ipaddress
 import json
+import os
 import re
 import sqlite3
 import subprocess
@@ -71,6 +72,20 @@ CSS = b"""
 #hearth .review { background:#fff0e5; border:1px solid #f5c6a6; border-radius:12px; }
 #hearth .review label { color:#693522; }
 """
+
+
+def _clean_env(*, include_home=False):
+    """Build a minimal, sanitized environment for child processes."""
+    env = {"PATH": "/usr/bin:/bin", "LANG": os.environ.get("LANG", "C.UTF-8")}
+    for key in ("LC_ALL", "LC_CTYPE", "TZ"):
+        if key in os.environ:
+            env[key] = os.environ[key]
+    if include_home:
+        for key in ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME",
+                    "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"):
+            if key in os.environ:
+                env[key] = os.environ[key]
+    return env
 
 
 def style(widget, name):
@@ -809,7 +824,7 @@ class Window(Gtk.Window):
                 command = ["/usr/bin/pkexec", "--disable-internal-agent", *command]
             try:
                 result = subprocess.check_output(command, input=text, text=True, timeout=60 if admin else 5,
-                                                 stderr=subprocess.DEVNULL)
+                                                 stderr=subprocess.DEVNULL, cwd="/", env=_clean_env())
             except (OSError, subprocess.SubprocessError, UnicodeError):
                 result = None
             GLib.idle_add(lambda: False if self.closed else finished(result))
@@ -1155,7 +1170,8 @@ class Window(Gtk.Window):
         def worker():
             try:
                 out = subprocess.check_output(["/usr/bin/pkexec", "--disable-internal-agent", self.network_tool, *args],
-                                              input=text, text=True, stderr=subprocess.DEVNULL, timeout=60).strip()
+                                              input=text, text=True, stderr=subprocess.DEVNULL, timeout=60,
+                                              cwd="/", env=_clean_env()).strip()
             except (OSError, subprocess.SubprocessError):
                 out = ""
             GLib.idle_add(self.network_reply, out)
@@ -1717,6 +1733,8 @@ class Window(Gtk.Window):
             stderr=subprocess.STDOUT,
             text=True,
             errors="replace",
+            cwd="/",
+            env=_clean_env(include_home=True),
         )
         self.spinner.start()
         self.result.set_text("Loading ClamAV…")

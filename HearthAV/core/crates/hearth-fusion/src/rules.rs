@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! Fixed predicates and event-time automata. No user expressions, regexes
 //! or policy code run in the detector.
-use crate::graph::{recent, Lineage, Process, CREDENTIAL_WINDOW};
-use hearth_abi::{Class, Event, Kind, Reason, DOWNLOAD, INTERPRETER, SECOND};
+use crate::graph::{recent, BurstKind, Lineage, Process, CREDENTIAL_WINDOW};
+use hearth_abi::{Class, Event, Kind, Reason, AGENT, DOWNLOAD, INTERPRETER, MEMFD, SECOND};
 
 const MEMORY_WINDOW: u64 = 10 * SECOND;
 const COPY_WINDOW: u64 = 10 * SECOND;
@@ -25,7 +25,7 @@ catalog! {
     CredentialEgress => "sensor.credential_egress", 2.5, 1;
     CredentialDns => "sensor.credential_local_dns", 0.8, 1;
     DocumentBurst => "sensor.document_burst", 1.8, 2;
-    Persistence => "sensor.persistence_write", 2.2, 3;
+    Persistence => "sensor.persistence_write", 2.5, 3;
     Memory => "sensor.memory_execution", 2.7, 4;
     Interference => "sensor.process_interference", 2.2, 5;
     Kernel => "sensor.kernel_activity", 1.5, 6;
@@ -41,6 +41,7 @@ catalog! {
     Startup => "startup_change", 0.2, 3;
     TlsMismatch => "tls_mismatch", 0.2, 1;
     NetworkBurst => "network_burst", 0.2, 1;
+    AiSpeedChain => "ai_speed_chain", 0.6, 9;
 }
 
 pub fn reason_rule(reason: Reason) -> Option<Rule> {
@@ -64,10 +65,14 @@ pub fn tier_zero(e: &Event) -> bool {
     if e.reason != Reason::Zone || e.zone_id == 0 {
         return false;
     }
-    // Distinguish metadata targeting from ordinary default-deny events.
+    // Distinguish cloud metadata targeting from ordinary default-deny events
+    // (AWS/GCP/OpenStack, Azure WireServer/IMDS, Alibaba Cloud IMDS).
     use std::net::IpAddr;
     match e.destination().map(|ip| ip.to_canonical()) {
-        Some(IpAddr::V4(v4)) => v4.octets() == [169, 254, 169, 254],
+        Some(IpAddr::V4(v4)) => matches!(
+            v4.octets(),
+            [169, 254, 169, 254] | [168, 63, 129, 16] | [100, 100, 100, 200]
+        ),
         Some(IpAddr::V6(v6)) => v6.segments() == [0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254],
         _ => false,
     }
@@ -100,8 +105,25 @@ fn versioned(name: &str, base: &str) -> bool {
 fn script(s: &str) -> bool {
     matches!(
         s,
-        "node" | "nodejs" | "bash" | "sh" | "dash" | "zsh" | "fish" | "ksh"
-    ) || ["python", "perl", "ruby"]
+        "node"
+            | "nodejs"
+            | "bash"
+            | "sh"
+            | "dash"
+            | "zsh"
+            | "fish"
+            | "ksh"
+            | "php"
+            | "lua"
+            | "awk"
+            | "gawk"
+            | "mawk"
+            | "busybox"
+            | "java"
+            | "deno"
+            | "bun"
+            | "pwsh"
+    ) || ["python", "perl", "ruby", "php", "lua"]
         .iter()
         .any(|base| versioned(s, base))
 }
@@ -125,6 +147,15 @@ fn build(s: &str) -> bool {
             | "go"
             | "cc"
             | "c++"
+            | "mvn"
+            | "gradle"
+            | "bazel"
+            | "meson"
+            | "scons"
+            | "composer"
+            | "bundle"
+            | "gem"
+            | "dotnet"
     ) || versioned(s, "pip")
         || s.strip_prefix("git-").is_some_and(|tool| !tool.is_empty())
         || ["gcc", "g++", "clang", "clang++"].iter().any(|base| {
@@ -150,7 +181,24 @@ fn source(s: &str) -> bool {
             | "telegram-deskto"
             | "discord"
             | "slack"
+            | "nc"
+            | "ncat"
+            | "socat"
+            | "openssl"
+            | "ssh"
+            | "scp"
+            | "rsync"
+            | "sftp"
+            | "rclone"
+            | "aws"
+            | "gcloud"
+            | "az"
+            | "kubectl"
+            | "gh"
     )
+}
+fn lotl_staging(s: &str) -> bool {
+    matches!(s, "nc" | "ncat" | "socat" | "rclone" | "base64" | "xxd")
 }
 
 pub fn role(s: &str) -> u16 {
@@ -184,18 +232,37 @@ pub fn provenance(e: &Event, p: &mut Process, l: &mut Lineage, known: bool) -> b
     };
     let now = e.ts;
     let a = &mut p.activity;
+    let kernel_interp = e.class == Class::Interpreter || e.taint_flags & INTERPRETER != 0;
     if e.kind == Kind::Exec || !p.identified {
-        p.actor_role = if e.zone_id != 0 { 7 } else { role(name) };
+        let base_role = role(name);
+        p.actor_role = if e.zone_id != 0 {
+            7
+        } else if kernel_interp && base_role != 3 {
+            // Kernel-verified interpreter taint defeats prctl(PR_SET_NAME) comm spoofing.
+            2
+        } else {
+            base_role
+        };
         p.identified = true;
         if e.kind == Kind::Exec {
-            a.interpreter = 0
+            a.interpreter = 0;
         }
-        if e.class == Class::Interpreter || script(name) || e.taint_flags & INTERPRETER != 0 {
-            a.interpreter = now
+        if kernel_interp || script(name) {
+            a.interpreter = now;
+        }
+    } else if e.taint_flags & INTERPRETER != 0 {
+        // Non-Exec comm spoofing can never clear or evade kernel SCRIPT_HOST taint.
+        if a.interpreter == 0 {
+            a.interpreter = now;
+        }
+        if e.zone_id == 0 && p.actor_role != 2 && p.actor_role != 3 {
+            p.actor_role = 2;
         }
     }
     if l.origin == 0
-        && (e.zone_id != 0 || (e.kind == Kind::Exec && (e.class == Class::UserExec || build(name))))
+        && (e.zone_id != 0
+            || (e.kind == Kind::Exec
+                && (e.class == Class::UserExec || build(name) || lotl_staging(name))))
     {
         l.origin = now;
     }
@@ -213,7 +280,11 @@ pub fn provenance(e: &Event, p: &mut Process, l: &mut Lineage, known: bool) -> b
     if tainted && e.kind == Kind::Open {
         a.input = a.input.max(now)
     }
-    tainted || source(name) || recent(now, l.origin, u64::MAX) || recent(now, a.input, COPY_WINDOW)
+    tainted
+        || source(name)
+        || lotl_staging(name)
+        || recent(now, l.origin, u64::MAX)
+        || recent(now, a.input, COPY_WINDOW)
 }
 
 fn runtime(e: &Event, p: &mut Process, l: &mut Lineage) -> Option<Rule> {
@@ -224,10 +295,17 @@ fn runtime(e: &Event, p: &mut Process, l: &mut Lineage) -> Option<Rule> {
         e.kind,
         Memfd | Ptrace | VmWritev | IoUring | Userns | Module
     ) {
-        let stamp = &mut a.signals[e.kind as usize];
-        *stamp = now.max(*stamp);
+        if let Some(stamp) = a.signals.get_mut(e.kind as usize) {
+            *stamp = now.max(*stamp);
+        }
     }
-    let seen = |kind: Kind| recent(now, a.signals[kind as usize], MEMORY_WINDOW);
+    let seen = |kind: Kind| {
+        recent(
+            now,
+            a.signals.get(kind as usize).copied().unwrap_or(0),
+            MEMORY_WINDOW,
+        )
+    };
     let origin = recent(now, l.origin, u64::MAX);
     let download = recent(now, a.download, u64::MAX);
     let rule = match e.kind {
@@ -267,13 +345,20 @@ pub fn correlate(e: &Event, p: &mut Process, l: &mut Lineage) -> Option<Rule> {
                 l.origin = now
             }
             if recent(now, l.origin, u64::MAX) || recent(now, a.interpreter, u64::MAX) {
-                l.expose(now)
+                let extended = recent(now, a.download, u64::MAX)
+                    || recent(now, a.runtime_risk, u64::MAX)
+                    || e.zone_id != 0
+                    || p.ephemeral
+                    || (e.taint_flags & (AGENT | DOWNLOAD | MEMFD | INTERPRETER) != 0);
+                l.expose(now, extended);
             }
             None
         }
         (Connect | Sendmsg, LocalDns) if l.exposed(now) => Some(Rule::CredentialDns),
         (Connect | Sendmsg, Tcp | Udp | Dns) if l.exposed(now) => Some(Rule::CredentialEgress),
-        (Write | Unlink | Rename | Truncate, Document) if l.burst(e) => Some(Rule::DocumentBurst),
+        (Write | Unlink | Rename | Truncate, Document) if l.burst(e) != BurstKind::None => {
+            Some(Rule::DocumentBurst)
+        }
         (Write | Unlink | Rename | Truncate, Persistence | SensitivePersistence)
             if e.class == SensitivePersistence
                 || recent(now, a.download, u64::MAX)
@@ -287,6 +372,7 @@ pub fn correlate(e: &Event, p: &mut Process, l: &mut Lineage) -> Option<Rule> {
 }
 
 #[cfg(test)]
+#[allow(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     #[test]
@@ -294,8 +380,33 @@ mod tests {
         for s in ["pip", "pip3.12", "git-fetch", "gcc-14", "g++", "yarn"] {
             assert!(build(s))
         }
-        for s in ["bash", "node", "python3.13t", "perl5", "ruby3.1"] {
-            assert!(script(s))
+        for s in [
+            "bash",
+            "node",
+            "python3.13t",
+            "perl5",
+            "ruby3.1",
+            "php",
+            "php8.3",
+            "lua",
+            "lua5.4",
+            "awk",
+            "busybox",
+            "java",
+            "deno",
+            "bun",
+            "pwsh",
+        ] {
+            assert!(script(s), "expected script({s}) == true")
+        }
+        for s in [
+            "nc", "ncat", "socat", "openssl", "ssh", "scp", "rsync", "sftp", "rclone", "aws",
+            "gcloud", "az", "kubectl", "gh",
+        ] {
+            assert!(source(s), "expected source({s}) == true")
+        }
+        for s in ["base64", "xxd", "nc", "ncat", "socat", "rclone"] {
+            assert!(lotl_staging(s), "expected lotl_staging({s}) == true")
         }
         for s in [
             "python-helper",
@@ -308,6 +419,29 @@ mod tests {
         ] {
             assert!(!build(s));
             assert!(!script(s));
+        }
+    }
+
+    #[test]
+    fn tier_zero_detects_aws_azure_and_alibaba_imds_from_zones() {
+        for octets in [
+            [169, 254, 169, 254],
+            [168, 63, 129, 16],
+            [100, 100, 100, 200],
+        ] {
+            let mut frame = [0u8; hearth_abi::V2_SIZE];
+            frame[0] = 1;
+            frame[8] = 1;
+            frame[48] = 5;
+            frame[60] = Kind::Connect as u8;
+            frame[64] = Class::Tcp as u8;
+            frame[68..72].copy_from_slice(&1000u32.to_le_bytes());
+            frame[92] = 1; // zone_id
+            frame[104..108].copy_from_slice(&octets);
+            frame[122] = 2; // AF_INET
+            frame[124] = Reason::Zone as u8;
+            let e = Event::decode(&frame).unwrap();
+            assert!(tier_zero(&e), "expected tier_zero for {:?}", octets);
         }
     }
 }

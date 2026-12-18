@@ -99,7 +99,7 @@ def measure(folder, headers, *, warm=False):
 
     with patch.object(guard, "RUNTIME", health), patch.object(guard, "pwd", account), \
          patch.object(scanner, "Engine", TimedWorker), \
-         patch.object(response, "pause_one", side_effect=AssertionError("Unexpected pause")), \
+         patch.object(response, "pause_matching", side_effect=AssertionError("Unexpected pause")), \
          closing(events.Log()) as log:
         options = preferences.save({"auto_quarantine": True, "pause_process": False}, log)
         require(options["auto_quarantine"] and not options["pause_process"], "Wrong temporary policy")
@@ -195,7 +195,7 @@ def warm_child():
     with patch.object(guard, "RUNTIME", root / "health.json"), patch.object(guard, "pwd", account), \
          patch.object(guard, "verify", lambda: verify(stage, os.getuid())), \
          patch.object(scanner, "Engine", Independent), patch.object(response, "handle", timed_handle), \
-         patch.object(response, "pause_one", side_effect=AssertionError("Unexpected pause")), \
+         patch.object(response, "pause_matching", side_effect=AssertionError("Unexpected pause")), \
          patch.object(response, "confirm", wraps=response.confirm) as checks:
         require(response.warm(0, 1) == 0, "Warm responder failed")
         report.update(checks=checks.call_count)

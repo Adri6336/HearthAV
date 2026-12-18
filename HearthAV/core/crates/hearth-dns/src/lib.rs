@@ -42,34 +42,167 @@ fn valid(name: &str) -> bool {
             "home.arpa",
             "onion",
             "dns.google",
+            "dns.google.com",
             "cloudflare-dns.com",
+            "one.one.one.one",
+            "cloudflare-gateway.com",
             "dns.quad9.net",
             "dns.adguard.com",
+            "dns.adguard-dns.com",
             "doh.opendns.com",
+            "dns.opendns.com",
+            "dns.umbrella.com",
+            "doh.umbrella.com",
+            "dns.nextdns.io",
+            "dns.mullvad.net",
+            "doh.mullvad.net",
+            "doh.cleanbrowsing.org",
+            "freedns.controld.com",
+            "dns.controld.com",
+            "mask.icloud.com",
+            "mask-h2.icloud.com",
+            "doh.dns.apple.com",
+            "use-application-dns.net",
+            "dns.sb",
+            "doh.dns.sb",
+            "dns.alidns.com",
+            "doh.pub",
+            "dns.switch.ch",
+            "dns.digitale-gesellschaft.ch",
         ]
         .iter()
         .any(|suffix| name == *suffix || name.ends_with(&format!(".{suffix}")))
 }
+const PUBLIC_DNS: &[&str] = &[
+    // Cloudflare (standard, security, family, DNS64)
+    "1.1.1.1",
+    "1.0.0.1",
+    "1.1.1.2",
+    "1.0.0.2",
+    "1.1.1.3",
+    "1.0.0.3",
+    "2606:4700:4700::1111",
+    "2606:4700:4700::1001",
+    "2606:4700:4700::1112",
+    "2606:4700:4700::1002",
+    "2606:4700:4700::1113",
+    "2606:4700:4700::1003",
+    "2606:4700:4700::64",
+    "2606:4700:4700::6400",
+    // Google Public DNS
+    "8.8.4.4",
+    "8.8.8.8",
+    "2001:4860:4860::8888",
+    "2001:4860:4860::8844",
+    "2001:4860:4860::64",
+    "2001:4860:4860::6464",
+    // Quad9 (standard, unsecured, ECS)
+    "9.9.9.9",
+    "149.112.112.112",
+    "9.9.9.10",
+    "149.112.112.10",
+    "9.9.9.11",
+    "149.112.112.11",
+    "2620:fe::fe",
+    "2620:fe::9",
+    "2620:fe::10",
+    "2620:fe::fe:10",
+    "2620:fe::11",
+    "2620:fe::fe:11",
+    // OpenDNS / Umbrella
+    "208.67.222.222",
+    "208.67.220.220",
+    "208.67.222.123",
+    "208.67.220.123",
+    "2620:119:35::35",
+    "2620:119:53::53",
+    // NextDNS
+    "45.90.28.0",
+    "45.90.30.0",
+    "2a07:a8c0::",
+    "2a07:a8c1::",
+    // Mullvad DNS
+    "194.242.2.2",
+    "194.242.2.3",
+    "194.242.2.4",
+    "194.242.2.5",
+    "194.242.2.6",
+    "194.242.2.9",
+    "2a07:e340::2",
+    "2a07:e340::3",
+    "2a07:e340::4",
+    "2a07:e340::5",
+    "2a07:e340::6",
+    "2a07:e340::9",
+    // AdGuard DNS (default, family, unfiltered)
+    "94.140.14.14",
+    "94.140.15.15",
+    "94.140.14.15",
+    "94.140.15.16",
+    "94.140.14.140",
+    "94.140.14.141",
+    "2a10:50c0::ad1:ff",
+    "2a10:50c0::ad2:ff",
+    "2a10:50c0::bad1:ff",
+    "2a10:50c0::bad2:ff",
+    "2a10:50c0::1:ff",
+    "2a10:50c0::2:ff",
+    // CleanBrowsing
+    "185.228.168.9",
+    "185.228.169.9",
+    "185.228.168.10",
+    "185.228.169.11",
+    "185.228.168.168",
+    "185.228.169.168",
+    "2a0d:2a00:1::",
+    "2a0d:2a00:2::",
+    "2a0d:2a00:1::1",
+    "2a0d:2a00:2::1",
+    "2a0d:2a00:1::2",
+    "2a0d:2a00:2::2",
+    // ControlD
+    "76.76.2.0",
+    "76.76.10.0",
+    "76.76.2.1",
+    "76.76.10.1",
+    "76.76.2.2",
+    "76.76.10.2",
+    "76.76.2.3",
+    "76.76.10.3",
+    "76.76.2.4",
+    "76.76.10.4",
+    "76.76.2.5",
+    "76.76.10.5",
+    "2606:1a40::",
+    "2606:1a40:1::",
+    "2606:1a40::1",
+    "2606:1a40:1::1",
+    "2606:1a40::2",
+    "2606:1a40:1::2",
+    "2606:1a40::3",
+    "2606:1a40:1::3",
+    "2606:1a40::4",
+    "2606:1a40:1::4",
+    "2606:1a40::5",
+    "2606:1a40:1::5",
+];
 fn resolver(ip: IpAddr) -> bool {
-    const PUBLIC_DNS: [&str; 14] = [
-        "1.1.1.1",
-        "1.0.0.1",
-        "8.8.4.4",
-        "8.8.8.8",
-        "9.9.9.9",
-        "149.112.112.112",
-        "208.67.222.222",
-        "208.67.220.220",
-        "2606:4700:4700::1111",
-        "2606:4700:4700::1001",
-        "2001:4860:4860::8888",
-        "2001:4860:4860::8844",
-        "2620:fe::fe",
-        "2620:fe::9",
-    ];
-    PUBLIC_DNS
-        .iter()
-        .any(|s| s.parse().ok() == Some(ip.to_canonical()))
+    static RESOLVERS: LazyLock<BTreeSet<IpAddr>> = LazyLock::new(|| {
+        PUBLIC_DNS
+            .iter()
+            .filter_map(|s| s.parse::<IpAddr>().ok().map(|ip| ip.to_canonical()))
+            .collect()
+    });
+    let canonical = ip.to_canonical();
+    if RESOLVERS.contains(&canonical) {
+        return true;
+    }
+    // NextDNS allocates personalized anycast endpoints across 45.90.{28,30}.0/24
+    // and 2a07:a8c{0,1}::/48.
+    match canonical {
+        IpAddr::V4(v4) => matches!(v4.octets(), [45, 90, 28 | 30, _]),
+        IpAddr::V6(v6) => matches!(v6.segments(), [0x2a07, 0xa8c0 | 0xa8c1, ..]),
+    }
 }
 // Keep at least the same restrictions as the BPF map key constructor. Validate
 // every address here, before issuing even the first grant of an RRset.
@@ -411,6 +544,36 @@ fn drain(
     Ok(stats)
 }
 
+fn try_tcp(tcp: &TcpListener, buf: &mut [u8]) -> Option<Result<(usize, Dest)>> {
+    let (mut client, _) = tcp.accept().ok()?;
+    let mut len = [0; 2];
+    if client
+        .set_read_timeout(Some(Duration::from_millis(150)))
+        .is_err()
+        || client.read_exact(&mut len).is_err()
+    {
+        return Some(Err(bad()));
+    }
+    let n = usize::from(u16::from_be_bytes(len));
+    let Some(body) = buf.get_mut(..n) else {
+        return Some(Err(bad()));
+    };
+    if n > MAX_PACKET || client.read_exact(body).is_err() {
+        return Some(Err(bad()));
+    }
+    Some(Ok((n, Dest::Tcp(client))))
+}
+
+fn try_udp_nonblocking(udp: &UdpSocket, buf: &mut [u8]) -> Option<(usize, Dest)> {
+    let _ = udp.set_nonblocking(true);
+    let result = udp
+        .recv_from(buf)
+        .ok()
+        .map(|(n, addr)| (n, Dest::Udp(addr)));
+    let _ = udp.set_nonblocking(false);
+    result
+}
+
 fn listen(
     udp: UdpSocket,
     tcp: TcpListener,
@@ -420,28 +583,33 @@ fn listen(
     clock: BootClock,
     worker: Resolver,
 ) {
+    // Alternate transport priority after every accepted TCP connection (even
+    // malformed or timed-out ones) so a TCP connection flood inside a zone
+    // cannot starve UDP DNS resolution.
+    let mut prefer_udp = false;
     while active.strong_count() != 0 {
         let mut buf = [0; MAX_PACKET + 1];
-        let (n, dest) = if let Ok((mut client, _)) = tcp.accept() {
-            let mut len = [0; 2];
-            if client
-                .set_read_timeout(Some(Duration::from_millis(150)))
-                .is_err()
-                || client.read_exact(&mut len).is_err()
-            {
-                continue;
+        let request = if prefer_udp {
+            prefer_udp = false;
+            if let Some(udp_req) = try_udp_nonblocking(&udp, &mut buf) {
+                Some(udp_req)
+            } else if let Some(tcp_res) = try_tcp(&tcp, &mut buf) {
+                prefer_udp = true;
+                tcp_res.ok()
+            } else {
+                udp.recv_from(&mut buf)
+                    .ok()
+                    .map(|(n, addr)| (n, Dest::Udp(addr)))
             }
-            let n = usize::from(u16::from_be_bytes(len));
-            let Some(body) = buf.get_mut(..n) else {
-                continue;
-            };
-            if n > MAX_PACKET || client.read_exact(body).is_err() {
-                continue;
-            }
-            (n, Dest::Tcp(client))
-        } else if let Ok((n, addr)) = udp.recv_from(&mut buf) {
-            (n, Dest::Udp(addr))
+        } else if let Some(tcp_res) = try_tcp(&tcp, &mut buf) {
+            prefer_udp = true;
+            tcp_res.ok()
         } else {
+            udp.recv_from(&mut buf)
+                .ok()
+                .map(|(n, addr)| (n, Dest::Udp(addr)))
+        };
+        let Some((n, dest)) = request else {
             continue;
         };
         if n < 12 {

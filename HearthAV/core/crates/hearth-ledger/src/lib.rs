@@ -1,15 +1,109 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! Private service WAL, distinct from each desktop's account-owned WAL.
 //! Only a bounded sequence of leaf commitments is readable by the independent guard.
+#![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 use rusqlite::{params, Connection, Error, Result};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
     io::{self, Write},
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::Path,
+    sync::atomic::{AtomicUsize, Ordering},
     time::{SystemTime, UNIX_EPOCH},
 };
+
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "x86", target_arch = "riscv64")
+))]
+const O_NOFOLLOW: i32 = 0o400000;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const O_NOFOLLOW: i32 = 0o100000;
+#[cfg(not(all(
+    target_os = "linux",
+    any(
+        target_arch = "x86_64",
+        target_arch = "x86",
+        target_arch = "riscv64",
+        target_arch = "aarch64",
+        target_arch = "arm"
+    )
+)))]
+const O_NOFOLLOW: i32 = 0;
+
+static PUBLISH_SEQ: AtomicUsize = AtomicUsize::new(0);
+
+/// RFC 2104 HMAC-SHA256 over arbitrary bytes.
+pub fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
+    let mut block = [0u8; 64];
+    if key.len() > 64 {
+        let hashed = Sha256::digest(key);
+        for (dst, src) in block.iter_mut().zip(hashed.iter()) {
+            *dst = *src;
+        }
+    } else {
+        for (dst, src) in block.iter_mut().zip(key.iter()) {
+            *dst = *src;
+        }
+    }
+    let mut ipad = [0x36u8; 64];
+    let mut opad = [0x5cu8; 64];
+    for ((i, o), k) in ipad.iter_mut().zip(opad.iter_mut()).zip(block.iter()) {
+        *i ^= *k;
+        *o ^= *k;
+    }
+    let inner = Sha256::new()
+        .chain_update(ipad)
+        .chain_update(data)
+        .finalize();
+    let outer = Sha256::new()
+        .chain_update(opad)
+        .chain_update(inner)
+        .finalize();
+    let mut out = [0u8; 32];
+    for (dst, src) in out.iter_mut().zip(outer.iter()) {
+        *dst = *src;
+    }
+    out
+}
+
+/// Constant-time verification of an HMAC-SHA256 checkpoint proof tag.
+pub fn verify_hmac_sha256(key: &[u8], data: &[u8], tag: &[u8; 32]) -> bool {
+    let expected = hmac_sha256(key, data);
+    let mut diff = 0u8;
+    for (a, b) in expected.iter().zip(tag.iter()) {
+        diff |= a ^ b;
+    }
+    diff == 0
+}
+
+fn write_atomic(dir: &Path, name: &str, data: &[u8], mode: u32) -> io::Result<()> {
+    let seq = PUBLISH_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = dir.join(format!(".{name}.{}.{seq}.tmp", std::process::id()));
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .custom_flags(O_NOFOLLOW)
+        .open(&tmp)?;
+    let write_res = (|| -> io::Result<()> {
+        file.write_all(data)?;
+        file.set_permissions(fs::Permissions::from_mode(mode))?;
+        file.sync_all()?;
+        Ok(())
+    })();
+    drop(file);
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Err(err) = fs::rename(&tmp, dir.join(name)) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    Ok(())
+}
 
 pub struct Ledger {
     db: Connection,
@@ -156,13 +250,22 @@ impl Ledger {
         }
         Ok(bytes)
     }
+    pub fn proof_mac(&self, key: &[u8]) -> Result<(Vec<u8>, [u8; 32])> {
+        let proof = self.proof()?;
+        let mac = hmac_sha256(key, &proof);
+        Ok((proof, mac))
+    }
     pub fn publish(&self, dir: &Path) -> io::Result<()> {
+        self.publish_authenticated(dir, None)
+    }
+    pub fn publish_authenticated(&self, dir: &Path, key: Option<&[u8]>) -> io::Result<()> {
         let buf = self.proof().map_err(io::Error::other)?;
-        let tmp = dir.join("checkpoint.new");
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(&buf)?;
-        file.set_permissions(fs::Permissions::from_mode(0o644))?;
-        fs::rename(tmp, dir.join("checkpoint"))
+        write_atomic(dir, "checkpoint", &buf, 0o644)?;
+        if let Some(secret) = key {
+            let mac = hmac_sha256(secret, &buf);
+            write_atomic(dir, "checkpoint.mac", &mac, 0o644)?;
+        }
+        Ok(())
     }
 }
 #[cfg(test)]
@@ -180,6 +283,68 @@ mod tests {
             .db
             .execute("UPDATE activity SET data='{}' WHERE seq=1", [])?;
         assert!(ledger.verify().is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn hmac_matches_rfc4231_and_detects_tampering() {
+        // RFC 4231 Test Case 2
+        let expected: [u8; 32] = [
+            0x5b, 0xdc, 0xc1, 0x46, 0xbf, 0x60, 0x75, 0x4e, 0x6a, 0x04, 0x24, 0x26, 0x08, 0x95,
+            0x75, 0xc7, 0x5a, 0x00, 0x3f, 0x08, 0x9d, 0x27, 0x39, 0x83, 0x9d, 0xec, 0x58, 0xb9,
+            0x64, 0xec, 0x38, 0x43,
+        ];
+        let tag = hmac_sha256(b"Jefe", b"what do ya want for nothing?");
+        assert_eq!(tag, expected);
+        assert!(verify_hmac_sha256(
+            b"Jefe",
+            b"what do ya want for nothing?",
+            &expected
+        ));
+        let mut flipped = expected;
+        flipped.iter_mut().take(1).for_each(|b| *b ^= 1);
+        assert!(!verify_hmac_sha256(
+            b"Jefe",
+            b"what do ya want for nothing?",
+            &flipped
+        ));
+        // Long key (> 64 bytes) hashing path
+        let long_key = [0xabu8; 80];
+        let long_tag = hmac_sha256(&long_key, b"checkpoint-proof");
+        assert!(verify_hmac_sha256(
+            &long_key,
+            b"checkpoint-proof",
+            &long_tag
+        ));
+        assert!(!verify_hmac_sha256(
+            &long_key,
+            b"checkpoint-other",
+            &long_tag
+        ));
+    }
+
+    #[test]
+    fn publish_writes_atomically_and_supports_hmac(
+    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let dir = std::env::temp_dir().join(format!("hearth-ledger-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir)?;
+        let mut ledger = Ledger::open(Path::new(":memory:"))?;
+        ledger.add("coverage.start", serde_json::json!({}))?;
+        ledger.publish(&dir)?;
+        let raw = fs::read(dir.join("checkpoint"))?;
+        assert_eq!(raw, ledger.proof()?);
+        assert!(!dir.join("checkpoint.mac").exists());
+
+        let key = b"test-checkpoint-hmac-key-32bytes";
+        ledger.publish_authenticated(&dir, Some(key))?;
+        let mac_bytes = fs::read(dir.join("checkpoint.mac"))?;
+        let mac: [u8; 32] = mac_bytes
+            .as_slice()
+            .try_into()
+            .map_err(|_| io::Error::other("unexpected mac length"))?;
+        assert!(verify_hmac_sha256(key, &raw, &mac));
+        let _ = fs::remove_dir_all(&dir);
         Ok(())
     }
 }

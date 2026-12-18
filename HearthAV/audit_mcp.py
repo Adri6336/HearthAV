@@ -30,16 +30,18 @@ def encode(obj):
 
 
 class Server:
-    def __init__(self, details=False, allow_decisions=False):
+    def __init__(self, details=False, allow_decisions=False, *, approval_secret=None):
         if details and allow_decisions:
             raise ValueError("Decision tools require redacted output")
         self.tools = tools_for(allow_decisions)
         self.writer = "mcp" if allow_decisions else None
+        self.approval_secret = approval_secret
         self.instructions = INSTRUCTIONS
         if allow_decisions:
             self.instructions = INSTRUCTIONS.replace("Read-only HearthAV history.",
-                "HearthAV history with scoped decisions. Change a decision only when the user has "
-                "authorized that change. Inspect the event and its decision scope first.")
+                "HearthAV history with scoped advisory decisions. Change a decision only when the user has "
+                "authorized that change. Confirmed signature matches, integrity, and self-defense alerts "
+                "require out-of-band human confirmation and cannot be marked safe unilaterally.")
         self.details = details
         self.version = None
 
@@ -91,7 +93,8 @@ class Server:
             if not isinstance(name, str) or name not in self.tools:
                 return error(ident, -32602, "Unknown tool")
             try:
-                value = invoke(name, params.get("arguments", {}), self.details, writer=self.writer)
+                value = invoke(name, params.get("arguments", {}), self.details,
+                               writer=self.writer, approval_secret=self.approval_secret)
                 failed = False
             except AuditError as exc:
                 value, failed = exc.result(), True

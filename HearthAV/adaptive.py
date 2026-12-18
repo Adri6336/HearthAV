@@ -1,8 +1,15 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Tiny local online autoencoders. Decisions here can request review only."""
 from collections import Counter, OrderedDict
+import hashlib
+import hmac
+import json
 import math
+import os
 import random
+import secrets
+import stat
+import tempfile
 import threading
 import time
 
@@ -36,6 +43,10 @@ PROCESS = (
 )
 D, H = len(FILE), 5
 MODEL = "baseline-v1.json"
+MODEL_MAC = "baseline-v1.mac"
+KEY_FILE = "baseline-v1.key"
+MAX_MEAN = 0.25
+MAX_VARIANCE = 0.15
 WARM = 128
 MIN_AGE = 1800
 FILE_GROUP_LIMIT = 16
@@ -105,6 +116,75 @@ def _check_vector(x):
         raise ValueError("Invalid feature vector")
 
 
+def canonical_state(state):
+    return json.dumps(state, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("ascii")
+
+
+def sign_state(state, key):
+    if not isinstance(key, (bytes, bytearray)) or len(key) < 16:
+        raise ValueError("Invalid integrity key")
+    return hmac.new(bytes(key), canonical_state(state), hashlib.sha256).hexdigest()
+
+
+def verify_state(state, tag, key):
+    return isinstance(tag, str) and len(tag) == 64 and hmac.compare_digest(sign_state(state, key), tag)
+
+
+def _private_read(path, limit):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        st = os.fstat(fd)
+        if (not stat.S_ISREG(st.st_mode) or st.st_nlink != 1
+                or st.st_uid != os.getuid() or st.st_mode & 0o077 or st.st_size > limit):
+            raise ValueError("Unsafe baseline integrity file")
+        return os.pread(fd, limit + 1, 0)
+    finally:
+        os.close(fd)
+
+
+def _load_or_create_key(state_dir, *, create=False):
+    path = state_dir / KEY_FILE
+    try:
+        key = _private_read(path, 64)
+        if len(key) != 32:
+            raise ValueError("Invalid baseline integrity key")
+        return key
+    except FileNotFoundError:
+        if not create:
+            raise
+    key = secrets.token_bytes(32)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        os.write(fd, key)
+    finally:
+        os.close(fd)
+    return key
+
+
+def _write_mac(state_dir, state):
+    key = _load_or_create_key(state_dir, create=True)
+    tag = sign_state(state, key)
+    with tempfile.NamedTemporaryFile(mode="w", dir=state_dir, delete=False) as tmp:
+        os.fchmod(tmp.fileno(), 0o600)
+        tmp.write(tag)
+    os.replace(tmp.name, state_dir / MODEL_MAC)
+
+
+def _verify_disk_mac(state_dir, state, *, required=False):
+    mac_path = state_dir / MODEL_MAC
+    if not os.path.lexists(mac_path):
+        if required:
+            raise ValueError("Missing baseline integrity tag")
+        return
+    try:
+        key = _load_or_create_key(state_dir, create=False)
+        tag = _private_read(mac_path, 128).decode("ascii").strip()
+    except (OSError, UnicodeError, ValueError) as exc:
+        raise ValueError("Baseline integrity verification failed") from exc
+    if not verify_state(state, tag, key):
+        raise ValueError("Baseline integrity verification failed")
+
+
 def activate(x):
     return 1 / (1 + math.exp(-max(-25.0, min(25.0, x))))
 
@@ -136,11 +216,11 @@ class Model:
                     )
                 ):
                     raise ValueError("Invalid neural weights")
-            for k in ("samples", "alerts", "mean", "age", "variance"):
+            limits = {"samples": 2 ** 52, "alerts": 2 ** 52, "age": 2 ** 52,
+                      "mean": MAX_MEAN, "variance": MAX_VARIANCE}
+            for k, upper in limits.items():
                 v = state[k]
-                if type(v) is not type(getattr(self, k)) or not 0 <= v <= (
-                    1 if k in ("mean", "variance") else 2 ** 52
-                ):
+                if type(v) is not type(getattr(self, k)) or not 0 <= v <= upper:
                     raise ValueError("Invalid baseline statistics")
             vars(self).update(state)
 
@@ -166,8 +246,8 @@ class Model:
             self.samples += 1
             rate = max(0.004, 1 / min(self.samples, 250))
             delta = loss - self.mean
-            self.mean += rate * delta
-            self.variance = (1 - rate) * (self.variance + rate * delta * delta)
+            self.mean = min(MAX_MEAN, max(0.0, self.mean + rate * delta))
+            self.variance = min(MAX_VARIANCE, max(0.0, (1 - rate) * (self.variance + rate * delta * delta)))
             # One bounded SGD step through a 12 -> 5 -> 12 sigmoid bottleneck.
             dy = [e * b * (1 - b) for e, b in zip(errors, y)]
             dh = [
@@ -182,12 +262,27 @@ class Model:
 
 
 class Baseline:
-    def __init__(self, state=None):
+    def __init__(self, state=None, *, verify_mac=False, mac=None, key=None):
         if state is not None and (
             type(state) is not dict or set(state) != {"file", "process"} or None in state.values()
         ):
             raise ValueError("Invalid profile")
         self.models = {k: Model(None if state is None else state[k]) for k in ("file", "process")}
+        if state is not None:
+            if mac is not None or key is not None:
+                if not (mac is not None and key is not None and verify_state(state, mac, key)):
+                    raise ValueError("Baseline integrity verification failed")
+            else:
+                import events
+                if verify_mac:
+                    _verify_disk_mac(events.STATE, state, required=True)
+                elif os.path.lexists(events.STATE / MODEL_MAC) and os.path.lexists(events.STATE / MODEL):
+                    try:
+                        disk = json.loads(_private_read(events.STATE / MODEL, 65536))
+                    except (OSError, ValueError):
+                        disk = None
+                    if disk == state:
+                        _verify_disk_mac(events.STATE, state, required=True)
         self.lock = threading.Lock()
         self.seen = OrderedDict()
         self.last = self.period = time.monotonic()
@@ -269,7 +364,15 @@ class Baseline:
                     m.age += elapsed
                     self.dirty = True
             if self.dirty:
-                events.save(MODEL, {k: vars(m) for k, m in self.models.items()})
+                payload = {k: vars(m) for k, m in self.models.items()}
+                events.save(MODEL, payload)
+                try:
+                    if os.path.lexists(events.STATE / MODEL):
+                        disk = json.loads(_private_read(events.STATE / MODEL, 65536))
+                        if disk == payload:
+                            _write_mac(events.STATE, payload)
+                except (OSError, ValueError):
+                    pass
                 self.dirty = False
 
     def summary(self):

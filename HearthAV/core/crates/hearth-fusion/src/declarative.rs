@@ -229,7 +229,7 @@ fn sequence(eql: Eql) -> Result<Rule> {
     })
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Tracker {
     // Latest starting time of a matching prefix of length 1, 2, 3. Later
     // starts dominate earlier ones under a single maxspan constraint.

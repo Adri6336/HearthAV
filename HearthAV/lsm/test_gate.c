@@ -213,14 +213,55 @@ static void scoped_paths(void) {
         {".config/gh/hosts.yml", DEVELOPER, DEVELOPER},
         {".local/share/systemd/user/subdir/unit", OTHER, STARTUP},
         {".local/share/dbus-1/services/test", OTHER, STARTUP},
+        {".local/bin/sudo", OTHER, STARTUP},
         {".claude/settings.json", OTHER, STARTUP},
+        {".cursor/mcp.json", OTHER, STARTUP},
+        {".config/Code/User/mcp.json", OTHER, STARTUP},
+        {".mcp.json", OTHER, STARTUP},
+        {".codex/config.toml", OTHER, STARTUP},
+        {".gemini/settings.json", OTHER, STARTUP},
+        {".bashrc", OTHER, STARTUP},
+        {".profile", OTHER, STARTUP},
+        {".bash_profile", OTHER, STARTUP},
+        {".bash_login", OTHER, STARTUP},
+        {".zshrc", OTHER, STARTUP},
+        {".zprofile", OTHER, STARTUP},
+        {".zshenv", OTHER, STARTUP},
+        {".config/fish/config.fish", OTHER, STARTUP},
+        {".config/autostart/evil.desktop", OTHER, STARTUP},
+        {".config/systemd/user/evil.service", OTHER, STARTUP},
+        {".config/environment.d/99-ld.conf", OTHER, STARTUP},
+        {"snap/firefox/common/.mozilla/firefox/a/key4.db", BROWSER, BROWSER},
+        {"snap/chromium/common/chromium/Default/Cookies", BROWSER, BROWSER},
+        {".var/app/org.mozilla.firefox/.mozilla/firefox/a/key4.db", BROWSER, BROWSER},
+        {".var/app/com.google.Chrome/config/google-chrome/a", BROWSER, BROWSER},
+        {".var/app/com.brave.Browser/config/BraveSoftware/a", BROWSER, BROWSER},
+        {".config/vivaldi/Default/Cookies", BROWSER, BROWSER},
+        {".config/microsoft-edge/Default/Cookies", BROWSER, BROWSER},
+        {".librewolf/profile/key4.db", BROWSER, BROWSER},
+        {"snap", OTHER, BROWSER},
+        {"snap/firefox", OTHER, BROWSER},
+        {"snap/firefox/common", OTHER, BROWSER},
+        {"snap/firefox/common/.mozilla", OTHER, BROWSER},
+        {"snap/chromium", OTHER, BROWSER},
+        {"snap/chromium/common", OTHER, BROWSER},
+        {".var", OTHER, BROWSER},
+        {".var/app", OTHER, BROWSER},
         {".config", OTHER, CONFIG_PARENT},
+        {".config/systemd", OTHER, STARTUP},
+        {".config/fish", OTHER, STARTUP},
+        {".config/Code", OTHER, STARTUP},
+        {".config/Code/User", OTHER, STARTUP},
         {".docker", OTHER, DEVELOPER},
         {".local", OTHER, STARTUP},
         {".local/share", OTHER, STARTUP},
         {".local/share/systemd", OTHER, STARTUP},
         {".local/share/dbus-1", OTHER, STARTUP},
+        {".local/state", OTHER, STARTUP},
+        {".local/state/hearthav", OTHER, STARTUP},
+        {".local/state/hearthav/quarantine", OTHER, STARTUP},
         {".claude", OTHER, STARTUP},
+        {".cursor", OTHER, STARTUP},
         {".azure-other/session", OTHER, OTHER},
         {".config/gcloud-notes", OTHER, OTHER},
         {".config/gh-old/file", OTHER, OTHER},
@@ -229,8 +270,22 @@ static void scoped_paths(void) {
         {".docker/config.json.old", OTHER, OTHER},
         {".docker/other", OTHER, OTHER},
         {".claude/notes.json", OTHER, OTHER},
+        {".cursor/other.json", OTHER, OTHER},
+        {".config/Code/User/settings.json", OTHER, OTHER},
+        {".mcp.json.bak", OTHER, OTHER},
+        {".codex-old/config.toml", OTHER, OTHER},
+        {".gemini2/settings.json", OTHER, OTHER},
+        {".bashrc.bak", OTHER, OTHER},
+        {".config/fish/fish_variables", OTHER, OTHER},
+        {".config/systemd/user-old/a", OTHER, OTHER},
+        {".local/bin2/tool", OTHER, OTHER},
         {".local/share/systemd/user-old/a", OTHER, OTHER},
         {".local/share/dbus-1/services2", OTHER, OTHER},
+        {"snap/other/common/file", OTHER, OTHER},
+        {".var/app/org.other.App/data", OTHER, OTHER},
+        {".var/app/org.mozilla.firefox-old/a", OTHER, OTHER},
+        {".config/vivaldi2/Default/Cookies", OTHER, OTHER},
+        {".librewolf-old/key4.db", OTHER, OTHER},
     };
     struct policy legacy = rule;
     legacy.core = 0;
@@ -257,11 +312,12 @@ static void scoped_paths(void) {
         assert(classify(&rule, path, 1, 0) == OTHER);
         assert(classify(&legacy, path, 0, 1) == OTHER);
     }
-    __u32 rights = SCOPE_BIT(BROWSER) | SCOPE_BIT(DEVELOPER) | SCOPE_BIT(CLOUD);
+    __u32 rights = SCOPE_BIT(BROWSER) | SCOPE_BIT(DEVELOPER) | SCOPE_BIT(CLOUD) | SCOPE_BIT(STARTUP);
     assert(!missing_scope(CONFIG_PARENT, rights));
     assert(missing_scope(CONFIG_PARENT, rights & ~SCOPE_BIT(BROWSER)) == BROWSER);
     assert(missing_scope(CONFIG_PARENT, rights & ~SCOPE_BIT(DEVELOPER)) == DEVELOPER);
     assert(missing_scope(CONFIG_PARENT, rights & ~SCOPE_BIT(CLOUD)) == CLOUD);
+    assert(missing_scope(CONFIG_PARENT, rights & ~SCOPE_BIT(STARTUP)) == STARTUP);
 }
 
 static void grant_integrity(void) {

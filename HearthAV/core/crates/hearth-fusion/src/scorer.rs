@@ -48,7 +48,9 @@ pub trait SurpriseScorer: Send + Sync {
 }
 
 const LIMIT: usize = 3072; // independent, bounded model per enrolled account
+const TABLES: usize = 8;
 const TOTAL: u32 = u32::MAX;
+const MIN_REGIME_SAMPLES: usize = 64;
 
 impl FactorizedEvent {
     fn regime(&self) -> u8 {
@@ -61,8 +63,8 @@ impl FactorizedEvent {
         }
     }
     // 8-bit table tag, 40-bit condition. Training and evaluation always
-    // share the exact same contexts, including both transition lags.
-    fn pairs(&self) -> [(u64, u32); 7] {
+    // share the exact same contexts, including transition lags and cadence.
+    fn pairs(&self) -> [(u64, u32); TABLES] {
         let actor = u64::from(self.actor_role);
         let parent = u64::from(self.parent_role);
         let action = u64::from(self.action_verb);
@@ -85,6 +87,10 @@ impl FactorizedEvent {
                 (6 << 40) | (actor << 1) | u64::from(self.is_agent_zone),
                 u32::from(self.net_class),
             ),
+            (
+                (7 << 40) | (actor << 8) | action,
+                u32::from(self.log_dt_bucket.min(63)),
+            ),
         ]
     }
 }
@@ -102,21 +108,22 @@ impl HierarchicalMarkovScorer {
         (count(outcome) + 8.0 * prior) / (count(TOTAL) + 8.0)
     }
     fn predict(&self, e: &FactorizedEvent) -> SurpriseOutput {
-        let pairs = e.pairs();
+        let [p0, p1, p2, p3, p4, p5, p6, p7] = e.pairs();
         // Half of the target prior reserved for ordinary, unclassified
         // activity. The other half is uniform over the remaining v1 classes.
         let mut target = if e.target_class == 0 { 0.5 } else { 0.5 / 12. };
-        for &pair in &pairs[..4] {
-            target = self.probability(pair, target)
+        for pair in [p0, p1, p2, p3] {
+            target = self.probability(pair, target);
         }
         let factors = [
             ("target", target),
-            ("transition", self.probability(pairs[4], 1. / (20. * 13.))),
-            ("activity_time", self.probability(pairs[5], 1. / (9. * 3.))),
+            ("transition", self.probability(p4, 1. / (20. * 13.))),
+            ("activity_time", self.probability(p5, 1. / (9. * 3.))),
             (
                 "network",
-                self.probability(pairs[6], if e.net_class == 0 { 0.75 } else { 0.25 / 8. }),
+                self.probability(p6, if e.net_class == 0 { 0.75 } else { 0.25 / 8. }),
             ),
+            ("cadence", self.probability(p7, 1. / 64.)),
         ];
         let mut terms = factors.map(|(feature, p)| AttributionFactor {
             feature,
@@ -124,22 +131,52 @@ impl HierarchicalMarkovScorer {
         });
         let raw_surprise = terms.iter().map(|t| t.surprisal_nats).sum();
         terms.sort_by(|a, b| b.surprisal_nats.total_cmp(&a.surprisal_nats));
+        let [t0, t1, t2, ..] = terms;
         SurpriseOutput {
             raw_surprise,
-            top_factors: [terms[0], terms[1], terms[2]],
+            top_factors: [t0, t1, t2],
             regime_id: e.regime(),
         }
     }
-    // Online learning only increments counts. A frozen reference cannot
-    // contain a later event or more observations than its signed watermark.
+    /// Halve all outcome counts and drop zeroed low-frequency entries while
+    /// preserving exact per-context totals. Prevents synthetic event cycling
+    /// from permanently freezing the table at LIMIT.
+    fn prune_half(&mut self) {
+        let mut next = HashMap::new();
+        let mut sums = HashMap::<u64, u32>::new();
+        for (&(ctx, outcome), &count) in &self.counts {
+            if outcome == TOTAL {
+                continue;
+            }
+            let halved = count / 2;
+            if halved > 0 {
+                next.insert((ctx, outcome), halved);
+                let total = sums.entry(ctx).or_default();
+                *total = total.saturating_add(halved);
+            }
+        }
+        for (ctx, total) in sums {
+            if total > 0 {
+                next.insert((ctx, TOTAL), total);
+            }
+        }
+        self.counts = next;
+    }
+    // Online learning only increments counts until capacity pruning halves them.
+    // A frozen reference cannot contain more observations than its signed watermark.
     pub(crate) fn consistent_at(&self, committed: u64, current: &Self) -> bool {
-        let mut totals = [0u64; 7];
+        let may_have_pruned = committed >= (LIMIT / (TABLES * 2)) as u64;
+        let mut totals = [0u64; TABLES];
         for (&(context, outcome), &count) in &self.counts {
-            if current
-                .counts
-                .get(&(context, outcome))
-                .is_none_or(|&latest| latest < count)
+            if !may_have_pruned
+                && current
+                    .counts
+                    .get(&(context, outcome))
+                    .is_none_or(|&latest| latest < count)
             {
+                return false;
+            }
+            if u64::from(count) > committed {
                 return false;
             }
             if outcome == TOTAL {
@@ -149,8 +186,7 @@ impl HierarchicalMarkovScorer {
                 *total += u64::from(count);
             }
         }
-        // Once full, the model may have skipped unseen outcomes. The first
-        // observation always populated all seven tables.
+        // Every committed checkpoint has at least one observation per table.
         totals.iter().all(|&total| (1..=committed).contains(&total))
     }
 
@@ -167,7 +203,7 @@ impl HierarchicalMarkovScorer {
             let context = u64::from_le_bytes(*key);
             let outcome = u32::from_le_bytes(*value);
             let count = u32::from_le_bytes(weight.try_into().map_err(|_| "bad model total")?);
-            if context >> 40 > 6
+            if context >> 40 >= TABLES as u64
                 || count == 0
                 || result.counts.insert((context, outcome), count).is_some()
             {
@@ -190,18 +226,22 @@ impl SurpriseScorer for HierarchicalMarkovScorer {
     fn score_event(&mut self, e: &FactorizedEvent, _lineage_key: u64) -> SurpriseOutput {
         // The slot is only a hint. All input fields must match, and every
         // commit invalidates all slots. Custom scorers still see every event.
+        let [prev0, prev1] = e.previous;
         let slot = (usize::from(e.action_verb) * 7
             + usize::from(e.target_class)
-            + usize::from(e.previous[0]) * 3
-            + usize::from(e.previous[1]))
+            + usize::from(prev0) * 3
+            + usize::from(prev1)
+            + usize::from(e.log_dt_bucket) * 5)
             % self.predictions.len();
-        if let Some((key, prediction)) = self.predictions[slot] {
+        if let Some((key, prediction)) = self.predictions.get(slot).copied().flatten() {
             if key == *e {
                 return prediction;
             }
         }
         let prediction = self.predict(e);
-        self.predictions[slot] = Some((*e, prediction));
+        if let Some(cell) = self.predictions.get_mut(slot) {
+            *cell = Some((*e, prediction));
+        }
         prediction
     }
     fn commit_clean_batch(&mut self, batch: &[(FactorizedEvent, u8)]) {
@@ -211,12 +251,19 @@ impl SurpriseScorer for HierarchicalMarkovScorer {
                 continue;
             }
             for (ctx, value) in event.pairs() {
-                let total = self.counts.get(&(ctx, TOTAL)).copied().unwrap_or(0);
-                // Never evict just a denominator. If full, freeze unseen
-                // outcomes and keep backing off to broader contexts.
+                let mut guard = 0u8;
+                while self.counts.len() + 2 > LIMIT
+                    && !self.counts.contains_key(&(ctx, value))
+                    && !self.counts.is_empty()
+                    && guard < 32
+                {
+                    self.prune_half();
+                    guard += 1;
+                }
                 if self.counts.len() + 2 > LIMIT && !self.counts.contains_key(&(ctx, value)) {
                     continue;
                 }
+                let total = self.counts.get(&(ctx, TOTAL)).copied().unwrap_or(0);
                 if let Some(next) = total.checked_add(u32::from(*weight)) {
                     self.counts.insert((ctx, TOTAL), next);
                     *self.counts.entry((ctx, value)).or_default() += u32::from(*weight);
@@ -267,17 +314,33 @@ impl Calibrator {
         self.windows = windows;
         self.ranks.fill(None);
     }
+    fn effective_window(&self, regime_id: u8) -> Option<&VecDeque<(f32, u8)>> {
+        let window = self.windows.get(usize::from(regime_id))?;
+        if regime_id != 0 && window.len() < MIN_REGIME_SAMPLES {
+            if let Some(global) = self
+                .windows
+                .first()
+                .filter(|w| w.len() >= MIN_REGIME_SAMPLES)
+            {
+                return Some(global);
+            }
+        }
+        Some(window)
+    }
+
     pub(crate) fn rank(&mut self, output: &SurpriseOutput) -> f32 {
         let raw = output.raw_surprise.to_bits();
         let regime = output.regime_id;
         let slot = ((raw ^ (raw >> 12)) as usize) % self.ranks.len();
-        if let Some((r, score, p)) = self.ranks[slot] {
+        if let Some((r, score, p)) = self.ranks.get(slot).copied().flatten() {
             if r == regime && raw == score {
                 return p;
             }
         }
         let p = self.p_value(output);
-        self.ranks[slot] = Some((regime, raw, p));
+        if let Some(cell) = self.ranks.get_mut(slot) {
+            *cell = Some((regime, raw, p));
+        }
         p
     }
 
@@ -297,7 +360,7 @@ impl Calibrator {
         if !output.raw_surprise.is_finite() {
             return 1.;
         }
-        let Some(window) = self.windows.get(usize::from(output.regime_id)) else {
+        let Some(window) = self.effective_window(output.regime_id) else {
             return 1.;
         };
         let mut weighted = 1u32;
@@ -398,6 +461,7 @@ impl Learner {
 }
 
 #[cfg(test)]
+#[allow(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     fn same_prediction(actual: SurpriseOutput, expected: SurpriseOutput) {
@@ -498,9 +562,10 @@ mod tests {
         let before = model.export_checkpoint().unwrap();
         let e = FactorizedEvent::default();
         let x = model.predict(&e);
-        assert!((x.raw_surprise - (2f32 * 260. * 27. / 0.75).ln()).abs() < 1e-5);
+        assert!((x.raw_surprise - (2f32 * 260. * 27. * 64. / 0.75).ln()).abs() < 1e-5);
         assert_eq!(x.top_factors[0].feature, "transition");
         assert_eq!(x.top_factors[0].surprisal_nats, 260f32.ln());
+        assert_eq!(x.top_factors[1].feature, "cadence");
         model.commit_clean_batch(&[(e, 20)]);
         let changed = FactorizedEvent {
             previous: [1, 3],
@@ -600,5 +665,105 @@ mod tests {
             learner.model.export_checkpoint().unwrap(),
             reference.export_checkpoint().unwrap()
         );
+    }
+
+    #[test]
+    fn cadence_bucket_affects_surprise_for_ai_speed_bursts() {
+        let mut model = HierarchicalMarkovScorer::default();
+        let human = FactorizedEvent {
+            actor_role: 2,
+            action_verb: 3,
+            log_dt_bucket: 32, // ~4 seconds
+            ..Default::default()
+        };
+        model.commit_clean_batch(&[(human, 64)]);
+        let ai_fast = FactorizedEvent {
+            log_dt_bucket: 16, // ~65 microseconds
+            ..human
+        };
+        let s_human = model.predict(&human);
+        let s_fast = model.predict(&ai_fast);
+        assert!(s_fast.raw_surprise > s_human.raw_surprise + 1.5);
+        assert!(s_fast.top_factors.iter().any(|f| f.feature == "cadence"));
+    }
+
+    #[test]
+    fn table_pruning_prevents_permanent_freeze_at_limit() {
+        let mut model = HierarchicalMarkovScorer::default();
+        let baseline = FactorizedEvent {
+            actor_role: 5,
+            action_verb: 3,
+            target_class: 2,
+            log_dt_bucket: 30,
+            ..Default::default()
+        };
+        model.commit_clean_batch(&[(baseline, 200)]);
+        // Flood with unique synthetic events to force capacity pressure.
+        for i in 0..800u16 {
+            let synthetic = FactorizedEvent {
+                actor_role: i % 16,
+                parent_role: (i / 16) % 16,
+                action_verb: (i % 18) as u8,
+                target_class: i % 12,
+                net_class: (i % 9) as u8,
+                hour_bucket: (i % 8) as u8,
+                idle_regime: (i % 3) as u8,
+                log_dt_bucket: (i % 64) as u8,
+                previous: [(i % 20) as u8, ((i / 20) % 20) as u8],
+                ..Default::default()
+            };
+            model.commit_clean_batch(&[(synthetic, 1)]);
+        }
+        assert!(model.counts.len() <= LIMIT);
+        // After pruning, a legitimate new event can still be learned!
+        let new_legit = FactorizedEvent {
+            actor_role: 3,
+            parent_role: 5,
+            action_verb: 4,
+            target_class: 2,
+            log_dt_bucket: 28,
+            ..Default::default()
+        };
+        let before = model.predict(&new_legit).raw_surprise;
+        model.commit_clean_batch(&[(new_legit, 40)]);
+        let after = model.predict(&new_legit).raw_surprise;
+        assert!(after < before - 1.0, "model froze: {before} -> {after}");
+        // Checkpoint serialization & parsing invariant stays 100% valid after pruning.
+        let bytes = model.export_checkpoint().unwrap();
+        let parsed = HierarchicalMarkovScorer::parse(&bytes).unwrap();
+        assert_eq!(parsed.export_checkpoint().unwrap(), bytes);
+    }
+
+    #[test]
+    fn cold_regime_falls_back_to_global_window_against_regime_hopping() {
+        let mut cal = Calibrator::default();
+        let normal = SurpriseOutput {
+            regime_id: 0,
+            raw_surprise: 1.0,
+            ..Default::default()
+        };
+        // Warm global regime 0 past MIN_REGIME_SAMPLES (64).
+        for _ in 0..120 {
+            cal.observe(&normal, 1);
+        }
+        // Attacker hops to cold regime 1 (0 samples) with high surprise.
+        let hopped = SurpriseOutput {
+            regime_id: 1,
+            raw_surprise: 15.0,
+            ..Default::default()
+        };
+        assert!(cal.p_value(&hopped) < 0.01);
+        assert!(cal.rank(&hopped) < 0.01);
+        // Once regime 1 legitimately warms up (>= 64 samples) with higher baseline,
+        // it uses its own window.
+        let regime1_normal = SurpriseOutput {
+            regime_id: 1,
+            raw_surprise: 20.0,
+            ..Default::default()
+        };
+        for _ in 0..MIN_REGIME_SAMPLES {
+            cal.observe(&regime1_normal, 1);
+        }
+        assert!(cal.p_value(&hopped) > 0.5);
     }
 }

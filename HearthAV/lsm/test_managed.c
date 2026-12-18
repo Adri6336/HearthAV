@@ -65,6 +65,8 @@ static struct file image = {.f_inode = &program};
 static struct linux_binprm launch = {.file = &data};
 static struct vm_area_struct vma = {.vm_file = &data};
 static const char *path, *image_path = "/usr/bin/alternative";
+static struct path src_dir_path, dst_dir_path;
+static const char *dst_path = "/home/test/work";
 
 static long bpf_probe_read_kernel_str(void *out, unsigned size, const void *text) {
     if (!text) return -EFAULT;
@@ -75,7 +77,9 @@ static long bpf_probe_read_kernel_str(void *out, unsigned size, const void *text
 }
 
 static long bpf_d_path(const struct path *p, char *out, unsigned size) {
-    return bpf_probe_read_kernel_str(out, size, p == &image.f_path ? image_path : path);
+    const char *src = p == &image.f_path ? image_path :
+                      p == &dst_dir_path ? dst_path : path;
+    return bpf_probe_read_kernel_str(out, size, src);
 }
 
 int bpf_path_d_path(const struct path *p, char *out, unsigned long size) {
@@ -96,6 +100,8 @@ static void *bpf_map_lookup_elem(void *map, const void *key) {
         {"quarantine", HELD_COMPONENT}, {"media", HELD_COMPONENT},
         {"tmp", VOLATILE_COMPONENT}, {"shm", VOLATILE_COMPONENT},
         {".aws", CLOUD}, {"systemd", GATE_STARTUP},
+        {"vivaldi", BROWSER}, {"microsoft-edge", BROWSER}, {".librewolf", BROWSER},
+        {"autostart", GATE_STARTUP}, {".codex", GATE_STARTUP}, {".gemini", GATE_STARTUP},
     };
     for (size_t i = 0; i < sizeof(entries)/sizeof(*entries); i++)
         if (!strcmp(entries[i].name, key)) return &entries[i].scope;
@@ -211,7 +217,30 @@ static void temporary_files(void) {
     launch_result(0);
     backing.i_nlink = 1;
     assert(hearth_mmap(NULL, &data, 0, PROT_WRITE | PROT_EXEC, 0, 0) == -EPERM);
+    // Managed mode enforces W^X on anonymous mappings even for ungranted processes,
+    // while preserving non-writable anonymous RX for ungranted JIT runtimes.
+    assert(hearth_mmap(NULL, NULL, 0, PROT_WRITE | PROT_EXEC, 0, 0) == -EPERM);
+    struct vm_area_struct anon_vma = {0};
+    assert(hearth_mprotect(NULL, &anon_vma, 0, PROT_WRITE | PROT_EXEC, 0) == -EPERM);
     assert(!hearth_mmap(NULL, NULL, 0, PROT_EXEC, 0, 0));
+    assert(!hearth_mmap(NULL, NULL, 0, PROT_READ | PROT_EXEC, 0, 0));
+    assert(!hearth_mprotect(NULL, &anon_vma, 0, PROT_READ | PROT_EXEC, 0));
+    // Granted non-browser processes must still reject anonymous PROT_EXEC and RWX.
+    program.i_ino = 99;
+    policy.grants[0] = (struct grant){99, 7, SCOPE_BIT(SSH)};
+    assert(hearth_mmap(NULL, NULL, 0, PROT_READ | PROT_EXEC, 0, 0) == -EPERM);
+    assert(hearth_mprotect(NULL, &anon_vma, 0, PROT_READ | PROT_EXEC, 0) == -EPERM);
+    assert(hearth_mmap(NULL, NULL, 0, PROT_WRITE | PROT_EXEC, 0, 0) == -EPERM);
+    // Browser-only grant allows anonymous RX, denies anonymous RWX and mixed grants.
+    policy.grants[0].rights = SCOPE_BIT(BROWSER);
+    assert(!hearth_mmap(NULL, NULL, 0, PROT_READ | PROT_EXEC, 0, 0));
+    assert(!hearth_mprotect(NULL, &anon_vma, 0, PROT_READ | PROT_EXEC, 0));
+    assert(hearth_mmap(NULL, NULL, 0, PROT_WRITE | PROT_EXEC, 0, 0) == -EPERM);
+    assert(hearth_mprotect(NULL, &anon_vma, 0, PROT_WRITE | PROT_EXEC, 0) == -EPERM);
+    policy.grants[0].rights = SCOPE_BIT(BROWSER) | SCOPE_BIT(SSH);
+    assert(hearth_mmap(NULL, NULL, 0, PROT_READ | PROT_EXEC, 0, 0) == -EPERM);
+    policy = enrolled;
+    program.i_ino = 8;
     backing.i_uid.val = 1000;
     path = "/home/test/work/plugin.so";
     assert(hearth_mmap(NULL, &data, 0, PROT_EXEC, 0, 0) == -EPERM);
@@ -220,15 +249,85 @@ static void temporary_files(void) {
     assert(!hearth_open(NULL, &data, 0));
 }
 
+static void managed_renames(void) {
+    struct dentry leaf = {.d_parent = &parent, .d_name.name = (void *)"evil.sh"};
+    struct dentry dst_leaf = {.d_parent = &parent, .d_name.name = (void *)"moved.sh"};
+    dst_path = "/home/test/work";
+
+    // Moving a quarantined sample out of quarantine is always blocked, even for
+    // non-interpreter processes.
+    path = "/home/test/.local/state/hearthav/quarantine/id";
+    program.i_ino = 99;
+    image_path = "/usr/bin/mv";
+    assert(hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 0, 0) == -EPERM);
+    program.i_ino = 8;
+    assert(hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 0, 0) == -EPERM);
+
+    // Moving a file INTO quarantine from Downloads by a non-interpreter stays allowed.
+    path = "/home/test/Downloads";
+    dst_path = "/home/test/.local/state/hearthav/quarantine/id";
+    program.i_ino = 99;
+    image_path = "/usr/bin/hearth-ui";
+    assert(!hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 0, 0));
+
+    // Enrolled interpreters cannot smuggle files out of Downloads, Desktop or media.
+    dst_path = "/home/test/work";
+    const char *held_dirs[] = {
+        "/home/test/Downloads", "/home/test/Desktop", "/media/usb", "/run/media/test/usb"
+    };
+    for (size_t i = 0; i < sizeof(held_dirs)/sizeof(*held_dirs); i++) {
+        path = held_dirs[i];
+        program.i_ino = 8; // python3.14
+        assert(hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 0, 0) == -EPERM);
+        program.i_ino = 1; // bash
+        assert(hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 0, 0) == -EPERM);
+        // Non-interpreter file managers can still move normal user files out of Downloads/Desktop.
+        program.i_ino = 99;
+        image_path = "/usr/bin/mv";
+        assert(!hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 0, 0));
+    }
+
+    // Hardlinks from quarantine, Downloads, Desktop and media are all blocked.
+    const char *link_parents[] = {"Downloads", "Desktop", "quarantine", "media"};
+    path = "/home/test/work";
+    for (size_t i = 0; i < sizeof(link_parents)/sizeof(*link_parents); i++) {
+        parent.d_name.name = (void *)link_parents[i];
+        assert(hearth_link(NULL, &target, &dst_dir_path, &dst_leaf, 0) == -EPERM);
+    }
+    parent.d_name.name = (void *)"work";
+    program.i_ino = 8;
+    image_path = "/usr/bin/alternative";
+}
+
 static void scope_grants(void) {
     static const struct { const char *path; unsigned scope, mode; } cases[] = {
         {"/home/test/.ssh/config", SSH, FMODE_READ},
         {"/home/test/.gnupg/key", GNUPG, FMODE_READ},
         {"/home/test/.aws/keys", CLOUD, FMODE_READ},
         {"/home/test/.mozilla/firefox/profile", BROWSER, FMODE_READ},
+        {"/home/test/snap/firefox/common/.mozilla/firefox/a/key4.db", BROWSER, FMODE_READ},
+        {"/home/test/snap/chromium/common/chromium/Default/Cookies", BROWSER, FMODE_READ},
+        {"/home/test/.var/app/org.mozilla.firefox/profile/key4.db", BROWSER, FMODE_READ},
+        {"/home/test/.var/app/com.google.Chrome/Default/Cookies", BROWSER, FMODE_READ},
+        {"/home/test/.var/app/com.brave.Browser/Default/Cookies", BROWSER, FMODE_READ},
+        {"/home/test/.config/vivaldi/Default/Cookies", BROWSER, FMODE_READ},
+        {"/home/test/.config/microsoft-edge/Default/Cookies", BROWSER, FMODE_READ},
+        {"/home/test/.librewolf/default/key4.db", BROWSER, FMODE_READ},
         {"/home/test/Documents/item", DOCUMENTS, FMODE_WRITE},
         {"/home/test/.netrc", DEVELOPER, FMODE_READ},
         {"/home/test/.local/share/systemd/user/a", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.config/systemd/user/a.service", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.config/autostart/a.desktop", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.config/environment.d/99.conf", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.local/bin/helper", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.bashrc", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.zshrc", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.config/fish/config.fish", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.cursor/mcp.json", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.config/Code/User/mcp.json", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.mcp.json", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.codex/config.toml", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.gemini/settings.json", GATE_STARTUP, FMODE_WRITE},
     };
     program.i_ino = 99;
     for (size_t i = 0; i < sizeof(cases)/sizeof(*cases); i++) {
@@ -265,6 +364,7 @@ int main(void) {
     held_files();
     aliases();
     temporary_files();
+    managed_renames();
     scope_grants();
     assert(hits.count[DOWNLOADS] && hits.count[MAPPING] && hits.count[HARDLINK]);
     return 0;

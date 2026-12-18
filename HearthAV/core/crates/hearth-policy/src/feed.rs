@@ -234,6 +234,9 @@ pub fn sanitize_feed(
     Ok(next)
 }
 
+const SMALL_FEED_MIN: usize = 20;
+const SMALL_FEED_MAX: usize = 2000;
+
 /// Recheck at the privileged receiver, independently of worker validation.
 pub fn validate_change(previous: &[Cidr], next: &[Cidr]) -> Result<(), String> {
     if next.is_empty() || next.len() > MAX_PREFIXES || previous.len() > MAX_PREFIXES {
@@ -242,7 +245,15 @@ pub fn validate_change(previous: &[Cidr], next: &[Cidr]) -> Result<(), String> {
     if !previous.is_empty() {
         let old: BTreeSet<_> = previous.iter().collect();
         let new: BTreeSet<_> = next.iter().collect();
-        if old.symmetric_difference(&new).count() * 10 > old.len() * 3 {
+        let diff = old.symmetric_difference(&new).count();
+        if (SMALL_FEED_MIN..=SMALL_FEED_MAX).contains(&old.len()) && new.len() <= SMALL_FEED_MAX {
+            if new.len() * 10 < old.len() {
+                return Err("More than 90% of the small threat feed was wiped".into());
+            }
+            if diff * 10 > old.len() * 8 {
+                return Err("More than 80% of the small threat feed changed".into());
+            }
+        } else if diff * 10 > old.len() * 3 {
             return Err("More than 30% of the threat feed changed".into());
         }
     }
@@ -292,4 +303,56 @@ pub fn decode_feed(bytes: &[u8]) -> Result<Vec<Cidr>, String> {
         return Err("Overlapping, protected, or unordered threat addresses".into());
     }
     Ok(networks)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_cidrs(start: u32, count: u32) -> Result<Vec<Cidr>, String> {
+        (start..start + count)
+            .map(|n| {
+                let c = (n / 256) % 256;
+                let d = n % 256;
+                format!("198.18.{c}.{d}").parse::<Cidr>()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn small_c2_feed_allows_legitimate_high_churn_but_blocks_wipes() -> Result<(), String> {
+        let old = sample_cidrs(0, 100)?;
+        // 30 removed + 30 added = 60% symmetric difference -> allowed for small C2 feeds.
+        let churn_60 = sample_cidrs(30, 100)?;
+        assert!(validate_change(&old, &churn_60).is_ok());
+
+        // 40 removed + 40 added = 80% symmetric difference -> boundary allowed.
+        let churn_80 = sample_cidrs(40, 100)?;
+        assert!(validate_change(&old, &churn_80).is_ok());
+
+        // 41 removed + 41 added = 82% symmetric difference -> rejected.
+        let churn_82 = sample_cidrs(41, 100)?;
+        assert!(validate_change(&old, &churn_82).is_err());
+
+        // Catastrophic >90% wipe -> rejected.
+        let wiped = sample_cidrs(0, 9)?;
+        assert!(validate_change(&old, &wiped).is_err());
+
+        // Empty snapshot -> rejected.
+        assert!(validate_change(&old, &[]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn large_feed_keeps_strict_30_percent_guardrail() -> Result<(), String> {
+        let old = sample_cidrs(0, 2100)?;
+        // 300 removed + 300 added = 600 / 2100 = 28.5% -> allowed.
+        let ok_next = sample_cidrs(300, 2100)?;
+        assert!(validate_change(&old, &ok_next).is_ok());
+
+        // 350 removed + 350 added = 700 / 2100 = 33.3% > 30% -> rejected.
+        let too_much = sample_cidrs(350, 2100)?;
+        assert!(validate_change(&old, &too_much).is_err());
+        Ok(())
+    }
 }

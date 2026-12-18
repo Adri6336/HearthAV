@@ -26,6 +26,20 @@ static __always_inline int unsafe_managed_image(__u32 uid, __u32 mode, int writi
     return writing || uid || (mode & 0170022) != 0100000;
 }
 
+static __always_inline int is_quarantine_path(const struct policy *rule, const char *path) {
+    __u32 len = rule->home_len;
+    if (!len || len >= HOME_SIZE) return 0;
+    for (__u32 i = 0; i < HOME_SIZE; i++) {
+        if (i >= len) break;
+        if (path[i] != rule->home[i]) return 0;
+    }
+#ifdef HEARTH_UNIFIED_GATE
+    len = ((const volatile struct policy *)rule)->home_len;
+    if (!len || len >= HOME_SIZE) return 0;
+#endif
+    return STARTS(path + len, ".local/state/hearthav/quarantine/");
+}
+
 static __always_inline int classify_access(const struct policy *rule, const char *path,
                                            int exec, int writing, int reading) {
     if (managed_readers(rule)) {
@@ -59,25 +73,77 @@ static __always_inline int classify_access(const struct policy *rule, const char
     if (writing && TREE(rel, "Documents")) return DOCUMENTS;
     if (TREE(rel, ".ssh")) return SSH;
     if (TREE(rel, ".gnupg")) return GNUPG;
-    if (TREE(rel, ".aws") || TREE(rel, ".kube") || TREE(rel, ".azure") ||
-        TREE(rel, ".config/gcloud")) return CLOUD;
+    if (TREE(rel, ".aws") || TREE(rel, ".kube") || TREE(rel, ".azure")) return CLOUD;
     if (EXACT(rel, ".git-credentials") || EXACT(rel, ".netrc") || EXACT(rel, ".npmrc") ||
-        EXACT(rel, ".pypirc") || EXACT(rel, ".docker/config.json") || TREE(rel, ".config/gh"))
+        EXACT(rel, ".pypirc") || EXACT(rel, ".docker/config.json"))
         return DEVELOPER;
-    if (writing && (TREE(rel, ".local/share/systemd/user") ||
-                    TREE(rel, ".local/share/dbus-1/services") ||
-                    EXACT(rel, ".claude/settings.json"))) return STARTUP;
-    if (TREE(rel, ".mozilla/firefox") || TREE(rel, ".config/chromium") ||
-        TREE(rel, ".config/google-chrome") || TREE(rel, ".config/BraveSoftware/Brave-Browser"))
-        return BROWSER;
-    // Protect moves of the parent directory itself without covering its
-    // unrelated children. Only regular files and mutation hooks get here.
+    if (TREE(rel, ".mozilla/firefox") || TREE(rel, ".librewolf")) return BROWSER;
+    // Group mutually exclusive subtree prefixes so the BPF verifier prunes
+    // unrelated branches and keeps instruction complexity bounded.
+    if (STARTS(rel, ".config/")) {
+        if (TREE(rel, ".config/gcloud")) return CLOUD;
+        if (TREE(rel, ".config/gh")) return DEVELOPER;
+        if (TREE(rel, ".config/chromium") || TREE(rel, ".config/google-chrome") ||
+            TREE(rel, ".config/BraveSoftware/Brave-Browser") ||
+            TREE(rel, ".config/vivaldi") || TREE(rel, ".config/microsoft-edge"))
+            return BROWSER;
+        if (writing) {
+            if (TREE(rel, ".config/autostart") || TREE(rel, ".config/systemd/user") ||
+                TREE(rel, ".config/environment.d") ||
+                EXACT(rel, ".config/fish/config.fish") ||
+                EXACT(rel, ".config/Code/User/mcp.json"))
+                return STARTUP;
+            if (EXACT(rel, ".config/BraveSoftware")) return BROWSER;
+            if (EXACT(rel, ".config/systemd") || EXACT(rel, ".config/fish") ||
+                EXACT(rel, ".config/Code") || EXACT(rel, ".config/Code/User"))
+                return STARTUP;
+        }
+        return OTHER;
+    }
+    if (STARTS(rel, "snap/")) {
+        if (TREE(rel, "snap/firefox/common/.mozilla/firefox") ||
+            TREE(rel, "snap/chromium/common/chromium"))
+            return BROWSER;
+        if (writing && (EXACT(rel, "snap/firefox") || EXACT(rel, "snap/firefox/common") ||
+                        EXACT(rel, "snap/firefox/common/.mozilla") ||
+                        EXACT(rel, "snap/chromium") || EXACT(rel, "snap/chromium/common")))
+            return BROWSER;
+        return OTHER;
+    }
+    if (STARTS(rel, ".var/")) {
+        if (TREE(rel, ".var/app/org.mozilla.firefox") ||
+            TREE(rel, ".var/app/com.google.Chrome") ||
+            TREE(rel, ".var/app/com.brave.Browser"))
+            return BROWSER;
+        if (writing && EXACT(rel, ".var/app")) return BROWSER;
+        return OTHER;
+    }
+    if (STARTS(rel, ".local/")) {
+        if (writing) {
+            if (TREE(rel, ".local/bin") || TREE(rel, ".local/share/systemd/user") ||
+                TREE(rel, ".local/share/dbus-1/services"))
+                return STARTUP;
+            if (EXACT(rel, ".local/share") || EXACT(rel, ".local/share/systemd") ||
+                EXACT(rel, ".local/share/dbus-1") || EXACT(rel, ".local/state") ||
+                EXACT(rel, ".local/state/hearthav") ||
+                EXACT(rel, ".local/state/hearthav/quarantine"))
+                return STARTUP;
+        }
+        return OTHER;
+    }
+    // Protect shell startup, AI coding-agent configs, and moves of parent
+    // directories without covering their unrelated children.
     if (writing) {
-        if (EXACT(rel, ".mozilla") || EXACT(rel, ".config/BraveSoftware")) return BROWSER;
+        if (EXACT(rel, ".bashrc") || EXACT(rel, ".profile") ||
+            EXACT(rel, ".bash_profile") || EXACT(rel, ".bash_login") ||
+            EXACT(rel, ".zshrc") || EXACT(rel, ".zprofile") || EXACT(rel, ".zshenv") ||
+            EXACT(rel, ".mcp.json") || EXACT(rel, ".claude/settings.json") ||
+            EXACT(rel, ".cursor/mcp.json") || TREE(rel, ".codex") || TREE(rel, ".gemini"))
+            return STARTUP;
+        if (EXACT(rel, ".mozilla") || EXACT(rel, "snap") || EXACT(rel, ".var")) return BROWSER;
         if (EXACT(rel, ".docker")) return DEVELOPER;
-        if (EXACT(rel, ".local") || EXACT(rel, ".local/share") ||
-            EXACT(rel, ".local/share/systemd") || EXACT(rel, ".local/share/dbus-1") ||
-            EXACT(rel, ".claude")) return STARTUP;
+        if (EXACT(rel, ".local") || EXACT(rel, ".claude") || EXACT(rel, ".cursor"))
+            return STARTUP;
         if (EXACT(rel, ".config")) return CONFIG_PARENT;
     }
     return OTHER;
@@ -98,13 +164,14 @@ static __always_inline __u32 rights_for(const struct policy *rule, __u32 dev, __
     return 0;
 }
 
-// A move of .config affects all three nested policy scopes. Report the
+// A move of .config affects all four nested policy scopes. Report the
 // first missing permission once and never index the counters by the parent.
 static __always_inline int missing_scope(int scope, __u32 rights) {
     if (scope == CONFIG_PARENT) {
         if (!(rights & SCOPE_BIT(BROWSER))) return BROWSER;
         if (!(rights & SCOPE_BIT(DEVELOPER))) return DEVELOPER;
         if (!(rights & SCOPE_BIT(CLOUD))) return CLOUD;
+        if (!(rights & SCOPE_BIT(STARTUP))) return STARTUP;
         return OTHER;
     }
     return (rights & SCOPE_BIT(scope)) ? OTHER : scope;

@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/socket.h>
@@ -95,6 +96,12 @@ static void isolate(void) {
 
 // Stack a default-deny filter before reading any scan input. The initial
 // architecture and x32 checks remain in effect. No more changes to the sandbox.
+// Enforce W^X by denying PROT_EXEC on mmap and mprotect.
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#define ARG_LO(n) (offsetof(struct seccomp_data, args[n]) + 4)
+#else
+#define ARG_LO(n) (offsetof(struct seccomp_data, args[n]))
+#endif
 #define ALLOW(name) BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_##name, 0, 1), \
     BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_ALLOW)
 static void scan_filter(void) {
@@ -113,19 +120,27 @@ static void scan_filter(void) {
 #ifdef SYS_renameat
         ALLOW(renameat),
 #endif
-        ALLOW(brk), ALLOW(mmap), ALLOW(munmap), ALLOW(mprotect), ALLOW(mremap),
+        ALLOW(brk), ALLOW(munmap), ALLOW(mremap),
         ALLOW(madvise), ALLOW(futex), ALLOW(sched_yield), ALLOW(getrandom),
         ALLOW(clock_gettime), ALLOW(gettimeofday), ALLOW(clock_nanosleep),
         ALLOW(getpid), ALLOW(gettid), ALLOW(getuid), ALLOW(geteuid),
         ALLOW(getgid), ALLOW(getegid), ALLOW(getrusage), ALLOW(times),
         ALLOW(rt_sigreturn), ALLOW(rt_sigaction), ALLOW(rt_sigprocmask),
         ALLOW(restart_syscall), ALLOW(exit), ALLOW(exit_group),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_mmap, 1, 0),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, SYS_mprotect, 0, 3),
+        BPF_STMT(BPF_LD|BPF_W|BPF_ABS, ARG_LO(2)),
+        BPF_JUMP(BPF_JMP|BPF_JSET|BPF_K, PROT_EXEC, 1, 0),
+        BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_ALLOW),
         BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_ERRNO | EPERM)
     };
     struct sock_fprog filter = {.len = sizeof code / sizeof code[0], .filter = code};
     if (syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0, &filter) ||
         prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) != -1 || errno != EPERM)
         fail("scan filter self-check");
+    void *wx_probe = mmap(NULL, 4096, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (wx_probe != MAP_FAILED || errno != EPERM)
+        fail("W^X seccomp self-check");
 }
 
 // Use the stable UAPI layout even when building against older headers.
@@ -185,7 +200,13 @@ static int next_file(void) {
 }
 
 static void reply(const char *text) {
-    if (write(CHANNEL, text, strlen(text)) < 0) fail(strerror(errno));
+    size_t total = strlen(text), sent = 0;
+    while (sent < total) {
+        ssize_t n;
+        do { n = write(CHANNEL, text + sent, total - sent); } while (n < 0 && errno == EINTR);
+        if (n <= 0) fail(n < 0 ? strerror(errno) : "short write");
+        sent += (size_t)n;
+    }
 }
 
 struct daily_database { const char *type; int found; };
@@ -232,7 +253,7 @@ static cl_error_t inspect_layer(cl_scan_layer_t *layer, void *context) {
     // Isolated NULs are separators. Skip mostly binary samples and never
     // combine indicators across separate members.
     size_t controls = 0;
-    char sample[PREFIX+1];
+    static char sample[PREFIX+1];
     for (size_t i = 0; i < length; i++) {
         unsigned char c = data[i];
         if (c < ' ' && c != '\t' && c != '\r' && c != '\n') {
@@ -246,7 +267,10 @@ static cl_error_t inspect_layer(cl_scan_layer_t *layer, void *context) {
          strstr(sample, ".ssh/id_") || strstr(sample, "cookies.sqlite") ||
          strstr(sample, ".git-credentials") || strstr(sample, "logins.json")) &&
         (strstr(sample, "requests.post(") || strstr(sample, "requests.put(") ||
-         strstr(sample, ".sendall(") || strstr(sample, ".upload_file(")))
+         strstr(sample, ".sendall(") || strstr(sample, ".upload_file(") ||
+         strstr(sample, "curl ") || strstr(sample, "wget ") ||
+         strstr(sample, "urllib") || strstr(sample, "httpx") ||
+         strstr(sample, "discord.com/api/webhooks") || strstr(sample, "api.telegram.org")))
         r->signal = "LAYER STORES";
     else if ((strstr(sample, "os.walk(") || strstr(sample, ".rglob(")) &&
              (strstr(sample, ".encrypt(") || strstr(sample, "encryptor(")) &&
@@ -313,7 +337,8 @@ int main(int argc, char **argv) {
     }
     int pattern = argc == 3 && !strcmp(argv[2], "--daily-pattern");
     int daily = pattern || (argc == 3 && !strcmp(argv[2], "--daily-hash"));
-    if ((argc != 2 && !daily) || geteuid() == 0) fail("run via hearthav as a desktop user");
+    int community = argc == 3 && !strcmp(argv[2], "--allow-community-db");
+    if ((argc != 2 && !daily && !community) || geteuid() == 0) fail("run via hearthav as a desktop user");
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) fail("no_new_privs");
     umask(0077);
     isolate();
@@ -351,7 +376,8 @@ int main(int argc, char **argv) {
     if (daily) fail("daily rescan unavailable");
 #endif
     unsigned int sigs = 0;
-    check(cl_load(database, engine, &sigs, CL_DB_STDOPT | CL_DB_OFFICIAL_ONLY));
+    unsigned int db_opts = CL_DB_STDOPT | (community ? CL_DB_PUA : CL_DB_OFFICIAL_ONLY);
+    check(cl_load(database, engine, &sigs, db_opts));
     if (daily && !selected.found) fail("no selected official signatures");
     check(cl_engine_compile(engine));
     long long version = cl_engine_get_num(engine, CL_ENGINE_DB_VERSION, NULL);

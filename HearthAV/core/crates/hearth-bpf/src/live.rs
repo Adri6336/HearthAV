@@ -48,7 +48,7 @@ fn read(obj: &Object, name: &str, key: &[u8]) -> Result<Vec<u8>> {
         .ok_or_else(|| bad("missing map value"))
 }
 
-fn prepare(lsm: bool, guard: bool, observe_udp: bool) -> Result<Object> {
+fn prepare(lsm: bool, guard: bool, observe_udp: bool, direct: bool) -> Result<Object> {
     let btf = Btf::from_vmlinux().map_err(Error::other)?;
     let mut builder = ObjectBuilder::default();
     let _types = if observe_udp && btf.type_by_name::<Func>("nft_do_chain").is_none() {
@@ -84,6 +84,12 @@ fn prepare(lsm: bool, guard: bool, observe_udp: bool) -> Result<Object> {
             "guard_bpf4" => lsm && bpf_arity == 4,
             "guard_bpf3" => lsm && bpf_arity == 3,
             "udp_packet" | "udp_verdict" => lsm && observe_udp,
+            "udp_session" => {
+                lsm && observe_udp
+                    && direct
+                    && arity("bpf_session_is_return") == 1
+                    && arity("bpf_session_cookie") == 1
+            }
             name if name.starts_with("guard_") => guard,
             "close_tcp" | "close_udp" => lsm && arity("bpf_sock_destroy") == 1,
             "audit_tasks" | "audit_progs" => lsm,
@@ -186,10 +192,22 @@ impl Lane {
 
 fn accepted(frame: &[u8; 128], users: &BTreeMap<u32, Account>) -> bool {
     let uid = u32::from_ne_bytes([frame[68], frame[69], frame[70], frame[71]]);
-    // Only LSM BPF load audits may cross the enrollment boundary. The
-    // service routes these separately and never exports another user's data.
-    users.contains_key(&uid)
-        || (frame[60..64] == 16u32.to_ne_bytes() && frame[124..128] == 8u32.to_ne_bytes())
+    if users.contains_key(&uid) {
+        return true;
+    }
+    let kind = u32::from_ne_bytes([frame[60], frame[61], frame[62], frame[63]]);
+    let category = u32::from_ne_bytes([frame[64], frame[65], frame[66], frame[67]]);
+    let reason = u32::from_ne_bytes([frame[124], frame[125], frame[126], frame[127]]);
+    // Host-wide LSM BPF program-load audits may cross the enrollment boundary.
+    if kind == 16 && reason == 8 {
+        return true;
+    }
+    // High-signal root/system-UID APT audits (UID < 1000 only). The service
+    // routes these separately and never exports another user's data.
+    uid < 1000
+        && reason == 0
+        && ((kind == 1 && matches!(category, 9 | 10))
+            || (matches!(kind, 7 | 12 | 13 | 14 | 16) && category == 0))
 }
 
 pub struct Delivery {
@@ -204,12 +222,19 @@ pub struct Delivery {
     pub udp_nested: u64,
     pub udp_expired: u64,
     pub udp_changed: u64,
+    pub udp_store_fail: u64,
+    pub udp_output: u64,
+    pub udp_returned: u64,
+    pub udp_overflow: u64,
+    pub udp_lost: u64,
+    pub udp_session: bool,
     pub drops: u64,
 }
 
 pub struct Plane {
     _links: Vec<Link>,
     udp_reporting: bool,
+    udp_session: bool,
     priority: Lane,
     telemetry: Lane,
     _anchors: Vec<File>,
@@ -255,8 +280,11 @@ impl Plane {
             && (Path::new("/sys/kernel/btf/nf_tables").exists()
                 || Btf::from_vmlinux()
                     .is_ok_and(|btf| btf.type_by_name::<Func>("nft_do_chain").is_some()));
-        let obj = match prepare(lsm, guard, observe_udp) {
-            Err(_) if observe_udp => prepare(lsm, guard, false)?,
+        let loaded = prepare(lsm, guard, observe_udp, observe_udp);
+        let obj = match loaded {
+            Err(_) if observe_udp => {
+                prepare(lsm, guard, true, false).or_else(|_| prepare(lsm, guard, false, false))?
+            }
             other => other?,
         };
         let mut anchors = Anchors::open()?;
@@ -302,17 +330,35 @@ impl Plane {
         let telemetry = Lane::open(&obj, "rb_telemetry")?;
         let cg = File::open("/sys/fs/cgroup")?;
         let mut links = Vec::new();
+        // Never combine entry and return probes from different mechanisms.
+        // A partial pair is detached before trying the compatible path.
+        let mut udp_session = false;
         let mut observers = Vec::new();
-        for p in obj
-            .progs_mut()
-            .filter(|p| p.autoload() && !p.section().as_encoded_bytes().starts_with(b"iter/"))
-        {
-            if p.name() == "udp_verdict" || p.name() == "udp_packet" {
+        for names in [&["udp_session"][..], &["udp_packet", "udp_verdict"][..]] {
+            for p in obj
+                .progs_mut()
+                .filter(|p| p.autoload() && names.iter().any(|&n| p.name() == n))
+            {
                 if let Ok(link) = p.attach() {
                     if handover::native_link(link.as_fd()) {
                         observers.push(link);
                     }
                 }
+            }
+            if observers.len() == names.len() {
+                udp_session = names.len() == 1;
+                break;
+            }
+            observers.clear();
+        }
+        for p in obj
+            .progs_mut()
+            .filter(|p| p.autoload() && !p.section().as_encoded_bytes().starts_with(b"iter/"))
+        {
+            if matches!(
+                p.name().to_str(),
+                Some("udp_verdict" | "udp_packet" | "udp_session")
+            ) {
                 continue;
             }
             let link = if p.section().as_encoded_bytes().starts_with(b"cgroup/") {
@@ -322,7 +368,7 @@ impl Plane {
             };
             links.push(link.map_err(|e| Error::other(format!("attach {:?}: {e}", p.name())))?);
         }
-        let udp_reporting = observers.len() == 2 && udp::enable(&obj).is_ok();
+        let udp_reporting = !observers.is_empty() && udp::enable(&obj).is_ok();
         if udp_reporting {
             links.append(&mut observers);
         }
@@ -369,6 +415,7 @@ impl Plane {
         Ok(Self {
             _links: links,
             udp_reporting,
+            udp_session: udp_session && udp_reporting,
             priority,
             telemetry,
             _anchors: anchors.into_pins(),
@@ -395,7 +442,7 @@ impl Plane {
     pub fn delivery(&self) -> Result<Delivery> {
         let data = read(&self.obj, "delivery", &ZERO)?;
         let (
-            [candidates, matched, socket, packet, queued, preview_socket, preview_packet, preview_queued, nested, expired, changed],
+            [candidates, matched, socket, packet, queued, preview_socket, preview_packet, preview_queued, nested, expired, changed, store_fail, output, returned, overflow, lost],
             [],
         ) = data.as_chunks::<8>()
         else {
@@ -413,6 +460,12 @@ impl Plane {
             udp_nested: u64::from_ne_bytes(*nested),
             udp_expired: u64::from_ne_bytes(*expired),
             udp_changed: u64::from_ne_bytes(*changed),
+            udp_store_fail: u64::from_ne_bytes(*store_fail),
+            udp_output: u64::from_ne_bytes(*output),
+            udp_returned: u64::from_ne_bytes(*returned),
+            udp_overflow: u64::from_ne_bytes(*overflow),
+            udp_lost: u64::from_ne_bytes(*lost),
+            udp_session: self.udp_session,
             drops: self.drop_count()?,
         })
     }
@@ -1134,7 +1187,14 @@ impl Plane {
         if !self.lsm || !(cfg[4] == 1 || (cfg[4] == 2 && until <= clock(libc::CLOCK_BOOTTIME)?)) {
             return Err(bad("kernel guard inactive or undergoing maintenance"));
         }
-        if !self.udp_reporting || self.drop_count()? != 0 {
+        let delivery = self.delivery()?;
+        if !self.udp_reporting
+            || delivery.drops != 0
+            || delivery.udp_store_fail != 0
+            || delivery.udp_expired != 0
+            || delivery.udp_overflow != 0
+            || delivery.udp_lost != 0
+        {
             return Err(bad("UDP observation unavailable or sensor records lost"));
         }
         let slot = self.slot.to_ne_bytes();
@@ -1587,12 +1647,31 @@ mod tests {
         let mut frame = [0; 128];
         for uid in [0u32, 980, 1000, 1001, u32::MAX] {
             frame[68..72].copy_from_slice(&uid.to_ne_bytes());
-            for (kind, reason) in [(0u32, 0u32), (16, 0), (16, 8), (0, 8), (16, 264), (272, 8)] {
+            for (kind, category, reason) in [
+                (0u32, 0u32, 0u32),
+                (1, 0, 0),
+                (1, 9, 0),
+                (1, 10, 0),
+                (7, 0, 0),
+                (12, 0, 0),
+                (13, 0, 0),
+                (14, 0, 0),
+                (16, 0, 0),
+                (16, 0, 8),
+                (0, 0, 8),
+                (16, 0, 264),
+                (272, 0, 8),
+            ] {
                 frame[60..64].copy_from_slice(&kind.to_ne_bytes());
+                frame[64..68].copy_from_slice(&category.to_ne_bytes());
                 frame[124..128].copy_from_slice(&reason.to_ne_bytes());
+                let priv_audit = uid < 1000
+                    && reason == 0
+                    && ((kind == 1 && matches!(category, 9 | 10))
+                        || (matches!(kind, 7 | 12 | 13 | 14 | 16) && category == 0));
                 assert_eq!(
                     accepted(&frame, &users),
-                    uid == 1000 || (kind == 16 && reason == 8)
+                    uid == 1000 || (kind == 16 && reason == 8) || priv_audit
                 );
             }
         }

@@ -2,6 +2,7 @@
 //! Decode already normalized ring records or dev3 replay frames. All fields are
 //! untrusted, including comm. Never serialize the raw record to the desktop.
 #![forbid(unsafe_code)]
+#![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 
 pub const V1_SIZE: usize = 88;
 pub const V2_SIZE: usize = 128;
@@ -18,6 +19,9 @@ macro_rules! wire_enum {
         #[repr(u32)]
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum $name { $($value),+ }
+        impl $name {
+            pub const COUNT: usize = [$(Self::$value),+].len();
+        }
         impl TryFrom<u32> for $name {
             type Error = &'static str;
             fn try_from(value: u32) -> Result<Self, Self::Error> {
@@ -70,6 +74,13 @@ fn field<const N: usize>(buf: &[u8], i: usize) -> Result<[u8; N], &'static str> 
         .ok_or("short sensor field")
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DecodeScope {
+    Desktop,
+    ProgramLoad,
+    Privileged,
+}
+
 impl Event {
     /// Instrument the denial queue before decoding. A tag alone never
     /// authorizes publication or makes a malformed frame acceptable.
@@ -88,26 +99,41 @@ impl Event {
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, &'static str> {
-        Self::decode_frame(bytes, false)
+        Self::decode_frame(bytes, DecodeScope::Desktop)
+    }
+
+    /// Backwards-compatible alias for decoding enrolled desktop-account frames
+    /// (`uid` in `1000..=59999`).
+    pub fn parse(bytes: &[u8]) -> Result<Self, &'static str> {
+        Self::decode(bytes)
+    }
+
+    /// Decode a privileged/system host-audit frame (`uid < 1000`).
+    /// Never pass these records into a desktop user's personal learning state.
+    pub fn parse_privileged(bytes: &[u8]) -> Result<Self, &'static str> {
+        Self::decode_frame(bytes, DecodeScope::Privileged)
     }
 
     /// Only live kernel program-load notices can originate outside enrollment.
     /// Never pass these records to the desktop user's graph or learning state.
     pub fn program_load(bytes: &[u8]) -> Result<Option<Self>, &'static str> {
-        if bytes.get(124..) != Some(&(Reason::RogueBpf as u32).to_le_bytes()[..]) {
+        if bytes.get(124..) != Some((Reason::RogueBpf as u32).to_le_bytes().as_slice()) {
             return Ok(None);
         }
-        Self::decode_frame(bytes, true).map(Some)
+        Self::decode_frame(bytes, DecodeScope::ProgramLoad).map(Some)
     }
 
-    fn decode_frame(bytes: &[u8], system: bool) -> Result<Self, &'static str> {
+    fn decode_frame(bytes: &[u8], scope: DecodeScope) -> Result<Self, &'static str> {
         if !matches!(bytes.len(), V1_SIZE | V2_SIZE) {
             return Err("bad sensor frame length");
         }
         // Fixed sizes above make the reads total. No alignment or native-endian
         // assumptions and no casting attacker-controlled bits into Rust enums.
         let mut buf = [0; V2_SIZE];
-        buf[..bytes.len()].copy_from_slice(bytes);
+        let Some(dst) = buf.get_mut(..bytes.len()) else {
+            return Err("bad sensor frame length");
+        };
+        dst.copy_from_slice(bytes);
         let word = |i: usize| field(&buf, i).map(u32::from_le_bytes);
         let long = |i: usize| field(&buf, i).map(u64::from_le_bytes);
         let e = Self {
@@ -129,15 +155,21 @@ impl Event {
             taint_flags: word(96)?,
             reserved: word(100)?,
             ip: field(&buf, 104)?,
-            port: u16::from_le_bytes([buf[120], buf[121]]),
-            family: buf[122],
-            protocol: buf[123],
+            port: field(&buf, 120).map(u16::from_le_bytes)?,
+            family: *buf.get(122).ok_or("short sensor field")?,
+            protocol: *buf.get(123).ok_or("short sensor field")?,
             reason: word(124)?.try_into()?,
         };
-        if !system && !(1000..=59999).contains(&e.uid) {
-            return Err("bad sensor uid");
+        match scope {
+            DecodeScope::Desktop if !(1000..=59999).contains(&e.uid) => {
+                return Err("bad sensor uid");
+            }
+            DecodeScope::Privileged if e.uid >= 1000 => {
+                return Err("bad privileged sensor uid");
+            }
+            _ => {}
         }
-        if (system || e.reason == Reason::RogueBpf)
+        if (scope == DecodeScope::ProgramLoad || e.reason == Reason::RogueBpf)
             && (e.kind != Kind::Module
                 || e.reason != Reason::RogueBpf
                 || e.class != Class::Other
@@ -167,15 +199,15 @@ impl Event {
         use Kind::*;
         if matches!(e.kind, Loss | Heartbeat) {
             let zero = e.kind == Heartbeat;
-            if (e.ts == 0) != zero
-                || (e.count == 0) != zero
-                || buf[8..40]
-                    .iter()
-                    .chain(&buf[48..60])
-                    .chain(&buf[64..68])
-                    .chain(&buf[72..])
-                    .any(|&b| b != 0)
-            {
+            let control_tail_nonzero = [
+                buf.get(8..40),
+                buf.get(48..60),
+                buf.get(64..68),
+                buf.get(72..),
+            ]
+            .into_iter()
+            .any(|slice| slice.is_none_or(|s| s.iter().any(|&b| b != 0)));
+            if (e.ts == 0) != zero || (e.count == 0) != zero || control_tail_nonzero {
                 return Err("bad control frame");
             }
             return Ok(e);
@@ -183,8 +215,11 @@ impl Event {
         let Some(n) = e.comm.iter().position(|b| *b == 0) else {
             return Err("bad task label");
         };
-        if e.comm[n..].iter().any(|&b| b != 0)
-            || !e.comm[..n]
+        let Some((comm_head, comm_tail)) = e.comm.split_at_checked(n) else {
+            return Err("bad task label");
+        };
+        if comm_tail.iter().any(|&b| b != 0)
+            || !comm_head
                 .iter()
                 .all(|b| b.is_ascii_alphanumeric() || b"+_.-".contains(b))
             || e.pid == 0
@@ -198,7 +233,10 @@ impl Event {
             || !matches!(e.family, 0 | 2 | 10)
             || !matches!(e.protocol, 0 | 6 | 17)
             || (e.family == 0 && (e.ip != [0; 16] || e.port != 0))
-            || (e.family == 2 && e.ip[4..].iter().any(|&n| n != 0))
+            || (e.family == 2
+                && e.ip
+                    .get(4..)
+                    .is_none_or(|tail| tail.iter().any(|&n| n != 0)))
         {
             return Err("bad process frame");
         }
@@ -229,9 +267,10 @@ impl Event {
     /// Local enrichment only. Address bytes do not enter the scorer or cards.
     pub fn destination(&self) -> Option<std::net::IpAddr> {
         match self.family {
-            2 => Some(std::net::IpAddr::V4(std::net::Ipv4Addr::new(
-                self.ip[0], self.ip[1], self.ip[2], self.ip[3],
-            ))),
+            2 => {
+                let [a, b, c, d, ..] = self.ip;
+                Some(std::net::IpAddr::V4(std::net::Ipv4Addr::new(a, b, c, d)))
+            }
             10 => Some(self.ip.into()),
             _ => None,
         }
@@ -239,8 +278,41 @@ impl Event {
 }
 
 #[cfg(test)]
+#[allow(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn privileged_host_audit_frames_validate_uid_under_1000() {
+        let mut buf = [0u8; V2_SIZE];
+        buf[0] = 1;
+        buf[8] = 1;
+        buf[48] = 42;
+        buf[60] = Kind::Exec as u8;
+        buf[64] = Class::Other as u8;
+        buf[72..76].copy_from_slice(b"sshd");
+        // Root UID 0: rejected by desktop decode/parse, accepted by parse_privileged.
+        assert!(Event::decode(&buf).is_err());
+        assert!(Event::parse(&buf).is_err());
+        let root_evt = Event::parse_privileged(&buf).unwrap();
+        assert_eq!(root_evt.uid, 0);
+        assert_eq!(root_evt.name(), "sshd");
+
+        // System daemon UID 999: accepted by parse_privileged, rejected by desktop parse.
+        buf[68..72].copy_from_slice(&999u32.to_le_bytes());
+        assert!(Event::parse(&buf).is_err());
+        assert_eq!(Event::parse_privileged(&buf).unwrap().uid, 999);
+
+        // Desktop UID 1000: accepted by parse, rejected by parse_privileged.
+        buf[68..72].copy_from_slice(&1000u32.to_le_bytes());
+        assert_eq!(Event::parse(&buf).unwrap().uid, 1000);
+        assert!(Event::parse_privileged(&buf).is_err());
+
+        // Structural validation still enforced on privileged frames (e.g. bad class/taint).
+        buf[68..72].copy_from_slice(&0u32.to_le_bytes());
+        buf[96] = 0x80; // invalid taint bit
+        assert!(Event::parse_privileged(&buf).is_err());
+    }
 
     #[test]
     fn root_program_audit_is_separate_from_replay() {
@@ -284,58 +356,58 @@ mod tests {
         b[48] = 0;
         assert!(Event::decode(&b).is_ok());
     }
-}
 
-#[test]
-fn udp_packet_decisions_are_strictly_scoped() {
-    for tag in [Reason::PacketDenied, Reason::PacketShadow] {
-        for (port, class) in [(53u16, Class::Dns), (8500, Class::Udp)] {
-            let mut frame = [0; V2_SIZE];
-            frame[0] = 1;
-            frame[8] = 1;
-            frame[48] = 5;
-            frame[60] = Kind::Sendmsg as u8;
-            frame[64] = class as u8;
-            frame[68..72].copy_from_slice(&1000u32.to_le_bytes());
-            frame[104..108].copy_from_slice(&[198, 51, 100, 2]);
-            frame[120..122].copy_from_slice(&port.to_le_bytes());
-            frame[122] = 2;
-            frame[123] = 17;
-            frame[124] = tag as u8;
-            assert!(matches!(Event::decode(&frame), Ok(e) if e.reason==tag));
-            for (index, bad) in [
-                (32, 1),
-                (56, 1),
-                (60, Kind::Connect as u8),
-                (64, Class::Tcp as u8),
-                (88, 1),
-                (104, 127),
-                (122, 0),
-                (123, 6),
-                (124, 11),
-            ] {
-                let mut malformed = frame;
-                malformed[index] = bad;
-                assert!(Event::decode(&malformed).is_err());
+    #[test]
+    fn udp_packet_decisions_are_strictly_scoped() {
+        for tag in [Reason::PacketDenied, Reason::PacketShadow] {
+            for (port, class) in [(53u16, Class::Dns), (8500, Class::Udp)] {
+                let mut frame = [0; V2_SIZE];
+                frame[0] = 1;
+                frame[8] = 1;
+                frame[48] = 5;
+                frame[60] = Kind::Sendmsg as u8;
+                frame[64] = class as u8;
+                frame[68..72].copy_from_slice(&1000u32.to_le_bytes());
+                frame[104..108].copy_from_slice(&[198, 51, 100, 2]);
+                frame[120..122].copy_from_slice(&port.to_le_bytes());
+                frame[122] = 2;
+                frame[123] = 17;
+                frame[124] = tag as u8;
+                assert!(matches!(Event::decode(&frame), Ok(e) if e.reason == tag));
+                for (index, bad) in [
+                    (32, 1),
+                    (56, 1),
+                    (60, Kind::Connect as u8),
+                    (64, Class::Tcp as u8),
+                    (88, 1),
+                    (104, 127),
+                    (122, 0),
+                    (123, 6),
+                    (124, 11),
+                ] {
+                    let mut malformed = frame;
+                    malformed[index] = bad;
+                    assert!(Event::decode(&malformed).is_err());
+                }
+                for bad in [0u16, 67, 547, if port == 53 { 8500 } else { 53 }] {
+                    let mut malformed = frame;
+                    malformed[120..122].copy_from_slice(&bad.to_le_bytes());
+                    assert!(Event::decode(&malformed).is_err());
+                }
+                frame[122] = 10;
+                frame[104..120].copy_from_slice(&std::net::Ipv6Addr::LOCALHOST.octets());
+                assert!(Event::decode(&frame).is_err());
+                frame[104..120].copy_from_slice(
+                    &std::net::Ipv4Addr::new(192, 0, 2, 1)
+                        .to_ipv6_mapped()
+                        .octets(),
+                );
+                assert!(Event::decode(&frame).is_err());
+                frame[104..120].copy_from_slice(
+                    &std::net::Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1).octets(),
+                );
+                assert!(matches!(Event::decode(&frame), Ok(e) if e.reason == tag));
             }
-            for bad in [0u16, 67, 547, if port == 53 { 8500 } else { 53 }] {
-                let mut malformed = frame;
-                malformed[120..122].copy_from_slice(&bad.to_le_bytes());
-                assert!(Event::decode(&malformed).is_err());
-            }
-            frame[122] = 10;
-            frame[104..120].copy_from_slice(&std::net::Ipv6Addr::LOCALHOST.octets());
-            assert!(Event::decode(&frame).is_err());
-            frame[104..120].copy_from_slice(
-                &std::net::Ipv4Addr::new(192, 0, 2, 1)
-                    .to_ipv6_mapped()
-                    .octets(),
-            );
-            assert!(Event::decode(&frame).is_err());
-            frame[104..120].copy_from_slice(
-                &std::net::Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1).octets(),
-            );
-            assert!(matches!(Event::decode(&frame), Ok(e) if e.reason==tag));
         }
     }
 }

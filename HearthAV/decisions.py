@@ -20,6 +20,35 @@ SCOPES = {
 }
 DIGEST = re.compile(r"[0-9a-fA-F]{64}")
 PID = re.compile(r" \(PID [0-9]{1,10}\)$")
+MCP_RESTRICTED_TERMS = (
+    "integrity",
+    "self_defense",
+    "self-defense",
+    "change hearthav protection",
+    "firewall rules changed outside hearthav",
+    "kernel policy",
+    "kernel monitoring",
+    "protected system configuration",
+    "tamper",
+)
+
+
+def mcp_restricted(level, reason):
+    """Confirmed signature matches and integrity/self-defense alerts cannot be unilaterally suppressed by MCP."""
+    if level == "match":
+        return True
+    low = (reason or "").lower()
+    return any(term in low for term in MCP_RESTRICTED_TERMS)
+
+
+def human_approval_token(review_token, secret):
+    if not isinstance(secret, (bytes, bytearray)) or len(secret) < 16:
+        raise ValueError("Invalid approval secret.")
+    return hmac.new(
+        bytes(secret),
+        b"hearthav-human-approve-v1:" + review_token.encode("ascii"),
+        hashlib.sha256,
+    ).hexdigest()
 
 
 def fingerprint(*values):
@@ -88,22 +117,33 @@ def state(db, ident, value):
     return result
 
 
-def change(db, ident, token, mark, actor):
+def change(db, ident, token, mark, actor, *, approval_token=None, approval_secret=None):
     if actor not in ("gui", "cli", "mcp") or type(ident) is not int or type(mark) is not bool:
         raise ValueError("Invalid decision.")
     with db:
         if not ledger.begin_verified(db)["valid"]:
             raise ValueError("Audit integrity check failed. Review activity before changing approvals.")
-        row = db.execute("SELECT safety_key FROM events WHERE id=?", (ident,)).fetchone()
+        row = db.execute("SELECT safety_key,level,reason FROM events WHERE id=?", (ident,)).fetchone()
         if row is None:
             raise ValueError("Event no longer available.")
-        value = row[0]
+        value, level, reason = row[0], row[1], row[2]
         if not value:
             raise ValueError("Coverage errors and incomplete scans cannot be marked safe.")
         current = state(db, ident, value)
         if (not isinstance(token, str) or not DIGEST.fullmatch(token)
                 or not hmac.compare_digest(current["review_token"], token)):
             raise ValueError("Stale or incorrect review token. Read the event again.")
+        if actor == "mcp" and mark and mcp_restricted(level, reason):
+            approved = False
+            if (isinstance(approval_secret, (bytes, bytearray)) and len(approval_secret) >= 16
+                    and isinstance(approval_token, str) and DIGEST.fullmatch(approval_token)):
+                expected = human_approval_token(current["review_token"], approval_secret)
+                approved = hmac.compare_digest(expected, approval_token.lower())
+            if not approved:
+                raise ValueError(
+                    "MCP cannot mark confirmed signature, integrity, or self-defense alerts safe "
+                    "without out-of-band human confirmation."
+                )
         if current["marked_safe"] != mark:
             now = int(time.time())
             if mark:

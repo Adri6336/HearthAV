@@ -120,4 +120,10 @@ pub const NAMES: &[(&str, u32)] = &[
     ("systemd", 8),          // STARTUP
     ("dbus-1", 8),           // STARTUP
     (".claude", 8),          // STARTUP
+    ("vivaldi", 5),          // BROWSER
+    ("microsoft-edge", 5),   // BROWSER
+    (".librewolf", 5),       // BROWSER
+    ("autostart", 8),        // STARTUP
+    (".codex", 8),           // STARTUP
+    (".gemini", 8),          // STARTUP
 ];

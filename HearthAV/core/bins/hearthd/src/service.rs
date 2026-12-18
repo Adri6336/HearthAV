@@ -71,8 +71,357 @@ fn now() -> u64 {
         tv_nsec: 0,
     };
     // CLOCK_MONOTONIC is also the Python desktop's freshness reference.
-    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
-    ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64
+    // SAFETY: ts is writable and initialized by the kernel on success.
+    if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) } != 0
+        || ts.tv_sec < 0
+        || ts.tv_nsec < 0
+    {
+        return 0;
+    }
+    (ts.tv_sec as u64)
+        .saturating_mul(1_000_000_000)
+        .saturating_add(ts.tv_nsec as u64)
+}
+
+fn frame_u64(frame: &[u8; 128], offset: usize) -> Option<u64> {
+    frame
+        .get(offset..)
+        .and_then(|tail| tail.first_chunk::<8>())
+        .copied()
+        .map(u64::from_le_bytes)
+}
+
+fn frame_u32(frame: &[u8; 128], offset: usize) -> Option<u32> {
+    frame
+        .get(offset..)
+        .and_then(|tail| tail.first_chunk::<4>())
+        .copied()
+        .map(u32::from_le_bytes)
+}
+
+struct PrivilegedAudit {
+    uid: u32,
+    pid: u32,
+    start: u64,
+    ts: u64,
+    kind: &'static str,
+}
+
+fn privileged_audit_frame(frame: &[u8; 128]) -> Option<PrivilegedAudit> {
+    let event = hearth_abi::Event::parse_privileged(frame).ok()?;
+    if event.reason != hearth_abi::Reason::None {
+        return None;
+    }
+    let kind = match (event.kind, event.class) {
+        (hearth_abi::Kind::Exec, hearth_abi::Class::MemfdExec) => "memfd_exec",
+        (hearth_abi::Kind::Exec, hearth_abi::Class::UserExec) => "volatile_exec",
+        (hearth_abi::Kind::Memfd, hearth_abi::Class::Other) => "memfd_create",
+        (hearth_abi::Kind::Ptrace, hearth_abi::Class::Other) => "ptrace",
+        (hearth_abi::Kind::VmWritev, hearth_abi::Class::Other) => "process_vm_writev",
+        (hearth_abi::Kind::IoUring, hearth_abi::Class::Other) => "io_uring_setup",
+        (hearth_abi::Kind::Module, hearth_abi::Class::Other) => "kernel_module",
+        _ => return None,
+    };
+    Some(PrivilegedAudit {
+        uid: event.uid,
+        pid: event.pid,
+        start: event.start,
+        ts: event.ts,
+        kind,
+    })
+}
+
+fn apply_feed_acl(path: &Path, feed_uid: u32) {
+    let Ok(cpath) = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()) else {
+        return;
+    };
+    let mut acl = 2u32.to_le_bytes().to_vec();
+    for (tag, right, id) in [
+        (1u16, 6u16, u32::MAX),
+        (2, 6, feed_uid),
+        (4, 6, u32::MAX),
+        (16, 6, u32::MAX),
+        (32, 0, u32::MAX),
+    ] {
+        acl.extend(tag.to_le_bytes());
+        acl.extend(right.to_le_bytes());
+        acl.extend(id.to_le_bytes());
+    }
+    // SAFETY: contiguous Linux POSIX ACL and NUL-terminated path live across the call.
+    let _ = unsafe {
+        libc::lsetxattr(
+            cpath.as_ptr(),
+            c"system.posix_acl_access".as_ptr(),
+            acl.as_ptr().cast(),
+            acl.len(),
+            0,
+        )
+    };
+}
+
+struct FeedUidCache {
+    cached: Option<(Option<u32>, Instant)>,
+}
+
+impl FeedUidCache {
+    const HIT_TTL: Duration = Duration::from_secs(30);
+    const MISS_TTL: Duration = Duration::from_secs(10);
+
+    fn new(initial: Option<u32>, at: Instant) -> Self {
+        Self {
+            cached: Some((initial, at)),
+        }
+    }
+
+    fn resolve(&mut self, at: Instant, lookup: impl FnOnce() -> Option<u32>) -> Option<u32> {
+        if let Some((uid, fetched)) = self.cached {
+            let ttl = if uid.is_some() {
+                Self::HIT_TTL
+            } else {
+                Self::MISS_TTL
+            };
+            if at.saturating_duration_since(fetched) < ttl {
+                return uid;
+            }
+        }
+        let uid = lookup();
+        self.cached = Some((uid, at));
+        uid
+    }
+}
+
+struct TokenBucket {
+    tokens: u32,
+    last_refill: Instant,
+    suppressed: u64,
+}
+
+/// Per-UID token bucket bounding synchronous SQLITE_SYNC_FULL ledger writes so
+/// a forked-lineage denial storm cannot stall the daemon past WatchdogSec.
+struct LedgerLimiter {
+    buckets: BTreeMap<u32, TokenBucket>,
+}
+
+impl LedgerLimiter {
+    const BURST: u32 = 32;
+    const REFILL_PER_SEC: u32 = 16;
+    const MAX_BUCKETS: usize = 128;
+
+    fn new() -> Self {
+        Self {
+            buckets: BTreeMap::new(),
+        }
+    }
+
+    fn allow(&mut self, uid: u32, at: Instant) -> (bool, u64) {
+        if !self.buckets.contains_key(&uid) && self.buckets.len() >= Self::MAX_BUCKETS {
+            let oldest = self
+                .buckets
+                .iter()
+                .min_by_key(|(_, b)| b.last_refill)
+                .map(|(&k, _)| k);
+            if let Some(k) = oldest {
+                self.buckets.remove(&k);
+            }
+        }
+        let bucket = self.buckets.entry(uid).or_insert(TokenBucket {
+            tokens: Self::BURST,
+            last_refill: at,
+            suppressed: 0,
+        });
+        let elapsed_ms = at.saturating_duration_since(bucket.last_refill).as_millis();
+        let added = ((elapsed_ms.saturating_mul(u128::from(Self::REFILL_PER_SEC))) / 1000)
+            .min(u128::from(Self::BURST)) as u32;
+        if added > 0 {
+            bucket.tokens = bucket.tokens.saturating_add(added).min(Self::BURST);
+            bucket.last_refill = at;
+        }
+        if bucket.tokens > 0 {
+            bucket.tokens -= 1;
+            let flushed = std::mem::take(&mut bucket.suppressed);
+            (true, flushed)
+        } else {
+            bucket.suppressed = bucket.suppressed.saturating_add(1);
+            (false, 0)
+        }
+    }
+}
+
+/// Bounded per-process and per-UID short-lived execution and network-burst
+/// tracker feeding `hearth_fusion::Context` predicates for AI-speed APTs.
+#[derive(Default)]
+struct BehaviorTracker {
+    fork_ts: BTreeMap<(u32, u64), u64>,
+    active_execs: BTreeMap<(u32, u64), (u32, u64, u64)>,
+    short_lived_by_parent: BTreeMap<(u32, u64), VecDeque<u64>>,
+    execs_by_uid: BTreeMap<u32, VecDeque<u64>>,
+    net_by_proc: BTreeMap<(u32, u64), VecDeque<u64>>,
+    net_by_uid: BTreeMap<u32, VecDeque<u64>>,
+}
+
+impl BehaviorTracker {
+    const SHORT_LIFETIME_NS: u64 = 2_000_000_000;
+    const EPHEMERAL_WINDOW_NS: u64 = 10_000_000_000;
+    const RAPID_EXEC_WINDOW_NS: u64 = 5_000_000_000;
+    const FORK_TO_EXEC_NS: u64 = 50_000_000;
+    const NET_BURST_WINDOW_NS: u64 = 5_000_000_000;
+    const SHORT_CHILDREN_THRESHOLD: usize = 3;
+    const RAPID_UID_EXEC_THRESHOLD: usize = 8;
+    const PROC_NET_BURST_THRESHOLD: usize = 12;
+    const UID_NET_BURST_THRESHOLD: usize = 24;
+    const MAX_ACTIVE_EXECS: usize = 2048;
+    const MAX_TRACKED_PROCS: usize = 512;
+    const MAX_TRACKED_UIDS: usize = 64;
+    const MAX_QUEUE_LEN: usize = 64;
+
+    fn prune_window(queue: &mut VecDeque<u64>, now: u64, window: u64) {
+        while queue
+            .front()
+            .is_some_and(|&t| now.saturating_sub(t) > window)
+        {
+            queue.pop_front();
+        }
+    }
+
+    fn record_timestamp(queue: &mut VecDeque<u64>, now: u64, window: u64) -> usize {
+        Self::prune_window(queue, now, window);
+        if queue.len() >= Self::MAX_QUEUE_LEN {
+            queue.pop_front();
+        }
+        queue.push_back(now);
+        queue.len()
+    }
+
+    fn observe(&mut self, frame: &[u8; 128]) -> (bool, bool) {
+        let Some(ts) = frame_u64(frame, 0) else {
+            return (false, false);
+        };
+        let Some(start) = frame_u64(frame, 8) else {
+            return (false, false);
+        };
+        let Some(pstart) = frame_u64(frame, 16) else {
+            return (false, false);
+        };
+        let Some(pid) = frame_u32(frame, 48) else {
+            return (false, false);
+        };
+        let Some(ppid) = frame_u32(frame, 52) else {
+            return (false, false);
+        };
+        let Some(kind) = frame_u32(frame, 60) else {
+            return (false, false);
+        };
+        let Some(uid) = frame_u32(frame, 68) else {
+            return (false, false);
+        };
+        let Some(reason) = frame_u32(frame, 124) else {
+            return (false, false);
+        };
+        if ts == 0 || pid == 0 {
+            return (false, false);
+        }
+
+        let mut ephemeral_exec = false;
+        let mut network_burst = false;
+
+        match kind {
+            // Kind::Fork == 0
+            0 if reason == 0 => {
+                if !self.fork_ts.contains_key(&(pid, start))
+                    && self.fork_ts.len() >= Self::MAX_ACTIVE_EXECS
+                {
+                    self.fork_ts.pop_first();
+                }
+                self.fork_ts.insert((pid, start), ts);
+            }
+            // Kind::Exec == 1
+            1 if reason == 0 => {
+                let fast_fork_exec = self
+                    .fork_ts
+                    .remove(&(pid, start))
+                    .is_some_and(|ft| ts.saturating_sub(ft) <= Self::FORK_TO_EXEC_NS);
+                if !self.active_execs.contains_key(&(pid, start))
+                    && self.active_execs.len() >= Self::MAX_ACTIVE_EXECS
+                {
+                    self.active_execs.pop_first();
+                }
+                self.active_execs.insert((pid, start), (ppid, pstart, ts));
+
+                if let Some(exits) = self.short_lived_by_parent.get_mut(&(ppid, pstart)) {
+                    Self::prune_window(exits, ts, Self::EPHEMERAL_WINDOW_NS);
+                    if exits.len() >= Self::SHORT_CHILDREN_THRESHOLD {
+                        ephemeral_exec = true;
+                    }
+                }
+
+                if !self.execs_by_uid.contains_key(&uid)
+                    && self.execs_by_uid.len() >= Self::MAX_TRACKED_UIDS
+                {
+                    self.execs_by_uid.pop_first();
+                }
+                let uid_execs = self.execs_by_uid.entry(uid).or_default();
+                let count = Self::record_timestamp(uid_execs, ts, Self::RAPID_EXEC_WINDOW_NS);
+                if (count >= Self::RAPID_UID_EXEC_THRESHOLD && fast_fork_exec)
+                    || count >= Self::RAPID_UID_EXEC_THRESHOLD * 2
+                {
+                    ephemeral_exec = true;
+                }
+            }
+            // Kind::Exit == 2
+            2 if reason == 0 => {
+                self.fork_ts.remove(&(pid, start));
+                if let Some((parent_pid, parent_start, exec_ts)) =
+                    self.active_execs.remove(&(pid, start))
+                {
+                    if ts.saturating_sub(exec_ts) <= Self::SHORT_LIFETIME_NS {
+                        if !self
+                            .short_lived_by_parent
+                            .contains_key(&(parent_pid, parent_start))
+                            && self.short_lived_by_parent.len() >= Self::MAX_TRACKED_PROCS
+                        {
+                            self.short_lived_by_parent.pop_first();
+                        }
+                        let exits = self
+                            .short_lived_by_parent
+                            .entry((parent_pid, parent_start))
+                            .or_default();
+                        Self::record_timestamp(exits, ts, Self::EPHEMERAL_WINDOW_NS);
+                    }
+                }
+                self.net_by_proc.remove(&(pid, start));
+            }
+            // Kind::Connect == 5 | Kind::Sendmsg == 6
+            5 | 6 => {
+                if !self.net_by_proc.contains_key(&(pid, start))
+                    && self.net_by_proc.len() >= Self::MAX_TRACKED_PROCS
+                {
+                    self.net_by_proc.pop_first();
+                }
+                let proc_net = self.net_by_proc.entry((pid, start)).or_default();
+                if Self::record_timestamp(proc_net, ts, Self::NET_BURST_WINDOW_NS)
+                    >= Self::PROC_NET_BURST_THRESHOLD
+                {
+                    network_burst = true;
+                }
+                if kind == 5 {
+                    if !self.net_by_uid.contains_key(&uid)
+                        && self.net_by_uid.len() >= Self::MAX_TRACKED_UIDS
+                    {
+                        self.net_by_uid.pop_first();
+                    }
+                    let uid_net = self.net_by_uid.entry(uid).or_default();
+                    if Self::record_timestamp(uid_net, ts, Self::NET_BURST_WINDOW_NS)
+                        >= Self::UID_NET_BURST_THRESHOLD
+                    {
+                        network_burst = true;
+                    }
+                }
+            }
+            _ => (),
+        }
+
+        (ephemeral_exec, network_burst)
+    }
 }
 fn config(name: &str) -> Result<Option<String>> {
     config_limit(name, 4096)
@@ -169,6 +518,7 @@ struct Host {
     delivery: delivery::Queue,
     managed: Option<String>,
     degraded: bool,
+    ledger_degraded: bool,
     plane: Option<Plane>,
     file_policies: BTreeSet<u32>,
     apps: Applications,
@@ -186,6 +536,43 @@ struct Host {
     coverage: &'static str,
 }
 impl Host {
+    fn degrade_ledger(&mut self) {
+        self.degraded = true;
+        if !self.ledger_degraded {
+            self.ledger_degraded = true;
+            for d in self.clients.values_mut() {
+                d.push("coverage.ledger", 0);
+            }
+        }
+    }
+    fn record_ledger(&mut self, action: &str, body: Value) -> bool {
+        if self.ledger.add(action, body).is_err() {
+            self.degrade_ledger();
+            false
+        } else {
+            true
+        }
+    }
+    fn record_ledger_limited(
+        &mut self,
+        limiter: &mut LedgerLimiter,
+        uid: u32,
+        action: &str,
+        body: Value,
+    ) -> bool {
+        let (allowed, suppressed) = limiter.allow(uid, Instant::now());
+        if !allowed {
+            return false;
+        }
+        let mut wrote = false;
+        if suppressed > 0 {
+            wrote |= self.record_ledger(
+                "coverage.rate_limited",
+                json!({"uid": uid, "suppressed": suppressed}),
+            );
+        }
+        wrote | self.record_ledger(action, body)
+    }
     fn notice(&mut self, rule: &str) -> Result<()> {
         if matches!(
             rule,
@@ -195,14 +582,15 @@ impl Host {
                 | "coverage.rules"
                 | "coverage.cross_view"
                 | "coverage.learning"
+                | "coverage.ledger"
                 | "fw.tamper"
         ) {
             self.degraded = true;
         }
-        self.ledger.add(rule, json!({}))?;
         for d in self.clients.values_mut() {
             d.push(rule, 0)
         }
+        self.record_ledger(rule, json!({}));
         Ok(())
     }
     fn revision(&self) -> String {
@@ -782,6 +1170,7 @@ pub(super) fn run() -> Result<()> {
         delivery: delivery::Queue::default(),
         managed,
         degraded: false,
+        ledger_degraded: false,
         file_policies,
         apps,
         zones,
@@ -824,7 +1213,15 @@ pub(super) fn run() -> Result<()> {
         }
     }
     let mut control = Listener::bind(&runtime.join("control"), 0o600)?;
-    let mut feed = Listener::bind(&runtime.join("feed"), 0o622)?;
+    let feed_path = runtime.join("feed");
+    let mut feed = Listener::bind(&feed_path, 0o660)?;
+    let initial_feed_uid = ipc::account("hearth-feedd").ok();
+    if let Some(feed_uid) = initial_feed_uid {
+        apply_feed_acl(&feed_path, feed_uid);
+    }
+    let mut feed_uid_cache = FeedUidCache::new(initial_feed_uid, Instant::now());
+    let mut ledger_limiter = LedgerLimiter::new();
+    let mut behavior = BehaviorTracker::default();
     let mut pipeline = Pipeline::default();
     let _ = pipeline.load_packages(Path::new("/etc/hearthd/package.index"));
     let mut analysis = analysis::Analysis::load(&mut pipeline, &ids, state, &mut host)?;
@@ -877,6 +1274,7 @@ pub(super) fn run() -> Result<()> {
     };
     let mut last_missing = BTreeSet::new();
     let mut last_host_audit: Option<Instant> = None;
+    let mut last_priv_audit: Option<Instant> = None;
     let mut dirty = false;
     let mut idle = Instant::now();
     let mut invalid = false;
@@ -901,8 +1299,10 @@ pub(super) fn run() -> Result<()> {
         heartbeat(&mut watch);
         dirty |= host.serve_control(&ready, &mut control)?;
         if ready.feed {
-            // A dynamic worker must still be running when lookup and peer authentication occur.
-            if let Some(client) = feed.request(|| ipc::account("hearth-feedd").ok())? {
+            let now_inst = Instant::now();
+            if let Some(client) = feed.request(|| {
+                feed_uid_cache.resolve(now_inst, || ipc::account("hearth-feedd").ok())
+            })? {
                 let accepted = match ipc::receive(&client, true) {
                     Ok((buf, Some(fd))) => host.stage_feed(&buf, fd).is_ok(),
                     _ => false,
@@ -910,18 +1310,26 @@ pub(super) fn run() -> Result<()> {
                 let _ = ipc::send(client, if accepted { b"staged" } else { b"rejected" }, None);
             }
         }
-        dirty |= analysis.tick(&mut pipeline, &mut host)?;
+        match analysis.tick(&mut pipeline, &mut host) {
+            Ok(updated) => dirty |= updated,
+            Err(_) => host.degrade_ledger(),
+        }
         if checkpoint.elapsed() >= Duration::from_secs(2) {
             if dirty || idle.elapsed() >= Duration::from_secs(10) {
-                host.ledger.publish(runtime)?;
-                dirty = false;
-                idle = Instant::now()
+                if host.ledger.publish(runtime).is_err() {
+                    host.degrade_ledger();
+                } else {
+                    dirty = false;
+                    idle = Instant::now();
+                }
             }
             invalid = false;
             checkpoint = Instant::now();
         }
         if verify.elapsed() >= Duration::from_secs(300) && host.pending.is_none() {
-            host.ledger.verify()?;
+            if host.ledger.verify().is_err() {
+                host.degrade_ledger();
+            }
             if let Some(p) = &host.plane {
                 // A restricted procfs can report ENOENT for every other
                 // account. An unavailable kernel inventory is also a gap.
@@ -940,16 +1348,15 @@ pub(super) fn run() -> Result<()> {
                 let uring = fs::read_to_string("/proc/sys/kernel/io_uring_disabled")
                     .ok()
                     .and_then(|s| s.trim().parse::<u8>().ok());
-                host.ledger.add(
+                dirty |= host.record_ledger(
                     "coverage.inventory",
                     json!({
                         "programs":programs, "task_discrepancies":repeat, "io_uring_disabled":uring
                     }),
-                )?;
+                );
                 if repeat.is_some_and(|count| count > 0) {
-                    host.notice("coverage.cross_view")?
+                    let _ = host.notice("coverage.cross_view");
                 }
-                dirty = true;
             }
             verify = Instant::now()
         }
@@ -995,7 +1402,10 @@ pub(super) fn run() -> Result<()> {
         if !active {
             continue;
         }
-        let hour = (SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() / 10800 % 8) as u8;
+        let hour = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .ok()
+            .map(|d| (d.as_secs() / 10800 % 8) as u8);
         for (index, frame) in frames.into_iter().enumerate() {
             if index != 0 && index % 32 == 0 {
                 host.tick()?;
@@ -1010,13 +1420,14 @@ pub(super) fn run() -> Result<()> {
                 if !host.clients.contains_key(&event.uid) {
                     // Host-level requests stay outside every user's model.
                     // Keep attribution in the private ledger only.
-                    host.ledger.add(
+                    dirty |= host.record_ledger_limited(
+                        &mut ledger_limiter,
+                        event.uid,
                         "protect.rogue_bpf",
                         json!({
                             "uid":event.uid, "pid":event.pid, "start":event.start, "ts":event.ts
                         }),
-                    )?;
-                    dirty = true;
+                    );
                     if last_host_audit.is_none_or(|t| t.elapsed() >= Duration::from_secs(60)) {
                         for client in host.clients.values_mut() {
                             client.push("protect.rogue_bpf", 0);
@@ -1026,18 +1437,42 @@ pub(super) fn run() -> Result<()> {
                     continue;
                 }
             }
+            if let Some(audit) = privileged_audit_frame(&frame) {
+                // High-signal root/system-UID APT telemetry stays outside
+                // desktop models. Record details in the private ledger only and
+                // emit a rate-limited, unattributed notice to desktops.
+                dirty |= host.record_ledger_limited(
+                    &mut ledger_limiter,
+                    audit.uid,
+                    "protect.privileged_activity",
+                    json!({
+                        "uid":audit.uid, "pid":audit.pid, "start":audit.start,
+                        "ts":audit.ts, "kind":audit.kind
+                    }),
+                );
+                if last_priv_audit.is_none_or(|t| t.elapsed() >= Duration::from_secs(60)) {
+                    for client in host.clients.values_mut() {
+                        client.push("protect.privileged_activity", 0);
+                    }
+                    last_priv_audit = Some(Instant::now());
+                }
+                continue;
+            }
             if host.degraded {
                 pipeline.suspend_learning();
             }
+            let (ephemeral_exec, network_burst) = behavior.observe(&frame);
             let context = hearth_fusion::Context {
-                hour_bucket: Some(hour),
+                hour_bucket: hour,
+                ephemeral_exec,
+                network_burst,
                 ..Default::default()
             };
             let result = pipeline.feed_with_context(&frame, context);
             host.delivery.observe(&frame, result.as_deref().ok());
             let Ok(cards) = result else {
                 if !invalid {
-                    host.notice("coverage.invalid_frame")?;
+                    let _ = host.notice("coverage.invalid_frame");
                     dirty = true;
                     invalid = true
                 }
@@ -1047,37 +1482,50 @@ pub(super) fn run() -> Result<()> {
                 if c.rule == "sensor.telemetry_loss" {
                     host.degraded = true;
                 }
-                if let Some(plane) = host.plane.as_mut() {
-                    if let Some(rule) = host.apps.contain(&c, plane) {
-                        host.ledger.add(rule, record(&c))?;
-                        if let Some(client) = host.clients.get_mut(&c.uid) {
-                            client.push(rule, c.pid);
-                        }
-                        dirty = true;
+                let app_rule = host
+                    .plane
+                    .as_mut()
+                    .and_then(|plane| host.apps.contain(&c, plane));
+                if let Some(rule) = app_rule {
+                    dirty |=
+                        host.record_ledger_limited(&mut ledger_limiter, c.uid, rule, record(&c));
+                    if let Some(client) = host.clients.get_mut(&c.uid) {
+                        client.push(rule, c.pid);
                     }
                 }
-                let Some(client) = host.clients.get_mut(&c.uid) else {
+                if !host.clients.contains_key(&c.uid) {
                     continue;
-                };
-                host.ledger.add(c.rule, record(&c))?;
-                dirty = true;
-                if c.rule == "fw.shadow" {
-                    client.shadow_count = client.shadow_count.saturating_add(1);
-                } else if c.major && !c.grouped {
-                    client.latest = Some(json!([client.serial + 1, c.factors]));
                 }
-                if !c.grouped {
-                    client.push(c.rule, c.pid);
-                }
-                if let (Some(zone), Some(p)) = (host.zones.get_mut(&c.zone_id), host.plane.as_mut())
+                dirty |= host.record_ledger_limited(&mut ledger_limiter, c.uid, c.rule, record(&c));
+                let zone_alert = if let (Some(zone), Some(p)) =
+                    (host.zones.get_mut(&c.zone_id), host.plane.as_mut())
                 {
                     if zone.matches(&c) {
-                        let rule = if zone.isolate(p).is_ok() {
+                        Some(if zone.isolate(p).is_ok() {
                             "agent.isolated"
                         } else {
                             "coverage.isolation"
-                        };
-                        host.ledger.add(rule, record(&c))?;
+                        })
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+                if let Some(rule) = zone_alert {
+                    dirty |=
+                        host.record_ledger_limited(&mut ledger_limiter, c.uid, rule, record(&c));
+                }
+                if let Some(client) = host.clients.get_mut(&c.uid) {
+                    if c.rule == "fw.shadow" {
+                        client.shadow_count = client.shadow_count.saturating_add(1);
+                    } else if c.major && !c.grouped {
+                        client.latest = Some(json!([client.serial + 1, c.factors]));
+                    }
+                    if !c.grouped {
+                        client.push(c.rule, c.pid);
+                    }
+                    if let Some(rule) = zone_alert {
                         client.push(rule, c.pid);
                     }
                 }
@@ -1134,4 +1582,131 @@ fn restricted_procfs_has_no_comparable_sample() {
         missing_tasks(vec![1, 42], true, |pid| Ok(pid == 1)),
         Some(BTreeSet::from([42]))
     );
+}
+
+#[cfg(test)]
+fn make_test_frame(
+    ts: u64,
+    start: u64,
+    pstart: u64,
+    pid: u32,
+    ppid: u32,
+    kind: u32,
+    category: u32,
+    uid: u32,
+) -> [u8; 128] {
+    let mut f = [0u8; 128];
+    let write_u64 = |buf: &mut [u8; 128], off: usize, v: u64| {
+        if let Some(dst) = buf.get_mut(off..off + 8) {
+            dst.copy_from_slice(&v.to_le_bytes());
+        }
+    };
+    let write_u32 = |buf: &mut [u8; 128], off: usize, v: u32| {
+        if let Some(dst) = buf.get_mut(off..off + 4) {
+            dst.copy_from_slice(&v.to_le_bytes());
+        }
+    };
+    write_u64(&mut f, 0, ts);
+    write_u64(&mut f, 8, start);
+    write_u64(&mut f, 16, pstart);
+    write_u32(&mut f, 48, pid);
+    write_u32(&mut f, 52, ppid);
+    write_u32(&mut f, 60, kind);
+    write_u32(&mut f, 64, category);
+    write_u32(&mut f, 68, uid);
+    f
+}
+
+#[test]
+fn privileged_audit_accepts_only_high_signal_system_uid_frames() {
+    for (uid, kind, cat, expected) in [
+        (0u32, 1u32, 9u32, Some("memfd_exec")),
+        (33, 1, 10, Some("volatile_exec")),
+        (0, 7, 0, Some("memfd_create")),
+        (0, 12, 0, Some("ptrace")),
+        (0, 13, 0, Some("process_vm_writev")),
+        (0, 14, 0, Some("io_uring_setup")),
+        (0, 16, 0, Some("kernel_module")),
+        (0, 1, 0, None),
+        (0, 0, 0, None),
+        (1000, 1, 9, None),
+        (1000, 12, 0, None),
+    ] {
+        let frame = make_test_frame(100, 10, 1, 42, 1, kind, cat, uid);
+        assert_eq!(privileged_audit_frame(&frame).map(|a| a.kind), expected);
+    }
+    let bad_pid = make_test_frame(100, 10, 1, 0, 1, 12, 0, 0);
+    assert!(privileged_audit_frame(&bad_pid).is_none());
+}
+
+#[test]
+fn feed_uid_cache_avoids_repeated_lookups_within_ttl() {
+    let t0 = Instant::now();
+    let mut cache = FeedUidCache::new(Some(981), t0);
+    let mut lookups = 0u32;
+    let uid = cache.resolve(t0 + Duration::from_secs(5), || {
+        lookups += 1;
+        Some(982)
+    });
+    assert_eq!(uid, Some(981));
+    assert_eq!(lookups, 0);
+    let uid = cache.resolve(t0 + Duration::from_secs(31), || {
+        lookups += 1;
+        Some(982)
+    });
+    assert_eq!(uid, Some(982));
+    assert_eq!(lookups, 1);
+}
+
+#[test]
+fn ledger_limiter_bounds_burst_and_reports_suppressed_count() {
+    let t0 = Instant::now();
+    let mut limiter = LedgerLimiter::new();
+    for _ in 0..LedgerLimiter::BURST {
+        assert_eq!(limiter.allow(1000, t0), (true, 0));
+    }
+    assert_eq!(limiter.allow(1000, t0), (false, 0));
+    assert_eq!(limiter.allow(1000, t0), (false, 0));
+    assert_eq!(limiter.allow(1001, t0), (true, 0));
+    assert_eq!(limiter.allow(1000, t0 + Duration::from_secs(1)), (true, 2));
+}
+
+#[test]
+fn behavior_tracker_flags_ephemeral_exec_and_network_burst() {
+    let mut tracker = BehaviorTracker::default();
+    let sec = 1_000_000_000u64;
+    for i in 0..3u32 {
+        let exec = make_test_frame(
+            (i as u64 + 1) * sec,
+            100 + i as u64,
+            10,
+            200 + i,
+            50,
+            1,
+            0,
+            1000,
+        );
+        let exit = make_test_frame(
+            (i as u64 + 1) * sec + 100_000_000,
+            100 + i as u64,
+            10,
+            200 + i,
+            50,
+            2,
+            0,
+            1000,
+        );
+        assert_eq!(tracker.observe(&exec), (false, false));
+        assert_eq!(tracker.observe(&exit), (false, false));
+    }
+    let fourth = make_test_frame(4 * sec, 104, 10, 204, 50, 1, 0, 1000);
+    assert_eq!(tracker.observe(&fourth), (true, false));
+
+    let mut burst = false;
+    for i in 0..12u64 {
+        let conn = make_test_frame(10 * sec + i * 100_000_000, 999, 10, 300, 50, 5, 5, 1000);
+        let (_, net) = tracker.observe(&conn);
+        burst = net;
+    }
+    assert!(burst);
 }

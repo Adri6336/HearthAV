@@ -14,19 +14,51 @@ fn ip(family: u8, bytes: &[u8]) -> Result<IpAddr, String> {
     }
 }
 
-struct Connection {
-    family: u8,
-    proto: Protocol,
-    sport: u16,
-    dport: u16,
-    remote: IpAddr,
-    id: [u8; 48],
+pub(crate) struct Connection {
+    pub(crate) family: u8,
+    pub(crate) proto: Protocol,
+    pub(crate) sport: u16,
+    pub(crate) dport: u16,
+    pub(crate) remote: IpAddr,
+    pub(crate) uid: u32,
+    pub(crate) id: [u8; 48],
 }
 fn number(proto: Protocol) -> u8 {
     match proto {
         Protocol::Tcp => 6,
         Protocol::Udp => 17,
     }
+}
+// Linux UAPI struct inet_diag_msg (72 bytes):
+//   0: idiag_family(1), idiag_state(1), idiag_timer(1), idiag_retrans(1)
+//   4..52: struct inet_diag_sockid id (48 bytes; sport @4..6, dport @6..8, dst @24..40)
+//  52..64: idiag_expires(4), idiag_rqueue(4), idiag_wqueue(4)
+//  64..68: idiag_uid(4, native endian)
+//  68..72: idiag_inode(4, native endian)
+pub(crate) fn parse_connection(
+    family: u8,
+    proto: Protocol,
+    data: &[u8],
+) -> Result<Option<Connection>, String> {
+    if data.len() < 72 || data.first() != Some(&family) {
+        return Err("Bad INET_DIAG reply".into());
+    }
+    let sport = u16::from_be_bytes(field(data, 4)?);
+    let dport = u16::from_be_bytes(field(data, 6)?);
+    let remote = ip(family, data.get(24..40).ok_or("Missing socket peer")?)?;
+    let uid = u32::from_ne_bytes(field(data, 64)?);
+    if sport == 0 || dport == 0 || remote.is_unspecified() {
+        return Ok(None);
+    }
+    Ok(Some(Connection {
+        family,
+        proto,
+        sport,
+        dport,
+        remote,
+        uid,
+        id: field(data, 4)?,
+    }))
 }
 fn connections(mut visit: impl FnMut(Connection) -> Result<(), String>) -> Result<(), String> {
     for family in [libc::AF_INET as u8, libc::AF_INET6 as u8] {
@@ -35,21 +67,8 @@ fn connections(mut visit: impl FnMut(Connection) -> Result<(), String>) -> Resul
             query.extend(2u32.to_ne_bytes()); // established
             query.resize(56, 0);
             request(libc::NETLINK_SOCK_DIAG, 20, &query, Some(20), |data| {
-                if data.len() < 72 || data.first() != Some(&family) {
-                    return Err("Bad INET_DIAG reply".into());
-                }
-                let sport = u16::from_be_bytes(field(data, 4)?);
-                let dport = u16::from_be_bytes(field(data, 6)?);
-                let remote = ip(family, data.get(24..40).ok_or("Missing socket peer")?)?;
-                if sport != 0 && dport != 0 && !remote.is_unspecified() {
-                    visit(Connection {
-                        family,
-                        proto,
-                        sport,
-                        dport,
-                        remote,
-                        id: field(data, 4)?,
-                    })?;
+                if let Some(conn) = parse_connection(family, proto, data)? {
+                    visit(conn)?;
                 }
                 Ok(())
             })?;
@@ -98,10 +117,154 @@ pub(super) fn local_networks(rate_exempt: &mut Vec<IpAddr>) -> Result<Vec<Cidr>,
     Ok(result)
 }
 
-fn protected_port(protocol: Protocol, port: u16) -> bool {
-    match protocol {
-        Protocol::Tcp => matches!(port, 22 | 53 | 853 | 1194 | 3389),
-        Protocol::Udp => matches!(port, 53 | 500 | 853 | 1194 | 4500 | 41641 | 51820),
+const SYSTEM_UID_LIMIT: u32 = 1000;
+const MAX_PROTECTED_FLOWS: usize = 4096;
+
+// Never auto-protect arbitrary unprivileged sockets (especially connected UDP
+// sockets or outbound TCP:22). Only root/system-owned management and DNS/VPN
+// daemon sockets qualify without an explicit administrator-declared endpoint.
+fn system_protected(conn: &Connection, direction: Direction, port: u16) -> bool {
+    match (conn.proto, direction, port) {
+        (Protocol::Tcp, Direction::In, 22) => conn.uid == 0,
+        (Protocol::Tcp, Direction::In, 3389) => conn.uid < SYSTEM_UID_LIMIT,
+        (Protocol::Tcp, _, 53 | 853 | 1194) => conn.uid < SYSTEM_UID_LIMIT,
+        (Protocol::Udp, _, 53 | 500 | 853 | 1194 | 4500 | 41641 | 51820) => {
+            conn.uid < SYSTEM_UID_LIMIT
+        }
+        _ => false,
+    }
+}
+
+pub(crate) struct Collector<'a> {
+    policy: &'a Policy,
+    previous: Option<&'a Policy>,
+    rate_exempt: Vec<IpAddr>,
+    seen_rate_exempt: std::collections::BTreeSet<IpAddr>,
+    protected: Vec<Cidr>,
+    seen_protected: std::collections::BTreeSet<Cidr>,
+    flows: Vec<Flow>,
+    seen_flows: std::collections::BTreeSet<(bool, bool, IpAddr, u16)>,
+}
+
+impl<'a> Collector<'a> {
+    pub(crate) fn new(policy: &'a Policy, previous: Option<&'a Policy>) -> Result<Self, String> {
+        let mut collector = Self {
+            policy,
+            previous,
+            rate_exempt: Vec::new(),
+            seen_rate_exempt: std::collections::BTreeSet::new(),
+            protected: Vec::new(),
+            seen_protected: std::collections::BTreeSet::new(),
+            flows: Vec::new(),
+            seen_flows: std::collections::BTreeSet::new(),
+        };
+        // WireGuard's unconnected UDP socket does not identify a peer via
+        // SOCK_DIAG. Use only declared endpoints. WG_CMD_GET_DEVICE would
+        // disclose the interface private key and its peers' preshared keys.
+        for endpoint in policy.endpoints() {
+            let flow = endpoint.flow();
+            collector.push_protected(Cidr::host(flow.peer));
+            collector.push_flow(flow)?;
+            if !flow.peer.is_loopback() && !policy.profile().log_only() {
+                // A reply may use an ephemeral port. In that case test any
+                // matching all-port deny, or a deny covering a known reply port.
+                let reply = Flow {
+                    direction: match flow.direction {
+                        Direction::In => Direction::Out,
+                        Direction::Out => Direction::In,
+                    },
+                    port: endpoint.reply_port.unwrap_or_default(),
+                    ..flow
+                };
+                if policy.explicit(reply) == Some(Action::Deny) {
+                    return Err("A rule blocks replies for a configured management endpoint".into());
+                }
+            }
+        }
+        Ok(collector)
+    }
+
+    fn push_protected(&mut self, cidr: Cidr) {
+        if self.seen_protected.insert(cidr) {
+            self.protected.push(cidr);
+        }
+    }
+
+    fn push_rate_exempt(&mut self, peer: IpAddr) {
+        if self.seen_rate_exempt.insert(peer) {
+            self.rate_exempt.push(peer);
+        }
+    }
+
+    fn push_flow(&mut self, flow: Flow) -> Result<(), String> {
+        let key = (
+            flow.direction == Direction::Out,
+            flow.protocol == Protocol::Udp,
+            flow.peer,
+            flow.port,
+        );
+        if self.seen_flows.insert(key) {
+            self.flows.push(flow);
+            if self.flows.len() > MAX_PROTECTED_FLOWS {
+                return Err("Too many protected connections".into());
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn visit(&mut self, conn: Connection) -> Result<(), String> {
+        let peer = conn.remote.to_canonical();
+        for (direction, port, reply, reply_port) in [
+            (Direction::In, conn.sport, Direction::Out, conn.dport),
+            (Direction::Out, conn.dport, Direction::In, conn.sport),
+        ] {
+            // Removing a custom endpoint from a candidate must not hide an
+            // existing SSH or connected VPN session from this preflight.
+            let declared = self
+                .policy
+                .endpoints()
+                .iter()
+                .chain(self.previous.into_iter().flat_map(Policy::endpoints))
+                .find(|e| {
+                    e.peer == peer
+                        && e.port == port
+                        && e.direction == direction
+                        && e.flow().protocol == conn.proto
+                        && e.reply_port.is_none_or(|p| p == reply_port)
+                });
+            if declared.is_some() || system_protected(&conn, direction, port) {
+                if conn.proto == Protocol::Tcp
+                    && ((direction == Direction::In && port == 22 && conn.uid == 0)
+                        || declared.is_some_and(|e| e.kind == EndpointKind::Ssh))
+                {
+                    self.push_rate_exempt(peer);
+                }
+                let response = Flow {
+                    direction: reply,
+                    protocol: conn.proto,
+                    peer,
+                    port: reply_port,
+                };
+                if !peer.is_loopback()
+                    && !self.policy.profile().log_only()
+                    && self.policy.explicit(response) == Some(Action::Deny)
+                {
+                    return Err("A rule blocks responses for an active protected connection".into());
+                }
+                self.push_protected(Cidr::host(peer));
+                self.push_flow(Flow {
+                    direction,
+                    protocol: conn.proto,
+                    peer,
+                    port,
+                })?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn finish(self) -> (Vec<Cidr>, Vec<IpAddr>, Vec<Flow>) {
+        (self.protected, self.rate_exempt, self.flows)
     }
 }
 
@@ -117,83 +280,9 @@ pub(super) fn prepare_with_rates(
     policy: &Policy,
     previous: Option<&Policy>,
 ) -> Result<(Policy, Vec<IpAddr>, crate::network::Inputs), String> {
-    let mut rate_exempt = Vec::new();
-    let mut protected = Vec::new();
-    let mut flows = Vec::new();
-    // WireGuard's unconnected UDP socket does not identify a peer via
-    // SOCK_DIAG. Use only declared endpoints. WG_CMD_GET_DEVICE would
-    // disclose the interface private key and its peers' preshared keys.
-    for endpoint in policy.endpoints() {
-        let flow = endpoint.flow();
-        protected.push(Cidr::host(flow.peer));
-        flows.push(flow);
-        if !flow.peer.is_loopback() && !policy.profile().log_only() {
-            // A reply may use an ephemeral port. In that case test any
-            // matching all-port deny, or a deny covering a known reply port.
-            let reply = Flow {
-                direction: match flow.direction {
-                    Direction::In => Direction::Out,
-                    Direction::Out => Direction::In,
-                },
-                port: endpoint.reply_port.unwrap_or_default(),
-                ..flow
-            };
-            if policy.explicit(reply) == Some(Action::Deny) {
-                return Err("A rule blocks replies for a configured management endpoint".into());
-            }
-        }
-    }
-    connections(|conn| {
-        let peer = conn.remote.to_canonical();
-        for (direction, port, reply, reply_port) in [
-            (Direction::In, conn.sport, Direction::Out, conn.dport),
-            (Direction::Out, conn.dport, Direction::In, conn.sport),
-        ] {
-            // Removing a custom endpoint from a candidate must not hide an
-            // existing SSH or connected VPN session from this preflight.
-            let declared = policy
-                .endpoints()
-                .iter()
-                .chain(previous.into_iter().flat_map(Policy::endpoints))
-                .find(|e| {
-                    e.peer == peer
-                        && e.port == port
-                        && e.direction == direction
-                        && e.flow().protocol == conn.proto
-                        && e.reply_port.is_none_or(|p| p == reply_port)
-                });
-            if protected_port(conn.proto, port) || declared.is_some() {
-                if conn.proto == Protocol::Tcp
-                    && (port == 22 || declared.is_some_and(|e| e.kind == EndpointKind::Ssh))
-                {
-                    rate_exempt.push(peer);
-                }
-                let response = Flow {
-                    direction: reply,
-                    protocol: conn.proto,
-                    peer,
-                    port: reply_port,
-                };
-                if !peer.is_loopback()
-                    && !policy.profile().log_only()
-                    && policy.explicit(response) == Some(Action::Deny)
-                {
-                    return Err("A rule blocks responses for an active protected connection".into());
-                }
-                protected.push(Cidr::host(peer));
-                flows.push(Flow {
-                    direction,
-                    protocol: conn.proto,
-                    peer,
-                    port,
-                });
-            }
-        }
-        if flows.len() > 4096 {
-            return Err("Too many protected connections".into());
-        }
-        Ok(())
-    })?;
+    let mut collector = Collector::new(policy, previous)?;
+    connections(|conn| collector.visit(conn))?;
+    let (protected, rate_exempt, flows) = collector.finish();
     let inputs = crate::network::Inputs::new(protected, rate_exempt)?;
     let (protected, rate_exempt) = inputs.projection(&inputs.network);
     let result = policy.protecting(&protected)?;

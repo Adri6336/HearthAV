@@ -242,3 +242,28 @@ fn repeated_pid_churn_cannot_grow_lineage_history_or_desktop_output() {
     assert_eq!(cards.len(), 1);
     assert!(!cards[0].grouped);
 }
+
+#[test]
+fn eql_sequence_survives_fork_between_stages() {
+    let mut p = Pipeline::default();
+    p.load_rules(&eql(QUERY)).unwrap();
+    assert!(p
+        .feed(&event(1, Kind::Write, Class::Document))
+        .unwrap()
+        .is_empty());
+    let mut fork = event(2, Kind::Fork, Class::Other);
+    fork[48] = 6; // child pid
+    fork[8] = 2; // child start
+    fork[52] = 5; // parent pid
+    fork[16] = 1; // parent start
+    assert!(p.feed(&fork).unwrap().is_empty());
+    let mut connect = event(3, Kind::Connect, Class::Tcp);
+    connect[48] = 6;
+    connect[8] = 2;
+    connect[52] = 5;
+    connect[16] = 1;
+    let cards = p.feed(&connect).unwrap();
+    assert_eq!(cards.len(), 1);
+    assert_eq!(cards[0].rule, "fusion.eql");
+    assert_eq!(cards[0].external_id.as_deref(), Some("review"));
+}

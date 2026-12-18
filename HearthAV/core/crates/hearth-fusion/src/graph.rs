@@ -17,7 +17,12 @@ const ARTIFACT_LIMIT: usize = 16384;
 const PROCESS_IDLE: u64 = 300 * SECOND;
 const ORIGIN_WINDOW: u64 = 900 * SECOND;
 const DOCUMENT_COUNT: usize = 5;
+const SLOW_DOCUMENT_COUNT: usize = 25;
+const SLOW_DOCUMENT_WINDOW: u64 = 120 * SECOND;
 pub const CREDENTIAL_WINDOW: u64 = 30 * SECOND;
+pub const TAINTED_CREDENTIAL_WINDOW: u64 = 600 * SECOND;
+const AI_CADENCE_WINDOW: u64 = 2 * SECOND;
+const AI_STEP_MAX_DT: u64 = 250_000_000;
 const COOLDOWN: u64 = 60 * SECOND;
 const HALF_LIFE: u64 = 6 * 3600 * SECOND;
 
@@ -57,8 +62,11 @@ impl<K: Hash + Ord + Copy, V> Lru<K, V> {
             return Some(v);
         }
         let evicted = if self.rows.len() + 1 >= limit {
-            let (_, old) = self.queue.pop_first().unwrap();
-            self.rows.remove(&old).map(|r| r.1)
+            if let Some((_, old)) = self.queue.pop_first() {
+                self.rows.remove(&old).map(|r| r.1)
+            } else {
+                None
+            }
         } else {
             None
         };
@@ -107,8 +115,51 @@ impl Potential {
 #[derive(Default, Clone)]
 struct Exposure {
     ts: u64,
+    window: u64,
     // A helper inherits this observation, not future reads by its parent.
     cooldowns: Arc<Mutex<[u64; RULE_COUNT]>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BurstKind {
+    None,
+    Fast,
+    Slow,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct AiCadence {
+    window_start: u64,
+    last_sensitive_ts: u64,
+    phases: u8,
+    rapid_steps: u16,
+}
+
+impl AiCadence {
+    pub fn observe(&mut self, ts: u64, phase: u8, corroborated: bool) -> bool {
+        if self.window_start == 0
+            || ts < self.window_start
+            || ts.saturating_sub(self.window_start) > AI_CADENCE_WINDOW
+        {
+            self.window_start = ts;
+            self.last_sensitive_ts = ts;
+            self.phases = 1u8.checked_shl(u32::from(phase)).unwrap_or(0);
+            self.rapid_steps = 0;
+            return false;
+        }
+        let bit = 1u8.checked_shl(u32::from(phase)).unwrap_or(0);
+        if self.last_sensitive_ts != 0
+            && ts >= self.last_sensitive_ts
+            && ts - self.last_sensitive_ts <= AI_STEP_MAX_DT
+        {
+            self.rapid_steps = self.rapid_steps.saturating_add(1);
+        }
+        self.phases |= bit;
+        self.last_sensitive_ts = self.last_sensitive_ts.max(ts);
+        let distinct = self.phases.count_ones();
+        (distinct >= 4 && self.rapid_steps >= 3)
+            || (corroborated && distinct >= 3 && self.rapid_steps >= 2)
+    }
 }
 
 #[derive(Debug, Copy, Clone, Default, Eq, PartialEq, Hash, PartialOrd, Ord)]
@@ -142,6 +193,9 @@ pub struct Lineage {
     pub origin: u64,
     exposure: Option<Exposure>,
     documents: VecDeque<(FileId, u64)>,
+    pub slow_burn_ts: u64,
+    pub ai_cadence: AiCadence,
+    pub ai_speed_ts: u64,
     cooldowns: Arc<Mutex<[u64; RULE_COUNT]>>,
     pub unsafe_lineage: Arc<AtomicBool>,
     pub last_rule: [u64; RULE_COUNT],
@@ -153,10 +207,20 @@ pub struct Lineage {
 }
 
 impl Lineage {
-    pub fn expose(&mut self, ts: u64) {
-        if self.exposure.as_ref().is_none_or(|obs| obs.ts < ts) {
+    pub fn expose(&mut self, ts: u64, extended: bool) {
+        let window = if extended {
+            TAINTED_CREDENTIAL_WINDOW
+        } else {
+            CREDENTIAL_WINDOW
+        };
+        if self
+            .exposure
+            .as_ref()
+            .is_none_or(|obs| obs.ts < ts || (obs.ts == ts && obs.window < window))
+        {
             self.exposure = Some(Exposure {
                 ts,
+                window,
                 cooldowns: self.cooldowns.clone(),
             });
         }
@@ -164,23 +228,43 @@ impl Lineage {
     pub fn exposed(&self, ts: u64) -> bool {
         self.exposure
             .as_ref()
-            .is_some_and(|obs| recent(ts, obs.ts, CREDENTIAL_WINDOW))
+            .is_some_and(|obs| recent(ts, obs.ts, obs.window))
     }
-    pub fn burst(&mut self, e: &Event) -> bool {
+    pub fn burst(&mut self, e: &Event) -> BurstKind {
         if e.ino == 0 || self.documents.back().is_some_and(|(_, ts)| e.ts < *ts) {
-            return false;
+            return BurstKind::None;
         }
         let id = file(e);
         self.documents.retain(|(item, _)| *item != id);
         self.documents.push_back((id, e.ts));
-        if self.documents.len() > DOCUMENT_COUNT {
+        if self.documents.len() > SLOW_DOCUMENT_COUNT {
             self.documents.pop_front();
         }
-        self.documents.len() == DOCUMENT_COUNT && recent(e.ts, self.documents[0].1, 2 * SECOND)
+        if self.documents.len() == SLOW_DOCUMENT_COUNT
+            && self
+                .documents
+                .front()
+                .is_some_and(|(_, ts)| recent(e.ts, *ts, SLOW_DOCUMENT_WINDOW))
+        {
+            self.slow_burn_ts = self.slow_burn_ts.max(e.ts);
+            return BurstKind::Slow;
+        }
+        if let Some(start_idx) = self.documents.len().checked_sub(DOCUMENT_COUNT) {
+            if self
+                .documents
+                .get(start_idx)
+                .is_some_and(|(_, ts)| recent(e.ts, *ts, 2 * SECOND))
+            {
+                return BurstKind::Fast;
+            }
+        }
+        BurstKind::None
     }
     pub fn report(&mut self, rule: Rule, ts: u64) -> bool {
         let index = rule as usize;
-        self.last_rule[index] = self.last_rule[index].max(ts);
+        if let Some(slot) = self.last_rule.get_mut(index) {
+            *slot = (*slot).max(ts);
+        }
         let shared = if matches!(rule, Rule::CredentialEgress | Rule::CredentialDns) {
             self.exposure
                 .as_ref()
@@ -189,11 +273,14 @@ impl Lineage {
         } else {
             &self.cooldowns
         };
-        let mut reports = shared.lock().unwrap();
-        if reports[index] != 0 && ts.saturating_sub(reports[index]) < COOLDOWN {
+        let mut reports = shared.lock().unwrap_or_else(|err| err.into_inner());
+        let Some(slot) = reports.get_mut(index) else {
+            return false;
+        };
+        if *slot != 0 && ts.saturating_sub(*slot) < COOLDOWN {
             return false;
         }
-        reports[index] = ts;
+        *slot = ts;
         true
     }
     pub fn exclude(&self) {
@@ -207,7 +294,7 @@ pub struct Activity {
     pub download: u64,
     pub input: u64,
     pub runtime_risk: u64,
-    pub signals: [u64; 20],
+    pub signals: [u64; Kind::COUNT],
 }
 
 #[derive(Default)]
@@ -243,7 +330,10 @@ impl Graph {
     }
     fn discard(proc: Process) {
         // Under pressure, pending training from this lineage must be dropped.
-        proc.lineage.lock().unwrap().exclude();
+        proc.lineage
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .exclude();
     }
 
     pub fn exit(&mut self, e: &Event) {
@@ -271,11 +361,20 @@ impl Graph {
     pub fn begin(&mut self, e: &Event) -> Process {
         let mut dormant = Potential::default();
         if let Some(mut p) = self.processes.remove(key(e)) {
-            if e.ts.saturating_sub(p.seen) <= PROCESS_IDLE {
+            let still_exposed = p
+                .lineage
+                .lock()
+                .unwrap_or_else(|err| err.into_inner())
+                .exposed(e.ts);
+            if e.ts.saturating_sub(p.seen) <= PROCESS_IDLE || still_exposed {
                 p.seen = p.seen.max(e.ts);
                 return p;
             }
-            dormant = p.lineage.lock().unwrap().potential;
+            dormant = p
+                .lineage
+                .lock()
+                .unwrap_or_else(|err| err.into_inner())
+                .potential;
             Self::discard(p);
         }
         self.serial = self.serial.wrapping_add(1);
@@ -291,21 +390,23 @@ impl Graph {
         {
             child.parent_role = parent.actor_role;
             if e.kind == Kind::Fork {
+                child.external = parent.external.clone();
                 child.activity.interpreter = parent.activity.interpreter;
                 child.activity.input = parent.activity.input;
+                child.activity.runtime_risk = parent.activity.runtime_risk;
                 child.activity.signals = parent.activity.signals;
                 child.actor_role = parent.actor_role;
                 child.identified = parent.identified;
                 child.ephemeral = parent.ephemeral;
                 child.package = parent.package;
             }
-            let source = parent.lineage.lock().unwrap();
+            let source = parent.lineage.lock().unwrap_or_else(|err| err.into_inner());
             if source.origin != 0 && source.origin <= e.ts {
                 child.lineage = parent.lineage.clone();
                 child.activity.download = parent.activity.download;
                 return child;
             }
-            let mut family = child.lineage.lock().unwrap();
+            let mut family = child.lineage.lock().unwrap_or_else(|err| err.into_inner());
             if source.exposed(e.ts) {
                 family.exposure = source.exposure.clone()
             }
@@ -317,7 +418,7 @@ impl Graph {
         {
             // Process::default already allocated a private lineage. Initialize
             // it once instead of allocating and discarding another family.
-            let mut family = child.lineage.lock().unwrap();
+            let mut family = child.lineage.lock().unwrap_or_else(|err| err.into_inner());
             family.id = self.serial;
             family.potential = dormant;
         }
@@ -349,7 +450,11 @@ impl Graph {
             && !matches!(e.class, Class::Credential | Class::SensitivePersistence)
         {
             let key = file(e);
-            let potential = process.lineage.lock().unwrap().potential;
+            let potential = process
+                .lineage
+                .lock()
+                .unwrap_or_else(|err| err.into_inner())
+                .potential;
             if (from_source || potential.value(e.ts, false) > 0.)
                 && self.artifacts.peek(key).is_none_or(|old| old.ts <= e.ts)
             {
@@ -372,6 +477,7 @@ impl Graph {
 }
 
 #[cfg(test)]
+#[allow(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     #[test]

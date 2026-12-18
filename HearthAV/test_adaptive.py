@@ -52,6 +52,34 @@ class Profiles(unittest.TestCase):
             m.decoder[0][0] = bad
             with self.assertRaises(ValueError):
                 a.Model(vars(m))
+        # Tampered statistics above strict clamping bounds must be rejected
+        for field, value in (("mean", 1.0), ("mean", 0.26), ("variance", 1.0), ("variance", 0.16)):
+            m = a.Model()
+            setattr(m, field, value)
+            with self.assertRaises(ValueError):
+                a.Model(vars(m))
+
+    def test_baseline_hmac_integrity(self):
+        import events
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "state"
+            state_dir.mkdir(mode=0o700)
+            with patch.object(events, "STATE", state_dir):
+                b = a.Baseline()
+                b.score("file", "k1", [0.0] * 12, True, "balanced")
+                b.checkpoint(True)
+                self.assertTrue((state_dir / a.MODEL_MAC).is_file())
+                self.assertTrue((state_dir / a.KEY_FILE).is_file())
+                saved = json.loads((state_dir / a.MODEL).read_text())
+                loaded = a.Baseline(saved, verify_mac=True)
+                self.assertEqual(loaded.summary(), b.summary())
+                # Tamper on disk within numeric bounds -> HMAC catches it!
+                saved["file"]["mean"] = 0.24
+                (state_dir / a.MODEL).write_text(json.dumps(saved))
+                with self.assertRaises(ValueError):
+                    a.Baseline(saved)
+                with self.assertRaises(ValueError):
+                    a.Baseline(saved, verify_mac=True)
 
     def test_preferences(self):
         self.assertFalse(p.DEFAULTS["pause_process"] or p.DEFAULTS["auto_quarantine"])

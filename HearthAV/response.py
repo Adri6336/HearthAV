@@ -249,7 +249,7 @@ def watchdog(pidfds):
 
 
 @contextmanager
-def pause_matching(path, identity, seconds=PAUSE):
+def pause_matching(path, identity, seconds=PAUSE, *, keep_paused=False, terminate_on_confirm=False):
     """Share one pause window across independently rechecked, pinned processes."""
     with ExitStack() as stack:
         targets = []
@@ -276,6 +276,7 @@ def pause_matching(path, identity, seconds=PAUSE):
             yield 0
             return
         stopped = []
+        confirmed = False
         deadline = time.monotonic() + 0.5
         try:
             for index, (proc, fd) in enumerate(targets):
@@ -295,24 +296,43 @@ def pause_matching(path, identity, seconds=PAUSE):
                     continue
             until = time.monotonic() + seconds
             yield len(stopped)
-            if stopped:
+            confirmed = True
+            if stopped and not (keep_paused or terminate_on_confirm):
                 time.sleep(max(0., until - time.monotonic()))
         finally:
-            resumed = True
-            for fd in stopped:
+            if confirmed and stopped and terminate_on_confirm:
+                for fd in stopped:
+                    try:
+                        signal.pidfd_send_signal(fd, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    except OSError:
+                        pass
                 try:
-                    signal.pidfd_send_signal(fd, signal.SIGCONT)
-                except ProcessLookupError:
+                    control.write(resume.DONE)
+                except BrokenPipeError:
                     pass
-                except OSError:
-                    resumed = False
-            if resumed:
+            elif confirmed and stopped and keep_paused:
                 try:
                     control.write(resume.DONE)
                 except BrokenPipeError:
                     pass
             else:
-                raise ResumeError("Could not confirm process resume")
+                resumed = True
+                for fd in stopped:
+                    try:
+                        signal.pidfd_send_signal(fd, signal.SIGCONT)
+                    except ProcessLookupError:
+                        pass
+                    except OSError:
+                        resumed = False
+                if resumed:
+                    try:
+                        control.write(resume.DONE)
+                    except BrokenPipeError:
+                        pass
+                else:
+                    raise ResumeError("Could not confirm process resume")
 
 
 def confirm_scan(db, ident, sha, tag, engine):
@@ -384,8 +404,8 @@ class OnDemand(ExitStack):
                 self._current()
             else:
                 self._installed()
-        if (self.full is None and notify.MANAGED and guard.managed_generation() is None and options["auto_quarantine"]
-                and not options["pause_process"]):
+        if (self.full is None and notify.MANAGED and guard.managed_generation() is None
+                and options["auto_quarantine"]):
             factory = None
             if scanner.daily_candidate(sha, reason):
                 factory = scanner.DailyEngine
@@ -424,7 +444,7 @@ class OnDemand(ExitStack):
         return self.full, scanner.inspect_file(path, self.full), self._current if notify.MANAGED else None
 
 
-def handle(log, engine, ident, *, current=None):
+def handle(log, engine, ident, *, current=None, keep_paused=False, terminate_on_confirm=False):
     options = preferences.read(log)
     if not (options["pause_process"] or options["auto_quarantine"]):
         raise ValueError("Response disabled")
@@ -471,12 +491,22 @@ def handle(log, engine, ident, *, current=None):
             ledger.add(db, "pause_requested", "automatic", event_id=ident)
 
     paused = 0
+    contained = False
     resume_failed = False
     try:
         with ExitStack() as active:
             def start_pause():
                 nonlocal paused
-                paused = active.enter_context(pause_matching(path, identity))
+                if keep_paused or terminate_on_confirm:
+                    ctx = pause_matching(
+                        path,
+                        identity,
+                        keep_paused=keep_paused,
+                        terminate_on_confirm=terminate_on_confirm,
+                    )
+                else:
+                    ctx = pause_matching(path, identity)
+                paused = active.enter_context(ctx)
 
             if options["auto_quarantine"]:
                 # Complete hashing and durable preparation before the pause.
@@ -485,12 +515,22 @@ def handle(log, engine, ident, *, current=None):
                               before_move=start_pause if pause else None)
             elif pause:
                 start_pause()
+            contained = True
     except ResumeError:
         resume_failed = bool(paused)
         raise
     finally:
         if options["pause_process"]:
-            outcome = "pause_unconfirmed" if resume_failed else "pause_resumed" if paused else "pause_skipped"
+            if resume_failed:
+                outcome = "pause_unconfirmed"
+            elif not paused:
+                outcome = "pause_skipped"
+            elif contained and terminate_on_confirm:
+                outcome = "pause_terminated"
+            elif contained and keep_paused:
+                outcome = "pause_retained"
+            else:
+                outcome = "pause_resumed"
             log.record(outcome, "automatic", event_id=ident, processes=paused)
     if options["auto_quarantine"]:
         log.record("response_quarantined", "automatic", event_id=ident)
