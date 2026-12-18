@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-//! Generation-local Strict/Lockdown denial counters. Snapshot reads are
+//! Generation-local Preview and denial counters. Snapshot reads are
 //! authenticated, but repeated reads are neither acknowledgments nor new rows.
 use super::*;
 
@@ -10,6 +10,9 @@ pub(super) struct Queue {
     received: u64,
     grouped: u64,
     invalid: u64,
+    preview_received: u64,
+    preview_grouped: u64,
+    preview_invalid: u64,
 }
 
 impl Queue {
@@ -19,6 +22,15 @@ impl Queue {
             match cards {
                 None => self.invalid += 1,
                 Some(rows) if !rows.iter().any(|row| row.rule == RULE) => self.grouped += 1,
+                _ => (),
+            }
+        } else if hearth_abi::Event::preview_tag(frame) {
+            self.preview_received += 1;
+            match cards {
+                None => self.preview_invalid += 1,
+                Some(rows) if !rows.iter().any(|row| row.rule == "fw.shadow") => {
+                    self.preview_grouped += 1
+                }
                 _ => (),
             }
         }
@@ -69,6 +81,15 @@ impl Host {
             "udp_observer":u8::from(plane.udp_reporting()),
             "udp_candidates":counts.udp_candidates,
             "udp_matched":counts.udp_matched,
+            "udp_nested":counts.udp_nested,
+            "udp_expired":counts.udp_expired,
+            "udp_changed":counts.udp_changed,
+            "preview_socket":counts.preview_socket,
+            "preview_packet":counts.preview_packet,
+            "preview_queued":counts.preview_queued,
+            "preview_received":self.delivery.preview_received,
+            "preview_grouped":self.delivery.preview_grouped,
+            "preview_invalid":self.delivery.preview_invalid,
             "socket_denied":counts.socket_denied,
             "packet_denied":counts.packet_denied,
             "queued":counts.queued,
@@ -125,6 +146,21 @@ mod tests {
         }
         frame[124] = hearth_abi::Reason::Shadow as u8;
         queue.observe(&frame, None);
+        queue.observe(&frame, Some(&pipeline.feed(&frame)?));
+        frame[124] = hearth_abi::Reason::PacketShadow as u8;
+        frame[104..108].copy_from_slice(&[198, 51, 100, 2]);
+        frame[120..122].copy_from_slice(&4321u16.to_le_bytes());
+        frame[122] = 2;
+        frame[123] = 17;
+        queue.observe(&frame, Some(&pipeline.feed(&frame)?));
+        assert_eq!(
+            (
+                queue.preview_received,
+                queue.preview_grouped,
+                queue.preview_invalid
+            ),
+            (3, 1, 1)
+        );
         assert_eq!((queue.received, queue.grouped, queue.invalid), (3, 1, 1));
         Ok(())
     }

@@ -6,19 +6,54 @@
 #define EXACT(s, root) (bpf_strncmp((s), sizeof(root), (root)) == 0)
 #define TREE(s, root) (STARTS(s, root) && ((s)[sizeof(root) - 1] == '/' || !(s)[sizeof(root) - 1]))
 
+static __always_inline int managed_readers(const struct policy *rule) {
+    return rule->core && rule->readers[0].ino;
+}
+
+static __always_inline int reader_identity(const struct policy *rule, __u32 dev, __u64 ino) {
+    if (!ino) return 0;
+#ifdef __bpf__
+#pragma unroll
+#endif
+    for (int i = 0; i < INTERPRETERS; i++)
+        if (rule->readers[i].ino == ino && rule->readers[i].dev == dev) return 1;
+    return 0;
+}
+
+// Enrolled accounts can only launch or map root-owned regular images
+// without group or other write access. Anonymous JIT policy is separate.
+static __always_inline int unsafe_managed_image(__u32 uid, __u32 mode, int writing) {
+    return writing || uid || (mode & 0170022) != 0100000;
+}
+
 static __always_inline int classify_access(const struct policy *rule, const char *path,
                                            int exec, int writing, int reading) {
+    if (managed_readers(rule)) {
+        if ((exec || reading) && (STARTS(path, "/media/") || STARTS(path, "/run/media/")))
+            return DOWNLOADS;
+        // Shared temporary directories also hold ordinary data and IPC.
+        // Only intercept execution and executable mappings here.
+        if (exec && (STARTS(path, "/tmp/") || STARTS(path, "/var/tmp/") ||
+                     STARTS(path, "/dev/shm/") || STARTS(path, "/memfd:")))
+            return DOWNLOADS;
+    }
     __u32 len = rule->home_len;
     if (!len || len >= HOME_SIZE) return OTHER;
     for (__u32 i = 0; i < HOME_SIZE; i++) {
         if (i >= len) break;
         if (path[i] != rule->home[i]) return OTHER;
     }
+#ifdef HEARTH_UNIFIED_GATE
+    // The policy map is immutable. Reload its bounded offset separately
+    // so the verifier can merge the byte-walk states before classifying.
+    len = ((const volatile struct policy *)rule)->home_len;
+    if (!len || len >= HOME_SIZE) return OTHER;
+#endif
     const char *rel = path + len;
     if (exec || !rule->core || (reading && rule->readers[0].ino)) {
         if (STARTS(rel, "Downloads/")) return DOWNLOADS;
-        if (rule->core && rule->readers[0].ino &&
-            STARTS(rel, ".local/state/hearthav/quarantine/")) return DOWNLOADS;
+        if (managed_readers(rule) && (STARTS(rel, "Desktop/") ||
+            STARTS(rel, ".local/state/hearthav/quarantine/"))) return DOWNLOADS;
         if (exec || !rule->core) return OTHER;
     }
     if (writing && TREE(rel, "Documents")) return DOCUMENTS;
@@ -48,7 +83,7 @@ static __always_inline int classify_access(const struct policy *rule, const char
     return OTHER;
 }
 
-// Mutations and the separate legacy loader do not request shell read checks.
+// Mutations and the separate legacy loader do not request interpreter read checks.
 static __always_inline int classify(const struct policy *rule, const char *path,
                                     int exec, int writing) {
     return classify_access(rule, path, exec, writing, 0);

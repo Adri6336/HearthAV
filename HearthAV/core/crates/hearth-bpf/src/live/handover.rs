@@ -27,7 +27,7 @@ use std::{
 const MAX_STORE: usize = 512;
 const MAX_LINKS: usize = 96;
 const PIN_BATCH: usize = 160;
-const MAX_PINS: usize = 3 + 256 + 64 * (4 + 16 + 3);
+const MAX_PINS: usize = 3 + 256 + 64 * (4 + 16 + super::READER_LIMIT);
 const MAGIC: &[u8] = b"hearth inode pins v1";
 const SCOPE: &[u8] = b"hearth scope v1";
 const NAME: &str = "hearth-bpf-v1-";
@@ -367,7 +367,7 @@ impl Handover {
             .file_rules
             .values()
             .flat_map(|rule| &rule.pins)
-            .map(|(_, file)| file);
+            .map(|(_, file, _)| file);
         for file in plane._anchors.iter().chain(images) {
             inventory.pin(file)?;
             pins.push(file.as_raw_fd());

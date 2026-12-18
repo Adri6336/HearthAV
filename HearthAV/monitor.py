@@ -491,6 +491,10 @@ class Scans(threading.Thread):
                             if database_stamp() != engine.db:
                                 break
                             db_check = time.monotonic() + 300
+                        # A worker can exit between scans. A live polling thread
+                        # alone must not keep advertising a running engine.
+                        if getattr(engine, "proc", None) is not None and engine.proc.poll() is not None:
+                            raise RuntimeError("Signature engine exited")
                         if isinstance(engine, OnDemand):
                             if require_full_scan():
                                 # The trial's quick-only cache cannot survive enrollment.
@@ -519,7 +523,7 @@ class Scans(threading.Thread):
             self.emit("error", "ClamAV", self.fatal)
 
 
-def heartbeat(check, engine):
+def heartbeat(check, engine, generation=None, state=None):
     address = os.environ.get("NOTIFY_SOCKET")
     if os.environ.get("HEARTHAV_BOOT") != "1" or not address:
         return
@@ -529,7 +533,11 @@ def heartbeat(check, engine):
     verified = check if check.get("valid") else {}
     fields = (int(time.monotonic()), engine.get("database", 0), verified.get("sequence", 0),
               verified.get("head", zero), verified.get("verified_sequence", 0), verified.get("verified_head", zero))
-    message = "WATCHDOG=1\nSTATUS=HAV1 "+" ".join(map(str, fields))
+    protocol = "HAV1"
+    if generation is not None:
+        protocol = "HAV2"
+        fields += (os.getpid(), engine.get("db_time", 0), generation, state)
+    message = "WATCHDOG=1\nSTATUS="+protocol+" "+" ".join(map(str, fields))
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as channel:
         channel.settimeout(1)
         channel.sendto(message.encode("ascii"), address)
@@ -583,6 +591,11 @@ class Monitor:
         self.early_drops = 0
         self.event_losses = 0
         self.managed_gap = False
+        self.managed_identity = None
+        self.recheck_until = 0.
+        self.loss_marker = (0, 0)
+        self.watch_checked = False
+        self.required_watches = {}
 
     def lost_evidence(self):
         # Called by worker and main threads. Require a quiet interval and
@@ -595,14 +608,24 @@ class Monitor:
         if periodic:
             try:
                 generation = guard.managed_generation()
+                self.managed_identity = generation
                 self.managed_gap = bool(generation and (
                     not guard.managed_lease(generation)
                     or self.unified.status.get("file_policy") is not True))
             except (ValueError, OSError):
+                self.managed_identity = "0"*64
                 self.managed_gap = True
         if self.quick.dropped != self.early_drops:
             self.early_drops = self.quick.dropped
             self.lost_evidence()
+        marker = (self.event_losses, self.early_drops)
+        if marker != self.loss_marker:
+            self.loss_marker = marker
+            self.recheck_until = time.monotonic()+35
+        elif (self.recheck_until and time.monotonic() >= self.recheck_until
+              and self.watch_checked and self.reset_at is None and not self.sweeps
+              and not self.tasks.load()[1] and not self.quick.pending):
+            self.recheck_until = 0.
         data = self.unified.status
         unhealthy = (self.config_error or self.profile_error or self.integrity.get("valid") is not True
                       or self.managed_gap or self.coverage_errors or self.reset_at is not None or self.xdg_changed
@@ -684,7 +707,7 @@ class Monitor:
                 if not covered and self.lsm_scope is not False:
                     self.log.emit("error", "Kernel policy", "The Downloads folder is outside the supported kernel policy.")
                 self.lsm_scope = covered
-            changed = desktop_dirs() != self.roots
+            changed = desktop_dirs() != self.roots or xdg_dirs("Documents", "Pictures") != self.bulk
             if changed and not self.xdg_changed:
                 self.log.emit("error", "Desktop folders", "Desktop folder locations changed. Check monitor coverage.")
             self.xdg_changed = changed
@@ -758,6 +781,7 @@ class Monitor:
             self.log.emit("error", "Baseline", "Could not save the local baseline.")
 
     def problem(self, path, reason):
+        self.watch_checked = False
         self.lost_evidence()
         self.coverage_errors += 1
         if self.coverage_errors <= 20:
@@ -812,6 +836,46 @@ class Monitor:
                 except OSError as exc:
                     self.problem(path, exc.strerror)
 
+    def stalled(self):
+        return time.monotonic() - self.worker.last_progress > 180
+
+    def roots_watched(self):
+        home = Path.home()
+        required = {home/"Downloads", home/"Desktop", home/"Documents"}
+        if any(self.watches.paths.get(self.required_watches.get(path)) != path for path in required):
+            self.required_watches = {path: wd for wd, path in self.watches.paths.items() if path in required}
+        return self.required_watches.keys() == required
+
+    def scanner_state(self, info):
+        """Report live coverage without requiring the lease that this report gates."""
+        if info.get("on_demand"):
+            return "on_demand"
+        if (self.stop or self.worker.phase != "Monitoring" or self.worker.fatal
+                or not self.worker.is_alive() or not self.quick.is_alive() or not info.get("engine")
+                or not info.get("signatures") or not info.get("database") or self.stalled()):
+            return "engine"
+        if not -3600 <= time.time()-info.get("db_time", 0) < STALE:
+            return "definitions"
+        if self.config_error or self.profile_error or self.integrity.get("valid") is not True:
+            return "settings"
+        if (self.recheck_until or self.tasks.dropped or self.quick.dropped != self.early_drops
+                or self.event_losses != self.loss_marker[0]):
+            return "queue"
+        if (self.coverage_errors or self.reset_at is not None or self.xdg_changed or self.lsm_scope is False
+                or not self.watch_profile or not self.watch_checked or not self.roots_watched()):
+            return "watch"
+        if self.settings["browser_watch"] and (self.browser.status.get("state") != "observed"
+                                               or self.browser.status.get("gaps")):
+            return "browser"
+        data = self.unified.status
+        if (self.shield.get("state") in ("stale", "degraded") or self.kernel_alerts.state == "unavailable"
+                or self.kernel_denials.state == "unavailable" or data.get("file_policy") is not True
+                or data.get("mode") != "lsm" or data.get("partial") is not False or data.get("zones_unavailable")
+                or data.get("control") is not True or data.get("pending") is not False
+                or data.get("profile") not in ("strict", "lockdown")):
+            return "kernel"
+        return "ready"
+
     def publish(self):
         _, remaining = self.tasks.load()
         counts, info, _ = self.worker.summary()
@@ -827,6 +891,7 @@ class Monitor:
                     counts=counts, last_walk=self.last_reconcile, early_review_drops=self.quick.dropped,
                     last_drained=self.last_full, coverage_errors=self.coverage_errors,
                     event_losses=self.event_losses,
+                    scanner_state=self.scanner_state(info) if self.managed_identity else None,
                     learning_paused=self.settings["learn"] and self.profile.paused,
                     baseline=self.profile.summary(), power=self.power, browser=self.browser.status, shield=self.shield,
                     request_id=self.worker.request_id, protections=self.settings, config_error=self.config_error,
@@ -859,7 +924,7 @@ class Monitor:
                 now = time.monotonic()
                 if not self.worker.is_alive() or not self.quick.is_alive():
                     raise RuntimeError(self.worker.fatal or "scan worker exited")
-                if time.monotonic() - self.worker.last_progress > 180:
+                if self.stalled():
                     self.log.emit("error", "ClamAV", "Scan worker stalled. Restarting the monitor.")
                     raise RuntimeError("scan worker stalled")
                 if drops := self.tasks.take_drops():
@@ -867,6 +932,8 @@ class Monitor:
                     self.problem("inotify", "Live queue filled. Scheduling a new walk.")
                     self.reset_at = now
                 if self.reset_at is not None and now >= self.reset_at:
+                    self.watch_checked = False
+                    self.required_watches.clear()
                     self.watches.close()
                     self.watches = bh.Watches()
                     self.sweeps.clear()
@@ -916,6 +983,7 @@ class Monitor:
                             self.sweeps.popleft()
                             if not self.sweeps:
                                 self.last_reconcile = time.time()
+                                self.watch_checked = not self.coverage_errors and self.reset_at is None
                             break
                 if not (self.sweeps or self.tasks.load()[1] or drained):
                     if info:
@@ -939,7 +1007,13 @@ class Monitor:
                     published_request = request
                     self.publish()
                 if periodic:
-                    heartbeat(self.integrity, info)
+                    # Retry a failed enumeration or a removed root promptly.
+                    # Cap the retry rate while the underlying problem persists.
+                    if (self.managed_identity and not self.sweeps
+                            and (not self.watch_checked or not self.roots_watched())):
+                        sweep_at = min(sweep_at, now+30)
+                    heartbeat(self.integrity, info, self.managed_identity,
+                              self.scanner_state(info) if self.managed_identity else None)
                     publish_at = now + 2
                 self.reviews.wait(self.watches.fd, self.power["idle"] if walking else .4, self.shield_wake)
         finally:
@@ -959,8 +1033,9 @@ class Monitor:
 
 
 def serve():
-    if (Path(__file__).resolve() == Path("/usr/lib/hearthav/monitor.py") and guard.LSM
-            and os.readlink("/proc/self/exe") != guard.DESK):
+    launcher = guard.reader_launcher()
+    if (Path(__file__).resolve() == Path("/usr/lib/hearthav/monitor.py") and launcher
+            and os.readlink("/proc/self/exe") != launcher):
         raise RuntimeError("Use the installed HearthAV launcher for this monitor.")
     events.prepare()
     with os.fdopen(os.open(STATE / "monitor.lock", os.O_APPEND | os.O_CREAT | os.O_WRONLY |

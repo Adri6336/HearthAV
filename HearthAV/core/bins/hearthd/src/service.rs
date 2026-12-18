@@ -672,17 +672,17 @@ pub(super) fn run() -> Result<()> {
         }
     };
     if let Some(p) = plane.as_mut() {
-        let shells = config("readers")?;
-        if managed.is_some() && shells.is_none() {
-            return Err("missing managed shell roster".into());
+        let images = config("readers")?;
+        if managed.is_some() && images.is_none() {
+            return Err("missing managed interpreter roster".into());
         }
-        if shells
+        if images
             .as_ref()
             .is_some_and(|s| s.is_empty() || mode != "guarded")
         {
-            return Err("shell enrollment requires guarded mode and a nonempty roster".into());
+            return Err("interpreter enrollment requires guarded mode and a roster".into());
         }
-        let readers: Vec<_> = shells
+        let readers: Vec<_> = images
             .iter()
             .flat_map(|s| s.lines().map(Path::new))
             .collect();
@@ -990,7 +990,7 @@ pub(super) fn run() -> Result<()> {
         let Some(p) = host.plane.as_mut() else {
             continue;
         };
-        let frames = p.drain()?;
+        let frames = p.drain_service()?;
         active = !frames.is_empty();
         if !active {
             continue;

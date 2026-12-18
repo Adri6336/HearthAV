@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Derived from ../../lsm/gate.bpf.c. No entry in rules means observe only.
+#define HEARTH_UNIFIED_GATE
 #include "include/gate_policy.h"
+#ifndef HEARTH_MANAGED_GATE_TEST
 #include "include/isolation.h"
+#endif
 extern int bpf_path_d_path(const struct path *path, char *buf, unsigned long buf__sz) __ksym __weak;
 // The kfunc predates verifier trust in vma->vm_file. Mirror the kernel's
 // BTF trust declaration for a CO-RE existence check only. Never cast the VMA
@@ -13,7 +16,7 @@ struct vm_area_struct__safe_trusted_or_null { struct file *vm_file; };
 #define IFMT 0170000
 #define IFREG 0100000
 CONFIG(rules,__u32,struct policy,64);
-_Static_assert(sizeof(struct policy)==640 && __builtin_offsetof(struct policy,grants)==384, "file policy ABI");
+_Static_assert(sizeof(struct policy)==1040 && __builtin_offsetof(struct policy,grants)==784, "file policy ABI");
 _Static_assert(sizeof(struct identity)==80 && __builtin_offsetof(struct policy,readers)==144, "reader ABI");
 
 #define PATH_BYTES 4096
@@ -34,22 +37,28 @@ static __always_inline int check_interpreter(const struct policy *rule, struct b
     struct file *image = mm->exe_file;
     if (!image) return 0;
     struct inode *inode = image->f_inode;
-    __u64 ino = inode->i_ino;
-    __u32 dev = inode->i_sb->s_dev;
-#pragma unroll
-    for (int i = 0; i < INTERPRETERS; i++)
-        if (rule->readers[i].ino == ino && rule->readers[i].dev == dev) return 1;
+    if (reader_identity(rule, inode->i_sb->s_dev, inode->i_ino)) return 1;
     // Keep covering a distribution upgrade at the same canonical path.
     // This also lets the service retain its links while reporting drift.
     long n = bpf_d_path(&image->f_path, buf->bytes, PATH_BYTES);
     if (n < 1) return 1;
     if (n > PREFIX_SIZE) return 0;
+    // Compare zero-padded names in fixed words. Nested variable-length
+    // string walks at every classifier exit exceed the verifier budget.
+    __u32 name[PREFIX_SIZE / sizeof(__u32)] = {};
+    if (bpf_probe_read_kernel_str(name, sizeof(name), buf->bytes) != n) return 1;
 #pragma unroll
     for (int i = 0; i < INTERPRETERS; i++) {
-        for (int j = 0; j < PREFIX_SIZE; j++) {
-            if (rule->readers[i].name[j] != buf->bytes[j]) break;
-            if (!buf->bytes[j]) return 1;
+        __u32 diff = 0;
+        // Keep each comparison bounded without spilling all eight names
+        // onto the BPF stack shared with the denial telemetry path.
+#pragma clang loop unroll(disable)
+        for (unsigned j = 0; j < PREFIX_SIZE / sizeof(__u32); j++) {
+            __u32 word;
+            __builtin_memcpy(&word, rule->readers[i].name + j * sizeof(word), sizeof(word));
+            diff |= word ^ name[j];
         }
+        if (!diff) return 1;
     }
     return 0;
 }
@@ -80,22 +89,32 @@ static __always_inline int deny(__u32 scope) {
 // conservatively including matching components outside the account home.
 // For overlong paths also require the walk to reach the task's root mount.
 // No incomplete walk confers trust, even for an approved application.
-enum operation { READ_OPEN, WRITE_OPEN, EXECUTE, LINK };
-static __noinline int ancestry(struct dentry *d, int op) {
+enum operation { READ_OPEN, WRITE_OPEN, EXECUTE, LINK, READER_ALIAS };
+// Special entries in the frozen names map. Never use these as counter keys.
+#define HELD_COMPONENT 0x101
+#define VOLATILE_COMPONENT 0x102
+static __noinline int ancestry(struct dentry *d, int op, int managed) {
     for (int i = 0; i < 128; i++) {
         struct gate_component name = {};
         if (!d || bpf_probe_read_kernel_str(&name, sizeof(name), d->d_name.name) < 1)
             return UNRESOLVED;
         const __u32 *zone = bpf_map_lookup_elem(&names, &name);
         if (zone) {
-            if (op == LINK) return *zone;
-            if (op == EXECUTE && *zone == DOWNLOADS) return DOWNLOADS;
-            if (op != EXECUTE && *zone != DOWNLOADS &&
-                (op == WRITE_OPEN || (*zone != DOCUMENTS && *zone != STARTUP))) return *zone;
+            if (*zone == HELD_COMPONENT || *zone == VOLATILE_COMPONENT) {
+                if (managed && (op == EXECUTE ||
+                    (*zone == HELD_COMPONENT && (op == LINK || op == READER_ALIAS))))
+                    return DOWNLOADS;
+            } else {
+                if (op == LINK) return *zone;
+                if ((op == EXECUTE || op == READER_ALIAS) &&
+                    *zone == DOWNLOADS) return DOWNLOADS;
+                if ((op == READ_OPEN || op == WRITE_OPEN) && *zone != DOWNLOADS &&
+                    (op == WRITE_OPEN || (*zone != DOCUMENTS && *zone != GATE_STARTUP))) return *zone;
+            }
         }
         struct dentry *parent = d->d_parent;
         if (parent == d) {
-            if (op == LINK) return OTHER;
+            if (op == LINK || op == READER_ALIAS) return OTHER;
             struct task_struct *task = bpf_get_current_task_btf();
             return task->fs && task->fs->root.dentry == d ? OTHER : UNRESOLVED;
         }
@@ -104,10 +123,10 @@ static __noinline int ancestry(struct dentry *d, int op) {
     return UNRESOLVED;
 }
 
-static __always_inline int unresolved_path(const struct path *path, int op) {
+static __always_inline int unresolved_path(const struct path *path, int op, int managed) {
     struct task_struct *task = bpf_get_current_task_btf();
     if (!task->fs || task->fs->root.mnt != path->mnt) return deny(UNRESOLVED);
-    int scope = ancestry(path->dentry, op);
+    int scope = ancestry(path->dentry, op, managed);
     return scope == OTHER ? 0 : deny(scope);
 }
 
@@ -162,6 +181,13 @@ static __always_inline int restrict_path(struct file *file, int exec, __u32 prob
         }
     }
     if (anonymous || !file) return 0;
+    int managed = managed_readers(rule);
+    struct inode *target = file->f_inode;
+    // Cover a direct launch and the dynamic loader mapping the same image.
+    // Do not accept an unlinked backing file even when its owner is root.
+    if (exec && managed && (!target->i_nlink ||
+        unsafe_managed_image(target->i_uid.val, target->i_mode, prot & PROT_WRITE)))
+        return deny(MAPPING);
     int writing = 0;
     if (!exec) {
         if ((file->f_inode->i_mode & IFMT) != IFREG) return 0;
@@ -185,17 +211,23 @@ static __always_inline int restrict_path(struct file *file, int exec, __u32 prob
     int scope = UNRESOLVED;
     if (n == -ENAMETOOLONG && (rule->core || exec == PROTECT)) {
         int op = exec ? EXECUTE : writing ? WRITE_OPEN : READ_OPEN;
-        int result = unresolved_path(&file->f_path, op);
+        int result = unresolved_path(&file->f_path, op, managed);
         if (result || !reading || !rule->readers[0].ino) return result;
     } else if (n < 1) {
         if (exec || rule->core) return deny(UNRESOLVED);
     } else {
         scope = classify_access(rule, buf->bytes, exec, writing, reading);
+        // The visible path can be outside the held tree on a bind mount.
+        // Check the underlying ancestry for user-owned files there too.
+        if (scope == OTHER && managed && reading && target->i_uid.val &&
+            (target->i_nlink > 1 ||
+             ancestry(file->f_path.dentry->d_parent, READER_ALIAS, 1) != OTHER))
+            scope = DOWNLOADS;
         if (scope == OTHER) return 0;
         if (exec) return deny(scope);
         if (rule->core && scope != DOWNLOADS) return enforce_scope(rule, scope);
     }
-    // Keep registered shell reads separate from ordinary scans. Check
+    // Keep registered interpreter reads separate from ordinary scans. Check
     // interpreter identity only for held paths or an incomplete path walk.
     return check_interpreter(rule, buf) ? deny(scope) : 0;
 }
@@ -259,7 +291,7 @@ static __always_inline int gate_mutation(const struct path *path, struct dentry 
     long n = bpf_d_path((struct path *)path, buf->bytes, PATH_BYTES);
     if (n == -ENAMETOOLONG) {
         if (link) return deny(UNRESOLVED);
-        return unresolved_path(path, WRITE_OPEN);
+        return unresolved_path(path, WRITE_OPEN, managed_readers(rule));
     }
     if (n < 1 || n > PATH_BYTES) return deny(UNRESOLVED);
     if (leaf) {
@@ -314,7 +346,7 @@ int BPF_PROG(hearth_link, struct dentry *source, const struct path *dir,
     __u32 uid = bpf_get_current_uid_gid();
     const struct policy *rule = bpf_map_lookup_elem(&rules, &uid);
     if (!rule || !rule->core) return 0;
-    int scope = ancestry(source, LINK);
+    int scope = ancestry(source, LINK, managed_readers(rule));
     if (scope != OTHER) return deny(scope == UNRESOLVED ? UNRESOLVED : HARDLINK);
     return gate_mutation(dir, dest, 1);
 }

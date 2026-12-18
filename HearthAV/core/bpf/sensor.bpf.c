@@ -66,7 +66,7 @@ static __noinline void lineage(struct frame *e) {
     bpf_map_update_elem(&proc_lineage_map,&self,&next,BPF_ANY);
 }
 
-static __noinline void emit(struct frame *e) {
+static __noinline int emit(struct frame *e) {
     if (!e->reason && (e->kind == FORK || e->kind == EXEC)) lineage(e);
     enrich(e);
     // A system UID can never name one of the reserved counters. Only
@@ -78,18 +78,9 @@ static __noinline void emit(struct frame *e) {
         count = bpf_map_lookup_elem(&drops, &key);
     }
     if (count) e->dropped = *count;
-    struct delivery_stats *stats = 0;
-    if (e->reason == STRICT_DENY || e->reason == UDP_PACKET_DENIED) {
-        stats = delivery_counts();
-        if (stats) {
-            if (e->reason == STRICT_DENY) __sync_fetch_and_add(&stats->socket_denied,1);
-            else __sync_fetch_and_add(&stats->packet_denied,1);
-        }
-    }
     long rc = e->reason && e->reason != SHADOW ?
         bpf_ringbuf_output(&rb_priority,e,sizeof(*e),0) :
         bpf_ringbuf_output(&rb_telemetry,e,sizeof(*e),0);
-    if (!rc && stats) __sync_fetch_and_add(&stats->queued,1);
     if (rc && count) {
         __sync_fetch_and_add(count,1);
         // Publish only after the individual count so a racing read either
@@ -102,6 +93,7 @@ static __noinline void emit(struct frame *e) {
         struct process_key key = {e->start,e->pid,0};
         bpf_map_delete_elem(&proc_lineage_map,&key);
     }
+    return !rc;
 }
 
 static __noinline __u32 component_label(const unsigned char *name, __u64 n) {

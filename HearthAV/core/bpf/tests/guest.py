@@ -319,6 +319,7 @@ def main():
     persistence.add_argument("--recovery", type=Path, metavar="BINARY", help="test start limit and recovery unit")
     parser.add_argument("--guarded", action="store_true", help="opt the daemon into the experimental object guard")
     parser.add_argument("--controls", help="path to hearth-ctl for the Strict app guest")
+    parser.add_argument("--udp-load", action="store_true", help="stress bound UDP reports in the dual-stack controls guest")
     parser.add_argument("--barrier", help="path to hearth-recovery for managed local-only recovery")
     parser.add_argument("--jobs", help="path to hearth-ctl for the online service lifecycle guest")
     parser.add_argument("--kernel", required=True)
@@ -343,6 +344,8 @@ def main():
         parser.error("--reboots requires a separate --systemd --firewall guest")
     if args.controls and (not args.firewall or args.no_bpf_lsm or args.handover or args.recovery):
         parser.error("--controls requires an ordinary LSM --firewall guest")
+    if args.udp_load and not args.controls:
+        parser.error("--udp-load requires --controls")
     if args.barrier and not (args.controls and args.systemd and args.guarded):
         parser.error("--barrier requires --systemd --guarded --controls")
     if args.jobs and (not args.systemd or args.no_bpf_lsm or args.controls or args.handover or args.recovery):
@@ -433,6 +436,8 @@ def main():
             stage_handover(root, args.recovery)
         if args.controls:
             runpy.run_path(str(Path(__file__).with_name("controls.py")))["stage"](root,args.firewall,args.systemd,args.guarded)
+            if args.udp_load:
+                (root/"udp-load").touch()
         if args.jobs:
             runpy.run_path(str(Path(__file__).with_name("online.py")))["stage"](root)
         if args.reboots:
@@ -468,6 +473,8 @@ def main():
             raise SystemExit("Feed map verification failed")
         if args.controls and "DEDICATED_APP_CONTROLS_PASS" not in text.splitlines():
             raise SystemExit("Application controls failed")
+        if args.udp_load and "UDP_LOAD_PASS" not in text.splitlines():
+            raise SystemExit("UDP report stress check failed")
         if args.controls and args.guarded and args.systemd and "MANAGED_ROSTER_PASS" not in text.splitlines():
             raise SystemExit("Managed readiness failed")
         if args.barrier and "LOCAL_ONLY_RECOVERY_PASS" not in text.splitlines():

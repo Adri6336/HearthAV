@@ -198,7 +198,7 @@ class ManagedDispatch(unittest.TestCase):
                 monitor.serve()
 
     def test_warm_and_cold_jobs(self):
-        with patch.object(subprocess, "Popen") as launch:
+        with patch.object(subprocess, "Popen") as launch, patch.object(guard, "verify", return_value={"ok": True}):
             for warm in (False, True):
                 notify.launch(warm=warm)
                 args, opts = launch.call_args

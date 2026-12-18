@@ -236,7 +236,10 @@ STOP_GRACE = 3
 
 
 def launch(*, warm=False):
-    command = [guard.DESK, "respond"] if MANAGED and guard.LSM else RESPONDER
+    launcher = guard.reader_launcher() if MANAGED else None
+    if launcher:
+        guard.verify_reader(launcher)
+    command = [launcher, "respond"] if launcher else RESPONDER
     return subprocess.Popen(
         [*command, "--warm"] if warm else command,
         stdin=subprocess.PIPE if warm else subprocess.DEVNULL,
@@ -341,7 +344,7 @@ class WarmRelay:
                     self.idle_check = clock + 130  # Full engine startup timeout plus one relay poll.
                     os.set_blocking(self.worker.stdin.fileno(), False)
                     os.set_blocking(self.worker.stdout.fileno(), False)
-                except OSError:
+                except (OSError, ValueError):
                     if self.worker is not None:
                         self.worker.stdin.close()
             return True, finished

@@ -187,14 +187,13 @@ impl Pipeline {
             _ => (),
         }
 
-        let mut proc = self.graph.begin(&e);
-        let family = proc.lineage.clone();
-        let mut l = family.lock().unwrap();
         // A bound UDP send already has a normal activity frame from
         // socket_sendmsg. Its later packet verdict may arrive first via
         // the priority lane. Apply exclusion and the same lineage cooldown
         // in either order, without a second score, transition or observation.
         if matches!(e.reason, Reason::PacketDenied | Reason::PacketShadow) {
+            let family = self.graph.packet_lineage(&e);
+            let mut l = family.lock().unwrap();
             l.exclude();
             if let Some(rule) = rules::reason_rule(e.reason).filter(|&r| l.report(r, e.ts)) {
                 cards.push(Card {
@@ -210,10 +209,11 @@ impl Pipeline {
                     ..Card::default()
                 });
             }
-            drop(l);
-            self.graph.finish(&e, proc, false);
             return Ok(cards);
         }
+        let mut proc = self.graph.begin(&e);
+        let family = proc.lineage.clone();
+        let mut l = family.lock().unwrap();
         let known = self.graph.lookup(&e, &mut l);
         let source = rules::provenance(&e, &mut proc, &mut l, known);
         if e.kind == Kind::Exec && e.reason == Reason::None {
@@ -417,6 +417,32 @@ mod udp_tests {
         f[123] = 17;
         f[124] = reason as u8;
         f
+    }
+
+    #[test]
+    fn delayed_packet_verdicts_share_the_exited_actors_cooldown() -> Result<(), &'static str> {
+        for reason in [Reason::PacketDenied, Reason::PacketShadow] {
+            let mut pipeline = Pipeline::default();
+            let mut exit = make_frame(SECOND + 4, Reason::None);
+            exit[60] = Kind::Exit as u8;
+            exit[64] = 0;
+            exit[104..].fill(0);
+            let first = make_frame(SECOND + 1, reason);
+            assert_eq!(pipeline.feed(&first)?.len(), 1);
+            assert!(pipeline.feed(&exit)?.is_empty());
+            let mut delayed = make_frame(SECOND + 2, reason);
+            assert!(pipeline.feed(&delayed)?.is_empty());
+            // A recycled PID does not reuse that cooldown.
+            delayed[8] = 2;
+            assert_eq!(pipeline.feed(&delayed)?.len(), 1);
+            // An unseen verdict that arrives after EXIT is still reported.
+            let mut cold = Pipeline::default();
+            cold.feed(&make_frame(SECOND, Reason::None))?;
+            cold.feed(&exit)?;
+            assert_eq!(cold.feed(&first)?.len(), 1);
+            assert!(cold.feed(&first)?.is_empty());
+        }
+        Ok(())
     }
 
     #[test]

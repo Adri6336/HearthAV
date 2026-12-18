@@ -21,7 +21,12 @@
 #define WIDE(s) WIDE_(s)
 #define RUNTIME "/usr/lib/python" TEXT(PY_MAJOR_VERSION) "." TEXT(PY_MINOR_VERSION)
 #define SYSTEM_GI "/usr/lib/python3/dist-packages"
-#define DESK "/usr/lib/hearthav-lsm/hearth-desk"
+#ifdef HEARTH_UNIFIED
+#define LAUNCHER_DIR "/usr/lib/hearthav-core"
+#else
+#define LAUNCHER_DIR "/usr/lib/hearthav-lsm"
+#endif
+#define DESK LAUNCHER_DIR "/hearth-desk"
 #define MAIN "/usr/lib/hearthav/hearthav"
 #define RESPONSE "/usr/lib/hearthav/response.py"
 #define NOTIFY "/run/systemd/notify"
@@ -75,7 +80,7 @@ static int ordinary(void) {
 
 static int trusted(const struct invocation *job) {
     static const char *const dirs[] = {"/", "/usr", "/usr/lib", "/usr/lib/hearthav",
-        "/usr/lib/hearthav-lsm", RUNTIME, RUNTIME "/lib-dynload"};
+        LAUNCHER_DIR, RUNTIME, RUNTIME "/lib-dynload"};
     struct stat st, exe;
     for(size_t i=0; i<sizeof(dirs)/sizeof(*dirs); i++)
         if(lstat(dirs[i], &st) || !S_ISDIR(st.st_mode) || st.st_uid || (st.st_mode & 0022)) return 0;

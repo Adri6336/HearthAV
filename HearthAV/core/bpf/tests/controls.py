@@ -28,6 +28,10 @@ set -e
 /bin/hearth-ip netns exec server /bin/hearth-ip addr add 198.51.100.2/24 dev remote0
 /bin/hearth-ip netns exec server /bin/hearth-ip link set remote0 up
 /bin/hearth-ip netns exec server /bin/hearth-ip -6 addr add 2001:db8:7::2/64 dev remote0 nodad
+if test -e /udp-load; then
+    touch /home/alex/Downloads/udp-load
+    chmod 0644 /home/alex/Downloads/udp-load
+fi
 /bin/desktop udp-replies
 /bin/hearth-ip netns exec server /bin/controls listen &
 server=$!

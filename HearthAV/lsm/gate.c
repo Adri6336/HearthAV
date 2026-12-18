@@ -47,6 +47,14 @@ int main(int argc, char **argv) {
     // Only the embedded BPF object and the validated, frozen policy are loaded.
     struct bpf_object *obj = bpf_object__open_mem(program, sizeof(program), NULL);
     if (!obj || libbpf_get_error(obj)) return 1;
+    // This single-account loader cannot consume the unified reader layout.
+    struct bpf_map *policy_map = bpf_object__find_map_by_name(obj, "rules");
+    if (!policy_map || libbpf_get_error(policy_map) ||
+        bpf_map__key_size(policy_map) != sizeof(unsigned int) ||
+        bpf_map__value_size(policy_map) != sizeof(p) || bpf_map__max_entries(policy_map) != 1) {
+        fputs("Incompatible embedded file policy map\n", stderr);
+        return 1;
+    }
     const char *const programs[] = {"hearth_exec", "hearth_mmap", "hearth_open", "hearth_mprotect",
                                     "hearth_ptrace", "hearth_link",
                                     "hearth_truncate", "hearth_unlink", "hearth_rmdir", "hearth_rename"};

@@ -46,4 +46,8 @@ Managed monitoring requires full signatures. A quick-only trial result elsewhere
 
 ## Evaluation boundary
 
-The explicit staging workflow does not intercept arbitrary launches or automatically track origins across unrelated copies. Separate managed kernel rules cover direct execution and enrolled shell opens under literal Downloads and the in-home vault. Other applications in the same account can still read held content. Other interpreters, aliases, copies elsewhere and existing descriptors can fall outside those restrictions. A quoted preview is intentionally limited to raw bytes. Full document rendering, general script confinement and a compromise-resistant external backup remain separate requirements.
+A guarded trial with a reader roster and a managed deployment both apply the [kernel file rules](core/bpf/README.md#managed-activation-checks) before a background scan completes. Direct launches and file-backed executable mappings require root-owned regular files without group or other write access. This covers a user-owned native program moved elsewhere. AppImages and locally built native extensions can stop working.
+
+Enrolled interpreters cannot open files for reading under Downloads, Desktop, the in-home vault, `/media` or `/run/media`. The restriction includes ordinary data. The managed scanner uses the packaged `hearth-desk` with fixed commands. A damaged installation stops that route. A successful restore does not change these rules.
+
+Explicit staging does not preserve origin across arbitrary copies. Other applications in the same account can read held content. Scripts moved outside the covered directories, unregistered interpreters, streams, inherited descriptors and anonymous generated code still need separate controls. A quoted preview is intentionally limited to raw bytes. Full document rendering, general script confinement and a compromise-resistant external backup remain separate requirements.

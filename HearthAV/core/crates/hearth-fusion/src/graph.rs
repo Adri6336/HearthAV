@@ -11,6 +11,8 @@ use std::sync::{
 };
 
 const PROCESS_LIMIT: usize = 16384;
+// One full reader batch can separate a packet verdict from its process exit.
+const EXIT_LIMIT: usize = 1024;
 const ARTIFACT_LIMIT: usize = 16384;
 const PROCESS_IDLE: u64 = 300 * SECOND;
 const ORIGIN_WINDOW: u64 = 900 * SECOND;
@@ -230,6 +232,7 @@ fn key(e: &Event) -> ProcessKey {
 #[derive(Default)]
 pub struct Graph {
     processes: Lru<ProcessKey, Process>,
+    exited: Lru<ProcessKey, (u64, Arc<Mutex<Lineage>>)>,
     artifacts: Lru<FileId, Artifact>,
     serial: u64,
 }
@@ -244,7 +247,25 @@ impl Graph {
     }
 
     pub fn exit(&mut self, e: &Event) {
-        self.processes.remove(key(e));
+        if let Some(process) = self.processes.remove(key(e)) {
+            self.exited
+                .insert(key(e), (e.ts, process.lineage), EXIT_LIMIT);
+        }
+    }
+
+    /// The normal lane can deliver EXIT before an already submitted packet
+    /// supplement. Keep a bounded link to its cooldown and learning exclusion.
+    /// Only older verdicts for that exact UID, PID, start and zone qualify.
+    pub fn packet_lineage(&mut self, e: &Event) -> Arc<Mutex<Lineage>> {
+        if let Some((end, family)) = self.exited.peek(key(e)) {
+            if recent(*end, e.ts, COOLDOWN) {
+                return family.clone();
+            }
+        }
+        let process = self.begin(e);
+        let family = process.lineage.clone();
+        self.finish(e, process, false);
+        family
     }
 
     pub fn begin(&mut self, e: &Event) -> Process {

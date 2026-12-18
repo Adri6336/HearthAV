@@ -56,6 +56,10 @@ def main():
             run("cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
                 "-D_FORTIFY_SOURCE=2", "lsm/test_gate.c", "-o", "test-lsm")
             run("./test-lsm")
+            run("cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
+                "-D_FORTIFY_SOURCE=2", ROOT/"lsm/test_managed.c", "-o", "test-managed")
+            run("./test-managed")
+            run(sys.executable, "-IB", "lsm/test_desk.py")
             run(sys.executable, "-IBS", "sandbox/test_sandbox.py")
         if args.session:
             run(sys.executable, "-IBS", "apparmor/test_session.py")

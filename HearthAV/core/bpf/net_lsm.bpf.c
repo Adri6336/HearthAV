@@ -84,7 +84,23 @@ static __noinline void network_event(struct dns_key *k,__u16 host,int type,__u32
         e.protocol = type == 1 ? 6 : 17;
         e.category = category;
         __builtin_memcpy(e.ip, k->ip, sizeof(e.ip));
-        emit(&e);
+        // Count a monitored decision even when the destination ring is
+        // full. Keep firewall-only accounting off file and process hooks.
+        struct delivery_stats *stats = 0;
+        int preview = reason == SHADOW || reason == UDP_PACKET_SHADOW;
+        if (preview || reason == STRICT_DENY || reason == UDP_PACKET_DENIED) {
+            stats = delivery_counts();
+            if (stats) {
+                if (reason == STRICT_DENY) __sync_fetch_and_add(&stats->socket_denied,1);
+                else if (reason == UDP_PACKET_DENIED) __sync_fetch_and_add(&stats->packet_denied,1);
+                else if (reason == SHADOW) __sync_fetch_and_add(&stats->preview_socket,1);
+                else __sync_fetch_and_add(&stats->preview_packet,1);
+            }
+        }
+        if (emit(&e) && stats) {
+            if (preview) __sync_fetch_and_add(&stats->preview_queued,1);
+            else __sync_fetch_and_add(&stats->queued,1);
+        }
     }
 }
 

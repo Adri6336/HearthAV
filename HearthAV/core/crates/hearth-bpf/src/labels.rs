@@ -94,6 +94,11 @@ pub const LABELS: &[(&str, u32)] = &[
 ];
 // lsm/config.c fallback names for unresolved paths.
 pub const NAMES: &[(&str, u32)] = &[
+    ("Desktop", 0x101), // HELD_COMPONENT, managed readers only
+    ("quarantine", 0x101),
+    ("media", 0x101),
+    ("tmp", 0x102), // VOLATILE_COMPONENT, managed execution only
+    ("shm", 0x102),
     ("Downloads", 1),        // DOWNLOADS
     ("Documents", 6),        // DOCUMENTS
     (".ssh", 2),             // SSH

@@ -17,6 +17,7 @@
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "../include/udp_depth.h"
 
 static int channel(const char *role) {
     struct sockaddr_un address = {.sun_family = AF_UNIX};
@@ -430,7 +431,85 @@ static int udp_listener(int family, int port) {
                          family==AF_INET6?sizeof(struct sockaddr_in6):sizeof(struct sockaddr_in)));
     return s;
 }
-static void udp_reply(int family,int preview,unsigned before) {
+static unsigned long long metric(const char *snapshot,const char *key);
+// Exercise the exact depth logic even on a guest where no packet happens
+// to interrupt another. Neither missing entries nor overflow can authorize
+// a report. An inner return leaves the outer decision pending.
+static void udp_pairing(void) {
+    unsigned depth=0;
+    assert(!udp_outer_return(&depth));
+    for(unsigned nested=1;nested<=UDP_MAX_DEPTH;nested++) {
+        for(unsigned i=0;i<nested;i++) {
+            depth=udp_enter(depth);
+            assert(depth==i+1);
+        }
+        for(unsigned i=1;i<nested;i++) assert(!udp_outer_return(&depth));
+        assert(udp_outer_return(&depth) && !depth);
+        assert(!udp_outer_return(&depth));
+    }
+    depth=udp_enter(UDP_MAX_DEPTH);
+    assert(!depth && !udp_outer_return(&depth));
+    puts("UDP_PAIRING_PASS");
+}
+// Exercise many distinct flows per lineage, alternating address families.
+// The reply/DHCP checks and per-process polls remain required.
+static void udp_load(int preview,unsigned before_count) {
+    enum { ACTORS=8, FLOWS=64 };
+    char before[1025];
+    strcpy(before,admin("delivery"));
+    pid_t workers[ACTORS];
+    for(int i=0;i<ACTORS;i++) {
+        pid_t child=workers[i]=fork();
+        assert(child>=0);
+        if(!child) {
+            assert(!setgroups(0,NULL) && !setgid(1000) && !setuid(1000));
+            int family=(i%2)?AF_INET6:AF_INET;
+            const char *peer=(i%2)?"2001:db8:7::2":"198.51.100.2";
+            socklen_t len=(i%2)?sizeof(struct sockaddr_in6):sizeof(struct sockaddr_in);
+            int fd=udp_listener(family,16100+i);
+            for(int j=0;j<FLOWS;j++) {
+                struct sockaddr_storage dst=address(family,peer,17000+j);
+                int rc=sendto(fd,"",0,0,(struct sockaddr *)&dst,len);
+                assert(preview ? rc==0 : rc<0 && errno==EPERM);
+            }
+            close(fd);
+            _exit(0);
+        }
+    }
+    for(int i=0;i<ACTORS;i++) {
+        int status=0;
+        assert(waitpid(workers[i],&status,0)==workers[i] && WIFEXITED(status) && !WEXITSTATUS(status));
+    }
+    const char *after=admin("delivery");
+#define DELTA(key) (metric(after,"\"" key "\":")-metric(before,"\"" key "\":"))
+    const unsigned attempts=ACTORS*FLOWS;
+    for(int n=0;n<50;n++) {
+        if((preview ? DELTA("preview_received") : DELTA("received"))>=attempts) break;
+        usleep(30000);
+        after=admin("delivery");
+    }
+    fprintf(stderr,"UDP load baseline: %s\nUDP load output: %s\n",before,after);
+    assert(DELTA("udp_candidates")==attempts && DELTA("udp_matched")==attempts);
+    assert(!DELTA("all_ring_drops") && !DELTA("udp_expired") && !DELTA("udp_changed"));
+    if(preview) {
+        assert(DELTA("preview_packet")==attempts && DELTA("preview_queued")==attempts);
+        assert(DELTA("preview_received")==attempts && DELTA("preview_grouped")==attempts-ACTORS);
+        pid_t poller=fork();
+        assert(poller>=0);
+        if(!poller) {
+            assert(!setgroups(0,NULL) && !setgid(1000) && !setuid(1000));
+            udp_report(1,before_count+ACTORS);
+            _exit(0);
+        }
+        int status=0;
+        assert(waitpid(poller,&status,0)==poller && WIFEXITED(status) && !WEXITSTATUS(status));
+    } else {
+        assert(DELTA("packet_denied")==attempts && DELTA("queued")==attempts);
+        assert(DELTA("received")==attempts && DELTA("grouped")==attempts-ACTORS);
+    }
+#undef DELTA
+}
+static void udp_reply(int family,int preview,unsigned before,int round) {
     alarm(12);
     int v6=family==AF_INET6;
     const char *host=v6?"2001:db8:7::1":"198.51.100.1";
@@ -479,7 +558,7 @@ static void udp_reply(int family,int preview,unsigned before) {
         unsigned value=0;
         assert(count && sscanf(count+3,"%u",&value)==1 && value==before);
     }
-    struct sockaddr_storage other=address(family,peer,16005);
+    struct sockaddr_storage other=address(family,peer,16005+round);
     int rc=sendto(service,"",0,0,(struct sockaddr *)&other,len);
     assert(preview ? rc==0 : rc<0 && errno==EPERM);
     close(service);
@@ -488,6 +567,8 @@ static void udp_reply(int family,int preview,unsigned before) {
 
 static void udp_replies(void) {
     alarm(75);
+    int load=!access("/udp-load",F_OK);
+    if(load) udp_pairing();
     const char *profiles[]={"shadow","strict","lockdown"};
     for(unsigned i=0;i<3;i++) {
         char change[1024], rollback[100];
@@ -501,11 +582,28 @@ static void udp_replies(void) {
         assert(!strncmp(reply,"pending ",8) && strlen(reply)==72);
         n=snprintf(rollback,sizeof(rollback),"rollback %s",reply+8);
         assert(n>0 && (size_t)n<sizeof(rollback));
-        for(unsigned stack=0;stack<2;stack++) {
+        // Ordinary opens occupy the normal ring while the two original
+        // per-socket checks and fresh destinations exercise the other lane.
+        pid_t reader=0;
+        if(load) {
+            reader=fork();
+            assert(reader>=0);
+            if(!reader) {
+                assert(!setgroups(0,NULL) && !setgid(1000) && !setuid(1000));
+                for(int n=0;n<8192;n++) {
+                    int fd=open("/home/alex/Downloads/udp-load",O_RDONLY|O_CLOEXEC);
+                    assert(fd>=0 && !close(fd));
+                }
+                _exit(0);
+            }
+        }
+        unsigned checks=load?8:2;
+        for(unsigned trial=0;trial<checks;trial++) {
+            unsigned stack=trial%2;
             pid_t child=fork();
             assert(child>=0);
             if(!child) {
-                udp_reply(stack?AF_INET6:AF_INET,i==0,stack);
+                udp_reply(stack?AF_INET6:AF_INET,i==0,trial,trial/2);
                 _exit(0);
             }
             int status=0;
@@ -516,9 +614,15 @@ static void udp_replies(void) {
                 assert(0 && "UDP reply trial failed");
             }
         }
+        if(load) {
+            int status=0;
+            assert(waitpid(reader,&status,0)==reader && WIFEXITED(status) && !WEXITSTATUS(status));
+            udp_load(i==0,checks);
+        }
         assert(!strcmp(admin(rollback),"restored"));
         printf("UDP_%s_DUAL_REPLY_DHCP_NEW_PEER_PASS\n",profiles[i]);
     }
+    if(load) puts("UDP_LOAD_PASS");
 }
 
 // The fixture is the only source of Strict/Lockdown attempts. Two refused
@@ -529,10 +633,18 @@ static unsigned long long metric(const char *snapshot,const char *key) {
     assert(field && sscanf(field+strlen(key),"%llu",&count)==1);
     return count;
 }
-static void delivery_check(const char *before,int stacks) {
+static void delivery_check(const char *before,int stacks,int preview) {
     const char *after=admin("delivery");
-    fprintf(stderr,"strict delivery: %s\n",after);
+    fprintf(stderr,"%s delivery: %s\n",preview?"preview":"strict",after);
 #define DELTA(key) (metric(after,"\"" key "\":")-metric(before,"\"" key "\":"))
+    if(preview) {
+        unsigned long long attempts=1+5*stacks;
+        assert(DELTA("preview_socket")==attempts-3*stacks && DELTA("preview_packet")==3ULL*stacks);
+        assert(DELTA("preview_queued")==attempts && DELTA("preview_received")==attempts);
+        assert(!DELTA("preview_grouped") && !DELTA("preview_invalid"));
+        puts("PREVIEW_DELIVERY_ACCOUNTING_PASS");
+        return;
+    }
     unsigned long long attempts=2+5*stacks;
     assert(DELTA("socket_denied")==attempts-3*stacks && DELTA("packet_denied")==3ULL*stacks);
     assert(DELTA("queued")==attempts && DELTA("received")==attempts);
@@ -595,7 +707,7 @@ static void profile_trial(const char *profile) {
         }
         printf("UDP_%s_V%d_FRESH_BOUND_AUTOMATIC_FIXED_CONNECTED_PASS\n",profile,stack?6:4);
     }
-    if(!preview && strstr(before,"\"udp_observer\":1")) delivery_check(before,dual+1);
+    if(strstr(before,"\"udp_observer\":1")) delivery_check(before,dual+1,preview);
     if(dual) {
         child=fork();
         assert(child>=0);

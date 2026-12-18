@@ -91,12 +91,13 @@ def trust():
     return keys
 
 
-def transfer(source, limit, destination=None):
+def transfer(source, limit, destination=None, *, denied_reader=False):
     """Stream once from a pinned regular file, without activating special files."""
     fd = os.open(source, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC)
     try:
         st = os.fstat(fd)
-        require(stat.S_ISREG(st.st_mode) and 0 < st.st_size <= limit and st.st_nlink == 1,
+        require(stat.S_ISREG(st.st_mode) and 0 < st.st_size <= limit and
+                (st.st_nlink == 1 or denied_reader and destination is None and st.st_nlink > 1),
                 "Unexpected file type, link count or size for "+source.name)
         h = hashlib.sha256()
         remaining = st.st_size

@@ -1,6 +1,6 @@
 # HearthAV 4.1 · Linux desktop guide
 
-**Desktop source version `4.1.0~rc2~dev6.0`.** Use the [isolated build instructions](#rebuild-from-source) and [unified test report](UNIFIED.md) to evaluate this unsigned candidate in a disposable guest. The [installation instructions](#installation-and-rebuild) use the signed 4.0.0 archive. Keep its installer, source and package together.
+**Desktop source version `4.1.0~rc2~dev6.1`.** Use the [isolated build instructions](#rebuild-from-source) and [unified test report](UNIFIED.md) to evaluate this unsigned candidate in a disposable guest. The [installation instructions](#installation-and-rebuild) use the signed 4.0.0 archive. Keep its installer, source and package together.
 
 ## Novel defense core
 
@@ -195,7 +195,7 @@ cd "$work/HearthAV" || exit 1
 ./build-shield.sh
 python3 -I -B package.py
 ./hearthav --version
-dpkg-deb --info hearthav_4.1.0~rc2~dev6.0_amd64.deb
+dpkg-deb --info hearthav_4.1.0~rc2~dev6.1_amd64.deb
 ./test_security.py
 ~~~
 

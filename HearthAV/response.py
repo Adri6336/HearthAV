@@ -562,19 +562,24 @@ def run():
 
 def managed_run():
     """A timer can drain opt-in responses while no desktop relay exists."""
-    if not notify.MANAGED or not guard.managed_generation():
+    generation = guard.managed_generation()
+    if not notify.MANAGED or not generation:
         raise ValueError("Managed enrollment required")
-    if guard.LSM and os.readlink("/proc/self/exe") != guard.DESK:
+    launcher = guard.reader_launcher()
+    if not launcher:
+        raise ValueError("Missing managed scanner launcher")
+    if os.readlink("/proc/self/exe") != launcher:
         # Use the installed reader and the existing independent response route.
-        if not guard.verify()["ok"]:
-            raise ValueError("Installed reader verification failed")
-        os.execve(guard.DESK, [guard.DESK, "respond", "--managed"], {"PATH": "/usr/bin:/bin", "HOME": str(scanner.HOME)})
+        guard.verify_reader(launcher)
+        os.execve(launcher, [launcher, "respond", "--managed"], {"PATH": "/usr/bin:/bin", "HOME": str(scanner.HOME)})
     with ExitStack() as stack:
+        busy = False
         try:
             stack.enter_context(exclusive())
         except BlockingIOError:
-            # A desktop verifier already holds the same directory lock.
-            return 0
+            # A warm desktop verifier can legitimately own the lock for
+            # hours. Check for missed deadlines without racing it for claims.
+            busy = True
         log = stack.enter_context(closing(events.Log()))
         if not log.db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='responses'").fetchone():
             return 0
@@ -584,6 +589,10 @@ def managed_run():
             if not log.begin_verified()["valid"]:
                 raise ValueError("Unverified response queue")
             now = int(time.time())
+            if busy:
+                expired = db.execute("SELECT 1 FROM responses WHERE claimed=0 AND created<? LIMIT 1",
+                                     (now - TTL,)).fetchone()
+                return 2 if expired else 0
             for ident, name in db.execute(
                 """SELECT event_id,path FROM responses JOIN events ON events.id=event_id
                    WHERE claimed=0 AND created<? ORDER BY event_id LIMIT ?""", (now - TTL, LIMIT)
@@ -592,6 +601,10 @@ def managed_run():
                 ledger.add(db, "response_expired", "automatic", event_id=ident)
                 events.append_event(db, now, "limit", name,
                                     "Verification expired. Leave this file closed and rescan it.", "", None)
+        # The first successful timer run is part of boot admission. Fresh
+        # requests must remain pending until the independent lease exists.
+        if not guard.managed_lease(generation):
+            return 0
         with OnDemand() as engine:
             return drain(log, engine, pending(log, LIMIT))
 

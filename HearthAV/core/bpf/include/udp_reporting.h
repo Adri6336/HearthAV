@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #pragma once
+#include "udp_depth.h"
 // An LSM socket hook cannot tell if a bound UDP socket is replying. Correlate
 // one named send per thread with the later nftables decision. Never queue or
 // alter packets, write a verdict, or retain pointers, packet bytes or payload.
 struct udp_attempt {
     struct dns_key peer;
     __u64 when, birth, epoch, cgroup;
-    __u32 uid, active;
+    __u32 uid, depth;
     __u16 source, port;
 };
 STATE(udp_namespace,__u32);
@@ -105,6 +106,25 @@ static __noinline int original_udp(struct sk_buff *skb, struct udp_attempt *atte
                                        !byte_diff(&target,attempt->peer.ip,16);
 }
 
+static __always_inline int same_attempt(struct udp_attempt *attempt) {
+    __u32 zero = 0;
+    struct task_struct *task = bpf_get_current_task_btf();
+    __u64 *epoch = bpf_map_lookup_elem(&global_policy_epoch,&zero);
+    if (!epoch || *epoch != attempt->epoch || attempt->birth != task->start_boottime ||
+        attempt->cgroup != bpf_get_current_cgroup_id() ||
+        attempt->uid != (__u32)bpf_get_current_uid_gid()) {
+        struct delivery_stats *stats = delivery_counts();
+        if (stats) __sync_fetch_and_add(&stats->udp_changed,1);
+        return 0;
+    }
+    if (bpf_ktime_get_ns() - attempt->when > 500000000ULL) {
+        struct delivery_stats *stats = delivery_counts();
+        if (stats) __sync_fetch_and_add(&stats->udp_expired,1);
+        return 0;
+    }
+    return 1;
+}
+
 // Read only packet metadata at entry, then consume the decision at return.
 // No pointers cross this boundary and neither program can authorize.
 SEC("kprobe/nft_do_chain")
@@ -115,9 +135,15 @@ int udp_packet(struct pt_regs *ctx) {
     __u64 id = bpf_get_current_pid_tgid();
     struct udp_attempt *pending = bpf_map_lookup_elem(&udp_attempts,&id);
     if (!pending) return 0;
-    // Discard ambiguous nesting instead of counting a different verdict.
-    if (pending->active) {
-        bpf_map_delete_elem(&udp_attempts,&id);
+    // Another chain can run inside the verified host output hook on the
+    // same thread. Pair its entry and return without consuming the outer
+    // decision or treating the inner verdict as this sender's result.
+    if (pending->depth) {
+        unsigned depth = udp_enter(pending->depth);
+        if (!depth) bpf_map_delete_elem(&udp_attempts,&id);
+        else pending->depth = depth;
+        struct delivery_stats *stats = delivery_counts();
+        if (stats) __sync_fetch_and_add(&stats->udp_nested,1);
         return 0;
     }
     struct udp_attempt attempt = *pending;
@@ -127,17 +153,12 @@ int udp_packet(struct pt_regs *ctx) {
     if (!ns || !*ns || !state || BPF_CORE_READ(state,hook) != 3 ||
         BPF_CORE_READ(state,pf) != attempt.peer.family ||
         BPF_CORE_READ(state,net,ns.inum) != *ns || !owned_output(priv)) return 0;
-    struct task_struct *task = bpf_get_current_task_btf();
-    __u64 *epoch = bpf_map_lookup_elem(&global_policy_epoch,&zero);
-    if (!epoch || *epoch != attempt.epoch || attempt.birth != task->start_boottime ||
-        attempt.cgroup != bpf_get_current_cgroup_id() ||
-        attempt.uid != (__u32)bpf_get_current_uid_gid() ||
-        bpf_ktime_get_ns() - attempt.when > 500000000ULL) return 0;
+    if (!same_attempt(&attempt)) return 0;
     struct sock *sk = BPF_CORE_READ(state,sk);
     if (!sk || BPF_CORE_READ(sk,sk_protocol) != 17 ||
         BPF_CORE_READ(sk,__sk_common.skc_num) != attempt.source ||
         !original_udp(BPF_CORE_READ(pkt,skb),&attempt)) return 0;
-    pending->active = 1;
+    pending->depth = udp_enter(0);
     struct delivery_stats *stats = delivery_counts();
     if (stats) __sync_fetch_and_add(&stats->udp_matched,1);
     return 0;
@@ -149,16 +170,10 @@ int udp_verdict(struct pt_regs *ctx) {
 
     __u64 id = bpf_get_current_pid_tgid();
     struct udp_attempt *pending = bpf_map_lookup_elem(&udp_attempts,&id);
-    if (!pending || !pending->active) return 0;
+    if (!pending || !udp_outer_return(&pending->depth)) return 0;
     struct udp_attempt attempt = *pending;
     bpf_map_delete_elem(&udp_attempts,&id);
-    __u32 zero = 0;
-    __u64 *epoch = bpf_map_lookup_elem(&global_policy_epoch,&zero);
-    struct task_struct *task = bpf_get_current_task_btf();
-    if (!epoch || *epoch != attempt.epoch || attempt.birth != task->start_boottime ||
-        attempt.cgroup != bpf_get_current_cgroup_id() ||
-        attempt.uid != (__u32)bpf_get_current_uid_gid() ||
-        bpf_ktime_get_ns() - attempt.when > 500000000ULL) return 0;
+    if (!same_attempt(&attempt)) return 0;
     int reason = service_verdict(&attempt.peer,attempt.port,17,active_slot());
     // Older kernels return NF_DROP. NF_DROP_REASON consumes the skb
     // inside nft_do_chain and returns NF_STOLEN with EPERM encoded.

@@ -32,7 +32,7 @@ To recover, use a known-good system and mount the backup read-only if possible. 
 
 ### Practice a restore in the development build
 
-On the clean device, choose an existing private directory with mode 0700 on a different filesystem from the snapshot. Use a location outside live Documents, startup folders and cloud sync. Supply the independently recorded digest. Use the dev6.0 sources for this command.
+On the clean device, choose an existing private directory with mode 0700 on a different filesystem from the snapshot. Use a location outside live Documents, startup folders and cloud sync. Supply the independently recorded digest. Use the dev6.1 sources for this command.
 
 ~~~sh
 hearthav preserve --recover-copy SAVED_MANIFEST_SHA256 /home/alex/PrivateReview /media/alex/External/Private/HearthAV-SNAPSHOT

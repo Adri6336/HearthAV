@@ -36,7 +36,7 @@ fn admin(data: &str) -> Result<()> {
             return Err("oversized delivery counters".into());
         }
         let counts = serde_json::from_str::<std::collections::BTreeMap<String, u64>>(text)?;
-        if counts.len() != 15
+        if counts.len() != 24
             || !counts.keys().all(|k| {
                 !k.is_empty()
                     && k.len() <= 24

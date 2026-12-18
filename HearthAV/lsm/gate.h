@@ -4,7 +4,11 @@
 
 #define PREFIX_SIZE 64
 #define HOME_SIZE 128
+#ifdef HEARTH_UNIFIED_GATE
+#define INTERPRETERS 8
+#else
 #define INTERPRETERS 3
+#endif
 #define MAX_GRANTS 16
 #define OBSERVED_OPEN 1
 #define OBSERVED_MMAP 2
@@ -34,8 +38,13 @@ struct policy {
     __u32 core;
     __u32 home_len;
     char home[HOME_SIZE];   // includes the trailing slash
-    struct identity readers[INTERPRETERS];   // legacy readers or enrolled native shells
+    struct identity readers[INTERPRETERS];   // legacy readers or enrolled native interpreters
     struct grant grants[MAX_GRANTS];         // core mode only
 };
+
+#ifndef HEARTH_UNIFIED_GATE
+_Static_assert(sizeof(struct policy) == 640 &&
+               __builtin_offsetof(struct policy, grants) == 384, "legacy policy ABI");
+#endif
 
 #endif

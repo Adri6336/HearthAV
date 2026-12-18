@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 
-RELEASE = "4.1.0~rc2~dev6.0"
+RELEASE = "4.1.0~rc2~dev6.1"
 SYSUSERS = "usr/lib/sysusers.d/hearthav.conf"
 LIB = "usr/lib/hearthav"
 MANIFEST = "usr/share/hearthav/integrity.json"
@@ -31,7 +31,7 @@ CORE_FILES = CORE_COMMANDS | {CORE_LIB+"/core.py", CORE_LIB+"/correlation.py",
                               CORE_DOC+"/README", CORE_DOC+"/copyright"} | {
     f"usr/lib/systemd/system/hearthav-{role}@.service" for role in ("sensor", "protect", "job")}
 UNIFIED_COMMANDS = {"usr/bin/hearth-sandbox", "usr/bin/hearth-ctl"} | {
-    CORE_LIB+"/"+name for name in ("hearthd", "hearth-recovery", "hearth-feedd", "hearth-scan-worker")}
+    CORE_LIB+"/"+name for name in ("hearthd", "hearth-recovery", "hearth-feedd", "hearth-scan-worker", "hearth-desk")}
 UNIFIED_FILES = UNIFIED_COMMANDS | {CORE_DOC+"/README", CORE_DOC+"/copyright",
     "usr/lib/sysusers.d/hearthd.conf"} | {"usr/lib/systemd/system/"+name for name in (
     "hearthav-job@.service", "hearthd.service", "hearth-recovery.service", "hearth-feedd.service",
@@ -56,6 +56,7 @@ LSM_LIB = "usr/lib/hearthav-lsm"
 LSM_FLAG = "hearth-lsm.enabled"
 LSM_MARKER = b"1\n"
 DESK = "/" + LSM_LIB + "/hearth-desk"
+UNIFIED_DESK = "/" + CORE_LIB + "/hearth-desk"
 # The opt-in build stages this flag alongside guard.py. Removing or adding
 # the flag after packaging causes an inventory mismatch on verification.
 LSM = os.path.lexists(Path(__file__).with_name(LSM_FLAG))
@@ -134,6 +135,24 @@ MAX_ACCOUNTS = 64
 MANAGED = Path("/etc/hearthd/managed")
 READY = Path("/run/hearth-managed/ready")
 MAX = 4*1024**2
+
+
+def reader_launcher():
+    """Fixed entry points only. A damaged enrollment must not select general Python."""
+    if os.path.lexists(MANAGED) or os.path.lexists(WANTS/"hearth-managed.service"):
+        return UNIFIED_DESK
+    return DESK if LSM else None
+
+
+def verify_reader(launcher):
+    if not verify()["ok"]:
+        raise ValueError("Installed desktop verification failed")
+    if launcher == UNIFIED_DESK:
+        core = verify_core()
+        if not core.get("unified") or core["failures"]:
+            raise ValueError("Managed scanner launcher unavailable. Check the installed core.")
+    elif launcher != DESK or not LSM:
+        raise ValueError("Unexpected scanner launcher")
 
 
 def canonical(value):
@@ -614,8 +633,8 @@ def managed_status(status):
         if (not isinstance(data, dict) or status.get("active") is not True
                 or status.get("on_demand") or not status.get("engine")
                 or not -3600 <= time.time() - status.get("db_time", 0) < 72*3600
-                or any(status.get(k) for k in ("coverage_errors", "event_losses", "xdg_changed",
-                                               "profile_error", "config_error", "early_review_drops"))
+                or status.get("scanner_state") != "ready"
+                or any(status.get(k) for k in ("coverage_errors", "xdg_changed", "profile_error", "config_error"))
                 or status.get("audit", {}).get("valid") is not True
                 or status.get("browser", {}).get("state") == "partial"
                 or status.get("browser", {}).get("gaps") or data.get("zones_unavailable")
@@ -651,11 +670,9 @@ def monitor_anchors(previous, observations, services, trusted, now, managed):
     candidates = {}
     for unit, status in observations.items():
         key = sha(unit.encode())
-        candidate, issue = evaluate(pins.get(key), unit, status, now)
+        candidate, issue = evaluate(pins.get(key), unit, status, now, managed=managed)
         if issue:
             services.append(issue)
-        elif managed and not int(status.split()[2]):
-            services.append("monitor_definitions_unavailable")
         else:
             candidates[key] = candidate
     if trusted and not services and observations and valid_anchors(candidates):
@@ -683,7 +700,15 @@ def local_anchor():
     return pin
 
 
-def evaluate(previous, unit, status, now):
+# HAV1 contains the activity anchor only. Managed admission also requires
+# the live main PID, loaded database timestamp, generation and bounded state.
+ANCHOR_FIELDS = (r"([0-9]{1,14}) ([0-9]{1,12}) ([0-9]{1,19}) ([a-f0-9]{64}) "
+                 r"([0-9]{1,19}) ([a-f0-9]{64})")
+MANAGED_FIELDS = re.compile(r"HAV2 "+ANCHOR_FIELDS+r" ([1-9][0-9]{0,9}) ([0-9]{1,12}) "
+                            r"([a-f0-9]{64}) (ready|engine|definitions|on_demand|queue|watch|settings|browser|kernel)")
+
+
+def evaluate(previous, unit, status, now, *, managed=False):
     """Only accept bounded, systemd-attributed monitor status. Never replace a disputed anchor."""
     old = previous or {}
     scope = sha(unit.encode())
@@ -691,12 +716,12 @@ def evaluate(previous, unit, status, now):
         return previous, "checkpoint_invalid"
     if old and old["instance"] != scope:
         return previous, "monitor_identity_changed"
-    match = re.fullmatch(
-        r"HAV1 ([0-9]{1,14}) ([0-9]{1,12}) ([0-9]{1,19}) ([a-f0-9]{64}) ([0-9]{1,19}) ([a-f0-9]{64})",
-        status)
+    match = MANAGED_FIELDS.fullmatch(status)
+    if not match and not managed:
+        match = re.fullmatch("HAV1 "+ANCHOR_FIELDS, status)
     if not match:
         return previous, "monitor_status_missing"
-    tick, db, seq, head, base, proof = match.groups()
+    tick, db, seq, head, base, proof = match.groups()[:6]
     if not 0 <= now-int(tick) <= 35:
         return previous, "monitor_stalled"
     if int(db) and int(db) < old.get("database", 0):
@@ -709,8 +734,134 @@ def evaluate(previous, unit, status, now):
     if old and int(seq) > old["sequence"]:
         if int(base) != old["sequence"] or proof != old["head"]:
             return previous, "checkpoint_unconfirmed"
+    if managed:
+        _, db_time, _, state = match.groups()[6:]
+        if not int(db) or not -3600 <= time.time() - int(db_time) < 72*3600:
+            return previous, "monitor_definitions_unavailable"
+        if state != "ready":
+            return previous, "monitor_"+state+"_incomplete"
     candidate = dict(instance=scope, sequence=int(seq), head=head, database=int(db) or old.get("database",0))
     return (candidate, None) if valid_anchor(candidate) else (previous, "monitor_status_invalid")
+
+
+# Process-local observations only. A running oneshot may borrow evidence of
+# its immediately preceding successful completion in this timer invocation.
+_VERIFIED_TIMERS = {}
+MANAGED_PROPERTIES = (
+    "Id,LoadState,ActiveState,SubState,UnitFileState,FragmentPath,DropInPaths,"
+    "NeedDaemonReload,Type,User,Result,MainPID,StatusText,NotifyAccess,WatchdogUSec,"
+    "InvocationID,Unit,LastTriggerUSecMonotonic,ActiveEnterTimestampMonotonic,"
+    "InactiveEnterTimestampMonotonic,InactiveExitTimestampMonotonic,"
+    "ExecMainStartTimestampMonotonic,ExecMainExitTimestampMonotonic,ExecMainStatus,ExecMainCode")
+
+
+def _lifecycle_units(names):
+    result = subprocess.run(["/usr/bin/systemctl", "--system", "--no-pager", "--full", "show", "--all",
+                             "-p", MANAGED_PROPERTIES, *names],
+                            cwd="/", env={"PATH": "/usr/bin:/bin", "LANG": "C"},
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            text=True, timeout=6, check=True)
+    snapshots = {}
+    for block in result.stdout.strip().split("\n\n"):
+        props = {}
+        for line in block.splitlines():
+            key, separator, value = line.partition("=")
+            if not separator or key in props:
+                raise ValueError("Malformed unit state")
+            props[key] = value
+        unit = props["Id"]
+        if unit not in names or unit in snapshots:
+            raise ValueError("Unexpected unit")
+        template = re.sub(r"@[^.]+\.", "@.", unit)
+        if (props["LoadState"] != "loaded" or props.get("DropInPaths") or props["NeedDaemonReload"] != "no"
+                or props["FragmentPath"] not in ("/lib/systemd/system/"+template,
+                                                 "/usr/lib/systemd/system/"+template)):
+            raise ValueError("Untrusted managed unit")
+        snapshots[unit] = props
+    if snapshots.keys() != names:
+        raise ValueError("Incomplete unit inventory")
+    return snapshots
+
+
+def _timestamp(props, name):
+    value = props[name+"TimestampMonotonic"]
+    if not re.fullmatch(r"[0-9]{1,20}", value):
+        raise ValueError("Invalid unit timestamp")
+    return int(value)
+
+
+def _verifier_sample(timer, service, name, generation, now):
+    """Require a completed timer run in this boot, never just Result=success's default."""
+    key = "hearthav-verify@"+name+".service"
+    if (timer["Unit"] != key or timer["UnitFileState"] != "enabled" or timer["ActiveState"] != "active"
+            or timer["SubState"] not in ("waiting", "running") or timer["Result"] != "success"
+            or timer["LastTriggerUSecMonotonic"] in ("", "0", "infinity")
+            or not re.fullmatch(r"[0-9a-f]{32}", timer["InvocationID"]) or timer["InvocationID"] == "0"*32
+            or service["Type"] != "oneshot" or service["User"] != name or service["Result"] != "success"):
+        return None
+    active = _timestamp(timer, "ActiveEnter")
+    ended = _timestamp(service, "InactiveEnter")
+    if not 0 < active <= ended <= now:
+        return None
+    stamp = (generation, timer["InvocationID"], ended)
+    if service["ActiveState"] == "inactive" and service["SubState"] == "dead":
+        start = _timestamp(service, "ExecMainStart")
+        end = _timestamp(service, "ExecMainExit")
+        if (active <= start <= end <= ended and now-end <= 75_000_000
+                and service["ExecMainCode"] == "1" and service["ExecMainStatus"] == "0"):
+            return stamp
+    elif (service["ActiveState"] == "activating" and service["SubState"] in ("start-pre", "start")
+          and _VERIFIED_TIMERS.get(key) == stamp):
+        # Allow a new check to run within the unit's 240-second start limit.
+        start = _timestamp(service, "InactiveExit")
+        if ended <= start <= now and start-ended <= 75_000_000 and now-start <= 240_000_000:
+            return stamp
+    return None
+
+
+def managed_service_issues(accounts, generation):
+    """Batch PID 1 observations for both the unprivileged guard and the admission watchdog."""
+    verified, issues = {}, set()
+    try:
+        if (not 1 <= len(accounts) <= MAX_ACCOUNTS or len(set(accounts.values())) != len(accounts)
+                or not re.fullmatch(r"[0-9a-f]{64}", generation)):
+            raise ValueError("Invalid managed enrollment")
+        names = set()
+        for name in accounts.values():
+            monitor = f"hearthav-monitor@{name}.service"
+            if not INSTANCE.fullmatch(monitor):
+                raise ValueError("Invalid managed scanner")
+            names.update((monitor, f"hearthav-verify@{name}.timer", f"hearthav-verify@{name}.service"))
+        snapshots = _lifecycle_units(names)
+        now = time.monotonic_ns() // 1000
+        for name in accounts.values():
+            unit = f"hearthav-monitor@{name}.service"
+            props = snapshots[unit]
+            status = props["StatusText"]
+            fields = MANAGED_FIELDS.fullmatch(status)
+            _, issue = evaluate(None, unit, status, now/1_000_000, managed=True)
+            if issue:
+                issues.add(issue)
+            elif (props["User"] != name or props["Type"] != "simple" or props["UnitFileState"] != "enabled"
+                  or props["ActiveState"] != "active" or props["SubState"] != "running"
+                  or props["NotifyAccess"] != "main" or props["WatchdogUSec"] in ("", "0", "infinity")
+                  or props["MainPID"] != fields[7] or fields[9] != generation
+                  or not 0 < _timestamp(props, "ExecMainStart") <= now
+                  or _timestamp(props, "ExecMainStart") // 1_000_000 > int(fields[1])):
+                issues.add("monitor_identity_or_state")
+            service = f"hearthav-verify@{name}.service"
+            timer = f"hearthav-verify@{name}.timer"
+            stamp = _verifier_sample(snapshots[timer], snapshots[service], name, generation, now)
+            if stamp:
+                verified[service] = stamp
+            else:
+                issues.add("managed_verifier_unconfirmed")
+    except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError):
+        verified.clear()
+        issues.add("managed_lifecycle_unavailable")
+    _VERIFIED_TIMERS.clear()
+    _VERIFIED_TIMERS.update(verified)
+    return sorted(issues)
 
 
 def during_shutdown(issues, prior):
@@ -1395,6 +1546,14 @@ def watch():
         trusted = (inspection["ok"] and not inspection["core_drift"] and not previous.get("corrupt")
                    and (previous.get("version") != RELEASE or previous.get("manifest") == inspection["manifest"]))
         managed = os.path.lexists(MANAGED)
+        if managed and count >= 2:
+            try:
+                accounts = managed_roster()
+                if not accounts:
+                    raise ValueError()
+                services.extend(managed_service_issues(accounts, managed_generation()))
+            except (OSError, ValueError):
+                services.append("managed_roster_unavailable")
         pins = monitor_anchors(previous, observations, services, trusted, time.monotonic(), managed)
         anchor = next(iter(pins.values())) if len(pins) == 1 else None
         if count < 2:

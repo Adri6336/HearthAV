@@ -80,6 +80,13 @@ impl Event {
         })
     }
 
+    pub fn preview_tag(bytes: &[u8]) -> bool {
+        bytes.get(124..).is_some_and(|reason| {
+            reason == (Reason::Shadow as u32).to_le_bytes()
+                || reason == (Reason::PacketShadow as u32).to_le_bytes()
+        })
+    }
+
     pub fn decode(bytes: &[u8]) -> Result<Self, &'static str> {
         Self::decode_frame(bytes, false)
     }

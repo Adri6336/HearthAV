@@ -6,8 +6,8 @@ HearthAV is a Linux desktop antivirus for investigating warnings, reviewing evid
 
 | Build | What it includes | Where to start |
 | --- | --- | --- |
-| Desktop `4.1.0~rc2~dev6.0` | Network profiles, reversible rule edits, managed app controls and alert explanations | [Build and test the desktop](HearthAV/README.md#rebuild-from-source) |
-| Unified core `0.2.0~dev6.0` | Optional Rust daemon, kernel monitoring, dual-stack firewall and supervised jobs | [Guest tests and release blockers](HearthAV/UNIFIED.md) |
+| Desktop `4.1.0~rc2~dev6.1` | Network profiles, reversible rule edits, managed app controls and alert explanations | [Build and test the desktop](HearthAV/README.md#rebuild-from-source) |
+| Unified core `0.2.0~dev6.1` | Optional Rust daemon, kernel monitoring, dual-stack firewall and supervised jobs | [Guest tests and release blockers](HearthAV/UNIFIED.md) |
 | Legacy core `0.1.0~rc1` | Separate kernel sensor, file policy and offline project sandbox | [Legacy guest guide](HearthAV/CORE.md) |
 | Signed desktop `4.0.0` | Bundled archive, Debian package, native helpers and recovery tools | [Verify the release files](#signed-400-release-files) |
 

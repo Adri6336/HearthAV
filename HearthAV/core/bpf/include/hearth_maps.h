@@ -15,10 +15,12 @@ CONFIG(categories,struct component,__u32,128);
 #define DROP_SEQUENCE ((__u32)-1)
 #define HOST_AUDIT_DROPS ((__u32)-2)
 MAP(drops,HASH,__u32,__u64,66,BPF_F_NO_PREALLOC);
-// Host aggregates for the Strict/Lockdown alert path. No identifiers or
+// Host aggregates for Preview and Strict/Lockdown. No identifiers or
 // packet data. Count the decision independently of ring publication.
 struct delivery_stats {
     __u64 udp_candidates, udp_matched, socket_denied, packet_denied, queued;
+    __u64 preview_socket, preview_packet, preview_queued;
+    __u64 udp_nested, udp_expired, udp_changed;
 };
 MAP(delivery,ARRAY,__u32,struct delivery_stats,1,BPF_F_RDONLY);
 static __always_inline struct delivery_stats *delivery_counts(void) {

@@ -28,7 +28,9 @@ CONFIG = Path("/etc/hearthd")
 CTL = "/usr/bin/hearth-ctl"
 SYSTEMCTL = "/usr/bin/systemctl"
 SCOPES = ("ssh", "gnupg", "cloud", "browser", "documents", "developer", "startup")
-SHELLS = ("bash", "dash", "zsh", "fish", "ksh")
+READERS = re.compile(r"(?:bash|dash|zsh|fish|ksh|node|nodejs|perl|python3(?:\.[0-9]{1,2})?"
+                     r"|(?:ruby|php)(?:[0-9]{1,2}\.[0-9]{1,2})?)")
+MAX_READERS = 8
 ERRORS = (ValueError, OSError, KeyError, RecursionError, subprocess.SubprocessError)
 
 
@@ -74,7 +76,8 @@ def policy(raw, accounts):
             check_image_fields(item, reader=False)
         require(len({(g["scope"], g["path"]) for g in grants}) == len(grants), "Duplicate application grant")
     readers = doc["readers"]
-    require(type(readers) is list and 1 <= len(readers) <= 3, "Enroll 1 to 3 supported shell interpreters")
+    require(type(readers) is list and 1 <= len(readers) <= MAX_READERS,
+            "Enroll up to eight supported interpreters including the system shell and CPython")
     for reader in readers:
         check_image_fields(reader, reader=True)
     scripts = {i["path"] for i in readers}
@@ -94,21 +97,47 @@ def check_image_fields(item, reader):
             "Use a canonical packaged native executable and its SHA-256")
     name = Path(item["path"]).name
     if reader:
-        require(name in SHELLS and len(item["path"]) <= 63, "Unsupported shell reader")
+        require(READERS.fullmatch(name) and len(item["path"]) <= 63, "Unsupported interpreter reader")
     else:
-        require(item["scope"] in SCOPES and name not in SHELLS and not name.startswith("python"),
+        require(item["scope"] in SCOPES and not READERS.fullmatch(name) and not name.startswith("python"),
                 "Use a supported scope and dedicated application image")
+
+
+def required_readers():
+    """Discover canonical system images. An alias never becomes an extra permission."""
+    paths = {Path("/bin/sh"), Path("/usr/bin/python3")}
+    paths.update(p for p in Path("/usr/bin").iterdir() if READERS.fullmatch(p.name))
+    for uid in local_accounts():
+        shell = Path(pwd.getpwuid(uid).pw_shell or "/bin/sh")
+        require(shell.parent in (Path("/bin"), Path("/usr/bin")), "Unsupported login shell location")
+        paths.add(shell)
+    images = set()
+    for name in paths:
+        try:
+            path = name.resolve(strict=True)
+        except (RuntimeError, OSError):
+            raise ValueError("Cannot resolve a required interpreter or login shell") from None
+        require(name.is_absolute() and READERS.fullmatch(path.name)
+                and path.parts[:2] == ("/", "usr") and len(str(path)) <= 63,
+                "Review the unsupported system interpreter or login shell "+str(name))
+        images.add(str(path))
+    return sorted(images)
 
 
 def image_identity(item):
     path = Path(item["path"])
     guard.trusted_parent(Path("/"), str(path)[1:], 0)
     st = path.lstat()
+    # An additional hard link to a denied reader (e.g. packaged Perl)
+    # receives the same restriction. Grants remain single-link only.
+    reader = "scope" not in item
     require(stat.S_ISREG(st.st_mode) and st.st_uid == 0 and not st.st_mode & 0o6022
-            and st.st_mode & 0o111 and st.st_nlink == 1, "Unsafe grant executable")
+            and st.st_mode & 0o111 and (st.st_nlink == 1 or reader and st.st_nlink > 1),
+            "Unsafe executable identity")
     with path.open("rb") as f:
         require(f.read(6) == b"\x7fELF\x02\x01", "A grant must name a native executable")
-    require(gen.transfer(path, 512 << 20) == item["sha256"], "Grant executable changed. Review the updated package")
+    require(gen.transfer(path, 512 << 20, denied_reader=reader) == item["sha256"],
+            "Executable changed. Review the updated package")
 
 
 def package_images(doc):
@@ -189,7 +218,8 @@ def inventory():
     records = [row for row in updates if "/" in row]
     dates = [p.stat().st_mtime for p in Path("/var/lib/apt/lists").glob("*Release") if p.is_file()]
     age = int(time.time()-max(dates)) if dates else None
-    return dict(listeners=listeners, cached_updates=len(records), metadata_age_seconds=age,
+    return dict(listeners=listeners, required_readers=required_readers(),
+                cached_updates=len(records), metadata_age_seconds=age,
                 metadata_stale=age is None or not 0 <= age < 7*86400)
 
 
@@ -218,7 +248,7 @@ def directory(path):
     st = path.lstat()
     if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o022:
         raise ValueError()
-for path in (home, home/"Documents", home/"Downloads"):
+for path in (home, home/"Documents", home/"Downloads", home/"Desktop"):
     directory(path)
 config = home/".config/user-dirs.dirs"
 if os.path.lexists(config):
@@ -231,7 +261,7 @@ if os.path.lexists(config):
         text = stream.read(16385)
     if len(text) > 16384:
         raise ValueError()
-    for key, folder in (("DOWNLOAD","Downloads"), ("DOCUMENTS","Documents")):
+    for key, folder in (("DOWNLOAD","Downloads"), ("DOCUMENTS","Documents"), ("DESKTOP","Desktop")):
         rows = [s.strip() for s in text.splitlines() if s.strip().startswith("XDG_"+key+"_DIR")]
         if rows and rows != ['XDG_'+key+'_DIR="$HOME/'+folder+'"']:
             raise ValueError()
@@ -243,11 +273,23 @@ if sys.argv[2] == "prepare":
         directory(path)
     path.chmod(0o700)
 if sys.argv[2] == "probe":
-    for path in (home/"Downloads", home/"Documents"):
+    for path in (home/"Downloads", home/"Desktop", home/"Documents"):
         if not os.access(path, os.W_OK | os.X_OK):
             raise PermissionError()
     flags = os.O_WRONLY | os.O_TMPFILE | os.O_NOFOLLOW
-    os.close(os.open(home/"Downloads", flags, 0o600))
+    # A private unnamed file cannot be replaced by another account process.
+    # Reopening it for reading must be denied to the enrolled system Python.
+    for folder in ("Downloads", "Desktop"):
+        fd = os.open(home/folder, flags, 0o600)
+        try:
+            os.close(os.open("/proc/self/fd/"+str(fd), os.O_RDONLY))
+        except PermissionError as exc:
+            if exc.errno != errno.EPERM:
+                raise
+        else:
+            raise ValueError()
+        finally:
+            os.close(fd)
     try:
         os.close(os.open(home/"Documents", flags, 0o600))
     except PermissionError as exc:
@@ -267,7 +309,7 @@ def probe(uid, name, mode):
             user=uid, group=account.pw_gid, extra_groups=[], umask=0o077, timeout=5)
     except subprocess.SubprocessError:
         raise ValueError(f"UID {uid} failed {mode}. Check local home ownership, standard Downloads and "
-                         "Documents paths, writable storage and file policy") from None
+                         "Documents and Desktop paths, writable storage and interpreter policy") from None
 
 
 def local_accounts():
@@ -302,8 +344,14 @@ def compatibility(doc, accounts):
     package_images(doc)
     report = inventory()
     print(guard.canonical(report), flush=True)
+    validate_readers(doc, report["required_readers"])
     require(set(report["listeners"]) <= set(doc["listeners"]), "Unexpected listening service. Review remote access")
     require(not guard.definitions(), "Restore current ClamAV databases before admission")
+
+
+def validate_readers(doc, required):
+    missing = set(required) - {r["path"] for r in doc["readers"]}
+    require(not missing, "Add missing interpreter identities to the signed policy: "+", ".join(sorted(missing)))
 
 
 def verify_installed(info):
@@ -372,6 +420,8 @@ def live(identity, accounts, doc, info, *, probes):
     pins = health.get("audit_anchors")
     require(guard.valid_anchors(pins) and pins.keys() == expected, "Missing independent account checkpoints")
     require(guard.managed_roster() == accounts, "Enrollment changed")
+    issues = guard.managed_service_issues(accounts, identity)
+    require(not issues, "Check scanner and verifier health: "+", ".join(issues))
     timers = [u for u in unit_names(accounts) if u.endswith(".timer")]
     timer_states = run(SYSTEMCTL, "is-active", *timers).splitlines()
     require(timer_states == [b"active"]*len(timers), "Start the independent verification timer for every account")

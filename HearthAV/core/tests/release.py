@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
-"""Offline checks for a trusted local build of the two unsigned dev6.0 packages."""
+"""Offline checks for a trusted local build of the two unsigned dev6.1 packages."""
 from pathlib import Path
 import array
 import io

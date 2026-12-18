@@ -33,7 +33,7 @@ static int readers(struct policy *p) {
         if (!realpath(paths[i], resolved) || strncmp(resolved, "/usr/bin/", 9) ||
             strlen(resolved) >= PREFIX_SIZE ||
             stat(resolved, &st) || !S_ISREG(st.st_mode) || st.st_uid ||
-            (st.st_mode & 06022) || !(st.st_mode & 0111) || !st.st_ino) return -1;
+            (st.st_mode & 06022) || !(st.st_mode & 0111) || !st.st_ino || !st.st_nlink) return -1;
         strcpy(p->readers[i].name, resolved);
         p->readers[i].ino = st.st_ino;
         // Linux kernel dev_t uses 20 minor bits, unlike glibc's st_dev.
@@ -103,6 +103,7 @@ static int pin_image(const char *path, struct grant *grant) {
         (st.st_mode & 06022) || !st.st_ino || st.st_nlink != 1 ||
         pread(fd, &elf, sizeof(elf), 0) != sizeof(elf) ||
         memcmp(elf.e_ident, ELFMAG, SELFMAG) || elf.e_ident[EI_CLASS] != ELFCLASS64 ||
+        elf.e_ident[EI_DATA] != ELFDATA2LSB ||
         elf.e_machine != EM_X86_64 || (elf.e_type != ET_DYN && elf.e_type != ET_EXEC) ||
         !elf.e_entry) {
         close(fd);

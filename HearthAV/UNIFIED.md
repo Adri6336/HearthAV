@@ -1,6 +1,6 @@
-# Unified protection · dev6.0 evaluation
+# Unified protection · dev6.1 evaluation
 
-**Use a disposable x86-64 Linux guest with a local console.** Desktop `4.1.0~rc2~dev6.0` and unified core `0.2.0~dev6.0` are unsigned development sources. See the [managed evaluation guide](MANAGED.md) for the signed bundle format, account coverage, boot requirements, restrictions and outstanding tests. The measurements and release comparison below describe the previous dev5.2 evaluation. The original signed 4.0.0 artifacts remain separate.
+**Use a disposable x86-64 Linux guest with a local console.** Desktop `4.1.0~rc2~dev6.1` and unified core `0.2.0~dev6.1` are unsigned development sources. See the [managed evaluation guide](MANAGED.md) for the signed bundle format, account coverage, boot requirements, restrictions and outstanding tests. The measurements and release comparison below describe the previous dev5.2 evaluation. The original signed 4.0.0 artifacts remain separate.
 
 ### Checking file and network enforcement in the updated sources
 
@@ -24,7 +24,7 @@ These controls describe an ordinary, unmarked guest. [Managed activation](MANAGE
 
 ## Build and check without installing
 
-Use an ordinary, unprivileged account. Start in the source directory containing this guide. The build needs Rust and Cargo 1.95, a C toolchain, Clang with BPF support, Linux UAPI headers, libelf, zlib and libnftables development files, pkg-config, make and dpkg-dev. Use a trusted registry to populate the Cargo cache once. Keep the lockfile. The [desktop checks](README.md#rebuild-from-source) also require ClamAV, current databases and native development headers.
+Use an ordinary, unprivileged account. Start in the source directory containing this guide. The build needs Rust and Cargo 1.95, a C toolchain, Clang with BPF support, Linux UAPI headers, system Python development headers and `/usr/bin/python3-config` with embedding support, libelf, zlib and libnftables development files, pkg-config, make and dpkg-dev. Use a trusted registry to populate the Cargo cache once. Keep the lockfile. The [desktop checks](README.md#rebuild-from-source) also require ClamAV, current databases and native development headers.
 
 ```sh
 work=$(mktemp -d)

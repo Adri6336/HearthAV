@@ -13,12 +13,15 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 VERSION = "0.1.0~rc1"
 DEB = f"hearthav-core_{VERSION}_amd64.deb"
-UNIFIED_VERSION = "0.2.0~dev6.0"
+UNIFIED_VERSION = "0.2.0~dev6.1"
 UNIFIED_DEB = f"hearthav-core_{UNIFIED_VERSION}_amd64.deb"
 
 
 def unified_stage(dest, lib, units, commands):
     workspace = ROOT/"core"
+    # Pin the scanner to fixed entry points, separate from the general
+    # interpreter that the managed policy denies access to intake folders.
+    subprocess.run([ROOT/"lsm/build-desk.sh", "--unified", lib/"hearth-desk"], check=True)
     env = dict(os.environ, SOURCE_DATE_EPOCH="1700000000")
     with tempfile.TemporaryDirectory(prefix="hearth-cargo-") as target:
         # A separate build directory prevents any existing debug or user target from being staged.

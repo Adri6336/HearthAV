@@ -201,6 +201,7 @@ class HeldFiles(unittest.TestCase):
     def request(self):
         self.replace(notify, "MANAGED", True)
         self.replace(guard, "LSM", False)
+        self.replace(guard, "reader_launcher", return_value=os.readlink("/proc/self/exe"))
         self.replace(notify, "load", return_value=dict(pid=7, updated=time.time(),
                      audit=dict(valid=True), **self.engine.info))
         options = dict(preferences.DEFAULTS, auto_quarantine=True)
@@ -219,6 +220,29 @@ class HeldFiles(unittest.TestCase):
         self.assertFalse(self.path.exists())
         self.assertEqual(len(list(vault.items())), 1)
         self.assertEqual(self.engine.scan.call_count, 2)
+
+    def test_boot_defers_pending_verification_without_consuming_it(self):
+        self.request()
+        self.lease.return_value = False
+        with patch.object(response, "OnDemand", side_effect=AssertionError("started before admission")):
+            self.assertEqual(response.managed_run(), 0)
+        self.assertEqual(self.log.db.execute("SELECT claimed FROM responses").fetchone(), (0,))
+        self.assertTrue(self.path.exists())
+        self.lease.return_value = True
+        self.assertEqual(response.managed_run(), 0)
+        self.assertFalse(self.path.exists())
+
+    def test_busy_desktop_verifier_cannot_mask_overdue_work(self):
+        self.request()
+        with response.exclusive():
+            self.assertEqual(response.managed_run(), 0)
+            with patch.object(time, "time", return_value=time.time()+response.TTL+1):
+                self.assertEqual(response.managed_run(), 2)
+            self.assertEqual(self.log.db.execute("SELECT claimed FROM responses").fetchone(), (0,))
+            self.assertTrue(self.path.exists())
+        with patch.object(time, "time", return_value=time.time()+response.TTL+1):
+            self.assertEqual(response.managed_run(), 0)
+        self.assertIn("expired", self.log.recent()[0][3])
 
     def test_partial_signature_match_never_requests_action(self):
         self.path.write_bytes(b"PK\x03\x04partial")

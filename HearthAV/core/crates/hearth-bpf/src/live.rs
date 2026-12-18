@@ -169,8 +169,13 @@ impl Lane {
         }
     }
 
-    fn drain(&self, users: &BTreeMap<u32, Account>, out: &mut Vec<[u8; 128]>) -> Result<()> {
-        let rc = self.ring.consume_raw_n(LANE_BATCH);
+    fn drain(
+        &self,
+        users: &BTreeMap<u32, Account>,
+        out: &mut Vec<[u8; 128]>,
+        limit: usize,
+    ) -> Result<()> {
+        let rc = self.ring.consume_raw_n(limit);
         out.extend(self.receiver.try_iter().filter(|f| accepted(f, users)));
         if rc < 0 {
             return Err(Error::from_raw_os_error(rc.saturating_neg()));
@@ -193,6 +198,12 @@ pub struct Delivery {
     pub socket_denied: u64,
     pub packet_denied: u64,
     pub queued: u64,
+    pub preview_socket: u64,
+    pub preview_packet: u64,
+    pub preview_queued: u64,
+    pub udp_nested: u64,
+    pub udp_expired: u64,
+    pub udp_changed: u64,
     pub drops: u64,
 }
 
@@ -383,7 +394,11 @@ impl Plane {
     /// Per-generation counts of monitored Strict and Lockdown events.
     pub fn delivery(&self) -> Result<Delivery> {
         let data = read(&self.obj, "delivery", &ZERO)?;
-        let ([candidates, matched, socket, packet, queued], []) = data.as_chunks::<8>() else {
+        let (
+            [candidates, matched, socket, packet, queued, preview_socket, preview_packet, preview_queued, nested, expired, changed],
+            [],
+        ) = data.as_chunks::<8>()
+        else {
             return Err(bad("invalid delivery counters"));
         };
         Ok(Delivery {
@@ -392,6 +407,12 @@ impl Plane {
             socket_denied: u64::from_ne_bytes(*socket),
             packet_denied: u64::from_ne_bytes(*packet),
             queued: u64::from_ne_bytes(*queued),
+            preview_socket: u64::from_ne_bytes(*preview_socket),
+            preview_packet: u64::from_ne_bytes(*preview_packet),
+            preview_queued: u64::from_ne_bytes(*preview_queued),
+            udp_nested: u64::from_ne_bytes(*nested),
+            udp_expired: u64::from_ne_bytes(*expired),
+            udp_changed: u64::from_ne_bytes(*changed),
             drops: self.drop_count()?,
         })
     }
@@ -433,9 +454,20 @@ impl Plane {
     }
 
     pub fn drain(&mut self) -> Result<Vec<[u8; 128]>> {
+        self.drain_batch(LANE_BATCH)
+    }
+
+    /// Return to the priority ring at every ordinary 32-frame service
+    /// checkpoint. A new packet verdict need not wait behind a full batch
+    /// of slower classification and ledger writes on the normal lane.
+    pub fn drain_service(&mut self) -> Result<Vec<[u8; 128]>> {
+        self.drain_batch(32)
+    }
+
+    fn drain_batch(&mut self, ordinary: usize) -> Result<Vec<[u8; 128]>> {
         let mut frames = Vec::new();
-        self.priority.drain(&self.users, &mut frames)?;
-        self.telemetry.drain(&self.users, &mut frames)?;
+        self.priority.drain(&self.users, &mut frames, LANE_BATCH)?;
+        self.telemetry.drain(&self.users, &mut frames, ordinary)?;
         read_losses(&mut self.users, &mut self.losses, &mut frames, |key| {
             let mut value = [0; 8];
             if !self
@@ -908,11 +940,25 @@ pub enum Scope {
     Startup,
 }
 
-fn pin_image(path: &Path) -> Result<([u8; 16], File)> {
+#[derive(Clone, Copy)]
+enum ImageUse {
+    Grant,
+    Reader,
+}
+
+impl ImageUse {
+    // Denying an interpreter by inode also denies all its hard-link aliases.
+    // No such alias may inherit an application grant.
+    fn valid_links(self, nlink: u64) -> bool {
+        nlink == 1 || (matches!(self, Self::Reader) && nlink > 1)
+    }
+}
+
+fn pin_image(path: &Path, usage: ImageUse) -> Result<([u8; 16], File)> {
     use std::os::unix::fs::FileExt;
     use std::path::Component;
     if !path.is_absolute() {
-        return Err(bad("grant requires absolute path"));
+        return Err(bad("image requires absolute path"));
     }
     let mut parent = File::open("/")?;
     let mut parts = path.components().skip(1).peekable();
@@ -943,9 +989,9 @@ fn pin_image(path: &Path) -> Result<([u8; 16], File)> {
             || st.uid() != 0
             || st.mode() & 0o6022 != 0
             || st.mode() & 0o111 == 0
-            || st.nlink() != 1
+            || !usage.valid_links(st.nlink())
         {
-            return Err(bad("unsafe grant target"));
+            return Err(bad("unsafe native image"));
         }
         let mut hdr = [0u8; 64];
         file.read_exact_at(&mut hdr, 0)?;
@@ -955,15 +1001,79 @@ fn pin_image(path: &Path) -> Result<([u8; 16], File)> {
             || hdr[18..20] != [62, 0]
             || hdr[24..32] == [0; 8]
         {
-            return Err(bad("grant requires a native executable"));
+            return Err(bad("expected a native executable"));
         }
         return Ok((identity(st.dev(), st.ino())?, file));
     }
     Err(bad("empty image path"))
 }
+const READER_LIMIT: usize = 8;
+const GRANTS_OFFSET: usize = 144 + READER_LIMIT * 80;
+const POLICY_SIZE: usize = GRANTS_OFFSET + 16 * 16;
+
 struct FileRule {
-    policy: [u8; 640],
-    pins: Vec<(std::path::PathBuf, File)>,
+    policy: [u8; POLICY_SIZE],
+    pins: Vec<(std::path::PathBuf, File, ImageUse)>,
+}
+
+impl FileRule {
+    fn verify_enrollment(&self, active: &[u8]) -> Result<()> {
+        // The kernel selects the managed launch rules using core and the
+        // first reader inode. A grant-only rule cannot satisfy readiness.
+        if active != self.policy
+            || self.policy[8..12] != 1u32.to_ne_bytes()
+            || self.policy[144..152] == [0; 8]
+            || self.policy[GRANTS_OFFSET..GRANTS_OFFSET + 8] == [0; 8]
+        {
+            return Err(bad("missing active grants or interpreter enrollment"));
+        }
+        let readers = self
+            .pins
+            .iter()
+            .filter(|(_, _, usage)| matches!(usage, ImageUse::Reader))
+            .count();
+        if readers == 0
+            || readers
+                != self.policy[144..GRANTS_OFFSET]
+                    .chunks_exact(80)
+                    .filter(|slot| slot[..8] != [0; 8])
+                    .count()
+        {
+            return Err(bad("incomplete interpreter pins"));
+        }
+        for (path, pin, usage) in &self.pins {
+            let st = pin.metadata()?;
+            if pin_image(path, *usage)?.0 != identity(st.dev(), st.ino())? {
+                return Err(bad("native image replaced, review grants and readers"));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn supported_reader(name: &str) -> bool {
+    fn version_part(part: &str) -> bool {
+        (1..=2).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_digit())
+    }
+    matches!(
+        name,
+        "bash"
+            | "dash"
+            | "zsh"
+            | "fish"
+            | "ksh"
+            | "python3"
+            | "node"
+            | "nodejs"
+            | "perl"
+            | "ruby"
+            | "php"
+    ) || name.strip_prefix("python3.").is_some_and(version_part)
+        || ["php", "ruby"].iter().any(|prefix| {
+            name.strip_prefix(prefix)
+                .and_then(|version| version.split_once('.'))
+                .is_some_and(|(major, minor)| version_part(major) && version_part(minor))
+        })
 }
 
 fn reader_name(path: &Path) -> Result<&[u8]> {
@@ -975,13 +1085,13 @@ fn reader_name(path: &Path) -> Result<&[u8]> {
             .split(|&b| b == b'/')
             .skip(1)
             .any(|part| matches!(part, b"" | b"." | b".."))
-        || !matches!(
-            path.file_name().and_then(|s| s.to_str()),
-            Some("bash" | "dash" | "zsh" | "fish" | "ksh")
-        )
+        || !path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .is_some_and(supported_reader)
     {
         return Err(bad(
-            "expected a canonical supported shell path under 64 bytes",
+            "expected a canonical supported interpreter path under 64 bytes",
         ));
     }
     Ok(raw)
@@ -1049,15 +1159,7 @@ impl Plane {
                 .file_rules
                 .get(&uid)
                 .ok_or_else(|| bad("missing file grants"))?;
-            if rule.policy[144..152] == [0; 8] {
-                return Err(bad("missing verified shell enrollment"));
-            }
-            for (path, pin) in &rule.pins {
-                let st = pin.metadata()?;
-                if pin_image(path)?.0 != identity(st.dev(), st.ino())? {
-                    return Err(bad("trusted application replaced, review grants"));
-                }
-            }
+            rule.verify_enrollment(&read(&self.obj, "rules", &uid.to_ne_bytes())?)?;
         }
         Ok(())
     }
@@ -1098,7 +1200,11 @@ impl Plane {
         grants: &[(&Path, Scope)],
         readers: &[&Path],
     ) -> Result<()> {
-        if !self.lsm || !self.users.contains_key(&uid) || grants.len() > 16 || readers.len() > 3 {
+        if !self.lsm
+            || !self.users.contains_key(&uid)
+            || grants.len() > 16
+            || readers.len() > READER_LIMIT
+        {
             return Err(bad("invalid file protection request"));
         }
         let home = self
@@ -1116,7 +1222,7 @@ impl Plane {
             return Err(bad("unsupported home path"));
         }
         // lsm/gate.h layout, checked in the BPF translation unit.
-        let mut policy = [0; 640];
+        let mut policy = [0; POLICY_SIZE];
         policy[..4].copy_from_slice(&uid.to_ne_bytes());
         policy[8] = 1;
         policy[12] = (home.len() + 1) as u8;
@@ -1125,22 +1231,24 @@ impl Plane {
         let mut pinned = Vec::new();
         let mut combined = BTreeMap::new();
         for &(path, scope) in grants {
-            let (id, fd) = pin_image(path)?;
-            pinned.push((path.to_path_buf(), fd));
+            let (id, fd) = pin_image(path, ImageUse::Grant)?;
+            pinned.push((path.to_path_buf(), fd, ImageUse::Grant));
             *combined.entry(id).or_insert(0u32) |= 1u32 << (scope as u32);
         }
         let mut images = BTreeSet::new();
-        for (slot, &path) in policy[144..384].chunks_exact_mut(80).zip(readers) {
+        for (slot, &path) in policy[144..GRANTS_OFFSET].chunks_exact_mut(80).zip(readers) {
             let name = reader_name(path)?;
-            let (id, fd) = pin_image(path)?;
+            let (id, fd) = pin_image(path, ImageUse::Reader)?;
             if combined.contains_key(&id) || !images.insert(id) {
-                return Err(bad("duplicate shell or conflicting trusted application"));
+                return Err(bad(
+                    "duplicate interpreter or conflicting trusted application",
+                ));
             }
             slot[..12].copy_from_slice(&id[..12]);
             slot[12..12 + name.len()].copy_from_slice(name);
-            pinned.push((path.to_path_buf(), fd));
+            pinned.push((path.to_path_buf(), fd, ImageUse::Reader));
         }
-        for (slot, (inode, rights)) in policy[384..].chunks_exact_mut(16).zip(combined) {
+        for (slot, (inode, rights)) in policy[GRANTS_OFFSET..].chunks_exact_mut(16).zip(combined) {
             slot[..12].copy_from_slice(&inode[..12]);
             slot[12..].copy_from_slice(&rights.to_ne_bytes());
         }
@@ -1214,19 +1322,37 @@ impl Plane {
 mod tests {
     use super::*;
     #[test]
-    fn readers_are_canonical_supported_shells_only() -> Result<()> {
+    fn readers_are_canonical_supported_interpreters_only() -> Result<()> {
         for path in [
             "/usr/bin/bash",
             "/usr/bin/dash",
             "/bin/fish",
             "/usr/bin/ksh",
             "/usr/bin/zsh",
+            "/usr/bin/python3",
+            "/usr/bin/python3.9",
+            "/usr/bin/python3.14",
+            "/usr/bin/node",
+            "/usr/bin/nodejs",
+            "/usr/bin/php",
+            "/usr/bin/php8.2",
+            "/usr/bin/perl",
+            "/usr/bin/ruby",
+            "/usr/bin/ruby3.10",
         ] {
             assert_eq!(reader_name(Path::new(path))?, path.as_bytes());
         }
         for path in [
             "zsh",
-            "/usr/bin/python3",
+            "/usr/bin/python3.",
+            "/usr/bin/python3.123",
+            "/usr/bin/python3.1a",
+            "/usr/bin/python3X11",
+            "/usr/bin/python2.7",
+            "/usr/bin/ruby.9",
+            "/usr/bin/php123.0",
+            "/usr/bin/php8.1.1",
+            "/usr/bin/node-experimental",
             "/usr/../bin/bash",
             "/usr/./bin/bash",
             "/usr//bash",
@@ -1239,17 +1365,32 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn managed_readiness_requires_active_pinned_readers() {
+        let mut rule = FileRule {
+            policy: [0; POLICY_SIZE],
+            pins: vec![],
+        };
+        rule.policy[8] = 1;
+        rule.policy[GRANTS_OFFSET] = 1;
+        assert!(rule.verify_enrollment(&rule.policy).is_err());
+        let grant_only = rule.policy;
+        rule.policy[144] = 1;
+        assert!(rule.verify_enrollment(&grant_only).is_err());
+        assert!(rule.verify_enrollment(&rule.policy).is_err());
+    }
+
+    #[test]
     fn only_verified_file_policies_count_as_active() -> Result<()> {
         let expected = BTreeMap::from([(
             1001,
             FileRule {
-                policy: [7; 640],
+                policy: [7; POLICY_SIZE],
                 pins: vec![],
             },
         )]);
         let users = 1000..1003;
         let active = verify_file_rules(&expected, users.clone(), |uid| {
-            Ok((uid == 1001).then(|| vec![7; 640]))
+            Ok((uid == 1001).then(|| vec![7; POLICY_SIZE]))
         })?;
         assert_eq!(active, BTreeSet::from([1001]));
         assert!(verify_file_rules(&BTreeMap::new(), users, |_| Ok(None))?.is_empty());
@@ -1261,15 +1402,17 @@ mod tests {
         let expected = BTreeMap::from([(
             1001,
             FileRule {
-                policy: [7; 640],
+                policy: [7; POLICY_SIZE],
                 pins: vec![],
             },
         )]);
         assert!(verify_file_rules(&expected, 1000..1002, |_| Ok(None)).is_err());
-        assert!(verify_file_rules(&expected, 1000..1002, |_| Ok(Some(vec![7; 640]))).is_err());
-        let mut flipped = vec![7; 640];
-        flipped[639] ^= 1;
-        for changed in [flipped, vec![7; 639]] {
+        assert!(
+            verify_file_rules(&expected, 1000..1002, |_| Ok(Some(vec![7; POLICY_SIZE]))).is_err()
+        );
+        let mut flipped = vec![7; POLICY_SIZE];
+        flipped[POLICY_SIZE - 1] ^= 1;
+        for changed in [flipped, vec![7; POLICY_SIZE - 1]] {
             assert!(
                 verify_file_rules(&expected, 1001..1002, |_| Ok(Some(changed.clone()))).is_err()
             );
@@ -1479,9 +1622,21 @@ mod tests {
         }
     }
     #[test]
+    fn only_reader_denials_can_cover_multiple_links() {
+        for usage in [ImageUse::Grant, ImageUse::Reader] {
+            assert!(!usage.valid_links(0));
+            assert!(usage.valid_links(1));
+        }
+        assert!(!ImageUse::Grant.valid_links(2));
+        assert!(ImageUse::Reader.valid_links(2));
+    }
+
+    #[test]
     fn reject_relative_or_untrusted_images() {
         for p in ["relative", "/dev/null", "/tmp/fake", "/usr/../usr/bin/true"] {
-            assert!(pin_image(Path::new(p)).is_err(), "{p}");
+            for usage in [ImageUse::Grant, ImageUse::Reader] {
+                assert!(pin_image(Path::new(p), usage).is_err(), "{p}");
+            }
         }
         assert!(identity(0, 0).is_err());
     }

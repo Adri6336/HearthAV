@@ -12,7 +12,7 @@
 // Exercise the real fd walk with simulated ownership in unprivileged tests.
 static struct passwd account = {.pw_uid = 1200, .pw_dir = "/tmp"};
 static struct stat home;
-static int writable, foreign;
+static int writable, foreign, multiple_links;
 
 static int metadata(int fd, struct stat *st) {
     if (fstat(fd, st)) return -1;
@@ -21,6 +21,7 @@ static int metadata(int fd, struct stat *st) {
     else
         st->st_uid = S_ISREG(st->st_mode) && foreign ? 99 : 0;
     if (writable && S_ISDIR(st->st_mode)) st->st_mode |= 0020;
+    if (multiple_links && S_ISREG(st->st_mode)) st->st_nlink = 2;
     return 0;
 }
 #define fstat metadata
@@ -132,6 +133,9 @@ static void grants(void) {
     foreign = 1;
     assert(configure(5, args, &p, fds));
     foreign = 0;
+    multiple_links = 1;
+    assert(configure(5, args, &p, fds));
+    multiple_links = 0;
     args[3] = "--unknown";
     assert(configure(5, args, &p, fds));
     args[3] = "--documents";

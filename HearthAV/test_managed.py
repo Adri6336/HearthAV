@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import generation as gen
@@ -93,7 +94,6 @@ class Bundle(unittest.TestCase):
         self.assertFalse(list(self.store.iterdir()))
 
     def test_low_space_during_staging_preserves_recovery_copy(self):
-        from types import SimpleNamespace
         identity, data = self.stage()
         with patch.object(gen.shutil, "disk_usage", side_effect=[
                 SimpleNamespace(free=gen.RESERVE+1024), SimpleNamespace(free=gen.RESERVE)]):
@@ -179,6 +179,65 @@ class Rosters(unittest.TestCase):
             with self.assertRaises(ValueError):
                 managed.policy(gen.encode(dict(POLICY, **changes)), ACCOUNTS)
 
+    def test_discover_required_readers_and_refuse_uncertain_login_shells(self):
+        files = [Path("/usr/bin")/n for n in ("node", "nodejs", "bash", "python3.12", "perl", "editor")]
+        def resolve(path, *, strict):
+            self.assertTrue(strict)
+            return Path({"/bin/sh": "/usr/bin/dash", "/usr/bin/nodejs": "/usr/bin/node",
+                         "/usr/bin/python3": "/usr/bin/python3.12"}.get(str(path), path))
+        shell = SimpleNamespace(pw_shell="/usr/bin/bash")
+        with patch.object(managed, "local_accounts", return_value=ACCOUNTS), \
+                patch.object(managed.pwd, "getpwuid", return_value=shell), \
+                patch.object(Path, "iterdir", return_value=files), patch.object(Path, "resolve", resolve):
+            found = managed.required_readers()
+            self.assertEqual(found, ["/usr/bin/"+n for n in ("bash", "dash", "node", "perl", "python3.12")])
+            with self.assertRaisesRegex(ValueError, "python3.12"):
+                managed.validate_readers(POLICY, found)
+            for name in ("/usr/bin/custom", "/home/alex/bash", "bash", "/usr/bin/../bin/bash"):
+                shell.pw_shell = name
+                with self.assertRaises(ValueError):
+                    managed.required_readers()
+        readers = [dict(package="example", path=path, sha256=A) for path in found]
+        for extra in ("ruby3.2", "php8.2", "fish"):
+            readers.append(dict(package="example", path="/usr/bin/"+extra, sha256=A))
+        doc = managed.policy(gen.encode(dict(POLICY, readers=readers)), ACCOUNTS)
+        managed.validate_readers(doc, found)
+        with self.assertRaises(ValueError):
+            managed.policy(gen.encode(dict(POLICY, readers=readers+[dict(readers[0], path="/usr/bin/zsh")])), ACCOUNTS)
+        for item in readers:
+            with self.assertRaises(ValueError):
+                managed.check_image_fields(dict(item, scope="documents"), False)
+
+    def test_multiple_links_allowed_only_for_restricted_interpreter_checks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/"perl"
+            path.write_bytes(b"fixture")
+            (Path(folder)/"alias").hardlink_to(path)
+            self.assertEqual(gen.transfer(path, 8, denied_reader=True), guard.sha(b"fixture"))
+            with self.assertRaises(ValueError):
+                gen.transfer(path, 8)
+            with (Path(folder)/"copy").open("wb") as dest, self.assertRaises(ValueError):
+                gen.transfer(path, 8, dest, denied_reader=True)
+
+    def test_managed_reader_needs_both_manifests_even_if_marker_disappears(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(guard, "MANAGED", Path(tmp)/"missing"), \
+                patch.object(guard, "WANTS", Path(tmp)), patch.object(guard, "LSM", False), \
+                patch.object(guard, "verify", return_value={"ok": True}) as desktop, \
+                patch.object(guard, "verify_core", return_value={"failures": [], "unified": True}) as core:
+            self.assertIsNone(guard.reader_launcher())
+            (Path(tmp)/"hearth-managed.service").touch()
+            self.assertEqual(guard.reader_launcher(), guard.UNIFIED_DESK)
+            guard.verify_reader(guard.reader_launcher())
+            with self.assertRaises(ValueError):
+                guard.verify_reader(guard.DESK)
+            desktop.return_value["ok"] = False
+            with self.assertRaises(ValueError):
+                guard.verify_reader(guard.reader_launcher())
+            desktop.return_value["ok"] = True
+            core.return_value["failures"] = ["changed"]
+            with self.assertRaises(ValueError):
+                guard.verify_reader(guard.reader_launcher())
+
     def test_last_scanner_is_checked_and_a_missing_instance_is_a_gap(self):
         accounts = {1000+i: "user"+str(i) for i in range(64)}
         with tempfile.TemporaryDirectory() as tmp, patch.object(guard, "WANTS", Path(tmp)), \
@@ -206,14 +265,14 @@ class Rosters(unittest.TestCase):
 
     def test_an_unconfirmed_account_does_not_advance_or_erase_either_pin(self):
         units = managed.unit_names(ACCOUNTS)[:2]
-        reports = {unit: f"HAV1 10 4 1 {head} 0 {A}" for unit, head in zip(units, (A, B))}
+        reports = {unit: f"HAV2 10 4 1 {head} 0 {A} 123 {int(time.time())} {A} ready" for unit, head in zip(units, (A, B))}
         errors = []
         pins = guard.monitor_anchors({}, reports, errors, True, 12, True)
         self.assertFalse(errors)
         self.assertEqual(len(pins), 2)
         previous = {"audit_anchors": pins}
-        reports[units[0]] = f"HAV1 12 5 2 {B} 1 {A}"
-        reports[units[1]] = f"HAV1 12 5 2 {A} 1 {A}"
+        reports[units[0]] = f"HAV2 12 5 2 {B} 1 {A} 123 {int(time.time())} {A} ready"
+        reports[units[1]] = f"HAV2 12 5 2 {A} 1 {A} 123 {int(time.time())} {A} ready"
         self.assertEqual(guard.monitor_anchors(previous, reports, errors, True, 13, True), pins)
         self.assertIn("checkpoint_unconfirmed", errors)
         errors.clear()
@@ -235,14 +294,15 @@ class Rosters(unittest.TestCase):
 
     def test_no_ready_label_for_incomplete_status(self):
         net = dict(mode="lsm", profile="strict", file_policy=True, pending=False, partial=False, control=True)
-        state = dict(active=True, engine="test", unified=net, db_time=time.time(), audit={"valid": True})
+        state = dict(active=True, engine="test", unified=net, db_time=time.time(),
+                     scanner_state="ready", audit={"valid": True})
         with patch.object(guard, "managed_generation", return_value=A), \
                 patch.object(guard, "managed_roster", return_value={os.getuid(): "alex"}), \
                 patch.object(guard, "health", return_value=dict(healthy=True, unit_checks_pending=False)) as health, \
                 patch.object(guard, "managed_lease", return_value=True) as lease:
             self.assertEqual(guard.managed_status(state), "ready")
-            for change in (dict(db_time=0), dict(audit=None), dict(event_losses=1), dict(coverage_errors=2),
-                           dict(browser={"state": "partial"}), dict(xdg_changed=True), dict(early_review_drops=1)):
+            for change in (dict(db_time=0), dict(audit=None), dict(scanner_state=None), dict(coverage_errors=2),
+                           dict(browser={"state": "partial"}), dict(xdg_changed=True), dict(scanner_state="queue")):
                 self.assertEqual(guard.managed_status(state | change), "unavailable")
             for change in (dict(mode="cgroup"), dict(partial=True), dict(file_policy=False), dict(pending=True),
                            dict(profile="balanced"), dict(control=False), dict(zones_unavailable=True)):
@@ -278,10 +338,12 @@ class Rosters(unittest.TestCase):
 
     def test_live_checks_need_all_scanners_both_probes_and_exact_firewall(self):
         units = managed.unit_names(ACCOUNTS)[:2]
-        pins = guard.monitor_anchors({}, {u: f"HAV1 1 4 1 {A} 0 {A}" for u in units}, [], True, 1, True)
+        status = f"HAV2 1 4 1 {A} 0 {A} 123 {int(time.time())} {A} ready"
+        pins = guard.monitor_anchors({}, dict.fromkeys(units, status), [], True, 1, True)
         health = dict(healthy=True, unit_checks_pending=False, audit_anchors=pins, manifest=A,
                       core_manifest=B, core_unified=True)
         with patch.object(guard, "managed_roster", return_value=ACCOUNTS), \
+                patch.object(guard, "managed_service_issues", return_value=[]) as issues, \
                 patch.object(guard, "health", return_value=health), patch.object(managed, "probe") as probe, \
                 patch.object(managed, "run", side_effect=[b"active\nactive\n", b"revision\nstrict\n", b"ready\n"]) as run:
             managed.live(A, ACCOUNTS, POLICY, dict(desktop=A, core=B), probes=True)
@@ -292,6 +354,10 @@ class Rosters(unittest.TestCase):
                 run.side_effect = replies
                 with self.assertRaises(ValueError):
                     managed.live(A, ACCOUNTS, POLICY, dict(desktop=A, core=B), probes=True)
+
+            issues.return_value = ["monitor_stalled"]
+            with self.assertRaisesRegex(ValueError, "monitor_stalled"):
+                managed.live(A, ACCOUNTS, POLICY, dict(desktop=A, core=B), probes=False)
 
     def test_console_repair_preserves_the_previous_tree_and_refuses_live_replacement(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(managed, "CONFIG", Path(folder)/"hearthd"), \
@@ -355,7 +421,7 @@ class Rosters(unittest.TestCase):
     def test_unprivileged_probe_rejects_a_successful_write_and_localized_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for name in (".config", "Documents", "Downloads"):
+            for name in (".config", "Documents", "Downloads", "Desktop"):
                 (root/name).mkdir(mode=0o700)
             def check(mode):
                 return subprocess.run(["/usr/bin/python3", "-IBS", "-c", managed.PROBE, root, mode],
@@ -363,6 +429,8 @@ class Rosters(unittest.TestCase):
             self.assertEqual(check("prepare"), 0)
             self.assertNotEqual(check("probe"), 0)
             (root/".config/user-dirs.dirs").write_text('XDG_DOWNLOAD_DIR="$HOME/Autre"\n')
+            self.assertNotEqual(check("check"), 0)
+            (root/".config/user-dirs.dirs").write_text('XDG_DESKTOP_DIR="$HOME/Bureau"\n')
             self.assertNotEqual(check("check"), 0)
 
 

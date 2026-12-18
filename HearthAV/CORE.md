@@ -1,6 +1,6 @@
 # HearthAV defense core 0.1 RC1
 
-This guide covers the legacy build. For `0.2.0~dev6.0`, see the [unified guide and audit](UNIFIED.md). The current desktop can verify either inventory. Keep only one core installed in each guest.
+This guide covers the legacy build. For `0.2.0~dev6.1`, see the [unified guide and audit](UNIFIED.md). The current desktop can verify either inventory. Keep only one core installed in each guest.
 
 **Local and opt-in. Use a disposable guest.** The standalone core runs independently of the desktop scanner. Start with observation. Enabling the file policy without grants blocks ordinary applications, including browsers, SSH clients and document editors. Keep a separate administrator session available.
 

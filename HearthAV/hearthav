@@ -21,16 +21,22 @@ def managed_entry():
     """Re-enter only the separately packaged native build, never a path from user settings."""
     if s.HERE != Path("/usr/lib/hearthav"):
         return
-    if not guard.LSM or os.readlink("/proc/self/exe") == guard.DESK:
+    launcher = guard.reader_launcher()
+    if not launcher or os.readlink("/proc/self/exe") == launcher:
         return
-    if not guard.verify()["ok"]:
-        raise RuntimeError("Managed launcher verification failed. Check the installation.")
     args = sys.argv[1:]
+    if launcher == guard.UNIFIED_DESK and args in (["status"], ["--help"], ["-h"], ["--version"]):
+        # Diagnostics must work even when the native component needs repair.
+        return
+    try:
+        guard.verify_reader(launcher)
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
     monitor = args == ["monitor"]
     route = args if monitor else ["cli", *args]
     keep = ("HEARTHAV_BOOT", "NOTIFY_SOCKET") if monitor else ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY")
     env = {key: os.environ[key] for key in keep if key in os.environ}
-    os.execve(guard.DESK, [guard.DESK, *route], env)
+    os.execve(launcher, [launcher, *route], env)
 
 
 def show_status():

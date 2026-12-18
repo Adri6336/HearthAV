@@ -17,6 +17,7 @@ struct inode {
     unsigned long i_ino;
     struct super_block *i_sb;
     unsigned short i_mode;
+    unsigned int i_nlink;
     unsigned int i_generation;
     struct { unsigned int val; } i_uid;
 };
