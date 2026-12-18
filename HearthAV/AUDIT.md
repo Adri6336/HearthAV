@@ -117,10 +117,12 @@ A client with decision access can silence a real threat. Give this access only t
 
 | Additional tool | Effect |
 | --- | --- |
-| `hearthav_mark_safe` | Mark a reviewed advisory safe. Confirmed signature matches, integrity alerts and self-defense alerts require local review in the desktop or CLI. |
+| `hearthav_mark_safe` | Mark a reviewed advisory safe when `decision.mcp_mark_eligible` is true. |
 | `hearthav_undo_safe` | Revoke a decision and resume alerts. |
 
-1. Call `hearthav_get_event` with the selected `id`. Inspect `decision.scope`, `decision.effect`, the recorded evidence and related events. An event-only scope acknowledges a single historical record. A null scope means a coverage gap that cannot be approved.
+HearthAV checks the event level and the rule ID saved in the local journal against an explicit list of eligible advisory IDs. Confirmed signature matches, `protect.*`, `shield.*`, `fw.tamper`, integrity alerts and unknown rules require local review in the desktop or CLI. Older events may display a rule inferred from their description. Without a recorded ID they also require local review. Existing approvals remain in effect, and MCP can still undo them.
+
+1. Call `hearthav_get_event` with the selected `id`. Inspect `decision.scope`, `decision.effect`, the recorded evidence and related events. Check `decision.mcp_mark_eligible` before marking safe. An event-only scope acknowledges a single historical record. A null scope means a coverage gap that cannot be approved.
 2. For an authorized action, call the corresponding tool with exactly `id` and `review_token`. Copy the token from `decision.review_token` in that event detail. It binds the action to the selected event and decision revision. It is a consistency check, not an authentication credential. A stale token is rejected. Re-read the event before deciding again.
 3. Check `decision.marked_safe` in the response. Use `safe_only: true` with list or summary to review saved decisions. By default the activity view excludes approved findings. Duplicate records for one exact finding share the decision. The safe list shows the original approval once. Its saved ID remains available even after routine history pruning.
 
@@ -201,7 +203,7 @@ while True:
 ## Interpret the evidence
 
 - **match** records a ClamAV signature hit. **review** records an indicator that can have legitimate causes. **change** records a startup or login change. **limit** and **error** identify incomplete checks. A hit with a partial scan can also carry `coverage_gap: true`.
-- `at` is the observation time in UTC. `kind` and `rule_id` classify the recorded reason, including historical wording. `reason` is normalized. Unrecognized free text is hidden by default. A rule referencing an operation is evidence of a pattern, not proof of execution.
+- `at` is the observation time in UTC. `kind` groups related rules. `rule_id` identifies the recorded rule when available. Historical events can use a display ID inferred from the old wording. `reason` is normalized. Unrecognized free text is hidden by default. A rule match alone cannot establish that an operation ran.
 - `sha256` is a file content hash when recorded. A null hash means unavailable. `subject_ref` is a shortened hash of the stored path or subject label for correlation. It cannot identify a file version. `location_hint` is a coarse estimate from the path, which can be inaccurate for custom folder locations.
 - Related observations use an equal SHA-256 when available, or a matching process ID and executable within five seconds for process events. Other events use the same stored subject. These links are leads. They do not establish causation. `related.truncated` indicates that more than 20 links exist.
 - `monitor` describes the most recent heartbeat, independent of any filters on history. A recent heartbeat means the monitor reported within 30 seconds. It cannot establish that a scan is complete or that the PC is clean.

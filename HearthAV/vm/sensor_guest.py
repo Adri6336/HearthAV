@@ -45,15 +45,15 @@ def check():
     (nested/"2").unlink()
     (nested/"3").unlink()
     os.truncate(nested/"4", 0)
-    expected = [("review", "Kernel sensor", f"{SUMMARIES[rule]} (PID {pid})")
+    expected = [("review", "Kernel sensor", f"{SUMMARIES[rule]} (PID {pid})", "sensor." + rule)
                 for rule, pid in (("credential_egress", child), ("credential_local_dns", child),
                                   ("document_burst", os.getpid()))]
     for _ in range(50):
-        stream.poll(lambda *args: reports.append(args))
+        stream.poll(lambda *args, rule_id: reports.append((*args, rule_id)))
         if len(reports) >= len(expected):
             break
         time.sleep(.2)
-    stream.poll(lambda *args: reports.append(args))
+    stream.poll(lambda *args, rule_id: reports.append((*args, rule_id)))
     if reports != expected or stream.state != "connected":
         raise RuntimeError(f"Expected three redacted advisories, received {reports!r}")
     print("CORE_SENSOR_PASS", flush=True)

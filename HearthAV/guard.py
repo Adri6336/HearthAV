@@ -41,7 +41,7 @@ CORE_ROLES = {"sensor": ("sensor", "all", "Kernel event stream connected"),
 CORE_UID = re.compile(r"[1-9][0-9]{3}|[1-5][0-9]{4}")
 SOURCES = {f"{LIB}/{name}": name for name in (
     "guard.py", "notify.py", "hearthav", "hearth-engine", "decisions.py", "audit.py",
-    "audit_mcp.py", "events.py", "behavior.py", "monitor.py", "scanner.py", "vault.py",
+    "audit_mcp.py", "alert_rules.py", "events.py", "behavior.py", "monitor.py", "scanner.py", "vault.py",
     "hearth-shield", "inspection.py", "investigation.py", "browser.py", "preservation.py",
     "desktop.py", "ledger.py", "adaptive.py", "preferences.py", "response.py", "resume.py", "mountpolicy.py",
     "script_guest.py", "core_alerts.py", "correlation.py", "intake.py", "web_reputation.py",

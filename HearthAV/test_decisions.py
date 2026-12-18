@@ -20,6 +20,7 @@ import audit_mcp
 import behavior
 import decisions
 import events
+import ledger
 import monitor
 import scanner
 
@@ -169,6 +170,75 @@ class Decisions(unittest.TestCase):
         self.assertTrue(self.get()["decision"]["marked_safe"])
         self.decide(mark=False)
         self.assertTrue(self.emit())
+
+    def test_mcp_allows_only_known_advisories(self):
+        known = set(audit.SIGNALS.values()) | {"activity.bulk", "clamav.pua", "clamav.review"}
+        self.assertLessEqual(decisions.MCP_ADVISORIES, known)
+        for rule in known:
+            if rule.startswith(("protect.", "shield.")) or rule == "fw.tamper":
+                self.assertTrue(decisions.mcp_restricted("review", rule), rule)
+        self.assertTrue(decisions.mcp_restricted("match", "file.direction_override"))
+
+    def test_restricted_ids_and_unknowns_need_local_review_but_mcp_can_undo(self):
+        for ident, rule in enumerate(("protect.ssh", "shield.blocked", "shield.configuration",
+                                      "coverage.ledger", "coverage.learning_integrity", "coverage.policy_history",
+                                      "fw.unknown-private-id", None), 1):
+            with self.subTest(rule=rule):
+                self.log.emit("change", self.sample, "New wording", rule_id=rule)
+                result = self.get(ident)
+                self.assertFalse(result["decision"]["mcp_mark_eligible"])
+                self.assertNotIn("unknown-private-id", json.dumps(result))
+                args = dict(id=ident, review_token=result["decision"]["review_token"])
+                with self.assertRaises(audit.AuditError) as denied:
+                    audit.invoke("hearthav_mark_safe", args, writer="mcp")
+                self.assertEqual(denied.exception.code, "decision_rejected")
+                local = audit.invoke("hearthav_mark_safe", args, writer="cli")["decision"]
+                self.assertTrue(local["marked_safe"])
+                args["review_token"] = local["review_token"]
+                undo = audit.invoke("hearthav_undo_safe", args, writer="mcp")
+                self.assertFalse(undo["decision"]["marked_safe"])
+
+    def test_rule_id_binds_approval_token_and_evidence(self):
+        args = ("review", self.sample, "Shared wording", self.sha)
+        self.log.emit(*args, rule_id="fw.feed")
+        self.decide()
+        self.assertFalse(self.log.emit(*args, rule_id="fw.feed"))
+        self.assertTrue(self.log.emit(*args, rule_id="fw.tamper"))
+        before = self.get(2)["decision"]
+        self.assertFalse(before["marked_safe"])
+        with self.log.db:
+            self.log.db.execute("UPDATE events SET rule_id='fw.feed' WHERE id=2")
+        after = self.get(2)["decision"]
+        self.assertNotEqual(before["review_token"], after["review_token"])
+        self.assertEqual(self.log.integrity()["issue"], "evidence_mismatch")
+        with self.assertRaisesRegex(ValueError, "integrity"):
+            decisions.change(self.log.db, 2, after["review_token"], True, "mcp")
+
+    def test_pre_id_journal_keeps_its_chain_and_existing_approvals(self):
+        db = self.log.db
+        name = os.fsencode(self.sample)
+        key = decisions.key("review", name, REASON, self.sha)
+        with db:
+            db.execute("ALTER TABLE events DROP COLUMN rule_id")
+            db.execute("INSERT INTO events VALUES(1,1,'review',?,?,?,?)", (name, REASON, self.sha, key))
+            old_digest = ledger.digest([1, 1, "review", name.hex(), REASON, self.sha, key])
+            ledger.add(db, "detection", "scanner", event_id=1, evidence=old_digest)
+        old = self.get()
+        self.assertEqual(old["event"]["rule_id"], "file.disguised_executable")
+        self.assertFalse(old["decision"]["mcp_mark_eligible"])
+        self.assertFalse(ledger.has_rule_ids(db))
+        self.decide()
+        self.assertTrue(self.log.integrity()["valid"])
+        with db:
+            decisions.initialize(db)
+        self.assertTrue(self.log.integrity()["valid"])
+        self.assertFalse(self.emit())
+        self.assertTrue(self.get()["decision"]["marked_safe"])
+        self.decide(mark=False)
+        with self.assertRaisesRegex(ValueError, "MCP cannot"):
+            decisions.change(db, 1, self.get()["decision"]["review_token"], True, "mcp")
+        self.assertTrue(self.emit())
+        self.assertTrue(self.get(2)["decision"]["mcp_mark_eligible"])
 
     def test_migration(self):
         db = sqlite3.connect(":memory:")

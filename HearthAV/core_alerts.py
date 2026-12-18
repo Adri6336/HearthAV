@@ -10,6 +10,10 @@ import time
 
 from correlation import SUMMARIES
 
+SHIELD = {
+    "shield.blocked": "Direct execution from Downloads denied by kernel policy",
+    "shield.configuration": "Protected system configuration event observed",
+}
 DENIALS = {
     "downloads": "Kernel policy blocked execution from Downloads.",
     "ssh": "Kernel policy blocked access to the SSH directory.",
@@ -105,14 +109,14 @@ class Alerts:
             generation, rows = validate(packet, now)
         except (ValueError, OSError, RecursionError):
             if self.state != "unavailable":
-                emit("error", "Kernel sensor", NOTICES["sensor_unavailable"])
+                emit("error", "Kernel sensor", NOTICES["sensor_unavailable"], rule_id="coverage.sensor_unavailable")
             self.state = "unavailable"
             return
         self.state = "connected"
         if generation != self.generation:
             self.generation, self.number = generation, 0
         if rows and rows[0][0] > self.number + 1:
-            emit("error", "Kernel sensor", NOTICES["sensor_expired"])
+            emit("error", "Kernel sensor", NOTICES["sensor_expired"], rule_id="coverage.sensor_expired")
         historical = False
         for number, rule, pid, ts in rows:
             if number <= self.number:
@@ -120,12 +124,12 @@ class Alerts:
             if now - ts > 60_000_000_000:
                 historical = True
             elif rule == "telemetry_loss":
-                emit("error", "Kernel sensor", NOTICES["telemetry_loss"])
+                emit("error", "Kernel sensor", NOTICES["telemetry_loss"], rule_id="coverage.telemetry_loss")
             else:
-                emit("review", "Kernel sensor", f"{SUMMARIES[rule]} (PID {pid})")
+                emit("review", "Kernel sensor", f"{SUMMARIES[rule]} (PID {pid})", rule_id="sensor." + rule)
             self.number = number
         if historical:
-            emit("change", "Kernel sensor", NOTICES["sensor_history"])
+            emit("change", "Kernel sensor", NOTICES["sensor_history"], rule_id="coverage.sensor_history")
 
 
 def unique_fields(items):
@@ -185,17 +189,17 @@ class Denials:
                 raise ValueError("Invalid denial counts")
         except (ValueError, OSError, RecursionError):
             if self.state != "unavailable":
-                emit("error", "Kernel policy", NOTICES["policy_unavailable"])
+                emit("error", "Kernel policy", NOTICES["policy_unavailable"], rule_id="coverage.policy_unavailable")
             self.state = "unavailable"
             return
         self.state = "connected"
         self.generation, self.updated, self.counts = data["generation"], data["ts"], counts
         changes = [k for k in DENIALS if counts.get(k, 0) > previous.get(k, 0)]
         if changes and now - self.updated > 60_000_000_000:
-            emit("change", "Kernel policy", NOTICES["policy_history"])
+            emit("change", "Kernel policy", NOTICES["policy_history"], rule_id="coverage.policy_history")
         else:
             for scope in changes:
-                emit("review", "Kernel policy", DENIALS[scope])
+                emit("review", "Kernel policy", DENIALS[scope], rule_id="protect." + scope)
 
 # Service packets contain only a fixed rule ID, PID and local monotonic times.
 # Never render a string supplied by the daemon as a description or instruction.
@@ -411,14 +415,14 @@ class Unified:
                 raise ValueError("Stale protection status")
         except (ValueError, KeyError, OSError, RecursionError):
             if self.status.get("mode") != "unavailable":
-                emit("error", "HearthAV", UNIFIED["coverage.unified"])
+                emit("error", "HearthAV", UNIFIED["coverage.unified"], rule_id="coverage.unified")
             self.status = {"mode": "unavailable"}
             return
         self.status = _status(packet)
         if generation != self.generation:
             self.generation, self.number = generation, 0
         if rows and rows[0][0] > self.number+1:
-            emit("error", "HearthAV", NOTICES["telemetry_loss"])
+            emit("error", "HearthAV", NOTICES["telemetry_loss"], rule_id="coverage.telemetry_loss")
         history = False
         for number, rule, pid, ts in rows:
             if number <= self.number:
@@ -427,20 +431,20 @@ class Unified:
             if now-ts > 60_000_000_000:
                 history = True
             elif rule == "sensor.telemetry_loss":
-                emit("error", "HearthAV", NOTICES["telemetry_loss"])
+                emit("error", "HearthAV", NOTICES["telemetry_loss"], rule_id="coverage.telemetry_loss")
             elif rule in ("coverage.learning_expired", "coverage.zone_ready"):
-                emit("change", "HearthAV", UNIFIED[rule])
+                emit("change", "HearthAV", UNIFIED[rule], rule_id=rule)
             elif rule == "journal.ssh_unattributed":
-                emit("review", "System activity", UNIFIED[rule])
+                emit("review", "System activity", UNIFIED[rule], rule_id=rule)
             elif rule in ("journal.timer_started", "journal.ssh_session", "journal.privileged_session"):
-                emit("change", "System activity", UNIFIED[rule])
+                emit("change", "System activity", UNIFIED[rule], rule_id=rule)
             elif rule.startswith("coverage."):
-                emit("error", "HearthAV", UNIFIED[rule])
+                emit("error", "HearthAV", UNIFIED[rule], rule_id=rule)
             elif rule in ("fw.rollback", "fw.shadow_complete", "fw.feed_expired", "fw.network_refresh", "fw.network_rollback"):
-                emit("change", "Firewall", UNIFIED[rule])
+                emit("change", "Firewall", UNIFIED[rule], rule_id=rule)
             else:
                 text = UNIFIED[rule] if rule in UNIFIED else SUMMARIES[rule[7:]]
                 subject = "Firewall" if rule.startswith("fw.") else "Program activity"
-                emit("review", subject, text + (f" (PID {pid})" if pid else ""))
+                emit("review", subject, text + (f" (PID {pid})" if pid else ""), rule_id=rule)
         if history:
-            emit("change", "HearthAV", UNIFIED["coverage.unified_history"])
+            emit("change", "HearthAV", UNIFIED["coverage.unified_history"], rule_id="coverage.unified_history")

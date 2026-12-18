@@ -751,10 +751,10 @@ class Monitor:
                 return "stale"
         else:
             self.shield_misses = 0
-        for key, reason in (("blocked", "Direct execution from Downloads denied by kernel policy"),
-                            ("system_changes", "Protected system configuration event observed")):
+        for key, rule in (("blocked", "shield.blocked"), ("system_changes", "shield.configuration")):
             if sample[key] and sample[key] != self.shield.get(key):
-                self.log.emit("change", "Downloads policy" if key == "blocked" else "System configuration", reason)
+                self.log.emit("change", "Downloads policy" if key == "blocked" else "System configuration",
+                              core_alerts.SHIELD[rule], rule_id=rule)
         if sample["state"] in ("degraded", "stale") and sample["state"] != self.shield.get("state"):
             self.log.emit("error", "Kernel policy", "Kernel protection coverage incomplete")
         self.shield = sample

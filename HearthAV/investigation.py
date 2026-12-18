@@ -10,6 +10,7 @@ import secrets
 import stat
 import time
 
+import alert_rules
 import audit
 import guard
 import ledger
@@ -27,7 +28,7 @@ LINKS = ("focus", "same_sha256", "same_subject_and_pid_within_5s", "same_subject
 RANK = {"match": 0, "review": 2, "change": 3, "error": 4, "limit": 5}
 
 
-DESCRIPTIONS = {code: reason for reason, code in audit.SIGNALS.items()}
+DESCRIPTIONS = alert_rules.DESCRIPTIONS.copy()
 DESCRIPTIONS.update({
     "clamav.match": "ClamAV signature match",
     "clamav.review": "ClamAV heuristic review",
@@ -54,7 +55,7 @@ def entry(row, labels):
     reason = row["reason"]
     if not isinstance(reason, str):
         raise ValueError("Invalid reason")
-    kind, rule, _, pid = audit.classify(level, reason)
+    kind, rule, _, pid = audit.classify(level, reason, rule_id=row["rule_id"])
     # ClamAV signature names can include arbitrary text. Collapse them by verdict.
     if rule.startswith("clamav."):
         rule = "clamav." + level
@@ -212,7 +213,8 @@ def snapshot(db, args):
     else:
         # ledger.verify emits fixed issue codes, never the problematic raw data.
         integrity["issue"] = check["issue"]
-    sql = ("SELECT e.id,e.at,e.level,e.path,e.reason,e.sha,a.event_id AS approved FROM events AS e "
+    rule = "e.rule_id" if ledger.has_rule_ids(db) else "NULL"
+    sql = (f"SELECT e.id,e.at,e.level,e.path,e.reason,e.sha,{rule} AS rule_id,a.event_id AS approved FROM events AS e "
            "LEFT JOIN approvals AS a ON a.key=e.safety_key ")
     labels = {}, {}
     records = [entry(row, labels) for row in db.execute(sql + "ORDER BY e.id DESC LIMIT ?", (WINDOW,))]

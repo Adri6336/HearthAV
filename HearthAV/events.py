@@ -97,16 +97,25 @@ def status():
     return state
 
 
-def append_event(db, now, level, name, reason, sha, value):
+def _recorded_rule(level, reason, rule_id):
+    if rule_id is not None:
+        return rule_id
+    # Text-only scanner adapters are classified once, at ingestion.
+    from alert_rules import classify
+    return classify(level, reason)[1]
+
+
+def append_event(db, now, level, name, reason, sha, value, *, rule_id=None):
     """Append normalized, unsuppressed evidence in the caller's writer transaction."""
-    row = db.execute("""INSERT INTO events(at,level,path,reason,sha,safety_key)
-                        VALUES (?,?,?,?,?,?)""", (now, level, name, reason, sha, value))
+    rule_id = _recorded_rule(level, reason, rule_id)
+    row = db.execute("""INSERT INTO events(at,level,path,reason,sha,safety_key,rule_id)
+                        VALUES (?,?,?,?,?,?,?)""", (now, level, name, reason, sha, value, rule_id))
     ident = row.lastrowid
     if not value:
         value = decisions.event_key(ident, level, reason)
         db.execute("UPDATE events SET safety_key=? WHERE id=?", (value, ident))
     ledger.add(db, "detection", "scanner", event_id=ident,
-               evidence=ledger.digest([ident, now, level, name.hex(), reason, sha, value]))
+               evidence=ledger.detection_digest(ident, now, level, name, reason, sha, value, rule_id))
     if ident % 100 == 0:
         deleted = db.execute("""DELETE FROM events WHERE (id <= ? OR at < ?)
             AND id NOT IN (SELECT event_id FROM approvals) RETURNING id""",
@@ -168,12 +177,13 @@ class Log:
         self.trust_approvals = check["valid"]
         return check
 
-    def emit(self, level, path, reason, sha="", *, context=""):
+    def emit(self, level, path, reason, sha="", *, context="", rule_id=None):
         """Return False only for a recorded, exact suppression. Keep repeat counts privately."""
         now = int(time.time())
         name = os.fsencode(str(path))
         reason = safe(reason)[:1000]
-        value = decisions.key(level, name, reason, sha, context)
+        value = decisions.key(level, name, reason, sha, context, rule_id=rule_id)
+        rule_id = _recorded_rule(level, reason, rule_id)
         with self.lock:
             with self.db:
                 self.db.execute("BEGIN IMMEDIATE")
@@ -186,12 +196,12 @@ class Log:
                         return False
                 # An event-only decision never hides a later observation via deduplication.
                 duplicate = self.db.execute("""SELECT 1 FROM events e WHERE at > ? AND level=?
-                    AND path=? AND reason=? AND sha=? AND
+                    AND path=? AND reason=? AND sha=? AND rule_id=? AND
                     ((? IS NULL AND (safety_key IS NULL OR safety_key LIKE 'event:%')) OR safety_key=?)
                     AND NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key) LIMIT 1""",
-                    (now-86400, level, name, reason, sha, value, value)).fetchone()
+                    (now-86400, level, name, reason, sha, rule_id, value, value)).fetchone()
                 if not duplicate or level == "change":
-                    append_event(self.db, now, level, name, reason, sha, value)
+                    append_event(self.db, now, level, name, reason, sha, value, rule_id=rule_id)
             if (not self.desktop or level == "limit" or
                     now-self.last.get(level, 0) < 45 or not Path("/usr/bin/notify-send").exists()):
                 return True
@@ -211,7 +221,7 @@ class Log:
         return True
 
     def recent(self, count=30, include_limits=True, raw_paths=False, *, safe_only=False, with_ids=False):
-        query = "SELECT at,level,path,reason,sha,id,safety_key FROM events WHERE "
+        query = "SELECT at,level,path,reason,sha,id,safety_key,rule_id FROM events WHERE "
         if safe_only:
             query += "id IN (SELECT event_id FROM approvals)"
         else:
@@ -222,11 +232,11 @@ class Log:
         with self.lock:
             params = (count,) if safe_only else (not self.trust_approvals or not ledger.can_suppress(self.db), count)
             rows = []
-            for at, level, name, reason, sha, ident, key in self.db.execute(query, params):
+            for at, level, name, reason, sha, ident, key, rule_id in self.db.execute(query, params):
                 path = os.fsdecode(name) if raw_paths else safe(os.fsdecode(name))
                 item = (at, level, path, reason, sha)
                 if with_ids:
-                    item += (ident, decisions.state(self.db, ident, key))
+                    item += (ident, decisions.state(self.db, ident, key, level, rule_id))
                 rows.append(item)
             return rows
 

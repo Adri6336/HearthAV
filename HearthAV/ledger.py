@@ -39,11 +39,25 @@ def preference_binding(db):
     return list(rows[0])
 
 
+def has_rule_ids(db):
+    # The audit CLI can open a pre-upgrade journal before the monitor starts.
+    return any(row[1] == "rule_id" for row in db.execute("PRAGMA table_info(events)"))
+
+
+def detection_digest(ident, at, level, name, reason, sha, key, rule_id):
+    fields = [ident, at, level, name.hex(), reason, sha, key]
+    if rule_id is not None:
+        fields.append(rule_id)
+    return digest(fields)
+
+
 def policy(db):
-    rows = db.execute("""SELECT a.key,a.event_id,a.marked,a.actor,e.safety_key,e.at,e.level,hex(e.path),e.reason,e.sha
+    rule = "e.rule_id" if has_rule_ids(db) else "NULL"
+    rows = db.execute(f"""SELECT a.key,a.event_id,a.marked,a.actor,e.safety_key,e.at,e.level,hex(e.path),e.reason,e.sha,{rule}
         FROM approvals a LEFT JOIN events e ON e.id=a.event_id ORDER BY a.key""")
     proofs = db.execute("SELECT item,binding FROM vault_proofs ORDER BY item")
-    state = [[list(r) for r in rows], [list(r) for r in proofs]]
+    # Preserve the exact digest of approvals recorded before rule IDs existed.
+    state = [[list(r[:-1] if r[-1] is None else r) for r in rows], [list(r) for r in proofs]]
     # The nonce keeps the small settings space out of reach of activity exports.
     binding = preference_binding(db)
     if binding:
@@ -183,9 +197,10 @@ def verify(db):
                 evidence[fields["event_id"]] = fields["evidence"]
             elif action == "event_pruned":
                 evidence.pop(fields["event_id"], None)
-        for ident, at, level, name, reason, sha, key in db.execute(
-                "SELECT id,at,level,path,reason,sha,safety_key FROM events"):
-            if ident in evidence and digest([ident, at, level, name.hex(), reason, sha, key]) != evidence.pop(ident):
+        rule = "rule_id" if has_rule_ids(db) else "NULL"
+        for row in db.execute(f"SELECT id,at,level,path,reason,sha,safety_key,{rule} FROM events"):
+            ident = row[0]
+            if ident in evidence and detection_digest(*row) != evidence.pop(ident):
                 return {"valid": False, "issue": "evidence_mismatch", "event_id": ident}
         if evidence:
             return {"valid": False, "issue": "evidence_missing", "event_id": min(evidence)}

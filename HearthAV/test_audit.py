@@ -301,6 +301,37 @@ class Audit(unittest.TestCase):
         self.assertTrue(rejected["isError"])
         self.assertFalse(self.call("get_event", id=3)["decision"]["marked_safe"])
 
+    def test_mcp_uses_daemon_id_despite_rewording_and_pid(self):
+        rules = ("protect.self_defense", "protect.privileged_activity", "protect.rogue_bpf",
+                 "protect.denied", "protect.quarantine", "fw.tamper", "fw.feed")
+        rows = [[i, rule, 42, 90] for i, rule in enumerate(rules, 1)]
+        status = [1, "lsm", "strict", False, False, True, rows]
+        # Identical wording must neither collapse distinct rules nor confer a permission.
+        wording = dict.fromkeys(rules, "Reworded notice")
+        wording["fw.feed"] = "The feed contains the words integrity and tamper."
+        with patch.dict(core_alerts.UNIFIED, wording), patch.object(core_alerts.time, "monotonic_ns", return_value=100), \
+                patch.object(core_alerts, "unified_snapshot", return_value=status):
+            core_alerts.Unified().poll(self.log.emit)
+        writer = m.Server(allow_decisions=True)
+        writer.handle(packet("initialize", {"protocolVersion": "2025-11-25"}))
+        for ident, rule in enumerate(rules, 6):
+            with self.subTest(rule=rule):
+                detail = self.call("get_event", id=ident)
+                event, decision = detail["event"], detail["decision"]
+                self.assertEqual((event["rule_id"], event["pid"]), (rule, 42))
+                self.assertEqual(event["reason"], core_alerts.UNIFIED[rule])
+                timeline = self.call("investigate", id=ident)["timeline"]
+                self.assertEqual([r["rule_id"] for r in timeline if r["link"] == "focus"], [rule])
+                allowed = rule == "fw.feed"
+                self.assertEqual(decision["mcp_mark_eligible"], allowed)
+                args = dict(id=ident, review_token=decision["review_token"])
+                request = dict(name="hearthav_mark_safe", arguments=args | {"rule_id": "fw.feed"})
+                self.assertTrue(writer.handle(packet("tools/call", request))["result"]["isError"])
+                request["arguments"] = args
+                result = writer.handle(packet("tools/call", request))["result"]
+                self.assertEqual(result["isError"], not allowed)
+                self.assertEqual(self.call("get_event", id=ident)["decision"]["marked_safe"], allowed)
+
 
 if __name__ == "__main__":
     os.umask(0o077)

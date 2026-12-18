@@ -105,7 +105,8 @@ class Handoff(unittest.TestCase):
         self.poll(packet)
         self.poll(packet)
         self.assertEqual(self.alerts.state, "connected")
-        self.emit.assert_called_once_with("review", "Kernel sensor", core_alerts.SUMMARIES["document_burst"]+" (PID 42)")
+        self.emit.assert_called_once_with("review", "Kernel sensor", core_alerts.SUMMARIES["document_burst"]+" (PID 42)",
+                                          rule_id="sensor.document_burst")
         self.poll(None)
         self.poll(None)
         self.assertEqual(self.alerts.state, "unavailable")
@@ -153,7 +154,7 @@ class Denials(unittest.TestCase):
         changed = dict(self.packet, counts=self.packet["counts"] | {"ssh": 50})
         self.poll(changed)
         self.poll(changed)
-        self.emit.assert_called_once_with("review", "Kernel policy", core_alerts.DENIALS["ssh"])
+        self.emit.assert_called_once_with("review", "Kernel policy", core_alerts.DENIALS["ssh"], rule_id="protect.ssh")
         self.poll(self.packet)  # A decrease in this generation is invalid.
         self.poll(None)
         self.assertEqual(self.emit.call_count, 2)
@@ -177,7 +178,7 @@ class Denials(unittest.TestCase):
     def test_versioned_denial_scopes_and_service_upgrade(self):
         old = dict.fromkeys(core_alerts.COUNTER_SCOPES[1], 0)
         self.poll(dict(self.packet, v=1, counts=old | {"ssh": 2}))
-        self.emit.assert_called_once_with("review", "Kernel policy", core_alerts.DENIALS["ssh"])
+        self.emit.assert_called_once_with("review", "Kernel policy", core_alerts.DENIALS["ssh"], rule_id="protect.ssh")
         self.poll(self.packet)  # Cannot change schema in the same generation.
         self.assertEqual(self.stream.state, "unavailable")
         self.poll(dict(self.packet, generation=2, counts=self.packet["counts"] | {"developer": 1}))

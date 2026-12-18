@@ -39,8 +39,8 @@ class Server:
         if allow_decisions:
             self.instructions = INSTRUCTIONS.replace("Read-only HearthAV history.",
                 "HearthAV history with scoped advisory decisions. Change a decision only when the user has "
-                "authorized that change. Confirmed signature matches, integrity, and self-defense alerts "
-                "can only be marked safe in the local desktop or CLI.")
+                "authorized that change. Mark safe only if decision.mcp_mark_eligible is true. "
+                "Review confirmed matches, protection and integrity alerts, and unclassified findings locally.")
         self.details = details
         self.version = None
 

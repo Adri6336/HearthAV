@@ -110,8 +110,8 @@ import core_alerts
 stream = core_alerts.Denials()
 events = []
 for _ in range(2):
-    stream.poll(lambda *args: events.append(args))
-expected = [("review", "Kernel policy", text) for name, text in core_alerts.DENIALS.items()
+    stream.poll(lambda *args, rule_id: events.append((*args, rule_id)))
+expected = [("review", "Kernel policy", text, "protect." + name) for name, text in core_alerts.DENIALS.items()
             if name != "unresolved"]
 # Two explicit attach-mode checks. Read-only metadata must add no denials.
 if stream.state != "connected" or events != expected or stream.counts.get("ptrace") != 2:

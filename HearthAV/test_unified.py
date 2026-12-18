@@ -109,6 +109,7 @@ class UnifiedAlerts(unittest.TestCase):
             self.assertIn("cadence", stream.status["factors"])
             for call, row in zip(emit.call_args_list, rows):
                 self.assertTrue(call.args[2].startswith(core_alerts.UNIFIED[row[1]]))
+                self.assertEqual(call.kwargs["rule_id"], row[1])
             self.assertEqual(emit.call_count, len(rows))
             rows[:] = [[6, "fw.feed", 42, 95]]
             stream.poll(emit)
@@ -158,6 +159,7 @@ class UnifiedAlerts(unittest.TestCase):
         for (rule, level), call in zip(levels.items(), emit.call_args_list):
             self.assertEqual(call.args[0], level)
             self.assertEqual(call.args[2], core_alerts.UNIFIED[rule])
+            self.assertEqual(call.kwargs["rule_id"], rule)
             self.assertIsNotNone(audit.kernel_guidance(rule))
             self.assertEqual(audit.classify(level, call.args[2])[1], rule)
 
@@ -187,7 +189,7 @@ class UnifiedAlerts(unittest.TestCase):
         with patch.object(core_alerts, "unified_snapshot", return_value=self.packet):
             stream.poll(emit)
             stream.poll(emit)
-            emit.assert_called_once_with("review", "Firewall", core_alerts.UNIFIED["fw.feed"]+" (PID 42)")
+            emit.assert_called_once_with("review", "Firewall", core_alerts.UNIFIED["fw.feed"]+" (PID 42)", rule_id="fw.feed")
             self.assertTrue(stream.status["control"])
             clock.return_value = 90_000_000_000
             self.packet[6].append([2, "fusion.major", 55, 99])
