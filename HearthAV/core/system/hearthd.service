@@ -1,5 +1,5 @@
 [Unit]
-Description=HearthAV unified protection (experimental)
+Description=HearthAV unified protection (novel defense core)
 After=local-fs.target systemd-sysusers.service
 ConditionPathExists=/etc/hearthd/enroll
 # Cover three complete startup timeouts, shutdowns and restart delays.

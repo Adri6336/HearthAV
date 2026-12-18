@@ -2,7 +2,7 @@
 
 **Desktop source version `4.1.0~rc2~dev5.2`.** Use the [isolated build instructions](#rebuild-from-source) and [unified test report](UNIFIED.md) to evaluate this unsigned candidate in a disposable guest. The [installation instructions](#installation-and-rebuild) use the signed 4.0.0 archive. Keep its installer, source and package together.
 
-## Experimental defense core
+## Novel defense core
 
 The [unified core](UNIFIED.md) adds a **Network** page with administrator-approved changes. File scans still work without the core. Open **Activity** to review a warning. The desktop keeps full background signature scanning by default. The older setup below remains available for compatibility tests.
 

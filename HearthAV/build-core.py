@@ -82,7 +82,7 @@ def stage(dest, tools=None, libbpf=None, unified=False):
 
 
 def package(root, unified=False):
-    """Build a script-free experimental package with host-derived library dependencies."""
+    """Build a script-free development package with host-derived library dependencies."""
     debian = root.parent
     (debian/"control").write_text("Source: hearthav-core\nSection: utils\n\n"
                                   "Package: hearthav-core\nArchitecture: amd64\n")
@@ -101,7 +101,8 @@ Section: utils
 Priority: optional
 Maintainer: HearthAV maintainers <noreply@users.noreply.github.com>
 Depends: python3 (>= 3.10), {"openssl (>= 3.0), " if unified else ""}systemd (>= 249), {deps.split("=", 1)[1]}
-Description: Experimental HearthAV kernel sensor and offline project sandbox
+Description: Novel defense core for HearthAV
+ This pre-release build is for testing in disposable guests.
  Optional network and file controls, advisory detection and job isolation.
  Services require separate administrator configuration.
 """)
@@ -116,7 +117,7 @@ def main():
     parser.add_argument("output", type=Path, help="a new staging directory")
     parser.add_argument("--tools", type=Path, help="unpacked compiler tree")
     parser.add_argument("--libbpf", type=Path, help="directory with libbpf.a and include/bpf")
-    parser.add_argument("--unified", action="store_true", help="stage the experimental unified Rust build")
+    parser.add_argument("--unified", action="store_true", help="stage the unified Rust build of the novel defense core")
     parser.add_argument("--deb", action="store_true", help="also build a script-free development .deb")
     args = parser.parse_args()
     if not os.getuid() or os.getuid() != os.geteuid() or sys.version_info < (3, 10):
