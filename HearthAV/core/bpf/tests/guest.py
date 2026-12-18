@@ -47,7 +47,14 @@ loader=$!
 while ! test -e /run/ready; do kill -0 "$loader"; sleep .1; done
 if test "$mode" != fallback; then /bin/desktop root-audit; fi
 echo $$ >/sys/fs/cgroup/fixture/cgroup.procs
-/bin/hearth-setpriv --reuid=1000 --regid=1000 --clear-groups /bin/plane-probe $mode
+/bin/hearth-setpriv --reuid=1000 --regid=1000 --clear-groups /bin/plane-probe $mode &
+actor=$!
+if test -d /run/loss-test; then
+    while ! test -d /run/priority-full; do kill -0 "$actor"; kill -0 "$loader"; sleep .1; done
+    /bin/desktop root-audit
+    mkdir /run/audit-sent
+fi
+wait "$actor"
 wait "$loader"
 echo HEARTH_PLANE_PASS
 """
@@ -251,11 +258,16 @@ def stage_handover(root, recovery):
 
 def stage_firewall(root, modules, systemd):
     core = Path(__file__).resolve().parents[2]
-    names = runpy.run_path(str(core/"crates/hearth-netlink/guest.py"))["MODULES"]
-    for name in names:
+    names = []
+    for name in runpy.run_path(str(core/"crates/hearth-netlink/guest.py"))["MODULES"]:
         source = next(modules.rglob(name+".ko"), None)
+        # Some guest builds link nfnetlink into the kernel. Its dependents
+        # must still load and the live packet checks must still pass.
+        if source is None and name == "nfnetlink":
+            continue
         if source is None:
             raise SystemExit(f"Missing guest module {name}.ko")
+        names.append(name)
         shutil.copy(source,root)
     target = root/("check" if systemd else "init")
     launch = "systemctl start hearthd.service" if systemd else "/bin/hearth-setpriv --reuid=980"
@@ -295,6 +307,11 @@ def main():
                         help="test daemon policy changes with matching uncompressed guest modules")
     parser.add_argument("--systemd", action="store_true", help="test the actual daemon unit in the dev3 guest")
     persistence = parser.add_mutually_exclusive_group()
+    persistence.add_argument("--feed-scale", action="store_true", help="exercise both 250,000-entry BPF publication slots")
+    persistence.add_argument("--authorization", type=Path, metavar="CTL",
+                             help="exercise desktop approval using real Polkit and a guest-only PAM account")
+    persistence.add_argument("--resources", nargs="?", type=int, const=1, choices=range(1,65),
+                             metavar="USERS", help="measure daemon CPU, wakeups and authenticated status latency")
     persistence.add_argument("--providers", type=Path, help="test journal and learning with expired_fixture output")
     persistence.add_argument("--zones", action="store_true", help="test occupied external scope recovery")
     persistence.add_argument("--reboots", action="store_true", help="pending policy, rollback, recovery boot, normal boot")
@@ -309,6 +326,13 @@ def main():
     parser.add_argument("--firmware")
     parser.add_argument("--no-bpf-lsm", action="store_true")
     args = parser.parse_args()
+    if args.feed_scale and not args.probe:
+        parser.error("--feed-scale requires a standalone probe")
+    if args.authorization and (not args.systemd or not args.firewall or args.controls or args.jobs
+                               or args.no_bpf_lsm or args.guarded):
+        parser.error("--authorization requires its own LSM --systemd --firewall guest")
+    if args.resources and (not args.systemd or args.controls or args.jobs or args.no_bpf_lsm):
+        parser.error("--resources requires a separate LSM --systemd guest")
     if args.providers and (not args.systemd or args.controls or args.jobs or args.no_bpf_lsm
                            or args.guarded or args.firewall):
         parser.error("--providers requires a separate LSM --systemd guest")
@@ -366,12 +390,36 @@ def main():
                 init = INIT.split("/bin/hearth-setpriv", 1)[0] + config.replace("$plane", "cgroup" if args.no_bpf_lsm else "lsm")
             else:
                 init = INIT.replace("$mode", "fallback" if args.no_bpf_lsm else "")
+                if args.feed_scale:
+                    (root/"feed-scale").touch()
+                    init = init.replace("mkdir /run", "ip -6 addr add 2001:db8::9/128 dev lo\nmkdir /run")
             (root/"init").write_text(init)
             (root/"init").chmod(0o755)
         if args.firewall:
             stage_firewall(root, args.firewall, args.systemd)
+        if args.resources:
+            subprocess.run(["cc", "-O2", "-Wall", "-Wextra", "-Werror", "-static",
+                            Path(__file__).with_name("resources.c"), "-o", root/"bin/resources"], check=True)
+            with (root/"etc/hearthd/enroll").open("a") as users:
+                for uid in range(1200,1199+args.resources):
+                    users.write(f"{uid}\n")
+            # Ordinary desktop service with no dedicated resolver workers.
+            target = root/"check"
+            script = target.read_text()
+            for marker in ("    scope=/sys/", "    /bin/sh -ec 'echo $$"):
+                start = script.index(marker)
+                script = script[:start]+"    :"+script[script.index("\nfi",start):]
+            audit = "/bin/desktop root-audit"
+            assert script.count(audit) == 1
+            if args.firewall:
+                check = "/bin/desktop policy"
+                assert script.count(check) == 1
+                script = script.replace(check, check+f'\n/bin/resources "$pid" {args.resources} balanced')
+            target.write_text(script.replace(audit, f'/bin/resources "$pid" {args.resources}; '+audit))
         if args.providers:
             runpy.run_path(str(Path(__file__).with_name("providers.py")))["stage"](root, args.providers)
+        if args.authorization:
+            runpy.run_path(str(Path(__file__).with_name("authorization.py")))["stage"](root, args.authorization)
         if args.zones:
             runpy.run_path(str(Path(__file__).with_name("zones.py")))["stage"](root)
         if args.handover or args.recovery:
@@ -409,12 +457,21 @@ def main():
         marker = "HEARTH_DAEMON_PASS" if args.daemon else "HEARTH_PLANE_PASS"
         if args.firewall and "BPF_NFTABLES_APPLY_CONFIRM_ROLLBACK_PASS" not in text.splitlines():
             raise SystemExit("Combined policy verification failed")
+        if args.feed_scale and "HEARTH_FEED_MAPS_PASS" not in text.splitlines():
+            raise SystemExit("Feed map verification failed")
         if args.controls and "DEDICATED_APP_CONTROLS_PASS" not in text.splitlines():
             raise SystemExit("Application controls failed")
         if args.jobs and "ONLINE_SERVICE_LIFECYCLE_PASS" not in text.splitlines():
             raise SystemExit("Online service lifecycle failed")
+        if args.resources and ("HEARTH_RESOURCE_PASS" not in text.splitlines() or
+                               "ROOT_AUDIT_REDACTED_PASS" not in text.splitlines()):
+            raise SystemExit("Resource or post-idle audit verification failed")
+        if args.resources and args.firewall and "HEARTH_BALANCED_IDLE_PASS" not in text.splitlines():
+            raise SystemExit("Idle firewall verification failed")
         if args.providers and "PROVIDERS_PASS" not in text.splitlines():
             raise SystemExit("Journal and checkpoint recovery failed")
+        if args.authorization and "POLKIT_APPROVAL_PASS" not in text.splitlines():
+            raise SystemExit("Polkit approval verification failed")
         if args.zones and "EXTERNAL_RECOVERY_PASS" not in text.splitlines():
             raise SystemExit("External zone recovery failed")
         if args.handover and "ADMIN_STOP_PASS" not in text.splitlines():

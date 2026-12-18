@@ -133,6 +133,7 @@ fn layout() -> Result<Option<Layout>, String> {
 
 pub(super) fn install(revision: Option<&Revision>) -> Result<(), String> {
     if let Some(next) = revision {
+        super::check_capacity(&next.effective)?;
         if let Some(handle) = existing()? {
             if let Some(old) = layout()? {
                 let previous = app_sets()?;
@@ -154,6 +155,9 @@ pub(super) fn restore(revision: Option<&Revision>) -> Result<(), String> {
 }
 
 pub(super) fn rebuild(revision: Option<&Revision>) -> Result<(), String> {
+    if let Some(next) = revision {
+        super::check_capacity(&next.effective)?;
+    }
     replace(revision.map(|r| render(&r.effective, &r.rate_exempt)))
 }
 
@@ -211,9 +215,18 @@ pub(crate) struct Watcher {
     buffer: Vec<u8>,
 }
 impl Watcher {
+    pub fn wait_fd(&self) -> std::os::fd::BorrowedFd<'_> {
+        std::os::fd::AsFd::as_fd(&self.socket)
+    }
+    pub fn partial(&self) -> bool {
+        self.changes.pending.is_some()
+    }
+
     pub fn open() -> Result<Self, String> {
+        let socket = Socket::open(libc::NETLINK_NETFILTER, GROUP)?;
+        socket.reserve_notifications()?;
         Ok(Self {
-            socket: Socket::open(libc::NETLINK_NETFILTER, GROUP)?,
+            socket,
             changes: Changes::default(),
             buffer: vec![0; 65536],
         })

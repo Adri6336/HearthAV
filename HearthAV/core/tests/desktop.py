@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """Offline GTK checks. Requires GTK 3, pycairo and a private X display."""
+import json
 import os
 from pathlib import Path
 import sys
@@ -31,7 +32,7 @@ def check(window, tmp, capture):
     assert window.network_controls.get_visible() and window.network_try.get_sensitive()
     assert not window.network_advanced.get_expanded()
     assert window.network_choice.get_active_id() == "balanced"
-    def screenshot(suffix):
+    def screenshot(suffix, widget=window):
         if not capture:
             return
         import cairo
@@ -40,8 +41,8 @@ def check(window, tmp, capture):
             while Gtk.events_pending():
                 Gtk.main_iteration_do(False)
             time.sleep(.01)
-        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, window.get_allocated_width(), window.get_allocated_height())
-        window.draw(cairo.Context(surface))
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, widget.get_allocated_width(), widget.get_allocated_height())
+        widget.draw(cairo.Context(surface))
         path = Path(capture)
         with path.with_name(path.stem+suffix+path.suffix).open("xb") as out:
             surface.write_to_png(out)
@@ -72,6 +73,11 @@ def check(window, tmp, capture):
             window.network_reply("pending "+"a"*64)
             request.assert_called_once_with([action, "a"*64])
         request.reset_mock()
+        # A laptop can resume just as an old Keep button is clicked.
+        with patch("desktop.time.clock_gettime", side_effect=[100, 101, 1000]):
+            GLib.idle_add(respond, Gtk.ResponseType.OK)
+            window.network_reply("pending "+"b"*64)
+            request.assert_not_called()
         window.network_reply("pending bad reply")
         request.assert_not_called()
         window.network_feedback = False
@@ -85,6 +91,58 @@ def check(window, tmp, capture):
         window.policy_load()
         read.call_args.args[1](token+"\n"+doc)
         assert window.policy_revision == token and window.policy_draft() == doc
+        assert window.vpn_button.get_sensitive()
+        def vpn_dialog():
+            window.vpn_button.clicked()
+            modal, = [d for d in Gtk.Window.list_toplevels()
+                      if isinstance(d, Gtk.Dialog) and d.get_title() == "Add VPN rule" and d.get_visible()]
+            def fields(parent):
+                for child in parent.get_children():
+                    if isinstance(child, (Gtk.ComboBoxText, Gtk.Entry)):
+                        yield child.get_accessible().get_name(), child
+                    elif isinstance(child, Gtk.Container):
+                        yield from fields(child)
+            form = dict(fields(modal))
+            return modal, form["Service"], form["Server IP address"], form["Port"]
+        modal, service, ip, port = vpn_dialog()
+        assert service.get_active_id() == "wireguard"
+        read.reset_mock()
+        ip.set_text("10.0.0.0/8")
+        port.set_text("51820")
+        modal.response(Gtk.ResponseType.OK)
+        read.assert_not_called()
+        ip.set_text("2001:db8::11")
+        port.set_text("65536")
+        modal.response(Gtk.ResponseType.OK)
+        read.assert_not_called()
+        port.set_text("51820")
+        screenshot("-vpn", modal)
+        modal.response(Gtk.ResponseType.OK)
+        assert read.call_args.args[0] == ["vpn-draft"] and not read.call_args.kwargs
+        assert json.loads(read.call_args.args[2]) == [doc, "wireguard", "2001:db8::11", 51820]
+        modal.response(Gtk.ResponseType.CANCEL)
+        read.call_args.args[1]("late response")
+        assert window.policy_draft() == doc
+        modal, service, ip, port = vpn_dialog()
+        ip.set_text("10.0.0.1")
+        service.set_active_id("dns")
+        assert not port.get_sensitive() and port.get_text() == "53"
+        modal.response(Gtk.ResponseType.OK)
+        assert json.loads(read.call_args.args[2]) == [doc, "dns", "10.0.0.1", 53]
+        read.call_args.args[1](None)
+        assert modal.get_visible() and ip.is_sensitive()
+        modal.response(Gtk.ResponseType.OK)
+        window.policy_text.get_buffer().set_text(doc+"# Changed\n")
+        read.call_args.args[1]("stale")
+        assert "Changed" in window.policy_draft() and not modal.get_visible()
+        modal, service, ip, port = vpn_dialog()
+        ip.set_text("10.0.0.1")
+        service.set_active_id("openvpn-tcp")
+        port.set_text("443")
+        modal.response(Gtk.ResponseType.OK)
+        read.call_args.args[1](doc)
+        assert not modal.get_visible() and not window.policy_try.get_sensitive()
+        request.assert_not_called()
         window.network_preview()
         read.call_args.args[1]("preview")
         assert window.policy_try.get_sensitive()

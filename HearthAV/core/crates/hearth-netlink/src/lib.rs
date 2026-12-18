@@ -5,6 +5,7 @@ mod apps;
 pub use apps::AppGrant;
 mod compile;
 mod diag;
+mod network;
 mod runtime;
 mod socket;
 pub mod tls;
@@ -23,6 +24,48 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+
+/// Aggregate nftables threat-element budget. Offline formats and feed
+/// publishers have a separate, larger validation limit.
+pub const MAX_LIVE_ELEMENTS: usize = 16_384;
+const CAPACITY: &str =
+    "Threat lists exceed the live firewall capacity. Use a smaller reviewed list.";
+
+/// Exact host sets cost one element per address. A set containing CIDR
+/// ranges requires two interval boundaries per entry. Check each family
+/// and tier, including the uncarved signed data retained on disk.
+pub fn check_capacity(policy: &Policy) -> Result<(), String> {
+    let weight = |list: &[hearth_policy::Cidr]| -> usize {
+        [false, true]
+            .into_iter()
+            .map(|v6| {
+                let mut entries = list.iter().filter(|c| c.addr().is_ipv6() == v6);
+                let count = entries.clone().count();
+                if entries.all(|c| c.prefix() == if v6 { 128 } else { 32 }) {
+                    count
+                } else {
+                    2 * count
+                }
+            })
+            .sum()
+    };
+    // An overlapping feed can hide a larger manual list. Either signed
+    // tier can expire independently. Budget each tier's worst projection.
+    let tier = |c2: bool, active: &[hearth_policy::Cidr]| {
+        let current = weight(active);
+        if policy.feed(c2).is_empty() {
+            current
+        } else {
+            current
+                .max(weight(policy.manual_indicators(c2)))
+                .max(weight(policy.feed(c2)))
+        }
+    };
+    if tier(false, policy.inbound()) + tier(true, policy.outbound()) > MAX_LIVE_ELEMENTS {
+        return Err(CAPACITY.into());
+    }
+    Ok(())
+}
 
 const CANDIDATE: &str = "fw-candidate.toml";
 const REFRESH: &str = "fw-refresh.toml";
@@ -136,10 +179,19 @@ impl Store {
         {
             return Err("Invalid firewall checkpoint permissions".into());
         }
+        // The canonical live budget fits comfortably within four MiB,
+        // including both feed and manual origins and all custom rules.
+        // Do not allocate the old offline format's worst-case parser size.
+        if m.size() > 4 * 1024 * 1024 {
+            return Err(CAPACITY.into());
+        }
         let mut data = String::new();
-        file.take(32 * 1024 * 1024 + 1)
+        file.take(4 * 1024 * 1024 + 1)
             .read_to_string(&mut data)
             .map_err(io)?;
+        if data.len() > 4 * 1024 * 1024 {
+            return Err(CAPACITY.into());
+        }
         Ok(Some(Policy::parse(&data)?))
     }
     fn stage(&self, candidate: &Policy) -> Result<(), String> {
@@ -182,6 +234,7 @@ impl Store {
         let interrupted = self.path.join(CANDIDATE).try_exists().map_err(io)?;
         let source = match self.read() {
             Ok(value) => value,
+            Err(error) if error == CAPACITY => return Err(error),
             Err(error) if interrupted => {
                 // A damaged checkpoint cannot safely authorize a pending lockout.
                 runtime::install(None)?;
@@ -192,6 +245,12 @@ impl Store {
         };
         if source.is_none() && !interrupted {
             return Ok(None);
+        }
+        // An oversized legacy checkpoint is valid data. Preserve the
+        // table and pending marker for explicit recovery, even when this
+        // process cannot safely load the checkpoint into a new transaction.
+        if let Some(policy) = &source {
+            check_capacity(policy)?;
         }
         let checkpoint = match source
             .map(|policy| {
@@ -207,6 +266,7 @@ impl Store {
             .transpose()
         {
             Ok(policy) => policy,
+            Err(error) if error == CAPACITY => return Err(error),
             Err(error) => {
                 // No previously confirmed policy is safe for this network.
                 // Do not strand an unconfirmed lockdown awaiting a daemon.
@@ -227,6 +287,7 @@ struct Revision {
     source: Policy,
     effective: Policy,
     rate_exempt: Vec<IpAddr>,
+    inputs: network::Inputs,
 }
 impl Revision {
     fn pruned(&self, at: u64) -> Result<Self, String> {
@@ -234,18 +295,57 @@ impl Revision {
             source: prune(&self.source, at)?,
             effective: prune(&self.effective, at)?,
             rate_exempt: self.rate_exempt.clone(),
+            inputs: self.inputs.clone(),
         })
     }
     fn prepare(source: Policy) -> Result<Self, String> {
         Self::prepare_change(source, None)
     }
     fn prepare_change(source: Policy, previous: Option<&Policy>) -> Result<Self, String> {
-        let (effective, rate_exempt) = diag::prepare_with_rates(&source, previous)?;
+        check_capacity(&source)?;
+        let (effective, rate_exempt, inputs) = diag::prepare_with_rates(&source, previous)?;
+        check_capacity(&effective)?;
         Ok(Self {
             source,
             effective,
             rate_exempt,
+            inputs,
         })
+    }
+
+    // Reconnecting an approved tunnel can add a split-DNS upstream.
+    // Keep the confirmation window if it still passes preflight and no
+    // exemption or kernel rule would change.
+    fn compatible(&self, net: &network::Network) -> bool {
+        net == &self.inputs.network
+            || (net.check(&self.effective).is_ok()
+                && self.inputs.projection(net) == self.inputs.projection(&self.inputs.network))
+    }
+    // Reproject only a genuinely different peer set. Reordering DNS or
+    // replaying an unrelated route must never reserialize a large feed.
+    fn on_network(&mut self, net: network::Network, install: bool) -> Result<bool, String> {
+        let before = self.inputs.projection(&self.inputs.network);
+        let after = self.inputs.projection(&net);
+        if before == after {
+            self.inputs.network = net;
+            return Ok(false);
+        }
+        let (protected, rate_exempt) = after;
+        let effective = self.source.protecting(&protected)?;
+        check_capacity(&effective)?;
+        let mut inputs = self.inputs.clone();
+        inputs.network = net;
+        let next = Self {
+            source: self.source.clone(),
+            effective,
+            rate_exempt,
+            inputs,
+        };
+        if install {
+            runtime::install(Some(&next))?;
+        }
+        *self = next;
+        Ok(true)
     }
 }
 
@@ -258,22 +358,57 @@ enum State {
 pub struct Firewall {
     store: Store,
     watcher: runtime::Watcher,
+    network: network::Watch,
+    review: bool,
     confirmed: Option<Revision>,
     state: State,
-    reverted: bool,
+    reverted: Option<&'static str>,
 }
 
 impl Firewall {
+    /// Poll for table mutations alongside the kernel event lanes. The
+    /// caller must still call poll() on each wake, including timeouts.
+    pub fn wait_fd(&self) -> std::os::fd::BorrowedFd<'_> {
+        self.watcher.wait_fd()
+    }
+
+    /// Preserve the short service cadence for suspend-aware deadlines,
+    /// wall-clock feed expiry, queued notices and incomplete transactions.
+    /// Route/DNS inspection is coalesced separately from table mutation.
+    pub fn wait_limit(&self, idle: Duration, fast: Duration) -> Duration {
+        let short = !matches!(self.state, State::Stable)
+            || self.review
+            || self.reverted.is_some()
+            || self.watcher.partial()
+            || self
+                .source()
+                .is_some_and(|p| p.feed_expiry(false).is_some() || p.feed_expiry(true).is_some());
+        let limit = if short { idle.min(fast) } else { idle };
+        if self.current().is_some() {
+            limit.min(self.network.until_check())
+        } else {
+            limit
+        }
+    }
+
     pub fn open(path: &Path) -> Result<Self, String> {
         let store = Store::open(path)?;
         let watcher = runtime::Watcher::open()?;
+        let network = network::Watch::open();
         let confirmed = store.restore()?;
+        // DNS can have changed since confirmation. Keep the user's last
+        // rules enforced and surface the conflict even across a restart.
+        let review = confirmed
+            .as_ref()
+            .is_some_and(|c| c.inputs.network.check(&c.effective).is_err());
         Ok(Self {
             store,
             watcher,
+            network,
+            review,
             confirmed,
             state: State::Stable,
-            reverted: false,
+            reverted: None,
         })
     }
     fn revision(&self) -> Option<&Revision> {
@@ -305,6 +440,7 @@ impl Firewall {
             return Err("The proposed feed has expired".into());
         }
         let candidate = Revision::prepare_change(policy.clone(), self.source())?;
+        candidate.inputs.network.check(&candidate.effective)?;
         // Crash before the atomic rename always restores the previous revision.
         let deadline = uptime()? + CONFIRM;
         self.store.stage(&candidate.source)?;
@@ -321,9 +457,25 @@ impl Firewall {
         };
         if uptime()? >= *by || expired(&candidate.source, now()?) {
             self.rollback()?;
-            self.reverted = true;
+            self.reverted = Some("fw.rollback");
             return Err("Confirmation expired".into());
         }
+        if !network::Network::read().is_ok_and(|net| candidate.compatible(&net)) {
+            self.rollback()?;
+            self.reverted = Some("fw.network_rollback");
+            return Err(
+                "Network changed. Check DNS and VPN settings before applying again.".into(),
+            );
+        }
+        // Route discovery can take time under churn. Do not extend a
+        // deadline or confirm a snapshot that expired during the check.
+        if uptime()? >= *by || expired(&candidate.source, now()?) {
+            self.rollback()?;
+            self.reverted = Some("fw.rollback");
+            return Err("Confirmation expired".into());
+        }
+        self.review = false;
+        self.network.review(false);
         if candidate.source.profile().log_only() {
             let deadline = uptime()? + SHADOW;
             if let State::Pending(next, _) = std::mem::replace(&mut self.state, State::Stable) {
@@ -351,6 +503,14 @@ impl Firewall {
             self.store.refresh(&next.source)?;
             self.confirmed = Some(next);
         }
+        if let Some(old) = self.confirmed.as_mut() {
+            // Rollback always restores the original rules. If topology
+            // discovery fails, the last valid projection is still available.
+            self.review = network::Network::read()
+                .and_then(|net| old.on_network(net, false))
+                .is_err()
+                || old.inputs.network.check(&old.effective).is_err();
+        }
         if tampered {
             runtime::rebuild(self.confirmed.as_ref())?;
         } else {
@@ -363,8 +523,8 @@ impl Firewall {
     /// Call from a bounded event loop. Compare the monotonic deadline before
     /// handling any potentially busy stream of table modifications.
     pub fn poll(&mut self) -> Result<Option<&'static str>, String> {
-        if std::mem::take(&mut self.reverted) {
-            return Ok(Some("fw.rollback"));
+        if let Some(event) = self.reverted.take() {
+            return Ok(Some(event));
         }
         if let State::Pending(_, by) | State::Shadow(_, by) = &self.state {
             if uptime()? >= *by {
@@ -399,6 +559,51 @@ impl Firewall {
                 runtime::rebuild(self.revision())?;
             }
             return Ok(Some("fw.tamper"));
+        }
+        if std::mem::take(&mut self.review) {
+            return Ok(self.network.review(true));
+        }
+        if self.revision().is_some() && self.network.changed() {
+            let net = match network::Network::read() {
+                Ok(net) => net,
+                Err(_) if self.pending() => {
+                    self.rollback()?;
+                    return Ok(Some("fw.network_rollback"));
+                }
+                Err(_) => return Ok(self.network.review(true)),
+            };
+            let revision = match &mut self.state {
+                State::Pending(candidate, _) => {
+                    if !candidate.compatible(&net) {
+                        self.rollback()?;
+                        return Ok(Some("fw.network_rollback"));
+                    }
+                    candidate.inputs.network = net;
+                    return Ok(None);
+                }
+                State::Stable => self
+                    .confirmed
+                    .as_mut()
+                    .ok_or("No confirmed network policy")?,
+                State::Shadow(preview, _) => preview,
+            };
+            let applied = if revision.inputs.network == net {
+                Ok(false)
+            } else {
+                revision.on_network(net, true)
+            };
+            let review =
+                applied.is_err() || revision.inputs.network.check(&revision.effective).is_err();
+            if applied == Ok(true) {
+                // Sync BPF and app permissions first. Surface a DNS conflict
+                // on the next poll if both events happened together.
+                self.review = review;
+                if !review {
+                    self.network.review(false);
+                }
+                return Ok(Some("fw.network_refresh"));
+            }
+            return Ok(self.network.review(review));
         }
         Ok(None)
     }

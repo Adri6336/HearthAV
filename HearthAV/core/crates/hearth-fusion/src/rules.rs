@@ -172,22 +172,30 @@ pub fn role(s: &str) -> u16 {
 }
 
 pub fn provenance(e: &Event, p: &mut Process, l: &mut Lineage, known: bool) -> bool {
-    let name = e.name().to_ascii_lowercase();
+    // The ABI guarantees bounded ASCII. Keep the common lowercase case
+    // borrowed. Mixed case still follows exactly the same role matching.
+    let name = e.name();
+    let folded;
+    let name = if name.bytes().any(|b| b.is_ascii_uppercase()) {
+        folded = name.to_ascii_lowercase();
+        folded.as_str()
+    } else {
+        name
+    };
     let now = e.ts;
     let a = &mut p.activity;
     if e.kind == Kind::Exec || !p.identified {
-        p.actor_role = if e.zone_id != 0 { 7 } else { role(&name) };
+        p.actor_role = if e.zone_id != 0 { 7 } else { role(name) };
         p.identified = true;
         if e.kind == Kind::Exec {
             a.interpreter = 0
         }
-        if e.class == Class::Interpreter || script(&name) || e.taint_flags & INTERPRETER != 0 {
+        if e.class == Class::Interpreter || script(name) || e.taint_flags & INTERPRETER != 0 {
             a.interpreter = now
         }
     }
     if l.origin == 0
-        && (e.zone_id != 0
-            || (e.kind == Kind::Exec && (e.class == Class::UserExec || build(&name))))
+        && (e.zone_id != 0 || (e.kind == Kind::Exec && (e.class == Class::UserExec || build(name))))
     {
         l.origin = now;
     }
@@ -205,7 +213,7 @@ pub fn provenance(e: &Event, p: &mut Process, l: &mut Lineage, known: bool) -> b
     if tainted && e.kind == Kind::Open {
         a.input = a.input.max(now)
     }
-    tainted || source(&name) || recent(now, l.origin, u64::MAX) || recent(now, a.input, COPY_WINDOW)
+    tainted || source(name) || recent(now, l.origin, u64::MAX) || recent(now, a.input, COPY_WINDOW)
 }
 
 fn runtime(e: &Event, p: &mut Process, l: &mut Lineage) -> Option<Rule> {

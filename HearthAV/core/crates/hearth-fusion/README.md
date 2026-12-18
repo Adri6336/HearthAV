@@ -117,7 +117,7 @@ cargo build --locked --offline --release -p hearth-fusion --example build_replay
 python3 -IBS crates/hearth-fusion/examples/build_load.py "${CARGO_TARGET_DIR:-target}/release/examples/build_replay"
 ```
 
-Each run sent 60,000 synthetic events in 300 bursts over six seconds. All nine runs completed without late 20 ms bursts, advisories or Major Alarms. Each row summarizes three local runs.
+Each run sent 60,000 synthetic events in 300 bursts over six seconds. All nine historical runs completed without late 20 ms bursts, advisories or Major Alarms. Each row summarizes three local runs.
 
 | Run conditions | Replay CPU, one core | Peak child RSS, KiB | 99th percentile call time |
 | --- | ---: | ---: | ---: |
@@ -126,6 +126,40 @@ Each run sent 60,000 synthetic events in 300 bursts over six seconds. All nine r
 | Dev5.1, concurrent release build and guest tests | 1.69 to 1.73% | 12,312 to 12,476 | 3.91 to 4.00 µs |
 
 Two dev5.1 runs exceeded the proposed 1.7% whole-system CPU target on the replay process alone. The CPU budget remains unproven. Child measurements use `wait4` and can include launcher overhead. The fixture observes no actual compiler events. The full daemon, event loss at the kernel boundary, enforcement, checkpoint I/O and long-term steady memory still require separate workload tests.
+
+### Detector CPU comparison
+
+A separate timing build broke the original processing loop into stages using monotonic timestamps. Three unpaced passes of 2.4 million synthetic build events each put 39% of measured stage time in graph entry, completion and exit, 13% in artifact lookup and provenance, 10% in prediction and calibration and 9% in final fusion and card construction. Timestamp overhead is included in those estimates. The comparison below uses release binaries without those timers.
+
+- The most recent process and artifact each occupy one slot within their original LRU limit. Repeated access avoids hash and ordered-tree updates. Initial process setup reuses the allocated lineage. Lowercase task labels can be borrowed for the duration of the call.
+- Each built-in model keeps at most 32 exact categorical predictions. A different input in the same slot triggers a full recomputation. Every training batch clears these predictions. The calibrator keeps up to 16 exact ranks keyed by regime and score bits. Every window change or restore clears them. Neither table is serialized. No paths, process names or identities enter them.
+- Silent events still update the graph, rule state, prediction, delayed learning and exclusions. Only final score combination and card construction are skipped when no alert can be emitted.
+
+The unchanged [build fixture](examples/build_replay.rs) and [load generator](examples/build_load.py) ran on Linux x86-64 with Rust 1.95.0 and GCC 11.4.0. Each binary ran four times. All 480,000 events completed with zero late bursts, advisories or Major Alarms.
+
+| Release binary | Replay CPU, one core | Median CPU time per run | Median of per-run p99 call times | Peak child RSS, KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Before changes | 1.53–1.65% | 95.55 ms | 3.76 µs | 12,132–12,348 |
+| After changes | 0.99–1.12% | 64.15 ms | 2.91 µs | 12,176–12,364 |
+
+Median detector CPU time fell 32.9%. The fixture exercises a cold learner and repeated process activity. A busy system with mixed identities, mature calibration, real alerts or frequent policy work can have different costs. This result leaves headroom against the proposed 1.7% budget for this detector fixture. Whole-system performance remains unverified.
+
+To repeat the ordering, set `BEFORE_CORE` and `AFTER_CORE` to the absolute core workspace paths from before and after the changes. Use the same toolchain and cached dependencies for both builds.
+
+```sh
+out=$(mktemp -d)
+cargo build --manifest-path "$BEFORE_CORE/Cargo.toml" --target-dir "$out/before" --locked --offline --release -p hearth-fusion --example build_replay
+cargo build --manifest-path "$AFTER_CORE/Cargo.toml" --target-dir "$out/after" --locked --offline --release -p hearth-fusion --example build_replay
+for variant in before after after before after before before after
+do
+    echo "$variant"
+    python3 -IBS "$AFTER_CORE/crates/hearth-fusion/examples/build_load.py" "$out/$variant/release/examples/build_replay"
+done
+```
+
+A second, exploratory stress run filled the calibration window before the same 60,000 timed frames. In a temporary copy of the example, feed 1,920 eight-event jobs before starting the burst clock. For job index `j` and offset `k`, use `event(8*j + k)` with the timestamp replaced by `(1 + 61*j)*SECOND + 100000*k`. For timed index `i`, use `event(15360 + i)` with timestamp `1920*61*SECOND + 100000*i`. These indices start at zero. The parent process charges CPU for all 75,360 events. The prelude makes the minute sampler repeatedly select the first event of each job, so the learner sees a skewed history. Each timed run produced 7,500 advisories, zero Major Alarms and zero late bursts. Two baseline runs measured 2.54% each. Two optimized runs measured 1.49% and 1.52%. These synthetic advisories illustrate sensitivity to the sampling schedule. Their frequency cannot predict ordinary desktop alert volume.
+
+The [scorer tests](src/scorer.rs) compare predictions, feature attribution and weighted ranks to direct calculations bit for bit through collisions, new commitments, window eviction and restoration. The [graph test](src/graph.rs) compares order, capacity and evictions to a simple queue. The [replay tests](tests/replay.rs) exercise interleaved parents and children, silent evidence, user isolation, cooldowns and the original detector fixtures.
 
 ## Recovery and grouping regression checks
 

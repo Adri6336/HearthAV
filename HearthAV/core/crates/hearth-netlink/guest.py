@@ -69,6 +69,9 @@ mount -t devtmpfs devtmpfs /dev
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 mount -t tmpfs tmpfs /run
+# initramfs and anonymous tmpfs roots can default to writable-by-all.
+chmod 0755 / /run /etc
+chmod 0644 /etc/resolv.conf
 mount -t cgroup2 none /sys/fs/cgroup
 mkdir -p /sys/fs/cgroup/hearth.slice/hearth-agent.slice/hearth-agent-test.scope
 for m in MODULES; do insmod /$m.ko; done
@@ -202,8 +205,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kernel", required=True)
     parser.add_argument("--modules", required=True, type=Path)
+    parser.add_argument("--large-feed", action="store_true",
+                        help="run a separate maximum-cardinality feed guest in release mode")
     parser.add_argument("--openvpn", action="store_true",
-                        help="exercise a private mutually authenticated OpenVPN tunnel")
+                        help="exercise private mutually authenticated OpenVPN over UDP and TCP")
     parser.add_argument("--docker", action="store_true",
                         help="also run Docker bridge and iptables-nft coexistence in the guest")
     parser.add_argument("--sshd", default="/usr/sbin/sshd",
@@ -213,9 +218,12 @@ def main():
     parser.add_argument("--firmware")
     parser.add_argument("--lib-path")
     args = parser.parse_args()
+    os.umask(0o022)  # Host group-write defaults must not enter trusted guest inputs.
+    if args.large_feed and (args.openvpn or args.docker):
+        parser.error("Run --large-feed in a separate guest")
     output = subprocess.check_output([
         "cargo", "test", "--locked", "--no-run", "--lib", "-p", "hearth-netlink",
-        "--message-format=json"], cwd=Path(__file__).parent, text=True)
+        "--message-format=json", *(["--release"] if args.large_feed else [])], cwd=Path(__file__).parent, text=True)
     executables = [x["executable"] for line in output.splitlines()
                    if (x := json.loads(line)).get("executable")]
     if len(executables) != 1:
@@ -236,6 +244,22 @@ def main():
         modules = MODULES + VPN_MODULES
         init = INIT.replace("DOCKER_START", DOCKER_START if args.docker else "")
         init = init.replace("DOCKER_END", DOCKER_END if args.docker else "")
+        if args.large_feed:
+            modules = MODULES
+            binaries = binaries[:2]
+            init = init.split("# Isolated overlay route", 1)[0] + """
+mkdir -m 700 /state
+echo +memory >/sys/fs/cgroup/cgroup.subtree_control
+mkdir /sys/fs/cgroup/fixture
+echo 536870912 >/sys/fs/cgroup/fixture/memory.max
+/bin/sh -ec 'echo $$ >/sys/fs/cgroup/fixture/cgroup.procs; exec /verify --ignored --exact tests::large_feed_guest --nocapture --test-threads=1' || {
+    cat /sys/fs/cgroup/fixture/memory.events
+    exit 1
+}
+echo -n 'Peak test cgroup bytes '
+cat /sys/fs/cgroup/fixture/memory.peak
+echo HEARTH-LARGE-FEED-PASS
+"""
         if args.openvpn:
             openvpn_fixture(root)
             binaries.append(("/usr/sbin/openvpn", "bin/openvpn"))
@@ -283,7 +307,7 @@ mkdir -m 700 /state""")
                            for p in root.rglob("*")).encode(), stdout=out, check=True)
         cmd = [args.qemu, "-nodefaults", "-no-user-config", "-nic", "none", "-no-reboot",
                "-display", "none", "-monitor", "none", "-serial", "stdio", "-accel", "tcg",
-               "-cpu", "max", "-m", "2048M" if args.docker else "1024M", "-kernel", args.kernel, "-initrd", image,
+               "-cpu", "max", "-m", "2048M" if args.docker or args.large_feed else "1024M", "-kernel", args.kernel, "-initrd", image,
                "-append", "console=ttyS0 loglevel=3 panic=-1 hearth_firewall_guest"]
         if args.bios:
             cmd += ["-bios", args.bios]
@@ -295,14 +319,21 @@ mkdir -m 700 /state""")
             env["QEMU_MODULE_DIR"] = str(Path(args.lib_path)/"qemu")
         try:
             result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                    stdin=subprocess.DEVNULL, timeout=300 if args.docker else 180,
+                                    stdin=subprocess.DEVNULL, timeout=900 if args.large_feed else 300 if args.docker else 180,
                                     text=True, env=env)
         except subprocess.TimeoutExpired as error:
             print((error.stdout or b"").decode(errors="replace"))
             raise SystemExit("Guest verification timed out.") from error
         print(result.stdout)
-        if args.openvpn and "HEARTH-OPENVPN-PASS" not in result.stdout.splitlines():
-            raise SystemExit("OpenVPN verification failed.")
+        if args.large_feed:
+            if (result.returncode or "HEARTH-LARGE-FEED-PASS" not in result.stdout.splitlines()
+                    or result.stdout.count("1 passed") != 1):
+                raise SystemExit("Large feed verification failed.")
+            return
+        if args.openvpn:
+            for marker in ("HEARTH-OPENVPN-UDP-PASS", "HEARTH-OPENVPN-TCP-PASS", "HEARTH-OPENVPN-PASS"):
+                if marker not in result.stdout.splitlines():
+                    raise SystemExit(f"OpenVPN verification failed. Missing {marker}.")
         if args.docker and "HEARTH-DOCKER-COEXISTENCE-PASS" not in result.stdout.splitlines():
             raise SystemExit("Docker coexistence verification failed.")
         if result.returncode or "HEARTH-FIREWALL-PASS" not in result.stdout.splitlines() or \

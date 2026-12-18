@@ -38,12 +38,12 @@ fn submit(store: &Arc<Store>, pipeline: &Pipeline, uid: u32) -> io::Result<Optio
 }
 
 #[derive(Default)]
-struct JournalLoss {
+struct LossReport {
     pending: u64,
     last: Option<Instant>,
 }
 
-impl JournalLoss {
+impl LossReport {
     // Only an aggregate count reaches the ledger. Flush a final partial
     // interval on disconnect without a second desktop interruption.
     fn collect(&mut self, count: u64, now: Instant, closed: bool) -> Option<(u64, bool)> {
@@ -68,7 +68,8 @@ fn learning_failure(err: &io::Error) -> &'static str {
 }
 
 pub(super) struct Analysis {
-    journal_loss: JournalLoss,
+    audit_loss: LossReport,
+    journal_loss: LossReport,
     journal: Option<Journal>,
     store: Option<Arc<Store>>,
     writer: Option<WriteTask>,
@@ -155,19 +156,36 @@ impl Analysis {
         }
         Ok(Self {
             store: store.map(Arc::new),
-            journal_loss: JournalLoss::default(),
+            audit_loss: LossReport::default(),
+            journal_loss: LossReport::default(),
             writer: None,
             journal,
             schedule,
             poll: Instant::now(),
         })
     }
+    pub(super) fn until_poll(&self) -> Duration {
+        Duration::from_millis(250).saturating_sub(self.poll.elapsed())
+    }
     pub(super) fn tick(&mut self, pipeline: &mut Pipeline, host: &mut Host) -> Result<bool> {
-        if self.poll.elapsed() < Duration::from_millis(250) {
+        if !self.until_poll().is_zero() {
             return Ok(false);
         }
         self.poll = Instant::now();
         let mut dirty = false;
+        if let Some(plane) = host.plane.as_mut() {
+            if let Some((dropped, _)) =
+                self.audit_loss
+                    .collect(plane.take_audit_losses(), self.poll, false)
+            {
+                host.ledger
+                    .add("coverage.audit_loss", json!({"dropped": dropped}))?;
+                for client in host.clients.values_mut() {
+                    client.push("coverage.audit_loss", 0);
+                }
+                dirty = true;
+            }
+        }
         if let Some(j) = self.journal.as_mut() {
             let events = j.poll();
             if let Some((dropped, notify)) =
@@ -274,7 +292,7 @@ mod tests {
 
     #[test]
     fn loss_counter_groups_without_losing_the_last_partial_interval() {
-        let mut loss = JournalLoss::default();
+        let mut loss = LossReport::default();
         let now = Instant::now();
         assert_eq!(loss.collect(0, now, false), None);
         assert_eq!(loss.collect(1, now, false), Some((1, true)));

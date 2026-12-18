@@ -2,11 +2,7 @@
 //! confirmed outbound denials. No wildcard conntrack or SOCK_DESTROY requests.
 use crate::socket::{attr, field, request};
 use hearth_policy::{Action, Cidr, Direction, EndpointKind, Flow, Policy, Protocol};
-use std::{
-    fs::File,
-    io::Read,
-    net::{IpAddr, Ipv4Addr, Ipv6Addr},
-};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 fn ip(family: u8, bytes: &[u8]) -> Result<IpAddr, String> {
     match family as i32 {
@@ -62,7 +58,7 @@ fn connections(mut visit: impl FnMut(Connection) -> Result<(), String>) -> Resul
     Ok(())
 }
 
-fn local_networks(rate_exempt: &mut Vec<IpAddr>) -> Result<Vec<Cidr>, String> {
+pub(super) fn local_networks(rate_exempt: &mut Vec<IpAddr>) -> Result<Vec<Cidr>, String> {
     let mut result = Vec::new();
     // RTM_GETROUTE: connected prefixes and gateway hosts in both IP families.
     for family in [libc::AF_INET as u8, libc::AF_INET6 as u8] {
@@ -84,7 +80,10 @@ fn local_networks(rate_exempt: &mut Vec<IpAddr>) -> Result<Vec<Cidr>, String> {
                 if let Some(bytes) = attr(attrs, 1)? {
                     result.push(Cidr::host(ip(family, bytes)?.to_canonical()));
                 }
-            } else if *bits > 0 && *kind == 1 && *proto == 2 {
+            } else if *bits >= if family == libc::AF_INET as u8 { 8 } else { 16 }
+                && *kind == 1
+                && *proto == 2
+            {
                 // RTN_UNICAST, RTPROT_KERNEL
                 if let Some(bytes) = attr(attrs, 1)? {
                     result.push(format!("{}/{bits}", ip(family, bytes)?).parse()?);
@@ -99,37 +98,6 @@ fn local_networks(rate_exempt: &mut Vec<IpAddr>) -> Result<Vec<Cidr>, String> {
     Ok(result)
 }
 
-fn resolver_servers() -> Result<Vec<IpAddr>, String> {
-    let mut servers = Vec::new();
-    for path in ["/etc/resolv.conf", "/run/systemd/resolve/resolv.conf"] {
-        let mut text = String::new();
-        match File::open(path) {
-            Ok(file) => file
-                .take(65537)
-                .read_to_string(&mut text)
-                .map_err(|e| e.to_string())?,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(e) => return Err(e.to_string()),
-        };
-        if text.len() > 65536 {
-            return Err("Resolver configuration too large".into());
-        }
-        for line in text.lines() {
-            let mut words = line.split_whitespace();
-            if words.next() == Some("nameserver") {
-                let addr = words
-                    .next()
-                    .ok_or("Missing DNS server")?
-                    .split('%')
-                    .next()
-                    .ok_or("Missing resolver address")?;
-                servers.push(addr.parse().map_err(|_| "Invalid DNS server")?);
-            }
-        }
-    }
-    Ok(servers)
-}
-
 fn protected_port(protocol: Protocol, port: u16) -> bool {
     match protocol {
         Protocol::Tcp => matches!(port, 22 | 53 | 853 | 1194 | 3389),
@@ -138,7 +106,9 @@ fn protected_port(protocol: Protocol, port: u16) -> bool {
 }
 
 pub fn prepare(policy: &Policy) -> Result<Policy, String> {
-    prepare_with_rates(policy, None).map(|(effective, _)| effective)
+    let (effective, _, inputs) = prepare_with_rates(policy, None)?;
+    inputs.network.check(&effective)?;
+    Ok(effective)
 }
 
 // Rate exemptions are individual infrastructure and active SSH endpoints only.
@@ -146,23 +116,10 @@ pub fn prepare(policy: &Policy) -> Result<Policy, String> {
 pub(super) fn prepare_with_rates(
     policy: &Policy,
     previous: Option<&Policy>,
-) -> Result<(Policy, Vec<IpAddr>), String> {
+) -> Result<(Policy, Vec<IpAddr>, crate::network::Inputs), String> {
     let mut rate_exempt = Vec::new();
-    let mut protected = local_networks(&mut rate_exempt)?;
+    let mut protected = Vec::new();
     let mut flows = Vec::new();
-    for peer in resolver_servers()? {
-        let peer = peer.to_canonical();
-        rate_exempt.push(peer);
-        protected.push(Cidr::host(peer));
-        for protocol in [Protocol::Tcp, Protocol::Udp] {
-            flows.push(Flow {
-                direction: Direction::Out,
-                protocol,
-                peer,
-                port: 53,
-            });
-        }
-    }
     // WireGuard's unconnected UDP socket does not identify a peer via
     // SOCK_DIAG. Use only declared endpoints. WG_CMD_GET_DEVICE would
     // disclose the interface private key and its peers' preshared keys.
@@ -237,11 +194,11 @@ pub(super) fn prepare_with_rates(
         }
         Ok(())
     })?;
+    let inputs = crate::network::Inputs::new(protected, rate_exempt)?;
+    let (protected, rate_exempt) = inputs.projection(&inputs.network);
     let result = policy.protecting(&protected)?;
     result.preflight(&flows)?;
-    rate_exempt.sort_unstable();
-    rate_exempt.dedup();
-    Ok((result, rate_exempt))
+    Ok((result, rate_exempt, inputs))
 }
 
 fn add(out: &mut Vec<u8>, key: u16, value: &[u8]) {

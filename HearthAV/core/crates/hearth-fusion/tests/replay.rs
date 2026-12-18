@@ -298,3 +298,53 @@ fn dev3_temporal_edge_cases() {
     eprintln!("{groups} additional dev3 sequence comparisons");
     assert!(groups >= 100);
 }
+
+#[test]
+fn silent_evidence_keeps_parent_and_child_fusion_identical_after_interleaving() {
+    for displace in [false, true] {
+        let mut p = Pipeline::default();
+        let mut exec = frame(1, Kind::Exec, Class::UserExec);
+        exec[72..79].copy_from_slice(b"PyThOn3");
+        assert!(p.feed(&exec).unwrap().is_empty());
+        let context = Context {
+            tls_mismatch: true,
+            network_burst: true,
+            ..Context::default()
+        };
+        assert!(p
+            .feed_with_context(&frame(2, Kind::Open, Class::Credential), context)
+            .unwrap()
+            .is_empty());
+        if displace {
+            let mut unrelated = frame(3, Kind::Open, Class::Other);
+            unrelated[48] = 9;
+            assert!(p.feed(&unrelated).unwrap().is_empty());
+        }
+        let mut fork = frame(4, Kind::Fork, Class::Other);
+        fork[48] = 6;
+        fork[52] = 5;
+        fork[16] = 2;
+        let mut observed = None;
+        assert!(p
+            .feed_observed(&fork, Context::default(), |event| observed = Some(*event))
+            .unwrap()
+            .is_empty());
+        let observed = observed.unwrap();
+        assert_eq!((observed.actor_role, observed.parent_role), (2, 2));
+        let mut send = frame(5, Kind::Connect, Class::Tcp);
+        send[48] = 6;
+        let cards = p.feed(&send).unwrap();
+        assert_eq!(cards.len(), 1);
+        let card = &cards[0];
+        assert_eq!(card.rule, "sensor.credential_egress");
+        assert_eq!((card.lineage, card.pid), (1, 6));
+        // Egress, script access, TLS mismatch and burst all share one tactic.
+        let expected = 2.5_f32 + 0.3 + 0.2 + 0.2;
+        assert_eq!(card.score.to_bits(), expected.to_bits());
+        assert!(!card.major);
+        assert!(p
+            .feed(&frame(6, Kind::Connect, Class::Tcp))
+            .unwrap()
+            .is_empty());
+    }
+}

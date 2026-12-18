@@ -146,7 +146,7 @@ impl Pipeline {
     ) -> Result<Vec<Card>, &'static str> {
         let e = Event::decode(frame)?;
         let mut cards = Vec::new();
-        if !self.learners.contains_key(&e.uid) && self.learners.len() >= MAX_USERS {
+        if self.learners.len() >= MAX_USERS && !self.learners.contains_key(&e.uid) {
             return Err("sensor account limit");
         }
         let learner = self
@@ -230,7 +230,7 @@ impl Pipeline {
         }
         observe(&event);
         let prediction = learner.model.score_event(&event, l.id);
-        let p = learner.calibrator.p_value(&prediction);
+        let p = learner.calibrator.rank(&prediction);
         let unusual = p < 0.01;
         if unusual {
             l.potential.add(e.ts, -p.ln())
@@ -283,6 +283,14 @@ impl Pipeline {
                 &l.unsafe_lineage,
                 self.packages.in_grace(e.ts, proc.package),
             );
+        }
+
+        // All state updates, exclusions and scoring are complete. Unless
+        // some card can be emitted, the remaining fusion math is unused.
+        if !hard && report.is_none() && matches.is_empty() && !unusual {
+            drop(l);
+            self.graph.finish(&e, proc, source);
+            return Ok(cards);
         }
 
         let adjustment = if report.is_some() || unusual {

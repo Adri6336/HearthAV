@@ -234,6 +234,15 @@ impl Policy {
     pub fn outbound(&self) -> &[Cidr] {
         &self.3
     }
+    /// Evaluate a tier without its optional signed snapshot. A covering
+    /// feed entry can otherwise hide many manual hosts until expiry.
+    pub fn manual_indicators(&self, c2: bool) -> &[Cidr] {
+        if c2 {
+            &self.0.c2
+        } else {
+            &self.0.inbound
+        }
+    }
 
     /// Return only administrator-editable fields. Signed snapshots are
     /// managed separately from the policy editor and its size limit.

@@ -3,6 +3,10 @@
 #include "include/gate_policy.h"
 #include "include/isolation.h"
 extern int bpf_path_d_path(const struct path *path, char *buf, unsigned long buf__sz) __ksym __weak;
+// The kfunc predates verifier trust in vma->vm_file. Mirror the kernel's
+// BTF trust declaration for a CO-RE existence check only. Never cast the VMA
+// to this type or construct a replacement pointer for the path helper.
+struct vm_area_struct__safe_trusted_or_null { struct file *vm_file; };
 #define FMODE_READ 1
 #define FMODE_WRITE 2
 #define PTRACE_MODE_ATTACH 0x02
@@ -167,8 +171,11 @@ static __always_inline int restrict_path(struct file *file, int exec, __u32 prob
     if (!buf) return deny(UNRESOLVED);
     long n;
     if (exec == PROTECT) {
-        // file_mprotect cannot use the legacy bpf_d_path helper.
-        n = bpf_ksym_exists(bpf_path_d_path) ?
+        // file_mprotect cannot use legacy bpf_d_path. Some kernels (6.17)
+        // export the kfunc but reject an untrusted vm_file argument. Keep
+        // the existing fail-closed ancestor check in that case.
+        n = bpf_core_field_exists(struct vm_area_struct__safe_trusted_or_null, vm_file) &&
+            bpf_ksym_exists(bpf_path_d_path) ?
             bpf_path_d_path(&file->f_path, buf->bytes, PATH_BYTES) : -ENAMETOOLONG;
     } else {
         n = bpf_d_path(&file->f_path, buf->bytes, PATH_BYTES);

@@ -1,9 +1,10 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
-"""Offline checks for a trusted local build of the two unsigned dev5.1 packages."""
+"""Offline checks for a trusted local build of the two unsigned dev5.2 packages."""
 from pathlib import Path
 import array
 import io
+import json
 import os
 import socket
 import subprocess
@@ -64,6 +65,32 @@ def feed_boundaries(ctl):
     print("PASS offline 250,000-host conversion, overflow, reserved and host-only rejection")
 
 
+def vpn_drafts(ctl):
+    """Exercise the same offline command as the GTK editor, from the extracted package."""
+    def render(doc, kind, ip, port):
+        return subprocess.run([ctl, "vpn-draft"], input=json.dumps([doc, kind, ip, port]),
+                              capture_output=True, text=True, timeout=3)
+    doc = 'profile = "strict"\n'
+    for kind, ip, port in (("wireguard", "2001:db8::5", 51820),
+                           ("openvpn-tcp", "198.51.100.5", 8443),
+                           ("dns", "10.5.0.1", 53)):
+        result = render(doc, kind, ip, port)
+        assert result.returncode == 0 and not result.stderr
+        doc = result.stdout
+        assert render(doc, kind, ip, port).stdout == doc
+    assert "[[endpoints]]" not in doc and "protected" not in doc
+    rules = json.loads(subprocess.check_output([ctl, "rules"], input=doc, text=True, timeout=3))
+    assert len(rules) == 4
+    assert all((r["direction"], r["action"]) == ("out", "allow") for r in rules)
+    assert {(r["protocol"], r["cidr"], r["port"]) for r in rules} == {
+        ("udp", "2001:db8::5/128", 51820), ("tcp", "198.51.100.5/32", 8443),
+        ("tcp", "10.5.0.1/32", 53), ("udp", "10.5.0.1/32", 53)}
+    for invalid in (render(doc, "wireguard", "0.0.0.0/0", 443),
+                    render(doc.replace('action = "allow"', 'action = "deny"'), "dns", "10.5.0.1", 53)):
+        assert invalid.returncode and not invalid.stdout
+    print("PASS exact VPN client and dual-protocol DNS rules, duplicate handling and conflict rejection")
+
+
 def check(directory, work):
     tree = work/"root"
     for mask in ["hearthav_*.deb", "hearthav-core_*.deb"]:
@@ -87,6 +114,7 @@ def check(directory, work):
         assert (result.returncode == 0) == success
         assert ("table inet avfw" in result.stdout) == success
     feed_boundaries(ctl)
+    vpn_drafts(ctl)
     worker_test(tree/guard.CORE_LIB/"hearth-scan-worker", work)
     print("PASS package inventories, binary protections, offline policy checks and sandboxed YARA-X worker")
 

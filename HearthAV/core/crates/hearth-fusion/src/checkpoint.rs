@@ -199,7 +199,7 @@ impl Snapshot {
             uid,
             committed: learner.committed,
             model,
-            windows: learner.calibrator.windows.clone(),
+            windows: learner.calibrator.windows().clone(),
             recent: learner.recent.clone(),
         }))
     }
@@ -470,7 +470,7 @@ impl Store {
         let state = verified.state;
         let mut learner = Learner::new(Box::new(model(&state.model)?));
         learner.committed = state.committed;
-        learner.calibrator.windows = state.windows;
+        learner.calibrator.restore(state.windows);
         pipeline.learners.insert(uid, learner);
         Ok(Restore::Restored)
     }

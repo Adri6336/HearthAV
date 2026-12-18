@@ -9,13 +9,28 @@ fn set(out: &mut String, name: &str, v6: bool, values: &[Cidr]) {
         .iter()
         .filter(|x| x.addr().is_ipv6() == v6)
         .peekable();
+    // Host lists require one exact key per address. Encoding them as
+    // intervals creates two endpoints per key and excessive batch memory.
+    let hosts = (name.starts_with("inbound") || name.starts_with("c2_"))
+        && entries
+            .clone()
+            .all(|c| c.prefix() == if v6 { 128 } else { 32 });
+    let flags = if hosts {
+        ""
+    } else {
+        "flags interval; auto-merge; "
+    };
     out.push_str(&format!(
-        "  set {name} {{ type {family}; flags interval; auto-merge; size 250000;"
+        "  set {name} {{ type {family}; {flags}size 250000;"
     ));
     if entries.peek().is_some() {
         out.push_str(" elements = { ");
         while let Some(cidr) = entries.next() {
-            out.push_str(&cidr.to_string());
+            if hosts {
+                out.push_str(&cidr.addr().to_string());
+            } else {
+                out.push_str(&cidr.to_string());
+            }
             if entries.peek().is_some() {
                 out.push_str(", ");
             }

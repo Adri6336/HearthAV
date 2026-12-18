@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """GTK desktop console. Heavy reads and scanning stay out of the GTK event loop."""
+import ipaddress
 import json
 import re
 import sqlite3
@@ -700,8 +701,11 @@ class Window(Gtk.Window):
         actions = box(gap=6)
         put(actions, self.policy_load_button, button("Edit table", self.policy_table),
             button("Check rules", self.network_preview), self.policy_try)
+        vpn = box(gap=10)
+        self.vpn_button = button("Add VPN rule…", self.policy_vpn)
+        put(vpn, self.vpn_button, label("Allow a VPN server or its DNS in Strict or Lockdown.", role="muted", wrap=True))
         put(editor, label("Load current rules before making live changes. Checking a draft keeps your connections unchanged.", wrap=True),
-            actions, self.policy_text, self.policy_result)
+            actions, vpn, self.policy_text, self.policy_result)
         advanced.add(editor)
         put(page, advanced)
         self.network_advanced = advanced
@@ -777,6 +781,7 @@ class Window(Gtk.Window):
         self.apps_ready = installed and mode == "lsm" and not net.get("pending")
         self.manage_apps.set_sensitive(self.apps_ready and not self.network_busy)
         self.policy_load_button.set_sensitive(editable)
+        self.vpn_button.set_sensitive(editable and bool(self.policy_revision))
         self.policy_try.set_sensitive(editable and bool(self.policy_revision) and self.policy_checked is not None)
         self.network_end.set_visible(profile == "shadow")
         self.network_end.set_sensitive(self.network_ready and not self.network_busy)
@@ -907,9 +912,102 @@ class Window(Gtk.Window):
                 self.policy_result.set_text("Rules could not be loaded. Your draft is unchanged.")
             else:
                 self.policy_revision = revision
+                self.vpn_button.set_sensitive(self.network_ready and not self.network_busy)
                 self.policy_text.get_buffer().set_text(doc)
                 self.policy_result.set_text("Current rules loaded. Signed feeds are kept separately.")
         self.network_read(["settings"], done, admin=True)
+
+    def policy_vpn(self, *_):
+        """Build an exact, local draft. Applying still needs a separate review and approval."""
+        before, revision = self.policy_draft(), self.policy_revision
+        if not revision or not self.network_ready or self.network_busy or self.network_profile == "shadow":
+            return
+        if len(before.encode()) > 60000:
+            self.policy_result.set_text("This draft is too large. Keep it under 60 KB.")
+            return
+        dialog = Gtk.Dialog(title="Add VPN rule", transient_for=self, modal=True, destroy_with_parent=True)
+        dialog.set_default_size(470, -1)
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Add to draft", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        body = box(True, 10, pad=16)
+        put(body, label("Use the server details from your VPN provider. Never enter a password or key.", wrap=True))
+        service = Gtk.ComboBoxText()
+        for key, title in (("wireguard", "WireGuard"), ("openvpn-udp", "OpenVPN · UDP"),
+                           ("openvpn-tcp", "OpenVPN · TCP"), ("dns", "VPN DNS · TCP and UDP")):
+            service.append(key, title)
+        address, port = Gtk.Entry(), Gtk.Entry()
+        address.set_placeholder_text("IPv4 or IPv6 address")
+        address.set_max_length(128)
+        port.set_input_purpose(Gtk.InputPurpose.DIGITS)
+        port.set_width_chars(7)
+        port.set_max_width_chars(8)
+        note = label(wrap=True, role="muted")
+        for field in (address, port, service):
+            field.connect("changed", lambda *_: note.set_text(""))
+        fields = Gtk.Grid(column_spacing=14, row_spacing=6)
+        for index, (title, field) in enumerate((("Service", service), ("Server IP address", address), ("Port", port))):
+            caption = label(title)
+            caption.set_mnemonic_widget(field)
+            field.get_accessible().set_name(title)
+            fields.attach(caption, 0, index, 1, 1)
+            fields.attach(field, 1, index, 1, 1)
+        address.set_hexpand(True)
+        port.set_halign(Gtk.Align.START)
+        def change(widget):
+            kind = widget.get_active_id()
+            port.set_sensitive(kind != "dns")
+            port.set_text("53" if kind == "dns" else "")
+            port.set_placeholder_text("Port")
+        service.connect("changed", change)
+        service.set_active_id("wireguard")
+        put(body, fields, label("If applied, all apps on this computer can use the selected address and port. "
+            "This rule can take priority over a threat list. Only add a server you trust.", wrap=True), note)
+        dialog.get_content_area().pack_start(body, True, True, 0)
+
+        def done(doc):
+            if not dialog.get_visible():
+                return
+            if self.policy_revision != revision or self.policy_draft() != before:
+                self.policy_result.set_text("Your draft changed. The VPN rule was not added.")
+            elif not doc or len(doc.encode()) > 60000:
+                note.set_text("Check the draft for a conflicting block or a rule limit. Nothing was changed.")
+                fields.set_sensitive(True)
+                dialog.set_response_sensitive(Gtk.ResponseType.OK, True)
+                return
+            else:
+                self.policy_text.get_buffer().set_text(doc)
+                self.policy_result.set_text("VPN settings are in the draft. Connect your VPN, then check and try the rules.")
+            dialog.destroy()
+
+        def submit(widget, response):
+            if response != Gtk.ResponseType.OK:
+                dialog.destroy()
+                return
+            if not fields.get_sensitive():
+                return
+            try:
+                ip = ipaddress.ip_address(address.get_text().strip())
+                if (ip.is_multicast or ip.is_loopback or ip.is_unspecified or "%" in str(ip)
+                        or getattr(ip, "ipv4_mapped", None) or str(ip) == "255.255.255.255"):
+                    raise ValueError()
+            except ValueError:
+                note.set_text("Enter one server IP address, without a name, port or network range.")
+                address.grab_focus()
+                return
+            value = port.get_text().strip()
+            if not re.fullmatch("[0-9]{1,5}", value) or not 1 <= int(value) <= 65535:
+                note.set_text("Enter the port from your VPN settings, from 1 to 65535.")
+                port.grab_focus()
+                return
+            fields.set_sensitive(False)
+            dialog.set_response_sensitive(Gtk.ResponseType.OK, False)
+            note.set_text("Checking your draft…")
+            self.network_read(["vpn-draft"], done, json.dumps([before, service.get_active_id(), str(ip), int(value)]))
+
+        dialog.connect("response", submit)
+        dialog.show_all()
+        address.grab_focus()
 
     def policy_table(self, *_):
         before = self.policy_draft()
@@ -1027,7 +1125,9 @@ class Window(Gtk.Window):
         title, detail = self.network_choices[profile]
         prompt = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
                                    text=f"Try {title} on this computer?")
-        prompt.format_secondary_text(detail + "\n\nThis affects everyone using the computer. Test your connection before keeping the change.")
+        advice = ("If you use a VPN, connect it and check its server and DNS rules first."
+                  if profile in ("strict", "lockdown") else "Test your connection before keeping the change.")
+        prompt.format_secondary_text(detail + "\n\nThis affects everyone using the computer. " + advice)
         prompt.add_button("Cancel", Gtk.ResponseType.CANCEL)
         prompt.add_button("Try settings", Gtk.ResponseType.OK)
         prompt.set_default_response(Gtk.ResponseType.CANCEL)
@@ -1041,6 +1141,7 @@ class Window(Gtk.Window):
         if self.network_busy or not ready:
             return
         self.network_busy = True
+        self.vpn_button.set_sensitive(False)
         self.network_action = args[1] if args[0] == "app" else ""
         self.policy_try.set_sensitive(False)
         self.manage_apps.set_sensitive(False)
@@ -1067,10 +1168,12 @@ class Window(Gtk.Window):
             dialog.add_button("Undo changes", Gtk.ResponseType.CANCEL)
             dialog.add_button("Keep settings", Gtk.ResponseType.OK)
             dialog.set_default_response(Gtk.ResponseType.CANCEL)
-            deadline = time.monotonic() + 29
+            # Match the daemon's suspend-aware clock. The daemon owns the deadline.
+            deadline = time.clock_gettime(time.CLOCK_BOOTTIME) + 29
             def countdown():
-                seconds = max(0, int(deadline-time.monotonic()))
-                dialog.format_secondary_text(f"Try a site or app you use. Settings revert automatically in about {seconds} seconds unless you confirm.")
+                seconds = max(0, int(deadline-time.clock_gettime(time.CLOCK_BOOTTIME)))
+                dialog.format_secondary_text(f"Try a site or app you use. If you use a VPN, check a private site too. "
+                    f"Settings revert in about {seconds} seconds unless you confirm.")
                 if not seconds:
                     dialog.response(Gtk.ResponseType.CLOSE)
                 return True
@@ -1079,7 +1182,7 @@ class Window(Gtk.Window):
             response = dialog.run()
             GLib.source_remove(timer)
             dialog.destroy()
-            if response in (Gtk.ResponseType.OK, Gtk.ResponseType.CANCEL):
+            if response in (Gtk.ResponseType.OK, Gtk.ResponseType.CANCEL) and time.clock_gettime(time.CLOCK_BOOTTIME) < deadline:
                 self.network_ready = True
                 self.network_command(["confirm" if response == Gtk.ResponseType.OK else "rollback", token])
                 return False

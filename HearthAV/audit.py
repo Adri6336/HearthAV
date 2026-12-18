@@ -459,6 +459,9 @@ def kernel_guidance(rule):
     if rule == "coverage.learning_integrity":
         return ("Ask an administrator to check the saved history, signing key and system clock. Keep the original "
                 "file for review. Your file scans and live protection work independently.")
+    if rule == "coverage.audit_loss":
+        return ("Some requests to load system programs could not be recorded. If this keeps happening, "
+                "ask an administrator to check the system logs and computer load.")
     if rule == "coverage.journal_loss":
         return "Ask an administrator to check the system log around this time. Activity may be missing some entries."
     if rule == "journal.ssh_unattributed":
@@ -470,6 +473,13 @@ def kernel_guidance(rule):
         return "Ask your administrator to verify the active rules and check for changes by other firewall software."
     if rule == "fw.feed_expired":
         return "Ask an administrator to check the signed list and its expiry date. Manual rules remain in place."
+    if rule == "fw.network_review":
+        return ("Reconnect your VPN and try a familiar private site. If it still fails, ask an administrator to check "
+                "the VPN server and DNS rules in Network. Keep firewall protection on.")
+    if rule == "fw.network_refresh":
+        return "Check your connection after switching networks. If you use a VPN, try a site that needs it."
+    if rule == "fw.network_rollback":
+        return "Let your connection settle, then load the current rules and try again. Connect your VPN before starting the test."
     if rule == "app.paused":
         return "Open Network and choose Manage apps. Review the app and its helpers before resuming the group."
     if rule.startswith("journal."):

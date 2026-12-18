@@ -71,10 +71,12 @@ class UnifiedAlerts(unittest.TestCase):
     @patch.object(core_alerts.time, "monotonic_ns", return_value=100)
     def test_service_advisories_are_private_actionable_and_delivered_once(self, clock):
         levels = {
-            "journal.ssh_unattributed": "review", "coverage.journal_loss": "error",
+            "journal.ssh_unattributed": "review", "coverage.journal_loss": "error", "coverage.audit_loss": "error",
             "coverage.learning_expired": "change", "coverage.learning_integrity": "error",
             "coverage.zone_paused": "error", "coverage.zone_ready": "change",
             "coverage.udp_reporting": "error",
+            "fw.network_refresh": "change", "fw.network_review": "review",
+            "fw.network_rollback": "change",
         }
         rows = [[i, rule, 57 if rule.startswith("journal.") else 0, 90]
                 for i, rule in enumerate(levels, 1)]

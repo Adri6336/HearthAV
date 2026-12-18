@@ -17,7 +17,7 @@ use std::{
     io::{self, Error, Result},
     net::{IpAddr, UdpSocket},
     os::{
-        fd::{AsFd, AsRawFd},
+        fd::{AsFd, AsRawFd, BorrowedFd},
         unix::fs::{MetadataExt, OpenOptionsExt},
     },
     path::Path,
@@ -156,6 +156,11 @@ impl Lane {
         })
     }
 
+    fn wait_fd(&self) -> BorrowedFd<'_> {
+        // SAFETY: libbpf owns this epoll descriptor throughout the lane's lifetime.
+        unsafe { BorrowedFd::borrow_raw(self.ring.epoll_fd()) }
+    }
+
     fn pollfd(&self) -> libc::pollfd {
         libc::pollfd {
             fd: self.ring.epoll_fd(),
@@ -190,6 +195,8 @@ pub struct Plane {
     _anchors: Vec<File>,
     obj: Object,
     users: BTreeMap<u32, Account>,
+    drops: MapHandle,
+    losses: Losses,
     pins: BTreeMap<u32, Vec<File>>,
     stubs: BTreeMap<u32, u16>,
     external: BTreeMap<u64, (u32, u32, File)>,
@@ -248,6 +255,9 @@ impl Plane {
             put(&obj, "enrolled_uids", &uid.to_ne_bytes(), &cfg)?;
             put(&obj, "drops", &uid.to_ne_bytes(), &[0; 8])?;
         }
+        put(&obj, "drops", &DROP_SEQUENCE.to_ne_bytes(), &[0; 8])?;
+        put(&obj, "drops", &HOST_AUDIT_DROPS.to_ne_bytes(), &[0; 8])?;
+        let drops = MapHandle::try_from(&map(&obj, "drops")?).map_err(Error::other)?;
         for &(name, label) in LABELS {
             let mut key = [0; 32];
             key[..name.len()].copy_from_slice(name.as_bytes());
@@ -343,6 +353,8 @@ impl Plane {
             _anchors: anchors.into_pins(),
             obj,
             users,
+            drops,
+            losses: Losses::default(),
             pins: BTreeMap::new(),
             stubs: BTreeMap::new(),
             external: BTreeMap::new(),
@@ -364,6 +376,16 @@ impl Plane {
             .collect()
     }
 
+    pub fn missing_home(&self, uid: u32) -> bool {
+        self.users.get(&uid).is_none_or(|a| a.home.is_none())
+    }
+
+    /// Both lanes use level-triggered epoll. A caller can include them in
+    /// its own wait set and then drain both, including on timer wakeups.
+    pub fn wait_fds(&self) -> [BorrowedFd<'_>; 2] {
+        [self.priority.wait_fd(), self.telemetry.wait_fd()]
+    }
+
     pub fn poll(&mut self, timeout: Duration) -> Result<Vec<[u8; 128]>> {
         let mut fds = [self.priority.pollfd(), self.telemetry.pollfd()];
         // SAFETY: two live pollfds. Both epoll descriptors belong to self.
@@ -373,27 +395,89 @@ impl Plane {
                 return Err(e);
             }
         }
+        self.drain()
+    }
+
+    pub fn drain(&mut self) -> Result<Vec<[u8; 128]>> {
         let mut frames = Vec::new();
         self.priority.drain(&self.users, &mut frames)?;
-        for (&uid, account) in &mut self.users {
-            let total = u64::from_ne_bytes(
-                read(&self.obj, "drops", &uid.to_ne_bytes())?
-                    .try_into()
-                    .map_err(|_| bad("drops size"))?,
-            );
-            if total > account.lost {
-                let mut f = [0; 128];
-                f[..8].copy_from_slice(&clock(libc::CLOCK_MONOTONIC)?.to_ne_bytes());
-                f[40..48].copy_from_slice(&(total - account.lost).to_ne_bytes());
-                f[60] = 20;
-                f[68..72].copy_from_slice(&uid.to_ne_bytes());
-                frames.push(f);
-                account.lost = total;
-            }
-        }
         self.telemetry.drain(&self.users, &mut frames)?;
+        read_losses(&mut self.users, &mut self.losses, &mut frames, |key| {
+            let mut value = [0; 8];
+            if !self
+                .drops
+                .lookup_into(&key.to_ne_bytes(), &mut value, MapFlags::ANY)
+                .map_err(Error::other)?
+            {
+                return Err(bad("missing drop counter"));
+            }
+            Ok(u64::from_ne_bytes(value))
+        })?;
         Ok(frames)
     }
+
+    /// Host audit losses have no enrolled identity and must never be fed to
+    /// an account's graph, learner or sequence tracker.
+    pub fn take_audit_losses(&mut self) -> u64 {
+        self.losses.take_audit_losses()
+    }
+}
+
+// Outside the enrolled UID range. The key set is frozen before attach.
+const DROP_SEQUENCE: u32 = u32::MAX;
+const HOST_AUDIT_DROPS: u32 = u32::MAX - 1;
+
+#[derive(Default)]
+struct Losses {
+    sequence: u64,
+    host_seen: u64,
+    host_pending: u64,
+}
+
+impl Losses {
+    fn take_audit_losses(&mut self) -> u64 {
+        std::mem::take(&mut self.host_pending)
+    }
+}
+
+fn read_losses(
+    users: &mut BTreeMap<u32, Account>,
+    losses: &mut Losses,
+    frames: &mut Vec<[u8; 128]>,
+    mut read: impl FnMut(u32) -> Result<u64>,
+) -> Result<()> {
+    // Sample the change counter before the scan. A concurrent loss will
+    // trigger another scan, while cumulative counters prevent double counts.
+    let sequence = read(DROP_SEQUENCE)?;
+    if sequence == losses.sequence {
+        return Ok(());
+    }
+    let host = read(HOST_AUDIT_DROPS)?;
+    if host > losses.host_seen {
+        losses.host_pending = losses.host_pending.saturating_add(host - losses.host_seen);
+        losses.host_seen = host;
+    }
+    let prior = frames.len();
+    for (&uid, account) in users {
+        let total = read(uid)?;
+        if total > account.lost {
+            let mut f = [0; 128];
+            f[..8].copy_from_slice(&clock(libc::CLOCK_MONOTONIC)?.to_ne_bytes());
+            f[40..48].copy_from_slice(&(total - account.lost).to_ne_bytes());
+            f[60] = 20;
+            f[68..72].copy_from_slice(&uid.to_ne_bytes());
+            frames.push(f);
+            account.lost = total;
+        }
+    }
+    losses.sequence = sequence;
+    // Invalidate pending learning and sequence state before any buffered
+    // frame can use it. Preserve lane order within the original batch.
+    let added = frames.len() - prior;
+    if added != 0 {
+        frames.rotate_right(added);
+    }
+    Ok(())
 }
 fn clock(which: libc::clockid_t) -> Result<u64> {
     let mut t = libc::timespec {
@@ -427,6 +511,71 @@ fn probe(obj: &Object) -> Result<()> {
     let _ = UdpSocket::bind("127.0.0.1:0")?.connect("127.0.0.1:9");
     if read(obj, "observed", &ZERO)? != 7u32.to_ne_bytes() {
         return Err(bad("open, mmap and socket hooks not all observed"));
+    }
+    Ok(())
+}
+
+// Build only inactive tries. A partially successful batch must never reach
+// the selector. Older kernels can reject batch updates on LPM maps, in
+// which case replay this whole chunk with idempotent individual updates.
+fn fill_trie(map: &MapHandle, prefixes: &[(IpAddr, u8)], v4: bool) -> Result<()> {
+    const CHUNK: usize = 512;
+    let size = if v4 { 8 } else { 20 };
+    if map.key_size() as usize != size || map.value_size() != 4 {
+        return Err(bad("unexpected blocklist map layout"));
+    }
+    let mut items = prefixes
+        .iter()
+        .filter(|(ip, _)| ip.is_ipv4() == v4)
+        .peekable();
+    if items.peek().is_none() {
+        return Ok(());
+    }
+    let mut keys = Vec::with_capacity(prefixes.len().min(CHUNK) * size);
+    let values = [1u32; CHUNK];
+    let mut batch = true;
+    while items.peek().is_some() {
+        keys.clear();
+        for &(ip, bits) in items.by_ref().take(CHUNK) {
+            append_prefix(&mut keys, ip, bits)?;
+        }
+        let n = keys.len() / size;
+        if batch && n > 1 {
+            let mut written = n as u32;
+            let opts = libbpf_sys::bpf_map_batch_opts {
+                sz: std::mem::size_of::<libbpf_sys::bpf_map_batch_opts>() as _,
+                ..Default::default()
+            };
+            // SAFETY: n <= CHUNK. Both key widths and the four-byte value
+            // width match the live map. All buffers remain live for the call.
+            let rc = unsafe {
+                libbpf_sys::bpf_map_update_batch(
+                    map.as_fd().as_raw_fd(),
+                    keys.as_ptr().cast(),
+                    values.as_ptr().cast(),
+                    &mut written,
+                    &opts,
+                )
+            };
+            if rc == 0 {
+                if written as usize != n {
+                    return Err(bad("incomplete blocklist update"));
+                }
+                continue;
+            }
+            let err = Error::last_os_error();
+            if !matches!(
+                err.raw_os_error(),
+                Some(libc::EINVAL | libc::EOPNOTSUPP | libc::ENOSYS)
+            ) {
+                return Err(err);
+            }
+            batch = false;
+        }
+        for key in keys.chunks_exact(size) {
+            map.update(key, &1u32.to_ne_bytes(), MapFlags::ANY)
+                .map_err(Error::other)?;
+        }
     }
     Ok(())
 }
@@ -477,12 +626,8 @@ impl Plane {
                 .update(key, &value.to_ne_bytes(), MapFlags::ANY)
                 .map_err(Error::other)?;
         }
-        for &(ip, bits) in prefixes {
-            let key = prefix(ip, bits)?;
-            let m = if ip.is_ipv4() { &v4 } else { &v6 };
-            m.update(&key, &1u32.to_ne_bytes(), MapFlags::ANY)
-                .map_err(Error::other)?;
-        }
+        fill_trie(&v4, prefixes, true)?;
+        fill_trie(&v6, prefixes, false)?;
         let next = self.slot ^ 1;
         for (name, trie) in [
             ("blocklist_v4_outer", v4),
@@ -871,6 +1016,160 @@ impl Plane {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn idle_loss_checks_use_one_read_even_with_maximum_enrollment() -> Result<()> {
+        for n in [1, 64] {
+            let mut users: BTreeMap<_, _> = (1000..1000 + n)
+                .map(|uid| {
+                    (
+                        uid,
+                        Account {
+                            home: None,
+                            lost: 0,
+                        },
+                    )
+                })
+                .collect();
+            let mut reads = Vec::new();
+            let mut frames = Vec::new();
+            read_losses(&mut users, &mut Losses::default(), &mut frames, |key| {
+                reads.push(key);
+                Ok(0)
+            })?;
+            assert_eq!(reads, [DROP_SEQUENCE]);
+            assert!(frames.is_empty());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn concurrent_loss_is_counted_privately_and_only_once() -> Result<()> {
+        let mut users: BTreeMap<_, _> = [1000, 59999]
+            .into_iter()
+            .map(|uid| {
+                (
+                    uid,
+                    Account {
+                        home: None,
+                        lost: 0,
+                    },
+                )
+            })
+            .collect();
+        let mut frames = Vec::new();
+        let mut losses = Losses::default();
+        // A second UID loses a record after the sequence read, before its
+        // counter is scanned. The rescan sees another loss on the first UID.
+        for (epoch, first) in [(2, 2), (4, 3), (4, 3)] {
+            let mut batch = Vec::new();
+            read_losses(&mut users, &mut losses, &mut batch, |key| match key {
+                DROP_SEQUENCE => Ok(epoch),
+                HOST_AUDIT_DROPS => Ok(0),
+                1000 => Ok(first),
+                59999 => Ok(1),
+                _ => Err(bad("invalid loss key")),
+            })?;
+            frames.extend(batch);
+        }
+        let records: Vec<_> = frames
+            .iter()
+            .map(|f| {
+                (
+                    f[60],
+                    u32::from_ne_bytes(f[68..72].try_into().unwrap()),
+                    u64::from_ne_bytes(f[40..48].try_into().unwrap()),
+                )
+            })
+            .collect();
+        assert_eq!(records, [(20, 1000, 2), (20, 59999, 1), (20, 1000, 1)]);
+        assert_eq!(losses.sequence, 4);
+        Ok(())
+    }
+
+    #[test]
+    fn racing_host_losses_accumulate_without_user_markers() -> Result<()> {
+        let mut users = BTreeMap::from([(
+            1000,
+            Account {
+                home: None,
+                lost: 0,
+            },
+        )]);
+        let mut losses = Losses::default();
+        let mut frames = vec![[7; 128]];
+        // The second host loss arrives between reading the sequence and the
+        // cumulative host count. Its publication must not double count it.
+        for (sequence, host, changed) in [(1, 2, true), (2, 2, true), (2, 2, false), (4, 4, true)] {
+            let mut reads = Vec::new();
+            read_losses(&mut users, &mut losses, &mut frames, |key| {
+                reads.push(key);
+                match key {
+                    DROP_SEQUENCE => Ok(sequence),
+                    HOST_AUDIT_DROPS => Ok(host),
+                    1000 => Ok(0),
+                    _ => Err(bad("unexpected counter")),
+                }
+            })?;
+            if changed {
+                assert_eq!(reads, [DROP_SEQUENCE, HOST_AUDIT_DROPS, 1000]);
+            } else {
+                assert_eq!(reads, [DROP_SEQUENCE]);
+            }
+            assert_eq!(frames, [[7; 128]]);
+            assert_eq!(users[&1000].lost, 0);
+        }
+        assert_eq!(losses.take_audit_losses(), 4);
+        assert_eq!(losses.take_audit_losses(), 0);
+        // A subsequent simultaneous user and host drop reports only deltas.
+        read_losses(&mut users, &mut losses, &mut frames, |key| match key {
+            DROP_SEQUENCE => Ok(6),
+            HOST_AUDIT_DROPS => Ok(5),
+            1000 => Ok(1),
+            _ => Err(bad("unexpected counter")),
+        })?;
+        assert_eq!(losses.take_audit_losses(), 1);
+        assert_eq!(frames.len(), 2);
+        assert_eq!(frames[0][60], 20);
+        assert_eq!(frames[0][68..72], 1000u32.to_ne_bytes());
+        assert_eq!(frames[0][40..48], 1u64.to_ne_bytes());
+        assert_eq!(frames[1], [7; 128]);
+        Ok(())
+    }
+
+    #[test]
+    fn account_loss_markers_precede_both_lanes_without_reordering_frames() -> Result<()> {
+        let mut users: BTreeMap<_, _> = (1000..1064)
+            .map(|uid| {
+                (
+                    uid,
+                    Account {
+                        home: None,
+                        lost: 0,
+                    },
+                )
+            })
+            .collect();
+        let mut losses = Losses::default();
+        // Distinct opaque records stand for two frames from each lane.
+        let lanes = [[1; 128], [2; 128], [3; 128], [4; 128]];
+        let mut frames = lanes.to_vec();
+        read_losses(&mut users, &mut losses, &mut frames, |key| match key {
+            DROP_SEQUENCE => Ok(65),
+            HOST_AUDIT_DROPS | 1000..=1063 => Ok(1),
+            _ => Err(bad("unexpected counter")),
+        })?;
+        assert_eq!(losses.take_audit_losses(), 1);
+        assert_eq!(frames.len(), 64 + lanes.len());
+        assert_eq!(frames[64..], lanes);
+        for (index, frame) in frames[..64].iter().enumerate() {
+            assert_eq!(frame[60], 20);
+            assert_eq!(frame[40..48], 1u64.to_ne_bytes());
+            assert_eq!(frame[68..72], (1000 + index as u32).to_ne_bytes());
+            assert!(frame[72..].iter().all(|&b| b == 0));
+        }
+        Ok(())
+    }
+
     #[test]
     fn only_audits_cross_uid_boundary() {
         let users = BTreeMap::from([(

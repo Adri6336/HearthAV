@@ -1,8 +1,33 @@
 use super::*;
+#[path = "vpn_guest.rs"]
+mod vpn;
 use hearth_policy::Profile;
 use std::time::Instant;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
+#[test]
+fn capacity_tracks_each_family_and_tier_even_when_manual_entries_are_hidden() -> TestResult {
+    use hearth_policy::Cidr;
+    use std::net::Ipv4Addr;
+    let mut hosts: Vec<_> = (0..MAX_LIVE_ELEMENTS)
+        .map(|n| Cidr::host(Ipv4Addr::from(0x0b00_0000u32 + n as u32 * 2).into()))
+        .collect();
+    let manual = Policy::default().with_feeds(&[], &hosts)?;
+    check_capacity(&manual)?;
+    let hidden = manual.with_feed(true, &["11.0.0.0/16".parse()?], 1234)?;
+    assert_eq!(hidden.outbound().len(), 1);
+    check_capacity(&hidden)?;
+    let overflow = hidden.with_feed(false, &["2001:db8:1::1".parse()?], 1234)?;
+    assert_eq!(check_capacity(&overflow).err().as_deref(), Some(CAPACITY));
+    hosts.truncate(MAX_LIVE_ELEMENTS / 2);
+    hosts.push("11.1.0.0/30".parse()?);
+    let mixed = Policy::default().with_feeds(&[], &hosts)?;
+    assert_eq!(check_capacity(&mixed).err().as_deref(), Some(CAPACITY));
+    *hosts.last_mut().ok_or("missing sample")? = "2001:db8:2::/64".parse()?;
+    check_capacity(&Policy::default().with_feeds(&[], &hosts)?)?;
+    Ok(())
+}
+
 #[test]
 fn scope_and_shadow() -> TestResult {
     let rules = preview(&Policy::default());
@@ -51,6 +76,11 @@ fn firewall_guest() -> TestResult {
     assert!(!dir.join(CANDIDATE).try_exists()?);
     runtime::fixture("delete table inet avfw\n")?;
     let mut fw = Firewall::open(dir)?;
+    let idle = Duration::from_millis(250);
+    let fast = Duration::from_millis(20);
+    // A fresh controller has no network refresh deadline yet. Treating
+    // its initial timestamp as overdue would keep the daemon spinning.
+    assert_eq!(fw.wait_limit(idle, fast), idle);
     assert!(Firewall::open(dir).is_err());
     let local_only = prepare(&Policy::parse(
         "profile='balanced'\nc2=['192.0.2.111','2001:db8:111::77']",
@@ -84,7 +114,9 @@ fn firewall_guest() -> TestResult {
     assert!(fw.apply(&unsafe_replies).is_err());
     fw.apply(&server_policy)?;
     assert_eq!(fw.poll()?, None);
+    assert!(fw.wait_limit(idle, fast) <= fast);
     fw.confirm()?;
+    assert_eq!(fw.wait_limit(idle, fast), idle);
     assert!(fw.source().ok_or("missing source")?.protected().is_empty());
     assert!(!fw
         .current()
@@ -122,11 +154,22 @@ fn firewall_guest() -> TestResult {
     // A message from another process should trigger a repair. Direct invocation
     // of fixture in this process tests that own notifications are ignored.
     assert_eq!(fw.poll()?, None);
+    std::thread::sleep(Duration::from_millis(300));
     let status = Command::new(std::env::current_exe()?)
         .args(["--ignored", "--exact", "tests::tamper_guest"])
         .status()?;
     assert!(status.success());
+    use std::os::fd::AsRawFd;
+    let mut watcher = libc::pollfd {
+        fd: fw.wait_fd().as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    // SAFETY: the single writable pollfd borrows the live controller socket.
+    assert_eq!(unsafe { libc::poll(&mut watcher, 1, 1000) }, 1);
+    assert_ne!(watcher.revents & libc::POLLIN, 0);
     assert_eq!(fw.poll()?, Some("fw.tamper"));
+    println!("Idle firewall wake and pending deadline passed");
     assert_eq!(fw.poll()?, None);
     runtime::fixture("list chain inet avfw host_input\n")?;
     runtime::fixture("list chain inet vm_sidecar other\n")?;
@@ -186,6 +229,7 @@ fn firewall_guest() -> TestResult {
     fw.apply(&shadow)?;
     fw.confirm()?;
     assert!(matches!(fw.state, State::Shadow(..)));
+    assert!(fw.wait_limit(idle, fast) <= fast);
     assert!(loose.send_to(b"b", addr).is_ok());
     fw.rollback()?;
     assert!(loose.send_to(b"b", addr).is_err());
@@ -308,6 +352,9 @@ fn lan_peer_guest() -> TestResult {
         .split_whitespace()
         .any(|x| x == "hearth_firewall_guest"));
     let case = std::env::var("HEARTH_LAN_CASE")?;
+    if case == "split-dns" {
+        return vpn::answer();
+    }
     use std::net::{TcpListener, TcpStream};
     // The port-22 endpoint is a bare socket in the VM, never sshd. Both
     // test addresses and both service ports are constants, not probe inputs.
@@ -546,7 +593,7 @@ port = 54320
     assert_eq!(line.trim(), "again");
     assert!(session.wait()?.success());
     println!("WireGuard IPv4 and IPv6 over IPv6, authenticated OpenSSH reconnect and custom-port preflight passed");
-    Ok(fw)
+    vpn::exercise(fw, dir, &strict)
 }
 
 fn remote(case: &str) -> std::process::Command {
@@ -913,15 +960,32 @@ fn refresh_has_fixed_scope_and_keeps_timed_sets() -> TestResult {
 // connects to a provider or uses any installed client configurations.
 fn openvpn_guest(mut fw: Firewall, dir: &Path) -> Result<Firewall, Box<dyn std::error::Error>> {
     use std::process::{Child, Command, Stdio};
-    fn launch(server: bool, round: u8) -> Result<Child, Box<dyn std::error::Error>> {
+    #[derive(Clone, Copy)]
+    enum Transport {
+        Udp,
+        Tcp { client_port: &'static str },
+    }
+    fn launch(
+        server: bool,
+        round: u8,
+        transport: Transport,
+    ) -> Result<Child, Box<dyn std::error::Error>> {
+        let (proto, server_port, client_port) = match transport {
+            Transport::Udp => ("udp4", "34441", "34440"),
+            Transport::Tcp { client_port } => (
+                if server { "tcp4-server" } else { "tcp4-client" },
+                "34443",
+                client_port,
+            ),
+        };
         let (role, other, local, remote, port, other_port, tun, peer) = if server {
             (
                 "server",
                 "client",
                 "203.0.113.42",
                 "198.51.100.1",
-                "34441",
-                "34440",
+                server_port,
+                client_port,
                 "10.214.0.2",
                 "10.214.0.1",
             )
@@ -931,8 +995,8 @@ fn openvpn_guest(mut fw: Firewall, dir: &Path) -> Result<Firewall, Box<dyn std::
                 "server",
                 "198.51.100.1",
                 "203.0.113.42",
-                "34440",
-                "34441",
+                client_port,
+                server_port,
                 "10.214.0.1",
                 "10.214.0.2",
             )
@@ -952,6 +1016,9 @@ fn openvpn_guest(mut fw: Firewall, dir: &Path) -> Result<Firewall, Box<dyn std::
         } else {
             let mut c = Command::new("/bin/openvpn");
             c.arg("--tls-client");
+            if matches!(transport, Transport::Tcp { .. }) {
+                c.args(["--connect-retry", "1", "1"]);
+            }
             c
         };
         let child = cmd
@@ -959,7 +1026,7 @@ fn openvpn_guest(mut fw: Firewall, dir: &Path) -> Result<Firewall, Box<dyn std::
                 "--dev",
                 "tun42",
                 "--proto",
-                "udp4",
+                proto,
                 "--local",
                 local,
                 "--remote",
@@ -999,8 +1066,11 @@ fn openvpn_guest(mut fw: Firewall, dir: &Path) -> Result<Firewall, Box<dyn std::
             .spawn()?;
         Ok(child)
     }
-    fn open(round: u8) -> Result<[Child; 2], Box<dyn std::error::Error>> {
-        let mut children = [launch(true, round)?, launch(false, round)?];
+    fn open(round: u8, transport: Transport) -> Result<[Child; 2], Box<dyn std::error::Error>> {
+        let mut children = [
+            launch(true, round, transport)?,
+            launch(false, round, transport)?,
+        ];
         let start = Instant::now();
         loop {
             let mut ready = 0;
@@ -1013,6 +1083,8 @@ fn openvpn_guest(mut fw: Firewall, dir: &Path) -> Result<Firewall, Box<dyn std::
                 if log.contains("VERIFY OK: depth=0")
                     && log.contains("Control Channel: TLSv1.")
                     && log.contains("Initialization Sequence Completed")
+                    && (matches!(transport, Transport::Udp)
+                        || log.contains("TCP connection established"))
                 {
                     ready += 1;
                 }
@@ -1071,7 +1143,7 @@ port=53
     )?;
     fw.apply(&base)?;
     fw.confirm()?;
-    let children = open(1)?;
+    let children = open(1, Transport::Udp)?;
     ping()?;
     let strict = base.with_profile(Profile::Strict)?;
     assert!(fw.apply(&strict).is_err());
@@ -1089,10 +1161,243 @@ port=53
     assert!(fw.terminate_blocked("203.0.113.42".parse()?).is_err());
     ping()?;
     close(children)?;
-    let children = open(2)?;
+    let children = open(2, Transport::Udp)?;
     ping()?;
     close(children)?;
     println!("OpenVPN mutual TLS, custom UDP endpoint, Strict preflight, restart and fresh tunnel passed");
+    println!("HEARTH-OPENVPN-UDP-PASS");
+
+    // Desktop-style outbound client rule only. No endpoints, protected
+    // addresses, inbound grants or exemptions inherited from the UDP case.
+    let mut fw = fw;
+    let dns = Policy::parse(
+        r#"profile="strict"
+[[rules]]
+action="allow"
+direction="out"
+protocol="tcp"
+cidr="203.0.113.53"
+port=53
+[[rules]]
+action="allow"
+direction="out"
+protocol="udp"
+cidr="203.0.113.53"
+port=53
+"#,
+    )?;
+    fw.apply(&dns)?;
+    fw.confirm()?;
+    let service = "203.0.113.42:34443".parse()?;
+    // A silently dropped TCP SYN may time out. A refused connection
+    // would mean that the unapproved packet reached the peer.
+    let denied = std::net::TcpStream::connect_timeout(&service, Duration::from_secs(1))
+        .err()
+        .ok_or("Strict unexpectedly permitted the TCP endpoint")?;
+    assert!(
+        matches!(
+            denied.kind(),
+            std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::TimedOut
+        ),
+        "{denied}"
+    );
+    let tcp = Policy::parse(&format!(
+        "{}\n[[rules]]\naction='allow'\ndirection='out'\nprotocol='tcp'\nport=34443\ncidr='203.0.113.42'",
+        dns.render()
+    ))?;
+    fw.apply(&tcp)?;
+    fw.confirm()?;
+    assert!(tcp.endpoints().is_empty() && tcp.protected().is_empty());
+    assert!(!fw
+        .current()
+        .ok_or("missing TCP policy")?
+        .protected()
+        .iter()
+        .any(|c| c.contains(service.ip())));
+    let udp = std::net::UdpSocket::bind("0.0.0.0:0")?;
+    assert_eq!(
+        udp.send_to(b"", service)
+            .err()
+            .and_then(|e| e.raw_os_error()),
+        Some(libc::EPERM)
+    );
+    let children = open(
+        3,
+        Transport::Tcp {
+            client_port: "34442",
+        },
+    )?;
+    ping()?;
+    drop(fw);
+    let fw = Firewall::open(dir)?;
+    assert_eq!(fw.source(), Some(&tcp));
+    ping()?;
+    close(children)?;
+    // A different client source port forces a new TCP tuple and TLS
+    // handshake, independent of any established flow from the first run.
+    let children = open(
+        4,
+        Transport::Tcp {
+            client_port: "34444",
+        },
+    )?;
+    ping()?;
+    close(children)?;
+    println!("OpenVPN mutual TLS, exact outbound TCP rule only, UDP denial, restart and fresh TCP tunnel passed");
+    println!("HEARTH-OPENVPN-TCP-PASS");
     println!("HEARTH-OPENVPN-PASS");
     Ok(fw)
+}
+
+#[test]
+#[ignore = "Runs in the dedicated --large-feed no-NIC guest only"]
+fn large_feed_guest() -> TestResult {
+    use hearth_policy::{Cidr, MAX_PREFIXES};
+    use std::{
+        net::{Ipv4Addr, UdpSocket},
+        sync::atomic::{AtomicBool, Ordering},
+    };
+
+    assert!(fs::read_to_string("/proc/cmdline")?
+        .split_whitespace()
+        .any(|x| x == "hearth_firewall_guest"));
+    let mut fw = Firewall::open(Path::new("/state"))?;
+    let peer = "203.0.113.9:7452";
+    let source = UdpSocket::bind("0.0.0.0:0")?;
+    assert!(source.send_to(b"", peer).is_ok());
+    let blocked = || -> TestResult {
+        assert_eq!(
+            source
+                .send_to(b"", peer)
+                .err()
+                .and_then(|e| e.raw_os_error()),
+            Some(libc::EPERM)
+        );
+        Ok(())
+    };
+    // Nonadjacent /32 hosts keep the kernel interval set at maximum
+    // cardinality. Only the fixed private veth fixture receives test traffic.
+    let mut hosts: Vec<Cidr> = (0..MAX_PREFIXES - 1)
+        .map(|n| Cidr::host(Ipv4Addr::from(0x0b00_0000u32 + n as u32 * 2).into()))
+        .collect();
+    hosts.push("203.0.113.9".parse()?);
+    let start = Instant::now();
+    let expiry = now()? + 7200;
+    let oversized = Policy::default().with_feed(true, &hosts, expiry)?;
+    assert_eq!(oversized.outbound().len(), MAX_PREFIXES);
+    let empty = runtime::existing()?;
+    assert_eq!(fw.apply(&oversized).err().as_deref(), Some(CAPACITY));
+    assert_eq!(runtime::existing()?, empty);
+    assert!(!fw.pending());
+    println!(
+        "Publisher ceiling {MAX_PREFIXES} prepared and safely refused before installation in {:?}",
+        start.elapsed()
+    );
+    hosts.truncate(MAX_LIVE_ELEMENTS - 1);
+    hosts.push("203.0.113.9".parse()?);
+    let first = Policy::default().with_feed(true, &hosts, expiry)?;
+    println!("Testing live admission at {MAX_LIVE_ELEMENTS} hosts");
+    let apply = |fw: &mut Firewall, p: &Policy, label: &str| -> TestResult {
+        let at = Instant::now();
+        let result = fw.apply(p);
+        println!(
+            "{label} apply {:?}, success={}",
+            at.elapsed(),
+            result.is_ok()
+        );
+        result?;
+        fw.confirm()?;
+        for _ in 0..64 {
+            assert_eq!(fw.poll()?, None);
+        }
+        println!(
+            "{label} confirmed and watcher drained in {:?}",
+            at.elapsed()
+        );
+        assert_eq!(
+            fw.current().ok_or("missing policy")?.outbound().len(),
+            MAX_LIVE_ELEMENTS
+        );
+        Ok(())
+    };
+    apply(&mut fw, &first, "Install")?;
+    blocked()?;
+    let at = Instant::now();
+    *hosts.first_mut().ok_or("missing host")? = "11.8.0.9".parse()?;
+    let next = first.with_feed(true, &hosts, expiry + 1)?;
+    println!("Valid rotation prepared in {:?}", at.elapsed());
+    let stop = AtomicBool::new(false);
+    std::thread::scope(|scope| -> TestResult {
+        let monitor = scope.spawn(|| {
+            let mut samples = 0;
+            while !stop.load(Ordering::Relaxed) {
+                assert_eq!(
+                    source
+                        .send_to(b"", peer)
+                        .err()
+                        .and_then(|e| e.raw_os_error()),
+                    Some(libc::EPERM)
+                );
+                samples += 1;
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            samples
+        });
+        let installed = apply(&mut fw, &next, "Rotation");
+        stop.store(true, Ordering::Relaxed);
+        let samples = monitor.join().map_err(|_| "continuity check failed")?;
+        println!("Continuous guest denial samples during rotation {samples}");
+        assert!(samples > 0);
+        installed
+    })?;
+    blocked()?;
+    assert!(fw
+        .apply(&Policy::default().with_feed(true, &hosts, 1)?)
+        .is_err());
+    assert!(next
+        .with_feed(true, hosts.get(..1).ok_or("cannot sample")?, expiry + 2)
+        .is_err());
+    assert_eq!(fw.source(), Some(&next));
+    blocked()?;
+    let mut ranges: Vec<Cidr> = (0..MAX_LIVE_ELEMENTS / 2 - 1)
+        .map(|n| format!("{}/31", Ipv4Addr::from(0x0b00_0000u32 + n as u32 * 4)).parse())
+        .collect::<Result<_, String>>()?;
+    ranges.push("203.0.113.8/31".parse()?);
+    let intervals = Policy::default().with_feeds(&[], &ranges)?;
+    let t = Instant::now();
+    fw.apply(&intervals)?;
+    blocked()?;
+    assert_eq!(fw.poll()?, None);
+    println!(
+        "{} nonadjacent intervals applied in {:?}",
+        ranges.len(),
+        t.elapsed()
+    );
+    let t = Instant::now();
+    fw.rollback()?;
+    blocked()?;
+    for _ in 0..64 {
+        assert_eq!(fw.poll()?, None);
+    }
+    println!("Host rollback and watcher drain in {:?}", t.elapsed());
+    let id = runtime::existing()?;
+    assert_eq!(fw.apply(&oversized).err().as_deref(), Some(CAPACITY));
+    assert_eq!(fw.source(), Some(&next));
+    blocked()?;
+    fw.store.refresh(&oversized)?;
+    fw.store.stage(&Policy::default())?;
+    drop(fw);
+    assert_eq!(
+        Firewall::open(Path::new("/state")).err().as_deref(),
+        Some(CAPACITY)
+    );
+    assert_eq!(
+        recover(Path::new("/state")).err().as_deref(),
+        Some(CAPACITY)
+    );
+    assert!(Path::new("/state").join(CANDIDATE).exists());
+    assert_eq!(runtime::existing()?, id);
+    blocked()?;
+    println!("Bounded install, rotation, invalid update rejection, oversized legacy recovery and denial passed");
+    Ok(())
 }

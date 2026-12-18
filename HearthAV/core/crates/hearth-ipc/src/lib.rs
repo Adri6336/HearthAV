@@ -6,7 +6,7 @@ use std::{
     fs,
     io::{self, IoSlice, IoSliceMut, Write},
     os::{
-        fd::{AsFd, AsRawFd, FromRawFd, OwnedFd},
+        fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
         unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
     },
     path::Path,
@@ -97,6 +97,18 @@ impl Listener {
             return Err(io::Error::last_os_error());
         }
         Self::bind(&path.join("alerts"), 0o622)
+    }
+    /// Wait on the authenticated peer if it has not sent its packet yet.
+    /// Reading the readiness hint never consumes a packet or accepts a peer.
+    pub fn wait_fd(&self) -> BorrowedFd<'_> {
+        self.1
+            .as_ref()
+            .map_or_else(|| self.0.as_fd(), |(fd, _)| fd.as_fd())
+    }
+    /// Service pending slots even on timeout so a silent peer cannot
+    /// monopolize a listener after its bounded request interval.
+    pub fn pending(&self) -> bool {
+        self.1.is_some()
     }
     pub fn accept(&self, uid: u32) -> io::Result<Option<OwnedFd>> {
         Ok(self.take()?.filter(|fd| peer(fd).ok() == Some(uid)))
@@ -431,6 +443,33 @@ mod tests {
             }
             assert_eq!(libc::munmap(p, 4096), 0);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn pending_slot_waits_for_data_and_expires() -> io::Result<()> {
+        use std::time::{Duration, Instant};
+        let (tx, rx) = s::socketpair(
+            AddressFamily::Unix,
+            SockType::SeqPacket,
+            None,
+            SockFlag::SOCK_CLOEXEC,
+        )?;
+        let rx_fd = rx.as_raw_fd();
+        let mut listener = Listener(sock()?, Some((rx, Instant::now())));
+        assert!(listener.pending());
+        assert_eq!(listener.wait_fd().as_raw_fd(), rx_fd);
+        assert!(listener.request(|| None)?.is_none());
+        send(&tx, b"one", None)?;
+        let packet = listener
+            .request(|| None)?
+            .ok_or(io::ErrorKind::WouldBlock)?;
+        assert_eq!(receive(&packet, false)?.0, b"one");
+        assert!(!listener.pending());
+        assert_eq!(listener.wait_fd().as_raw_fd(), listener.0.as_raw_fd());
+        listener.1 = Some((packet, Instant::now() - Duration::from_secs(1)));
+        assert!(listener.request(|| None)?.is_none());
+        assert!(!listener.pending());
         Ok(())
     }
 

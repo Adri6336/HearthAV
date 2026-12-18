@@ -38,24 +38,26 @@ mod wire {
         }
         Ok(())
     }
-    pub fn prefix(ip: IpAddr, bits: u8) -> Result<Vec<u8>> {
-        let mut key = u32::from(bits).to_ne_bytes().to_vec();
+    pub fn append_prefix(keys: &mut Vec<u8>, ip: IpAddr, bits: u8) -> Result<()> {
+        let len = u32::from(bits).to_ne_bytes();
         match ip {
             IpAddr::V4(a)
                 if (8..=32).contains(&bits)
                     && u32::from(a).trailing_zeros() >= 32 - u32::from(bits) =>
             {
-                key.extend(a.octets())
+                keys.extend(len);
+                keys.extend(a.octets())
             }
             IpAddr::V6(a)
                 if (16..=128).contains(&bits)
                     && u128::from(a).trailing_zeros() >= 128 - u32::from(bits) =>
             {
-                key.extend(a.octets())
+                keys.extend(len);
+                keys.extend(a.octets())
             }
             _ => return Err(bad("invalid or too broad LPM prefix")),
         }
-        Ok(key)
+        Ok(())
     }
 
     pub fn dns_key(zone: u32, ip: IpAddr) -> Result<[u8; 24]> {
@@ -142,13 +144,16 @@ mod tests {
     }
     #[test]
     fn checked_lpm() {
-        assert_eq!(
-            prefix("203.0.113.0".parse().unwrap(), 24).unwrap(),
-            [24, 0, 0, 0, 203, 0, 113, 0]
-        );
-        assert!(prefix("203.0.113.1".parse().unwrap(), 24).is_err());
-        assert!(prefix("::".parse().unwrap(), 0).is_err());
-        assert!(prefix("::".parse().unwrap(), 255).is_err());
+        let mut keys = Vec::new();
+        append_prefix(&mut keys, "203.0.113.0".parse().unwrap(), 24).unwrap();
+        assert_eq!(keys, [24, 0, 0, 0, 203, 0, 113, 0]);
+        for (ip, bits) in [("203.0.113.1", 24), ("::", 0), ("::", 255)] {
+            assert!(append_prefix(&mut keys, ip.parse().unwrap(), bits).is_err());
+        }
+        assert_eq!(keys.len(), 8);
+        append_prefix(&mut keys, "2001:db8::".parse().unwrap(), 32).unwrap();
+        assert_eq!(keys.len(), 28);
+        assert_eq!(&keys[8..16], [32, 0, 0, 0, 32, 1, 13, 184]);
     }
     #[test]
     fn no_implicit_local_zone_grants() {

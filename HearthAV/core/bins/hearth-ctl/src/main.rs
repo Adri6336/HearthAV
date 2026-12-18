@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+mod vpn;
 use hearth_ipc::{self as ipc, ROOT};
 use hearth_policy::Policy;
 use hearth_trust::{is_digest, RECORD};
@@ -181,6 +182,13 @@ fn main() -> Result<()> {
             admin(&format!("edit {id}\n{doc}"))
         }
         ["rules"]=>{let p=policy("-")?;println!("{}",serde_json::to_string(p.rules())?);Ok(())}
+        ["vpn-draft"]=>{
+            let mut buf = String::new();
+            io::stdin().take(256*1024+1).read_to_string(&mut buf)?;
+            if buf.len()>256*1024{return Err("oversized draft".into())}
+            print!("{}", vpn::draft(&buf)?);
+            Ok(())
+        }
         ["render-rules"]=>{
             let mut buf=String::new();
             io::stdin().take(256*1024+1).read_to_string(&mut buf)?;

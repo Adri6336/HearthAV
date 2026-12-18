@@ -2,6 +2,8 @@
 
 This is a guest-test candidate for x86-64 Linux. Keep the legacy sensor and file policy units stopped during unified guest tests. No host installation, BPF attachment, or external network is needed to build and test.
 
+See [daemon CPU and event coverage](RESOURCES.md) for the disconnected resource and ring overflow checks.
+
 ## Build and verify
 
 The `live` feature of `hearth-bpf` compiles `plane.bpf.c` as a single CO-RE ELF using Clang and the headers from the locked libbpf-sys dependency. The object is embedded in hearthd, so a binary manifest also covers its probes. The loader uses libbpf-rs. Clang needs the BPF backend and x86-64 Linux UAPI headers. Build dependencies include the Rust toolchain, a C toolchain, libelf and zlib development packages. Use `CLANG` to override the compiler. Run the following commands from `HearthAV/core` after fetching the locked dependencies.
@@ -23,6 +25,16 @@ python3 -I bpf/tests/guest.py --kernel "$KERNEL" --daemon target/debug/hearthd -
 Repeat each command with `--no-bpf-lsm` for a boot with the BPF LSM disabled. Use `--daemon <path> --guarded` for an opt-in guard trial on an LSM boot. The harness accepts separate `--bios`, `--firmware` and `--qemu` paths for unpacked tools. The systemd variant reuses `vm/check-shield.py` to stage a minimal system and tests the actual service unit. The plain daemon variant uses a static account with only CAP_BPF, CAP_PERFMON, CAP_NET_ADMIN and NoNewPrivileges. It verifies the ledger file, UID isolation, automatic home pinning and the absence of the former home socket. On LSM boots it also checks DNS refusal, synchronous grants, a payload-free synthetic metadata connection, a freeze of the dedicated cgroup only, and an authorized release. A synthetic resolver returns 16 different addresses assigned to guest loopback. Each UDP connect must fail before its DNS question and succeed immediately after the reply. These daemon smoke tests leave nftables disabled. The probe uses a separate loopback test address and explicitly requests the experimental object guard on LSM boots.
 
 Both daemon variants on LSM boots deny a direct connection to the local systemd resolver from a dedicated zone. Guest root loads a no-op raw tracepoint program, never attaches it, and immediately closes the only descriptor. The desktop must receive an audit notice with the PID withheld. The separate guarded probe checks the load audit and a zone denial in its first poll while 2,100 synthetic opens are queued. It checks that existing Unix stream writes and datagram sends are denied inside the zone. Bind aliases exercise the optional Documents and Downloads anchors independently of their names. A separate fixture verifies the dedicated inbox.
+
+### Executable mapping compatibility
+
+Both LSM modes keep `file_mprotect` attached. The path kfunc `bpf_path_d_path` needs verifier trust in the VMA's file pointer. The 6.17.9 guest exports that kfunc without declaring `vm_area_struct__safe_trusted_or_null.vm_file` in its BTF. The 7.0.9 and 7.2.15 guest kernels declare both. CO-RE checks the field and the kfunc when loading the program. The two underscores in the kernel's type name are intentional. No kernel release number selects the policy.
+
+For accounts with file protection, kernels with both capabilities retain full path resolution. An absent capability takes the existing conservative check for a file-backed transition to executable access. That check refuses a `Downloads` component anywhere in the ancestry. It also refuses a different mount, an unreadable component or a walk that cannot reach the task's filesystem root within 128 entries. This can reject legitimate executable transitions through bind mounts, separate filesystems or unrelated directories named `Downloads`. Checks on executable grants, writable executable mappings and file ownership run before this choice. The change is confined to `file_mprotect`.
+
+The guarded probe pins a temporary developer grant for its own executable. It requires a read-to-execute transition on a root-owned test file to succeed. It checks denial in Downloads, on a user-owned file, for anonymous executable memory and for simultaneous write and execute. It repeats the permitted file check through a bind mount and requires the result appropriate to the kernel's BTF. The probe never executes the mapped bytes. A successful check prints `HEARTH_MPROTECT_PASS` with `trusted_path=true` for full resolution or `trusted_path=false` for the conservative check.
+
+The guarded probe passed on the supplied 6.17.9-76061709-generic and 7.2.15-76070215-generic x86-64 kernels. The former refused the bind alias and the latter permitted it. The 6.17.9 guest also passed the normal systemd service and combined firewall test below. These checks cover the supplied kernels and configurations. A distribution can backport BTF and verifier changes independently of the kernel version.
 
 ### Combined firewall test
 

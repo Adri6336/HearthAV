@@ -209,9 +209,13 @@ UNIFIED = {
     "coverage.zone_ready": "The online task can be started again. Check with your administrator if you still need it.",
     "coverage.rules": "Extra detection rules could not be loaded. Built-in checks continue.",
     "coverage.journal": "The optional system activity stream is unavailable. Check its service.",
+    "coverage.audit_loss": "HearthAV missed some system activity during a busy period. Activity may be incomplete.",
     "coverage.journal_loss": "Some system events couldn’t be read. Activity may be incomplete.",
     "coverage.udp_reporting": "Some network alerts may be missing. This affects reporting, including the Preview count.",
     "fw.feed_expired": "An expired threat list was removed. Check for an updated list.",
+    "fw.network_refresh": "Your network changed. HearthAV updated its firewall checks.",
+    "fw.network_rollback": "Your network changed during the test. HearthAV restored your previous settings.",
+    "fw.network_review": "HearthAV couldn’t verify the new network settings. Check your VPN and internet connection.",
     "fusion.sigma": "An app matched a detection rule. Review its recent actions.",
     "fusion.eql": "A sequence of actions matched a detection rule. Review the app before continuing.",
     "fusion.slow_drift": "The usual activity for this account has changed over time. Check for new apps or workflows.",
@@ -363,7 +367,7 @@ class Unified:
                 emit("change", "System activity", UNIFIED[rule])
             elif rule.startswith("coverage."):
                 emit("error", "HearthAV", UNIFIED[rule])
-            elif rule in ("fw.rollback", "fw.shadow_complete", "fw.feed_expired"):
+            elif rule in ("fw.rollback", "fw.shadow_complete", "fw.feed_expired", "fw.network_refresh", "fw.network_rollback"):
                 emit("change", "Firewall", UNIFIED[rule])
             else:
                 text = SUMMARIES[rule[7:]] if rule.startswith("sensor.") else UNIFIED[rule]

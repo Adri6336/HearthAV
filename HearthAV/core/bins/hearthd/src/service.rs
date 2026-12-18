@@ -5,6 +5,8 @@ use super::*;
 mod analysis;
 #[path = "applications.rs"]
 mod applications;
+#[path = "readiness.rs"]
+mod readiness;
 #[path = "zones.rs"]
 mod zones;
 use applications::Applications;
@@ -193,6 +195,7 @@ impl Host {
         if candidate.profile().log_only() && self.coverage != "lsm" {
             return Err("preview requires LSM monitoring".into());
         }
+        hearth_netlink::check_capacity(&candidate)?;
         let source = candidate.render();
         let settings = candidate.settings()?.render();
         if settings.len() > 96 * 1024 {
@@ -429,7 +432,11 @@ impl Host {
                 self.pending = None
             }
             let finished = event == "fw.rollback" && self.shadow_until.take().is_some();
-            self.sync_plane()?;
+            // A rejected network change leaves both enforcement planes
+            // untouched. Do not renew grants just to deliver a warning.
+            if event != "fw.network_review" {
+                self.sync_plane()?;
+            }
             self.notice(if finished {
                 "fw.shadow_complete"
             } else {
@@ -443,32 +450,46 @@ impl Host {
             self.notice("coverage.apps")?;
         }
         self.apps_warned = self.apps.unavailable;
-        let profile = self
-            .policy()
-            .map(|p| format!("{:?}", p.profile()).to_ascii_lowercase())
-            .unwrap_or("off".into());
-        let missing = self
-            .plane
-            .as_ref()
-            .map(|p| p.missing_homes())
-            .unwrap_or_default();
-        for (&uid, d) in &mut self.clients {
-            if let Some(peer) = d.apps.accept(uid)? {
-                let _ = ipc::send(
-                    &peer,
-                    &self
-                        .apps
-                        .status(uid, self.firewall.as_ref().and_then(Firewall::current))?,
-                    None,
-                );
+        Ok(())
+    }
+    fn serve_control(&mut self, ready: &readiness::Ready, control: &mut Listener) -> Result<bool> {
+        if !ready.control {
+            return Ok(false);
+        }
+        if let Some(client) = control.request(|| Some(0))? {
+            let reply = match ipc::receive(&client, false) {
+                Ok((buf, _)) => self.admin(&buf).unwrap_or_else(|e| format!("refused {e}")),
+                _ => "refused incomplete request".into(),
+            };
+            let _ = ipc::send(&client, reply.as_bytes(), None);
+            if self.syncing {
+                return Err("incomplete map update".into());
+            }
+            return Ok(true);
+        }
+        Ok(false)
+    }
+    fn serve_desktops(&self, ready: &readiness::Ready) -> Result<()> {
+        for ((&uid, d), (apps, alerts)) in self.clients.iter().zip(ready.clients()) {
+            if apps {
+                if let Some(peer) = d.apps.accept(uid)? {
+                    let _ = ipc::send(&peer, &self.apps.status(uid, self.policy())?, None);
+                }
+            }
+            if !alerts {
+                continue;
             }
             if let Some(peer) = d.listener.accept(uid)? {
+                let profile = self
+                    .policy()
+                    .map(|p| format!("{:?}", p.profile()).to_ascii_lowercase())
+                    .unwrap_or_else(|| "off".to_owned());
                 let packet = json!([
                     self.gen,
                     self.coverage,
                     profile,
                     self.pending.is_some(),
-                    missing.contains(&uid),
+                    self.plane.as_ref().is_some_and(|p| p.missing_home(uid)),
                     self.firewall.is_some(),
                     d.rows,
                     d.shadow_count,
@@ -492,8 +513,13 @@ impl Host {
             &bytes,
             SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
         )?;
+        // Publication accepts larger offline snapshots than the live
+        // transaction budget. Never replace the last staged snapshot on failure.
+        if ranges.len() > hearth_netlink::MAX_LIVE_ELEMENTS {
+            return Err("feed exceeds live firewall capacity".into());
+        }
         let current = self.source().cloned().unwrap_or_default();
-        current.with_feed(kind == "c2", &ranges, expires)?;
+        hearth_netlink::check_capacity(&current.with_feed(kind == "c2", &ranges, expires)?)?;
         self.ledger
             .add("fw.feed_staged", json!({"tier":kind,"count":ranges.len()}))?;
         self.staged = Some(bytes);
@@ -706,14 +732,30 @@ pub(super) fn run() -> Result<()> {
     } else {
         None
     };
+    let heartbeat = |watch: &mut Instant| {
+        if watch.elapsed() >= Duration::from_secs(2) {
+            if let Some(sock) = &notify {
+                let _ = sock.send(b"WATCHDOG=1");
+            }
+            *watch = Instant::now();
+        }
+    };
     let mut last_missing = BTreeSet::new();
     let mut last_host_audit: Option<Instant> = None;
     let mut dirty = false;
     let mut idle = Instant::now();
     let mut invalid = false;
     let mut zone_warning = host.zones.values().any(Zone::paused);
+    let mut ready = readiness::Ready::default();
+    ready.poll(&host, &control, &feed, Duration::ZERO)?;
+    let mut active = false;
     loop {
+        if active {
+            // A command could have arrived during the last frame batch.
+            ready.poll(&host, &control, &feed, Duration::ZERO)?;
+        }
         host.tick()?;
+        host.serve_desktops(&ready)?;
         let unavailable = host.zones.values().any(Zone::paused);
         if zone_warning && !unavailable {
             if let Some(sock) = &notify {
@@ -721,30 +763,17 @@ pub(super) fn run() -> Result<()> {
             }
         }
         zone_warning = unavailable;
-        if watch.elapsed() >= Duration::from_secs(2) {
-            if let Some(sock) = &notify {
-                let _ = sock.send(b"WATCHDOG=1");
+        heartbeat(&mut watch);
+        dirty |= host.serve_control(&ready, &mut control)?;
+        if ready.feed {
+            // A dynamic worker must still be running when lookup and peer authentication occur.
+            if let Some(client) = feed.request(|| ipc::account("hearth-feedd").ok())? {
+                let accepted = match ipc::receive(&client, true) {
+                    Ok((buf, Some(fd))) => host.stage_feed(&buf, fd).is_ok(),
+                    _ => false,
+                };
+                let _ = ipc::send(client, if accepted { b"staged" } else { b"rejected" }, None);
             }
-            watch = Instant::now();
-        }
-        if let Some(client) = control.request(|| Some(0))? {
-            let reply = match ipc::receive(&client, false) {
-                Ok((buf, _)) => host.admin(&buf).unwrap_or_else(|e| format!("refused {e}")),
-                _ => "refused incomplete request".into(),
-            };
-            let _ = ipc::send(&client, reply.as_bytes(), None);
-            if host.syncing {
-                return Err("incomplete map update".into());
-            }
-            dirty = true;
-        }
-        // A dynamic worker must still be running when lookup and peer authentication occur.
-        if let Some(client) = feed.request(|| ipc::account("hearth-feedd").ok())? {
-            let accepted = match ipc::receive(&client, true) {
-                Ok((buf, Some(fd))) => host.stage_feed(&buf, fd).is_ok(),
-                _ => false,
-            };
-            let _ = ipc::send(client, if accepted { b"staged" } else { b"rejected" }, None);
         }
         dirty |= analysis.tick(&mut pipeline, &mut host)?;
         if checkpoint.elapsed() >= Duration::from_secs(2) {
@@ -783,29 +812,58 @@ pub(super) fn run() -> Result<()> {
             }
             verify = Instant::now()
         }
-        let timeout = Duration::from_millis(20);
-        let Some(p) = host.plane.as_mut() else {
-            std::thread::sleep(timeout);
-            continue;
-        };
-        for zone in host.zones.values() {
-            let (denied, delivery_failed) = match zone.poll(p) {
-                Ok(stats) => (stats.denied > 0, stats.send_failures > 0),
-                Err(_) => (false, true),
-            };
-            if let Some(client) = host.clients.get_mut(&zone.uid()) {
-                if denied {
-                    client.push("agent.dns_denied", 0);
-                }
-                if delivery_failed {
-                    client.push("coverage.dns_reply", 0);
+        if let Some(p) = host.plane.as_mut() {
+            for zone in host.zones.values() {
+                let (denied, delivery_failed) = match zone.poll(p) {
+                    Ok(stats) => (stats.denied > 0, stats.send_failures > 0),
+                    Err(_) => (false, true),
+                };
+                if let Some(client) = host.clients.get_mut(&zone.uid()) {
+                    if denied {
+                        client.push("agent.dns_denied", 0);
+                    }
+                    if delivery_failed {
+                        client.push("coverage.dns_reply", 0);
+                    }
                 }
             }
         }
+        let background = analysis
+            .until_poll()
+            .min(Duration::from_secs(2).saturating_sub(watch.elapsed()))
+            .min(Duration::from_secs(2).saturating_sub(checkpoint.elapsed()));
+        let background = if host.pending.is_none() {
+            background.min(Duration::from_secs(300).saturating_sub(verify.elapsed()))
+        } else {
+            background
+        };
+        let timeout = readiness::timeout(
+            background,
+            active
+                || host.apps.managed()
+                || !host.zones.is_empty()
+                || control.pending()
+                || feed.pending(),
+        );
+        ready.poll(&host, &control, &feed, timeout)?;
+        let Some(p) = host.plane.as_mut() else {
+            continue;
+        };
+        let frames = p.drain()?;
+        active = !frames.is_empty();
+        if !active {
+            continue;
+        }
         let hour = (SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() / 10800 % 8) as u8;
-        for (index, frame) in p.poll(timeout)?.into_iter().enumerate() {
+        for (index, frame) in frames.into_iter().enumerate() {
             if index != 0 && index % 32 == 0 {
                 host.tick()?;
+                ready.poll(&host, &control, &feed, Duration::ZERO)?;
+                host.serve_desktops(&ready)?;
+                // A burst can include synchronous ledger writes. Do not
+                // postpone root requests or health checks for a whole batch.
+                heartbeat(&mut watch);
+                dirty |= host.serve_control(&ready, &mut control)?;
             }
             if let Ok(Some(event)) = hearth_abi::Event::program_load(&frame) {
                 if !host.clients.contains_key(&event.uid) {

@@ -21,19 +21,40 @@ const HALF_LIFE: u64 = 6 * 3600 * SECOND;
 
 #[derive(Default)]
 struct Lru<K, V> {
+    // Count this head against the limit. Consecutive records for one
+    // process or file need no hash table or ordered-tree updates.
+    head: Option<(K, V)>,
     rows: HashMap<K, (u64, V)>,
     queue: BTreeSet<(u64, K)>,
     order: u64,
 }
 impl<K: Hash + Ord + Copy, V> Lru<K, V> {
+    fn peek(&self, key: K) -> Option<&V> {
+        match &self.head {
+            Some((id, value)) if *id == key => Some(value),
+            _ => self.rows.get(&key).map(|(_, value)| value),
+        }
+    }
     fn remove(&mut self, key: K) -> Option<V> {
+        if self.head.as_ref().is_some_and(|(id, _)| *id == key) {
+            return self.head.take().map(|(_, value)| value);
+        }
         let (ticket, v) = self.rows.remove(&key)?;
         self.queue.remove(&(ticket, key));
         Some(v)
     }
     fn insert(&mut self, key: K, v: V, limit: usize) -> Option<V> {
         self.remove(key);
-        let evicted = if self.rows.len() >= limit {
+        self.insert_new(key, v, limit)
+    }
+    fn insert_new(&mut self, key: K, v: V, limit: usize) -> Option<V> {
+        debug_assert!(self.peek(key).is_none());
+        // The displaced head becomes newest in the ordered remainder.
+        let (key, v) = self.head.replace((key, v))?;
+        if limit == 1 {
+            return Some(v);
+        }
+        let evicted = if self.rows.len() + 1 >= limit {
             let (_, old) = self.queue.pop_first().unwrap();
             self.rows.remove(&old).map(|r| r.1)
         } else {
@@ -57,7 +78,7 @@ pub struct Potential {
 }
 impl Potential {
     pub fn value(&self, ts: u64, persistent: bool) -> f32 {
-        if ts < self.since {
+        if self.value == 0. || ts < self.since {
             return 0.;
         }
         let half = if persistent { 4 * HALF_LIFE } else { HALF_LIFE };
@@ -201,9 +222,14 @@ pub struct Process {
     pub package: Option<crate::packages::Image>,
 }
 
+type ProcessKey = (u32, u32, u64, u32);
+fn key(e: &Event) -> ProcessKey {
+    (e.uid, e.pid, e.start, e.zone_id)
+}
+
 #[derive(Default)]
 pub struct Graph {
-    processes: Lru<(u32, u32, u64, u32), Process>,
+    processes: Lru<ProcessKey, Process>,
     artifacts: Lru<FileId, Artifact>,
     serial: u64,
 }
@@ -218,12 +244,12 @@ impl Graph {
     }
 
     pub fn exit(&mut self, e: &Event) {
-        self.processes.remove((e.uid, e.pid, e.start, e.zone_id));
+        self.processes.remove(key(e));
     }
 
     pub fn begin(&mut self, e: &Event) -> Process {
         let mut dormant = Potential::default();
-        if let Some(mut p) = self.processes.remove((e.uid, e.pid, e.start, e.zone_id)) {
+        if let Some(mut p) = self.processes.remove(key(e)) {
             if e.ts.saturating_sub(p.seen) <= PROCESS_IDLE {
                 p.seen = p.seen.max(e.ts);
                 return p;
@@ -237,48 +263,42 @@ impl Graph {
             known_birth: e.kind == Kind::Fork,
             ..Process::default()
         };
-        let mut family = Lineage {
-            id: self.serial,
-            potential: dormant,
-            ..Lineage::default()
-        };
-        let mut inherited = false;
-        if let Some((_, parent)) = self
+        if let Some(parent) = self
             .processes
-            .rows
-            .get(&(e.uid, e.ppid, e.pstart, e.zone_id))
+            .peek((e.uid, e.ppid, e.pstart, e.zone_id))
+            .filter(|p| recent(e.ts, p.seen, PROCESS_IDLE))
         {
-            if recent(e.ts, parent.seen, PROCESS_IDLE) {
-                child.parent_role = parent.actor_role;
-                let source = parent.lineage.lock().unwrap();
-                if source.origin != 0 && source.origin <= e.ts {
-                    child.lineage = parent.lineage.clone();
-                    child.activity.download = parent.activity.download;
-                    inherited = true;
-                } else {
-                    if source.exposed(e.ts) {
-                        family.exposure = source.exposure.clone()
-                    }
-                    family
-                        .potential
-                        .inherit(e.ts, source.potential.value(e.ts, false));
-                    if source.unsafe_lineage.load(Ordering::Relaxed) {
-                        family.exclude()
-                    }
-                }
-                if e.kind == Kind::Fork {
-                    child.activity.interpreter = parent.activity.interpreter;
-                    child.activity.input = parent.activity.input;
-                    child.activity.signals = parent.activity.signals;
-                    child.actor_role = parent.actor_role;
-                    child.identified = parent.identified;
-                    child.ephemeral = parent.ephemeral;
-                    child.package = parent.package;
-                }
+            child.parent_role = parent.actor_role;
+            if e.kind == Kind::Fork {
+                child.activity.interpreter = parent.activity.interpreter;
+                child.activity.input = parent.activity.input;
+                child.activity.signals = parent.activity.signals;
+                child.actor_role = parent.actor_role;
+                child.identified = parent.identified;
+                child.ephemeral = parent.ephemeral;
+                child.package = parent.package;
+            }
+            let source = parent.lineage.lock().unwrap();
+            if source.origin != 0 && source.origin <= e.ts {
+                child.lineage = parent.lineage.clone();
+                child.activity.download = parent.activity.download;
+                return child;
+            }
+            let mut family = child.lineage.lock().unwrap();
+            if source.exposed(e.ts) {
+                family.exposure = source.exposure.clone()
+            }
+            dormant.inherit(e.ts, source.potential.value(e.ts, false));
+            if source.unsafe_lineage.load(Ordering::Relaxed) {
+                family.exclude()
             }
         }
-        if !inherited {
-            child.lineage = Arc::new(Mutex::new(family))
+        {
+            // Process::default already allocated a private lineage. Initialize
+            // it once instead of allocating and discarding another family.
+            let mut family = child.lineage.lock().unwrap();
+            family.id = self.serial;
+            family.potential = dormant;
         }
         child
     }
@@ -291,7 +311,7 @@ impl Graph {
             if e.ts.saturating_sub(item.ts) > ORIGIN_WINDOW && !item.persistent {
                 return false;
             }
-            self.artifacts.insert(key, item, ARTIFACT_LIMIT);
+            self.artifacts.insert_new(key, item, ARTIFACT_LIMIT);
             if e.kind == Kind::Exec {
                 family
                     .potential
@@ -310,11 +330,7 @@ impl Graph {
             let key = file(e);
             let potential = process.lineage.lock().unwrap().potential;
             if (from_source || potential.value(e.ts, false) > 0.)
-                && self
-                    .artifacts
-                    .rows
-                    .get(&key)
-                    .is_none_or(|(_, old)| old.ts <= e.ts)
+                && self.artifacts.peek(key).is_none_or(|old| old.ts <= e.ts)
             {
                 self.artifacts.insert(
                     key,
@@ -328,10 +344,7 @@ impl Graph {
                 );
             }
         }
-        if let Some(old) =
-            self.processes
-                .insert((e.uid, e.pid, e.start, e.zone_id), process, PROCESS_LIMIT)
-        {
+        if let Some(old) = self.processes.insert_new(key(e), process, PROCESS_LIMIT) {
             Self::discard(old)
         }
     }
@@ -352,13 +365,47 @@ mod tests {
         assert_eq!(child.value(1, false), 0.);
     }
     #[test]
-    fn eviction_keeps_order_bounded() {
-        let mut m = Lru::default();
-        for i in 0..1000 {
-            m.insert(i % 7, i, 3);
-            m.insert(i % 7, i, 3);
+    fn resident_head_preserves_exact_lru_order_and_capacity() {
+        for limit in [1, 2, 3, 32] {
+            let mut lru = Lru::default();
+            let mut reference = VecDeque::new();
+            let mut random = 12345u32;
+            for tick in 0..5000 {
+                random ^= random << 13;
+                random ^= random >> 17;
+                random ^= random << 5;
+                let key = random % 64;
+                let position = reference.iter().position(|&(k, _)| k == key);
+                let old = position.and_then(|i| reference.remove(i));
+                if tick % 5 == 0 {
+                    assert_eq!(lru.remove(key), old.map(|(_, v)| v));
+                } else {
+                    let evicted = if reference.len() == limit {
+                        reference.pop_front().map(|(_, v)| v)
+                    } else {
+                        None
+                    };
+                    reference.push_back((key, tick));
+                    assert_eq!(lru.insert(key, tick, limit), evicted);
+                    // Repeating the head must not evict or duplicate a row.
+                    assert_eq!(lru.insert(key, tick, limit), None);
+                }
+                let actual = lru
+                    .queue
+                    .iter()
+                    .map(|&(ticket, k)| {
+                        assert_eq!(lru.rows[&k].0, ticket);
+                        (k, lru.rows[&k].1)
+                    })
+                    .chain(lru.head)
+                    .collect::<VecDeque<_>>();
+                assert_eq!(actual, reference);
+                assert_eq!(lru.queue.len(), lru.rows.len());
+                assert!(lru.rows.len() + usize::from(lru.head.is_some()) <= limit);
+                for &(k, v) in &reference {
+                    assert_eq!(lru.peek(k), Some(&v));
+                }
+            }
         }
-        assert_eq!(m.queue.len(), 3);
-        assert_eq!(m.rows.len(), 3);
     }
 }

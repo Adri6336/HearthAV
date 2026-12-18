@@ -60,7 +60,7 @@ fn restore_counts_and_calibration_without_cross_boot_observations() {
         source.model.export_checkpoint().unwrap(),
         target.model.export_checkpoint().unwrap()
     );
-    assert_eq!(source.calibrator.windows, target.calibrator.windows);
+    assert_eq!(source.calibrator.windows(), target.calibrator.windows());
     assert_eq!(source.committed, target.committed);
     assert!(target.recent.is_empty());
     assert!(!restart.save(&empty, UID, NOW + 2).unwrap());

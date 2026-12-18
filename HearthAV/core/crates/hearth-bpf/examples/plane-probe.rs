@@ -35,6 +35,65 @@ fn expect<T: std::fmt::Debug>(r: io::Result<T>, deny: bool) {
         r.unwrap();
     }
 }
+// The fixture never reads or executes a mapping. Compare the permission
+// transition itself with the promised LSM decision.
+fn mapping(path: Option<&str>, write: bool, denied: bool) {
+    use std::os::fd::AsRawFd;
+    let file = path.map(|s| fs::File::open(s).unwrap());
+    let (fd, flags) = file
+        .as_ref()
+        .map_or((-1, libc::MAP_ANONYMOUS), |f| (f.as_raw_fd(), 0));
+    let prot = libc::PROT_READ | libc::PROT_EXEC | if write { libc::PROT_WRITE } else { 0 };
+    // SAFETY: only change permissions on a successful private one-page
+    // mapping. Never dereference it, including zero-length fixture files.
+    unsafe {
+        let page = libc::mmap(
+            std::ptr::null_mut(),
+            4096,
+            libc::PROT_READ,
+            libc::MAP_PRIVATE | flags,
+            fd,
+            0,
+        );
+        assert_ne!(page, libc::MAP_FAILED);
+        let rc = libc::mprotect(page, 4096, prot);
+        let err = io::Error::last_os_error();
+        assert_eq!(libc::munmap(page, 4096), 0);
+        if denied {
+            assert!(
+                rc == -1 && err.raw_os_error() == Some(libc::EPERM),
+                "{path:?} rc={rc} {err}"
+            );
+        } else {
+            assert_eq!(rc, 0, "{path:?} {err}");
+        }
+    }
+}
+
+fn mapping_policy() {
+    use libbpf_rs::btf::{
+        types::{Func, Struct},
+        Btf,
+    };
+    let btf = Btf::from_vmlinux().unwrap();
+    let trusted = btf.type_by_name::<Func>("bpf_path_d_path").is_some()
+        && btf
+            .type_by_name::<Struct>("vm_area_struct__safe_trusted_or_null")
+            .is_some_and(|s| s.iter().any(|m| m.name.is_some_and(|n| n == "vm_file")));
+    let safe = "/home/alex/Documents/fixture";
+    mapping(Some(safe), false, false);
+    mapping(Some("/home/alex/Downloads/fixture"), false, true);
+    // This is the very same permitted file, through a separate bind mount.
+    // A kernel without path trust must refuse an incomplete ancestor walk.
+    mapping(Some("/home/alex/doc-view/fixture"), false, !trusted);
+    mapping(Some(safe), true, true);
+    mapping(None, false, true);
+    let owned = "/home/alex/user-owned";
+    fs::write(owned, b"fixture").unwrap();
+    mapping(Some(owned), false, true);
+    println!("HEARTH_MPROTECT_PASS trusted_path={trusted}");
+}
+
 fn actor(lsm: bool) {
     let listener = TcpListener::bind((IP, 0)).unwrap();
     let remote = listener.local_addr().unwrap();
@@ -59,6 +118,12 @@ fn actor(lsm: bool) {
     signal("baseline");
     wait("blocked");
     send(true);
+    if Path::new("/feed-scale").exists() {
+        let v6 = UdpSocket::bind("[::1]:0").unwrap();
+        expect(v6.connect("[2001:db8::9]:4455"), true);
+        expect(v6.connect("[::1]:4455"), false);
+        println!("HEARTH_FEED_MAPS_PASS");
+    }
     signal("checked");
     wait("released");
     send(false);
@@ -76,6 +141,9 @@ fn actor(lsm: bool) {
         let ipc = UnixDatagram::unbound().unwrap();
         ipc.send_to(&[], "/run/datagrams").unwrap();
         signal("zone-ready");
+        wait("mapping-policy");
+        mapping_policy();
+        signal("mapping-checked");
         wait("zone-set");
         expect(UnixStream::connect("/run/resolver"), true);
         expect(prior.write_all(&[0]), true);
@@ -138,6 +206,30 @@ fn loader(lsm: bool) {
     assert_eq!(p.missing_homes(), vec![1001]);
     let id = fs::metadata("/sys/fs/cgroup/fixture").unwrap().ino();
     p.replace_blocklist(&[]).unwrap();
+    if Path::new("/feed-scale").exists() {
+        use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+        let mut hosts = Vec::with_capacity(250_001);
+        for i in 1..=124_999 {
+            hosts.push((IpAddr::V4(Ipv4Addr::from(0xc6120000_u32 + i * 2)), 32));
+            hosts.push((
+                IpAddr::V6(Ipv6Addr::from(
+                    (0x20010db800010000_u128 << 64) | (u128::from(i) * 2),
+                )),
+                128,
+            ));
+        }
+        hosts.push((IP.parse().unwrap(), 32));
+        hosts.push(("2001:db8::9".parse().unwrap(), 128));
+        for generation in 0..3 {
+            hosts.rotate_left(1);
+            let at = Instant::now();
+            p.replace_blocklist(&hosts).unwrap();
+            println!("FEED_MAP_{generation}_MS={}", at.elapsed().as_millis());
+        }
+        hosts.push(("2001:db8::a".parse().unwrap(), 128));
+        assert!(p.replace_blocklist(&hosts).is_err());
+        p.replace_blocklist(&[]).unwrap();
+    }
     if lsm {
         p.replace_policy(&hearth_policy::Policy::parse("profile='shadow'").unwrap())
             .unwrap();
@@ -145,11 +237,17 @@ fn loader(lsm: bool) {
     signal("ready");
     wait("baseline");
     p.replace_blocklist(&[]).unwrap();
-    p.replace_blocklist(&[
+    let mut blocks = vec![
         (IP.parse().unwrap(), 32),
         ("2001:db8::".parse().unwrap(), 32),
-    ])
-    .unwrap();
+    ];
+    if Path::new("/feed-scale").exists() {
+        for i in 1..=249_998 {
+            blocks.push((std::net::Ipv4Addr::from(0xc6120000_u32 + i * 2).into(), 32));
+        }
+        blocks.rotate_left(2);
+    }
+    p.replace_blocklist(&blocks).unwrap();
     assert!(p
         .replace_blocklist(&[("0.0.0.0".parse().unwrap(), 0)])
         .is_err());
@@ -165,6 +263,13 @@ fn loader(lsm: bool) {
     signal("restored");
     if lsm {
         wait("zone-ready");
+        p.protect_files(
+            1000,
+            &[(Path::new("/bin/plane-probe"), hearth_bpf::Scope::Developer)],
+        )
+        .unwrap();
+        signal("mapping-policy");
+        wait("mapping-checked");
         p.protect_files(1000, &[]).unwrap();
         let tcp = TcpListener::bind("127.0.0.54:5353").unwrap();
         let udp = UdpSocket::bind(tcp.local_addr().unwrap()).unwrap();

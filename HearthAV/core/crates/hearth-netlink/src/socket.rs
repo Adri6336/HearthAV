@@ -18,6 +18,12 @@ fn error() -> String {
     io::Error::last_os_error().to_string()
 }
 
+impl std::os::fd::AsFd for Socket {
+    fn as_fd(&self) -> std::os::fd::BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
+
 impl Socket {
     pub fn open(protocol: i32, groups: u32) -> Result<Self, String> {
         // SAFETY: socket returns a new owned descriptor or -1.
@@ -45,6 +51,26 @@ impl Socket {
             return Err(error());
         }
         Ok(socket)
+    }
+    // An atomic replacement can enqueue many element notifications
+    // before the sending syscall returns. This is a per-socket ceiling,
+    // not a preallocation or a machine-wide network setting.
+    pub fn reserve_notifications(&self) -> Result<(), String> {
+        let size: libc::c_int = 8 * 1024 * 1024;
+        // SAFETY: live socket, valid integer argument of the supplied size.
+        let rc = unsafe {
+            libc::setsockopt(
+                self.0.as_raw_fd(),
+                libc::SOL_SOCKET,
+                libc::SO_RCVBUFFORCE,
+                (&size as *const libc::c_int).cast(),
+                size_of::<libc::c_int>() as _,
+            )
+        };
+        if rc != 0 {
+            return Err(error());
+        }
+        Ok(())
     }
     fn send(&self, kind: u16, flags: u16, payload: &[u8]) -> Result<(), String> {
         let mut buf = Vec::with_capacity(16 + payload.len());

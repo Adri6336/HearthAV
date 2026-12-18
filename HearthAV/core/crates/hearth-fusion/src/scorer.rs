@@ -8,7 +8,7 @@ use std::sync::{
     Arc,
 };
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FactorizedEvent {
     pub actor_role: u16,
     pub parent_role: u16,
@@ -92,6 +92,8 @@ impl FactorizedEvent {
 #[derive(Default)]
 pub struct HierarchicalMarkovScorer {
     counts: HashMap<(u64, u32), u32>,
+    // Per-model, volatile, categorical only. No identity or lineage keys.
+    predictions: [Option<(FactorizedEvent, SurpriseOutput)>; 32],
 }
 
 impl HierarchicalMarkovScorer {
@@ -186,9 +188,24 @@ impl HierarchicalMarkovScorer {
 
 impl SurpriseScorer for HierarchicalMarkovScorer {
     fn score_event(&mut self, e: &FactorizedEvent, _lineage_key: u64) -> SurpriseOutput {
-        self.predict(e)
+        // The slot is only a hint. All input fields must match, and every
+        // commit invalidates all slots. Custom scorers still see every event.
+        let slot = (usize::from(e.action_verb) * 7
+            + usize::from(e.target_class)
+            + usize::from(e.previous[0]) * 3
+            + usize::from(e.previous[1]))
+            % self.predictions.len();
+        if let Some((key, prediction)) = self.predictions[slot] {
+            if key == *e {
+                return prediction;
+            }
+        }
+        let prediction = self.predict(e);
+        self.predictions[slot] = Some((*e, prediction));
+        prediction
     }
     fn commit_clean_batch(&mut self, batch: &[(FactorizedEvent, u8)]) {
+        self.predictions.fill(None);
         for (event, weight) in batch {
             if *weight == 0 {
                 continue;
@@ -237,10 +254,33 @@ impl SurpriseScorer for HierarchicalMarkovScorer {
 
 #[derive(Default)]
 pub struct Calibrator {
-    pub(crate) windows: [VecDeque<(f32, u8)>; 5],
+    windows: [VecDeque<(f32, u8)>; 5],
+    // Only the exact regime and raw score determine the weighted rank.
+    ranks: [Option<(u8, u32, f32)>; 16],
 }
 
 impl Calibrator {
+    pub(crate) fn windows(&self) -> &[VecDeque<(f32, u8)>; 5] {
+        &self.windows
+    }
+    pub(crate) fn restore(&mut self, windows: [VecDeque<(f32, u8)>; 5]) {
+        self.windows = windows;
+        self.ranks.fill(None);
+    }
+    pub(crate) fn rank(&mut self, output: &SurpriseOutput) -> f32 {
+        let raw = output.raw_surprise.to_bits();
+        let regime = output.regime_id;
+        let slot = ((raw ^ (raw >> 12)) as usize) % self.ranks.len();
+        if let Some((r, score, p)) = self.ranks[slot] {
+            if r == regime && raw == score {
+                return p;
+            }
+        }
+        let p = self.p_value(output);
+        self.ranks[slot] = Some((regime, raw, p));
+        p
+    }
+
     pub fn observe(&mut self, output: &SurpriseOutput, weight: u8) {
         if !output.raw_surprise.is_finite() || weight == 0 {
             return;
@@ -250,6 +290,7 @@ impl Calibrator {
                 window.pop_front();
             }
             window.push_back((output.raw_surprise, weight));
+            self.ranks.fill(None);
         }
     }
     pub fn p_value(&self, output: &SurpriseOutput) -> f32 {
@@ -359,6 +400,98 @@ impl Learner {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn same_prediction(actual: SurpriseOutput, expected: SurpriseOutput) {
+        assert_eq!(actual.regime_id, expected.regime_id);
+        assert_eq!(
+            actual.raw_surprise.to_bits(),
+            expected.raw_surprise.to_bits()
+        );
+        for (a, b) in actual.top_factors.iter().zip(expected.top_factors) {
+            assert_eq!(a.feature, b.feature);
+            assert_eq!(a.surprisal_nats.to_bits(), b.surprisal_nats.to_bits());
+        }
+    }
+
+    #[test]
+    fn prediction_reuse_matches_direct_scoring_across_collisions_and_learning() {
+        let mut scorer = HierarchicalMarkovScorer::default();
+        let mut events = Vec::new();
+        // Deliberately collide in the hint table while changing inputs that
+        // affect probability and regime. All comparisons are bit-for-bit.
+        for i in 0..64u8 {
+            events.push(FactorizedEvent {
+                actor_role: (i % 8).into(),
+                parent_role: (i / 8).into(),
+                action_verb: 3,
+                target_class: 1,
+                net_class: i % 9,
+                hour_bucket: i % 8,
+                idle_regime: i % 3,
+                is_agent_zone: i % 2 == 0,
+                log_dt_bucket: i,
+                previous: [1, 3],
+            });
+        }
+        for (i, event) in events.iter().enumerate() {
+            for current in &events {
+                let expected = scorer.predict(current);
+                same_prediction(scorer.score_event(current, 1), expected);
+                same_prediction(scorer.score_event(current, 42), expected);
+            }
+            let bytes = scorer.export_checkpoint().unwrap();
+            same_prediction(scorer.score_event(event, 0), scorer.predict(event));
+            assert_eq!(bytes, scorer.export_checkpoint().unwrap());
+            scorer.commit_clean_batch(&[(*event, 1 + (i % 8) as u8)]);
+            same_prediction(scorer.score_event(event, 0), scorer.predict(event));
+        }
+        let bytes = scorer.export_checkpoint().unwrap();
+        let mut restored = HierarchicalMarkovScorer::parse(&bytes).unwrap();
+        for event in events {
+            same_prediction(restored.score_event(&event, 13), scorer.predict(&event));
+        }
+    }
+
+    #[test]
+    fn rank_reuse_matches_weighted_scan_after_eviction_and_restore() {
+        let mut calibration = Calibrator::default();
+        for i in 0..1600u32 {
+            let prediction = SurpriseOutput {
+                regime_id: (i % 5) as u8,
+                raw_surprise: (i % 11) as f32,
+                ..Default::default()
+            };
+            let expected = calibration.p_value(&prediction);
+            assert_eq!(calibration.rank(&prediction).to_bits(), expected.to_bits());
+            assert_eq!(calibration.rank(&prediction).to_bits(), expected.to_bits());
+            calibration.observe(&prediction, 1 + (i % 255) as u8);
+            for raw in [
+                prediction.raw_surprise,
+                0.,
+                -0.,
+                3.5,
+                12.,
+                f32::NAN,
+                f32::INFINITY,
+            ] {
+                let p = SurpriseOutput {
+                    raw_surprise: raw,
+                    ..prediction
+                };
+                assert_eq!(
+                    calibration.rank(&p).to_bits(),
+                    calibration.p_value(&p).to_bits()
+                );
+            }
+        }
+        let probe = SurpriseOutput {
+            raw_surprise: 42.,
+            ..Default::default()
+        };
+        assert!(calibration.rank(&probe) < 0.01);
+        calibration.restore(Default::default());
+        assert_eq!(calibration.rank(&probe), 1.);
+    }
+
     #[test]
     fn factors_backoff_and_frozen_drift() {
         let mut model = HierarchicalMarkovScorer::default();

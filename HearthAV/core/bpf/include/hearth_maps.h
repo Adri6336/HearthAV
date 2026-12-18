@@ -10,7 +10,11 @@
 #define RING(name,mb) struct { __uint(type, BPF_MAP_TYPE_RINGBUF); __uint(max_entries, mb * 1024 * 1024); } name SEC(".maps")
 CONFIG(enrolled_uids,__u32,struct settings,64);
 CONFIG(categories,struct component,__u32,128);
-MAP(drops,HASH,__u32,__u64,64,BPF_F_NO_PREALLOC);
+// Enrolled UIDs, unattributed audit losses and a change counter. The latter
+// replaces up to 64 idle map reads per iteration without resetting losses.
+#define DROP_SEQUENCE ((__u32)-1)
+#define HOST_AUDIT_DROPS ((__u32)-2)
+MAP(drops,HASH,__u32,__u64,66,BPF_F_NO_PREALLOC);
 RING(rb_telemetry,8);
 RING(rb_priority,2);
 TRACK(origins,struct origin_key,struct hint,16384);
