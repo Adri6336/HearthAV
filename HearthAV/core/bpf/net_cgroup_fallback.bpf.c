@@ -10,7 +10,12 @@ static __always_inline int cgroup_policy(struct bpf_sock_addr *a, __u32 family, 
     if (family == 2) __builtin_memcpy(k.ip,&a->user_ip4,4);
     else __builtin_memcpy(k.ip,a->user_ip6,16);
     normalize(&k);
-    int reason = verdict(&k,bpf_ntohs(a->user_port),op == OP_CONNECT ? a->protocol : 0);
+    __u16 port = bpf_ntohs(a->user_port);
+    __u32 protocol = op == OP_CONNECT ? a->protocol : 0;
+    // Defer only a bound DHCP pair to the system socket owner check in nft.
+    if (!k.zone && protocol == 17 && a->sk && dhcp_pair(k.family,a->sk->src_port,port))
+        protocol = 0;
+    int reason = verdict(&k,port,protocol);
     return !reason || reason == SHADOW;
 }
 #define HOOK(name, family, op) SEC("cgroup/" #name) \

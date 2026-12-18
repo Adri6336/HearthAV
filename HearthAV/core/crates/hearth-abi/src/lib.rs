@@ -185,13 +185,17 @@ impl Event {
         if matches!(e.reason, Reason::PacketDenied | Reason::PacketShadow)
             && (e.kind != Kind::Sendmsg
                 || e.protocol != 17
-                || matches!(e.port, 0 | 67 | 547)
+                || e.port == 0
                 || e.class != if e.port == 53 { Class::Dns } else { Class::Udp }
                 || e.ino != 0
                 || e.dev != 0
                 || e.generation != 0
                 || e.destination().is_none_or(|ip| {
                     ip.is_unspecified() || ip.is_loopback() || ip != ip.to_canonical()
+                        // Only these discovery destinations bypass packet reporting.
+                        || matches!(ip, std::net::IpAddr::V4(v4) if e.port == 67 && v4.is_broadcast())
+                        || matches!(ip, std::net::IpAddr::V6(v6) if e.port == 547 &&
+                            v6.segments() == [0xff02, 0, 0, 0, 0, 0, 1, 2])
                 }))
         {
             return Err("invalid UDP packet decision");
@@ -360,7 +364,12 @@ mod tests {
     #[test]
     fn udp_packet_decisions_are_strictly_scoped() {
         for tag in [Reason::PacketDenied, Reason::PacketShadow] {
-            for (port, class) in [(53u16, Class::Dns), (8500, Class::Udp)] {
+            for (port, class) in [
+                (53u16, Class::Dns),
+                (8500, Class::Udp),
+                (67, Class::Udp),
+                (547, Class::Udp),
+            ] {
                 let mut frame = [0; V2_SIZE];
                 frame[0] = 1;
                 frame[8] = 1;
@@ -389,7 +398,20 @@ mod tests {
                     malformed[index] = bad;
                     assert!(Event::decode(&malformed).is_err());
                 }
-                for bad in [0u16, 67, 547, if port == 53 { 8500 } else { 53 }] {
+                if port == 67 {
+                    let mut broadcast = frame;
+                    broadcast[104..108].fill(255);
+                    assert!(Event::decode(&broadcast).is_err());
+                }
+                if port == 547 {
+                    let mut multicast = frame;
+                    multicast[122] = 10;
+                    multicast[104..120].copy_from_slice(
+                        &std::net::Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 1, 2).octets(),
+                    );
+                    assert!(Event::decode(&multicast).is_err());
+                }
+                for bad in [0u16, if port == 53 { 8500 } else { 53 }] {
                     let mut malformed = frame;
                     malformed[120..122].copy_from_slice(&bad.to_le_bytes());
                     assert!(Event::decode(&malformed).is_err());

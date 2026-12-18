@@ -1062,7 +1062,9 @@ fn pin_image(path: &Path, usage: ImageUse) -> Result<([u8; 16], File)> {
 }
 const READER_LIMIT: usize = 8;
 const GRANTS_OFFSET: usize = 144 + READER_LIMIT * 80;
-const POLICY_SIZE: usize = GRANTS_OFFSET + 16 * 16;
+const RESTORER_OFFSET: usize = GRANTS_OFFSET + 16 * 16;
+const POLICY_SIZE: usize = RESTORER_OFFSET + 16;
+const RESTORER: &str = "/usr/lib/hearthav-core/hearth-desk";
 
 struct FileRule {
     policy: [u8; POLICY_SIZE],
@@ -1308,7 +1310,21 @@ impl Plane {
             slot[12..12 + name.len()].copy_from_slice(name);
             pinned.push((path.to_path_buf(), fd, ImageUse::Reader));
         }
-        for (slot, (inode, rights)) in policy[GRANTS_OFFSET..].chunks_exact_mut(16).zip(combined) {
+        // A bare kernel trial may have no desktop installed. Leave restore
+        // disabled then. A present launcher must pass all native pin checks.
+        let desk = Path::new(RESTORER);
+        if !readers.is_empty() && desk.try_exists()? {
+            let (id, fd) = pin_image(desk, ImageUse::Grant)?;
+            if images.contains(&id) {
+                return Err(bad("restore launcher cannot be an interpreter"));
+            }
+            policy[RESTORER_OFFSET..RESTORER_OFFSET + 12].copy_from_slice(&id[..12]);
+            pinned.push((desk.to_path_buf(), fd, ImageUse::Grant));
+        }
+        for (slot, (inode, rights)) in policy[GRANTS_OFFSET..RESTORER_OFFSET]
+            .chunks_exact_mut(16)
+            .zip(combined)
+        {
             slot[..12].copy_from_slice(&inode[..12]);
             slot[12..].copy_from_slice(&rights.to_ne_bytes());
         }

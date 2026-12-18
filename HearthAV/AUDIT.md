@@ -93,7 +93,7 @@ The chain is local and unkeyed. Compare `activity.sequence` and `activity.head` 
 
 ## Protection status
 
-The 4.1 desktop can display events from the [optional core](CORE.md#desktop-and-guard-integration). In `hearthav audit list` and MCP results, `sensor.*` identifies a behavioral advisory, `protect.*` identifies a kernel denial and `coverage.*` can indicate missing observations. For example, `sensor.credential_local_dns` records a sequence of attempts. It cannot establish whether a resolver forwarded a request. A denial counter can combine multiple operations.
+The 4.1 desktop can display events from the [optional core](CORE.md#desktop-and-guard-integration). In `hearthav audit list` and MCP results, `sensor.*` identifies a behavioral advisory, `protect.*` identifies a kernel denial or a system activity notice and `coverage.*` can indicate missing observations. For example, `sensor.credential_local_dns` records a sequence of attempts. It cannot establish whether a resolver forwarded a request. A denial counter can combine multiple operations.
 
 For the unified service, the monitor heartbeat also includes `kernel_file_policy` and `firewall_pending`. They are booleans when reported, or null when unknown. Stopped and stale heartbeats report null for these fields, `kernel_mode` and `firewall_profile`. These are cached local observations. For a direct check as the enrolled account use [the live status command](UNIFIED.md#checking-file-and-network-enforcement-in-the-updated-sources).
 
@@ -117,7 +117,7 @@ A client with decision access can silence a real threat. Give this access only t
 
 | Additional tool | Effect |
 | --- | --- |
-| `hearthav_mark_safe` | Mark a reviewed detection safe. The original event stays available by ID. |
+| `hearthav_mark_safe` | Mark a reviewed advisory safe. Confirmed signature matches, integrity alerts and self-defense alerts require local review in the desktop or CLI. |
 | `hearthav_undo_safe` | Revoke a decision and resume alerts. |
 
 1. Call `hearthav_get_event` with the selected `id`. Inspect `decision.scope`, `decision.effect`, the recorded evidence and related events. An event-only scope acknowledges a single historical record. A null scope means a coverage gap that cannot be approved.

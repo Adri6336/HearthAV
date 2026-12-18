@@ -40,6 +40,9 @@ struct policy {
     char home[HOME_SIZE];   // includes the trailing slash
     struct identity readers[INTERPRETERS];   // legacy readers or enrolled native interpreters
     struct grant grants[MAX_GRANTS];         // core mode only
+#ifdef HEARTH_UNIFIED_GATE
+    struct grant restorer;  // dedicated pinned hearth-desk identity, outside app grants
+#endif
 };
 
 #ifndef HEARTH_UNIFIED_GATE

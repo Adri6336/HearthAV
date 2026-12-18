@@ -22,6 +22,8 @@ DIGEST = re.compile(r"[0-9a-fA-F]{64}")
 PID = re.compile(r" \(PID [0-9]{1,10}\)$")
 MCP_RESTRICTED_TERMS = (
     "integrity",
+    "could not save or publish its protection history",
+    "system process performed a sensitive operation",
     "self_defense",
     "self-defense",
     "change hearthav protection",
@@ -39,16 +41,6 @@ def mcp_restricted(level, reason):
         return True
     low = (reason or "").lower()
     return any(term in low for term in MCP_RESTRICTED_TERMS)
-
-
-def human_approval_token(review_token, secret):
-    if not isinstance(secret, (bytes, bytearray)) or len(secret) < 16:
-        raise ValueError("Invalid approval secret.")
-    return hmac.new(
-        bytes(secret),
-        b"hearthav-human-approve-v1:" + review_token.encode("ascii"),
-        hashlib.sha256,
-    ).hexdigest()
 
 
 def fingerprint(*values):
@@ -117,7 +109,7 @@ def state(db, ident, value):
     return result
 
 
-def change(db, ident, token, mark, actor, *, approval_token=None, approval_secret=None):
+def change(db, ident, token, mark, actor):
     if actor not in ("gui", "cli", "mcp") or type(ident) is not int or type(mark) is not bool:
         raise ValueError("Invalid decision.")
     with db:
@@ -134,16 +126,10 @@ def change(db, ident, token, mark, actor, *, approval_token=None, approval_secre
                 or not hmac.compare_digest(current["review_token"], token)):
             raise ValueError("Stale or incorrect review token. Read the event again.")
         if actor == "mcp" and mark and mcp_restricted(level, reason):
-            approved = False
-            if (isinstance(approval_secret, (bytes, bytearray)) and len(approval_secret) >= 16
-                    and isinstance(approval_token, str) and DIGEST.fullmatch(approval_token)):
-                expected = human_approval_token(current["review_token"], approval_secret)
-                approved = hmac.compare_digest(expected, approval_token.lower())
-            if not approved:
-                raise ValueError(
-                    "MCP cannot mark confirmed signature, integrity, or self-defense alerts safe "
-                    "without out-of-band human confirmation."
-                )
+            raise ValueError(
+                "Review confirmed signature, integrity and self-defense alerts in the local desktop or CLI. "
+                "MCP cannot mark these alerts safe."
+            )
         if current["marked_safe"] != mark:
             now = int(time.time())
             if mark:

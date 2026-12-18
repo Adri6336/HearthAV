@@ -1590,6 +1590,21 @@ fn strict_and_lockdown_harden_icmp_dhcp_forward_and_reply_deny() -> TestResult {
         ));
         assert!(rules.contains("ip daddr 255.255.255.255 udp sport 68 udp dport 67 accept"));
         assert!(rules.contains("ip6 daddr ff02::1:2 udp sport 546 udp dport 547 accept"));
+        for renewal in [
+            "meta nfproto ipv4 meta skuid 0-999 udp sport 68 udp dport 67 accept",
+            "meta nfproto ipv6 meta skuid 0-999 udp sport 546 udp dport 547 accept",
+        ] {
+            let output = rules
+                .split_once("chain host_output")
+                .ok_or("missing output")?
+                .1;
+            let prefix = output
+                .split_once(renewal)
+                .ok_or("missing system renewal")?
+                .0;
+            assert!(prefix.contains("ip daddr @c2_4") && prefix.contains("ip6 daddr @c2_6"));
+            assert!(prefix.contains("tcp dport 4444"));
+        }
         assert!(rules.contains("ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept"));
         assert!(!rules.contains("\n    udp sport 68 udp dport 67 accept"));
         assert!(!rules.contains("\n    udp sport 546 udp dport 547 accept"));

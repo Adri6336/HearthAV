@@ -2,6 +2,8 @@
 
 The installed worker reads the administrator’s mirror configuration, uses WebPKI trust roots and HTTPS with redirects and proxies disabled, checks an Ed25519 signature and the snapshot’s source, lifetime and network ranges, then sends a sealed descriptor to the local daemon. The receiving service checks the sender UID and snapshot again. Staging does not apply firewall rules.
 
+The package provisions a dedicated `hearth-feedd` identity through `hearthd.conf`. Run systemd-sysusers on the packaged file before starting the daemon, including during upgrades. The daemon needs POSIX ACL support on its runtime filesystem. The worker requires no membership in the daemon group.
+
 ## Isolated mirror test
 
 From the workspace root under `HearthAV/core`, run the optional guest test with an ordinary user account.

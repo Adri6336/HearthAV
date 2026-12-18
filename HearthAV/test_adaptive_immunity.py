@@ -185,11 +185,13 @@ class Training(unittest.TestCase):
     def test_checkpoint_stays_compatible_and_private(self):
         p = a.Baseline()
         p.score("file", "private path", NORMAL, True, "balanced")
-        with patch.object(events, "save") as save:
+        with patch.object(events, "save") as save, patch.object(a, "_load_or_create_key", return_value=b"k"*32):
             p.checkpoint(False)
             save.assert_not_called()
             p.checkpoint(True)
-        name, state = save.call_args.args
+        name, envelope = save.call_args.args
+        state = envelope["state"]
+        self.assertTrue(a.verify_state(state, envelope["mac"], b"k"*32))
         self.assertEqual(name, "baseline-v1.json")
         self.assertEqual(set(state), {"file", "process"})
         self.assertEqual(set(state["file"]),

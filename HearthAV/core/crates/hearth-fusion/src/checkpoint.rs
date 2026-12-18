@@ -114,21 +114,31 @@ struct State {
     anchors: [Anchor; 3],
 }
 
-fn model(text: &str) -> io::Result<HierarchicalMarkovScorer> {
-    let bytes = hex::decode(text).map_err(|_| invalid())?;
-    if bytes.len() <= 4 {
+// HMM1 used seven tables on released builds and eight during development.
+// Accept it only for signed validation and archival, never for scoring.
+const LEGACY_MODEL: &str = "484d4d31"; // hex("HMM1")
+
+fn model(text: &str, legacy: bool) -> io::Result<HierarchicalMarkovScorer> {
+    let mut bytes = hex::decode(text).map_err(|_| invalid())?;
+    if bytes.len() <= 4 || text.starts_with(LEGACY_MODEL) != legacy || hex::encode(&bytes) != text {
         return Err(invalid());
     }
+    if legacy {
+        bytes
+            .first_chunk_mut::<4>()
+            .ok_or_else(invalid)?
+            .copy_from_slice(b"HMM2");
+    }
     let parsed = HierarchicalMarkovScorer::parse(&bytes).map_err(|_| invalid())?;
-    if hex::encode(parsed.export_checkpoint().map_err(|_| invalid())?) != text {
+    if parsed.export_checkpoint().map_err(|_| invalid())? != bytes {
         return Err(invalid());
     }
     Ok(parsed)
 }
 
 impl State {
-    fn expired(&self, now: u64) -> bool {
-        now.saturating_sub(self.saved) > MAX_AGE
+    fn needs_archive(&self, now: u64) -> bool {
+        self.model.starts_with(LEGACY_MODEL) || now.saturating_sub(self.saved) > MAX_AGE
     }
 
     // Check every trust and consistency property before considering expiry.
@@ -148,8 +158,9 @@ impl State {
         {
             return Err(invalid());
         }
-        let current = model(&self.model)?;
-        if !current.consistent_at(self.committed, &current) {
+        let legacy = self.model.starts_with(LEGACY_MODEL);
+        let current = model(&self.model, legacy)?;
+        if !current.consistent_at(self.committed, &current, self.committed, legacy) {
             return Err(invalid());
         }
         for (anchor, horizon) in self.anchors.iter().zip(HORIZONS) {
@@ -168,7 +179,12 @@ impl State {
             {
                 return Err(invalid());
             }
-            if !model(&anchor.model)?.consistent_at(anchor.through, &current) {
+            if !model(&anchor.model, legacy)?.consistent_at(
+                anchor.through,
+                &current,
+                self.committed,
+                legacy,
+            ) {
                 return Err(invalid());
             }
         }
@@ -205,7 +221,7 @@ impl Snapshot {
     }
 }
 
-/// Verified-expired state was preserved and no history was imported.
+/// Expired includes verified legacy state retired after a scorer upgrade.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Restore {
     Missing,
@@ -436,7 +452,7 @@ impl Store {
         Ok(self.load(pipeline, uid, now, false)? == Restore::Restored)
     }
 
-    /// Service startup. Archive only independently verified expired history.
+    /// Service startup. Archive only independently verified old or incompatible history.
     pub fn restore_or_archive(
         &self,
         pipeline: &mut Pipeline,
@@ -460,7 +476,7 @@ impl Store {
         let Some(verified) = self.read(uid, now, &mut seen)? else {
             return Ok(Restore::Missing);
         };
-        if verified.state.expired(now) {
+        if verified.state.needs_archive(now) {
             if !recover {
                 return Err(invalid());
             }
@@ -468,7 +484,7 @@ impl Store {
             return Ok(Restore::Expired);
         }
         let state = verified.state;
-        let mut learner = Learner::new(Box::new(model(&state.model)?));
+        let mut learner = Learner::new(Box::new(model(&state.model, false)?));
         learner.committed = state.committed;
         learner.calibrator.restore(state.windows);
         pipeline.learners.insert(uid, learner);
@@ -517,7 +533,7 @@ impl Store {
         let encoded = hex::encode(bytes);
         let mut anchors = if let Some(verified) = &previous {
             let old = &verified.state;
-            if old.expired(now) {
+            if old.needs_archive(now) {
                 if !recover {
                     return Err(invalid());
                 }

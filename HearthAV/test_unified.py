@@ -95,6 +95,26 @@ class UnifiedAlerts(unittest.TestCase):
             with self.subTest(index=index, value=invalid), self.assertRaises(ValueError):
                 core_alerts.validate_unified(bad, 100)
 
+    @patch.object(core_alerts.time, "monotonic_ns", return_value=100)
+    def test_extended_daemon_vocabulary_and_evicted_explanation(self, clock):
+        rows = [[1, "protect.privileged_activity", 0, 90], [2, "coverage.ledger", 0, 91],
+                [3, "sensor.credential_egress", 42, 92], [4, "sensor.document_burst", 42, 93],
+                [5, "fusion.major", 42, 94]]
+        latest = [5, [["transition", 5.56], ["cadence", 4.16], ["target", 3.18]]]
+        packet = [1, "lsm", "strict", False, False, True, rows, 0, latest, False, True]
+        stream, emit = core_alerts.Unified(), Mock()
+        with patch.object(core_alerts, "unified_snapshot", return_value=packet):
+            stream.poll(emit)
+            self.assertTrue(stream.status["file_policy"])
+            self.assertIn("cadence", stream.status["factors"])
+            for call, row in zip(emit.call_args_list, rows):
+                self.assertTrue(call.args[2].startswith(core_alerts.UNIFIED[row[1]]))
+            self.assertEqual(emit.call_count, len(rows))
+            rows[:] = [[6, "fw.feed", 42, 95]]
+            stream.poll(emit)
+            self.assertEqual(stream.status["mode"], "lsm")
+            self.assertNotIn("factors", stream.status)
+
     def test_fixed_messages_reach_existing_audit_api(self):
         for rule, text in core_alerts.UNIFIED.items():
             level = "error" if rule.startswith("coverage.") else "review"

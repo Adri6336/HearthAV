@@ -357,6 +357,68 @@ fn old_corruption_credential_change_and_changed_floor_are_never_expiry() {
 }
 
 #[test]
+fn verified_seven_table_history_is_archived_before_learning_again() {
+    let (dir, store, pipeline) = fixture();
+    store.save(&pipeline, UID, NOW).unwrap();
+    let path = store.path(UID);
+    let data = fs::read(&path).unwrap();
+    let mut state: State = serde_json::from_slice(&data[64 + DOMAIN.len()..]).unwrap();
+    let current = hex::decode(&state.model).unwrap();
+    assert!(current.starts_with(b"HMM2"));
+    let mut legacy = b"HMM1".to_vec();
+    for entry in current[4..].chunks_exact(16) {
+        if entry[5] < 7 {
+            legacy.extend_from_slice(entry);
+        }
+    }
+    state.model = hex::encode(legacy);
+    for anchor in &mut state.anchors {
+        anchor.model.clone_from(&state.model);
+    }
+    let mut signed = DOMAIN.to_vec();
+    serde_json::to_writer(&mut signed, &state).unwrap();
+    let mut evidence = store.key.sign(&signed).to_bytes().to_vec();
+    evidence.extend(signed);
+    fs::write(&path, &evidence).unwrap();
+    let restart = Store::open(dir.path(), &KEY, &trust()).unwrap();
+    let mut cold = Pipeline::default();
+    assert_eq!(
+        restart.restore_or_archive(&mut cold, UID, NOW + 1).unwrap(),
+        Restore::Expired
+    );
+    assert!(cold.learners.is_empty());
+    assert_eq!(
+        fs::read(dir.path().join("learning-1000.expired-0.signed")).unwrap(),
+        evidence
+    );
+    restart.save(&pipeline, UID, NOW + 2).unwrap();
+    assert!(restart.restore(&mut cold, UID, NOW + 3).unwrap());
+}
+
+#[test]
+fn pruning_after_a_small_first_anchor_does_not_invalidate_it() {
+    let (dir, store, mut pipeline) = fixture();
+    store.save(&pipeline, UID, NOW).unwrap();
+    let learner = pipeline.learners.get_mut(&UID).unwrap();
+    for role in 1..=640 {
+        learner.model.commit_clean_batch(&[(
+            FactorizedEvent {
+                actor_role: role,
+                parent_role: role,
+                ..FactorizedEvent::default()
+            },
+            1,
+        )]);
+        learner.committed += 1;
+    }
+    store.save(&pipeline, UID, NOW + 1).unwrap();
+    let restart = Store::open(dir.path(), &KEY, &trust()).unwrap();
+    assert!(restart
+        .restore(&mut Pipeline::default(), UID, NOW + 2)
+        .unwrap());
+}
+
+#[test]
 fn signed_but_inconsistent_expired_drift_anchors_are_preserved_for_review() {
     let (dir, store, pipeline) = fixture();
     store.save(&pipeline, UID, NOW).unwrap();

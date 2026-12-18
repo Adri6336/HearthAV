@@ -16,7 +16,8 @@ struct vm_area_struct__safe_trusted_or_null { struct file *vm_file; };
 #define IFMT 0170000
 #define IFREG 0100000
 CONFIG(rules,__u32,struct policy,64);
-_Static_assert(sizeof(struct policy)==1040 && __builtin_offsetof(struct policy,grants)==784, "file policy ABI");
+_Static_assert(sizeof(struct policy)==1056 && __builtin_offsetof(struct policy,grants)==784 &&
+               __builtin_offsetof(struct policy,restorer)==1040, "file policy ABI");
 _Static_assert(sizeof(struct identity)==80 && __builtin_offsetof(struct policy,readers)==144, "reader ABI");
 
 #define PATH_BYTES 4096
@@ -130,13 +131,19 @@ static __always_inline int unresolved_path(const struct path *path, int op, int 
     return scope == OTHER ? 0 : deny(scope);
 }
 
+// Internal permission only. Desktop grants cannot request this bit.
+#define RESTORE_PAYLOAD (1U << 31)
 static __always_inline __u32 image_rights(const struct policy *rule, struct task_struct *task) {
     struct mm_struct *mm = task->mm;
     if (!mm) return 0;
     struct file *image = mm->exe_file;
     if (!image) return 0;
     struct inode *inode = image->f_inode;
-    return rights_for(rule, inode->i_sb->s_dev, inode->i_ino);
+    __u32 rights = rights_for(rule, inode->i_sb->s_dev, inode->i_ino);
+    if (rule->restorer.ino && rule->restorer.ino == inode->i_ino &&
+        rule->restorer.dev == inode->i_sb->s_dev)
+        rights |= RESTORE_PAYLOAD;
+    return rights;
 }
 
 static __always_inline int enforce_scope(const struct policy *rule, int scope) {
@@ -286,7 +293,7 @@ int BPF_PROG(hearth_ptrace, struct task_struct *target, unsigned int mode, int r
 // path_* hooks supply a trusted parent path plus a locked dentry. The
 // verifier only accepts a kernel path for bpf_d_path. Append the leaf into
 // the extra space in the per-CPU buffer without manufacturing a path.
-enum mutation_op { MUT_WRITE, MUT_LINK, MUT_RENAME_SRC };
+enum mutation_op { MUT_WRITE, MUT_LINK, MUT_RENAME_SRC, MUT_NOREPLACE_SRC };
 static __always_inline int gate_mutation(const struct path *path, struct dentry *leaf, int op) {
     if (isolated()) return refuse(WRITE,ISOLATION);
     __u32 uid = bpf_get_current_uid_gid();
@@ -299,7 +306,7 @@ static __always_inline int gate_mutation(const struct path *path, struct dentry 
     long n = bpf_d_path((struct path *)path, buf->bytes, PATH_BYTES);
     if (n == -ENAMETOOLONG) {
         if (op == MUT_LINK) return deny(UNRESOLVED);
-        if (op == MUT_RENAME_SRC && managed &&
+        if (op >= MUT_RENAME_SRC && managed &&
             ancestry(path->dentry, READER_ALIAS, 1) != OTHER)
             return deny(DOWNLOADS);
         return unresolved_path(path, WRITE_OPEN, managed);
@@ -314,9 +321,16 @@ static __always_inline int gate_mutation(const struct path *path, struct dentry 
     if (op == MUT_LINK && (scope != OTHER || gate_classify(rule, buf->bytes, 1, 0) != OTHER))
         return deny(HARDLINK);
     if (scope != OTHER) return enforce_scope(rule, scope);
-    if (op == MUT_RENAME_SRC && managed) {
-        // Never allow moving a quarantined sample out of quarantine.
-        if (is_quarantine_path(rule, buf->bytes)) return deny(DOWNLOADS);
+    if (op >= MUT_RENAME_SRC && managed) {
+        // vault.restore authorizes and rechecks the held file before
+        // renameat2(RENAME_NOREPLACE). Destination policy still applies.
+        if (is_quarantine_path(rule, buf->bytes)) {
+            struct task_struct *task = bpf_get_current_task_btf();
+            if (op == MUT_NOREPLACE_SRC && leaf && EXACT(buf->bytes + n, "payload") &&
+                !task->ptrace && (image_rights(rule, task) & RESTORE_PAYLOAD))
+                return 0;
+            return deny(DOWNLOADS);
+        }
         // Block enrolled interpreters from smuggling scripts/data out of
         // held directories (Downloads, Desktop, removable media) via rename.
         if (classify_access(rule, buf->bytes, 0, 0, 1) == DOWNLOADS &&
@@ -350,9 +364,10 @@ int BPF_PROG(hearth_rmdir, const struct path *dir, struct dentry *dentry, int re
 SEC("lsm/path_rename")
 int BPF_PROG(hearth_rename, const struct path *old_dir, struct dentry *old_dentry,
              const struct path *new_dir, struct dentry *new_dentry, unsigned int flags, int ret) {
-    (void)ctx; (void)flags;
+    (void)ctx;
     if (ret) return ret;
-    ret = gate_mutation(old_dir, old_dentry, MUT_RENAME_SRC);
+    ret = gate_mutation(old_dir, old_dentry, flags == 1 /* RENAME_NOREPLACE */ ?
+                        MUT_NOREPLACE_SRC : MUT_RENAME_SRC);
     if (ret) return ret;
     return gate_mutation(new_dir, new_dentry, MUT_WRITE);
 }

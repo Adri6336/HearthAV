@@ -127,7 +127,7 @@ def sign_state(state, key):
 
 
 def verify_state(state, tag, key):
-    return isinstance(tag, str) and len(tag) == 64 and hmac.compare_digest(sign_state(state, key), tag)
+    return isinstance(tag, str) and tag.isascii() and len(tag) == 64 and hmac.compare_digest(sign_state(state, key), tag)
 
 
 def _private_read(path, limit):
@@ -153,36 +153,13 @@ def _load_or_create_key(state_dir, *, create=False):
         if not create:
             raise
     key = secrets.token_bytes(32)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
-    try:
-        os.write(fd, key)
-    finally:
-        os.close(fd)
+    # Publish a complete key once, even if another monitor starts concurrently.
+    with tempfile.NamedTemporaryFile(dir=state_dir) as tmp:
+        tmp.write(key)
+        tmp.flush()
+        os.fsync(tmp.fileno())
+        os.link(tmp.name, path)
     return key
-
-
-def _write_mac(state_dir, state):
-    key = _load_or_create_key(state_dir, create=True)
-    tag = sign_state(state, key)
-    with tempfile.NamedTemporaryFile(mode="w", dir=state_dir, delete=False) as tmp:
-        os.fchmod(tmp.fileno(), 0o600)
-        tmp.write(tag)
-    os.replace(tmp.name, state_dir / MODEL_MAC)
-
-
-def _verify_disk_mac(state_dir, state, *, required=False):
-    mac_path = state_dir / MODEL_MAC
-    if not os.path.lexists(mac_path):
-        if required:
-            raise ValueError("Missing baseline integrity tag")
-        return
-    try:
-        key = _load_or_create_key(state_dir, create=False)
-        tag = _private_read(mac_path, 128).decode("ascii").strip()
-    except (OSError, UnicodeError, ValueError) as exc:
-        raise ValueError("Baseline integrity verification failed") from exc
-    if not verify_state(state, tag, key):
-        raise ValueError("Baseline integrity verification failed")
 
 
 def activate(x):
@@ -262,27 +239,42 @@ class Model:
 
 
 class Baseline:
-    def __init__(self, state=None, *, verify_mac=False, mac=None, key=None):
+    @classmethod
+    def from_disk(cls, saved):
+        """Authenticate the exact object read by the monitor, without reopening it."""
+        import events
+
+        if type(saved) is not dict:
+            raise ValueError("Invalid baseline")
+        try:
+            if (saved.keys() == {"version", "state", "mac"} and type(saved["version"]) is int
+                    and saved["version"] == 2):
+                state, tag = saved["state"], saved["mac"]
+            elif saved.keys() == {"file", "process"}:
+                # A pre-integrity baseline has no trustworthy observations.
+                # Start cold, never import unsigned weights. Once a key exists,
+                # require the corresponding original tag for v1 migration.
+                if not any(os.path.lexists(events.STATE / name) for name in (KEY_FILE, MODEL_MAC)):
+                    return cls()
+                state = saved
+                tag = _private_read(events.STATE / MODEL_MAC, 128).decode("ascii").strip()
+            else:
+                raise ValueError("Unexpected baseline version")
+            key = _load_or_create_key(events.STATE)
+        except (OSError, UnicodeError) as exc:
+            raise ValueError("Baseline integrity verification failed") from exc
+        if not verify_state(state, tag, key):
+            raise ValueError("Baseline integrity verification failed")
+        profile = cls(state)
+        profile.dirty = "mac" not in saved
+        return profile
+
+    def __init__(self, state=None):
         if state is not None and (
             type(state) is not dict or set(state) != {"file", "process"} or None in state.values()
         ):
             raise ValueError("Invalid profile")
         self.models = {k: Model(None if state is None else state[k]) for k in ("file", "process")}
-        if state is not None:
-            if mac is not None or key is not None:
-                if not (mac is not None and key is not None and verify_state(state, mac, key)):
-                    raise ValueError("Baseline integrity verification failed")
-            else:
-                import events
-                if verify_mac:
-                    _verify_disk_mac(events.STATE, state, required=True)
-                elif os.path.lexists(events.STATE / MODEL_MAC) and os.path.lexists(events.STATE / MODEL):
-                    try:
-                        disk = json.loads(_private_read(events.STATE / MODEL, 65536))
-                    except (OSError, ValueError):
-                        disk = None
-                    if disk == state:
-                        _verify_disk_mac(events.STATE, state, required=True)
         self.lock = threading.Lock()
         self.seen = OrderedDict()
         self.last = self.period = time.monotonic()
@@ -365,14 +357,10 @@ class Baseline:
                     self.dirty = True
             if self.dirty:
                 payload = {k: vars(m) for k, m in self.models.items()}
-                events.save(MODEL, payload)
-                try:
-                    if os.path.lexists(events.STATE / MODEL):
-                        disk = json.loads(_private_read(events.STATE / MODEL, 65536))
-                        if disk == payload:
-                            _write_mac(events.STATE, payload)
-                except (OSError, ValueError):
-                    pass
+                key = _load_or_create_key(events.STATE, create=True)
+                # One replace commits both the weights and their authenticator.
+                # Propagate failures to the monitor and keep the profile dirty.
+                events.save(MODEL, {"version": 2, "state": payload, "mac": sign_state(payload, key)})
                 self.dirty = False
 
     def summary(self):

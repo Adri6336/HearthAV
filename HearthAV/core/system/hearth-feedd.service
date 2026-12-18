@@ -5,8 +5,11 @@ ConditionPathExists=/etc/hearthd/feed
 
 [Service]
 Type=oneshot
-DynamicUser=yes
 User=hearth-feedd
+Group=hearth-feedd
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RemoveIPC=yes
 ExecStart=/usr/lib/hearthav-core/hearth-feedd
 UMask=0077
 NoNewPrivileges=yes

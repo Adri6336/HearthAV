@@ -357,9 +357,13 @@ fn body(out: &mut String, policy: &Policy, rate_exempt: &[IpAddr], retain: bool)
     ct state established,related accept\n"
     ));
     icmp_rules(out, strict_egress);
+    // Renewals can be unicast after conntrack expiry. Restrict them to
+    // system-owned client sockets after explicit rules and threat lists.
     out.push_str(
         "    ip daddr 255.255.255.255 udp sport 68 udp dport 67 accept
-    ip6 daddr ff02::1:2 udp sport 546 udp dport 547 accept\n",
+    ip6 daddr ff02::1:2 udp sport 546 udp dport 547 accept
+    meta nfproto ipv4 meta skuid 0-999 udp sport 68 udp dport 67 accept
+    meta nfproto ipv6 meta skuid 0-999 udp sport 546 udp dport 547 accept\n",
     );
     if policy.profile() == Profile::Strict {
         out.push_str("    jump app_services\n");

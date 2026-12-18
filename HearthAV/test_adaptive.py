@@ -68,18 +68,34 @@ class Profiles(unittest.TestCase):
                 b = a.Baseline()
                 b.score("file", "k1", [0.0] * 12, True, "balanced")
                 b.checkpoint(True)
-                self.assertTrue((state_dir / a.MODEL_MAC).is_file())
-                self.assertTrue((state_dir / a.KEY_FILE).is_file())
+                self.assertFalse((state_dir / a.MODEL_MAC).exists())
                 saved = json.loads((state_dir / a.MODEL).read_text())
-                loaded = a.Baseline(saved, verify_mac=True)
-                self.assertEqual(loaded.summary(), b.summary())
-                # Tamper on disk within numeric bounds -> HMAC catches it!
-                saved["file"]["mean"] = 0.24
-                (state_dir / a.MODEL).write_text(json.dumps(saved))
+                self.assertEqual(a.Baseline.from_disk(saved).summary(), b.summary())
+                for invalid in (saved["state"], {**saved, "mac": None}, {**saved, "version": 3}):
+                    with self.assertRaises(ValueError):
+                        a.Baseline.from_disk(invalid)
+                # An interrupted write leaves the last authenticated state intact.
+                b.dirty = True
+                with patch.object(events, "save", side_effect=OSError("disk full")), self.assertRaises(OSError):
+                    b.checkpoint(True)
+                self.assertTrue(b.dirty)
+                self.assertEqual(json.loads((state_dir / a.MODEL).read_text()), saved)
+                # Migrate a verified legacy sidecar, and reject a changed body.
+                tag = state_dir / a.MODEL_MAC
+                tag.write_text(saved["mac"])
+                tag.chmod(0o600)
+                old = a.Baseline.from_disk(saved["state"])
+                self.assertTrue(old.dirty)
+                self.assertEqual(old.summary(), b.summary())
+                saved["state"]["file"]["mean"] = 0.24
+                for invalid in (saved, saved["state"]):
+                    with self.assertRaises(ValueError):
+                        a.Baseline.from_disk(invalid)
+                (state_dir / a.KEY_FILE).unlink()
                 with self.assertRaises(ValueError):
-                    a.Baseline(saved)
-                with self.assertRaises(ValueError):
-                    a.Baseline(saved, verify_mac=True)
+                    a.Baseline.from_disk(saved)
+                tag.unlink()
+                self.assertEqual(a.Baseline.from_disk(saved["state"]).models["file"].samples, 0)
 
     def test_preferences(self):
         self.assertFalse(p.DEFAULTS["pause_process"] or p.DEFAULTS["auto_quarantine"])

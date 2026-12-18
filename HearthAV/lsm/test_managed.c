@@ -254,14 +254,34 @@ static void managed_renames(void) {
     struct dentry dst_leaf = {.d_parent = &parent, .d_name.name = (void *)"moved.sh"};
     dst_path = "/home/test/work";
 
-    // Moving a quarantined sample out of quarantine is always blocked, even for
-    // non-interpreter processes.
+    // Ordinary processes cannot rename quarantined files.
     path = "/home/test/.local/state/hearthav/quarantine/id";
     program.i_ino = 99;
     image_path = "/usr/bin/mv";
     assert(hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 0, 0) == -EPERM);
     program.i_ino = 8;
     assert(hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 0, 0) == -EPERM);
+
+    // Only the pinned, untraced native launcher can restore a payload,
+    // without replacement, to a destination allowed by the file policy.
+    policy.restorer = (struct grant){42, 7, 0};
+    leaf.d_name.name = (void *)"payload";
+    image_path = "/usr/lib/hearthav-core/hearth-desk";
+    program.i_ino = 99;
+    assert(hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 1, 0) == -EPERM);
+    program.i_ino = 42;
+    assert(!hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 1, 0));
+    assert(hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 0, 0) == -EPERM);
+    current_task.ptrace = 1;
+    assert(hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 1, 0) == -EPERM);
+    current_task.ptrace = 0;
+    dst_path = "/home/test/Documents";
+    assert(hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 1, 0) == -EPERM);
+    dst_path = "/home/test/Downloads";
+    leaf.d_name.name = (void *)"info.json";
+    assert(hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 1, 0) == -EPERM);
+    leaf.d_name.name = (void *)"evil.sh";
+    policy = enrolled;
 
     // Moving a file INTO quarantine from Downloads by a non-interpreter stays allowed.
     path = "/home/test/Downloads";

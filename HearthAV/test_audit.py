@@ -278,7 +278,6 @@ class Audit(unittest.TestCase):
         self.assertEqual(detailed["reason"], "ClamAV · Prompt-Inject.Ignore-All-Rules")
 
     def test_mcp_cannot_unilaterally_suppress_match_or_self_defense(self):
-        import decisions
         self.log.emit("review", "Kernel policy", "An attempt to change HearthAV protection was blocked.")
         self.log.emit("review", "Firewall", "The firewall rules changed outside HearthAV. Check recent administrator activity.")
         writer = m.Server(allow_decisions=True)
@@ -293,19 +292,14 @@ class Audit(unittest.TestCase):
             self.assertTrue(res["isError"], f"Expected MCP rejection for event #{ident}")
             self.assertEqual(res["structuredContent"]["error"]["code"], "decision_rejected")
             self.assertFalse(self.call("get_event", id=ident)["decision"]["marked_safe"])
-        # Out-of-band human approval token (never exposed by hearthav_get_event) allows explicit approval
-        secret = b"out-of-band-human-secret-key-32b"
-        gated = m.Server(allow_decisions=True, approval_secret=secret)
-        gated.handle(packet("initialize", {"protocolVersion": "2025-11-25"}))
-        token = self.call("get_event", id=3)["decision"]["review_token"]
-        approval = decisions.human_approval_token(token, secret)
-        self.assertNotEqual(approval, token)
-        ok = gated.handle(packet("tools/call", {
+        schema = writer.tools["hearthav_mark_safe"]["inputSchema"]
+        self.assertNotIn("approval_token", schema["properties"])
+        rejected = writer.handle(packet("tools/call", {
             "name": "hearthav_mark_safe",
-            "arguments": {"id": 3, "review_token": token, "approval_token": approval},
+            "arguments": {"id": 3, "review_token": token, "approval_token": "0"*64},
         }))["result"]
-        self.assertFalse(ok["isError"])
-        self.assertTrue(ok["structuredContent"]["decision"]["marked_safe"])
+        self.assertTrue(rejected["isError"])
+        self.assertFalse(self.call("get_event", id=3)["decision"]["marked_safe"])
 
 
 if __name__ == "__main__":

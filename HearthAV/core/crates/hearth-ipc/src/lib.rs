@@ -70,12 +70,25 @@ impl Listener {
             _ => (),
         }
         check_dir(&path, nix::unistd::getuid().as_raw())?;
+        Self::peer_acl(&path, uid, 7, 1)?;
+        Self::bind(&path.join("alerts"), 0o622)
+    }
+    /// Start closed. The feed worker needs write access to the socket,
+    /// while a desktop account only traverses its own directory.
+    pub fn feed(path: &Path, uid: Option<u32>) -> io::Result<Self> {
+        let listener = Self::bind(path, 0o600)?;
+        if let Some(uid) = uid {
+            Self::peer_acl(path, uid, 6, 2)?;
+        }
+        Ok(listener)
+    }
+    fn peer_acl(path: &Path, uid: u32, owner: u16, access: u16) -> io::Result<()> {
         let mut acl = 2u32.to_le_bytes().to_vec();
         for (tag, right, id) in [
-            (1u16, 7u16, u32::MAX),
-            (2, 1, uid),
+            (1u16, owner, u32::MAX),
+            (2, access, uid),
             (4, 0, u32::MAX),
-            (16, 1, u32::MAX),
+            (16, access, u32::MAX),
             (32, 0, u32::MAX),
         ] {
             acl.extend(tag.to_le_bytes());
@@ -96,7 +109,7 @@ impl Listener {
         {
             return Err(io::Error::last_os_error());
         }
-        Self::bind(&path.join("alerts"), 0o622)
+        Ok(())
     }
     /// Wait on the authenticated peer if it has not sent its packet yet.
     /// Reading the readiness hint never consumes a packet or accepts a peer.
@@ -499,6 +512,11 @@ mod tests {
         assert!(listener.request(|| None)?.is_none());
         assert!(!listener.pending());
         Ok(())
+    }
+
+    #[test]
+    fn peer_acl_failure_is_visible() {
+        assert!(Listener::peer_acl(Path::new(""), 981, 6, 2).is_err());
     }
 
     #[test]

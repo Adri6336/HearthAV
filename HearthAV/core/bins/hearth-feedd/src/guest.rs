@@ -74,10 +74,11 @@ fn sender() -> Result<()> {
 #[ignore = "Credential-checked receiver in the no-NIC HTTPS mirror test"]
 fn receiver() -> Result<()> {
     isolated(980)?;
-    let mut listener = ipc::Listener::bind(&Path::new(ipc::ROOT).join("feed"), 0o622)?;
+    let uid = ipc::account("hearth-feedd")?;
+    let mut listener = ipc::Listener::feed(&Path::new(ipc::ROOT).join("feed"), Some(uid))?;
     let start = Instant::now();
     let sock = loop {
-        if let Some(fd) = listener.request(|| Some(981))? {
+        if let Some(fd) = listener.request(|| Some(uid))? {
             break fd;
         }
         if start.elapsed() > Duration::from_secs(15) {

@@ -45,6 +45,13 @@ static __always_inline int dhcp_destination(const struct dns_key *k, __u16 port)
     return 0;
 }
 
+// A bound DHCP client may connect to the original server at renewal.
+// The packet filter still checks socket ownership, explicit rules and feeds.
+static __always_inline int dhcp_pair(__u32 family, __u16 source, __u16 dest) {
+    return (family == 2 && source == 68 && dest == 67) ||
+           (family == 10 && source == 546 && dest == 547);
+}
+
 // Exact port and any-port matches carry their original policy order.
 // Never apply a new-flow default to data on an accepted server socket.
 static __always_inline int service_verdict(struct dns_key *k, __u16 port,
@@ -167,7 +174,9 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
     int outbound = kind == CONNECT ||
                    (sk->sk_protocol != 6 && sk->sk_protocol != 17) ||
                    (name && len && s->type == 2 && !sk->__sk_common.skc_num);
-    int reason = blocked ? ISOLATION : verdict(&k,host,outbound ? sk->sk_protocol : 0);
+    int renewal = !k.zone && sk->sk_protocol == 17 &&
+                  dhcp_pair(k.family,sk->__sk_common.skc_num,host) && sk->sk_uid.val < 1000;
+    int reason = blocked ? ISOLATION : verdict(&k,host,outbound && !renewal ? sk->sk_protocol : 0);
     // Both families use the same per-zone port. Never grant an IPv6
     // socket with an IPv4-mapped peer the native IPv6 resolver exception.
     __be32 v6[4];
@@ -204,7 +213,7 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
         cache->reason = reason;
         if (!reason && size > 0) __sync_fetch_and_add(&cache->bytes_out,(__u64)size);
     }
-    if (kind == SENDMSG && !reason && !outbound && name && len &&
+    if (kind == SENDMSG && !reason && !outbound && !renewal && name && len &&
         s->type == 2 && sk->sk_protocol == 17 && epoch)
         remember_udp(&k,host,sk->__sk_common.skc_num,*epoch);
     network_event(&k,host,s->type,kind,reason);

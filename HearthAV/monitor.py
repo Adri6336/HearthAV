@@ -776,7 +776,7 @@ class Monitor:
     def checkpoint_model(self):
         try:
             self.profile.checkpoint(self.settings["learn"] and not self.profile_error)
-        except OSError:
+        except (OSError, ValueError):
             self.profile_error = True
             self.log.emit("error", "Baseline", "Could not save the local baseline.")
 
@@ -901,7 +901,7 @@ class Monitor:
     def run(self):
         self.log.record("monitor_started", "monitor", pid=os.getpid())
         try:
-            self.profile = adaptive.Baseline(preferences.private_json(adaptive.MODEL, 65536))
+            self.profile = adaptive.Baseline.from_disk(preferences.private_json(adaptive.MODEL, 65536))
             self.worker.profile = self.profile
         except FileNotFoundError:
             pass

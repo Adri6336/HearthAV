@@ -162,10 +162,27 @@ impl HierarchicalMarkovScorer {
         }
         self.counts = next;
     }
-    // Online learning only increments counts until capacity pruning halves them.
+    fn has_cadence(&self) -> bool {
+        self.counts.keys().any(|&(context, _)| context >> 40 == 7)
+    }
+
     // A frozen reference cannot contain more observations than its signed watermark.
-    pub(crate) fn consistent_at(&self, committed: u64, current: &Self) -> bool {
-        let may_have_pruned = committed >= (LIMIT / (TABLES * 2)) as u64;
+    pub(crate) fn consistent_at(
+        &self,
+        committed: u64,
+        current: &Self,
+        current_committed: u64,
+        legacy: bool,
+    ) -> bool {
+        // A small first anchor can predate pruning of a much larger live model.
+        // Original seven-table models never pruned any counts.
+        let tables = if legacy && !current.has_cadence() {
+            7
+        } else {
+            TABLES
+        };
+        let may_have_pruned =
+            tables == TABLES && current_committed >= (LIMIT / (TABLES * 2)) as u64;
         let mut totals = [0u64; TABLES];
         for (&(context, outcome), &count) in &self.counts {
             if !may_have_pruned
@@ -187,11 +204,17 @@ impl HierarchicalMarkovScorer {
             }
         }
         // Every committed checkpoint has at least one observation per table.
-        totals.iter().all(|&total| (1..=committed).contains(&total))
+        totals.iter().enumerate().all(|(i, &total)| {
+            if i < tables {
+                (1..=committed).contains(&total)
+            } else {
+                total == 0
+            }
+        })
     }
 
     pub(crate) fn parse(bytes: &[u8]) -> Result<Self, &'static str> {
-        let data = bytes.strip_prefix(b"HMM1").ok_or("bad model version")?;
+        let data = bytes.strip_prefix(b"HMM2").ok_or("bad model version")?;
         if data.len() > 16 * LIMIT || !data.len().is_multiple_of(16) {
             return Err("bad model length");
         }
@@ -272,7 +295,7 @@ impl SurpriseScorer for HierarchicalMarkovScorer {
         }
     }
     fn export_checkpoint(&self) -> Result<Vec<u8>, &'static str> {
-        let mut out = b"HMM1".to_vec();
+        let mut out = b"HMM2".to_vec();
         let mut counts: Vec<_> = self.counts.iter().collect();
         counts.sort_unstable_by_key(|&(k, _)| *k);
         for (&(context, outcome), count) in counts {

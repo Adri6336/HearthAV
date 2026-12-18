@@ -201,6 +201,12 @@ class Denials:
 # Never render a string supplied by the daemon as a description or instruction.
 UNIFIED = {
     "app.paused": "HearthAV paused a managed app after a serious alert. Open Network to review it.",
+    "coverage.ledger": "HearthAV could not save or publish its protection history. Ask an administrator to check the service.",
+    "protect.privileged_activity": "A system process performed a sensitive operation. Ask an administrator to review the service history.",
+    # Unified rules cover both fast and extended observation windows.
+    "sensor.credential_egress": "Related processes tried to access a credential store and then reach a non-loopback address.",
+    "sensor.credential_local_dns": "Related processes tried to access a credential store and then reach a local resolver. Forwarding is unknown.",
+    "sensor.document_burst": "Related processes requested changes to multiple documents. Check for unexpected bulk changes.",
     "coverage.apps": "App permissions are temporarily unavailable. Strict mode is still blocking those connections.",
     "coverage.learning": "The saved activity baseline could not be verified or updated. Live monitoring continues.",
     "coverage.learning_expired": "HearthAV archived old activity history and started learning again. Protection is still running.",
@@ -321,7 +327,8 @@ def _read_unified(path, owner):
 
 
 FACTORS = {"target": "what the program accessed", "transition": "the order of actions",
-           "activity_time": "the time of day", "network": "the kind of connection"}
+           "activity_time": "the time of day", "network": "the kind of connection",
+           "cadence": "the timing between actions"}
 
 
 def validate_unified(packet, now):
@@ -432,7 +439,7 @@ class Unified:
             elif rule in ("fw.rollback", "fw.shadow_complete", "fw.feed_expired", "fw.network_refresh", "fw.network_rollback"):
                 emit("change", "Firewall", UNIFIED[rule])
             else:
-                text = SUMMARIES[rule[7:]] if rule.startswith("sensor.") else UNIFIED[rule]
+                text = UNIFIED[rule] if rule in UNIFIED else SUMMARIES[rule[7:]]
                 subject = "Firewall" if rule.startswith("fw.") else "Program activity"
                 emit("review", subject, text + (f" (PID {pid})" if pid else ""))
         if history:

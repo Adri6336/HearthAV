@@ -131,65 +131,6 @@ fn privileged_audit_frame(frame: &[u8; 128]) -> Option<PrivilegedAudit> {
     })
 }
 
-fn apply_feed_acl(path: &Path, feed_uid: u32) {
-    let Ok(cpath) = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()) else {
-        return;
-    };
-    let mut acl = 2u32.to_le_bytes().to_vec();
-    for (tag, right, id) in [
-        (1u16, 6u16, u32::MAX),
-        (2, 6, feed_uid),
-        (4, 6, u32::MAX),
-        (16, 6, u32::MAX),
-        (32, 0, u32::MAX),
-    ] {
-        acl.extend(tag.to_le_bytes());
-        acl.extend(right.to_le_bytes());
-        acl.extend(id.to_le_bytes());
-    }
-    // SAFETY: contiguous Linux POSIX ACL and NUL-terminated path live across the call.
-    let _ = unsafe {
-        libc::lsetxattr(
-            cpath.as_ptr(),
-            c"system.posix_acl_access".as_ptr(),
-            acl.as_ptr().cast(),
-            acl.len(),
-            0,
-        )
-    };
-}
-
-struct FeedUidCache {
-    cached: Option<(Option<u32>, Instant)>,
-}
-
-impl FeedUidCache {
-    const HIT_TTL: Duration = Duration::from_secs(30);
-    const MISS_TTL: Duration = Duration::from_secs(10);
-
-    fn new(initial: Option<u32>, at: Instant) -> Self {
-        Self {
-            cached: Some((initial, at)),
-        }
-    }
-
-    fn resolve(&mut self, at: Instant, lookup: impl FnOnce() -> Option<u32>) -> Option<u32> {
-        if let Some((uid, fetched)) = self.cached {
-            let ttl = if uid.is_some() {
-                Self::HIT_TTL
-            } else {
-                Self::MISS_TTL
-            };
-            if at.saturating_duration_since(fetched) < ttl {
-                return uid;
-            }
-        }
-        let uid = lookup();
-        self.cached = Some((uid, at));
-        uid
-    }
-}
-
 struct TokenBucket {
     tokens: u32,
     last_refill: Instant,
@@ -200,6 +141,7 @@ struct TokenBucket {
 /// a forked-lineage denial storm cannot stall the daemon past WatchdogSec.
 struct LedgerLimiter {
     buckets: BTreeMap<u32, TokenBucket>,
+    evicted: u64,
 }
 
 impl LedgerLimiter {
@@ -210,6 +152,19 @@ impl LedgerLimiter {
     fn new() -> Self {
         Self {
             buckets: BTreeMap::new(),
+            evicted: 0,
+        }
+    }
+
+    // Flush independently of the next event, including accounts gone quiet.
+    fn flush(&mut self, mut record: impl FnMut(Option<u32>, u64)) {
+        if self.evicted != 0 {
+            record(None, std::mem::take(&mut self.evicted));
+        }
+        for (&uid, bucket) in &mut self.buckets {
+            if bucket.suppressed != 0 {
+                record(Some(uid), std::mem::take(&mut bucket.suppressed));
+            }
         }
     }
 
@@ -221,7 +176,9 @@ impl LedgerLimiter {
                 .min_by_key(|(_, b)| b.last_refill)
                 .map(|(&k, _)| k);
             if let Some(k) = oldest {
-                self.buckets.remove(&k);
+                if let Some(bucket) = self.buckets.remove(&k) {
+                    self.evicted = self.evicted.saturating_add(bucket.suppressed);
+                }
             }
         }
         let bucket = self.buckets.entry(uid).or_insert(TokenBucket {
@@ -317,7 +274,13 @@ impl BehaviorTracker {
         let Some(reason) = frame_u32(frame, 124) else {
             return (false, false);
         };
-        if ts == 0 || pid == 0 {
+        // Packet verdicts supplement a send already counted on the socket
+        // path. The priority ring may deliver either record first.
+        if reason == hearth_abi::Reason::PacketDenied as u32
+            || reason == hearth_abi::Reason::PacketShadow as u32
+            || ts == 0
+            || pid == 0
+        {
             return (false, false);
         }
 
@@ -1214,12 +1177,14 @@ pub(super) fn run() -> Result<()> {
     }
     let mut control = Listener::bind(&runtime.join("control"), 0o600)?;
     let feed_path = runtime.join("feed");
-    let mut feed = Listener::bind(&feed_path, 0o660)?;
-    let initial_feed_uid = ipc::account("hearth-feedd").ok();
-    if let Some(feed_uid) = initial_feed_uid {
-        apply_feed_acl(&feed_path, feed_uid);
-    }
-    let mut feed_uid_cache = FeedUidCache::new(initial_feed_uid, Instant::now());
+    // The worker has a dedicated sysusers identity before hearthd starts.
+    // Bind closed and authorize the same UID in the ACL and SO_PEERCRED.
+    let feed_uid = match ipc::account("hearth-feedd") {
+        Ok(uid) => Some(uid),
+        Err(err) if config("feed")?.is_some() => return Err(err.into()),
+        Err(_) => None,
+    };
+    let mut feed = Listener::feed(&feed_path, feed_uid)?;
     let mut ledger_limiter = LedgerLimiter::new();
     let mut behavior = BehaviorTracker::default();
     let mut pipeline = Pipeline::default();
@@ -1299,10 +1264,7 @@ pub(super) fn run() -> Result<()> {
         heartbeat(&mut watch);
         dirty |= host.serve_control(&ready, &mut control)?;
         if ready.feed {
-            let now_inst = Instant::now();
-            if let Some(client) = feed.request(|| {
-                feed_uid_cache.resolve(now_inst, || ipc::account("hearth-feedd").ok())
-            })? {
+            if let Some(client) = feed.request(|| feed_uid)? {
                 let accepted = match ipc::receive(&client, true) {
                     Ok((buf, Some(fd))) => host.stage_feed(&buf, fd).is_ok(),
                     _ => false,
@@ -1315,6 +1277,12 @@ pub(super) fn run() -> Result<()> {
             Err(_) => host.degrade_ledger(),
         }
         if checkpoint.elapsed() >= Duration::from_secs(2) {
+            ledger_limiter.flush(|uid, suppressed| {
+                dirty |= host.record_ledger(
+                    "coverage.rate_limited",
+                    json!({"uid":uid, "suppressed":suppressed}),
+                );
+            });
             if dirty || idle.elapsed() >= Duration::from_secs(10) {
                 if host.ledger.publish(runtime).is_err() {
                     host.degrade_ledger();
@@ -1420,9 +1388,7 @@ pub(super) fn run() -> Result<()> {
                 if !host.clients.contains_key(&event.uid) {
                     // Host-level requests stay outside every user's model.
                     // Keep attribution in the private ledger only.
-                    dirty |= host.record_ledger_limited(
-                        &mut ledger_limiter,
-                        event.uid,
+                    dirty |= host.record_ledger(
                         "protect.rogue_bpf",
                         json!({
                             "uid":event.uid, "pid":event.pid, "start":event.start, "ts":event.ts
@@ -1487,8 +1453,7 @@ pub(super) fn run() -> Result<()> {
                     .as_mut()
                     .and_then(|plane| host.apps.contain(&c, plane));
                 if let Some(rule) = app_rule {
-                    dirty |=
-                        host.record_ledger_limited(&mut ledger_limiter, c.uid, rule, record(&c));
+                    dirty |= host.record_ledger(rule, record(&c));
                     if let Some(client) = host.clients.get_mut(&c.uid) {
                         client.push(rule, c.pid);
                     }
@@ -1496,7 +1461,17 @@ pub(super) fn run() -> Result<()> {
                 if !host.clients.contains_key(&c.uid) {
                     continue;
                 }
-                dirty |= host.record_ledger_limited(&mut ledger_limiter, c.uid, c.rule, record(&c));
+                // Repetitive advisories can be summarized. Never suppress a
+                // major alert, containment result or loss of coverage.
+                dirty |= if !c.major
+                    && matches!(
+                        c.rule,
+                        "fw.uncategorized" | "fw.shadow" | "fusion.suspicion"
+                    ) {
+                    host.record_ledger_limited(&mut ledger_limiter, c.uid, c.rule, record(&c))
+                } else {
+                    host.record_ledger(c.rule, record(&c))
+                };
                 let zone_alert = if let (Some(zone), Some(p)) =
                     (host.zones.get_mut(&c.zone_id), host.plane.as_mut())
                 {
@@ -1513,8 +1488,7 @@ pub(super) fn run() -> Result<()> {
                     None
                 };
                 if let Some(rule) = zone_alert {
-                    dirty |=
-                        host.record_ledger_limited(&mut ledger_limiter, c.uid, rule, record(&c));
+                    dirty |= host.record_ledger(rule, record(&c));
                 }
                 if let Some(client) = host.clients.get_mut(&c.uid) {
                     if c.rule == "fw.shadow" {
@@ -1640,22 +1614,60 @@ fn privileged_audit_accepts_only_high_signal_system_uid_frames() {
 }
 
 #[test]
-fn feed_uid_cache_avoids_repeated_lookups_within_ttl() {
-    let t0 = Instant::now();
-    let mut cache = FeedUidCache::new(Some(981), t0);
-    let mut lookups = 0u32;
-    let uid = cache.resolve(t0 + Duration::from_secs(5), || {
-        lookups += 1;
-        Some(982)
+fn feed_access_uses_a_static_identity() {
+    let unit = include_str!("../../../system/hearth-feedd.service");
+    assert!(unit.lines().any(|line| line == "User=hearth-feedd"));
+    assert!(!unit.contains("DynamicUser=yes"));
+    assert!(include_str!("../../../system/hearthd.conf")
+        .lines()
+        .any(|line| line.starts_with("u hearth-feedd ")));
+}
+
+#[test]
+fn quiet_and_evicted_buckets_still_report_suppression() {
+    let mut limiter = LedgerLimiter::new();
+    let now = Instant::now();
+    for uid in 0..=LedgerLimiter::MAX_BUCKETS as u32 {
+        for _ in 0..=LedgerLimiter::BURST {
+            limiter.allow(uid, now);
+        }
+    }
+    let mut counts = BTreeMap::new();
+    limiter.flush(|uid, n| {
+        counts.insert(uid, n);
     });
-    assert_eq!(uid, Some(981));
-    assert_eq!(lookups, 0);
-    let uid = cache.resolve(t0 + Duration::from_secs(31), || {
-        lookups += 1;
-        Some(982)
-    });
-    assert_eq!(uid, Some(982));
-    assert_eq!(lookups, 1);
+    assert_eq!(counts.get(&None), Some(&1));
+    assert_eq!(
+        counts.values().sum::<u64>(),
+        LedgerLimiter::MAX_BUCKETS as u64 + 1
+    );
+    limiter.flush(|_, _| panic!("duplicate suppression report"));
+}
+
+#[test]
+#[allow(clippy::indexing_slicing)]
+fn packet_supplements_do_not_count_as_sends() {
+    let mut tracker = BehaviorTracker::default();
+    let mut frame = [0u8; 128];
+    frame[0] = 10;
+    frame[8] = 20;
+    frame[48] = 30;
+    frame[60] = hearth_abi::Kind::Sendmsg as u8;
+    frame[68..72].copy_from_slice(&1000u32.to_le_bytes());
+    for n in 1..=BehaviorTracker::PROC_NET_BURST_THRESHOLD {
+        for reason in [
+            hearth_abi::Reason::PacketShadow,
+            hearth_abi::Reason::PacketDenied,
+        ] {
+            frame[124] = reason as u8;
+            assert_eq!(tracker.observe(&frame), (false, false));
+        }
+        frame[124] = 0;
+        assert_eq!(
+            tracker.observe(&frame).1,
+            n == BehaviorTracker::PROC_NET_BURST_THRESHOLD
+        );
+    }
 }
 
 #[test]

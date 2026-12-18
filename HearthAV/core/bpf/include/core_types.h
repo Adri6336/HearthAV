@@ -51,7 +51,7 @@ struct sock_common {
 struct kernfs_node { __u64 id; };
 struct cgroup { struct kernfs_node *kn; };
 struct sock_cgroup_data { struct cgroup *cgroup; };
-struct sock { struct sock_common __sk_common; struct sock_cgroup_data sk_cgrp_data; unsigned short sk_protocol; };
+struct sock { struct sock_common __sk_common; struct sock_cgroup_data sk_cgrp_data; unsigned short sk_protocol; struct { unsigned int val; } sk_uid; };
 struct socket { short type; struct sock *sk; };
 struct msghdr { void *msg_name; int msg_namelen; };
 #pragma clang attribute pop
