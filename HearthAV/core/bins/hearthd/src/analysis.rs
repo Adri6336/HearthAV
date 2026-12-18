@@ -102,6 +102,9 @@ fn learning(state: &Path, trust: &str) -> Result<Store> {
     Ok(Store::open(state, key.as_ref(), trust)?)
 }
 fn report(host: &mut Host, uid: u32, rule: &str) -> Result<()> {
+    if matches!(rule, "coverage.learning" | "coverage.learning_integrity") {
+        host.degraded = true;
+    }
     if let Some(client) = host.clients.get_mut(&uid) {
         host.ledger.add(rule, json!({"uid":uid}))?;
         client.push(rule, 0);
@@ -178,6 +181,7 @@ impl Analysis {
                 self.audit_loss
                     .collect(plane.take_audit_losses(), self.poll, false)
             {
+                host.degraded = true;
                 host.ledger
                     .add("coverage.audit_loss", json!({"dropped": dropped}))?;
                 for client in host.clients.values_mut() {
@@ -188,9 +192,10 @@ impl Analysis {
         }
         if let Some(j) = self.journal.as_mut() {
             let events = j.poll();
+            let lost = j.take_lost();
+            host.degraded |= lost != 0;
             if let Some((dropped, notify)) =
-                self.journal_loss
-                    .collect(j.take_lost(), self.poll, events.is_err())
+                self.journal_loss.collect(lost, self.poll, events.is_err())
             {
                 host.ledger
                     .add("coverage.journal_loss", json!({"dropped": dropped}))?;

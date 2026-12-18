@@ -222,6 +222,46 @@ class Static(unittest.TestCase):
             self.assertTrue(any(level == "error" for level, _ in hits))
             self.assertEqual((sha, tag), ("", None))
 
+    def test_moved_directory_preserves_evidence_without_authority(self):
+        for observer in (None, self.fail):
+            with self.subTest(observer=observer), tempfile.TemporaryDirectory() as d:
+                path = Path(d) / "before" / "sample.py"
+                path.parent.mkdir()
+                path.write_bytes(LABELS)
+
+                def scan(fd):
+                    path.parent.rename(Path(d) / "after")
+                    return "match", "inert fixture"
+
+                hits, sha, tag = s.inspect_file(path, SimpleNamespace(scan=scan), observer)
+                self.assertIn(("review", TRANSFER), hits)
+                self.assertIn(("match", "inert fixture"), hits)
+                self.assertIn(("error", i.IDENTITY_UNAVAILABLE), hits)
+                self.assertEqual((sha, tag), ("", None))
+
+    def test_lost_access_after_digest_prevents_action(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "sample.py"
+            path.write_bytes(LABELS)
+            with patch.object(Path, "lstat", side_effect=[path.stat(), PermissionError()]):
+                hits, sha, tag = s.inspect_file(
+                    path, SimpleNamespace(scan=lambda fd: None), lambda *args: None)
+            self.assertIn(("review", TRANSFER), hits)
+            self.assertIn(("error", i.IDENTITY_UNAVAILABLE), hits)
+            self.assertEqual((sha, tag), ("", None))
+
+    def test_extra_read_failure_keeps_prior_alerts(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "sample.txt"
+            path.write_bytes(b"." * (s.SAMPLE + 1))
+            engine = SimpleNamespace(scan=lambda fd: ("match", "inert fixture"))
+            with patch.object(s, "_read_at", side_effect=[b"." * s.SAMPLE, OSError()]):
+                hits, sha, tag = s.inspect_file(path, engine, lambda *args: "review outlier")
+            self.assertIn(("match", "inert fixture"), hits)
+            self.assertIn(("review", "review outlier"), hits)
+            self.assertIn(("error", i.EXTRA_UNAVAILABLE), hits)
+            self.assertEqual((sha, tag), ("", None))
+
 
 def tcp_row(address="203.0.113.10", uid=1000, state="01", inode=42):
     data = ipaddress.ip_address(address).packed

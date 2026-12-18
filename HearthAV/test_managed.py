@@ -1,0 +1,370 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Inert, unprivileged release, admission and account fixtures."""
+import copy
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+import generation as gen
+import guard
+import managed
+
+A, B = "a"*64, "b"*64
+ACCOUNTS = {1000: "alex", 59999: "sam"}
+USERS = ("root:x:0:0::/root:/bin/bash\nsvc:x:500:500::/var:/usr/sbin/nologin\n"
+         "sam:x:59999:59999::/home/sam:/bin/sh\nalex:x:1000:1000::/home/alex:/bin/sh\n")
+IMAGE = dict(package="demo", path="/usr/bin/editor", sha256=A, scope="documents")
+POLICY = dict(format="hearth-policy-v1", distribution="test-1", kernel="fixture", firewall=guard.sha(b"strict\n"),
+              configuration={}, listeners=[], readers=[dict(package="bash", path="/usr/bin/bash", sha256=B)],
+              accounts=[dict(uid=uid, name=name, grants=[IMAGE]) for uid, name in ACCOUNTS.items()])
+
+
+class Bundle(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.source = self.root/"src"
+        self.source.mkdir()
+        self.store = self.root/"store"
+        self.store.mkdir()
+        self.keys = {"minimum": 1}
+        for role in ("release", "emergency"):
+            key = self.root/role
+            gen.openssl("genpkey", "-algorithm", "ED25519", "-out", key)
+            public = gen.openssl("pkey", "-in", key, "-pubout", "-outform", "DER")
+            self.keys[role] = public[12:].hex()
+        self.keys["release"] = [self.keys["release"]]
+        for name in gen.PAYLOAD:
+            (self.source/name).write_bytes(gen.encode(POLICY) if name == "policy.json" else name.encode())
+        self.record = dict(format="hearth-managed-v1", serial=3, issued=100, expires=200,
+                           key=self.keys["release"][0], files={k: guard.sha((self.source/k).read_bytes())
+                                                               for k in gen.PAYLOAD}, desktop=B, core=A)
+        self.issue()
+
+    def signature(self, payload, role):
+        message = self.root/"message"
+        message.write_bytes(payload)
+        return gen.openssl("pkeyutl", "-sign", "-inkey", self.root/role, "-in", message, "-rawin")
+
+    def issue(self):
+        raw = gen.encode(self.record)
+        (self.source/"manifest.json").write_bytes(raw)
+        (self.source/"manifest.sig").write_bytes(self.signature(raw, "release"))
+
+    def stage(self):
+        return gen.stage(self.source, self.store, self.keys, 105)
+
+    def test_verify_the_staged_copy_and_keep_previous_on_failure(self):
+        identity, data = self.stage()
+        self.assertEqual(data, self.record)
+        self.assertEqual(self.stage(), (identity, data))
+        (self.source/"core.deb").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "Changed payload"):
+            self.stage()
+        self.assertEqual(list(self.store.iterdir()), [self.store/identity])
+        gen.manifest(self.store/identity, self.keys, 199)
+        (self.store/identity/"desktop.deb").write_bytes(b"wrong")
+        with self.assertRaises(ValueError):
+            gen.manifest(self.store/identity, self.keys, 199)
+
+    def test_invalid_inventory_and_bad_links(self):
+        extra = self.source/"extra"
+        extra.touch()
+        with self.assertRaises(ValueError):
+            self.stage()
+        extra.unlink()
+        for kind in ("symlink", "hardlink", "pipe"):
+            dest = self.source/"recovery.iso"
+            dest.unlink()
+            if kind == "symlink":
+                dest.symlink_to(self.source/"policy.json")
+            elif kind == "hardlink":
+                dest.hardlink_to(self.source/"policy.json")
+            else:
+                os.mkfifo(dest)
+            with self.assertRaises(ValueError):
+                self.stage()
+        self.assertFalse(list(self.store.iterdir()))
+
+    def test_low_space_during_staging_preserves_recovery_copy(self):
+        from types import SimpleNamespace
+        identity, data = self.stage()
+        with patch.object(gen.shutil, "disk_usage", side_effect=[
+                SimpleNamespace(free=gen.RESERVE+1024), SimpleNamespace(free=gen.RESERVE)]):
+            with self.assertRaisesRegex(ValueError, "free for recovery"):
+                self.stage()
+        self.assertEqual(list(self.store.iterdir()), [self.store/identity])
+        self.assertEqual(gen.manifest(self.store/identity, self.keys, 105), (identity, data))
+
+    def test_expiry_floor_unknown_key_bad_signature_and_schema(self):
+        for keys, at in ((self.keys, 99), (self.keys, 200), (dict(self.keys, minimum=4), 110),
+                         (dict(self.keys, release=[B]), 110)):
+            with self.assertRaises(ValueError):
+                gen.manifest(self.source, keys, at)
+        with self.assertRaises(ValueError):
+            gen.verify_signature(gen.PUBLIC_PREFIX+bytes(32), b"message", bytes(64))
+        (self.source/"manifest.sig").write_bytes(bytes(64))
+        with self.assertRaises(ValueError):
+            self.stage()
+        self.record["serial"] = True
+        self.issue()
+        with self.assertRaises(ValueError):
+            self.stage()
+        with self.assertRaises(ValueError):
+            gen.decode(b'{"x":1,"x":1}\n', ("x",))
+
+    def test_separate_emergency_approval_and_no_counter_reset(self):
+        old = gen.transition(None, A, {"serial": 2}, self.keys, 105)
+        active = gen.transition(old, B, self.record, self.keys, 105)
+        self.assertEqual(active, dict(active=B, high=3, previous=A, epoch=2))
+        raw = gen.encode({"format": "hearth-rollback-v1", "from": B, "to": A, "epoch": 2,
+                          "issued": 101, "expires": 150})
+        approval = (raw, self.signature(raw, "emergency"))
+        for permit, at in ((None, 105), ((raw, self.signature(raw, "release")), 105),
+                           (approval, 100), (approval, 150)):
+            with self.assertRaises(ValueError):
+                gen.transition(active, A, {"serial": 2}, self.keys, at, permit)
+        restored = gen.transition(active, A, {"serial": 2}, self.keys, 105, approval)
+        self.assertEqual(restored, dict(active=A, previous=B, high=3, epoch=3))
+        for record in (restored, dict(active, epoch=4), dict(active, previous="f"*64)):
+            with self.assertRaises(ValueError):
+                gen.transition(record, A, {"serial": 2}, self.keys, 105, approval)
+        with self.assertRaises(ValueError):
+            gen.transition(restored, B, self.record, self.keys, 105)
+
+    def test_interrupted_checkpoint_never_replaces_prior_record(self):
+        with patch.object(gen, "STATE", self.store):
+            gen.commit({"active": A, "previous": None, "epoch": 1, "high": 5})
+            with patch.object(gen.os, "replace", side_effect=OSError("disk full")), self.assertRaises(OSError):
+                gen.commit({"active": B, "previous": A, "epoch": 2, "high": 6})
+            self.assertEqual(json.loads((self.store/"checkpoint").read_bytes())["active"], A)
+
+
+class Rosters(unittest.TestCase):
+    def test_all_interactive_accounts_and_limits(self):
+        self.assertEqual(guard.desktop_accounts(USERS), ACCOUNTS)
+        for row in ("alex:x:1200:0::/home/alex:/bin/sh", "ali:x:1000:0::/home/ali:/bin/sh",
+                    "low:x:501:0::/home/low:/bin/sh", "hi:x:60000:0::/home/hi:/bin/sh",
+                    "ali:x:2010:0::/mnt/ali:/bin/bash", "invalid"):
+            with self.assertRaises(ValueError):
+                guard.desktop_accounts(USERS+row)
+        users = [f"u{i}:x:{1000+i}:20::/home/u{i}:/bin/sh\n" for i in range(65)]
+        self.assertEqual(len(guard.desktop_accounts("".join(users[:-1]))), 64)
+        with self.assertRaises(ValueError):
+            guard.desktop_accounts("".join(users))
+
+    def test_signed_policy_requires_each_account_and_exact_image(self):
+        doc = managed.policy(gen.encode(POLICY), ACCOUNTS)
+        generated = managed.configuration(doc, ACCOUNTS, A)
+        self.assertEqual(generated["enroll"], b"1000 59999\n")
+        self.assertEqual(generated["managed"], (A+"\n").encode())
+        self.assertEqual(generated["readers"], b"/usr/bin/bash\n")
+        self.assertEqual(generated["grants-59999"], b"documents /usr/bin/editor\n")
+        self.assertEqual(len(managed.unit_names(ACCOUNTS)), 4)
+        for changes in ({"name": "new"}, {"uid": 1000}, {"grants": []}, {"grants": [IMAGE]*17},
+                        {"grants": [IMAGE, IMAGE]}, {"grants": [dict(IMAGE, path="/usr/bin/../bin/editor")]},
+                        {"grants": [dict(IMAGE, path="/usr/bin/python3")]}, {"grants": [dict(IMAGE, scope="all")]}):
+            doc = copy.deepcopy(POLICY)
+            doc["accounts"][1].update(changes)
+            with self.assertRaises(ValueError):
+                managed.policy(gen.encode(doc), ACCOUNTS)
+        for changes in (dict(readers=[]), dict(readers=[IMAGE]), dict(listeners=["tcp/70000"]),
+                        dict(configuration={"scan": "on-demand\n"}), dict(configuration={"../evil": "x\n"})):
+            with self.assertRaises(ValueError):
+                managed.policy(gen.encode(dict(POLICY, **changes)), ACCOUNTS)
+
+    def test_last_scanner_is_checked_and_a_missing_instance_is_a_gap(self):
+        accounts = {1000+i: "user"+str(i) for i in range(64)}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(guard, "WANTS", Path(tmp)), \
+                patch.object(guard, "managed_roster", return_value=accounts):
+            units = sorted(managed.unit_names(accounts)[:64])
+            for name in units+["hearthd.service"]:
+                (Path(tmp)/name).touch()
+            def show(args, **kwargs):
+                unit = args[-1]
+                template = unit
+                user = "hearthd"
+                if "@" in unit:
+                    user = unit.split("@")[1][:-8]
+                    template = "hearthav-monitor@.service"
+                text = ("ActiveState=active\nUnitFileState=enabled\nNotifyAccess=main\nWatchdogUSec=60s\n"
+                        "DynamicUser=no\nUser="+user+"\nFragmentPath=/usr/lib/systemd/system/"+template+
+                        "\nType="+("notify" if user == "hearthd" else "simple")+"\nStatusText=ok\n")
+                return subprocess.CompletedProcess(args, 0, text)
+            with patch.object(guard.subprocess, "run", side_effect=show):
+                observed = {}
+                self.assertEqual(guard.units(observed, runtime=Path(tmp)), [])
+                self.assertEqual(set(observed), set(units))
+                (Path(tmp)/units[-1]).unlink()
+                self.assertIn("managed_roster_mismatch", guard.units(runtime=Path(tmp)))
+
+    def test_an_unconfirmed_account_does_not_advance_or_erase_either_pin(self):
+        units = managed.unit_names(ACCOUNTS)[:2]
+        reports = {unit: f"HAV1 10 4 1 {head} 0 {A}" for unit, head in zip(units, (A, B))}
+        errors = []
+        pins = guard.monitor_anchors({}, reports, errors, True, 12, True)
+        self.assertFalse(errors)
+        self.assertEqual(len(pins), 2)
+        previous = {"audit_anchors": pins}
+        reports[units[0]] = f"HAV1 12 5 2 {B} 1 {A}"
+        reports[units[1]] = f"HAV1 12 5 2 {A} 1 {A}"
+        self.assertEqual(guard.monitor_anchors(previous, reports, errors, True, 13, True), pins)
+        self.assertIn("checkpoint_unconfirmed", errors)
+        errors.clear()
+        del reports[units[1]]
+        self.assertEqual(guard.monitor_anchors(previous, reports, errors, True, 13, True), pins)
+        self.assertIn("monitor_identity_changed", errors)
+        errors.clear()
+        legacy = {"audit_anchor": pins[guard.sha(units[0].encode())]}
+        self.assertEqual(len(guard.monitor_anchors(legacy, reports, errors, True, 13, False)), 1)
+        self.assertFalse(errors)
+
+    def test_missing_marker_with_enabled_service_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(guard, "MANAGED", Path(tmp)/"missing"), \
+                patch.object(guard, "WANTS", Path(tmp)):
+            self.assertIsNone(guard.managed_generation())
+            (Path(tmp)/"hearth-managed.service").touch()
+            with self.assertRaises(ValueError):
+                guard.managed_generation()
+
+    def test_no_ready_label_for_incomplete_status(self):
+        net = dict(mode="lsm", profile="strict", file_policy=True, pending=False, partial=False, control=True)
+        state = dict(active=True, engine="test", unified=net, db_time=time.time(), audit={"valid": True})
+        with patch.object(guard, "managed_generation", return_value=A), \
+                patch.object(guard, "managed_roster", return_value={os.getuid(): "alex"}), \
+                patch.object(guard, "health", return_value=dict(healthy=True, unit_checks_pending=False)) as health, \
+                patch.object(guard, "managed_lease", return_value=True) as lease:
+            self.assertEqual(guard.managed_status(state), "ready")
+            for change in (dict(db_time=0), dict(audit=None), dict(event_losses=1), dict(coverage_errors=2),
+                           dict(browser={"state": "partial"}), dict(xdg_changed=True), dict(early_review_drops=1)):
+                self.assertEqual(guard.managed_status(state | change), "unavailable")
+            for change in (dict(mode="cgroup"), dict(partial=True), dict(file_policy=False), dict(pending=True),
+                           dict(profile="balanced"), dict(control=False), dict(zones_unavailable=True)):
+                self.assertEqual(guard.managed_status(dict(state, unified=net | change)), "unavailable")
+            lease.return_value = False
+            self.assertEqual(guard.managed_status(state), "unavailable")
+            lease.return_value = True
+            health.return_value = {"healthy": False}
+            self.assertEqual(guard.managed_status(state), "unavailable")
+
+    def test_exposure_is_local_and_mount_aliases_stop_preflight(self):
+        rows = "tcp LISTEN 0 2 127.0.0.1:3400 0.0.0.0:*\nudp UNCONN 0 2 [::]:80 [::]:*\n"
+        self.assertEqual(managed.exposure(rows), ["udp/80"])
+        with self.assertRaises(ValueError):
+            managed.exposure("unexpected")
+        root = "1 0 8:1 / / rw - ext4 /dev/test rw\n"
+        path = Path("/home/alex")
+        self.assertEqual(managed.mounts(root, path), ("1", "8:1", "ext4"))
+        for bad in ("2 1 8:1 / /home/alex/Downloads rw - ext4 /dev/test rw",
+                    "3 1 8:2 / /home rw - nfs server rw"):
+            with self.assertRaises(ValueError):
+                managed.mounts(root+bad, path)
+
+    def test_reject_trial_before_any_state_change(self):
+        with patch.object(managed, "verify_config"), patch.object(guard, "managed_generation", return_value=None), \
+                patch.object(managed, "run", return_value=b"unknown\n") as run, \
+                patch.object(managed, "probe") as probe, patch.object(gen, "write_new") as write:
+            with self.assertRaises(ValueError):
+                managed.enroll(A, ACCOUNTS, managed.configuration(POLICY, ACCOUNTS, A), POLICY)
+            run.assert_called_once_with(managed.CTL, "managed-trial", "1000", "59999")
+            probe.assert_not_called()
+            write.assert_not_called()
+
+    def test_live_checks_need_all_scanners_both_probes_and_exact_firewall(self):
+        units = managed.unit_names(ACCOUNTS)[:2]
+        pins = guard.monitor_anchors({}, {u: f"HAV1 1 4 1 {A} 0 {A}" for u in units}, [], True, 1, True)
+        health = dict(healthy=True, unit_checks_pending=False, audit_anchors=pins, manifest=A,
+                      core_manifest=B, core_unified=True)
+        with patch.object(guard, "managed_roster", return_value=ACCOUNTS), \
+                patch.object(guard, "health", return_value=health), patch.object(managed, "probe") as probe, \
+                patch.object(managed, "run", side_effect=[b"active\nactive\n", b"revision\nstrict\n", b"ready\n"]) as run:
+            managed.live(A, ACCOUNTS, POLICY, dict(desktop=A, core=B), probes=True)
+            self.assertEqual(probe.call_count, 2)
+            self.assertEqual(run.call_args.args, (managed.CTL, "managed-ready", A, "1000", "59999"))
+            for replies in ([b"active\ninactive\n"], [b"active\nactive\n", b"id\nother\n"],
+                            [b"active\nactive\n", b"id\nstrict\n", b"unknown\n"]):
+                run.side_effect = replies
+                with self.assertRaises(ValueError):
+                    managed.live(A, ACCOUNTS, POLICY, dict(desktop=A, core=B), probes=True)
+
+    def test_console_repair_preserves_the_previous_tree_and_refuses_live_replacement(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(managed, "CONFIG", Path(folder)/"hearthd"), \
+                patch.object(guard, "trusted_parent"), patch.object(guard, "READY", Path(folder)/"lease"), \
+                patch.object(managed, "run", return_value=b"active") as state:
+            managed.CONFIG.mkdir()
+            (managed.CONFIG/"old").write_text("preserve")
+            issued = managed.configuration(POLICY, ACCOUNTS, B)
+            with self.assertRaises(ValueError):
+                managed.repair(issued)
+            self.assertTrue((managed.CONFIG/"old").is_file())
+            state.return_value = b"inactive"
+            managed.repair(issued)
+            self.assertEqual((managed.CONFIG/"managed").read_bytes(), (B+"\n").encode())
+            self.assertEqual(next(Path(folder).glob(".hearth-recovery-*/hearthd/old")).read_text(), "preserve")
+            self.assertEqual((managed.CONFIG/"enroll").read_text(), "1000 59999\n")
+
+    def test_watch_withdraws_lease_on_live_failure_without_changing_policy(self):
+        import contextlib
+        with contextlib.ExitStack() as stack:
+            folder = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+            stack.enter_context(patch.dict(os.environ, {"RUNTIME_DIRECTORY": str(folder)}))
+            stack.enter_context(patch.object(guard, "READY", folder/"ready"))
+            stack.enter_context(patch.object(guard, "managed_generation", return_value=A))
+            stack.enter_context(patch.object(gen, "checkpoint", return_value={"active": A}))
+            stack.enter_context(patch.object(managed, "load", return_value=(
+                dict(issued=1, expires=2**61), ACCOUNTS, POLICY, {})))
+            stack.enter_context(patch.object(managed, "restart_identity", return_value=b"abc"))
+            for name in ("verify_installed", "verify_config", "compatibility", "check_services"):
+                stack.enter_context(patch.object(managed, name))
+            stack.enter_context(patch.object(managed, "live", side_effect=[None, ValueError("test loss")]))
+            stack.enter_context(patch.object(managed.time, "sleep"))
+            issued = []
+            stack.enter_context(patch.object(managed, "notify", side_effect=lambda _: issued.append(guard.READY.read_text())))
+            with self.assertRaisesRegex(ValueError, "test loss"):
+                managed.watch()
+            self.assertEqual(issued, [A+"\n", A+"\n"])
+            self.assertFalse(guard.READY.exists())
+
+    def test_deduplicated_ownership_batch_and_executable_aliases(self):
+        result = subprocess.CompletedProcess([], 1, b"bash: /bin/bash\ndemo:amd64: /usr/bin/editor\n")
+        with patch.object(managed, "image_identity") as image, patch.object(subprocess, "run", return_value=result), \
+                patch.object(Path, "is_symlink", return_value=True), patch.object(Path, "lstat") as st, \
+                patch.object(os, "readlink", return_value="usr/bin"):
+            st.return_value.st_uid = 0
+            managed.package_images(POLICY)
+            self.assertEqual(image.call_count, 2)
+            for rows in (b"", b"another: /usr/bin/editor\nbash: /bin/bash\n",
+                         b"bash: /bin/bash\nbash: /usr/bin/bash\ndemo: /usr/bin/editor\n"):
+                result.stdout = rows
+                with self.assertRaises(ValueError):
+                    managed.package_images(POLICY)
+
+    def test_nonzero_freshness_and_service_identity_required(self):
+        with patch.object(managed, "run", return_value=b"0"*32+b"\n"), self.assertRaises(ValueError):
+            managed.restart_identity()
+        with patch.object(managed, "run", return_value=b"Id=hearth-managed.service\nDropInPaths=/unexpected"):
+            with self.assertRaises(ValueError):
+                managed.check_services(ACCOUNTS)
+
+    def test_unprivileged_probe_rejects_a_successful_write_and_localized_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in (".config", "Documents", "Downloads"):
+                (root/name).mkdir(mode=0o700)
+            def check(mode):
+                return subprocess.run(["/usr/bin/python3", "-IBS", "-c", managed.PROBE, root, mode],
+                                      capture_output=True, timeout=5).returncode
+            self.assertEqual(check("prepare"), 0)
+            self.assertNotEqual(check("probe"), 0)
+            (root/".config/user-dirs.dirs").write_text('XDG_DOWNLOAD_DIR="$HOME/Autre"\n')
+            self.assertNotEqual(check("check"), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! One loopback socket pair per admin-created scope. Only reconstruct an exact,
-//! configured question. Never pass an agent's original packet to a resolver.
+//! configured question. Only the confined worker parses a resolver response.
 #![forbid(unsafe_code)]
 #![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 
@@ -100,9 +100,19 @@ fn allowed_address(ip: IpAddr) -> bool {
 fn reply(
     q: &[u8],
     answers: &[(IpAddr, u32)],
-    mut grant: impl FnMut(IpAddr, u32) -> Result<()>,
+    started: Duration,
+    now: Duration,
+    mut grant: impl FnMut(IpAddr, Duration) -> Result<()>,
 ) -> Result<Vec<u8>> {
-    let (_, kind) = question(q)?;
+    // The listener compared the complete question with an administrator's
+    // template before dispatch. Never run a DNS parser in the grant path.
+    let [.., 0, kind @ (1 | 28), 0, 1] = q else {
+        return Err(bad());
+    };
+    let kind = *kind;
+    // The resolver, the bounded reply queue and the daemon can all stall.
+    // Charge the full elapsed boot time, including suspend, to the answer.
+    let age = now.checked_sub(started).ok_or_else(bad)?.as_secs();
     if answers.len() > MAX_ADDRESSES {
         return Err(bad());
     }
@@ -110,11 +120,15 @@ fn reply(
     out.extend([0x81, 0x80, 0, 1, 0, answers.len() as u8, 0, 0, 0, 0]);
     out.extend(q.get(12..).ok_or_else(bad)?);
     for &(ip, ttl) in answers {
-        if !(1..=MAX_TTL).contains(&ttl) || ip.is_ipv4() != (kind == 1) || !allowed_address(ip) {
+        if !(1..=MAX_TTL).contains(&ttl)
+            || u64::from(ttl) <= age
+            || ip.is_ipv4() != (kind == 1)
+            || !allowed_address(ip)
+        {
             return Err(bad());
         }
-        out.extend([0xc0, 12, 0, kind as u8, 0, 1]);
-        out.extend(ttl.to_be_bytes());
+        out.extend([0xc0, 12, 0, kind, 0, 1]);
+        out.extend((ttl - age as u32).to_be_bytes());
         match ip {
             IpAddr::V4(a) => {
                 out.extend([0, 4]);
@@ -130,30 +144,128 @@ fn reply(
         return Err(bad());
     }
     for &(ip, ttl) in answers {
-        grant(ip, ttl + 30)?;
+        // Keep the existing connection grace period anchored to the request.
+        // It never authorizes a new grant for an already expired answer.
+        let deadline = started
+            .checked_add(Duration::from_secs(u64::from(ttl) + 30))
+            .ok_or_else(bad)?;
+        grant(ip, deadline)?;
     }
     Ok(out)
 }
 
-fn resolve(name: &str, kind: u16) -> Result<Vec<(IpAddr, u32)>> {
-    // Connected UDP only to the local OS resolver. Random ephemeral source port
-    // and transaction ID. Aliases must be resolved within this one exchange.
+type BootClock = fn() -> Result<Duration>;
+struct AnswerSet {
+    started: Duration,
+    addresses: Vec<(IpAddr, u32)>,
+}
+
+/// The application supplies the private worker channel. Each lookup gets
+/// only one connected UDP descriptor with kernel-enforced I/O timeouts.
+pub type Resolver = Arc<dyn Fn(&[u8], UdpSocket) -> Result<Vec<u8>> + Send + Sync>;
+pub const MAX_RESPONSE: usize = 1 + MAX_ADDRESSES * (4 + 16);
+
+/// Runs inside the confined process. No wire-format answer crosses back
+/// to the caller, only a bounded sequence of TTL and address bytes.
+pub fn worker_query(query: &[u8], mut socket: std::fs::File) -> Result<Vec<u8>> {
+    let (_, kind) = question(query)?;
+    if socket.write(query)? != query.len() {
+        return Err(bad());
+    }
+    let mut buf = [0; MAX_PACKET + 1];
+    let n = socket.read(&mut buf)?;
+    let mut records = vec![kind as u8];
+    for (ip, ttl) in wire::upstream(query, buf.get(..n).ok_or_else(bad)?)? {
+        records.extend(ttl.to_be_bytes());
+        match ip {
+            IpAddr::V4(a) => records.extend(a.octets()),
+            IpAddr::V6(a) => records.extend(a.octets()),
+        }
+    }
+    Ok(records)
+}
+
+fn checked_records(kind: u8, records: &[u8]) -> Result<Vec<(IpAddr, u32)>> {
+    let records = records.strip_prefix(&[kind]).ok_or_else(bad)?;
+    let width = match kind {
+        1 => 8,
+        28 => 20,
+        _ => return Err(bad()),
+    };
+    if records.len() > width * MAX_ADDRESSES || !records.len().is_multiple_of(width) {
+        return Err(bad());
+    }
+    let mut result = Vec::new();
+    for entry in records.chunks_exact(width) {
+        let (ttl, octets) = entry.split_at_checked(4).ok_or_else(bad)?;
+        let ttl = u32::from_be_bytes(ttl.try_into().map_err(|_| bad())?);
+        let ip = if kind == 1 {
+            IpAddr::from(<[u8; 4]>::try_from(octets).map_err(|_| bad())?)
+        } else {
+            IpAddr::from(<[u8; 16]>::try_from(octets).map_err(|_| bad())?)
+        };
+        if !(1..=MAX_TTL).contains(&ttl)
+            || !allowed_address(ip)
+            || result.first().is_some_and(|&(_, previous)| ttl != previous)
+        {
+            return Err(bad());
+        }
+        result.push((ip, ttl));
+    }
+    Ok(result)
+}
+
+fn templates(names: &[&str]) -> BTreeSet<Vec<u8>> {
+    let mut allow = BTreeSet::new();
+    for name in names {
+        let mut labels = Vec::new();
+        for label in name.split('.') {
+            labels.push(label.len() as u8);
+            labels.extend(label.bytes());
+        }
+        for kind in [1, 28] {
+            let mut suffix = labels.clone();
+            suffix.extend([0, 0, kind, 0, 1]);
+            allow.insert(suffix);
+        }
+    }
+    allow
+}
+
+fn approved<'a>(packet: &[u8], allow: &'a BTreeSet<Vec<u8>>) -> Result<&'a [u8]> {
+    if packet.len() > MAX_PACKET
+        || !matches!(packet.get(2..12), Some([0 | 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]))
+    {
+        return Err(bad());
+    }
+    // A label length is <= 63. ASCII case folding therefore changes only
+    // label characters in any packet that can match a template.
+    let suffix = packet.get(12..).ok_or_else(bad)?.to_ascii_lowercase();
+    allow.get(&suffix).map(Vec::as_slice).ok_or_else(bad)
+}
+
+fn resolve(suffix: &[u8], clock: BootClock, worker: &Resolver) -> Result<AnswerSet> {
+    let [.., 0, kind @ (1 | 28), 0, 1] = suffix else {
+        return Err(bad());
+    };
     let socket = UdpSocket::bind("127.0.0.1:0")?;
     socket.connect("127.0.0.53:53")?;
     socket.set_read_timeout(Some(Duration::from_millis(400)))?;
+    socket.set_write_timeout(Some(Duration::from_millis(100)))?;
     let mut id = [0; 2];
     std::fs::File::open("/dev/urandom")?.read_exact(&mut id)?;
     let mut query = id.to_vec();
     query.extend([1, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
-    for label in name.split('.') {
-        query.push(label.len() as u8);
-        query.extend(label.bytes());
+    query.extend_from_slice(suffix);
+    let started = clock()?;
+    let records = worker(&query, socket)?;
+    if clock()?.checked_sub(started).ok_or_else(bad)? > Duration::from_secs(2) {
+        return Err(bad());
     }
-    query.extend([0, 0, kind as u8, 0, 1]);
-    socket.send(&query)?;
-    let mut buf = [0; MAX_PACKET + 1];
-    let n = socket.recv(&mut buf)?;
-    wire::upstream(&query, buf.get(..n).ok_or_else(bad)?)
+    Ok(AnswerSet {
+        started,
+        addresses: checked_records(*kind, &records)?,
+    })
 }
 
 const BATCH: usize = 8;
@@ -173,21 +285,23 @@ enum Dest {
 struct Response {
     packet: Vec<u8>,
     dest: Dest,
-    answers: Result<Vec<(IpAddr, u32)>>,
+    answers: Result<AnswerSet>,
 }
 pub struct Stub {
     pub zone: u32,
     udp: UdpSocket,
     udp6: UdpSocket,
     queue: Receiver<Response>,
+    clock: BootClock,
     _lifetime: Arc<()>,
 }
 impl Stub {
-    pub fn open(zone: u32, names: &[&str]) -> Result<Self> {
+    /// The clock must yield Linux CLOCK_BOOTTIME, matching the kernel grant map.
+    pub fn open(zone: u32, names: &[&str], clock: BootClock, worker: Resolver) -> Result<Self> {
         if zone == 0 || names.is_empty() || names.len() > 64 || !names.iter().all(|n| valid(n)) {
             return Err(bad());
         }
-        let allow = names.iter().map(|s| s.to_string()).collect::<BTreeSet<_>>();
+        let allow = templates(names);
         // Reserve the same ephemeral port for all four sockets before
         // registering a zone. Never redirect a job to an unowned listener.
         let (udp, tcp, udp6, tcp6) = (0..16)
@@ -213,15 +327,17 @@ impl Stub {
             let active = Arc::downgrade(&lifetime);
             let tx = sender.clone();
             let names = allow.clone();
+            let worker = worker.clone();
             std::thread::Builder::new()
                 .name("zone-dns".into())
-                .spawn(move || listen(socket, listener, names, tx, active))?;
+                .spawn(move || listen(socket, listener, names, tx, active, clock, worker))?;
         }
         Ok(Self {
             zone,
             udp,
             udp6,
             queue,
+            clock,
             _lifetime: lifetime,
         })
     }
@@ -230,8 +346,9 @@ impl Stub {
     }
     /// Drain up to eight queued replies. Report transport errors separately
     /// from refusals so one failed send does not discard the rest of the batch.
-    pub fn poll(&self, grant: impl FnMut(IpAddr, u32) -> Result<()>) -> Result<PollStats> {
-        drain(&self.queue, grant, |dest, answer| {
+    /// The grant callback receives an absolute CLOCK_BOOTTIME deadline.
+    pub fn poll(&self, grant: impl FnMut(IpAddr, Duration) -> Result<()>) -> Result<PollStats> {
+        drain(&self.queue, self.clock, grant, |dest, answer| {
             match dest {
                 Dest::Udp(addr) => {
                     let socket = if addr.is_ipv6() {
@@ -257,7 +374,8 @@ impl Stub {
 
 fn drain(
     queue: &Receiver<Response>,
-    mut grant: impl FnMut(IpAddr, u32) -> Result<()>,
+    clock: BootClock,
+    mut grant: impl FnMut(IpAddr, Duration) -> Result<()>,
     mut send: impl FnMut(Dest, &[u8]) -> Result<()>,
 ) -> Result<PollStats> {
     let mut stats = PollStats::default();
@@ -274,7 +392,9 @@ fn drain(
             Err(_) => break,
         };
         stats.processed += 1;
-        let answer = match answers.and_then(|a| reply(&packet, &a, &mut grant)) {
+        let answer = match answers
+            .and_then(|a| reply(&packet, &a.addresses, a.started, clock()?, &mut grant))
+        {
             Ok(answer) => answer,
             Err(_) => {
                 stats.denied += 1;
@@ -294,9 +414,11 @@ fn drain(
 fn listen(
     udp: UdpSocket,
     tcp: TcpListener,
-    allow: BTreeSet<String>,
+    allow: BTreeSet<Vec<u8>>,
     tx: SyncSender<Response>,
     active: Weak<()>,
+    clock: BootClock,
+    worker: Resolver,
 ) {
     while active.strong_count() != 0 {
         let mut buf = [0; MAX_PACKET + 1];
@@ -327,13 +449,7 @@ fn listen(
         }
         let Some(packet) = buf.get(..n) else { continue };
         let packet = packet.to_vec();
-        let answers = question(&packet).and_then(|(name, k)| {
-            if allow.contains(&name) {
-                resolve(&name, k)
-            } else {
-                Err(bad())
-            }
-        });
+        let answers = approved(&packet, &allow).and_then(|suffix| resolve(suffix, clock, &worker));
         if tx
             .send(Response {
                 packet,

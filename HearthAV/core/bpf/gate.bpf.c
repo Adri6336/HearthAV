@@ -14,6 +14,7 @@ struct vm_area_struct__safe_trusted_or_null { struct file *vm_file; };
 #define IFREG 0100000
 CONFIG(rules,__u32,struct policy,64);
 _Static_assert(sizeof(struct policy)==640 && __builtin_offsetof(struct policy,grants)==384, "file policy ABI");
+_Static_assert(sizeof(struct identity)==80 && __builtin_offsetof(struct policy,readers)==144, "reader ABI");
 
 #define PATH_BYTES 4096
 #define NAME_BYTES 256
@@ -180,16 +181,23 @@ static __always_inline int restrict_path(struct file *file, int exec, __u32 prob
     } else {
         n = bpf_d_path(&file->f_path, buf->bytes, PATH_BYTES);
     }
+    int reading = !exec && (file->f_mode & FMODE_READ);
+    int scope = UNRESOLVED;
     if (n == -ENAMETOOLONG && (rule->core || exec == PROTECT)) {
         int op = exec ? EXECUTE : writing ? WRITE_OPEN : READ_OPEN;
-        return unresolved_path(&file->f_path, op);
+        int result = unresolved_path(&file->f_path, op);
+        if (result || !reading || !rule->readers[0].ino) return result;
+    } else if (n < 1) {
+        if (exec || rule->core) return deny(UNRESOLVED);
+    } else {
+        scope = classify_access(rule, buf->bytes, exec, writing, reading);
+        if (scope == OTHER) return 0;
+        if (exec) return deny(scope);
+        if (rule->core && scope != DOWNLOADS) return enforce_scope(rule, scope);
     }
-    if (n < 1) return (exec || rule->core || check_interpreter(rule, buf)) ? deny(UNRESOLVED) : 0;
-    int scope = gate_classify(rule, buf->bytes, exec, writing);
-    if (scope == OTHER) return 0;
-    if (exec) return deny(scope);
-    if (!rule->core) return check_interpreter(rule, buf) ? deny(scope) : 0;
-    return enforce_scope(rule, scope);
+    // Keep registered shell reads separate from ordinary scans. Check
+    // interpreter identity only for held paths or an incomplete path walk.
+    return check_interpreter(rule, buf) ? deny(scope) : 0;
 }
 
 SEC("lsm/file_open")

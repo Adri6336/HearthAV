@@ -27,8 +27,8 @@ import notify
 import preferences
 import response
 import events
-from scanner import (STATE, STALE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs, inspect_file,
-                     response_root, safe, stamp, walk, xdg_dirs)
+from scanner import (STATE, STALE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs,
+                     inspect_file, incomplete, response_root, safe, stamp, walk, xdg_dirs)
 
 
 def literal_downloads():
@@ -314,9 +314,17 @@ class EarlyReview(threading.Thread):
                 continue
 
 
+def require_full_scan():
+    try:
+        return guard.managed_generation() is not None
+    except (OSError, ValueError):
+        # An unreadable enrollment must never select the reduced trial.
+        return True
+
+
 def use_fast_background():
     """Administrator-selected guest trial only. Never change how an explicit scan works."""
-    if os.environ.get("HEARTHAV_BOOT") != "1" or not FastWorker.PROGRAM.is_file():
+    if os.environ.get("HEARTHAV_BOOT") != "1" or require_full_scan() or not FastWorker.PROGRAM.is_file():
         return False
     try:
         guard.trusted_parent(Path("/"), "etc/hearthd/scan", 0)
@@ -343,7 +351,9 @@ class OnDemand:
                 findings.append(("error", core_alerts.UNIFIED["coverage.fast_scan"]))
         if verdict is True:
             findings.append(("review", core_alerts.UNIFIED["fusion.yara"]))
-        if verdict is False and not findings:
+        # Recheck enrollment even if the monitor started before activation.
+        if verdict is False and not findings and not require_full_scan():
+            findings.append(("limit", inspection.FAST_ONLY))
             return
         if self.heavy is None:
             self.heavy = Engine()
@@ -431,8 +441,11 @@ class Scans(threading.Thread):
             return
         except (ValueError, OSError) as exc:
             outcomes, sha, tag = [("error", str(exc))], "", None
+        unknown = incomplete(outcomes)
         with self.lock:
             self.counts["checked"] += 1
+            if unknown:
+                self.counts["unknown"] += 1
             if tag and not any(level == "error" for level, _ in outcomes):
                 self.cache[path] = tag
                 if len(self.cache) > 150000:
@@ -443,11 +456,12 @@ class Scans(threading.Thread):
             if self.emit(level, path, message, sha) is not False:
                 self.count(level)
                 p = self.settings
-                if (level=="match" and tag and sha and self.responder and
+                if (level == "match" and not unknown and tag and sha and self.responder and
                         (p["auto_quarantine"] or p["pause_process"]) and
                         -3600 <= time.time()-engine.info.get("db_time",0) < STALE):
                     try:
-                        request = response.request(self.responder, path, sha, message, p)
+                        request = response.request(self.responder, path, sha, message, p, scan_tag=tag,
+                                                   scan_db=getattr(engine, "db", None))
                         if request:
                             self.request_id = request
                     except (ValueError, OSError, RuntimeError, sqlite3.Error):
@@ -478,6 +492,10 @@ class Scans(threading.Thread):
                                 break
                             db_check = time.monotonic() + 300
                         if isinstance(engine, OnDemand):
+                            if require_full_scan():
+                                # The trial's quick-only cache cannot survive enrollment.
+                                previous_db = None
+                                break
                             engine.idle()
                         path = self.tasks.next()
                         if path is not None:
@@ -490,6 +508,7 @@ class Scans(threading.Thread):
                             except RuntimeError as exc:
                                 # A single file must not trap the service in a restart loop.
                                 self.count("error")
+                                self.count("unknown")
                                 self.emit("error", path, f"Scan incomplete. Reloading worker. {exc}")
                                 with self.lock:
                                     self.cache.pop(path, None)
@@ -559,8 +578,50 @@ class Monitor:
         self.config_error = self.profile_error = False
         self.profile = adaptive.Baseline()
         self.worker.profile = self.profile
+        self.learning_lock = threading.Lock()
+        self.resume_after = 0.
+        self.early_drops = 0
+        self.event_losses = 0
+        self.managed_gap = False
+
+    def lost_evidence(self):
+        # Called by worker and main threads. Require a quiet interval and
+        # recovered monitors before admitting fresh training observations.
+        with self.learning_lock:
+            self.resume_after = time.monotonic() + 60
+            self.profile.pause(True)
+
+    def refresh_learning(self, info, *, periodic=True):
+        if periodic:
+            try:
+                generation = guard.managed_generation()
+                self.managed_gap = bool(generation and (
+                    not guard.managed_lease(generation)
+                    or self.unified.status.get("file_policy") is not True))
+            except (ValueError, OSError):
+                self.managed_gap = True
+        if self.quick.dropped != self.early_drops:
+            self.early_drops = self.quick.dropped
+            self.lost_evidence()
+        data = self.unified.status
+        unhealthy = (self.config_error or self.profile_error or self.integrity.get("valid") is not True
+                      or self.managed_gap or self.coverage_errors or self.reset_at is not None or self.xdg_changed
+                      or self.lsm_scope is False or self.shield.get("state") in ("stale", "degraded")
+                      or self.browser.status.get("gaps") or self.browser.status.get("state") == "partial"
+                      or self.kernel_alerts.state == "unavailable" or self.kernel_denials.state == "unavailable"
+                      or data.get("mode") in ("unavailable", "safe") or data.get("partial")
+                      or not info.get("engine") or info.get("on_demand")
+                      or not -3600 <= time.time() - info.get("db_time", 0) < STALE)
+        with self.learning_lock:
+            recovering = self.resume_after and (time.monotonic() < self.resume_after
+                                                or self.sweeps or self.tasks.load()[1])
+            if not recovering:
+                self.resume_after = 0.
+            self.profile.pause(bool(unhealthy or recovering))
 
     def emit(self, level, *args, **kwargs):
+        if level == "error":
+            self.lost_evidence()
         recorded = self.log.emit(level, *args, **kwargs)
         if recorded is not False and level == "review":
             self.reviews.set()
@@ -697,6 +758,7 @@ class Monitor:
             self.log.emit("error", "Baseline", "Could not save the local baseline.")
 
     def problem(self, path, reason):
+        self.lost_evidence()
         self.coverage_errors += 1
         if self.coverage_errors <= 20:
             self.log.emit("error", path, reason)
@@ -717,6 +779,7 @@ class Monitor:
         now = time.monotonic()
         for path, mask in self.watches.read():
             if path is None:
+                self.event_losses += 1
                 self.problem("inotify", "Event overflow. Rebuilding watches and rechecking files.")
                 self.reset_at = now
                 continue
@@ -763,6 +826,8 @@ class Monitor:
                     kernel_denials=self.kernel_denials.state,
                     counts=counts, last_walk=self.last_reconcile, early_review_drops=self.quick.dropped,
                     last_drained=self.last_full, coverage_errors=self.coverage_errors,
+                    event_losses=self.event_losses,
+                    learning_paused=self.settings["learn"] and self.profile.paused,
                     baseline=self.profile.summary(), power=self.power, browser=self.browser.status, shield=self.shield,
                     request_id=self.worker.request_id, protections=self.settings, config_error=self.config_error,
                     profile_error=self.profile_error, xdg_changed=self.xdg_changed, lsm_scope=self.lsm_scope, **info)
@@ -779,6 +844,7 @@ class Monitor:
             self.log.emit("error", "Baseline", "Invalid local baseline. Review or reset it.")
             self.profile_error = True
         self.refresh_preferences(time.monotonic())
+        self.profile.pause(True)
         self.reviews.start()
         self.worker.start()
         self.quick.start()
@@ -796,7 +862,8 @@ class Monitor:
                 if time.monotonic() - self.worker.last_progress > 180:
                     self.log.emit("error", "ClamAV", "Scan worker stalled. Restarting the monitor.")
                     raise RuntimeError("scan worker stalled")
-                if self.tasks.take_drops():
+                if drops := self.tasks.take_drops():
+                    self.event_losses += drops
                     self.problem("inotify", "Live queue filled. Scheduling a new walk.")
                     self.reset_at = now
                 if self.reset_at is not None and now >= self.reset_at:
@@ -867,6 +934,7 @@ class Monitor:
                     self.kernel_alerts.poll(self.emit)
                     self.kernel_denials.poll(self.emit)
                 self.refresh_shield(time.monotonic(), periodic)
+                self.refresh_learning(info, periodic=periodic)
                 if self.reviews.take(time.monotonic()) or periodic or configured or request != published_request:
                     published_request = request
                     self.publish()

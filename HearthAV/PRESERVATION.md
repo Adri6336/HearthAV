@@ -28,7 +28,17 @@ hearthav preserve --verify SAVED_MANIFEST_SHA256 /media/alex/External/Private/He
 
 Verification requires no access to the original Documents directory. It walks the actual backup tree again, checks types and permissions, hashes every copied regular file and compares the entire regenerated inventory to the externally recorded digest. A missing, extra or changed entry fails verification. The verifier never uses a path from the manifest to open or restore a file. An independently recorded digest helps detect changes to both files and manifest. A digest saved only alongside the data provides limited assurance.
 
-To recover, use a known-good system and mount the backup read-only if possible. Choose a verified copy from before the incident. Scan it with up-to-date protection. Copy selected documents into a fresh, separate private review directory. Keep the backup and incident evidence intact. Inspect documents before opening them, leave macros disabled and do not run recovered programs. Test a sample recovery regularly. There is no automatic restore or overwrite operation.
+To recover, use a known-good system and mount the backup read-only if possible. Choose a verified copy from before the incident. Scan it with up-to-date protection. Keep the backup and incident evidence intact. Inspect documents before opening them, leave macros disabled and do not run recovered programs.
+
+### Practice a restore in the development build
+
+On the clean device, choose an existing private directory with mode 0700 on a different filesystem from the snapshot. Use a location outside live Documents, startup folders and cloud sync. Supply the independently recorded digest. Use the dev6.0 sources for this command.
+
+~~~sh
+hearthav preserve --recover-copy SAVED_MANIFEST_SHA256 /home/alex/PrivateReview /media/alex/External/Private/HearthAV-SNAPSHOT
+~~~
+
+The command verifies a complete snapshot before writing, creates a unique `HearthAV-Review-*` folder and copies its contents with executable bits removed. It rebuilds the manifest and reads every copied file back against the original digest. A successful result includes the new `review` path, exit code 0 and both `verified` and `complete` set to true. The operation never merges with live documents or opens a document in its application. Any failure can leave an incomplete review folder. Set it aside and repeat with a fresh copy. A matching digest cannot determine whether the original contained harmful content.
 
 ## Scope and limits
 
@@ -41,4 +51,4 @@ To recover, use a known-good system and mount the backup read-only if possible. 
 
 ## Testing
 
-Run `/usr/bin/python3 -IB test_preservation.py` in the source directory. The tests use synthetic temporary files. They cover independent verification, two distinct copies, file permissions, same-device rejection, link and mount refusals, owner policy, changing source data, size limits, missing coverage, manifest replacement, unexpected content and CLI exit codes. The round-trip fixtures simulate the separate filesystem and trusted ancestors. Those rejection policies have dedicated tests.
+Run `/usr/bin/python3 -IB test_preservation.py` in the source directory. The tests use synthetic temporary files. They cover independent verification, two distinct copies, file permissions, same-device rejection, link and mount refusals, owner policy, changing source data, size limits, missing coverage, manifest replacement, unexpected content, recovery readback and CLI exit codes. The round-trip fixtures simulate the separate filesystem and trusted ancestors. Those rejection policies have dedicated tests. The [admission guest](vm/check-admission.py) separately exercises recovery from a read-only tmpfs to ext4 while preserving a newer document.

@@ -46,9 +46,11 @@ class VerifierStatus(unittest.TestCase):
              patch.object(events, "status", return_value=status), \
              patch.object(guard, "health", return_value=self.health), \
              patch.object(guard, "shield_status", return_value=shield), \
-             patch.object(audit, "downloads_policy", side_effect=["ready", "unavailable"]), \
+             patch.object(audit, "downloads_policy", side_effect=["ready", "unavailable", "ready"]), \
              patch("builtins.print"):
             self.assertEqual(cli["show_status"](), 0)
+            self.assertEqual(cli["show_status"](), 2)
+            status["browser"] = dict(state="partial", files=1, gaps=1)
             self.assertEqual(cli["show_status"](), 2)
 
     def test_opted_in_relay_shortens_the_coalescing_window(self):

@@ -1,0 +1,47 @@
+[Unit]
+Description=Verify the signed HearthAV generation before admitting ordinary sessions
+Wants=hearthd.service hearthav-guard.service
+After=local-fs.target hearthd.service hearthav-guard.service
+Before=systemd-user-sessions.service display-manager.service
+OnFailure=hearth-managed-recovery.target
+RequiresMountsFor=/home /var/lib/hearth-managed
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/bin/python3 -I -B -S /usr/lib/hearthav/managed.py watch
+RuntimeDirectory=hearth-managed
+RuntimeDirectoryMode=0755
+TimeoutStartSec=180s
+WatchdogSec=60s
+TimeoutStopSec=10s
+UMask=0077
+WorkingDirectory=/
+NoNewPrivileges=yes
+LimitCORE=0
+TasksMax=16
+MemoryMax=256M
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_DAC_OVERRIDE
+ProtectSystem=strict
+ReadWritePaths=/home /run/hearth-managed
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any
+SystemCallArchitectures=native
+SystemCallFilter=~@mount @module @swap @reboot @raw-io @debug @obsolete
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target
+RequiredBy=systemd-user-sessions.service display-manager.service

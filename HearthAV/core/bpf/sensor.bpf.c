@@ -78,9 +78,18 @@ static __noinline void emit(struct frame *e) {
         count = bpf_map_lookup_elem(&drops, &key);
     }
     if (count) e->dropped = *count;
+    struct delivery_stats *stats = 0;
+    if (e->reason == STRICT_DENY || e->reason == UDP_PACKET_DENIED) {
+        stats = delivery_counts();
+        if (stats) {
+            if (e->reason == STRICT_DENY) __sync_fetch_and_add(&stats->socket_denied,1);
+            else __sync_fetch_and_add(&stats->packet_denied,1);
+        }
+    }
     long rc = e->reason && e->reason != SHADOW ?
         bpf_ringbuf_output(&rb_priority,e,sizeof(*e),0) :
         bpf_ringbuf_output(&rb_telemetry,e,sizeof(*e),0);
+    if (!rc && stats) __sync_fetch_and_add(&stats->queued,1);
     if (rc && count) {
         __sync_fetch_and_add(count,1);
         // Publish only after the individual count so a racing read either

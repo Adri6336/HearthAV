@@ -30,6 +30,46 @@ fn replay(mut src: impl Read, mut dst: impl Write, size: usize) -> Result<()> {
 }
 #[cfg(feature = "live")]
 mod service;
+/// Capability-free child. The only inherited channel is a private socket
+/// on stdin. Landlock and seccomp precede the handshake and all parsing.
+#[cfg(feature = "live")]
+fn dns_worker() -> io::Result<()> {
+    use hearth_ipc as ipc;
+    let channel = io::stdin();
+    // SAFETY: getuid has no preconditions.
+    if ipc::peer(&channel)? != unsafe { libc::getuid() } {
+        return Err(io::Error::other("unexpected resolver peer"));
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    return Err(io::Error::other("no DNS sandbox for this architecture"));
+    #[cfg(target_arch = "x86_64")]
+    {
+        ipc::confine(false)?;
+        #[cfg(test)]
+        {
+            assert!(std::fs::read("/proc/self/status").is_err());
+            assert!(std::net::UdpSocket::bind("127.0.0.1:0").is_err());
+            // SAFETY: getppid takes no arguments. The worker filter denies it.
+            assert_eq!(unsafe { libc::syscall(libc::SYS_getppid) }, -1);
+        }
+        ipc::send(&channel, b"dns-v1", None)?;
+        loop {
+            let (message, fd) = ipc::receive(&channel, true)?;
+            let (nonce, query) = message
+                .split_at_checked(16)
+                .ok_or_else(|| io::Error::other("short resolver request"))?;
+            let file =
+                std::fs::File::from(fd.ok_or_else(|| io::Error::other("missing resolver socket"))?);
+            let mut response = nonce.to_vec();
+            // A bare nonce is an explicit refusal, never a positive answer.
+            if let Ok(records) = hearth_dns::worker_query(query, file) {
+                response.extend(records);
+            }
+            ipc::send(&channel, &response, None)?;
+        }
+    }
+}
+
 fn main() -> Result<()> {
     match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
         [cmd, abi] if cmd == "replay" && matches!(abi.as_str(), "v1" | "v2") => replay(
@@ -39,6 +79,8 @@ fn main() -> Result<()> {
         ),
         #[cfg(feature = "live")]
         [cmd] if cmd == "serve" => service::run(),
+        #[cfg(feature = "live")]
+        [cmd] if cmd == "dns-worker" => Ok(dns_worker()?),
         _ => Err("use hearthd replay v1|v2 < frames, or start the packaged service".into()),
     }
 }

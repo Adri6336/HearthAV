@@ -79,13 +79,47 @@ class Observers(unittest.TestCase):
         self.collect()
         self.emit.assert_called_once_with("change",path,browser.BRIDGE)
 
-    def test_link_special_and_bad_manifest(self):
+    def test_link_and_special_files_are_not_submitted(self):
         (self.ext/"skip.js").symlink_to("/nonexistent")
         os.mkfifo(self.ext/"pipe.js")
-        self.manifest.write_bytes(b"{bad")
         self.collect()
         self.assertFalse(self.submit.called)
         self.assertEqual(self.watch.status["state"],"partial")
+
+    def test_partial_manifest_still_scanned_until_repaired(self):
+        self.collect()
+        self.manifest.write_bytes(b"{bad")
+        self.collect()
+        self.assertEqual(self.watch.status["gaps"], 1)
+        self.submit.assert_called_once_with(self.manifest, False, 4)
+        self.emit.assert_any_call("change", self.manifest, browser.CODE)
+        self.emit.reset_mock()
+        self.collect()
+        self.assertEqual(self.watch.status["state"], "partial")
+        self.submit.assert_called_once()
+        self.emit.assert_called_once_with("error", "Browser extensions", browser.PARTIAL)
+
+        self.watch = browser.Browser(self.emit, self.submit, self.home)
+        self.collect()
+        self.assertEqual(self.watch.status["state"], "partial")
+        self.assertEqual(self.submit.call_count, 2)
+        self.manifest.write_text('{"permissions":["cookies","<all_urls>"]}')
+        self.collect()
+        self.assertEqual(self.watch.status["state"], "observed")
+        self.assertEqual(self.submit.call_count, 3)
+        self.assertIn(browser.BROAD, [c.args[2] for c in self.emit.call_args_list])
+
+    def test_vanished_entry_does_not_end_directory_walk(self):
+        gone = SimpleNamespace(name="old.js", stat=Mock(side_effect=FileNotFoundError))
+        denied = SimpleNamespace(name="locked.js", stat=Mock(side_effect=PermissionError))
+        script = self.ext/"current.js"
+        script.write_bytes(b"")
+        kept = SimpleNamespace(name=script.name, stat=script.stat)
+        self.watch.gaps = self.watch.entries = 0
+        with patch.object(browser.os, "scandir") as entries:
+            entries.return_value.__enter__.return_value = [gone, denied, kept]
+            self.assertEqual(list(self.watch.children(self.ext)), [(script, script.stat().st_mode)])
+        self.assertEqual(self.watch.gaps, 1)
 
     def test_disable_resumes(self):
         self.manifest.write_text("{}")
@@ -101,6 +135,9 @@ class Observers(unittest.TestCase):
         self.manifest.write_bytes(b" " * 270000)
         self.collect()
         self.assertEqual(self.watch.status["gaps"],1)
+        self.collect()
+        self.assertEqual(self.watch.status["gaps"], 1)
+        self.submit.assert_called_once()
         with patch.object(browser,"MAX_ENTRIES",1):
             self.collect()
         self.assertEqual(self.watch.status["state"],"partial")

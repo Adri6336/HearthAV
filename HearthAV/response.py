@@ -2,13 +2,14 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Optional same-account containment for a freshly confirmed download.
 
-The boot monitor remains read-only over downloads. A desktop job independently
-rechecks evidence. No arbitrary process control, deletion or permanent stop.
+The boot monitor remains read-only over downloads. A separate same-account
+job rechecks evidence, from a timer or the desktop. No arbitrary process control, deletion or permanent stop.
 """
 from contextlib import closing, contextmanager, ExitStack
 import errno
 import fcntl
 import grp
+import json
 import pwd
 import os
 from pathlib import Path
@@ -23,6 +24,7 @@ import time
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+import decisions
 import events
 import guard
 import ledger
@@ -69,11 +71,34 @@ def eligible(path, sha, reason):
     )
 
 
-def request(log, path, sha, reason, options):
+def _different_file(db, ident, sha, tag):
+    """Check a consumed request against the verified journal within one rate window."""
+    for (data,) in db.execute(
+        """SELECT data FROM activity WHERE action='response_requested' AND actor='automatic'
+           ORDER BY seq DESC LIMIT ?""", (LIMIT,)
+    ):
+        record = json.loads(data)
+        if record.get("event_id") == ident:
+            previous = record.get("file_identity")
+            # The device/inode pair survives a restore. A metadata-only change
+            # or a legacy request without this field cannot trigger another pause.
+            return (isinstance(previous, str) and DIGEST.fullmatch(previous) is not None
+                    and previous != ledger.digest([ident, sha, *tag[:2]]))
+    return False
+
+
+def request(log, path, sha, reason, options, *, scan_tag=None, scan_db=None):
     """Called only for an unsuppressed live strong signature, after a stable scan."""
     if not eligible(path, sha, reason):
         return 0
+    if scan_tag is not None and scanner.stamp(path.lstat()) != scan_tag:
+        return 0
+    generation = guard.managed_generation()
+    if generation and (not scan_tag or not scan_db or scanner.database_stamp() != scan_db):
+        raise ValueError("Missing or changed scan evidence")
     now = int(time.time())
+    name = os.fsencode(path)
+    key = decisions.key("match", name, reason, sha)
     with log.lock, log.db as db:
         if not log.begin_verified()["valid"]:
             return 0
@@ -84,27 +109,48 @@ def request(log, path, sha, reason, options):
         )
         db.execute("DELETE FROM responses WHERE created < ?", (now - 86400,))
         row = db.execute(
-            """SELECT id FROM events WHERE level='match' AND path=? AND sha=? AND reason=?
-                         AND at BETWEEN ? AND ? AND NOT EXISTS
-                         (SELECT 1 FROM approvals WHERE key=events.safety_key)
-                         ORDER BY id DESC LIMIT 1""",
-            (os.fsencode(path), sha, reason, now - TTL, now),
+            """SELECT e.id,e.at,r.claimed FROM events e LEFT JOIN responses r ON r.event_id=e.id
+               WHERE e.level='match' AND e.path=? AND e.sha=? AND e.reason=? AND e.safety_key=?
+               AND e.at BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key)
+               ORDER BY e.id DESC LIMIT 1""",
+            (name, sha, reason, key, now - 86400, now),
         ).fetchone()
         if not row or not preferences.verified_response(db, options, path):
+            return 0
+        ident, observed, claimed = row
+        # The alert history coalesces identical detections for a day. A fresh
+        # live scan can renew expired evidence, or a consumed request for a
+        # different file. Never extend an old event or duplicate pending work.
+        renew = observed < now - TTL
+        if not renew and claimed is not None:
+            if not claimed or scan_tag is None or not _different_file(db, ident, sha, scan_tag):
+                return 0
+            renew = True
+        if renew and scan_tag is None:
             return 0
         if (
             db.execute("SELECT count(*) FROM responses WHERE created>=?", (now - TTL,)).fetchone()[0]
             >= LIMIT
         ):
-            ledger.add(db, "response_rate_limited", "automatic", event_id=row[0])
+            ledger.add(db, "response_rate_limited", "automatic", event_id=ident)
+            if generation:
+                events.append_event(db, now, "limit", name,
+                                    "Automatic verification rate limit reached. Leave closed and rescan.", "", None)
             return 0
+        if renew:
+            ident = events.append_event(db, now, "match", name, reason, sha, key)
         inserted = db.execute(
             "INSERT OR IGNORE INTO responses(event_id,created,policy) VALUES(?,?,?)",
-            (row[0], now, ledger.digest(options)),
+            (ident, now, ledger.digest(options)),
         ).rowcount
         if inserted:
-            ledger.add(db, "response_requested", "automatic", event_id=row[0])
-            return row[0]
+            fields = {}
+            if scan_tag is not None:
+                fields["file_identity"] = ledger.digest([ident, sha, *scan_tag[:2]])
+            if generation:
+                fields["scan_binding"] = ledger.digest([generation, ident, sha, scan_tag, scan_db])
+            ledger.add(db, "response_requested", "automatic", event_id=ident, **fields)
+            return ident
         return 0
 
 
@@ -269,6 +315,27 @@ def pause_matching(path, identity, seconds=PAUSE):
                 raise ResumeError("Could not confirm process resume")
 
 
+def confirm_scan(db, ident, sha, tag, engine):
+    """A fresh check may not transfer a request to a replacement with the same bytes."""
+    generation = guard.managed_generation()
+    for (data,) in db.execute(
+        """SELECT data FROM activity WHERE action='response_requested' AND actor='automatic'
+           ORDER BY seq DESC LIMIT ?""", (LIMIT,)
+    ):
+        record = json.loads(data)
+        if record.get("event_id") != ident:
+            continue
+        if "file_identity" in record and record["file_identity"] != ledger.digest([ident, sha, *tag[:2]]):
+            raise ValueError("Replaced download")
+        if generation is not None or "scan_binding" in record:
+            if (not generation or not guard.managed_lease(generation)
+                    or engine.db != scanner.database_stamp()
+                    or record.get("scan_binding") != ledger.digest([generation, ident, sha, tag, engine.db])):
+                raise ValueError("Policy, definitions or scanned file changed")
+        return
+    raise ValueError("No verified scan request")
+
+
 def confirm(db, ident, options, expected):
     """Caller holds a verified writer transaction."""
     if (
@@ -317,7 +384,7 @@ class OnDemand(ExitStack):
                 self._current()
             else:
                 self._installed()
-        if (self.full is None and notify.MANAGED and options["auto_quarantine"]
+        if (self.full is None and notify.MANAGED and guard.managed_generation() is None and options["auto_quarantine"]
                 and not options["pause_process"]):
             factory = None
             if scanner.daily_candidate(sha, reason):
@@ -386,6 +453,7 @@ def handle(log, engine, ident, *, current=None):
 
     def authorize(db):
         confirm(db, ident, options, original)
+        confirm_scan(db, ident, sha, tag, engine)
         if current:
             current()
 
@@ -452,9 +520,16 @@ def drain(log, engine, ids, current=None):
             except (ValueError, OSError, RuntimeError, sqlite3.Error, RecursionError):
                 failed = True
                 with log.db as db:
-                    db.execute("BEGIN IMMEDIATE")
+                    if not log.begin_verified()["valid"]:
+                        raise ValueError("Unverified response queue")
                     db.execute("UPDATE responses SET claimed=1 WHERE event_id=?", (ident,))
                     ledger.add(db, "response_skipped", "automatic", event_id=ident)
+                    if guard.managed_generation():
+                        item = db.execute("SELECT path FROM events WHERE id=?", (ident,)).fetchone()
+                        if item:
+                            events.append_event(db, int(time.time()), "limit", item[0],
+                                                "Response unconfirmed. Check the vault and rescan before use.",
+                                                "", None)
         remaining -= len(ids)
         if not remaining:
             break
@@ -483,6 +558,42 @@ def run():
             with OnDemand() as engine:
                 return drain(log, engine, ids)
         return 0
+
+
+def managed_run():
+    """A timer can drain opt-in responses while no desktop relay exists."""
+    if not notify.MANAGED or not guard.managed_generation():
+        raise ValueError("Managed enrollment required")
+    if guard.LSM and os.readlink("/proc/self/exe") != guard.DESK:
+        # Use the installed reader and the existing independent response route.
+        if not guard.verify()["ok"]:
+            raise ValueError("Installed reader verification failed")
+        os.execve(guard.DESK, [guard.DESK, "respond", "--managed"], {"PATH": "/usr/bin:/bin", "HOME": str(scanner.HOME)})
+    with ExitStack() as stack:
+        try:
+            stack.enter_context(exclusive())
+        except BlockingIOError:
+            # A desktop verifier already holds the same directory lock.
+            return 0
+        log = stack.enter_context(closing(events.Log()))
+        if not log.db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='responses'").fetchone():
+            return 0
+        if not log.db.execute("SELECT 1 FROM responses WHERE claimed=0 LIMIT 1").fetchone():
+            return 0
+        with log.db as db:
+            if not log.begin_verified()["valid"]:
+                raise ValueError("Unverified response queue")
+            now = int(time.time())
+            for ident, name in db.execute(
+                """SELECT event_id,path FROM responses JOIN events ON events.id=event_id
+                   WHERE claimed=0 AND created<? ORDER BY event_id LIMIT ?""", (now - TTL, LIMIT)
+            ).fetchall():
+                db.execute("UPDATE responses SET claimed=1 WHERE event_id=?", (ident,))
+                ledger.add(db, "response_expired", "automatic", event_id=ident)
+                events.append_event(db, now, "limit", name,
+                                    "Verification expired. Leave this file closed and rescan it.", "", None)
+        with OnDemand() as engine:
+            return drain(log, engine, pending(log, LIMIT))
 
 
 def headroom():
@@ -604,6 +715,8 @@ if __name__ == "__main__":
         raise SystemExit(2)
     os.umask(0o077)
     try:
+        if sys.argv[1:] == ["--managed"]:
+            sys.exit(managed_run())
         if len(sys.argv) == 1:
             sys.exit(run())
         if (sys.argv[1:] == ["--warm"] and Path(__file__).resolve() == Path("/usr/lib/hearthav/response.py")

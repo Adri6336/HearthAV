@@ -76,6 +76,7 @@ impl Ready {
         for client in host.clients.values() {
             fds.push(watch(client.apps.wait_fd()));
             fds.push(watch(client.listener.wait_fd()));
+            fds.push(watch(client.extended.wait_fd()));
         }
         let clients = fds.len();
         fds.push(watch(feed.wait_fd()));
@@ -105,12 +106,18 @@ impl Ready {
         Ok(())
     }
 
-    pub(super) fn clients(&self) -> impl Iterator<Item = (bool, bool)> + '_ {
+    pub(super) fn clients(&self) -> impl Iterator<Item = (bool, bool, bool)> + '_ {
         self.desktops
-            .as_chunks::<2>()
+            .as_chunks::<3>()
             .0
             .iter()
-            .map(|[apps, alerts]| (apps.revents != 0, alerts.revents != 0))
+            .map(|[apps, legacy, extended]| {
+                (
+                    apps.revents != 0,
+                    legacy.revents != 0,
+                    extended.revents != 0,
+                )
+            })
     }
 }
 
@@ -135,28 +142,40 @@ mod tests {
     fn readiness_is_level_triggered_and_isolated_by_client() -> io::Result<()> {
         let (one, first) = UnixDatagram::pair()?;
         let (two, second) = UnixDatagram::pair()?;
+        let (three, third) = UnixDatagram::pair()?;
         let mut ready = Ready {
             desktops: vec![
                 watch(one.as_fd()),
                 watch(first.as_fd()),
                 watch(two.as_fd()),
                 watch(second.as_fd()),
+                watch(three.as_fd()),
+                watch(third.as_fd()),
             ],
             ..Default::default()
         };
         first.send(b"a")?;
-        two.send(b"b")?;
+        three.send(b"b")?;
         for _ in 0..2 {
             wait(&mut ready.desktops, Duration::ZERO)?;
             assert_eq!(
                 ready.clients().collect::<Vec<_>>(),
-                [(true, false), (false, true)]
+                [(true, false, false), (false, false, true)]
             );
         }
         one.recv(&mut [0; 1])?;
-        second.recv(&mut [0; 1])?;
+        third.recv(&mut [0; 1])?;
+        one.send(b"c")?;
+        second.send(b"d")?;
         wait(&mut ready.desktops, Duration::ZERO)?;
-        assert!(ready.clients().all(|r| r == (false, false)));
+        assert_eq!(
+            ready.clients().collect::<Vec<_>>(),
+            [(false, true, true), (false, false, false)]
+        );
+        first.recv(&mut [0; 1])?;
+        two.recv(&mut [0; 1])?;
+        wait(&mut ready.desktops, Duration::ZERO)?;
+        assert!(ready.clients().all(|r| r == (false, false, false)));
         Ok(())
     }
 }

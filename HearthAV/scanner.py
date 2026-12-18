@@ -803,9 +803,9 @@ def _samples(path, fd, st):
 def _static(path, fd, st):
     head, content, gap = _samples(path, fd, st)
     findings = [("review", reason) for reason in rules(path, content, st.st_mode)]
-    if st.st_size <= LIMIT and head.startswith(b"PK\x03\x04"):
+    if st.st_size <= LIMIT and (head.startswith(b"PK\x03\x04") or path.suffix.lower() == ".zip"):
         try:
-            if inspection.archive_stores(fd, st.st_size, head):
+            if inspection.archive_stores(fd, st.st_size, head, require_complete=True):
                 findings.append(("review", inspection.ARCHIVE_STORES))
         except OSError:
             # Preserve the normal signature scan even on a short metadata read.
@@ -820,6 +820,33 @@ def inspect_static(path, fd, st):
     return _static(path, fd, st)[0]
 
 
+def _identity_error(path, fd, first):
+    """A failed recheck invalidates actions without discarding earlier findings."""
+    try:
+        if first != stamp(os.fstat(fd)) or first != stamp(path.lstat()):
+            return "File changed during inspection. Rescan required."
+    except OSError:
+        return inspection.IDENTITY_UNAVAILABLE
+    return None
+
+
+def _extra_sample(path, fd, initial, head):
+    """Read a midpoint in a sampled script or the tail of another outlier."""
+    if initial.st_size <= SAMPLE or head.startswith((b"\x7fELF", b"MZ")):
+        return None
+    offset = initial.st_size - SAMPLE
+    if _scriptlike(path, head, initial.st_mode):
+        if initial.st_size <= TEXT_BUDGET:
+            return None  # Already covered by the first pass.
+        offset //= 2
+    return _read_at(fd, SAMPLE, offset)
+
+
+def incomplete(findings):
+    """An unknown verdict can coexist with evidence worth showing."""
+    return any(level in ("error", "limit") for level, _ in findings)
+
+
 def inspect_file(path, engine, observer=None, *, deep=True, triage=None):
     """Return all findings, a hash for actionable files, and a stable metadata stamp."""
     with regular(path) as fd:
@@ -832,28 +859,23 @@ def inspect_file(path, engine, observer=None, *, deep=True, triage=None):
                 outcome = engine.scan(fd)
                 if outcome:
                     findings.append(outcome)
-        if observer is not None and initial.st_size and initial.st_size <= LIMIT:
-            if stamp(initial) == stamp(os.fstat(fd)) == stamp(path.lstat()):
-                extra = observer(path, data, initial, not findings)
-                if extra:
-                    findings.append(("review", extra))
-                    if initial.st_size > SAMPLE and deep:
-                        # Inspect a midpoint for large sampled scripts. For other outliers,
-                        # inspect the tail as well as the head. Avoid a duplicate full pass.
-                        binary = data.startswith((b"\x7fELF", b"MZ"))
-                        script = not binary and _scriptlike(path, data, initial.st_mode)
-                        if script and initial.st_size > TEXT_BUDGET:
-                            extra_data = _read_at(fd, SAMPLE, (initial.st_size-SAMPLE)//2)
-                        elif not script and not binary:
-                            extra_data = _read_at(fd, SAMPLE, initial.st_size-SAMPLE)
-                        else:
-                            extra_data = None
-                        if extra_data:
-                            for reason in rules(path, extra_data, initial.st_mode):
-                                if ("review", reason) not in findings:
-                                    findings.append(("review", reason))
-        sha = ""
         first = stamp(initial)
+        if observer is not None and initial.st_size and initial.st_size <= LIMIT:
+            if problem := _identity_error(path, fd, first):
+                return findings + [("error", problem)], "", None
+            extra = observer(path, data, initial, not findings)
+            if extra:
+                findings.append(("review", extra))
+                if deep:
+                    try:
+                        extra_data = _extra_sample(path, fd, initial, data)
+                    except OSError:
+                        return findings + [("error", inspection.EXTRA_UNAVAILABLE)], "", None
+                    if extra_data:
+                        for reason in rules(path, extra_data, initial.st_mode):
+                            if ("review", reason) not in findings:
+                                findings.append(("review", reason))
+        sha = ""
         failed = False
         if initial.st_size <= LIMIT and any(f[0] in ("review", "match") for f in findings):
             try:
@@ -862,9 +884,8 @@ def inspect_file(path, engine, observer=None, *, deep=True, triage=None):
                 # Retain any alerts already observed, without binding an action
                 # to unverified bytes. Ordinary I/O failures are reported below.
                 failed = True
-        if first != stamp(os.fstat(fd)) or first != stamp(path.lstat()):
-            findings.append(("error", "File changed during inspection. Rescan required."))
-            return findings, "", None
+        if problem := _identity_error(path, fd, first):
+            return findings + [("error", problem)], "", None
         if failed:
             findings.append(("error", "File digest unavailable. Rescan required."))
             return findings, "", None

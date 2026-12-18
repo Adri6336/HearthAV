@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 
-RELEASE = "4.1.0~rc2~dev5.2"
+RELEASE = "4.1.0~rc2~dev6.0"
 SYSUSERS = "usr/lib/sysusers.d/hearthav.conf"
 LIB = "usr/lib/hearthav"
 MANIFEST = "usr/share/hearthav/integrity.json"
@@ -44,7 +44,14 @@ SOURCES = {f"{LIB}/{name}": name for name in (
     "audit_mcp.py", "events.py", "behavior.py", "monitor.py", "scanner.py", "vault.py",
     "hearth-shield", "inspection.py", "investigation.py", "browser.py", "preservation.py",
     "desktop.py", "ledger.py", "adaptive.py", "preferences.py", "response.py", "resume.py", "mountpolicy.py",
-    "script_guest.py", "core_alerts.py", "correlation.py")}
+    "script_guest.py", "core_alerts.py", "correlation.py", "intake.py", "web_reputation.py",
+    "managed.py", "generation.py")}
+FIREFOX = "usr/share/hearthav/firefox"
+for asset in ("manifest.json", "background.js", "blocked.html", "hearth-web", "hearthav.web.json"):
+    SOURCES[FIREFOX+"/"+asset] = "system/firefox/"+asset
+for unit in ("hearthav-verify@.timer", "hearthav-verify@.service", "hearth-managed.service",
+             "hearth-managed-early.service", "hearth-managed-recovery.target"):
+    SOURCES["usr/lib/systemd/system/"+unit] = "system/"+unit
 LSM_LIB = "usr/lib/hearthav-lsm"
 LSM_FLAG = "hearth-lsm.enabled"
 LSM_MARKER = b"1\n"
@@ -123,6 +130,9 @@ SENSITIVE = BOOT_CONFIG + ("etc/ld.so.preload", "etc/pam.d", "etc/sudoers", "etc
              "etc/modules-load.d", "etc/udev/rules.d", "etc/clamav/freshclam.conf",
              "etc/NetworkManager/dispatcher.d")
 INSTANCE = re.compile(r"hearthav-monitor@[a-z_][a-z0-9_-]{0,30}\.service")
+MAX_ACCOUNTS = 64
+MANAGED = Path("/etc/hearthd/managed")
+READY = Path("/run/hearth-managed/ready")
 MAX = 4*1024**2
 
 
@@ -198,7 +208,7 @@ def verify(root=Path("/"), owner=0):
             failures.append(dict(path=relative, cause="missing"))
         except (ValueError, OSError):
             failures.append(dict(path=relative, cause="metadata_or_access"))
-    directories = [LIB, "usr/share/hearthav"]
+    directories = [LIB, "usr/share/hearthav", FIREFOX]
     if BYTECODE:
         directories.append(LIB+"/__pycache__")
     if LSM or os.path.lexists(root/LSM_LIB):
@@ -216,6 +226,8 @@ def verify(root=Path("/"), owner=0):
         try:
             trusted_parent(root, directory+"/x", owner)
             inventory = {str(path.relative_to(root)) for path in (root/directory).iterdir()}
+            if directory == "usr/share/hearthav":
+                inventory.discard(FIREFOX)
             if directory == LIB and BYTECODE:
                 inventory.discard(LIB+"/__pycache__")
             if directory == SESSION_DIR and SESSION:
@@ -530,6 +542,127 @@ def valid_anchor(pin):
             and type(pin["database"]) is int and 0 <= pin["database"] < 10**12)
 
 
+def desktop_accounts(passwd):
+    """Same local, canonical accounts used by the kernel loader and monitor template."""
+    accounts = {}
+    names, ids = set(), set()
+    for row in passwd.splitlines():
+        fields = row.split(":")
+        if len(fields) != 7 or not fields[2].isascii() or not fields[2].isdecimal():
+            raise ValueError("Repair the local account database")
+        name, _, number, _, _, home, shell = fields
+        uid = int(number)
+        if number != str(uid) or uid in ids or name in names or not name:
+            raise ValueError("Resolve duplicate or ambiguous local accounts")
+        ids.add(uid)
+        names.add(name)
+        if (uid == 0 and name == "root") or shell in (
+                "/bin/false", "/usr/bin/false", "/sbin/nologin", "/usr/sbin/nologin", "/bin/sync"):
+            continue
+        if (not CORE_UID.fullmatch(number) or not INSTANCE.fullmatch(f"hearthav-monitor@{name}.service")
+                or home != "/home/"+name):
+            raise ValueError(f"Interactive UID {uid} needs a supported ID, account name and local /home directory")
+        accounts[uid] = name
+    if not 1 <= len(accounts) <= MAX_ACCOUNTS:
+        raise ValueError("Expected 1 to 64 interactive local accounts")
+    return dict(sorted(accounts.items()))
+
+
+def managed_generation():
+    try:
+        MANAGED.lstat()
+    except FileNotFoundError:
+        # A missing marker on an enrolled boot is a failure, never a downgrade.
+        if os.path.lexists(WANTS/"hearth-managed.service"):
+            raise ValueError("Managed enrollment missing")
+        return None
+    trusted_parent(Path("/"), "etc/hearthd/managed", 0)
+    raw = read_file(MANAGED, 65, 0, 0o644)
+    if not re.fullmatch(rb"[a-f0-9]{64}\n", raw):
+        raise ValueError("Invalid managed generation")
+    return raw[:-1].decode("ascii")
+
+
+def managed_roster():
+    if managed_generation() is None:
+        return None
+    accounts = desktop_accounts(read_file(Path("/etc/passwd"), MAX, 0, 0o644).decode())
+    config = MANAGED.parent
+    if (read_file(config/"enroll", 4096, 0, 0o644).decode() != " ".join(map(str, accounts))+"\n"
+            or read_file(config/"roster", 4096, 0, 0o644).decode() != canonical(accounts)+"\n"):
+        raise ValueError("Local accounts changed. Review the managed roster before admission")
+    return accounts
+
+
+def managed_lease(generation):
+    try:
+        trusted_parent(Path("/"), "run/hearth-managed/ready", 0)
+        return (isinstance(generation, str) and bool(re.fullmatch(r"[0-9a-f]{64}", generation))
+                and read_file(READY, 65, 0, 0o644) == (generation+"\n").encode()
+                and 0 <= time.time() - READY.lstat().st_mtime < 30)
+    except (OSError, ValueError):
+        return False
+
+
+def managed_status(status):
+    """Join a short independent lease to the caller's live kernel view. Display only."""
+    try:
+        generation = managed_generation()
+        if generation is None:
+            return None
+        data = status.get("unified")
+        if (not isinstance(data, dict) or status.get("active") is not True
+                or status.get("on_demand") or not status.get("engine")
+                or not -3600 <= time.time() - status.get("db_time", 0) < 72*3600
+                or any(status.get(k) for k in ("coverage_errors", "event_losses", "xdg_changed",
+                                               "profile_error", "config_error", "early_review_drops"))
+                or status.get("audit", {}).get("valid") is not True
+                or status.get("browser", {}).get("state") == "partial"
+                or status.get("browser", {}).get("gaps") or data.get("zones_unavailable")
+                or data.get("mode") != "lsm" or data.get("file_policy") is not True
+                or data.get("control") is not True or data.get("partial") is not False
+                or data.get("profile") not in ("strict", "lockdown") or data.get("pending") is not False
+                or readiness(health()) != "ready" or os.getuid() not in managed_roster()
+                or not managed_lease(generation)):
+            return "unavailable"
+        return "ready"
+    except (AttributeError, OSError, OverflowError, ValueError, TypeError):
+        return "unavailable"
+
+
+def valid_anchors(pins):
+    return (isinstance(pins, dict) and len(pins) <= MAX_ACCOUNTS
+            and all(valid_anchor(pin) and key == pin["instance"] for key, pin in pins.items()))
+
+
+def monitor_anchors(previous, observations, services, trusted, now, managed):
+    """Never discard an old checkpoint on account removal or partial startup."""
+    pins = previous.get("audit_anchors", {}).copy()
+    legacy = previous.get("audit_anchor")
+    if legacy:
+        pins[legacy["instance"]] = legacy
+    if not managed and (len(observations) > 1 or len(pins) > 1):
+        services.append("multiple_boot_monitors")
+        return pins
+    incoming = {sha(unit.encode()) for unit in observations}
+    if observations and not pins.keys() <= incoming:
+        services.append("monitor_identity_changed")
+        return pins
+    candidates = {}
+    for unit, status in observations.items():
+        key = sha(unit.encode())
+        candidate, issue = evaluate(pins.get(key), unit, status, now)
+        if issue:
+            services.append(issue)
+        elif managed and not int(status.split()[2]):
+            services.append("monitor_definitions_unavailable")
+        else:
+            candidates[key] = candidate
+    if trusted and not services and observations and valid_anchors(candidates):
+        return candidates
+    return pins
+
+
 def local_anchor():
     """Only the installed scanner for the enrolled user consumes the independent checkpoint."""
     if Path(__file__).resolve().parent != Path("/usr/lib/hearthav"):
@@ -537,8 +670,14 @@ def local_anchor():
     data = health()
     if "audit_anchor" not in data or "checkpoint_invalid" in data.get("problems", []):
         raise ValueError("Guard checkpoint unavailable")
-    pin = data["audit_anchor"]
     unit = "hearthav-monitor@"+pwd.getpwuid(os.getuid()).pw_name+".service"
+    pin = data["audit_anchor"]
+    if "audit_anchors" in data:
+        if not valid_anchors(data["audit_anchors"]):
+            raise ValueError("Invalid guard checkpoints")
+        pin = data["audit_anchors"].get(sha(unit.encode()))
+        if pin is None and data["audit_anchors"] and managed_generation() is None:
+            raise ValueError("Unexpected guard checkpoint")
     if pin is not None and (not valid_anchor(pin) or pin["instance"] != sha(unit.encode())):
         raise ValueError("Unexpected guard checkpoint")
     return pin
@@ -731,7 +870,18 @@ def units(observations=None, *, inputs=None, lsm=None, execution=None, runtime=P
     for role in OPTIONAL:
         if any(name.startswith(f"hearthav-{role}@") and name not in expected for name in enabled):
             gaps.append(role+"_orphan")
-    for unit, role in names[:18]:
+    try:
+        roster = managed_roster()
+    except (OSError, ValueError):
+        gaps.append("managed_roster_unavailable")
+        roster = None
+    if roster:
+        wanted = {f"hearthav-monitor@{name}.service" for name in roster.values()}
+        if (set(monitors) != wanted or "hearthd.service" not in enabled or
+                any(n.startswith("hearthav-monitor@") and n not in wanted for n in enabled)):
+            gaps.append("managed_roster_mismatch")
+    limit = 18 if not roster else 4+MAX_ACCOUNTS*(1+len(OPTIONAL))
+    for unit, role in names[:limit]:
         if role == "lsm" and lsm is not None:
             lsm["state"] = "unconfirmed"
         if role == "input" and inputs is not None:
@@ -748,6 +898,10 @@ def units(observations=None, *, inputs=None, lsm=None, execution=None, runtime=P
                 gaps.append(role+"_inactive")
             if (unit in enabled or role not in CORE_ROLES) and props.get("UnitFileState") != "enabled":
                 gaps.append(role+"_not_enabled")
+            if roster and role == "monitor":
+                if (props.get("User") != unit.split("@")[1][:-8] or props.get("Type") != "simple"
+                        or props.get("ActiveState") != "active"):
+                    gaps.append("monitor_identity_or_state")
             if role == "monitor" and observations is not None and props.get("ActiveState") == "active":
                 if props.get("NotifyAccess") != "main" or props.get("WatchdogUSec") in (None,"0","infinity"):
                     gaps.append("monitor_watchdog_disabled")
@@ -797,7 +951,7 @@ def units(observations=None, *, inputs=None, lsm=None, execution=None, runtime=P
                     inputs.update(input_status(props))
         except (OSError, subprocess.SubprocessError, ValueError):
             gaps.append(role+"_check_failed")
-    if len(names) > 18:
+    if len(names) > limit:
         gaps.append("unit_count_limit")
     return sorted(set(gaps))
 
@@ -1171,6 +1325,10 @@ def _checkpoint(path):
             or any(state.get(k) is not None and (type(state[k]) is not str or
                    not re.fullmatch("[0-9a-f]{64}", state[k])) for k in ("core_manifest", "core_observed"))
             or ("core_unified" in state and type(state["core_unified"]) is not bool)
+            or not valid_anchors(state.get("audit_anchors", {}))
+            or state.get("audit_anchor") is not None and "audit_anchors" in state and (
+                not valid_anchor(state["audit_anchor"]) or state["audit_anchors"] != {
+                    state["audit_anchor"]["instance"]: state["audit_anchor"]})
             or state.get("audit_anchor") is not None and not valid_anchor(state["audit_anchor"])
             or state.get("unified_anchor") is not None and (
                 not isinstance(state["unified_anchor"], dict) or set(state["unified_anchor"]) != {"sequence", "head"}
@@ -1234,17 +1392,11 @@ def watch():
         execution = {"state": "unconfirmed"}
         services = units(observations, inputs=inputs, lsm=lsm, execution=execution) + definitions() if count >= 2 else []
         services = during_shutdown(services, previous.get("problems", []))
-        anchor = previous.get("audit_anchor")
-        if len(observations) > 1:
-            services.append("multiple_boot_monitors")
-        elif observations:
-            unit, status = next(iter(observations.items()))
-            candidate, issue = evaluate(anchor, unit, status, time.monotonic())
-            if issue:
-                services.append(issue)
-            elif inspection["ok"] and not inspection["core_drift"] and not services and not previous.get("corrupt") and (
-                    previous.get("version") != RELEASE or previous.get("manifest") == inspection["manifest"]):
-                anchor = candidate
+        trusted = (inspection["ok"] and not inspection["core_drift"] and not previous.get("corrupt")
+                   and (previous.get("version") != RELEASE or previous.get("manifest") == inspection["manifest"]))
+        managed = os.path.lexists(MANAGED)
+        pins = monitor_anchors(previous, observations, services, trusted, time.monotonic(), managed)
+        anchor = next(iter(pins.values())) if len(pins) == 1 else None
         if count < 2:
             services = [x for x in previous.get("problems", []) if x not in
                         ("package_integrity", "checkpoint_invalid", "manifest_drift", "core_manifest_drift")]
@@ -1260,8 +1412,9 @@ def watch():
         if unified:
             state["unified_anchor"] = public["unified_anchor"] = unified
         state["platform"], public["platform"] = platform_check(previous.get("platform"), now, inventory)
-        if anchor != previous.get("audit_anchor"):
-            report(5, "activity_anchored", **anchor)
+        if pins != previous.get("audit_anchors", {}):
+            report(5, "activity_anchored", accounts=len(pins))
+        state["audit_anchors"] = public["audit_anchors"] = pins
         state["audit_anchor"] = public["audit_anchor"] = anchor
         public["unit_checks_pending"] = count < 2
         public["interpreter_gate"] = inputs

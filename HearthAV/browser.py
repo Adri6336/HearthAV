@@ -24,6 +24,7 @@ SENSITIVE = {"cookies", "nativeMessaging", "webRequestBlocking", "debugger", "pr
 WIDE = {"<all_urls>", "*://*/*", "https://*/*", "http://*/*"}
 CHECKPOINT = "browser-v1.json"
 MAX_FILES, MAX_ENTRIES = 4096, 30000
+MAX_MANIFEST = 256 * 1024
 
 
 def wide_permissions(data):
@@ -78,7 +79,15 @@ class Browser:
                         if self.entries > MAX_ENTRIES:
                             self.gaps += 1
                             raise OverflowError()
-                        yield path/item.name, item.stat(follow_symlinks=False).st_mode
+                        try:
+                            mode = item.stat(follow_symlinks=False).st_mode
+                        except FileNotFoundError:
+                            # Another process can remove a temporary file mid-walk.
+                            continue
+                        except OSError:
+                            self.gaps += 1
+                            continue
+                        yield path/item.name, mode
             finally:
                 os.close(fd)
         except FileNotFoundError:
@@ -160,19 +169,34 @@ class Browser:
                     with regular(path) as fd:
                         st = os.fstat(fd)
                         identity = hashlib.sha256(repr(stamp(st)).encode()).hexdigest()
-                        if self.checkpoint is not None and self.checkpoint.get(key)==identity:
-                            current[key] = identity
+                        cached = self.checkpoint.get(key) if self.checkpoint is not None else None
+                        unchanged = cached == identity
+                        if kind == "manifest":
+                            # A distinct digest remembers a failed permission check
+                            # without changing the checkpoint format. Old checkpoints
+                            # already contain ordinary identities for oversized files.
+                            partial = hashlib.sha256(b"partial:" + identity.encode()).hexdigest()
+                            unchanged = unchanged or cached == partial
+                            if st.st_size > MAX_MANIFEST or cached == partial:
+                                self.gaps += 1
+                        if unchanged:
+                            current[key] = cached
                             if self.force_scan:
                                 self.submit(path, False, st.st_size)
                             continue
-                        if kind == "manifest":
-                            if st.st_size>256*1024:
+                        if kind == "manifest" and st.st_size <= MAX_MANIFEST:
+                            data = os.pread(fd, st.st_size, 0)
+                            if len(data) != st.st_size or stamp(os.fstat(fd)) != stamp(st):
+                                raise ValueError()
+                            try:
+                                broad = wide_permissions(data)
+                            except (ValueError, RecursionError):
+                                # Cache the failed permission check separately. An invalid
+                                # manifest still needs a change event and a file scan.
+                                identity = partial
                                 self.gaps += 1
                             else:
-                                data = os.pread(fd, st.st_size, 0)
-                                if len(data)!=st.st_size or stamp(os.fstat(fd))!=stamp(st):
-                                    raise ValueError()
-                                if wide_permissions(data):
+                                if broad:
                                     self.emit("review",path,BROAD,hashlib.sha256(data).hexdigest())
                         if self.checkpoint is not None:
                             self.emit("change",path,BRIDGE if kind=="bridge" else CODE)

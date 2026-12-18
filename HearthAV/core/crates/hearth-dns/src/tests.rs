@@ -1,22 +1,30 @@
 // SPDX-License-Identifier: GPL-2.0-only
 use super::*;
 
+fn fresh_reply(
+    q: &[u8],
+    addresses: &[(IpAddr, u32)],
+    grant: impl FnMut(IpAddr, Duration) -> Result<()>,
+) -> Result<Vec<u8>> {
+    reply(q, addresses, Duration::ZERO, Duration::ZERO, grant)
+}
+
 #[test]
 fn no_positive_reply_on_rejected_grant() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let q = A;
     let ip = "93.184.216.34".parse()?;
-    assert!(reply(q, &[(ip, 40)], |_, _| Err(bad())).is_err());
-    assert!(reply(q, &[("8.8.8.8".parse()?, 40)], |_, _| Ok(())).is_err());
-    let mut seen = 0;
+    assert!(fresh_reply(q, &[(ip, 40)], |_, _| Err(bad())).is_err());
+    assert!(fresh_reply(q, &[("8.8.8.8".parse()?, 40)], |_, _| Ok(())).is_err());
+    let mut seen = Duration::ZERO;
     assert_eq!(
-        reply(q, &[(ip, 30)], |_, ttl| {
-            seen = ttl;
+        fresh_reply(q, &[(ip, 30)], |_, deadline| {
+            seen = deadline;
             Ok(())
         })?
         .get(7),
         Some(&1)
     );
-    assert_eq!(seen, 60);
+    assert_eq!(seen, Duration::from_secs(60));
     for i in 0..q.len() {
         assert!(question(q.get(..i).ok_or_else(bad)?).is_err())
     }
@@ -104,7 +112,7 @@ fn mixed_rrsets_refused_before_any_grant() -> std::result::Result<(), Box<dyn st
         assert!(allowed_address(good));
         let mut grants = 0;
         assert!(
-            reply(q, &[(good, 55), (ip, 55)], |_, _| {
+            fresh_reply(q, &[(good, 55), (ip, 55)], |_, _| {
                 grants += 1;
                 Ok(())
             })
@@ -137,11 +145,11 @@ fn compressed_chain_flattens_to_authorized_owner_with_shortest_ttl(
     ];
     assert_eq!(answers, ips.map(|ip| (ip, 18)));
     let mut grants = Vec::new();
-    let out = reply(A, &answers, |ip, ttl| {
-        grants.push((ip, ttl));
+    let out = fresh_reply(A, &answers, |ip, deadline| {
+        grants.push((ip, deadline));
         Ok(())
     })?;
-    assert_eq!(grants, ips.map(|ip| (ip, 48)));
+    assert_eq!(grants, ips.map(|ip| (ip, Duration::from_secs(48))));
     assert_eq!(wire::upstream(A, &out)?, answers);
     assert_eq!(out.len(), A.len() + 2 * 16);
     for n in 0..p.len() {
@@ -161,12 +169,12 @@ fn ipv6_alias_and_direct_guest_answers() -> std::result::Result<(), Box<dyn std:
     record(&mut p, &edge, 28, 5000, &addr.octets());
     let answers = wire::upstream(AAAA, &p)?;
     assert_eq!(answers, [(IpAddr::V6(addr), MAX_TTL)]);
-    assert!(reply(AAAA, &answers, |_, _| Ok(())).is_ok());
+    assert!(fresh_reply(AAAA, &answers, |_, _| Ok(())).is_ok());
     for n in 1..=16 {
         let mut p = response(A);
         record(&mut p, ORIGINAL, 1, 5, &[192, 31, 196, n]);
         let answers = wire::upstream(A, &p)?;
-        assert_eq!(reply(A, &answers, |_, _| Ok(()))?, p);
+        assert_eq!(fresh_reply(A, &answers, |_, _| Ok(()))?, p);
     }
     Ok(())
 }
@@ -254,6 +262,58 @@ fn reject_trailing_records_invalid_flags_ttls_and_lengths(
 }
 
 #[test]
+fn queued_answers_age_before_any_grant() -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let (tx, rx) = mpsc::channel();
+    let ip = IpAddr::from([192, 31, 196, 1]);
+    let other = IpAddr::from([192, 31, 196, 2]);
+    // Simulate a long suspend, expiry at the exact TTL, an invalid clock
+    // observation and a delayed but still usable address, all in one poll.
+    for (start_ms, ttl) in [(100, 2), (110_875, 5), (116_000, 5), (111_125, 10)] {
+        let mut p = response(A);
+        let edge = record(&mut p, ORIGINAL, 5, ttl, b"\x04edge\xc0\x10");
+        record(&mut p, &edge, 1, 60, &[192, 31, 196, 1]);
+        record(&mut p, &edge, 1, 30, &[192, 31, 196, 2]);
+        tx.send(Response {
+            packet: A.to_vec(),
+            dest: Dest::Udp("127.0.0.1:5555".parse()?),
+            answers: Ok(AnswerSet {
+                started: Duration::from_millis(start_ms),
+                addresses: wire::upstream(A, &p)?,
+            }),
+        })?;
+    }
+    let mut grants = Vec::new();
+    let mut replies = Vec::new();
+    let stats = drain(
+        &rx,
+        || Ok(Duration::from_millis(115_875)),
+        |addr, deadline| {
+            grants.push((addr, deadline));
+            Ok(())
+        },
+        |_, out| {
+            replies.push(out.to_vec());
+            Ok(())
+        },
+    )?;
+    assert_eq!(stats.processed, 4);
+    assert_eq!(stats.denied, 3);
+    assert_eq!(stats.send_failures, 0);
+    assert_eq!(
+        grants,
+        [
+            (ip, Duration::from_millis(151_125)),
+            (other, Duration::from_millis(151_125))
+        ]
+    );
+    assert_eq!(replies.len(), 4);
+    let fresh = replies.pop().ok_or_else(bad)?;
+    assert!(replies.iter().all(|r| r.get(3) == Some(&0x85)));
+    assert_eq!(wire::upstream(A, &fresh)?, [(ip, 6), (other, 6)]);
+    Ok(())
+}
+
+#[test]
 fn batch_limit_and_independent_send_error_accounting(
 ) -> std::result::Result<(), Box<dyn std::error::Error>> {
     let (tx, rx) = mpsc::channel();
@@ -264,7 +324,10 @@ fn batch_limit_and_independent_send_error_accounting(
             answers: if i == 0 {
                 Err(bad())
             } else {
-                Ok(vec![(IpAddr::from([192, 31, 196, 1]), 5)])
+                Ok(AnswerSet {
+                    started: Duration::ZERO,
+                    addresses: vec![(IpAddr::from([192, 31, 196, 1]), 5)],
+                })
             },
         })?;
     }
@@ -272,6 +335,7 @@ fn batch_limit_and_independent_send_error_accounting(
     let mut sends = 0;
     let stats = drain(
         &rx,
+        || Ok(Duration::ZERO),
         |_, _| {
             grants += 1;
             Ok(())
@@ -298,20 +362,25 @@ fn batch_limit_and_independent_send_error_accounting(
         }
     );
     assert_eq!((grants, sends), (7, 8));
+    let drain_empty = || {
+        drain(
+            &rx,
+            || Ok(Duration::ZERO),
+            |_, _| unreachable!(),
+            |_, _| unreachable!(),
+        )
+    };
     assert_eq!(
-        drain(&rx, |_, _| unreachable!(), |_, _| unreachable!())?,
+        drain_empty()?,
         PollStats {
             processed: 1,
             denied: 1,
             send_failures: 0
         }
     );
-    assert_eq!(
-        drain(&rx, |_, _| unreachable!(), |_, _| unreachable!())?,
-        PollStats::default()
-    );
+    assert_eq!(drain_empty()?, PollStats::default());
     drop(tx);
-    assert!(drain(&rx, |_, _| unreachable!(), |_, _| unreachable!()).is_err());
+    assert!(drain_empty().is_err());
     Ok(())
 }
 
@@ -329,11 +398,15 @@ fn alias_mixed_addresses_trigger_one_refusal_and_no_grants(
     tx.send(Response {
         packet: A.to_vec(),
         dest: Dest::Udp("127.0.0.1:5555".parse()?),
-        answers: Ok(answers),
+        answers: Ok(AnswerSet {
+            started: Duration::ZERO,
+            addresses: answers,
+        }),
     })?;
     let mut replies = Vec::new();
     let stats = drain(
         &rx,
+        || Ok(Duration::ZERO),
         |_, _| panic!("invalid RRset granted"),
         |_, packet| {
             replies.push(packet.to_vec());
@@ -367,7 +440,7 @@ fn mutated_packets_stay_within_parser_bounds() -> std::result::Result<(), Box<dy
                 if let Ok(answers) = wire::upstream(A, &mutation) {
                     assert!(answers.len() <= MAX_ADDRESSES);
                     assert!(answers.iter().all(|(_, ttl)| (1..=MAX_TTL).contains(ttl)));
-                    let _ = reply(A, &answers, |ip, _| {
+                    let _ = fresh_reply(A, &answers, |ip, _| {
                         assert!(allowed_address(ip));
                         Ok(())
                     });
@@ -375,5 +448,58 @@ fn mutated_packets_stay_within_parser_bounds() -> std::result::Result<(), Box<dy
             }
         }
     }
+    Ok(())
+}
+
+#[test]
+fn approved_questions_are_exact_reconstructions() -> Result<()> {
+    let allow = templates(&["api.example.org"]);
+    let expected = A.get(12..).ok_or_else(bad)?;
+    assert_eq!(approved(A, &allow)?, expected);
+    assert!(approved(AAAA, &allow).is_ok());
+    for n in 0..A.len() {
+        assert!(approved(A.get(..n).ok_or_else(bad)?, &allow).is_err());
+    }
+    let mut packet = A.to_vec();
+    *packet.get_mut(13).ok_or_else(bad)? = b'A';
+    *packet.get_mut(2).ok_or_else(bad)? = 0;
+    assert_eq!(approved(&packet, &allow)?, expected);
+    packet.push(0);
+    assert!(approved(&packet, &allow).is_err());
+    for (offset, replacement) in [
+        (2, 0x81),
+        (3, 1),
+        (11, 1),
+        (12, 0xc0),
+        (13, b'z'),
+        (A.len() - 1, 2),
+    ] {
+        let mut changed = A.to_vec();
+        *changed.get_mut(offset).ok_or_else(bad)? = replacement;
+        assert!(approved(&changed, &allow).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn worker_results_are_untrusted() -> Result<()> {
+    let mut bytes = vec![1, 0, 0, 0, 5, 192, 31, 196, 1];
+    assert_eq!(
+        checked_records(1, &bytes)?,
+        [(IpAddr::from([192, 31, 196, 1]), 5)]
+    );
+    assert!(checked_records(28, &bytes).is_err());
+    assert!(checked_records(1, &[]).is_err());
+    assert!(checked_records(1, &[28]).is_err());
+    assert!(checked_records(1, &[1, 0]).is_err());
+    assert!(checked_records(1, &[1, 0, 0, 0, 0, 192, 31, 196, 1]).is_err());
+    assert!(checked_records(1, &[1, 0, 0, 14, 17, 192, 31, 196, 1]).is_err());
+    bytes.extend([0, 0, 0, 5, 127, 0, 0, 1]);
+    assert!(checked_records(1, &bytes).is_err());
+    bytes.truncate(9);
+    bytes.extend([0, 0, 0, 6, 192, 31, 196, 2]);
+    assert!(checked_records(1, &bytes).is_err());
+    bytes.resize(MAX_RESPONSE + 1, 0);
+    assert!(checked_records(1, &bytes).is_err());
     Ok(())
 }

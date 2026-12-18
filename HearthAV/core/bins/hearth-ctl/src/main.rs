@@ -31,6 +31,23 @@ fn admin(data: &str) -> Result<()> {
     ipc::send(&sock, data.as_bytes(), None)?;
     let (buf, _) = ipc::receive(&sock, false)?;
     let text = std::str::from_utf8(&buf)?;
+    if data == "delivery" && !text.starts_with("refused ") {
+        if text.len() > 1024 {
+            return Err("oversized delivery counters".into());
+        }
+        let counts = serde_json::from_str::<std::collections::BTreeMap<String, u64>>(text)?;
+        if counts.len() != 15
+            || !counts.keys().all(|k| {
+                !k.is_empty()
+                    && k.len() <= 24
+                    && k.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+            })
+        {
+            return Err("invalid delivery counters".into());
+        }
+        println!("{}", serde_json::to_string(&counts)?);
+        return Ok(());
+    }
     if data == "settings" && !text.starts_with("refused ") {
         let (id, doc) = text.split_once('\n').ok_or("invalid settings")?;
         if !is_digest(id) || doc.len() > 60000 || Policy::parse(doc)?.settings()?.render() != doc {
@@ -46,11 +63,34 @@ fn admin(data: &str) -> Result<()> {
         return Err(text.to_owned().into());
     }
     // A supervisor must never admit a job on an unknown or truncated reply.
-    if data.starts_with("zone-ready ") && text != "ready" {
-        return Err("zone readiness was not confirmed".into());
+    if (data.starts_with("zone-ready ")
+        || data.starts_with("managed-ready ")
+        || data.starts_with("managed-trial "))
+        && text != "ready"
+    {
+        return Err("readiness was not confirmed".into());
     }
     println!("{text}");
     Ok(())
+}
+fn managed_query(digest: &str, uids: &[&str]) -> Result<String> {
+    if !is_digest(digest) {
+        return Err("expected a managed SHA256".into());
+    }
+    Ok(format!("managed-ready {digest} {}", roster(uids)?))
+}
+fn roster(uids: &[&str]) -> Result<String> {
+    if !(1..=64).contains(&uids.len()) {
+        return Err("expected 1 to 64 enrolled users".into());
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for &value in uids {
+        let uid: u32 = value.parse()?;
+        if !(1000..60000).contains(&uid) || value != uid.to_string() || !seen.insert(uid) {
+            return Err("invalid managed roster".into());
+        }
+    }
+    Ok(uids.join(" "))
 }
 fn zone_query(id: &str, inode: &str) -> Result<String> {
     let zone = id.parse::<u32>()?;
@@ -60,19 +100,33 @@ fn zone_query(id: &str, inode: &str) -> Result<String> {
     }
     Ok(format!("zone-ready {zone} {leaf}"))
 }
-fn status() -> Result<()> {
+fn status(require_enforcement: bool) -> Result<()> {
     let uid = unsafe { libc::getuid() };
-    let sock = ipc::connect(
-        &Path::new(ROOT).join(format!("uid-{uid}/alerts")),
-        ipc::account("hearthd")?,
-    )?;
+    let folder = Path::new(ROOT).join(format!("uid-{uid}"));
+    let owner = ipc::account("hearthd")?;
+    let (sock, v2) = match ipc::connect(&folder.join("alerts-v2"), owner) {
+        Ok(sock) => (sock, true),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            (ipc::connect(&folder.join("alerts"), owner)?, false)
+        }
+        Err(e) => return Err(e.into()),
+    };
     let (buf, _) = ipc::receive(&sock, false)?;
-    println!("{}", status_summary(&buf)?);
+    let (message, enforced) = status_summary(&buf, v2)?;
+    println!("{message}");
+    if require_enforcement && !enforced {
+        return Err(
+            "Kernel file rules and a confirmed blocking firewall are both required.".into(),
+        );
+    }
     Ok(())
 }
-fn status_summary(buf: &[u8]) -> Result<String> {
+fn status_summary(buf: &[u8], v2: bool) -> Result<(String, bool)> {
+    if buf.len() > 4096 {
+        return Err("oversized status".into());
+    }
     let data = serde_json::from_slice::<Vec<serde_json::Value>>(buf)?;
-    if !matches!(data.len(), 7 | 9 | 10) {
+    if !matches!((v2, data.len()), (false, 7 | 9 | 10) | (true, 11)) {
         return Err("unknown status format".into());
     }
     let mode = match data[1].as_str() {
@@ -88,11 +142,29 @@ fn status_summary(buf: &[u8]) -> Result<String> {
         }
         _ => return Err("unknown firewall profile".into()),
     };
-    let mut message = format!("{mode}. Firewall profile {profile}.");
-    if data[3].as_bool().ok_or("invalid pending status")? {
+    let pending = data[3].as_bool().ok_or("invalid pending status")?;
+    let partial = data[4].as_bool().ok_or("invalid coverage")?;
+    let control = data[5].as_bool().ok_or("invalid firewall status")?;
+    let files = data
+        .get(10)
+        .map(|v| v.as_bool().ok_or("invalid file policy"))
+        .transpose()?;
+    if files == Some(true) && (data[1] != "lsm" || partial) {
+        return Err("inconsistent file policy".into());
+    }
+    let file_status = match files {
+        Some(true) => "Kernel file rules are active for this account.",
+        Some(false) => "Kernel file rules are off for this account.",
+        None => "Kernel file rules are unconfirmed.",
+    };
+    let mut message = format!("{mode}. {file_status} Firewall profile {profile}.");
+    if profile == "shadow" {
+        message.push_str(" Preview does not block connections.");
+    }
+    if pending {
         message.push_str(" Waiting for confirmation.");
     }
-    if data[4].as_bool().ok_or("invalid coverage")? {
+    if partial {
         message.push_str(" Home folder monitoring is incomplete.");
     }
     if let Some(paused) = data.get(9) {
@@ -102,7 +174,9 @@ fn status_summary(buf: &[u8]) -> Result<String> {
             );
         }
     }
-    Ok(message)
+    let enforced =
+        files == Some(true) && control && !pending && !matches!(profile, "off" | "shadow");
+    Ok((message, enforced))
 }
 fn apps() -> Result<()> {
     let uid = unsafe { libc::getuid() };
@@ -174,7 +248,11 @@ fn main() -> Result<()> {
             io::stdout().write_all(&hearth_feed::prepare(source, consent, expires.parse()?, now, &text)?)?;
             Ok(())
         }
-        ["status"]=>status(),
+        ["status"]=>status(false),
+        ["status","--require-enforcement"]=>status(true),
+        ["managed-ready",digest,uids @ ..]=>admin(&managed_query(digest,uids)?),
+        ["managed-trial",uids @ ..]=>admin(&format!("managed-trial {}",roster(uids)?)),
+        ["delivery"]=>admin("delivery"),
         ["settings"]=>admin("settings"),
         ["edit",id,"--confirm","30s"] if is_digest(id)=>{
             let doc=policy("-")?.render();
@@ -216,13 +294,28 @@ fn main() -> Result<()> {
             if unsafe{libc::geteuid()}==0{return Err("start jobs as an ordinary user".into())}
             Err(std::process::Command::new("/usr/bin/hearth-sandbox").args([project,&"--",command]).args(rest).exec().into())
         }
-        _=>Err("use status, zone-ready ZONE INODE, release ZONE, prepare-feed SOURCE CONSENT EXPIRY, diff FILE, apply FILE --confirm 30s, profile NAME --confirm 30s, confirm ID, rollback ID, end-preview, use-feed --confirm 30s, settings, edit REVISION --confirm 30s, apps, app ACTION TOKEN, transition-request --next SHA256|absent, unlock --reason upgrade --signed - or run --zone offline PROJECT -- PROGRAM [ARGS]".into())
+        _=>Err("use status [--require-enforcement], managed-ready SHA256 UID [UID ...], managed-trial UID [UID ...], delivery, zone-ready ZONE INODE, release ZONE, prepare-feed SOURCE CONSENT EXPIRY, diff FILE, apply FILE --confirm 30s, profile NAME --confirm 30s, confirm ID, rollback ID, end-preview, use-feed --confirm 30s, settings, edit REVISION --confirm 30s, apps, app ACTION TOKEN, transition-request --next SHA256|absent, unlock --reason upgrade --signed - or run --zone offline PROJECT -- PROGRAM [ARGS]".into())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn readiness_requires_a_digest_and_distinct_canonical_uids() -> Result<()> {
+        let digest = "1".repeat(64);
+        assert_eq!(
+            managed_query(&digest, &["59999", "1000"])?,
+            format!("managed-ready {digest} 59999 1000")
+        );
+        for bad in ["0", "+1000", "60000", "1000", "1001 1002"] {
+            assert!(managed_query(&digest, &["1000", bad]).is_err());
+        }
+        assert!(managed_query(&digest, &[]).is_err());
+        assert!(managed_query("wrong", &["1000"]).is_err());
+        Ok(())
+    }
 
     #[test]
     fn readiness_requires_an_exact_zone_and_inode() -> Result<()> {
@@ -245,9 +338,48 @@ mod tests {
         let old = br#"[1,"lsm","balanced",false,false,true,[]]"#;
         let paused = br#"[1,"lsm","strict",false,false,true,[],0,null,true]"#;
         let invalid = br#"[1,"lsm","strict",false,false,true,[],0,null,1]"#;
-        assert!(!status_summary(old)?.contains("ready"));
-        assert!(status_summary(paused)?.contains("on hold"));
-        assert!(status_summary(invalid).is_err());
+        assert!(status_summary(old, false)?.0.contains("unconfirmed"));
+        assert!(status_summary(paused, false)?.0.contains("on hold"));
+        assert!(status_summary(invalid, false).is_err());
+        assert!(!status_summary(paused, false)?.1);
+        assert!(status_summary(paused, true).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn enforcement_requires_verified_files_and_committed_firewall() -> Result<()> {
+        let active = serde_json::json!([
+            1,
+            "lsm",
+            "balanced",
+            false,
+            false,
+            true,
+            [],
+            0,
+            null,
+            false,
+            true
+        ]);
+        let bytes = serde_json::to_vec(&active)?;
+        assert!(status_summary(&bytes, true)?.1);
+        assert!(status_summary(&bytes, false).is_err());
+        for (field, value) in [
+            (2, "off".into()),
+            (2, "shadow".into()),
+            (3, true.into()),
+            (5, false.into()),
+            (10, false.into()),
+        ] {
+            let mut packet = active.clone();
+            packet[field] = value;
+            assert!(!status_summary(&serde_json::to_vec(&packet)?, true)?.1);
+        }
+        for (field, value) in [(1, "cgroup".into()), (4, true.into()), (10, 1.into())] {
+            let mut packet = active.clone();
+            packet[field] = value;
+            assert!(status_summary(&serde_json::to_vec(&packet)?, true).is_err());
+        }
         Ok(())
     }
 }

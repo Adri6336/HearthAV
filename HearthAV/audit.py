@@ -187,12 +187,19 @@ def heartbeat(*, health=None):
         current = "stopped" if not data.get("pid") else "recent" if recent else "stale"
         engine = str(data.get("engine", ""))
         net = data.get("unified")
-        if not isinstance(net, dict):
+        # Historical desktop observations are not live evidence of protection.
+        if current != "recent" or not isinstance(net, dict):
             net = {}
+        files = net.get("file_policy")
+        if (type(files) is not bool or net.get("mode") not in core_alerts.MODES
+                or files and (net["mode"] != "lsm" or net.get("partial") is not False)):
+            files = None
         return {"heartbeat": current, "updated_at": utc(data["updated"]),
                 "background_signatures": "on_demand" if data.get("on_demand") is True else "standard",
                 "kernel_mode": net.get("mode") if net.get("mode") in core_alerts.MODES else None,
+                "kernel_file_policy": files,
                 "firewall_profile": net.get("profile") if net.get("profile") in core_alerts.PROFILES else None,
+                "firewall_pending": net.get("pending") if type(net.get("pending")) is bool else None,
                 "quarantine_verifier": verifier_status(data, health) if health is not None else None,
                 "engine": engine if re.fullmatch(r"\d+(?:\.\d+){1,3}", engine) else None,
                 "database": int(data["database"]) if data.get("database") else None,
@@ -200,6 +207,9 @@ def heartbeat(*, health=None):
                 "pending": int(data["pending"]), "watch_errors": int(data["coverage_errors"]),
                 "folder_locations_changed": data.get("xdg_changed") is True,
                 "settings_unverified": data.get("config_error") is True,
+                "learning_paused": data.get("learning_paused") is True,
+                "event_losses": int(data.get("event_losses", 0)),
+                "unknown_inspections": int(data.get("counts", {}).get("unknown", 0)),
                 "learning": {k: {j: int(data.get("baseline",{}).get(k,{}).get(j,0))
                                  for j in ("samples","alerts","ready","seconds")} for k in ("file","process")},
                 "protections": {k:data.get("protections",{}).get(k) is True
@@ -444,6 +454,11 @@ def check_args(tool, args):
                 invalid("Invalid UTC date or time.")
 
 
+ACCOUNT_RECOVERY = ("If you suspect account access, use a separate trusted device to recover the account, "
+                    "revoke other sessions and check recent sign-ins and recovery details. "
+                    "Set up a passkey where available. Save the local report for a trusted helper.")
+
+
 def kernel_guidance(rule):
     if rule == "coverage.udp_reporting":
         return ("Some apps use a type of connection called UDP that HearthAV can’t fully report on this computer. "
@@ -464,6 +479,8 @@ def kernel_guidance(rule):
                 "ask an administrator to check the system logs and computer load.")
     if rule == "coverage.journal_loss":
         return "Ask an administrator to check the system log around this time. Activity may be missing some entries."
+    if rule in ("journal.ssh_session", "journal.privileged_session"):
+        return "A session started. This alert did not stop it. " + ACCOUNT_RECOVERY
     if rule == "journal.ssh_unattributed":
         return ("A failed remote sign-in does not mean someone gained access. If attempts keep happening, ask an "
                 "administrator to review remote access and check the sign-in log.")
@@ -502,7 +519,7 @@ def kernel_guidance(rule):
                 "come from a legitimate program. Review its purpose before expanding access.")
     if rule in ("sensor.credential_egress", "sensor.credential_local_dns"):
         return ("Check whether the application needed credential access and a network lookup or connection. "
-                "An attempt cannot establish that a resolver forwarded a request or that data left the device.")
+                "An attempt cannot establish that a resolver forwarded a request or that data left the device. " + ACCOUNT_RECOVERY)
     if rule == "sensor.document_burst":
         return ("Check for a scheduled sync or bulk edit. If changes are unexpected, review the affected "
                 "documents and protect offline backups.")

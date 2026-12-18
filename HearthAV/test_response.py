@@ -19,6 +19,8 @@ import vault
 import scanner
 import events
 import guard
+import monitor
+import notify
 
 
 class Responses(unittest.TestCase):
@@ -54,8 +56,88 @@ class Responses(unittest.TestCase):
         self.sha = scanner.hashlib.sha256(b"inert").hexdigest()
         p.save(self.config, self.log)
         self.log.emit("match", self.path, self.rule, self.sha)
-        self.ident = r.request(self.log, self.path, self.sha, self.rule, self.config)
+        self.ident = r.request(self.log, self.path, self.sha, self.rule, self.config,
+                               scan_tag=scanner.stamp(self.path.stat()))
         self.assertGreater(self.ident, 0)
+
+    def live_check(self):
+        worker = monitor.Scans(None, self.log.emit)
+        worker.settings = self.config
+        worker.responder = self.log
+        worker.check(self.path, self.engine)
+        return worker.request_id
+
+    def test_expired_match_needs_a_new_live_scan(self):
+        later = self.log.recent()[0][0] + r.TTL + 1
+        with patch.object(time, "time", return_value=later):
+            self.assertFalse(r.request(self.log, self.path, self.sha, self.rule, self.config))
+            self.assertEqual(r.pending(self.log, r.LIMIT), [])
+            self.log.emit("match", self.path, self.rule, self.sha)
+            self.assertEqual(len(self.log.recent()), 1)  # Manual duplicates still coalesce.
+            renewed = self.live_check()
+            self.assertGreater(renewed, self.ident)
+            self.assertEqual(r.pending(self.log, r.LIMIT), [renewed])
+            self.assertFalse(self.live_check())
+            self.assertEqual(len(self.log.recent()), 2)
+            r.handle(self.log, self.engine, renewed)
+        self.assertFalse(self.path.exists())
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_quarantined_download_reappears_at_same_path(self):
+        r.handle(self.log, self.engine, self.ident)
+        self.path.write_bytes(b"inert")
+        self.path.chmod(0o600)
+        renewed = self.live_check()
+        self.assertGreater(renewed, self.ident)
+        self.assertFalse(self.live_check())
+        self.assertEqual(len(self.log.recent()), 2)
+        r.handle(self.log, self.engine, renewed)
+        self.assertEqual(len(list(vault.items())), 2)
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_unseen_and_repeated_notifications(self):
+        later = self.log.recent()[0][0] + r.TTL + 1
+        with patch.object(notify, "STATE", events.STATE), patch.object(notify, "send", return_value=True) as send:
+            cursor = {}
+            notify.findings(cursor)
+            self.assertEqual(send.call_count, 1)
+            self.assertTrue(send.call_args.args[0])
+            self.assertFalse(self.live_check())
+            notify.findings(cursor)
+            self.assertEqual(send.call_count, 1)
+            with patch.object(time, "time", return_value=later):
+                self.assertGreater(self.live_check(), self.ident)
+            notify.findings(cursor)
+            self.assertEqual(send.call_count, 2)
+            self.assertTrue(send.call_args.args[0])
+            notify.findings({})
+            self.assertEqual(send.call_count, 3)  # One notice even if both are unseen.
+
+    def test_renewal_requires_current_binding_and_journal(self):
+        old = scanner.stamp(self.path.stat())
+        self.path.chmod(0o400)
+        later = self.log.recent()[0][0] + r.TTL + 1
+        with patch.object(time, "time", return_value=later):
+            self.assertFalse(r.request(self.log, self.path, self.sha, self.rule, self.config, scan_tag=old))
+            with self.log.db as db:
+                db.execute("UPDATE activity SET data='{}' WHERE action='response_requested'")
+            self.assertFalse(self.live_check())
+            self.assertEqual(len(self.log.recent()), 1)
+            self.assertFalse(self.log.integrity()["valid"])
+
+    def test_renewal_respects_rejections_approvals_and_budget(self):
+        r.handle(self.log, self.engine, self.ident)
+        self.path.write_bytes(b"inert")
+        self.path.chmod(0o600)
+        with patch.object(r, "LIMIT", 1):
+            self.assertFalse(self.live_check())
+            self.assertEqual(len(self.log.recent()), 1)
+        row = self.log.recent(with_ids=True)[0]
+        self.log.decide(row[5], row[6]["review_token"], True)
+        self.assertFalse(self.live_check())
+        self.assertFalse(self.log.recent())
+        self.assertTrue(self.path.exists())
+        self.assertTrue(self.log.integrity()["valid"])
 
     def test_user_private_group_download_and_shared_file_rejections(self):
         self.path.chmod(0o664)
@@ -134,6 +216,7 @@ class Responses(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), b"inert")
         self.assertTrue(self.log.integrity()["valid"])
         self.assertFalse(r.request(self.log, self.path, self.sha, self.rule, self.config))
+        self.assertFalse(self.live_check())  # Same device and inode within the original window.
 
     def test_restore_accepts_old_uuid_and_unrestricted_random_hex_identifiers(self):
         for key in ("2c8decda7c474c60b54c89cedbbc7c2a", "80cdaf55ef9102145d717b76aff67210"):

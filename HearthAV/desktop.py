@@ -315,10 +315,11 @@ class Window(Gtk.Window):
         self.title_line = label("Checking local protection…", wrap=True, role="heading")
         self.sub = label(wrap=True, role="muted")
         self.hero_hint = label(wrap=True, role="muted")
+        self.kernel_summary = label(wrap=True)
         self.network_shortcut = button("Open Network", lambda *_: self.show_page("Network"), True)
         self.network_shortcut.set_halign(Gtk.Align.START)
         self.network_shortcut.set_no_show_all(True)
-        put(details, self.title_line, self.sub, self.hero_hint, self.network_shortcut)
+        put(details, self.title_line, self.sub, self.hero_hint, self.kernel_summary, self.network_shortcut)
         line.pack_start(details, True, True, 0)
         put(line, self.mark(98))
         actions = box()
@@ -759,6 +760,9 @@ class Window(Gtk.Window):
             self.evidence.show()
         else:
             self.evidence.hide()
+        managed = data.get("managed") is not None
+        if managed:
+            detail += " Your administrator manages these rules. Changes need a separate policy review."
         self.network_title.set_text(title)
         self.network_detail.set_text(detail)
         if mode in ("lsm", "cgroup", "firewall") and profile != self.network_profile:
@@ -766,10 +770,10 @@ class Window(Gtk.Window):
             self.network_feedback = False
         self.network_mode = mode
         self.network_profile = profile
-        self.manage_apps.set_visible(installed and mode == "lsm")
-        self.network_controls.set_visible(installed and mode in ("lsm", "cgroup", "firewall"))
-        self.network_advanced.set_visible(installed)
-        self.network_ready = net.get("control") is True and not net.get("pending")
+        self.manage_apps.set_visible(installed and not managed and mode == "lsm")
+        self.network_controls.set_visible(installed and not managed and mode in ("lsm", "cgroup", "firewall"))
+        self.network_advanced.set_visible(installed and not managed)
+        self.network_ready = not managed and net.get("control") is True and not net.get("pending")
         editable = self.network_ready and not self.network_busy and profile != "shadow"
         self.network_choice.set_sensitive(editable)
         self.network_heading.set_text("Return to previous settings" if preview else "Choose a firewall profile")
@@ -778,7 +782,7 @@ class Window(Gtk.Window):
         self.network_choice.set_visible(not preview)
         self.network_explain.set_visible(not preview)
         self.network_try.set_sensitive(editable)
-        self.apps_ready = installed and mode == "lsm" and not net.get("pending")
+        self.apps_ready = installed and not managed and mode == "lsm" and not net.get("pending")
         self.manage_apps.set_sensitive(self.apps_ready and not self.network_busy)
         self.policy_load_button.set_sensitive(editable)
         self.vpn_button.set_sensitive(editable and bool(self.policy_revision))
@@ -1339,7 +1343,10 @@ class Window(Gtk.Window):
 
         def work():
             try:
+                import web_reputation
                 d = events.status()
+                d["web_summary"] = web_reputation.summary()
+                d["managed"] = guard.managed_status(d)
                 history = self.log.recent(
                     250, flags[1], raw_paths=True, safe_only=flags[0], with_ids=True
                 ) if load_rows else None
@@ -1368,6 +1375,7 @@ class Window(Gtk.Window):
             self.network_status({"active": False, "unified": {"mode": "unavailable"}})
             self.network_shortcut.hide()
             self.hero_hint.set_text("Your current protection status could not be checked.")
+            self.kernel_summary.set_text(core_alerts.coverage_summary({}))
             self.title_line.set_text("Status unavailable")
             self.result.set_text(msg)
         return False
@@ -1385,6 +1393,7 @@ class Window(Gtk.Window):
         self.allow.set_label("Undo safe…" if show_safe else "Mark safe…")
         self.limits.set_sensitive(not show_safe)
         self.network_status(d)
+        self.kernel_summary.set_text(core_alerts.coverage_summary(d))
         counts = d.get("counts", {})
         title = "Monitor inactive"
         quiet = False
@@ -1398,13 +1407,11 @@ class Window(Gtk.Window):
             elif (d.get("coverage_errors") or d.get("profile_error") or d.get("config_error")
                   or d.get("browser", {}).get("state") == "partial"):
                 title = "Check protection coverage"
-            elif hit:
-                title = "Review a signature match"
             else:
                 title = (
-                    "Monitoring and scanning"
+                    "File monitoring and scanning"
                     if d["pending"] or d["enumerating"]
-                    else "Monitoring is active"
+                    else "File monitoring is active"
                 )
                 quiet = True
         volume = d.get("volume_policy")
@@ -1416,21 +1423,30 @@ class Window(Gtk.Window):
             title, quiet = "Check kernel protection coverage", False
         net = d.get("unified", {})
         network_hint = None
-        if isinstance(net, dict) and (net.get("mode") in ("unavailable", "safe") or net.get("partial") is True):
+        if d["active"] and isinstance(net, dict) and (
+                net.get("mode") in ("unavailable", "safe") or net.get("partial") is True):
             title, quiet = "Check additional protection", False
+            if net.get("mode") == "unavailable":
+                network_hint = "HearthAV has no service report for this account. Ask an administrator to check enrollment."
         elif quiet and self.zone_warning.get_visible():
             title, quiet = "An online task is on hold", False
             network_hint = "Monitoring continues. Check the task before starting it again."
         elif quiet and self.network_profile == "shadow":
             title, quiet = "Firewall preview is on", False
             network_hint = "HearthAV’s firewall isn’t blocking connections. You can end the preview at any time."
+        if d.get("managed") == "unavailable":
+            title, quiet = "Managed protection unavailable", False
+            network_hint = "Keep unfamiliar files closed. Ask your administrator to check protection and recovery."
+        if d["active"] and hit:
+            title, quiet = "Review a signature match", False
+            network_hint = None
         if d.get("audit", {}).get("valid") is False:
             title, quiet = "Critical · Check activity integrity", False
             network_hint = None
         if boot == "alert":
             title, quiet = "Critical · Check the boot guard", False
             network_hint = None
-        elif boot == "pending":
+        elif boot == "pending" and not hit and d.get("audit", {}).get("valid") is not False:
             title, quiet = "Checking startup services", False
             network_hint = None
         getattr(self.hero.get_style_context(), "remove_class" if quiet else "add_class")("warning")
@@ -1492,6 +1508,10 @@ class Window(Gtk.Window):
             + f"\n{d.get('startup',0)} startup entries    ·    {counts.get('limit',0)} scan limits    ·    {counts.get('error',0)} errors"
             + f"\nBrowser extensions    {safe(browser.get('state', 'unknown'))}    ·    "
             + f"{browser.get('files',0)} files    ·    {browser.get('gaps',0)} coverage gaps"
+            + ("\n"+d["web_summary"] if d.get("web_summary") else "")
+            + ("\nLearning paused while activity reports are incomplete." if d.get("learning_paused") else "")
+            + (f"\n{counts['unknown']:,} incomplete inspections. Review Activity before opening these files."
+               if counts.get("unknown") else "")
         )
         models = d.get("baseline", {})
         descriptions = []

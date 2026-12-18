@@ -33,7 +33,7 @@ struct invocation {
 
 static int select_route(int argc, char **argv, struct invocation *job) {
     static const char *const commands[] = {
-        "status", "gui", "monitor", "self-test", "vault", "settings", "preserve",
+        "status", "gui", "monitor", "self-test", "intake", "vault", "settings", "preserve",
         "audit", "mcp", "scan", "alerts", "quarantine", "restore", "-h", "--help", "--version"
     };
     if(argc < 2) return 0;
@@ -46,7 +46,7 @@ static int select_route(int argc, char **argv, struct invocation *job) {
         return 1;
     }
     if(!strcmp(argv[1], "respond") &&
-       (argc == 2 || (argc == 3 && !strcmp(argv[2], "--warm")))) {
+       (argc == 2 || (argc == 3 && (!strcmp(argv[2], "--warm") || !strcmp(argv[2], "--managed"))))) {
         job->argv[0] = RESPONSE;
         return 1;
     }

@@ -1,0 +1,7 @@
+{
+  "name": "hearthav.web",
+  "description": "HearthAV signed local site list",
+  "path": "/usr/local/lib/hearthav/hearth-web",
+  "type": "stdio",
+  "allowed_extensions": ["hearthav-web@hearthav.invalid"]
+}

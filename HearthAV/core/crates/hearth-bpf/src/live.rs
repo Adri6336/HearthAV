@@ -12,7 +12,7 @@ use libbpf_rs::{
     RingBufferBuilder,
 };
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File, OpenOptions},
     io::{self, Error, Result},
     net::{IpAddr, UdpSocket},
@@ -187,6 +187,15 @@ fn accepted(frame: &[u8; 128], users: &BTreeMap<u32, Account>) -> bool {
         || (frame[60..64] == 16u32.to_ne_bytes() && frame[124..128] == 8u32.to_ne_bytes())
 }
 
+pub struct Delivery {
+    pub udp_candidates: u64,
+    pub udp_matched: u64,
+    pub socket_denied: u64,
+    pub packet_denied: u64,
+    pub queued: u64,
+    pub drops: u64,
+}
+
 pub struct Plane {
     _links: Vec<Link>,
     udp_reporting: bool,
@@ -197,11 +206,12 @@ pub struct Plane {
     users: BTreeMap<u32, Account>,
     drops: MapHandle,
     losses: Losses,
-    pins: BTreeMap<u32, Vec<File>>,
+    file_rules: BTreeMap<u32, FileRule>,
     stubs: BTreeMap<u32, u16>,
     external: BTreeMap<u64, (u32, u32, File)>,
     epoch: u64,
     slot: u32,
+    service_map: u32,
     lsm: bool,
 }
 impl Plane {
@@ -355,11 +365,12 @@ impl Plane {
             users,
             drops,
             losses: Losses::default(),
-            pins: BTreeMap::new(),
+            file_rules: BTreeMap::new(),
             stubs: BTreeMap::new(),
             external: BTreeMap::new(),
             epoch: 0,
             slot: 0,
+            service_map: 0,
             lsm,
         })
     }
@@ -367,6 +378,29 @@ impl Plane {
     /// True only when the optional owned-chain UDP observer is attached.
     pub fn udp_reporting(&self) -> bool {
         self.udp_reporting
+    }
+
+    /// Per-generation counts of monitored Strict and Lockdown events.
+    pub fn delivery(&self) -> Result<Delivery> {
+        let data = read(&self.obj, "delivery", &ZERO)?;
+        let ([candidates, matched, socket, packet, queued], []) = data.as_chunks::<8>() else {
+            return Err(bad("invalid delivery counters"));
+        };
+        Ok(Delivery {
+            udp_candidates: u64::from_ne_bytes(*candidates),
+            udp_matched: u64::from_ne_bytes(*matched),
+            socket_denied: u64::from_ne_bytes(*socket),
+            packet_denied: u64::from_ne_bytes(*packet),
+            queued: u64::from_ne_bytes(*queued),
+            drops: self.drop_count()?,
+        })
+    }
+
+    fn drop_count(&self) -> Result<u64> {
+        let total = read(&self.obj, "drops", &DROP_SEQUENCE.to_ne_bytes())?;
+        Ok(u64::from_ne_bytes(
+            total.try_into().map_err(|_| bad("invalid drop counter"))?,
+        ))
     }
 
     pub fn missing_homes(&self) -> Vec<u32> {
@@ -628,6 +662,18 @@ impl Plane {
         }
         fill_trie(&v4, prefixes, true)?;
         fill_trie(&v6, prefixes, false)?;
+        let service_map = services.info().map_err(Error::other)?.info.id;
+        // The mode key is present only for restricted profiles.
+        if let Some((key, mode)) = rules.first() {
+            if services
+                .lookup(key, MapFlags::ANY)
+                .map_err(Error::other)?
+                .as_deref()
+                != Some(&mode.to_ne_bytes())
+            {
+                return Err(bad("service policy mode mismatch"));
+            }
+        }
         let next = self.slot ^ 1;
         for (name, trie) in [
             ("blocklist_v4_outer", v4),
@@ -645,6 +691,7 @@ impl Plane {
         self.bump()?;
         put(&self.obj, "active_slot_idx", &ZERO, &next.to_ne_bytes())?;
         self.slot = next;
+        self.service_map = service_map;
         Ok(())
     }
     fn bump(&mut self) -> Result<()> {
@@ -914,11 +961,144 @@ fn pin_image(path: &Path) -> Result<([u8; 16], File)> {
     }
     Err(bad("empty image path"))
 }
+struct FileRule {
+    policy: [u8; 640],
+    pins: Vec<(std::path::PathBuf, File)>,
+}
+
+fn reader_name(path: &Path) -> Result<&[u8]> {
+    let raw = path.as_os_str().as_encoded_bytes();
+    if !path.is_absolute()
+        || raw.len() >= 64
+        || !raw.iter().all(u8::is_ascii_graphic)
+        || raw
+            .split(|&b| b == b'/')
+            .skip(1)
+            .any(|part| matches!(part, b"" | b"." | b".."))
+        || !matches!(
+            path.file_name().and_then(|s| s.to_str()),
+            Some("bash" | "dash" | "zsh" | "fish" | "ksh")
+        )
+    {
+        return Err(bad(
+            "expected a canonical supported shell path under 64 bytes",
+        ));
+    }
+    Ok(raw)
+}
+
+fn verify_file_rules(
+    expected: &BTreeMap<u32, FileRule>,
+    enrolled: impl Iterator<Item = u32>,
+    mut read: impl FnMut(u32) -> Result<Option<Vec<u8>>>,
+) -> Result<BTreeSet<u32>> {
+    let mut active = BTreeSet::new();
+    for uid in enrolled {
+        match (expected.get(&uid), read(uid)?) {
+            (None, None) => (),
+            (Some(rule), Some(bytes)) if bytes == rule.policy => {
+                active.insert(uid);
+            }
+            _ => return Err(bad("file rule verification failed")),
+        }
+    }
+    if active.len() != expected.len() {
+        return Err(bad("incomplete file policy"));
+    }
+    Ok(active)
+}
+
 impl Plane {
+    /// Verify the currently selected frozen service trie and guarded mode,
+    /// including boot-time expiry of a signed transition. Reopen enrollment
+    /// anchors to detect a changed home or a replaced account.
+    pub fn verify_managed(&self) -> Result<()> {
+        let cfg: [u8; 24] = read(&self.obj, "self_protect_cfg", &ZERO)?
+            .try_into()
+            .map_err(|_| bad("bad guard state"))?;
+        let until = u64::from_ne_bytes(
+            cfg[16..24]
+                .try_into()
+                .map_err(|_| bad("bad guard deadline"))?,
+        );
+        if !self.lsm || !(cfg[4] == 1 || (cfg[4] == 2 && until <= clock(libc::CLOCK_BOOTTIME)?)) {
+            return Err(bad("kernel guard inactive or undergoing maintenance"));
+        }
+        if !self.udp_reporting || self.drop_count()? != 0 {
+            return Err(bad("UDP observation unavailable or sensor records lost"));
+        }
+        let slot = self.slot.to_ne_bytes();
+        if self.service_map == 0
+            || read(&self.obj, "active_slot_idx", &ZERO)? != slot
+            || read(&self.obj, "outgoing_slots", &slot)? != self.service_map.to_ne_bytes()
+        {
+            return Err(bad("kernel service policy mismatch"));
+        }
+        let mut anchors = Anchors::open()?;
+        for (&uid, account) in &self.users {
+            let (settings, home) = anchors.account(uid);
+            if home.is_none()
+                || home != account.home
+                || read(&self.obj, "enrolled_uids", &uid.to_ne_bytes())? != settings
+            {
+                return Err(bad(
+                    "account anchors changed, recheck homes and restart protection",
+                ));
+            }
+            let rule = self
+                .file_rules
+                .get(&uid)
+                .ok_or_else(|| bad("missing file grants"))?;
+            if rule.policy[144..152] == [0; 8] {
+                return Err(bad("missing verified shell enrollment"));
+            }
+            for (path, pin) in &rule.pins {
+                let st = pin.metadata()?;
+                if pin_image(path)?.0 != identity(st.dev(), st.ino())? {
+                    return Err(bad("trusted application replaced, review grants"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// A service generation loads file rules only during startup. Freeze even
+    /// an empty map so an observed-only account cannot gain an unreported rule.
+    /// The firewall, containment and DNS maps remain independently updateable.
+    pub fn seal_file_policies(&self) -> Result<BTreeSet<u32>> {
+        if !self.lsm {
+            return Err(bad("file policies require LSM"));
+        }
+        let rules = map(&self.obj, "rules")?;
+        MapHandle::try_from(&rules)
+            .map_err(Error::other)?
+            .freeze()
+            .map_err(Error::other)?;
+        // Always look up every enrolled UID. Key iteration alone cannot
+        // distinguish the end of a map from an interrupted enumeration.
+        if rules.keys().count() != self.file_rules.len() {
+            return Err(bad("unexpected file rule count"));
+        }
+        verify_file_rules(&self.file_rules, self.users.keys().copied(), |uid| {
+            rules
+                .lookup(&uid.to_ne_bytes(), MapFlags::ANY)
+                .map_err(Error::other)
+        })
+    }
+
     /// Explicit, reviewed policies only. Desktop peers never supply grants.
     /// Retain file handles so replacement inodes never inherit permissions.
     pub fn protect_files(&mut self, uid: u32, grants: &[(&Path, Scope)]) -> Result<()> {
-        if !self.lsm || !self.users.contains_key(&uid) || grants.len() > 16 {
+        self.protect_with_readers(uid, grants, &[])
+    }
+
+    pub fn protect_with_readers(
+        &mut self,
+        uid: u32,
+        grants: &[(&Path, Scope)],
+        readers: &[&Path],
+    ) -> Result<()> {
+        if !self.lsm || !self.users.contains_key(&uid) || grants.len() > 16 || readers.len() > 3 {
             return Err(bad("invalid file protection request"));
         }
         let home = self
@@ -946,15 +1126,32 @@ impl Plane {
         let mut combined = BTreeMap::new();
         for &(path, scope) in grants {
             let (id, fd) = pin_image(path)?;
-            pinned.push(fd);
+            pinned.push((path.to_path_buf(), fd));
             *combined.entry(id).or_insert(0u32) |= 1u32 << (scope as u32);
+        }
+        let mut images = BTreeSet::new();
+        for (slot, &path) in policy[144..384].chunks_exact_mut(80).zip(readers) {
+            let name = reader_name(path)?;
+            let (id, fd) = pin_image(path)?;
+            if combined.contains_key(&id) || !images.insert(id) {
+                return Err(bad("duplicate shell or conflicting trusted application"));
+            }
+            slot[..12].copy_from_slice(&id[..12]);
+            slot[12..12 + name.len()].copy_from_slice(name);
+            pinned.push((path.to_path_buf(), fd));
         }
         for (slot, (inode, rights)) in policy[384..].chunks_exact_mut(16).zip(combined) {
             slot[..12].copy_from_slice(&inode[..12]);
             slot[12..].copy_from_slice(&rights.to_ne_bytes());
         }
         put(&self.obj, "rules", &uid.to_ne_bytes(), &policy)?;
-        self.pins.insert(uid, pinned);
+        self.file_rules.insert(
+            uid,
+            FileRule {
+                policy,
+                pins: pinned,
+            },
+        );
         Ok(())
     }
 }
@@ -1016,6 +1213,71 @@ impl Plane {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn readers_are_canonical_supported_shells_only() -> Result<()> {
+        for path in [
+            "/usr/bin/bash",
+            "/usr/bin/dash",
+            "/bin/fish",
+            "/usr/bin/ksh",
+            "/usr/bin/zsh",
+        ] {
+            assert_eq!(reader_name(Path::new(path))?, path.as_bytes());
+        }
+        for path in [
+            "zsh",
+            "/usr/bin/python3",
+            "/usr/../bin/bash",
+            "/usr/./bin/bash",
+            "/usr//bash",
+            "/usr/bin/bash/",
+            "/x /bash",
+        ] {
+            assert!(reader_name(Path::new(path)).is_err());
+        }
+        assert!(reader_name(Path::new(&format!("/{}/bash", "x".repeat(58)))).is_err());
+        Ok(())
+    }
+    #[test]
+    fn only_verified_file_policies_count_as_active() -> Result<()> {
+        let expected = BTreeMap::from([(
+            1001,
+            FileRule {
+                policy: [7; 640],
+                pins: vec![],
+            },
+        )]);
+        let users = 1000..1003;
+        let active = verify_file_rules(&expected, users.clone(), |uid| {
+            Ok((uid == 1001).then(|| vec![7; 640]))
+        })?;
+        assert_eq!(active, BTreeSet::from([1001]));
+        assert!(verify_file_rules(&BTreeMap::new(), users, |_| Ok(None))?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn file_policy_readback_rejects_mismatches_and_io_errors() {
+        let expected = BTreeMap::from([(
+            1001,
+            FileRule {
+                policy: [7; 640],
+                pins: vec![],
+            },
+        )]);
+        assert!(verify_file_rules(&expected, 1000..1002, |_| Ok(None)).is_err());
+        assert!(verify_file_rules(&expected, 1000..1002, |_| Ok(Some(vec![7; 640]))).is_err());
+        let mut flipped = vec![7; 640];
+        flipped[639] ^= 1;
+        for changed in [flipped, vec![7; 639]] {
+            assert!(
+                verify_file_rules(&expected, 1001..1002, |_| Ok(Some(changed.clone()))).is_err()
+            );
+        }
+        assert!(verify_file_rules(&expected, 1000..1002, |_| Err(bad("lookup failed"))).is_err());
+        assert!(verify_file_rules(&expected, 1000..1001, |_| Ok(None)).is_err());
+    }
+
     #[test]
     fn idle_loss_checks_use_one_read_even_with_maximum_enrollment() -> Result<()> {
         for n in [1, 64] {

@@ -214,6 +214,8 @@ def check_gates_stopped():
 
 
 def inventory(monitor, installed):
+    require(guard.managed_generation() is None,
+            "Use the signed managed recovery workflow for this computer. No services were changed.")
     check_prefixes()
     enabled = {p.name for p in guard.WANTS.iterdir() if p.name.startswith("hearthav-")}
     others = {name for name in enabled if name.startswith("hearthav-monitor@") and name != monitor}
@@ -235,7 +237,7 @@ def inventory(monitor, installed):
     guard_identity(allow_missing=True)
     guard_identity(allow_missing=True, identity="hearthav-shield", description="HearthAV execution policy")
     require(installed in (None, "2.0.0", "2.0.1", "2.1.0", "2.1.1", "2.2.0", "2.2.1",
-                          "3.0.0", "4.0.0", guard.RELEASE),
+                          "3.0.0", "4.0.0", "4.1.0~rc2~dev5.2", guard.RELEASE),
             "Different system package version. Review migration first.")
     if installed is None:
         for folder in ("/usr/lib/hearthav", "/usr/share/hearthav", "/"+guard.LSM_LIB, "/"+guard.SESSION_DIR):

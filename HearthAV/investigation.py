@@ -102,14 +102,14 @@ def advice(item):
                 "changes on independent recovery media.")
     if item["rule_id"] in ("process.remote_credentials", "process.credential_client", "process.credential_then_tcp"):
         return ("Check which application had access and whether the action was authorized. "
-                "A connection or a command argument alone cannot establish that credentials left the device.")
+                "A connection or a command argument alone cannot establish that credentials left the device. " + audit.ACCOUNT_RECOVERY)
     if item["kind"] == "process":
         return ("Check expected activity at this time. The observed process may have exited. "
                 "Matching an executable or a recycled process ID cannot establish identity.")
     if item["rule_id"] in ("developer.token_transfer", "script.credentials_transfer",
                             "script.credential_archive", "file.secret_stores", "embedded.credential_transfer"):
         return ("Verify the publisher and inspect recent account sessions from a trusted device. "
-                "A text pattern alone cannot prove that credentials were transmitted.")
+                "A text pattern alone cannot prove that credentials were transmitted. " + audit.ACCOUNT_RECOVERY)
     return audit.GUIDE[item["level"]]
 
 

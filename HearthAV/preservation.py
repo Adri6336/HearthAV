@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Create a fresh, manually detached Documents copy or check one against an external pin."""
+"""Create, verify or recover a detached Documents snapshot into a fresh review directory."""
 from contextlib import contextmanager
 import datetime
 import hashlib
@@ -94,7 +94,7 @@ def separate(target, home, source):
     require(not fs.f_flag & os.ST_RDONLY, "Backup target is read-only")
     require(os.fstat(target).st_dev not in (os.fstat(home).st_dev, os.fstat(source).st_dev) and
             (not fsid or all(os.fstatvfs(fd).f_fsid != fsid for fd in (home, source))),
-            "Choose an existing private directory on a different filesystem from home and Documents")
+            "Choose an existing private directory on a different filesystem from the source")
 
 
 def stamp(st):
@@ -288,6 +288,17 @@ def check(snapshot, expected):
                     complete=bool(inv.files and header["gaps"] == 0))
 
 
+def write_manifest(snap, inv):
+    h = hashlib.sha256()
+    with opened(MANIFEST, NEW, snap) as f:
+        private(os.fstat(f), 0o600)
+        for line in inv.lines(inv.header()):
+            write_all(f, line)
+            h.update(line)
+        os.fsync(f)
+    return h.hexdigest()
+
+
 def create(destination):
     user()
     home = account_home()
@@ -308,14 +319,7 @@ def create(destination):
                     inv.gap("Documents", "Source root changed")
             if not inv.files:
                 inv.gap("Documents", "No regular files copied")
-            h = hashlib.sha256()
-            with opened(MANIFEST, NEW, snap) as f:
-                private(os.fstat(f), 0o600)
-                for line in inv.lines(inv.header()):
-                    write_all(f, line)
-                    h.update(line)
-                os.fsync(f)
-            result = check(snap, h.hexdigest())
+            result = check(snap, write_manifest(snap, inv))
         with directory(destination, destination=True) as current:
             require(os.path.samestat(os.fstat(current), os.fstat(out)), "Destination was replaced")
         return dict(result, snapshot=str(destination/name))
@@ -327,16 +331,47 @@ def verify(path, expected):
         return dict(check(snap, expected), snapshot=str(path))
 
 
+def recover_copy(path, expected, destination):
+    """Never merge files into a live tree or trust paths from the removable medium's manifest."""
+    user()
+    require(not destination.is_relative_to(path), "Keep review copies outside the snapshot")
+    name = "HearthAV-Review-" + secrets.token_hex(16)
+    with directory(path, destination=True) as snap, directory(destination, destination=True) as out:
+        require(check(snap, expected)["complete"], "Choose a complete verified backup")
+        with readable(snap, "Documents", True) as (docs, before):
+            separate(out, snap, docs)
+            with fresh_dir(out, name) as review:
+                inv = Inventory()
+                with fresh_dir(review, "Documents") as target:
+                    inv.walk(docs, target)
+                require(not inv.gaps and unchanged(snap, "Documents", docs, before),
+                        "Recovery incomplete or source changed")
+                require(write_manifest(review, inv) == expected, "Recovery differs from the saved inventory")
+                # Read back every output inode against the independently saved digest.
+                result = check(review, expected)
+        with directory(destination, destination=True) as current:
+            require(os.path.samestat(os.fstat(current), os.fstat(out)), "Review destination was replaced")
+        return dict(result, snapshot=str(path), review=str(destination/name))
+
+
 def cli(argv):
     import argparse
 
     parser = argparse.ArgumentParser(prog="hearthav preserve", description=__doc__)
-    parser.add_argument("directory", type=Path, help="private external destination or existing snapshot for --verify")
-    parser.add_argument("--verify", metavar="MANIFEST_SHA256", help="check a snapshot against a separately saved hash")
+    parser.add_argument("directory", type=Path, help="private external destination or existing snapshot")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--verify", metavar="MANIFEST_SHA256", help="check a snapshot against a separately saved hash")
+    action.add_argument("--recover-copy", nargs=2, metavar=("MANIFEST_SHA256", "PRIVATE_DIRECTORY"),
+                        help="verify a complete snapshot, copy it into a fresh review folder and verify again")
     args = parser.parse_args(argv)
     try:
-        result = verify(args.directory, args.verify) if args.verify is not None else create(args.directory)
-        result["advice"] = "Keep the digest separately. Safely unmount and disconnect the backup."
+        if args.recover_copy:
+            digest, dest = args.recover_copy
+            result = recover_copy(args.directory, digest, Path(dest))
+            result["advice"] = "Disconnect the backup. Scan recovered files before opening them on a trusted device."
+        else:
+            result = verify(args.directory, args.verify) if args.verify is not None else create(args.directory)
+            result["advice"] = "Keep the digest separately. Safely unmount and disconnect the backup."
     except (OSError, ValueError, RecursionError) as exc:
         result = dict(verified=False, complete=False, error=str(exc),
                       advice="Treat any new copy as incomplete. Preserve older offline backups.")

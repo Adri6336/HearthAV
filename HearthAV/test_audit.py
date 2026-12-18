@@ -10,6 +10,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -74,6 +75,22 @@ class Audit(unittest.TestCase):
         self.assertEqual((rc, out["error"]["code"]), (2, "not_found"))
         self.assertEqual(self.cli("list", "--limit", "bad")[0], 2)
         self.assertEqual(self.cli("config")[1]["mcpServers"]["hearthav"]["args"], ["mcp"])
+
+    def test_no_current_policy_claim_from_stale_or_inconsistent_observations(self):
+        now = int(time.time())
+        data = dict(pid=17, updated=now, pending=0, coverage_errors=0, enumerating=False)
+        net = dict(mode="lsm", partial=False, file_policy=True, pending=True, profile="balanced")
+        events.save("status.json", dict(data, unified=net))
+        self.assertIs(a.heartbeat()["kernel_file_policy"], True)
+        self.assertIs(a.heartbeat()["firewall_pending"], True)
+        for change in (dict(updated=now-60), dict(pid=0)):
+            events.save("status.json", dict(data | change, unified=net))
+            result = a.heartbeat()
+            self.assertTrue(all(result[key] is None for key in (
+                "kernel_mode", "kernel_file_policy", "firewall_profile", "firewall_pending")))
+        for invalid in (dict(mode="cgroup"), dict(partial=True), dict(file_policy=1)):
+            events.save("status.json", dict(data, unified=net | invalid))
+            self.assertIsNone(a.heartbeat()["kernel_file_policy"])
 
     def test_snapshot_and_incremental_poll(self):
         first = self.call("list_events", limit=2)

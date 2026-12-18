@@ -230,6 +230,21 @@ static void scoped_paths(void) {
     };
     struct policy legacy = rule;
     legacy.core = 0;
+    struct policy managed = rule;
+    managed.readers[0].ino = 8;
+    const char held[256] = "/data/test/.local/state/hearthav/quarantine/id/payload";
+    const char download[256] = "/data/test/Downloads/fixture";
+    const char sibling[256] = "/data/test/.local/state/hearthav/quarantine-old/x";
+    const char secret[256] = "/data/test/.ssh/private";
+    assert(classify(&managed, held, 1, 0) == DOWNLOADS);
+    assert(classify(&managed, held, 0, 1) == OTHER);
+    assert(classify(&rule, held, 1, 0) == OTHER);
+    assert(classify(&legacy, held, 1, 0) == OTHER);
+    assert(classify_access(&managed, held, 0, 1, 1) == DOWNLOADS);
+    assert(classify_access(&managed, download, 0, 0, 1) == DOWNLOADS);
+    assert(classify_access(&managed, download, 0, 1, 0) == OTHER);
+    assert(classify_access(&managed, sibling, 0, 0, 1) == OTHER);
+    assert(classify_access(&managed, secret, 0, 0, 1) == SSH);
     for (size_t i=0; i<sizeof(cases)/sizeof(*cases); i++) {
         char path[256];
         snprintf(path, sizeof(path), "%s%s", rule.home, cases[i].path);

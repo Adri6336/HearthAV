@@ -421,6 +421,7 @@ class Processes:
                       "followups": 0, "credential_then_tcp": 0, "mapping_then_tcp": 0,
                       "rapid_checks": 0, "rapid_probed": 0, "rapid_alerts": 0, "rapid_partial": 0}
         self.tcp = None
+        self.tcp_incomplete = False
         self.network_alerts = {}
         self.flagged_launches = set()
 
@@ -532,7 +533,9 @@ class Processes:
             counters = dict(x.split(b": ",1) for x in f.read(2048).splitlines() if b": " in x)
         read, written = int(counters.get(b"rchar",0)), int(counters.get(b"wchar",0))
         prev = self.previous_io.get(identity, Previous(read, written, len(code), False, 0))
+        fd_gaps = self.stats["fd_partial"]
         fds, credential = fd_observations(base, self.stats, prev.sample)
+        partial |= self.stats["fd_partial"] != fd_gaps
         sockets = len(fds)
         suspicious = bool(hits) or risky_origin(exe, self.downloads)
         flagged = identity in self.flagged_launches
@@ -541,7 +544,10 @@ class Processes:
         credential = credential and (suspicious or flagged or interpreter(exe))
         if sockets and (suspicious or flagged or credential or identity in self.pending or (stdio and interpreter(exe))):
             if self.tcp is None:
+                tcp_gaps = self.stats["tcp_partial"]
                 self.tcp = tcp_snapshot(self.stats)
+                self.tcp_incomplete = self.stats["tcp_partial"] != tcp_gaps
+            partial |= self.tcp_incomplete
             shared = stdio and interpreter(exe) and remote_stdio(base, fds, self.tcp)
             connected = shared or still_connected(fds, self.tcp)
         with open(base+"/stat","rb") as f:
@@ -591,6 +597,7 @@ class Processes:
 
     def inspect_mappings(self, current):
         self.tcp = None
+        self.tcp_incomplete = False
         self.network_alerts = {k:v for k,v in self.network_alerts.items() if k in current}
         self.flagged_launches.intersection_update(current)
         self.previous_io = {k:v for k,v in self.previous_io.items() if k in current}

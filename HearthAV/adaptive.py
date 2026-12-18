@@ -196,6 +196,14 @@ class Baseline:
         self.last_alert = {}
         self.last_score = {}
         self.dirty = False
+        self.paused = False
+
+    def pause(self, paused):
+        """Keep review scoring active, but do not train or age through a gap."""
+        with self.lock:
+            if paused != self.paused:
+                self.paused = paused
+                self.last = time.monotonic()
 
     def score(self, kind, identity, vector, safe, sensitivity):
         _check_vector(vector)
@@ -213,7 +221,7 @@ class Baseline:
             if len(self.seen) > 4096:
                 self.seen.popitem(last=False)
             model = self.models[kind]
-            train = safe and self.used[kind] < 64
+            train = safe and not self.paused and self.used[kind] < 64
             group = None
             corroborated = kind == "file" and _corroborated_file(vector)
             if kind == "file" and train:
@@ -254,7 +262,7 @@ class Baseline:
         now = time.monotonic()
         with self.lock:
             elapsed, self.last = max(0.0, min(185.0, now - self.last)), now
-            if not enabled:
+            if not enabled or self.paused:
                 return
             for m in self.models.values():
                 if m.samples:

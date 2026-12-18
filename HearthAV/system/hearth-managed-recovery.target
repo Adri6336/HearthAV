@@ -1,0 +1,5 @@
+[Unit]
+Description=HearthAV local recovery with ordinary session admission suspended
+Conflicts=systemd-user-sessions.service
+Wants=hearth-recovery.service getty@tty1.service
+After=systemd-user-sessions.service

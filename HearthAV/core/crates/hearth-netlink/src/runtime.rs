@@ -107,7 +107,20 @@ pub(super) fn app_sets() -> Result<u32, String> {
     Ok(mask)
 }
 
-fn layout() -> Result<Option<Layout>, String> {
+fn verify_base_chain(attrs: &[u8], hook: u32) -> Result<(), String> {
+    // NFTA_CHAIN_HOOK nested hook number/priority, POLICY (NF_DROP), TYPE.
+    let spec = attr(attrs, 4)?.ok_or("Missing firewall base-chain hook")?;
+    if attr(spec, 1)? != Some(&hook.to_be_bytes())
+        || attr(spec, 2)? != Some(&10u32.to_be_bytes())
+        || attr(attrs, 5)? != Some(&0u32.to_be_bytes())
+        || attr(attrs, 7)? != Some(b"filter\0")
+    {
+        return Err("Firewall base-chain hook or default policy changed".into());
+    }
+    Ok(())
+}
+
+fn layout(verify: bool) -> Result<Option<Layout>, String> {
     let mut names = Vec::new();
     request(
         libc::NETLINK_NETFILTER,
@@ -123,6 +136,13 @@ fn layout() -> Result<Option<Layout>, String> {
                 let name = attr(attrs, 3)?
                     .and_then(|s| s.strip_suffix(&[0]))
                     .ok_or("Missing chain name")?;
+                if verify {
+                    match name {
+                        b"host_input" => verify_base_chain(attrs, 1)?,
+                        b"host_output" => verify_base_chain(attrs, 3)?,
+                        _ => (),
+                    }
+                }
                 names.push(String::from_utf8_lossy(name).into_owned());
             }
             Ok(())
@@ -131,11 +151,19 @@ fn layout() -> Result<Option<Layout>, String> {
     Ok(Layout::recognized(&names))
 }
 
+pub(super) fn verify_managed(profile: hearth_policy::Profile) -> Result<(), String> {
+    let handle = existing()?.ok_or("Missing HearthAV firewall table")?;
+    if !layout(true)?.is_some_and(|l| l.matches(profile)) || existing()? != Some(handle) {
+        return Err("Active firewall layout does not match confirmed profile".into());
+    }
+    Ok(())
+}
+
 pub(super) fn install(revision: Option<&Revision>) -> Result<(), String> {
     if let Some(next) = revision {
         super::check_capacity(&next.effective)?;
         if let Some(handle) = existing()? {
-            if let Some(old) = layout()? {
+            if let Some(old) = layout(false)? {
                 let previous = app_sets()?;
                 if existing()? != Some(handle) {
                     return Err("Firewall changed during preparation".into());
@@ -163,6 +191,10 @@ pub(super) fn rebuild(revision: Option<&Revision>) -> Result<(), String> {
 
 pub(super) fn recovery() -> Result<(), String> {
     replace(Some(crate::compile::recovery()))
+}
+
+pub(super) fn local_recovery() -> Result<(), String> {
+    replace(Some(crate::compile::local_recovery()))
 }
 
 fn replace(program: Option<String>) -> Result<(), String> {

@@ -230,12 +230,12 @@ impl Store {
     fn promote(&self) -> Result<(), String> {
         fs::rename(self.path.join(CANDIDATE), self.path.join(LAST_GOOD)).map_err(io)
     }
-    fn restore(&self) -> Result<Option<Revision>, String> {
+    fn restore(&self, managed: bool) -> Result<Option<Revision>, String> {
         let interrupted = self.path.join(CANDIDATE).try_exists().map_err(io)?;
         let source = match self.read() {
             Ok(value) => value,
             Err(error) if error == CAPACITY => return Err(error),
-            Err(error) if interrupted => {
+            Err(error) if interrupted && !managed => {
                 // A damaged checkpoint cannot safely authorize a pending lockout.
                 runtime::install(None)?;
                 self.clear()?;
@@ -243,7 +243,11 @@ impl Store {
             }
             Err(error) => return Err(error),
         };
-        if source.is_none() && !interrupted {
+        // Never replace an active table with a weaker or missing checkpoint
+        // in managed mode. Preserve the pending marker for console repair.
+        if managed {
+            managed_policy(source.as_ref())?;
+        } else if source.is_none() && !interrupted {
             return Ok(None);
         }
         // An oversized legacy checkpoint is valid data. Preserve the
@@ -266,7 +270,7 @@ impl Store {
             .transpose()
         {
             Ok(policy) => policy,
-            Err(error) if error == CAPACITY => return Err(error),
+            Err(error) if managed || error == CAPACITY => return Err(error),
             Err(error) => {
                 // No previously confirmed policy is safe for this network.
                 // Do not strand an unconfirmed lockdown awaiting a daemon.
@@ -279,6 +283,25 @@ impl Store {
         self.clear()?;
         Ok(checkpoint)
     }
+}
+
+fn managed_policy(policy: Option<&Policy>) -> Result<(), String> {
+    use hearth_policy::{Action, Direction, Profile};
+    let policy = policy.ok_or("Managed operation needs a confirmed firewall checkpoint")?;
+    if !matches!(policy.profile(), Profile::Strict | Profile::Lockdown) {
+        return Err("Managed operation requires confirmed Strict or Lockdown".into());
+    }
+    for rule in policy.rules().iter().filter(|r| r.action == Action::Allow) {
+        if rule.port.is_none()
+            || (rule.direction == Direction::In && rule.cidr.is_none_or(|c| c.prefix() == 0))
+        {
+            return Err(
+                "Managed service allowances need a port and inbound peers need an explicit network"
+                    .into(),
+            );
+        }
+    }
+    Ok(())
 }
 
 // Keeping the submitted and effective versions separate prevents a previous
@@ -392,10 +415,20 @@ impl Firewall {
     }
 
     pub fn open(path: &Path) -> Result<Self, String> {
+        Self::start(path, false)
+    }
+
+    /// The first Strict or Lockdown policy must be trialled and confirmed
+    /// separately before requesting managed activation.
+    pub fn open_managed(path: &Path) -> Result<Self, String> {
+        Self::start(path, true)
+    }
+
+    fn start(path: &Path, managed: bool) -> Result<Self, String> {
         let store = Store::open(path)?;
         let watcher = runtime::Watcher::open()?;
         let network = network::Watch::open();
-        let confirmed = store.restore()?;
+        let confirmed = store.restore(managed)?;
         // DNS can have changed since confirmation. Keep the user's last
         // rules enforced and surface the conflict even across a restart.
         let review = confirmed
@@ -425,6 +458,27 @@ impl Firewall {
     }
     pub fn pending(&self) -> bool {
         matches!(self.state, State::Pending(..))
+    }
+    /// Check the current generation, the persisted checkpoint and the live
+    /// base-chain hooks. This is not a substitute for packet probes.
+    pub fn verify_managed(&self) -> Result<(), String> {
+        if !matches!(self.state, State::Stable)
+            || self.review
+            || self.network.needs_review()
+            || self.reverted.is_some()
+            || self.watcher.partial()
+        {
+            return Err("Firewall is changing or requires network review".into());
+        }
+        let revision = self.confirmed.as_ref().ok_or("No confirmed firewall")?;
+        managed_policy(Some(&revision.source))?;
+        if self.store.read()?.as_ref() != Some(&revision.source)
+            || self.store.path.join(CANDIDATE).try_exists().map_err(io)?
+            || expired(&revision.source, now()?)
+        {
+            return Err("Confirmed firewall checkpoint changed or expired".into());
+        }
+        runtime::verify_managed(revision.effective.profile())
     }
     pub fn apply(&mut self, policy: &Policy) -> Result<(), String> {
         match self.state {
@@ -629,7 +683,35 @@ pub fn safe_mode(path: &Path) -> Result<(), String> {
 }
 
 pub fn recover(path: &Path) -> Result<(), String> {
-    Store::open(path)?.restore().map(|_| ())
+    Store::open(path)?.restore(false).map(|_| ())
+}
+
+/// An interrupted enrollment or damaged marker cannot opt the machine back
+/// into the ordinary recovery rules. Even a dangling boot dependency counts.
+pub fn managed_boot_enabled() -> std::io::Result<bool> {
+    for name in [
+        "/etc/systemd/system/multi-user.target.wants/hearth-managed.service",
+        "/etc/systemd/system/systemd-user-sessions.service.requires/hearth-managed.service",
+        "/etc/systemd/system/hearthd.service.requires/hearth-managed-early.service",
+    ] {
+        match fs::symlink_metadata(name) {
+            Ok(_) => return Ok(true),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(false)
+}
+
+/// Explicit safe boot on a managed host grants no implicit remote entry
+/// or outbound access. Keep the checkpoint for the next normal boot.
+pub fn recover_managed(path: &Path, safe: bool) -> Result<(), String> {
+    let store = Store::open(path)?;
+    if safe {
+        runtime::local_recovery()
+    } else {
+        store.restore(true).map(|_| ())
+    }
 }
 
 #[cfg(test)]

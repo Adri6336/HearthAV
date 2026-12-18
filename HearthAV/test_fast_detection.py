@@ -101,6 +101,27 @@ class LiveReview(unittest.TestCase):
         self.assertEqual(self.log.recent(include_limits=False, with_ids=True), [preview])
         self.assertTrue(self.log.integrity()["valid"])
 
+    def test_lost_path_keeps_event_only_alert_without_response(self):
+        self.path.write_bytes(LABELS)
+        worker = self.monitor.worker
+        worker.settings = dict(preferences.DEFAULTS, auto_quarantine=True, pause_process=True)
+        worker.responder = self.log
+
+        def verify(fd):
+            self.inbox.rename(self.home / "moved")
+            return "match", "ClamAV · Fixture"
+
+        with patch.object(monitor.response, "request") as request:
+            worker.check(self.path, SimpleNamespace(scan=verify, info={"db_time": time.time()}))
+            request.assert_not_called()
+        findings = self.log.recent(with_ids=True)
+        self.assertCountEqual([row[1] for row in findings], ["match", "review", "error"])
+        for row in findings:
+            self.assertEqual(row[4], "")
+            self.assertEqual(row[6]["scope"], None if row[1] == "error" else "event")
+        self.assertNotIn(self.path, worker.cache)
+        self.assertTrue(self.log.integrity()["valid"])
+
     def test_contended_log_cannot_wake_relay_before_commit(self):
         self.path.write_bytes(LABELS)
         thread = threading.Thread(target=self.monitor.quick.inspect, args=(self.path,))

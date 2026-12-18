@@ -77,6 +77,52 @@ class Copies(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.create()
 
+    def test_recover_older_version_without_overwriting_newer_documents(self):
+        (self.docs/"sub").mkdir()
+        (self.docs/"sub"/"second").write_bytes(b"another file")
+        _, snap, digest = self.create()
+        self.sample.write_bytes(b"version two")
+        review = self.base/"private"
+        review.mkdir(mode=0o700)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(p.cli(["--recover-copy", digest, str(review), str(snap)]), 0)
+        first = Path(json.loads(output.getvalue())["review"])
+        second = Path(p.recover_copy(snap, digest, review)["review"])
+        self.assertNotEqual(first, second)
+        self.assertTrue(p.verify(first, digest)["complete"])
+        self.assertEqual((first/"Documents/sub/second").read_bytes(), b"another file")
+        self.assertEqual((first/"Documents/file.txt").read_bytes(), b"version one")
+        self.assertEqual((first/"Documents/file.txt").stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.sample.read_bytes(), b"version two")
+        self.assertTrue(p.verify(snap, digest)["complete"])
+
+    def test_recover_copy_refuses_partial_changed_or_same_device_source(self):
+        _, snap, digest = self.create()
+        with patch.object(p, "separate", self.real_separate), self.assertRaises(ValueError):
+            p.recover_copy(snap, digest, self.home)
+        (self.docs/"link").symlink_to(self.home)
+        _, partial, pin = self.create()
+        with self.assertRaisesRegex(ValueError, "complete verified"):
+            p.recover_copy(partial, pin, self.home)
+        (snap/"Documents/file.txt").write_bytes(b"forged")
+        with self.assertRaises(ValueError):
+            p.recover_copy(snap, digest, self.home)
+        self.assertFalse(list(self.home.glob("HearthAV-Review-*")))
+
+    def test_recover_copy_detects_failed_readback(self):
+        _, snap, digest = self.create()
+        write = p.write_manifest
+        def corrupted(directory, inventory):
+            pin = write(directory, inventory)
+            with p.opened("Documents", p.DIR, directory) as docs:
+                with p.opened("file.txt", os.O_WRONLY, docs) as file:
+                    os.write(file, b"altered")
+            return pin
+        with patch.object(p, "write_manifest", side_effect=corrupted), self.assertRaises(ValueError):
+            p.recover_copy(snap, digest, self.home)
+        self.assertTrue(p.verify(snap, digest)["complete"])
+
     def test_same_device(self):
         with p.directory(self.home) as home, p.directory(self.docs) as source, p.directory(self.out) as out:
             with self.assertRaises(ValueError):

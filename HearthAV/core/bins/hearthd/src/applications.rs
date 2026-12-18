@@ -112,6 +112,7 @@ impl Applications {
         zones: &BTreeMap<u32, Zone>,
         state: &Path,
         p: &mut Plane,
+        managed: bool,
     ) -> Result<Self> {
         let path = state.join("app-choices");
         let saved = match fs::OpenOptions::new()
@@ -153,11 +154,13 @@ impl Applications {
             }
             let key = digest(&format!("app-v1 {line}"));
             let token = digest(&format!("{}:{}:{key}", now(), scope.id));
-            let permanent = saved.lines().any(|k| k == key);
+            // A prior trial is not authority to grant a managed exception.
+            // Keep model-driven freezes advisory pending held-out validation.
+            let permanent = !managed && saved.lines().any(|k| k == key);
             list.push(App {
                 scope,
                 grant,
-                auto,
+                auto: !managed && auto,
                 key,
                 token,
                 permanent,

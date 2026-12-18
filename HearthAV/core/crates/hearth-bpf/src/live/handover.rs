@@ -27,7 +27,7 @@ use std::{
 const MAX_STORE: usize = 512;
 const MAX_LINKS: usize = 96;
 const PIN_BATCH: usize = 160;
-const MAX_PINS: usize = 3 + 256 + 64 * (4 + 16);
+const MAX_PINS: usize = 3 + 256 + 64 * (4 + 16 + 3);
 const MAGIC: &[u8] = b"hearth inode pins v1";
 const SCOPE: &[u8] = b"hearth scope v1";
 const NAME: &str = "hearth-bpf-v1-";
@@ -363,7 +363,12 @@ impl Handover {
             descriptors.push(link.as_fd().as_raw_fd());
         }
         let mut pins = Vec::new();
-        for file in plane._anchors.iter().chain(plane.pins.values().flatten()) {
+        let images = plane
+            .file_rules
+            .values()
+            .flat_map(|rule| &rule.pins)
+            .map(|(_, file)| file);
+        for file in plane._anchors.iter().chain(images) {
             inventory.pin(file)?;
             pins.push(file.as_raw_fd());
         }

@@ -13,6 +13,7 @@ from unittest.mock import Mock, patch
 
 import audit
 import core_alerts
+import events
 import guard
 import monitor
 import notify
@@ -38,14 +39,58 @@ class UnifiedAlerts(unittest.TestCase):
               patch.object(Path, "lstat", return_value=Mock(st_uid=980, st_mode=stat.S_IFDIR | 0o710)),
               patch.object(core_alerts.socket, "socket") as sock):
             peer = sock.return_value.__enter__.return_value
+            peer.connect.side_effect = [FileNotFoundError(), None, FileNotFoundError(), None]
             peer.getsockopt.return_value = struct.pack("3i", 11, 980, 980)
             peer.recv.return_value = json.dumps(self.packet).encode("ascii")
             self.assertEqual(core_alerts.unified_snapshot(1000), self.packet)
-            peer.connect.assert_called_once_with("/run/hearthd/uid-1000/alerts")
+            self.assertEqual([c.args[0] for c in peer.connect.call_args_list],
+                             ["/run/hearthd/uid-1000/alerts-v2", "/run/hearthd/uid-1000/alerts"])
             peer.sendall.assert_not_called()
             peer.getsockopt.return_value = struct.pack("3i", 12, 1000, 1000)
             with self.assertRaises(ValueError):
                 core_alerts.unified_snapshot(1000)
+
+    @patch("pwd.getpwnam", return_value=Mock(pw_uid=980))
+    @patch.object(Path, "lstat", return_value=Mock(st_uid=980, st_mode=stat.S_IFDIR | 0o710))
+    def test_no_silent_protocol_downgrade(self, folder, account):
+        packet = self.packet + [0, None, False, True]
+        with patch.object(core_alerts, "_read_unified", return_value=json.dumps(packet).encode()) as read:
+            self.assertEqual(core_alerts.unified_snapshot(1000), packet)
+            read.assert_called_once_with(Path("/run/hearthd/uid-1000/alerts-v2"), 980)
+            for failure in (PermissionError(), TimeoutError(), ValueError(), b"{}", json.dumps(self.packet).encode()):
+                read.reset_mock()
+                read.side_effect = [failure, json.dumps(self.packet).encode()]
+                self.assertEqual(core_alerts.current_status(), {"mode": "unavailable"})
+                read.assert_called_once()
+            read.side_effect = [FileNotFoundError(), json.dumps(packet).encode()]
+            self.assertEqual(core_alerts.current_status(), {"mode": "unavailable"})
+
+    def test_cached_enforcement_does_not_survive_a_failed_live_check(self):
+        cache = dict(pid=os.getpid(), updated=core_alerts.time.time(),
+                     unified=dict(mode="lsm", file_policy=True, partial=False))
+        with patch.object(events, "load", return_value=cache), patch.object(core_alerts, "unified_snapshot", return_value=None):
+            status = events.status()
+        self.assertEqual(status["unified"], {"mode": "unavailable"})
+        self.assertNotIn("Active", core_alerts.coverage_summary(status))
+
+    @patch.object(core_alerts.time, "monotonic_ns", return_value=100)
+    def test_per_account_enforcement_cannot_be_inferred_from_monitoring(self, clock):
+        stream = core_alerts.Unified()
+        packet = self.packet + [0, None, True, True]
+        with patch.object(core_alerts, "unified_snapshot", return_value=packet) as read:
+            for report, text in ((packet, "Active for this account"), (packet[:-1]+[False], "Off"),
+                                 (packet[:-1], "Unconfirmed")):
+                read.return_value = report
+                stream.poll(Mock())
+                self.assertTrue(stream.status["zones_unavailable"])
+                self.assertIn(text, core_alerts.coverage_summary(dict(active=True, unified=stream.status)))
+                self.assertNotIn("Active", core_alerts.coverage_summary(dict(active=False, unified=stream.status)))
+        for index, invalid in [(10, 1), (10, "on"), (10, None), (9, 0), (4, True),
+                               (1, "cgroup"), (1, "safe"), (1, "firewall")]:
+            bad = list(packet)
+            bad[index] = invalid
+            with self.subTest(index=index, value=invalid), self.assertRaises(ValueError):
+                core_alerts.validate_unified(bad, 100)
 
     def test_fixed_messages_reach_existing_audit_api(self):
         for rule, text in core_alerts.UNIFIED.items():
@@ -66,7 +111,7 @@ class UnifiedAlerts(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 core_alerts.validate_unified(packet[:9]+[invalid], 100)
         with self.assertRaises(ValueError):
-            core_alerts.validate_unified(packet+[False], 100)
+            core_alerts.validate_unified(packet+[False, False], 100)
 
     @patch.object(core_alerts.time, "monotonic_ns", return_value=100)
     def test_service_advisories_are_private_actionable_and_delivered_once(self, clock):

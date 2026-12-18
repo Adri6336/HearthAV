@@ -35,8 +35,20 @@ def managed_entry():
 
 def show_status():
     import audit
+    import web_reputation
     d = events.status()
     boot_ready = True
+    print(web_reputation.summary())
+    managed = guard.managed_status(d)
+    if managed:
+        print("Managed checks ·", managed)
+        if managed != "ready":
+            print("Some protection is unavailable. Keep unfamiliar files closed and ask the administrator to check recovery.")
+            boot_ready = False
+    if d.get("learning_paused"):
+        print("Learning paused · Activity reports are incomplete.")
+    if d.get("counts", {}).get("unknown"):
+        print("Incomplete file inspections ·", d["counts"]["unknown"], "· Review Activity before opening these files.")
     policy = audit.downloads_policy()
     if policy in ("ready", "unavailable"):
         print("Downloads noexec mount in this session ·", policy)
@@ -95,7 +107,8 @@ def show_status():
         mode = network.get("mode")
         profile = network.get("profile")
         if mode in core_alerts.MODES and profile in core_alerts.PROFILES:
-            print("Unified protection ·", mode, "· Firewall profile ·", profile)
+            print("Unified monitoring mode ·", mode)
+            print(core_alerts.coverage_summary(d))
             if network.get("pending"):
                 print("Temporary network settings are awaiting confirmation.")
             if network.get("partial") or mode == "safe":
@@ -118,6 +131,8 @@ def show_status():
     if web:
         print("Browser extensions ·", s.safe(web.get("state")), "·", int(web.get("files", 0)),
               "files ·", int(web.get("gaps", 0)), "gaps")
+        if web.get("state") == "partial" or web.get("gaps"):
+            boot_ready = False
     print("File monitoring", ", ".join(s.safe(p) for p in d.get("folders", [])))
     print("Bulk changes only", ", ".join(s.safe(p) for p in d.get("bulk", [])))
     print(f"{d['watches']:,} directory watches · {d['startup']} startup entries"
@@ -202,6 +217,9 @@ def main():
         raise RuntimeError("Run HearthAV as your desktop user, without sudo.")
     os.umask(0o077)
     managed_entry()
+    if sys.argv[1:2] == ["intake"]:
+        import intake
+        return intake.cli(sys.argv[2:])
     if sys.argv[1:2] == ["preserve"]:
         import preservation
         return preservation.cli(sys.argv[2:])
@@ -221,7 +239,8 @@ def main():
             sub.add_argument("--activity", action="store_true", help="open the local activity history")
     config = commands.add_parser("settings", help="show settings or set name=value pairs")
     config.add_argument("changes", nargs="*")
-    commands.add_parser("preserve", help="create or verify an offline Documents snapshot")
+    commands.add_parser("intake", help="hold a managed download, check it or preview escaped text")
+    commands.add_parser("preserve", help="create, verify or recover a copy of an offline Documents snapshot")
     commands.add_parser("audit", help="query JSON history or manage safe decisions")
     mcp = commands.add_parser("mcp", help="serve local audit tools over MCP stdio")
     mcp.add_argument("--allow-decisions", action="store_true", help="allow exact mark-safe and undo-safe tools")

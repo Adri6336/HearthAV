@@ -6,8 +6,8 @@
 #define EXACT(s, root) (bpf_strncmp((s), sizeof(root), (root)) == 0)
 #define TREE(s, root) (STARTS(s, root) && ((s)[sizeof(root) - 1] == '/' || !(s)[sizeof(root) - 1]))
 
-static __always_inline int classify(const struct policy *rule, const char *path,
-                                    int exec, int writing) {
+static __always_inline int classify_access(const struct policy *rule, const char *path,
+                                           int exec, int writing, int reading) {
     __u32 len = rule->home_len;
     if (!len || len >= HOME_SIZE) return OTHER;
     for (__u32 i = 0; i < HOME_SIZE; i++) {
@@ -15,8 +15,12 @@ static __always_inline int classify(const struct policy *rule, const char *path,
         if (path[i] != rule->home[i]) return OTHER;
     }
     const char *rel = path + len;
-    if (exec || !rule->core)
-        return STARTS(rel, "Downloads/") ? DOWNLOADS : OTHER;
+    if (exec || !rule->core || (reading && rule->readers[0].ino)) {
+        if (STARTS(rel, "Downloads/")) return DOWNLOADS;
+        if (rule->core && rule->readers[0].ino &&
+            STARTS(rel, ".local/state/hearthav/quarantine/")) return DOWNLOADS;
+        if (exec || !rule->core) return OTHER;
+    }
     if (writing && TREE(rel, "Documents")) return DOCUMENTS;
     if (TREE(rel, ".ssh")) return SSH;
     if (TREE(rel, ".gnupg")) return GNUPG;
@@ -42,6 +46,12 @@ static __always_inline int classify(const struct policy *rule, const char *path,
         if (EXACT(rel, ".config")) return CONFIG_PARENT;
     }
     return OTHER;
+}
+
+// Mutations and the separate legacy loader do not request shell read checks.
+static __always_inline int classify(const struct policy *rule, const char *path,
+                                    int exec, int writing) {
+    return classify_access(rule, path, exec, writing, 0);
 }
 
 static __always_inline __u32 rights_for(const struct policy *rule, __u32 dev, __u64 ino) {

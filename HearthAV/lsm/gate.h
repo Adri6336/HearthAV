@@ -34,7 +34,7 @@ struct policy {
     __u32 core;
     __u32 home_len;
     char home[HOME_SIZE];   // includes the trailing slash
-    struct identity readers[INTERPRETERS];   // legacy mode only
+    struct identity readers[INTERPRETERS];   // legacy readers or enrolled native shells
     struct grant grants[MAX_GRANTS];         // core mode only
 };
 

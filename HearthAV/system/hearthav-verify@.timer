@@ -1,0 +1,12 @@
+[Unit]
+Description=Check HearthAV response requests for %i without the desktop
+ConditionPathExists=/etc/hearthd/managed
+
+[Timer]
+OnActiveSec=20s
+OnUnitInactiveSec=30s
+RandomizedDelaySec=5s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

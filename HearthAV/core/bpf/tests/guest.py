@@ -319,6 +319,7 @@ def main():
     persistence.add_argument("--recovery", type=Path, metavar="BINARY", help="test start limit and recovery unit")
     parser.add_argument("--guarded", action="store_true", help="opt the daemon into the experimental object guard")
     parser.add_argument("--controls", help="path to hearth-ctl for the Strict app guest")
+    parser.add_argument("--barrier", help="path to hearth-recovery for managed local-only recovery")
     parser.add_argument("--jobs", help="path to hearth-ctl for the online service lifecycle guest")
     parser.add_argument("--kernel", required=True)
     parser.add_argument("--qemu", default="qemu-system-x86_64")
@@ -342,6 +343,8 @@ def main():
         parser.error("--reboots requires a separate --systemd --firewall guest")
     if args.controls and (not args.firewall or args.no_bpf_lsm or args.handover or args.recovery):
         parser.error("--controls requires an ordinary LSM --firewall guest")
+    if args.barrier and not (args.controls and args.systemd and args.guarded):
+        parser.error("--barrier requires --systemd --guarded --controls")
     if args.jobs and (not args.systemd or args.no_bpf_lsm or args.controls or args.handover or args.recovery):
         parser.error("--jobs requires a separate LSM --systemd guest")
     if args.guarded and (args.no_bpf_lsm or not args.daemon):
@@ -368,10 +371,14 @@ def main():
         binaries = [test, ("/usr/bin/setpriv", "hearth-setpriv")]
         if args.firewall:
             binaries.append(("/usr/sbin/ip", "hearth-ip"))
+        if args.barrier:
+            binaries.append((args.barrier, "hearth-recovery"))
         if args.controls or args.jobs:
             binaries.append((args.controls or args.jobs,"hearth-ctl"))
             if args.controls and args.guarded:
                 binaries.append(("/usr/bin/openssl","openssl"))
+                if args.systemd:
+                    binaries.append(("/usr/bin/bash","bash"))
         for src, dst in binaries:
             shutil.copy(src, root/"bin"/dst)
             (root/"bin"/dst).chmod(0o755)
@@ -461,6 +468,10 @@ def main():
             raise SystemExit("Feed map verification failed")
         if args.controls and "DEDICATED_APP_CONTROLS_PASS" not in text.splitlines():
             raise SystemExit("Application controls failed")
+        if args.controls and args.guarded and args.systemd and "MANAGED_ROSTER_PASS" not in text.splitlines():
+            raise SystemExit("Managed readiness failed")
+        if args.barrier and "LOCAL_ONLY_RECOVERY_PASS" not in text.splitlines():
+            raise SystemExit("Local-only recovery failed")
         if args.jobs and "ONLINE_SERVICE_LIFECYCLE_PASS" not in text.splitlines():
             raise SystemExit("Online service lifecycle failed")
         if args.resources and ("HEARTH_RESOURCE_PASS" not in text.splitlines() or

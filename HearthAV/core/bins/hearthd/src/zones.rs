@@ -3,11 +3,147 @@
 //! systemd job. The latter is dormant until its root preflight is verified.
 use super::*;
 use hearth_contain::Scope;
-use hearth_dns::Stub;
-use std::fs::File;
+use hearth_dns::{Resolver, Stub};
+use std::{
+    cell::Cell,
+    fs::File,
+    os::unix::{net::UnixDatagram, process::CommandExt},
+    process::{Child, Command, Stdio},
+    sync::{Arc, Mutex},
+};
 
 const DRAIN: Duration = Duration::from_millis(350);
 const FREEZE: Duration = Duration::from_secs(2);
+
+fn boot_time() -> io::Result<Duration> {
+    let mut t = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: clock_gettime writes to one live timespec on success.
+    if unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if t.tv_sec < 0 || !(0..1_000_000_000).contains(&t.tv_nsec) {
+        return Err(io::Error::other("invalid DNS clock"));
+    }
+    Ok(Duration::new(t.tv_sec as u64, t.tv_nsec as u32))
+}
+
+/// Never reuse a child, channel or pending replies across zone rotations.
+/// Drop reaps the worker even if enrollment fails after the handshake.
+struct Worker(Mutex<Child>);
+impl Drop for Worker {
+    fn drop(&mut self) {
+        let child = self.0.get_mut().unwrap_or_else(|p| p.into_inner());
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+impl Worker {
+    fn alive(&self) -> io::Result<()> {
+        if self
+            .0
+            .lock()
+            .map_err(|_| io::Error::other("DNS worker lock"))?
+            .try_wait()?
+            .is_some()
+        {
+            return Err(io::Error::other("isolated DNS worker unavailable"));
+        }
+        Ok(())
+    }
+
+    fn launch() -> io::Result<(Self, Resolver)> {
+        let (client, server) = UnixDatagram::pair()
+            .map_err(|e| io::Error::other(format!("DNS private socketpair: {e}")))?;
+        client.set_read_timeout(Some(Duration::from_secs(2)))?;
+        client.set_write_timeout(Some(Duration::from_millis(100)))?;
+        let mut command = Command::new("/proc/self/exe");
+        command
+            .env_clear()
+            .current_dir("/")
+            .stdin(Stdio::from(OwnedFd::from(server)))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        #[cfg(not(test))]
+        command.arg("dns-worker");
+        #[cfg(test)]
+        command
+            .args([
+                "--include-ignored",
+                "--exact",
+                "service::zones::tests::confined_dns_exchange",
+                "--test-threads=1",
+            ])
+            .env("HEARTH_TEST_DNS_CHILD", "1");
+        let parent = std::process::id();
+        // SAFETY: the child runs only direct Linux syscalls before exec.
+        // V3 capset clears both words of permitted, effective and inheritable
+        // sets, also clearing ambient capabilities. No service/store descriptors
+        // survive exec. In particular the child cannot inherit pinned BPF FDs.
+        unsafe {
+            command.pre_exec(move || {
+                let header = [0x20080522u32, 0];
+                let empty = [0u32; 6];
+                if libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0
+                    || libc::syscall(libc::SYS_capset, header.as_ptr(), empty.as_ptr()) != 0
+                    || libc::syscall(
+                        libc::SYS_close_range,
+                        3u32,
+                        u32::MAX,
+                        libc::CLOSE_RANGE_CLOEXEC,
+                    ) != 0
+                    || libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0) != 0
+                {
+                    return Err(io::Error::last_os_error());
+                }
+                if libc::getppid() as u32 != parent {
+                    return Err(io::Error::from_raw_os_error(libc::ESRCH));
+                }
+                Ok(())
+            });
+        }
+        let worker = Self(Mutex::new(command.spawn().map_err(|e| {
+            io::Error::other(format!("DNS worker confinement or exec: {e}"))
+        })?));
+        let mut hello = [0; 7];
+        let n = client
+            .recv(&mut hello)
+            .map_err(|e| io::Error::other(format!("DNS sandbox handshake: {e}")))?;
+        if hello.get(..n) != Some(b"dns-v1") {
+            return Err(io::Error::other("DNS sandbox unavailable"));
+        }
+        client.set_read_timeout(Some(Duration::from_millis(650)))?;
+        let channel = Mutex::new(client);
+        let lookup: Resolver = Arc::new(move |query, udp| {
+            let client = channel
+                .lock()
+                .map_err(|_| io::Error::other("DNS channel lock"))?;
+            let mut nonce = [0u8; 16];
+            File::open("/dev/urandom")?.read_exact(&mut nonce)?;
+            let mut request = nonce.to_vec();
+            request.extend_from_slice(query);
+            ipc::send(&*client, &request, Some(&OwnedFd::from(udp)))?;
+            // A timed-out exchange can leave a late datagram. Never use it
+            // for another lookup. One extra bounded read drains a stale reply.
+            for _ in 0..2 {
+                let mut bytes = [0u8; 16 + hearth_dns::MAX_RESPONSE + 1];
+                let n = client.recv(&mut bytes)?;
+                let Some(records) = bytes.get(..n).and_then(|data| data.strip_prefix(&nonce))
+                else {
+                    continue;
+                };
+                if records.is_empty() || records.len() > hearth_dns::MAX_RESPONSE {
+                    break;
+                }
+                return Ok(records.to_vec());
+            }
+            Err(io::Error::other("DNS lookup refused"))
+        });
+        Ok((worker, lookup))
+    }
+}
 
 pub(super) struct Zone {
     scope: Option<Scope>,
@@ -18,6 +154,8 @@ pub(super) struct Zone {
     names: Vec<String>,
     registered: bool,
     dns: Stub,
+    worker: Worker,
+    worker_failure: Cell<Option<Instant>>,
     uid: u32,
 }
 impl Zone {
@@ -55,7 +193,8 @@ impl Zone {
                 return Err("invalid or duplicate zone".into());
             }
             let names = words.collect::<Vec<_>>();
-            let dns = Stub::open(zone, &names)?;
+            let (worker, lookup) = Worker::launch()?;
+            let dns = Stub::open(zone, &names, boot_time, lookup)?;
             zones.insert(
                 zone,
                 Self {
@@ -67,6 +206,8 @@ impl Zone {
                     registered: false,
                     names: names.into_iter().map(str::to_owned).collect(),
                     dns,
+                    worker,
+                    worker_failure: Cell::new(None),
                     uid,
                 },
             );
@@ -174,6 +315,7 @@ impl Zone {
     /// Point-in-time preflight by a trusted supervisor immediately
     /// before admission. Daemon-wide readiness alone is insufficient.
     pub(super) fn ready_for(&self, p: &Plane, inode: u64) -> Result<()> {
+        self.worker.alive()?;
         let scope = self.scope.as_ref().ok_or("missing scope")?;
         if self.managed
             || self.paused
@@ -189,6 +331,7 @@ impl Zone {
         Ok(())
     }
     pub(super) fn verify(&self, p: &Plane) -> Result<()> {
+        self.worker.alive()?;
         if self.managed {
             return Ok(());
         }
@@ -249,9 +392,12 @@ impl Zone {
     // Never admit a new job with queued responses from a previous
     // activation or an unregistered listener in a paused zone.
     fn rotate(&mut self, p: &mut Plane) -> Result<()> {
+        let (worker, lookup) = Worker::launch()?;
         let dns = Stub::open(
             self.dns.zone,
             &self.names.iter().map(String::as_str).collect::<Vec<_>>(),
+            boot_time,
+            lookup,
         )?;
         if self.registered {
             p.retire_stub(self.dns.zone)?;
@@ -259,6 +405,8 @@ impl Zone {
         }
         p.zone_stub(dns.zone, dns.port()?)?;
         self.dns = dns;
+        self.worker = worker;
+        self.worker_failure.set(None);
         self.registered = true;
         Ok(())
     }
@@ -269,19 +417,21 @@ impl Zone {
         if self.scope.is_none() || self.paused {
             return Ok(Default::default());
         }
-        let mut t = libc::timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        };
-        if unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) } != 0 {
-            return Err(io::Error::last_os_error());
+        // A failed worker cannot produce new grants. Repeat the delivery
+        // warning at most once a minute so other desktop alerts survive.
+        if self
+            .worker_failure
+            .get()
+            .is_some_and(|at| at.elapsed() < Duration::from_secs(60))
+        {
+            return Ok(Default::default());
         }
-        let now = Duration::new(t.tv_sec as u64, t.tv_nsec as u32);
-        self.dns.poll(|ip, ttl| {
-            let expiry = now
-                .checked_add(Duration::from_secs(ttl.into()))
-                .and_then(|time| u64::try_from(time.as_nanos()).ok())
-                .ok_or_else(|| io::Error::other("invalid DNS expiry"))?;
+        self.worker
+            .alive()
+            .inspect_err(|_| self.worker_failure.set(Some(Instant::now())))?;
+        self.dns.poll(|ip, deadline| {
+            let expiry = u64::try_from(deadline.as_nanos())
+                .map_err(|_| io::Error::other("invalid DNS expiry"))?;
             p.allow_dns(self.dns.zone, ip, expiry)
         })
     }
@@ -337,9 +487,61 @@ impl Zone {
         if !scope.isolated {
             return Err("not isolated".into());
         }
+        self.worker.alive()?;
         scope.freeze(false)?;
         p.quarantine(scope.id, false)?;
         scope.isolated = false;
         Ok(self.uid)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::UdpSocket;
+
+    const QUERY: &[u8] =
+        b"\x01\x02\x01\x00\x00\x01\0\0\0\0\0\0\x03api\x07example\x03org\0\0\x01\0\x01";
+
+    fn positive() -> Vec<u8> {
+        let mut packet = vec![1, 2, 0x81, 0, 0, 1, 0, 1, 0, 0, 0, 0];
+        packet.extend(QUERY.iter().skip(12));
+        packet.extend([0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 10, 0, 4, 192, 31, 196, 2]);
+        packet
+    }
+
+    #[test]
+    #[ignore = "Requires UNIX peer credentials and a loopback UDP fixture"]
+    fn confined_dns_exchange() -> Result<()> {
+        if std::env::var_os("HEARTH_TEST_DNS_CHILD").is_some() {
+            return Ok(crate::dns_worker()?);
+        }
+        let (worker, lookup) = Worker::launch()?;
+        worker.alive()?;
+        let server = UdpSocket::bind("127.0.0.1:0")?;
+        server.set_read_timeout(Some(Duration::from_secs(2)))?;
+        let addr = server.local_addr()?;
+        let client = || -> io::Result<UdpSocket> {
+            let udp = UdpSocket::bind("127.0.0.1:0")?;
+            udp.connect(addr)?;
+            udp.set_read_timeout(Some(Duration::from_millis(400)))?;
+            Ok(udp)
+        };
+        let exchange = std::thread::spawn(move || -> io::Result<()> {
+            for response in [QUERY, &positive()] {
+                let mut buf = [0; 512];
+                let (n, peer) = server.recv_from(&mut buf)?;
+                assert_eq!(buf.get(..n), Some(QUERY));
+                server.send_to(response, peer)?;
+            }
+            Ok(())
+        });
+        assert!(lookup(b"short", client()?).is_err());
+        assert!(lookup(QUERY, client()?).is_err());
+        assert_eq!(lookup(QUERY, client()?)?, [1, 0, 0, 0, 10, 192, 31, 196, 2]);
+        exchange.join().map_err(|_| "resolver fixture failed")??;
+        drop(worker);
+        assert!(lookup(QUERY, client()?).is_err());
+        Ok(())
     }
 }

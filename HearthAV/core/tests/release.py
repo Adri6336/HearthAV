@@ -1,11 +1,12 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
-"""Offline checks for a trusted local build of the two unsigned dev5.2 packages."""
+"""Offline checks for a trusted local build of the two unsigned dev6.0 packages."""
 from pathlib import Path
 import array
 import io
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -14,7 +15,36 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import generation
 import guard
+from test_managed import POLICY
+
+
+def test_bundle(packages, work):
+    """Exercise the real pair with a disposable key. The ISO fixture is inert."""
+    key = work/"test.key"
+    generation.openssl("genpkey", "-algorithm", "ED25519", "-out", key)
+    public = generation.openssl("pkey", "-in", key, "-pubout", "-outform", "DER")
+    keys = {"release": [public[12:].hex()], "minimum": 24}
+    folder = work/"release"
+    store = work/"store"
+    folder.mkdir()
+    store.mkdir()
+    for path, name in zip(packages, ("desktop.deb", "core.deb"), strict=True):
+        shutil.copyfile(path, folder/name)
+    (folder/"policy.json").write_bytes(generation.encode(POLICY))
+    (folder/"recovery.iso").write_bytes(b"test fixture only")
+    generation.sign(folder, key, 24, 1)
+    identity, info = generation.stage(folder, store, keys, time.time())
+    (folder/"recovery.iso").write_bytes(b"changed")
+    try:
+        generation.stage(folder, store, keys, time.time())
+    except ValueError as exc:
+        assert "Changed payload recovery.iso" in str(exc)
+    else:
+        raise AssertionError("accepted a changed payload")
+    assert generation.manifest(store/identity, keys, time.time()) == (identity, info)
+    print("PASS disposable bundle signing, staging and tamper rejection")
 
 
 def worker_test(program, work):
@@ -93,8 +123,10 @@ def vpn_drafts(ctl):
 
 def check(directory, work):
     tree = work/"root"
+    packages = []
     for mask in ["hearthav_*.deb", "hearthav-core_*.deb"]:
         package, = directory.glob(mask)
+        packages.append(package)
         meta = subprocess.check_output(["dpkg-deb", "--ctrl-tarfile", package])
         with tarfile.open(fileobj=io.BytesIO(meta)) as archive:
             assert set(archive.getnames()) <= {".", "./control", "./md5sums"}
@@ -117,6 +149,7 @@ def check(directory, work):
     vpn_drafts(ctl)
     worker_test(tree/guard.CORE_LIB/"hearth-scan-worker", work)
     print("PASS package inventories, binary protections, offline policy checks and sandboxed YARA-X worker")
+    test_bundle(packages, work)
 
 
 if __name__ == "__main__":

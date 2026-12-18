@@ -23,6 +23,8 @@ static __noinline void remember_udp(struct dns_key *k, __u16 port, __u16 source,
     __u32 *ns = bpf_map_lookup_elem(&udp_namespace,&zero);
     if (!ns || !*ns || !monitored()) return;
     if (service_verdict(k,port,17,active_slot()) == NORMAL) return;
+    struct delivery_stats *stats = delivery_counts();
+    if (stats) __sync_fetch_and_add(&stats->udp_candidates,1);
     __u64 id = bpf_get_current_pid_tgid();
     struct task_struct *task = bpf_get_current_task_btf();
     struct udp_attempt event = {
@@ -136,6 +138,8 @@ int udp_packet(struct pt_regs *ctx) {
         BPF_CORE_READ(sk,__sk_common.skc_num) != attempt.source ||
         !original_udp(BPF_CORE_READ(pkt,skb),&attempt)) return 0;
     pending->active = 1;
+    struct delivery_stats *stats = delivery_counts();
+    if (stats) __sync_fetch_and_add(&stats->udp_matched,1);
     return 0;
 }
 

@@ -60,7 +60,29 @@ def status():
             os.kill(state["pid"], 0)
         except OSError:
             state["active"] = False
+    if state["active"] and (state.get("unified") or Path("/usr/bin/hearth-ctl").is_file()):
+        import core_alerts
+        state["unified"] = core_alerts.current_status()
     return state
+
+
+def append_event(db, now, level, name, reason, sha, value):
+    """Append normalized, unsuppressed evidence in the caller's writer transaction."""
+    row = db.execute("""INSERT INTO events(at,level,path,reason,sha,safety_key)
+                        VALUES (?,?,?,?,?,?)""", (now, level, name, reason, sha, value))
+    ident = row.lastrowid
+    if not value:
+        value = decisions.event_key(ident, level, reason)
+        db.execute("UPDATE events SET safety_key=? WHERE id=?", (value, ident))
+    ledger.add(db, "detection", "scanner", event_id=ident,
+               evidence=ledger.digest([ident, now, level, name.hex(), reason, sha, value]))
+    if ident % 100 == 0:
+        deleted = db.execute("""DELETE FROM events WHERE (id <= ? OR at < ?)
+            AND id NOT IN (SELECT event_id FROM approvals) RETURNING id""",
+            (ident-5000, now-90*86400)).fetchall()
+        for (event_id,) in deleted:
+            ledger.add(db, "event_pruned", "system", event_id=event_id)
+    return ident
 
 
 class Log:
@@ -138,21 +160,7 @@ class Log:
                     AND NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key) LIMIT 1""",
                     (now-86400, level, name, reason, sha, value, value)).fetchone()
                 if not duplicate or level == "change":
-                    row = self.db.execute("""INSERT INTO events(at,level,path,reason,sha,safety_key)
-                                             VALUES (?,?,?,?,?,?)""", (now, level, name, reason, sha, value))
-                    ident = row.lastrowid
-                    if not value:
-                        self.db.execute("UPDATE events SET safety_key=? WHERE id=?",
-                                        (decisions.event_key(ident, level, reason), ident))
-                    ledger.add(self.db, "detection", "scanner", event_id=ident,
-                               evidence=ledger.digest([ident, now, level, name.hex(), reason, sha,
-                                   value or decisions.event_key(ident, level, reason)]))
-                    if ident % 100 == 0:
-                        deleted = self.db.execute("""DELETE FROM events WHERE (id <= ? OR at < ?)
-                            AND id NOT IN (SELECT event_id FROM approvals) RETURNING id""",
-                            (ident-5000, now-90*86400)).fetchall()
-                        for (event_id,) in deleted:
-                            ledger.add(self.db, "event_pruned", "system", event_id=event_id)
+                    append_event(self.db, now, level, name, reason, sha, value)
             if (not self.desktop or level == "limit" or
                     now-self.last.get(level, 0) < 45 or not Path("/usr/bin/notify-send").exists()):
                 return True

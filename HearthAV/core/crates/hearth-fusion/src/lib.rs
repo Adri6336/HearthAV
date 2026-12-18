@@ -57,6 +57,7 @@ pub struct Pipeline {
     external: declarative::Catalog,
     packages: packages::PackageIndex,
     learners: HashMap<u32, Learner>,
+    learning_suspended: bool,
     factory: fn() -> Box<dyn SurpriseScorer>,
 }
 
@@ -117,7 +118,19 @@ impl Pipeline {
             external: declarative::Catalog::default(),
             packages: packages::PackageIndex::default(),
             learners: HashMap::new(),
+            learning_suspended: false,
             factory,
+        }
+    }
+    /// A live provider reported incomplete evidence. Discard every pending
+    /// observation and stop adapting for the remainder of this generation.
+    /// Committed baselines and deterministic detections remain available.
+    pub fn suspend_learning(&mut self) {
+        if !self.learning_suspended {
+            for learner in self.learners.values_mut() {
+                learner.lost();
+            }
+            self.learning_suspended = true;
         }
     }
     /// Optional system inventory. No file access in the default replay path.
@@ -276,7 +289,7 @@ impl Pipeline {
         }
         // A missing birth record may indicate an evicted, tainted
         // process. Continue detection without automatic training.
-        if proc.known_birth {
+        if proc.known_birth && !self.learning_suspended {
             learner.observe(
                 e.ts,
                 event,
@@ -356,6 +369,33 @@ impl Pipeline {
         self.graph.finish(&e, proc, source);
         Ok(cards)
     }
+}
+
+#[test]
+fn incomplete_evidence_pauses_training_but_keeps_denials_visible() -> Result<(), &'static str> {
+    let mut control = Pipeline::default();
+    let mut degraded = Pipeline::default();
+    let mut frame = [0u8; 128];
+    frame[8] = 1;
+    frame[68..72].copy_from_slice(&1000u32.to_le_bytes());
+    for day in 0..3u8 {
+        frame[48] = day + 1;
+        frame[..8].copy_from_slice(&(1 + u64::from(day) * 86400 * SECOND).to_le_bytes());
+        control.feed(&frame)?;
+        degraded.feed(&frame)?;
+        if day == 0 {
+            degraded.suspend_learning();
+        }
+    }
+    assert!(control.learners[&1000].committed > 0);
+    assert_eq!(degraded.learners[&1000].committed, 0);
+    frame[60] = Kind::Open as u8;
+    frame[124] = Reason::File as u8;
+    assert!(degraded
+        .feed(&frame)?
+        .iter()
+        .any(|c| c.rule == "protect.denied"));
+    Ok(())
 }
 
 #[cfg(test)]

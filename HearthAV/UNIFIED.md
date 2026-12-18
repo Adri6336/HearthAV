@@ -1,8 +1,18 @@
-# Unified protection · dev5.2 evaluation
+# Unified protection · dev6.0 evaluation
 
-**Use a disposable x86-64 Linux guest with a local console.** The desktop is `4.1.0~rc2~dev5.2` and the optional core is `0.2.0~dev5.2`. Both packages are unsigned. Development and validation took place on `codex/dev4-unified-core`. The original signed 4.0.0 artifacts remain separate. The development build has open release blockers.
+**Use a disposable x86-64 Linux guest with a local console.** Desktop `4.1.0~rc2~dev6.0` and unified core `0.2.0~dev6.0` are unsigned development sources. See the [managed evaluation guide](MANAGED.md) for the signed bundle format, account coverage, boot requirements, restrictions and outstanding tests. The measurements and release comparison below describe the previous dev5.2 evaluation. The original signed 4.0.0 artifacts remain separate.
+
+### Checking file and network enforcement in the updated sources
+
+See the [defensive audit and rollout plan](DEFENSE-AUDIT.md) for changes since the dev5.2 package evaluation. Rebuild both components for these checks. As the enrolled account, use `hearth-ctl status` for a description or `hearth-ctl status --require-enforcement` for a read-only test. The latter exits successfully only when this account has a verified kernel file policy with an available home and the controller reports a blocking profile with no pending change. An older daemon, a missing account, Preview, safe mode and a pending trial cannot pass. Balanced passes the firewall check even though ordinary outbound traffic is allowed.
+
+The loader freezes the file rules and reads them back before reporting readiness. **Active for this account** refers to that map in the current generation. It does not attest every path, check live packets, validate every grant or certify scan quality. The normal desktop and CLI consult the service directly when reporting unified protection alongside an active monitor. Older daemons can still supply alerts but cannot confirm file rules. This check cannot grant access or start services.
+
+The [disconnected controls test](core/bpf/tests/controls.py) now includes two enrolled accounts, a permitted reader and a denied reader of an inert marker, a pending profile, and a check after restart with systemd. It also exercises the original alert socket. The separate [kernel guide](core/bpf/README.md#safety-boundaries) describes the versioned socket.
 
 ## What changes for someone using HearthAV
+
+These controls describe an ordinary, unmarked guest. [Managed activation](MANAGED.md) requires full signatures, hides routine firewall changes and rejects Preview and new app exceptions at the daemon.
 
 - **Overview** still opens first. A manual file, folder or quick scan uses ClamAV. The standard background scanner keeps its signature checks. The optional lightweight trial shows **Limited background scanning**.
 - **Activity** shows fixed descriptions for blocked attempts, isolation and gaps in monitoring. A review notification can open Activity. It cannot grant access, restore a file or resume a job. A desktop without action support still has the history. **Investigate** gives advice on the selected warning. **Advanced** can show the three strongest signals for the most recent major alert still in the account's short history.
@@ -49,6 +59,8 @@ grep 'HearthAV/hearthav_4.0.0_amd64.deb$' SHA256SUMS | sha256sum -c -
 See the [kernel test harness](core/bpf/README.md), [firewall harness](core/crates/hearth-netlink/README.md) and [replay tests](core/crates/hearth-fusion/README.md) for the separate isolation and measurement procedures. The live firewall tests need a disposable QEMU guest. The ordinary Cargo suite skips them.
 
 ## Configuration in a disposable guest
+
+Use the following settings for an unmarked trial only. The [managed workflow](MANAGED.md) generates its own configuration from signed inputs and uses loopback-only safe boot.
 
 Start with a snapshot and keep the console available. Avoid remote-only testing. The examples below refer to the **guest**. The development packages have no production upgrade or removal procedure. Revert the guest snapshot after testing.
 
@@ -116,7 +128,7 @@ The `review` mode always requires a person to pause the app. An explicit `freeze
 
 **A task on hold.** During restart an occupied or frozen external scope can stay blocked while monitoring resumes for the rest of the computer. The account sees a warning in Overview and Network. A missing leaf cannot take new work. The supervisor must stop its old tasks, verify the original group is empty, then clear its freeze request. Restore any missing or changed delegation and restart the daemon to pin it. An administrator can now use `hearth-ctl release ZONE_ID` and repeat the readiness check before a fresh start. Release never admits a new task by itself. A separate incident freeze still needs human review before release. Invalid permissions, unverifiable isolation or failed retention can still prevent startup. See the [kernel recovery guide](core/bpf/README.md).
 
-The DNS stub rebuilds approved queries, checks the complete answer from the local resolver and grants temporary addresses before replying. IPv4 and IPv6 clients can use UDP or TCP. A socket stays bound to the original resolver identity. Shared addresses, encrypted resolvers on an allowed destination and IPC relays limit domain isolation.
+The DNS stub rebuilds approved queries. A [confined worker](core/crates/hearth-dns/README.md) parses replies from the local resolver. The daemon checks the returned destinations and deadlines before granting temporary access. The updated resolver ages replies from the start of the upstream lookup, including time waiting in the queue and time suspended. It refuses expired answers and anchors the existing 30-second connection grace period to the original expiry. IPv4 and IPv6 clients can use UDP or TCP. A socket stays bound to the original resolver identity. Shared addresses, encrypted resolvers on an allowed destination and IPC relays limit domain isolation.
 
 ## Dev5.2 release checks
 
@@ -179,7 +191,7 @@ The review covered three high, four medium and five lower-priority findings. The
 
 - **Home identity.** The [loader](core/crates/hearth-bpf/src/anchors.rs) reads the root-controlled local account file once. It pins verified directories without following symlinks and freezes enrollment. It accepts no home identifiers from a desktop process. The service uses read-only home visibility without DAC bypass. It can pin a private home but may lack permission to enter it. Documents, Downloads and the dedicated inbox are pinned when reachable. Changes to these paths or mounts require a service restart.
 - **Kernel program requests.** LSM loads, kprobes, raw tracepoints and tracing program requests from outside the daemon are audited even for root. The alert describes an attempt. It cannot establish a successful load or malicious intent. For accounts outside enrollment, attribution stays in the private ledger. The desktop receives at most one unattributed notice per minute.
-- **Parsing and worker isolation.** Clippy denies indexing and slicing, unwrap and expect in hearthd, DNS, IPC, Netlink and policy crates. Tests include truncated, mutated and malformed inputs. DNS still runs inside hearthd. These checks reduce panic risk without guaranteeing continuous kernel coverage. The worker filter explicitly rejects executable mmap and mprotect requests. A confined subprocess verifies both denials and successful non-executable operations.
+- **Parsing and worker isolation.** Clippy denies indexing and slicing, unwrap and expect in hearthd, DNS, IPC, Netlink and policy crates. Tests include truncated, mutated and malformed inputs. That evaluation ran the DNS parser inside hearthd. Dev6.0 isolates upstream reply parsing in a worker. These checks reduce panic risk without guaranteeing continuous kernel coverage. The worker filter explicitly rejects executable mmap and mprotect requests. A confined subprocess verifies both denials and successful non-executable operations.
 - **Priority events.** Separate ring consumers and bounded queues drain priority records first. Overload can still cause loss. The guest probe delivered a root audit event and zone denial while 2,100 opens were queued.
 - **Upgrade timing.** The daemon rejects requests with less than two whole seconds remaining. The kernel loader rejects a zero-length transition.
 - **Process visibility.** If another account's process directory is inaccessible or inspection fails, the service clears the comparison history and records an unavailable sample. A discrepancy must persist across comparable samples before it triggers a warning. Tests simulate restricted visibility and access errors.

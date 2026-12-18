@@ -1,8 +1,10 @@
 # HearthAV 4.1 · Linux desktop guide
 
-**Desktop source version `4.1.0~rc2~dev5.2`.** Use the [isolated build instructions](#rebuild-from-source) and [unified test report](UNIFIED.md) to evaluate this unsigned candidate in a disposable guest. The [installation instructions](#installation-and-rebuild) use the signed 4.0.0 archive. Keep its installer, source and package together.
+**Desktop source version `4.1.0~rc2~dev6.0`.** Use the [isolated build instructions](#rebuild-from-source) and [unified test report](UNIFIED.md) to evaluate this unsigned candidate in a disposable guest. The [installation instructions](#installation-and-rebuild) use the signed 4.0.0 archive. Keep its installer, source and package together.
 
 ## Novel defense core
+
+The [managed evaluation](MANAGED.md) ties enrollment to a verified release and checks every enrolled account before ordinary startup. It has a separate administrator workflow. The legacy single-account installer cannot activate or replace it. Read the guides to [file intake](INTAKE.md) and [local site checks](WEB.md) before testing those options.
 
 The [unified core](UNIFIED.md) adds a **Network** page with administrator-approved changes. File scans still work without the core. Open **Activity** to review a warning. The desktop keeps full background signature scanning by default. The older setup below remains available for compatibility tests.
 
@@ -193,7 +195,7 @@ cd "$work/HearthAV" || exit 1
 ./build-shield.sh
 python3 -I -B package.py
 ./hearthav --version
-dpkg-deb --info hearthav_4.1.0~rc2~dev5.2_amd64.deb
+dpkg-deb --info hearthav_4.1.0~rc2~dev6.0_amd64.deb
 ./test_security.py
 ~~~
 

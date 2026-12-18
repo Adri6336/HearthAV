@@ -6,12 +6,16 @@ HearthAV is a Linux desktop antivirus for investigating warnings, reviewing evid
 
 | Build | What it includes | Where to start |
 | --- | --- | --- |
-| Desktop `4.1.0~rc2~dev5.2` | Network profiles, reversible rule edits, managed app controls and alert explanations | [Build and test the desktop](HearthAV/README.md#rebuild-from-source) |
-| Unified core `0.2.0~dev5.2` | Optional Rust daemon, kernel monitoring, dual-stack firewall and supervised jobs | [Guest tests and release blockers](HearthAV/UNIFIED.md) |
+| Desktop `4.1.0~rc2~dev6.0` | Network profiles, reversible rule edits, managed app controls and alert explanations | [Build and test the desktop](HearthAV/README.md#rebuild-from-source) |
+| Unified core `0.2.0~dev6.0` | Optional Rust daemon, kernel monitoring, dual-stack firewall and supervised jobs | [Guest tests and release blockers](HearthAV/UNIFIED.md) |
 | Legacy core `0.1.0~rc1` | Separate kernel sensor, file policy and offline project sandbox | [Legacy guest guide](HearthAV/CORE.md) |
 | Signed desktop `4.0.0` | Bundled archive, Debian package, native helpers and recovery tools | [Verify the release files](#signed-400-release-files) |
 
 **The development packages are unsigned and for disposable guests only.** The 4.0.0 signature covers the original release. Use its extracted archive for installation. See the [unified assessment](HearthAV/UNIFIED.md) and [earlier audit](HearthAV/AUDIT-FOLLOWUP.md#defense-core-review).
+
+The [managed evaluation guide](HearthAV/MANAGED.md) tracks implementation of the [defensive audit](HearthAV/DEFENSE-AUDIT.md). It covers signed releases, kernel checks for every local desktop account, restricted networking and local recovery. Installing the packages alone enables none of these. The per-user command `hearth-ctl status --require-enforcement` can pass with Balanced. Managed admission requires Strict or Lockdown and additional checks.
+
+See [file intake](HearthAV/INTAKE.md), [local Firefox checks](HearthAV/WEB.md) and [rollout evidence](benchmarks/rollout.md) for the separate evaluation workflows.
 
 ## Novel defense core
 

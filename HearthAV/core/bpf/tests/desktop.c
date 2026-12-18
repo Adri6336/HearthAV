@@ -236,7 +236,7 @@ static const char *admin(const char *command) {
     assert(fd>=0 && !connect(fd,(struct sockaddr *)&addr,sizeof(addr)));
     size_t n=strlen(command);
     assert(send(fd,command,n,MSG_NOSIGNAL)==(ssize_t)n);
-    static char reply[256];
+    static char reply[1025];
     memset(reply,0,sizeof(reply));
     assert(recv(fd,reply,sizeof(reply)-1,0)>0);
     close(fd);
@@ -509,13 +509,38 @@ static void udp_replies(void) {
                 _exit(0);
             }
             int status=0;
-            assert(waitpid(child,&status,0)==child && WIFEXITED(status) && !WEXITSTATUS(status));
+            assert(waitpid(child,&status,0)==child);
+            if(!WIFEXITED(status) || WEXITSTATUS(status)) {
+                fprintf(stderr,"UDP %s v%d reply failure, stage counts: %s\n",
+                        profiles[i],stack?6:4,admin("delivery"));
+                assert(0 && "UDP reply trial failed");
+            }
         }
         assert(!strcmp(admin(rollback),"restored"));
         printf("UDP_%s_DUAL_REPLY_DHCP_NEW_PEER_PASS\n",profiles[i]);
     }
 }
 
+// The fixture is the only source of Strict/Lockdown attempts. Two refused
+// connects by one actor yield one visible row and one cooldown suppression.
+static unsigned long long metric(const char *snapshot,const char *key) {
+    const char *field=strstr(snapshot,key);
+    unsigned long long count;
+    assert(field && sscanf(field+strlen(key),"%llu",&count)==1);
+    return count;
+}
+static void delivery_check(const char *before,int stacks) {
+    const char *after=admin("delivery");
+    fprintf(stderr,"strict delivery: %s\n",after);
+#define DELTA(key) (metric(after,"\"" key "\":")-metric(before,"\"" key "\":"))
+    unsigned long long attempts=2+5*stacks;
+    assert(DELTA("socket_denied")==attempts-3*stacks && DELTA("packet_denied")==3ULL*stacks);
+    assert(DELTA("queued")==attempts && DELTA("received")==attempts);
+    assert(DELTA("grouped")==1 && DELTA("published")==attempts-1);
+    assert(DELTA("sent")==attempts-1 && !DELTA("evicted_unsent") && !DELTA("invalid"));
+#undef DELTA
+    puts("STRICT_DELIVERY_ACCOUNTING_PASS");
+}
 static void profile_trial(const char *profile) {
     char change[1024],rollback[100];
     int preview=!strcmp(profile,"shadow");
@@ -536,6 +561,8 @@ static void profile_trial(const char *profile) {
     assert(!strncmp(reply,"pending ",8) && strlen(reply)==72);
     n=snprintf(rollback,sizeof(rollback),"rollback %s",reply+8);
     assert(n>0 && (size_t)n<sizeof(rollback));
+    char before[1025];
+    strcpy(before,admin("delivery"));
     pid_t child=fork();
     assert(child>=0);
     if(!child) {
@@ -560,10 +587,15 @@ static void profile_trial(const char *profile) {
                 udp_trial(stack?AF_INET6:AF_INET,mode,preview,expected);
                 _exit(0);
             }
-            assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
+            assert(waitpid(child,&status,0)==child);
+            if(!WIFEXITED(status) || WEXITSTATUS(status)) {
+                fprintf(stderr,"UDP failure, stage counts: %s\n",admin("delivery"));
+                assert(0 && "UDP trial failed");
+            }
         }
         printf("UDP_%s_V%d_FRESH_BOUND_AUTOMATIC_FIXED_CONNECTED_PASS\n",profile,stack?6:4);
     }
+    if(!preview && strstr(before,"\"udp_observer\":1")) delivery_check(before,dual+1);
     if(dual) {
         child=fork();
         assert(child>=0);
@@ -633,6 +665,35 @@ int main(int argc,char **argv) {
     if (!strcmp(argv[1],"root-audit")) {root_audit();return 0;}
     if (!strcmp(argv[1],"--guarded")) {disk_check(1);return 0;}
     if (!strcmp(argv[1],"--disk-open")) {disk_check(0);return 0;}
+    if (!strcmp(argv[1],"--vault-exec")) {
+        assert(getuid()==1000);
+        const char *path="/home/alex/.local/state/hearthav/quarantine/sample/fixture";
+        assert(!access(path,X_OK));
+        execl(path,path,NULL);
+        assert(errno==EPERM);
+        puts("VAULT_EXEC_DENIED");
+        return 0;
+    }
+    if (!strcmp(argv[1],"--dns-open") || !strcmp(argv[1],"--dns-closed")) {
+        int closed=!strcmp(argv[1],"--dns-closed");
+        for(int i=0;i<2;i++) {
+            int s=socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC,0);
+            struct sockaddr_storage dst=address(AF_INET,i?"198.51.100.2":"127.0.0.1",53);
+            assert(s>=0);
+            int rc=sendto(s,"",0,0,(struct sockaddr *)&dst,sizeof(struct sockaddr_in));
+            assert(i && closed ? rc<0 && errno==EPERM : rc==0);
+            close(s);
+        }
+        return 0;
+    }
+    if (!strcmp(argv[1],"--read-marker")) {
+        assert(getuid()==1002);
+        char marker[8]={};
+        int fd=open("/home/sam/.ssh/fixture",O_RDONLY|O_CLOEXEC);
+        assert(fd>=0 && read(fd,marker,sizeof(marker))==7 && !strcmp(marker,"marker\n"));
+        assert(!close(fd));
+        return 0;
+    }
     if (!strcmp(argv[1],"unix-resolver")) {unix_resolver();return 0;}
     if (!strcmp(argv[1],"agent")) {agent();return 0;}
     if (!strcmp(argv[1],"release")) {assert(!strcmp(admin("release 33"),"released"));return 0;}
@@ -655,6 +716,7 @@ int main(int argc,char **argv) {
     }
     if (getuid()==1001) {
         assert(channel("alerts")==-1);
+        assert(channel("alerts-v2")==-1);
         puts("OTHER_UID_DENIED");
         return 0;
     }

@@ -15,7 +15,10 @@ LAYER_PARTIAL = "Embedded content review reached a layer or byte limit or could 
 REMOTE_CODE = "Script combines a remote data source with dynamic execution"
 SECRET_BUNDLE = "Script combines credential store references with collection and archiving"
 ARCHIVE_STORES = "ZIP lists several types of private credential files. Check that this collection is expected."
+FAST_ONLY = "Only the quick rules ran. File verdict unknown until a full signature scan."
 ARCHIVE_PARTIAL = "Could not finish reading ZIP directory metadata for the private-store check."
+IDENTITY_UNAVAILABLE = "Could not verify the file at this location. Rescan required."
+EXTRA_UNAVAILABLE = "Could not read the additional file sample. Rescan required."
 SECRET_STORES = "Binary references multiple credential families and network transfer functions"
 WX_LOADER = "ELF has a writable executable segment and unusual runtime loading indicators"
 OVERSIZE = "File exceeds 256 MiB. Only eight static content windows were inspected."
@@ -39,11 +42,14 @@ SIGNALS = {
     REMOTE_CODE: "script.remote_code",
     SECRET_BUNDLE: "script.credential_archive",
     ARCHIVE_STORES: "archive.private_stores",
+    FAST_ONLY: "coverage.quick_only",
     ARCHIVE_PARTIAL: "coverage.archive_directory",
     SECRET_STORES: "file.secret_stores",
     WX_LOADER: "file.executable_segments",
     OVERSIZE: "coverage.size",
     "File digest unavailable. Rescan required.": "coverage.digest",
+    IDENTITY_UNAVAILABLE: "coverage.identity",
+    EXTRA_UNAVAILABLE: "coverage.deep_review",
     SCRIPT_GAP: "coverage.script_sampling",
     BINARY_GAP: "coverage.binary_sampling",
     ORIGIN_TCP: "process.remote_origin",
@@ -199,14 +205,22 @@ def _private_collection(files):
     return (paired or "ssh" in names) and families >= 3 and 2 * (families + paired) >= len(files)
 
 
-def archive_stores(fd, size, head):
+def archive_stores(fd, size, head, *, require_complete=False):
+    """A missing review signal alone never establishes inspection coverage."""
+    result = _archive_stores(fd, size, head)
+    if require_complete and result is None:
+        raise OSError(ARCHIVE_PARTIAL)
+    return bool(result)
+
+
+def _archive_stores(fd, size, head):
     """Review only compact, internally consistent classic ZIP directories.
 
     The scanner already holds a regular read-only descriptor and head sample.
     An unsupported layout supplies no evidence. A short read is a coverage gap.
     """
     if not head.startswith(b"PK\x03\x04") or size < _ZIP_END.size:
-        return False
+        return None
 
     def read(offset, length):
         if offset + length <= len(head):
@@ -221,12 +235,12 @@ def archive_stores(fd, size, head):
     end = read(size - tail, tail)
     at = end.rfind(b"PK\x05\x06")
     if at < 0 or at + _ZIP_END.size > tail:
-        return False
+        return None
     _, disk, start, here, count, length, offset, comment = _ZIP_END.unpack_from(end, at)
     if (at + _ZIP_END.size + comment != tail or disk or start or here != count
-            or not 3 <= count <= _ZIP_ENTRIES or not count * _ZIP_CENTRAL.size <= length <= _ZIP_DIRECTORY
+            or not 1 <= count <= _ZIP_ENTRIES or not count * _ZIP_CENTRAL.size <= length <= _ZIP_DIRECTORY
             or offset + length != size - tail + at):
-        return False
+        return None
     directory = read(offset, length)
     cursor = 0
     entries = {}
@@ -234,7 +248,7 @@ def archive_stores(fd, size, head):
     files = []
     for _ in range(count):
         if cursor + _ZIP_CENTRAL.size > length:
-            return False
+            return None
         row = _ZIP_CENTRAL.unpack_from(directory, cursor)
         sign, _, version, flags, method, _, _, _, packed, plain, n, extra, note, volume, _, attrs, pos = row
         cursor += _ZIP_CENTRAL.size
@@ -245,7 +259,7 @@ def archive_stores(fd, size, head):
                 or (plain and not packed) or plain == 0xffffffff or not 0 < n <= _ZIP_NAME
                 or cursor + n + extra + note > length or pos in entries
                 or pos + _ZIP_LOCAL.size + n + packed > offset):
-            return False
+            return None
         raw = bytes(directory[cursor:cursor + n])
         cursor += n + extra + note
         folder = raw.endswith(b"/")
@@ -255,27 +269,27 @@ def archive_stores(fd, size, head):
                 or any(p in (b"", b".", b"..") for p in path.split(b"/"))
                 or kind not in (0, 0o040000 if folder else 0o100000)
                 or (attrs & 0x10 and not folder) or (folder and plain)):
-            return False
+            return None
         paths.add(path)
         entries[pos] = row[2:11], raw
         if not folder:
             files.append((path, plain))
-    if cursor != length or not _private_collection(files):
-        return False
+    if cursor != length:
+        return None
 
     # Corroborate every name with its local header. Distinct file offsets,
     # matching sizes and contiguous ranges are required before any review.
     expected = 0
     for pos in sorted(entries):
         if pos != expected:
-            return False
+            return None
         fields, raw = entries[pos]
         header = read(pos, _ZIP_LOCAL.size + len(raw))
         local = _ZIP_LOCAL.unpack_from(header)
         if (local[0] != b"PK\x03\x04" or local[1:10] != fields or header[_ZIP_LOCAL.size:] != raw):
-            return False
+            return None
         expected = pos + len(header) + local[10] + local[7]
-    return expected == offset
+    return bool(_private_collection(files)) if expected == offset else None
 
 
 def binary(data):

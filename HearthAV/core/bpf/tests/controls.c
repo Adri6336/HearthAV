@@ -19,7 +19,9 @@ int main(int argc,char **argv) {
     struct sockaddr_in sa={.sin_family=AF_INET,.sin_port=htons(4443)};
     assert(s>=0 && inet_pton(AF_INET,"198.51.100.2",&sa.sin_addr)==1);
     if(!strcmp(argv[1],"listen")) {
-        alarm(120);
+        // Stay available across a full 120-second service start plus
+        // pre/post-restart assertions on a busy software-emulated guest.
+        alarm(180);
         assert(!bind(s,(struct sockaddr*)&sa,sizeof(sa)) && !listen(s,8));
         assert(!access("/run",W_OK));
         FILE *f=fopen("/run/app-listener","wx");

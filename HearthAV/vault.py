@@ -9,6 +9,8 @@ import re
 import secrets
 import stat
 import events
+import intake
+import guard
 import ledger
 import mountpolicy
 import scanner
@@ -115,15 +117,15 @@ def _discard_empty(root, key, node):
     return True
 
 
-def isolate(path, expected, actor="gui", *, authorize=None, verified_stamp=None, before_move=None):
+def isolate(path, expected, actor="gui", *, authorize=None, verified_stamp=None, before_move=None, origin=None):
     if actor == "automatic" and (verified_stamp is None or authorize is None):
         raise ValueError("Missing independent verification or automatic authorization")
     key = secrets.token_hex(16)
     with audited(key, actor, "quarantine") as (log, item):
-        return _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, before_move)
+        return _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, before_move, origin)
 
 
-def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, before_move):
+def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, before_move, origin):
     path = home_path(path)
     if not re.fullmatch("[0-9a-f]{64}", expected):
         raise ValueError("provide the exact SHA-256 from a recent scan")
@@ -146,6 +148,13 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
         if not managed:
             folder.mkdir(mode=0o700, exist_ok=True)
         info = dict(path=str(path), mode=before.st_mode & 0o777, sha=expected)
+        policy = guard.managed_generation()
+        if policy is not None:
+            info["generation"] = policy
+        if origin is not None:
+            if origin not in intake.ORIGINS or policy is None:
+                raise ValueError("A managed policy is required for staging.")
+            info["origin"] = origin
         root = pinned(folder)
         try:
             _same_mount(root, ident)
@@ -185,6 +194,8 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                             authorize(db)
                         if stamp(os.fstat(fd)) != stamp(before) or stamp(path.lstat()) != stamp(before):
                             raise ValueError("Download identity changed after independent verification")
+                        if policy != guard.managed_generation():
+                            raise ValueError("Managed policy changed before quarantine.")
                         if before_move is not None:
                             before_move()
                         move_once(path, box / "payload", before, ident, managed=managed, destination_fd=node)
@@ -193,6 +204,8 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                         _sync_dir(node)
                         db.execute("UPDATE vault_proofs SET binding=? WHERE item=?", (binding, item))
                         ledger.add(db, "quarantined", actor, item=item, binding=binding)
+                        if origin is not None:
+                            ledger.add(db, "intake_held", actor, item=item, origin=origin)
                 except Exception:
                     # Never undo an isolation on a logging error or remove
                     # metadata for a payload that might already have moved.
@@ -207,15 +220,37 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
         return key
 
 
+def proof(log, item):
+    with transaction(log) as db:
+        row = db.execute("SELECT binding FROM vault_proofs WHERE item=?", (item,)).fetchone()
+        if not row:
+            raise ValueError("Missing quarantine proof. Leave isolated for manual review.")
+        return row[0]
+
+
 def restore(key, actor="gui"):
     if actor == "automatic":
         raise ValueError("Automatic restore is not allowed")
     with audited(key, actor, "restore") as (log, item):
-        with transaction(log) as db:
-            row = db.execute("SELECT binding FROM vault_proofs WHERE item=?", (item,)).fetchone()
-            dest, box = _restore(key, row[0] if row else None)
-            db.execute("DELETE FROM vault_proofs WHERE item=?", (item,))
-            ledger.add(db, "restored", actor, item=item, binding=row[0])
+        binding = proof(log, item)
+        # Never hold the journal's writer lock across loading signatures or
+        # parsing content. A stalled worker must not stall the live monitor.
+        with held(key, binding) as (info, dest, box, fd, before, ident, profile):
+            policy = guard.managed_generation()
+            decision = None
+            if policy is not None or "generation" in info:
+                decision = intake.assess(key, info, fd, before, policy)
+            with transaction(log) as db:
+                row = db.execute("SELECT binding FROM vault_proofs WHERE item=?", (item,)).fetchone()
+                if (not row or row[0] != binding or _metadata(box, profile)[0] != info
+                        or guard.managed_generation() != policy):
+                    raise ValueError("Quarantine proof or policy changed. Restore cancelled.")
+                if decision:
+                    decision.authorize()
+                move_once(box / "payload", dest, before, ident, managed=profile is not None)
+                os.fchmod(fd, int(info["mode"]) & 0o777)
+                db.execute("DELETE FROM vault_proofs WHERE item=?", (item,))
+                ledger.add(db, "restored", actor, item=item, binding=binding)
         # Retain metadata until the restore is committed. Never follow links.
         with suppress(OSError):
             root = pinned(box.parent)
@@ -247,7 +282,10 @@ def _metadata(box, profile):
         info = json.loads(os.pread(fd, 65536, 0))
     if (not isinstance(info, dict) or type(info.get("path")) is not str
             or type(info.get("sha")) is not str or not re.fullmatch("[0-9a-f]{64}", info["sha"])
-            or type(info.get("mode")) is not int or not 0 <= info["mode"] <= 0o777):
+            or type(info.get("mode")) is not int or not 0 <= info["mode"] <= 0o777
+            or ("generation" in info and (type(info["generation"]) is not str
+                                          or not re.fullmatch("[0-9a-f]{64}", info["generation"])))
+            or ("origin" in info and (info["origin"] not in intake.ORIGINS or "generation" not in info))):
         raise ValueError("Invalid quarantine record")
     dest = home_path(info["path"], restoring=True)
     if (mountpolicy.downloads() in dest.parents) != (profile is not None):
@@ -255,7 +293,8 @@ def _metadata(box, profile):
     return info, dest
 
 
-def _restore(key, proof):
+@contextmanager
+def held(key, proof):
     if not re.fullmatch("[0-9a-f]{32}", key):
         raise ValueError("invalid quarantine ID")
     for folder, profile in _locations():
@@ -284,9 +323,7 @@ def _restore(key, proof):
                 stat.S_IMODE(before.st_mode) not in allowed or digest(fd, before.st_size) != info["sha"]
                 or stamp(before) != stamp(os.fstat(fd))):
             raise ValueError("quarantined item changed. Restore cancelled.")
-        move_once(box / "payload", dest, before, ident, managed=profile is not None)
-        os.fchmod(fd, int(info["mode"]) & 0o777)
-    return dest, box
+        yield info, dest, box, fd, before, ident, profile
 
 
 def items():

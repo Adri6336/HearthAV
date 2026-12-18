@@ -71,6 +71,15 @@ fn field<const N: usize>(buf: &[u8], i: usize) -> Result<[u8; N], &'static str> 
 }
 
 impl Event {
+    /// Instrument the denial queue before decoding. A tag alone never
+    /// authorizes publication or makes a malformed frame acceptable.
+    pub fn denial_tag(bytes: &[u8]) -> bool {
+        bytes.get(124..).is_some_and(|reason| {
+            reason == (Reason::Uncategorized as u32).to_le_bytes()
+                || reason == (Reason::PacketDenied as u32).to_le_bytes()
+        })
+    }
+
     pub fn decode(bytes: &[u8]) -> Result<Self, &'static str> {
         Self::decode_frame(bytes, false)
     }

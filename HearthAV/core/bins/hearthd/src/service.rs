@@ -5,6 +5,10 @@ use super::*;
 mod analysis;
 #[path = "applications.rs"]
 mod applications;
+#[path = "delivery.rs"]
+mod delivery;
+#[path = "managed.rs"]
+mod managed;
 #[path = "readiness.rs"]
 mod readiness;
 #[path = "zones.rs"]
@@ -49,6 +53,15 @@ fn missing_tasks(
     Some(missing)
 }
 
+/// Only consecutive comparable samples can indicate a persistent discrepancy.
+fn repeated_missing(previous: &mut BTreeSet<u32>, sample: Option<BTreeSet<u32>>) -> Option<usize> {
+    let count = sample
+        .as_ref()
+        .map(|ids| ids.intersection(previous).count());
+    *previous = sample.unwrap_or_default();
+    count
+}
+
 fn digest(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
@@ -65,13 +78,16 @@ fn config(name: &str) -> Result<Option<String>> {
     config_limit(name, 4096)
 }
 fn config_limit(name: &str, limit: u64) -> Result<Option<String>> {
-    use std::os::unix::fs::OpenOptionsExt;
     let path = Path::new("/etc/hearthd").join(name);
+    Ok(root_text(&path, limit, false)?.map(|s| s.trim().to_owned()))
+}
+fn root_text(path: &Path, limit: u64, fresh: bool) -> Result<Option<String>> {
+    use std::os::unix::fs::OpenOptionsExt;
     let m = match path.symlink_metadata() {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         r => r?,
     };
-    ipc::check_dir(Path::new("/etc/hearthd"), 0)?;
+    ipc::check_dir(path.parent().ok_or("missing parent")?, 0)?;
     if !m.is_file() || m.uid() != 0 || m.mode() & 0o022 != 0 || m.len() > limit {
         return Err("untrusted configuration".into());
     }
@@ -80,7 +96,13 @@ fn config_limit(name: &str, limit: u64) -> Result<Option<String>> {
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
         .open(path)?;
     let pinned = file.metadata()?;
-    if pinned.ino() != m.ino() || pinned.dev() != m.dev() || pinned.nlink() != 1 {
+    if pinned.ino() != m.ino()
+        || pinned.dev() != m.dev()
+        || pinned.nlink() != 1
+        || !pinned.is_file()
+        || pinned.uid() != 0
+        || pinned.mode() & 0o022 != 0
+    {
         return Err("untrusted configuration".into());
     }
     let mut content = String::new();
@@ -91,7 +113,13 @@ fn config_limit(name: &str, limit: u64) -> Result<Option<String>> {
     {
         return Err("oversize configuration".into());
     }
-    Ok(Some(content.trim().to_owned()))
+    if fresh
+        && (pinned.mode() & 0o7777 != 0o644
+            || pinned.modified()?.elapsed()? > Duration::from_secs(30))
+    {
+        return Err("watchdog approval missing or expired".into());
+    }
+    Ok(Some(content))
 }
 fn enroll(raw: &str) -> Result<Vec<u32>> {
     let mut uids = Vec::new();
@@ -112,7 +140,9 @@ fn enroll(raw: &str) -> Result<Vec<u32>> {
     Ok(uids)
 }
 struct Desktop {
+    reports: delivery::Reports,
     listener: Listener,
+    extended: Listener,
     apps: Listener,
     serial: u64,
     shadow_count: u64,
@@ -125,15 +155,22 @@ impl Desktop {
             return;
         }
         if self.rows.len() >= 32 {
-            self.rows.pop_front();
+            if let Some((serial, rule, ..)) = self.rows.pop_front() {
+                self.reports.evict(serial, &rule);
+            }
         }
         self.serial += 1;
+        self.reports.publish(rule);
         self.rows
             .push_back((self.serial, rule.to_owned(), pid, now()));
     }
 }
 struct Host {
+    delivery: delivery::Queue,
+    managed: Option<String>,
+    degraded: bool,
     plane: Option<Plane>,
+    file_policies: BTreeSet<u32>,
     apps: Applications,
     zones: BTreeMap<u32, Zone>,
     firewall: Option<Firewall>,
@@ -150,6 +187,18 @@ struct Host {
 }
 impl Host {
     fn notice(&mut self, rule: &str) -> Result<()> {
+        if matches!(
+            rule,
+            "coverage.invalid_frame"
+                | "coverage.udp_reporting"
+                | "coverage.journal"
+                | "coverage.rules"
+                | "coverage.cross_view"
+                | "coverage.learning"
+                | "fw.tamper"
+        ) {
+            self.degraded = true;
+        }
         self.ledger.add(rule, json!({}))?;
         for d in self.clients.values_mut() {
             d.push(rule, 0)
@@ -235,7 +284,22 @@ impl Host {
     }
     fn admin(&mut self, data: &[u8]) -> Result<String> {
         let raw = std::str::from_utf8(data)?;
+        if raw == "delivery" {
+            return self.delivery_summary();
+        }
+        if let Some(roster) = raw.strip_prefix("managed-trial ") {
+            self.managed_trial(roster)?;
+            return Ok("ready".into());
+        }
+        if let Some(request) = raw.strip_prefix("managed-ready ") {
+            self.managed_ready(request)?;
+            return Ok("ready".into());
+        }
+        if self.managed.is_some() && !managed::allowed(raw) {
+            return Err("managed policy requires a reviewed generation change".into());
+        }
         if let Some(args) = raw.strip_prefix("zone-ready ") {
+            self.check_admission()?;
             if !self.retained || self.coverage != "lsm" || self.syncing {
                 return Err("requires retained kernel protection".into());
             }
@@ -252,6 +316,7 @@ impl Host {
             return Ok("ready".into());
         }
         if let Some(args) = raw.strip_prefix("job-bind ") {
+            self.check_admission()?;
             if !self.retained || self.coverage != "lsm" || self.syncing {
                 return Err("requires retained kernel protection".into());
             }
@@ -469,22 +534,29 @@ impl Host {
         }
         Ok(false)
     }
-    fn serve_desktops(&self, ready: &readiness::Ready) -> Result<()> {
-        for ((&uid, d), (apps, alerts)) in self.clients.iter().zip(ready.clients()) {
+    fn serve_desktops(&mut self, ready: &readiness::Ready) -> Result<()> {
+        let policy = self.firewall.as_ref().and_then(Firewall::current);
+        for ((&uid, d), (apps, legacy, extended)) in self.clients.iter_mut().zip(ready.clients()) {
             if apps {
                 if let Some(peer) = d.apps.accept(uid)? {
-                    let _ = ipc::send(&peer, &self.apps.status(uid, self.policy())?, None);
+                    let _ = ipc::send(&peer, &self.apps.status(uid, policy)?, None);
                 }
             }
-            if !alerts {
-                continue;
-            }
-            if let Some(peer) = d.listener.accept(uid)? {
-                let profile = self
-                    .policy()
+            // Older clients reject unexpected fields. Both endpoints check
+            // the same peer credentials before disclosing per-account state.
+            for (ready, listener, v2) in
+                [(legacy, &d.listener, false), (extended, &d.extended, true)]
+            {
+                if !ready {
+                    continue;
+                }
+                let Some(peer) = listener.accept(uid)? else {
+                    continue;
+                };
+                let profile = policy
                     .map(|p| format!("{:?}", p.profile()).to_ascii_lowercase())
                     .unwrap_or_else(|| "off".to_owned());
-                let packet = json!([
+                let mut packet = json!([
                     self.gen,
                     self.coverage,
                     profile,
@@ -496,7 +568,14 @@ impl Host {
                     d.latest,
                     self.zones.values().any(|z| z.paused() && z.uid() == uid)
                 ]);
-                let _ = ipc::send(&peer, &serde_json::to_vec(&packet)?, None);
+                if v2 {
+                    packet
+                        .as_array_mut()
+                        .ok_or("invalid status packet")?
+                        .push(Value::Bool(self.file_policies.contains(&uid)));
+                }
+                let sent = ipc::send(&peer, &serde_json::to_vec(&packet)?, None).is_ok();
+                d.reports.snapshot(sent, d.serial);
             }
         }
         Ok(())
@@ -547,7 +626,9 @@ pub(super) fn run() -> Result<()> {
         clients.insert(
             id,
             Desktop {
+                reports: delivery::Reports::default(),
                 listener: Listener::desktop(id)?,
+                extended: Listener::bind(&runtime.join(format!("uid-{id}/alerts-v2")), 0o622)?,
                 apps: Listener::bind(&runtime.join(format!("uid-{id}/apps")), 0o622)?,
                 serial: 0,
                 shadow_count: 0,
@@ -561,6 +642,14 @@ pub(super) fn run() -> Result<()> {
         .any(|p| matches!(p, "hearth.safemode=1" | "avfw.safemode=1"));
     let mode = config("kernel")?.unwrap_or("lsm".into());
     let controlled = config("firewall")?.as_deref() == Some("enabled");
+    let managed = managed::marker()?;
+    if managed.is_some() && !safe {
+        managed::requirements(
+            &mode,
+            controlled,
+            std::env::var_os("HEARTH_LINK_STORE").is_some_and(|s| s == "1"),
+        )?;
+    }
     if controlled && !safe && matches!(mode.as_str(), "lsm" | "guarded") {
         // The optional reporting hook checks module BTF while loading.
         // A failed inventory must not disable enforcement. Firewall::open
@@ -583,6 +672,20 @@ pub(super) fn run() -> Result<()> {
         }
     };
     if let Some(p) = plane.as_mut() {
+        let shells = config("readers")?;
+        if managed.is_some() && shells.is_none() {
+            return Err("missing managed shell roster".into());
+        }
+        if shells
+            .as_ref()
+            .is_some_and(|s| s.is_empty() || mode != "guarded")
+        {
+            return Err("shell enrollment requires guarded mode and a nonempty roster".into());
+        }
+        let readers: Vec<_> = shells
+            .iter()
+            .flat_map(|s| s.lines().map(Path::new))
+            .collect();
         for &id in &ids {
             if let Some(text) = config(&format!("grants-{id}"))? {
                 let mut grants = Vec::new();
@@ -604,14 +707,29 @@ pub(super) fn run() -> Result<()> {
                 if grants.is_empty() {
                     return Err("empty file grants".into());
                 }
-                p.protect_files(id, &grants)?;
+                p.protect_with_readers(id, &grants, &readers)?;
             }
         }
     }
-    if controlled && safe {
+    let file_policies = if coverage == "lsm" {
+        plane
+            .as_ref()
+            .ok_or("no kernel monitoring")?
+            .seal_file_policies()?
+    } else {
+        BTreeSet::new()
+    };
+    if managed.is_some() && !safe {
+        managed::check_accounts(ids.iter().copied(), &file_policies)?;
+    }
+    if managed.is_some() && safe {
+        hearth_netlink::recover_managed(state, true)?;
+    } else if controlled && safe {
         hearth_netlink::safe_mode(state)?;
     }
-    let firewall = if controlled && !safe {
+    let firewall = if managed.is_some() && !safe {
+        Some(Firewall::open_managed(state)?)
+    } else if controlled && !safe {
         Some(Firewall::open(state)?)
     } else {
         None
@@ -619,7 +737,10 @@ pub(super) fn run() -> Result<()> {
     if !safe && plane.is_none() && firewall.is_none() {
         return Err("no active provider".into());
     }
-    ledger.add("coverage.start", json!({"mode":coverage}))?;
+    ledger.add(
+        "coverage.start",
+        json!({"mode":coverage,"file_policy_uids":file_policies}),
+    )?;
     ledger.publish(runtime)?;
     let retained_scopes = handover.take_external();
     let zones = if !safe {
@@ -652,11 +773,16 @@ pub(super) fn run() -> Result<()> {
             &zones,
             state,
             plane.as_mut().ok_or("no kernel monitoring")?,
+            managed.is_some(),
         )?
     } else {
         Applications::default()
     };
     let mut host = Host {
+        delivery: delivery::Queue::default(),
+        managed,
+        degraded: false,
+        file_policies,
         apps,
         zones,
         syncing: false,
@@ -673,6 +799,12 @@ pub(super) fn run() -> Result<()> {
         shadow_until: None,
     };
     host.sync_plane()?;
+    if host.managed.is_some() && !safe {
+        host.firewall
+            .as_ref()
+            .ok_or("missing firewall")?
+            .verify_managed()?;
+    }
     if host.coverage == "lsm"
         && host.firewall.is_some()
         && !host.plane.as_ref().is_some_and(Plane::udp_reporting)
@@ -720,6 +852,9 @@ pub(super) fn run() -> Result<()> {
             }
         }
         let retained = handover.commit(host.plane.as_ref(), &sock)?;
+        if host.managed.is_some() && !safe && !retained {
+            return Err("managed operation requires retained kernel links".into());
+        }
         host.retained = retained;
         host.ledger
             .add("coverage.handover", json!({"retained":retained}))?;
@@ -788,27 +923,33 @@ pub(super) fn run() -> Result<()> {
         if verify.elapsed() >= Duration::from_secs(300) && host.pending.is_none() {
             host.ledger.verify()?;
             if let Some(p) = &host.plane {
-                if let Ok((tasks, programs)) = p.inventory() {
-                    // A restricted procfs can report ENOENT for every other
-                    // account. Do not turn that into evidence of hidden tasks.
-                    let visible =
-                        fs::metadata("/proc/1").is_ok_and(|m| m.is_dir() && m.uid() != uid);
-                    let hidden = missing_tasks(tasks, visible, |id| {
-                        Path::new(&format!("/proc/{id}")).try_exists()
-                    });
-                    let repeat = hidden
-                        .as_ref()
-                        .map(|ids| ids.intersection(&last_missing).count());
-                    last_missing = hidden.unwrap_or_default();
-                    let uring = fs::read_to_string("/proc/sys/kernel/io_uring_disabled")
-                        .ok()
-                        .and_then(|s| s.trim().parse::<u8>().ok());
-                    host.ledger.add("coverage.inventory",json!({"programs":programs.len(),"task_discrepancies":repeat,"io_uring_disabled":uring}))?;
-                    if repeat.is_some_and(|count| count > 0) {
-                        host.notice("coverage.cross_view")?
+                // A restricted procfs can report ENOENT for every other
+                // account. An unavailable kernel inventory is also a gap.
+                let (programs, hidden) = match p.inventory() {
+                    Ok((tasks, programs)) => {
+                        let visible =
+                            fs::metadata("/proc/1").is_ok_and(|m| m.is_dir() && m.uid() != uid);
+                        let hidden = missing_tasks(tasks, visible, |id| {
+                            Path::new(&format!("/proc/{id}")).try_exists()
+                        });
+                        (Some(programs.len()), hidden)
                     }
-                    dirty = true;
+                    Err(_) => (None, None),
+                };
+                let repeat = repeated_missing(&mut last_missing, hidden);
+                let uring = fs::read_to_string("/proc/sys/kernel/io_uring_disabled")
+                    .ok()
+                    .and_then(|s| s.trim().parse::<u8>().ok());
+                host.ledger.add(
+                    "coverage.inventory",
+                    json!({
+                        "programs":programs, "task_discrepancies":repeat, "io_uring_disabled":uring
+                    }),
+                )?;
+                if repeat.is_some_and(|count| count > 0) {
+                    host.notice("coverage.cross_view")?
                 }
+                dirty = true;
             }
             verify = Instant::now()
         }
@@ -885,11 +1026,16 @@ pub(super) fn run() -> Result<()> {
                     continue;
                 }
             }
+            if host.degraded {
+                pipeline.suspend_learning();
+            }
             let context = hearth_fusion::Context {
                 hour_bucket: Some(hour),
                 ..Default::default()
             };
-            let Ok(cards) = pipeline.feed_with_context(&frame, context) else {
+            let result = pipeline.feed_with_context(&frame, context);
+            host.delivery.observe(&frame, result.as_deref().ok());
+            let Ok(cards) = result else {
                 if !invalid {
                     host.notice("coverage.invalid_frame")?;
                     dirty = true;
@@ -898,6 +1044,9 @@ pub(super) fn run() -> Result<()> {
                 continue;
             };
             for c in cards {
+                if c.rule == "sensor.telemetry_loss" {
+                    host.degraded = true;
+                }
                 if let Some(plane) = host.plane.as_mut() {
                     if let Some(rule) = host.apps.contain(&c, plane) {
                         host.ledger.add(rule, record(&c))?;
@@ -956,6 +1105,20 @@ fn last_second_never_requests_rearm_as_a_transition() -> Result<()> {
     assert!(transition_deadline(100, 221, 100).is_err());
     assert!(transition_deadline(200, 100, 201).is_err());
     Ok(())
+}
+
+#[test]
+fn interrupted_inventory_cannot_confirm_an_old_discrepancy() {
+    let mut previous = BTreeSet::from([42]);
+    assert_eq!(repeated_missing(&mut previous, None), None);
+    assert_eq!(
+        repeated_missing(&mut previous, Some(BTreeSet::from([42]))),
+        Some(0)
+    );
+    assert_eq!(
+        repeated_missing(&mut previous, Some(BTreeSet::from([42]))),
+        Some(1)
+    );
 }
 
 #[test]

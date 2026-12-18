@@ -251,6 +251,32 @@ PROFILES = ("off", "balanced", "public", "server", "lockdown", "strict", "shadow
 MODES = ("lsm", "cgroup", "firewall", "safe")
 
 
+def coverage_summary(status):
+    """Display a monitor observation only. This cannot authorize any action."""
+    data = status.get("unified")
+    if status.get("active") is not True or not isinstance(data, dict) or data.get("mode") not in MODES:
+        return "No current report from the unified protection service."
+    mode, profile = data["mode"], data.get("profile")
+    if mode != "lsm" or data.get("file_policy") is False:
+        files = "Off"
+    elif data.get("file_policy") is True and data.get("partial") is False:
+        files = "Active for this account"
+    else:
+        files = "Unconfirmed"
+    if mode == "safe":
+        firewall = "Recovery mode"
+    elif profile == "off":
+        firewall = "No active profile reported"
+    elif profile == "shadow":
+        firewall = "Preview only"
+    elif (profile in PROFILES and data.get("control") is True
+          and type(data.get("pending")) is bool):
+        firewall = profile.capitalize() + (" (temporary)" if data["pending"] else "")
+    else:
+        firewall = "Unconfirmed"
+    return f"Kernel file rules · {files}\nHearthAV firewall · {firewall}"
+
+
 def unified_snapshot(uid):
     import pwd
     base = Path("/run/hearthd")
@@ -266,18 +292,32 @@ def unified_snapshot(uid):
             or stat.S_IMODE(info.st_mode) != 0o710):
         raise ValueError("Untrusted service directory")
 
+    # Only a missing v2 endpoint permits an older daemon. A failed peer check,
+    # timeout or malformed packet must never turn into a successful downgrade.
+    try:
+        raw = _read_unified(folder/"alerts-v2", owner)
+        v2 = True
+    except FileNotFoundError:
+        raw = _read_unified(folder/"alerts", owner)
+        v2 = False
+    packet = json.loads(raw.decode("ascii"))
+    validate_unified(packet, time.monotonic_ns())
+    if (len(packet) == 11) != v2:
+        raise ValueError("Wrong status protocol")
+    return packet
+
+
+def _read_unified(path, owner):
     with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
         client.settimeout(.2)
-        client.connect(str(folder/"alerts"))
+        client.connect(str(path))
         creds = client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
         if struct.unpack("3i", creds)[1] != owner:
             raise ValueError("Unexpected peer")
         raw = client.recv(4097)
         if len(raw) > 4096:
             raise ValueError("Oversized packet")
-        packet = json.loads(raw.decode("ascii"))
-    validate_unified(packet, time.monotonic_ns())
-    return packet
+        return raw
 
 
 FACTORS = {"target": "what the program accessed", "transition": "the order of actions",
@@ -285,12 +325,14 @@ FACTORS = {"target": "what the program accessed", "transition": "the order of ac
 
 
 def validate_unified(packet, now):
-    if type(packet) is not list or len(packet) not in (7, 9, 10):
+    if type(packet) is not list or len(packet) not in (7, 9, 10, 11):
         raise ValueError("Invalid packet")
     epoch, mode, profile, pending, partial, control, alerts = packet[:7]
     count, latest = packet[7:9] or (0, None)
-    if len(packet) == 10 and type(packet[9]) is not bool:
+    if len(packet) >= 10 and type(packet[9]) is not bool:
         raise ValueError("Invalid task status")
+    if len(packet) == 11 and (type(packet[10]) is not bool or packet[10] and (mode != "lsm" or partial)):
+        raise ValueError("Invalid file policy status")
     if type(count) is not int or not 0 <= count < 1 << 64:
         raise ValueError("Invalid observation count")
     if latest is not None:
@@ -320,6 +362,30 @@ def validate_unified(packet, now):
     return packet
 
 
+def _status(packet):
+    _, mode, profile, pending, partial, control, rows = packet[:7]
+    status = dict(mode=mode, profile=profile, pending=pending, partial=partial, control=control)
+    count, latest = packet[7:9] or (0, None)
+    status["zones_unavailable"] = len(packet) >= 10 and packet[9]
+    if len(packet) == 11:
+        status["file_policy"] = packet[10]
+    status["preview_count"] = count
+    if latest and any(row[0] == latest[0] and row[1] == "fusion.major" for row in rows):
+        status["factors"] = [key for key, value in latest[1]]
+    return status
+
+
+def current_status():
+    """Read the service directly. A desktop-writable cache cannot confirm blocking."""
+    try:
+        packet = unified_snapshot(os.getuid())
+        if packet is not None:
+            return _status(packet)
+    except (ValueError, KeyError, OSError, RecursionError):
+        pass
+    return {"mode": "unavailable"}
+
+
 class Unified:
     def __init__(self):
         self.generation = self.number = 0
@@ -331,7 +397,8 @@ class Unified:
             if packet is None and not self.generation:
                 return
             now = time.monotonic_ns()
-            generation, mode, profile, pending, partial, control, rows = validate_unified(packet, now)[:7]
+            validate_unified(packet, now)
+            generation, rows = packet[0], packet[6]
             if generation < self.generation or (generation == self.generation and self.number
                     and (not rows or rows[-1][0] < self.number)):
                 raise ValueError("Stale protection status")
@@ -340,12 +407,7 @@ class Unified:
                 emit("error", "HearthAV", UNIFIED["coverage.unified"])
             self.status = {"mode": "unavailable"}
             return
-        self.status = dict(mode=mode, profile=profile, pending=pending, partial=partial, control=control)
-        count, latest = packet[7:9] or (0, None)
-        self.status["zones_unavailable"] = len(packet) == 10 and packet[9]
-        self.status["preview_count"] = count
-        if latest and any(row[0] == latest[0] and row[1] == "fusion.major" for row in rows):
-            self.status["factors"] = [key for key, value in latest[1]]
+        self.status = _status(packet)
         if generation != self.generation:
             self.generation, self.number = generation, 0
         if rows and rows[0][0] > self.number+1:

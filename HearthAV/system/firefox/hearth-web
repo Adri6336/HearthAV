@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Firefox passes the manifest path and add-on ID. Neither selects a command.
+exec /usr/bin/python3 -IBS /usr/lib/hearthav/web_reputation.py native

@@ -27,7 +27,7 @@ class Correlation(unittest.TestCase):
         self.p = b.Processes(self.emit, [])
 
     def probe(self, at, identity=PYTHON, *, secret=False, hits=False, socket=False,
-              changed=False, uid=None, start=None, partial=False):
+              changed=False, uid=None, start=None, partial=False, fd_gap=False, tcp_gap=False):
         pid, started, exe = identity
         data = b"(fixture) " + b"0 " * 19 + (start or started)
 
@@ -41,9 +41,18 @@ class Correlation(unittest.TestCase):
 
         fds = {"/proc/" + pid + "/fd/4": "42"} if socket else {}
         self.p.tcp = None
+
+        def descriptors(base, stats, sample):
+            stats["fd_partial"] += int(fd_gap)
+            return fds, secret
+
+        def snapshot(stats):
+            stats["tcp_partial"] += int(tcp_gap)
+            return {"42"}
+
         with patch("builtins.open", side_effect=reading), \
-             patch.object(b, "fd_observations", return_value=(fds, secret)) as observe, \
-             patch.object(b, "tcp_snapshot", return_value={"42"}) as tcp, \
+             patch.object(b, "fd_observations", side_effect=descriptors) as observe, \
+             patch.object(b, "tcp_snapshot", side_effect=snapshot) as tcp, \
              patch.object(b.os, "readlink", side_effect=link), \
              patch.object(b.os, "stat", return_value=SimpleNamespace(st_uid=os.getuid() if uid is None else uid)), \
              patch.object(b.time, "clock_gettime", return_value=at):
@@ -117,6 +126,13 @@ class Correlation(unittest.TestCase):
         self.p.baseline = Mock()
         self.probe(1, partial=True)
         self.p.baseline.score.assert_not_called()
+
+    def test_partial_descriptors_and_tcp_do_not_train_or_hide_reviews(self):
+        self.p.baseline = Mock()
+        self.probe(1, fd_gap=True)
+        self.probe(2, socket=True, secret=True, tcp_gap=True)
+        self.p.baseline.score.assert_not_called()
+        self.emit.assert_called_once_with("review", PYTHON[2], inspection.CREDENTIAL_TCP + " (PID 23)")
 
     def test_pending_limit_and_disable(self):
         for n in range(b.CONTEXT_LIMIT + 1):

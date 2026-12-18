@@ -6,6 +6,35 @@ use std::time::Instant;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 #[test]
+fn managed_firewall_rejects_weak_checkpoints_and_broad_allowances() -> TestResult {
+    assert!(managed_policy(None).is_err());
+    for profile in ["balanced", "server", "public", "shadow"] {
+        assert!(managed_policy(Some(&Policy::parse(&format!("profile='{profile}'"))?)).is_err());
+    }
+    for profile in ["strict", "lockdown"] {
+        let source = format!("profile='{profile}'\n[[rules]]\naction='allow'\nprotocol='tcp'\n");
+        for rule in [
+            "direction='in'\nport=22",
+            "direction='in'\nport=22\ncidr='::/0'",
+            "direction='out'\ncidr='203.0.113.8'",
+        ] {
+            assert!(managed_policy(Some(&Policy::parse(&format!("{source}{rule}"))?)).is_err());
+        }
+        for rule in [
+            "direction='out'\nport=53",
+            "direction='in'\nport=443\ncidr='203.0.113.8'",
+        ] {
+            managed_policy(Some(&Policy::parse(&format!("{source}{rule}"))?))?;
+        }
+    }
+    let recovery = compile::local_recovery();
+    assert!(!recovery.contains("policy accept") && !recovery.contains("dport"));
+    assert_eq!(recovery.matches("policy drop").count(), 3);
+    assert_eq!(recovery.matches("accept").count(), 2);
+    Ok(())
+}
+
+#[test]
 fn capacity_tracks_each_family_and_tier_even_when_manual_entries_are_hidden() -> TestResult {
     use hearth_policy::Cidr;
     use std::net::Ipv4Addr;
@@ -326,10 +355,15 @@ fn rejects_unsafe_checkpoint_permissions_and_competing_writers() -> TestResult {
     let store = Store::open(&root)?;
     assert!(Store::open(&root).is_err());
     assert!(store.read()?.is_none());
+    assert!(store.restore(true).is_err());
     let old = Policy::default();
     store.stage(&old)?;
     store.promote()?;
     store.stage(&Policy::parse("profile='strict'")?)?;
+    // Never promote a trial or erase evidence when the confirmed policy
+    // does not satisfy the managed requirements.
+    assert!(store.restore(true).is_err());
+    assert!(root.join(CANDIDATE).try_exists()?);
     assert_eq!(store.read()?.ok_or("missing checkpoint")?, old);
     store.clear()?;
     let last = root.join(LAST_GOOD);

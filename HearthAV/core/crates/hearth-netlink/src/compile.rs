@@ -201,6 +201,9 @@ pub(super) struct Layout {
     strict: bool,
 }
 impl Layout {
+    pub(super) fn matches(&self, profile: Profile) -> bool {
+        self.marker == Self::marker(profile) && self.strict == (profile == Profile::Strict)
+    }
     const PUBLIC: &'static str = "hearth_public_v2";
     const SERVER: &'static str = "hearth_server_v2";
     const STANDARD: &'static str = "hearth_standard_v2";
@@ -360,6 +363,25 @@ fn body(out: &mut String, policy: &Policy, rate_exempt: &[IpAddr], retain: bool)
   }}
 }}\n"
     ));
+}
+
+pub(super) fn local_recovery() -> String {
+    format!(
+        "create table inet avfw {{ comment \"{MARKER}\"; }}
+add table inet avfw {{
+  chain recovery_input {{
+    type filter hook input priority 10; policy drop;
+    iifname \"lo\" accept
+  }}
+  chain recovery_output {{
+    type filter hook output priority 10; policy drop;
+    oifname \"lo\" accept
+  }}
+  chain recovery_forward {{
+    type filter hook forward priority 10; policy drop;
+  }}
+}}\n"
+    )
 }
 
 /// Explicit boot recovery only. This intentionally accepts SSH on the standard

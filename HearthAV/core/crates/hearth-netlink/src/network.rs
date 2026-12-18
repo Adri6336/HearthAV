@@ -323,6 +323,9 @@ impl Watch {
         }
         dirty
     }
+    pub fn needs_review(&self) -> bool {
+        self.warned
+    }
     pub fn review(&mut self, unsafe_network: bool) -> Option<&'static str> {
         let previous = std::mem::replace(&mut self.warned, unsafe_network);
         (unsafe_network && !previous).then_some("fw.network_review")

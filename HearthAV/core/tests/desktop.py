@@ -238,6 +238,29 @@ def check(window, tmp, capture):
     summary["unified"]["zones_unavailable"] = False
     window.apply_status(flags, [], [], summary, "verified", False)
     assert not window.zone_warning.get_visible() and not window.network_shortcut.get_visible()
+    assert "Unconfirmed" in window.kernel_summary.get_text()
+    summary["unified"].update(partial=False, file_policy=False, pending=False)
+    window.apply_status(flags, [], [], summary, "verified", False)
+    assert "Off" in window.kernel_summary.get_text() and "Balanced" in window.kernel_summary.get_text()
+    summary["unified"].update(file_policy=True)
+    window.apply_status(flags, [], [], summary, "verified", False)
+    assert "Active for this account" in window.kernel_summary.get_text()
+    window.apply_status(flags, [], [], dict(summary, active=False), "verified", False)
+    assert "Active" not in window.kernel_summary.get_text()
+    window.apply_status(flags, [], [], dict(summary, managed="unavailable", web_summary="Local list offline",
+                        learning_paused=True, counts={"unknown": 2}), "verified", False)
+    assert "Managed protection unavailable" in window.title_line.get_text()
+    assert not window.network_controls.get_visible() and not window.network_advanced.get_visible()
+    assert not window.manage_apps.get_visible() and not window.network_ready
+    for message in ("Local list offline", "Learning paused", "2 incomplete inspections"):
+        assert message in window.scope.get_text()
+    summary["unified"] = {"mode": "unavailable"}
+    window.apply_status(flags, [], [], summary, "pending", True)
+    assert "signature match" in window.title_line.get_text()
+    window.apply_status(flags, [], [], dict(summary, audit={"valid": False}), "pending", True)
+    assert "Critical" in window.title_line.get_text()
+    window.refresh_failed("Lost connection")
+    assert "No current report" in window.kernel_summary.get_text()
 
 
 if __name__ == "__main__":
