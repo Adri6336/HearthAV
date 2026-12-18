@@ -1,8 +1,94 @@
-# HearthAV 4.1 · Linux desktop guide
+# Getting started with HearthAV
 
-**Desktop source version `4.1.0~rc2~dev6.1`.** Use the [isolated build instructions](#rebuild-from-source) and [unified test report](UNIFIED.md) to evaluate this unsigned candidate in a disposable guest. The [installation instructions](#installation-and-rebuild) use the signed 4.0.0 archive. Keep its installer, source and package together.
+**The 4.1 preview is unsigned.** Use a test computer or a virtual machine you can reset. Keep an existing HearthAV installation separate. [Already using the signed 4.0.0 version?](#installation-and-rebuild)
 
-## Novel defense core
+## Set up the app
+
+Open **[HearthAV-Setup.run](../HearthAV-Setup.run)** and follow the prompts. [See the illustrated starting screen and step-by-step instructions](../README.md#install-the-preview). If you’re already in the source folder containing this guide, opening a terminal here and running `sh install.sh` starts the same setup.
+
+On supported Intel and AMD PCs, leave **Unified protection** selected for the extra checks. It installs a service that starts with Linux and watches for suspicious activity for your account. The file scanner starts when you sign in. Choose **File scanner** if you only need file checks. Tick **Check files in the background when I sign in** if you want those checks to run even when the window is closed.
+
+You can cancel before setup starts. Once you continue, it downloads the software it needs, prepares a scanner for this computer and checks it with harmless test files. If that test fails, setup leaves the previous app in place. Linux may keep software or updates it already installed.
+
+| Your computer | What setup does |
+| --- | --- |
+| Ubuntu or Debian | Uses the system software manager (APT) for missing tools and FreshClam for threat updates. Some Ubuntu kernels limit system monitoring to network activity. File scans still work. |
+| Fedora Workstation | Uses Fedora’s software manager (DNF) and FreshClam. With SELinux enforcing its rules, firewall management stays with Linux. Read-only editions such as Silverblue need a different package. |
+| SteamOS | Start in [Desktop Mode](https://help.steampowered.com/en/faqs/view/671A-4453-E8D2-323C). Setup uses [Podman](https://distrobox.it/compatibility/) to prepare a separate Debian environment for this account. It leaves the system image locked. |
+
+On SteamOS the app can read and change files in your home folder so it can scan, quarantine and restore them. It runs without network access. A separate updater can go online and has access to the downloaded threat list. It checks on launch when the daily file is at least a day old. Reopen HearthAV while online to retry an update. Only scan files inside your home folder.
+
+## Choose what to check
+
+You don’t have to change any settings before your first scan.
+
+- **Quick scan** checks your Downloads and Desktop folders and programs in `~/.local/bin` where those folders exist. It skips links and special files.
+- **Scan a file…** checks a file you choose without running it.
+- **Scan a folder…** also checks subfolders. Use it to check Documents, Pictures or a folder you copied from another computer.
+- **Stop scan** ends the current scan. Files still waiting won’t be checked.
+
+Background checks cover common download locations, selected startup items, browser add-ons and running apps. HearthAV also watches for many changes to documents in a short time. Use **Scan a folder…** to check the contents of your documents.
+
+If you turned off sign-in checks, **Start watching** checks for changes until you choose **Stop watching** or close the window. To change what starts automatically, reopen setup. The unified service runs separately. Switching to **File scanner** removes that service and any firewall rules you added through HearthAV.
+
+Use **Protection** to adjust power use or decide which background checks to run. **Use defaults** puts the suggested choices back on both settings pages. **Save settings** applies both pages. SteamOS has manual scans only, so it hides these controls.
+
+## What a warning means
+
+Open **Activity** and select a row. Read the advice, filename and reason before acting. The list shows up to 250 recent entries, including earlier scans. **Technical details** contains the file fingerprint when available.
+
+| Warning | What it means | What to do |
+| --- | --- | --- |
+| **Possible threat** | The scanner found a pattern associated with a known threat. | Keep the file closed. Consider **Quarantine…** while you check the source. |
+| **Needs review** | Something looked unusual. A legitimate app can cause this too. | Choose **Investigate** to see related events. Ask for help if you’re unsure. |
+| **Change** | HearthAV noticed a change, such as a new startup item. | Check whether you just installed or updated something. |
+| **Partial scan** or **Check failed** | Some content couldn’t be checked. | Leave **Include partial scans** on. Read the reason and verify the source before using the file. |
+
+**Quarantine…** moves an eligible file aside and removes permission to run it. You must confirm first. It can’t undo anything that already ran. **Restore…** puts a file and its permissions back. Only restore files you trust.
+
+**Mark safe…** can silence repeat warnings. It won’t repair a file or return it from quarantine. To bring warnings back, choose **Safe list**, select the entry and choose **Undo safe…**.
+
+Need a second opinion? Select a warning, choose **Investigate → Save .txt…** and review the two files before sharing. One is a report and one contains instructions for a helper using AI. HearthAV doesn’t send them anywhere.
+
+## If something goes wrong
+
+| Problem | Try this |
+| --- | --- |
+| The installer opens in a text editor or nothing happens | Right-click inside its folder, choose **Open in Terminal** and run `sh HearthAV-Setup.run --terminal`. Type `y` and press Enter only if you agree with setup’s plan. |
+| Setup needs a password | Use the system’s administrator prompt. Terminal passwords may show no characters as you type. On a work computer, ask the administrator first. |
+| The first download is taking a long time | Keep the computer online. The first threat list can take several minutes. If setup stops, try again later. |
+| A security feature is missing | Apply your Linux updates and restart. Keep the system’s security features enabled. Some versions can’t run the scanner. |
+| You want to check the scanner | Go to **Quick guide → Test scanner**. The test uses harmless examples. It checks that the scanner works, without checking your personal files. |
+| Another installation was found | Leave it in place. The preview won’t replace a system installation or an older user copy. Use a separate test computer. |
+
+## Update or remove the preview
+
+**Threat lists** update automatically. **App updates** need a new installer. Close HearthAV, open the installer and choose **Update or change**. Rerunning the same version rebuilds the scanner and lets you change options. Setup remembers your previous choices.
+
+To uninstall, choose **Remove…** and confirm **Remove HearthAV**. In a terminal, run `sh HearthAV-Setup.run --remove` or, in this source folder, `sh install.sh --remove`.
+
+Removal stops HearthAV’s services and removes the application, shortcuts and its own firewall rules. Your settings, history and quarantine stay in `~/.local/state/hearthav-desktop`. Reinstall the preview for this account to review them again. System packages, the threat list and the system updater stay in place. The unified service’s inactive account and archived history are retained. SteamOS keeps the downloaded Podman images and threat list.
+
+## For administrators and developers
+
+Run `sh install.sh --check` to preview setup without authorizing changes. For text prompts, use `--terminal`. Choose `--scanner-only` for manual scanning or `--unified` to enable both the core and sign-in checks. Add `--no-autostart` to leave sign-in checks off. No option skips confirmation.
+
+To create the full standalone installer from this directory, prepare the [unified build dependencies](UNIFIED.md#build-and-check-without-installing) on x86-64. Use new output paths.
+
+~~~sh
+work=$(mktemp -d)
+/usr/bin/python3 -IB build-core.py --unified "$work/core"
+/usr/bin/python3 -IB build-setup.py --core "$work/core" "$work/HearthAV-Setup.run"
+~~~
+
+The builder verifies the staging inventory and includes the daemon, client, recovery tool and YARA-X worker. Omitting `--core` makes a scanner-only bundle. The scanner builds locally. See the [portable build guide](PORTABLE.md) for library requirements. The setup window uses Python 3.10+, GTK 3 and PyGObject. Zenity, KDialog and terminal prompts provide simpler fallbacks. SteamOS needs rootless Podman and a working desktop display. See the [VM results](VM-SETUP.md) and [privilege boundaries](SECURITY.md#guided-desktop-preview) before testing.
+
+**The sections below cover the separate system installation.** The boot scanner, independent integrity service, automatic responses and managed policies described here are outside the guided preview. For the current source, see [Rebuild from source](#rebuild-from-source).
+
+<details>
+<summary>System services, terminal commands, security limits and recovery</summary>
+
+## Optional system protection
 
 The [managed evaluation](MANAGED.md) ties enrollment to a verified release and checks every enrolled account before ordinary startup. It has a separate administrator workflow. The legacy single-account installer cannot activate or replace it. Read the guides to [file intake](INTAKE.md) and [local site checks](WEB.md) before testing those options.
 
@@ -61,7 +147,7 @@ HearthAV uses the configured XDG desktop folder paths when available. A folder m
 
 The scanner uses [libclamav](https://docs.clamav.net/manual/Development/libclamav.html) with official databases, archive and document parsing, phishing and heuristic indicators. The [static checks](INSPECTION.md) examine filenames and up to 4 MiB of scripts or 8 MiB of recognized binaries. Larger inputs receive sampled inspection. The scanner looks for combinations such as hidden executable content, decoding with dynamic execution, credential-store references with outbound transfer, or recursive encryption with deletion. A separate early check can flag new files while the engine is busy. Rules are indicators and may flag legitimate installers or developer tools. The approach applies regardless of who wrote the code. There is no reliable AI-authorship classification or measured detection rate against novel malware here.
 
-## Review an alert
+## System installation alert details
 
 Open **Activity**. Controls on this page let you review, quarantine, mark safe or restore an item. Automatic actions have narrower eligibility than manual actions.
 
@@ -125,7 +211,12 @@ systemctl --user status hearthav-notify.service
 /usr/bin/hearthav audit activity --limit 20
 ~~~
 
+</details>
+
 ## Installation and rebuild
+
+<details>
+<summary>Signed 4.0.0 system package on Pop!_OS</summary>
 
 The following installation and removal steps apply to **signed 4.0.0**. Work in a fresh directory extracted from the [verified archive](VERIFY.md). The source checkout expects a different package version.
 
@@ -180,6 +271,8 @@ A recognized v1 user service is disabled and stopped. The old service and deskto
 
 Disable and stop the [optional shield](SHIELD.md) first if enabled. Run ./uninstall.sh as the same desktop account from a trusted release. It stops the relay and boot services, removes the system package and cleans up the migrated shortcut. It keeps user history, quarantine, legacy backups, the locked service accounts and groups, guard state and the system's FreshClam updater. It does not automatically reactivate the earlier monitor.
 
+</details>
+
 ### Rebuild from source
 
 For the current desktop candidate, start in the checkout's `HearthAV/` directory as an ordinary user with the runtime dependencies and current ClamAV databases. The first check builds in a temporary directory. Use a private copy for the manual build so the tracked 4.0.0 native helpers stay intact.
@@ -199,6 +292,6 @@ dpkg-deb --info hearthav_4.1.0~rc2~dev6.1_amd64.deb
 ./test_security.py
 ~~~
 
-The candidate installer recognizes managed 4.0.0 installations. A full desktop upgrade and reboot still need validation. Use a disposable guest, preserve private state and review [settings migration](PROTECTION.md#if-hearthav-cannot-verify-settings) first. Build the [core](CORE.md#build-and-verify-without-installing) separately.
+The separate checksum-based system installer recognizes single-account 4.0.0 installations. A full desktop upgrade and reboot still need validation. Use a disposable guest, preserve private state and review [settings migration](PROTECTION.md#if-hearthav-cannot-verify-settings) first. Build the [core](CORE.md#build-and-verify-without-installing) separately.
 
 The package builder uses a fixed timestamp for repeatable archives. Compiler and distribution differences can change package hashes. Verify rebuilt artifacts independently. This project is distributed under GPL version 2. The source and license are in this folder. ClamAV comes from the operating system.

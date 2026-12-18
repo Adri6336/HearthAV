@@ -195,12 +195,12 @@ def scan_paths(paths, log, counts):
         if sha:
             print("  SHA-256", sha, flush=True)
 
-    print("Loading ClamAV signatures…", flush=True)
+    print("Loading the list of known threats…", flush=True)
     with s.Engine() as engine:
         if time.time()-engine.info["db_time"] > s.STALE:
             notice("FreshClam", "Definitions are over 72 hours old.")
         for root in paths or s.desktop_dirs():
-            for path, st in s.walk(Path(root).expanduser(), notice):
+            for path, st in s.walk(Path(root).expanduser(), notice, optional=not paths):
                 counts["checked"] += 1
                 try:
                     results, sha, _ = s.inspect_file(path, engine)
@@ -210,7 +210,8 @@ def scan_paths(paths, log, counts):
                     notice(path, str(exc))
                 if counts["checked"] % 500 == 0:
                     print(f"Checked {counts['checked']:,} files…", flush=True)
-    print(f"Checked {counts['checked']:,} files · {counts['match']} signature hits · "
+    unit = "file" if counts["checked"] == 1 else "files"
+    print(f"Checked {counts['checked']:,} {unit} · {counts['match']} signature hits · "
           f"{counts['review']} heuristic flags · {counts['limit']} limits · {counts['error']} errors")
     if not counts["checked"]:
         print("No regular files inspected.")
@@ -236,7 +237,7 @@ def main():
     parser.add_argument("--version", action="version", version=f"HearthAV {guard.RELEASE}")
     commands = parser.add_subparsers(dest="command", required=True)
     for cmd, helptext in (
-            ("status", "show the monitor heartbeat and coverage"), ("gui", "open the desktop app"),
+            ("status", "see if background checks are running"), ("gui", "open the desktop app"),
             ("monitor", "run the desktop monitor in the foreground"),
             ("self-test", "verify signatures using harmless test files"),
             ("vault", "list quarantined files and restore IDs")):

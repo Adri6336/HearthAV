@@ -209,12 +209,13 @@ class Log:
             if duplicate and level in self.last and now-self.last[level] < 3600:
                 return True
             self.last[level] = now
-        title = {"match": "ClamAV detection", "review": "Suspicious activity",
-                 "change": "Startup settings changed", "error": "Check scan coverage"}[level]
+        title = {"match": "Possible threat", "review": "Activity needs review",
+                 "change": "Startup settings changed", "error": "A check couldn’t finish"}[level]
         try:
             subprocess.run(["/usr/bin/notify-send", "-a", "HearthAV", "-u",
                             "critical" if level == "match" else "normal", "-i", "security-high",
-                            "HearthAV — " + title, "Open HearthAV to review the local alert history."],
+                            "HearthAV — " + title, "Keep the file closed. Open Activity to check the warning." if level == "match" else
+                            "Open Activity in HearthAV to see what happened."],
                            timeout=3, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except (OSError, subprocess.TimeoutExpired):
             pass

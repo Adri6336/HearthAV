@@ -1,68 +1,76 @@
-# HearthAV 4.1 · Unified development build
+# HearthAV for Linux
 
-HearthAV is a Linux desktop antivirus for investigating warnings, reviewing evidence and deciding what happens next. Scans and investigations run locally.
+HearthAV checks downloads and other files for possible threats. It tells you what it found and lets you decide what to do. Your files stay on your computer.
 
-## Choose a build
+**HearthAV 4.1 is an unsigned preview.** Only try it on a test computer or virtual machine you can reset. If this is your everyday computer, wait for a verified release. The [signed 4.0.0 release](#signed-400-release-files) is older and has different setup instructions.
 
-| Build | What it includes | Where to start |
-| --- | --- | --- |
-| Desktop `4.1.0~rc2~dev6.1` | Network profiles, reversible rule edits, managed app controls and alert explanations | [Build and test the desktop](HearthAV/README.md#rebuild-from-source) |
-| Unified core `0.2.0~dev6.1` | Optional Rust daemon, kernel monitoring, dual-stack firewall and supervised jobs | [Guest tests and release blockers](HearthAV/UNIFIED.md) |
-| Legacy core `0.1.0~rc1` | Separate kernel sensor, file policy and offline project sandbox | [Legacy guest guide](HearthAV/CORE.md) |
-| Signed desktop `4.0.0` | Bundled archive, Debian package, native helpers and recovery tools | [Verify the release files](#signed-400-release-files) |
+## Install the preview
 
-**The development packages are unsigned and for disposable guests only.** The 4.0.0 signature covers the original release. Use its extracted archive for installation. See the [unified assessment](HearthAV/UNIFIED.md) and [earlier audit](HearthAV/AUDIT-FOLLOWUP.md#defense-core-review).
+Use **[HearthAV-Setup.run](HearthAV-Setup.run)** for Ubuntu, Debian, Fedora Workstation and SteamOS. If you’re looking at the file on GitHub, choose **Download raw file**. You’ll need internet access during setup.
 
-The [managed evaluation guide](HearthAV/MANAGED.md) tracks implementation of the [defensive audit](HearthAV/DEFENSE-AUDIT.md). It covers signed releases, kernel checks for every local desktop account, restricted networking and local recovery. Installing the packages alone enables none of these. The per-user command `hearth-ctl status --require-enforcement` can pass with Balanced. Managed admission requires Strict or Lockdown and additional checks.
+1. **On a Steam Deck**, choose **Steam → Power → Switch to Desktop** first. On other computers, start from your usual desktop.
+2. **Open the folder with the installer.** Right-click the installer, choose **Properties → Permissions** and allow it to run as a program. Open it and choose **Run**. Only run a copy from a source you trust.
+3. **Choose your protection.** Check the Linux name at the top. For most people, leave the recommended settings on. Select **Install HearthAV**. Linux may ask for your password more than once to install software and start services.
+4. **Wait for the scanner test.** The first download can take several minutes. When the test passes, choose **Open HearthAV**. Later, look for **HearthAV** in your applications menu.
 
-See [file intake](HearthAV/INTAKE.md), [local Firefox checks](HearthAV/WEB.md) and [rollout evidence](benchmarks/rollout.md) for the separate evaluation workflows.
+![Setup on Debian with Unified protection and background checks selected](HearthAV/HearthAV-Setup.png)
 
-## Novel defense core
-
-HearthAV combines kernel monitoring, local behavior analysis and firewall controls in one desktop app. We plan extensive testing and security audits before releasing the unified build.
-
-Use [the unified guide](HearthAV/UNIFIED.md) for the new build. **Network** keeps custom policy text collapsed and asks for administrator approval before changing rules. The next two paragraphs describe the older core, which remains available as a separate build.
-
-Start with the [sensor](HearthAV/sensor/README.md) to review short-lived processes, credential access followed by network activity, and rapid document changes. The [file policy](HearthAV/lsm/README.md) can separately deny access to credential stores, changes to selected files and execution from Downloads. **Review grants before enabling enforcement.** Without them, ordinary desktop applications can lose access to their files.
-
-The [offline launcher](HearthAV/sandbox/README.md) runs a selected job in a disposable project copy. Each component is opt-in. Alerts alone never freeze a job or quarantine a file. See [earlier execution gates](HearthAV/CORE.md#earlier-deployments) for compatibility and fallback options.
-
-## Desktop overview
-
-Open **Overview** for a quick scan, **Activity** to review findings and **Investigate** to see related events. **Protection** and **Advanced** contain 14 settings.
-
-![HearthAV in the Pop!_OS test guest](HearthAV/HearthAV4-overview.png)
-
-**The default is alerts only.** Two small networks learn patterns of local file and process activity. An unusual score can prompt deeper inspection. Optional automatic quarantine and short process pauses require a fresh, independently repeated signature match on an eligible download. The separate administrator policy can block direct launches from marked Downloads directories before they run.
-
-## What to use
-
-| Concern | Where to start |
+| Choice | What it does |
 | --- | --- |
-| An unfamiliar script, binary or browser extension | [How inspection works](HearthAV/INSPECTION.md) and [research behind the rules](HearthAV/THREAT-REVIEW.md) |
-| A downloaded program could finish before the scanner sees it | [Optional kernel execution policy and folder limits](HearthAV/SHIELD.md) |
-| A suspicious sequence of events | [Review queue, timeline, private text exports and seven read-only MCP tools](HearthAV/AUDIT.md) |
-| A possible ransomware incident | [Rapid file-change signals](HearthAV/INSPECTION.md#rapid-changes) and [preparing disconnected backups](HearthAV/PRESERVATION.md) |
-| Possible privileged compromise | [Independent integrity comparison](HearthAV/PLATFORM.md) and [full filesystem recovery scan with LUKS](HearthAV/RECOVERY.md) |
-| Choosing a build | [Managed desktop installation](HearthAV/README.md) or [portable build](HearthAV/PORTABLE.md) |
-| Deciding how much to trust | [Security review](HearthAV/SECURITY.md), [settings and limits](HearthAV/PROTECTION.md) and [Pop!_OS VM evidence](HearthAV/VM-4.md) |
+| **Unified protection** | Recommended on supported 64-bit Intel and AMD PCs. Includes file scanning, extra checks for new programs and a system service that watches for suspicious activity. Your version of Linux determines how much the service can see. |
+| **File scanner** | Checks files without installing the system monitoring service. Leave background checks off to scan only when you choose. |
+| **Check files in the background when I sign in** | Starts immediately and runs even after you close the window. Checks common folders such as Downloads. |
+| **Add a shortcut to my desktop** | Adds an extra way to open the app if your desktop supports icons. |
 
-## Review with a person or an AI
+On **SteamOS**, setup offers the file scanner for your home folder. It keeps SteamOS read-only. Background monitoring and the unified core are unavailable there.
 
-Select a finding in **Activity** and press **Ctrl+I**. In **Investigate**, select **Save .txt…**. HearthAV creates a private pair of files containing a redacted report and separate instructions for a read-only investigation. Review the files before sharing them. The desktop app sends neither file anywhere. These [example exports](HearthAV/example-report/) came from the disposable test VM.
+The installer keeps your current firewall rules. It won’t automatically lock files, quarantine downloads or block programs. If you switch from Unified protection to File scanner later, it removes HearthAV’s own service and any firewall rules you added through HearthAV.
 
-![Reviewing three findings in the Pop!_OS guest](HearthAV/HearthAV4-investigate.png)
+If the file opens as text, right-click an empty spot in its folder, choose **Open in Terminal** and paste this one line. Press Enter.
 
-For a confirmed false positive, use **Mark safe**. File decisions match the recorded SHA-256, path and rule. Open **Safe list** and choose **Undo safe** to restore alerts. An AI needs a separately authorized decision session to change approvals. Approvals do not override the kernel policy.
+```sh
+sh HearthAV-Setup.run
+```
+
+If you have the source folder instead, run `sh HearthAV/install.sh` from the folder containing this README. Both start the same setup. Start as your usual user, without `sudo`.
+
+## Your first scan
+
+Choose **Quick scan** to check Downloads, Desktop and local programs. To check a specific download before opening it, choose **Scan a file…**. Use **Scan a folder…** for Documents or another folder.
+
+![HearthAV Overview with three scan choices and background checks off](HearthAV/HearthAV-preview.png)
+
+| What you see | What to do |
+| --- | --- |
+| **Manual scans only** | You choose when to scan. On Ubuntu, Debian and Fedora Workstation, choose **Start watching** to check for changes while this window stays open. To start checks at sign-in, reopen setup and choose **Update or change**. |
+| **No new warnings** | Nothing new was flagged in the files checked. A scan can miss threats. Keep your system updated and back up important files. |
+| **Something needs review** | Leave the file closed. Choose **See results** and select the warning in **Activity** for advice. |
+| **Scan incomplete** | Check **Activity** for files HearthAV couldn’t fully read. They may be too large, locked or password-protected. |
+
+## Updates and removal
+
+HearthAV gets new threat lists automatically. On SteamOS, open the app while online to let it check. For a new version of the app, close HearthAV, open the new installer and choose **Update or change**. Use the same option to change your settings.
+
+To uninstall, open the installer, choose **Remove…** and then **Remove HearthAV**. Your history, quarantined files and downloaded software stay on your computer. [See exactly what stays](HearthAV/README.md#update-or-remove-the-preview).
+
+## If you get a warning
+
+Keep the file closed while you investigate. **Quarantine…** moves an eligible file into a private folder. It can’t stop a program that is already running. If you’re unsure, choose **Investigate** and ask someone you trust for help. Only use **Mark safe…** after checking the warning independently.
+
+Open **Quick guide** in the app for help or read the [desktop guide](HearthAV/README.md) for restoring files, checking updates, fixing setup problems and removing HearthAV.
 
 ## Signed 4.0.0 release files
 
-[Verify the signed checksum list](HearthAV/VERIFY.md) with a public-key fingerprint obtained through a separate trusted channel. The release-specific key by itself cannot establish publisher identity.
+The original signature covers the older release. It does **not** cover the preview installer or the current source folder. Follow the [verification guide](HearthAV/VERIFY.md) with a key fingerprint from a separate trusted source, then use the [system installation instructions](HearthAV/README.md#installation-and-rebuild) from a fresh copy of the verified archive.
 
-- [Source, native helpers and installer for compatible x86-64 systems](HearthAV-linux-x86_64.tar.gz)
-- [Supplementary recovery tools ISO](HearthAV-offline-tools-x86_64.iso) for a separate, trusted recovery operating system. This image cannot boot on its own.
-- [Checksums](SHA256SUMS) · [Signature](SHA256SUMS.sig) · [Public key](HearthAV-release.pem)
+- [4.0.0 archive for compatible x86-64 systems](HearthAV-linux-x86_64.tar.gz) · [Checksums](SHA256SUMS) · [Signature](SHA256SUMS.sig) · [Public key](HearthAV-release.pem)
+- [Supplementary recovery tools](HearthAV-offline-tools-x86_64.iso) require a separate trusted operating system. This image cannot start a computer on its own.
 
-A quiet report cannot prove the machine is clean. No real-world detection rate for unknown threats has been established. Keep independent backups, apply OS updates and investigate suspected root or firmware compromise from trusted hardware.
+## For administrators and contributors
 
-[GNU General Public License v2](HearthAV/LICENSE)
+The [installer build guide](HearthAV/README.md#for-administrators-and-developers) and [four VM test results](HearthAV/VM-SETUP.md) cover the guided preview. The separate [desktop build guide](HearthAV/README.md#rebuild-from-source) covers `4.1.0~rc2~dev6.1`.
+
+- [Unified core 0.2.0~dev6.1 and release blockers](HearthAV/UNIFIED.md) · [Managed evaluation](HearthAV/MANAGED.md) · [Legacy core 0.1.0~rc1](HearthAV/CORE.md)
+- [Settings and limitations](HearthAV/PROTECTION.md) · [Inspection rules](HearthAV/INSPECTION.md) · [File intake](HearthAV/INTAKE.md) · [Local Firefox checks](HearthAV/WEB.md)
+- [Private reports and audit tools](HearthAV/AUDIT.md) · [Example reports](HearthAV/example-report/) · [Recovery](HearthAV/RECOVERY.md) · [Protecting backups](HearthAV/PRESERVATION.md)
+- [Security review](HearthAV/SECURITY.md) · [Defense audit](HearthAV/DEFENSE-AUDIT.md) · [Rollout evidence](benchmarks/rollout.md) · [GNU GPL v2](HearthAV/LICENSE)

@@ -1,8 +1,10 @@
 # Choosing protection in HearthAV 4
 
+The [guided preview](README.md) recommends unified monitoring and starts file checks at sign-in on supported PCs. Reopen setup to change either option. With sign-in checks off, **Start watching** runs checks until you stop them or close the window. SteamOS has manual scans only. Automatic responses, the boot scanner and the managed policies described below require a separate system installation.
+
 Use **Overview** to start a scan. **Activity** shows the last 250 findings in the current view. Choose a row for evidence, safe decisions or quarantine. Open **Protection** to control what the installed monitor observes and how it responds. **Advanced** shows coverage, profile status and performance controls. Save changes on either settings page. A running monitor rereads preferences about every ten seconds. A previously scheduled sweep may still finish on the old schedule.
 
-![Advanced settings on Pop!_OS](HearthAV4-advanced.png)
+![Earlier 4.0 settings on Pop!_OS](HearthAV4-advanced.png)
 
 The [in-home Downloads execution barrier](SHIELD.md) and the [dedicated noexec volume](MOUNT-POLICY.md) are separate administrator options. Neither depends on these 14 preferences or per-file approvals.
 

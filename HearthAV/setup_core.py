@@ -1,0 +1,216 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""One isolated administrator transaction for the desktop edition of the unified core.
+
+The builder pins the binary payload here. The privileged process runs in / with
+Python -IBS, reads only those bytes from stdin and never imports the desktop.
+"""
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import pwd
+import stat
+import subprocess
+import sys
+import tempfile
+
+BIN = Path("/usr/lib/hearthav-core")
+CONFIG = Path("/etc/hearthd")
+STATE = Path("/var/lib/hearthd")
+RECEIPT = CONFIG/"desktop.json"
+SERVICE = "hearthd.service"
+SYSTEM = Path("/usr/lib/systemd/system")
+USERS = Path("/usr/lib/sysusers.d/hearthd.conf")
+PROGRAMS = (BIN/"hearthd", BIN/"hearth-recovery", BIN/"hearth-scan-worker", Path("/usr/bin/hearth-ctl"))
+FILES = (*PROGRAMS, SYSTEM/SERVICE, SYSTEM/"hearth-recovery.service", USERS)
+SETTINGS = (CONFIG/"kernel", CONFIG/"enroll", CONFIG/"firewall")
+PINS = ()  # filled by build-setup.py
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def decode(stream, pins):
+    if len(pins) != len(FILES):
+        raise ValueError("Missing unified core")
+    result = {}
+    for path, (size, expected) in zip(FILES, pins):
+        if not 0 < size <= 48*1024*1024:
+            raise ValueError("Invalid core file size")
+        data = stream.read(size)
+        if len(data) != size or digest(data) != expected:
+            raise ValueError("Damaged core file")
+        result[path] = data
+    if stream.read(1):
+        raise ValueError("Unexpected core data")
+    return result
+
+
+def owned(uid):
+    if not os.path.lexists(RECEIPT):
+        return False
+    info = RECEIPT.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid or info.st_nlink != 1
+            or info.st_mode & 0o022 or info.st_size > 4096 or
+            json.loads(RECEIPT.read_bytes()).get("desktop_uid") != uid):
+        raise ValueError("This core belongs to another installation. Ask its administrator.")
+    return True
+
+
+def inventory(uid):
+    previous = {}
+    installed = owned(uid)
+    for folder in (BIN, CONFIG):
+        if os.path.lexists(folder):
+            if not installed or set(folder.iterdir()) != {p for p in (*FILES, *SETTINGS, RECEIPT) if p.parent == folder}:
+                raise ValueError("Unexpected core directory")
+    for path in (*FILES, *SETTINGS, RECEIPT):
+        for parent in path.parents:
+            if parent in (CONFIG, BIN) and not installed:
+                continue
+            info = parent.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid or info.st_mode & 0o022:
+                raise ValueError("Unsafe system folder")
+        if not installed:
+            if os.path.lexists(path):
+                raise ValueError("Existing system component")
+            continue
+        info = path.lstat()
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid or info.st_nlink != 1
+                or info.st_mode & 0o022 or info.st_size > 48*1024*1024):
+            raise ValueError("Unsafe core file")
+        previous[path] = path.read_bytes()
+    if installed and receipt(previous, uid) != previous[RECEIPT]:
+        raise ValueError("Core files have been changed by another administrator")
+    return previous
+
+
+def receipt(data, uid):
+    hashes = [digest(data[p]) for p in (*FILES, *SETTINGS)]
+    return json.dumps({"desktop_uid": uid, "sha256": hashes}, sort_keys=True).encode()
+
+
+def command(*argv, check=True):
+    return subprocess.run(argv, check=check, timeout=180, stdin=subprocess.DEVNULL)
+
+
+def system(*argv, check=True):
+    return command("/usr/bin/systemctl", *argv, check=check)
+
+
+def firewall_handle():
+    # Never flush a ruleset, or delete someone else's table by name.
+    nft = "/usr/sbin/nft"
+    result = subprocess.check_output([nft, "-j", "-a", "list", "tables"], timeout=10)
+    for item in json.loads(result)["nftables"]:
+        table = item.get("table", {})
+        if table.get("family") == "inet" and table.get("name") == "avfw":
+            if table.get("comment") != "HearthAV unified firewall v1":
+                raise ValueError("Unrecognized firewall table")
+            return str(int(table["handle"]))
+    return None
+
+
+def publish(files):
+    if files:
+        for folder in (BIN, CONFIG):
+            folder.mkdir(mode=0o755, exist_ok=True)
+        for path, data in files.items():
+            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+                tmp.write(data)
+                os.fchmod(tmp.fileno(), 0o755 if path in PROGRAMS else 0o644)
+            os.replace(tmp.name, path)
+        if Path("/usr/sbin/restorecon").is_file():
+            command("/usr/sbin/restorecon", BIN, CONFIG, *files)
+        command("/usr/bin/systemd-sysusers", USERS)
+    else:
+        for path in (*FILES, *SETTINGS, RECEIPT):
+            path.unlink(missing_ok=True)
+        for folder in (BIN, CONFIG):
+            if folder.exists():
+                folder.rmdir()
+    system("daemon-reload")
+    if files:
+        if system("is-failed", "--quiet", SERVICE, check=False).returncode == 0:
+            system("reset-failed", SERVICE)
+        system("enable", "--now", SERVICE)
+        system("is-active", "--quiet", SERVICE)
+
+
+def archive_state():
+    # Retain evidence, but never reactivate old firewall settings on reinstall.
+    if os.path.lexists(STATE):
+        backup = Path(tempfile.mkdtemp(prefix="hearthav-removed-", dir=STATE.parent))
+        STATE.rename(backup/"hearthd")
+
+
+def change(action, uid):
+    if (action not in ("install", "remove") or not 1000 <= uid <= 59999
+            or pwd.getpwuid(uid).pw_dir != f"/home/{pwd.getpwuid(uid).pw_name}"):
+        raise ValueError("Unsupported desktop account")
+    for unit in (SERVICE, "hearth-recovery.service"):
+        for base in (Path("/etc/systemd/system"), Path("/run/systemd/system")):
+            if os.path.lexists(base/unit) or os.path.lexists(base/(unit+".d")):
+                raise ValueError("Existing service override")
+    previous = inventory(uid)
+    try:
+        account = pwd.getpwnam("hearthd")
+    except KeyError:
+        account = None
+    if account and (not 0 < account.pw_uid < 1000 or account.pw_dir != "/nonexistent"
+                    or account.pw_shell != "/usr/sbin/nologin"
+                    or account.pw_gecos != "HearthAV protection service"):
+        raise ValueError("Existing account is not the HearthAV service")
+    if not previous:
+        if (action == "remove" or os.path.lexists(STATE) or os.path.lexists("/run/hearthd")
+                or firewall_handle() or os.path.lexists("/usr/lib/hearthav")):
+            raise ValueError("Another installation or firewall exists")
+    files = {}
+    if action == "install":
+        files = decode(sys.stdin.buffer, PINS)
+        modes = Path("/sys/kernel/security/lsm").read_text().strip().split(",")
+        files[CONFIG/"kernel"] = b"lsm\n" if "bpf" in modes else b"cgroup\n"
+        files[CONFIG/"enroll"] = f"{uid}\n".encode()
+        # The default enforcing Fedora policy denies socket inventory to
+        # the service. Keep that policy intact. Never discard a previous policy.
+        enforce = Path("/sys/fs/selinux/enforce")
+        restricted = enforce.exists() and enforce.read_text().strip() == "1"
+        files[CONFIG/"firewall"] = b"disabled\n" if restricted else b"enabled\n"
+        if previous.get(CONFIG/"firewall") == b"enabled\n" and restricted and firewall_handle():
+            raise ValueError("Review existing HearthAV firewall rules before changing policy")
+        files[RECEIPT] = receipt(files, uid)
+        if files == previous and not system("is-active", "--quiet", SERVICE, check=False).returncode:
+            system("enable", SERVICE)
+            return
+    if previous:
+        system("disable", "--now", SERVICE)
+        system("stop", "hearth-recovery.service")
+    try:
+        handle = firewall_handle() if not files else None
+        publish(files)
+        if not files:
+            if handle:
+                command("/usr/sbin/nft", "delete", "table", "inet", "handle", handle)
+            archive_state()
+    except BaseException:
+        system("disable", "--now", SERVICE, check=False)
+        system("stop", "hearth-recovery.service", check=False)
+        publish(previous)
+        if not previous:
+            archive_state()
+        raise
+
+
+if __name__ == "__main__":
+    os.chdir("/")
+    os.umask(0o022)
+    uid = int(os.environ.get("PKEXEC_UID", os.environ.get("SUDO_UID", "-1")))
+    if os.getuid() or uid != int(sys.argv[2]):
+        sys.exit("Start HearthAV setup from the account to protect.")
+    os.environ.clear()
+    os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LANG="C")
+    lock = os.open("/run/hearthav-desktop.lock", os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600)
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    change(sys.argv[1], uid)

@@ -27,7 +27,7 @@ import notify
 import preferences
 import response
 import events
-from scanner import (STATE, STALE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs,
+from scanner import (DESKTOP_INSTALL, STATE, STALE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs,
                      inspect_file, incomplete, response_root, safe, stamp, walk, xdg_dirs)
 
 
@@ -993,12 +993,17 @@ class Monitor:
                         drained = True
                 request = self.worker.request_id
                 periodic = now >= publish_at
-                if periodic and os.environ.get("HEARTHAV_BOOT") == "1":
+                boot = os.environ.get("HEARTHAV_BOOT") == "1"
+                # Desktop users can receive alerts and use the extra scan worker
+                # without gaining the managed scanner's automatic response role.
+                if periodic and (boot or (DESKTOP_INSTALL and
+                        (self.unified.generation or Path("/etc/hearthd/desktop.json").is_file()))):
                     self.unified.poll(self.emit)
                     self.quick.fast_enabled = not info.get("on_demand") and self.unified.status.get("mode") in ("lsm", "cgroup")
                     if (self.quick.fast_enabled and self.quick.fast is None
                             and FastWorker.PROGRAM.exists()):
                         self.quick.fast = FastWorker()
+                if periodic and boot:
                     self.kernel_alerts.poll(self.emit)
                     self.kernel_denials.poll(self.emit)
                 self.refresh_shield(time.monotonic(), periodic)

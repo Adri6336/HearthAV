@@ -15,6 +15,54 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 def check(window, tmp, capture):
     from desktop import Gtk, GLib
     window.show_all()
+    # First run of the desktop preview, without a monitor or optional firewall.
+    window.network_tool = tmp/"missing"
+    window.apply_status((False, True), [], [], dict(active=False), "portable", False)
+    assert window.watch.get_visible() and "Manual scans" in window.title_line.get_text()
+    assert not window.metrics.get_visible() and not window.nav["Network"].get_visible()
+    assert not {"auto_quarantine", "pause_process"}.intersection(window.options)
+    with patch("desktop.subprocess.Popen") as spawn, patch.object(GLib, "timeout_add"):
+        child = spawn.return_value
+        child.poll.return_value = None
+        window.watch.clicked()
+        assert spawn.call_args.args[0][-1] == "monitor"
+        assert "HEARTHAV_BOOT" not in spawn.call_args.kwargs["env"]
+        assert window.check_watcher()
+        with patch.object(window, "confirm", return_value=False):
+            assert window.before_close()
+        window.watch.clicked()
+        child.terminate.assert_called_once()
+        child.poll.return_value = 0
+        assert not window.check_watcher() and window.watcher is None
+    window.options["energy"].set_active(2)
+    window.options["learn"].set_active(False)
+    window.use_defaults()
+    assert window.options["energy"].get_active_text() == "Automatic"
+    assert window.options["learn"].get_active()
+    window.testing = False
+    for code, last, message, review in (
+        (0, "Checked 1 file · 0 signature hits", "Checked 1 file. No new warnings", False),
+        (1, "Checked 2 files", "Keep flagged files closed", True),
+        (2, "Checked 2 files", "Scan incomplete", True),
+        (2, "Checked 2 files · 1 signature hits · 1 errors", "Warnings found and scan incomplete", True),
+        (2, "No regular files inspected.", "No files checked", False),
+        (-15, "", "Scan stopped", False),
+    ):
+        window.done(code, last)
+        assert message in window.result.get_text() and window.review_scan.get_visible() == review
+    window.safe_list.set_active(True)
+    window.limits.set_active(False)
+    window.show_results()
+    assert window.limits.get_active() and not window.safe_list.get_active()
+    assert window.stack.get_visible_child_name() == "Activity"
+    window.log.emit("review", tmp/"sample", "Example finding", "b"*64)
+    rows = window.log.recent(with_ids=True)
+    window.apply_status((False, True), rows, window.log.recent(), dict(active=False), "portable", False)
+    assert "keep the file closed" in window.advice.get_text()
+    assert "SHA-256" in window.technical.get_text() and not window.more.get_expanded()
+    window.show_page("Quick guide")
+    assert window.stack.get_visible_child_name() == "Quick guide"
+
     window.show_page("Network")
     window.network_tool = tmp/"missing"
     window.network_status({"active": False})
@@ -275,4 +323,4 @@ if __name__ == "__main__":
                 check(win, Path(home), sys.argv[1] if len(sys.argv) > 1 else None)
             finally:
                 win.destroy()
-    print("PASS offline GTK Network page")
+    print("PASS offline GTK Overview, Activity, settings, Quick guide and Network")

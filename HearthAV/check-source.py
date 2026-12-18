@@ -28,7 +28,7 @@ def main():
         work.mkdir()
         home.mkdir(mode=0o700)
         for pattern in ("*.py", "*.c", "hearthav", "LICENSE", "build.sh", "build-shield.sh",
-                        "hearthav-offline-reader"):
+                        "hearthav-offline-reader", "AUDIT.md", "PORTABLE.md"):
             for source in ROOT.glob(pattern):
                 shutil.copy(source, work/source.name)
         shutil.copytree(ROOT/"system", work/"system")

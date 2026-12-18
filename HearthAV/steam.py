@@ -1,0 +1,83 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+"""SteamOS desktop launcher. Only the separate updater runs with networking."""
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+PODMAN = "/usr/bin/podman"
+APP = "/opt/hearthav"
+DATABASE = Path.home() / ".local/share/hearthav-definitions"
+IMAGE = "docker.io/library/debian:trixie-slim"
+
+
+def run(image, *command, app=None, database=None, display=False):
+    if not re.fullmatch(r"(?:sha256:)?[a-f0-9]{64}", image):
+        raise ValueError("HearthAV needs repair. Run setup again.")
+    args = [PODMAN, "run", "--rm", "--pull=never", "--userns=keep-id",
+            "--cap-drop=all", "--security-opt=no-new-privileges"]
+    if app:
+        args += ["--network=none", "-v", f"{app}:{APP}:{'ro' if database else 'rw'}"]
+    if database:
+        args += ["-v", f"{database}:/var/lib/clamav:{'ro' if app else 'rw'}"]
+    if display:
+        home = Path.home()
+        args += ["-v", f"{home}:{home}:rw", "-e", f"HOME={home}", "-e", "NO_AT_BRIDGE=1"]
+        # Share just the display socket, never the whole session bus or runtime directory.
+        wayland = os.environ.get("WAYLAND_DISPLAY", "")
+        x11 = os.environ.get("DISPLAY", "")
+        if re.fullmatch(r"wayland-[0-9]+", wayland) and (Path("/run/user")/str(os.getuid())/wayland).is_socket():
+            args += ["-v", f"/run/user/{os.getuid()}/{wayland}:/tmp/{wayland}:ro",
+                     "-e", "XDG_RUNTIME_DIR=/tmp", "-e", "WAYLAND_DISPLAY", "-e", "GDK_BACKEND=wayland"]
+        elif re.fullmatch(r":[0-9]+(?:\.[0-9]+)?", x11):
+            sock = "/tmp/.X11-unix/X" + x11[1:].split(".")[0]
+            args += ["-v", f"{sock}:{sock}:ro", "-e", "DISPLAY", "-e", "GDK_BACKEND=x11"]
+            auth = Path(os.environ.get("XAUTHORITY", home / ".Xauthority"))
+            if auth.is_absolute() and auth.is_file():
+                args += ["-v", f"{auth}:/tmp/hearth-auth:ro", "-e", "XAUTHORITY=/tmp/hearth-auth"]
+            args += ["--hostname", os.uname().nodename]
+        else:
+            raise ValueError("Switch to Desktop Mode before opening HearthAV.")
+    return [*args, image, *command]
+
+
+def updater(image):
+    return run(image, "/usr/bin/freshclam", "--config-file=/etc/hearth-freshclam.conf", database=DATABASE)
+
+
+def notify(text, error=False):
+    if Path("/usr/bin/kdialog").is_file():
+        subprocess.run(["/usr/bin/kdialog", "--title", "HearthAV",
+                        "--error" if error else "--passivepopup", text], check=False)
+    elif Path("/usr/bin/zenity").is_file():
+        subprocess.run(["/usr/bin/zenity", "--title=HearthAV",
+                        "--error" if error else "--notification", "--text", text], check=False)
+    else:
+        print(text, file=sys.stderr)
+
+
+def launch():
+    app = Path(__file__).resolve().parent
+    image = (app / "image.id").read_text().strip()
+    if DATABASE.is_symlink() or not DATABASE.is_dir():
+        raise ValueError("The threat list is missing. Run HearthAV setup again.")
+    latest = max((f.stat().st_mtime for f in DATABASE.glob("daily.c?d") if f.is_file()), default=0)
+    if not 0 <= time.time() - latest < 86400:
+        notify("Checking for updates before opening HearthAV…")
+        try:
+            subprocess.run(updater(image), check=True, timeout=600)
+        except subprocess.SubprocessError:
+            notify("The threat list couldn’t be updated. Check your connection and reopen HearthAV.", True)
+    subprocess.run(run(image, APP + "/hearthav", "gui", app=app, database=DATABASE, display=True), check=True)
+
+
+if __name__ == "__main__":
+    try:
+        launch()
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        notify(str(exc) if isinstance(exc, ValueError) else
+               "HearthAV couldn’t open. Check Desktop Mode and run setup again.", True)
+        sys.exit(1)

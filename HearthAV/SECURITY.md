@@ -6,6 +6,18 @@
 
 The review covered the installer, Debian archive, service definitions, Python entry points, file traversal, native ClamAV worker, desktop relay, GTK decisions, MCP tools, SQLite storage and quarantine. It did not audit the source of the kernel, distribution packages, Python, GTK, systemd or ClamAV. No claim is made about catching all malware, AI-generated or otherwise.
 
+## Guided desktop preview
+
+The [guided installer](setup_desktop.py) and [SteamOS launcher](steam.py) are new, unsigned development code outside the 4.0 audit. The preview builds an unprivileged scanner in a temporary folder, checks it before publishing a shortcut, and stores history and quarantine separately from system installations. Anyone with access to the same Linux account can change the preview files. It has no independent boot guard. The bundled scanner test checks local operation and the age of the loaded definitions. It cannot authenticate the installer.
+
+On APT and DNF systems the installer requests administrator approval for the software manager and any changes to FreshClam. It checks the installed units again after package installation. If the package enables both the daemon and the boot and daily jobs, it disables the competing jobs and starts the daemon. The optional sign-in monitor is a per-user systemd service. It runs as the desktop account and reads alerts from the unified service. It keeps full ClamAV scanning enabled and does not take on the managed scanner's automatic response role.
+
+**Approving unified setup gives this unsigned installer administrative access.** Review the entire bundle first. The [builder](build-setup.py) checks the staged core inventory and embeds hashes and lengths for a fixed subset. The [core installer](setup_core.py) runs as isolated system Python through pkexec or sudo. It checks the account, validates the payload from standard input and installs the service, recovery tool, client and early review worker. A root-owned receipt binds the account and exact file contents. Updates and removal refuse to replace a different inventory. A failed activation attempts to restore the previous files. This is not an atomic transaction across package installation, service state, local data and power loss. Hashes inside the installer provide no independent assurance of origin.
+
+The service runs as `hearthd` with BPF, performance and network administration capabilities. No file grants, firewall profile, feed endpoint, managed admission or boot policy are provisioned. On enforcing SELinux systems this edition disables the optional firewall controller. Removing the core retires its units, executables and configuration. The installer checks the table's family, name, ownership comment and handle before removing any HearthAV firewall table. It preserves the inactive system account and moves the service ledger into a private `/var/lib/hearthav-removed-*` folder so reinstalling cannot restore old firewall settings.
+
+On SteamOS setup builds a rootless Podman image from the Debian trixie-slim tag. This requires trust in the registry and the Debian packages. The launcher uses the resulting image ID. The desktop container runs offline with access to the user’s home for scanning, quarantine, history and restores, plus the display socket. Only the updater container needs network access after installation. It mounts the definitions folder. Removal preserves private state, system packages, the updater and downloaded image data.
+
 ## Privilege and data boundaries
 
 | Component | Identity and write access | What to inspect |

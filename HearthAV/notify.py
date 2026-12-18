@@ -219,8 +219,9 @@ def findings(cursor, *, verified=True):
     critical = "match" in levels
     if MANAGED and verified and not critical and "review" in levels and review_notice():
         cursor["event_id"] = last
-    elif not levels or send(critical, "ClamAV detection" if critical else "New security activity",
-                          "Open HearthAV to review the local alert history."):
+    elif not levels or send(critical, "Possible threat" if critical else "New security activity",
+                          "Keep the file closed. Open Activity to review the warning." if critical else
+                          "Open Activity in HearthAV to see what happened."):
         cursor["event_id"] = last
 
 

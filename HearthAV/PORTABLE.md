@@ -1,6 +1,8 @@
 # HearthAV portable Linux build
 
-**Desktop 4.1 RC1.** Test on a disposable account with its own home. Reading or saving settings may migrate a 4.0.0 journal to the new preference binding. Earlier versions cannot validate that binding. Keep the development profile separate from any existing installation. The self-test uses temporary fixture files and leaves the journal alone.
+For guided installation, start with the [desktop preview](README.md#set-up-the-app). It builds the same scanner and uses a separate history folder. The instructions below are for a manual build.
+
+**Desktop 4.1 development source.** Test on a disposable account with its own home. Reading or saving settings may migrate a 4.0.0 journal to the new preference binding. Earlier versions cannot validate that binding. Keep the development profile separate from any existing installation. The self-test uses temporary fixture files and leaves the journal alone.
 
 Use this version for a manual scan, local GTK application, foreground monitor, vault or stdio audit client outside the packaged Pop!_OS setup. It builds a private folder. It makes no startup changes. The separate kernel policy, service guard and automatic response require the managed desktop installation. Leave the automatic settings off in portable mode. Do not use a portable profile to manage a running system installation, since both use the same account history.
 
@@ -11,7 +13,7 @@ Use a trusted Linux installation, a normal local account, Python 3.10 or newer a
 | Distribution family | Suggested development packages to look for |
 | --- | --- |
 | Pop!_OS, Ubuntu, Debian, Mint | build-essential, linux-libc-dev, libclamav-dev, libssl-dev, python3-gi, gir1.2-gtk-3.0 |
-| Fedora, RHEL derivatives | gcc, glibc-devel, kernel-headers, clamav-devel, openssl-devel, python3-gobject, gtk3 |
+| Fedora, RHEL derivatives | gcc, glibc-devel, kernel-headers, clamav-devel, python3-gobject, gtk3. Let DNF select the matching OpenSSL headers. |
 | Arch, EndeavourOS, Manjaro | base-devel, linux-api-headers, clamav, openssl, python-gobject, gtk3 |
 | openSUSE | gcc, glibc-devel, linux-glibc-devel, libclamav-devel, libopenssl-devel, python3-gobject, typelib-1_0-Gtk-3_0 |
 

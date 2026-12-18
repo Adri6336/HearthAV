@@ -19,7 +19,9 @@ import time
 
 HERE = Path(__file__).resolve().parent
 HOME = Path.home()
-STATE = HOME / ".local/state/hearthav"
+# A desktop preview must never migrate the history of a signed installation.
+DESKTOP_INSTALL = HERE != Path("/usr/lib/hearthav") and (HERE / ".desktop-install").is_file()
+STATE = HOME / ".local/state" / ("hearthav-desktop" if DESKTOP_INSTALL else "hearthav")
 LIMIT = 256 * 1024 * 1024
 SAMPLE = 512 * 1024
 STALE = 72 * 3600
@@ -935,7 +937,7 @@ def inspect_file(path, engine, observer=None, *, deep=True, triage=None):
         return findings, sha, first
 
 
-def test_engine():
+def test_engine(*, require_current=False):
     """Use the industry-standard, non-executable EICAR test string, built in memory."""
     import io
     import zipfile
@@ -945,6 +947,8 @@ def test_engine():
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("test.txt", data)
     with Engine() as engine:
+        if require_current and not -3600 <= time.time() - engine.info["db_time"] < STALE:
+            raise RuntimeError("The loaded threat list is out of date. Check FreshClam and your clock.")
         print(f"ClamAV {engine.info['engine']} · {engine.info['signatures']:,} signatures · "
               f"daily {engine.info['database']} · Landlock ABI {engine.info['landlock']}", flush=True)
         for name, content, hit in (("clean text", b"ordinary text\n", False),

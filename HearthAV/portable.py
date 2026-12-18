@@ -47,32 +47,32 @@ def report():
     return info
 
 
+def sources():
+    # Only the desktop sources. Optional system policies and release binaries
+    # belong to separate installers and must never enter the portable build.
+    return {name for path, name in guard.SOURCES.items()
+            if path.startswith(guard.LIB + "/") and (name.endswith(".py") or name == "hearthav")} | {
+        "system/hearthav.svg", "build.sh", "engine.c", "portable.py", "LICENSE", "AUDIT.md", "PORTABLE.md",
+    }
+
+
+def stage(folder):
+    (folder / "system").mkdir(parents=True)
+    for name in sorted(sources()):
+        dest = folder / name
+        shutil.copyfile(ROOT / name, dest)
+        if name.endswith(".py") or name == "hearthav":
+            compile(dest.read_bytes(), name, "exec")
+        dest.chmod(0o755 if name in ("hearthav", "portable.py", "build.sh") else 0o644)
+
+
 def build(dest):
     target = dest.absolute()
     if not target.parent.is_dir() or os.path.lexists(target):
         raise ValueError("Choose a new directory in an existing private build workspace")
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         folder = Path(temp) / "HearthAV"
-        (folder / "system").mkdir(parents=True)
-        names = {
-            v for k, v in guard.SOURCES.items() if k.startswith(guard.LIB + "/") and v not in ("hearth-engine", "hearth-shield")
-        }
-        for name in sorted(
-            names
-            | {
-                "system/hearthav.svg",
-                "build.sh",
-                "engine.c",
-                "portable.py",
-                "LICENSE",
-                "AUDIT.md",
-                "PORTABLE.md",
-            }
-        ):
-            shutil.copyfile(ROOT / name, folder / name)
-            if name.endswith(".py") or name == "hearthav":
-                compile((folder / name).read_bytes(), name, "exec")
-            (folder / name).chmod(0o755 if name in ("hearthav", "portable.py", "build.sh") else 0o644)
+        stage(folder)
         subprocess.run([str(folder / "build.sh")], cwd=folder, check=True)
         manifest = []
         for path in sorted(folder.rglob("*")):
