@@ -1,0 +1,411 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! Bounded process and artifact graph. Every join is tenant scoped, and a
+//! cached artifact is evidence only. A task name can never reduce risk.
+use crate::rules::{Rule, RULE_COUNT};
+use hearth_abi::{Class, Event, Kind, SECOND};
+use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::hash::Hash;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex,
+};
+
+const PROCESS_LIMIT: usize = 16384;
+const ARTIFACT_LIMIT: usize = 16384;
+const PROCESS_IDLE: u64 = 300 * SECOND;
+const ORIGIN_WINDOW: u64 = 900 * SECOND;
+const DOCUMENT_COUNT: usize = 5;
+pub const CREDENTIAL_WINDOW: u64 = 30 * SECOND;
+const COOLDOWN: u64 = 60 * SECOND;
+const HALF_LIFE: u64 = 6 * 3600 * SECOND;
+
+#[derive(Default)]
+struct Lru<K, V> {
+    // Count this head against the limit. Consecutive records for one
+    // process or file need no hash table or ordered-tree updates.
+    head: Option<(K, V)>,
+    rows: HashMap<K, (u64, V)>,
+    queue: BTreeSet<(u64, K)>,
+    order: u64,
+}
+impl<K: Hash + Ord + Copy, V> Lru<K, V> {
+    fn peek(&self, key: K) -> Option<&V> {
+        match &self.head {
+            Some((id, value)) if *id == key => Some(value),
+            _ => self.rows.get(&key).map(|(_, value)| value),
+        }
+    }
+    fn remove(&mut self, key: K) -> Option<V> {
+        if self.head.as_ref().is_some_and(|(id, _)| *id == key) {
+            return self.head.take().map(|(_, value)| value);
+        }
+        let (ticket, v) = self.rows.remove(&key)?;
+        self.queue.remove(&(ticket, key));
+        Some(v)
+    }
+    fn insert(&mut self, key: K, v: V, limit: usize) -> Option<V> {
+        self.remove(key);
+        self.insert_new(key, v, limit)
+    }
+    fn insert_new(&mut self, key: K, v: V, limit: usize) -> Option<V> {
+        debug_assert!(self.peek(key).is_none());
+        // The displaced head becomes newest in the ordered remainder.
+        let (key, v) = self.head.replace((key, v))?;
+        if limit == 1 {
+            return Some(v);
+        }
+        let evicted = if self.rows.len() + 1 >= limit {
+            let (_, old) = self.queue.pop_first().unwrap();
+            self.rows.remove(&old).map(|r| r.1)
+        } else {
+            None
+        };
+        self.order = self.order.wrapping_add(1);
+        self.rows.insert(key, (self.order, v));
+        self.queue.insert((self.order, key));
+        evicted
+    }
+}
+
+pub fn recent(now: u64, when: u64, window: u64) -> bool {
+    when != 0 && now >= when && now - when <= window
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Potential {
+    since: u64,
+    value: f32,
+}
+impl Potential {
+    pub fn value(&self, ts: u64, persistent: bool) -> f32 {
+        if self.value == 0. || ts < self.since {
+            return 0.;
+        }
+        let half = if persistent { 4 * HALF_LIFE } else { HALF_LIFE };
+        self.value * (-((ts - self.since) as f32) / (half as f32)).exp2()
+    }
+    pub fn add(&mut self, ts: u64, amount: f32) {
+        if ts >= self.since {
+            *self = Self {
+                since: ts,
+                value: self.value(ts, false) + amount,
+            }
+        }
+    }
+    pub fn inherit(&mut self, ts: u64, source: f32) {
+        if ts >= self.since && self.value(ts, false) < 0.7 * source {
+            *self = Self {
+                since: ts,
+                value: 0.7 * source,
+            }
+        }
+    }
+}
+
+#[derive(Default, Clone)]
+struct Exposure {
+    ts: u64,
+    // A helper inherits this observation, not future reads by its parent.
+    cooldowns: Arc<Mutex<[u64; RULE_COUNT]>>,
+}
+
+#[derive(Debug, Copy, Clone, Default, Eq, PartialEq, Hash, PartialOrd, Ord)]
+struct FileId {
+    uid: u32,
+    dev: u32,
+    ino: u64,
+    generation: u32,
+}
+
+fn file(e: &Event) -> FileId {
+    FileId {
+        uid: e.uid,
+        dev: e.dev,
+        ino: e.ino,
+        generation: e.generation,
+    }
+}
+
+#[derive(Default, Clone, Copy)]
+pub struct Artifact {
+    ts: u64,
+    from_source: bool,
+    potential: Potential,
+    persistent: bool,
+}
+
+#[derive(Default)]
+pub struct Lineage {
+    pub id: u64,
+    pub origin: u64,
+    exposure: Option<Exposure>,
+    documents: VecDeque<(FileId, u64)>,
+    cooldowns: Arc<Mutex<[u64; RULE_COUNT]>>,
+    pub unsafe_lineage: Arc<AtomicBool>,
+    pub last_rule: [u64; RULE_COUNT],
+    pub last_major: u64,
+    pub last_quiet: u64,
+    pub potential: Potential,
+    pub previous: [u8; 2],
+    pub last_event: u64,
+}
+
+impl Lineage {
+    pub fn expose(&mut self, ts: u64) {
+        if self.exposure.as_ref().is_none_or(|obs| obs.ts < ts) {
+            self.exposure = Some(Exposure {
+                ts,
+                cooldowns: self.cooldowns.clone(),
+            });
+        }
+    }
+    pub fn exposed(&self, ts: u64) -> bool {
+        self.exposure
+            .as_ref()
+            .is_some_and(|obs| recent(ts, obs.ts, CREDENTIAL_WINDOW))
+    }
+    pub fn burst(&mut self, e: &Event) -> bool {
+        if e.ino == 0 || self.documents.back().is_some_and(|(_, ts)| e.ts < *ts) {
+            return false;
+        }
+        let id = file(e);
+        self.documents.retain(|(item, _)| *item != id);
+        self.documents.push_back((id, e.ts));
+        if self.documents.len() > DOCUMENT_COUNT {
+            self.documents.pop_front();
+        }
+        self.documents.len() == DOCUMENT_COUNT && recent(e.ts, self.documents[0].1, 2 * SECOND)
+    }
+    pub fn report(&mut self, rule: Rule, ts: u64) -> bool {
+        let index = rule as usize;
+        self.last_rule[index] = self.last_rule[index].max(ts);
+        let shared = if matches!(rule, Rule::CredentialEgress | Rule::CredentialDns) {
+            self.exposure
+                .as_ref()
+                .map(|obs| &obs.cooldowns)
+                .unwrap_or(&self.cooldowns)
+        } else {
+            &self.cooldowns
+        };
+        let mut reports = shared.lock().unwrap();
+        if reports[index] != 0 && ts.saturating_sub(reports[index]) < COOLDOWN {
+            return false;
+        }
+        reports[index] = ts;
+        true
+    }
+    pub fn exclude(&self) {
+        self.unsafe_lineage.store(true, Ordering::Relaxed)
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Activity {
+    pub interpreter: u64,
+    pub download: u64,
+    pub input: u64,
+    pub runtime_risk: u64,
+    pub signals: [u64; 20],
+}
+
+#[derive(Default)]
+pub struct Process {
+    pub external: crate::declarative::Tracker,
+    seen: u64,
+    pub lineage: Arc<Mutex<Lineage>>,
+    pub activity: Activity,
+    pub actor_role: u16,
+    pub identified: bool,
+    pub known_birth: bool,
+    pub parent_role: u16,
+    pub ephemeral: bool,
+    pub package: Option<crate::packages::Image>,
+}
+
+type ProcessKey = (u32, u32, u64, u32);
+fn key(e: &Event) -> ProcessKey {
+    (e.uid, e.pid, e.start, e.zone_id)
+}
+
+#[derive(Default)]
+pub struct Graph {
+    processes: Lru<ProcessKey, Process>,
+    artifacts: Lru<FileId, Artifact>,
+    serial: u64,
+}
+
+impl Graph {
+    pub fn is_cold(&self) -> bool {
+        self.serial == 0
+    }
+    fn discard(proc: Process) {
+        // Under pressure, pending training from this lineage must be dropped.
+        proc.lineage.lock().unwrap().exclude();
+    }
+
+    pub fn exit(&mut self, e: &Event) {
+        self.processes.remove(key(e));
+    }
+
+    pub fn begin(&mut self, e: &Event) -> Process {
+        let mut dormant = Potential::default();
+        if let Some(mut p) = self.processes.remove(key(e)) {
+            if e.ts.saturating_sub(p.seen) <= PROCESS_IDLE {
+                p.seen = p.seen.max(e.ts);
+                return p;
+            }
+            dormant = p.lineage.lock().unwrap().potential;
+            Self::discard(p);
+        }
+        self.serial = self.serial.wrapping_add(1);
+        let mut child = Process {
+            seen: e.ts,
+            known_birth: e.kind == Kind::Fork,
+            ..Process::default()
+        };
+        if let Some(parent) = self
+            .processes
+            .peek((e.uid, e.ppid, e.pstart, e.zone_id))
+            .filter(|p| recent(e.ts, p.seen, PROCESS_IDLE))
+        {
+            child.parent_role = parent.actor_role;
+            if e.kind == Kind::Fork {
+                child.activity.interpreter = parent.activity.interpreter;
+                child.activity.input = parent.activity.input;
+                child.activity.signals = parent.activity.signals;
+                child.actor_role = parent.actor_role;
+                child.identified = parent.identified;
+                child.ephemeral = parent.ephemeral;
+                child.package = parent.package;
+            }
+            let source = parent.lineage.lock().unwrap();
+            if source.origin != 0 && source.origin <= e.ts {
+                child.lineage = parent.lineage.clone();
+                child.activity.download = parent.activity.download;
+                return child;
+            }
+            let mut family = child.lineage.lock().unwrap();
+            if source.exposed(e.ts) {
+                family.exposure = source.exposure.clone()
+            }
+            dormant.inherit(e.ts, source.potential.value(e.ts, false));
+            if source.unsafe_lineage.load(Ordering::Relaxed) {
+                family.exclude()
+            }
+        }
+        {
+            // Process::default already allocated a private lineage. Initialize
+            // it once instead of allocating and discarding another family.
+            let mut family = child.lineage.lock().unwrap();
+            family.id = self.serial;
+            family.potential = dormant;
+        }
+        child
+    }
+    pub fn lookup(&mut self, e: &Event, family: &mut Lineage) -> bool {
+        if !matches!(e.kind, Kind::Exec | Kind::Open) || e.ino == 0 {
+            return false;
+        }
+        let key = file(e);
+        if let Some(item) = self.artifacts.remove(key) {
+            if e.ts.saturating_sub(item.ts) > ORIGIN_WINDOW && !item.persistent {
+                return false;
+            }
+            self.artifacts.insert_new(key, item, ARTIFACT_LIMIT);
+            if e.kind == Kind::Exec {
+                family
+                    .potential
+                    .inherit(e.ts, item.potential.value(e.ts, item.persistent))
+            }
+            return item.from_source && recent(e.ts, item.ts, ORIGIN_WINDOW);
+        }
+        false
+    }
+    pub fn finish(&mut self, e: &Event, process: Process, from_source: bool) {
+        if e.reason == hearth_abi::Reason::None
+            && e.ino != 0
+            && matches!(e.kind, Kind::Write | Kind::Rename)
+            && !matches!(e.class, Class::Credential | Class::SensitivePersistence)
+        {
+            let key = file(e);
+            let potential = process.lineage.lock().unwrap().potential;
+            if (from_source || potential.value(e.ts, false) > 0.)
+                && self.artifacts.peek(key).is_none_or(|old| old.ts <= e.ts)
+            {
+                self.artifacts.insert(
+                    key,
+                    Artifact {
+                        ts: e.ts,
+                        from_source,
+                        potential,
+                        persistent: e.class == Class::Persistence,
+                    },
+                    ARTIFACT_LIMIT,
+                );
+            }
+        }
+        if let Some(old) = self.processes.insert_new(key(e), process, PROCESS_LIMIT) {
+            Self::discard(old)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn exact_decay_and_damping() {
+        let mut parent = Potential::default();
+        parent.add(1, 10.);
+        assert_eq!(parent.value(1 + HALF_LIFE, false), 5.);
+        assert_eq!(parent.value(1 + 4 * HALF_LIFE, true), 5.);
+        let mut child = Potential::default();
+        child.inherit(1 + HALF_LIFE, parent.value(1 + HALF_LIFE, false));
+        assert_eq!(child.value(1 + HALF_LIFE, false), 3.5);
+        assert_eq!(child.value(1, false), 0.);
+    }
+    #[test]
+    fn resident_head_preserves_exact_lru_order_and_capacity() {
+        for limit in [1, 2, 3, 32] {
+            let mut lru = Lru::default();
+            let mut reference = VecDeque::new();
+            let mut random = 12345u32;
+            for tick in 0..5000 {
+                random ^= random << 13;
+                random ^= random >> 17;
+                random ^= random << 5;
+                let key = random % 64;
+                let position = reference.iter().position(|&(k, _)| k == key);
+                let old = position.and_then(|i| reference.remove(i));
+                if tick % 5 == 0 {
+                    assert_eq!(lru.remove(key), old.map(|(_, v)| v));
+                } else {
+                    let evicted = if reference.len() == limit {
+                        reference.pop_front().map(|(_, v)| v)
+                    } else {
+                        None
+                    };
+                    reference.push_back((key, tick));
+                    assert_eq!(lru.insert(key, tick, limit), evicted);
+                    // Repeating the head must not evict or duplicate a row.
+                    assert_eq!(lru.insert(key, tick, limit), None);
+                }
+                let actual = lru
+                    .queue
+                    .iter()
+                    .map(|&(ticket, k)| {
+                        assert_eq!(lru.rows[&k].0, ticket);
+                        (k, lru.rows[&k].1)
+                    })
+                    .chain(lru.head)
+                    .collect::<VecDeque<_>>();
+                assert_eq!(actual, reference);
+                assert_eq!(lru.queue.len(), lru.rows.len());
+                assert!(lru.rows.len() + usize::from(lru.head.is_some()) <= limit);
+                for &(k, v) in &reference {
+                    assert_eq!(lru.peek(k), Some(&v));
+                }
+            }
+        }
+    }
+}

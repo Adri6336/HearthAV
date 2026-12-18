@@ -1,0 +1,13 @@
+[package]
+name = "hearth-feedd"
+version = "0.2.0"
+edition = "2021"
+license = "GPL-2.0-only"
+publish = false
+
+[dependencies]
+hearth-feed = {path="../../crates/hearth-feed"}
+libc="0.2"
+hearth-ipc={path="../../crates/hearth-ipc"}
+hearth-policy={path="../../crates/hearth-policy"}
+ureq="3"

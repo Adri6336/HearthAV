@@ -1,0 +1,379 @@
+// SPDX-License-Identifier: GPL-2.0-only
+use super::*;
+
+#[test]
+fn no_positive_reply_on_rejected_grant() -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let q = A;
+    let ip = "93.184.216.34".parse()?;
+    assert!(reply(q, &[(ip, 40)], |_, _| Err(bad())).is_err());
+    assert!(reply(q, &[("8.8.8.8".parse()?, 40)], |_, _| Ok(())).is_err());
+    let mut seen = 0;
+    assert_eq!(
+        reply(q, &[(ip, 30)], |_, ttl| {
+            seen = ttl;
+            Ok(())
+        })?
+        .get(7),
+        Some(&1)
+    );
+    assert_eq!(seen, 60);
+    for i in 0..q.len() {
+        assert!(question(q.get(..i).ok_or_else(bad)?).is_err())
+    }
+    assert!(!valid("api.localhost"));
+    assert!(!valid("dns.google"));
+    Ok(())
+}
+
+const A: &[u8] = b"\x01\x02\x01\x00\x00\x01\0\0\0\0\0\0\x03api\x07example\x03org\0\0\x01\0\x01";
+const AAAA: &[u8] = b"\x01\x02\x01\x00\x00\x01\0\0\0\0\0\0\x03api\x07example\x03org\0\0\x1c\0\x01";
+const ORIGINAL: &[u8] = &[0xc0, 12];
+
+fn response(query: &[u8]) -> Vec<u8> {
+    let mut p = query.to_vec();
+    let [_, _, flags, status, ..] = p.as_mut_slice() else {
+        panic!("short test question")
+    };
+    *flags = 0x81;
+    *status = 0x80;
+    p
+}
+
+fn pointer(offset: usize) -> [u8; 2] {
+    (0xc000 | (offset as u16)).to_be_bytes()
+}
+
+fn record(p: &mut Vec<u8>, owner: &[u8], kind: u16, ttl: u32, data: &[u8]) -> [u8; 2] {
+    let Some(count) = p.get_mut(7) else {
+        panic!("short test header")
+    };
+    *count += 1;
+    p.extend(owner);
+    p.extend(kind.to_be_bytes());
+    p.extend([0, 1]);
+    p.extend(ttl.to_be_bytes());
+    p.extend((data.len() as u16).to_be_bytes());
+    let ptr = pointer(p.len());
+    p.extend(data);
+    ptr
+}
+
+#[test]
+fn mixed_rrsets_refused_before_any_grant() -> std::result::Result<(), Box<dyn std::error::Error>> {
+    for text in [
+        "0.1.2.3",
+        "127.255.0.1",
+        "10.0.0.1",
+        "172.31.255.255",
+        "192.168.0.1",
+        "169.254.169.254",
+        "100.100.100.200",
+        "168.63.129.16",
+        "192.0.0.9",
+        "192.0.2.1",
+        "192.88.99.1",
+        "198.19.0.1",
+        "198.51.100.1",
+        "203.0.113.1",
+        "224.0.0.1",
+        "255.255.255.255",
+        "1.1.1.1",
+        "::",
+        "::1",
+        "::ffff:127.0.0.1",
+        "::ffff:93.184.216.34",
+        "::ffff:8.8.8.8",
+        "64:ff9b::1",
+        "2001::1",
+        "2001:db8::1",
+        "2002:a00:1::",
+        "3fff:fff::1",
+        "fc00::1",
+        "fd00:ec2::254",
+        "fe80::1",
+        "ff02::1",
+        "2606:4700:4700::1111",
+    ] {
+        let ip: IpAddr = text.parse()?;
+        let (q, good) = if ip.is_ipv4() {
+            (A, "93.184.216.34")
+        } else {
+            (AAAA, "2606:2800:220:1:248:1893:25c8:1946")
+        };
+        let good: IpAddr = good.parse()?;
+        assert!(allowed_address(good));
+        let mut grants = 0;
+        assert!(
+            reply(q, &[(good, 55), (ip, 55)], |_, _| {
+                grants += 1;
+                Ok(())
+            })
+            .is_err(),
+            "{text}"
+        );
+        assert_eq!(grants, 0, "{text}");
+    }
+    Ok(())
+}
+
+#[test]
+fn compressed_chain_flattens_to_authorized_owner_with_shortest_ttl(
+) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let mut p = response(A);
+    let cdn = record(&mut p, ORIGINAL, 5, 61, b"\x03CDN\xc0\x10");
+    let edge = record(&mut p, &cdn, 5, 18, b"\x04edge\xc0\x10");
+    record(&mut p, &edge, 1, 200, &[192, 31, 196, 1]);
+    record(
+        &mut p,
+        b"\x04EDGE\x07example\x03org\0",
+        1,
+        42,
+        &[192, 31, 196, 2],
+    );
+    let answers = wire::upstream(A, &p)?;
+    let ips = [
+        IpAddr::from([192, 31, 196, 1]),
+        IpAddr::from([192, 31, 196, 2]),
+    ];
+    assert_eq!(answers, ips.map(|ip| (ip, 18)));
+    let mut grants = Vec::new();
+    let out = reply(A, &answers, |ip, ttl| {
+        grants.push((ip, ttl));
+        Ok(())
+    })?;
+    assert_eq!(grants, ips.map(|ip| (ip, 48)));
+    assert_eq!(wire::upstream(A, &out)?, answers);
+    assert_eq!(out.len(), A.len() + 2 * 16);
+    for n in 0..p.len() {
+        assert!(
+            wire::upstream(A, p.get(..n).ok_or_else(bad)?).is_err(),
+            "truncation at {n}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn ipv6_alias_and_direct_guest_answers() -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let mut p = response(AAAA);
+    let addr = "2606:2800:220:1:248:1893:25c8:1946".parse::<std::net::Ipv6Addr>()?;
+    let edge = record(&mut p, ORIGINAL, 5, 8000, b"\x04edge\x03cdn\x03org\0");
+    record(&mut p, &edge, 28, 5000, &addr.octets());
+    let answers = wire::upstream(AAAA, &p)?;
+    assert_eq!(answers, [(IpAddr::V6(addr), MAX_TTL)]);
+    assert!(reply(AAAA, &answers, |_, _| Ok(())).is_ok());
+    for n in 1..=16 {
+        let mut p = response(A);
+        record(&mut p, ORIGINAL, 1, 5, &[192, 31, 196, n]);
+        let answers = wire::upstream(A, &p)?;
+        assert_eq!(reply(A, &answers, |_, _| Ok(()))?, p);
+    }
+    Ok(())
+}
+
+#[test]
+fn no_alias_loops_unrelated_owners_or_bad_compression() {
+    let mut p = response(A);
+    let alias = record(&mut p, ORIGINAL, 5, 120, b"\x03cdn\xc0\x10");
+    assert!(wire::upstream(A, &p).is_err()); // CNAME only
+    for owner in [
+        ORIGINAL,
+        b"\x05other\xc0\x10",
+        &[0xc0, 13],
+        &[0xc0, 0],
+        &[0xc0, 255],
+        &pointer(p.len()),
+    ] {
+        let mut invalid = p.clone();
+        record(&mut invalid, owner, 1, 120, &[192, 31, 196, 1]);
+        assert!(wire::upstream(A, &invalid).is_err());
+    }
+    let mut cyclic = p.clone();
+    record(&mut cyclic, &alias, 5, 50, ORIGINAL);
+    record(&mut cyclic, ORIGINAL, 1, 42, &[192, 31, 196, 1]);
+    assert!(wire::upstream(A, &cyclic).is_err());
+    for target in [
+        ORIGINAL,
+        b"\x03dns\x06google\0",
+        b"\x03svc\x05local\0",
+        b"\x03a.b\xc0\x10",
+        b"\xc0\x0d",
+        b"\x03cdn\xc0\x10\0",
+    ] {
+        let mut invalid = response(A);
+        let owner = record(&mut invalid, ORIGINAL, 5, 80, target);
+        record(&mut invalid, &owner, 1, 42, &[192, 31, 196, 1]);
+        assert!(wire::upstream(A, &invalid).is_err());
+    }
+}
+
+#[test]
+fn limits_apply_independently_to_alias_depth_and_address_count() {
+    for (aliases, ips, valid) in [(8, 8, true), (9, 1, false), (1, 9, false)] {
+        let mut p = response(A);
+        let mut owner = pointer(12);
+        for n in 0..aliases {
+            owner = record(&mut p, &owner, 5, 5, &[1, b'a' + n, 0xc0, 16]);
+        }
+        for n in 0..ips {
+            record(&mut p, &owner, 1, 10, &[192, 31, 196, n]);
+        }
+        assert_eq!(wire::upstream(A, &p).is_ok(), valid);
+    }
+}
+
+#[test]
+fn reject_trailing_records_invalid_flags_ttls_and_lengths(
+) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let mut p = response(A);
+    record(&mut p, ORIGINAL, 1, 5, &[192, 31, 196, 1]);
+    for (offset, value) in [
+        (0, 55),
+        (2, 0x83),
+        (3, 0x83),
+        (5, 2),
+        (7, 17),
+        (9, 1),
+        (11, 1),
+        (13, b'b'),
+        (A.len() + 3, 28),
+        (A.len() + 5, 3),
+        (A.len() + 6, 128),
+        (A.len() + 9, 0),
+        (A.len() + 11, 5),
+    ] {
+        let mut invalid = p.clone();
+        *invalid.get_mut(offset).ok_or_else(bad)? = value;
+        assert!(wire::upstream(A, &invalid).is_err(), "{offset}");
+    }
+    p.push(0);
+    assert!(wire::upstream(A, &p).is_err());
+    p.resize(513, 0);
+    assert!(wire::upstream(A, &p).is_err());
+    Ok(())
+}
+
+#[test]
+fn batch_limit_and_independent_send_error_accounting(
+) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let (tx, rx) = mpsc::channel();
+    for i in 0..=BATCH {
+        tx.send(Response {
+            packet: if i == BATCH { vec![] } else { A.to_vec() },
+            dest: Dest::Udp("127.0.0.1:5555".parse()?),
+            answers: if i == 0 {
+                Err(bad())
+            } else {
+                Ok(vec![(IpAddr::from([192, 31, 196, 1]), 5)])
+            },
+        })?;
+    }
+    let mut grants = 0;
+    let mut sends = 0;
+    let stats = drain(
+        &rx,
+        |_, _| {
+            grants += 1;
+            Ok(())
+        },
+        |_, out| {
+            assert_eq!(
+                out.get(3).ok_or_else(bad)? & 15,
+                if sends == 0 { 5 } else { 0 }
+            );
+            sends += 1;
+            if sends <= 2 {
+                Err(io::ErrorKind::BrokenPipe.into())
+            } else {
+                Ok(())
+            }
+        },
+    )?;
+    assert_eq!(
+        stats,
+        PollStats {
+            processed: 8,
+            denied: 1,
+            send_failures: 2
+        }
+    );
+    assert_eq!((grants, sends), (7, 8));
+    assert_eq!(
+        drain(&rx, |_, _| unreachable!(), |_, _| unreachable!())?,
+        PollStats {
+            processed: 1,
+            denied: 1,
+            send_failures: 0
+        }
+    );
+    assert_eq!(
+        drain(&rx, |_, _| unreachable!(), |_, _| unreachable!())?,
+        PollStats::default()
+    );
+    drop(tx);
+    assert!(drain(&rx, |_, _| unreachable!(), |_, _| unreachable!()).is_err());
+    Ok(())
+}
+
+#[test]
+fn alias_mixed_addresses_trigger_one_refusal_and_no_grants(
+) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let mut p = response(A);
+    let edge = record(&mut p, ORIGINAL, 5, 90, b"\x04edge\xc0\x10");
+    record(&mut p, &edge, 1, 80, &[192, 31, 196, 1]);
+    record(&mut p, &edge, 1, 10, &[169, 254, 169, 254]);
+    let answers = wire::upstream(A, &p)?;
+    assert_eq!(answers.len(), 2);
+    assert!(answers.iter().all(|(_, ttl)| *ttl == 10));
+    let (tx, rx) = mpsc::channel();
+    tx.send(Response {
+        packet: A.to_vec(),
+        dest: Dest::Udp("127.0.0.1:5555".parse()?),
+        answers: Ok(answers),
+    })?;
+    let mut replies = Vec::new();
+    let stats = drain(
+        &rx,
+        |_, _| panic!("invalid RRset granted"),
+        |_, packet| {
+            replies.push(packet.to_vec());
+            Ok(())
+        },
+    )?;
+    assert_eq!(replies, [[1, 2, 0x81, 0x85, 0, 0, 0, 0, 0, 0, 0, 0]]);
+    assert_eq!(
+        stats,
+        PollStats {
+            processed: 1,
+            denied: 1,
+            send_failures: 0
+        }
+    );
+    Ok(())
+}
+
+#[test]
+fn mutated_packets_stay_within_parser_bounds() -> std::result::Result<(), Box<dyn std::error::Error>>
+{
+    let mut p = response(A);
+    let edge = record(&mut p, ORIGINAL, 5, 90, b"\x04edge\xc0\x10");
+    record(&mut p, &edge, 1, 80, &[192, 31, 196, 1]);
+    for seed in [A, p.as_slice()] {
+        for offset in 0..seed.len() {
+            for value in [0, 1, 12, 63, 64, 127, 128, 191, 192, 255] {
+                let mut mutation = seed.to_vec();
+                *mutation.get_mut(offset).ok_or_else(bad)? = value;
+                let _ = question(&mutation);
+                if let Ok(answers) = wire::upstream(A, &mutation) {
+                    assert!(answers.len() <= MAX_ADDRESSES);
+                    assert!(answers.iter().all(|(_, ttl)| (1..=MAX_TTL).contains(ttl)));
+                    let _ = reply(A, &answers, |ip, _| {
+                        assert!(allowed_address(ip));
+                        Ok(())
+                    });
+                }
+            }
+        }
+    }
+    Ok(())
+}

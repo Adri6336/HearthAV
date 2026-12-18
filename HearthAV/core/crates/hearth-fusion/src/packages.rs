@@ -1,0 +1,316 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! Offline ownership index. Only the collector invokes package tools.
+use hearth_abi::SECOND;
+use std::{
+    collections::HashMap,
+    fs::{self, Metadata, OpenOptions},
+    io::{self, Read},
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
+    path::{Path, PathBuf},
+    thread::{self, JoinHandle},
+};
+
+#[derive(Clone, Copy, Eq, PartialEq, Debug)]
+pub struct Image {
+    dev: u32,
+    ino: u64,
+    ctime: i128,
+    size: u64,
+}
+fn trusted(m: &Metadata) -> bool {
+    m.uid() == 0 && m.mode() & 0o022 == 0
+}
+
+fn identity(m: &Metadata) -> Option<Image> {
+    // Linux userspace dev_t -> kernel 12:20 encoding.
+    let dev = m.dev();
+    if dev >> 32 != 0 {
+        return None;
+    }
+    let major = (dev >> 8) & 4095;
+    let minor = (dev & 255) | ((dev >> 12) & 0xfff00);
+    Some(Image {
+        dev: ((major << 20) | minor) as u32,
+        ino: m.ino(),
+        ctime: i128::from(m.ctime()) * 1_000_000_000 + i128::from(m.ctime_nsec()),
+        size: m.len(),
+    })
+}
+
+fn executable(path: &str) -> Option<Image> {
+    let leaf = path
+        .strip_prefix("/usr/bin/")
+        .or_else(|| path.strip_prefix("/usr/sbin/"))?;
+    if leaf.len() > 255
+        || leaf.is_empty()
+        || leaf.starts_with('.')
+        || !leaf
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"+._-".contains(&b))
+    {
+        return None;
+    }
+    let m = fs::symlink_metadata(path).ok()?;
+    if !trusted(&m) || !m.is_file() || m.mode() & 0o111 == 0 {
+        return None;
+    }
+    identity(&m)
+}
+
+fn row(image: Image, path: &str) -> String {
+    format!(
+        "{} {} {} {} {}",
+        image.dev, image.ino, image.ctime, image.size, path
+    )
+}
+pub fn inventory_row(path: &str) -> Option<String> {
+    Some(row(executable(path)?, path))
+}
+
+type Entries = HashMap<(u32, u64), (Image, String, u64)>;
+type Reload = JoinHandle<io::Result<(Image, Entries)>>;
+
+#[derive(Default)]
+pub(crate) struct PackageIndex {
+    path: PathBuf,
+    stamp: Option<Image>,
+    entries: Entries,
+    pending: Option<Reload>,
+    last_check: u64,
+}
+
+fn invalid() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, "invalid package index")
+}
+pub const MAX_INDEX_BYTES: u64 = 4 * 1024 * 1024;
+pub const MAX_ENTRIES: usize = 16384;
+fn stamp(path: &Path) -> io::Result<Image> {
+    let parent = fs::symlink_metadata(path.parent().ok_or_else(invalid)?)?;
+    let m = fs::symlink_metadata(path)?;
+    if !parent.is_dir()
+        || !trusted(&parent)
+        || !trusted(&m)
+        || !m.is_file()
+        || m.nlink() != 1
+        || m.len() > MAX_INDEX_BYTES
+    {
+        return Err(invalid());
+    }
+    identity(&m).ok_or_else(invalid)
+}
+impl PackageIndex {
+    pub fn load(path: &Path) -> io::Result<Self> {
+        let (stamp, entries) = Self::read(path, Entries::new(), 0)?;
+        Ok(Self {
+            path: path.into(),
+            stamp: Some(stamp),
+            entries,
+            ..Self::default()
+        })
+    }
+
+    fn read(path: &Path, entries: Entries, ts: u64) -> io::Result<(Image, Entries)> {
+        let new = stamp(path)?;
+        let file = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(path)?;
+        let meta = file.metadata()?;
+        if !trusted(&meta) || !meta.is_file() || meta.nlink() != 1 || identity(&meta) != Some(new) {
+            return Err(invalid());
+        }
+        let mut data = String::new();
+        file.take(MAX_INDEX_BYTES + 1).read_to_string(&mut data)?;
+        if data.len() as u64 != new.size {
+            return Err(invalid());
+        }
+        let previous: HashMap<_, _> = entries
+            .values()
+            .map(|(image, name, grace)| (name.as_str(), (*image, *grace)))
+            .collect();
+        let mut next = HashMap::new();
+        let mut lines = data.lines();
+        if !matches!(
+            lines.next(),
+            Some("ownership-v1 dpkg" | "ownership-v1 rpm" | "ownership-v1 pacman")
+        ) {
+            return Err(invalid());
+        }
+        for (n, line) in lines.enumerate() {
+            if n >= MAX_ENTRIES || line.len() > 384 {
+                return Err(invalid());
+            }
+            let name = line.rsplit_once(' ').ok_or_else(invalid)?.1;
+            let Some(image) = executable(name) else {
+                continue;
+            };
+            if row(image, name) != line {
+                continue;
+            }
+            let grace = match previous.get(name) {
+                Some((old, _)) if old != &image => ts.saturating_add(3600 * SECOND),
+                Some((_, old)) => *old,
+                None => 0,
+            };
+            next.insert((image.dev, image.ino), (image, name.to_owned(), grace));
+        }
+        if next.is_empty() || stamp(path)? != new {
+            return Err(invalid());
+        }
+        Ok((new, next))
+    }
+
+    /// One worker at a time. Drop the old trust immediately while a changed
+    /// inventory is being verified. No family waits on a full inventory scan.
+    fn refresh(&mut self, ts: u64) -> Option<()> {
+        if self.pending.as_ref().is_some_and(JoinHandle::is_finished) {
+            let (identity, entries) = self.pending.take()?.join().ok()?.ok()?;
+            if stamp(&self.path).ok()? != identity {
+                return None;
+            }
+            self.stamp = Some(identity);
+            self.entries = entries;
+        }
+        if self.pending.is_some() {
+            return None;
+        }
+        if ts.saturating_sub(self.last_check) >= SECOND {
+            self.last_check = ts;
+            let current = stamp(&self.path).ok();
+            if current != self.stamp {
+                self.stamp = None;
+                let entries = std::mem::take(&mut self.entries);
+                if current.is_some() {
+                    let path = self.path.clone();
+                    self.pending = thread::Builder::new()
+                        .name("package-refresh".into())
+                        .spawn(move || Self::read(&path, entries, ts))
+                        .ok();
+                }
+                return None;
+            }
+        }
+        Some(())
+    }
+
+    pub fn lookup(&mut self, ts: u64, dev: u32, ino: u64) -> Option<Image> {
+        if self.path.as_os_str().is_empty() {
+            return None;
+        }
+        self.refresh(ts)?;
+        let (image, path, _) = self.entries.get(&(dev, ino))?;
+        (executable(path) == Some(*image)).then_some(*image)
+    }
+    pub fn in_grace(&self, ts: u64, image: Option<Image>) -> bool {
+        image.is_some_and(|id| {
+            self.entries
+                .get(&(id.dev, id.ino))
+                .is_some_and(|(current, _, until)| *current == id && ts < *until)
+        })
+    }
+    pub fn adjustment(&self, ts: u64, id: Option<Image>) -> f32 {
+        let Some(image) = id else { return 0. };
+        let Some((current, path, grace)) = self.entries.get(&(image.dev, image.ino)) else {
+            return 0.;
+        };
+        if *current != image
+            || executable(path) != Some(image)
+            || self
+                .stamp
+                .is_none_or(|expected| stamp(&self.path).ok() != Some(expected))
+        {
+            return 0.;
+        }
+        if ts < *grace {
+            -2.
+        } else {
+            -1.5
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn exact_positive_trust_only() {
+        for name in [
+            "/usr/bin/../etc/shadow",
+            "/tmp/app",
+            "/usr/bin/.hidden",
+            "/usr/bin/a/b",
+        ] {
+            assert!(inventory_row(name).is_none())
+        }
+        let file = "/usr/bin/true";
+        let metadata = fs::symlink_metadata(file).unwrap();
+        let image = identity(&metadata).unwrap();
+        // A user namespace may map host root to nobody. Never infer trust
+        // from this overflow UID.
+        let root_visible = trusted(&metadata);
+        assert_eq!(executable(file).is_some(), root_visible);
+        let mut cache = PackageIndex::default();
+        assert_eq!(cache.adjustment(1, Some(image)), 0.);
+        cache
+            .entries
+            .insert((image.dev, image.ino), (image, file.into(), 500));
+        assert_eq!(
+            cache.adjustment(1, Some(image)),
+            0. // No trusted inventory to authorize any reduction.
+        );
+        assert_eq!(cache.adjustment(501, Some(image)), 0.);
+        assert_eq!(
+            cache.adjustment(
+                1,
+                Some(Image {
+                    ctime: image.ctime + 1,
+                    ..image
+                })
+            ),
+            0.
+        );
+        assert_eq!(
+            cache.adjustment(
+                1,
+                Some(Image {
+                    size: image.size + 1,
+                    ..image
+                })
+            ),
+            0.
+        );
+        assert_eq!(cache.adjustment(1, None), 0.);
+        assert!(cache.in_grace(1, Some(image)));
+        assert!(!cache.in_grace(500, Some(image)));
+        assert!(!cache.in_grace(
+            1,
+            Some(Image {
+                ctime: image.ctime + 1,
+                ..image
+            })
+        ));
+        if root_visible && stamp(Path::new(file)).is_ok() {
+            // A root-owned single-link fixture doubles as a pinned stamp.
+            cache.path = file.into();
+            cache.stamp = Some(stamp(&cache.path).unwrap());
+            assert_eq!(cache.adjustment(1, Some(image)), -2.);
+            assert_eq!(cache.adjustment(501, Some(image)), -1.5);
+        }
+    }
+
+    #[test]
+    fn package_reload_does_not_hold_up_event_processing() {
+        let (release, wait) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let _ = wait.recv_timeout(std::time::Duration::from_secs(5));
+            Err(invalid())
+        });
+        let mut cache = PackageIndex {
+            pending: Some(worker),
+            ..Default::default()
+        };
+        assert!(cache.refresh(SECOND).is_none());
+        release.send(()).unwrap();
+        assert!(cache.pending.take().unwrap().join().unwrap().is_err());
+    }
+}

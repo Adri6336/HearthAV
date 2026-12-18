@@ -1,0 +1,10 @@
+[package]
+name = "hearth-contain"
+version = "0.2.0"
+edition = "2021"
+license = "GPL-2.0-only"
+publish = false
+
+[dependencies]
+hearth-ipc={path="../hearth-ipc"}
+libc="0.2"

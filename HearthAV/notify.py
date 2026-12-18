@@ -77,7 +77,7 @@ def issues(health, status, now):
         return "Preferences could not be verified"
     if guard.LSM and health.get("downloads_gate", {}).get("state") == "active" and status.get("lsm_scope") is not True:
         return "Downloads folder outside the kernel policy"
-    if not status.get("engine") and uptime(status, now) > 150:
+    if not status.get("engine") and status.get("on_demand") is not True and uptime(status, now) > 150:
         return "Scanning engine unavailable"
     if status.get("engine") and not -3600 <= now-number(status,"db_time") < 72*3600:
         return "Check signature updates"
@@ -131,6 +131,67 @@ def alarms(cursor, health, status, now):
         cursor["change"] = changed
 
 
+review_job = None
+
+
+def review_notice():
+    """The private relay passes no event data. Only one outstanding action is needed."""
+    global review_job
+    if review_job is not None and review_job.poll() is None:
+        return False
+    try:
+        child = subprocess.Popen(["/usr/bin/python3", "-IB", "/usr/lib/hearthav/notify.py", "--review"],
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                 close_fds=True, cwd="/")
+    except OSError:
+        return False
+    with child.stdout:
+        try:
+            if select.select([child.stdout], [], [], 2)[0] and os.read(child.stdout.fileno(), 1) == b"1":
+                review_job = child
+                return True
+        except OSError:
+            pass
+    child.kill()
+    child.wait()
+    return False
+
+
+def review_action():
+    """A desktop-only listener. A click may open Activity and has no other authority."""
+    from gi.repository import Gio, GLib
+    name = "org.freedesktop.Notifications"
+    proxy = Gio.DBusProxy.new_for_bus_sync(Gio.BusType.SESSION, Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES,
+                                            None, name, "/org/freedesktop/Notifications", name, None)
+    loop = GLib.MainLoop()
+    selected = False
+    ident = None
+
+    def signal(proxy, sender, event, args):
+        nonlocal selected
+        if not sender or sender != proxy.get_name_owner() or ident is None:
+            return
+        if event == "ActionInvoked" and args.get_type_string() == "(us)" and args.unpack() == (ident, "review"):
+            selected = True
+            loop.quit()
+        elif event == "NotificationClosed" and args.get_type_string() == "(uu)" and args.unpack()[0] == ident:
+            loop.quit()
+
+    proxy.connect("g-signal", signal)
+    request = GLib.Variant("(susssasa{sv}i)", ("HearthAV", 0, "security-high", "HearthAV — Review activity",
+        "Open Activity to check the latest warning.", ["review", "View activity"], {}, 30000))
+    reply = proxy.call_sync("Notify", request, Gio.DBusCallFlags.NONE, 1200, None)
+    if reply.get_type_string() != "(u)" or not reply.unpack()[0]:
+        return False
+    ident = reply.unpack()[0]
+    os.write(1, b"1")
+    GLib.timeout_add_seconds(35, loop.quit)
+    loop.run()
+    if selected:
+        os.execl("/usr/bin/hearthav", "hearthav", "gui", "--activity")
+    return True
+
+
 def findings(cursor, *, verified=True):
     dbpath = STATE/"history.sqlite"
     for suffix in ("", "-wal", "-shm", "-journal"):
@@ -156,7 +217,9 @@ def findings(cursor, *, verified=True):
         levels = {r[0] for r in db.execute("""SELECT DISTINCT level FROM events e WHERE id>? AND level!='limit'
             AND (? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key))""", (after, not verified))}
     critical = "match" in levels
-    if not levels or send(critical, "ClamAV detection" if critical else "New security activity",
+    if MANAGED and verified and not critical and "review" in levels and review_notice():
+        cursor["event_id"] = last
+    elif not levels or send(critical, "ClamAV detection" if critical else "New security activity",
                           "Open HearthAV to review the local alert history."):
         cursor["event_id"] = last
 
@@ -497,6 +560,9 @@ def relay():
 if __name__ == "__main__":
     if os.geteuid() == 0:
         raise SystemExit("Desktop account required")
+    if sys.argv[1:] == ["--review"] and MANAGED:
+        os.umask(0o077)
+        raise SystemExit(0 if review_action() else 1)
     if sys.argv[1:] not in ([], ["--on-demand"]):
         raise SystemExit("Usage: notify.py [--on-demand]")
     ON_DEMAND = bool(sys.argv[1:])

@@ -1,0 +1,51 @@
+[Unit]
+Description=Restricted HearthAV online job for account %i
+BindsTo=hearthd.service
+After=hearthd.service
+ConditionPathExists=/etc/hearthd/zones
+
+[Service]
+Type=exec
+Slice=hearth-agent.slice
+User=%i
+# A short root preflight checks its own cgroup and authorizes only this
+# activation. No part of the job image executes in the privileged helper.
+ExecStartPre=+/usr/bin/hearth-ctl job-bind %i
+ExecStart=/usr/bin/hearth-ctl job-run %i
+WorkingDirectory=/
+RuntimeDirectory=hearth-online-%i
+RuntimeDirectoryMode=0700
+StandardInput=null
+StandardOutput=null
+StandardError=journal
+UMask=0077
+KillMode=control-group
+KillSignal=SIGKILL
+SendSIGKILL=yes
+TimeoutStartSec=15
+TimeoutStopSec=5
+Restart=no
+OOMPolicy=kill
+TasksMax=64
+MemoryMax=1G
+LimitCORE=0
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=~@mount @module @swap @reboot @raw-io @obsolete @debug bpf io_uring_setup io_uring_enter io_uring_register pidfd_getfd
+SystemCallErrorNumber=EPERM
