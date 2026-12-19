@@ -1182,6 +1182,7 @@ EFI_SECURITY = "d719b2cb-3d3a-4596-a3bc-dad00e67656f"
 TAINTS = {0: "proprietary", 1: "forced_load", 3: "forced_unload", 11: "firmware_workaround",
           12: "out_of_tree", 13: "unsigned", 15: "live_patch"}
 CRITICAL_FLAGS = {"forced_load", "forced_unload", "module_view_conflict", "unexpected_uid_zero"}
+OFFLINE_SCAN_REASONS = frozenset({"module_view_conflict", "privileged_files_changed", "firmware_state_changed"})
 POLICIES = {"modules_disabled": "kernel/modules_disabled", "kexec_disabled": "kernel/kexec_load_disabled",
             "bpf_restricted": "kernel/unprivileged_bpf_disabled", "ptrace": "kernel/yama/ptrace_scope"}
 
@@ -1443,11 +1444,15 @@ def platform_check(previous, now, inventory, root=Path("/")):
         if urgent:
             critical = last
         report(2 if urgent else 4, "platform_change", **last)
+    offline_recommended = bool(old.get("offline_scan_recommended") or (reasons & OFFLINE_SCAN_REASONS)
+                               or (critical and set(critical.get("reasons", [])) & OFFLINE_SCAN_REASONS))
     saved = dict(values=values, files=files, flags=flags, mismatch=mismatch, denied=denied,
-                 gaps=missing, last_event=last, last_critical=critical)
+                 gaps=missing, last_event=last, last_critical=critical,
+                 offline_scan_recommended=offline_recommended)
     public = dict(checked_at=now, values=values, indicators=flags, gaps=missing,
                   incomplete_files=len(denied), tracked_files=len(files),
-                  last_event=last, last_critical=critical)
+                  last_event=last, last_critical=critical,
+                  offline_scan_recommended=offline_recommended)
     return saved, public
 
 
@@ -1572,6 +1577,7 @@ def watch():
         if unified:
             state["unified_anchor"] = public["unified_anchor"] = unified
         state["platform"], public["platform"] = platform_check(previous.get("platform"), now, inventory)
+        public["offline_scan_recommended"] = public["platform"]["offline_scan_recommended"]
         if pins != previous.get("audit_anchors", {}):
             report(5, "activity_anchored", accounts=len(pins))
         state["audit_anchors"] = public["audit_anchors"] = pins

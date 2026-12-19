@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Standalone offline comparison. Run from trusted recovery media, outside the inspected OS."""
 import argparse
+import base64
 import errno
 import hashlib
 import json
@@ -23,8 +24,48 @@ MAX_MANIFEST = 24*1024**2
 DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW
 
 
+BIDI_CONTROLS = frozenset(
+    "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
+)
+
+
+def has_bidi(text):
+    """Detect Unicode bidirectional override/control characters (O-09)."""
+    return any(ch in BIDI_CONTROLS for ch in text)
+
+
+def safe_text(text):
+    """Ensure strict RFC 8259 UTF-8 JSON compatibility without losing non-UTF-8 POSIX bytes (O-09)."""
+    try:
+        text.encode("utf-8", "strict")
+        return text
+    except UnicodeEncodeError:
+        try:
+            raw = text.encode("utf-8", "surrogateescape")
+        except UnicodeEncodeError:
+            raw = text.encode("utf-16", "surrogatepass")
+        return "nonutf8+b64:" + base64.b64encode(raw).decode("ascii")
+
+
+def _sanitize_json(obj):
+    if isinstance(obj, str):
+        return safe_text(obj)
+    if isinstance(obj, dict):
+        cleaned = {}
+        for k, v in obj.items():
+            nk = safe_text(k) if isinstance(k, str) else k
+            if nk in cleaned:
+                raise ValueError("Normalized JSON key collision")
+            cleaned[nk] = _sanitize_json(v)
+        return cleaned
+    if isinstance(obj, (list, tuple)):
+        return [_sanitize_json(v) for v in obj]
+    return obj
+
+
 def encode(obj):
-    return (json.dumps(obj, sort_keys=True, separators=(",",":"), ensure_ascii=True)+"\n").encode()
+    raw = (json.dumps(_sanitize_json(obj), sort_keys=True, separators=(",",":"), ensure_ascii=True)+"\n").encode("ascii")
+    return raw.replace(b"\x7f", b"\\u007f")
 
 
 def sha(blob):
@@ -48,7 +89,10 @@ def open_volume(path):
 
 
 # The independent reader never receives a filename, a manifest or a scan command.
+# Keep PROTECTED aligned with hearthav-offline-reader output validation.
 PROTECTED = re.compile(r"etc/(?:sudoers|sudoers\.d/README)|boot/(?:vmlinuz|System\.map)-[0-9][A-Za-z0-9._+~-]{0,127}")
+# Additional single-component /etc/sudoers.d/* drop-ins handled explicitly in Survey (O-03).
+SUDOERS_DROPIN = re.compile(r"etc/sudoers\.d/[A-Za-z0-9_][A-Za-z0-9._-]{0,127}")
 HASH = re.compile(r"[0-9a-f]{64}")
 READER = Path(__file__).resolve().with_name("hearthav-offline-reader")
 
@@ -123,16 +167,22 @@ class Survey:
         self.protected = None if protected is None else dict(protected)
         self.verified = {}
         self.entries = {}
+        self._raw_keys = {}
         self.gaps = set()
         self.remaining = 16*1024**3
         self.names = 0
         self.bytes = 0
 
     def record(self, key, value):
-        self.bytes += len(encode(key))+68
+        safe_key = safe_text(key)
+        prev_raw = self._raw_keys.get(safe_key)
+        if prev_raw is not None and prev_raw != key:
+            raise ValueError("Normalized entry key collision")
+        self._raw_keys[safe_key] = key
+        self.bytes += len(encode(safe_key))+68
         if self.bytes > MAX_MANIFEST-1024**2:
             raise ValueError("Manifest size budget exceeded")
-        self.entries[key] = sha(encode(value))
+        self.entries[safe_key] = sha(encode(value))
 
     def visit(self, parent, name, key, device, *, selected=False):
         self.names += 1
@@ -141,12 +191,21 @@ class Survey:
         if (key.count("/") > 32 or len(os.fsencode(key)) > 1024):
             self.gaps.add("path_limit")
             return
-        if key in ("root/boot/efi", "esp/loader/random-seed"):
+        # Match FAT32 ESP loader/random-seed case-insensitively (O-02).
+        if key == "root/boot/efi" or key.lower() == "esp/loader/random-seed":
             return
+        safe_key = safe_text(key)
+        if has_bidi(key):
+            self.gaps.add("bidi:" + safe_key)
         try:
             st = os.stat(name, dir_fd=parent, follow_symlinks=False)
             relative = key.removeprefix("root/")
-            if self.protected is not None and PROTECTED.fullmatch(relative):
+            is_sudoers_dropin = key.startswith("root/") and bool(SUDOERS_DROPIN.fullmatch(relative))
+            in_sudoers_d = key.startswith("root/etc/sudoers.d/")
+            if self.protected is not None and (
+                PROTECTED.fullmatch(relative)
+                or (is_sudoers_dropin and relative in self.protected)
+            ):
                 result = self.protected.pop(relative, None)
                 if result is None or st.st_dev != device:
                     raise ValueError("Protected target missing from reader output")
@@ -156,16 +215,19 @@ class Survey:
                 self.remaining -= st.st_size
                 _, digest, caps = result
                 self.record(key,[st.st_mode,st.st_uid,st.st_gid,digest,caps])
-                self.verified[key] = dict(bytes=st.st_size,sha256=digest)
+                self.verified[safe_key] = dict(bytes=st.st_size,sha256=digest)
                 return
             if st.st_dev != device:
-                self.gaps.add(key)
+                self.gaps.add(safe_key)
                 return
             meta = [st.st_mode, st.st_uid, st.st_gid]
             if stat.S_ISLNK(st.st_mode):
-                self.record(key, meta+["link", os.readlink(name, dir_fd=parent)])
-                if selected:
-                    self.gaps.add(key)
+                target = os.readlink(name, dir_fd=parent)
+                if has_bidi(target):
+                    self.gaps.add("bidi:" + safe_key)
+                self.record(key, meta+["link", safe_text(target)])
+                if selected or in_sudoers_d:
+                    self.gaps.add(safe_key)
                 return
             if stat.S_ISDIR(st.st_mode):
                 self.record(key, meta+["dir"])
@@ -178,7 +240,7 @@ class Survey:
                     os.close(child)
                 return
             if not stat.S_ISREG(st.st_mode) or st.st_size > min(self.remaining, 512*1024**2):
-                self.gaps.add(key)
+                self.gaps.add(safe_key)
                 self.record(key, meta+["unread", st.st_size, st.st_mtime_ns])
                 return
             self.remaining -= st.st_size
@@ -201,7 +263,7 @@ class Survey:
                             caps = sha(os.getxattr(f.fileno(), "security.capability"))
                         except OSError as e:
                             if e.errno != errno.ENODATA:
-                                self.gaps.add(key)
+                                self.gaps.add(safe_key)
                     if os.fstat(f.fileno()).st_ctime_ns != st.st_ctime_ns:
                         raise OSError("Unstable file")
                 self.record(key, meta+[digest.hexdigest(), caps])
@@ -209,9 +271,9 @@ class Survey:
                 os.close(pin)
         except FileNotFoundError:
             if not selected:
-                self.gaps.add(key)
+                self.gaps.add(safe_key)
         except OSError:
-            self.gaps.add(key)
+            self.gaps.add(safe_key)
             if "st" in locals():
                 self.record(key, ["unavailable",st.st_mode,st.st_size,st.st_uid,st.st_gid,st.st_mtime_ns])
 
@@ -228,7 +290,7 @@ class Survey:
                     raise OSError("Unexpected filesystem")
             self.visit(current, parts[-1], "root/"+relative, device, selected=True)
         except OSError:
-            self.gaps.add("root/"+relative)
+            self.gaps.add(safe_text("root/"+relative))
         finally:
             os.close(current)
 

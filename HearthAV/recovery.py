@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user."""
 import argparse
+import base64
 import contextlib
 import ctypes
 import datetime
@@ -37,6 +38,21 @@ PROTECTED = re.compile(r"root/etc/(?:sudoers|sudoers\.d/README)|"
 SOURCE = re.compile(r"/dev/(?:(?:sd|vd|xvd)[a-z]+[1-9][0-9]*|(?:nvme[0-9]+n|mmcblk)[0-9]+p[1-9][0-9]*|loop[0-9]+(?:p[1-9][0-9]*)?)")
 LV = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_+.-]{0,62}/[a-zA-Z0-9_][a-zA-Z0-9_+.-]{0,62}")
 REQUIRED = os.ST_RDONLY | os.ST_NOSUID | os.ST_NODEV | os.ST_NOEXEC
+CRITICAL_PREFIXES = (
+    "esp/", "boot/", "root/boot/", "root/etc/systemd/", "root/etc/ld.so",
+    "root/etc/pam.d/", "root/etc/sudoers", "root/etc/cron", "root/etc/modules",
+    "root/etc/modprobe.d/", "root/etc/udev/", "root/etc/ssh/",
+    "root/usr/lib/modules/", "root/usr/lib/systemd/", "root/usr/bin/",
+    "root/usr/sbin/", "root/usr/lib/hearthav/",
+)
+NOISY_MARKERS = (
+    "over 256 mib", "exceeds 256 mib", "archive", "partially", "partial",
+    "size limit", "entry limit", "depth limit",
+)
+CRITICAL_GAPS = (
+    "Unexpected submount", "Empty protected file", "Missing protected digest",
+    "No regular files seen", "Database age exceeds",
+)
 CANCELLED = False
 
 
@@ -308,8 +324,38 @@ def mount(scope, key, path, dev, folder):
     return root
 
 
+def safe_text(text):
+    """Ensure strict RFC 8259 UTF-8 JSON compatibility without lone surrogates (V-09)."""
+    try:
+        text.encode("utf-8", "strict")
+        return text
+    except UnicodeEncodeError:
+        try:
+            raw = text.encode("utf-8", "surrogateescape")
+        except UnicodeEncodeError:
+            raw = text.encode("utf-16", "surrogatepass")
+        return "nonutf8+b64:" + base64.b64encode(raw).decode("ascii")
+
+
+def _sanitize_json(obj):
+    if isinstance(obj, str):
+        return safe_text(obj)
+    if isinstance(obj, dict):
+        cleaned = {}
+        for k, v in obj.items():
+            nk = safe_text(k) if isinstance(k, str) else k
+            if nk in cleaned:
+                raise ValueError("Normalized JSON key collision")
+            cleaned[nk] = _sanitize_json(v)
+        return cleaned
+    if isinstance(obj, (list, tuple)):
+        return [_sanitize_json(v) for v in obj]
+    return obj
+
+
 def encode(value):
-    return json.dumps(value, ensure_ascii=True, separators=(",", ":")).encode("ascii")
+    raw = json.dumps(_sanitize_json(value), ensure_ascii=True, separators=(",", ":")).encode("ascii")
+    return raw.replace(b"\x7f", b"\\u007f")
 
 
 def worker():
@@ -412,6 +458,26 @@ def analyzer():
             require(proc.returncode == 0, "Recovery worker closed unexpectedly")
 
 
+def _finding_priority(group, key, reason):
+    """Severity-prioritized rank so noisy archive/size floods cannot evict critical findings (V-08)."""
+    lowered_key = key.lower()
+    lowered_reason = reason.lower()
+    is_critical_path = bool(PROTECTED.fullmatch(key)) or lowered_key.startswith(CRITICAL_PREFIXES)
+    if group == "matches":
+        return 3 if is_critical_path else 2
+    if group == "reviews":
+        if is_critical_path:
+            return 3
+        if any(marker in lowered_reason for marker in NOISY_MARKERS):
+            return 1
+        return 2
+    if key == "definitions" or any(reason.startswith(prefix) for prefix in CRITICAL_GAPS):
+        return 3
+    if any(marker in lowered_reason for marker in NOISY_MARKERS):
+        return 1
+    return 3 if is_critical_path else 2
+
+
 class Walk:
     """Pin every entry before opening. Never dereference target links or cross devices."""
     def __init__(self, scan):
@@ -419,17 +485,27 @@ class Walk:
         self.d = dict(regular=0, empty=0, bytes=0, submitted=0, directories=0, special=0,
                       symlinks=0, entries=0, matches=0, reviews=0, gaps=0,
                       first_matches=[], first_reviews=[], first_gaps=[], protected_files={})
+        self._priorities = {group: [] for group in ("matches", "reviews", "gaps")}
         self.last = time.monotonic()
 
     def record(self, group, key, reason, digest="", st=None):
         self.d[group] += 1
         detail = self.d["first_" + group]
-        if len(detail) < MAX_DETAILS:
-            item = dict(path=key, reason=reason, sha256=digest or None)
-            if st:
-                item.update(uid=st.st_uid, gid=st.st_gid, size=st.st_size,
-                            mode=oct(st.st_mode & 0o7777), mtime_ns=st.st_mtime_ns)
-            detail.append(item)
+        prios = self._priorities[group]
+        prio = _finding_priority(group, key, reason)
+        if len(detail) >= MAX_DETAILS:
+            min_prio = min(prios)
+            if prio <= min_prio:
+                return
+            evict_idx = len(prios) - 1 - prios[::-1].index(min_prio)
+            detail.pop(evict_idx)
+            prios.pop(evict_idx)
+        item = dict(path=safe_text(key), reason=safe_text(reason), sha256=digest or None)
+        if st:
+            item.update(uid=st.st_uid, gid=st.st_gid, size=st.st_size,
+                        mode=oct(st.st_mode & 0o7777), mtime_ns=st.st_mtime_ns)
+        detail.append(item)
+        prios.append(prio)
 
     def visit(self, entry, key, st):
         self.d["regular"] += 1
@@ -453,12 +529,13 @@ class Walk:
             self.d["submitted"] += 1
             if PROTECTED.fullmatch(key):
                 if digest and len(self.d["protected_files"]) < 128:
-                    self.d["protected_files"][key] = dict(bytes=st.st_size, sha256=digest,
-                                                          uid=st.st_uid, gid=st.st_gid,
-                                                          mode=oct(st.st_mode & 0o7777))
+                    self.d["protected_files"][safe_text(key)] = dict(
+                        bytes=st.st_size, sha256=digest,
+                        uid=st.st_uid, gid=st.st_gid,
+                        mode=oct(st.st_mode & 0o7777))
                 else:
                     self.record("gaps", key, "Missing protected digest or protected record limit")
-            if st.st_size > MAX_FILE:
+            if st.st_size > MAX_FILE and not any(kind == "limit" for kind, _ in findings):
                 self.record("gaps", key, "Over 256 MiB, no ClamAV inspection", st=st)
             for kind, reason in findings:
                 group = {"match": "matches", "review": "reviews"}.get(kind, "gaps")

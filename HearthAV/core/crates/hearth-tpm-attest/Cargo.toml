@@ -1,0 +1,22 @@
+[package]
+name = "hearth-tpm-attest"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-only"
+publish = false
+description = "HearthBoot zero-unsafe measured-boot TPM 2.0 policy engine, Pre-OS supervisor, 3-tier zero-brick watchdog, and UKI hardening auditor"
+
+[dependencies]
+ed25519-dalek = "3"
+getrandom = "0.2"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2"
+thiserror = "2"
+zeroize = "1"
+
+[[example]]
+name = "tpm_attest_cli"
+path = "examples/tpm_attest_cli.rs"

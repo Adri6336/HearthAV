@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! CLI entrypoint for `hearthboot-guardian`.
+//!
+//! Usage:
+//!   hearthboot-guardian --disk IMAGE [--tpm-ctx FILE] [--live-snap FILE]
+//!       [--prev-baseline FILE] [--live-verify-key-hex HEX] [--expected-release VER]
+//!       [--require-live-snap] [--hearth-recovery-service FILE]
+//!       [--hearth-recovery-main-rs FILE] [--export-v-off FILE]
+//!       [--json-out FILE] [--compact]
+//!
+//! Exit codes:
+//!   0 -> CLEAN (0 findings, 0 gaps)
+//!   1 -> Findings detected (CRITICAL_COMPROMISE | HIGH_RISK | SUSPICIOUS; incomplete/gaps still reported!)
+//!   2 -> INCOMPLETE_GAP with no compromise findings, or fatal operational error
+
+#![forbid(unsafe_code)]
+#![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
+
+use hearthboot_guardian::stage5::render_canonical_rfc8259_json;
+use hearthboot_guardian::{run_guardian_scan, GuardianConfig};
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+struct CliArgs {
+    config: GuardianConfig,
+    json_out: Option<PathBuf>,
+    export_v_off_path: Option<PathBuf>,
+    compact: bool,
+}
+
+fn print_usage() {
+    let _ = writeln!(
+        std::io::stderr(),
+        "Usage: hearthboot-guardian --disk IMAGE [--tpm-ctx FILE] [--live-snap FILE] \
+         [--prev-baseline FILE] [--live-verify-key-hex HEX] [--expected-release VER] \
+         [--require-live-snap] [--hearth-recovery-service FILE] \
+         [--hearth-recovery-main-rs FILE] [--export-v-off FILE] [--json-out FILE] [--compact]"
+    );
+}
+
+fn parse_args() -> Result<Option<CliArgs>, String> {
+    let args: Vec<String> = std::env::args().collect();
+    let mut disk_path: Option<PathBuf> = None;
+    let mut tpm_ctx_path: Option<PathBuf> = None;
+    let mut live_snap_path: Option<PathBuf> = None;
+    let mut prev_baseline_path: Option<PathBuf> = None;
+    let mut live_verify_key: Option<Vec<u8>> = None;
+    let mut expected_release: Option<String> = None;
+    let mut require_live_snapshot = false;
+    let mut hearth_recovery_service_path: Option<PathBuf> = None;
+    let mut hearth_recovery_main_rs_path: Option<PathBuf> = None;
+    let mut export_v_off_path: Option<PathBuf> = None;
+    let mut json_out: Option<PathBuf> = None;
+    let mut compact = false;
+
+    let mut i = 1usize;
+    while i < args.len() {
+        let Some(flag) = args.get(i).map(String::as_str) else {
+            break;
+        };
+        let next_val = |idx: &mut usize, name: &str| -> Result<String, String> {
+            *idx = idx.saturating_add(1);
+            args.get(*idx)
+                .cloned()
+                .ok_or_else(|| format!("missing value for {name}"))
+        };
+
+        match flag {
+            "-h" | "--help" => {
+                print_usage();
+                return Ok(None);
+            }
+            "-V" | "--version" => {
+                let _ = writeln!(
+                    std::io::stdout(),
+                    "hearthboot-guardian {}",
+                    env!("CARGO_PKG_VERSION")
+                );
+                return Ok(None);
+            }
+            "--disk" => {
+                disk_path = Some(PathBuf::from(next_val(&mut i, "--disk")?));
+            }
+            "--tpm-ctx" => {
+                tpm_ctx_path = Some(PathBuf::from(next_val(&mut i, "--tpm-ctx")?));
+            }
+            "--live-snap" => {
+                live_snap_path = Some(PathBuf::from(next_val(&mut i, "--live-snap")?));
+            }
+            "--prev-baseline" => {
+                prev_baseline_path = Some(PathBuf::from(next_val(&mut i, "--prev-baseline")?));
+            }
+            "--live-verify-key-hex" => {
+                let raw_hex = next_val(&mut i, "--live-verify-key-hex")?;
+                let bytes = hex::decode(raw_hex.trim())
+                    .map_err(|e| format!("invalid --live-verify-key-hex: {e}"))?;
+                live_verify_key = Some(bytes);
+            }
+            "--expected-release" => {
+                expected_release = Some(next_val(&mut i, "--expected-release")?);
+            }
+            "--require-live-snap" => {
+                require_live_snapshot = true;
+            }
+            "--hearth-recovery-service" => {
+                hearth_recovery_service_path = Some(PathBuf::from(next_val(
+                    &mut i,
+                    "--hearth-recovery-service",
+                )?));
+            }
+            "--hearth-recovery-main-rs" => {
+                hearth_recovery_main_rs_path = Some(PathBuf::from(next_val(
+                    &mut i,
+                    "--hearth-recovery-main-rs",
+                )?));
+            }
+            "--export-v-off" => {
+                export_v_off_path = Some(PathBuf::from(next_val(&mut i, "--export-v-off")?));
+            }
+            "--json-out" => {
+                json_out = Some(PathBuf::from(next_val(&mut i, "--json-out")?));
+            }
+            "--compact" => {
+                compact = true;
+            }
+            other => {
+                return Err(format!("unrecognized argument: {other}"));
+            }
+        }
+        i = i.saturating_add(1);
+    }
+
+    let Some(disk_path) = disk_path else {
+        return Err("missing required argument: --disk IMAGE".to_string());
+    };
+
+    Ok(Some(CliArgs {
+        config: GuardianConfig {
+            disk_path,
+            tpm_ctx_path,
+            live_snap_path,
+            prev_baseline_path,
+            live_verify_key,
+            expected_release,
+            require_live_snapshot,
+            hearth_recovery_service_path,
+            hearth_recovery_main_rs_path,
+            export_v_off: export_v_off_path.is_some(),
+        },
+        json_out,
+        export_v_off_path,
+        compact,
+    }))
+}
+
+fn main() -> ExitCode {
+    let parsed = match parse_args() {
+        Ok(Some(c)) => c,
+        Ok(None) => return ExitCode::SUCCESS,
+        Err(msg) => {
+            let _ = writeln!(std::io::stderr(), "error: {msg}");
+            print_usage();
+            return ExitCode::from(2);
+        }
+    };
+
+    let output = run_guardian_scan(&parsed.config);
+
+    if let (Some(voff_path), Some(voff)) = (&parsed.export_v_off_path, &output.v_off_export) {
+        match render_canonical_rfc8259_json(voff, parsed.compact) {
+            Ok(rendered) => {
+                if let Err(err) = std::fs::write(voff_path, format!("{rendered}\n")) {
+                    let _ = writeln!(
+                        std::io::stderr(),
+                        "error writing --export-v-off '{}': {err}",
+                        voff_path.display()
+                    );
+                    return ExitCode::from(2);
+                }
+            }
+            Err(err) => {
+                let _ = writeln!(std::io::stderr(), "error serializing V_off JSON: {err}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+
+    let rendered = match render_canonical_rfc8259_json(&output.report, parsed.compact) {
+        Ok(s) => s,
+        Err(err) => {
+            let _ = writeln!(std::io::stderr(), "error serializing report JSON: {err}");
+            return ExitCode::from(2);
+        }
+    };
+
+    if let Some(out_path) = &parsed.json_out {
+        if let Err(err) = std::fs::write(out_path, format!("{rendered}\n")) {
+            let _ = writeln!(
+                std::io::stderr(),
+                "error writing --json-out '{}': {err}",
+                out_path.display()
+            );
+            return ExitCode::from(2);
+        }
+    } else if let Err(err) = writeln!(std::io::stdout(), "{rendered}") {
+        let _ = writeln!(std::io::stderr(), "error writing stdout: {err}");
+        return ExitCode::from(2);
+    }
+
+    let code_u8 = u8::try_from(output.report.exit_code).unwrap_or(2);
+    ExitCode::from(code_u8)
+}

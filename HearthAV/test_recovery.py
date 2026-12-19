@@ -316,6 +316,74 @@ class OfflineVolume(unittest.TestCase):
                 self.assertEqual(hits[0][0], "review")
                 engine.scan.assert_called_once()
 
+    def test_priority_queues_resist_archive_and_gap_floods(self):
+        stats = r.Walk(None)
+        for i in range(300):
+            stats.record("gaps", f"root/usr/share/java/pkg{i}.jar", "Archive could only be partially inspected")
+            stats.record("reviews", f"root/home/user/archive{i}.zip", "Archive partially unpacked")
+            stats.record("matches", f"root/tmp/decoy-{i}", "Eicar-Signature")
+        stats.record("gaps", "root/etc/sudoers", "Empty protected file")
+        stats.record("gaps", "root/boot/vmlinuz-6.8", "Unexpected submount")
+        stats.record("reviews", "root/home/user/dropper.pdf.sh", "Double extension")
+        stats.record("reviews", "root/etc/systemd/system/backdoor.service", "Suspicious startup unit")
+        stats.record("matches", "root/usr/bin/sudo", "Linux.Trojan.Sudo")
+        stats.record("matches", "esp/EFI/BOOT/BOOTX64.EFI", "Bootkit.UEFI")
+        self.assertEqual(stats.d["gaps"], 302)
+        self.assertEqual(stats.d["reviews"], 302)
+        self.assertEqual(stats.d["matches"], 302)
+        self.assertEqual(len(stats.d["first_gaps"]), r.MAX_DETAILS)
+        self.assertEqual(len(stats.d["first_reviews"]), r.MAX_DETAILS)
+        self.assertEqual(len(stats.d["first_matches"]), r.MAX_DETAILS)
+        gap_paths = {item["path"] for item in stats.d["first_gaps"]}
+        review_paths = {item["path"] for item in stats.d["first_reviews"]}
+        match_paths = {item["path"] for item in stats.d["first_matches"]}
+        self.assertTrue({"root/etc/sudoers", "root/boot/vmlinuz-6.8"} <= gap_paths)
+        self.assertTrue({"root/home/user/dropper.pdf.sh", "root/etc/systemd/system/backdoor.service"} <= review_paths)
+        self.assertTrue({"root/usr/bin/sudo", "esp/EFI/BOOT/BOOTX64.EFI"} <= match_paths)
+
+    def test_oversize_file_not_double_counted_in_gaps(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = Path(tmp) / "big.bin"
+            sample.write_bytes(b"x")
+            pin = os.open(sample, r.PIN)
+            try:
+                real_st = os.fstat(pin)
+                fake_st = Obj(st_dev=real_st.st_dev, st_ino=real_st.st_ino, st_mode=real_st.st_mode,
+                              st_uid=real_st.st_uid, st_gid=real_st.st_gid, st_size=r.MAX_FILE + 1,
+                              st_mtime_ns=real_st.st_mtime_ns, st_ctime_ns=real_st.st_ctime_ns)
+                stats = r.Walk(lambda _fd, _key: ("", [["limit", "File exceeds 256 MiB"]]))
+                with patch.object(r.os, "fstat", return_value=fake_st), \
+                        patch.object(r.os.path, "samestat", return_value=True):
+                    stats.visit(pin, "root/var/big.bin", fake_st)
+                self.assertEqual(stats.d["gaps"], 1)
+            finally:
+                os.close(pin)
+
+    def test_rfc8259_safe_path_sanitization(self):
+        nonutf8_name = os.fsdecode(b"bad\xff\xfe.sh")
+        ctrl_name = "ctrl\x1b\x7f\nname.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "etc" / "systemd").mkdir(parents=True)
+            (base / "etc" / "systemd" / nonutf8_name).write_bytes(b"fixture")
+            (base / "etc" / ctrl_name).write_bytes(b"fixture")
+            fd = os.open(tmp, r.DIR)
+            try:
+                stats = r.Walk(lambda _fd, _key: ("c" * 64, [["match", "Bad\udcffReason\x7f"]]))
+                stats.walk(fd, "root", os.fstat(fd).st_dev)
+                raw = r.encode(stats.d)
+                self.assertNotIn(b"\\udc", raw.lower())
+                self.assertNotIn(b"\x7f", raw)
+                self.assertTrue(all(0x20 <= b < 0x7f for b in raw))
+                parsed = json.loads(raw.decode("ascii"))
+                self.assertEqual(parsed["matches"], 2)
+                for item in parsed["first_matches"]:
+                    item["path"].encode("utf-8", "strict")
+                    item["reason"].encode("utf-8", "strict")
+                self.assertTrue(any(item["path"].startswith("nonutf8+b64:") for item in parsed["first_matches"]))
+            finally:
+                os.close(fd)
+
 
 if __name__ == "__main__":
     unittest.main()

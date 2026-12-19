@@ -1,0 +1,17 @@
+[package]
+name = "hearth-kernel-forensics"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-only"
+publish = false
+description = "HearthAV zero-unsafe offline kernel, multi-segment initramfs, LKM (.ko*), and eBPF (EM_BPF) forensic analyzer"
+
+[dependencies]
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+hex = "0.4.3"
+memchr = "2.8.4"
+regex = "1.13.2"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.10.9"
+thiserror = "2.0.21"

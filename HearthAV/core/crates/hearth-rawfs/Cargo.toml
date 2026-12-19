@@ -1,0 +1,19 @@
+[package]
+name = "hearth-rawfs"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-only"
+publish = false
+description = "HearthBoot zero-unsafe, zero-mount, read-only raw-disk and filesystem forensic scanner (GPT/MBR, FAT32, Ext4, PE32+, GRUB2/systemd-boot)"
+
+[dependencies]
+crc32fast = "1.5"
+memchr = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+
+[[example]]
+name = "rawfs_cli"
+path = "examples/rawfs_cli.rs"

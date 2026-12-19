@@ -14,3 +14,5 @@ quarantine/
 /research/corpus/redteam/
 /research/corpus/benign/
 /research/STOP
+/research_offline_boot/blue/*.so
+/research_offline_boot/arena/fuzz_c11_engines

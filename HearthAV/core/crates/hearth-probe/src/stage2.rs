@@ -840,6 +840,7 @@ struct AcgMeta {
     desktop_persist_hit: bool,
     gnome_gjs_hit: bool,
     ssh_proxycommand_hit: bool,
+    ld_so_preload_file_hit: bool,
 }
 
 fn add_cap(
@@ -1743,6 +1744,89 @@ fn is_defensive_prompt_doc(clean_zw: &str) -> bool {
     !unquoted_imperative
 }
 
+fn is_bare_preload_so_path(tok: &str) -> bool {
+    if tok.len() < 7 || tok.len() > 256 || tok.contains("://") {
+        return false;
+    }
+    let starts_ok = tok.starts_with('/')
+        || tok.starts_with("$ORIGIN/")
+        || tok.starts_with("${ORIGIN}/");
+    if !starts_ok {
+        return false;
+    }
+    let slash_cnt = tok.bytes().filter(|&b| b == b'/').count();
+    if slash_cnt < 2 {
+        return false;
+    }
+    if !tok.bytes().all(|b| {
+        b.is_ascii_alphanumeric() || matches!(b, b'/' | b'.' | b'_' | b'-' | b'+' | b'$' | b'{' | b'}')
+    }) {
+        return false;
+    }
+    let base = tok.rsplit('/').next().unwrap_or("");
+    if base.len() < 4 {
+        return false;
+    }
+    if base.ends_with(".so") {
+        return true;
+    }
+    if let Some(pos) = base.find(".so.") {
+        let ver = base.get(pos + 4..).unwrap_or("");
+        return !ver.is_empty()
+            && ver
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-');
+    }
+    false
+}
+
+/// Detect `/etc/ld.so.preload` persistence entries in both path-hinted and content-only modes
+/// (closes D5-10a with 0% FPR on normal OS config/linker/text files).
+fn detect_ld_so_preload_entries(name_low: &str, text: &str) -> Option<Vec<String>> {
+    if text.is_empty() || text.len() > 2048 || text.starts_with("#!") {
+        return None;
+    }
+    let trimmed = text.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with("/*")
+        || trimmed.contains("GROUP")
+        || trimmed.contains("OUTPUT_FORMAT")
+        || trimmed.contains("INPUT(")
+    {
+        return None;
+    }
+    let is_hinted = name_low == "ld.so.preload";
+    let mut entries = Vec::new();
+    let mut non_comment_lines = 0usize;
+
+    for raw_line in text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        non_comment_lines += 1;
+        if non_comment_lines > 8 {
+            return None;
+        }
+        for tok in line.split_whitespace() {
+            if is_bare_preload_so_path(tok) {
+                entries.push(tok.to_string());
+                if entries.len() > 8 {
+                    return None;
+                }
+            } else if !is_hinted {
+                return None;
+            }
+        }
+    }
+
+    if entries.is_empty() {
+        None
+    } else {
+        Some(entries)
+    }
+}
+
 fn extract_supply_chain_and_agent(
     path: &Path,
     lang: &str,
@@ -1757,6 +1841,18 @@ fn extract_supply_chain_and_agent(
         .unwrap_or("")
         .to_ascii_lowercase();
     let posix_low = path.to_string_lossy().to_ascii_lowercase();
+
+    // 0. /etc/ld.so.preload persistence entries (hinted & content-only — closes D5-10a)
+    if (name_low == "ld.so.preload" || name_low.is_empty() || posix_low.ends_with("/ld.so.preload"))
+        && clean_zw.contains(".so")
+    {
+        if let Some(so_entries) = detect_ld_so_preload_entries(&name_low, clean_zw) {
+            for so in so_entries.iter().take(4) {
+                add_cap(caps, meta, "PERSIST_SINK", format!("ld_so_preload:{so}"), false);
+            }
+            meta.ld_so_preload_file_hit = true;
+        }
+    }
 
     // 1. Makefile (supports content-only when hint_name is empty)
     if (lang == "makefile"
@@ -2101,7 +2197,14 @@ fn synthesize_signals(
             .get("PERSIST_SINK")
             .map(|v| v.iter().map(|s| s.as_str()).collect())
             .unwrap_or_default();
-        if meta.env_dropin_hit {
+        if meta.ld_so_preload_file_hit {
+            signals.push((
+                "ACG_PERSIST_LD_SO_PRELOAD".to_string(),
+                8.5,
+                "T1574.006".to_string(),
+                format!("/etc/ld.so.preload dynamic linker preload persistence: [{}]", sample("PERSIST_SINK", 4)),
+            ));
+        } else if meta.env_dropin_hit {
             signals.push((
                 "ACG_PERSIST_ENV_DROPIN".to_string(),
                 8.5,

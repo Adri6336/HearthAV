@@ -896,6 +896,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "hearth-crossview"
+version = "0.1.0"
+dependencies = [
+ "hearth-provenance",
+ "hearth-rawfs",
+ "hex",
+ "libc",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "subtle",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "hearth-ctl"
 version = "0.2.0"
 dependencies = [
@@ -960,6 +977,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "hearth-kernel-forensics"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "hex",
+ "memchr",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "hearth-ledger"
 version = "0.2.0"
 dependencies = [
@@ -995,6 +1026,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "hearth-provenance"
+version = "0.1.0"
+dependencies = [
+ "memchr",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "hearth-rawfs"
+version = "0.1.0"
+dependencies = [
+ "crc32fast",
+ "memchr",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "hearth-recovery"
 version = "0.2.0"
 dependencies = [
@@ -1012,12 +1066,44 @@ dependencies = [
 ]
 
 [[package]]
+name = "hearth-tpm-attest"
+version = "0.1.0"
+dependencies = [
+ "ed25519-dalek",
+ "getrandom 0.2.17",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "subtle",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
 name = "hearth-trust"
 version = "0.1.0"
 dependencies = [
  "ed25519-dalek",
  "hex",
  "libc",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "hearthboot-guardian"
+version = "0.1.0"
+dependencies = [
+ "hearth-crossview",
+ "hearth-kernel-forensics",
+ "hearth-probe",
+ "hearth-provenance",
+ "hearth-rawfs",
+ "hearth-tpm-attest",
+ "hex",
+ "regex",
+ "serde",
+ "serde_json",
  "sha2 0.10.9",
 ]
 

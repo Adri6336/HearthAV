@@ -1,7 +1,9 @@
 [Unit]
 Description=HearthAV recovery of last confirmed firewall
 After=local-fs.target
-ConditionPathExists=/etc/hearthd/firewall
+# Do not gate on ConditionPathExists=/etc/hearthd/firewall (H-01/H-02):
+# deleting /etc/hearthd/firewall offline must NEVER bypass managed-mode safe
+# firewall recovery in hearth-recovery.
 
 [Service]
 Type=oneshot

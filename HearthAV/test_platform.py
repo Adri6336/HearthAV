@@ -208,6 +208,54 @@ class Platform(unittest.TestCase):
             with self.assertRaises(ValueError):
                 offline.open_volume(path)
 
+    def test_recovery_service_does_not_gate_on_firewall_path(self):
+        unit = (Path(__file__).resolve().parent / "core/system/hearth-recovery.service").read_text()
+        active_lines = [line.strip() for line in unit.splitlines() if line.strip() and not line.strip().startswith("#")]
+        self.assertFalse(any(line.startswith("ConditionPathExists=/etc/hearthd/firewall") for line in active_lines))
+
+    def test_offline_skips_case_insensitive_esp_random_seed(self):
+        self.write("efi/LOADER/RANDOM-SEED", b"seed-one")
+        before = self.inventory()
+        self.assertFalse(any(k.lower() == "esp/loader/random-seed" for k in before["entries"]))
+        self.assertFalse(any(k.lower() == "esp/loader/random-seed" for k in before["gaps"]))
+        self.write("efi/LOADER/RANDOM-SEED", b"seed-two-rotated")
+        after = self.inventory()
+        result, code = offline.compare(before, after)
+        self.assertEqual((result["changes"], code), (0, 0))
+
+    def test_offline_sudoers_dropin_and_symlink_coverage(self):
+        self.write("etc/sudoers.d/10-admin", b"%sudo ALL=(ALL:ALL) ALL\n")
+        before = self.inventory()
+        self.assertIn("root/etc/sudoers.d/10-admin", before["entries"])
+        self.write("etc/sudoers.d/10-admin", b"attacker ALL=(ALL) NOPASSWD:ALL\n")
+        result, code = offline.compare(before, self.inventory())
+        self.assertEqual((result["changes"], code), (1, 1))
+        (self.root / "etc/sudoers.d/evil-link").symlink_to("/tmp/evil")
+        linked = self.inventory()
+        self.assertIn("root/etc/sudoers.d/evil-link", linked["gaps"])
+
+    def test_offline_rfc8259_nonutf8_and_bidi_flagging(self):
+        import json as _json
+        nonutf8_name = os.fsdecode(b"bad\xff\xfe.txt")
+        self.write("usr/bin/" + nonutf8_name, b"payload")
+        self.write("usr/bin/innocent\u202e.txt", b"spoof")
+        inv = self.inventory()
+        raw = offline.encode(inv)
+        self.assertNotIn(b"\\udc", raw.lower())
+        self.assertNotIn(b"\x7f", raw)
+        parsed = _json.loads(raw.decode("ascii"))
+        for key in list(parsed["entries"]) + parsed["gaps"]:
+            key.encode("utf-8", "strict")
+        self.assertEqual(offline.baseline(raw, offline.sha(raw)), parsed)
+        self.assertTrue(any(g.startswith("bidi:root/usr/bin/innocent\u202e.txt") for g in inv["gaps"]))
+        self.assertEqual(offline.compare(inv, inv)[1], 2)
+        with self.assertRaises(ValueError):
+            raw_key = "root/usr/bin/" + nonutf8_name
+            encoded_key = offline.safe_text(raw_key)
+            s = offline.Survey()
+            s.record(raw_key, ["a"])
+            s.record(encoded_key, ["b"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

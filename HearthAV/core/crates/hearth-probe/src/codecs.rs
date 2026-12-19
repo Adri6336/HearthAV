@@ -2,6 +2,7 @@
 //!   - LZMA1 (ZIP Method 14 & raw `.lzma`)
 //!   - XZ / LZMA2 (`.xz` container streams)
 //!   - BZip2 (`BZh1..9` streams)
+//!   - Zstandard (`0x28 0xB5 0x2F 0xFD` RFC 8878 frames: Raw, RLE, FSE+Huffman Compressed)
 //!
 //! All decoders enforce strict memory caps, step caps, and 100:1 compression-ratio
 //! bomb guards, with zero `unsafe`, zero `.unwrap()`/`.expect()`, and zero panics
@@ -780,7 +781,6 @@ pub fn decode_xz_bounded(
         (Some(out), None)
     }
 }
-
 // ---------------------------------------------------------------------------
 // Bounded Pure-Rust BZip2 Decoder (`BZh1..9`, Zero-Unsafe, Fuzz-Safe)
 // ---------------------------------------------------------------------------
@@ -1238,6 +1238,1180 @@ pub fn decode_bz2_bounded(
                     return (None, Some("archive:ratio_exceeded:bz2".to_string()));
                 }
             }
+        }
+    }
+
+    if out.is_empty() {
+        (None, None)
+    } else {
+        (Some(out), None)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Bounded Pure-Rust Zstandard (RFC 8878) Frame Decoder (Zero-Unsafe, Fuzz-Safe)
+// Supports Raw, RLE, and FSE+Huffman Compressed blocks + skippable frames.
+// ---------------------------------------------------------------------------
+
+const ZSTD_MAGIC: u32 = 0xFD2F_B528;
+const ZSTD_SKIP_MAGIC_LO: u32 = 0x184D_2A50;
+const ZSTD_SKIP_MAGIC_HI: u32 = 0x184D_2A5F;
+const ZSTD_MAX_BLOCK_SIZE: usize = 128 * 1024;
+
+const ZSTD_LL_DEFAULT_DIST: [i16; 36] = [
+    4, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2, 1, 1, 1, 1,
+    1, -1, -1, -1, -1,
+];
+
+const ZSTD_OF_DEFAULT_DIST: [i16; 29] = [
+    1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1,
+];
+
+const ZSTD_ML_DEFAULT_DIST: [i16; 53] = [
+    1, 4, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, -1,
+];
+
+const ZSTD_LL_BASE: [u32; 36] = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32, 40, 48, 64,
+    128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536,
+];
+
+const ZSTD_LL_BITS: [u8; 36] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 4, 6, 7, 8, 9, 10, 11,
+    12, 13, 14, 15, 16,
+];
+
+const ZSTD_ML_BASE: [u32; 53] = [
+    3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+    28, 29, 30, 31, 32, 33, 34, 35, 37, 39, 41, 43, 47, 51, 59, 67, 83, 99, 131, 259, 515, 1027,
+    2051, 4099, 8195, 16387, 32771, 65539,
+];
+
+const ZSTD_ML_BITS: [u8; 53] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+];
+
+#[derive(Clone, Copy, Default)]
+struct FseEntry {
+    symbol: u8,
+    num_bits: u8,
+    baseline: u16,
+}
+
+#[derive(Clone)]
+struct FseTable {
+    acc_log: u8,
+    entries: Vec<FseEntry>,
+}
+
+impl FseTable {
+    fn from_rle(sym: u8) -> Self {
+        Self {
+            acc_log: 0,
+            entries: vec![FseEntry {
+                symbol: sym,
+                num_bits: 0,
+                baseline: 0,
+            }],
+        }
+    }
+
+    fn build(acc_log: u8, norm: &[i16]) -> Option<Self> {
+        if acc_log > 9 || norm.is_empty() || norm.len() > 256 {
+            return None;
+        }
+        let sz = 1usize << (acc_log as usize);
+        let mask = sz - 1;
+        let step = (sz >> 1) + (sz >> 3) + 3;
+
+        let mut table_sym = vec![0u8; sz];
+        let mut sym_next = vec![0u16; norm.len()];
+        let mut high_thresh = sz;
+
+        for (s, &p) in norm.iter().enumerate() {
+            if p == -1 {
+                high_thresh = high_thresh.checked_sub(1)?;
+                if let Some(slot) = table_sym.get_mut(high_thresh) {
+                    *slot = s as u8;
+                }
+                if let Some(sn) = sym_next.get_mut(s) {
+                    *sn = 1;
+                }
+            }
+        }
+
+        let mut pos = 0usize;
+        for (s, &p) in norm.iter().enumerate() {
+            if p > 0 {
+                if let Some(sn) = sym_next.get_mut(s) {
+                    *sn = p as u16;
+                }
+                for _ in 0..(p as usize) {
+                    if let Some(slot) = table_sym.get_mut(pos) {
+                        *slot = s as u8;
+                    }
+                    let mut guard = 0usize;
+                    loop {
+                        pos = (pos + step) & mask;
+                        guard += 1;
+                        if pos < high_thresh || guard > sz {
+                            break;
+                        }
+                    }
+                    if guard > sz {
+                        return None;
+                    }
+                }
+            }
+        }
+        if pos != 0 {
+            return None;
+        }
+
+        let mut entries = Vec::with_capacity(sz);
+        for &sym in &table_sym {
+            let s_idx = sym as usize;
+            let next_st = *sym_next.get(s_idx)?;
+            if next_st == 0 {
+                return None;
+            }
+            if let Some(sn) = sym_next.get_mut(s_idx) {
+                *sn = next_st.wrapping_add(1);
+            }
+            let high_bit = 15u32.saturating_sub(next_st.leading_zeros());
+            if high_bit > acc_log as u32 {
+                return None;
+            }
+            let nb_bits = (acc_log as u32) - high_bit;
+            let baseline = ((next_st as usize) << nb_bits).checked_sub(sz)?;
+            entries.push(FseEntry {
+                symbol: sym,
+                num_bits: nb_bits as u8,
+                baseline: baseline as u16,
+            });
+        }
+        Some(Self { acc_log, entries })
+    }
+
+    fn read_from_stream(data: &[u8], max_sym: usize, max_log: u8) -> Option<(Self, usize)> {
+        if data.is_empty() {
+            return None;
+        }
+        let mut bit_pos: usize = 0;
+        let total_bits = data.len().saturating_mul(8);
+
+        let peek_bits = |bp: usize, n: usize| -> u32 {
+            if n == 0 {
+                return 0;
+            }
+            let byte_idx = bp >> 3;
+            let bit_off = bp & 7;
+            let mut raw = 0u64;
+            for k in 0..4usize {
+                if let Some(&b) = data.get(byte_idx + k) {
+                    raw |= (b as u64) << (k * 8);
+                }
+            }
+            let mask = if n >= 32 { u32::MAX as u64 } else { (1u64 << n) - 1 };
+            ((raw >> bit_off) & mask) as u32
+        };
+
+        if total_bits < 4 {
+            return None;
+        }
+        let acc_log = (peek_bits(bit_pos, 4) as u8) + 5;
+        bit_pos += 4;
+        if acc_log > max_log {
+            return None;
+        }
+
+        let mut remaining: i32 = (1i32 << (acc_log as u32)) + 1;
+        let mut threshold: i32 = 1i32 << (acc_log as u32);
+        let mut nb_bits: usize = (acc_log as usize) + 1;
+        let mut norm = vec![0i16; max_sym + 1];
+        let mut sym: usize = 0;
+        let mut prev_zero = false;
+
+        while remaining > 1 && sym <= max_sym {
+            if prev_zero {
+                loop {
+                    if bit_pos + 2 > total_bits {
+                        return None;
+                    }
+                    let rep = peek_bits(bit_pos, 2) as usize;
+                    bit_pos += 2;
+                    sym = sym.saturating_add(rep);
+                    if sym > max_sym {
+                        return None;
+                    }
+                    if rep < 3 {
+                        break;
+                    }
+                }
+                prev_zero = false;
+            }
+
+            if bit_pos + nb_bits.saturating_sub(1) > total_bits {
+                return None;
+            }
+            let max_v = 2 * threshold - 1 - remaining;
+            let low = peek_bits(bit_pos, nb_bits - 1) as i32;
+            let count = if low < max_v {
+                bit_pos += nb_bits - 1;
+                low
+            } else {
+                if bit_pos + nb_bits > total_bits {
+                    return None;
+                }
+                let mut full = peek_bits(bit_pos, nb_bits) as i32;
+                bit_pos += nb_bits;
+                if full >= threshold {
+                    full -= max_v;
+                }
+                full
+            };
+
+            let prob = count - 1;
+            if let Some(slot) = norm.get_mut(sym) {
+                *slot = prob as i16;
+            }
+            sym += 1;
+
+            if prob == 0 {
+                prev_zero = true;
+            } else if prob == -1 {
+                remaining -= 1;
+            } else {
+                remaining -= prob;
+            }
+            if remaining < 1 {
+                return None;
+            }
+            while remaining < threshold && nb_bits > 1 {
+                nb_bits -= 1;
+                threshold >>= 1;
+            }
+        }
+
+        if remaining != 1 {
+            return None;
+        }
+        let consumed = bit_pos.div_ceil(8);
+        if consumed > data.len() {
+            return None;
+        }
+        let tbl = Self::build(acc_log, norm.get(..sym)?)?;
+        Some((tbl, consumed))
+    }
+}
+
+/// RFC 8878 reverse bitstream reader (sentinel `1` bit in last byte, reads MSB-first backwards).
+struct ZstdRevBits<'a> {
+    data: &'a [u8],
+    /// Total unread bits remaining, indexed from LSB of byte 0 up to sentinel.
+    bits_left: usize,
+}
+
+impl<'a> ZstdRevBits<'a> {
+    fn new(data: &'a [u8]) -> Option<Self> {
+        let &last = data.last()?;
+        if last == 0 {
+            return None;
+        }
+        let top_bit = 7 - (last.leading_zeros() as usize);
+        let bits_left = (data.len() - 1) * 8 + top_bit;
+        Some(Self { data, bits_left })
+    }
+
+    #[inline]
+    fn remaining(&self) -> usize {
+        self.bits_left
+    }
+
+    #[inline]
+    fn read_bits(&mut self, n: usize) -> Option<u32> {
+        if n == 0 {
+            return Some(0);
+        }
+        if n > 32 || n > self.bits_left {
+            return None;
+        }
+        let start_bit = self.bits_left - n;
+        self.bits_left = start_bit;
+        let byte_idx = start_bit >> 3;
+        let bit_off = start_bit & 7;
+        let mut raw = 0u64;
+        for k in 0..5usize {
+            if let Some(&b) = self.data.get(byte_idx + k) {
+                raw |= (b as u64) << (k * 8);
+            }
+        }
+        let mask = if n == 32 { u32::MAX as u64 } else { (1u64 << n) - 1 };
+        Some(((raw >> bit_off) & mask) as u32)
+    }
+
+    /// Peek `n` bits (<= 16), zero-padding on the right if fewer than `n` bits remain.
+    #[inline]
+    fn peek_padded(&self, n: usize) -> usize {
+        if n == 0 || self.bits_left == 0 {
+            return 0;
+        }
+        let avail = n.min(self.bits_left);
+        let start_bit = self.bits_left - avail;
+        let byte_idx = start_bit >> 3;
+        let bit_off = start_bit & 7;
+        let mut raw = 0u64;
+        for k in 0..4usize {
+            if let Some(&b) = self.data.get(byte_idx + k) {
+                raw |= (b as u64) << (k * 8);
+            }
+        }
+        let mask = (1u64 << avail) - 1;
+        let val = ((raw >> bit_off) & mask) as usize;
+        val << (n - avail)
+    }
+
+    #[inline]
+    fn consume(&mut self, n: usize) -> bool {
+        if n > self.bits_left {
+            return false;
+        }
+        self.bits_left -= n;
+        true
+    }
+}
+
+#[derive(Clone)]
+struct ZstdHuffTable {
+    max_bits: usize,
+    /// Flat lookup table of size `1 << max_bits`: `(symbol, num_bits)`.
+    table: Vec<(u8, u8)>,
+}
+
+impl ZstdHuffTable {
+    fn from_weights(raw_weights: &[u8]) -> Option<Self> {
+        if raw_weights.is_empty() || raw_weights.len() > 255 {
+            return None;
+        }
+        let mut weight_sum: u32 = 0;
+        for &w in raw_weights {
+            if w > 11 {
+                return None;
+            }
+            if w > 0 {
+                weight_sum = weight_sum.checked_add(1u32 << (w - 1))?;
+            }
+        }
+        if weight_sum == 0 {
+            return None;
+        }
+        let max_bits = (32 - weight_sum.leading_zeros()) as usize;
+        if max_bits == 0 || max_bits > 11 {
+            return None;
+        }
+        let total_space = 1u32 << max_bits;
+        let leftover = total_space.checked_sub(weight_sum)?;
+        if leftover == 0 || !leftover.is_power_of_two() {
+            return None;
+        }
+        let last_weight = (leftover.trailing_zeros() as u8) + 1;
+
+        let mut weights = Vec::with_capacity(raw_weights.len() + 1);
+        weights.extend_from_slice(raw_weights);
+        weights.push(last_weight);
+
+        let mut rank_count = [0usize; 13];
+        for &w in &weights {
+            if let Some(rc) = rank_count.get_mut(w as usize) {
+                *rc += 1;
+            }
+        }
+
+        let mut rank_idx = [0usize; 13];
+        let mut cur = 0usize;
+        for w in 1..=max_bits {
+            if let Some(ri) = rank_idx.get_mut(w) {
+                *ri = cur;
+            }
+            let cnt = rank_count.get(w).copied().unwrap_or(0);
+            cur = cur.saturating_add(cnt << (w - 1));
+        }
+        if cur != (1usize << max_bits) {
+            return None;
+        }
+
+        let mut table = vec![(0u8, 0u8); 1usize << max_bits];
+        for (sym, &w) in weights.iter().enumerate() {
+            if w == 0 {
+                continue;
+            }
+            let wu = w as usize;
+            let nbits = (max_bits + 1).checked_sub(wu)? as u8;
+            let span = 1usize << (wu - 1);
+            let start = rank_idx.get(wu).copied()?;
+            let end = start.checked_add(span)?;
+            if let Some(slice) = table.get_mut(start..end) {
+                for slot in slice {
+                    *slot = (sym as u8, nbits);
+                }
+            } else {
+                return None;
+            }
+            if let Some(ri) = rank_idx.get_mut(wu) {
+                *ri = end;
+            }
+        }
+
+        Some(Self { max_bits, table })
+    }
+
+    fn parse(data: &[u8]) -> Option<(Self, usize)> {
+        let &hdr = data.first()?;
+        if hdr >= 128 {
+            let num_w = (hdr - 127) as usize;
+            let nbytes = num_w.div_ceil(2);
+            let body = data.get(1..1 + nbytes)?;
+            let mut weights = Vec::with_capacity(num_w);
+            for &b in body {
+                weights.push(b >> 4);
+                if weights.len() < num_w {
+                    weights.push(b & 0x0F);
+                }
+            }
+            let tbl = Self::from_weights(&weights)?;
+            Some((tbl, 1 + nbytes))
+        } else {
+            let comp_sz = hdr as usize;
+            let stream = data.get(1..1 + comp_sz)?;
+            let (fse, hdr_sz) = FseTable::read_from_stream(stream, 12, 6)?;
+            let bit_slice = stream.get(hdr_sz..)?;
+            let mut rbr = ZstdRevBits::new(bit_slice)?;
+            let mut st1 = rbr.read_bits(fse.acc_log as usize)? as usize;
+            let mut st2 = rbr.read_bits(fse.acc_log as usize)? as usize;
+            let mut weights = Vec::with_capacity(256);
+
+            loop {
+                if weights.len() >= 255 {
+                    return None;
+                }
+                let e1 = *fse.entries.get(st1)?;
+                weights.push(e1.symbol);
+                if rbr.remaining() < e1.num_bits as usize {
+                    let e2 = *fse.entries.get(st2)?;
+                    weights.push(e2.symbol);
+                    break;
+                }
+                let b1 = rbr.read_bits(e1.num_bits as usize)? as usize;
+                st1 = (e1.baseline as usize) + b1;
+
+                if weights.len() >= 255 {
+                    return None;
+                }
+                let e2 = *fse.entries.get(st2)?;
+                weights.push(e2.symbol);
+                if rbr.remaining() < e2.num_bits as usize {
+                    let e1_fin = *fse.entries.get(st1)?;
+                    weights.push(e1_fin.symbol);
+                    break;
+                }
+                let b2 = rbr.read_bits(e2.num_bits as usize)? as usize;
+                st2 = (e2.baseline as usize) + b2;
+            }
+            let tbl = Self::from_weights(&weights)?;
+            Some((tbl, 1 + comp_sz))
+        }
+    }
+
+    fn decode_stream(&self, stream: &[u8], out: &mut Vec<u8>, max_emit: usize) -> bool {
+        let Some(mut rbr) = ZstdRevBits::new(stream) else {
+            return false;
+        };
+        let mut produced = 0usize;
+        while rbr.remaining() > 0 && produced < max_emit {
+            let idx = rbr.peek_padded(self.max_bits);
+            let Some(&(sym, nbits)) = self.table.get(idx) else {
+                return false;
+            };
+            if nbits == 0 || !rbr.consume(nbits as usize) {
+                return false;
+            }
+            out.push(sym);
+            produced += 1;
+        }
+        rbr.remaining() == 0
+    }
+}
+
+struct ZstdFrameState {
+    huff: Option<ZstdHuffTable>,
+    ll_tbl: Option<FseTable>,
+    of_tbl: Option<FseTable>,
+    ml_tbl: Option<FseTable>,
+    rep: [usize; 3],
+}
+
+impl ZstdFrameState {
+    fn new() -> Self {
+        Self {
+            huff: None,
+            ll_tbl: None,
+            of_tbl: None,
+            ml_tbl: None,
+            rep: [1, 4, 8],
+        }
+    }
+}
+
+struct ZstdSeqTableSpec<'a> {
+    default_dist: &'a [i16],
+    default_log: u8,
+    max_sym: usize,
+    max_log: u8,
+}
+
+fn zstd_select_seq_table(
+    mode: u8,
+    prev: &Option<FseTable>,
+    spec: &ZstdSeqTableSpec<'_>,
+    stream: &[u8],
+    pos: &mut usize,
+) -> Option<FseTable> {
+    match mode {
+        0 => FseTable::build(spec.default_log, spec.default_dist),
+        1 => {
+            let &sym = stream.get(*pos)?;
+            *pos += 1;
+            if (sym as usize) > spec.max_sym {
+                return None;
+            }
+            Some(FseTable::from_rle(sym))
+        }
+        2 => {
+            let slice = stream.get(*pos..)?;
+            let (tbl, consumed) = FseTable::read_from_stream(slice, spec.max_sym, spec.max_log)?;
+            *pos += consumed;
+            Some(tbl)
+        }
+        3 => prev.clone(),
+        _ => None,
+    }
+}
+
+fn zstd_decode_compressed_block(
+    block: &[u8],
+    state: &mut ZstdFrameState,
+    out: &mut Vec<u8>,
+    max_output: usize,
+    denom: f64,
+) -> Result<(), String> {
+    if block.is_empty() {
+        return Err("empty_block".to_string());
+    }
+    let &b0 = block.first().ok_or_else(|| "empty_block".to_string())?;
+    let lit_type = b0 & 3;
+    let size_fmt = (b0 >> 2) & 3;
+    let mut pos: usize;
+    let mut literals: Vec<u8> = Vec::new();
+
+    match lit_type {
+        0 | 1 => {
+            // Raw or RLE literals
+            let regen_size: usize = match size_fmt {
+                0 | 2 => {
+                    pos = 1;
+                    (b0 >> 3) as usize
+                }
+                1 => {
+                    let b1 = *block.get(1).ok_or_else(|| "trunc_lit".to_string())?;
+                    pos = 2;
+                    ((u16::from_le_bytes([b0, b1]) >> 4) & 0x0FFF) as usize
+                }
+                3 => {
+                    let b1 = *block.get(1).ok_or_else(|| "trunc_lit".to_string())?;
+                    let b2 = *block.get(2).ok_or_else(|| "trunc_lit".to_string())?;
+                    pos = 3;
+                    (((b0 as usize) | ((b1 as usize) << 8) | ((b2 as usize) << 16)) >> 4) & 0xFFFFF
+                }
+                _ => return Err("bad_lit_fmt".to_string()),
+            };
+            if regen_size > ZSTD_MAX_BLOCK_SIZE {
+                return Err("lit_too_large".to_string());
+            }
+            if lit_type == 0 {
+                let slice = block
+                    .get(pos..pos.saturating_add(regen_size))
+                    .ok_or_else(|| "trunc_raw_lit".to_string())?;
+                literals.extend_from_slice(slice);
+                pos += regen_size;
+            } else {
+                let &fill = block.get(pos).ok_or_else(|| "trunc_rle_lit".to_string())?;
+                pos += 1;
+                literals.resize(regen_size, fill);
+            }
+        }
+        2 | 3 => {
+            // Compressed (2) or Treeless (3) Huffman literals
+            let (num_streams, regen_size, comp_size) = match size_fmt {
+                0 | 1 => {
+                    let b1 = *block.get(1).ok_or_else(|| "trunc_huff_hdr".to_string())? as u32;
+                    let b2 = *block.get(2).ok_or_else(|| "trunc_huff_hdr".to_string())? as u32;
+                    pos = 3;
+                    let v = ((b0 as u32) | (b1 << 8) | (b2 << 16)) >> 4;
+                    let rs = (v & 0x3FF) as usize;
+                    let cs = ((v >> 10) & 0x3FF) as usize;
+                    (if size_fmt == 0 { 1usize } else { 4usize }, rs, cs)
+                }
+                2 => {
+                    let raw = r_u32_le(block, 0).ok_or_else(|| "trunc_huff_hdr".to_string())?;
+                    pos = 4;
+                    let v = raw >> 4;
+                    let rs = (v & 0x3FFF) as usize;
+                    let cs = ((v >> 14) & 0x3FFF) as usize;
+                    (4usize, rs, cs)
+                }
+                3 => {
+                    let raw = r_u32_le(block, 0).ok_or_else(|| "trunc_huff_hdr".to_string())? as u64;
+                    let b4 = *block.get(4).ok_or_else(|| "trunc_huff_hdr".to_string())? as u64;
+                    pos = 5;
+                    let v = (raw | (b4 << 32)) >> 4;
+                    let rs = (v & 0x3FFFF) as usize;
+                    let cs = ((v >> 18) & 0x3FFFF) as usize;
+                    (4usize, rs, cs)
+                }
+                _ => return Err("bad_huff_fmt".to_string()),
+            };
+            if regen_size > ZSTD_MAX_BLOCK_SIZE {
+                return Err("lit_too_large".to_string());
+            }
+            let comp_end = pos.checked_add(comp_size).ok_or_else(|| "lit_ovf".to_string())?;
+            let comp_slice = block
+                .get(pos..comp_end)
+                .ok_or_else(|| "trunc_comp_lit".to_string())?;
+            pos = comp_end;
+
+            let data_start = if lit_type == 2 {
+                let (tbl, used) =
+                    ZstdHuffTable::parse(comp_slice).ok_or_else(|| "bad_huff_tbl".to_string())?;
+                state.huff = Some(tbl);
+                used
+            } else {
+                0
+            };
+            let huff = state
+                .huff
+                .as_ref()
+                .ok_or_else(|| "missing_huff_tbl".to_string())?;
+            let streams_buf = comp_slice
+                .get(data_start..)
+                .ok_or_else(|| "trunc_huff_streams".to_string())?;
+
+            literals.reserve(regen_size);
+            if num_streams == 1 {
+                if !huff.decode_stream(streams_buf, &mut literals, regen_size)
+                    || literals.len() != regen_size
+                {
+                    return Err("huff_1s_fail".to_string());
+                }
+            } else {
+                let s1 = r_u16_le(streams_buf, 0).ok_or_else(|| "trunc_jt".to_string())? as usize;
+                let s2 = r_u16_le(streams_buf, 2).ok_or_else(|| "trunc_jt".to_string())? as usize;
+                let s3 = r_u16_le(streams_buf, 4).ok_or_else(|| "trunc_jt".to_string())? as usize;
+                let o1 = 6usize;
+                let o2 = o1.checked_add(s1).ok_or_else(|| "jt_ovf".to_string())?;
+                let o3 = o2.checked_add(s2).ok_or_else(|| "jt_ovf".to_string())?;
+                let o4 = o3.checked_add(s3).ok_or_else(|| "jt_ovf".to_string())?;
+                if o4 > streams_buf.len() {
+                    return Err("jt_oob".to_string());
+                }
+                let q = regen_size.div_ceil(4);
+                let s4_max = regen_size.saturating_sub(q.saturating_mul(3));
+                let parts = [
+                    (streams_buf.get(o1..o2), q),
+                    (streams_buf.get(o2..o3), q),
+                    (streams_buf.get(o3..o4), q),
+                    (streams_buf.get(o4..), s4_max),
+                ];
+                for (sl_opt, lim) in parts {
+                    let sl = sl_opt.ok_or_else(|| "jt_slice".to_string())?;
+                    if !huff.decode_stream(sl, &mut literals, lim) {
+                        return Err("huff_4s_fail".to_string());
+                    }
+                }
+                if literals.len() != regen_size {
+                    return Err("huff_4s_len".to_string());
+                }
+            }
+        }
+        _ => return Err("bad_lit_type".to_string()),
+    }
+
+    // Sequences Section
+    let &s0 = block.get(pos).ok_or_else(|| "trunc_seq_cnt".to_string())?;
+    pos += 1;
+    let num_seq: usize = if s0 == 0 {
+        0
+    } else if s0 < 128 {
+        s0 as usize
+    } else if s0 < 255 {
+        let &s1 = block.get(pos).ok_or_else(|| "trunc_seq_cnt".to_string())?;
+        pos += 1;
+        (((s0 as usize) - 128) << 8) + (s1 as usize)
+    } else {
+        let lo = r_u16_le(block, pos).ok_or_else(|| "trunc_seq_cnt".to_string())? as usize;
+        pos += 2;
+        lo + 0x7F00
+    };
+
+    if num_seq == 0 {
+        let expected = out.len().saturating_add(literals.len());
+        if expected >= RATIO_MIN_OUTPUT_BYTES && (expected as f64 / denom) > MAX_COMPRESSION_RATIO {
+            return Err("archive:ratio_exceeded:zstd".to_string());
+        }
+        let rem = max_output.saturating_sub(out.len());
+        let take = literals.len().min(rem);
+        if let Some(sl) = literals.get(..take) {
+            out.extend_from_slice(sl);
+        }
+        return Ok(());
+    }
+
+    let &modes = block.get(pos).ok_or_else(|| "trunc_modes".to_string())?;
+    pos += 1;
+    if (modes & 3) != 0 {
+        return Err("bad_mode_reserved".to_string());
+    }
+    let ll_mode = (modes >> 6) & 3;
+    let of_mode = (modes >> 4) & 3;
+    let ml_mode = (modes >> 2) & 3;
+
+    let ll_tbl = zstd_select_seq_table(
+        ll_mode,
+        &state.ll_tbl,
+        &ZstdSeqTableSpec {
+            default_dist: &ZSTD_LL_DEFAULT_DIST,
+            default_log: 6,
+            max_sym: 35,
+            max_log: 9,
+        },
+        block,
+        &mut pos,
+    )
+    .ok_or_else(|| "bad_ll_tbl".to_string())?;
+    let of_tbl = zstd_select_seq_table(
+        of_mode,
+        &state.of_tbl,
+        &ZstdSeqTableSpec {
+            default_dist: &ZSTD_OF_DEFAULT_DIST,
+            default_log: 5,
+            max_sym: 31,
+            max_log: 8,
+        },
+        block,
+        &mut pos,
+    )
+    .ok_or_else(|| "bad_of_tbl".to_string())?;
+    let ml_tbl = zstd_select_seq_table(
+        ml_mode,
+        &state.ml_tbl,
+        &ZstdSeqTableSpec {
+            default_dist: &ZSTD_ML_DEFAULT_DIST,
+            default_log: 6,
+            max_sym: 52,
+            max_log: 9,
+        },
+        block,
+        &mut pos,
+    )
+    .ok_or_else(|| "bad_ml_tbl".to_string())?;
+
+    state.ll_tbl = Some(ll_tbl);
+    state.of_tbl = Some(of_tbl);
+    state.ml_tbl = Some(ml_tbl);
+
+    let ll_ref = state.ll_tbl.as_ref().ok_or_else(|| "no_ll".to_string())?;
+    let of_ref = state.of_tbl.as_ref().ok_or_else(|| "no_of".to_string())?;
+    let ml_ref = state.ml_tbl.as_ref().ok_or_else(|| "no_ml".to_string())?;
+
+    let seq_bits = block.get(pos..).ok_or_else(|| "trunc_seq_bits".to_string())?;
+    let mut rbr = ZstdRevBits::new(seq_bits).ok_or_else(|| "bad_seq_rbr".to_string())?;
+
+    let mut ll_st = rbr
+        .read_bits(ll_ref.acc_log as usize)
+        .ok_or_else(|| "init_ll".to_string())? as usize;
+    let mut of_st = rbr
+        .read_bits(of_ref.acc_log as usize)
+        .ok_or_else(|| "init_of".to_string())? as usize;
+    let mut ml_st = rbr
+        .read_bits(ml_ref.acc_log as usize)
+        .ok_or_else(|| "init_ml".to_string())? as usize;
+
+    let mut lit_pos = 0usize;
+
+    for i in 0..num_seq {
+        let ll_e = *ll_ref.entries.get(ll_st).ok_or_else(|| "ll_st_oob".to_string())?;
+        let of_e = *of_ref.entries.get(of_st).ok_or_else(|| "of_st_oob".to_string())?;
+        let ml_e = *ml_ref.entries.get(ml_st).ok_or_else(|| "ml_st_oob".to_string())?;
+
+        let of_code = of_e.symbol as usize;
+        if of_code > 31 {
+            return Err("of_code_oob".to_string());
+        }
+        let of_extra = rbr
+            .read_bits(of_code)
+            .ok_or_else(|| "of_extra".to_string())? as usize;
+        let of_val = (1usize << of_code).saturating_add(of_extra);
+
+        let ml_code = ml_e.symbol as usize;
+        let ml_base = *ZSTD_ML_BASE
+            .get(ml_code)
+            .ok_or_else(|| "ml_code_oob".to_string())? as usize;
+        let ml_nb = *ZSTD_ML_BITS
+            .get(ml_code)
+            .ok_or_else(|| "ml_bits_oob".to_string())? as usize;
+        let ml_extra = rbr.read_bits(ml_nb).ok_or_else(|| "ml_extra".to_string())? as usize;
+        let ml = ml_base.saturating_add(ml_extra);
+
+        let ll_code = ll_e.symbol as usize;
+        let ll_base = *ZSTD_LL_BASE
+            .get(ll_code)
+            .ok_or_else(|| "ll_code_oob".to_string())? as usize;
+        let ll_nb = *ZSTD_LL_BITS
+            .get(ll_code)
+            .ok_or_else(|| "ll_bits_oob".to_string())? as usize;
+        let ll_extra = rbr.read_bits(ll_nb).ok_or_else(|| "ll_extra".to_string())? as usize;
+        let ll = ll_base.saturating_add(ll_extra);
+
+        if i + 1 < num_seq {
+            let ll_b = rbr
+                .read_bits(ll_e.num_bits as usize)
+                .ok_or_else(|| "ll_upd".to_string())? as usize;
+            let ml_b = rbr
+                .read_bits(ml_e.num_bits as usize)
+                .ok_or_else(|| "ml_upd".to_string())? as usize;
+            let of_b = rbr
+                .read_bits(of_e.num_bits as usize)
+                .ok_or_else(|| "of_upd".to_string())? as usize;
+            ll_st = (ll_e.baseline as usize) + ll_b;
+            ml_st = (ml_e.baseline as usize) + ml_b;
+            of_st = (of_e.baseline as usize) + of_b;
+        }
+
+        // Resolve Repeat_Offsets (RFC 8878 §3.1.1.5)
+        let offset = if of_val > 3 {
+            let off = of_val - 3;
+            state.rep[2] = state.rep[1];
+            state.rep[1] = state.rep[0];
+            state.rep[0] = off;
+            off
+        } else {
+            let rep_idx = if ll == 0 { of_val } else { of_val - 1 };
+            match rep_idx {
+                0 => state.rep[0],
+                1 => {
+                    state.rep.swap(0, 1);
+                    state.rep[0]
+                }
+                2 => {
+                    let off = state.rep[2];
+                    state.rep[2] = state.rep[1];
+                    state.rep[1] = state.rep[0];
+                    state.rep[0] = off;
+                    off
+                }
+                3 => {
+                    let off = state
+                        .rep[0]
+                        .checked_sub(1)
+                        .filter(|&v| v > 0)
+                        .ok_or_else(|| "rep0_zero".to_string())?;
+                    state.rep[2] = state.rep[1];
+                    state.rep[1] = state.rep[0];
+                    state.rep[0] = off;
+                    off
+                }
+                _ => return Err("rep_idx_oob".to_string()),
+            }
+        };
+
+        // Emit literals
+        let lit_end = lit_pos
+            .checked_add(ll)
+            .ok_or_else(|| "lit_pos_ovf".to_string())?;
+        let lit_slice = literals
+            .get(lit_pos..lit_end)
+            .ok_or_else(|| "lit_oob".to_string())?;
+        lit_pos = lit_end;
+
+        let after_seq = out.len().saturating_add(ll).saturating_add(ml);
+        if after_seq >= RATIO_MIN_OUTPUT_BYTES && (after_seq as f64 / denom) > MAX_COMPRESSION_RATIO {
+            return Err("archive:ratio_exceeded:zstd".to_string());
+        }
+
+        let rem_lit = max_output.saturating_sub(out.len());
+        let take_lit = lit_slice.len().min(rem_lit);
+        if let Some(sl) = lit_slice.get(..take_lit) {
+            out.extend_from_slice(sl);
+        }
+        if out.len() >= max_output {
+            return Ok(());
+        }
+
+        // Emit match copy (overlap-safe)
+        if offset == 0 || offset > out.len() {
+            return Err("match_off_oob".to_string());
+        }
+        let copy_ml = ml.min(max_output.saturating_sub(out.len()));
+        for _ in 0..copy_ml {
+            let src_idx = out.len() - offset;
+            let &b = out.get(src_idx).ok_or_else(|| "match_src_oob".to_string())?;
+            out.push(b);
+        }
+        if out.len() >= max_output {
+            return Ok(());
+        }
+    }
+
+    // Trailing literals
+    if lit_pos < literals.len() {
+        let tail = literals.get(lit_pos..).unwrap_or(&[]);
+        let expected = out.len().saturating_add(tail.len());
+        if expected >= RATIO_MIN_OUTPUT_BYTES && (expected as f64 / denom) > MAX_COMPRESSION_RATIO {
+            return Err("archive:ratio_exceeded:zstd".to_string());
+        }
+        let rem = max_output.saturating_sub(out.len());
+        let take = tail.len().min(rem);
+        if let Some(sl) = tail.get(..take) {
+            out.extend_from_slice(sl);
+        }
+    }
+    Ok(())
+}
+
+/// Bounded pure-Rust Zstandard (`0x28 0xB5 0x2F 0xFD`, RFC 8878) frame decompressor.
+pub fn decode_zstd_bounded(
+    data: &[u8],
+    max_output: usize,
+) -> (Option<Vec<u8>>, Option<String>) {
+    if data.len() < 9 || max_output == 0 {
+        return (None, None);
+    }
+    let denom = data.len().max(1) as f64;
+    let mut pos = 0usize;
+    let mut out = Vec::new();
+    let mut frames = 0usize;
+
+    while pos + 4 <= data.len() && frames < 16 && out.len() < max_output {
+        let Some(magic) = r_u32_le(data, pos) else {
+            break;
+        };
+        if (ZSTD_SKIP_MAGIC_LO..=ZSTD_SKIP_MAGIC_HI).contains(&magic) {
+            let Some(skip_sz) = r_u32_le(data, pos + 4).map(|v| v as usize) else {
+                break;
+            };
+            let Some(next) = pos.checked_add(8).and_then(|p| p.checked_add(skip_sz)) else {
+                break;
+            };
+            if next > data.len() {
+                break;
+            }
+            pos = next;
+            frames += 1;
+            continue;
+        }
+        if magic != ZSTD_MAGIC {
+            break;
+        }
+        pos += 4;
+        frames += 1;
+
+        let Some(&fhd) = data.get(pos) else {
+            return (None, None);
+        };
+        pos += 1;
+
+        let fcs_flag = (fhd >> 6) & 3;
+        let single_seg = ((fhd >> 5) & 1) != 0;
+        let reserved = (fhd >> 3) & 1;
+        let has_checksum = ((fhd >> 2) & 1) != 0;
+        let dict_id_flag = fhd & 3;
+
+        if reserved != 0 {
+            return (None, None);
+        }
+        if !single_seg {
+            // Window_Descriptor (1 byte)
+            if data.get(pos).is_none() {
+                return (None, None);
+            }
+            pos += 1;
+        }
+
+        let dict_id_len: usize = match dict_id_flag {
+            0 => 0,
+            1 => 1,
+            2 => 2,
+            3 => 4,
+            _ => 0,
+        };
+        if dict_id_len > 0 {
+            let Some(did_slice) = data.get(pos..pos.saturating_add(dict_id_len)) else {
+                return (None, None);
+            };
+            pos += dict_id_len;
+            if did_slice.iter().any(|&b| b != 0) {
+                // Requires external dictionary
+                return (None, None);
+            }
+        }
+
+        let fcs_opt: Option<u64> = match (fcs_flag, single_seg) {
+            (0, false) => None,
+            (0, true) => {
+                let b = *data.get(pos).unwrap_or(&0) as u64;
+                if pos >= data.len() {
+                    return (None, None);
+                }
+                pos += 1;
+                Some(b)
+            }
+            (1, _) => {
+                let Some(v) = r_u16_le(data, pos) else {
+                    return (None, None);
+                };
+                pos += 2;
+                Some((v as u64) + 256)
+            }
+            (2, _) => {
+                let Some(v) = r_u32_le(data, pos) else {
+                    return (None, None);
+                };
+                pos += 4;
+                Some(v as u64)
+            }
+            (3, _) => {
+                let Some(v) = r_u64_le(data, pos) else {
+                    return (None, None);
+                };
+                pos += 8;
+                Some(v)
+            }
+            _ => None,
+        };
+
+        if let Some(fcs) = fcs_opt {
+            if fcs >= RATIO_MIN_OUTPUT_BYTES as u64 && (fcs as f64 / denom) > MAX_COMPRESSION_RATIO {
+                return (None, Some("archive:ratio_exceeded:zstd".to_string()));
+            }
+        }
+
+        let mut fstate = ZstdFrameState::new();
+        let mut blocks = 0usize;
+
+        while blocks < 4096 {
+            blocks += 1;
+            let (Some(&h0), Some(&h1), Some(&h2)) =
+                (data.get(pos), data.get(pos + 1), data.get(pos + 2))
+            else {
+                return (None, None);
+            };
+            pos += 3;
+            let bhdr = (h0 as u32) | ((h1 as u32) << 8) | ((h2 as u32) << 16);
+            let last_block = (bhdr & 1) != 0;
+            let block_type = (bhdr >> 1) & 3;
+            let block_size = (bhdr >> 3) as usize;
+
+            if block_size > ZSTD_MAX_BLOCK_SIZE {
+                return (None, None);
+            }
+
+            match block_type {
+                0 => {
+                    // Raw_Block
+                    let Some(raw) = data.get(pos..pos.saturating_add(block_size)) else {
+                        return (None, None);
+                    };
+                    pos += block_size;
+                    let expected = out.len().saturating_add(raw.len());
+                    if expected >= RATIO_MIN_OUTPUT_BYTES
+                        && (expected as f64 / denom) > MAX_COMPRESSION_RATIO
+                    {
+                        return (None, Some("archive:ratio_exceeded:zstd".to_string()));
+                    }
+                    let rem = max_output.saturating_sub(out.len());
+                    let take = raw.len().min(rem);
+                    if let Some(sl) = raw.get(..take) {
+                        out.extend_from_slice(sl);
+                    }
+                    if raw.len() > rem {
+                        return (
+                            Some(out),
+                            Some(format!("archive:member_size_capped:{max_output}")),
+                        );
+                    }
+                }
+                1 => {
+                    // RLE_Block (1 byte repeated block_size times)
+                    let Some(&fill) = data.get(pos) else {
+                        return (None, None);
+                    };
+                    pos += 1;
+                    let expected = out.len().saturating_add(block_size);
+                    if expected >= RATIO_MIN_OUTPUT_BYTES
+                        && (expected as f64 / denom) > MAX_COMPRESSION_RATIO
+                    {
+                        return (None, Some("archive:ratio_exceeded:zstd".to_string()));
+                    }
+                    let rem = max_output.saturating_sub(out.len());
+                    let take = block_size.min(rem);
+                    out.resize(out.len() + take, fill);
+                    if block_size > rem {
+                        return (
+                            Some(out),
+                            Some(format!("archive:member_size_capped:{max_output}")),
+                        );
+                    }
+                }
+                2 => {
+                    // Compressed_Block
+                    let Some(cblock) = data.get(pos..pos.saturating_add(block_size)) else {
+                        return (None, None);
+                    };
+                    pos += block_size;
+                    match zstd_decode_compressed_block(cblock, &mut fstate, &mut out, max_output, denom) {
+                        Ok(()) => {
+                            if out.len() >= max_output && !last_block {
+                                return (
+                                    Some(out),
+                                    Some(format!("archive:member_size_capped:{max_output}")),
+                                );
+                            }
+                        }
+                        Err(e) if e.starts_with("archive:") => {
+                            return (None, Some(e));
+                        }
+                        Err(_) => {
+                            return (None, None);
+                        }
+                    }
+                }
+                _ => {
+                    // Reserved block type 3
+                    return (None, None);
+                }
+            }
+
+            if last_block {
+                break;
+            }
+        }
+
+        if has_checksum {
+            if pos + 4 > data.len() {
+                break;
+            }
+            pos += 4;
         }
     }
 

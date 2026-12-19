@@ -10,10 +10,14 @@ use std::sync::OnceLock;
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
 use regex::Regex;
 
-use crate::codecs::{decode_bz2_bounded, decode_lzma_alone_bounded, decode_xz_bounded};
-use crate::stage0::{
-    is_valid_bz2_at, is_valid_gzip_at, is_valid_xz_at, safe_decompress_stream_bounded, Codec,
+use crate::codecs::{
+    decode_bz2_bounded, decode_lzma_alone_bounded, decode_xz_bounded, decode_zstd_bounded,
 };
+use crate::stage0::{
+    is_valid_bz2_at, is_valid_gzip_at, is_valid_xz_at, is_valid_zstd_at, looks_like_container,
+    safe_decompress_stream_bounded, Codec,
+};
+use crate::stage3::is_binary_or_bytecode;
 use crate::types::Stage1Result;
 
 // ---------------------------------------------------------------------------
@@ -302,13 +306,27 @@ fn is_likely_binary_non_script(data: &[u8]) -> bool {
     data.starts_with(b"\x7fELF")
         || data.starts_with(b"\x89PNG\r\n\x1a\n")
         || data.starts_with(b"\xff\xd8\xff")
+        || data.starts_with(b"GIF89a")
+        || data.starts_with(b"GIF87a")
         || data.starts_with(b"PK\x03\x04")
         || data.starts_with(b"\x1f\x8b\x08")
         || data.starts_with(b"BZh")
         || data.starts_with(b"\xfd7zXZ\x00")
+        || data.starts_with(b"\x28\xb5\x2f\xfd")
         || data.starts_with(b"\x00asm\x01\x00\x00\x00")
         || data.starts_with(b"\xca\xfe\xba\xbe")
         || data.starts_with(b"\x1bLua")
+        || data.starts_with(b"OggS")
+        || data.starts_with(b"fLaC")
+        || data.starts_with(b"RIFF")
+        || data.starts_with(b"ID3")
+        || data.starts_with(b"SQLite format 3\0")
+        || data.starts_with(b"hsqs")
+        || data.starts_with(b"sqsh")
+        || data.starts_with(b"OTTO")
+        || data.starts_with(b"wOFF")
+        || data.starts_with(b"wOF2")
+        || data.starts_with(b"\x00\x01\x00\x00\x00")
 }
 
 fn fnv1a_64(data: &[u8]) -> u64 {
@@ -817,32 +835,58 @@ enum DecompOutcome {
     None,
 }
 
-fn try_decompress_decoded(raw: &[u8], has_raw_deflate_hint: bool) -> DecompOutcome {
-    if raw.len() < 10 {
+fn try_decompress_decoded(
+    raw: &[u8],
+    has_raw_deflate_hint: bool,
+    coverage_gaps: &mut Vec<String>,
+) -> DecompOutcome {
+    if raw.len() < 9 {
         return DecompOutcome::None;
     }
     if is_valid_gzip_at(raw, 0) {
-        let (out, _) = safe_decompress_stream_bounded(raw, Codec::Gzip, MAX_ITEM_DECODED_BYTES);
+        let (out, lim) = safe_decompress_stream_bounded(raw, Codec::Gzip, MAX_ITEM_DECODED_BYTES);
+        if let Some(l) = lim {
+            coverage_gaps.push(l);
+        }
         if let Some(d) = out {
             return DecompOutcome::Decompressed("gzip", d);
         }
     }
+    if is_valid_zstd_at(raw, 0) {
+        let (out, lim) = decode_zstd_bounded(raw, MAX_ITEM_DECODED_BYTES);
+        if let Some(l) = lim {
+            coverage_gaps.push(l);
+        }
+        if let Some(d) = out {
+            return DecompOutcome::Decompressed("zstd", d);
+        }
+        return DecompOutcome::DetectedCompressedMagic("zstd");
+    }
     if is_valid_bz2_at(raw, 0) {
-        let (out, _) = decode_bz2_bounded(raw, MAX_ITEM_DECODED_BYTES);
+        let (out, lim) = decode_bz2_bounded(raw, MAX_ITEM_DECODED_BYTES);
+        if let Some(l) = lim {
+            coverage_gaps.push(l);
+        }
         if let Some(d) = out {
             return DecompOutcome::Decompressed("bz2", d);
         }
         return DecompOutcome::DetectedCompressedMagic("bz2");
     }
     if is_valid_xz_at(raw, 0) {
-        let (out, _) = decode_xz_bounded(raw, MAX_ITEM_DECODED_BYTES);
+        let (out, lim) = decode_xz_bounded(raw, MAX_ITEM_DECODED_BYTES);
+        if let Some(l) = lim {
+            coverage_gaps.push(l);
+        }
         if let Some(d) = out {
             return DecompOutcome::Decompressed("xz", d);
         }
         return DecompOutcome::DetectedCompressedMagic("xz");
     }
     if raw.len() >= 13 && raw.starts_with(&[0x5D, 0x00, 0x00]) {
-        let (out, _) = decode_lzma_alone_bounded(raw, MAX_ITEM_DECODED_BYTES);
+        let (out, lim) = decode_lzma_alone_bounded(raw, MAX_ITEM_DECODED_BYTES);
+        if let Some(l) = lim {
+            coverage_gaps.push(l);
+        }
         if let Some(d) = out {
             return DecompOutcome::Decompressed("lzma", d);
         }
@@ -853,14 +897,20 @@ fn try_decompress_decoded(raw: &[u8], has_raw_deflate_hint: bool) -> DecompOutco
         [0x78, flg] => (0x78u16 * 256 + u16::from(flg)).is_multiple_of(31),
         _ => false,
     }) {
-        let (out, _) = safe_decompress_stream_bounded(raw, Codec::Zlib, MAX_ITEM_DECODED_BYTES);
+        let (out, lim) = safe_decompress_stream_bounded(raw, Codec::Zlib, MAX_ITEM_DECODED_BYTES);
+        if let Some(l) = lim {
+            coverage_gaps.push(l);
+        }
         if let Some(d) = out {
             return DecompOutcome::Decompressed("zlib", d);
         }
     }
     if has_raw_deflate_hint && printable_ratio(raw) < 0.70 {
-        let (out, _) =
+        let (out, lim) =
             safe_decompress_stream_bounded(raw, Codec::RawDeflate, MAX_ITEM_DECODED_BYTES);
+        if let Some(l) = lim {
+            coverage_gaps.push(l);
+        }
         if let Some(d) = out {
             if d.len() >= 8 && printable_ratio(&d) >= 0.65 {
                 return DecompOutcome::Decompressed("raw_deflate", d);
@@ -1012,7 +1062,940 @@ fn cryptanalyze_xor_blob(
 }
 
 // ---------------------------------------------------------------------------
-// Normalization, Constant Folding, Integer Arrays, Shell `printf -v` & Var Unwinding
+// Raw-Buffer Statistical Cryptanalysis (1..32B IoC XOR, CBC-XOR, ADD+ROT,
+// Linear ADD+ROT, & Low-IoC Known-Plaintext ELF/GZIP/ZIP Anchors)
+// Strictly bounded & verified — NEVER fires standalone without Stage 2/3/0!
+// ---------------------------------------------------------------------------
+const MAX_RAW_CRYPT_INPUT: usize = 2 * 1024 * 1024;
+const MAX_RAW_CRYPT_SAMPLE: usize = 16_384;
+const MAX_RAW_CRYPT_IOC_SAMPLE: usize = 8_192;
+const MAX_RAW_CRYPT_BINARY_OUT: usize = 256 * 1024;
+
+fn ascii_weights() -> &'static [f64; 256] {
+    static CELL: OnceLock<[f64; 256]> = OnceLock::new();
+    CELL.get_or_init(|| {
+        let mut w = [-6.0f64; 256];
+        for &(b, val) in &[(b'\n', 2.2), (b'\r', 0.8), (b'\t', 1.6), (b' ', 3.4)] {
+            if let Some(slot) = w.get_mut(b as usize) {
+                *slot = val;
+            }
+        }
+
+        let letters: &[u8; 26] = b"etaoinshrdlcumwfgypbvkjxqz";
+        let scores: [f64; 26] = [
+            3.2, 2.9, 2.7, 2.6, 2.6, 2.5, 2.4, 2.2, 2.3, 2.1, 2.0, 2.1, 1.9, 1.9, 1.6, 1.7, 1.6,
+            1.8, 1.5, 1.4, 1.3, 1.2, 0.8, 0.9, 0.7, 0.8,
+        ];
+        for (&lc, &sc) in letters.iter().zip(scores.iter()) {
+            if let Some(slot) = w.get_mut(lc as usize) {
+                *slot = sc;
+            }
+            let uc = lc.to_ascii_uppercase();
+            if let Some(slot) = w.get_mut(uc as usize) {
+                *slot = sc * 0.72;
+            }
+        }
+        for d in b'0'..=b'9' {
+            if let Some(slot) = w.get_mut(d as usize) {
+                *slot = 1.3;
+            }
+        }
+        for &p in b".,:/_-()[]{}=;'\"$<>!+*#\\" {
+            if let Some(slot) = w.get_mut(p as usize) {
+                *slot = 1.1;
+            }
+        }
+        for c in 0x21u8..=0x7Eu8 {
+            if let Some(slot) = w.get_mut(c as usize) {
+                if *slot < 0.0 {
+                    *slot = 0.15;
+                }
+            }
+        }
+        w
+    })
+}
+
+fn is_valid_printable_utf8_sample(buf: &[u8]) -> bool {
+    let sample = buf.get(..buf.len().min(4096)).unwrap_or(buf);
+    if sample.is_empty() {
+        return false;
+    }
+    let valid_slice = match std::str::from_utf8(sample) {
+        Ok(s) => s,
+        Err(e) if e.error_len().is_none() && e.valid_up_to() >= sample.len().saturating_sub(3) => {
+            std::str::from_utf8(sample.get(..e.valid_up_to()).unwrap_or(&[])).unwrap_or("")
+        }
+        Err(_) => return false,
+    };
+    if valid_slice.is_empty() {
+        return false;
+    }
+    let mut total = 0usize;
+    let mut ok = 0usize;
+    let mut non_ascii = 0usize;
+    for ch in valid_slice.chars() {
+        total += 1;
+        let cp = ch as u32;
+        if cp < 0x80 {
+            if is_printable(cp as u8) {
+                ok += 1;
+            } else {
+                return false;
+            }
+        } else if (0x80..=0x9F).contains(&cp) {
+            return false;
+        } else {
+            ok += 1;
+            non_ascii += 1;
+        }
+    }
+    non_ascii > 0 && total > 0 && (ok as f64 / total as f64) >= 0.90
+}
+
+fn has_known_plaintext_header(buf: &[u8]) -> bool {
+    if buf.len() < 8 {
+        return false;
+    }
+    if is_likely_binary_non_script(buf) {
+        return true;
+    }
+    buf.starts_with(b"%PDF-")
+        || buf.starts_with(b"#!/")
+        || buf.starts_with(b"!<arch>\n")
+        || buf.starts_with(b"070701")
+        || buf.starts_with(b"070702")
+        || (buf.len() >= 512 && crate::stage0::is_valid_tar_header(buf))
+}
+
+#[inline]
+fn quick_magic4(b0: u8, b1: u8, b2: u8, b3: u8) -> bool {
+    (b0 == 0x7F && b1 == b'E' && b2 == b'L' && b3 == b'F')
+        || (b0 == b'#' && b1 == b'!' && b2 == b'/')
+        || (b0 == b'P' && b1 == b'K' && b2 == 0x03 && b3 == 0x04)
+        || (b0 == 0x1F && b1 == 0x8B && b2 == 0x08)
+        || (b0 == 0x28 && b1 == 0xB5 && b2 == 0x2F && b3 == 0xFD)
+}
+
+fn validate_recovered_elf_strict(dec: &[u8]) -> bool {
+    if dec.len() < 52 || !dec.starts_with(b"\x7fELF") {
+        return false;
+    }
+    let (Some(&ei_class), Some(&ei_data), Some(&ei_ver)) = (dec.get(4), dec.get(5), dec.get(6))
+    else {
+        return false;
+    };
+    if (ei_class != 1 && ei_class != 2) || (ei_data != 1 && ei_data != 2) || ei_ver != 1 {
+        return false;
+    }
+    if dec.get(9..16) != Some(&[0u8; 7][..]) {
+        return false;
+    }
+    let le = ei_data == 1;
+    let r16 = |off: usize| -> Option<u16> {
+        let b: [u8; 2] = dec.get(off..off.checked_add(2)?)?.try_into().ok()?;
+        Some(if le { u16::from_le_bytes(b) } else { u16::from_be_bytes(b) })
+    };
+    let r32 = |off: usize| -> Option<u32> {
+        let b: [u8; 4] = dec.get(off..off.checked_add(4)?)?.try_into().ok()?;
+        Some(if le { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) })
+    };
+    let r64 = |off: usize| -> Option<u64> {
+        let b: [u8; 8] = dec.get(off..off.checked_add(8)?)?.try_into().ok()?;
+        Some(if le { u64::from_le_bytes(b) } else { u64::from_be_bytes(b) })
+    };
+    let Some(e_type) = r16(16) else { return false };
+    let Some(e_machine) = r16(18) else { return false };
+    let Some(e_version) = r32(20) else { return false };
+    let mach_ok = matches!(e_machine, 3 | 40 | 62 | 183 | 243 | 247);
+    if !(1..=4).contains(&e_type) || !mach_ok || e_version != 1 {
+        return false;
+    }
+    if ei_class == 2 {
+        if dec.len() < 64 {
+            return false;
+        }
+        let e_phoff = r64(32).unwrap_or(u64::MAX);
+        let e_ehsize = r16(52).unwrap_or(0);
+        let e_phentsize = r16(54).unwrap_or(0);
+        let e_phnum = r16(56).unwrap_or(u16::MAX);
+        let e_shentsize = r16(58).unwrap_or(0);
+        e_ehsize == 64
+            && (e_phentsize == 0 || e_phentsize == 56)
+            && (e_phoff == 0 || e_phoff == 64)
+            && e_phnum <= 64
+            && (e_shentsize == 0 || e_shentsize == 64)
+    } else {
+        let e_phoff = r32(28).unwrap_or(u32::MAX);
+        let e_ehsize = r16(40).unwrap_or(0);
+        let e_phentsize = r16(42).unwrap_or(0);
+        let e_phnum = r16(44).unwrap_or(u16::MAX);
+        let e_shentsize = r16(46).unwrap_or(0);
+        e_ehsize == 52
+            && (e_phentsize == 0 || e_phentsize == 32)
+            && (e_phoff == 0 || e_phoff == 52)
+            && e_phnum <= 64
+            && (e_shentsize == 0 || e_shentsize == 40)
+    }
+}
+
+fn validate_recovered_gzip_strict(dec: &[u8]) -> bool {
+    if dec.len() < 20 || !is_valid_gzip_at(dec, 0) {
+        return false;
+    }
+    let (Some(&xfl), Some(&osb)) = (dec.get(8), dec.get(9)) else {
+        return false;
+    };
+    if !matches!(xfl, 0 | 2 | 4) || (osb > 13 && osb != 255) {
+        return false;
+    }
+    safe_decompress_stream_bounded(dec, Codec::Gzip, MAX_ITEM_DECODED_BYTES)
+        .0
+        .is_some_and(|d| d.len() >= 12)
+}
+
+fn validate_recovered_zip_strict(dec: &[u8]) -> bool {
+    if dec.len() < 34 || !dec.starts_with(b"PK\x03\x04") {
+        return false;
+    }
+    let method = dec
+        .get(8..10)
+        .and_then(|s| <[u8; 2]>::try_from(s).ok())
+        .map(u16::from_le_bytes)
+        .unwrap_or(99);
+    let name_len = dec
+        .get(26..28)
+        .and_then(|s| <[u8; 2]>::try_from(s).ok())
+        .map(u16::from_le_bytes)
+        .unwrap_or(0) as usize;
+    matches!(method, 0 | 8) && (1..=256).contains(&name_len) && 30 + name_len < dec.len()
+}
+
+fn accept_recovered_text(dec: &[u8]) -> bool {
+    if dec.len() < 16 {
+        return false;
+    }
+    let w = ascii_weights();
+    let mut pr = 0usize;
+    let mut alpha = 0usize;
+    let mut ws = 0usize;
+    let mut wsum = 0.0f64;
+    for &b in dec {
+        if is_printable(b) {
+            pr += 1;
+        }
+        if b.is_ascii_alphabetic() {
+            alpha += 1;
+        }
+        if matches!(b, b' ' | b'\n' | b'\r' | b'\t') {
+            ws += 1;
+        }
+        wsum += w.get(b as usize).copied().unwrap_or(-6.0);
+    }
+    let n = dec.len() as f64;
+    let pr_ratio = pr as f64 / n;
+    let alpha_ratio = alpha as f64 / n;
+    let ws_ratio = ws as f64 / n;
+    let mean_w = wsum / n;
+
+    if dec.starts_with(b"#!/") && pr_ratio >= 0.85 && dec.contains(&b'\n') {
+        return true;
+    }
+    pr_ratio >= 0.88
+        && alpha_ratio >= 0.30
+        && ws_ratio >= 0.04
+        && mean_w >= 1.25
+        && count_xor_cribs(dec) >= 1
+}
+
+struct RawCryptHit {
+    tag: String,
+    is_binary_reentry: bool,
+    decrypted: Vec<u8>,
+}
+
+fn looks_like_readable_text(buf: &[u8]) -> bool {
+    let take = buf.len().min(4096);
+    let Some(sample) = buf.get(..take) else {
+        return false;
+    };
+    if sample.is_empty() {
+        return false;
+    }
+    let w = ascii_weights();
+    let mut pr = 0usize;
+    let mut ws = 0usize;
+    let mut alpha = 0usize;
+    let mut b64_like = 0usize;
+    let mut wsum = 0.0f64;
+    for &b in sample {
+        if is_printable(b) {
+            pr += 1;
+        }
+        if b.is_ascii_alphabetic() {
+            alpha += 1;
+        }
+        if matches!(b, b' ' | b'\n' | b'\r' | b'\t') {
+            ws += 1;
+            b64_like += 1;
+        } else if b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=' | b'-' | b'_') {
+            b64_like += 1;
+        }
+        wsum += w.get(b as usize).copied().unwrap_or(-6.0);
+    }
+    let n = sample.len() as f64;
+    let pr_ratio = pr as f64 / n;
+    let ws_ratio = ws as f64 / n;
+    let alpha_ratio = alpha as f64 / n;
+    let b64_ratio = b64_like as f64 / n;
+    let mean_w = wsum / n;
+
+    // Pure Base64/Hex/PEM text should go to codec unwrap, not raw XOR cryptanalysis
+    if pr_ratio >= 0.95 && (b64_ratio >= 0.96 || sample.starts_with(b"-----BEGIN ")) {
+        return true;
+    }
+    // Normal ASCII English/code text has high printability, whitespace, alphabetic density, and English weight
+    if pr_ratio >= 0.85 && ws_ratio >= 0.045 && alpha_ratio >= 0.30 && mean_w >= 1.20 {
+        return true;
+    }
+    is_valid_printable_utf8_sample(sample)
+}
+
+fn cryptanalyze_raw_buffer(blob: &[u8]) -> Option<RawCryptHit> {
+    if blob.len() < 16 || blob.len() > MAX_RAW_CRYPT_INPUT {
+        return None;
+    }
+    if has_known_plaintext_header(blob) || looks_like_readable_text(blob) {
+        return None;
+    }
+
+    let w = ascii_weights();
+    let slen = blob.len().min(MAX_RAW_CRYPT_SAMPLE);
+    let sample = blob.get(..slen)?;
+    let full_text_cap = blob.len().min(MAX_ITEM_DECODED_BYTES);
+    let full_bin_cap = blob.len().min(MAX_RAW_CRYPT_BINARY_OUT);
+
+    let mut hist = [0u32; 256];
+    for &b in sample {
+        if let Some(c) = hist.get_mut(b as usize) {
+            *c += 1;
+        }
+    }
+    let (Some(&b0), Some(&b1), Some(&b2), Some(&b3)) =
+        (sample.first(), sample.get(1), sample.get(2), sample.get(3))
+    else {
+        return None;
+    };
+
+    let check_binary_or_text = |tag: String,
+                                dec_sample: &[u8],
+                                decrypt_full: &dyn Fn(&[u8]) -> Vec<u8>|
+     -> Option<RawCryptHit> {
+        if validate_recovered_elf_strict(dec_sample) {
+            let full = decrypt_full(blob.get(..full_bin_cap).unwrap_or(blob));
+            if validate_recovered_elf_strict(&full) {
+                return Some(RawCryptHit {
+                    tag,
+                    is_binary_reentry: true,
+                    decrypted: full,
+                });
+            }
+        }
+        if validate_recovered_zip_strict(dec_sample) {
+            let full = decrypt_full(blob.get(..full_bin_cap).unwrap_or(blob));
+            return Some(RawCryptHit {
+                tag,
+                is_binary_reentry: true,
+                decrypted: full,
+            });
+        }
+        if dec_sample.starts_with(b"\x1f\x8b\x08") {
+            let full = decrypt_full(blob.get(..full_bin_cap).unwrap_or(blob));
+            if validate_recovered_gzip_strict(&full) {
+                return Some(RawCryptHit {
+                    tag,
+                    is_binary_reentry: true,
+                    decrypted: full,
+                });
+            }
+        }
+        if accept_recovered_text(dec_sample) {
+            let full = decrypt_full(blob.get(..full_text_cap).unwrap_or(blob));
+            return Some(RawCryptHit {
+                tag,
+                is_binary_reentry: false,
+                decrypted: full,
+            });
+        }
+        None
+    };
+
+    // 1. Single-Byte XOR (keys 1..=255) via O(256) histogram + magic prefix check
+    let mut top_w = [-1e9f64; 3];
+    let mut top_k = [0u8; 3];
+    for k in 1u8..=255 {
+        if quick_magic4(b0 ^ k, b1 ^ k, b2 ^ k, b3 ^ k) {
+            let dec_s: Vec<u8> = sample.iter().map(|&b| b ^ k).collect();
+            if let Some(hit) = check_binary_or_text(
+                format!("raw_xor_1b_0x{k:02x}"),
+                &dec_s,
+                &|src| src.iter().map(|&b| b ^ k).collect(),
+            ) {
+                return Some(hit);
+            }
+        }
+        let mut ws = 0.0f64;
+        for (b, &cnt) in hist.iter().enumerate() {
+            if cnt > 0 {
+                ws += (cnt as f64) * w.get(b ^ (k as usize)).copied().unwrap_or(-6.0);
+            }
+        }
+        let mw = ws / (slen as f64);
+        if mw > top_w[2] {
+            top_w[2] = mw;
+            top_k[2] = k;
+            let mut t = 2usize;
+            while t > 0 && top_w.get(t) > top_w.get(t - 1) {
+                top_w.swap(t, t - 1);
+                top_k.swap(t, t - 1);
+                t -= 1;
+            }
+        }
+    }
+    for (&mw, &k) in top_w.iter().zip(top_k.iter()) {
+        if k > 0 && mw >= 1.05 {
+            let dec_s: Vec<u8> = sample.iter().map(|&b| b ^ k).collect();
+            if accept_recovered_text(&dec_s) {
+                let full: Vec<u8> = blob
+                    .get(..full_text_cap)
+                    .unwrap_or(blob)
+                    .iter()
+                    .map(|&b| b ^ k)
+                    .collect();
+                return Some(RawCryptHit {
+                    tag: format!("raw_xor_1b_0x{k:02x}"),
+                    is_binary_reentry: false,
+                    decrypted: full,
+                });
+            }
+        }
+    }
+
+    // 2. Rolling CBC-XOR: pt[i] = ct[i] ^ ct[i-1] ^ k (k = 0..=255)
+    if slen >= 24 {
+        let mut dhist = [0u32; 256];
+        for pair in sample.windows(2) {
+            if let [prev, cur] = *pair {
+                if let Some(c) = dhist.get_mut((cur ^ prev) as usize) {
+                    *c += 1;
+                }
+            }
+        }
+        let mut best_cbc_w = -1e9f64;
+        let mut best_cbc_k = 0u8;
+        for k in 0u8..=255 {
+            let mut ws = 0.0f64;
+            for (b, &cnt) in dhist.iter().enumerate() {
+                if cnt > 0 {
+                    ws += (cnt as f64) * w.get(b ^ (k as usize)).copied().unwrap_or(-6.0);
+                }
+            }
+            let mw = ws / ((slen - 1) as f64);
+            if mw > best_cbc_w {
+                best_cbc_w = mw;
+                best_cbc_k = k;
+            }
+        }
+        if best_cbc_w >= 1.10 {
+            let k = best_cbc_k;
+            let decrypt_cbc = |src: &[u8]| -> Vec<u8> {
+                let mut out = Vec::with_capacity(src.len());
+                if let Some(&first) = src.first() {
+                    out.push(first ^ k);
+                }
+                for pair in src.windows(2) {
+                    if let [prev, cur] = *pair {
+                        out.push(cur ^ prev ^ k);
+                    }
+                }
+                if out.get(1..3) == Some(b"!/") {
+                    if let Some(slot) = out.first_mut() {
+                        *slot = b'#';
+                    }
+                }
+                out
+            };
+            let dec_s = decrypt_cbc(sample);
+            let check_slice = dec_s.get(1..).unwrap_or(&dec_s);
+            if accept_recovered_text(&dec_s) || accept_recovered_text(check_slice) {
+                let full = decrypt_cbc(blob.get(..full_text_cap).unwrap_or(blob));
+                return Some(RawCryptHit {
+                    tag: format!("raw_cbc_xor_0x{k:02x}"),
+                    is_binary_reentry: false,
+                    decrypted: full,
+                });
+            }
+        }
+    }
+
+    // 3. Constant Additive + Bit-Rotate: pt[i] = ror8(ct[i], r).wrapping_sub(k)
+    {
+        let mut best_ar_w = -1e9f64;
+        let mut best_ar_r = 0u32;
+        let mut best_ar_k = 0u8;
+        for r in 0u32..=7 {
+            let mut rhist = [0u32; 256];
+            for (b, &cnt) in hist.iter().enumerate() {
+                if cnt > 0 {
+                    let rb = (b as u8).rotate_right(r) as usize;
+                    if let Some(c) = rhist.get_mut(rb) {
+                        *c += cnt;
+                    }
+                }
+            }
+            let r0 = b0.rotate_right(r);
+            let r1 = b1.rotate_right(r);
+            let r2 = b2.rotate_right(r);
+            let r3 = b3.rotate_right(r);
+            for k in 0u8..=255 {
+                if r == 0 && k == 0 {
+                    continue;
+                }
+                if quick_magic4(
+                    r0.wrapping_sub(k),
+                    r1.wrapping_sub(k),
+                    r2.wrapping_sub(k),
+                    r3.wrapping_sub(k),
+                ) {
+                    let dec_s: Vec<u8> = sample
+                        .iter()
+                        .map(|&b| b.rotate_right(r).wrapping_sub(k))
+                        .collect();
+                    if let Some(hit) = check_binary_or_text(
+                        format!("raw_add_rot_r{r}_k{k:02x}"),
+                        &dec_s,
+                        &|src| {
+                            src.iter()
+                                .map(|&b| b.rotate_right(r).wrapping_sub(k))
+                                .collect()
+                        },
+                    ) {
+                        return Some(hit);
+                    }
+                }
+                let mut ws = 0.0f64;
+                for (b, &cnt) in rhist.iter().enumerate() {
+                    if cnt > 0 {
+                        let p = (b as u8).wrapping_sub(k) as usize;
+                        ws += (cnt as f64) * w.get(p).copied().unwrap_or(-6.0);
+                    }
+                }
+                let mw = ws / (slen as f64);
+                if mw > best_ar_w {
+                    best_ar_w = mw;
+                    best_ar_r = r;
+                    best_ar_k = k;
+                }
+            }
+        }
+        if best_ar_w >= 1.15 && (best_ar_r != 0 || best_ar_k != 0) {
+            let (r, k) = (best_ar_r, best_ar_k);
+            let dec_s: Vec<u8> = sample
+                .iter()
+                .map(|&b| b.rotate_right(r).wrapping_sub(k))
+                .collect();
+            if accept_recovered_text(&dec_s) {
+                let full: Vec<u8> = blob
+                    .get(..full_text_cap)
+                    .unwrap_or(blob)
+                    .iter()
+                    .map(|&b| b.rotate_right(r).wrapping_sub(k))
+                    .collect();
+                return Some(RawCryptHit {
+                    tag: format!("raw_add_rot_r{r}_k{k:02x}"),
+                    is_binary_reentry: false,
+                    decrypted: full,
+                });
+            }
+        }
+    }
+
+    // 4. Position-Dependent Linear ADD+ROT: pt[i] = ror8(ct[i], r) - (bias + i * step)
+    if slen >= 24 {
+        const MAGICS: &[(&[u8], usize)] = &[
+            (b"#!/\0", 3),
+            (b"\x7fELF", 4),
+            (b"PK\x03\x04", 4),
+            (b"\x1f\x8b\x08\0", 3),
+        ];
+        for r in 0u32..=7 {
+            let r0 = b0.rotate_right(r);
+            let r1 = b1.rotate_right(r);
+            let r2 = b2.rotate_right(r);
+            let r3 = b3.rotate_right(r);
+            for &(m, mlen) in MAGICS {
+                let (Some(&m0), Some(&m1), Some(&m2), Some(&m3)) =
+                    (m.first(), m.get(1), m.get(2), m.get(3))
+                else {
+                    continue;
+                };
+                let bias = r0.wrapping_sub(m0);
+                let step = r1.wrapping_sub(m1).wrapping_sub(bias);
+                if step == 0 {
+                    continue;
+                }
+                if r2.wrapping_sub(bias.wrapping_add(step.wrapping_mul(2))) != m2 {
+                    continue;
+                }
+                if mlen == 4 && r3.wrapping_sub(bias.wrapping_add(step.wrapping_mul(3))) != m3 {
+                    continue;
+                }
+                let dec_lin = |src: &[u8]| -> Vec<u8> {
+                    src.iter()
+                        .enumerate()
+                        .map(|(i, &b)| {
+                            let delta = bias.wrapping_add((i as u8).wrapping_mul(step));
+                            b.rotate_right(r).wrapping_sub(delta)
+                        })
+                        .collect()
+                };
+                let dec_s = dec_lin(sample);
+                if let Some(hit) = check_binary_or_text(
+                    format!("raw_add_rot_lin_r{r}_b{bias:02x}_s{step:02x}"),
+                    &dec_s,
+                    &dec_lin,
+                ) {
+                    return Some(hit);
+                }
+            }
+        }
+        // General ASCII fallback via first-difference mode (for scripts without #!/ magic)
+        let probe_len = slen.min(1024);
+        let probe = sample.get(..probe_len).unwrap_or(sample);
+        for r in 0u32..=7 {
+            let mut dh = [0u32; 256];
+            let mut prev = b0.rotate_right(r);
+            for &cb in probe.iter().skip(1) {
+                let cur = cb.rotate_right(r);
+                let diff = cur.wrapping_sub(prev) as usize;
+                if let Some(c) = dh.get_mut(diff) {
+                    *c += 1;
+                }
+                prev = cur;
+            }
+            let mut top_dc = [0u32; 3];
+            let mut top_st = [0u8; 3];
+            for s in 1u8..=255 {
+                let cnt = dh.get(s as usize).copied().unwrap_or(0);
+                if cnt > top_dc[2] {
+                    top_dc[2] = cnt;
+                    top_st[2] = s;
+                    let mut t = 2usize;
+                    while t > 0 && top_dc.get(t) > top_dc.get(t - 1) {
+                        top_dc.swap(t, t - 1);
+                        top_st.swap(t, t - 1);
+                        t -= 1;
+                    }
+                }
+            }
+            for (&cnt, &step) in top_dc.iter().zip(top_st.iter()) {
+                if step == 0 || cnt < 4 {
+                    continue;
+                }
+                let mut uh = [0u32; 256];
+                for (i, &cb) in probe.iter().enumerate() {
+                    let u = cb
+                        .rotate_right(r)
+                        .wrapping_sub((i as u8).wrapping_mul(step)) as usize;
+                    if let Some(c) = uh.get_mut(u) {
+                        *c += 1;
+                    }
+                }
+                let mut best_bw = -1e9f64;
+                let mut best_b = 0u8;
+                for bias in 0u8..=255 {
+                    let mut ws = 0.0f64;
+                    for (v, &c) in uh.iter().enumerate() {
+                        if c > 0 {
+                            let p = (v as u8).wrapping_sub(bias) as usize;
+                            ws += (c as f64) * w.get(p).copied().unwrap_or(-6.0);
+                        }
+                    }
+                    let mw = ws / (probe_len as f64);
+                    if mw > best_bw {
+                        best_bw = mw;
+                        best_b = bias;
+                    }
+                }
+                if best_bw >= 1.25 {
+                    let bias = best_b;
+                    let dec_s: Vec<u8> = sample
+                        .iter()
+                        .enumerate()
+                        .map(|(i, &b)| {
+                            let delta = bias.wrapping_add((i as u8).wrapping_mul(step));
+                            b.rotate_right(r).wrapping_sub(delta)
+                        })
+                        .collect();
+                    if accept_recovered_text(&dec_s) {
+                        let full: Vec<u8> = blob
+                            .get(..full_text_cap)
+                            .unwrap_or(blob)
+                            .iter()
+                            .enumerate()
+                            .map(|(i, &b)| {
+                                let delta = bias.wrapping_add((i as u8).wrapping_mul(step));
+                                b.rotate_right(r).wrapping_sub(delta)
+                            })
+                            .collect();
+                        return Some(RawCryptHit {
+                            tag: format!("raw_add_rot_lin_r{r}_b{bias:02x}_s{step:02x}"),
+                            is_binary_reentry: false,
+                            decrypted: full,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    // 5. Multi-Byte Repeating-Key XOR (keylen 2..=32) via Normalized Per-Column IoC
+    if slen >= 32 {
+        let num1: f64 = hist
+            .iter()
+            .filter(|&&c| c > 1)
+            .map(|&c| (c as f64) * ((c - 1) as f64))
+            .sum();
+        let ioc1 = num1 / ((slen as f64) * ((slen - 1) as f64));
+
+        let ioc_len = slen.min(MAX_RAW_CRYPT_IOC_SAMPLE);
+        let ioc_buf = sample.get(..ioc_len).unwrap_or(sample);
+        let max_klen = (ioc_len / 3).min(32);
+        let mut ioc_vals = [0.0f64; 33];
+
+        for klen in 2..=max_klen {
+            let mut ioc_sum = 0.0f64;
+            for r in 0..klen {
+                let mut ch = [0u32; 256];
+                let mut nr = 0usize;
+                let mut idx = r;
+                while let Some(&bv) = ioc_buf.get(idx) {
+                    if let Some(c) = ch.get_mut(bv as usize) {
+                        *c += 1;
+                    }
+                    nr += 1;
+                    idx += klen;
+                }
+                if nr > 1 {
+                    let num: f64 = ch
+                        .iter()
+                        .filter(|&&c| c > 1)
+                        .map(|&c| (c as f64) * ((c - 1) as f64))
+                        .sum();
+                    ioc_sum += num / ((nr as f64) * ((nr - 1) as f64));
+                }
+            }
+            if let Some(slot) = ioc_vals.get_mut(klen) {
+                *slot = ioc_sum / (klen as f64);
+            }
+        }
+
+        let mut cands: Vec<(usize, f64)> = Vec::new();
+        for klen in 2..=max_klen {
+            let v = ioc_vals.get(klen).copied().unwrap_or(0.0);
+            if v < 0.015 {
+                continue;
+            }
+            if ioc1 >= 0.028 && ioc1 >= v * 0.80 {
+                continue;
+            }
+            let mut is_harmonic = false;
+            let mut d = 2usize;
+            while d * 2 <= klen {
+                if klen.is_multiple_of(d) {
+                    let dv = ioc_vals.get(d).copied().unwrap_or(0.0);
+                    if dv >= v * 0.78 && dv >= 0.018 {
+                        is_harmonic = true;
+                        break;
+                    }
+                }
+                d += 1;
+            }
+            if !is_harmonic {
+                cands.push((klen, v));
+            }
+        }
+        cands.sort_by(|a, b| b.1.total_cmp(&a.1));
+
+        for (klen, _) in cands.into_iter().take(6) {
+            let mut key_ascii = vec![0u8; klen];
+            let mut key_elf = vec![0u8; klen];
+            for r in 0..klen {
+                let mut ch = [0u32; 256];
+                let mut max_c = 0u32;
+                let mut mode_b = 0u8;
+                let mut idx = r;
+                while let Some(&bv) = sample.get(idx) {
+                    if let Some(c) = ch.get_mut(bv as usize) {
+                        *c += 1;
+                        if *c > max_c {
+                            max_c = *c;
+                            mode_b = bv;
+                        }
+                    }
+                    idx += klen;
+                }
+                if let Some(slot) = key_elf.get_mut(r) {
+                    *slot = mode_b;
+                }
+                let mut best_col_w = -1e18f64;
+                let mut best_kb = 0u8;
+                for k in 0u8..=255 {
+                    let mut ws = 0.0f64;
+                    for (b, &cnt) in ch.iter().enumerate() {
+                        if cnt > 0 {
+                            ws += (cnt as f64) * w.get(b ^ (k as usize)).copied().unwrap_or(-6.0);
+                        }
+                    }
+                    if ws > best_col_w {
+                        best_col_w = ws;
+                        best_kb = k;
+                    }
+                }
+                if let Some(slot) = key_ascii.get_mut(r) {
+                    *slot = best_kb;
+                }
+            }
+
+            let first_a = key_ascii.first().copied().unwrap_or(0);
+            if !key_ascii.iter().all(|&b| b == 0) && !key_ascii.iter().all(|&b| b == first_a) {
+                let dec_s = xor_repeat(sample, &key_ascii);
+                if accept_recovered_text(&dec_s) {
+                    let full = xor_repeat(blob.get(..full_text_cap).unwrap_or(blob), &key_ascii);
+                    let kh: String = key_ascii.iter().take(8).map(|b| format!("{b:02x}")).collect();
+                    return Some(RawCryptHit {
+                        tag: format!("raw_xor_mb{klen}_0x{kh}"),
+                        is_binary_reentry: false,
+                        decrypted: full,
+                    });
+                }
+            }
+
+            if slen >= 64 {
+                let first_e = key_elf.first().copied().unwrap_or(0);
+                if !key_elf.iter().all(|&b| b == 0) && !key_elf.iter().all(|&b| b == first_e) {
+                    let dec_s = xor_repeat(sample, &key_elf);
+                    if validate_recovered_elf_strict(&dec_s) {
+                        let full = xor_repeat(blob.get(..full_bin_cap).unwrap_or(blob), &key_elf);
+                        let kh: String = key_elf.iter().take(8).map(|b| format!("{b:02x}")).collect();
+                        return Some(RawCryptHit {
+                            tag: format!("raw_xor_mb{klen}_elf_0x{kh}"),
+                            is_binary_reentry: true,
+                            decrypted: full,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    // 6. Low-IoC Known-Plaintext Binary Magic-Anchor Recovery (ELF64/32 2..=16B, GZIP 2..=8B)
+    // Closes high-entropy/low-null multi-byte XOR payloads like BYP3-02c and BYP3-02d in O(1)!
+    if slen >= 52 {
+        const ELF_IDENTS: &[[u8; 16]] = &[
+            [0x7F, b'E', b'L', b'F', 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            [0x7F, b'E', b'L', b'F', 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        ];
+        for ident in ELF_IDENTS {
+            for klen in 2usize..=16 {
+                let mut kcand = Vec::with_capacity(klen);
+                for r in 0..klen {
+                    let (Some(&sb), Some(&ib)) = (sample.get(r), ident.get(r)) else {
+                        break;
+                    };
+                    kcand.push(sb ^ ib);
+                }
+                if kcand.len() != klen {
+                    continue;
+                }
+                let k0 = kcand.first().copied().unwrap_or(0);
+                if kcand.iter().all(|&b| b == 0) || kcand.iter().all(|&b| b == k0) {
+                    continue;
+                }
+                let ident_ok = (klen..16).all(|i| {
+                    sample
+                        .get(i)
+                        .zip(ident.get(i))
+                        .zip(kcand.get(i % klen))
+                        .is_some_and(|((&sb, &ib), &kb)| (sb ^ kb) == ib)
+                });
+                if !ident_ok {
+                    continue;
+                }
+                let eh_len = if ident[4] == 2 { 64 } else { 52 };
+                if let Some(eh_raw) = sample.get(..eh_len) {
+                    let eh_dec = xor_repeat(eh_raw, &kcand);
+                    if validate_recovered_elf_strict(&eh_dec) {
+                        let full = xor_repeat(blob.get(..full_bin_cap).unwrap_or(blob), &kcand);
+                        let kh: String = kcand.iter().take(8).map(|b| format!("{b:02x}")).collect();
+                        return Some(RawCryptHit {
+                            tag: format!("raw_xor_mb{klen}_elf_0x{kh}"),
+                            is_binary_reentry: true,
+                            decrypted: full,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    if slen >= 32 {
+        const GZ_HDR: [u8; 8] = [0x1F, 0x8B, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00];
+        for klen in 2usize..=8 {
+            let mut kcand = Vec::with_capacity(klen);
+            for r in 0..klen {
+                let (Some(&sb), Some(&gb)) = (sample.get(r), GZ_HDR.get(r)) else {
+                    break;
+                };
+                kcand.push(sb ^ gb);
+            }
+            if kcand.len() != klen {
+                continue;
+            }
+            let k0 = kcand.first().copied().unwrap_or(0);
+            if kcand.iter().all(|&b| b == 0) || kcand.iter().all(|&b| b == k0) {
+                continue;
+            }
+            let hdr_ok = (klen..8).all(|i| {
+                sample
+                    .get(i)
+                    .zip(GZ_HDR.get(i))
+                    .zip(kcand.get(i % klen))
+                    .is_some_and(|((&sb, &gb), &kb)| (sb ^ kb) == gb)
+            });
+            if !hdr_ok {
+                continue;
+            }
+            let xfl = sample.get(8).copied().unwrap_or(0) ^ kcand.get(8 % klen).copied().unwrap_or(0);
+            let osb = sample.get(9).copied().unwrap_or(0) ^ kcand.get(9 % klen).copied().unwrap_or(0);
+            let b10 = sample.get(10).copied().unwrap_or(0) ^ kcand.get(10 % klen).copied().unwrap_or(0);
+            let btype = (b10 >> 1) & 3;
+            if matches!(xfl, 0 | 2 | 4) && matches!(osb, 0 | 3 | 255) && matches!(btype, 1 | 2) {
+                let full = xor_repeat(blob.get(..full_bin_cap).unwrap_or(blob), &kcand);
+                if validate_recovered_gzip_strict(&full) {
+                    let kh: String = kcand.iter().take(8).map(|b| format!("{b:02x}")).collect();
+                    return Some(RawCryptHit {
+                        tag: format!("raw_xor_mb{klen}_gzip_0x{kh}"),
+                        is_binary_reentry: true,
+                        decrypted: full,
+                    });
+                }
+            }
+        }
+    }
+
+    None
+}
 // ---------------------------------------------------------------------------
 fn parse_int_list(raw: &str) -> Option<Vec<u8>> {
     let mut out = Vec::new();
@@ -1828,6 +2811,53 @@ fn extract_codec_candidates(text: &str) -> Vec<(&'static str, String)> {
         }
     }
 
+    // 0b. Whole-buffer / line-wrapped pure Base64 (incl. unpadded URL-safe) or raw RFC 1924 Base85
+    // Closes BYP3-02a (unpadded URL-safe B64 -> XOR), BYP3-02b (raw Base85 -> XOR), and BYP3-03b (40-col wrapped B64)
+    if text.len() >= 24 && text.len() <= 131_072 {
+        let bytes = text.as_bytes();
+        let has_hws = bytes.iter().any(|&b| b == b' ' || b == b'\t');
+        if !has_hws {
+            let clean: Vec<u8> = bytes
+                .iter()
+                .copied()
+                .filter(|&b| b != b'\r' && b != b'\n')
+                .collect();
+            if clean.len() >= 24 {
+                let has_upper = clean.iter().any(|b| b.is_ascii_uppercase());
+                let has_lower = clean.iter().any(|b| b.is_ascii_lowercase());
+                let all_b64 = clean.iter().all(|&b| {
+                    b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=' | b'-' | b'_')
+                });
+                if all_b64 && clean.len() % 4 != 1 && has_upper && has_lower {
+                    if let Ok(s) = std::str::from_utf8(&clean) {
+                        add("b64", s.to_string());
+                    }
+                } else {
+                    let is_b85 = |b: u8| {
+                        b.is_ascii_alphanumeric()
+                            || matches!(
+                                b,
+                                b'!' | b'#' | b'$' | b'%' | b'&' | b'(' | b')' | b'*' | b'+'
+                                    | b'-' | b';' | b'<' | b'=' | b'>' | b'?' | b'@' | b'^'
+                                    | b'_' | b'`' | b'{' | b'|' | b'}' | b'~'
+                            )
+                    };
+                    if clean.iter().all(|&b| is_b85(b)) && has_upper && has_lower {
+                        let punct_cnt = clean
+                            .iter()
+                            .filter(|&&b| !b.is_ascii_alphanumeric())
+                            .count();
+                        if punct_cnt >= 3 {
+                            if let Ok(s) = std::str::from_utf8(&clean) {
+                                add("b85", s.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // 1. JS Tagged-Template Shift (`charCodeAt(0) - k` / `+ k`) (Wave 2 #12!)
     if text.contains("charCodeAt") && text.contains('`') {
         if let Some(sc) = rx().re_js_shift.captures(text) {
@@ -2002,9 +3032,9 @@ fn extract_codec_candidates(text: &str) -> Vec<(&'static str, String)> {
                 }
                 let has_upper = tok_bytes.iter().any(|b| b.is_ascii_uppercase());
                 let has_lower = tok_bytes.iter().any(|b| b.is_ascii_lowercase());
-                let has_digit_or_b64sym = tok_bytes
-                    .iter()
-                    .any(|b| b.is_ascii_digit() || matches!(b, b'+' | b'/' | b'='));
+                let has_digit_or_b64sym = tok_bytes.iter().any(|b| {
+                    b.is_ascii_digit() || matches!(b, b'+' | b'/' | b'=' | b'-' | b'_')
+                });
                 if (has_digit_or_b64sym && (has_decode_hint || (has_upper && has_lower)))
                     || (has_decode_hint && has_upper && has_lower && !tok_bytes.contains(&b'_'))
                 {
@@ -2049,6 +3079,7 @@ fn extract_reversed_strings(text: &str) -> Vec<Vec<u8>> {
 /// Pre-initialize compiled Stage 1 automata and regexes.
 pub fn warmup() {
     let _ = rx();
+    let _ = ascii_weights();
 }
 
 /// Public entry point for Stage 1.
@@ -2065,52 +3096,95 @@ pub fn deobfuscate_views(path: &Path, data: &[u8]) -> Stage1Result {
                     .to_vec(),
             )],
             obfuscation_signals: Vec::new(),
-        };
-    }
-    // Fast skip non-UTF16 binary fuzz blobs (like nul_interleaved.dat or gzip_carve_storm.bin)
-    if data.len() > 4096 && printable_ratio(data) < 0.50 {
-        if let Some(u8_bytes) = try_utf16_to_utf8(data) {
-            return Stage1Result {
-                views: vec![("utf16_root".to_string(), u8_bytes)],
-                obfuscation_signals: Vec::new(),
-            };
-        }
-        return Stage1Result {
-            views: vec![(
-                "raw".to_string(),
-                data.get(..data.len().min(65536)).unwrap_or(data).to_vec(),
-            )],
-            obfuscation_signals: Vec::new(),
+            reentry_views: Vec::new(),
+            coverage_gaps: Vec::new(),
         };
     }
 
     let mut signals: Vec<(String, f64, String)> = Vec::new();
     let mut views: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut reentry_views: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut coverage_gaps: Vec<String> = Vec::new();
     let mut seen_hashes: HashSet<u64> = HashSet::new();
     let mut total_decoded_bytes = 0usize;
     let mut xor_candidate_blobs: Vec<Vec<u8>> = Vec::new();
-
-    // 1. Seed initial views (full-file Aho-Corasick streaming anchor windowing for > 1 MiB)
     let mut queue: VecDeque<(String, Vec<u8>, usize)> = VecDeque::new();
-    if data.len() > LARGE_FILE_THRESHOLD {
-        for (vname, vbytes) in build_gapless_windows(data) {
-            seen_hashes.insert(fnv1a_64(&vbytes));
-            views.push((vname.clone(), vbytes.clone()));
-            queue.push_back((vname, vbytes, 0));
+
+    // Fast path for non-printable or gibberish-ASCII opaque buffers:
+    // check UTF-16 first (when <50% printable), then raw-buffer cryptanalysis
+    // (closes D5-01 1/4/16/32B XOR even when 1B key maps ASCII->ASCII, D5-02, BYP3-02c/d, and D5-05b heAr!)
+    let root_pr = printable_ratio(data);
+    if root_pr < 0.50 {
+        if let Some(u8_bytes) = try_utf16_to_utf8(data) {
+            return Stage1Result {
+                views: vec![("utf16_root".to_string(), u8_bytes)],
+                obfuscation_signals: Vec::new(),
+                reentry_views: Vec::new(),
+                coverage_gaps: Vec::new(),
+            };
         }
-    } else {
-        let raw_vec = data.to_vec();
-        seen_hashes.insert(fnv1a_64(&raw_vec));
-        views.push(("raw".to_string(), raw_vec.clone()));
-        queue.push_back(("raw".to_string(), raw_vec, 0));
+    }
+    if !has_known_plaintext_header(data) && !looks_like_readable_text(data) {
+        if let Some(hit) = cryptanalyze_raw_buffer(data) {
+            signals.push((
+                "obf.raw_stream_recovered".to_string(),
+                3.5,
+                format!(
+                    "Recovered raw encrypted/obfuscated stream ({}, {} B)",
+                    hit.tag,
+                    hit.decrypted.len()
+                ),
+            ));
+            if hit.is_binary_reentry {
+                reentry_views.push((hit.tag, hit.decrypted));
+                return Stage1Result {
+                    views: Vec::new(),
+                    obfuscation_signals: signals,
+                    reentry_views,
+                    coverage_gaps,
+                };
+            }
+            let h = fnv1a_64(&hit.decrypted);
+            seen_hashes.insert(h);
+            total_decoded_bytes += hit.decrypted.len();
+            views.push((hit.tag.clone(), hit.decrypted.clone()));
+            queue.push_back((hit.tag, hit.decrypted, 1));
+        } else if root_pr < 0.50 && data.len() > 4096 {
+            return Stage1Result {
+                views: vec![(
+                    "raw".to_string(),
+                    data.get(..data.len().min(65536)).unwrap_or(data).to_vec(),
+                )],
+                obfuscation_signals: Vec::new(),
+                reentry_views: Vec::new(),
+                coverage_gaps: Vec::new(),
+            };
+        }
     }
 
-    // Check UTF-16 at root
-    if let Some(u8_bytes) = try_utf16_to_utf8(data) {
-        let h = fnv1a_64(&u8_bytes);
-        if seen_hashes.insert(h) {
-            views.push(("utf16_root".to_string(), u8_bytes.clone()));
-            queue.push_back(("utf16_root".to_string(), u8_bytes, 0));
+    // 1. Seed initial views (full-file Aho-Corasick streaming anchor windowing for > 1 MiB)
+    // Always seed raw text when root_pr >= 0.50 so pure Base64/Base85/script codecs still unwrap!
+    if queue.is_empty() || root_pr >= 0.50 {
+        if data.len() > LARGE_FILE_THRESHOLD {
+            for (vname, vbytes) in build_gapless_windows(data) {
+                seen_hashes.insert(fnv1a_64(&vbytes));
+                views.push((vname.clone(), vbytes.clone()));
+                queue.push_back((vname, vbytes, 0));
+            }
+        } else {
+            let raw_vec = data.to_vec();
+            seen_hashes.insert(fnv1a_64(&raw_vec));
+            views.push(("raw".to_string(), raw_vec.clone()));
+            queue.push_back(("raw".to_string(), raw_vec, 0));
+        }
+
+        // Check UTF-16 at root
+        if let Some(u8_bytes) = try_utf16_to_utf8(data) {
+            let h = fnv1a_64(&u8_bytes);
+            if seen_hashes.insert(h) {
+                views.push(("utf16_root".to_string(), u8_bytes.clone()));
+                queue.push_back(("utf16_root".to_string(), u8_bytes, 0));
+            }
         }
     }
 
@@ -2235,7 +3309,7 @@ pub fn deobfuscate_views(path: &Path, data: &[u8]) -> Stage1Result {
             }
 
             // Check compressed payloads inside decoded bytes
-            match try_decompress_decoded(&dec, has_raw_deflate_hint) {
+            match try_decompress_decoded(&dec, has_raw_deflate_hint, &mut coverage_gaps) {
                 DecompOutcome::Decompressed(cname, uncomp) => {
                     signals.push((
                         "obf.compressed_encoded_payload".to_string(),
@@ -2275,6 +3349,14 @@ pub fn deobfuscate_views(path: &Path, data: &[u8]) -> Stage1Result {
                     views.push((tag.clone(), dec.clone()));
                     queue.push_back((tag, dec, next_depth));
                 }
+            } else if (is_binary_or_bytecode(Path::new(""), &dec) || looks_like_container(&dec, ""))
+                && reentry_views.len() < 4
+            {
+                let h = fnv1a_64(&dec);
+                if seen_hashes.insert(h) {
+                    total_decoded_bytes += dec.len();
+                    reentry_views.push((format!("{kind}_l{}_bin", depth + 1), dec));
+                }
             } else if matches!(kind, "b64" | "hex" | "b32" | "b85" | "a85")
                 && xor_candidate_blobs.len() < MAX_XOR_BLOBS
             {
@@ -2292,22 +3374,28 @@ pub fn deobfuscate_views(path: &Path, data: &[u8]) -> Stage1Result {
     }
 
     // 3. Single-byte & Multi-byte XOR Cryptanalysis on non-printable decoded blobs
-    // Fast-gated: a script can only decrypt an XOR payload if an XOR operator (`^` or `xor`) appears in a view!
+    // (a) In-script XOR (when script contains `^`/`xor`)
+    // (b) Raw-buffer IoC/CBC/ADD+ROT cryptanalysis on unhinted encoded blobs (BYP3-02a/b)
     if !xor_candidate_blobs.is_empty() {
         let has_xor_op = views.iter().any(|(_, vb)| {
             memchr::memchr(b'^', vb).is_some()
                 || memchr::memmem::find(vb, b"xor").is_some()
                 || memchr::memmem::find(vb, b"XOR").is_some()
         });
-        if has_xor_op {
-            let hint_keys = root_active_text
+        let hint_keys = if has_xor_op {
+            root_active_text
                 .as_deref()
                 .map(extract_short_key_literals)
-                .unwrap_or_default();
-            for blob in xor_candidate_blobs.iter().take(MAX_XOR_BLOBS) {
-                if total_decoded_bytes >= MAX_TOTAL_DECODED_BYTES {
-                    break;
-                }
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let mut raw_crypt_tries = 0usize;
+        for blob in xor_candidate_blobs.iter().take(MAX_XOR_BLOBS) {
+            if total_decoded_bytes >= MAX_TOTAL_DECODED_BYTES {
+                break;
+            }
+            if has_xor_op {
                 if let Some((kind, key, dec)) = cryptanalyze_xor_blob(blob, &hint_keys) {
                     let h = fnv1a_64(&dec);
                     if seen_hashes.insert(h) {
@@ -2321,9 +3409,38 @@ pub fn deobfuscate_views(path: &Path, data: &[u8]) -> Stage1Result {
                         signals.push((
                             code.to_string(),
                             7.5,
-                            format!("Recovered {kind}-byte XOR payload (key=0x{key_hex}, {} B)", dec.len()),
+                            format!(
+                                "Recovered {kind}-byte XOR payload (key=0x{key_hex}, {} B)",
+                                dec.len()
+                            ),
                         ));
                         views.push((format!("xor_{kind}_0x{key_hex}"), dec));
+                    }
+                    continue;
+                }
+            }
+            if raw_crypt_tries < 4 {
+                raw_crypt_tries += 1;
+                if let Some(hit) = cryptanalyze_raw_buffer(blob) {
+                    let h = fnv1a_64(&hit.decrypted);
+                    if seen_hashes.insert(h) {
+                        total_decoded_bytes += hit.decrypted.len();
+                        signals.push((
+                            "obf.raw_stream_recovered".to_string(),
+                            3.5,
+                            format!(
+                                "Recovered encrypted stream inside encoded blob ({}, {} B)",
+                                hit.tag,
+                                hit.decrypted.len()
+                            ),
+                        ));
+                        if hit.is_binary_reentry {
+                            if reentry_views.len() < 4 {
+                                reentry_views.push((hit.tag, hit.decrypted));
+                            }
+                        } else {
+                            views.push((hit.tag, hit.decrypted));
+                        }
                     }
                 }
             }
@@ -2347,5 +3464,7 @@ pub fn deobfuscate_views(path: &Path, data: &[u8]) -> Stage1Result {
     Stage1Result {
         views,
         obfuscation_signals,
+        reentry_views,
+        coverage_gaps,
     }
 }

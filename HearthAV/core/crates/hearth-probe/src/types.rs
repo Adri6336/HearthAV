@@ -37,7 +37,6 @@ impl Signal {
 pub struct Stage0Result {
     pub signals: Vec<(String, f64, String)>,
     pub extracted_views: Vec<(String, Vec<u8>)>,
-    #[allow(dead_code)]
     pub limits: Vec<String>,
 }
 
@@ -46,6 +45,8 @@ pub struct Stage0Result {
 pub struct Stage1Result {
     pub views: Vec<(String, Vec<u8>)>,
     pub obfuscation_signals: Vec<(String, f64, String)>,
+    pub reentry_views: Vec<(String, Vec<u8>)>,
+    pub coverage_gaps: Vec<String>,
 }
 
 /// Output of Stage 2: language-agnostic Abstract Capability Graph (ACG).
@@ -67,4 +68,5 @@ pub struct Stage3Result {
     pub recovered_views: Vec<(String, Vec<u8>)>,
     #[allow(dead_code)]
     pub syscalls: Vec<u32>,
+    pub coverage_gaps: Vec<String>,
 }

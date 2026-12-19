@@ -14,7 +14,9 @@ use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
 use flate2::read::{DeflateDecoder, GzDecoder, ZlibDecoder};
 use memchr::memmem;
 
-use crate::codecs::{decode_bz2_bounded, decode_xz_bounded, decode_zip_method14_lzma};
+use crate::codecs::{
+    decode_bz2_bounded, decode_xz_bounded, decode_zip_method14_lzma, decode_zstd_bounded,
+};
 use crate::types::Stage0Result;
 
 struct CarveFinders {
@@ -36,6 +38,7 @@ fn finders() -> &'static CarveFinders {
             b"070702",                  // 8: cpio crc
             b"ustar\x00",               // 9: POSIX ustar TAR
             b"ustar ",                  // 10: GNU TAR
+            b"\x28\xb5\x2f\xfd",        // 11: Zstandard frame
         ];
         let ac = AhoCorasickBuilder::new()
             .kind(Some(aho_corasick::AhoCorasickKind::DFA))
@@ -256,6 +259,17 @@ pub fn is_valid_xz_at(data: &[u8], pos: usize) -> bool {
     }
     let expected = u32::from_le_bytes([c0, c1, c2, c3]);
     crc32_ieee(&[f0, f1]) == expected
+}
+
+pub fn is_valid_zstd_at(data: &[u8], pos: usize) -> bool {
+    let Some(hdr) = data.get(pos..pos.saturating_add(9)) else {
+        return false;
+    };
+    let [0x28, 0xb5, 0x2f, 0xfd, fhd, ..] = *hdr else {
+        return false;
+    };
+    // Reserved bit (bit 3) must be 0 per RFC 8878 §3.1.1.1.1
+    (fhd & 0x08) == 0
 }
 
 fn crc32_ieee(bytes: &[u8]) -> u32 {
@@ -945,7 +959,12 @@ fn inspect_zip_bytes(
         return false;
     }
 
-    let (entries, prefix_delta) = if let Some((eocd_pos, _total, cd_size, cd_offset)) = find_zip_eocd(data) {
+    let mut eocd_info: Option<(usize, usize)> = None;
+    let (entries, prefix_delta) = if let Some((eocd_pos, total_entries, cd_size, cd_offset)) = find_zip_eocd(data) {
+        eocd_info = Some((eocd_pos, total_entries));
+        if total_entries > MAX_CD_ENTRIES_SCANNED {
+            state.add_limit(format!("archive:max_cd_entries_scanned:{MAX_CD_ENTRIES_SCANNED}"));
+        }
         let (cd_entries, delta) = parse_zip_central_directory(data, eocd_pos, cd_size, cd_offset);
         if cd_entries.is_empty() {
             (fallback_scan_zip_lfhs(data, 0), 0)
@@ -963,6 +982,34 @@ fn inspect_zip_bytes(
 
     if entries.is_empty() {
         return false;
+    }
+
+    // ZIP EOCD comment carving (comment_len > 0 after 22-byte EOCD header — closes BYP3-03c)
+    if let Some((eocd_pos, _)) = eocd_info {
+        let comment_len = read_u16_le(data, eocd_pos + 20).unwrap_or(0) as usize;
+        if comment_len >= 16 {
+            let c_start = eocd_pos + 22;
+            let c_end = c_start.saturating_add(comment_len).min(data.len());
+            if let Some(comment) = data.get(c_start..c_end).filter(|c| c.len() >= 16) {
+                if is_valid_elf_at(comment, 0) {
+                    state.add_signal(
+                        "polyglot.zip_eocd_comment_elf",
+                        8.5,
+                        format!(
+                            "ZIP EOCD comment embeds ELF binary ({} B at offset {c_start})",
+                            comment.len()
+                        ),
+                    );
+                    state.add_view(format!("{vprefix}!zip_eocd_comment_elf@{c_start}"), comment);
+                } else {
+                    let c_tag = format!("{vprefix}!zip_eocd_comment@{c_start}");
+                    state.add_view(c_tag.clone(), comment);
+                    if looks_like_container(comment, "") {
+                        inspect_recursive(comment, &c_tag, depth + 1, state);
+                    }
+                }
+            }
+        }
     }
 
     // Check prefixed ZIP bypass (non-zero offset ZIP with non-benign extension)
@@ -1520,7 +1567,38 @@ fn inspect_bz2_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
     false
 }
 
-fn looks_like_container(data: &[u8], name_hint: &str) -> bool {
+fn inspect_zstd_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanState) -> bool {
+    if depth >= MAX_RECURSION_DEPTH {
+        state.add_limit(format!("archive:max_depth_reached:{MAX_RECURSION_DEPTH}"));
+        return false;
+    }
+    if !is_valid_zstd_at(data, 0) {
+        return false;
+    }
+    let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
+    if cap == 0 {
+        return false;
+    }
+    let (out, lim) = decode_zstd_bounded(data, cap);
+    if let Some(l) = lim {
+        state.add_limit(l);
+    }
+    if let Some(decompressed) = out {
+        let sub_vname = format!("{vprefix}!zstd");
+        if is_valid_tar_header(&decompressed) {
+            inspect_tar_bytes(&decompressed, &sub_vname, depth + 1, state);
+        } else {
+            state.add_view(sub_vname.clone(), &decompressed);
+            if looks_like_container(&decompressed, "") {
+                inspect_recursive(&decompressed, &sub_vname, depth + 1, state);
+            }
+        }
+        return true;
+    }
+    false
+}
+
+pub fn looks_like_container(data: &[u8], name_hint: &str) -> bool {
     if data.len() < 8 {
         return false;
     }
@@ -1528,6 +1606,7 @@ fn looks_like_container(data: &[u8], name_hint: &str) -> bool {
         || is_valid_gzip_at(data, 0)
         || is_valid_xz_at(data, 0)
         || is_valid_bz2_at(data, 0)
+        || is_valid_zstd_at(data, 0)
         || data.starts_with(b"!<arch>\n")
         || is_cpio_newc_at(data, 0)
         || is_valid_tar_header(data)
@@ -1843,6 +1922,261 @@ fn inspect_gif_polyglot(
     zip_handled
 }
 
+fn is_standard_png_chunk(ctype: &[u8]) -> bool {
+    matches!(
+        ctype,
+        b"IHDR"
+            | b"PLTE"
+            | b"IDAT"
+            | b"IEND"
+            | b"cHRM"
+            | b"gAMA"
+            | b"iCCP"
+            | b"sBIT"
+            | b"sRGB"
+            | b"bKGD"
+            | b"hIST"
+            | b"tRNS"
+            | b"pHYs"
+            | b"sPLT"
+            | b"tIME"
+            | b"eXIf"
+            | b"acTL"
+            | b"fcTL"
+            | b"fdAT"
+            | b"cICP"
+            | b"mDCv"
+            | b"cLLi"
+            | b"oFFs"
+            | b"pCAL"
+            | b"sCAL"
+            | b"vpAg"
+            | b"orNT"
+            | b"iDOT"
+            | b"CgBI"
+    )
+}
+
+/// Walk PNG ancillary (`tEXt`, `zTXt`, `iTXt`) and non-standard private chunks,
+/// emitting extracted/inflated views into Stage 1/2/3 without flagging benign metadata.
+fn inspect_png_ancillary_chunks(data: &[u8], vprefix: &str, state: &mut ScanState) {
+    if !data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return;
+    }
+    let mut pos = 8usize;
+    let n = data.len();
+    let mut chunks_walked = 0usize;
+    let mut extracted = 0usize;
+
+    while pos + 12 <= n && chunks_walked < 4096 && extracted < 16 {
+        chunks_walked += 1;
+        let Some(len) = read_u32_be(data, pos).map(|v| v as usize) else {
+            break;
+        };
+        let Some(ctype) = data.get(pos + 4..pos + 8) else {
+            break;
+        };
+        let Some(body_end) = pos.checked_add(8).and_then(|p| p.checked_add(len)) else {
+            break;
+        };
+        let Some(chunk_end) = body_end.checked_add(4) else {
+            break;
+        };
+        if ctype == b"IEND" {
+            break;
+        }
+        if chunk_end <= pos || chunk_end > n {
+            break;
+        }
+        let body = data.get(pos + 8..body_end).unwrap_or(&[]);
+
+        if ctype == b"tEXt" && body.len() >= 18 {
+            if let Some(nul) = memchr::memchr(0, body) {
+                let kw = String::from_utf8_lossy(body.get(..nul).unwrap_or(&[])).into_owned();
+                if let Some(text) = body.get(nul + 1..).filter(|t| t.len() >= 16) {
+                    let tag = format!("{vprefix}!png_tEXt:{kw}@{pos}");
+                    if state.add_view(tag.clone(), text) {
+                        extracted += 1;
+                    }
+                }
+            }
+        } else if ctype == b"zTXt" && body.len() >= 12 {
+            if let Some(nul) = memchr::memchr(0, body) {
+                let kw = String::from_utf8_lossy(body.get(..nul).unwrap_or(&[])).into_owned();
+                let comp_method = body.get(nul + 1).copied().unwrap_or(255);
+                if comp_method == 0 {
+                    if let Some(comp_data) = body.get(nul + 2..).filter(|c| !c.is_empty()) {
+                        let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
+                        if cap > 0 {
+                            let (out, lim) =
+                                safe_decompress_stream_bounded(comp_data, Codec::Zlib, cap);
+                            if let Some(l) = lim {
+                                state.add_limit(l);
+                            }
+                            if let Some(dec) = out.filter(|d| d.len() >= 16) {
+                                let tag = format!("{vprefix}!png_zTXt:{kw}@{pos}");
+                                if state.add_view(tag.clone(), &dec) {
+                                    extracted += 1;
+                                    if looks_like_container(&dec, "") {
+                                        inspect_recursive(&dec, &tag, 1, state);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if ctype == b"iTXt" && body.len() >= 16 {
+            if let Some(nul1) = memchr::memchr(0, body) {
+                let kw = String::from_utf8_lossy(body.get(..nul1).unwrap_or(&[])).into_owned();
+                let comp_flag = body.get(nul1 + 1).copied().unwrap_or(255);
+                let comp_method = body.get(nul1 + 2).copied().unwrap_or(255);
+                if let Some(after_flags) = body.get(nul1 + 3..) {
+                    if let Some(nul2) = memchr::memchr(0, after_flags) {
+                        if let Some(after_lang) = after_flags.get(nul2 + 1..) {
+                            if let Some(nul3) = memchr::memchr(0, after_lang) {
+                                if let Some(text_raw) = after_lang.get(nul3 + 1..).filter(|t| !t.is_empty()) {
+                                    let payload_opt = if comp_flag == 1 && comp_method == 0 {
+                                        let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
+                                        if cap > 0 {
+                                            let (out, lim) = safe_decompress_stream_bounded(
+                                                text_raw,
+                                                Codec::Zlib,
+                                                cap,
+                                            );
+                                            if let Some(l) = lim {
+                                                state.add_limit(l);
+                                            }
+                                            out
+                                        } else {
+                                            None
+                                        }
+                                    } else if comp_flag == 0 {
+                                        Some(text_raw.to_vec())
+                                    } else {
+                                        None
+                                    };
+                                    if let Some(payload) = payload_opt.filter(|p| p.len() >= 16) {
+                                        let tag = format!("{vprefix}!png_iTXt:{kw}@{pos}");
+                                        if state.add_view(tag.clone(), &payload) {
+                                            extracted += 1;
+                                            if looks_like_container(&payload, "") {
+                                                inspect_recursive(&payload, &tag, 1, state);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if !is_standard_png_chunk(ctype) && body.len() >= 16 && body.len() <= MAX_MEMBER_BYTES {
+            let ctype_str = String::from_utf8_lossy(ctype).into_owned();
+            let tag = format!("{vprefix}!png_chunk:{ctype_str}@{pos}");
+            if state.add_view(tag.clone(), body) {
+                extracted += 1;
+                if looks_like_container(body, "") {
+                    inspect_recursive(body, &tag, 1, state);
+                }
+            }
+        }
+
+        pos = chunk_end;
+    }
+}
+
+/// Bounded PDF `/FlateDecode` embedded object stream extractor (closes D5-06b).
+fn inspect_pdf_flate_streams(data: &[u8], vprefix: &str, state: &mut ScanState) {
+    if !data.starts_with(b"%PDF-") || data.len() < 32 {
+        return;
+    }
+    let scan_end = data.len().min(MAX_CARVE_SCAN_BYTES);
+    let mut search = 5usize;
+    let mut inflated_cnt = 0usize;
+
+    while search < scan_end && inflated_cnt < 64 && state.remaining_bytes() > 0 {
+        let Some(window) = data.get(search..scan_end) else {
+            break;
+        };
+        let Some(rel) = memmem::find(window, b"stream") else {
+            break;
+        };
+        let s_pos = search + rel;
+        search = s_pos + 6;
+
+        // Avoid matching `endstream` or identifiers ending in `stream`
+        if s_pos > 0 && data.get(s_pos - 1).is_some_and(|&b| b.is_ascii_alphanumeric()) {
+            continue;
+        }
+        // Must be followed by `\r\n` or `\n` (or `\r`)
+        let mut body_start = s_pos + 6;
+        if data.get(body_start) == Some(&b'\r') {
+            body_start += 1;
+        }
+        if data.get(body_start) == Some(&b'\n') {
+            body_start += 1;
+        } else if body_start == s_pos + 6 {
+            continue;
+        }
+
+        // Inspect preceding object dictionary window (up to 512 bytes)
+        let hdr_start = s_pos.saturating_sub(512);
+        let hdr = data.get(hdr_start..s_pos).unwrap_or(&[]);
+        let is_flate = memmem::find(hdr, b"/FlateDecode").is_some()
+            || memmem::find(hdr, b"/Fl ").is_some()
+            || memmem::find(hdr, b"/Fl]").is_some()
+            || memmem::find(hdr, b"/Fl/").is_some();
+        if !is_flate {
+            continue;
+        }
+        // Skip raster image pixel streams for performance
+        if memmem::find(hdr, b"/Subtype /Image").is_some()
+            || memmem::find(hdr, b"/Subtype/Image").is_some()
+        {
+            continue;
+        }
+        let is_embedded_file = memmem::find(hdr, b"/EmbeddedFile").is_some();
+
+        let max_stream_end = body_start.saturating_add(MAX_MEMBER_BYTES).min(scan_end);
+        let Some(rem_buf) = data.get(body_start..max_stream_end) else {
+            continue;
+        };
+        let Some(end_rel) = memmem::find(rem_buf, b"endstream") else {
+            continue;
+        };
+        let mut raw_stream = rem_buf.get(..end_rel).unwrap_or(&[]);
+        while raw_stream.last().is_some_and(|&b| b == b'\n' || b == b'\r') {
+            raw_stream = raw_stream.get(..raw_stream.len() - 1).unwrap_or(&[]);
+        }
+        search = body_start + end_rel + 9;
+        if raw_stream.len() < 8 {
+            continue;
+        }
+
+        let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
+        if cap == 0 {
+            break;
+        }
+        inflated_cnt += 1;
+        let (out, lim) = safe_decompress_stream_bounded(raw_stream, Codec::Zlib, cap);
+        if let Some(l) = lim {
+            state.add_limit(l);
+        }
+        if let Some(dec) = out.filter(|d| d.len() >= 16) {
+            let tag = if is_embedded_file {
+                format!("{vprefix}!pdf_embedded_flate@{body_start}")
+            } else {
+                format!("{vprefix}!pdf_flate@{body_start}")
+            };
+            state.add_view(tag.clone(), &dec);
+            if looks_like_container(&dec, "") {
+                inspect_recursive(&dec, &tag, 1, state);
+            }
+        }
+    }
+}
+
 fn find_png_logical_end(data: &[u8]) -> Option<usize> {
     if !data.starts_with(b"\x89PNG\r\n\x1a\n") {
         return None;
@@ -1928,8 +2262,9 @@ fn check_outer_masquerades_and_polyglots(
         }
     }
 
-    // 2. PNG Outer Carrier + Trailing Overlay after IEND (ELF, ZIP, TAR ustar, GZIP/BZ2/XZ/#!)
+    // 2. PNG Outer Carrier: Ancillary Chunk Walker + Trailing Overlay after IEND
     if data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        inspect_png_ancillary_chunks(data, vprefix, state);
         if let Some(iend_end) = find_png_logical_end(data) {
             if let Some(overlay) = data.get(iend_end..).filter(|s| !s.is_empty()) {
                 if let Some(elf_rel) = memmem::find(overlay, b"\x7fELF") {
@@ -2023,8 +2358,9 @@ fn check_outer_masquerades_and_polyglots(
         }
     }
 
-    // 4. PDF Outer Carrier + Appended/Embedded ZIP (arbitrary tailpad!) or Embedded ELF
+    // 4. PDF Outer Carrier: Embedded /FlateDecode Streams + Appended/Embedded ZIP or ELF
     if data.starts_with(b"%PDF-") && data.len() > 16 {
+        inspect_pdf_flate_streams(data, vprefix, state);
         let eof_pos = memmem::rfind(data, b"%%EOF");
         let scan_end = data.len().min(MAX_CARVE_SCAN_BYTES);
         if let Some(pdf_body) = data.get(5..scan_end) {
@@ -2372,6 +2708,16 @@ fn carve_non_zero_magics(
                     }
                 }
             }
+            11 if depth + 1 < MAX_RECURSION_DEPTH && is_valid_zstd_at(data, idx) => {
+                // Embedded Zstandard frame
+                let end = idx.saturating_add(MAX_MEMBER_BYTES).min(data.len());
+                if let Some(zst_slice) = data.get(idx..end) {
+                    if inspect_zstd_bytes(zst_slice, &format!("{vprefix}!carved_zstd@{idx}"), depth + 1, state) {
+                        already_carved.insert(idx);
+                        state.carved_objects += 1;
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -2417,6 +2763,10 @@ fn inspect_recursive(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
     }
     if is_valid_bz2_at(data, 0) {
         inspect_bz2_bytes(data, vprefix, depth, state);
+        return;
+    }
+    if is_valid_zstd_at(data, 0) {
+        inspect_zstd_bytes(data, vprefix, depth, state);
         return;
     }
     if data.starts_with(b"!<arch>\n") {
@@ -2478,6 +2828,9 @@ pub fn inspect_containers_and_carve(path: &Path, data: &[u8]) -> Stage0Result {
             root_container_parsed = true;
         } else if is_valid_bz2_at(data, 0) {
             inspect_bz2_bytes(data, root_name, 0, &mut state);
+            root_container_parsed = true;
+        } else if is_valid_zstd_at(data, 0) {
+            inspect_zstd_bytes(data, root_name, 0, &mut state);
             root_container_parsed = true;
         } else if data.starts_with(b"!<arch>\n") {
             inspect_ar_bytes(data, root_name, 0, &mut state);

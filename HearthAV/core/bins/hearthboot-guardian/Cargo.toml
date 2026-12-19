@@ -1,0 +1,24 @@
+[package]
+name = "hearthboot-guardian"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-only"
+publish = false
+description = "HearthBoot flagship zero-unsafe, zero-mount, read-only 5-stage pre-OS offline forensic guardian binary"
+
+[[bin]]
+name = "hearthboot-guardian"
+path = "src/main.rs"
+
+[dependencies]
+hearth-crossview = { path = "../../crates/hearth-crossview" }
+hearth-kernel-forensics = { path = "../../crates/hearth-kernel-forensics" }
+hearth-probe = { path = "../../crates/hearth-probe" }
+hearth-provenance = { path = "../../crates/hearth-provenance" }
+hearth-rawfs = { path = "../../crates/hearth-rawfs" }
+hearth-tpm-attest = { path = "../../crates/hearth-tpm-attest" }
+hex = "0.4"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"

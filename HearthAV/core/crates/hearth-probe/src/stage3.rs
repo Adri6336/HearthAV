@@ -41,6 +41,7 @@ const PT_LOAD: u32 = 1;
 const PT_DYNAMIC: u32 = 2;
 const PT_INTERP: u32 = 3;
 const PT_GNU_STACK: u32 = 0x6474_E551;
+const PT_GNU_RELRO: u32 = 0x6474_E552;
 
 const PF_X: u32 = 1;
 const PF_W: u32 = 2;
@@ -922,6 +923,26 @@ fn eval_x64_slice_reg(win: &[u8], start: usize, target_reg: usize) -> (bool, usi
             };
             pos += mlen + imm_len;
             if m == 3 && subop != 7 {
+                if rm == 4 && (subop == 0 || subop == 5) {
+                    // Track `add $imm, %rsp` / `sub $imm, %rsp` adjustments on stack & stack_slots
+                    let delta = (imm & 0xFFFF) as usize;
+                    if subop == 0 && delta <= 64 && delta.is_multiple_of(8) {
+                        for _ in 0..(delta / 8) {
+                            let _ = stack.pop();
+                        }
+                        for slot in stack_slots.iter_mut().take(slot_len) {
+                            if slot.0 == 4 {
+                                slot.1 = slot.1.saturating_sub(delta as i32);
+                            }
+                        }
+                    } else if subop == 5 && delta <= 64 && delta.is_multiple_of(8) {
+                        for slot in stack_slots.iter_mut().take(slot_len) {
+                            if slot.0 == 4 {
+                                slot.1 = slot.1.saturating_add(delta as i32);
+                            }
+                        }
+                    }
+                }
                 let next_val = reg_get(&regs, rm).and_then(|cur| match subop {
                     0 => Some(cur.wrapping_add(imm) & mask),
                     1 => Some((cur | imm) & mask),
@@ -1068,7 +1089,53 @@ fn eval_x64_slice_reg(win: &[u8], start: usize, target_reg: usize) -> (bool, usi
                 let next_val = reg_get(&regs, rm).map(|v| v & mask);
                 reg_set(&mut regs, reg, next_val);
             } else if let Some((base, disp)) = slot_opt {
-                let next_val = get_stack_slot(&stack_slots, slot_len, base, disp).map(|v| v & mask);
+                let from_slot = get_stack_slot(&stack_slots, slot_len, base, disp);
+                let from_push = if from_slot.is_none() && base == 4 && disp >= 0 && disp % 8 == 0 {
+                    let depth = (disp / 8) as usize;
+                    stack
+                        .len()
+                        .checked_sub(1 + depth)
+                        .and_then(|idx| stack.get(idx).copied().flatten())
+                } else {
+                    None
+                };
+                let next_val = from_slot.or(from_push).map(|v| v & mask);
+                reg_set(&mut regs, reg, next_val);
+            } else {
+                reg_set(&mut regs, reg, None);
+            }
+            continue;
+        }
+
+        // 10b. XCHG r/m, r (0x87) & MOVSXD r64, r/m32 (0x63)
+        if op == 0x87 || op == 0x63 {
+            let Some(mlen) = modrm_extra_len(win, pos) else {
+                return (false, insns, None);
+            };
+            let Some(modrm) = at(win, pos) else {
+                return (false, insns, None);
+            };
+            let m = (modrm >> 6) & 3;
+            let reg = (((modrm >> 3) & 7) as usize) | rex_r;
+            let rm = ((modrm & 7) as usize) | rex_b;
+            pos += mlen;
+            if op == 0x87 {
+                if m == 3 {
+                    let va = reg_get(&regs, reg).map(|v| v & mask);
+                    let vb = reg_get(&regs, rm).map(|v| v & mask);
+                    reg_set(&mut regs, reg, vb);
+                    reg_set(&mut regs, rm, va);
+                } else {
+                    reg_set(&mut regs, reg, None);
+                }
+            } else if m == 3 {
+                let next_val = reg_get(&regs, rm).map(|v| {
+                    if rex_w {
+                        sign_ext32(v as u32)
+                    } else {
+                        v & 0xFFFF_FFFF
+                    }
+                });
                 reg_set(&mut regs, reg, next_val);
             } else {
                 reg_set(&mut regs, reg, None);
@@ -1142,12 +1209,13 @@ fn eval_x64_slice_reg(win: &[u8], start: usize, target_reg: usize) -> (bool, usi
             continue;
         }
 
-        // 12. Shift r/m, imm8 (0xC1)
-        if op == 0xC1 {
+        // 12. Shift / Rotate r/m: imm8 (0xC1), by 1 (0xD1), by CL (0xD3) — ROL/ROR/SHL/SHR/SAR
+        if op == 0xC1 || op == 0xD1 || op == 0xD3 {
             let Some(mlen) = modrm_extra_len(win, pos) else {
                 return (false, insns, None);
             };
-            if pos + mlen + 1 > n {
+            let extra_imm = if op == 0xC1 { 1usize } else { 0usize };
+            if pos + mlen + extra_imm > n {
                 return (false, insns, None);
             }
             let Some(modrm) = at(win, pos) else {
@@ -1156,16 +1224,40 @@ fn eval_x64_slice_reg(win: &[u8], start: usize, target_reg: usize) -> (bool, usi
             let m = (modrm >> 6) & 3;
             let subop = (modrm >> 3) & 7;
             let rm = ((modrm & 7) as usize) | rex_b;
-            let Some(cnt_b) = at(win, pos + mlen) else {
-                return (false, insns, None);
+            let cnt_opt: Option<u32> = if op == 0xC1 {
+                at(win, pos + mlen).map(|b| (b & if rex_w { 63 } else { 31 }) as u32)
+            } else if op == 0xD1 {
+                Some(1u32)
+            } else {
+                reg_get(&regs, 1).map(|cl| ((cl as u8) & if rex_w { 63 } else { 31 }) as u32)
             };
-            let cnt = (cnt_b & if rex_w { 63 } else { 31 }) as u32;
-            pos += mlen + 1;
+            pos += mlen + extra_imm;
             if m == 3 {
-                let next_val = reg_get(&regs, rm).and_then(|v| match subop {
-                    4 => Some(v.wrapping_shl(cnt) & mask),
-                    5 => Some(v.wrapping_shr(cnt) & mask),
-                    _ => None,
+                let next_val = cnt_opt.and_then(|cnt| {
+                    reg_get(&regs, rm).and_then(|v| match subop {
+                        0 => Some(if rex_w {
+                            v.rotate_left(cnt)
+                        } else {
+                            (v as u32).rotate_left(cnt) as u64
+                        }),
+                        1 => Some(if rex_w {
+                            v.rotate_right(cnt)
+                        } else {
+                            (v as u32).rotate_right(cnt) as u64
+                        }),
+                        4 => Some(v.wrapping_shl(cnt) & mask),
+                        5 => Some(if rex_w {
+                            v.wrapping_shr(cnt)
+                        } else {
+                            (v as u32).wrapping_shr(cnt) as u64
+                        }),
+                        7 => Some(if rex_w {
+                            ((v as i64).wrapping_shr(cnt)) as u64
+                        } else {
+                            ((v as u32 as i32).wrapping_shr(cnt) as u32) as u64
+                        }),
+                        _ => None,
+                    })
                 });
                 reg_set(&mut regs, rm, next_val);
             }
@@ -1203,7 +1295,16 @@ fn eval_x64_slice_reg(win: &[u8], start: usize, target_reg: usize) -> (bool, usi
             };
             pos += 1;
             if op2 == 0x05 {
-                regs[0] = None;
+                if matches!(regs[0], Some(60) | Some(231)) {
+                    // Non-returning exit / exit_group barrier: next function cannot inherit registers!
+                    regs = [None; 16];
+                    stack.clear();
+                    slot_len = 0;
+                } else {
+                    regs[0] = None;
+                    regs[1] = None;
+                    regs[11] = None;
+                }
                 continue;
             }
             if op2 == 0x0B {
@@ -1247,7 +1348,50 @@ fn eval_x64_slice_reg(win: &[u8], start: usize, target_reg: usize) -> (bool, usi
                 }
                 continue;
             }
-            if matches!(op2, 0xB6 | 0xB7 | 0xBE | 0xBF) || (0x40..=0x4F).contains(&op2) {
+            // BSWAP r32 / r64 (`0F C8..CF`)
+            if (0xC8..=0xCF).contains(&op2) {
+                let dst = ((op2 - 0xC8) as usize) | rex_b;
+                let next_val = reg_get(&regs, dst).map(|v| {
+                    if rex_w {
+                        v.swap_bytes()
+                    } else {
+                        (v as u32).swap_bytes() as u64
+                    }
+                });
+                reg_set(&mut regs, dst, next_val);
+                continue;
+            }
+            if matches!(op2, 0xB6 | 0xB7 | 0xBE | 0xBF) {
+                let Some(mlen) = modrm_extra_len(win, pos) else {
+                    return (false, insns, None);
+                };
+                let Some(modrm) = at(win, pos) else {
+                    return (false, insns, None);
+                };
+                let m = (modrm >> 6) & 3;
+                let reg = (((modrm >> 3) & 7) as usize) | rex_r;
+                let rm_raw = (modrm & 7) as usize;
+                pos += mlen;
+                if m == 3 {
+                    let src_val = if matches!(op2, 0xB6 | 0xBE) && rex == 0 && rm_raw >= 4 {
+                        reg_get(&regs, rm_raw - 4).map(|v| (v >> 8) & 0xFF)
+                    } else {
+                        reg_get(&regs, rm_raw | rex_b)
+                    };
+                    let next_val = src_val.map(|v| match op2 {
+                        0xB6 => v & 0xFF,
+                        0xB7 => v & 0xFFFF,
+                        0xBE => sign_ext8(v as u8) & mask,
+                        0xBF => ((v as u16 as i16) as i64 as u64) & mask,
+                        _ => v,
+                    });
+                    reg_set(&mut regs, reg, next_val);
+                } else {
+                    reg_set(&mut regs, reg, None);
+                }
+                continue;
+            }
+            if (0x40..=0x4F).contains(&op2) {
                 let Some(mlen) = modrm_extra_len(win, pos) else {
                     return (false, insns, None);
                 };
@@ -1507,21 +1651,21 @@ fn slice_x64_syscalls_ext(
             if win.is_empty() {
                 continue;
             }
-            let mut resolved_direct = false;
+            let mut resolved_val: Option<u32> = None;
             for s in 0..win.len() {
                 let (ok, _, rax) = eval_x64_slice_reg(win, s, 0);
                 if ok {
                     if let Some(v) = rax {
                         if v <= 512 {
                             recovered.insert(v as u32);
-                            resolved_direct = true;
+                            resolved_val = Some(v as u32);
                             break;
                         }
                     }
                 }
             }
 
-            if !resolved_direct && trampolines.len() < 16 {
+            if (resolved_val.is_none() || resolved_val == Some(0)) && trampolines.len() < 16 {
                 // Check for indirect syscall trampoline (`mov eax, edi; ...; syscall`)
                 if let Some(tramp) = detect_x64_syscall_trampoline(buf, idx, base_vma) {
                     if !trampolines.contains(&tramp) {
@@ -2459,22 +2603,29 @@ struct PtLoad {
 fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     let mut signals: Vec<(String, f64, String, String)> = Vec::new();
     let mut recovered_views: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut coverage_gaps: Vec<String> = Vec::new();
 
     if data.len() < 52 {
+        coverage_gaps.push("elf:malformed_header:truncated_ehdr".to_string());
         return Stage3Result {
             format: "elf".to_string(),
+            coverage_gaps,
             ..Default::default()
         };
     }
     let (Some(ei_class), Some(ei_data)) = (at(data, 4), at(data, 5)) else {
+        coverage_gaps.push("elf:malformed_header:truncated_ehdr".to_string());
         return Stage3Result {
             format: "elf".to_string(),
+            coverage_gaps,
             ..Default::default()
         };
     };
     if (ei_class != 1 && ei_class != 2) || (ei_data != 1 && ei_data != 2) {
+        coverage_gaps.push("elf:malformed_header:invalid_ident".to_string());
         return Stage3Result {
             format: "elf".to_string(),
+            coverage_gaps,
             ..Default::default()
         };
     }
@@ -2482,18 +2633,20 @@ fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     let le = ei_data == 1;
     let hdr_size = if wide { 64 } else { 52 };
     if data.len() < hdr_size {
+        coverage_gaps.push("elf:malformed_header:truncated_ehdr".to_string());
         return Stage3Result {
             format: "elf".to_string(),
+            coverage_gaps,
             ..Default::default()
         };
     }
 
     let e_type = r_u16(data, 16, le).unwrap_or(0);
     let e_machine = r_u16(data, 18, le).unwrap_or(0);
-    let (e_phoff, e_shoff, e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx) = if wide {
+    let (e_phoff_u64, e_shoff_u64, e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx) = if wide {
         (
-            r_u64(data, 32, le).unwrap_or(0) as usize,
-            r_u64(data, 40, le).unwrap_or(0) as usize,
+            r_u64(data, 32, le).unwrap_or(0),
+            r_u64(data, 40, le).unwrap_or(0),
             r_u16(data, 54, le).unwrap_or(0) as usize,
             r_u16(data, 56, le).unwrap_or(0) as usize,
             r_u16(data, 58, le).unwrap_or(0) as usize,
@@ -2502,8 +2655,8 @@ fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
         )
     } else {
         (
-            r_u32(data, 28, le).unwrap_or(0) as usize,
-            r_u32(data, 32, le).unwrap_or(0) as usize,
+            r_u32(data, 28, le).unwrap_or(0) as u64,
+            r_u32(data, 32, le).unwrap_or(0) as u64,
             r_u16(data, 42, le).unwrap_or(0) as usize,
             r_u16(data, 44, le).unwrap_or(0) as usize,
             r_u16(data, 46, le).unwrap_or(0) as usize,
@@ -2511,9 +2664,50 @@ fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
             r_u16(data, 50, le).unwrap_or(0) as usize,
         )
     };
+    let e_phoff = usize::try_from(e_phoff_u64).unwrap_or(usize::MAX);
+    let e_shoff = usize::try_from(e_shoff_u64).unwrap_or(usize::MAX);
     let exp_phent = if wide { 56 } else { 32 };
     let exp_shent = if wide { 64 } else { 40 };
-    let has_parse_warnings = e_phnum > MAX_PHNUM || e_shnum > MAX_SHNUM;
+    let data_len_u64 = data.len() as u64;
+
+    if e_phnum > 0 {
+        if e_phnum > MAX_PHNUM {
+            coverage_gaps.push("elf:malformed_header:e_phnum_limit".to_string());
+        }
+        if e_phentsize < exp_phent || e_phentsize > 256 {
+            coverage_gaps.push("elf:malformed_header:e_phentsize_invalid".to_string());
+        } else {
+            let ph_tbl_sz = (e_phnum as u64).checked_mul(e_phentsize as u64);
+            let ph_oob = e_phoff_u64 == 0
+                || ph_tbl_sz
+                    .and_then(|sz| e_phoff_u64.checked_add(sz))
+                    .is_none_or(|end| end > data_len_u64);
+            if ph_oob {
+                coverage_gaps.push("elf:malformed_header:phdr_oob".to_string());
+            }
+        }
+    }
+    if e_shnum > 0 {
+        if e_shnum > MAX_SHNUM {
+            coverage_gaps.push("elf:malformed_header:e_shnum_limit".to_string());
+        }
+        if e_shentsize < exp_shent || e_shentsize > 256 {
+            coverage_gaps.push("elf:malformed_header:e_shentsize_invalid".to_string());
+        } else {
+            let sh_tbl_sz = (e_shnum as u64).checked_mul(e_shentsize as u64);
+            let sh_oob = e_shoff_u64 == 0
+                || sh_tbl_sz
+                    .and_then(|sz| e_shoff_u64.checked_add(sz))
+                    .is_none_or(|end| end > data_len_u64);
+            if sh_oob {
+                coverage_gaps.push("elf:malformed_header:shdr_oob".to_string());
+            }
+        }
+        if e_shstrndx != 0 && e_shstrndx != 0xFFFF && e_shstrndx >= e_shnum {
+            coverage_gaps.push("elf:malformed_header:e_shstrndx_oob".to_string());
+        }
+    }
+    let has_parse_warnings = !coverage_gaps.is_empty();
 
     // 1. Program Headers
     let mut pt_loads: Vec<PtLoad> = Vec::new();
@@ -2523,6 +2717,7 @@ fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     let mut interp_str = String::new();
     let mut has_rwx = false;
     let mut has_exec_stack = false;
+    let mut has_relro = false;
     let mut max_phdr_end = hdr_size;
 
     if e_phnum > 0 && e_phentsize >= exp_phent && e_phentsize <= 256 && e_phoff > 0 && e_phoff < data.len() {
@@ -2578,6 +2773,8 @@ fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
                 }
             } else if p_type == PT_GNU_STACK && (p_flags & PF_X) != 0 {
                 has_exec_stack = true;
+            } else if p_type == PT_GNU_RELRO {
+                has_relro = true;
             }
         }
     }
@@ -2610,20 +2807,32 @@ fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
         }
         if e_shstrndx < sh_count {
             let s_off = e_shoff + e_shstrndx * e_shentsize;
-            let (str_off, str_sz) = if wide {
+            let (str_off_u64, str_sz_u64) = if wide {
                 (
-                    r_u64(data, s_off + 24, le).unwrap_or(0) as usize,
-                    r_u64(data, s_off + 32, le).unwrap_or(0) as usize,
+                    r_u64(data, s_off + 24, le).unwrap_or(0),
+                    r_u64(data, s_off + 32, le).unwrap_or(0),
                 )
             } else {
                 (
-                    r_u32(data, s_off + 16, le).unwrap_or(0) as usize,
-                    r_u32(data, s_off + 20, le).unwrap_or(0) as usize,
+                    r_u32(data, s_off + 16, le).unwrap_or(0) as u64,
+                    r_u32(data, s_off + 20, le).unwrap_or(0) as u64,
                 )
             };
+            let str_off = usize::try_from(str_off_u64).unwrap_or(usize::MAX);
+            let str_sz = usize::try_from(str_sz_u64).unwrap_or(usize::MAX);
+            if str_sz_u64 > 0
+                && str_off_u64
+                    .checked_add(str_sz_u64)
+                    .is_none_or(|end| end > data_len_u64)
+            {
+                coverage_gaps.push("elf:malformed_header:shstrtab_oob".to_string());
+            }
             if str_off < data.len() && str_sz > 0 {
                 let end = str_off.saturating_add(str_sz.min(262144)).min(data.len());
                 shstr_slice = data.get(str_off..end).unwrap_or(&[]);
+                if !shstr_slice.is_empty() && str_sz <= 262144 && shstr_slice.last() != Some(&0) {
+                    coverage_gaps.push("elf:malformed_header:shstrtab_unterminated".to_string());
+                }
             }
         }
         for i in 0..sh_count {
@@ -2669,6 +2878,7 @@ fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
             signals,
             recovered_views,
             syscalls: Vec::new(),
+            coverage_gaps,
         };
     }
 
@@ -3541,7 +3751,72 @@ fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
         }
     }
 
-    // 11. Calibrated In-Memory Execution Check (zero FP on /usr/bin/flatpak!)
+    // 11. Calibrated In-Memory Execution & Linker Interposition Checks
+    if syscalls.contains(&319)
+        && syscalls.contains(&41)
+        && syscalls.contains(&42)
+        && !syscalls.contains(&322)
+        && !has_symtab
+        && !has_interp
+        && !is_go
+    {
+        signals.push((
+            "elf.raw_syscall_fileless_net".to_string(),
+            8.5,
+            "T1620".to_string(),
+            "Stripped static ELF combines inline raw syscalls memfd_create + socket + connect".to_string(),
+        ));
+    }
+
+    let has_build_id = sections.contains_key(".note.gnu.build-id");
+    let has_dlsym = !dynstr_slice.is_empty()
+        && (memmem::find(dynstr_slice, b"\0dlsym\0").is_some()
+            || dynstr_slice.starts_with(b"dlsym\0"));
+    if has_dlsym && (!is_legit_shared_lib || has_exec_stack || !has_relro) {
+        let mut rodata_hook_hits: Vec<&str> = Vec::new();
+        let hook_targets: &[(&[u8], &str)] = &[
+            (b"getdents64\0", "getdents64"),
+            (b"getdents\0", "getdents"),
+            (b"readdir64\0", "readdir64"),
+            (b"readdir\0", "readdir"),
+            (b"openat64\0", "openat64"),
+            (b"openat\0", "openat"),
+            (b"pam_authenticate\0", "pam_authenticate"),
+            (b"pam_sm_authenticate\0", "pam_sm_authenticate"),
+        ];
+        if let Some(&(_, _, ro_off, ro_sz)) = sections.get(".rodata") {
+            if ro_off < data.len() && ro_sz > 0 {
+                let end = ro_off.saturating_add(ro_sz.min(262144)).min(data.len());
+                let ro_sl = data.get(ro_off..end).unwrap_or(&[]);
+                for &(needle, label) in hook_targets {
+                    if let Some(pos) = memmem::find(ro_sl, needle) {
+                        if pos == 0 || ro_sl.get(pos - 1) == Some(&0) {
+                            rodata_hook_hits.push(label);
+                        }
+                    }
+                }
+            }
+        }
+        let has_rtld_next_pattern = exec_chunks.iter().any(|c| {
+            let cap = c.get(..c.len().min(65536)).unwrap_or(c);
+            memmem::find(cap, b"\x48\xc7\xc7\xff\xff\xff\xff").is_some()
+                || memmem::find(cap, b"\x48\x83\xcf\xff").is_some()
+        }) || memmem::find(dynstr_slice, b"RTLD_NEXT").is_some();
+
+        if rodata_hook_hits.len() >= 2
+            && (has_rtld_next_pattern || has_exec_stack || !has_relro || !has_build_id)
+        {
+            signals.push((
+                "elf.rtld_next_interposition".to_string(),
+                8.5,
+                "T1574.006".to_string(),
+                format!(
+                    "ELF shared object combines dlsym interposition with hooked targets {rodata_hook_hits:?} (rtld_next={has_rtld_next_pattern}, exec_stack={has_exec_stack}, relro={has_relro}, build_id={has_build_id})"
+                ),
+            ));
+        }
+    }
+
     if !is_legit_dynamic_runtime {
         let body = data.get(..data.len().min(512 * 1024)).unwrap_or(data);
         let body_low: Vec<u8> = body.iter().map(|b| b.to_ascii_lowercase()).collect();
@@ -3568,6 +3843,7 @@ fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
         signals,
         recovered_views,
         syscalls: sc_vec,
+        coverage_gaps,
     }
 }
 
@@ -3920,6 +4196,7 @@ fn analyze_pyc(data: &[u8]) -> Stage3Result {
         signals,
         recovered_views,
         syscalls: Vec::new(),
+        coverage_gaps: Vec::new(),
     }
 }
 
@@ -4127,6 +4404,7 @@ fn analyze_wasm(data: &[u8]) -> Stage3Result {
         signals,
         recovered_views,
         syscalls: Vec::new(),
+        coverage_gaps: Vec::new(),
     }
 }
 
@@ -4242,6 +4520,7 @@ fn analyze_jvm_class(data: &[u8]) -> Stage3Result {
         signals,
         recovered_views,
         syscalls: Vec::new(),
+        coverage_gaps: Vec::new(),
     }
 }
 
@@ -4304,6 +4583,7 @@ fn analyze_lua_bc(data: &[u8]) -> Stage3Result {
         signals,
         recovered_views,
         syscalls: Vec::new(),
+        coverage_gaps: Vec::new(),
     }
 }
 
