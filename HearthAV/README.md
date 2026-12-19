@@ -27,7 +27,7 @@ You don’t have to change any settings before your first scan.
 - **Scan a folder…** also checks subfolders. Use it to check Documents, Pictures or a folder you copied from another computer.
 - **Stop scan** ends the current scan. Files still waiting won’t be checked.
 
-Background checks cover common download locations, selected startup items, browser add-ons and running apps. HearthAV also watches for many changes to documents in a short time. Use **Scan a folder…** to check the contents of your documents.
+Background checks cover common download locations, selected startup items, browser add-ons, running apps and local early-warning intrusion traps ([deception.py](deception.py)). HearthAV also watches for many changes to documents in a short time. Use **Scan a folder…** to check the contents of your documents.
 
 If you turned off sign-in checks, **Start watching** checks for changes until you choose **Stop watching** or close the window. To change what starts automatically, reopen setup. The unified service runs separately. Switching to **File scanner** removes that service and any firewall rules you added through HearthAV.
 
@@ -39,6 +39,7 @@ Open **Activity** and select a row. Read the advice, filename and reason before 
 
 | Warning | What it means | What to do |
 | --- | --- | --- |
+| **Major intrusion alert** | High-confidence intrusion traps crossed HearthAV’s statistical threshold (`deception.major`). | **Disconnect from the network immediately**, run a full scan (`hearthav scan ~`), and run an offline scan from trusted recovery media ([RECOVERY.md](RECOVERY.md)). Cannot be marked safe via MCP. |
 | **Possible threat** | The scanner found a pattern associated with a known threat. | Keep the file closed. Consider **Quarantine…** while you check the source. |
 | **Needs review** | Something looked unusual. A legitimate app can cause this too. | Choose **Investigate** to see related events. Ask for help if you’re unsure. |
 | **Change** | HearthAV noticed a change, such as a new startup item. | Check whether you just installed or updated something. |
@@ -140,6 +141,7 @@ Expect `enabled` and `active`. HearthAV checks for database changes every five m
 | Documents and Pictures | A burst of changes to 30 distinct files with recognized document or media extensions in 10 seconds raises a review alert. These folders receive no routine content scan. Downloads and Desktop also receive burst checks. |
 | Running processes | At the default plugged-in interval of three seconds, the monitor samples visible processes belonging to your user. It reviews executable paths and selected interpreter arguments. It also samples file-backed executable mappings for temporary paths or deleted files in your home directory. The mapping check reads metadata only. Short-lived activity can escape sampling. |
 | Browser code | Selected browser extension files and native messaging registrations. See [what this covers](INSPECTION.md#browser-files). |
+| Intrusion traps | Standard installations provision per-host early-warning traps ([deception.py](deception.py)): HMAC-selected dormant real files, organic-aged credential and mutation-only ransomware decoys, local ephemeral TCP/Unix canary sockets, and anti-reconnaissance meta-traps. Run `hearthav decoy status` to inspect statistical state or `hearthav decoy retire <path>` to arm a retired real credential. Crossing the Wald SPRT / Vovk martingale / Fisher multi-pillar threshold raises a critical `deception.major` alert advising network disconnect, a full scan, and an offline scan. |
 | Execution attempts | Only an administrator-enabled [barrier](SHIELD.md) blocks direct launches in marked Downloads directories. The updated listener attempts to mark new subdirectories. Check for gaps before relying on it. |
 | Any other local file or folder | Choose **Scan file** or **Scan folder**. Only scan folders you trust HearthAV to read. |
 
