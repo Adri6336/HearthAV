@@ -156,6 +156,16 @@ def show_status():
             return 2
     if d["last_drained"]:
         print("Last queue completion", events.format_time(d["last_drained"]))
+    decoy = d.get("deception")
+    if isinstance(decoy, dict) and decoy.get("active"):
+        print(f"Intrusion traps · {decoy.get('managed_decoys', 0)} decoys · "
+              f"{decoy.get('armed_cold_files', 0)} dormant files · "
+              f"{decoy.get('zombie_credentials', 0)} retired keys · "
+              f"{decoy.get('active_listeners', 0)} local listeners")
+        if decoy.get("major_alert"):
+            print("CRITICAL  Intrusion trap threshold reached. Disconnect from the network, "
+                  "run a full scan, and run an offline scan from trusted recovery media.")
+            return 2
     if d.get("audit",{}).get("valid") is False:
         print("CRITICAL  Activity journal verification failed.")
         return 2
@@ -233,6 +243,9 @@ def main():
     if sys.argv[1:2] == ["audit"]:
         import audit
         return audit.cli(sys.argv[2:])
+    if sys.argv[1:2] == ["decoy"]:
+        import deception
+        return deception.cli(sys.argv[2:])
     parser = argparse.ArgumentParser(description="HearthAV · local Linux desktop scanner")
     parser.add_argument("--version", action="version", version=f"HearthAV {guard.RELEASE}")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -249,6 +262,7 @@ def main():
     commands.add_parser("intake", help="hold a managed download, check it or preview escaped text")
     commands.add_parser("preserve", help="create, verify or recover a copy of an offline Documents snapshot")
     commands.add_parser("audit", help="query JSON history or manage safe decisions")
+    commands.add_parser("decoy", help="inspect or manage local intrusion traps")
     mcp = commands.add_parser("mcp", help="serve local audit tools over MCP stdio")
     mcp.add_argument("--allow-decisions", action="store_true", help="allow exact mark-safe and undo-safe tools")
     mcp.add_argument("--include-details", action="store_true",

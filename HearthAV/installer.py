@@ -371,7 +371,12 @@ def main():
                     "The optional profile must match the enrolled account.")
         dependencies()
         layout = legacy_layout(home)
-        state_folder(home, user.pw_uid)
+        state_path = state_folder(home, user.pw_uid)
+        try:
+            import deception
+            deception.provision(home, state_path)
+        except (OSError, ValueError):
+            pass
         receipt("install_verified", package_sha256=guard.sha(blob))
         print("Installing system files and enabling the boot scanner, guard, FreshClam and desktop relay.")
     else:

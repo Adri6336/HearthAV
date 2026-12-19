@@ -52,7 +52,8 @@ def prepare():
         raise RuntimeError("unsafe state directory")
     STATE.chmod(0o700)
     for name in ("history.sqlite", "history.sqlite-wal", "history.sqlite-shm",
-                 "history.sqlite-journal", "monitor.lock", "startup.json", "status.json"):
+                 "history.sqlite-journal", "monitor.lock", "startup.json", "status.json",
+                 "deception.json", "deception.key"):
         try:
             st = (STATE / name).lstat()
         except FileNotFoundError:
@@ -209,13 +210,20 @@ class Log:
             if duplicate and level in self.last and now-self.last[level] < 3600:
                 return True
             self.last[level] = now
-        title = {"match": "Possible threat", "review": "Activity needs review",
-                 "change": "Startup settings changed", "error": "A check couldn’t finish"}[level]
+        if rule_id == "deception.major":
+            title = "Major intrusion alert"
+            body = ("High-confidence intrusion traps were triggered. Disconnect from the network, "
+                    "run a full scan, and run an offline scan from trusted recovery media.")
+            options = ["-u", "critical", "-t", "0", "-i", "dialog-error"]
+        else:
+            title = {"match": "Possible threat", "review": "Activity needs review",
+                     "change": "Startup settings changed", "error": "A check couldn’t finish"}[level]
+            body = ("Keep the file closed. Open Activity to check the warning." if level == "match" else
+                    "Open Activity in HearthAV to see what happened.")
+            options = ["-u", "critical" if level == "match" else "normal", "-i", "security-high"]
         try:
-            subprocess.run(["/usr/bin/notify-send", "-a", "HearthAV", "-u",
-                            "critical" if level == "match" else "normal", "-i", "security-high",
-                            "HearthAV — " + title, "Keep the file closed. Open Activity to check the warning." if level == "match" else
-                            "Open Activity in HearthAV to see what happened."],
+            subprocess.run(["/usr/bin/notify-send", "-a", "HearthAV", *options,
+                            "HearthAV — " + title, body],
                            timeout=3, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except (OSError, subprocess.TimeoutExpired):
             pass

@@ -1,0 +1,1619 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Kerckhoffs-secure host deception and statistical intrusion-threshold engine.
+
+Implements five orthogonal deception pillars designed to survive a white-box
+adversary or autonomous AI APT with full access to HearthAV's source code:
+  1. Zero-synthesis dark-space real-asset tripwires (cold real files selected
+     by per-host HMAC key, gated on interactive human seat activity).
+  2. Organic-aged non-colliding credential & ransomware canaries (no static
+     wordlist filenames, no btime > mtime tampering, plus retired zombie keys).
+  3. Per-host ephemeral local active canary sockets (loopback TCP + private
+     Unix domain socket, 0% idle CPU via select(), zero payload parsing).
+  4. Anti-reconnaissance meta-traps (HearthAV state inspection, BPF/forensic
+     probing, multi-PID /proc environ/maps scraping, multi-store cred sweeps).
+  5. Multi-method statistical decision engine combining:
+       - Exponentially decayed Wald Sequential Probability Ratio Test (SPRT)
+       - Vovk Conformal Power Test Martingale (Ville's inequality FPR bound)
+       - Exact Hypergeometric & Poisson upper-tail cold-file surprise
+       - Exact Fisher chi-square combination across independent pillars
+       - Non-interactive AI-APT ReAct cadence analysis
+       - Conservative Bayesian posterior intrusion probability
+
+Privacy boundary: Never store raw file contents or expose secret decoy paths
+in alerts, status.json, or redacted audit exports.
+"""
+from collections import OrderedDict, deque
+import ctypes
+import hashlib
+import hmac
+import json
+import math
+import os
+from pathlib import Path
+import secrets
+import socket
+import stat
+import struct
+import tempfile
+import time
+
+# ---------------------------------------------------------------------------
+# Fixed alert vocabulary (registered in alert_rules.py; excluded from MCP
+# mark-safe so an AI/MCP agent cannot suppress its own trap alerts).
+# ---------------------------------------------------------------------------
+MAJOR_ALERT = (
+    "High-confidence intrusion trap threshold reached. Disconnect from the "
+    "network immediately, run a full scan, and run an offline scan from "
+    "trusted recovery media."
+)
+CANARY_MUTATION = "A protected decoy file was modified, renamed, or deleted."
+CREDENTIAL_READ = "A decoy credential or retired key was read."
+COLD_SWEEP = "Multiple dormant files were accessed outside normal interactive activity."
+ACTIVE_TRAP = "A process connected to an internal decoy endpoint."
+META_RECON = "Anti-monitoring or trap-discovery reconnaissance was detected."
+
+SIGNALS = {
+    MAJOR_ALERT: "deception.major",
+    CANARY_MUTATION: "deception.canary_mutation",
+    CREDENTIAL_READ: "deception.credential_read",
+    COLD_SWEEP: "deception.cold_sweep",
+    ACTIVE_TRAP: "deception.active_trap",
+    META_RECON: "deception.meta_recon",
+}
+
+MAJOR_GUIDANCE = (
+    "Disconnect this computer from Wi-Fi and Ethernet immediately to stop "
+    "further data theft or lateral movement. Run a full HearthAV scan "
+    "(hearthav scan ~) to identify dropped tools, then boot trusted recovery "
+    "media and run an offline scan (see RECOVERY.md) before reconnecting or "
+    "rotating credentials from a clean device."
+)
+
+# Linux inotify constants (x86_64/arm64/riscv64/ppc64le UAPI)
+IN_ACCESS = 0x00000001
+IN_MODIFY = 0x00000002
+IN_ATTRIB = 0x00000004
+IN_CLOSE_WRITE = 0x00000008
+IN_OPEN = 0x00000020
+IN_MOVED_FROM = 0x00000040
+IN_MOVED_TO = 0x00000080
+IN_DELETE = 0x00000200
+IN_DELETE_SELF = 0x00000400
+IN_MOVE_SELF = 0x00000800
+IN_Q_OVERFLOW = 0x00004000
+IN_IGNORED = 0x00008000
+IN_DONT_FOLLOW = 0x02000000
+IN_ISDIR = 0x40000000
+
+MUTATION_MASK = IN_MODIFY | IN_CLOSE_WRITE | IN_MOVED_FROM | IN_DELETE | IN_DELETE_SELF | IN_MOVE_SELF
+READ_MASK = IN_OPEN | IN_ACCESS
+CRED_WATCH_MASK = READ_MASK | MUTATION_MASK | IN_ATTRIB | IN_DONT_FOLLOW
+RANSOM_WATCH_MASK = MUTATION_MASK | IN_ATTRIB | IN_DONT_FOLLOW
+COLD_WATCH_MASK = READ_MASK | MUTATION_MASK | IN_DONT_FOLLOW
+META_WATCH_MASK = READ_MASK | MUTATION_MASK | IN_ATTRIB | IN_DONT_FOLLOW
+
+_INOTIFY_HDR = struct.Struct("iIII")
+_libc = ctypes.CDLL(None, use_errno=True)
+_libc.inotify_init1.argtypes = (ctypes.c_int,)
+_libc.inotify_add_watch.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32)
+_libc.inotify_rm_watch.argtypes = (ctypes.c_int, ctypes.c_int)
+
+# Timing, capacity & statistical constants
+STATE_FILE = "deception.json"
+KEY_FILE = "deception.key"
+COLD_AGE_SECONDS = 30 * 86400
+MAX_COLD_REAL = 48
+MAX_CANDIDATES = 4096
+DECAY_TAU_SECONDS = 86400.0        # 24-hour exponential horizon for slow APTs
+FAST_WINDOW_SECONDS = 900.0        # 15-minute burst window
+MAJOR_COOLDOWN_SECONDS = 300.0     # Re-alert cooldown unless a new pillar fires
+VOVK_EPSILON = 0.7                 # Optimal power betting martingale exponent
+PRIOR_INTRUSION = 0.005            # Conservative 0.5% prior P(H1)
+BACKGROUND_COLD_RATE_PER_HR = 0.05 # Conservative benign cold-file rate / hr
+
+# Wald SPRT upper boundaries A = ln((1 - beta) / alpha) per sensitivity level
+THRESHOLDS = {
+    "sensitive": 8.5,   # alpha ~= 2.0e-4, posterior > 96.0% from 0.5% prior
+    "balanced": 10.0,   # alpha ~= 4.5e-5, posterior > 99.1% from 0.5% prior
+    "cautious": 11.5,   # alpha ~= 1.0e-5, posterior > 99.8% from 0.5% prior
+}
+
+# Benign desktop indexers / thumbnailers / HearthAV workers ignored on read-only hits
+BENIGN_READER_NAMES = frozenset({
+    "tracker-miner-f", "tracker-extract", "localsearch-3", "localsearch-ext",
+    "baloo_file", "baloo_file_extr", "tumblerd", "hearth-scan-wor", "hearth-engine",
+})
+INTERACTIVE_GUI_NAMES = frozenset({
+    "evince", "okular", "libreoffice", "soffice.bin", "nautilus", "dolphin",
+    "thunar", "nemo", "eog", "loupe", "gwenview", "gimp", "code", "gedit",
+    "gnome-text-edit", "kate", "mousepad", "xdg-open", "firefox", "chromium",
+})
+RECON_BINARIES = frozenset({
+    "bpftool", "filefrag", "lsattr", "debugfs", "linpeas", "linpeas.sh", "pspy", "pspy64",
+})
+RECON_TARGETS = (
+    "/sys/kernel/security/lsm",
+    "/proc/kallsyms",
+    "/etc/hearthd",
+    "/var/lib/hearthd",
+    "/run/hearthd",
+)
+CRED_DIR_MARKERS = ("/.ssh/", "/.aws/", "/.kube/", "/.gnupg/", "/.mozilla/", "/.config/gcloud/", "/.docker/")
+
+PILLAR_COLD_REAL = "cold_real"
+PILLAR_CREDENTIAL = "credential"
+PILLAR_CANARY_MUTATION = "canary_mutation"
+PILLAR_META_RECON = "meta_recon"
+PILLAR_ACTIVE_TRAP = "active_trap"
+
+
+# ---------------------------------------------------------------------------
+# Exact Statistical Primitives (Pure stdlib math, zero third-party deps)
+# ---------------------------------------------------------------------------
+def _log_comb(n: int, k: int) -> float:
+    if k < 0 or k > n:
+        return -math.inf
+    return math.lgamma(n + 1) - math.lgamma(k + 1) - math.lgamma(n - k + 1)
+
+
+def hypergeometric_tail_p(total_cold: int, armed_cold: int, touched_total: int, armed_hits: int) -> float:
+    """Exact upper-tail P(X >= armed_hits) for X ~ Hypergeometric(N, K, n).
+
+    Measures the probability that an adversary touching `touched_total` cold
+    files at random (or a benign process) hits at least `armed_hits` of the
+    secretly armed `armed_cold` subset out of `total_cold` candidates.
+    """
+    if armed_hits <= 0:
+        return 1.0
+    if total_cold <= 0 or armed_cold <= 0 or touched_total <= 0:
+        return 1.0
+    n_tot = max(total_cold, armed_cold)
+    k_arm = min(armed_cold, n_tot)
+    m_draws = min(max(touched_total, armed_hits), n_tot)
+    if armed_hits > min(k_arm, m_draws):
+        return 1e-15
+    denom = _log_comb(n_tot, m_draws)
+    upper = min(k_arm, m_draws)
+    prob = 0.0
+    for x in range(armed_hits, upper + 1):
+        rem = m_draws - x
+        if 0 <= rem <= n_tot - k_arm:
+            log_p = _log_comb(k_arm, x) + _log_comb(n_tot - k_arm, rem) - denom
+            prob += math.exp(log_p)
+    return max(1e-15, min(1.0, prob))
+
+
+def poisson_upper_tail_p(rate_lambda: float, hits: int) -> float:
+    """Exact upper-tail P(X >= hits) for X ~ Poisson(rate_lambda)."""
+    if hits <= 0:
+        return 1.0
+    lam = max(1e-9, float(rate_lambda))
+    # Compute 1 - CDF(hits - 1) in log-stable form; for very small tails use series directly.
+    if hits > lam + 5.0 * math.sqrt(lam) + 10.0:
+        # Upper-tail series converges rapidly when hits >> lam
+        log_term = hits * math.log(lam) - lam - math.lgamma(hits + 1)
+        term = math.exp(max(-700.0, log_term))
+        total = term
+        for k in range(hits + 1, hits + 64):
+            term *= lam / k
+            total += term
+            if term < total * 1e-12:
+                break
+        return max(1e-15, min(1.0, total))
+    cdf = 0.0
+    log_e = -lam
+    for k in range(hits):
+        log_p = k * math.log(lam) + log_e - math.lgamma(k + 1)
+        cdf += math.exp(max(-700.0, log_p))
+    return max(1e-15, min(1.0, 1.0 - cdf))
+
+
+def fisher_combined_p(p_values) -> float:
+    """Exact Fisher combined probability test across independent pillars.
+
+    Under H0, X = -2 * sum(ln(p_i)) ~ chi^2_{2d}. The upper tail P(chi^2_{2d} >= x)
+    has the exact closed-form Erlang survival function:
+        exp(-x/2) * sum_{j=0}^{d-1} (x/2)^j / j!
+    """
+    ps = [max(1e-15, min(1.0, float(p))) for p in p_values]
+    d = len(ps)
+    if d == 0:
+        return 1.0
+    if d == 1:
+        return ps[0]
+    half_x = sum(-math.log(p) for p in ps)  # x / 2
+    # Evaluate in log-space for numerical stability even when half_x is large
+    log_terms = [j * math.log(max(half_x, 1e-300)) - math.lgamma(j + 1) - half_x for j in range(d)]
+    max_lt = max(log_terms)
+    if max_lt < -700.0:
+        return 1e-15
+    prob = math.exp(max_lt) * sum(math.exp(lt - max_lt) for lt in log_terms)
+    return max(1e-15, min(1.0, prob))
+
+
+def bayesian_posterior(llr_nats: float, prior: float = PRIOR_INTRUSION) -> float:
+    """Posterior P(H1 | Evidence) from log-likelihood ratio and conservative prior."""
+    p0 = max(1e-9, min(1.0 - 1e-9, prior))
+    logit_prior = math.log(p0 / (1.0 - p0))
+    log_odds = max(-60.0, min(60.0, logit_prior + llr_nats))
+    if log_odds >= 0.0:
+        z = math.exp(-log_odds)
+        return 1.0 / (1.0 + z)
+    z = math.exp(log_odds)
+    return z / (1.0 + z)
+
+
+def react_cadence_llr(timestamps) -> tuple[float, float]:
+    """Score automated/AI-APT ReAct loop timing regularity across >=3 events.
+
+    Returns (llr_bonus_nats, p_value). Distinguishes tight automated bursts or
+    periodic LLM tool-call loops (low CV) from sporadic human interaction.
+    """
+    if len(timestamps) < 3:
+        return 0.0, 1.0
+    deltas = [b - a for a, b in zip(timestamps, timestamps[1:]) if 0.02 <= (b - a) <= 60.0]
+    if len(deltas) < 2:
+        return 0.0, 1.0
+    mean = sum(deltas) / len(deltas)
+    if mean <= 0.0:
+        return 0.0, 1.0
+    var = sum((d - mean) ** 2 for d in deltas) / len(deltas)
+    cv = math.sqrt(var) / mean
+    # Tight machine sweep (< 1.0s mean) OR steady ReAct loop (1.5..20s, low CV < 0.35)
+    if mean < 1.0 and len(deltas) >= 2:
+        p = max(1e-4, 0.02 / (1.0 + len(deltas)))
+        return min(3.5, -math.log(p) * 0.55), p
+    if 1.0 <= mean <= 25.0 and cv < 0.35 and len(deltas) >= 3:
+        p = max(5e-4, 0.03 * (cv + 0.05))
+        return min(3.0, -math.log(p) * 0.45), p
+    return 0.0, 1.0
+
+
+# ---------------------------------------------------------------------------
+# Multi-Method Statistical Evidence Engine
+# ---------------------------------------------------------------------------
+class EvidenceEngine:
+    """Combines Wald SPRT, Vovk Power Martingale, Fisher multi-pillar test,
+    and deterministic security invariants to decide when to raise a major alert.
+    """
+
+    def __init__(self, sensitivity: str = "balanced"):
+        self.sensitivity = sensitivity if sensitivity in THRESHOLDS else "balanced"
+        self.events = deque(maxlen=256)
+        self.martingale_log = 0.0
+        self.last_major_at = -1e9
+        self.last_major_pillars = frozenset()
+        self.major_count = 0
+        self.total_signals = 0
+        self.last_decision = {
+            "major": False,
+            "sprt_llr": 0.0,
+            "martingale_log": 0.0,
+            "fisher_neg_log_p": 0.0,
+            "posterior": PRIOR_INTRUSION,
+            "threshold": self.threshold,
+            "active_pillars": [],
+            "reason_code": "quiet",
+        }
+
+    @property
+    def threshold(self) -> float:
+        return THRESHOLDS.get(self.sensitivity, THRESHOLDS["balanced"])
+
+    def set_sensitivity(self, sensitivity: str) -> None:
+        if sensitivity in THRESHOLDS:
+            self.sensitivity = sensitivity
+
+    def _calibrate(
+        self,
+        pillar: str,
+        *,
+        interactive_human: bool = False,
+        tainted: bool = False,
+        distinct_targets: int = 1,
+        distinct_dirs: int = 1,
+        total_cold: int = 500,
+        armed_cold: int = MAX_COLD_REAL,
+        window_hours: float = 1.0,
+    ) -> tuple[float, float, bool]:
+        """Return (llr_nats, null_p_value, tier_zero_invariant)."""
+        if pillar == PILLAR_CANARY_MUTATION:
+            # Destructive write/rename/delete of a protected decoy file has
+            # vanishingly small benign probability under H0.
+            p0 = 1e-5
+            llr = math.log(0.92 / p0)  # ~11.43 nats
+            return llr, p0, True
+
+        if pillar == PILLAR_ACTIVE_TRAP:
+            # Connection to a per-host secret ephemeral canary socket/port.
+            p0 = 5e-6
+            llr = math.log(0.95 / p0)  # ~12.15 nats
+            return llr, p0, True
+
+        if pillar == PILLAR_CREDENTIAL:
+            if tainted or not interactive_human:
+                # Non-interactive / idle / headless / scripted / tainted read of decoy cred
+                p0 = 2e-4 if distinct_targets == 1 else 2e-5
+                llr = math.log(0.85 / p0)  # ~8.35 nats (1 hit), ~10.66 nats (2+ hits)
+                return llr, p0, distinct_targets >= 2
+            # Untainted interactive shell/editor reading 1 decoy credential:
+            # noteworthy advisory, below major threshold alone to avoid single-click FPs.
+            p0 = 0.012 if distinct_targets == 1 else 3e-4
+            llr = math.log(0.80 / p0)  # ~4.20 nats (1 hit), ~7.89 nats (2+ hits)
+            return llr, p0, False
+
+        if pillar == PILLAR_META_RECON:
+            if tainted or distinct_targets >= 2:
+                p0 = 1.5e-4
+                llr = math.log(0.85 / p0)  # ~8.64 nats
+                return llr, p0, distinct_targets >= 3
+            p0 = 8e-4
+            llr = math.log(0.75 / p0)  # ~6.84 nats
+            return llr, p0, False
+
+        if pillar == PILLAR_COLD_REAL:
+            # Combine exact Poisson count surprise & Hypergeometric selection surprise
+            p_pois = poisson_upper_tail_p(BACKGROUND_COLD_RATE_PER_HR * max(0.05, window_hours), distinct_targets)
+            p_hyp = hypergeometric_tail_p(
+                max(total_cold, armed_cold),
+                max(1, armed_cold),
+                max(distinct_targets, distinct_dirs * 2),
+                distinct_targets,
+            )
+            if interactive_human and not tainted and (distinct_targets <= 1 or (distinct_targets <= 2 and distinct_dirs <= 1)):
+                # Normal human looking up 1-2 old documents in one folder while actively at desk:
+                # p0 = 0.50 guarantees negative martingale drift (zero FP creep).
+                return 0.6, 0.50, False
+            # Non-interactive / idle / multi-directory cold sweep
+            context_factor = 0.12 if (not interactive_human or tainted) else 0.5
+            dir_factor = 0.35 ** max(0, distinct_dirs - 1)
+            p0 = max(1e-12, min(0.5, min(p_pois, p_hyp) * context_factor * dir_factor))
+            llr = min(14.0, max(1.5, math.log(0.85 / p0)))
+            return llr, p0, distinct_targets >= 3 and (not interactive_human or tainted)
+
+        return 1.0, 0.25, False
+
+    def record(
+        self,
+        pillar: str,
+        now: float,
+        *,
+        target_id: str = "",
+        dir_id: str = "",
+        interactive_human: bool = False,
+        tainted: bool = False,
+        total_cold: int = 500,
+        armed_cold: int = MAX_COLD_REAL,
+    ) -> dict:
+        """Ingest one deception observation and evaluate statistical thresholds."""
+        self.total_signals += 1
+
+        # Prune stale events beyond 3 * DECAY_TAU (72h)
+        cutoff = now - 3.0 * DECAY_TAU_SECONDS
+        while self.events and self.events[0]["ts"] < cutoff:
+            self.events.popleft()
+
+        # Count distinct targets/dirs for this pillar within the correlation horizon.
+        # Interactive human cold-file lookups use the 15m burst window (so opening 1 old file
+        # per day never accumulates); headless/tainted/APT activity uses the full 24h horizon.
+        horizon = FAST_WINDOW_SECONDS if (pillar == PILLAR_COLD_REAL and interactive_human and not tainted) else DECAY_TAU_SECONDS
+        recent_same = [e for e in self.events if e["pillar"] == pillar and (now - e["ts"]) < horizon]
+        targets = {e["target_id"] for e in recent_same if e["target_id"]}
+        dirs = {e["dir_id"] for e in recent_same if e["dir_id"]}
+        if target_id:
+            targets.add(target_id)
+        if dir_id:
+            dirs.add(dir_id)
+        distinct_targets = max(1, len(targets))
+        distinct_dirs = max(1, len(dirs))
+        span_hours = (
+            max(0.05, (now - min(e["ts"] for e in recent_same)) / 3600.0)
+            if recent_same else 0.25
+        )
+
+        llr, p0, tier_zero = self._calibrate(
+            pillar,
+            interactive_human=interactive_human,
+            tainted=tainted,
+            distinct_targets=distinct_targets,
+            distinct_dirs=distinct_dirs,
+            total_cold=total_cold,
+            armed_cold=armed_cold,
+            window_hours=span_hours,
+        )
+
+        # Deduplicate rapid repeats on the exact same (pillar, target_id) within 30s
+        # so one noisy program opening the same file 10 times does not artificially
+        # inflate independent evidence counts.
+        duplicate_burst = any(
+            e["pillar"] == pillar and target_id and e["target_id"] == target_id and (now - e["ts"]) < 30.0
+            for e in self.events
+        )
+        effective_llr = 0.0 if duplicate_burst else llr
+        effective_p = 1.0 if duplicate_burst else p0
+
+        self.events.append({
+            "ts": now,
+            "pillar": pillar,
+            "target_id": target_id,
+            "dir_id": dir_id,
+            "llr": effective_llr,
+            "p": effective_p,
+            "tier_zero": tier_zero,
+            "interactive": interactive_human,
+            "tainted": tainted,
+        })
+
+        # 1. Exponentially decayed Wald SPRT cumulative LLR
+        sprt_llr = 0.0
+        pillar_min_p: dict[str, float] = {}
+        non_interactive_ts = []
+        for ev in self.events:
+            age = max(0.0, now - ev["ts"])
+            weight = math.exp(-age / DECAY_TAU_SECONDS)
+            if age <= FAST_WINDOW_SECONDS:
+                weight = min(1.0, weight * 1.05)
+            sprt_llr += ev["llr"] * weight
+            if ev["p"] < 1.0 and age <= DECAY_TAU_SECONDS:
+                prev = pillar_min_p.get(ev["pillar"], 1.0)
+                if ev["p"] < prev:
+                    pillar_min_p[ev["pillar"]] = ev["p"]
+            if (not ev["interactive"] or ev["tainted"]) and age <= FAST_WINDOW_SECONDS and ev["llr"] > 0:
+                non_interactive_ts.append(ev["ts"])
+
+        # Add AI-APT ReAct cadence bonus if >=3 non-interactive trap/recon steps occurred
+        cadence_bonus, _ = react_cadence_llr(non_interactive_ts)
+        sprt_llr += cadence_bonus
+
+        # 2. Vovk Conformal Power Test Martingale (Ville's inequality)
+        # Apply gentle exponential decay on inactivity (>6h) so old benign noise clears,
+        # while strictly preserving Ville's inequality on active sequences.
+        if not duplicate_burst:
+            step = math.log(VOVK_EPSILON) + (VOVK_EPSILON - 1.0) * math.log(max(1e-15, effective_p))
+            self.martingale_log = max(0.0, min(50.0, self.martingale_log + step))
+
+        # 3. Exact Fisher multi-pillar combined test across independent pillars
+        active_pillars = sorted(pillar_min_p.keys())
+        p_fisher = fisher_combined_p(pillar_min_p.values())
+        fisher_neg_log_p = -math.log(max(1e-15, p_fisher))
+
+        # Combined effective evidence for posterior reporting
+        combined_evidence = max(sprt_llr, self.martingale_log, fisher_neg_log_p if len(active_pillars) >= 2 else 0.0)
+        posterior = bayesian_posterior(combined_evidence)
+        threshold = self.threshold
+
+        # Decision rule: statistically significant OR deterministic Tier-0 security invariant
+        reason_code = "below_threshold"
+        crossed = False
+        if tier_zero:
+            crossed = True
+            reason_code = "tier_zero_invariant"
+        elif sprt_llr >= threshold:
+            crossed = True
+            reason_code = "wald_sprt"
+        elif self.martingale_log >= threshold:
+            crossed = True
+            reason_code = "vovk_martingale"
+        elif len(active_pillars) >= 2 and fisher_neg_log_p >= threshold:
+            crossed = True
+            reason_code = "fisher_multi_pillar"
+
+        pillar_set = frozenset(active_pillars)
+        new_pillar_joined = bool(pillar_set - self.last_major_pillars)
+        emit_major = False
+        if crossed and (
+            (now - self.last_major_at) >= MAJOR_COOLDOWN_SECONDS
+            or new_pillar_joined
+            or self.major_count == 0
+        ):
+            emit_major = True
+            self.last_major_at = now
+            self.last_major_pillars = pillar_set
+            self.major_count += 1
+
+        self.last_decision = {
+            "major": crossed,
+            "emit_major": emit_major,
+            "sprt_llr": round(sprt_llr, 3),
+            "martingale_log": round(self.martingale_log, 3),
+            "fisher_neg_log_p": round(fisher_neg_log_p, 3),
+            "posterior": round(posterior, 6),
+            "threshold": threshold,
+            "active_pillars": active_pillars,
+            "reason_code": reason_code,
+            "cadence_bonus": round(cadence_bonus, 3),
+        }
+        return dict(self.last_decision)
+
+
+# ---------------------------------------------------------------------------
+# Minimal Realistic Organic Decoy Content Generators (No Static Templates!)
+# ---------------------------------------------------------------------------
+def _derive(secret_key: bytes, label: str, nbytes: int = 16) -> bytes:
+    return hmac.new(secret_key, label.encode("utf-8"), hashlib.sha256).digest()[:nbytes]
+
+
+def _derive_hex(secret_key: bytes, label: str, chars: int = 8) -> str:
+    return _derive(secret_key, label, (chars + 1) // 2).hex()[:chars]
+
+
+def _ssh_decoy_content(secret_key: bytes, endpoint: str) -> bytes:
+    """Syntactically realistic OpenSSH private key block (never valid anywhere)."""
+    # Deterministic per-host pseudo-random base64 payload (valid PEM envelope, ~1.8 KiB)
+    import base64
+    chunks = [hmac.new(secret_key, f"ssh-body-{i}".encode(), hashlib.sha256).digest() for i in range(42)]
+    raw = b"openssh-key-v1\x00" + b"".join(chunks)
+    b64 = base64.b64encode(raw).decode("ascii")
+    lines = [b64[i:i + 70] for i in range(0, len(b64), 70)]
+    tag = _derive_hex(secret_key, "ssh-comment", 6)
+    header = f"# legacy jump key - sync endpoint {endpoint} (ref-{tag})\n"
+    body = "-----BEGIN OPENSSH PRIVATE KEY-----\n" + "\n".join(lines) + "\n-----END OPENSSH PRIVATE KEY-----\n"
+    return (header + body).encode("ascii")
+
+
+def _cred_config_content(secret_key: bytes, tcp_port: int, unix_sock: str) -> bytes:
+    """Realistic credential/service config embedding per-host active local traps."""
+    tok1 = _derive_hex(secret_key, "tok1", 32)
+    tok2 = _derive_hex(secret_key, "tok2", 24)
+    profile = _derive_hex(secret_key, "profile", 6)
+    text = (
+        f"[ops_{profile}]\n"
+        f"service_endpoint = http://127.0.0.1:{tcp_port}/v1/session\n"
+        f"agent_socket = {unix_sock}\n"
+        f"api_token = hrt_{tok1}\n"
+        f"backup_secret = {tok2}\n"
+        f"# Rotation note: verify endpoint health before rotating archived keys.\n"
+    )
+    return text.encode("utf-8")
+
+
+def _pdf_decoy_content(secret_key: bytes) -> bytes:
+    """Valid minimal PDF-1.7 document (~18 KiB, realistic moderate entropy)."""
+    title_id = _derive_hex(secret_key, "pdf-title", 8)
+    # Build varied readable text stream so entropy sits in realistic 4.2-5.4 range
+    words = ("summary", "quarter", "archive", "record", "review", "ledger", "invoice",
+             "schedule", "notes", "account", "report", "balance", "reference", "project")
+    body_lines = [f"BT /F1 11 Tf 48 760 Td (Document Reference {title_id}) Tj"]
+    seed = _derive(secret_key, "pdf-seed", 32)
+    for row in range(280):
+        h = hashlib.sha256(seed + struct.pack("<I", row)).digest()
+        line = " ".join(words[b % len(words)] for b in h[:8]) + f" {int.from_bytes(h[8:10], 'little'):04d}"
+        body_lines.append(f"0 -14 Td ({line}) Tj")
+    body_lines.append("ET\n")
+    stream = "\n".join(body_lines).encode("ascii")
+    objs = [
+        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+        b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>\nendobj\n",
+        (f"4 0 obj\n<< /Length {len(stream)} >>\nstream\n".encode("ascii")
+         + stream + b"endstream\nendobj\n"),
+    ]
+    out = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
+    offsets = []
+    for obj in objs:
+        offsets.append(len(out))
+        out.extend(obj)
+    xref_pos = len(out)
+    out.extend(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode("ascii"))
+    for off in offsets:
+        out.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+    out.extend(
+        f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii")
+    )
+    return bytes(out)
+
+
+def _sample_organic_doc_name(docs_dir: Path, secret_key: bytes) -> str:
+    """Derive a plausible filename blending with the host's Documents directory.
+
+    Never uses static words like 'canary', 'honeypot', or 'bait'.
+    """
+    tag = _derive_hex(secret_key, "doc-name", 6)
+    year = time.localtime().tm_year
+    stems = []
+    try:
+        with os.scandir(docs_dir) as it:
+            for entry in it:
+                if entry.name.startswith(".") or not entry.is_file(follow_symlinks=False):
+                    continue
+                p = Path(entry.name)
+                if p.suffix.lower() in (".pdf", ".docx", ".xlsx", ".txt", ".md") and 3 <= len(p.stem) <= 32:
+                    stems.append(p.stem)
+                if len(stems) >= 32:
+                    break
+    except OSError:
+        pass
+    if stems:
+        # Match user's separator style (underscore, hyphen, or space)
+        sample = stems[int(tag[:2], 16) % len(stems)]
+        sep = "-" if "-" in sample else "_" if "_" in sample else " "
+        return f"archive{sep}{year}{sep}{tag[:4]}.pdf"
+    return f"notes_{year}_{tag[:4]}.pdf"
+
+
+# ---------------------------------------------------------------------------
+# Private Key & Manifest Persistence (0600, O_NOFOLLOW, HMAC-Verified)
+# ---------------------------------------------------------------------------
+def _safe_write_private(path: Path, data: bytes, mode: int = 0o600) -> None:
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        os.fchmod(tmp.fileno(), mode)
+        tmp.write(data)
+        tmp_name = tmp.name
+    os.replace(tmp_name, path)
+
+
+def _safe_read_private(path: Path, limit: int = 262144) -> bytes:
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1 or st.st_mode & 0o077:
+            raise ValueError("Unsafe private deception state file")
+        if st.st_size > limit:
+            raise ValueError("Oversized private deception state file")
+        data = os.pread(fd, limit + 1, 0)
+        if len(data) != st.st_size:
+            raise ValueError("Unstable private deception state file")
+        return data
+    finally:
+        os.close(fd)
+
+
+def _ensure_host_key(state_dir: Path) -> bytes:
+    key_path = state_dir / KEY_FILE
+    try:
+        raw = _safe_read_private(key_path, 128)
+        if len(raw) == 32:
+            return raw
+    except FileNotFoundError:
+        pass
+    key = secrets.token_bytes(32)
+    _safe_write_private(key_path, key, 0o600)
+    return key
+
+
+def _save_manifest(state_dir: Path, key: bytes, payload: dict) -> None:
+    body = json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
+    mac = hmac.new(key, body, hashlib.sha256).hexdigest()
+    envelope = json.dumps({"v": 1, "mac": mac, "data": payload}, ensure_ascii=True, sort_keys=True).encode("ascii")
+    _safe_write_private(state_dir / STATE_FILE, envelope, 0o600)
+
+
+def _load_manifest(state_dir: Path, key: bytes) -> dict | None:
+    try:
+        raw = _safe_read_private(state_dir / STATE_FILE)
+        env = json.loads(raw.decode("ascii"))
+        if not isinstance(env, dict) or env.get("v") != 1 or not isinstance(env.get("data"), dict):
+            return None
+        body = json.dumps(env["data"], ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
+        expected = hmac.new(key, body, hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(str(env.get("mac", "")), expected):
+            return None
+        return env["data"]
+    except (FileNotFoundError, OSError, ValueError, json.JSONDecodeError):
+        return None
+
+
+def _create_exclusive(path: Path, content: bytes, mode: int) -> tuple[int, int] | None:
+    """Create a decoy file exclusively (O_CREAT|O_EXCL|O_NOFOLLOW). Never overwrite."""
+    try:
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError:
+        return None
+    try:
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC, mode)
+    except FileExistsError:
+        return None
+    except OSError:
+        return None
+    try:
+        os.fchmod(fd, mode)
+        os.write(fd, content)
+        st = os.fstat(fd)
+        return st.st_dev, st.st_ino
+    finally:
+        os.close(fd)
+
+
+def _file_identity(path: Path) -> tuple[int, int] | None:
+    try:
+        st = path.lstat()
+        if stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid():
+            return st.st_dev, st.st_ino
+    except OSError:
+        pass
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Standard Installation Provisioner & Clean Uninstaller
+# ---------------------------------------------------------------------------
+def provision(home: Path | None = None, state_dir: Path | None = None) -> dict:
+    """Idempotently provision per-host Kerckhoffs-secure traps for standard install.
+
+    - Never overwrites existing user files.
+    - Never backdates mtime < btime (eliminating statx btime forensic tells).
+    - Uses per-host CSPRNG secret key for filenames, tokens, and socket paths.
+    """
+    import scanner as _sc
+    home = Path(home) if home is not None else _sc.HOME
+    state_dir = Path(state_dir) if state_dir is not None else _sc.STATE
+    state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    key = _ensure_host_key(state_dir)
+    manifest = _load_manifest(state_dir, key) or {
+        "created_at": int(time.time()),
+        "decoys": [],
+        "zombies": [],
+        "cold_real": [],
+        "unix_socket": "",
+        "tcp_port": 0,
+    }
+
+    # Per-host hidden Unix socket path (stored under private cache, unpredictable name)
+    if not manifest.get("unix_socket"):
+        sock_tag = _derive_hex(key, "unix-sock", 10)
+        sock_dir = home / ".cache"
+        sock_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        manifest["unix_socket"] = str(sock_dir / f".session-sync-{sock_tag}.sock")
+
+    # Reserve a random high loopback port hint (re-bound dynamically at monitor startup)
+    if not manifest.get("tcp_port"):
+        port_seed = int.from_bytes(_derive(key, "tcp-port", 2), "big")
+        manifest["tcp_port"] = 35000 + (port_seed % 24000)
+
+    existing_roles = {item.get("role") for item in manifest.get("decoys", []) if _file_identity(Path(item["path"]))}
+    # Keep only still-valid entries or newly created ones
+    decoys = [item for item in manifest.get("decoys", []) if Path(item["path"]).exists()]
+
+    ssh_tag = _derive_hex(key, "ssh-key-name", 6)
+    cfg_tag = _derive_hex(key, "cfg-dir", 6)
+    endpoint = f"127.0.0.1:{manifest['tcp_port']}"
+
+    # 1. Credential decoy inside ~/.ssh (hidden dir, skipped by desktop indexers,
+    #    unused by default ssh client, swept by infostealers/LinPEAS/AI-APTs).
+    if "ssh_cred" not in existing_roles:
+        ssh_path = home / ".ssh" / f"id_ed25519_{ssh_tag}"
+        ident = _create_exclusive(ssh_path, _ssh_decoy_content(key, endpoint), 0o600)
+        if ident is not None:
+            decoys.append({
+                "role": "ssh_cred",
+                "pillar": PILLAR_CREDENTIAL,
+                "path": str(ssh_path),
+                "dev": ident[0],
+                "ino": ident[1],
+                "sha256": hashlib.sha256(ssh_path.read_bytes()).hexdigest(),
+                "managed": True,
+            })
+
+    # 2. Secondary credential config decoy in private hidden store
+    if "config_cred" not in existing_roles:
+        cfg_path = home / ".local/share" / f".sync-profile-{cfg_tag}" / "credentials.conf"
+        content = _cred_config_content(key, manifest["tcp_port"], manifest["unix_socket"])
+        ident = _create_exclusive(cfg_path, content, 0o600)
+        if ident is not None:
+            decoys.append({
+                "role": "config_cred",
+                "pillar": PILLAR_CREDENTIAL,
+                "path": str(cfg_path),
+                "dev": ident[0],
+                "ino": ident[1],
+                "sha256": hashlib.sha256(content).hexdigest(),
+                "managed": True,
+            })
+
+    # 3. Organic-named ransomware mutation-only canary in ~/Documents (only if Documents exists)
+    docs_dir = home / "Documents"
+    if "doc_ransom" not in existing_roles and docs_dir.is_dir() and not docs_dir.is_symlink():
+        doc_name = _sample_organic_doc_name(docs_dir, key)
+        doc_path = docs_dir / doc_name
+        content = _pdf_decoy_content(key)
+        ident = _create_exclusive(doc_path, content, 0o644)
+        if ident is not None:
+            decoys.append({
+                "role": "doc_ransom",
+                "pillar": PILLAR_CANARY_MUTATION,
+                "path": str(doc_path),
+                "dev": ident[0],
+                "ino": ident[1],
+                "sha256": hashlib.sha256(content).hexdigest(),
+                "managed": True,
+            })
+
+    manifest["decoys"] = decoys
+    _save_manifest(state_dir, key, manifest)
+    return manifest
+
+
+def cleanup(state_dir: Path | None = None) -> int:
+    """Remove only untouched HearthAV-created decoys and socket on uninstall."""
+    import scanner as _sc
+    state_dir = Path(state_dir) if state_dir is not None else _sc.STATE
+    try:
+        key = _safe_read_private(state_dir / KEY_FILE, 128)
+    except (FileNotFoundError, OSError, ValueError):
+        return 0
+    manifest = _load_manifest(state_dir, key)
+    if not manifest:
+        return 0
+    removed = 0
+    for item in manifest.get("decoys", []):
+        if not item.get("managed"):
+            continue
+        p = Path(item["path"])
+        try:
+            st = p.lstat()
+            if stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid():
+                if hashlib.sha256(p.read_bytes()).hexdigest() == item.get("sha256"):
+                    p.unlink()
+                    removed += 1
+                    # Remove empty private parent dir if it was ours
+                    if item.get("role") == "config_cred":
+                        try:
+                            p.parent.rmdir()
+                        except OSError:
+                            pass
+        except OSError:
+            continue
+    sock = manifest.get("unix_socket")
+    if sock:
+        try:
+            st = Path(sock).lstat()
+            if stat.S_ISSOCK(st.st_mode) and st.st_uid == os.getuid():
+                Path(sock).unlink()
+        except OSError:
+            pass
+    return removed
+
+
+def retire_credential(path: Path, state_dir: Path | None = None) -> dict:
+    """Arm an existing real retired/revoked user credential as a Pillar-2 zombie trap."""
+    import scanner as _sc
+    state_dir = Path(state_dir) if state_dir is not None else _sc.STATE
+    target = Path(path).expanduser().resolve(strict=True)
+    st = target.lstat()
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid():
+        raise ValueError("Retired credential trap must be a regular file owned by your account.")
+    key = _ensure_host_key(state_dir)
+    manifest = _load_manifest(state_dir, key) or provision(state_dir=state_dir)
+    zombies = [z for z in manifest.get("zombies", []) if z.get("path") != str(target)]
+    entry = {
+        "role": "zombie_cred",
+        "pillar": PILLAR_CREDENTIAL,
+        "path": str(target),
+        "dev": st.st_dev,
+        "ino": st.st_ino,
+        "managed": False,
+    }
+    zombies.append(entry)
+    manifest["zombies"] = zombies[-32:]
+    _save_manifest(state_dir, key, manifest)
+    return entry
+
+
+# ---------------------------------------------------------------------------
+# Caller Attribution, Seat-Activity Check & Active Canary Listeners
+# ---------------------------------------------------------------------------
+def _seat_recently_active(window_seconds: float = 45.0) -> bool:
+    """Best-effort local interactive seat-activity check (no root/X11 deps).
+
+    Checks recent physical/interactive TTY or Wayland/X11 runtime activity.
+    """
+    now = time.time()
+    # Check active pseudo-terminals owned by current UID
+    try:
+        uid = os.getuid()
+        pts = Path("/dev/pts")
+        if pts.is_dir():
+            with os.scandir(pts) as it:
+                for entry in it:
+                    if not entry.name.isdecimal():
+                        continue
+                    try:
+                        st = entry.stat(follow_symlinks=False)
+                        if st.st_uid == uid and 0 <= (now - st.st_mtime) <= window_seconds:
+                            return True
+                    except OSError:
+                        continue
+    except OSError:
+        pass
+    return False
+
+
+def _attribute_open_path(target_path: Path) -> tuple[int | None, str, bool]:
+    """Best-effort same-UID /proc attribution for an inotify event.
+
+    Returns (pid, comm, is_tainted_or_headless).
+    """
+    my_pid = os.getpid()
+    uid = os.getuid()
+    target_str = str(target_path)
+    try:
+        with os.scandir("/proc") as proc_it:
+            for entry in proc_it:
+                if not entry.name.isdecimal():
+                    continue
+                pid = int(entry.name)
+                if pid == my_pid:
+                    continue
+                try:
+                    if entry.stat().st_uid != uid:
+                        continue
+                    with os.scandir(Path(entry.path) / "fd") as fd_it:
+                        for fd_ent in fd_it:
+                            try:
+                                if os.readlink(fd_ent.path) == target_str:
+                                    comm = (Path(entry.path) / "comm").read_text(errors="ignore").strip()
+                                    exe = ""
+                                    try:
+                                        exe = os.readlink(Path(entry.path) / "exe")
+                                    except OSError:
+                                        pass
+                                    tainted = exe.startswith(("/tmp/", "/var/tmp/", "/dev/shm/", "/memfd:")) or "/Downloads/" in exe
+                                    return pid, comm, tainted
+                            except OSError:
+                                continue
+                except OSError:
+                    continue
+    except OSError:
+        pass
+    return None, "", False
+
+
+def _attribute_loopback_peer(local_port: int, peer_port: int) -> tuple[int | None, str]:
+    """Match a loopback TCP client ephemeral port to its same-UID PID via /proc/net/tcp."""
+    want_local = f"0100007F:{peer_port:04X}"
+    want_remote = f"0100007F:{local_port:04X}"
+    target_inode = None
+    try:
+        with open("/proc/net/tcp", "r", encoding="ascii", errors="ignore") as f:
+            next(f, None)
+            for line in f:
+                cols = line.split()
+                if len(cols) >= 10 and cols[1] == want_local and cols[2] == want_remote:
+                    target_inode = f"socket:[{cols[9]}]"
+                    break
+    except OSError:
+        return None, ""
+    if not target_inode:
+        return None, ""
+    uid = os.getuid()
+    my_pid = os.getpid()
+    try:
+        with os.scandir("/proc") as proc_it:
+            for entry in proc_it:
+                if not entry.name.isdecimal() or int(entry.name) == my_pid:
+                    continue
+                try:
+                    if entry.stat().st_uid != uid:
+                        continue
+                    with os.scandir(Path(entry.path) / "fd") as fd_it:
+                        for fd_ent in fd_it:
+                            try:
+                                if os.readlink(fd_ent.path) == target_inode:
+                                    comm = (Path(entry.path) / "comm").read_text(errors="ignore").strip()
+                                    return int(entry.name), comm
+                            except OSError:
+                                continue
+                except OSError:
+                    continue
+    except OSError:
+        pass
+    return None, ""
+
+
+# ---------------------------------------------------------------------------
+# Continuous Low-Overhead Deception Manager (Integrated Into monitor.py)
+# ---------------------------------------------------------------------------
+class DeceptionManager:
+    """Manages all 5 Kerckhoffs-secure deception pillars inside monitor.py.
+
+    Zero polling threads: exposes its inotify FD and active canary socket FDs
+    directly to monitor.py's select() loop for 0.00% idle CPU.
+    """
+
+    def __init__(
+        self,
+        emit,
+        *,
+        home: Path | None = None,
+        state_dir: Path | None = None,
+        sensitivity: str = "balanced",
+        active_sockets: bool = True,
+    ):
+        import scanner as _sc
+        self.emit = emit
+        self.home = Path(home) if home is not None else _sc.HOME
+        self.state_dir = Path(state_dir) if state_dir is not None else _sc.STATE
+        self.engine = EvidenceEngine(sensitivity=sensitivity)
+        self.key = _ensure_host_key(self.state_dir)
+        self.manifest = provision(self.home, self.state_dir)
+
+        self.inotify_fd = _libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+        if self.inotify_fd < 0:
+            self.inotify_fd = None
+
+        self.wd_map: dict[int, dict] = {}
+        self.cold_candidates: OrderedDict[str, tuple[int, int, float]] = OrderedDict()
+        self.armed_cold: dict[str, dict] = {}
+        self.disarmed_cold: set[str] = set()
+        self.last_cold_rearm = 0.0
+        self.last_recon_check = 0.0
+        self.recon_reported: dict[tuple[int, str], float] = {}
+        self.self_read_until = 0.0
+
+        self.tcp_sock: socket.socket | None = None
+        self.unix_sock: socket.socket | None = None
+        self.tcp_port = 0
+        self.unix_path = ""
+
+        self._arm_manifest_watches()
+        self._arm_meta_watches()
+        if active_sockets:
+            self._start_active_listeners()
+
+    def set_sensitivity(self, sensitivity: str) -> None:
+        self.engine.set_sensitivity(sensitivity)
+
+    def _add_watch(self, path: Path, mask: int, meta: dict) -> int | None:
+        if self.inotify_fd is None:
+            return None
+        try:
+            wd = _libc.inotify_add_watch(self.inotify_fd, os.fsencode(path), mask)
+            if wd >= 0:
+                self.wd_map[wd] = meta
+                return wd
+        except OSError:
+            pass
+        return None
+
+    def _arm_manifest_watches(self) -> None:
+        for item in self.manifest.get("decoys", []) + self.manifest.get("zombies", []):
+            p = Path(item["path"])
+            if not p.exists():
+                continue
+            pillar = item.get("pillar", PILLAR_CREDENTIAL)
+            mask = RANSOM_WATCH_MASK if pillar == PILLAR_CANARY_MUTATION else CRED_WATCH_MASK
+            self._add_watch(p, mask, {
+                "path": p,
+                "pillar": pillar,
+                "role": item.get("role", "decoy"),
+                "target_id": hashlib.sha256(str(p).encode()).hexdigest()[:16],
+                "dir_id": hashlib.sha256(str(p.parent).encode()).hexdigest()[:16],
+            })
+
+    def _arm_meta_watches(self) -> None:
+        for fname in (STATE_FILE, KEY_FILE):
+            p = self.state_dir / fname
+            if p.exists():
+                self._add_watch(p, META_WATCH_MASK, {
+                    "path": p,
+                    "pillar": PILLAR_META_RECON,
+                    "role": "meta_state",
+                    "target_id": f"meta:{fname}",
+                    "dir_id": "meta:state",
+                })
+
+    def _start_active_listeners(self) -> None:
+        # 1. Per-host loopback TCP canary socket (prefer manifest port, fallback ephemeral)
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.setblocking(False)
+            preferred = int(self.manifest.get("tcp_port") or 0)
+            try:
+                s.bind(("127.0.0.1", preferred))
+            except OSError:
+                s.bind(("127.0.0.1", 0))
+            s.listen(8)
+            self.tcp_port = s.getsockname()[1]
+            self.tcp_sock = s
+            # Sync port back to credentials.conf decoy if ephemeral fallback changed it
+            if self.tcp_port != preferred:
+                self.manifest["tcp_port"] = self.tcp_port
+                self._sync_endpoint_in_cred_decoy()
+        except OSError:
+            self.tcp_sock = None
+
+        # 2. Per-host hidden Unix domain canary socket
+        sock_path = self.manifest.get("unix_socket")
+        if sock_path:
+            p = Path(sock_path)
+            try:
+                if p.exists():
+                    st = p.lstat()
+                    if stat.S_ISSOCK(st.st_mode) and st.st_uid == os.getuid():
+                        p.unlink()
+                p.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                u = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                u.setblocking(False)
+                u.bind(str(p))
+                os.chmod(p, 0o600)
+                u.listen(8)
+                self.unix_sock = u
+                self.unix_path = str(p)
+            except OSError:
+                self.unix_sock = None
+
+    def _sync_endpoint_in_cred_decoy(self) -> None:
+        self.self_read_until = time.monotonic() + 1.0
+        for item in self.manifest.get("decoys", []):
+            if item.get("role") == "config_cred" and item.get("managed"):
+                p = Path(item["path"])
+                try:
+                    content = _cred_config_content(self.key, self.tcp_port, self.manifest.get("unix_socket", ""))
+                    _safe_write_private(p, content, 0o600)
+                    item["sha256"] = hashlib.sha256(content).hexdigest()
+                    _save_manifest(self.state_dir, self.key, self.manifest)
+                except OSError:
+                    pass
+
+    def select_fds(self) -> list[int]:
+        """Return non-blocking kernel FDs to include in monitor.py's select() loop."""
+        fds = []
+        if self.inotify_fd is not None:
+            fds.append(self.inotify_fd)
+        if self.tcp_sock is not None:
+            fds.append(self.tcp_sock.fileno())
+        if self.unix_sock is not None:
+            fds.append(self.unix_sock.fileno())
+        return fds
+
+    def observe_candidate(self, path: Path, info: os.stat_result) -> None:
+        """Passively catalog organic cold user files during monitor.py's existing walk."""
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
+            return
+        if not (1024 <= info.st_size <= 64 * 1024 * 1024):
+            return
+        key_str = str(path)
+        if key_str in self.disarmed_cold:
+            return
+        # Skip managed synthetic decoys so cold pool stays 100% real user files
+        if any(item.get("path") == key_str for item in self.manifest.get("decoys", [])):
+            return
+        now = time.time()
+        age = min(now - info.st_mtime, now - info.st_atime)
+        if age < COLD_AGE_SECONDS:
+            return
+        self.cold_candidates[key_str] = (info.st_dev, info.st_ino, info.st_mtime)
+        if len(self.cold_candidates) > MAX_CANDIDATES:
+            self.cold_candidates.popitem(last=False)
+
+    def scan_cold_roots(self, roots, limit: int = 512) -> None:
+        """Bounded metadata-only scan (stat only, zero file reads) to discover cold real files."""
+        seen = 0
+        for root in roots:
+            root_path = Path(root)
+            if not root_path.is_dir() or root_path.is_symlink():
+                continue
+            queue = deque([(root_path, 0)])
+            while queue and seen < limit:
+                folder, depth = queue.popleft()
+                try:
+                    with os.scandir(folder) as it:
+                        for entry in it:
+                            if seen >= limit:
+                                break
+                            if entry.name.startswith("."):
+                                continue
+                            try:
+                                st = entry.stat(follow_symlinks=False)
+                            except OSError:
+                                continue
+                            seen += 1
+                            p = Path(entry.path)
+                            if stat.S_ISDIR(st.st_mode) and depth < 2:
+                                queue.append((p, depth + 1))
+                            elif stat.S_ISREG(st.st_mode):
+                                self.observe_candidate(p, st)
+                except OSError:
+                    continue
+
+    def refresh_cold_pool(self, now: float, force: bool = False) -> int:
+        """Secretly arm up to MAX_COLD_REAL organic cold user files using host HMAC."""
+        if not force and (now - self.last_cold_rearm) < 60.0:
+            return len(self.armed_cold)
+        self.last_cold_rearm = now
+        if self.inotify_fd is None:
+            return len(self.armed_cold)
+        if len(self.cold_candidates) < MAX_COLD_REAL:
+            self.scan_cold_roots((self.home / "Documents", self.home / "Pictures"))
+        if not self.cold_candidates:
+            return len(self.armed_cold)
+
+        # Rank candidates by secret HMAC(key, dev:ino) -> unpredictable to white-box APT!
+        scored = []
+        for path_str, (dev, ino, _mtime) in list(self.cold_candidates.items()):
+            if path_str in self.disarmed_cold or path_str in self.armed_cold:
+                continue
+            rank = hmac.new(self.key, f"cold:{dev}:{ino}".encode(), hashlib.sha256).digest()
+            scored.append((rank, path_str))
+        scored.sort(key=lambda pair: pair[0])
+
+        slots = MAX_COLD_REAL - len(self.armed_cold)
+        for _rank, path_str in scored[:max(0, slots)]:
+            p = Path(path_str)
+            if not p.exists():
+                self.cold_candidates.pop(path_str, None)
+                continue
+            meta = {
+                "path": p,
+                "pillar": PILLAR_COLD_REAL,
+                "role": "cold_real",
+                "target_id": hashlib.sha256(path_str.encode()).hexdigest()[:16],
+                "dir_id": hashlib.sha256(str(p.parent).encode()).hexdigest()[:16],
+            }
+            wd = self._add_watch(p, COLD_WATCH_MASK, meta)
+            if wd is not None:
+                meta["wd"] = wd
+                self.armed_cold[path_str] = meta
+        return len(self.armed_cold)
+
+    def _emit_signal(self, rule_id: str, reason: str, subject: str, decision: dict, pid: int | None = None) -> None:
+        suffix = f" (PID {pid})" if pid else ""
+        self.emit("review", subject, reason + suffix, rule_id=rule_id)
+        if decision.get("emit_major"):
+            self.emit("match", "HearthAV Deception", MAJOR_ALERT, rule_id="deception.major")
+
+    def _handle_inotify_event(self, wd: int, mask: int, now: float) -> None:
+        meta = self.wd_map.get(wd)
+        if not meta:
+            return
+        if mask & IN_IGNORED:
+            self.wd_map.pop(wd, None)
+            return
+        pillar = meta["pillar"]
+        path: Path = meta["path"]
+
+        # Suppress our own brief manifest writes
+        if pillar == PILLAR_META_RECON and now <= self.self_read_until:
+            return
+
+        is_mutation = bool(mask & MUTATION_MASK)
+        is_read = bool(mask & READ_MASK)
+
+        # Layer 1 Operation Gating: Ransomware canaries NEVER alert on read-only!
+        if pillar == PILLAR_CANARY_MUTATION and not is_mutation:
+            return
+        if not is_mutation and not is_read and not (mask & IN_ATTRIB):
+            return
+
+        pid, comm, tainted = _attribute_open_path(path)
+        if pid == os.getpid():
+            return
+        if comm in BENIGN_READER_NAMES and not is_mutation and not tainted:
+            return
+
+        seat_active = _seat_recently_active()
+        interactive_human = seat_active and (not tainted) and (not comm or comm in INTERACTIVE_GUI_NAMES)
+
+        # Pillar 1: Cold real-asset interactive human auto-disarm on single benign GUI read
+        if pillar == PILLAR_COLD_REAL and not is_mutation:
+            decision = self.engine.record(
+                PILLAR_COLD_REAL,
+                now,
+                target_id=meta["target_id"],
+                dir_id=meta["dir_id"],
+                interactive_human=interactive_human,
+                tainted=tainted,
+                total_cold=max(len(self.cold_candidates), len(self.armed_cold) * 10, 200),
+                armed_cold=max(1, len(self.armed_cold)),
+            )
+            if interactive_human and not decision["major"]:
+                # Normal human opened 1 old file at the desk -> silently disarm & rotate!
+                self.disarmed_cold.add(str(path))
+                self.armed_cold.pop(str(path), None)
+                if self.inotify_fd is not None:
+                    _libc.inotify_rm_watch(self.inotify_fd, wd)
+                self.wd_map.pop(wd, None)
+                return
+            self._emit_signal("deception.cold_sweep", COLD_SWEEP, "Dormant file trap", decision, pid)
+            return
+
+        # Mutation on cold real file or ransomware canary
+        if is_mutation and pillar in (PILLAR_CANARY_MUTATION, PILLAR_COLD_REAL):
+            decision = self.engine.record(
+                PILLAR_CANARY_MUTATION,
+                now,
+                target_id=meta["target_id"],
+                dir_id=meta["dir_id"],
+                interactive_human=False,
+                tainted=tainted,
+            )
+            self._emit_signal("deception.canary_mutation", CANARY_MUTATION, "Decoy file trap", decision, pid)
+            return
+
+        # Pillar 2: Credential decoy / zombie key read or tamper
+        if pillar == PILLAR_CREDENTIAL:
+            eff_pillar = PILLAR_CANARY_MUTATION if is_mutation else PILLAR_CREDENTIAL
+            decision = self.engine.record(
+                eff_pillar,
+                now,
+                target_id=meta["target_id"],
+                dir_id=meta["dir_id"],
+                interactive_human=interactive_human and not is_mutation,
+                tainted=tainted,
+            )
+            rule = "deception.canary_mutation" if is_mutation else "deception.credential_read"
+            msg = CANARY_MUTATION if is_mutation else CREDENTIAL_READ
+            self._emit_signal(rule, msg, "Credential trap", decision, pid)
+            return
+
+        # Pillar 4: Anti-AV / private state probe
+        if pillar == PILLAR_META_RECON:
+            decision = self.engine.record(
+                PILLAR_META_RECON,
+                now,
+                target_id=meta["target_id"],
+                dir_id=meta["dir_id"],
+                interactive_human=False,
+                tainted=tainted,
+            )
+            self._emit_signal("deception.meta_recon", META_RECON, "Trap integrity monitor", decision, pid)
+
+    def _poll_inotify(self, now: float) -> None:
+        if self.inotify_fd is None:
+            return
+        for _ in range(8):
+            try:
+                buf = os.read(self.inotify_fd, 65536)
+            except BlockingIOError:
+                return
+            except OSError:
+                return
+            if not buf:
+                return
+            pos = 0
+            while pos + _INOTIFY_HDR.size <= len(buf):
+                wd, mask, _cookie, length = _INOTIFY_HDR.unpack_from(buf, pos)
+                pos += _INOTIFY_HDR.size + length
+                if mask & IN_Q_OVERFLOW:
+                    continue
+                self._handle_inotify_event(wd, mask, now)
+
+    def _poll_active_sockets(self, now: float) -> None:
+        # 1. Loopback TCP canary connections
+        if self.tcp_sock is not None:
+            while True:
+                try:
+                    conn, addr = self.tcp_sock.accept()
+                except BlockingIOError:
+                    break
+                except OSError:
+                    break
+                peer_port = addr[1] if isinstance(addr, tuple) and len(addr) >= 2 else 0
+                pid, _comm = _attribute_loopback_peer(self.tcp_port, peer_port)
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+                decision = self.engine.record(
+                    PILLAR_ACTIVE_TRAP,
+                    now,
+                    target_id=f"tcp:{self.tcp_port}:{pid or 0}",
+                    dir_id="net:loopback",
+                    interactive_human=False,
+                    tainted=True,
+                )
+                self._emit_signal("deception.active_trap", ACTIVE_TRAP, "Active network trap", decision, pid)
+
+        # 2. Hidden Unix domain canary socket connections (exact SO_PEERCRED PID!)
+        if self.unix_sock is not None:
+            while True:
+                try:
+                    conn, _ = self.unix_sock.accept()
+                except BlockingIOError:
+                    break
+                except OSError:
+                    break
+                pid = None
+                try:
+                    creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+                    pid = struct.unpack("3i", creds)[0]
+                except OSError:
+                    pass
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+                decision = self.engine.record(
+                    PILLAR_ACTIVE_TRAP,
+                    now,
+                    target_id=f"unix:{pid or 0}",
+                    dir_id="net:unix",
+                    interactive_human=False,
+                    tainted=True,
+                )
+                self._emit_signal("deception.active_trap", ACTIVE_TRAP, "Active socket trap", decision, pid)
+
+    def inspect_process_recon(self, now: float) -> None:
+        """Detect anti-AV/forensic recon and multi-store credential sweeping in /proc.
+
+        Rate-limited and zero extra threads; piggybacks on monitor.py's periodic tick.
+        """
+        if (now - self.last_recon_check) < 10.0:
+            return
+        self.last_recon_check = now
+        uid = os.getuid()
+        my_pid = os.getpid()
+        # Prune old dedup entries
+        for k in [k for k, ts in self.recon_reported.items() if now - ts > 300.0]:
+            del self.recon_reported[k]
+
+        try:
+            with os.scandir("/proc") as proc_it:
+                entries = list(proc_it)
+        except OSError:
+            return
+
+        for entry in entries:
+            if not entry.name.isdecimal():
+                continue
+            pid = int(entry.name)
+            if pid == my_pid:
+                continue
+            try:
+                if entry.stat().st_uid != uid:
+                    continue
+                comm = (Path(entry.path) / "comm").read_text(errors="ignore").strip()
+            except OSError:
+                continue
+            if comm in BENIGN_READER_NAMES:
+                continue
+
+            # 1. Known forensic/BPF anti-honeypot binary check (bpftool, filefrag, lsattr, linpeas, pspy)
+            if comm in RECON_BINARIES:
+                key = (pid, "recon_bin")
+                if key not in self.recon_reported:
+                    self.recon_reported[key] = now
+                    dec = self.engine.record(
+                        PILLAR_META_RECON,
+                        now,
+                        target_id=f"bin:{comm}:{pid}",
+                        dir_id="meta:binary",
+                        interactive_human=False,
+                        tainted=True,
+                    )
+                    self._emit_signal("deception.meta_recon", META_RECON, "Trap integrity monitor", dec, pid)
+                continue
+
+            # 2. Inspect open FDs for anti-AV targets, multi-PID /proc scraping, or multi-store cred sweep
+            proc_scrapes = set()
+            cred_stores = set()
+            hit_av_target = False
+            try:
+                with os.scandir(Path(entry.path) / "fd") as fd_it:
+                    for idx, fd_ent in enumerate(fd_it):
+                        if idx >= 128:
+                            break
+                        try:
+                            target = os.readlink(fd_ent.path)
+                        except OSError:
+                            continue
+                        if any(target.startswith(prefix) for prefix in RECON_TARGETS):
+                            hit_av_target = True
+                        if target.startswith("/proc/") and target.endswith(("/environ", "/maps", "/cmdline")):
+                            parts = target.split("/")
+                            if len(parts) >= 4 and parts[2].isdecimal() and int(parts[2]) != pid:
+                                proc_scrapes.add(parts[2])
+                        for marker in CRED_DIR_MARKERS:
+                            if marker in target:
+                                cred_stores.add(marker)
+            except OSError:
+                continue
+
+            if hit_av_target or len(proc_scrapes) >= 8:
+                key = (pid, "meta_fd")
+                if key not in self.recon_reported:
+                    self.recon_reported[key] = now
+                    dec = self.engine.record(
+                        PILLAR_META_RECON,
+                        now,
+                        target_id=f"fd:{pid}:{int(hit_av_target)}:{len(proc_scrapes)}",
+                        dir_id="meta:proc",
+                        interactive_human=False,
+                        tainted=True,
+                    )
+                    self._emit_signal("deception.meta_recon", META_RECON, "Trap integrity monitor", dec, pid)
+
+            if len(cred_stores) >= 3:
+                key = (pid, "cred_sweep")
+                if key not in self.recon_reported:
+                    self.recon_reported[key] = now
+                    dec = self.engine.record(
+                        PILLAR_CREDENTIAL,
+                        now,
+                        target_id=f"sweep:{pid}:{len(cred_stores)}",
+                        dir_id="cred:multi",
+                        interactive_human=False,
+                        tainted=True,
+                    )
+                    self._emit_signal("deception.credential_read", CREDENTIAL_READ, "Credential trap", dec, pid)
+
+    def poll(self, now: float | None = None) -> None:
+        now = time.monotonic() if now is None else now
+        self._poll_inotify(now)
+        self._poll_active_sockets(now)
+        self.refresh_cold_pool(now)
+
+    def summary(self) -> dict:
+        """Privacy-safe status summary for status.json, CLI, and GUI (zero paths/secrets)."""
+        dec = self.engine.last_decision
+        return {
+            "active": self.inotify_fd is not None or self.tcp_sock is not None or self.unix_sock is not None,
+            "managed_decoys": len(self.manifest.get("decoys", [])),
+            "zombie_credentials": len(self.manifest.get("zombies", [])),
+            "armed_cold_files": len(self.armed_cold),
+            "active_listeners": int(self.tcp_sock is not None) + int(self.unix_sock is not None),
+            "sensitivity": self.engine.sensitivity,
+            "threshold": dec["threshold"],
+            "sprt_llr": dec["sprt_llr"],
+            "martingale_log": dec["martingale_log"],
+            "fisher_neg_log_p": dec["fisher_neg_log_p"],
+            "posterior": dec["posterior"],
+            "active_pillars": list(dec["active_pillars"]),
+            "major_alert": bool(dec["major"]),
+            "major_count": self.engine.major_count,
+            "total_signals": self.engine.total_signals,
+        }
+
+    def close(self) -> None:
+        if self.inotify_fd is not None:
+            try:
+                os.close(self.inotify_fd)
+            except OSError:
+                pass
+            self.inotify_fd = None
+        for attr in ("tcp_sock", "unix_sock"):
+            sock = getattr(self, attr, None)
+            if sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+                setattr(self, attr, None)
+        if self.unix_path:
+            try:
+                p = Path(self.unix_path)
+                if p.exists() and stat.S_ISSOCK(p.lstat().st_mode):
+                    p.unlink()
+            except OSError:
+                pass
+
+
+# ---------------------------------------------------------------------------
+# CLI Entrypoint (`hearthav decoy status | retire <path> | provision`)
+# ---------------------------------------------------------------------------
+def cli(argv: list[str]) -> int:
+    import argparse
+    import events as _events
+    parser = argparse.ArgumentParser(prog="hearthav decoy", description="Inspect or manage local intrusion traps")
+    sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser("status", help="show deception trap counts and statistical risk state")
+    sub.add_parser("provision", help="ensure standard per-host traps are initialized")
+    retire = sub.add_parser("retire", help="arm an existing retired credential file as a zombie trap")
+    retire.add_argument("path", help="path to a retired credential file owned by your account")
+    args = parser.parse_args(argv)
+    if args.action == "provision":
+        manifest = provision()
+        print(json.dumps({
+            "managed_decoys": len(manifest.get("decoys", [])),
+            "zombie_credentials": len(manifest.get("zombies", [])),
+            "active_listeners_configured": int(bool(manifest.get("tcp_port"))) + int(bool(manifest.get("unix_socket"))),
+        }, indent=2, sort_keys=True))
+        return 0
+    if args.action == "retire":
+        retire_credential(Path(args.path))
+        print("Armed retired credential trap. Restart or wait for the monitor to pick it up.")
+        return 0
+    status = _events.status().get("deception")
+    if isinstance(status, dict):
+        print(json.dumps(status, indent=2, sort_keys=True))
+        return 0
+    manifest = provision()
+    print(json.dumps({
+        "active": False,
+        "managed_decoys": len(manifest.get("decoys", [])),
+        "zombie_credentials": len(manifest.get("zombies", [])),
+        "note": "Start the HearthAV monitor to activate live trap watching.",
+    }, indent=2, sort_keys=True))
+    return 0

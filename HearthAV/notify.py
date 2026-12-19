@@ -214,10 +214,24 @@ def findings(cursor, *, verified=True):
             raise ValueError()
         if last == after:
             return
-        levels = {r[0] for r in db.execute("""SELECT DISTINCT level FROM events e WHERE id>? AND level!='limit'
-            AND (? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key))""", (after, not verified))}
-    critical = "match" in levels
-    if MANAGED and verified and not critical and "review" in levels and review_notice():
+        cols = {r[1] for r in db.execute("PRAGMA table_info(events)")}
+        if "rule_id" in cols:
+            rows = db.execute("""SELECT DISTINCT level, rule_id FROM events e WHERE id>? AND level!='limit'
+                AND (? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key))""", (after, not verified)).fetchall()
+            levels = {r[0] for r in rows}
+            rules = {r[1] for r in rows}
+        else:
+            levels = {r[0] for r in db.execute("""SELECT DISTINCT level FROM events e WHERE id>? AND level!='limit'
+                AND (? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key))""", (after, not verified))}
+            rules = set()
+    major_trap = "deception.major" in rules
+    critical = "match" in levels or major_trap
+    if major_trap:
+        if send(True, "Major intrusion alert",
+                "High-confidence intrusion traps were triggered. Disconnect from the network, "
+                "run a full scan, and run an offline scan from trusted recovery media."):
+            cursor["event_id"] = last
+    elif MANAGED and verified and not critical and "review" in levels and review_notice():
         cursor["event_id"] = last
     elif not levels or send(critical, "Possible threat" if critical else "New security activity",
                           "Keep the file closed. Open Activity to review the warning." if critical else

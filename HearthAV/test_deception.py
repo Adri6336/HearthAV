@@ -1,0 +1,358 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Unit and live Linux integration tests for Kerckhoffs-secure deception and
+statistical major-alert thresholds."""
+import math
+import os
+from pathlib import Path
+import select
+import socket
+import stat
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+import alert_rules
+import audit
+import deception
+import decisions
+import events
+import guard
+import investigation
+import notify
+import portable
+
+
+class StatisticalEngineTests(unittest.TestCase):
+    def test_exact_statistical_primitives(self):
+        # Hypergeometric: N=10, K=3, n=4, P(X>=3) = C(3,3)*C(7,1)/C(10,4) = 7/210 = 1/30
+        p_hyp = deception.hypergeometric_tail_p(10, 3, 4, 3)
+        self.assertAlmostEqual(p_hyp, 7.0 / 210.0, places=9)
+        self.assertEqual(deception.hypergeometric_tail_p(100, 10, 5, 0), 1.0)
+
+        # Poisson upper tail: lambda=1.0, P(X>=2) = 1 - e^-1 * (1 + 1) = 1 - 2/e
+        p_pois = deception.poisson_upper_tail_p(1.0, 2)
+        self.assertAlmostEqual(p_pois, 1.0 - 2.0 * math.exp(-1.0), places=9)
+        # Extreme upper tail remains numerically stable and tiny
+        self.assertLess(deception.poisson_upper_tail_p(0.05, 5), 1e-8)
+
+        # Fisher combined p for d=2 with p1=p2=e^-3 -> x/2 = 6 -> e^-6 * (1 + 6)
+        p_fish = deception.fisher_combined_p([math.exp(-3.0), math.exp(-3.0)])
+        self.assertAlmostEqual(p_fish, 7.0 * math.exp(-6.0), places=9)
+
+        # Bayesian posterior increases monotonically with LLR
+        p_low = deception.bayesian_posterior(0.0)
+        p_mid = deception.bayesian_posterior(5.0)
+        p_high = deception.bayesian_posterior(10.0)
+        self.assertAlmostEqual(p_low, deception.PRIOR_INTRUSION, places=6)
+        self.assertLess(p_low, p_mid)
+        self.assertGreater(p_high, 0.99)
+
+        # ReAct cadence detects tight automated loops but ignores sporadic human spacing
+        fast_bonus, _ = deception.react_cadence_llr([100.0, 100.4, 100.8, 101.1])
+        react_bonus, _ = deception.react_cadence_llr([100.0, 105.0, 110.2, 115.1, 120.0])
+        human_bonus, _ = deception.react_cadence_llr([100.0, 102.0, 148.0, 151.0])
+        self.assertGreater(fast_bonus, 1.5)
+        self.assertGreater(react_bonus, 1.0)
+        self.assertEqual(human_bonus, 0.0)
+
+    def test_benign_human_usage_never_triggers_major_alert(self):
+        eng = deception.EvidenceEngine(sensitivity="balanced")
+        t = 1000.0
+        # 10 separate normal interactive human reads of single old documents over days
+        for i in range(10):
+            dec = eng.record(
+                deception.PILLAR_COLD_REAL,
+                t + i * 86400.0,
+                target_id=f"doc-{i}",
+                dir_id="dir-0",
+                interactive_human=True,
+                tainted=False,
+            )
+            self.assertFalse(dec["major"], dec)
+            self.assertFalse(dec["emit_major"], dec)
+        # Martingale stays at 0.0 because p0 = 0.50 has negative drift under epsilon=0.7
+        self.assertEqual(eng.martingale_log, 0.0)
+
+    def test_single_accidental_interactive_cred_read_is_advisory_only(self):
+        eng = deception.EvidenceEngine(sensitivity="balanced")
+        dec = eng.record(
+            deception.PILLAR_CREDENTIAL,
+            1000.0,
+            target_id="ssh-1",
+            dir_id="ssh",
+            interactive_human=True,
+            tainted=False,
+        )
+        self.assertFalse(dec["major"])
+        self.assertFalse(dec["emit_major"])
+        # Rapid duplicate opens of the same file within 30s must not inflate evidence
+        for dt in (1.0, 2.0, 5.0, 10.0):
+            rep = eng.record(
+                deception.PILLAR_CREDENTIAL,
+                1000.0 + dt,
+                target_id="ssh-1",
+                dir_id="ssh",
+                interactive_human=True,
+                tainted=False,
+            )
+            self.assertFalse(rep["major"])
+
+    def test_slow_multi_pillar_whitebox_apt_triggers_major_alert(self):
+        eng = deception.EvidenceEngine(sensitivity="balanced")
+        # Stage 1: Untainted credential decoy read at t=0 (sub-threshold alone)
+        d1 = eng.record(
+            deception.PILLAR_CREDENTIAL,
+            1000.0,
+            target_id="cred-1",
+            dir_id="ssh",
+            interactive_human=True,
+            tainted=False,
+        )
+        self.assertFalse(d1["major"])
+        # Stage 2: 4 hours later, AI APT runs anti-AV meta-recon probe -> crosses SPRT / Fisher!
+        d2 = eng.record(
+            deception.PILLAR_META_RECON,
+            1000.0 + 4 * 3600.0,
+            target_id="meta:bpftool",
+            dir_id="meta",
+            interactive_human=False,
+            tainted=True,
+        )
+        self.assertTrue(d2["major"], d2)
+        self.assertTrue(d2["emit_major"], d2)
+        self.assertGreater(d2["posterior"], 0.99)
+        self.assertEqual(len(d2["active_pillars"]), 2)
+
+    def test_headless_cold_file_sweep_triggers_major_alert(self):
+        eng = deception.EvidenceEngine(sensitivity="balanced")
+        # 1st idle cold read: high suspicion but below 10.0 alone
+        d1 = eng.record(
+            deception.PILLAR_COLD_REAL,
+            2000.0,
+            target_id="cold-1",
+            dir_id="dir-a",
+            interactive_human=False,
+            tainted=False,
+            total_cold=600,
+            armed_cold=48,
+        )
+        self.assertFalse(d1["major"])
+        # 2nd distinct armed cold file in a second directory 12 seconds later -> MAJOR!
+        d2 = eng.record(
+            deception.PILLAR_COLD_REAL,
+            2012.0,
+            target_id="cold-2",
+            dir_id="dir-b",
+            interactive_human=False,
+            tainted=False,
+            total_cold=600,
+            armed_cold=48,
+        )
+        self.assertTrue(d2["major"], d2)
+        self.assertTrue(d2["emit_major"], d2)
+
+    def test_tier_zero_invariants_and_sensitivity_ordering(self):
+        self.assertLess(deception.THRESHOLDS["sensitive"], deception.THRESHOLDS["balanced"])
+        self.assertLess(deception.THRESHOLDS["balanced"], deception.THRESHOLDS["cautious"])
+        for pillar in (deception.PILLAR_CANARY_MUTATION, deception.PILLAR_ACTIVE_TRAP):
+            eng = deception.EvidenceEngine(sensitivity="cautious")
+            dec = eng.record(pillar, 100.0, target_id="t1", dir_id="d1")
+            self.assertTrue(dec["major"], (pillar, dec))
+            self.assertTrue(dec["emit_major"], (pillar, dec))
+            self.assertEqual(dec["reason_code"], "tier_zero_invariant")
+
+
+class LiveTrapAndPackagingTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory(prefix="hearthav-decoy-")
+        self.addCleanup(self._tmp.cleanup)
+        self.home = Path(self._tmp.name) / "home"
+        self.state = Path(self._tmp.name) / "state"
+        self.home.mkdir(mode=0o700)
+        (self.home / "Documents").mkdir(mode=0o700)
+        self.state.mkdir(mode=0o700)
+
+    def test_packaging_signals_guidance_and_mcp_restriction(self):
+        self.assertIn(f"{guard.LIB}/deception.py", guard.SOURCES)
+        self.assertIn("deception.py", portable.sources())
+        for msg, rule in deception.SIGNALS.items():
+            self.assertIn(msg, alert_rules.SIGNALS)
+            self.assertEqual(alert_rules.SIGNALS[msg], rule)
+            self.assertIn(rule, alert_rules.DESCRIPTIONS)
+            # AI/MCP agents must NEVER be able to mark deception alerts safe!
+            self.assertTrue(decisions.mcp_restricted("review", rule), rule)
+            self.assertTrue(decisions.mcp_restricted("match", rule), rule)
+        guidance = audit.kernel_guidance("deception.major")
+        for phrase in ("disconnect", "full", "offline scan"):
+            self.assertIn(phrase, guidance.lower())
+            self.assertIn(phrase, deception.MAJOR_ALERT.lower())
+
+    def test_provision_anti_fingerprinting_and_cleanup(self):
+        # Create an existing user document to test organic naming + non-overwrite
+        existing = self.home / "Documents" / "project-2026-notes.pdf"
+        existing.write_bytes(b"real user content")
+        manifest = deception.provision(self.home, self.state)
+        self.assertEqual(len(manifest["decoys"]), 3)
+        for item in manifest["decoys"]:
+            p = Path(item["path"])
+            self.assertTrue(p.is_file())
+            # No obvious static decoy words in filenames
+            low = p.name.lower()
+            for banned in ("canary", "honeypot", "bait", "trap", "hearthav"):
+                self.assertNotIn(banned, low)
+            st = p.lstat()
+            if item["role"] in ("ssh_cred", "config_cred"):
+                self.assertEqual(stat.S_IMODE(st.st_mode), 0o600)
+            if item["role"] == "doc_ransom":
+                data = p.read_bytes()
+                self.assertTrue(data.startswith(b"%PDF-1.7"))
+                self.assertGreater(len(data), 10000)
+        # Existing user file untouched
+        self.assertEqual(existing.read_bytes(), b"real user content")
+        # Idempotent second call creates no duplicates
+        manifest2 = deception.provision(self.home, self.state)
+        self.assertEqual(len(manifest2["decoys"]), 3)
+        # Cleanup removes only untouched HearthAV decoys and keeps real user file
+        removed = deception.cleanup(self.state)
+        self.assertEqual(removed, 3)
+        self.assertTrue(existing.exists())
+
+    def test_live_ransomware_canary_ignores_reads_and_fires_major_on_write(self):
+        emitted = []
+        mgr = deception.DeceptionManager(
+            lambda level, path, reason, **kw: emitted.append((level, path, reason, kw.get("rule_id"))),
+            home=self.home,
+            state_dir=self.state,
+        )
+        self.addCleanup(mgr.close)
+        doc_item = next(d for d in mgr.manifest["decoys"] if d["role"] == "doc_ransom")
+        doc_path = Path(doc_item["path"])
+
+        # Reading the ransomware canary must NOT trigger any alert (0 indexer/user FPs)
+        _ = doc_path.read_bytes()
+        mgr.poll(time.monotonic())
+        self.assertEqual(emitted, [])
+
+        # Modifying the ransomware canary MUST trigger canary_mutation + deception.major!
+        with doc_path.open("ab") as f:
+            f.write(b"ENCRYPTED")
+        mgr.poll(time.monotonic())
+        rules = [r for _, _, _, r in emitted]
+        self.assertIn("deception.canary_mutation", rules)
+        self.assertIn("deception.major", rules)
+        self.assertTrue(mgr.summary()["major_alert"])
+        major_ev = next(e for e in emitted if e[3] == "deception.major")
+        self.assertEqual(major_ev[0], "match")
+        self.assertIn("Disconnect", major_ev[2])
+        self.assertIn("full scan", major_ev[2])
+        self.assertIn("offline scan", major_ev[2])
+
+    def test_live_active_tcp_and_unix_canary_sockets(self):
+        emitted = []
+        mgr = deception.DeceptionManager(
+            lambda level, path, reason, **kw: emitted.append((level, path, reason, kw.get("rule_id"))),
+            home=self.home,
+            state_dir=self.state,
+        )
+        self.addCleanup(mgr.close)
+        self.assertGreater(mgr.tcp_port, 0)
+        self.assertTrue(Path(mgr.unix_path).exists())
+
+        # Connect to the secret loopback TCP canary listener
+        with socket.create_connection(("127.0.0.1", mgr.tcp_port), timeout=2):
+            readable, _, _ = select.select(mgr.select_fds(), [], [], 1.0)
+            self.assertTrue(readable)
+            mgr.poll(time.monotonic())
+        rules = [r for _, _, _, r in emitted]
+        self.assertIn("deception.active_trap", rules)
+        self.assertIn("deception.major", rules)
+
+        # Connect to the secret Unix domain canary socket
+        emitted.clear()
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.connect(mgr.unix_path)
+            mgr.poll(time.monotonic())
+        self.assertIn("deception.active_trap", [r for _, _, _, r in emitted])
+
+    def test_cold_real_file_dark_space_arming_and_retire_zombie_key(self):
+        # Create organic real files aged 60 days in two separate subdirectories
+        old_ts = time.time() - 60 * 86400
+        d1 = self.home / "Documents" / "taxes"
+        d2 = self.home / "Documents" / "archive"
+        d1.mkdir()
+        d2.mkdir()
+        f1 = d1 / "return_2024.pdf"
+        f2 = d2 / "contract_old.pdf"
+        for f in (f1, f2):
+            f.write_bytes(b"real organic content " * 120)
+            os.utime(f, (old_ts, old_ts))
+
+        # Retire a real key as a Pillar-2 zombie credential
+        old_key = self.home / ".ssh" / "id_rsa_2022_retired"
+        old_key.parent.mkdir(mode=0o700, exist_ok=True)
+        old_key.write_text("-----BEGIN OPENSSH PRIVATE KEY-----\nretired\n")
+        os.chmod(old_key, 0o600)
+        deception.retire_credential(old_key, state_dir=self.state)
+
+        emitted = []
+        mgr = deception.DeceptionManager(
+            lambda level, path, reason, **kw: emitted.append((level, path, reason, kw.get("rule_id"))),
+            home=self.home,
+            state_dir=self.state,
+            active_sockets=False,
+        )
+        self.addCleanup(mgr.close)
+        armed = mgr.refresh_cold_pool(time.monotonic(), force=True)
+        self.assertEqual(armed, 2)
+        self.assertEqual(mgr.summary()["zombie_credentials"], 1)
+
+        # Simulate headless/idle AI APT reading both armed cold files across two dirs
+        with patch.object(deception, "_seat_recently_active", return_value=False), \
+             patch.object(deception, "_attribute_open_path", return_value=(99999, "python3", True)):
+            _ = f1.read_bytes()
+            mgr.poll(time.monotonic())
+            _ = f2.read_bytes()
+            mgr.poll(time.monotonic() + 2.0)
+        rules = [r for _, _, _, r in emitted]
+        self.assertIn("deception.cold_sweep", rules)
+        self.assertIn("deception.major", rules)
+
+    def test_events_and_notify_send_critical_major_intrusion_alert(self):
+        with patch.object(events, "STATE", self.state), \
+             patch.object(events, "safe_state_path", return_value=True), \
+             patch.object(notify, "STATE", self.state), \
+             patch.object(events.subprocess, "run") as desktop_notify, \
+             patch.object(notify, "send", return_value=True) as relay_send:
+            log = events.Log(desktop=True)
+            self.addCleanup(log.close)
+            log.emit("match", "HearthAV Deception", deception.MAJOR_ALERT, rule_id="deception.major")
+            # Direct desktop notification includes disconnect + full scan + offline scan
+            if Path("/usr/bin/notify-send").exists():
+                self.assertTrue(desktop_notify.called)
+                argv = desktop_notify.call_args.args[0]
+                self.assertIn("critical", argv)
+                self.assertIn("HearthAV — Major intrusion alert", argv)
+                self.assertIn("offline scan", argv[-1].lower())
+            # Relay notification fires critical Major intrusion alert
+            cursor = {"event_id": 0}
+            notify.findings(cursor, verified=True)
+            relay_send.assert_called_once()
+            crit, title, body = relay_send.call_args.args
+            self.assertTrue(crit)
+            self.assertEqual(title, "Major intrusion alert")
+            self.assertIn("disconnect", body.lower())
+            self.assertIn("full scan", body.lower())
+            self.assertIn("offline scan", body.lower())
+
+            # Investigation triage ranks deception.major at highest urgency
+            with patch.object(audit, "STATE", self.state), \
+                 patch.object(audit, "HOME", self.home), \
+                 audit.history() as db:
+                snap = investigation.snapshot(db, {"limit": 10})
+            self.assertEqual(snap["groups"][0]["focus"]["rule_id"], "deception.major")
+            self.assertIn("offline scan", snap["groups"][0]["guidance"].lower())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -3,6 +3,7 @@
 import re
 
 import core_alerts
+import deception
 import decisions
 import inspection
 
@@ -62,6 +63,7 @@ SIGNALS = {
     "Kernel events were lost. Behavior correlation restarted.": "coverage.telemetry_loss",
 }
 SIGNALS.update(inspection.SIGNALS)
+SIGNALS.update(deception.SIGNALS)
 # Preserve the original identifiers when reading earlier dev4 messages.
 SIGNALS.update({
     "A connection was blocked because the app has no matching permission.": "fw.uncategorized",
@@ -100,7 +102,7 @@ def classify(level, reason, *, details=False, rule_id=None):
             reason = DESCRIPTIONS[rule]
         kind = ("coverage" if level in ("limit", "error") or rule.startswith("coverage.") else
                 "browser" if rule.startswith("browser.") else
-                "kernel_policy" if rule.startswith(("shield.", "protect.", "fw.", "agent.", "app.")) else
+                "kernel_policy" if rule.startswith(("shield.", "protect.", "fw.", "agent.", "app.", "deception.")) else
                 "process" if rule.startswith(("sensor.", "fusion.", "journal.")) else
                 "process" if pid is not None else "startup" if level == "change" else
                 "bulk_activity" if rule.startswith("activity.") else "file_heuristic")

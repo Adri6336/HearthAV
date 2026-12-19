@@ -408,6 +408,13 @@ def kernel_guidance(rule):
                 "A blocked attempt alone does not establish infection.")
     if rule.startswith("agent."):
         return "Check the tool's assigned task. Keep it isolated until you can explain the attempted connection."
+    if rule == "deception.major":
+        import deception
+        return deception.MAJOR_GUIDANCE
+    if rule and rule.startswith("deception."):
+        return ("An intrusion trap or anti-monitoring probe fired. Review related events immediately. "
+                "If this activity was not intentional, disconnect from the network, run a full scan, "
+                "and run an offline scan from trusted recovery media.")
     if rule == "fusion.major":
         return ("Review the program and related events together. If you didn't start it, stop using the "
                 "program and scan its file. An unusual sequence alone cannot confirm malware.")

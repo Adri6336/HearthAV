@@ -448,6 +448,12 @@ def publish(guide, work, app, steam_os, before, after):
             APP.rename(old)
         app.rename(APP)
         entry.replace(SHORTCUT)
+        if not steam_os:
+            try:
+                import deception
+                deception.provision(Path.home(), Path.home() / ".local/state/hearthav-desktop")
+            except (OSError, ValueError):
+                pass
         if before.desktop != after.desktop:
             change_icon(after.desktop, steam_os)
         if after.watch:
@@ -521,6 +527,11 @@ def remove(guide, before):
     if before.desktop:
         change_icon(False, False)
     SHORTCUT.unlink(missing_ok=True)
+    try:
+        import deception
+        deception.cleanup(Path.home() / ".local/state/hearthav-desktop")
+    except (OSError, ValueError):
+        pass
     shutil.rmtree(APP)
     guide.message("HearthAV was removed. Your history and quarantined files are still on this computer.")
 

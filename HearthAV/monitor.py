@@ -21,6 +21,7 @@ import behavior as bh
 import adaptive
 import browser
 import core_alerts
+import deception
 import guard
 import hearthprobe
 import inspection
@@ -85,7 +86,7 @@ class ReviewWake:
             self.next_at = now + self.INTERVAL
             return True
 
-    def wait(self, watch, timeout, shield=None):
+    def wait(self, watch, timeout, shield=None, extra_fds=()):
         fds = [watch]
         with self.lock:
             if self.pending:
@@ -98,6 +99,9 @@ class ReviewWake:
                 timeout = min(timeout, max(0., shield.next_at - time.monotonic()))
             else:
                 fds.append(shield.fd)
+        for fd in extra_fds:
+            if fd is not None and fd not in fds:
+                fds.append(fd)
         readable = select.select(fds, [], [], timeout)[0]
         if shield is not None and shield.fd in readable:
             shield.pending = True
@@ -549,7 +553,7 @@ def heartbeat(check, engine, generation=None, state=None):
 
 
 class Monitor:
-    def __init__(self, log, roots=None, bulk=None, startup=bh.STARTUP, processes=True):
+    def __init__(self, log, roots=None, bulk=None, startup=bh.STARTUP, processes=True, deception_enabled=None):
         self.log = log
         self.roots = desktop_dirs() if roots is None else roots
         self.bulk = xdg_dirs("Documents", "Pictures") if bulk is None else bulk
@@ -564,6 +568,12 @@ class Monitor:
         self.processes = bh.Processes(self.emit, xdg_dirs("Downloads")) if processes else None
         self.burst = bh.Changes(self.emit)
         self.watch_profile = roots is None and startup is bh.STARTUP
+        self.deception = None
+        if self.watch_profile if deception_enabled is None else deception_enabled:
+            try:
+                self.deception = deception.DeceptionManager(self.emit)
+            except (OSError, ValueError):
+                self.deception = None
         self.browser = browser.Browser(self.emit, self.tasks.submit)
         self.shield = {}
         self.shield_misses = 0
@@ -706,6 +716,8 @@ class Monitor:
         self.worker.economy = self.power["economy"]
         self.burst.threshold = p["burst_count"]
         self.startup.developer = p["developer_watch"] and self.startup.roots == bh.STARTUP
+        if self.deception is not None:
+            self.deception.set_sensitivity(p["sensitivity"])
         if self.watch_profile:
             if guard.LSM:
                 covered = literal_downloads()
@@ -743,6 +755,8 @@ class Monitor:
             # A file storm must neither starve periodic sampling nor cause a busy loop.
             self.extra_at = now + 10
         self.process_count = self.processes.check()
+        if self.deception is not None:
+            self.deception.inspect_process_recon(now)
 
     def check_shield(self, *, periodic=True):
         if os.environ.get("HEARTHAV_BOOT") != "1":
@@ -795,6 +809,8 @@ class Monitor:
     def sweep(self, roots, bulk, live=False):
         for root in roots:
             for path, info in walk(root, self.problem, self.watches.add, optional=True):
+                if self.deception is not None:
+                    self.deception.observe_candidate(path, info)
                 if live or not self.worker.cached(path, stamp(info)):
                     self.tasks.submit(path, live, info.st_size)
                     if live:
@@ -899,6 +915,7 @@ class Monitor:
                     scanner_state=self.scanner_state(info) if self.managed_identity else None,
                     learning_paused=self.settings["learn"] and self.profile.paused,
                     baseline=self.profile.summary(), power=self.power, browser=self.browser.status, shield=self.shield,
+                    deception=self.deception.summary() if self.deception is not None else {},
                     request_id=self.worker.request_id, protections=self.settings, config_error=self.config_error,
                     profile_error=self.profile_error, xdg_changed=self.xdg_changed, lsm_scope=self.lsm_scope, **info)
         events.save("status.json", data)
@@ -980,6 +997,8 @@ class Monitor:
                     sweep_at = now + self.power["sweep"]
                     drained = False
                 self.handle()
+                if self.deception is not None:
+                    self.deception.poll(now)
                 self.browser.step(self.watch_profile and self.settings["browser_watch"], now, self.power["economy"])
                 walking = self.sweeps and self.tasks.load()[0] < 50000
                 if walking:
@@ -1025,9 +1044,12 @@ class Monitor:
                     heartbeat(self.integrity, info, self.managed_identity,
                               self.scanner_state(info) if self.managed_identity else None)
                     publish_at = now + 2
-                self.reviews.wait(self.watches.fd, self.power["idle"] if walking else .4, self.shield_wake)
+                extra_fds = self.deception.select_fds() if self.deception is not None else ()
+                self.reviews.wait(self.watches.fd, self.power["idle"] if walking else .4, self.shield_wake, extra_fds)
         finally:
             self.stop = True
+            if self.deception is not None:
+                self.deception.close()
             self.tasks.finish()
             self.quick.finish()
             self.watches.close()

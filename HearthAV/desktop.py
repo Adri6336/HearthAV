@@ -1555,6 +1555,13 @@ class Window(Gtk.Window):
             scope = "A file matched a known threat. Keep it closed."
             advice = "Open Activity to review the warning and quarantine the file if needed."
             network_hint = None
+        decoy = d.get("deception")
+        if d["active"] and isinstance(decoy, dict) and decoy.get("major_alert") is True:
+            title, quiet = "Critical · Intrusion traps triggered", False
+            scope = "Statistical intrusion threshold exceeded across active deception traps."
+            advice = ("Disconnect from the network immediately, run a full scan, and run an "
+                      "offline scan from trusted recovery media.")
+            network_hint = None
         if d.get("audit", {}).get("valid") is False:
             title, quiet = "Critical · Can’t verify activity", False
             scope = "Your saved history may have changed."
@@ -1676,6 +1683,14 @@ class Window(Gtk.Window):
             lines.append("Kernel behavior alerts    " + d["kernel_alerts"].capitalize())
         if d["active"] and d.get("kernel_denials") in ("connected", "unavailable"):
             lines.append("Kernel denial counters    " + d["kernel_denials"].capitalize())
+        decoy = d.get("deception")
+        if d["active"] and isinstance(decoy, dict) and decoy.get("active"):
+            state = "MAJOR ALERT" if decoy.get("major_alert") else "Active"
+            lines.append(
+                f"Intrusion traps    {state}    ·    {decoy.get('managed_decoys', 0)} decoys    ·    "
+                f"{decoy.get('armed_cold_files', 0)} dormant files    ·    "
+                f"{decoy.get('active_listeners', 0)} local listeners"
+            )
         if d.get("verifier_status") and p.get("auto_quarantine"):
             lines.append("Independent quarantine scanner    " + (
                 "Warm" if d["active"] and d["verifier_status"] == "warm" else
