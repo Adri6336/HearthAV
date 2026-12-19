@@ -17,14 +17,17 @@ HearthAV opens the resolved **ext4 root volume** through a read-only device mapp
 1. Install the [desktop preview](../README.md#install-the-preview) as your usual user. In the directory containing the matching [offline companion](../HearthAV-Offline-amd64.deb), have the administrator install it with `sudo apt install ./HearthAV-Offline-amd64.deb`. The package provides a fixed helper and a return service. Installing it does not request a restart.
 2. Finish system updates, restart normally if the kernel changed and let FreshClam finish updating. Connect power. Open **Offline scan → Prepare scan…**. Read the scope and authorize preparation. It checks compatibility, builds a temporary image and adds a dedicated entry. The default entry stays in place.
 3. **Save work in every session.** Choose **Restart and scan…** and confirm. Alternatively choose **Discard preparation…**. Restart from the app within 24 hours of preparation and before another boot. Avoid hibernating or applying kernel updates in between.
-4. If Linux prompts for disk unlock, use its normal prompt. The console shows loading, elapsed time, file and directory counts, volume, signatures, matches, reviews and coverage gaps. **Q** requests cancellation at a checkpoint. A large file can take time to finish. The summary waits up to 12 seconds. Press **Enter** to continue sooner.
+4. If Linux prompts for disk unlock, use its normal prompt. The console shows loading, elapsed time, file and directory counts, volume, signatures, matches, reviews and coverage gaps. Press **Q** to stop. While a large file finishes, the clock keeps running and the console acknowledges the request. The summary waits up to 12 seconds. Press **Enter** to continue sooner.
 5. After login, open **Overview → Offline report** or **Offline scan**. Expand any group to inspect filenames and reasons. Use **Save a private copy…** with a new filename to keep the report before the next attempt.
+6. Before preparing another scan, restart normally once. HearthAV bases a new scan on the running standard boot entry. The saved report stays available across restarts.
 
-![Alloy Hearth showing the saved result of a one-file virtual machine test](HearthAV-Offline.png)
+![Alloy Hearth showing the saved result after returning to Pop!_OS](HearthAV-Offline.png)
 
 ## Read the result
 
 **Matches** indicate possible threats. **Review** lists other findings. Keep flagged files closed. **Coverage gaps** include unreadable files, size limits, or definitions older than 72 hours. The report retains totals and up to 256 prioritized details per category. A scan can have both findings and gaps. A stopped, failed, skipped or unreadable scan gives no all-clear.
+
+If the scanner stops after inspection begins, **partial results** preserve the findings it received up to that point. Run a new scan for the remaining files. The viewer uses Linux paths. In the JSON report the first `root/` identifies the volume, so `root/root/test.txt` corresponds to `/root/test.txt`.
 
 The host saves the latest attempt at `/var/lib/hearthav-offline/<uid>/latest.json` with mode `0400` for the requesting account. Exported copies use mode `0600`. Paths can expose private information from other accounts. Treat all filenames and detection strings as untrusted. The displayed SHA-256 identifies the exact bytes of this copy. The report is unsigned and its owner can change it.
 
@@ -55,4 +58,4 @@ The [QEMU smoke test](offline_boot/test-vm.sh) takes the companion, a readable k
 bash offline_boot/test-vm.sh "$work/HearthAV-Offline-amd64.deb" "/boot/vmlinuz-$(uname -r)" "$(uname -r)"
 ~~~
 
-The test uses a private guest with a read-only, one-file ext4 partition, a direct kernel boot and a simulated EFI directory in memory. It checks the saved bytes, permissions, cleanup and disk hash. Full firmware selection, desktop authorization, encrypted-volume unlock and the transition into the installed OS still need testing together on a resettable UEFI system.
+The test uses a private guest with a read-only, one-file ext4 partition, a direct kernel boot and a simulated EFI directory in memory. It checks the saved bytes, permissions, cleanup and disk hash. The [encrypted Pop!_OS VM test](VM-OFFLINE.md) covers the desktop, PolicyKit, firmware selection, unlock, startup scan and return to the installed OS.
