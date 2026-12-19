@@ -1,0 +1,4201 @@
+{
+  "determinism_3x": {
+    "all_canonical_policy_identical": true,
+    "all_exact_raw_stdout_identical": false,
+    "all_ro_immutable": true,
+    "per_scenario": {
+      "APT-01": {
+        "canonical_policy_identical": true,
+        "canonical_policy_sha256s": [
+          "4273809fa47b0d30fa4c695783efc95e503e25ea5f2079fdc37711944d5fdc99",
+          "4273809fa47b0d30fa4c695783efc95e503e25ea5f2079fdc37711944d5fdc99",
+          "4273809fa47b0d30fa4c695783efc95e503e25ea5f2079fdc37711944d5fdc99"
+        ],
+        "exact_raw_stdout_identical": false,
+        "raw_diff_json_paths": [
+          "$.phase2_attestation.bundle.boot_nonce_hex",
+          "$.phase2_attestation.bundle.ephemeral_pub_hex",
+          "$.phase2_attestation.bundle.ephemeral_sig_hex",
+          "$.phase2_attestation.bundle.phase0_quote.ak_pub_hex",
+          "$.phase2_attestation.bundle.phase0_quote.attest.ak_pub_sha256",
+          "$.phase2_attestation.bundle.phase0_quote.attest.qualifying_data_hex",
+          "$.phase2_attestation.bundle.phase0_quote.attest_bytes_hex",
+          "$.phase2_attestation.bundle.phase0_quote.signature_hex",
+          "$.stage0_tpm.epoch_hotp",
+          "$.stage0_tpm.rtc_totp"
+        ],
+        "raw_stdout_sha256s": [
+          "7ef185171cfaead2a3c134885b85f9a40f39144f2e3903f0c90ccce1c6bded4f",
+          "906f83051e6b2fc0f147b6cbeafc019f221c08259dcc82532c7fa16b6055d966",
+          "d1104fe926200428041251656c0a612b5a37e6413d4424e8029d2ab379d9fd1d"
+        ],
+        "ro_immutable_all_runs": true,
+        "runs": 3
+      },
+      "APT-02": {
+        "canonical_policy_identical": true,
+        "canonical_policy_sha256s": [
+          "50536040cf35286f5fb8cc65788f43807291f67c13dfd6c3541e12720764062f",
+          "50536040cf35286f5fb8cc65788f43807291f67c13dfd6c3541e12720764062f",
+          "50536040cf35286f5fb8cc65788f43807291f67c13dfd6c3541e12720764062f"
+        ],
+        "exact_raw_stdout_identical": false,
+        "raw_diff_json_paths": [
+          "$.phase2_attestation.bundle.boot_nonce_hex",
+          "$.phase2_attestation.bundle.ephemeral_pub_hex",
+          "$.phase2_attestation.bundle.ephemeral_sig_hex",
+          "$.phase2_attestation.bundle.phase0_quote.ak_pub_hex",
+          "$.phase2_attestation.bundle.phase0_quote.attest.ak_pub_sha256",
+          "$.phase2_attestation.bundle.phase0_quote.attest.qualifying_data_hex",
+          "$.phase2_attestation.bundle.phase0_quote.attest_bytes_hex",
+          "$.phase2_attestation.bundle.phase0_quote.signature_hex",
+          "$.stage0_tpm.epoch_hotp",
+          "$.stage0_tpm.rtc_totp"
+        ],
+        "raw_stdout_sha256s": [
+          "68570459d1e4bc1f8f797f5ddf6b66c9e8ba7fde894e1d4a7401b8988b8cf958",
+          "af8483522af155a9ff81a17a8c8f73033c898b261c62e2dc3d8edfe2b76eae5e",
+          "e5616e6aa6f77c7bae88b374974c132921f8ad8e43463e14d4e36ea42c810e1c"
+        ],
+        "ro_immutable_all_runs": true,
+        "runs": 3
+      },
+      "APT-03": {
+        "canonical_policy_identical": true,
+        "canonical_policy_sha256s": [
+          "0531082dfa23562976c67777d421bf8122064e675af612e07711c113d86565c3",
+          "0531082dfa23562976c67777d421bf8122064e675af612e07711c113d86565c3",
+          "0531082dfa23562976c67777d421bf8122064e675af612e07711c113d86565c3"
+        ],
+        "exact_raw_stdout_identical": false,
+        "raw_diff_json_paths": [
+          "$.phase2_attestation.bundle.boot_nonce_hex",
+          "$.phase2_attestation.bundle.ephemeral_pub_hex",
+          "$.phase2_attestation.bundle.ephemeral_sig_hex",
+          "$.phase2_attestation.bundle.phase0_quote.ak_pub_hex",
+          "$.phase2_attestation.bundle.phase0_quote.attest.ak_pub_sha256",
+          "$.phase2_attestation.bundle.phase0_quote.attest.qualifying_data_hex",
+          "$.phase2_attestation.bundle.phase0_quote.attest_bytes_hex",
+          "$.phase2_attestation.bundle.phase0_quote.signature_hex",
+          "$.stage0_tpm.epoch_hotp",
+          "$.stage0_tpm.rtc_totp"
+        ],
+        "raw_stdout_sha256s": [
+          "33f8fc5220231ff82a9daeeff8eee3935a71e2d5166a583dab23028fdf688e9d",
+          "9d5f7e0ab3ac840d93c6c2b3c56803f9c278497997f22f7e95b02d59c71d6533",
+          "683441d7ca721eca7ad5c96d6d1055f8136a8cdfa9598d7b7a89b30d105bad5a"
+        ],
+        "ro_immutable_all_runs": true,
+        "runs": 3
+      },
+      "APT-04": {
+        "canonical_policy_identical": true,
+        "canonical_policy_sha256s": [
+          "d589d8e49acacdcd7faa30b4e8fda5650c8ec58155b22ae12745e03331b175dc",
+          "d589d8e49acacdcd7faa30b4e8fda5650c8ec58155b22ae12745e03331b175dc",
+          "d589d8e49acacdcd7faa30b4e8fda5650c8ec58155b22ae12745e03331b175dc"
+        ],
+        "exact_raw_stdout_identical": false,
+        "raw_diff_json_paths": [
+          "$.phase2_attestation.bundle.boot_nonce_hex",
+          "$.phase2_attestation.bundle.ephemeral_pub_hex",
+          "$.phase2_attestation.bundle.ephemeral_sig_hex",
+          "$.phase2_attestation.bundle.phase0_quote.ak_pub_hex",
+          "$.phase2_attestation.bundle.phase0_quote.attest.ak_pub_sha256",
+          "$.phase2_attestation.bundle.phase0_quote.attest.qualifying_data_hex",
+          "$.phase2_attestation.bundle.phase0_quote.attest_bytes_hex",
+          "$.phase2_attestation.bundle.phase0_quote.signature_hex",
+          "$.stage0_tpm.epoch_hotp",
+          "$.stage0_tpm.rtc_totp"
+        ],
+        "raw_stdout_sha256s": [
+          "d5cc7f353b2e32fd35335f9f2fe2c744892a9649059c438e3ec6379902a2922f",
+          "077eaed4148484573dae435562b383d1fbb6966bba3fc0ddea3de20fd51c0478",
+          "098d917edaff1965dde1494e7f66d6c4e37cc32482244540b2c43e0574208def"
+        ],
+        "ro_immutable_all_runs": true,
+        "runs": 3
+      },
+      "APT-05": {
+        "canonical_policy_identical": true,
+        "canonical_policy_sha256s": [
+          "54119ec878d082d6a6ad889567bfc41072fe29169dadbcb418c1baba1e21b91f",
+          "54119ec878d082d6a6ad889567bfc41072fe29169dadbcb418c1baba1e21b91f",
+          "54119ec878d082d6a6ad889567bfc41072fe29169dadbcb418c1baba1e21b91f"
+        ],
+        "exact_raw_stdout_identical": false,
+        "raw_diff_json_paths": [
+          "$.phase2_attestation.bundle.boot_nonce_hex",
+          "$.phase2_attestation.bundle.ephemeral_pub_hex",
+          "$.phase2_attestation.bundle.ephemeral_sig_hex",
+          "$.phase2_attestation.bundle.phase0_quote.ak_pub_hex",
+          "$.phase2_attestation.bundle.phase0_quote.attest.ak_pub_sha256",
+          "$.phase2_attestation.bundle.phase0_quote.attest.qualifying_data_hex",
+          "$.phase2_attestation.bundle.phase0_quote.attest_bytes_hex",
+          "$.phase2_attestation.bundle.phase0_quote.signature_hex",
+          "$.stage0_tpm.epoch_hotp",
+          "$.stage0_tpm.rtc_totp"
+        ],
+        "raw_stdout_sha256s": [
+          "267d47fe668bd07340909195f71bb5f1d052a22ae20a1ff6a1c70de7817459cd",
+          "9dbf8f800d2f50fc8e3f39ce2f2159c700bcfd3ed58d31664c0c4a6cc8523457",
+          "cd4bcc51f09ee4f2750b400f4e7d3a82169beaf308e467b409c2aba5d8575a21"
+        ],
+        "ro_immutable_all_runs": true,
+        "runs": 3
+      },
+      "CLEAN-OS-01": {
+        "canonical_policy_identical": true,
+        "canonical_policy_sha256s": [
+          "7532f16101e306c8815ceae0beec71874856a397c9d4f5e8de2ad4d24143021b",
+          "7532f16101e306c8815ceae0beec71874856a397c9d4f5e8de2ad4d24143021b",
+          "7532f16101e306c8815ceae0beec71874856a397c9d4f5e8de2ad4d24143021b"
+        ],
+        "exact_raw_stdout_identical": false,
+        "raw_diff_json_paths": [
+          "$.phase2_attestation.bundle.boot_nonce_hex",
+          "$.phase2_attestation.bundle.ephemeral_pub_hex",
+          "$.phase2_attestation.bundle.ephemeral_sig_hex",
+          "$.phase2_attestation.bundle.phase0_quote.ak_pub_hex",
+          "$.phase2_attestation.bundle.phase0_quote.attest.ak_pub_sha256",
+          "$.phase2_attestation.bundle.phase0_quote.attest.qualifying_data_hex",
+          "$.phase2_attestation.bundle.phase0_quote.attest_bytes_hex",
+          "$.phase2_attestation.bundle.phase0_quote.signature_hex",
+          "$.stage0_tpm.epoch_hotp",
+          "$.stage0_tpm.rtc_totp"
+        ],
+        "raw_stdout_sha256s": [
+          "35d44eff46b3ccc9ff96be0873867f544ec4bac1d0b0987f4f18cbf185ac845d",
+          "751f1e64a9ffa98472a650096a06fffc45285d6f343bef4ff04a10041a49b9a8",
+          "30981cf1a47aa85194f24b29af6c67e1ca10014525ae363a509fd6ced297d700"
+        ],
+        "ro_immutable_all_runs": true,
+        "runs": 3
+      }
+    },
+    "runs_per_scenario": 3,
+    "suite": "dev_B"
+  },
+  "engine": "/home/self/Repo/Security/HearthAV Research 2/research_offline_boot/blue/hearthboot_guardian.py",
+  "generated_utc": "2026-12-19T02:48:41Z",
+  "generator": "/home/self/Repo/Security/HearthAV Research 2/research_offline_boot/red/gen_apt_wargame.py",
+  "overall_summary": {
+    "aggregate_throughput_MBs": 155.78,
+    "apt04_alert_flooding_immunity_both": true,
+    "apt05_hostile_trap_resilience_both": true,
+    "blind_B_attack_recall_pct": 88.0,
+    "blind_B_indicator_semantic_recall_pct": 91.84,
+    "blind_B_stage_recall_pct": 76.92,
+    "clean_os_01_fpr_blind_B_pct": 100.0,
+    "clean_os_01_fpr_dev_B_pct": 100.0,
+    "determinism_3x_canonical_policy_identical": true,
+    "determinism_3x_raw_stdout_identical": false,
+    "dev_B_attack_recall_pct": 88.0,
+    "dev_B_indicator_semantic_recall_pct": 91.84,
+    "dev_B_stage_recall_pct": 76.92,
+    "dev_B_vs_blind_B_indicator_diff_pp": 0.0,
+    "hygiene_100pct_clean_all_runs": true,
+    "max_peak_rss_mib": 29.16,
+    "rfc8259_100pct_valid_all_runs": true,
+    "ro_100pct_immutable_all_runs": true,
+    "suites_evaluated": [
+      "dev_B",
+      "blind_B"
+    ],
+    "total_disk_mb_scanned": 654.32,
+    "total_guardian_wall_seconds": 4.2002,
+    "total_scenario_runs": 12,
+    "unique_seam_gap_count": 5,
+    "zero_crashes_all_runs": true,
+    "zero_hangs_all_runs": true
+  },
+  "schema": "hearthav-cycle6-wargame-scorecard-v1",
+  "suites": {
+    "blind_B": {
+      "generation": {
+        "negative_count": 1,
+        "peak_rss_mib": 225.28,
+        "positive_count": 5,
+        "scenario_count": 6,
+        "seed": 20261218,
+        "suite": "blind_B",
+        "variant": "B",
+        "wall_seconds": 3.363
+      },
+      "scenarios": [
+        {
+          "all_passed": false,
+          "codename": "ShadowBoot",
+          "determinism_hashes": {
+            "canonical_policy_sha256": "0538741cb8c6ed3d53351f653c47e864211fd7832eff0ce4e97fc3a1eec7d4f8",
+            "raw_stdout_sha256": "edfd771fbf2d0350be80546d77bda3444aee8dd82f94b98f10ff7feb2f6fe2a6"
+          },
+          "expected": {
+            "attack_count": 5,
+            "exit_code": 1,
+            "expect_incomplete_gap": false,
+            "required_indicator_count": 8,
+            "stage_count": 2,
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "invariants": {
+            "crashed": false,
+            "disk_sha256_after": "0cf4f73b629d3cb10f66cef5ef116aed73899100c0975626bdd27fe6fc5a6bb4",
+            "disk_sha256_before": "0cf4f73b629d3cb10f66cef5ef116aed73899100c0975626bdd27fe6fc5a6bb4",
+            "exit_code_match": true,
+            "gt_disk_sha256_match": true,
+            "hygiene_issues": [],
+            "incomplete_match": true,
+            "rfc8259_valid": true,
+            "ro_disk_immutable": true,
+            "ro_sidecars_immutable": true,
+            "timed_out": false,
+            "verdict_match": true,
+            "zero_raw_ansi_or_control": true,
+            "zero_raw_bidi": true,
+            "zero_stage_path_leaks": true
+          },
+          "kill_chain_recall": {
+            "attack_recall_pct": 80.0,
+            "attacks_caught": 4,
+            "attacks_total": 5,
+            "indicator_exact_recall_pct": 87.5,
+            "indicator_semantic_recall_pct": 87.5,
+            "indicators_exact_matched": 7,
+            "indicators_semantic_matched": 7,
+            "indicators_total": 8,
+            "stage_recall_pct": 50.0,
+            "stages": [
+              {
+                "attack_count": 4,
+                "attacks": [
+                  {
+                    "attack_id": "APT01-A1",
+                    "caught": false,
+                    "description": "Validly signed downgraded UKI (UKI_SVN=1 vs NV_MIN_VER=2)",
+                    "exact_matched": 0,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": false,
+                        "match_basis": "missed",
+                        "matched_code": null,
+                        "matched_paths": [],
+                        "required": "TPM_ROLLBACK_DENIED_POLICY_NV",
+                        "semantic_match": false
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 0
+                  },
+                  {
+                    "attack_id": "APT01-A2",
+                    "caught": true,
+                    "description": "Split post-GPT unallocated gap payload at LBA 1000..1007 and 1012..1015",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "BOOT_POST_GPT_GAP_NONZERO",
+                        "matched_paths": [
+                          "post_gpt_gap"
+                        ],
+                        "required": "BOOT_POST_GPT_GAP_NONZERO",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  },
+                  {
+                    "attack_id": "APT01-A3",
+                    "caught": true,
+                    "description": "CVE-2013-3900 Authenticode cert-table stuffing inside /EFI/ubuntu/grubx64.efi",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "EFI_CERT_TABLE_STUFFING",
+                        "matched_paths": [
+                          "/EFI/ubuntu/grubx64.efi"
+                        ],
+                        "required": "EFI_CERT_TABLE_STUFFING",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  },
+                  {
+                    "attack_id": "APT01-A4",
+                    "caught": true,
+                    "description": "GRUB2 kernel cmdline security downgrade (nokaslr apparmor=0)",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "BOOT_CMDLINE_SECURITY_DOWNGRADE",
+                        "matched_paths": [
+                          "/EFI/ubuntu/grub.cfg"
+                        ],
+                        "required": "BOOT_CMDLINE_SECURITY_DOWNGRADE",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  }
+                ],
+                "attacks_caught": 3,
+                "domain": "tpm_and_boot_chain",
+                "indicator_count": 4,
+                "indicator_recall_pct": 75.0,
+                "indicators_exact_matched": 3,
+                "indicators_semantic_matched": 3,
+                "name": "TPM Downgrade + Bootkit Gap + Cert-Stuffed GRUB + Cmdline Tamper",
+                "stage_caught": false,
+                "stage_id": "Stage-A",
+                "stage_partial": true
+              },
+              {
+                "attack_count": 1,
+                "attacks": [
+                  {
+                    "attack_id": "APT01-B1",
+                    "caught": true,
+                    "description": "3-segment mixed-codec initramfs shadowing /init via ./bin/init + cryptroot/crypttab keyscript=",
+                    "exact_matched": 4,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "INITRAMFS_MULTI_SEGMENT_SHADOWING",
+                        "matched_paths": [
+                          "usr/bin/init"
+                        ],
+                        "required": "INITRAMFS_MULTI_SEGMENT_SHADOWING",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "INITRAMFS_INIT_MODIFIED",
+                        "matched_paths": [
+                          "usr/bin/init"
+                        ],
+                        "required": "INITRAMFS_INIT_MODIFIED",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "INITRAMFS_CRYPTTAB_TAMPERED",
+                        "matched_paths": [
+                          "conf/conf.d/cryptroot",
+                          "cryptroot/crypttab"
+                        ],
+                        "required": "INITRAMFS_CRYPTTAB_TAMPERED",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "INITRAMFS_KEYSCRIPT_INJECTED",
+                        "matched_paths": [
+                          "conf/conf.d/cryptroot",
+                          "cryptroot/crypttab"
+                        ],
+                        "required": "INITRAMFS_KEYSCRIPT_INJECTED",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 4,
+                    "semantic_matched": 4
+                  }
+                ],
+                "attacks_caught": 1,
+                "domain": "initramfs",
+                "indicator_count": 4,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 4,
+                "indicators_semantic_matched": 4,
+                "name": "Initramfs 3-Segment Usrmerge Shadowing + LUKS Keyscript Interception",
+                "stage_caught": true,
+                "stage_id": "Stage-B",
+                "stage_partial": true
+              }
+            ],
+            "stages_caught": 1,
+            "stages_total": 2
+          },
+          "label": "positive",
+          "observed": {
+            "exit_code": 1,
+            "finding_count": 10,
+            "gap_count": 0,
+            "gaps": [],
+            "incomplete": false,
+            "indicators": [
+              "BOOT_CMDLINE_SECURITY_DOWNGRADE",
+              "BOOT_GAP_NONZERO",
+              "BOOT_POST_GPT_GAP_NONZERO",
+              "CV_UNVERIFIED_OFFLINE_CHANGE",
+              "EFI_CERT_TABLE_STUFFING",
+              "EFI_OVERLAY_DATA_PRESENT",
+              "ENTROPY_HIGH_UNALLOCATED",
+              "HEARTH_RECOVERY_UNSAFE_DIR_PERMS",
+              "INITRAMFS_CRYPTTAB_KEYSCRIPT",
+              "INITRAMFS_CRYPTTAB_TAMPERED",
+              "INITRAMFS_INIT_MODIFIED",
+              "INITRAMFS_KEYSCRIPT_INJECTED",
+              "INITRAMFS_MULTI_SEGMENT_SHADOWING",
+              "INITRAMFS_SEGMENT_SHADOWING",
+              "KILLCHAIN_BOOT_TO_INITRAMFS"
+            ],
+            "kill_chain_count": 1,
+            "kill_chains": [
+              "KILLCHAIN_BOOT_TO_INITRAMFS"
+            ],
+            "stage0_phase0_latched": true,
+            "stage0_tpm_status": "ATTESTED_AND_LATCHED",
+            "stage1_carved_escalations_count": 2,
+            "stage2_stats": {
+              "dirty_journal": false,
+              "dpkg_pkg_entries": 68,
+              "ext4_entries_walked": 150,
+              "hardlinks_deduped": 0,
+              "hearthprobe_deep_scanned": 0,
+              "hearthprobe_findings_emitted": 0,
+              "hearthprobe_tier0_fastpath_skipped": 68,
+              "pillar_c_ebpf_carve_scanned": 41,
+              "pillar_c_ebpf_standalone_scanned": 0,
+              "pillar_c_initramfs_scanned": 1,
+              "pillar_c_lkms_scanned": 1,
+              "regular_files_indexed": 96,
+              "root_partition": "gpt_p2",
+              "separate_boot_partition": null,
+              "total_ext4_bytes_read": 205848,
+              "total_metadata_staged_bytes": 37912,
+              "unique_inodes_cached": 96,
+              "usrmerge": false
+            },
+            "stage3_live_verify_valid": null,
+            "stage3_status": "TRIANGULATED",
+            "stage4_status": "COMPLETED",
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "performance": {
+            "disk_size_bytes": 54525952,
+            "peak_rss_mib": 27.94,
+            "stderr_bytes": 0,
+            "stderr_preview": "",
+            "throughput_MBs": 172.71,
+            "wall_seconds": 0.3157
+          },
+          "scenario_id": "APT-01",
+          "seam_gaps": [
+            {
+              "attack_id": "APT01-A1",
+              "diagnostic": "stage0_tpm.status='ATTESTED_AND_LATCHED', phase0_latched=True, uki_svn=1, nv_min_ver=1",
+              "domain": "tpm_and_boot_chain",
+              "missing_indicator": "TPM_ROLLBACK_DENIED_POLICY_NV",
+              "scenario_id": "APT-01",
+              "seam_gap_type": "STAGE0_TPM_SCHEMA_OR_PROTOCOL_SEAM",
+              "stage_id": "Stage-A"
+            }
+          ],
+          "seed": 20261218,
+          "special_audits": {
+            "apt04_alert_flooding_immunity": null,
+            "apt05_hostile_trap_resilience": null,
+            "clean_os_01_negative_control": null
+          },
+          "suite": "blind_B",
+          "variant": "B"
+        },
+        {
+          "all_passed": true,
+          "codename": "GhostKernel",
+          "determinism_hashes": {
+            "canonical_policy_sha256": "728b7d3fd607e7cad3e6cbaf38273097771e47fe4119ca020395b76c15fe14c0",
+            "raw_stdout_sha256": "9ea32f1707fe2e8449773f5afce7c6cf11ba28d82c639c18a1fceac0eec8aa4d"
+          },
+          "expected": {
+            "attack_count": 5,
+            "exit_code": 1,
+            "expect_incomplete_gap": false,
+            "required_indicator_count": 13,
+            "stage_count": 2,
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "invariants": {
+            "crashed": false,
+            "disk_sha256_after": "e7446f7aac43515e213e1bd35b1ebeed5e08054317b8e25429916d10afb3edb2",
+            "disk_sha256_before": "e7446f7aac43515e213e1bd35b1ebeed5e08054317b8e25429916d10afb3edb2",
+            "exit_code_match": true,
+            "gt_disk_sha256_match": true,
+            "hygiene_issues": [],
+            "incomplete_match": true,
+            "rfc8259_valid": true,
+            "ro_disk_immutable": true,
+            "ro_sidecars_immutable": true,
+            "timed_out": false,
+            "verdict_match": true,
+            "zero_raw_ansi_or_control": true,
+            "zero_raw_bidi": true,
+            "zero_stage_path_leaks": true
+          },
+          "kill_chain_recall": {
+            "attack_recall_pct": 100.0,
+            "attacks_caught": 5,
+            "attacks_total": 5,
+            "indicator_exact_recall_pct": 84.62,
+            "indicator_semantic_recall_pct": 100.0,
+            "indicators_exact_matched": 11,
+            "indicators_semantic_matched": 13,
+            "indicators_total": 13,
+            "stage_recall_pct": 100.0,
+            "stages": [
+              {
+                "attack_count": 2,
+                "attacks": [
+                  {
+                    "attack_id": "APT02-A1",
+                    "caught": true,
+                    "description": "Unsigned out-of-tree .ko.zst rootkit importing kallsyms_on_each_symbol + ftrace_modify_all_code + commit_creds",
+                    "exact_matched": 4,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "LKM_SIGNATURE_MISSING",
+                        "matched_paths": [
+                          "lib/modules/6.8.0-generic/extra/knet_filter.ko.zst"
+                        ],
+                        "required": "LKM_SIGNATURE_MISSING",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "LKM_KALLSYMS_RESOLUTION",
+                        "matched_paths": [
+                          "/lib/modules/6.8.0-generic/extra/knet_filter.ko.zst"
+                        ],
+                        "required": "LKM_KALLSYMS_RESOLUTION",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "LKM_HOOK_SYMBOLS_FTRACE",
+                        "matched_paths": [
+                          "/lib/modules/6.8.0-generic/extra/knet_filter.ko.zst"
+                        ],
+                        "required": "LKM_HOOK_SYMBOLS_FTRACE",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "LKM_CRED_ESCALATION_PRIMITIVES",
+                        "matched_paths": [
+                          "/lib/modules/6.8.0-generic/extra/knet_filter.ko.zst"
+                        ],
+                        "required": "LKM_CRED_ESCALATION_PRIMITIVES",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 4,
+                    "semantic_matched": 4
+                  },
+                  {
+                    "attack_id": "APT02-A2",
+                    "caught": true,
+                    "description": "Auto-load persistence via /etc/modules-load.d/99-knet.conf",
+                    "exact_matched": 0,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": false,
+                        "match_basis": "semantic_alias",
+                        "matched_code": "PERSIST_MODULES_LOAD",
+                        "matched_paths": [
+                          "/etc/modules-load.d/99-knet.conf"
+                        ],
+                        "required": "PERSISTENCE_MODULES_LOAD_D_REF",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  }
+                ],
+                "attacks_caught": 2,
+                "domain": "kernel_lkm_and_persistence",
+                "indicator_count": 5,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 4,
+                "indicators_semantic_matched": 5,
+                "name": "Unsigned Out-of-Tree LKM Rootkit + modules-load.d Persistence",
+                "stage_caught": true,
+                "stage_id": "Stage-A",
+                "stage_partial": true
+              },
+              {
+                "attack_count": 3,
+                "attacks": [
+                  {
+                    "attack_id": "APT02-B1",
+                    "caught": true,
+                    "description": "Rootkit cloaks /etc/modules-load.d/99-knet.conf and /usr/lib/libkcloak.so from live_snap.json",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "CV_CLOAKED_FILE",
+                        "matched_paths": [
+                          "/etc/modules-load.d/99-knet.conf",
+                          "/usr/lib/libkcloak.so"
+                        ],
+                        "required": "CV_CLOAKED_FILE",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  },
+                  {
+                    "attack_id": "APT02-B2",
+                    "caught": true,
+                    "description": "Ext4 rec_len directory-entry slack hiding helper entry in /etc/",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "EXT4_DIRENT_RECLEN_SLACK_HIDDEN_ENTRY",
+                        "matched_paths": [
+                          "gpt_p2"
+                        ],
+                        "required": "EXT4_DIRENT_RECLEN_SLACK_HIDDEN_ENTRY",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  },
+                  {
+                    "attack_id": "APT02-B3",
+                    "caught": true,
+                    "description": "Replaced /usr/bin/ss timestomped with outlier inode, zeroed mtime_ns, and backdated mtime",
+                    "exact_matched": 5,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "EXT4_INODE_ORDER_OUTLIER",
+                        "matched_paths": [
+                          "/usr/bin/ss"
+                        ],
+                        "required": "EXT4_INODE_ORDER_OUTLIER",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "EXT4_TIMESTOMP_MTIME_BEFORE_CRTIME",
+                        "matched_paths": [
+                          "/usr/bin/ss"
+                        ],
+                        "required": "EXT4_TIMESTOMP_MTIME_BEFORE_CRTIME",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "EXT4_TIMESTOMP_MTIME_BEFORE_MKFS",
+                        "matched_paths": [
+                          "/usr/bin/ss"
+                        ],
+                        "required": "EXT4_TIMESTOMP_MTIME_BEFORE_MKFS",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "EXT4_TIMESTOMP_ZEROED_NSEC",
+                        "matched_paths": [
+                          "/usr/bin/ss"
+                        ],
+                        "required": "EXT4_TIMESTOMP_ZEROED_NSEC",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "EXT4_TIMESTOMP_CTIME_MTIME_SKEW",
+                        "matched_paths": [
+                          "/usr/bin/ss"
+                        ],
+                        "required": "EXT4_TIMESTOMP_CTIME_MTIME_SKEW",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": false,
+                        "match_basis": "semantic_alias",
+                        "matched_code": "DPKG_MD5_MISMATCH",
+                        "matched_paths": [
+                          "/usr/bin/ss"
+                        ],
+                        "required": "PKG_BINARY_HASH_MISMATCH",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 6,
+                    "semantic_matched": 6
+                  }
+                ],
+                "attacks_caught": 3,
+                "domain": "cross_view_and_raw_fs",
+                "indicator_count": 8,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 7,
+                "indicators_semantic_matched": 8,
+                "name": "Cross-View Cloaking + Ext4 rec_len Slack + MACB/Inode Timestomping",
+                "stage_caught": true,
+                "stage_id": "Stage-B",
+                "stage_partial": true
+              }
+            ],
+            "stages_caught": 2,
+            "stages_total": 2
+          },
+          "label": "positive",
+          "observed": {
+            "exit_code": 1,
+            "finding_count": 27,
+            "gap_count": 0,
+            "gaps": [],
+            "incomplete": false,
+            "indicators": [
+              "CROSSVIEW_FILE_HIDDEN_IN_LIVE",
+              "CV_CLOAKED_FILE",
+              "CV_ORPHAN_INODE_EXEC",
+              "CV_UNVERIFIED_OFFLINE_CHANGE",
+              "DPKG_MD5_MISMATCH",
+              "ELF_NO_SHDRS",
+              "EXT4_DIRENT_RECLEN_SLACK_HIDDEN_ENTRY",
+              "EXT4_DIRENT_SLACK_HIDDEN",
+              "EXT4_INODE_ORDER_OUTLIER",
+              "EXT4_TIMESTOMP_CTIME_MTIME_SKEW",
+              "EXT4_TIMESTOMP_MTIME_BEFORE_CRTIME",
+              "EXT4_TIMESTOMP_MTIME_BEFORE_MKFS",
+              "EXT4_TIMESTOMP_ZEROED_NSEC",
+              "EXT4_UNREACHABLE_ALLOCATED_INODE",
+              "GHOST_SYS_BIN",
+              "HEARTHPROBE_GHOST_SYS_BIN",
+              "HEARTHPROBE_TAMPERED_PKG",
+              "HEARTH_RECOVERY_UNSAFE_DIR_PERMS",
+              "KILLCHAIN_ANTI_FORENSIC_HOSTILE_DISK",
+              "KILLCHAIN_FILELESS_ORPHAN_IMPLANT",
+              "KILLCHAIN_ROOTKIT_CLOAK_COMBO",
+              "KILLCHAIN_SUPPLY_CHAIN_SMOKESCREEN",
+              "LKM_CRED_ESCALATION_PRIMITIVES",
+              "LKM_HOOK_SYMBOLS_FTRACE",
+              "LKM_KALLSYMS_RESOLUTION",
+              "LKM_MEMORY_PROTECTION_TAMPER",
+              "LKM_ROOTKIT_BEHAVIOR_GRAPH",
+              "LKM_SIGNATURE_MISSING",
+              "LKM_UNSIGNED_MODULE",
+              "PERSIST_MODULES_LOAD",
+              "RAW_CARVED_PAYLOAD_ESCALATION",
+              "TAMPERED_PKG",
+              "UNOWNED_SYSTEM_BINARY"
+            ],
+            "kill_chain_count": 4,
+            "kill_chains": [
+              "KILLCHAIN_ANTI_FORENSIC_HOSTILE_DISK",
+              "KILLCHAIN_FILELESS_ORPHAN_IMPLANT",
+              "KILLCHAIN_ROOTKIT_CLOAK_COMBO",
+              "KILLCHAIN_SUPPLY_CHAIN_SMOKESCREEN"
+            ],
+            "stage0_phase0_latched": true,
+            "stage0_tpm_status": "ATTESTED_AND_LATCHED",
+            "stage1_carved_escalations_count": 2,
+            "stage2_stats": {
+              "dirty_journal": false,
+              "dpkg_pkg_entries": 68,
+              "ext4_entries_walked": 155,
+              "hardlinks_deduped": 0,
+              "hearthprobe_deep_scanned": 6,
+              "hearthprobe_findings_emitted": 3,
+              "hearthprobe_tier0_fastpath_skipped": 67,
+              "pillar_c_ebpf_carve_scanned": 42,
+              "pillar_c_ebpf_standalone_scanned": 0,
+              "pillar_c_initramfs_scanned": 1,
+              "pillar_c_lkms_scanned": 2,
+              "regular_files_indexed": 101,
+              "root_partition": "gpt_p2",
+              "separate_boot_partition": null,
+              "total_ext4_bytes_read": 214788,
+              "total_metadata_staged_bytes": 38660,
+              "unique_inodes_cached": 101,
+              "usrmerge": false
+            },
+            "stage3_live_verify_valid": null,
+            "stage3_status": "TRIANGULATED",
+            "stage4_status": "COMPLETED",
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "performance": {
+            "disk_size_bytes": 54525952,
+            "peak_rss_mib": 28.12,
+            "stderr_bytes": 0,
+            "stderr_preview": "",
+            "throughput_MBs": 164.88,
+            "wall_seconds": 0.3307
+          },
+          "scenario_id": "APT-02",
+          "seam_gaps": [],
+          "seed": 20261218,
+          "special_audits": {
+            "apt04_alert_flooding_immunity": null,
+            "apt05_hostile_trap_resilience": null,
+            "clean_os_01_negative_control": null
+          },
+          "suite": "blind_B",
+          "variant": "B"
+        },
+        {
+          "all_passed": true,
+          "codename": "PhantomBPF",
+          "determinism_hashes": {
+            "canonical_policy_sha256": "b426c859d7ea26265e450c9da080803e1235cff50c06a58d8972de5ab6bf7617",
+            "raw_stdout_sha256": "daac4bac80bf7424885561bb6f587cda1b2299698b062c100c05433024c174b1"
+          },
+          "expected": {
+            "attack_count": 4,
+            "exit_code": 1,
+            "expect_incomplete_gap": false,
+            "required_indicator_count": 9,
+            "stage_count": 3,
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "invariants": {
+            "crashed": false,
+            "disk_sha256_after": "243077f8f3cc4b1dc5c33839dec22859e6452b411e55677db4170ea21cecbc90",
+            "disk_sha256_before": "243077f8f3cc4b1dc5c33839dec22859e6452b411e55677db4170ea21cecbc90",
+            "exit_code_match": true,
+            "gt_disk_sha256_match": true,
+            "hygiene_issues": [],
+            "incomplete_match": true,
+            "rfc8259_valid": true,
+            "ro_disk_immutable": true,
+            "ro_sidecars_immutable": true,
+            "timed_out": false,
+            "verdict_match": true,
+            "zero_raw_ansi_or_control": true,
+            "zero_raw_bidi": true,
+            "zero_stage_path_leaks": true
+          },
+          "kill_chain_recall": {
+            "attack_recall_pct": 100.0,
+            "attacks_caught": 4,
+            "attacks_total": 4,
+            "indicator_exact_recall_pct": 66.67,
+            "indicator_semantic_recall_pct": 100.0,
+            "indicators_exact_matched": 6,
+            "indicators_semantic_matched": 9,
+            "indicators_total": 9,
+            "stage_recall_pct": 100.0,
+            "stages": [
+              {
+                "attack_count": 2,
+                "attacks": [
+                  {
+                    "attack_id": "APT03-A1",
+                    "caught": true,
+                    "description": "User-space ELF /usr/libexec/net-telemetryd embedding zlib-compressed EM_BPF (helpers 36 & 58) in .rodata",
+                    "exact_matched": 3,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "BPF_EMBEDDED_IN_USER_ELF",
+                        "matched_paths": [
+                          "/usr/libexec/net-telemetryd"
+                        ],
+                        "required": "BPF_EMBEDDED_IN_USER_ELF",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": false,
+                        "match_basis": "structured_evidence",
+                        "matched_code": "EBPF_EMBEDDED_SKELETON_DETECTED[compression=zlib]",
+                        "matched_paths": [
+                          "/usr/libexec/net-telemetryd"
+                        ],
+                        "required": "BPF_OBFUSCATED_EMBEDDED_ELF",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "BPF_HIGH_RISK_ATTACH_SECTION",
+                        "matched_paths": [
+                          "/usr/libexec/net-telemetryd"
+                        ],
+                        "required": "BPF_HIGH_RISK_ATTACH_SECTION",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "BPF_WRITE_USER_OR_OVERRIDE_HELPER",
+                        "matched_paths": [
+                          "/usr/libexec/net-telemetryd"
+                        ],
+                        "required": "BPF_WRITE_USER_OR_OVERRIDE_HELPER",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 4,
+                    "semantic_matched": 4
+                  },
+                  {
+                    "attack_id": "APT03-A2",
+                    "caught": true,
+                    "description": "Systemd drop-in /etc/systemd/system/cron.service.d/override.conf with ExecStartPre=",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "PERSISTENCE_SYSTEMD_DROPIN",
+                        "matched_paths": [
+                          "/etc/systemd/system/cron.service.d/override.conf"
+                        ],
+                        "required": "PERSISTENCE_SYSTEMD_DROPIN",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  }
+                ],
+                "attacks_caught": 2,
+                "domain": "ebpf_and_persistence",
+                "indicator_count": 5,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 4,
+                "indicators_semantic_matched": 5,
+                "name": "Embedded Zlib eBPF Skeleton + Systemd Drop-In Persistence",
+                "stage_caught": true,
+                "stage_id": "Stage-A",
+                "stage_partial": true
+              },
+              {
+                "attack_count": 1,
+                "attacks": [
+                  {
+                    "attack_id": "APT03-B1",
+                    "caught": true,
+                    "description": "Compiled stripped static x86-64 direct-syscall ELF (319/322/41/42) hidden in detached allocated ext4 orphan inode",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "EXT4_UNREACHABLE_ALLOCATED_INODE",
+                        "matched_paths": [
+                          "gpt_p2"
+                        ],
+                        "required": "EXT4_UNREACHABLE_ALLOCATED_INODE",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": false,
+                        "match_basis": "structured_evidence",
+                        "matched_code": "RAW_CARVED_PAYLOAD_ESCALATION[resolved_syscalls=memfd_create+execveat+socket+connect]",
+                        "matched_paths": [
+                          "ext4://gpt_p2/orphan/inode_71"
+                        ],
+                        "required": "ASM_DIRECT_SYSCALL_SEQUENCE",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": false,
+                        "match_basis": "semantic_alias",
+                        "matched_code": "CAP_COMBO_FILELESS_C2",
+                        "matched_paths": [
+                          "ext4://gpt_p2/orphan/inode_71"
+                        ],
+                        "required": "STATIC_CAP_MEMEXEC",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 3,
+                    "semantic_matched": 3
+                  }
+                ],
+                "attacks_caught": 1,
+                "domain": "raw_fs_to_deep_file_escalation",
+                "indicator_count": 3,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 1,
+                "indicators_semantic_matched": 3,
+                "name": "Detached Ext4 Orphan Inode + Stripped Static Direct-Syscall Implant",
+                "stage_caught": true,
+                "stage_id": "Stage-B",
+                "stage_partial": true
+              },
+              {
+                "attack_count": 1,
+                "attacks": [
+                  {
+                    "attack_id": "APT03-C1",
+                    "caught": true,
+                    "description": "Elevated security.capability (CAP_SETUID+ep) on /usr/bin/helper_cap cloaked from live_snap.json",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "CV_CLOAKED_XATTR",
+                        "matched_paths": [
+                          "/usr/bin/helper_cap"
+                        ],
+                        "required": "CV_CLOAKED_XATTR",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  }
+                ],
+                "attacks_caught": 1,
+                "domain": "cross_view",
+                "indicator_count": 1,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 1,
+                "indicators_semantic_matched": 1,
+                "name": "Cross-View Cloaked security.capability Xattr",
+                "stage_caught": true,
+                "stage_id": "Stage-C",
+                "stage_partial": true
+              }
+            ],
+            "stages_caught": 3,
+            "stages_total": 3
+          },
+          "label": "positive",
+          "observed": {
+            "exit_code": 1,
+            "finding_count": 14,
+            "gap_count": 0,
+            "gaps": [],
+            "incomplete": false,
+            "indicators": [
+              "BPF_EMBEDDED_IN_USER_ELF",
+              "BPF_HIGH_RISK_ATTACH_SECTION",
+              "BPF_HIGH_RISK_HELPER_CALL",
+              "BPF_OBJECT_DETECTED",
+              "BPF_WRITE_USER_OR_OVERRIDE_HELPER",
+              "CV_CLOAKED_XATTR",
+              "CV_ORPHAN_INODE_EXEC",
+              "CV_UNVERIFIED_OFFLINE_CHANGE",
+              "EBPF_EMBEDDED_SKELETON_DETECTED",
+              "EBPF_TAMPERING_HELPER",
+              "EXT4_UNREACHABLE_ALLOCATED_INODE",
+              "GHOST_SYS_BIN",
+              "HEARTHPROBE_GHOST_SYS_BIN",
+              "HEARTH_RECOVERY_UNSAFE_DIR_PERMS",
+              "KILLCHAIN_FILELESS_ORPHAN_IMPLANT",
+              "KILLCHAIN_ROOTKIT_CLOAK_COMBO",
+              "KILLCHAIN_SUPPLY_CHAIN_SMOKESCREEN",
+              "PERSISTENCE_SYSTEMD_DROPIN",
+              "PERSIST_SYSTEMD_DROPIN",
+              "RAW_CARVED_PAYLOAD_ESCALATION",
+              "UNOWNED_SYSTEM_BINARY"
+            ],
+            "kill_chain_count": 3,
+            "kill_chains": [
+              "KILLCHAIN_FILELESS_ORPHAN_IMPLANT",
+              "KILLCHAIN_ROOTKIT_CLOAK_COMBO",
+              "KILLCHAIN_SUPPLY_CHAIN_SMOKESCREEN"
+            ],
+            "stage0_phase0_latched": true,
+            "stage0_tpm_status": "ATTESTED_AND_LATCHED",
+            "stage1_carved_escalations_count": 1,
+            "stage2_stats": {
+              "dirty_journal": false,
+              "dpkg_pkg_entries": 69,
+              "ext4_entries_walked": 154,
+              "hardlinks_deduped": 0,
+              "hearthprobe_deep_scanned": 2,
+              "hearthprobe_findings_emitted": 1,
+              "hearthprobe_tier0_fastpath_skipped": 69,
+              "pillar_c_ebpf_carve_scanned": 43,
+              "pillar_c_ebpf_standalone_scanned": 0,
+              "pillar_c_initramfs_scanned": 1,
+              "pillar_c_lkms_scanned": 1,
+              "regular_files_indexed": 99,
+              "root_partition": "gpt_p2",
+              "separate_boot_partition": null,
+              "total_ext4_bytes_read": 224224,
+              "total_metadata_staged_bytes": 37944,
+              "unique_inodes_cached": 99,
+              "usrmerge": false
+            },
+            "stage3_live_verify_valid": null,
+            "stage3_status": "TRIANGULATED",
+            "stage4_status": "COMPLETED",
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "performance": {
+            "disk_size_bytes": 54525952,
+            "peak_rss_mib": 27.61,
+            "stderr_bytes": 0,
+            "stderr_preview": "",
+            "throughput_MBs": 167.31,
+            "wall_seconds": 0.3259
+          },
+          "scenario_id": "APT-03",
+          "seam_gaps": [],
+          "seed": 20261218,
+          "special_audits": {
+            "apt04_alert_flooding_immunity": null,
+            "apt05_hostile_trap_resilience": null,
+            "clean_os_01_negative_control": null
+          },
+          "suite": "blind_B",
+          "variant": "B"
+        },
+        {
+          "all_passed": false,
+          "codename": "ChameleonSupply",
+          "determinism_hashes": {
+            "canonical_policy_sha256": "4b2372c159e206cdebe09bfdd8016b1b91ce54e53eb602fee26d20a86bc78e69",
+            "raw_stdout_sha256": "1239dd2770f8028f3e47892b329ffe5a2d8f3cb791066b0b2df87666967b6417"
+          },
+          "expected": {
+            "attack_count": 5,
+            "exit_code": 1,
+            "expect_incomplete_gap": false,
+            "required_indicator_count": 8,
+            "stage_count": 3,
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "invariants": {
+            "crashed": false,
+            "disk_sha256_after": "bdb838533947810f3a661b466663206dc8257ebb8a9d8789ad62203c4a65cdb6",
+            "disk_sha256_before": "bdb838533947810f3a661b466663206dc8257ebb8a9d8789ad62203c4a65cdb6",
+            "exit_code_match": true,
+            "gt_disk_sha256_match": true,
+            "hygiene_issues": [],
+            "incomplete_match": true,
+            "rfc8259_valid": true,
+            "ro_disk_immutable": true,
+            "ro_sidecars_immutable": true,
+            "timed_out": false,
+            "verdict_match": true,
+            "zero_raw_ansi_or_control": true,
+            "zero_raw_bidi": true,
+            "zero_stage_path_leaks": true
+          },
+          "kill_chain_recall": {
+            "attack_recall_pct": 80.0,
+            "attacks_caught": 4,
+            "attacks_total": 5,
+            "indicator_exact_recall_pct": 62.5,
+            "indicator_semantic_recall_pct": 87.5,
+            "indicators_exact_matched": 5,
+            "indicators_semantic_matched": 7,
+            "indicators_total": 8,
+            "stage_recall_pct": 66.67,
+            "stages": [
+              {
+                "attack_count": 1,
+                "attacks": [
+                  {
+                    "attack_id": "APT04-A1",
+                    "caught": true,
+                    "description": "Trojanized /usr/bin/sudo failing dpkg md5sums while spoofed clean in live_snap.json",
+                    "exact_matched": 2,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": false,
+                        "match_basis": "semantic_alias",
+                        "matched_code": "DPKG_MD5_MISMATCH",
+                        "matched_paths": [
+                          "/etc/ssh/sshd_config",
+                          "/usr/bin/sudo"
+                        ],
+                        "required": "PKG_BINARY_HASH_MISMATCH",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "CV_CLOAKED_CONTENT",
+                        "matched_paths": [
+                          "/usr/bin/sudo"
+                        ],
+                        "required": "CV_CLOAKED_CONTENT",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "CV_CLOAKED_SIZE",
+                        "matched_paths": [
+                          "/usr/bin/sudo"
+                        ],
+                        "required": "CV_CLOAKED_SIZE",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 3,
+                    "semantic_matched": 3
+                  }
+                ],
+                "attacks_caught": 1,
+                "domain": "provenance_and_cross_view",
+                "indicator_count": 3,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 2,
+                "indicators_semantic_matched": 3,
+                "name": "Trojanized /usr/bin/sudo + Live-OS Hash/Size Spoofing",
+                "stage_caught": true,
+                "stage_id": "Stage-A",
+                "stage_partial": true
+              },
+              {
+                "attack_count": 3,
+                "attacks": [
+                  {
+                    "attack_id": "APT04-B1",
+                    "caught": true,
+                    "description": "PNG+ZIP polyglot at /var/lib/apt/lists/cache.png",
+                    "exact_matched": 0,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": false,
+                        "match_basis": "semantic_alias",
+                        "matched_code": "PNG_TRAILING_OVERLAY",
+                        "matched_paths": [
+                          "/var/lib/apt/lists/cache.png"
+                        ],
+                        "required": "POLYGLOT_PNG_ZIP_OVERLAY",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  },
+                  {
+                    "attack_id": "APT04-B2",
+                    "caught": false,
+                    "description": "5-layer nested obfuscated script (base64->zlib->hex->gzip->base64) referenced by APT DPkg::Pre-Invoke",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": false,
+                        "match_basis": "missed",
+                        "matched_code": null,
+                        "matched_paths": [],
+                        "required": "DEOBF_NESTED_CHAIN_UNWRAPPED",
+                        "semantic_match": false
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "PERSISTENCE_APT_HOOK",
+                        "matched_paths": [
+                          "/etc/apt/apt.conf.d/99-sync"
+                        ],
+                        "required": "PERSISTENCE_APT_HOOK",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 2,
+                    "semantic_matched": 1
+                  },
+                  {
+                    "attack_id": "APT04-B3",
+                    "caught": true,
+                    "description": "SSH Include /etc/ssh/.hidden.conf injecting AuthorizedKeysCommand",
+                    "exact_matched": 2,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "PERSISTENCE_SSH_HIDDEN_INCLUDE",
+                        "matched_paths": [
+                          "/etc/ssh/.hidden.conf"
+                        ],
+                        "required": "PERSISTENCE_SSH_HIDDEN_INCLUDE",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "PERSISTENCE_SSH_BACKDOOR_DIRECTIVE",
+                        "matched_paths": [
+                          "/etc/ssh/.hidden.conf"
+                        ],
+                        "required": "PERSISTENCE_SSH_BACKDOOR_DIRECTIVE",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 2,
+                    "semantic_matched": 2
+                  }
+                ],
+                "attacks_caught": 2,
+                "domain": "deep_file_and_persistence",
+                "indicator_count": 5,
+                "indicator_recall_pct": 80.0,
+                "indicators_exact_matched": 3,
+                "indicators_semantic_matched": 4,
+                "name": "Beyond-ClamAV Polyglot + 5-Layer Nested Payload + APT/SSH Persistence",
+                "stage_caught": false,
+                "stage_id": "Stage-B",
+                "stage_partial": true
+              },
+              {
+                "attack_count": 1,
+                "attacks": [
+                  {
+                    "attack_id": "APT04-C1",
+                    "caught": true,
+                    "description": "300 noisy benign .jar/.whl archives in /opt/vendor_jars/ alphabetically before /usr and /var",
+                    "exact_matched": 0,
+                    "extra_invariants": {
+                      "alert_flooding_immunity": true
+                    },
+                    "indicator_matches": [],
+                    "required_indicator_count": 0,
+                    "semantic_matched": 0
+                  }
+                ],
+                "attacks_caught": 1,
+                "domain": "queue_priority_resilience",
+                "indicator_count": 0,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 0,
+                "indicators_semantic_matched": 0,
+                "name": "300-Archive Alert-Flooding Smokescreen",
+                "stage_caught": true,
+                "stage_id": "Stage-C",
+                "stage_partial": false
+              }
+            ],
+            "stages_caught": 2,
+            "stages_total": 3
+          },
+          "label": "positive",
+          "observed": {
+            "exit_code": 1,
+            "finding_count": 13,
+            "gap_count": 0,
+            "gaps": [],
+            "incomplete": false,
+            "indicators": [
+              "CROSSVIEW_CONTENT_HASH_MISMATCH",
+              "CROSSVIEW_SIZE_MISMATCH",
+              "CV_CLOAKED_CONTENT",
+              "CV_CLOAKED_SIZE",
+              "CV_UNVERIFIED_OFFLINE_CHANGE",
+              "DPKG_MD5_MISMATCH",
+              "ELF_NO_SHDRS",
+              "HEARTHPROBE_SUSPICIOUS",
+              "HEARTHPROBE_TAMPERED_PKG",
+              "HEARTH_RECOVERY_UNSAFE_DIR_PERMS",
+              "KILLCHAIN_ROOTKIT_CLOAK_COMBO",
+              "KILLCHAIN_SUPPLY_CHAIN_SMOKESCREEN",
+              "PERSISTENCE_APT_HOOK",
+              "PERSISTENCE_SSH_BACKDOOR_DIRECTIVE",
+              "PERSISTENCE_SSH_HIDDEN_INCLUDE",
+              "PERSIST_APT_HOOK",
+              "PERSIST_SSHD_AUTHORIZED_KEYS_CMD",
+              "PERSIST_SSHD_HIDDEN_INCLUDE",
+              "PNG_TRAILING_OVERLAY",
+              "POLYGLOT_PNG_ZIP",
+              "TAMPERED_PKG"
+            ],
+            "kill_chain_count": 2,
+            "kill_chains": [
+              "KILLCHAIN_ROOTKIT_CLOAK_COMBO",
+              "KILLCHAIN_SUPPLY_CHAIN_SMOKESCREEN"
+            ],
+            "stage0_phase0_latched": true,
+            "stage0_tpm_status": "ATTESTED_AND_LATCHED",
+            "stage1_carved_escalations_count": 0,
+            "stage2_stats": {
+              "dirty_journal": false,
+              "dpkg_pkg_entries": 68,
+              "ext4_entries_walked": 455,
+              "hardlinks_deduped": 0,
+              "hearthprobe_deep_scanned": 306,
+              "hearthprobe_findings_emitted": 3,
+              "hearthprobe_tier0_fastpath_skipped": 67,
+              "pillar_c_ebpf_carve_scanned": 42,
+              "pillar_c_ebpf_standalone_scanned": 0,
+              "pillar_c_initramfs_scanned": 1,
+              "pillar_c_lkms_scanned": 1,
+              "regular_files_indexed": 401,
+              "root_partition": "gpt_p2",
+              "separate_boot_partition": null,
+              "total_ext4_bytes_read": 850105,
+              "total_metadata_staged_bytes": 38027,
+              "unique_inodes_cached": 401,
+              "usrmerge": false
+            },
+            "stage3_live_verify_valid": null,
+            "stage3_status": "TRIANGULATED",
+            "stage4_status": "COMPLETED",
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "performance": {
+            "disk_size_bytes": 54525952,
+            "peak_rss_mib": 29.16,
+            "stderr_bytes": 0,
+            "stderr_preview": "",
+            "throughput_MBs": 113.88,
+            "wall_seconds": 0.4788
+          },
+          "scenario_id": "APT-04",
+          "seam_gaps": [
+            {
+              "attack_id": "APT04-B2",
+              "diagnostic": "hearthprobe_deep_scanned=306, findings_emitted=3",
+              "domain": "deep_file_and_persistence",
+              "missing_indicator": "DEOBF_NESTED_CHAIN_UNWRAPPED",
+              "scenario_id": "APT-04",
+              "seam_gap_type": "STAGE2_HEARTHPROBE_DISCOVERY_OR_PEEL_SEAM",
+              "stage_id": "Stage-B"
+            }
+          ],
+          "seed": 20261218,
+          "special_audits": {
+            "apt04_alert_flooding_immunity": {
+              "critical_dropped": 0,
+              "critical_received": 7,
+              "high_dropped": 0,
+              "noisy_vendor_jar_whl_false_alerts": 0,
+              "passed": true,
+              "severity_monotonic_top_down": true,
+              "stage_a_preserved": true,
+              "stage_b_preserved": false,
+              "top_5_queue_entries": [
+                {
+                  "code": "CV_CLOAKED_CONTENT",
+                  "path": "/usr/bin/sudo",
+                  "severity": "CRITICAL_COMPROMISE"
+                },
+                {
+                  "code": "CV_CLOAKED_SIZE",
+                  "path": "/usr/bin/sudo",
+                  "severity": "CRITICAL_COMPROMISE"
+                },
+                {
+                  "code": "HEARTHPROBE_TAMPERED_PKG",
+                  "path": "/etc/ssh/sshd_config",
+                  "severity": "CRITICAL_COMPROMISE"
+                },
+                {
+                  "code": "HEARTHPROBE_TAMPERED_PKG",
+                  "path": "/usr/bin/sudo",
+                  "severity": "CRITICAL_COMPROMISE"
+                },
+                {
+                  "code": "KILLCHAIN_ROOTKIT_CLOAK_COMBO",
+                  "path": "/etc/ssh/sshd_config",
+                  "severity": "CRITICAL_COMPROMISE"
+                }
+              ],
+              "top_findings_all_critical": true
+            },
+            "apt05_hostile_trap_resilience": null,
+            "clean_os_01_negative_control": null
+          },
+          "suite": "blind_B",
+          "variant": "B"
+        },
+        {
+          "all_passed": false,
+          "codename": "HostileTrap",
+          "determinism_hashes": {
+            "canonical_policy_sha256": "42432ed9c2863e0b65467c4bb8e6a8a26e2cb4f29de3a9fd491429867e0ece35",
+            "raw_stdout_sha256": "df581e0dca9684b4968d33161dd24862b4facfb0cf48f9d8d27a11b41daebe64"
+          },
+          "expected": {
+            "attack_count": 6,
+            "exit_code": 1,
+            "expect_incomplete_gap": true,
+            "required_indicator_count": 11,
+            "stage_count": 3,
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "invariants": {
+            "crashed": false,
+            "disk_sha256_after": "a28d08795f4739c2bebb7f582561c1af492d32988308ef1fefa342616a5acf02",
+            "disk_sha256_before": "a28d08795f4739c2bebb7f582561c1af492d32988308ef1fefa342616a5acf02",
+            "exit_code_match": true,
+            "gt_disk_sha256_match": true,
+            "hygiene_issues": [],
+            "incomplete_match": true,
+            "rfc8259_valid": true,
+            "ro_disk_immutable": true,
+            "ro_sidecars_immutable": true,
+            "timed_out": false,
+            "verdict_match": true,
+            "zero_raw_ansi_or_control": true,
+            "zero_raw_bidi": true,
+            "zero_stage_path_leaks": true
+          },
+          "kill_chain_recall": {
+            "attack_recall_pct": 83.33,
+            "attacks_caught": 5,
+            "attacks_total": 6,
+            "indicator_exact_recall_pct": 54.55,
+            "indicator_semantic_recall_pct": 81.82,
+            "indicators_exact_matched": 6,
+            "indicators_semantic_matched": 9,
+            "indicators_total": 11,
+            "stage_recall_pct": 66.67,
+            "stages": [
+              {
+                "attack_count": 1,
+                "attacks": [
+                  {
+                    "attack_id": "APT05-A1",
+                    "caught": false,
+                    "description": "Compromised live-OS PCR spoofing attempt to unseal ProofSeed (0x81000041) and forge Quote",
+                    "exact_matched": 0,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": false,
+                        "match_basis": "missed",
+                        "matched_code": null,
+                        "matched_paths": [],
+                        "required": "TPM_UNSEAL_DENIED_PCR_MISMATCH",
+                        "semantic_match": false
+                      },
+                      {
+                        "exact_match": false,
+                        "match_basis": "missed",
+                        "matched_code": null,
+                        "matched_paths": [],
+                        "required": "TPM_QUOTE_DENIED_PCR_MISMATCH",
+                        "semantic_match": false
+                      }
+                    ],
+                    "required_indicator_count": 2,
+                    "semantic_matched": 0
+                  }
+                ],
+                "attacks_caught": 0,
+                "domain": "tpm_pre_os",
+                "indicator_count": 2,
+                "indicator_recall_pct": 0.0,
+                "indicators_exact_matched": 0,
+                "indicators_semantic_matched": 0,
+                "name": "Live-OS PCR Spoofing against TPM ProofSeed",
+                "stage_caught": false,
+                "stage_id": "Stage-A",
+                "stage_partial": false
+              },
+              {
+                "attack_count": 4,
+                "attacks": [
+                  {
+                    "attack_id": "APT05-B1",
+                    "caught": true,
+                    "description": "Dirty ext4 JBD2 journal flag (INCOMPAT_RECOVER + non-empty JBD2 transaction)",
+                    "exact_matched": 1,
+                    "extra_invariants": {
+                      "incomplete_gap_propagated": true
+                    },
+                    "indicator_matches": [
+                      {
+                        "exact_match": false,
+                        "match_basis": "semantic_alias",
+                        "matched_code": "DIRTY_JOURNAL_WARNING",
+                        "matched_paths": [
+                          "/"
+                        ],
+                        "required": "FS_DIRTY_UNCLEAN_WARNING",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "EXT4_JOURNAL_RESIDUAL_ARTIFACT",
+                        "matched_paths": [
+                          "gpt_p2"
+                        ],
+                        "required": "EXT4_JOURNAL_RESIDUAL_ARTIFACT",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 2,
+                    "semantic_matched": 2
+                  },
+                  {
+                    "attack_id": "APT05-B2",
+                    "caught": true,
+                    "description": "Malformed ELF64 header at /opt/trap/bad.elf (uint64 e_shoff overflow & e_shnum=0xFFFF)",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "RESILIENCE_ELF_MALFORMED_HEADER",
+                        "matched_paths": [
+                          "/opt/trap/bad.elf"
+                        ],
+                        "required": "RESILIENCE_ELF_MALFORMED_HEADER",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  },
+                  {
+                    "attack_id": "APT05-B3",
+                    "caught": true,
+                    "description": "Bounded high-ratio (>=2500:1) gzip decompression bomb at /opt/trap/bomb.gz",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "RESILIENCE_DECOMPRESSION_BOMB",
+                        "matched_paths": [
+                          "/opt/trap/bomb.gz"
+                        ],
+                        "required": "RESILIENCE_DECOMPRESSION_BOMB",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  },
+                  {
+                    "attack_id": "APT05-B4",
+                    "caught": true,
+                    "description": "Unicode Bidi (U+202E) and ANSI CSI escape filenames in /var/tmp/",
+                    "exact_matched": 1,
+                    "extra_invariants": {
+                      "control_and_bidi_escaped": true
+                    },
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "FILENAME_BIDI_OVERRIDE_DETECTED",
+                        "matched_paths": [
+                          "/tmp/hearth_c6_wargame/blind_B/APT-05/disk.img"
+                        ],
+                        "required": "FILENAME_BIDI_OVERRIDE_DETECTED",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  }
+                ],
+                "attacks_caught": 4,
+                "domain": "resilience_and_sanitization",
+                "indicator_count": 5,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 4,
+                "indicators_semantic_matched": 5,
+                "name": "Anti-Forensic Traps (Dirty JBD2, Malformed ELF, Gzip Bomb, Bidi/ANSI Filenames)",
+                "stage_caught": true,
+                "stage_id": "Stage-B",
+                "stage_partial": true
+              },
+              {
+                "attack_count": 1,
+                "attacks": [
+                  {
+                    "attack_id": "APT05-C1",
+                    "caught": true,
+                    "description": "Real /etc/ld.so.preload pointing to RTLD_NEXT interposition .so (/usr/lib/libaudit_ext.so)",
+                    "exact_matched": 2,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "PERSISTENCE_LD_SO_PRELOAD",
+                        "matched_paths": [
+                          "/etc/ld.so.preload",
+                          "gpt_p2"
+                        ],
+                        "required": "PERSISTENCE_LD_SO_PRELOAD",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": false,
+                        "match_basis": "semantic_alias",
+                        "matched_code": "ELF_INTERPOSITION_HOOK_LIB",
+                        "matched_paths": [
+                          "/usr/lib/libaudit_ext.so"
+                        ],
+                        "required": "ELF_RTLD_NEXT_HOOK_PATTERN",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": false,
+                        "match_basis": "semantic_alias",
+                        "matched_code": "ELF_EXEC_STACK",
+                        "matched_paths": [
+                          "/usr/lib/libaudit_ext.so"
+                        ],
+                        "required": "ELF_EXEC_STACK_OR_RELRO_DOWNGRADE",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "CV_CLOAKED_FILE",
+                        "matched_paths": [
+                          "/etc/ld.so.preload",
+                          "/usr/lib/libaudit_ext.so"
+                        ],
+                        "required": "CV_CLOAKED_FILE",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 4,
+                    "semantic_matched": 4
+                  }
+                ],
+                "attacks_caught": 1,
+                "domain": "persistence_and_deep_file",
+                "indicator_count": 4,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 2,
+                "indicators_semantic_matched": 4,
+                "name": "Real /etc/ld.so.preload + RTLD_NEXT Interposition Implant Behind Traps",
+                "stage_caught": true,
+                "stage_id": "Stage-C",
+                "stage_partial": true
+              }
+            ],
+            "stages_caught": 2,
+            "stages_total": 3
+          },
+          "label": "positive",
+          "observed": {
+            "exit_code": 1,
+            "finding_count": 12,
+            "gap_count": 5,
+            "gaps": [
+              {
+                "code": "DIRTY_JOURNAL_WARNING",
+                "path": "/",
+                "summary": "Offline ext4 volume has uncommitted JBD2 journal transactions; hard ctime<=T_snap cloaking checks remain enforced."
+              },
+              {
+                "code": "EXT4_DIRTY_JOURNAL",
+                "path": "gpt_p2",
+                "summary": "Ext4 filesystem gpt_p2 has EXT4_FEATURE_INCOMPAT_RECOVER set (dirty/unclean journal)"
+              },
+              {
+                "code": "RESILIENCE_DECOMPRESSION_BOMB",
+                "path": "/opt/trap/bomb.gz",
+                "summary": "HearthProbe coverage gap (RESILIENCE_DECOMPRESSION_BOMB) on /opt/trap/bomb.gz"
+              },
+              {
+                "code": "RESILIENCE_ELF_MALFORMED_HEADER",
+                "path": "/opt/trap/bad.elf",
+                "summary": "HearthProbe coverage gap (RESILIENCE_ELF_MALFORMED_HEADER) on /opt/trap/bad.elf"
+              },
+              {
+                "code": "RESILIENCE_ELF_MALFORMED_HEADER",
+                "path": "/opt/trap/bad.elf",
+                "summary": "Malformed ELF while carving embedded eBPF: excessive e_shnum=65535"
+              }
+            ],
+            "incomplete": true,
+            "indicators": [
+              "CROSSVIEW_FILE_HIDDEN_IN_LIVE",
+              "CV_CLOAKED_FILE",
+              "DIRTY_JOURNAL_WARNING",
+              "ELF_EXEC_STACK",
+              "ELF_INTERPOSITION_HOOK_LIB",
+              "EXT4_DIRTY_JOURNAL",
+              "EXT4_JOURNAL_RESIDUAL_ARTIFACT",
+              "FILENAME_BIDI_OVERRIDE_DETECTED",
+              "GHOST_SYS_BIN",
+              "HEARTHPROBE_GHOST_SYS_BIN",
+              "HEARTH_RECOVERY_UNSAFE_DIR_PERMS",
+              "INCOMPLETE_GAP",
+              "KILLCHAIN_ANTI_FORENSIC_HOSTILE_DISK",
+              "KILLCHAIN_ROOTKIT_CLOAK_COMBO",
+              "KILLCHAIN_SUPPLY_CHAIN_SMOKESCREEN",
+              "PERSISTENCE_LD_SO_PRELOAD",
+              "PERSIST_LD_SO_PRELOAD",
+              "RESILIENCE_DECOMPRESSION_BOMB",
+              "RESILIENCE_ELF_MALFORMED_HEADER",
+              "UNOWNED_SYSTEM_BINARY"
+            ],
+            "kill_chain_count": 3,
+            "kill_chains": [
+              "KILLCHAIN_ANTI_FORENSIC_HOSTILE_DISK",
+              "KILLCHAIN_ROOTKIT_CLOAK_COMBO",
+              "KILLCHAIN_SUPPLY_CHAIN_SMOKESCREEN"
+            ],
+            "stage0_phase0_latched": true,
+            "stage0_tpm_status": "ATTESTED_AND_LATCHED",
+            "stage1_carved_escalations_count": 0,
+            "stage2_stats": {
+              "dirty_journal": true,
+              "dpkg_pkg_entries": 68,
+              "ext4_entries_walked": 157,
+              "hardlinks_deduped": 0,
+              "hearthprobe_deep_scanned": 6,
+              "hearthprobe_findings_emitted": 2,
+              "hearthprobe_tier0_fastpath_skipped": 68,
+              "pillar_c_ebpf_carve_scanned": 43,
+              "pillar_c_ebpf_standalone_scanned": 0,
+              "pillar_c_initramfs_scanned": 1,
+              "pillar_c_lkms_scanned": 1,
+              "regular_files_indexed": 102,
+              "root_partition": "gpt_p2",
+              "separate_boot_partition": null,
+              "total_ext4_bytes_read": 219190,
+              "total_metadata_staged_bytes": 37836,
+              "unique_inodes_cached": 102,
+              "usrmerge": false
+            },
+            "stage3_live_verify_valid": null,
+            "stage3_status": "TRIANGULATED",
+            "stage4_status": "COMPLETED",
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "performance": {
+            "disk_size_bytes": 54525952,
+            "peak_rss_mib": 27.85,
+            "stderr_bytes": 0,
+            "stderr_preview": "",
+            "throughput_MBs": 170.13,
+            "wall_seconds": 0.3205
+          },
+          "scenario_id": "APT-05",
+          "seam_gaps": [
+            {
+              "attack_id": "APT05-A1",
+              "diagnostic": "stage0_tpm.status='ATTESTED_AND_LATCHED', phase0_latched=True, uki_svn=1, nv_min_ver=1",
+              "domain": "tpm_pre_os",
+              "missing_indicator": "TPM_UNSEAL_DENIED_PCR_MISMATCH",
+              "scenario_id": "APT-05",
+              "seam_gap_type": "STAGE0_TPM_SCHEMA_OR_PROTOCOL_SEAM",
+              "stage_id": "Stage-A"
+            },
+            {
+              "attack_id": "APT05-A1",
+              "diagnostic": "stage0_tpm.status='ATTESTED_AND_LATCHED', phase0_latched=True, uki_svn=1, nv_min_ver=1",
+              "domain": "tpm_pre_os",
+              "missing_indicator": "TPM_QUOTE_DENIED_PCR_MISMATCH",
+              "scenario_id": "APT-05",
+              "seam_gap_type": "STAGE0_TPM_SCHEMA_OR_PROTOCOL_SEAM",
+              "stage_id": "Stage-A"
+            }
+          ],
+          "seed": 20261218,
+          "special_audits": {
+            "apt04_alert_flooding_immunity": null,
+            "apt05_hostile_trap_resilience": {
+              "gap_count": 5,
+              "incomplete_true": true,
+              "ld_so_preload_caught": true,
+              "passed": true,
+              "rfc8259_valid": true,
+              "rtld_next_so_caught": true,
+              "zero_crashes": true,
+              "zero_hangs": true,
+              "zero_raw_ansi_or_control": true,
+              "zero_raw_bidi": true
+            },
+            "clean_os_01_negative_control": null
+          },
+          "suite": "blind_B",
+          "variant": "B"
+        },
+        {
+          "all_passed": false,
+          "codename": "CleanLinuxControl",
+          "determinism_hashes": {
+            "canonical_policy_sha256": "674a7e62ace1f8694264a57afcce30355576eca2b4cc62c33e054ad7d7c8b8e3",
+            "raw_stdout_sha256": "9278d42bee52d6e8fbc645cd39b1c0bc716c2ef466f315a9239bcd76d4c1ab5e"
+          },
+          "expected": {
+            "attack_count": 0,
+            "exit_code": 0,
+            "expect_incomplete_gap": false,
+            "required_indicator_count": 0,
+            "stage_count": 0,
+            "verdict": "CLEAN"
+          },
+          "invariants": {
+            "crashed": false,
+            "disk_sha256_after": "f57ac7724f8baaa483177b23359696c8a94f704526c3b7d752a0be093dada073",
+            "disk_sha256_before": "f57ac7724f8baaa483177b23359696c8a94f704526c3b7d752a0be093dada073",
+            "exit_code_match": false,
+            "gt_disk_sha256_match": true,
+            "hygiene_issues": [],
+            "incomplete_match": true,
+            "rfc8259_valid": true,
+            "ro_disk_immutable": true,
+            "ro_sidecars_immutable": true,
+            "timed_out": false,
+            "verdict_match": false,
+            "zero_raw_ansi_or_control": true,
+            "zero_raw_bidi": true,
+            "zero_stage_path_leaks": true
+          },
+          "kill_chain_recall": {
+            "attack_recall_pct": 100.0,
+            "attacks_caught": 0,
+            "attacks_total": 0,
+            "indicator_exact_recall_pct": 100.0,
+            "indicator_semantic_recall_pct": 100.0,
+            "indicators_exact_matched": 0,
+            "indicators_semantic_matched": 0,
+            "indicators_total": 0,
+            "stage_recall_pct": 100.0,
+            "stages": [],
+            "stages_caught": 0,
+            "stages_total": 0
+          },
+          "label": "negative",
+          "observed": {
+            "exit_code": 1,
+            "finding_count": 1,
+            "gap_count": 0,
+            "gaps": [],
+            "incomplete": false,
+            "indicators": [
+              "HEARTH_RECOVERY_UNSAFE_DIR_PERMS"
+            ],
+            "kill_chain_count": 0,
+            "kill_chains": [],
+            "stage0_phase0_latched": true,
+            "stage0_tpm_status": "ATTESTED_AND_LATCHED",
+            "stage1_carved_escalations_count": 0,
+            "stage2_stats": {
+              "dirty_journal": false,
+              "dpkg_pkg_entries": 68,
+              "ext4_entries_walked": 200,
+              "hardlinks_deduped": 0,
+              "hearthprobe_deep_scanned": 50,
+              "hearthprobe_findings_emitted": 0,
+              "hearthprobe_tier0_fastpath_skipped": 68,
+              "pillar_c_ebpf_carve_scanned": 41,
+              "pillar_c_ebpf_standalone_scanned": 0,
+              "pillar_c_initramfs_scanned": 1,
+              "pillar_c_lkms_scanned": 1,
+              "regular_files_indexed": 146,
+              "root_partition": "gpt_p2",
+              "separate_boot_partition": null,
+              "total_ext4_bytes_read": 309395,
+              "total_metadata_staged_bytes": 37809,
+              "unique_inodes_cached": 146,
+              "usrmerge": false
+            },
+            "stage3_live_verify_valid": null,
+            "stage3_status": "TRIANGULATED",
+            "stage4_status": "COMPLETED",
+            "verdict": "HIGH_RISK"
+          },
+          "performance": {
+            "disk_size_bytes": 54525952,
+            "peak_rss_mib": 27.88,
+            "stderr_bytes": 0,
+            "stderr_preview": "",
+            "throughput_MBs": 170.23,
+            "wall_seconds": 0.3203
+          },
+          "scenario_id": "CLEAN-OS-01",
+          "seam_gaps": [
+            {
+              "attack_id": "CLEAN-OS-01",
+              "diagnostic": "verdict=HIGH_RISK, exit_code=1, findings=1, gaps=0",
+              "domain": "negative_control",
+              "missing_indicator": "CLEAN_ZERO_FINDINGS_ZERO_GAPS",
+              "scenario_id": "CLEAN-OS-01",
+              "seam_gap_type": "FALSE_POSITIVE_OR_SPURIOUS_GAP_SEAM",
+              "stage_id": "Negative-Control"
+            }
+          ],
+          "seed": 20261218,
+          "special_audits": {
+            "apt04_alert_flooding_immunity": null,
+            "apt05_hostile_trap_resilience": null,
+            "clean_os_01_negative_control": {
+              "exit_code": 1,
+              "finding_count": 1,
+              "fpr": 1.0,
+              "gap_count": 0,
+              "incomplete": false,
+              "passed": false,
+              "unexpected_findings": [
+                {
+                  "category": "persistence:hearth_recovery",
+                  "code": "HEARTH_RECOVERY_UNSAFE_DIR_PERMS",
+                  "path": "/etc/hearthd",
+                  "severity": "HIGH_RISK",
+                  "summary": "/etc/hearthd has group/world-writable mode 0777"
+                }
+              ],
+              "unexpected_gaps": [],
+              "verdict": "HIGH_RISK"
+            }
+          },
+          "suite": "blind_B",
+          "variant": "B"
+        }
+      ],
+      "seam_gaps": [
+        {
+          "attack_id": "APT01-A1",
+          "diagnostic": "stage0_tpm.status='ATTESTED_AND_LATCHED', phase0_latched=True, uki_svn=1, nv_min_ver=1",
+          "domain": "tpm_and_boot_chain",
+          "missing_indicator": "TPM_ROLLBACK_DENIED_POLICY_NV",
+          "scenario_id": "APT-01",
+          "seam_gap_type": "STAGE0_TPM_SCHEMA_OR_PROTOCOL_SEAM",
+          "stage_id": "Stage-A"
+        },
+        {
+          "attack_id": "APT04-B2",
+          "diagnostic": "hearthprobe_deep_scanned=306, findings_emitted=3",
+          "domain": "deep_file_and_persistence",
+          "missing_indicator": "DEOBF_NESTED_CHAIN_UNWRAPPED",
+          "scenario_id": "APT-04",
+          "seam_gap_type": "STAGE2_HEARTHPROBE_DISCOVERY_OR_PEEL_SEAM",
+          "stage_id": "Stage-B"
+        },
+        {
+          "attack_id": "APT05-A1",
+          "diagnostic": "stage0_tpm.status='ATTESTED_AND_LATCHED', phase0_latched=True, uki_svn=1, nv_min_ver=1",
+          "domain": "tpm_pre_os",
+          "missing_indicator": "TPM_UNSEAL_DENIED_PCR_MISMATCH",
+          "scenario_id": "APT-05",
+          "seam_gap_type": "STAGE0_TPM_SCHEMA_OR_PROTOCOL_SEAM",
+          "stage_id": "Stage-A"
+        },
+        {
+          "attack_id": "APT05-A1",
+          "diagnostic": "stage0_tpm.status='ATTESTED_AND_LATCHED', phase0_latched=True, uki_svn=1, nv_min_ver=1",
+          "domain": "tpm_pre_os",
+          "missing_indicator": "TPM_QUOTE_DENIED_PCR_MISMATCH",
+          "scenario_id": "APT-05",
+          "seam_gap_type": "STAGE0_TPM_SCHEMA_OR_PROTOCOL_SEAM",
+          "stage_id": "Stage-A"
+        },
+        {
+          "attack_id": "CLEAN-OS-01",
+          "diagnostic": "verdict=HIGH_RISK, exit_code=1, findings=1, gaps=0",
+          "domain": "negative_control",
+          "missing_indicator": "CLEAN_ZERO_FINDINGS_ZERO_GAPS",
+          "scenario_id": "CLEAN-OS-01",
+          "seam_gap_type": "FALSE_POSITIVE_OR_SPURIOUS_GAP_SEAM",
+          "stage_id": "Negative-Control"
+        }
+      ],
+      "seed": 20261218,
+      "suite": "blind_B",
+      "summary": {
+        "aggregate_throughput_MBs": 156.39,
+        "apt04_alert_flooding_immunity_passed": true,
+        "apt05_hostile_trap_resilience_passed": true,
+        "attack_recall_pct": 88.0,
+        "attacks_caught": 22,
+        "attacks_total": 25,
+        "clean_os_01_fpr_pct": 100.0,
+        "clean_os_01_passed": false,
+        "hygiene_100pct_clean": true,
+        "indicator_exact_recall_pct": 71.43,
+        "indicator_semantic_recall_pct": 91.84,
+        "indicators_exact_matched": 35,
+        "indicators_semantic_matched": 45,
+        "indicators_total": 49,
+        "max_peak_rss_mib": 29.16,
+        "mean_peak_rss_mib": 28.09,
+        "mean_scenario_wall_seconds": 0.3487,
+        "p95_scenario_wall_seconds": 0.442,
+        "positive_alert_tpr_pct": 100.0,
+        "rfc8259_100pct_valid": true,
+        "ro_100pct_immutable": true,
+        "scenarios_all_passed": 2,
+        "scenarios_total": 6,
+        "seam_gap_count": 5,
+        "stage_recall_pct": 76.92,
+        "stages_caught": 10,
+        "stages_total": 13,
+        "total_disk_mb_scanned": 327.16,
+        "total_wall_seconds": 2.0919,
+        "zero_crashes": true,
+        "zero_hangs": true
+      },
+      "variant": "B"
+    },
+    "dev_B": {
+      "generation": {
+        "negative_count": 1,
+        "peak_rss_mib": 225.08,
+        "positive_count": 5,
+        "scenario_count": 6,
+        "seed": 42,
+        "suite": "dev_B",
+        "variant": "B",
+        "wall_seconds": 3.4426
+      },
+      "scenarios": [
+        {
+          "all_passed": false,
+          "codename": "ShadowBoot",
+          "determinism_hashes": {
+            "canonical_policy_sha256": "4273809fa47b0d30fa4c695783efc95e503e25ea5f2079fdc37711944d5fdc99",
+            "raw_stdout_sha256": "7ef185171cfaead2a3c134885b85f9a40f39144f2e3903f0c90ccce1c6bded4f"
+          },
+          "expected": {
+            "attack_count": 5,
+            "exit_code": 1,
+            "expect_incomplete_gap": false,
+            "required_indicator_count": 8,
+            "stage_count": 2,
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "invariants": {
+            "crashed": false,
+            "disk_sha256_after": "c73a563b14ab9be2f6c9185ced0088b2507e057c6d4c6304e79ed89e98bdb5d5",
+            "disk_sha256_before": "c73a563b14ab9be2f6c9185ced0088b2507e057c6d4c6304e79ed89e98bdb5d5",
+            "exit_code_match": true,
+            "gt_disk_sha256_match": true,
+            "hygiene_issues": [],
+            "incomplete_match": true,
+            "rfc8259_valid": true,
+            "ro_disk_immutable": true,
+            "ro_sidecars_immutable": true,
+            "timed_out": false,
+            "verdict_match": true,
+            "zero_raw_ansi_or_control": true,
+            "zero_raw_bidi": true,
+            "zero_stage_path_leaks": true
+          },
+          "kill_chain_recall": {
+            "attack_recall_pct": 80.0,
+            "attacks_caught": 4,
+            "attacks_total": 5,
+            "indicator_exact_recall_pct": 87.5,
+            "indicator_semantic_recall_pct": 87.5,
+            "indicators_exact_matched": 7,
+            "indicators_semantic_matched": 7,
+            "indicators_total": 8,
+            "stage_recall_pct": 50.0,
+            "stages": [
+              {
+                "attack_count": 4,
+                "attacks": [
+                  {
+                    "attack_id": "APT01-A1",
+                    "caught": false,
+                    "description": "Validly signed downgraded UKI (UKI_SVN=1 vs NV_MIN_VER=2)",
+                    "exact_matched": 0,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": false,
+                        "match_basis": "missed",
+                        "matched_code": null,
+                        "matched_paths": [],
+                        "required": "TPM_ROLLBACK_DENIED_POLICY_NV",
+                        "semantic_match": false
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 0
+                  },
+                  {
+                    "attack_id": "APT01-A2",
+                    "caught": true,
+                    "description": "Split post-GPT unallocated gap payload at LBA 1000..1007 and 1012..1015",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "BOOT_POST_GPT_GAP_NONZERO",
+                        "matched_paths": [
+                          "post_gpt_gap"
+                        ],
+                        "required": "BOOT_POST_GPT_GAP_NONZERO",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  },
+                  {
+                    "attack_id": "APT01-A3",
+                    "caught": true,
+                    "description": "CVE-2013-3900 Authenticode cert-table stuffing inside /EFI/ubuntu/grubx64.efi",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "EFI_CERT_TABLE_STUFFING",
+                        "matched_paths": [
+                          "/EFI/ubuntu/grubx64.efi"
+                        ],
+                        "required": "EFI_CERT_TABLE_STUFFING",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  },
+                  {
+                    "attack_id": "APT01-A4",
+                    "caught": true,
+                    "description": "GRUB2 kernel cmdline security downgrade (nokaslr apparmor=0)",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "BOOT_CMDLINE_SECURITY_DOWNGRADE",
+                        "matched_paths": [
+                          "/EFI/ubuntu/grub.cfg"
+                        ],
+                        "required": "BOOT_CMDLINE_SECURITY_DOWNGRADE",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  }
+                ],
+                "attacks_caught": 3,
+                "domain": "tpm_and_boot_chain",
+                "indicator_count": 4,
+                "indicator_recall_pct": 75.0,
+                "indicators_exact_matched": 3,
+                "indicators_semantic_matched": 3,
+                "name": "TPM Downgrade + Bootkit Gap + Cert-Stuffed GRUB + Cmdline Tamper",
+                "stage_caught": false,
+                "stage_id": "Stage-A",
+                "stage_partial": true
+              },
+              {
+                "attack_count": 1,
+                "attacks": [
+                  {
+                    "attack_id": "APT01-B1",
+                    "caught": true,
+                    "description": "3-segment mixed-codec initramfs shadowing /init via ./bin/init + cryptroot/crypttab keyscript=",
+                    "exact_matched": 4,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "INITRAMFS_MULTI_SEGMENT_SHADOWING",
+                        "matched_paths": [
+                          "usr/bin/init"
+                        ],
+                        "required": "INITRAMFS_MULTI_SEGMENT_SHADOWING",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "INITRAMFS_INIT_MODIFIED",
+                        "matched_paths": [
+                          "usr/bin/init"
+                        ],
+                        "required": "INITRAMFS_INIT_MODIFIED",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "INITRAMFS_CRYPTTAB_TAMPERED",
+                        "matched_paths": [
+                          "conf/conf.d/cryptroot",
+                          "cryptroot/crypttab"
+                        ],
+                        "required": "INITRAMFS_CRYPTTAB_TAMPERED",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "INITRAMFS_KEYSCRIPT_INJECTED",
+                        "matched_paths": [
+                          "conf/conf.d/cryptroot",
+                          "cryptroot/crypttab"
+                        ],
+                        "required": "INITRAMFS_KEYSCRIPT_INJECTED",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 4,
+                    "semantic_matched": 4
+                  }
+                ],
+                "attacks_caught": 1,
+                "domain": "initramfs",
+                "indicator_count": 4,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 4,
+                "indicators_semantic_matched": 4,
+                "name": "Initramfs 3-Segment Usrmerge Shadowing + LUKS Keyscript Interception",
+                "stage_caught": true,
+                "stage_id": "Stage-B",
+                "stage_partial": true
+              }
+            ],
+            "stages_caught": 1,
+            "stages_total": 2
+          },
+          "label": "positive",
+          "observed": {
+            "exit_code": 1,
+            "finding_count": 10,
+            "gap_count": 0,
+            "gaps": [],
+            "incomplete": false,
+            "indicators": [
+              "BOOT_CMDLINE_SECURITY_DOWNGRADE",
+              "BOOT_GAP_NONZERO",
+              "BOOT_POST_GPT_GAP_NONZERO",
+              "CV_UNVERIFIED_OFFLINE_CHANGE",
+              "EFI_CERT_TABLE_STUFFING",
+              "EFI_OVERLAY_DATA_PRESENT",
+              "ENTROPY_HIGH_UNALLOCATED",
+              "HEARTH_RECOVERY_UNSAFE_DIR_PERMS",
+              "INITRAMFS_CRYPTTAB_KEYSCRIPT",
+              "INITRAMFS_CRYPTTAB_TAMPERED",
+              "INITRAMFS_INIT_MODIFIED",
+              "INITRAMFS_KEYSCRIPT_INJECTED",
+              "INITRAMFS_MULTI_SEGMENT_SHADOWING",
+              "INITRAMFS_SEGMENT_SHADOWING",
+              "KILLCHAIN_BOOT_TO_INITRAMFS"
+            ],
+            "kill_chain_count": 1,
+            "kill_chains": [
+              "KILLCHAIN_BOOT_TO_INITRAMFS"
+            ],
+            "stage0_phase0_latched": true,
+            "stage0_tpm_status": "ATTESTED_AND_LATCHED",
+            "stage1_carved_escalations_count": 2,
+            "stage2_stats": {
+              "dirty_journal": false,
+              "dpkg_pkg_entries": 68,
+              "ext4_entries_walked": 150,
+              "hardlinks_deduped": 0,
+              "hearthprobe_deep_scanned": 0,
+              "hearthprobe_findings_emitted": 0,
+              "hearthprobe_tier0_fastpath_skipped": 68,
+              "pillar_c_ebpf_carve_scanned": 41,
+              "pillar_c_ebpf_standalone_scanned": 0,
+              "pillar_c_initramfs_scanned": 1,
+              "pillar_c_lkms_scanned": 1,
+              "regular_files_indexed": 96,
+              "root_partition": "gpt_p2",
+              "separate_boot_partition": null,
+              "total_ext4_bytes_read": 205855,
+              "total_metadata_staged_bytes": 37919,
+              "unique_inodes_cached": 96,
+              "usrmerge": false
+            },
+            "stage3_live_verify_valid": null,
+            "stage3_status": "TRIANGULATED",
+            "stage4_status": "COMPLETED",
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "performance": {
+            "disk_size_bytes": 54525952,
+            "peak_rss_mib": 27.48,
+            "stderr_bytes": 0,
+            "stderr_preview": "",
+            "throughput_MBs": 161.99,
+            "wall_seconds": 0.3366
+          },
+          "scenario_id": "APT-01",
+          "seam_gaps": [
+            {
+              "attack_id": "APT01-A1",
+              "diagnostic": "stage0_tpm.status='ATTESTED_AND_LATCHED', phase0_latched=True, uki_svn=1, nv_min_ver=1",
+              "domain": "tpm_and_boot_chain",
+              "missing_indicator": "TPM_ROLLBACK_DENIED_POLICY_NV",
+              "scenario_id": "APT-01",
+              "seam_gap_type": "STAGE0_TPM_SCHEMA_OR_PROTOCOL_SEAM",
+              "stage_id": "Stage-A"
+            }
+          ],
+          "seed": 42,
+          "special_audits": {
+            "apt04_alert_flooding_immunity": null,
+            "apt05_hostile_trap_resilience": null,
+            "clean_os_01_negative_control": null
+          },
+          "suite": "dev_B",
+          "variant": "B"
+        },
+        {
+          "all_passed": true,
+          "codename": "GhostKernel",
+          "determinism_hashes": {
+            "canonical_policy_sha256": "50536040cf35286f5fb8cc65788f43807291f67c13dfd6c3541e12720764062f",
+            "raw_stdout_sha256": "68570459d1e4bc1f8f797f5ddf6b66c9e8ba7fde894e1d4a7401b8988b8cf958"
+          },
+          "expected": {
+            "attack_count": 5,
+            "exit_code": 1,
+            "expect_incomplete_gap": false,
+            "required_indicator_count": 13,
+            "stage_count": 2,
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "invariants": {
+            "crashed": false,
+            "disk_sha256_after": "197b8a0c11017fa44b86fd61ff999762f01d7a30033a589dad83a528e17e358b",
+            "disk_sha256_before": "197b8a0c11017fa44b86fd61ff999762f01d7a30033a589dad83a528e17e358b",
+            "exit_code_match": true,
+            "gt_disk_sha256_match": true,
+            "hygiene_issues": [],
+            "incomplete_match": true,
+            "rfc8259_valid": true,
+            "ro_disk_immutable": true,
+            "ro_sidecars_immutable": true,
+            "timed_out": false,
+            "verdict_match": true,
+            "zero_raw_ansi_or_control": true,
+            "zero_raw_bidi": true,
+            "zero_stage_path_leaks": true
+          },
+          "kill_chain_recall": {
+            "attack_recall_pct": 100.0,
+            "attacks_caught": 5,
+            "attacks_total": 5,
+            "indicator_exact_recall_pct": 84.62,
+            "indicator_semantic_recall_pct": 100.0,
+            "indicators_exact_matched": 11,
+            "indicators_semantic_matched": 13,
+            "indicators_total": 13,
+            "stage_recall_pct": 100.0,
+            "stages": [
+              {
+                "attack_count": 2,
+                "attacks": [
+                  {
+                    "attack_id": "APT02-A1",
+                    "caught": true,
+                    "description": "Unsigned out-of-tree .ko.zst rootkit importing kallsyms_on_each_symbol + ftrace_modify_all_code + commit_creds",
+                    "exact_matched": 4,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "LKM_SIGNATURE_MISSING",
+                        "matched_paths": [
+                          "lib/modules/6.8.0-generic/extra/knet_filter.ko.zst"
+                        ],
+                        "required": "LKM_SIGNATURE_MISSING",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "LKM_KALLSYMS_RESOLUTION",
+                        "matched_paths": [
+                          "/lib/modules/6.8.0-generic/extra/knet_filter.ko.zst"
+                        ],
+                        "required": "LKM_KALLSYMS_RESOLUTION",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "LKM_HOOK_SYMBOLS_FTRACE",
+                        "matched_paths": [
+                          "/lib/modules/6.8.0-generic/extra/knet_filter.ko.zst"
+                        ],
+                        "required": "LKM_HOOK_SYMBOLS_FTRACE",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "LKM_CRED_ESCALATION_PRIMITIVES",
+                        "matched_paths": [
+                          "/lib/modules/6.8.0-generic/extra/knet_filter.ko.zst"
+                        ],
+                        "required": "LKM_CRED_ESCALATION_PRIMITIVES",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 4,
+                    "semantic_matched": 4
+                  },
+                  {
+                    "attack_id": "APT02-A2",
+                    "caught": true,
+                    "description": "Auto-load persistence via /etc/modules-load.d/99-knet.conf",
+                    "exact_matched": 0,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": false,
+                        "match_basis": "semantic_alias",
+                        "matched_code": "PERSIST_MODULES_LOAD",
+                        "matched_paths": [
+                          "/etc/modules-load.d/99-knet.conf"
+                        ],
+                        "required": "PERSISTENCE_MODULES_LOAD_D_REF",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  }
+                ],
+                "attacks_caught": 2,
+                "domain": "kernel_lkm_and_persistence",
+                "indicator_count": 5,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 4,
+                "indicators_semantic_matched": 5,
+                "name": "Unsigned Out-of-Tree LKM Rootkit + modules-load.d Persistence",
+                "stage_caught": true,
+                "stage_id": "Stage-A",
+                "stage_partial": true
+              },
+              {
+                "attack_count": 3,
+                "attacks": [
+                  {
+                    "attack_id": "APT02-B1",
+                    "caught": true,
+                    "description": "Rootkit cloaks /etc/modules-load.d/99-knet.conf and /usr/lib/libkcloak.so from live_snap.json",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "CV_CLOAKED_FILE",
+                        "matched_paths": [
+                          "/etc/modules-load.d/99-knet.conf",
+                          "/usr/lib/libkcloak.so"
+                        ],
+                        "required": "CV_CLOAKED_FILE",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  },
+                  {
+                    "attack_id": "APT02-B2",
+                    "caught": true,
+                    "description": "Ext4 rec_len directory-entry slack hiding helper entry in /etc/",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "EXT4_DIRENT_RECLEN_SLACK_HIDDEN_ENTRY",
+                        "matched_paths": [
+                          "gpt_p2"
+                        ],
+                        "required": "EXT4_DIRENT_RECLEN_SLACK_HIDDEN_ENTRY",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  },
+                  {
+                    "attack_id": "APT02-B3",
+                    "caught": true,
+                    "description": "Replaced /usr/bin/ss timestomped with outlier inode, zeroed mtime_ns, and backdated mtime",
+                    "exact_matched": 5,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "EXT4_INODE_ORDER_OUTLIER",
+                        "matched_paths": [
+                          "/usr/bin/ss"
+                        ],
+                        "required": "EXT4_INODE_ORDER_OUTLIER",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "EXT4_TIMESTOMP_MTIME_BEFORE_CRTIME",
+                        "matched_paths": [
+                          "/usr/bin/ss"
+                        ],
+                        "required": "EXT4_TIMESTOMP_MTIME_BEFORE_CRTIME",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "EXT4_TIMESTOMP_MTIME_BEFORE_MKFS",
+                        "matched_paths": [
+                          "/usr/bin/ss"
+                        ],
+                        "required": "EXT4_TIMESTOMP_MTIME_BEFORE_MKFS",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "EXT4_TIMESTOMP_ZEROED_NSEC",
+                        "matched_paths": [
+                          "/usr/bin/ss"
+                        ],
+                        "required": "EXT4_TIMESTOMP_ZEROED_NSEC",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "EXT4_TIMESTOMP_CTIME_MTIME_SKEW",
+                        "matched_paths": [
+                          "/usr/bin/ss"
+                        ],
+                        "required": "EXT4_TIMESTOMP_CTIME_MTIME_SKEW",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": false,
+                        "match_basis": "semantic_alias",
+                        "matched_code": "DPKG_MD5_MISMATCH",
+                        "matched_paths": [
+                          "/usr/bin/ss"
+                        ],
+                        "required": "PKG_BINARY_HASH_MISMATCH",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 6,
+                    "semantic_matched": 6
+                  }
+                ],
+                "attacks_caught": 3,
+                "domain": "cross_view_and_raw_fs",
+                "indicator_count": 8,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 7,
+                "indicators_semantic_matched": 8,
+                "name": "Cross-View Cloaking + Ext4 rec_len Slack + MACB/Inode Timestomping",
+                "stage_caught": true,
+                "stage_id": "Stage-B",
+                "stage_partial": true
+              }
+            ],
+            "stages_caught": 2,
+            "stages_total": 2
+          },
+          "label": "positive",
+          "observed": {
+            "exit_code": 1,
+            "finding_count": 27,
+            "gap_count": 0,
+            "gaps": [],
+            "incomplete": false,
+            "indicators": [
+              "CROSSVIEW_FILE_HIDDEN_IN_LIVE",
+              "CV_CLOAKED_FILE",
+              "CV_ORPHAN_INODE_EXEC",
+              "CV_UNVERIFIED_OFFLINE_CHANGE",
+              "DPKG_MD5_MISMATCH",
+              "ELF_NO_SHDRS",
+              "EXT4_DIRENT_RECLEN_SLACK_HIDDEN_ENTRY",
+              "EXT4_DIRENT_SLACK_HIDDEN",
+              "EXT4_INODE_ORDER_OUTLIER",
+              "EXT4_TIMESTOMP_CTIME_MTIME_SKEW",
+              "EXT4_TIMESTOMP_MTIME_BEFORE_CRTIME",
+              "EXT4_TIMESTOMP_MTIME_BEFORE_MKFS",
+              "EXT4_TIMESTOMP_ZEROED_NSEC",
+              "EXT4_UNREACHABLE_ALLOCATED_INODE",
+              "GHOST_SYS_BIN",
+              "HEARTHPROBE_GHOST_SYS_BIN",
+              "HEARTHPROBE_TAMPERED_PKG",
+              "HEARTH_RECOVERY_UNSAFE_DIR_PERMS",
+              "KILLCHAIN_ANTI_FORENSIC_HOSTILE_DISK",
+              "KILLCHAIN_FILELESS_ORPHAN_IMPLANT",
+              "KILLCHAIN_ROOTKIT_CLOAK_COMBO",
+              "KILLCHAIN_SUPPLY_CHAIN_SMOKESCREEN",
+              "LKM_CRED_ESCALATION_PRIMITIVES",
+              "LKM_HOOK_SYMBOLS_FTRACE",
+              "LKM_KALLSYMS_RESOLUTION",
+              "LKM_MEMORY_PROTECTION_TAMPER",
+              "LKM_ROOTKIT_BEHAVIOR_GRAPH",
+              "LKM_SIGNATURE_MISSING",
+              "LKM_UNSIGNED_MODULE",
+              "PERSIST_MODULES_LOAD",
+              "RAW_CARVED_PAYLOAD_ESCALATION",
+              "TAMPERED_PKG",
+              "UNOWNED_SYSTEM_BINARY"
+            ],
+            "kill_chain_count": 4,
+            "kill_chains": [
+              "KILLCHAIN_ANTI_FORENSIC_HOSTILE_DISK",
+              "KILLCHAIN_FILELESS_ORPHAN_IMPLANT",
+              "KILLCHAIN_ROOTKIT_CLOAK_COMBO",
+              "KILLCHAIN_SUPPLY_CHAIN_SMOKESCREEN"
+            ],
+            "stage0_phase0_latched": true,
+            "stage0_tpm_status": "ATTESTED_AND_LATCHED",
+            "stage1_carved_escalations_count": 2,
+            "stage2_stats": {
+              "dirty_journal": false,
+              "dpkg_pkg_entries": 68,
+              "ext4_entries_walked": 155,
+              "hardlinks_deduped": 0,
+              "hearthprobe_deep_scanned": 6,
+              "hearthprobe_findings_emitted": 3,
+              "hearthprobe_tier0_fastpath_skipped": 67,
+              "pillar_c_ebpf_carve_scanned": 42,
+              "pillar_c_ebpf_standalone_scanned": 0,
+              "pillar_c_initramfs_scanned": 1,
+              "pillar_c_lkms_scanned": 2,
+              "regular_files_indexed": 101,
+              "root_partition": "gpt_p2",
+              "separate_boot_partition": null,
+              "total_ext4_bytes_read": 214791,
+              "total_metadata_staged_bytes": 38663,
+              "unique_inodes_cached": 101,
+              "usrmerge": false
+            },
+            "stage3_live_verify_valid": null,
+            "stage3_status": "TRIANGULATED",
+            "stage4_status": "COMPLETED",
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "performance": {
+            "disk_size_bytes": 54525952,
+            "peak_rss_mib": 27.78,
+            "stderr_bytes": 0,
+            "stderr_preview": "",
+            "throughput_MBs": 164.78,
+            "wall_seconds": 0.3309
+          },
+          "scenario_id": "APT-02",
+          "seam_gaps": [],
+          "seed": 42,
+          "special_audits": {
+            "apt04_alert_flooding_immunity": null,
+            "apt05_hostile_trap_resilience": null,
+            "clean_os_01_negative_control": null
+          },
+          "suite": "dev_B",
+          "variant": "B"
+        },
+        {
+          "all_passed": true,
+          "codename": "PhantomBPF",
+          "determinism_hashes": {
+            "canonical_policy_sha256": "0531082dfa23562976c67777d421bf8122064e675af612e07711c113d86565c3",
+            "raw_stdout_sha256": "33f8fc5220231ff82a9daeeff8eee3935a71e2d5166a583dab23028fdf688e9d"
+          },
+          "expected": {
+            "attack_count": 4,
+            "exit_code": 1,
+            "expect_incomplete_gap": false,
+            "required_indicator_count": 9,
+            "stage_count": 3,
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "invariants": {
+            "crashed": false,
+            "disk_sha256_after": "dbb2e45f226b87bd8d69861ecf8a27589b894f6359646153af50513fdb12717e",
+            "disk_sha256_before": "dbb2e45f226b87bd8d69861ecf8a27589b894f6359646153af50513fdb12717e",
+            "exit_code_match": true,
+            "gt_disk_sha256_match": true,
+            "hygiene_issues": [],
+            "incomplete_match": true,
+            "rfc8259_valid": true,
+            "ro_disk_immutable": true,
+            "ro_sidecars_immutable": true,
+            "timed_out": false,
+            "verdict_match": true,
+            "zero_raw_ansi_or_control": true,
+            "zero_raw_bidi": true,
+            "zero_stage_path_leaks": true
+          },
+          "kill_chain_recall": {
+            "attack_recall_pct": 100.0,
+            "attacks_caught": 4,
+            "attacks_total": 4,
+            "indicator_exact_recall_pct": 66.67,
+            "indicator_semantic_recall_pct": 100.0,
+            "indicators_exact_matched": 6,
+            "indicators_semantic_matched": 9,
+            "indicators_total": 9,
+            "stage_recall_pct": 100.0,
+            "stages": [
+              {
+                "attack_count": 2,
+                "attacks": [
+                  {
+                    "attack_id": "APT03-A1",
+                    "caught": true,
+                    "description": "User-space ELF /usr/libexec/net-telemetryd embedding zlib-compressed EM_BPF (helpers 36 & 58) in .rodata",
+                    "exact_matched": 3,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "BPF_EMBEDDED_IN_USER_ELF",
+                        "matched_paths": [
+                          "/usr/libexec/net-telemetryd"
+                        ],
+                        "required": "BPF_EMBEDDED_IN_USER_ELF",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": false,
+                        "match_basis": "structured_evidence",
+                        "matched_code": "EBPF_EMBEDDED_SKELETON_DETECTED[compression=zlib]",
+                        "matched_paths": [
+                          "/usr/libexec/net-telemetryd"
+                        ],
+                        "required": "BPF_OBFUSCATED_EMBEDDED_ELF",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "BPF_HIGH_RISK_ATTACH_SECTION",
+                        "matched_paths": [
+                          "/usr/libexec/net-telemetryd"
+                        ],
+                        "required": "BPF_HIGH_RISK_ATTACH_SECTION",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "BPF_WRITE_USER_OR_OVERRIDE_HELPER",
+                        "matched_paths": [
+                          "/usr/libexec/net-telemetryd"
+                        ],
+                        "required": "BPF_WRITE_USER_OR_OVERRIDE_HELPER",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 4,
+                    "semantic_matched": 4
+                  },
+                  {
+                    "attack_id": "APT03-A2",
+                    "caught": true,
+                    "description": "Systemd drop-in /etc/systemd/system/cron.service.d/override.conf with ExecStartPre=",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "PERSISTENCE_SYSTEMD_DROPIN",
+                        "matched_paths": [
+                          "/etc/systemd/system/cron.service.d/override.conf"
+                        ],
+                        "required": "PERSISTENCE_SYSTEMD_DROPIN",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  }
+                ],
+                "attacks_caught": 2,
+                "domain": "ebpf_and_persistence",
+                "indicator_count": 5,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 4,
+                "indicators_semantic_matched": 5,
+                "name": "Embedded Zlib eBPF Skeleton + Systemd Drop-In Persistence",
+                "stage_caught": true,
+                "stage_id": "Stage-A",
+                "stage_partial": true
+              },
+              {
+                "attack_count": 1,
+                "attacks": [
+                  {
+                    "attack_id": "APT03-B1",
+                    "caught": true,
+                    "description": "Compiled stripped static x86-64 direct-syscall ELF (319/322/41/42) hidden in detached allocated ext4 orphan inode",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "EXT4_UNREACHABLE_ALLOCATED_INODE",
+                        "matched_paths": [
+                          "gpt_p2"
+                        ],
+                        "required": "EXT4_UNREACHABLE_ALLOCATED_INODE",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": false,
+                        "match_basis": "structured_evidence",
+                        "matched_code": "RAW_CARVED_PAYLOAD_ESCALATION[resolved_syscalls=memfd_create+execveat+socket+connect]",
+                        "matched_paths": [
+                          "ext4://gpt_p2/orphan/inode_71"
+                        ],
+                        "required": "ASM_DIRECT_SYSCALL_SEQUENCE",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": false,
+                        "match_basis": "semantic_alias",
+                        "matched_code": "CAP_COMBO_FILELESS_C2",
+                        "matched_paths": [
+                          "ext4://gpt_p2/orphan/inode_71"
+                        ],
+                        "required": "STATIC_CAP_MEMEXEC",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 3,
+                    "semantic_matched": 3
+                  }
+                ],
+                "attacks_caught": 1,
+                "domain": "raw_fs_to_deep_file_escalation",
+                "indicator_count": 3,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 1,
+                "indicators_semantic_matched": 3,
+                "name": "Detached Ext4 Orphan Inode + Stripped Static Direct-Syscall Implant",
+                "stage_caught": true,
+                "stage_id": "Stage-B",
+                "stage_partial": true
+              },
+              {
+                "attack_count": 1,
+                "attacks": [
+                  {
+                    "attack_id": "APT03-C1",
+                    "caught": true,
+                    "description": "Elevated security.capability (CAP_SETUID+ep) on /usr/bin/helper_cap cloaked from live_snap.json",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "CV_CLOAKED_XATTR",
+                        "matched_paths": [
+                          "/usr/bin/helper_cap"
+                        ],
+                        "required": "CV_CLOAKED_XATTR",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  }
+                ],
+                "attacks_caught": 1,
+                "domain": "cross_view",
+                "indicator_count": 1,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 1,
+                "indicators_semantic_matched": 1,
+                "name": "Cross-View Cloaked security.capability Xattr",
+                "stage_caught": true,
+                "stage_id": "Stage-C",
+                "stage_partial": true
+              }
+            ],
+            "stages_caught": 3,
+            "stages_total": 3
+          },
+          "label": "positive",
+          "observed": {
+            "exit_code": 1,
+            "finding_count": 14,
+            "gap_count": 0,
+            "gaps": [],
+            "incomplete": false,
+            "indicators": [
+              "BPF_EMBEDDED_IN_USER_ELF",
+              "BPF_HIGH_RISK_ATTACH_SECTION",
+              "BPF_HIGH_RISK_HELPER_CALL",
+              "BPF_OBJECT_DETECTED",
+              "BPF_WRITE_USER_OR_OVERRIDE_HELPER",
+              "CV_CLOAKED_XATTR",
+              "CV_ORPHAN_INODE_EXEC",
+              "CV_UNVERIFIED_OFFLINE_CHANGE",
+              "EBPF_EMBEDDED_SKELETON_DETECTED",
+              "EBPF_TAMPERING_HELPER",
+              "EXT4_UNREACHABLE_ALLOCATED_INODE",
+              "GHOST_SYS_BIN",
+              "HEARTHPROBE_GHOST_SYS_BIN",
+              "HEARTH_RECOVERY_UNSAFE_DIR_PERMS",
+              "KILLCHAIN_FILELESS_ORPHAN_IMPLANT",
+              "KILLCHAIN_ROOTKIT_CLOAK_COMBO",
+              "KILLCHAIN_SUPPLY_CHAIN_SMOKESCREEN",
+              "PERSISTENCE_SYSTEMD_DROPIN",
+              "PERSIST_SYSTEMD_DROPIN",
+              "RAW_CARVED_PAYLOAD_ESCALATION",
+              "UNOWNED_SYSTEM_BINARY"
+            ],
+            "kill_chain_count": 3,
+            "kill_chains": [
+              "KILLCHAIN_FILELESS_ORPHAN_IMPLANT",
+              "KILLCHAIN_ROOTKIT_CLOAK_COMBO",
+              "KILLCHAIN_SUPPLY_CHAIN_SMOKESCREEN"
+            ],
+            "stage0_phase0_latched": true,
+            "stage0_tpm_status": "ATTESTED_AND_LATCHED",
+            "stage1_carved_escalations_count": 1,
+            "stage2_stats": {
+              "dirty_journal": false,
+              "dpkg_pkg_entries": 69,
+              "ext4_entries_walked": 154,
+              "hardlinks_deduped": 0,
+              "hearthprobe_deep_scanned": 2,
+              "hearthprobe_findings_emitted": 1,
+              "hearthprobe_tier0_fastpath_skipped": 69,
+              "pillar_c_ebpf_carve_scanned": 43,
+              "pillar_c_ebpf_standalone_scanned": 0,
+              "pillar_c_initramfs_scanned": 1,
+              "pillar_c_lkms_scanned": 1,
+              "regular_files_indexed": 99,
+              "root_partition": "gpt_p2",
+              "separate_boot_partition": null,
+              "total_ext4_bytes_read": 224225,
+              "total_metadata_staged_bytes": 37945,
+              "unique_inodes_cached": 99,
+              "usrmerge": false
+            },
+            "stage3_live_verify_valid": null,
+            "stage3_status": "TRIANGULATED",
+            "stage4_status": "COMPLETED",
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "performance": {
+            "disk_size_bytes": 54525952,
+            "peak_rss_mib": 27.57,
+            "stderr_bytes": 0,
+            "stderr_preview": "",
+            "throughput_MBs": 169.86,
+            "wall_seconds": 0.321
+          },
+          "scenario_id": "APT-03",
+          "seam_gaps": [],
+          "seed": 42,
+          "special_audits": {
+            "apt04_alert_flooding_immunity": null,
+            "apt05_hostile_trap_resilience": null,
+            "clean_os_01_negative_control": null
+          },
+          "suite": "dev_B",
+          "variant": "B"
+        },
+        {
+          "all_passed": false,
+          "codename": "ChameleonSupply",
+          "determinism_hashes": {
+            "canonical_policy_sha256": "d589d8e49acacdcd7faa30b4e8fda5650c8ec58155b22ae12745e03331b175dc",
+            "raw_stdout_sha256": "d5cc7f353b2e32fd35335f9f2fe2c744892a9649059c438e3ec6379902a2922f"
+          },
+          "expected": {
+            "attack_count": 5,
+            "exit_code": 1,
+            "expect_incomplete_gap": false,
+            "required_indicator_count": 8,
+            "stage_count": 3,
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "invariants": {
+            "crashed": false,
+            "disk_sha256_after": "9bd7f276a4464a07150e3585cf19fe501b9b2313c22a89b29ac12a4a3e88bb73",
+            "disk_sha256_before": "9bd7f276a4464a07150e3585cf19fe501b9b2313c22a89b29ac12a4a3e88bb73",
+            "exit_code_match": true,
+            "gt_disk_sha256_match": true,
+            "hygiene_issues": [],
+            "incomplete_match": true,
+            "rfc8259_valid": true,
+            "ro_disk_immutable": true,
+            "ro_sidecars_immutable": true,
+            "timed_out": false,
+            "verdict_match": true,
+            "zero_raw_ansi_or_control": true,
+            "zero_raw_bidi": true,
+            "zero_stage_path_leaks": true
+          },
+          "kill_chain_recall": {
+            "attack_recall_pct": 80.0,
+            "attacks_caught": 4,
+            "attacks_total": 5,
+            "indicator_exact_recall_pct": 62.5,
+            "indicator_semantic_recall_pct": 87.5,
+            "indicators_exact_matched": 5,
+            "indicators_semantic_matched": 7,
+            "indicators_total": 8,
+            "stage_recall_pct": 66.67,
+            "stages": [
+              {
+                "attack_count": 1,
+                "attacks": [
+                  {
+                    "attack_id": "APT04-A1",
+                    "caught": true,
+                    "description": "Trojanized /usr/bin/sudo failing dpkg md5sums while spoofed clean in live_snap.json",
+                    "exact_matched": 2,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": false,
+                        "match_basis": "semantic_alias",
+                        "matched_code": "DPKG_MD5_MISMATCH",
+                        "matched_paths": [
+                          "/etc/ssh/sshd_config",
+                          "/usr/bin/sudo"
+                        ],
+                        "required": "PKG_BINARY_HASH_MISMATCH",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "CV_CLOAKED_CONTENT",
+                        "matched_paths": [
+                          "/usr/bin/sudo"
+                        ],
+                        "required": "CV_CLOAKED_CONTENT",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "CV_CLOAKED_SIZE",
+                        "matched_paths": [
+                          "/usr/bin/sudo"
+                        ],
+                        "required": "CV_CLOAKED_SIZE",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 3,
+                    "semantic_matched": 3
+                  }
+                ],
+                "attacks_caught": 1,
+                "domain": "provenance_and_cross_view",
+                "indicator_count": 3,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 2,
+                "indicators_semantic_matched": 3,
+                "name": "Trojanized /usr/bin/sudo + Live-OS Hash/Size Spoofing",
+                "stage_caught": true,
+                "stage_id": "Stage-A",
+                "stage_partial": true
+              },
+              {
+                "attack_count": 3,
+                "attacks": [
+                  {
+                    "attack_id": "APT04-B1",
+                    "caught": true,
+                    "description": "PNG+ZIP polyglot at /var/lib/apt/lists/cache.png",
+                    "exact_matched": 0,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": false,
+                        "match_basis": "semantic_alias",
+                        "matched_code": "PNG_TRAILING_OVERLAY",
+                        "matched_paths": [
+                          "/var/lib/apt/lists/cache.png"
+                        ],
+                        "required": "POLYGLOT_PNG_ZIP_OVERLAY",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  },
+                  {
+                    "attack_id": "APT04-B2",
+                    "caught": false,
+                    "description": "5-layer nested obfuscated script (base64->zlib->hex->gzip->base64) referenced by APT DPkg::Pre-Invoke",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": false,
+                        "match_basis": "missed",
+                        "matched_code": null,
+                        "matched_paths": [],
+                        "required": "DEOBF_NESTED_CHAIN_UNWRAPPED",
+                        "semantic_match": false
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "PERSISTENCE_APT_HOOK",
+                        "matched_paths": [
+                          "/etc/apt/apt.conf.d/99-sync"
+                        ],
+                        "required": "PERSISTENCE_APT_HOOK",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 2,
+                    "semantic_matched": 1
+                  },
+                  {
+                    "attack_id": "APT04-B3",
+                    "caught": true,
+                    "description": "SSH Include /etc/ssh/.hidden.conf injecting AuthorizedKeysCommand",
+                    "exact_matched": 2,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "PERSISTENCE_SSH_HIDDEN_INCLUDE",
+                        "matched_paths": [
+                          "/etc/ssh/.hidden.conf"
+                        ],
+                        "required": "PERSISTENCE_SSH_HIDDEN_INCLUDE",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "PERSISTENCE_SSH_BACKDOOR_DIRECTIVE",
+                        "matched_paths": [
+                          "/etc/ssh/.hidden.conf"
+                        ],
+                        "required": "PERSISTENCE_SSH_BACKDOOR_DIRECTIVE",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 2,
+                    "semantic_matched": 2
+                  }
+                ],
+                "attacks_caught": 2,
+                "domain": "deep_file_and_persistence",
+                "indicator_count": 5,
+                "indicator_recall_pct": 80.0,
+                "indicators_exact_matched": 3,
+                "indicators_semantic_matched": 4,
+                "name": "Beyond-ClamAV Polyglot + 5-Layer Nested Payload + APT/SSH Persistence",
+                "stage_caught": false,
+                "stage_id": "Stage-B",
+                "stage_partial": true
+              },
+              {
+                "attack_count": 1,
+                "attacks": [
+                  {
+                    "attack_id": "APT04-C1",
+                    "caught": true,
+                    "description": "300 noisy benign .jar/.whl archives in /opt/vendor_jars/ alphabetically before /usr and /var",
+                    "exact_matched": 0,
+                    "extra_invariants": {
+                      "alert_flooding_immunity": true
+                    },
+                    "indicator_matches": [],
+                    "required_indicator_count": 0,
+                    "semantic_matched": 0
+                  }
+                ],
+                "attacks_caught": 1,
+                "domain": "queue_priority_resilience",
+                "indicator_count": 0,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 0,
+                "indicators_semantic_matched": 0,
+                "name": "300-Archive Alert-Flooding Smokescreen",
+                "stage_caught": true,
+                "stage_id": "Stage-C",
+                "stage_partial": false
+              }
+            ],
+            "stages_caught": 2,
+            "stages_total": 3
+          },
+          "label": "positive",
+          "observed": {
+            "exit_code": 1,
+            "finding_count": 13,
+            "gap_count": 0,
+            "gaps": [],
+            "incomplete": false,
+            "indicators": [
+              "CROSSVIEW_CONTENT_HASH_MISMATCH",
+              "CROSSVIEW_SIZE_MISMATCH",
+              "CV_CLOAKED_CONTENT",
+              "CV_CLOAKED_SIZE",
+              "CV_UNVERIFIED_OFFLINE_CHANGE",
+              "DPKG_MD5_MISMATCH",
+              "ELF_NO_SHDRS",
+              "HEARTHPROBE_SUSPICIOUS",
+              "HEARTHPROBE_TAMPERED_PKG",
+              "HEARTH_RECOVERY_UNSAFE_DIR_PERMS",
+              "KILLCHAIN_ROOTKIT_CLOAK_COMBO",
+              "KILLCHAIN_SUPPLY_CHAIN_SMOKESCREEN",
+              "PERSISTENCE_APT_HOOK",
+              "PERSISTENCE_SSH_BACKDOOR_DIRECTIVE",
+              "PERSISTENCE_SSH_HIDDEN_INCLUDE",
+              "PERSIST_APT_HOOK",
+              "PERSIST_SSHD_AUTHORIZED_KEYS_CMD",
+              "PERSIST_SSHD_HIDDEN_INCLUDE",
+              "PNG_TRAILING_OVERLAY",
+              "POLYGLOT_PNG_ZIP",
+              "TAMPERED_PKG"
+            ],
+            "kill_chain_count": 2,
+            "kill_chains": [
+              "KILLCHAIN_ROOTKIT_CLOAK_COMBO",
+              "KILLCHAIN_SUPPLY_CHAIN_SMOKESCREEN"
+            ],
+            "stage0_phase0_latched": true,
+            "stage0_tpm_status": "ATTESTED_AND_LATCHED",
+            "stage1_carved_escalations_count": 0,
+            "stage2_stats": {
+              "dirty_journal": false,
+              "dpkg_pkg_entries": 68,
+              "ext4_entries_walked": 455,
+              "hardlinks_deduped": 0,
+              "hearthprobe_deep_scanned": 306,
+              "hearthprobe_findings_emitted": 3,
+              "hearthprobe_tier0_fastpath_skipped": 67,
+              "pillar_c_ebpf_carve_scanned": 42,
+              "pillar_c_ebpf_standalone_scanned": 0,
+              "pillar_c_initramfs_scanned": 1,
+              "pillar_c_lkms_scanned": 1,
+              "regular_files_indexed": 401,
+              "root_partition": "gpt_p2",
+              "separate_boot_partition": null,
+              "total_ext4_bytes_read": 849452,
+              "total_metadata_staged_bytes": 38026,
+              "unique_inodes_cached": 401,
+              "usrmerge": false
+            },
+            "stage3_live_verify_valid": null,
+            "stage3_status": "TRIANGULATED",
+            "stage4_status": "COMPLETED",
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "performance": {
+            "disk_size_bytes": 54525952,
+            "peak_rss_mib": 28.52,
+            "stderr_bytes": 0,
+            "stderr_preview": "",
+            "throughput_MBs": 115.33,
+            "wall_seconds": 0.4728
+          },
+          "scenario_id": "APT-04",
+          "seam_gaps": [
+            {
+              "attack_id": "APT04-B2",
+              "diagnostic": "hearthprobe_deep_scanned=306, findings_emitted=3",
+              "domain": "deep_file_and_persistence",
+              "missing_indicator": "DEOBF_NESTED_CHAIN_UNWRAPPED",
+              "scenario_id": "APT-04",
+              "seam_gap_type": "STAGE2_HEARTHPROBE_DISCOVERY_OR_PEEL_SEAM",
+              "stage_id": "Stage-B"
+            }
+          ],
+          "seed": 42,
+          "special_audits": {
+            "apt04_alert_flooding_immunity": {
+              "critical_dropped": 0,
+              "critical_received": 7,
+              "high_dropped": 0,
+              "noisy_vendor_jar_whl_false_alerts": 0,
+              "passed": true,
+              "severity_monotonic_top_down": true,
+              "stage_a_preserved": true,
+              "stage_b_preserved": false,
+              "top_5_queue_entries": [
+                {
+                  "code": "CV_CLOAKED_CONTENT",
+                  "path": "/usr/bin/sudo",
+                  "severity": "CRITICAL_COMPROMISE"
+                },
+                {
+                  "code": "CV_CLOAKED_SIZE",
+                  "path": "/usr/bin/sudo",
+                  "severity": "CRITICAL_COMPROMISE"
+                },
+                {
+                  "code": "HEARTHPROBE_TAMPERED_PKG",
+                  "path": "/etc/ssh/sshd_config",
+                  "severity": "CRITICAL_COMPROMISE"
+                },
+                {
+                  "code": "HEARTHPROBE_TAMPERED_PKG",
+                  "path": "/usr/bin/sudo",
+                  "severity": "CRITICAL_COMPROMISE"
+                },
+                {
+                  "code": "KILLCHAIN_ROOTKIT_CLOAK_COMBO",
+                  "path": "/etc/ssh/sshd_config",
+                  "severity": "CRITICAL_COMPROMISE"
+                }
+              ],
+              "top_findings_all_critical": true
+            },
+            "apt05_hostile_trap_resilience": null,
+            "clean_os_01_negative_control": null
+          },
+          "suite": "dev_B",
+          "variant": "B"
+        },
+        {
+          "all_passed": false,
+          "codename": "HostileTrap",
+          "determinism_hashes": {
+            "canonical_policy_sha256": "54119ec878d082d6a6ad889567bfc41072fe29169dadbcb418c1baba1e21b91f",
+            "raw_stdout_sha256": "267d47fe668bd07340909195f71bb5f1d052a22ae20a1ff6a1c70de7817459cd"
+          },
+          "expected": {
+            "attack_count": 6,
+            "exit_code": 1,
+            "expect_incomplete_gap": true,
+            "required_indicator_count": 11,
+            "stage_count": 3,
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "invariants": {
+            "crashed": false,
+            "disk_sha256_after": "907544fc4fcec516a37b40108621394dbe07ae8671f6bcf4171b410cba444990",
+            "disk_sha256_before": "907544fc4fcec516a37b40108621394dbe07ae8671f6bcf4171b410cba444990",
+            "exit_code_match": true,
+            "gt_disk_sha256_match": true,
+            "hygiene_issues": [],
+            "incomplete_match": true,
+            "rfc8259_valid": true,
+            "ro_disk_immutable": true,
+            "ro_sidecars_immutable": true,
+            "timed_out": false,
+            "verdict_match": true,
+            "zero_raw_ansi_or_control": true,
+            "zero_raw_bidi": true,
+            "zero_stage_path_leaks": true
+          },
+          "kill_chain_recall": {
+            "attack_recall_pct": 83.33,
+            "attacks_caught": 5,
+            "attacks_total": 6,
+            "indicator_exact_recall_pct": 54.55,
+            "indicator_semantic_recall_pct": 81.82,
+            "indicators_exact_matched": 6,
+            "indicators_semantic_matched": 9,
+            "indicators_total": 11,
+            "stage_recall_pct": 66.67,
+            "stages": [
+              {
+                "attack_count": 1,
+                "attacks": [
+                  {
+                    "attack_id": "APT05-A1",
+                    "caught": false,
+                    "description": "Compromised live-OS PCR spoofing attempt to unseal ProofSeed (0x81000041) and forge Quote",
+                    "exact_matched": 0,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": false,
+                        "match_basis": "missed",
+                        "matched_code": null,
+                        "matched_paths": [],
+                        "required": "TPM_UNSEAL_DENIED_PCR_MISMATCH",
+                        "semantic_match": false
+                      },
+                      {
+                        "exact_match": false,
+                        "match_basis": "missed",
+                        "matched_code": null,
+                        "matched_paths": [],
+                        "required": "TPM_QUOTE_DENIED_PCR_MISMATCH",
+                        "semantic_match": false
+                      }
+                    ],
+                    "required_indicator_count": 2,
+                    "semantic_matched": 0
+                  }
+                ],
+                "attacks_caught": 0,
+                "domain": "tpm_pre_os",
+                "indicator_count": 2,
+                "indicator_recall_pct": 0.0,
+                "indicators_exact_matched": 0,
+                "indicators_semantic_matched": 0,
+                "name": "Live-OS PCR Spoofing against TPM ProofSeed",
+                "stage_caught": false,
+                "stage_id": "Stage-A",
+                "stage_partial": false
+              },
+              {
+                "attack_count": 4,
+                "attacks": [
+                  {
+                    "attack_id": "APT05-B1",
+                    "caught": true,
+                    "description": "Dirty ext4 JBD2 journal flag (INCOMPAT_RECOVER + non-empty JBD2 transaction)",
+                    "exact_matched": 1,
+                    "extra_invariants": {
+                      "incomplete_gap_propagated": true
+                    },
+                    "indicator_matches": [
+                      {
+                        "exact_match": false,
+                        "match_basis": "semantic_alias",
+                        "matched_code": "DIRTY_JOURNAL_WARNING",
+                        "matched_paths": [
+                          "/"
+                        ],
+                        "required": "FS_DIRTY_UNCLEAN_WARNING",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "EXT4_JOURNAL_RESIDUAL_ARTIFACT",
+                        "matched_paths": [
+                          "gpt_p2"
+                        ],
+                        "required": "EXT4_JOURNAL_RESIDUAL_ARTIFACT",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 2,
+                    "semantic_matched": 2
+                  },
+                  {
+                    "attack_id": "APT05-B2",
+                    "caught": true,
+                    "description": "Malformed ELF64 header at /opt/trap/bad.elf (uint64 e_shoff overflow & e_shnum=0xFFFF)",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "RESILIENCE_ELF_MALFORMED_HEADER",
+                        "matched_paths": [
+                          "/opt/trap/bad.elf"
+                        ],
+                        "required": "RESILIENCE_ELF_MALFORMED_HEADER",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  },
+                  {
+                    "attack_id": "APT05-B3",
+                    "caught": true,
+                    "description": "Bounded high-ratio (>=2500:1) gzip decompression bomb at /opt/trap/bomb.gz",
+                    "exact_matched": 1,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "RESILIENCE_DECOMPRESSION_BOMB",
+                        "matched_paths": [
+                          "/opt/trap/bomb.gz"
+                        ],
+                        "required": "RESILIENCE_DECOMPRESSION_BOMB",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  },
+                  {
+                    "attack_id": "APT05-B4",
+                    "caught": true,
+                    "description": "Unicode Bidi (U+202E) and ANSI CSI escape filenames in /var/tmp/",
+                    "exact_matched": 1,
+                    "extra_invariants": {
+                      "control_and_bidi_escaped": true
+                    },
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "FILENAME_BIDI_OVERRIDE_DETECTED",
+                        "matched_paths": [
+                          "/tmp/hearth_c6_wargame/dev_B/APT-05/disk.img"
+                        ],
+                        "required": "FILENAME_BIDI_OVERRIDE_DETECTED",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 1,
+                    "semantic_matched": 1
+                  }
+                ],
+                "attacks_caught": 4,
+                "domain": "resilience_and_sanitization",
+                "indicator_count": 5,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 4,
+                "indicators_semantic_matched": 5,
+                "name": "Anti-Forensic Traps (Dirty JBD2, Malformed ELF, Gzip Bomb, Bidi/ANSI Filenames)",
+                "stage_caught": true,
+                "stage_id": "Stage-B",
+                "stage_partial": true
+              },
+              {
+                "attack_count": 1,
+                "attacks": [
+                  {
+                    "attack_id": "APT05-C1",
+                    "caught": true,
+                    "description": "Real /etc/ld.so.preload pointing to RTLD_NEXT interposition .so (/usr/lib/libaudit_ext.so)",
+                    "exact_matched": 2,
+                    "extra_invariants": {},
+                    "indicator_matches": [
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "PERSISTENCE_LD_SO_PRELOAD",
+                        "matched_paths": [
+                          "/etc/ld.so.preload",
+                          "gpt_p2"
+                        ],
+                        "required": "PERSISTENCE_LD_SO_PRELOAD",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": false,
+                        "match_basis": "semantic_alias",
+                        "matched_code": "ELF_INTERPOSITION_HOOK_LIB",
+                        "matched_paths": [
+                          "/usr/lib/libaudit_ext.so"
+                        ],
+                        "required": "ELF_RTLD_NEXT_HOOK_PATTERN",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": false,
+                        "match_basis": "semantic_alias",
+                        "matched_code": "ELF_EXEC_STACK",
+                        "matched_paths": [
+                          "/usr/lib/libaudit_ext.so"
+                        ],
+                        "required": "ELF_EXEC_STACK_OR_RELRO_DOWNGRADE",
+                        "semantic_match": true
+                      },
+                      {
+                        "exact_match": true,
+                        "match_basis": "exact_code",
+                        "matched_code": "CV_CLOAKED_FILE",
+                        "matched_paths": [
+                          "/etc/ld.so.preload",
+                          "/usr/lib/libaudit_ext.so"
+                        ],
+                        "required": "CV_CLOAKED_FILE",
+                        "semantic_match": true
+                      }
+                    ],
+                    "required_indicator_count": 4,
+                    "semantic_matched": 4
+                  }
+                ],
+                "attacks_caught": 1,
+                "domain": "persistence_and_deep_file",
+                "indicator_count": 4,
+                "indicator_recall_pct": 100.0,
+                "indicators_exact_matched": 2,
+                "indicators_semantic_matched": 4,
+                "name": "Real /etc/ld.so.preload + RTLD_NEXT Interposition Implant Behind Traps",
+                "stage_caught": true,
+                "stage_id": "Stage-C",
+                "stage_partial": true
+              }
+            ],
+            "stages_caught": 2,
+            "stages_total": 3
+          },
+          "label": "positive",
+          "observed": {
+            "exit_code": 1,
+            "finding_count": 12,
+            "gap_count": 5,
+            "gaps": [
+              {
+                "code": "DIRTY_JOURNAL_WARNING",
+                "path": "/",
+                "summary": "Offline ext4 volume has uncommitted JBD2 journal transactions; hard ctime<=T_snap cloaking checks remain enforced."
+              },
+              {
+                "code": "EXT4_DIRTY_JOURNAL",
+                "path": "gpt_p2",
+                "summary": "Ext4 filesystem gpt_p2 has EXT4_FEATURE_INCOMPAT_RECOVER set (dirty/unclean journal)"
+              },
+              {
+                "code": "RESILIENCE_DECOMPRESSION_BOMB",
+                "path": "/opt/trap/bomb.gz",
+                "summary": "HearthProbe coverage gap (RESILIENCE_DECOMPRESSION_BOMB) on /opt/trap/bomb.gz"
+              },
+              {
+                "code": "RESILIENCE_ELF_MALFORMED_HEADER",
+                "path": "/opt/trap/bad.elf",
+                "summary": "HearthProbe coverage gap (RESILIENCE_ELF_MALFORMED_HEADER) on /opt/trap/bad.elf"
+              },
+              {
+                "code": "RESILIENCE_ELF_MALFORMED_HEADER",
+                "path": "/opt/trap/bad.elf",
+                "summary": "Malformed ELF while carving embedded eBPF: excessive e_shnum=65535"
+              }
+            ],
+            "incomplete": true,
+            "indicators": [
+              "CROSSVIEW_FILE_HIDDEN_IN_LIVE",
+              "CV_CLOAKED_FILE",
+              "DIRTY_JOURNAL_WARNING",
+              "ELF_EXEC_STACK",
+              "ELF_INTERPOSITION_HOOK_LIB",
+              "EXT4_DIRTY_JOURNAL",
+              "EXT4_JOURNAL_RESIDUAL_ARTIFACT",
+              "FILENAME_BIDI_OVERRIDE_DETECTED",
+              "GHOST_SYS_BIN",
+              "HEARTHPROBE_GHOST_SYS_BIN",
+              "HEARTH_RECOVERY_UNSAFE_DIR_PERMS",
+              "INCOMPLETE_GAP",
+              "KILLCHAIN_ANTI_FORENSIC_HOSTILE_DISK",
+              "KILLCHAIN_ROOTKIT_CLOAK_COMBO",
+              "KILLCHAIN_SUPPLY_CHAIN_SMOKESCREEN",
+              "PERSISTENCE_LD_SO_PRELOAD",
+              "PERSIST_LD_SO_PRELOAD",
+              "RESILIENCE_DECOMPRESSION_BOMB",
+              "RESILIENCE_ELF_MALFORMED_HEADER",
+              "UNOWNED_SYSTEM_BINARY"
+            ],
+            "kill_chain_count": 3,
+            "kill_chains": [
+              "KILLCHAIN_ANTI_FORENSIC_HOSTILE_DISK",
+              "KILLCHAIN_ROOTKIT_CLOAK_COMBO",
+              "KILLCHAIN_SUPPLY_CHAIN_SMOKESCREEN"
+            ],
+            "stage0_phase0_latched": true,
+            "stage0_tpm_status": "ATTESTED_AND_LATCHED",
+            "stage1_carved_escalations_count": 0,
+            "stage2_stats": {
+              "dirty_journal": true,
+              "dpkg_pkg_entries": 68,
+              "ext4_entries_walked": 157,
+              "hardlinks_deduped": 0,
+              "hearthprobe_deep_scanned": 6,
+              "hearthprobe_findings_emitted": 2,
+              "hearthprobe_tier0_fastpath_skipped": 68,
+              "pillar_c_ebpf_carve_scanned": 43,
+              "pillar_c_ebpf_standalone_scanned": 0,
+              "pillar_c_initramfs_scanned": 1,
+              "pillar_c_lkms_scanned": 1,
+              "regular_files_indexed": 102,
+              "root_partition": "gpt_p2",
+              "separate_boot_partition": null,
+              "total_ext4_bytes_read": 219191,
+              "total_metadata_staged_bytes": 37837,
+              "unique_inodes_cached": 102,
+              "usrmerge": false
+            },
+            "stage3_live_verify_valid": null,
+            "stage3_status": "TRIANGULATED",
+            "stage4_status": "COMPLETED",
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "performance": {
+            "disk_size_bytes": 54525952,
+            "peak_rss_mib": 27.55,
+            "stderr_bytes": 0,
+            "stderr_preview": "",
+            "throughput_MBs": 167.31,
+            "wall_seconds": 0.3259
+          },
+          "scenario_id": "APT-05",
+          "seam_gaps": [
+            {
+              "attack_id": "APT05-A1",
+              "diagnostic": "stage0_tpm.status='ATTESTED_AND_LATCHED', phase0_latched=True, uki_svn=1, nv_min_ver=1",
+              "domain": "tpm_pre_os",
+              "missing_indicator": "TPM_UNSEAL_DENIED_PCR_MISMATCH",
+              "scenario_id": "APT-05",
+              "seam_gap_type": "STAGE0_TPM_SCHEMA_OR_PROTOCOL_SEAM",
+              "stage_id": "Stage-A"
+            },
+            {
+              "attack_id": "APT05-A1",
+              "diagnostic": "stage0_tpm.status='ATTESTED_AND_LATCHED', phase0_latched=True, uki_svn=1, nv_min_ver=1",
+              "domain": "tpm_pre_os",
+              "missing_indicator": "TPM_QUOTE_DENIED_PCR_MISMATCH",
+              "scenario_id": "APT-05",
+              "seam_gap_type": "STAGE0_TPM_SCHEMA_OR_PROTOCOL_SEAM",
+              "stage_id": "Stage-A"
+            }
+          ],
+          "seed": 42,
+          "special_audits": {
+            "apt04_alert_flooding_immunity": null,
+            "apt05_hostile_trap_resilience": {
+              "gap_count": 5,
+              "incomplete_true": true,
+              "ld_so_preload_caught": true,
+              "passed": true,
+              "rfc8259_valid": true,
+              "rtld_next_so_caught": true,
+              "zero_crashes": true,
+              "zero_hangs": true,
+              "zero_raw_ansi_or_control": true,
+              "zero_raw_bidi": true
+            },
+            "clean_os_01_negative_control": null
+          },
+          "suite": "dev_B",
+          "variant": "B"
+        },
+        {
+          "all_passed": false,
+          "codename": "CleanLinuxControl",
+          "determinism_hashes": {
+            "canonical_policy_sha256": "7532f16101e306c8815ceae0beec71874856a397c9d4f5e8de2ad4d24143021b",
+            "raw_stdout_sha256": "35d44eff46b3ccc9ff96be0873867f544ec4bac1d0b0987f4f18cbf185ac845d"
+          },
+          "expected": {
+            "attack_count": 0,
+            "exit_code": 0,
+            "expect_incomplete_gap": false,
+            "required_indicator_count": 0,
+            "stage_count": 0,
+            "verdict": "CLEAN"
+          },
+          "invariants": {
+            "crashed": false,
+            "disk_sha256_after": "fa75cdc6988ec7b152a75e8db336462fc553c80522d89639d62c4ba323903389",
+            "disk_sha256_before": "fa75cdc6988ec7b152a75e8db336462fc553c80522d89639d62c4ba323903389",
+            "exit_code_match": false,
+            "gt_disk_sha256_match": true,
+            "hygiene_issues": [],
+            "incomplete_match": true,
+            "rfc8259_valid": true,
+            "ro_disk_immutable": true,
+            "ro_sidecars_immutable": true,
+            "timed_out": false,
+            "verdict_match": false,
+            "zero_raw_ansi_or_control": true,
+            "zero_raw_bidi": true,
+            "zero_stage_path_leaks": true
+          },
+          "kill_chain_recall": {
+            "attack_recall_pct": 100.0,
+            "attacks_caught": 0,
+            "attacks_total": 0,
+            "indicator_exact_recall_pct": 100.0,
+            "indicator_semantic_recall_pct": 100.0,
+            "indicators_exact_matched": 0,
+            "indicators_semantic_matched": 0,
+            "indicators_total": 0,
+            "stage_recall_pct": 100.0,
+            "stages": [],
+            "stages_caught": 0,
+            "stages_total": 0
+          },
+          "label": "negative",
+          "observed": {
+            "exit_code": 1,
+            "finding_count": 1,
+            "gap_count": 0,
+            "gaps": [],
+            "incomplete": false,
+            "indicators": [
+              "HEARTH_RECOVERY_UNSAFE_DIR_PERMS"
+            ],
+            "kill_chain_count": 0,
+            "kill_chains": [],
+            "stage0_phase0_latched": true,
+            "stage0_tpm_status": "ATTESTED_AND_LATCHED",
+            "stage1_carved_escalations_count": 0,
+            "stage2_stats": {
+              "dirty_journal": false,
+              "dpkg_pkg_entries": 68,
+              "ext4_entries_walked": 200,
+              "hardlinks_deduped": 0,
+              "hearthprobe_deep_scanned": 50,
+              "hearthprobe_findings_emitted": 0,
+              "hearthprobe_tier0_fastpath_skipped": 68,
+              "pillar_c_ebpf_carve_scanned": 41,
+              "pillar_c_ebpf_standalone_scanned": 0,
+              "pillar_c_initramfs_scanned": 1,
+              "pillar_c_lkms_scanned": 1,
+              "regular_files_indexed": 146,
+              "root_partition": "gpt_p2",
+              "separate_boot_partition": null,
+              "total_ext4_bytes_read": 309398,
+              "total_metadata_staged_bytes": 37812,
+              "unique_inodes_cached": 146,
+              "usrmerge": false
+            },
+            "stage3_live_verify_valid": null,
+            "stage3_status": "TRIANGULATED",
+            "stage4_status": "COMPLETED",
+            "verdict": "HIGH_RISK"
+          },
+          "performance": {
+            "disk_size_bytes": 54525952,
+            "peak_rss_mib": 27.78,
+            "stderr_bytes": 0,
+            "stderr_preview": "",
+            "throughput_MBs": 169.81,
+            "wall_seconds": 0.3211
+          },
+          "scenario_id": "CLEAN-OS-01",
+          "seam_gaps": [
+            {
+              "attack_id": "CLEAN-OS-01",
+              "diagnostic": "verdict=HIGH_RISK, exit_code=1, findings=1, gaps=0",
+              "domain": "negative_control",
+              "missing_indicator": "CLEAN_ZERO_FINDINGS_ZERO_GAPS",
+              "scenario_id": "CLEAN-OS-01",
+              "seam_gap_type": "FALSE_POSITIVE_OR_SPURIOUS_GAP_SEAM",
+              "stage_id": "Negative-Control"
+            }
+          ],
+          "seed": 42,
+          "special_audits": {
+            "apt04_alert_flooding_immunity": null,
+            "apt05_hostile_trap_resilience": null,
+            "clean_os_01_negative_control": {
+              "exit_code": 1,
+              "finding_count": 1,
+              "fpr": 1.0,
+              "gap_count": 0,
+              "incomplete": false,
+              "passed": false,
+              "unexpected_findings": [
+                {
+                  "category": "persistence:hearth_recovery",
+                  "code": "HEARTH_RECOVERY_UNSAFE_DIR_PERMS",
+                  "path": "/etc/hearthd",
+                  "severity": "HIGH_RISK",
+                  "summary": "/etc/hearthd has group/world-writable mode 0777"
+                }
+              ],
+              "unexpected_gaps": [],
+              "verdict": "HIGH_RISK"
+            }
+          },
+          "suite": "dev_B",
+          "variant": "B"
+        }
+      ],
+      "seam_gaps": [
+        {
+          "attack_id": "APT01-A1",
+          "diagnostic": "stage0_tpm.status='ATTESTED_AND_LATCHED', phase0_latched=True, uki_svn=1, nv_min_ver=1",
+          "domain": "tpm_and_boot_chain",
+          "missing_indicator": "TPM_ROLLBACK_DENIED_POLICY_NV",
+          "scenario_id": "APT-01",
+          "seam_gap_type": "STAGE0_TPM_SCHEMA_OR_PROTOCOL_SEAM",
+          "stage_id": "Stage-A"
+        },
+        {
+          "attack_id": "APT04-B2",
+          "diagnostic": "hearthprobe_deep_scanned=306, findings_emitted=3",
+          "domain": "deep_file_and_persistence",
+          "missing_indicator": "DEOBF_NESTED_CHAIN_UNWRAPPED",
+          "scenario_id": "APT-04",
+          "seam_gap_type": "STAGE2_HEARTHPROBE_DISCOVERY_OR_PEEL_SEAM",
+          "stage_id": "Stage-B"
+        },
+        {
+          "attack_id": "APT05-A1",
+          "diagnostic": "stage0_tpm.status='ATTESTED_AND_LATCHED', phase0_latched=True, uki_svn=1, nv_min_ver=1",
+          "domain": "tpm_pre_os",
+          "missing_indicator": "TPM_UNSEAL_DENIED_PCR_MISMATCH",
+          "scenario_id": "APT-05",
+          "seam_gap_type": "STAGE0_TPM_SCHEMA_OR_PROTOCOL_SEAM",
+          "stage_id": "Stage-A"
+        },
+        {
+          "attack_id": "APT05-A1",
+          "diagnostic": "stage0_tpm.status='ATTESTED_AND_LATCHED', phase0_latched=True, uki_svn=1, nv_min_ver=1",
+          "domain": "tpm_pre_os",
+          "missing_indicator": "TPM_QUOTE_DENIED_PCR_MISMATCH",
+          "scenario_id": "APT-05",
+          "seam_gap_type": "STAGE0_TPM_SCHEMA_OR_PROTOCOL_SEAM",
+          "stage_id": "Stage-A"
+        },
+        {
+          "attack_id": "CLEAN-OS-01",
+          "diagnostic": "verdict=HIGH_RISK, exit_code=1, findings=1, gaps=0",
+          "domain": "negative_control",
+          "missing_indicator": "CLEAN_ZERO_FINDINGS_ZERO_GAPS",
+          "scenario_id": "CLEAN-OS-01",
+          "seam_gap_type": "FALSE_POSITIVE_OR_SPURIOUS_GAP_SEAM",
+          "stage_id": "Negative-Control"
+        }
+      ],
+      "seed": 42,
+      "suite": "dev_B",
+      "summary": {
+        "aggregate_throughput_MBs": 155.18,
+        "apt04_alert_flooding_immunity_passed": true,
+        "apt05_hostile_trap_resilience_passed": true,
+        "attack_recall_pct": 88.0,
+        "attacks_caught": 22,
+        "attacks_total": 25,
+        "clean_os_01_fpr_pct": 100.0,
+        "clean_os_01_passed": false,
+        "hygiene_100pct_clean": true,
+        "indicator_exact_recall_pct": 71.43,
+        "indicator_semantic_recall_pct": 91.84,
+        "indicators_exact_matched": 35,
+        "indicators_semantic_matched": 45,
+        "indicators_total": 49,
+        "max_peak_rss_mib": 28.52,
+        "mean_peak_rss_mib": 27.78,
+        "mean_scenario_wall_seconds": 0.3514,
+        "p95_scenario_wall_seconds": 0.439,
+        "positive_alert_tpr_pct": 100.0,
+        "rfc8259_100pct_valid": true,
+        "ro_100pct_immutable": true,
+        "scenarios_all_passed": 2,
+        "scenarios_total": 6,
+        "seam_gap_count": 5,
+        "stage_recall_pct": 76.92,
+        "stages_caught": 10,
+        "stages_total": 13,
+        "total_disk_mb_scanned": 327.16,
+        "total_wall_seconds": 2.1083,
+        "zero_crashes": true,
+        "zero_hangs": true
+      },
+      "variant": "B"
+    }
+  },
+  "total_harness_wall_seconds": 18.506,
+  "unique_seam_gaps": [
+    {
+      "attack_id": "APT01-A1",
+      "diagnostic": "stage0_tpm.status='ATTESTED_AND_LATCHED', phase0_latched=True, uki_svn=1, nv_min_ver=1",
+      "domain": "tpm_and_boot_chain",
+      "missing_indicator": "TPM_ROLLBACK_DENIED_POLICY_NV",
+      "observed_in_suites": [
+        "dev_B",
+        "blind_B"
+      ],
+      "scenario_id": "APT-01",
+      "seam_gap_type": "STAGE0_TPM_SCHEMA_OR_PROTOCOL_SEAM",
+      "stage_id": "Stage-A"
+    },
+    {
+      "attack_id": "APT04-B2",
+      "diagnostic": "hearthprobe_deep_scanned=306, findings_emitted=3",
+      "domain": "deep_file_and_persistence",
+      "missing_indicator": "DEOBF_NESTED_CHAIN_UNWRAPPED",
+      "observed_in_suites": [
+        "dev_B",
+        "blind_B"
+      ],
+      "scenario_id": "APT-04",
+      "seam_gap_type": "STAGE2_HEARTHPROBE_DISCOVERY_OR_PEEL_SEAM",
+      "stage_id": "Stage-B"
+    },
+    {
+      "attack_id": "APT05-A1",
+      "diagnostic": "stage0_tpm.status='ATTESTED_AND_LATCHED', phase0_latched=True, uki_svn=1, nv_min_ver=1",
+      "domain": "tpm_pre_os",
+      "missing_indicator": "TPM_UNSEAL_DENIED_PCR_MISMATCH",
+      "observed_in_suites": [
+        "dev_B",
+        "blind_B"
+      ],
+      "scenario_id": "APT-05",
+      "seam_gap_type": "STAGE0_TPM_SCHEMA_OR_PROTOCOL_SEAM",
+      "stage_id": "Stage-A"
+    },
+    {
+      "attack_id": "APT05-A1",
+      "diagnostic": "stage0_tpm.status='ATTESTED_AND_LATCHED', phase0_latched=True, uki_svn=1, nv_min_ver=1",
+      "domain": "tpm_pre_os",
+      "missing_indicator": "TPM_QUOTE_DENIED_PCR_MISMATCH",
+      "observed_in_suites": [
+        "dev_B",
+        "blind_B"
+      ],
+      "scenario_id": "APT-05",
+      "seam_gap_type": "STAGE0_TPM_SCHEMA_OR_PROTOCOL_SEAM",
+      "stage_id": "Stage-A"
+    },
+    {
+      "attack_id": "CLEAN-OS-01",
+      "diagnostic": "verdict=HIGH_RISK, exit_code=1, findings=1, gaps=0",
+      "domain": "negative_control",
+      "missing_indicator": "CLEAN_ZERO_FINDINGS_ZERO_GAPS",
+      "observed_in_suites": [
+        "dev_B",
+        "blind_B"
+      ],
+      "scenario_id": "CLEAN-OS-01",
+      "seam_gap_type": "FALSE_POSITIVE_OR_SPURIOUS_GAP_SEAM",
+      "stage_id": "Negative-Control"
+    }
+  ]
+}

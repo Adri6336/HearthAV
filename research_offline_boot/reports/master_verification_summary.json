@@ -1,0 +1,397 @@
+{
+  "blue_team_unit_tests": {
+    "status": "PASS",
+    "suites": {
+      "test_hearthboot_crossview.py": {
+        "command": "/usr/bin/python3 /home/self/Repo/Security/HearthAV Research 2/research_offline_boot/blue/test_hearthboot_crossview.py",
+        "elapsed_s": 0.192,
+        "exit_code": 0,
+        "runner_kind": "unittest",
+        "status": "PASS",
+        "stderr_tail": "",
+        "stdout_tail": "",
+        "tests_reported": 5
+      },
+      "test_hearthboot_guardian.py": {
+        "command": "/usr/bin/python3 /home/self/Repo/Security/HearthAV Research 2/research_offline_boot/blue/test_hearthboot_guardian.py",
+        "elapsed_s": 5.243,
+        "exit_code": 0,
+        "runner_kind": "unittest",
+        "status": "PASS",
+        "stderr_tail": "",
+        "stdout_tail": "",
+        "tests_reported": 6
+      },
+      "test_hearthboot_kernel_forensics.py": {
+        "command": "/usr/bin/python3 /home/self/Repo/Security/HearthAV Research 2/research_offline_boot/blue/test_hearthboot_kernel_forensics.py",
+        "elapsed_s": 3.85,
+        "exit_code": 0,
+        "runner_kind": "self_test_groups",
+        "status": "PASS",
+        "stderr_tail": "",
+        "stdout_tail": "",
+        "tests_reported": 8
+      },
+      "test_hearthboot_persistence.py": {
+        "command": "/usr/bin/python3 /home/self/Repo/Security/HearthAV Research 2/research_offline_boot/blue/test_hearthboot_persistence.py",
+        "elapsed_s": 0.438,
+        "exit_code": 0,
+        "runner_kind": "unittest",
+        "status": "PASS",
+        "stderr_tail": "",
+        "stdout_tail": "",
+        "tests_reported": 6
+      },
+      "test_hearthboot_rawfs.py": {
+        "command": "/usr/bin/python3 /home/self/Repo/Security/HearthAV Research 2/research_offline_boot/blue/test_hearthboot_rawfs.py",
+        "elapsed_s": 3.112,
+        "exit_code": 0,
+        "runner_kind": "unittest",
+        "status": "PASS",
+        "stderr_tail": "",
+        "stdout_tail": "",
+        "tests_reported": 14
+      },
+      "test_hearthboot_tpm_protocol.py": {
+        "command": "/usr/bin/python3 /home/self/Repo/Security/HearthAV Research 2/research_offline_boot/blue/test_hearthboot_tpm_protocol.py",
+        "elapsed_s": 2.297,
+        "exit_code": 0,
+        "runner_kind": "unittest",
+        "status": "PASS",
+        "stderr_tail": "",
+        "stdout_tail": "",
+        "tests_reported": 14
+      },
+      "test_hearthprobe.py": {
+        "command": "/usr/bin/python3 /home/self/Repo/Security/HearthAV Research 2/research_offline_boot/blue/test_hearthprobe.py",
+        "elapsed_s": 2.542,
+        "exit_code": 0,
+        "runner_kind": "self_test_groups",
+        "status": "PASS",
+        "stderr_tail": "",
+        "stdout_tail": "",
+        "tests_reported": 8
+      }
+    },
+    "suites_passed": 7,
+    "suites_total": 7,
+    "total_elapsed_s": 17.674,
+    "total_test_cases_or_groups": 61
+  },
+  "generated_utc": "2026-12-19T03:29:54Z",
+  "native_c11_libraries": {
+    "failures": [],
+    "libraries": {
+      "libhearthprobe.so": {
+        "exists": true,
+        "expected_exports": 11,
+        "functional_checks": {
+          "hearthprobe_native_active": true,
+          "tier0_dpkg_lifecycle_clean": true,
+          "tier1_entropy_uniform_8bit": true,
+          "tier2_x86_64_memfd_319_resolved": true,
+          "tier3a_xor_1b_key_0x5a_recovered": true
+        },
+        "missing_exports": [],
+        "path": "/home/self/Repo/Security/HearthAV Research 2/research_offline_boot/blue/libhearthprobe.so",
+        "resolved_exports": 11,
+        "sha256": "e62f6889f07fead2fdb60811ac6501571fc76f76bffbb5d92aa9fef02ad1ca9e",
+        "size_bytes": 55032,
+        "status": "PASS"
+      },
+      "librawscan.so": {
+        "exists": true,
+        "expected_exports": 12,
+        "functional_checks": {
+          "count_nonzero_exact": true,
+          "crc32_exact_match": true,
+          "entropy_uniform_8bit": true,
+          "entropy_zero_0bit": true,
+          "hearthboot_rawfs_native_active": true,
+          "is_all_zero_true": true
+        },
+        "missing_exports": [],
+        "path": "/home/self/Repo/Security/HearthAV Research 2/research_offline_boot/blue/librawscan.so",
+        "resolved_exports": 12,
+        "sha256": "688d3e1748af99b3df7d8ef422ad3863acc0b8afaf51d78c95945073513bb995",
+        "size_bytes": 20552,
+        "status": "PASS"
+      }
+    },
+    "status": "PASS"
+  },
+  "overall_status": "PASS",
+  "program": "HearthAV Research Branch 2 \u2014 Offline Bootloader, Pre-OS Rootkit Detection & Deep Compromise Forensics",
+  "schema_version": "1.0.0",
+  "scorecard_cross_validation": {
+    "cross_checks": {
+      "all_20_adversarial_bypasses_defeated": {
+        "detail": {
+          "cycle2_BYP_01_04": "4/4",
+          "cycle3_BYP3_01_05": "5/5 (12/12 sub-artifacts)",
+          "cycle4_BYP4_01_04": "4/4 (7/7 sub-artifacts)",
+          "cycle5_BYP5_01_04": "4/4 (18/18 SER checks)",
+          "cycle6_SEAM_01_03": "3/3 (16/16 indicators)",
+          "total": "20/20 (100.0%)"
+        },
+        "pass": true
+      },
+      "cycle2_all_targets_and_zero_misses": {
+        "detail": 248.17,
+        "pass": true
+      },
+      "cycle3_all_targets_usr_bin_0fpr_and_lift": {
+        "detail": "usr_bin_fpr=0.0%, H7_lift=+100.0pp, H8_lift=+86.36pp",
+        "pass": true
+      },
+      "cycle4_all_targets_and_100_real_modules_0fpr": {
+        "detail": "modules=100, fpr=0.0%, initramfs_stream=415.54 MB/s",
+        "pass": true
+      },
+      "cycle5_all_24_gates_and_real_hearth_recovery_audit": {
+        "detail": "gates_ok=True, defects=['H-01', 'H-02', 'H-03']",
+        "pass": true
+      },
+      "cycle6_e2e_9_scenarios_and_3_seams_100pct": {
+        "detail": "stages=100.0%, attacks=100.0%, seams=3/3, throughput=150.07 MB/s",
+        "pass": true
+      },
+      "cycle7_asan_ubsan_150k_py_1100_and_d6_hygiene": {
+        "detail": "c11_execs=150001, py_cases=1100, d6_pass=True",
+        "pass": true
+      },
+      "global_blind_seed_variance_zero_across_all_cycles": {
+        "detail": {
+          "cycle2_pp": 0.0,
+          "cycle3_pp": 0.0,
+          "cycle4_pp": 0.0,
+          "cycle5_pp": 0.0,
+          "cycle6_pp": 0.0
+        },
+        "pass": true
+      },
+      "proposed_upstream_fixes_patch_applies_cleanly": {
+        "detail": "git apply --check CLEAN",
+        "pass": true
+      }
+    },
+    "failures": [],
+    "scorecards": {
+      "cycle2": {
+        "H2_blind_B_fpr_pct": 0.0,
+        "H2_blind_B_ser_pct": 100.0,
+        "H2_blind_B_throughput_mb_s": 423.44,
+        "H2_blind_B_tpr_pct": 100.0,
+        "H3_blind_B_fpr_pct": 0.0,
+        "H3_blind_B_ser_pct": 100.0,
+        "H3_blind_B_throughput_mb_s": 176.28,
+        "H3_blind_B_tpr_pct": 100.0,
+        "H4_blind_B_fpr_pct": 0.0,
+        "H4_blind_B_ser_pct": 100.0,
+        "H4_blind_B_throughput_mb_s": 203.87,
+        "H4_blind_B_tpr_pct": 100.0,
+        "all_target_checks_passed": true,
+        "blind_variance_pp": 0.0,
+        "determinism_pct": 100.0,
+        "exists": true,
+        "file": "research_offline_boot/reports/cycle2_arena_scorecard_final.json",
+        "generated_utc": "2026-12-18T13:38:10Z",
+        "misses_and_fps": 0,
+        "overall_throughput_mb_s": 248.17,
+        "peak_rss_per_child_mib": 27.211,
+        "rfc8259_issues": [],
+        "rfc8259_valid": true,
+        "rfc8259_valid_pct": 100.0,
+        "ro_immutability_pct": 100.0,
+        "sha256": "14c634ab4b6ee3cfe5b3cd6be288626b9f6c426671afb5475ba5796f389f6b02",
+        "size_bytes": 295945
+      },
+      "cycle3": {
+        "H7_blind_B_tpr_micro_pct": 100.0,
+        "H7_blind_B_tpr_strict_pct": 100.0,
+        "H7_lift_vs_scanner_micro_pp": 100.0,
+        "H7_lift_vs_scanner_strict_pp": 100.0,
+        "H8_blind_B_tpr_micro_pct": 100.0,
+        "H8_blind_B_tpr_strict_pct": 100.0,
+        "H8_lift_vs_scanner_micro_pp": 86.36,
+        "H8_lift_vs_scanner_strict_pp": 100.0,
+        "H8_max_engine_ms": 60.66,
+        "adversarial_byp3_tpr_micro_pct": 100.0,
+        "all_target_checks_passed": true,
+        "arena_peak_rss_mib": 29.652,
+        "blind_variance_pp": 0.0,
+        "exists": true,
+        "file": "research_offline_boot/reports/cycle3_arena_scorecard_final.json",
+        "generated_utc": "2026-12-18T14:27:59Z",
+        "misses_and_fps": 0,
+        "rfc8259_issues": [],
+        "rfc8259_valid": true,
+        "sha256": "80fcc18d4dbea80c8ba21731e8fddca6b7e292e0090ea1dc1e81b4acb5bb48e8",
+        "size_bytes": 520698,
+        "usr_bin_sample_count": 500,
+        "usr_bin_with_tier0_fpr_pct": 0.0,
+        "usr_bin_with_tier0_peak_rss_mib": 90.035,
+        "usr_bin_with_tier0_throughput_mb_s": 58.1,
+        "usr_bin_without_tier0_fpr_pct": 0.2,
+        "usr_bin_without_tier0_peak_rss_mib": 72.367,
+        "usr_bin_without_tier0_throughput_mb_s": 52.32
+      },
+      "cycle4": {
+        "H5_blind_B_fpr_pct": 0.0,
+        "H5_blind_B_ser_pct": 100.0,
+        "H5_blind_B_tpr_pct": 100.0,
+        "H5_stream_peak_rss_mib": 33.945,
+        "H5_stream_throughput_mb_s": 415.54,
+        "H6_blind_B_ser_pct": 100.0,
+        "H6_blind_B_tpr_pct": 100.0,
+        "H6_real_modules_comp_avg_ms": 2.48,
+        "H6_real_modules_decomp_mb_s": 29.31,
+        "H6_real_modules_fpr_pct": 0.0,
+        "H6_real_modules_peak_rss_mib": 30.355,
+        "H6_real_modules_scanned": 100,
+        "adversarial_byp4_tpr_pct": 100.0,
+        "all_target_checks_passed": true,
+        "blind_variance_pp": 0.0,
+        "boot_initrd_readable_in_sandbox": false,
+        "exists": true,
+        "file": "research_offline_boot/reports/cycle4_arena_scorecard_final.json",
+        "generated_utc": "2026-12-19T01:36:21Z",
+        "rfc8259_issues": [],
+        "rfc8259_valid": true,
+        "sha256": "385ee13af475b8067d7d8f8076584078e70157f9a857e510310fe1ee3f6ed77b",
+        "size_bytes": 397763
+      },
+      "cycle5": {
+        "H10_blind_B_fpr_pct": 0.0,
+        "H10_blind_B_ser_pct": 100.0,
+        "H10_blind_B_tpr_pct": 100.0,
+        "H10_peak_rss_mib": 15.93,
+        "H10_wall_max_s": 0.3855,
+        "H1_blind_B_ser_pct": 100.0,
+        "H1_blind_B_tpr_pct": 100.0,
+        "H1_clean_20cycle_fpr_pct": 0.0,
+        "H1_peak_rss_mib": 25.19,
+        "H1_phase0_max_ms": 22.035,
+        "H9_blind_B_fpr_pct": 0.0,
+        "H9_blind_B_ser_pct": 100.0,
+        "H9_blind_B_tpr_pct": 100.0,
+        "H9_diff_max_ms": 5.46,
+        "H9_peak_rss_mib": 26.68,
+        "all_24_gates_passed": true,
+        "determinism_pct": 100.0,
+        "exists": true,
+        "file": "research_offline_boot/reports/cycle5_arena_scorecard_final.json",
+        "generated_utc": "2026-12-19T02:24:26Z",
+        "max_blind_delta_pp": 0.0,
+        "real_hearth_recovery_defects_detected": [
+          "H-01",
+          "H-02",
+          "H-03"
+        ],
+        "rfc8259_issues": [],
+        "rfc8259_valid": true,
+        "rfc8259_validity_pct": 100.0,
+        "ro_immutability_pass": true,
+        "sha256": "1f4fd8863f4232c4fb26ff421381c8cbec8f35d38281221cbdd8ffe6bedbcebc",
+        "size_bytes": 267634
+      },
+      "cycle6": {
+        "aggregate_throughput_mb_s": 150.07,
+        "all_invariants_passed": true,
+        "attack_recall_pct": 100.0,
+        "clean_os_01_fpr_pct": 0.0,
+        "dev_vs_blind_diff_pp": 0.0,
+        "exists": true,
+        "file": "research_offline_boot/reports/cycle6_wargame_scorecard_final.json",
+        "generated_utc": "2026-12-19T03:00:06Z",
+        "indicator_semantic_recall_pct": 100.0,
+        "max_peak_rss_mib": 30.72,
+        "rfc8259_issues": [],
+        "rfc8259_valid": true,
+        "scenarios_passed_blind_B": 9,
+        "scenarios_per_suite": 9,
+        "seam_scenarios_passed": 3,
+        "sha256": "6aadba0de81801d8eb2fb04c4a45f1bcdd98cba421bb4016fe0f63cde50060d2",
+        "size_bytes": 224478,
+        "stage_recall_pct": 100.0,
+        "unique_seam_gap_count": 0
+      },
+      "cycle7": {
+        "all_checks_passed": true,
+        "c11_execs_per_sec": 4802.7,
+        "c11_invariant_failures": 0,
+        "c11_sanitizers": [
+          "address",
+          "undefined"
+        ],
+        "c11_total_executions": 150001,
+        "domain6_all_pass": true,
+        "exists": true,
+        "file": "research_offline_boot/reports/cycle7_fuzz_hygiene_scorecard.json",
+        "generated_utc": null,
+        "overall_status": "PASS",
+        "py_hangs_over_500ms": 0,
+        "py_jq_failures": 0,
+        "py_rfc8259_failures": 0,
+        "py_total_mutated_cases": 1100,
+        "py_unhandled_exceptions": 0,
+        "rfc8259_issues": [],
+        "rfc8259_valid": true,
+        "sha256": "be20a284b83b79b687f448ea55c49eda42e04c3bd64b51756fc015a5f188f979",
+        "size_bytes": 7787
+      }
+    },
+    "status": "PASS"
+  },
+  "total_wall_seconds": 21.02,
+  "upstream_hearthav_offline_tests": {
+    "status": "PASS",
+    "suites": {
+      "HearthAV/test_inspection.py": {
+        "command": "/usr/bin/python3 -m unittest HearthAV/test_inspection.py -v",
+        "elapsed_s": 2.467,
+        "exit_code": 0,
+        "runner_kind": "unittest",
+        "status": "PASS",
+        "stderr_tail": "",
+        "stdout_tail": "",
+        "tests_reported": 34
+      },
+      "HearthAV/test_offline_reader.py": {
+        "command": "/usr/bin/python3 -m unittest HearthAV/test_offline_reader.py -v",
+        "elapsed_s": 0.115,
+        "exit_code": 0,
+        "runner_kind": "unittest",
+        "status": "PASS",
+        "stderr_tail": "",
+        "stdout_tail": "",
+        "tests_reported": 13
+      },
+      "HearthAV/test_platform.py": {
+        "command": "/usr/bin/python3 -m unittest HearthAV/test_platform.py -v",
+        "elapsed_s": 0.31,
+        "exit_code": 0,
+        "runner_kind": "unittest",
+        "status": "PASS",
+        "stderr_tail": "",
+        "stdout_tail": "",
+        "tests_reported": 15
+      },
+      "HearthAV/test_recovery.py": {
+        "command": "/usr/bin/python3 -m unittest HearthAV/test_recovery.py -v",
+        "elapsed_s": 0.177,
+        "exit_code": 0,
+        "runner_kind": "unittest",
+        "status": "PASS",
+        "stderr_tail": "",
+        "stdout_tail": "",
+        "tests_reported": 19
+      }
+    },
+    "suites_passed": 4,
+    "suites_total": 4,
+    "total_elapsed_s": 3.069,
+    "total_upstream_tests": 81,
+    "upstream_regressions": 0
+  }
+}

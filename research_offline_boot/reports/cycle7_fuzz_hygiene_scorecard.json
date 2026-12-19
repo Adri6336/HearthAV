@@ -1,0 +1,307 @@
+{
+  "c11_asan_ubsan_fuzzing": {
+    "elapsed_s": 31.233,
+    "execs_per_sec": 4802.7,
+    "invariant_failures": 0,
+    "sanitizers": [
+      "address",
+      "undefined"
+    ],
+    "seed": "0x4845415254484337",
+    "status": "PASS",
+    "suites": {
+      "hp_analyze_entropy": {
+        "elapsed_s": 2.463,
+        "executions": 30000
+      },
+      "hp_dpkg_all_7_exports": {
+        "elapsed_s": 0.292,
+        "executions": 15001
+      },
+      "hp_extract_x86_64_syscalls": {
+        "elapsed_s": 1.414,
+        "executions": 50000
+      },
+      "hp_xor_cryptanalyze_and_decrypt": {
+        "elapsed_s": 20.45,
+        "executions": 15000
+      },
+      "rawscan_fast_all_12_exports": {
+        "elapsed_s": 6.613,
+        "executions": 40000
+      }
+    },
+    "total_executions": 150001
+  },
+  "cycle": 7,
+  "domain6_torture_and_hygiene": {
+    "D6-08": {
+      "checks": {
+        "ext4_guardian": {
+          "elapsed_s": 0.583,
+          "exit_code": 1,
+          "incomplete": true,
+          "pass": true,
+          "rfc8259_ok": true,
+          "verdict": "CRITICAL_COMPROMISE"
+        },
+        "ext4_rawfs": {
+          "depth": 200,
+          "elapsed_s": 0.031,
+          "exit_code": 1,
+          "gap_codes": [
+            "RESILIENCE_DIR_DEPTH_EXCEEDED"
+          ],
+          "leaf_path_bytes": 5414,
+          "pass": true,
+          "rfc8259_ok": true,
+          "verdict": "FINDINGS"
+        },
+        "posix_hearthprobe_cli": {
+          "coverage_gaps": [
+            "RESILIENCE_DIR_DEPTH_EXCEEDED"
+          ],
+          "depth": 200,
+          "elapsed_s": 0.159,
+          "exit_code": 2,
+          "leaf_path_bytes": 5449,
+          "pass": true,
+          "rfc8259_ok": true,
+          "stderr_tail": ""
+        }
+      },
+      "failures": [],
+      "id": "D6-08",
+      "status": "PASS"
+    },
+    "D6-09": {
+      "checks": {
+        "ext4_guardian": {
+          "elapsed_s": 0.673,
+          "hardlinks_deduped": 999,
+          "pass": true,
+          "verdict": "CLEAN"
+        },
+        "ext4_rawfs": {
+          "bytes_read": 1347138,
+          "elapsed_s": 0.023,
+          "files_inspected": 1,
+          "hardlinks_created": 1000,
+          "inode_size_bytes": 1048576,
+          "pass": true
+        },
+        "posix_hearthprobe_cli": {
+          "elapsed_s": 0.691,
+          "exit_code": 0,
+          "hardlinks_deduped": 999,
+          "pass": true,
+          "rfc8259_ok": true,
+          "scanned_count": 1
+        }
+      },
+      "failures": [],
+      "id": "D6-09",
+      "status": "PASS"
+    },
+    "D6-10": {
+      "checks": {
+        "guardian_cli": {
+          "pass": true,
+          "rfc8259_ok": true,
+          "term_issues": []
+        },
+        "hearthprobe_cli": {
+          "json_term_issues": [],
+          "pass": true,
+          "rfc8259_ok": true,
+          "stderr_missing_issues": [],
+          "text_term_issues": []
+        },
+        "kernel_forensics_cli": {
+          "pass": true,
+          "rfc8259_ok": true,
+          "term_issues": []
+        },
+        "rawfs_cli": {
+          "pass": true,
+          "rfc8259_ok": true,
+          "terminal_issues": []
+        }
+      },
+      "failures": [],
+      "id": "D6-10",
+      "status": "PASS"
+    },
+    "D6-11": {
+      "checks": {
+        "guardian": {
+          "bidi_detected": true,
+          "jq_ok": true,
+          "pass": true,
+          "rfc8259_ok": true,
+          "rfc_issues": []
+        },
+        "hearthprobe": {
+          "bidi_anomalies": [
+            "FILENAME_BIDI_OVERRIDE_DETECTED",
+            "PATH_UNICODE_BIDI_SPOOF"
+          ],
+          "bidi_detected": true,
+          "jq_ok": true,
+          "pass": true,
+          "rfc8259_ok": true,
+          "rfc_issues": [],
+          "text_line_count": 3,
+          "text_term_issues": []
+        },
+        "kernel_forensics": {
+          "bidi_detected": true,
+          "jq_ok": true,
+          "pass": true,
+          "rfc8259_ok": true,
+          "rfc_issues": []
+        },
+        "rawfs": {
+          "bidi_detected": true,
+          "jq_ok": true,
+          "pass": true,
+          "rfc8259_ok": true,
+          "rfc_issues": []
+        }
+      },
+      "failures": [],
+      "id": "D6-11",
+      "status": "PASS"
+    },
+    "H12-DETERMINISM": {
+      "checks": {
+        "hearthboot_guardian": {
+          "identical": true,
+          "pass": true,
+          "runs": 3,
+          "sha256_run1": "67eef88efe439d6f4de0d7ee19ed34b60d4d7626356542e11c26c918cdf3d986"
+        },
+        "hearthboot_kernel_forensics": {
+          "identical": true,
+          "pass": true,
+          "runs": 3,
+          "sha256_run1": "cdf5ccb02fb9aa27a1778ec8f85cd84c01a527ea371c6c23a54d1c707215babe"
+        },
+        "hearthboot_rawfs": {
+          "identical": true,
+          "pass": true,
+          "runs": 3,
+          "sha256_run1": "87f3bae9130fc64dfd4c8fa1dd8ae0975f39fe39f0ac1adb3a9777bd2736098c"
+        },
+        "hearthprobe": {
+          "identical": true,
+          "pass": true,
+          "runs": 3,
+          "sha256_run1": "802614db5ea6ba65070e2e388cfaaa546712c34ed6fa63df4e737fb436e2db5d"
+        }
+      },
+      "failures": [],
+      "id": "H12-DETERMINISM",
+      "status": "PASS"
+    },
+    "NEG-11": {
+      "checks": {
+        "guardian": {
+          "exit_code": 0,
+          "false_alerts": [],
+          "incomplete": false,
+          "pass": true,
+          "verdict": "CLEAN"
+        },
+        "hearthprobe": {
+          "cli_exit_code": 0,
+          "false_alerts": [],
+          "pass": true,
+          "tarball_ratio": 7.9,
+          "verdicts": {
+            "normal_10to1.tar.gz": "CLEAN",
+            "ok.txt": "CLEAN",
+            "r\u00e9sum\u00e9_\u00e9t\u00e9.pdf": "CLEAN",
+            "\u65e5\u672c\u8a9e_\u5831\u544a\u66f8.txt": "CLEAN"
+          }
+        },
+        "rawfs": {
+          "exit_code": 0,
+          "false_alerts": [],
+          "pass": true,
+          "verdict": "CLEAN"
+        }
+      },
+      "failures": [],
+      "id": "NEG-11",
+      "status": "PASS"
+    }
+  },
+  "elapsed_s": 17.78,
+  "hypotheses": [
+    "H11",
+    "H12"
+  ],
+  "overall_status": "PASS",
+  "pillar": "F_adversarial_hardening_fuzzing",
+  "python_mutation_fuzzing": {
+    "engines": {
+      "hearthboot_kernel_forensics": {
+        "cases": 300,
+        "engine": "hearthboot_kernel_forensics",
+        "exception_samples": [],
+        "hang_samples": [],
+        "hangs_over_500ms": 0,
+        "jq_checked": 12,
+        "jq_failures": 0,
+        "json_failure_samples": [],
+        "max_ms": 1.75,
+        "mean_ms": 0.45,
+        "p95_ms": 0.97,
+        "rfc8259_failures": 0,
+        "status": "PASS",
+        "unhandled_exceptions": 0
+      },
+      "hearthboot_rawfs": {
+        "cases": 350,
+        "engine": "hearthboot_rawfs",
+        "exception_samples": [],
+        "hang_samples": [],
+        "hangs_over_500ms": 0,
+        "jq_checked": 14,
+        "jq_failures": 0,
+        "json_failure_samples": [],
+        "max_ms": 5.72,
+        "mean_ms": 1.22,
+        "p95_ms": 4.31,
+        "rfc8259_failures": 0,
+        "status": "PASS",
+        "unhandled_exceptions": 0
+      },
+      "hearthprobe": {
+        "cases": 450,
+        "engine": "hearthprobe",
+        "exception_samples": [],
+        "hang_samples": [],
+        "hangs_over_500ms": 0,
+        "jq_checked": 18,
+        "jq_failures": 0,
+        "json_failure_samples": [],
+        "max_ms": 167.15,
+        "mean_ms": 22.91,
+        "p95_ms": 100.9,
+        "rfc8259_failures": 0,
+        "status": "PASS",
+        "unhandled_exceptions": 0
+      }
+    },
+    "hang_threshold_ms": 500.0,
+    "hangs_over_500ms": 0,
+    "jq_failures": 0,
+    "rfc8259_failures": 0,
+    "status": "PASS",
+    "total_mutated_cases": 1100,
+    "unhandled_exceptions": 0
+  },
+  "schema_version": "1.0.0"
+}

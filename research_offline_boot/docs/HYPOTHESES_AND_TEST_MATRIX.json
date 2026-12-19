@@ -1,0 +1,467 @@
+{
+  "schema_version": "1.1.0",
+  "program": "HearthAV Research Branch 2 — Offline Bootloader, Pre-OS Rootkit Detection & Deep Compromise Forensics",
+  "blueprint_ref": "research_offline_boot/docs/ARCHITECTURE.md",
+  "cycle": 7,
+  "generated_utc": "2026-12-18T00:30:00Z",
+  "updated_utc": "2026-12-19T03:30:00Z",
+  "verification_summary": {
+    "master_verification_report": "research_offline_boot/reports/master_verification_summary.json",
+    "final_report": "research_offline_boot/docs/FINAL_RESEARCH_REPORT.md",
+    "total_hypotheses": 12,
+    "verified_count": 6,
+    "partially_verified_count": 6,
+    "open_count": 0,
+    "failed_count": 0,
+    "verified_ids": ["H3", "H4", "H6", "H8", "H10", "H12"],
+    "partially_verified_ids": ["H1", "H2", "H5", "H7", "H9", "H11"],
+    "adversarial_bypasses_defeated": "20/20 (100.0%)",
+    "blind_holdout_max_variance_pp": 0.0,
+    "upstream_regressions": 0
+  },
+  "pillars": [
+    "A_pre_os_bootloader",
+    "B_raw_disk_forensics",
+    "C_kernel_initramfs_lkm_ebpf",
+    "D_deep_file_engine_beyond_clamav",
+    "E_persistence_and_cross_view",
+    "F_adversarial_hardening_fuzzing"
+  ],
+  "hypotheses": [
+    {
+      "id": "H1",
+      "pillar": "A_pre_os_bootloader",
+      "statement": "A UEFI Secure Boot-verified monolithic HearthBoot UKI binding ProofSeed, Guardian AK, and NV_SCAN_EPOCH to TPM2 SHA-256 PCRs {0, 2, 4, 7, 8=0, 9=0, 11[, 14]} via TPM2_PolicyAuthorize + TPM2_PolicyNV(NV_MIN_VER <= UKI_SVN), SRK-salted parameter encryption, and an irreversible Phase-0 PCR 11 hardware latch blocks 100% of live-OS spoofing, LUKS phishing, RTC-rollback replay, UKI downgrade, and post-latch secret extraction attempts while guaranteeing zero-brick automatic return to the normal OS via hardware watchdog fallback.",
+      "red_team_test": "Automated QEMU/KVM + OVMF Secure Boot (Profile A Custom PK/KEK/db and Profile B Shim+MOK) + swtpm adversarial suite (Tests T1, T2, D1-09, D1-10): (1) attempt TPM2_Unseal(ProofSeed) and TPM2_Quote(Guardian AK) from compromised live OS and via kexec; (2) boot validly signed downgraded UKI_SVN=1 when NV_MIN_VER=2; (3) roll back virtual hardware RTC to replay a previously observed TOTP/HOTP screen against Epoch-bound HOTP; (4) attempt TPM2_Unseal/TPM2_Quote immediately after Phase-0 PCR 11 latch; (5) simulate non-clearing UEFI BootNext quirk and inject a hard parser deadlock to verify iTCO_wdt recovery without boot loops.",
+      "blue_team_mechanism": "Authenticode-signed UAPI Guardian UKI (immutable .cmdline, CONFIG_MODULES=n, zero target FS drivers, zero network) on A/B ESP slots; one-shot BootNext ACPI cold reset with dual stub-level and Phase-0 BootNext deletion; TPM2_PolicyAuthorize + TPM2_PolicyNV(NV_MIN_VER <= UKI_SVN); mandatory TPMA_SESSION_ENCRYPT salted unseal; Phase-0 PCR 11 extend latch + explicit_bzero(ProofSeed); pre-LUKS Epoch-bound RFC 4226 HOTP + Sealed Canary UX; and 3-tier UEFI/hardware-WDT/CLOCK_BOOTTIME watchdog fallback.",
+      "quantitative_target": {
+        "tpr": "100% enforcement across all 5 cryptographic anti-spoofing/anti-rollback/post-latch attack tests and 100% automatic zero-brick fallback recovery",
+        "fpr": "0.0% spurious unseal/attestation failures on unmodified authorized Profile A and Profile B boots (0% false lockouts across 20 consecutive boot cycles)",
+        "throughput": "Phase-0 boot-to-authenticity-banner latency <= 5.0 s; UEFI stub BootNext guard <= 5 ms; automatic watchdog recovery <= 90 s on hard deadlock",
+        "memory": "Phase-0 supervisor + attestation initramfs peak RSS <= 48 MiB",
+        "fuzz_resilience": "100% fail-closed on corrupted .pcrsig, malformed UEFI LoadOptions, missing hardware WDT (graceful panic=5/CLOCK_BOOTTIME fallback), and unexpected PCR 0/2/7 drift (explicit escalation banner, zero silent bypass)"
+      },
+      "status": "partially_verified",
+      "report_refs": [
+        "research_offline_boot/reports/cycle5_arena_scorecard_final.json",
+        "research_offline_boot/reports/cycle6_wargame_scorecard_final.json"
+      ],
+      "verified_metrics": {
+        "tpr_blind_B_pct": 100.0,
+        "positive_fixtures_passed": "8/8 (H1-01..H1-07, BYP5-01)",
+        "ser_strict_blind_B_pct": 100.0,
+        "exact_indicator_recall_pct": 100.0,
+        "clean_20cycle_fpr_pct": 0.0,
+        "watchdog_recovery_pct": 100.0,
+        "phase0_latency_ms_mean": 20.066,
+        "phase0_latency_ms_max": 22.035,
+        "peak_rss_mib": 25.19,
+        "blind_variance_pp": 0.0,
+        "adversarial_bypass_defeated": "BYP5-01 (plaintext unseal bus leak, nonce_caller replay, rd.break, A/B slot swap)",
+        "e2e_wargame_verified": "APT-01 (PolicyNV rollback) & APT-05 (live-OS PCR mismatch) 100% enforced"
+      },
+      "honest_scope_and_followups": "100% of TPM 2.0 cryptographic policy, SRK-salted ECDH parameter encryption, Phase-0 PCR 11 latch, Epoch-HOTP, RTC rollback, non-clearing BootNext, and watchdog recovery invariants passed in the SoftwareTPM2 + UEFIFirmware reference simulator. Live QEMU/KVM + OVMF Secure Boot (Profile A/B) + swtpm and physical dTPM/fTPM silicon validation remain future physical-VM follow-ups."
+    },
+    {
+      "id": "H2",
+      "pillar": "A_pre_os_bootloader",
+      "statement": "Zero-mount raw-disk boot-chain inspection covering LBA 0 MBR/VBR bootstrap code, primary/backup GPT headers and unused entry slots, LBA 34-2047 post-GPT and inter-partition gaps, UEFI PE32+ .efi binaries (Authenticode/dbx/W+X/overlays), and GRUB2/systemd-boot configurations achieves 100% TPR across synthetic boot-chain tampering fixtures (both canary Variant A and marker-free Variant B) with 0.0% FPR on clean UEFI/GPT baselines where stock ClamAV achieves 0%.",
+      "red_team_test": "Inert synthetic Arena Domain 1 fixtures D1-01 through D1-10 (Variant A and marker-free Variant B parameterized with blind arena seeds: MBR/VBR NOP-sled code tamper, 8 KiB post-GPT LBA 34-49 payload, backup-GPT mismatch & unused entry dirt, unsigned/tampered/untrusted/dbx-revoked PE32+ .efi, W+X section & non-code entrypoint .efi, 16 KiB .efi overlay, GRUB2 cmdline/grubenv security downgrade, systemd-boot rogue entry, decoy /boot shadowing & duplicate UUID collision) plus NEG-01, NEG-02, and real signed distro ESP Clean Calibration Set.",
+      "blue_team_mechanism": "Sandboxed userspace MBR/GPT/gap scanner in hearthboot-fsparse inspecting LBA 0, primary/backup GPT CRCs, unused GPT entries, and bounded post-GPT/inter-partition gaps; cycle-proof FAT32 ESP reader; hardened bounds-checked PE32+ Authenticode/dbx/section/overlay verifier; and semantic GRUB2/grubenv/systemd-boot security-downgrade parser.",
+      "quantitative_target": {
+        "tpr": "100% Domain 1 TPR (>= 95% Structural Evidence Recall with exact LBA range, section name, or config key; >= +90 percentage points over stock ClamAV)",
+        "fpr": "0.0% on NEG-01/NEG-02 and <= 0.1% high-confidence FPR on real signed Linux distro ESP/bootloader Clean Calibration Set",
+        "throughput": ">= 100 MB/s sequential raw boot-gap and ESP partition inspection; <= 5.0 s wall time per 64 MiB disk image",
+        "memory": "Peak RSS <= 64 MiB for boot-chain/ESP/PE32+ inspection worker",
+        "fuzz_resilience": "100% pass rate on D6-07 (malformed PE/COFF e_lfanew/section overflow and depth-128 ASN.1 WIN_CERTIFICATE) and D6-12 (511-byte truncated MBR) with 0 crashes and honest INCOMPLETE_GAP exit 2"
+      },
+      "status": "partially_verified",
+      "report_refs": [
+        "research_offline_boot/reports/cycle2_arena_scorecard_final.json",
+        "research_offline_boot/reports/cycle6_wargame_scorecard_final.json"
+      ],
+      "verified_metrics": {
+        "tpr_blind_B_pct": 100.0,
+        "positive_fixtures_passed": "7/7 (D1-01..D1-05, BYP-01, BYP-02)",
+        "ser_strict_blind_B_pct": 100.0,
+        "locators_matched": "21/21",
+        "fpr_synthetic_pct": 0.0,
+        "throughput_blind_B_mb_s": 423.44,
+        "max_wall_seconds": 0.0948,
+        "peak_rss_mib": 27.191,
+        "d6_07_d6_12_resilience_pct": 100.0,
+        "blind_variance_pp": 0.0,
+        "adversarial_bypasses_defeated": "BYP-01 (decoy BIOS-Boot gap + GPT LBA 1 reserved bytes), BYP-02 (CVE-2013-3900 cert-table stuffing + R+X non-code section + GRUB multiline/variable downgrade), SEAM-02 (FAT32 ESP initrd config chasing)"
+      },
+      "honest_scope_and_followups": "100% TPR, Strict SER, throughput, RSS, and torture resilience verified on synthetic GPT/MBR/FAT32/PE32+/GRUB/systemd-boot images and E2E APT-01/SEAM-02. Real host /boot/efi signed distro ESP calibration (sandbox has no /boot/efi), full RSA/ECDSA X.509 db/dbx/SBAT revocation-chain validation, and stock ClamAV binary head-to-head benchmarking remain follow-ups."
+    },
+    {
+      "id": "H3",
+      "pillar": "B_raw_disk_forensics",
+      "statement": "Pure-userspace read-only ext4 and FAT32 parsers running over BLKROSET + DM_READONLY_FLAG block descriptors (with target kernel FS drivers compiled out) detect >= 98% of low-level filesystem concealment artifacts (active orphan & detached allocated inodes, rec_len directory-entry slack, FAT32 deleted-entry chains/orphan LFNs/post-EOD slack, inline & external non-capability xattrs, file tail slack, and JBD2 journal residuals) while guaranteeing 100% bit-for-bit target image immutability.",
+      "red_team_test": "Inert synthetic Arena Domain 4 raw-FS fixtures D4-01, D4-02, D4-03, D4-04, D4-05, D4-10 (Variant A and marker-free Variant B on deterministic 32 MiB ext4 and 36 MiB FAT32 images with blind arena seeds) plus D6-12 dirty-journal ext4 image and negative controls NEG-06, NEG-07, NEG-12 verifying pre/post SHA-256 identity.",
+      "blue_team_mechanism": "hearthboot-broker (BLKROSET=1 + RO dm-linear) feeding O_RDONLY FD to 6-layer sandboxed hearthboot-fsparse implementing pure-userspace LUKS2 AES-XTS, LVM2 linear extent resolution, cycle-proof FAT32 (deleted 0xE5, orphan LFN, post-EOD slack, FAT1/FAT2 diff), and ext4 (extent trees, dir-entry rec_len slack, s_last_orphan + inode-bitmap detached scan, inline/external xattrs, file tail slack, and read-only in-memory JBD2 journal overlay).",
+      "quantitative_target": {
+        "tpr": ">= 98% TPR across D4-01..D4-05 and D4-10 (100% on Variant B structural anomalies; >= 90% SER with exact inode/cluster/offset locator)",
+        "fpr": "0.0% on NEG-06, NEG-07, NEG-12 and <= 0.1% on clean Linux ext4/FAT32 calibration images (properly allowing standard security.capability on /usr/bin/ping)",
+        "throughput": ">= 50 MB/s sustained raw-disk ext4/FAT32 inspection (<= 5.0 s per 32-36 MiB benchmark image)",
+        "memory": "hearthboot-fsparse peak RSS <= 128 MiB (hard RLIMIT_AS cap 384 MiB); FAT32 visited bitset <= 1 MiB per 32 GiB volume",
+        "fuzz_resilience": "100% pass on D6-01, D6-02, D6-03, D6-12 (ext4 extent cycles/OOB/div-by-zero superblock, FAT32 cluster cycles/cross-links/zero BPB, dirty journal) with 0 crashes and 100% byte-for-byte image immutability (sha256_before == sha256_after)"
+      },
+      "status": "verified",
+      "report_refs": [
+        "research_offline_boot/reports/cycle2_arena_scorecard_final.json",
+        "research_offline_boot/reports/cycle6_wargame_scorecard_final.json"
+      ],
+      "verified_metrics": {
+        "tpr_blind_B_pct": 100.0,
+        "positive_fixtures_passed": "6/6 (D4-01..D4-05, BYP-03)",
+        "ser_strict_blind_B_pct": 100.0,
+        "locators_matched": "15/15",
+        "fpr_pct": 0.0,
+        "throughput_blind_B_mb_s": 176.28,
+        "max_wall_seconds": 0.0948,
+        "peak_rss_mib": 27.191,
+        "ro_immutability_pct": 100.0,
+        "ro_images_verified_cycle2": "75/75",
+        "ro_images_verified_cycle6": "45/45 (18 suite + 27 determinism)",
+        "torture_resilience_pct": 100.0,
+        "blind_variance_pp": 0.0,
+        "adversarial_bypasses_defeated": "BYP-03 (2nd-level dir e_ino==0 slack, reserved inode #5, external security.vendor_blob xattr), SEAM-01 (XOR-obfuscated direct-syscall ELFs in xattr & ext4 file tail slack)"
+      },
+      "honest_scope_and_followups": "Pure-userspace zero-mount ext4 and FAT32 concealment forensics and 100% bit-for-bit RO immutability are fully verified on real mke2fs ext4 and mkfs.vfat FAT32 images. Pure-userspace LUKS2 AES-XTS, LVM2 linear extent decoding, BLKROSET/DM_READONLY_FLAG kernel broker ioctls, ext4 ea_inode values, and XFS/Btrfs/F2FS parsers remain Phase 2/3 UKI production follow-ups."
+    },
+    {
+      "id": "H4",
+      "pillar": "B_raw_disk_forensics",
+      "statement": "Raw-inode 4-timestamp MACB consistency analysis (mtime < crtime, mtime < s_mkfs_time, zeroed nanosecond sub-fields vs. directory siblings, ctime-mtime skew), ext4 inode-allocation order outlier analysis, and FAT32 timestamp verification detect >= 95% of synthetic anti-forensic timestomping and backdated binary-replacement artifacts while maintaining <= 0.1% high-confidence FPR on authentic Linux distribution trees.",
+      "red_team_test": "Inert synthetic Arena fixtures D4-06 (ext4 mtime < crtime, mtime < s_mkfs_time, zeroed i_mtime_extra/i_atime_extra nanoseconds against non-zero sibling distribution, ctime - mtime > 86400s skew) and D4-07 (ext4 contiguous sibling inodes #101-#130 vs replaced binary at outlier inode #4812 with backdated mtime; FAT32 WrtDate < CrtDate & zeroed CrtTimeTenth) across blind seeds, evaluated against NEG-06, NEG-07, and real Ubuntu/Debian /usr/bin and ESP trees.",
+      "blue_team_mechanism": "Ext4 256-byte inode extra-field extractor (i_crtime, i_mtime_extra, i_ctime_extra, i_atime_extra) and per-directory sibling statistical baseline (median/IQR inode number & nanosecond-zeroing rate) plus FAT32 directory-entry timestamp validator in hearthboot-fsparse, fused with Tier 0 package provenance in Tier 4 CTX domain.",
+      "quantitative_target": {
+        "tpr": ">= 95% TPR on D4-06 and D4-07 across randomized blind arena seeds with full 4-timestamp MACB tuple and sibling outlier statistics emitted",
+        "fpr": "0.0% on NEG-06/NEG-07 and <= 0.1% high-confidence FPR (<= 1.0% review-tier) on authentic clean Debian/Ubuntu/Pop!_OS /usr/bin and ESP trees",
+        "throughput": ">= 200,000 inodes/s metadata extraction overhead (< 5% added latency over raw ext4/FAT32 walk)",
+        "memory": "Per-directory sibling statistics scratch buffer <= 4 MiB RSS",
+        "fuzz_resilience": "100% crash-free handling of 128-byte legacy ext4 inodes (missing i_extra_isize), epoch-overflow 2038+ extra bits, and invalid FAT32 date bitfields (month=0/13, day=0/32) with explicit gap/warning emission"
+      },
+      "status": "verified",
+      "report_refs": [
+        "research_offline_boot/reports/cycle2_arena_scorecard_final.json",
+        "research_offline_boot/reports/cycle6_wargame_scorecard_final.json"
+      ],
+      "verified_metrics": {
+        "tpr_blind_B_pct": 100.0,
+        "positive_fixtures_passed": "3/3 (D4-06, D4-07, BYP-04)",
+        "ser_strict_blind_B_pct": 100.0,
+        "locators_matched": "6/6",
+        "fpr_pct": 0.0,
+        "throughput_blind_B_mb_s": 203.87,
+        "peak_rss_mib": 27.191,
+        "blind_variance_pp": 0.0,
+        "adversarial_bypass_defeated": "BYP-04 (2-file UTIME_OMIT mtime_ns==0 timestomp + forged-neighbor IQR outlier with 30-min ctime drift)",
+        "e2e_wargame_verified": "APT-02 (/usr/bin/ss MACB + inode outlier) & CLEAN-OS-01 (0% FPR)"
+      },
+      "honest_scope_and_followups": "Verified across real mke2fs 256-byte ext4 inodes and FAT32 images in Cycles 2 and 6. Real-host raw block-device /usr/bin MACB calibration awaits root block-device testing; raw-block in-place 4-timestamp forgery with inode reuse remains an inherent limit of timestamp-only forensics mitigated by Tier 0 package digests and Cross-View Truth."
+    },
+    {
+      "id": "H5",
+      "pillar": "C_kernel_initramfs_lkm_ebpf",
+      "statement": "A sandboxed streaming multi-segment initramfs unpacker supporting concatenated uncompressed microcode plus gzip/xz/zstd/lz4 CPIO archives and effective merged-root reconstruction detects 100% of early-boot persistence and tampering techniques (later-segment /init shadowing, crypttab/keyscript injection, unauthorized premount/udev/systemd-initrd hooks, embedded rogue or rootfs-divergent .ko* modules, trailing non-CPIO overlays, and CPIO path-traversal traps) with zero host disk writes and 0% FPR on real distro initramfs images.",
+      "red_team_test": "Inert synthetic Arena Domain 2 fixtures D2-01 through D2-08 (3-segment microcode+gzip+rogue-zstd /init shadowing, microcode+xz CRC32 premount hook, tampered crypttab/keyscript, embedded rogue/divergent .ko.zst, udev RUN+= rule, dracut/systemd-initrd rogue unit & generator, 12 KiB trailing non-CPIO overlay after TRAILER!!!, ../ path traversal & symlink escape inside CPIO) plus NEG-03 and authentic Debian/Ubuntu/Pop!_OS multi-segment initrd.img-* Clean Calibration Set.",
+      "blue_team_mechanism": "Zero-write virtual-filesystem CPIO newc multi-segment unpacker (streaming gzip/xz/zstd/lz4 with 4-byte NUL alignment boundary resync) tracking segment overwrite provenance, flagging trailing unparsed overlays and path traversal, auditing early-boot scripts/crypttab/udev/systemd hooks, and cross-checking embedded kernel modules against target rootfs /lib/modules/.",
+      "quantitative_target": {
+        "tpr": "100% Domain 2 TPR (D2-01..D2-08, Variant A and B; >= 95% SER reporting exact segment index, codec, shadowed path, or trailing offset)",
+        "fpr": "0.0% on NEG-03 and 0.0% high-confidence FPR on authentic multi-segment Linux distribution initrd.img-* Clean Calibration Set",
+        "throughput": ">= 80 MB/s decompressed stream inspection (<= 3.0 s for a typical 60-120 MiB distro initramfs)",
+        "memory": "Peak RSS <= 64 MiB via streaming virtual TOC and bounded per-member extraction",
+        "fuzz_resilience": "100% pass on D2-08 (CPIO path traversal, zero host writes) and D6-04 (high-ratio cpio.zst/gzip/xz decompression bombs capped cleanly at <= 32:1 ratio / byte quota with INCOMPLETE_GAP)"
+      },
+      "status": "partially_verified",
+      "report_refs": [
+        "research_offline_boot/reports/cycle4_arena_scorecard_final.json",
+        "research_offline_boot/reports/cycle6_wargame_scorecard_final.json"
+      ],
+      "verified_metrics": {
+        "tpr_blind_B_pct": 100.0,
+        "positive_fixtures_passed": "7/7 (D2-01..D2-07) + 2/2 initramfs bypasses (BYP4-01, BYP4-04)",
+        "ser_strict_blind_B_pct": 100.0,
+        "locators_matched": "17/17 (D2) + 5/5 (BYP4-01/04)",
+        "exact_indicator_recall_pct": 100.0,
+        "fpr_synthetic_pct": 0.0,
+        "stream_calibration_throughput_decomp_mb_s": 415.54,
+        "stream_calibration_peak_rss_mib": 33.945,
+        "zero_host_writes_strace_d2_07": true,
+        "cpio_bomb_resilience_pct": 100.0,
+        "blind_variance_pp": 0.0,
+        "adversarial_bypasses_defeated": "BYP4-01 (4-segment mixed-codec usrmerge ./bin/init shadowing), BYP4-04 (allowlisted init-bottom/udev hex/b64 + path-traversed udev RUN/PROGRAM + disguised .ko.xz at lib/firmware/early.bin), SEAM-02 (ESP & custom GRUB initrd rootfs divergence)"
+      },
+      "honest_scope_and_followups": "100% TPR, Strict SER, 415.54 MB/s decompressed throughput, 33.95 MiB Peak RSS, CPIO bomb resilience, and strace-verified zero host writes verified on synthetic multi-segment initramfs images and a 16.8 MiB clean 2-segment stream. Host /boot/initrd.img-* was unreadable in this sandbox (boot_initrd_readable=false), so real distro /boot/initrd.img-* FPR calibration and PE32+ UKI-internal .initrd carving remain follow-ups."
+    },
+    {
+      "id": "H6",
+      "pillar": "C_kernel_initramfs_lkm_ebpf",
+      "statement": "Static ET_REL section-header, .modinfo/PKCS#7 signature-trailer, relocation-symbol, and EM_BPF bytecode/section inspection across uncompressed and compressed (.ko.xz/.ko.zst/.ko.gz) kernel modules plus disguised or user-ELF-embedded eBPF objects achieves >= 96% TPR on synthetic LKM and eBPF rootkit structural fixtures while holding FPR <= 0.1% on real distribution vendor kernel modules and allowlisted observability BPF objects.",
+      "red_team_test": "Inert synthetic Arena Domain 3 fixtures D3-01 through D3-08 (ET_REL .ko with ftrace/kprobe relocations, kallsyms/set_memory_rw/module-hiding/netfilter symbols, all 4 PKCS#7 module-signature failure modes, compressed .ko.xz/.ko.zst/.ko.gz + modules-load.d ref, out-of-tree/missing-.modinfo/vermagic-mismatch .ko, EM_BPF with fentry/kprobe/lsm sections & dead-branch bpf_probe_write_user/bpf_override_return helpers, XDP/TC/cgroup BPF + systemd bpftool unit, extension-spoofed and .rodata-embedded libbpf skeleton) plus NEG-04, NEG-05, and 50 real vendor compressed .ko.zst/.ko.xz modules from Clean Distro Calibration Set.",
+      "blue_team_mechanism": "Bounded streaming decompressor (.xz/.zst/.gz) feeding static ET_REL ELF section/relocation analyzer (.modinfo/vermagic check vs target vmlinuz, ~Module signature appended~ PKCS#7 digest/key/length validator, high-risk kernel hook symbol graph) and EM_BPF (e_machine=247) section/BTF/BPF-instruction CALL-immediate auditor plus multi-magic embedded-ELF carver.",
+      "quantitative_target": {
+        "tpr": ">= 96% Domain 3 TPR (100% on signature failures, hook-symbol LKMs, and EM_BPF high-risk attach/helper fixtures; >= +90 pp over stock ClamAV)",
+        "fpr": "0.0% on NEG-04/NEG-05 and <= 0.1% high-confidence FPR across 50 real signed vendor compressed .ko.zst/.ko.xz modules",
+        "throughput": ">= 150 MB/s on uncompressed ET_REL/.bpf.o; <= 50 ms average per compressed .ko.zst/.ko.xz module",
+        "memory": "Peak RSS <= 32 MiB per Pillar C worker including streaming decompression buffer",
+        "fuzz_resilience": "100% crash-free pass on D3-03C (malformed/overflow sig_len module trailer) and D6-06 (truncated ELF, e_shnum/sh_offset 64-bit wrap, non-null-terminated .strtab) emitting RESILIENCE_ELF_MALFORMED_HEADER / INCOMPLETE_GAP"
+      },
+      "status": "verified",
+      "report_refs": [
+        "research_offline_boot/reports/cycle4_arena_scorecard_final.json",
+        "research_offline_boot/reports/cycle6_wargame_scorecard_final.json"
+      ],
+      "verified_metrics": {
+        "tpr_blind_B_pct": 100.0,
+        "positive_fixtures_passed": "7/7 (15/15 sub-artifacts) + BYP4-02/03 (5/5 sub-artifacts)",
+        "ser_strict_blind_B_pct": 100.0,
+        "locators_matched": "22/22 (D3) + 5/5 (BYP4-02/03)",
+        "exact_indicator_recall_pct": 100.0,
+        "synthetic_fpr_pct": 0.0,
+        "real_host_lib_modules_scanned": 100,
+        "real_host_lib_modules_fpr_pct": 0.0,
+        "real_host_compressed_avg_ms": 2.48,
+        "real_host_decomp_throughput_mb_s": 29.31,
+        "real_host_peak_rss_mib": 30.355,
+        "d3_03c_siglen_overflow_resilience_pct": 100.0,
+        "blind_variance_pp": 0.0,
+        "adversarial_bypasses_defeated": "BYP4-02 (kallsyms_on_each_symbol/ftrace_modify_all_code/security_add_hooks + legacy id_type=1 fake-OID sig), BYP4-03 (single-byte XOR & zlib 0x785e .rodata-embedded EM_BPF + non-SHF_EXECINSTR .text.hook)"
+      },
+      "honest_scope_and_followups": "Verified across Domain 3 synthetic fixtures, 100 real host /lib/modules/ .ko.zst/.ko modules (0.00% FPR, 2.48 ms avg, 30.36 MiB RSS, plus 300-module stealth-symbol audit), and E2E APT-02/APT-03. Extracting kernel .builtin_trusted_keys X.509 certs from vmlinuz for cryptographic PKCS7_NOCERTS verification and linking native libzstd (to eliminate subprocess overhead) remain Phase 2 enhancements."
+    },
+    {
+      "id": "H7",
+      "pillar": "D_deep_file_engine_beyond_clamav",
+      "statement": "Fusing Tier 0 offline OS package provenance (dpkg/RPM/Pacman + usrmerge/diversions + ELF .note.gnu.build-id/.note.package) with Tier 1 structural/info-theoretic invariants and Tier 2 zero-dependency x86-64/AArch64 instruction decoding, backward abstract dataflow, and 1-hop wrapper callsite resolution achieves >= 95% TPR on stripped static multi-language syscall-capability binaries (C, raw ASM with arithmetic-folded syscall numbers, Go, Rust, WASM, .pyc, .luac) and patchelf/dynamic-linker hijacks (>= +60 percentage points lift over stock ClamAV) while maintaining <= 0.05% FPR on real Linux distribution files.",
+      "red_team_test": "Inert synthetic Arena Sub-Matrices 5C & 5D (D5-09 through D5-16: patchelf DT_NEEDED/RUNPATH/PT_INTERP hijack, /etc/ld.so.preload + RTLD_NEXT + RWX stack, gcc -static -s C binary, raw x86-64 ASM with arithmetic-obfuscated syscall 319, stripped CGO_ENABLED=0 Go binary, stripped static Rust binary, WASM module with suspicious WASI/host imports & obfuscated data, compiled .luac and .pyc bytecode) plus tampered/ghost system-binary corpus, NEG-08, NEG-10, and >= 20,000 authentic Debian/Ubuntu system files (including stripped Go/Rust/C++ tools and benign $ORIGIN RUNPATH libs), benchmarked head-to-head against stock ClamAV.",
+      "blue_team_mechanism": "HearthProbe Tier 0 compact Robin-Hood provenance oracle (<= 24 MiB) + ELF note & InRelease anti-poisoning checks; Tier 1 sliding-window entropy/chi2/Markov-KL/LZ-delta/ELF invariants; Tier 2 15-byte-bounded x86-64/AArch64 decoder + backward constant-folding abstract interpreter + 1-hop callsite wrapper resolver + 12-axis capability vector + Go pclntab/Rust/Nim/Zig/WASM/safe-marshal-.pyc/Lua fingerprinters; fused via Tier 4 correlation-grouped Bayesian log-odds scorer.",
+      "quantitative_target": {
+        "tpr": ">= 95% TPR on stripped static multi-language & patchelf fixtures (100% on tampered/ghost system binaries; >= +60 percentage points lift over stock ClamAV)",
+        "fpr": "0.0% on NEG-08/NEG-10 and <= 0.05% (<= 5 per 10,000 files) on >= 20,000 authentic Debian/Ubuntu distro files",
+        "throughput": "Tier 0 index build <= 250 ms (< 150 ns lookup); Tier 1 >= 350 MiB/s (Lite < 0.1 ms/file); Tier 2 >= 120 MiB/s PF_X scan; full 250k-file rootfs in 45-90 s single-core",
+        "memory": "hearthprobe-core peak RSS <= 56 MiB (Tier 0 index <= 24 MiB); combined engine with optional hearthprobe-py <= 96 MiB hard cap",
+        "fuzz_resilience": "0 crashes, 0 OOMs, 0 UBSan/ASan findings across D6-06 and 10M-exec LibFuzzer campaign on fuzz_elf_t1_t2 (ELF parser, x86-64 decoder, abstract dataflow, safe iterative .pyc marshal walker)"
+      },
+      "status": "partially_verified",
+      "report_refs": [
+        "research_offline_boot/reports/cycle3_arena_scorecard_final.json",
+        "research_offline_boot/reports/cycle6_wargame_scorecard_final.json",
+        "research_offline_boot/reports/cycle7_fuzz_hygiene_scorecard.json"
+      ],
+      "verified_metrics": {
+        "tpr_strict_blind_B_pct": 100.0,
+        "tpr_micro_blind_B_pct": 100.0,
+        "positive_fixtures_passed": "9/9 (13/13 artifacts, 30/30 exact indicators)",
+        "synthetic_fpr_pct": 0.0,
+        "lift_vs_hearthav_scanner_strict_pp": 100.0,
+        "lift_vs_hearthav_scanner_micro_pp": 100.0,
+        "real_usr_bin_sample_count": 500,
+        "real_usr_bin_bytes_mb": 433.904,
+        "real_usr_bin_with_tier0_fpr_pct": 0.0,
+        "real_usr_bin_without_tier0_fpr_pct": 0.2,
+        "real_usr_bin_with_tier0_throughput_mb_s": 58.1,
+        "real_usr_bin_with_tier0_peak_rss_mib": 90.035,
+        "dpkg_oracle_load_ms": 795.35,
+        "blind_variance_pp": 0.0,
+        "c11_asan_ubsan_x86_64_and_dpkg_execs": 65001,
+        "adversarial_bypasses_defeated": "BYP3-01 (stack-peek/neg-LEA/ror/bswap/callee-saved r12 syscalls), BYP3-05 (DT_AUDIT + fake Build-ID + truncated dpkg .md5sums)"
+      },
+      "honest_scope_and_followups": "100% TPR, +100.0 pp lift over existing HearthAV/scanner.py, 0.00% FPR on 500 real /usr/bin binaries (433.90 MB) with Tier 0, 90.03 MiB Peak RSS, and 65k ASan/UBSan x86-64+dpkg fuzz execs verified. AArch64 svc #0 decoder parity, RPM/Pacman Tier 0 adapters, 20,000-file full-distro calibration, stock ClamAV binary comparison, and 10M-exec LibFuzzer CI remain follow-ups."
+    },
+    {
+      "id": "H8",
+      "pillar": "D_deep_file_engine_beyond_clamav",
+      "statement": "Bounded statistical cryptanalysis (single-byte & IoC multi-byte XOR up to 64B, rolling/CBC/additive/bitwise transforms), depth-6 nested encoding/compression peeling, exact-SOF/EOF container polyglot/overlay carving (PNG/ZIP/PDF/ELF/PE), and deterministic non-executing multi-language AST/token Script Capability IR extraction achieve >= 92% TPR on obfuscated, multi-layer, and polyglot payloads (>= +60 percentage points over stock ClamAV) within a 250 ms/file budget and <= 0.50% FPR on unpackaged benign scripts, media, and archives.",
+      "red_team_test": "Inert synthetic Arena Sub-Matrices 5A & 5B (D5-01 through D5-08 across blind arena seeds: 1B/4B/16B/32B repeating XOR, CBC rolling XOR / additive-rotate / LCG stream, 4-to-6 layer Base64/Zlib/Hex/Gzip/Zstd/XZ chains, variable-concat/escape/rev/chr() obfuscated Bash/Python/Perl scripts, PNG+ZIP polyglot & zTXt/private chunk smuggling, PDF overlay/chained-filter EmbeddedFile/PDF+ZIP polyglot, ZIP non-zero preamble/inter-entry gap/duplicate-name shadowing, ELF overlay & ELF/ZIP polyglot) plus NEG-09 and Clean Calibration Set of benign PNG/PDF/ZIP/scripts/unpackaged developer files, evaluated head-to-head against stock ClamAV.",
+      "blue_team_mechanism": "HearthProbe Tier 1 exact SOF/EOF container boundary & multi-magic carver + Tier 3A C11 64-bit/SIMD XOR, Normalized IoC multi-byte XOR, and rolling/additive/rot cryptanalyzer + Tier 3B bounded BFS priority-queue encoding/compression peeler (D_max=6, B_max=2 MiB, 32:1 ratio, 250 ms cap, BLAKE3 dedup) + Tier 3C safe Python AST & Bash/JS/Perl/Lua/Awk lexers emitting Unified Script Capability IR into Tier 4 Bayesian fusion.",
+      "quantitative_target": {
+        "tpr": ">= 92% TPR across D5-01..D5-08 (>= 95% on D5-05..D5-08 polyglots/overlays; >= +60 percentage points lift over stock ClamAV)",
+        "fpr": "0.0% on NEG-09 and <= 0.50% on unpackaged benign developer/media/archive calibration corpus (<= 0.05% on distro files)",
+        "throughput": "1-byte XOR fast pass <= 0.4 ms/4 KiB; Tier 3A/B <= 15 ms typical; hard worst-case ceiling <= 250 ms/file",
+        "memory": "Tier 3A/B native scratch + 2 MiB decoded arena <= 6 MiB RSS; optional hearthprobe-py <= 40 MiB RSS (total engine <= 96 MiB RSS)",
+        "fuzz_resilience": "100% pass on D6-04 (2000:1-4000:1 bounded gzip/xz/zstd/zip bombs) and D6-05 (25-level nested ZIP & 5,000-entry fan-out) plus 10M-exec LibFuzzer on fuzz_containers and fuzz_t3_deobf with 0 hangs > 300 ms and 100% INCOMPLETE_GAP honesty"
+      },
+      "status": "verified",
+      "report_refs": [
+        "research_offline_boot/reports/cycle3_arena_scorecard_final.json",
+        "research_offline_boot/reports/cycle6_wargame_scorecard_final.json",
+        "research_offline_boot/reports/cycle7_fuzz_hygiene_scorecard.json"
+      ],
+      "verified_metrics": {
+        "tpr_strict_blind_B_pct": 100.0,
+        "tpr_micro_blind_B_pct": 100.0,
+        "submatrix_5B_polyglot_tpr_pct": 100.0,
+        "positive_fixtures_passed": "8/8 (22/22 artifacts, 16/16 exact indicators)",
+        "synthetic_fpr_pct": 0.0,
+        "real_usr_bin_unpackaged_fpr_pct": 0.2,
+        "real_usr_bin_with_tier0_fpr_pct": 0.0,
+        "lift_vs_hearthav_scanner_strict_pp": 100.0,
+        "lift_vs_hearthav_scanner_micro_pp": 86.36,
+        "engine_ms_p50_blind_B": 5.5,
+        "engine_ms_max_blind_B": 60.66,
+        "over_250ms_arena_count": 0,
+        "peak_rss_arena_mib": 29.195,
+        "d6_04_d6_05_resilience_pct": 100.0,
+        "blind_variance_pp": 0.0,
+        "adversarial_bypasses_defeated": "BYP3-02 (unpadded URL-B64+XOR, raw B85+XOR, 12B-XOR ELF, 8B-XOR GZIP), BYP3-03 (JPEG COM/post-EOI, PNG iTXt wrapped B64, ZIP EOCD comment ELF), BYP3-04 (Py __import__/rot_13/lambda, Bash mixed octal/hex+base32), SEAM-01 (carved xattr/tail-slack XOR->Tier 2)"
+      },
+      "honest_scope_and_followups": "100% TPR across all obfuscation, cryptanalysis, polyglot, and script-IR fixtures (with 60.66 ms max engine latency <= 250 ms, +86.4/+100.0 pp lift vs HearthAV/scanner.py, 0.00% Tier-0 / 0.20% unpackaged real /usr/bin FPR, 0.0 pp blind variance, and 15,000 C11 ASan/UBSan + 450 Python fuzz cases clean). Head-to-head against a stock ClamAV binary and 10M-exec LibFuzzer CI remain external follow-ups."
+    },
+    {
+      "id": "H9",
+      "pillar": "E_persistence_and_cross_view",
+      "statement": "Three-way Live-vs-Offline Cross-View Truth triangulation comparing signed periodic and systemd-shutdown quiesced live-OS snapshots (V_live) against offline zero-mount raw-disk state (V_off), prior TPM-signed offline baselines (V_prev), and Tier 0 package provenance (V_pkg) under the causal cloaking invariant (quiesced == true OR ctime_off <= T_snap) detects 100% of simulated live-cloaked files, content/size-spoofed binaries, hidden xattrs, and suppressed/broken snapshot chains with 0.0% FPR on clean quiesced desktop reboots and <= 0.1% FPR across benign package-update churn.",
+      "red_team_test": "Inert synthetic Arena Cross-View fixtures D4-08 (3 files present on raw ext4 omitted from live_view_manifest.json), D4-09 (content SHA-256 and size spoofing on /usr/bin/sudo and hidden /etc/ld.so.preload), and QEMU/KVM end-to-end Test T4 (injecting hidden file, spoofed content, cloaked security.capability xattr, orphan ELF inode, LBA 34-2047 payload, and broken/deleted snapshot hash chain) plus NEG-06 and clean quiesced & mid-apt-update Pop!_OS/Ubuntu reboot test images.",
+      "blue_team_mechanism": "Canonical hearthboot-live-snap-v1 collector extending guard.py and ledger.py (periodic 30-min + systemd-shutdown quiesce hook signed with TPM2 LSK 0x81000042) paired with HearthBoot's offline 3-way Cross-View diff engine enforcing causal cloaking invariants (CV_CLOAKED_FILE, CV_CLOAKED_CONTENT, CV_CLOAKED_XATTR, CV_SNAPSHOT_CHAIN_BROKEN, CV_UNVERIFIED_OFFLINE_CHANGE) and JBD2/package-DB benign churn suppression.",
+      "quantitative_target": {
+        "tpr": "100% TPR on D4-08, D4-09, and T4 Cross-View cloaking, spoofing, and chain-tamper scenarios (100% SER with exact live-vs-raw diff records)",
+        "fpr": "0.0% FPR on clean quiesced desktop reboots and NEG-06; <= 0.1% FPR on unquiesced power-loss reboots with legitimate package updates",
+        "throughput": "Live quiesce snapshot capture <= 2.5 s for Tier A paths; offline Cross-View diff <= 1.0 s for 50,000 Tier A records",
+        "memory": "Snapshot payload <= 8 MiB compressed; offline Cross-View diff index <= 32 MiB RSS",
+        "fuzz_resilience": "100% fail-closed on truncated/corrupt latest.cbor snapshots, invalid LSK signatures, snap_seq rollback, and dirty JBD2 journals (emitting CV_SNAPSHOT_CHAIN_BROKEN or DIRTY_JOURNAL_WARNING without crashing)"
+      },
+      "status": "partially_verified",
+      "report_refs": [
+        "research_offline_boot/reports/cycle5_arena_scorecard_final.json",
+        "research_offline_boot/reports/cycle6_wargame_scorecard_final.json"
+      ],
+      "verified_metrics": {
+        "tpr_blind_B_pct": 100.0,
+        "positive_fixtures_passed": "6/6 (D4-08, D4-09, CV-XATTR, CV-CHAIN, CV-OFFLINE-MOD, BYP5-02)",
+        "ser_strict_blind_B_pct": 100.0,
+        "exact_indicator_recall_pct": 100.0,
+        "neg_quiesced_fpr_pct": 0.0,
+        "neg_apt_churn_fpr_pct": 0.0,
+        "diff_latency_ms_mean": 3.7,
+        "diff_latency_ms_max": 5.46,
+        "peak_rss_mib": 26.68,
+        "ro_ext4_immutability_pct": 100.0,
+        "blind_variance_pp": 0.0,
+        "adversarial_bypass_defeated": "BYP5-02 (unowned post-T_snap drop + backdated T_snap + V_pkg byte-match cloaked CAP_SETUID xattr)",
+        "e2e_wargame_verified": "APT-02, APT-03, APT-04, CLEAN-OS-01 100% passed"
+      },
+      "honest_scope_and_followups": "100% of 3-way Cross-View Truth triangulation, raw ext4 extraction, benign quiesced/mid-apt churn suppression, and causal-invariant anti-gaming passed across Cycles 5 and 6. Live QEMU/KVM Test T4 full-reboot capture via systemd hearthboot-quiesce.service and hardware TPM LSK (0x81000042) signing remain VM integration follow-ups."
+    },
+    {
+      "id": "H10",
+      "pillar": "E_persistence_and_cross_view",
+      "statement": "Unifying guard.py, offline.py, recovery.py, and HearthBoot onto one architecture-agnostic canonical persistence graph (covering usrmerge/multi-arch roots, sudoers.d/*, ld.so.preload, systemd units/generators, udev rules, modules-load.d, PAM, SSH, cron, and bootloader configs) with severity-prioritized non-floodable reporting and hardened hearth-recovery managed-mode failsafe detects 100% of cross-artifact persistence implants and closes the audit-identified ConditionPathExists, decoy-mount, and alert-flooding bypasses with 0.0% FPR on clean baselines.",
+      "red_team_test": "Cross-artifact persistence test suite combining D1-07, D1-08, D1-09A (decoy /boot mountpoint shadowing), D2-05, D2-06, D3-04 (modules-load.d + compressed .ko), D3-07 (systemd bpftool loader + EM_BPF), D5-09, D5-10 (/etc/ld.so.preload + RTLD_NEXT), plus audit regression tests: (1) deleting /etc/hearthd/firewall offline to verify hearth-recovery still enforces managed safe mode (H-01/H-02); (2) planting 300 benign .jar/.whl files alongside 1 critical tampered binary to test alert-flooding resistance (V-08/I-04); (3) uppercase FAT32 ESP/LOADER/RANDOM-SEED (O-02) and non-shebang persistence drop-ins under relative offline roots (I-03).",
+      "blue_team_mechanism": "Unified architecture-agnostic persistence scanner and cross-artifact correlator feeding Pillar E persistence context priors into HearthProbe Tier 4; underlying mountpoint inspection; case-insensitive FAT32 ESP exclusion; severity-prioritized non-floodable report queues; and hardened hearth-recovery.service (removing ConditionPathExists=/etc/hearthd/firewall) + O_NOFOLLOW FD-pinned reads in hearth-recovery/src/main.rs.",
+      "quantitative_target": {
+        "tpr": "100% TPR across all cross-artifact persistence fixtures and 100% closure of audit regressions H-01, H-02, O-01, O-02, O-03, I-03, I-04, V-08",
+        "fpr": "0.0% FPR on clean multi-arch Linux baselines (including uppercase FAT32 ESP random-seed and >300 standard OS .jar/.whl archives generating zero spurious ARCHIVE_PARTIAL storms)",
+        "throughput": "Full Tier A persistence graph extraction and cross-artifact correlation <= 3.0 s per target rootfs",
+        "memory": "Persistence graph + prioritized finding queue <= 16 MiB RSS (bounded regardless of total benign archive count)",
+        "fuzz_resilience": "100% resilience against >10,000 planted decoy drop-ins or alert-flooding benign archives without evicting CRITICAL_COMPROMISE/HIGH_RISK findings or aborting protected verification (closing R-01/O-08)"
+      },
+      "status": "verified",
+      "report_refs": [
+        "research_offline_boot/reports/cycle5_arena_scorecard_final.json",
+        "research_offline_boot/reports/cycle6_wargame_scorecard_final.json",
+        "research_offline_boot/reports/master_verification_summary.json"
+      ],
+      "verified_metrics": {
+        "tpr_blind_B_pct": 100.0,
+        "positive_fixtures_passed": "9/9 (P10-01..P10-07, BYP5-03, BYP5-04)",
+        "ser_strict_blind_B_pct": 100.0,
+        "exact_indicator_recall_pct": 100.0,
+        "fpr_pct": 0.0,
+        "alert_flood_350_and_1000_immunity_pass": true,
+        "apt04_300_jar_whl_flood_immunity_pass": true,
+        "real_hearth_recovery_defects_audited": ["H-01", "H-02", "H-03"],
+        "upstream_patch_applies_cleanly": true,
+        "wall_seconds_max": 0.3855,
+        "peak_rss_mib": 15.93,
+        "blind_variance_pp": 0.0,
+        "adversarial_bypasses_defeated": "BYP5-03 (4-vector .pth/systemd-override/cron-symlink/sshd-Include), BYP5-04 (1,000 HIGH_RISK decoys + symlink loops + 1 CRITICAL), SEAM-03 (benign-syntax systemd ExecStart -> static ELF chaining)"
+      },
+      "honest_scope_and_followups": "100% verified across unified persistence fixtures, 350/1,000-file alert flooding, 15.93 MiB Peak RSS, real HearthAV hearth-recovery audit, E2E APT-04/SEAM-03, and a cleanly applying proposed_upstream_fixes.patch. Merging the patch and Phase 0 follow-up PR (offline-reader.c, I-03/I-04) into upstream HearthAV remains a release-engineering step."
+    },
+    {
+      "id": "H11",
+      "pillar": "F_adversarial_hardening_fuzzing",
+      "statement": "Enforcing 6-layer worker confinement (isolated namespaces, UID/GID 65534 with verified 0 caps, RLIMIT_AS/CPU/FSIZE=0, empty Landlock ABI >= 3, ~12-syscall W^X seccomp-BPF, per-file crash/timeout respawn), overflow-checked integer arithmetic, cycle-proof traversal bitsets, iterative FD-bounded directory walks, and hard decompression/recursion caps achieves a 100% Resilience Pass Rate across all Domain 6 structural torture fixtures and a 10-million-execution LibFuzzer campaign under ASan/UBSan.",
+      "red_team_test": "Inert synthetic Arena Domain 6 torture fixtures D6-01 through D6-09 and D6-12 (ext4 extent cycles & depth 12, OOB block/16 TiB sparse/div-by-zero superblock, FAT32 cluster loops/cross-links/zero BPB, bounded 2000:1-4000:1 gzip/xz/zstd/zip bombs, 25-level nested & 5,000-entry fan-out ZIP, 6 malformed ELFs, 5 malformed PE/ASN.1 headers, 200-level/>4,500B directory tree, mutual symlink cycles & 1,000 hardlinks to 1 MiB inode, truncated & dirty-journal images) plus NEG-11, NEG-12, and 10M-exec LibFuzzer runs on raw-FS, container, ELF/decoder, and Tier 3 harnesses under ASan/UBSan.",
+      "blue_team_mechanism": "6-layer sandbox in hearthboot-fsparse and hearthprobe-core/py; supervisor crash/timeout fault isolation with automatic clean worker respawn (closing V-05); checked uint64_t arithmetic; visited-bitset cycle detection; inode deduplication for hardlinks; iterative O(1)-FD traversal (closing V-06); streaming 32:1 ratio / 6-layer / 2 MiB / 250 ms caps; and mandatory gap_bits != 0 -> INCOMPLETE_GAP (exit 2) verdict gate.",
+      "quantitative_target": {
+        "tpr": "100% Resilience Pass Rate across D6-01..D6-09 and D6-12 (100% fail-closed gap/malformation reporting; 0% silent exit-0 false clears)",
+        "fpr": "0.0% spurious resilience/gap failures on NEG-11 (64-level deep UTF-8 tree + 10:1 tarball) and NEG-12",
+        "throughput": "Every D6-01..D6-09/D6-12 fixture terminates within <= 5.0 s (<= 2.0 s for cycle/hardlink/malformed-header fixtures; hardlink dedup scans ~1 MiB instead of 1 GiB)",
+        "memory": "Peak RSS <= 128 MiB on decompression bombs and <= 256 MiB global worker ceiling (hard RLIMIT_AS enforced; 0 OOM kills)",
+        "fuzz_resilience": "0 crashes (SIGSEGV/SIGABRT/SIGFPE/SIGBUS), 0 memory leaks/ASan/UBSan errors, 0 hangs > 300 ms across 10,000,000 LibFuzzer executions, 0 temp-file leaks, and 100% read-only image immutability"
+      },
+      "status": "partially_verified",
+      "report_refs": [
+        "research_offline_boot/reports/cycle7_fuzz_hygiene_scorecard.json",
+        "research_offline_boot/reports/cycle2_arena_scorecard_final.json",
+        "research_offline_boot/reports/cycle3_arena_scorecard_final.json",
+        "research_offline_boot/reports/cycle4_arena_scorecard_final.json",
+        "research_offline_boot/reports/cycle6_wargame_scorecard_final.json"
+      ],
+      "verified_metrics": {
+        "domain6_resilience_pass_rate_pct": 100.0,
+        "domain6_fixtures_passed": "D6-01, D6-02, D6-04, D6-05, D6-06, D6-07, D6-08, D6-09, D6-12 (100%)",
+        "neg_11_fpr_pct": 0.0,
+        "c11_asan_lsan_ubsan_executions": 150001,
+        "c11_exports_fuzzed": "23/23 (100%)",
+        "c11_execs_per_sec": 4802.7,
+        "c11_bugs_caught_and_fixed": 3,
+        "c11_post_fix_errors": 0,
+        "python_mutation_fuzz_cases": 1100,
+        "python_unhandled_exceptions": 0,
+        "python_hangs_over_500ms": 0,
+        "python_max_case_ms": 167.15,
+        "d6_08_max_wall_s": 0.583,
+        "d6_09_hardlinks_deduped": "999/1000 (max wall 0.691 s)",
+        "global_crashes_and_hangs": 0,
+        "ro_immutability_pct": 100.0
+      },
+      "honest_scope_and_followups": "100% Domain 6 torture resilience (D6-01..09, D6-12), 150,001 deterministic C11 ASan+LSan+UBSan executions (catching and fixing 3 real OOB/SEGV bugs across 23/23 exports), and 1,100 Python structure-aware mutation fuzz cases verified cleanly. A continuous 10,000,000-execution coverage-guided LibFuzzer CI campaign and privileged kernel-enforced 6-layer pivot_root/Landlock/seccomp-BPF UKI worker confinement verification remain physical-VM CI follow-ups."
+    },
+    {
+      "id": "H12",
+      "pillar": "F_adversarial_hardening_fuzzing",
+      "statement": "Strict byte-level filename/output sanitization (neutralizing C0/C1/ANSI CSI/OSC/CR control sequences, flagging Unicode Bidi overrides U+202E, and encoding raw non-UTF-8 POSIX bytes without lone JSON surrogates) combined with structural-first detection rules guarantees 100% strict RFC 8259 JSON validity, zero terminal escape injections, 100% multi-run determinism, and <= 5 percentage points TPR variance between development seeds and unseen blind holdout seeds.",
+      "red_team_test": "Inert synthetic Arena fixtures D6-10 (ANSI CSI/OSC/hyperlink/CR terminal-spoofing filenames), D6-11 (Unicode Bidi U+202E spoofing, invalid UTF-8 bytes 0xff/0xfe/0x80, newline + injected fake clean JSON record filenames), 3 consecutive runs on identical inputs checking canonical report SHA-256 identity, and dual-seed evaluation comparing dev-seed vs freshly generated secret blind-seed holdout Arenas (with Variant B marker-free scoring across Domains 1-5).",
+      "blue_team_mechanism": "RFC 8259-strict JSON/CBOR serializer with raw-byte hex/base64 path representation (eliminating Python surrogate-escape lone surrogates O-09/V-09), mandatory control-character escaper on pre-OS framebuffer console and JSON output, explicit Unicode Bidi override structural detector (FILENAME_BIDI_OVERRIDE_DETECTED), deterministic hash-table/traversal ordering, and blind-seed CI anti-overfitting release gate.",
+      "quantitative_target": {
+        "tpr": "100% detection of Unicode Bidi spoofing (D6-11), 100% control-char/invalid-UTF-8 escaping (D6-10/D6-11), 100% 3-run determinism, and <= 5.0 percentage points TPR drop on unseen blind holdout seeds",
+        "fpr": "0.0% false Bidi/encoding alerts on legitimate international UTF-8 filenames (NEG-11, e.g., CJK and accented Latin paths)",
+        "throughput": "Sanitization and canonical JSON serialization overhead <= 2% of total scan wall time",
+        "memory": "Streaming canonical serializer scratch buffer <= 4 MiB RSS",
+        "fuzz_resilience": "100% strict RFC 8259 validation across Python json.loads, jq, and Rust serde_json with 0 raw bytes in 0x00-0x1F, 0x7F, or 0x80-0x9F emitted unescaped to terminal stdout/stderr or JSON strings"
+      },
+      "status": "verified",
+      "report_refs": [
+        "research_offline_boot/reports/cycle7_fuzz_hygiene_scorecard.json",
+        "research_offline_boot/reports/cycle2_arena_scorecard_final.json",
+        "research_offline_boot/reports/cycle3_arena_scorecard_final.json",
+        "research_offline_boot/reports/cycle4_arena_scorecard_final.json",
+        "research_offline_boot/reports/cycle5_arena_scorecard_final.json",
+        "research_offline_boot/reports/cycle6_wargame_scorecard_final.json"
+      ],
+      "verified_metrics": {
+        "d6_10_ansi_control_leaks": 0,
+        "d6_11_bidi_detection_pct": 100.0,
+        "d6_11_lone_surrogates": 0,
+        "neg_11_international_utf8_fpr_pct": 0.0,
+        "rfc8259_and_jq_validity_pct": 100.0,
+        "determinism_3run_canonical_pct": 100.0,
+        "blind_holdout_variance_pp_across_cycles_2_to_6": {
+          "cycle2": 0.0,
+          "cycle3": 0.0,
+          "cycle4": 0.0,
+          "cycle5": 0.0,
+          "cycle6": 0.0
+        },
+        "bugs_caught_and_fixed_cycle7": "C11-BUG-04 (CJK UTF-8 period-3 IoC FP), PY-BUG-01/02/04/05 (WASM/ELF control leaks, stderr ANSI, OSError surrogates, canonical FILENAME_BIDI_OVERRIDE_DETECTED)"
+      },
+      "honest_scope_and_followups": "100% verified across all 4 forensic CLI engines, 1,100 Python fuzz cases, Python strict json.loads + external jq validation, 3-run canonical SHA-256 determinism, and 0.00 pp blind-seed variance across all Cycles 2-6. Cross-validation against Rust serde_json and physical UKI framebuffer console rendering remain Phase 2 integration checks."
+    }
+  ]
+}
