@@ -52,7 +52,7 @@ def sources():
     # belong to separate installers and must never enter the portable build.
     return {name for path, name in guard.SOURCES.items()
             if path.startswith(guard.LIB + "/") and (name.endswith(".py") or name == "hearthav")} | {
-        "system/hearthav.svg", "build.sh", "engine.c", "portable.py", "LICENSE", "AUDIT.md", "PORTABLE.md",
+        "system/hearthav.svg", "system/voices.zip", "system/alloy.svg", "build.sh", "engine.c", "portable.py", "LICENSE", "AUDIT.md", "PORTABLE.md",
     }
 
 

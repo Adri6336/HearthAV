@@ -221,6 +221,10 @@ class Log:
             body = ("Keep the file closed. Open Activity to check the warning." if level == "match" else
                     "Open Activity in HearthAV to see what happened.")
             options = ["-u", "critical" if level == "match" else "normal", "-i", "security-high"]
+        import voices
+        voices.play("intrusion" if rule_id == "deception.major" else
+                    {"match": "match", "review": "review", "error": "incomplete",
+                     "change": "advisory"}[level])
         try:
             subprocess.run(["/usr/bin/notify-send", "-a", "HearthAV", *options,
                             "HearthAV — " + title, body],

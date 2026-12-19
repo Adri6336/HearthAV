@@ -1,0 +1,58 @@
+# Scan before the system volume mounts
+
+This **unsigned preview** is for a disposable Linux test system. Keep a snapshot and a working way to boot normally. The startup image comes from the installed system, including its running kernel, startup hooks and local ClamAV data. If you suspect tampering with any of these, use [independent recovery media](RECOVERY.md).
+
+## What the scan covers
+
+HearthAV opens the resolved **ext4 root volume** through a read-only device mapping before the normal root mount. It examines regular files, including those belonging to other users. It skips links and special entries. Separate filesystems such as a separate home partition, boot volume and EFI partition are outside the scan. No files are quarantined or repaired at startup.
+
+### Compatibility
+
+- A Debian-family amd64 desktop with Python 3.10+, systemd 249+, UEFI, systemd-boot, initramfs-tools, PolicyKit, libclamav12 and the local FreshClam databases. The kernel needs device mapper, private mount and network namespaces, seccomp and Landlock ABI 3 or newer.
+- An explicit default matching the running [Type 1 boot entry](https://uapi-group.org/specifications/specs/boot_loader_specification/), with a matching kernel in `/boot`, one initrd and one `root=UUID=…` or `root=PARTUUID=…`. Custom boot options, simultaneous one-time boot requests, GRUB and unified kernel images are unsupported. Use the normal Linux unlock process for encrypted roots.
+- A writable, administrator-controlled EFI system partition mounted at `/boot/efi`. The generated image must leave at least 64 MiB free. Allow space under `/var/lib` for the build, at least 5 GiB of usable RAM and a local desktop account with UID 1000–59999.
+
+## Run a scan
+
+1. Install the [desktop preview](../README.md#install-the-preview) as your usual user. In the directory containing the matching [offline companion](../HearthAV-Offline-amd64.deb), have the administrator install it with `sudo apt install ./HearthAV-Offline-amd64.deb`. The package provides a fixed helper and a return service. Installing it does not request a restart.
+2. Finish system updates, restart normally if the kernel changed and let FreshClam finish updating. Connect power. Open **Offline scan → Prepare scan…**. Read the scope and authorize preparation. It checks compatibility, builds a temporary image and adds a dedicated entry. The default entry stays in place.
+3. **Save work in every session.** Choose **Restart and scan…** and confirm. Alternatively choose **Discard preparation…**. Restart from the app within 24 hours of preparation and before another boot. Avoid hibernating or applying kernel updates in between.
+4. If Linux prompts for disk unlock, use its normal prompt. The console shows loading, elapsed time, file and directory counts, volume, signatures, matches, reviews and coverage gaps. **Q** requests cancellation at a checkpoint. A large file can take time to finish. The summary waits up to 12 seconds. Press **Enter** to continue sooner.
+5. After login, open **Overview → Offline report** or **Offline scan**. Expand any group to inspect filenames and reasons. Use **Save a private copy…** with a new filename to keep the report before the next attempt.
+
+![Alloy Hearth showing the saved result of a one-file virtual machine test](HearthAV-Offline.png)
+
+## Read the result
+
+**Matches** indicate possible threats. **Review** lists other findings. Keep flagged files closed. **Coverage gaps** include unreadable files, size limits, or definitions older than 72 hours. The report retains totals and up to 256 prioritized details per category. A scan can have both findings and gaps. A stopped, failed, skipped or unreadable scan gives no all-clear.
+
+The host saves the latest attempt at `/var/lib/hearthav-offline/<uid>/latest.json` with mode `0400` for the requesting account. Exported copies use mode `0600`. Paths can expose private information from other accounts. Treat all filenames and detection strings as untrusted. The displayed SHA-256 identifies the exact bytes of this copy. The report is unsigned and its owner can change it.
+
+## Startup and recovery
+
+The helper builds a private initramfs and asks [systemctl for a one-time entry](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html#--boot-loader-entry=). The [local-premount script](https://manpages.debian.org/bookworm/initramfs-tools-core/initramfs-tools.7.en.html#Subdirectories) runs the scanner with private mount and network namespaces. The scanner writes a request-bound JSON result to `/run/hearthav-offline/result.json` in memory. The normal OS must start to persist the result. A power loss before the return service runs can lose that report.
+
+If startup fails, select the usual Linux entry in the boot menu. The return service records a skipped attempt when it receives no valid result. It saves the report before deleting the matching temporary files `/boot/efi/loader/entries/hearthav-offline.conf` and `/boot/efi/EFI/hearthav-offline.img`. If the files have changed or the EFI partition is unavailable, an administrator should inspect `systemctl status hearthav-offline.service` and `journalctl -u hearthav-offline.service -b`. Resolve the cause before retrying. Avoid manually removing an unfamiliar entry.
+
+To uninstall, complete or discard the preparation first. Save any report you need, then run `sudo apt remove hearthav-offline`. The desktop installer manages the desktop separately. Locally saved reports remain on disk.
+
+## Build and test without installing
+
+From this directory, use the [unified build prerequisites](UNIFIED.md#build-and-check-without-installing), a C compiler, libclamav-dev and dpkg-deb. The optional audio rebuild needs NumPy and SciPy. It renders the two banks from their scores as 22,050 Hz stereo 16-bit PCM without sampled instruments.
+
+~~~sh
+work=$(mktemp -d)
+python3 -B sound_design/render.py
+python3 -IB build-core.py --unified "$work/core"
+python3 -IB build-setup.py --core "$work/core" "$work/HearthAV-Setup.run"
+python3 -IB build-offline.py "$work/HearthAV-Offline-amd64.deb"
+python3 -B -m unittest test_alloy test_recovery
+~~~
+
+The [QEMU smoke test](offline_boot/test-vm.sh) takes the companion, a readable kernel image and its matching kernel release. It needs local definitions, initramfs-tools, BusyBox, cpio, sfdisk, e2fsprogs, QEMU and a kernel with built-in virtio-blk, device mapper, ext4 and serial console support.
+
+~~~sh
+bash offline_boot/test-vm.sh "$work/HearthAV-Offline-amd64.deb" "/boot/vmlinuz-$(uname -r)" "$(uname -r)"
+~~~
+
+The test uses a private guest with a read-only, one-file ext4 partition, a direct kernel boot and a simulated EFI directory in memory. It checks the saved bytes, permissions, cleanup and disk hash. Full firmware selection, desktop authorization, encrypted-volume unlock and the transition into the installed OS still need testing together on a resettable UEFI system.

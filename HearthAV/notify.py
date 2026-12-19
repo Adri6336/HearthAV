@@ -10,6 +10,7 @@ from pathlib import Path
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import guard
+import voices
 import os
 import sqlite3
 import stat
@@ -45,6 +46,11 @@ def load(path):
 def send(critical, title, message):
     if critical:
         print("<2>"+title, flush=True)
+    cue = {"Major intrusion alert": "intrusion", "Possible threat": "match",
+           "Automatic response incomplete": "incomplete", "New security activity": "review",
+           "Response review finished": None}.get(title, "protection-lost" if critical else "advisory")
+    if cue:
+        voices.play(cue)
     options = ["-u", "critical", "-t", "0", "-i", "dialog-error"] if critical else ["-i", "security-high"]
     try:
         subprocess.run(["/usr/bin/notify-send", "-a", "HearthAV", *options, "HearthAV — "+title, message],
@@ -105,7 +111,12 @@ def alarms(cursor, health, status, now):
             if send(True, title, message):
                 cursor.update(incident=incident, title=title, alert=now)
     else:
-        cursor.pop("title", None)
+        previous = cursor.pop("title", None)
+        if previous and status.get("engine") and guard.readiness(health) == "ready":
+            if previous == "Check signature updates":
+                voices.play("updated")
+            elif previous in ("Scanner heartbeat missing", "Protection or integrity check failed"):
+                voices.play("resumed")
     platform = health.get("platform")
     if isinstance(platform, dict):
         critical = number(platform.get("last_critical"), "time")
@@ -148,6 +159,7 @@ def review_notice():
     with child.stdout:
         try:
             if select.select([child.stdout], [], [], 2)[0] and os.read(child.stdout.fileno(), 1) == b"1":
+                voices.play("review")
                 review_job = child
                 return True
         except OSError:

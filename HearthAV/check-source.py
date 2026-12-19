@@ -32,8 +32,9 @@ def main():
             for source in ROOT.glob(pattern):
                 shutil.copy(source, work/source.name)
         shutil.copytree(ROOT/"system", work/"system")
+        shutil.copytree(ROOT/"core/system", work/"core/system")
         shutil.copytree(ROOT/"apparmor", work/"apparmor", ignore=shutil.ignore_patterns("__pycache__"))
-        for name in ("python-policy", "exec-gate", "sensor", "lsm", "sandbox"):
+        for name in ("offline_boot", "python-policy", "exec-gate", "sensor", "lsm", "sandbox"):
             shutil.copytree(ROOT/name, work/name, ignore=shutil.ignore_patterns("__pycache__"))
         env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
 

@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import resource
 import secrets
+import select
 import signal
 import socket
 import stat
@@ -103,6 +104,11 @@ def media():
 
 
 def tool(name):
+    # initramfs-tools may supply BusyBox applets without util-linux mount flags.
+    if HERE == Path("/usr/lib/hearthav-premount") and name in ("mount", "umount", "dmsetup"):
+        path = HERE / name
+        trusted(path, executable=True, readonly=True)
+        return str(path)
     for base in ("/usr/sbin", "/sbin", "/usr/bin", "/bin"):
         path = Path(base) / name
         if path.exists():
@@ -370,7 +376,9 @@ def worker():
     resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
     sys.path.insert(0, str(HERE))
     import scanner  # Only trusted recovery modules. Never imported in the elevated helper.
-    with socket.socket(fileno=0) as channel, scanner.Engine() as engine:
+    # Boot guests can be CPU-emulated and have no warm filesystem cache.
+    options = {"startup_timeout": 540} if HERE == Path("/usr/lib/hearthav-premount") else {}
+    with socket.socket(fileno=0) as channel, scanner.Engine(**options) as engine:
         channel.sendall(encode(engine.info))
         while True:
             name, fds, flags, _ = socket.recv_fds(channel, 4096, 1)
@@ -435,7 +443,7 @@ def inspect(channel, fd, key):
 
 
 @contextlib.contextmanager
-def analyzer():
+def analyzer(pulse=None):
     channel, child = socket.socketpair(type=socket.SOCK_SEQPACKET)
     with channel, child:
         with subprocess.Popen([*PYTHON, "--worker"], stdin=child, stdout=subprocess.DEVNULL,
@@ -444,6 +452,17 @@ def analyzer():
             child.close()
             try:
                 channel.settimeout(180)
+                if pulse is not None:
+                    deadline = time.monotonic() + 560
+                    try:
+                        while not select.select([channel], [], [], 1)[0]:
+                            pulse()
+                            require(time.monotonic() < deadline, "Scanner startup timed out")
+                    except BaseException:
+                        # No target has been mounted yet. Stop the worker and its engine together.
+                        with contextlib.suppress(ProcessLookupError):
+                            os.killpg(proc.pid, signal.SIGKILL)
+                        raise
                 info = greeting(packet(channel))
                 channel.settimeout(120)
                 yield info, channel
@@ -480,8 +499,9 @@ def _finding_priority(group, key, reason):
 
 class Walk:
     """Pin every entry before opening. Never dereference target links or cross devices."""
-    def __init__(self, scan):
+    def __init__(self, scan, progress=None):
         self.scan = scan
+        self.progress = progress
         self.d = dict(regular=0, empty=0, bytes=0, submitted=0, directories=0, special=0,
                       symlinks=0, entries=0, matches=0, reviews=0, gaps=0,
                       first_matches=[], first_reviews=[], first_gaps=[], protected_files={})
@@ -553,7 +573,10 @@ class Walk:
                 self.d["entries"] += 1
                 if self.d["entries"] > MAX_ENTRIES:
                     raise ValueError("Entry budget exceeded")
-                if time.monotonic() - self.last > 15:
+                if self.progress and time.monotonic() - self.last > 0.5:
+                    self.progress(self.d)
+                    self.last = time.monotonic()
+                elif not self.progress and time.monotonic() - self.last > 15:
                     notify(f"Inspected {self.d['submitted']} files. {self.d['gaps']} coverage notes.")
                     self.last = time.monotonic()
                 key = prefix + "/" + item.name

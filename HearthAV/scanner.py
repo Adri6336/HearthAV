@@ -255,7 +255,7 @@ class Engine:
     _daily = False
     _pattern = False
 
-    def __init__(self, *, startup_check=None):
+    def __init__(self, *, startup_check=None, startup_timeout=120):
         self.proc = self.sock = self.tmp = None
         self.info = {}
         try:
@@ -276,7 +276,7 @@ class Engine:
             if self._daily:
                 self.sock.settimeout(3)
             else:
-                self.sock.settimeout(120)
+                self.sock.settimeout(startup_timeout)
             if startup_check is not None:
                 # A warm responder can lose consent, its parent or memory
                 # headroom while signatures load. Preserve the overall deadline.

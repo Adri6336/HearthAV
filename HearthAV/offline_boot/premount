@@ -1,0 +1,30 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# local-premount runs before root fsck or mount. Some versions call it
+# before expanding ROOT, so use the same resolver as the distribution.
+if [ "$1" = prereqs ]; then echo ""; exit 0; fi
+app=/usr/lib/hearthav-premount
+[ -s "$app/request" ] || exit 0
+case " $(cat /proc/cmdline) " in
+    *" hearthav.scan=$(cat "$app/request") "*) ;;
+    *) exit 0 ;;
+esac
+modprobe dm_mod || :
+modprobe ext4 || :
+device=$ROOT
+case "$ROOT" in
+    UUID=*|PARTUUID=*)
+        . /scripts/functions
+        . /scripts/local
+        if ! local_device_setup "$ROOT" "HearthAV system volume" false; then
+            echo "HearthAV could not resolve the system volume. Continuing normal startup." >/dev/console
+            exit 0
+        fi
+        device=$DEV
+        ;;
+esac
+if ! /usr/bin/unshare --mount --net --propagation private -- \
+    /usr/bin/python3 -IBS "$app/premount.py" "$device" </dev/console >/dev/console 2>&1; then
+    echo "HearthAV could not return a report. Continuing normal startup." >/dev/console
+fi
+exit 0

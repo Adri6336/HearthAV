@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Desktop audio only. No audio dependencies in the scanner or the boot image."""
+import os
+from pathlib import Path
+import stat
+import subprocess
+import tempfile
+import threading
+import zipfile
+
+HERE = Path(__file__).resolve().parent
+BUNDLE = HERE / ("voices.zip" if HERE == Path("/usr/lib/hearthav") else "system/voices.zip")
+CHOICE = Path.home()/".config/hearthav/sound"
+BANKS = {"light": "First Light  ·  Vocal synth", "alloy": "Polished Alloy  ·  Chrome", "off": "Silent"}
+CUES = {
+    "activate": "Protection activated", "deactivate": "Protection deactivated",
+    "resumed": "Protection restored", "first-run": "First launch", "setup-ready": "Setup complete",
+    "test-failed": "Scanner test failed", "offline-ready": "Offline recovery ready",
+    "disconnected": "Connection lost", "updated": "Threat list updated",
+    "scan-start": "Scan started", "scan-finished": "Scan finished", "scan-stopped": "Scan stopped",
+    "quarantined": "File quarantined", "restored-file": "File restored", "report-saved": "Report saved",
+    "advisory": "New activity", "review": "Needs review", "incomplete": "Scan incomplete",
+    "protection-lost": "Protection interrupted", "match": "Possible threat", "intrusion": "Major intrusion",
+}
+ALERTS = ("review", "incomplete", "test-failed", "protection-lost", "match", "intrusion")
+_lock = threading.Lock()
+_playing = None
+
+
+def selected():
+    try:
+        fd = os.open(CHOICE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as src:
+            st = os.fstat(fd)
+            if st.st_uid == os.getuid() and stat.S_ISREG(st.st_mode) and st.st_size <= 16:
+                name = src.read(17).decode("ascii").strip()
+                if name in BANKS:
+                    return name
+    except FileNotFoundError:
+        return "light"
+    except (OSError, ValueError):
+        pass
+    return "off"
+
+
+def choose(name):
+    if name not in BANKS:
+        raise ValueError("Unknown sound bank")
+    directory = CHOICE.parent
+    directory.mkdir(parents=True, mode=0o700, exist_ok=True)
+    st = directory.lstat()
+    if st.st_uid != os.getuid() or not stat.S_ISDIR(st.st_mode) or st.st_mode & 0o022:
+        raise ValueError("Check permissions on the HearthAV sound folder.")
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
+        f = Path(tmp)/"choice"
+        f.write_text(name, encoding="ascii")
+        f.chmod(0o600)
+        f.replace(CHOICE)
+    if name == "off":
+        with _lock:
+            if _playing:
+                _playing[1].terminate()
+
+
+def audio(bank, cue):
+    if bank not in ("alloy", "light") or cue not in CUES:
+        raise ValueError("Unknown sound")
+    with zipfile.ZipFile(BUNDLE) as archive:
+        item = archive.getinfo(f"{bank}/{cue}.wav")
+        if item.file_size > 300000:
+            raise ValueError("Unexpected sound size")
+        return archive.read(item)
+
+
+def _emit(cue, preview, callback):
+    global _playing
+    ok = False
+    try:
+        bank = selected()
+        if bank == "off":
+            return
+        data = audio(bank, cue)
+        level = 1 + ALERTS.index(cue) if cue in ALERTS else 0
+        env = {k: os.environ[k] for k in ("HOME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
+               if k in os.environ}
+        env.update(PATH="/usr/bin:/bin", LANG="C")
+        for cmd in (["/usr/bin/paplay", "--stream-name=HearthAV", "--property=media.role=event"],
+                    ["/usr/bin/pw-play", "-"], ["/usr/bin/aplay", "-q"]):
+            if not os.access(cmd[0], os.X_OK):
+                continue
+            with _lock:
+                if _playing and _playing[1].poll() is None:
+                    if not preview and level <= _playing[0]:
+                        return
+                    _playing[1].terminate()
+                proc = subprocess.Popen(cmd, cwd="/", env=env, stdin=subprocess.PIPE,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                _playing = (level, proc)
+            try:
+                proc.communicate(data, timeout=6)
+                if proc.returncode == 0:
+                    ok = True
+                    return
+                if proc.returncode < 0:
+                    return
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
+                with _lock:
+                    if _playing and _playing[1] is proc:
+                        _playing = None
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError, zipfile.BadZipFile):
+        pass  # Never hide a visual notification or block a scan on audio.
+    finally:
+        if callback:
+            callback(ok)
+
+
+def play(cue, *, preview=False, callback=None):
+    if cue in CUES and os.geteuid() != 0:
+        threading.Thread(target=_emit, args=(cue, preview, callback), daemon=True).start()

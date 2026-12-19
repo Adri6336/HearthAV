@@ -1,0 +1,209 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Read-only early boot scan of the already resolved, still unmounted system volume."""
+import contextlib
+import os
+from pathlib import Path
+import re
+import resource
+import select
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import termios
+import time
+import tty
+
+HERE = Path(__file__).resolve().parent
+RUN = Path("/run/hearthav-offline")
+if __name__ == "__main__":
+    if (HERE != Path("/usr/lib/hearthav-premount") or not sys.flags.isolated or
+            not sys.flags.no_site or os.getresuid() != (0, 0, 0)):
+        sys.exit("Only the private offline boot image can run this program.")
+    sys.path.insert(0, str(HERE))
+import offline_report as reports
+import recovery as scan
+
+
+class Console:
+    """An ANSI console needs neither a graphics stack nor the user's profile."""
+    def __init__(self):
+        self.start = time.monotonic()
+        self.terminal = os.isatty(0) and os.isatty(1)
+        self.attrs = None
+        self.info = None
+        self.device = "system"
+
+    def __enter__(self):
+        if self.terminal:
+            try:
+                self.attrs = termios.tcgetattr(0)
+                tty.setcbreak(0)
+                print("\033[2J\033[?25l", end="", flush=True)
+            except termios.error:
+                self.terminal = False
+        return self
+
+    def __exit__(self, *_):
+        if self.attrs is not None:
+            with contextlib.suppress(termios.error):
+                termios.tcsetattr(0, termios.TCSANOW, self.attrs)
+            print("\033[0m\033[?25h\n", flush=True)
+
+    def key(self, wait):
+        if not self.terminal:
+            return b""
+        if select.select([0], [], [], wait)[0]:
+            return os.read(0, 1)
+        return b""
+
+    def frame(self, title, data, hint):
+        elapsed = int(time.monotonic() - self.start)
+        idx = elapsed % 28
+        line = "-" * idx + "////" + "-" * (27-idx)
+        counts = {key: data.get(key, 0) for key in reports.COUNTS}
+        engine = ("Loading the local signature database" if not self.info else
+                  "ClamAV {engine}   /   Database {database}   /   {signatures:,} signatures".format(**self.info))
+        return (
+            "\033[1;37;40m  HEARTHAV    /    ALLOY HEARTH                         OFFLINE SCAN  \033[0m",
+            "\033[1;31m  ===================================================================\033[0m",
+            "",
+            "       .---.       \033[1;37m" + title[:55] + "\033[0m",
+            "      /  ^  \\",
+            "     | \033[1;31m /\\  \033[0m |     System volume     " + self.device,
+            "     | \033[1;33m(  ) \033[0m |     Elapsed           %02d:%02d:%02d" % (elapsed//3600, elapsed//60%60, elapsed%60),
+            "      \\  V  /      Access            Read-only   /   ext4",
+            "       '---'",
+            "  " + engine,
+            "",
+            "  Files checked   {submitted:>12,}       Folders       {directories:>12,}".format(**counts),
+            "  Matches         {matches:>12,}       For review    {reviews:>12,}".format(**counts),
+            "  Coverage gaps   {gaps:>12,}       GiB seen      {:>12.2f}".format(counts["bytes"]/1024**3, **counts),
+            "",
+            "  \033[1;31m" + line + "\033[0m   Regular files on this volume only",
+            "",
+            "  " + hint[:73],
+        )
+
+    def draw(self, title, stats=None, hint="Press Q to stop and continue into Linux."):
+        if self.terminal:
+            print("\033[H" + "\033[K\r\n".join(self.frame(title, stats or {}, hint)) + "\033[K\033[J",
+                  end="", flush=True)
+        else:
+            print("HearthAV", title, (stats or {}).get("submitted", 0), "files", flush=True)
+
+    def starting(self):
+        self.progress(None)
+
+    def progress(self, stats):
+        if self.key(0).lower() == b"q":
+            scan.cancel()
+        scan.checkpoint()
+        self.draw("Starting the scanner" if stats is None else "Inspecting the system drive", stats)
+
+    def finish(self, doc):
+        end = time.monotonic() + 12
+        while True:
+            left = max(0, int(end - time.monotonic() + 0.99))
+            hint = f"Report in memory. Linux starts in {left}s. Press Enter to continue."
+            if doc["status"] != "complete":
+                hint = doc["message"][:52] + "  Linux in " + str(left) + "s."
+            self.draw(reports.verdict(doc), doc, hint)
+            if not self.terminal or not left or self.key(1) in (b"\r", b"\n"):
+                break
+
+
+def verify_root(value):
+    path = Path(value).resolve(strict=True)
+    scan.require(path.parent == Path("/dev") and (scan.SOURCE.fullmatch(str(path))
+                 or re.fullmatch("dm-[0-9]+", path.name)), "Unsupported root device")
+    st = path.lstat()
+    scan.require(stat.S_ISBLK(st.st_mode) and st.st_uid == 0, "Expected a root-owned block device")
+    node = scan.sysblock(st.st_rdev)
+    scan.require(node.resolve(strict=True).name == path.name and not any((node/"holders").iterdir()),
+                 "The system volume is already in use")
+    scan.require(not any(row.split()[2] == scan.devno(st.st_rdev) for row in
+                          Path("/proc/self/mountinfo").read_text().splitlines()), "Root is already mounted")
+    fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_EXCL)
+    try:
+        scan.require(os.fstat(fd).st_rdev == st.st_rdev, "Root device changed")
+    finally:
+        os.close(fd)
+    return path, st.st_rdev
+
+
+def prepare():
+    for ns in ("mnt", "net"):
+        scan.require(os.stat("/proc/1/ns/"+ns).st_ino != os.stat("/proc/self/ns/"+ns).st_ino,
+                     "Private mount and network namespaces required")
+    scan.require(Path("/proc/1/comm").read_text().strip() != "systemd" and not Path("/root/etc").exists(),
+                 "Expected the initramfs before the system mount")
+    tool = HERE/"mount"
+    scan.trusted(tool, executable=True)
+    for args in (["--bind", HERE, HERE], ["-o", "remount,bind,ro,nosuid,nodev", HERE],
+                 ["-t", "tmpfs", "-o", "nosuid,nodev,noexec,mode=1777,size=1G", "tmpfs", "/tmp"]):
+        subprocess.run([tool, "-n", "-i", *args], cwd="/", env=scan.ENV, check=True, timeout=10)
+    scan.media()
+
+
+def inspect(root, ui):
+    prepare()
+    path, dev = verify_root(root)
+    ui.device = str(path)
+    ui.draw("Starting the scanner")
+    with contextlib.ExitStack() as workers:
+        info, channel = workers.enter_context(scan.analyzer(ui.starting))
+        ui.info = info
+        stats = scan.Walk(lambda fd, key: scan.inspect(channel, fd, key), progress=ui.progress)
+        if not -3600 <= time.time() - info["db_time"] <= 72*3600:
+            stats.record("gaps", "definitions", "Database age exceeds 72 hours or clock is incorrect")
+        ui.progress(stats.d)
+        scan.require((path, dev) == verify_root(root), "Root device changed during startup")
+        with contextlib.ExitStack() as scope:
+            folder = Path(tempfile.mkdtemp(dir=RUN))
+            scope.callback(folder.rmdir)
+            mapped, number = scan.new_mapping(scope, dev)
+            fd = scan.mount(scope, "root", mapped, number, folder)
+            scope.callback(workers.close)
+            stats.walk(fd, "root", os.fstat(fd).st_dev)
+            if not stats.d["submitted"]:
+                stats.record("gaps", "root", "No non-empty regular files inspected")
+            ui.draw("Closing the read-only scan", stats.d, "Releasing scanner and device handles…")
+    scan.checkpoint()
+    return dict(status="complete", scanner=info, incomplete=bool(stats.d["gaps"]), message="",
+                scope="Regular files on the root ext4 volume only. Treat paths and indicators as untrusted.",
+                **stats.d)
+
+
+def main(root):
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    os.umask(0o077)
+    request = (HERE/"request").read_text().strip()
+    scan.require(re.fullmatch("[a-f0-9]{32}", request) and
+                 ("hearthav.scan=" + request) in Path("/proc/cmdline").read_text().split(),
+                 "Offline request mismatch")
+    RUN.mkdir(mode=0o700)
+    for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
+        signal.signal(sig, scan.cancel)
+    with Console() as ui:
+        start = scan.timestamp()
+        try:
+            result = inspect(root, ui)
+        except (OSError, ValueError, subprocess.SubprocessError, RecursionError) as error:
+            stopped = type(error) is ValueError and str(error) == "Cancelled"
+            result = dict(status="cancelled" if stopped else "failed",
+                          message="Stopped by request." if stopped else
+                          "Incomplete scan. " + reports.text(str(error), 360))
+        doc = dict(format=reports.FORMAT, request=request, started_utc=start, finished_utc=scan.timestamp(),
+                   device=ui.device, **result)
+        raw = scan.encode(doc) + b"\n"
+        reports.decode(raw, request)
+        with (RUN/"result.tmp").open("xb") as out:
+            out.write(raw)
+        (RUN/"result.tmp").rename(RUN/"result.json")
+        ui.finish(doc)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

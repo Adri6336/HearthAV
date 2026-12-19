@@ -14,7 +14,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 def check(window, tmp, capture):
     from desktop import Gtk, GLib
+    import desktop, setup_ui, offline_ui
+    from gi.repository import Pango
     window.show_all()
+    assert window.get_title() == "HearthAV"
+    for item in (desktop.label("", wrap=True, role="heading"),
+                 setup_ui.label("", "title"), offline_ui.label(""), desktop.label("", wrap=True)):
+        for name in ("HearthAV", "HEARTHAV"):
+            text = "État · " + name + " setup"
+            item.set_text(text)
+            assert item.get_text() == text
+            start = text.encode().index(name.encode())
+            layout = item.create_pango_layout(text)
+            layout.set_attributes(item.get_attributes())
+            layout.set_wrap(item.get_line_wrap_mode())
+            for pixels in range(28, 164, 4):
+                layout.set_width(pixels * Pango.SCALE)
+                assert not any(start < line.start_index < start + len(name)
+                               for line in layout.get_lines_readonly()), (text, pixels)
     # First run of the desktop preview, without a monitor or optional firewall.
     window.network_tool = tmp/"missing"
     window.apply_status((False, True), [], [], dict(active=False), "portable", False)
@@ -34,6 +51,42 @@ def check(window, tmp, capture):
         child.terminate.assert_called_once()
         child.poll.return_value = 0
         assert not window.check_watcher() and window.watcher is None
+    # No boot operations or desktop notifications during these exercises.
+    window.show_page("Offline scan")
+    offline = window.offline
+    offline.display("", "", None, None, "")
+    assert offline.primary.get_sensitive() and not offline.cancel.get_visible()
+    with patch.object(window, "confirm", return_value=False), patch.object(offline, "run") as run:
+        offline.primary.clicked()
+        offline.display("", "a" * 32, None, None, "")
+        assert offline.cancel.get_visible()
+        offline.primary.clicked()
+        offline.cancel.clicked()
+        run.assert_not_called()
+    with patch.object(window, "confirm", return_value=True), patch.object(offline, "run") as run:
+        offline.primary.clicked()
+        run.assert_called_once_with("restart")
+    offline.display("Missing support", "", None, None, "Report unreadable")
+    assert not offline.primary.get_sensitive()
+    target = tmp/"offline-copy.json"
+    offline.raw = b'{"status":"cancelled"}\n'
+    with patch.object(Gtk, "FileChooserDialog") as chooser:
+        dialog = chooser.return_value
+        dialog.run.return_value = Gtk.ResponseType.ACCEPT
+        dialog.get_filename.return_value = str(target)
+        offline.export()
+        assert target.read_bytes() == offline.raw
+        assert target.stat().st_mode & 0o777 == 0o600
+        offline.raw = b"changed"
+        offline.export()
+        assert target.read_bytes() != offline.raw and "new filename" in window.result.get_text()
+        dialog.run.return_value = Gtk.ResponseType.CANCEL
+        dialog.get_filename.return_value = str(tmp/"cancelled.json")
+        offline.export()
+        assert not (tmp/"cancelled.json").exists()
+    window.offline_busy = True
+    assert window.before_close()
+    window.offline_busy = False
     window.options["energy"].set_active(2)
     window.options["learn"].set_active(False)
     window.use_defaults()
@@ -316,7 +369,8 @@ if __name__ == "__main__":
         os.environ.update(HOME=home, XDG_STATE_HOME=home, XDG_CONFIG_HOME=home, XDG_DATA_HOME=home,
                           XDG_CACHE_HOME=home, DBUS_SESSION_BUS_ADDRESS="disabled:", NO_AT_BRIDGE="1")
         import desktop
-        with patch.object(desktop.Window, "refresh", return_value=True), patch.object(
+        with patch.object(desktop.voices, "play"), patch.object(desktop.offline_ui.Offline, "refresh"), \
+                patch.object(desktop.Window, "refresh", return_value=True), patch.object(
                 desktop.Window, "network_command", side_effect=AssertionError("Unexpected admin request")):
             win = desktop.Window()
             try:

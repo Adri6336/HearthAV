@@ -1,14 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 144" width="128" height="144">
- <defs>
-  <linearGradient id="shield" x1="0" y1="0" x2="1" y2="1">
-   <stop stop-color="#ffd38d"/><stop offset=".47" stop-color="#ff8a50"/><stop offset="1" stop-color="#ed5362"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="144" viewBox="0 0 128 144">
+<defs><linearGradient id="steel" x2=".14" y2="1">
+    <stop stop-color="#fffbfa"/><stop offset=".28" stop-color="#fff"/><stop offset=".49" stop-color="#958e9c"/><stop offset=".57" stop-color="#444055"/><stop offset=".76" stop-color="#9793a4"/><stop offset=".93" stop-color="#fff"/><stop offset="1" stop-color="#c7bfcc"/>
   </linearGradient>
-  <linearGradient id="ember" x2="0" y2="1">
-   <stop stop-color="#fff7d0"/><stop offset="1" stop-color="#ffd289"/>
-  </linearGradient>
- </defs>
- <path d="M64 3 120 23v37c0 39-24 64-56 81C31 124 8 99 8 60V23Z" fill="#332535"/>
- <path d="M64 9 114 27v34c0 34-20 57-50 73C34 118 14 95 14 61V27Z" fill="none" stroke="url(#shield)" stroke-width="7" stroke-linejoin="round"/>
- <path d="M66 111c-21 0-34-13-34-30 0-13 8-23 16-30-2 12 1 17 4 19C56 57 72 50 63 28c19 9 30 29 21 48 6-2 10-9 11-14 13 29-6 49-29 49Z" fill="url(#shield)"/>
- <path d="M65 111c-18 0-20-19-10-27-1 7 3 9 4 9 0-10 12-13 10-26 14 12 20 40-4 44Z" fill="url(#ember)"/>
-</svg>
+  <linearGradient id="coal" x2=".2" y2="1"><stop stop-color="#61394a"/><stop offset=".6" stop-color="#24142a"/><stop offset="1" stop-color="#56172a"/></linearGradient>
+  <linearGradient id="fire" x2=".15" y2="1"><stop stop-color="#ffeb92"/><stop offset=".27" stop-color="#ffad37"/><stop offset=".66" stop-color="#ff3b0b"/><stop offset="1" stop-color="#c40824"/></linearGradient>
+  </defs>
+<path d="M64 2 122 23v37q0 53-58 82Q6 113 6 60V23Z" fill="url(#steel)" stroke="#271529" stroke-width="2"/>
+    <path d="M64 12 113 30v30q0 46-49 71-49-25-49-71V30Z" fill="url(#coal)" stroke="#170e20" stroke-width="1.8"/>
+    <path d="M64 13 112 31v28Q90 78 18 87q-3-9-2-55Z" fill="white" opacity=".16"/>
+    <path d="M65 113C40 113 31 95 34 78Q36 68 46 58Q45 71 52 75C53 61 71 54 60 28Q94 44 84 74Q92 72 95 59C107 92 87 113 65 113Z" fill="url(#fire)" stroke="#ffce71" stroke-width=".9"/>
+    <path d="M65 113C52 112 47 98 55 85Q55 92 60 94C61 85 72 81 68 69C82 81 85 111 65 113Z" fill="#ffec95"/>
+    <path d="M65 112Q55 110 66 94Q77 111 65 112Z" fill="#fffde3"/>
+    <path d="M9 27L64 5 117 24M17 101Q36 126 63 139" stroke="white" fill="none" opacity=".84"/>
+  </svg>

@@ -8,28 +8,10 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
-CSS = b"""
-#setup { background: #faf8f6; color: #302b38; }
-#setup label { font-family: Cantarell, Sans; color: #302b38; font-size: 11pt; }
-#setup .brand { background: #292332; padding: 16px 24px; }
-#setup .brand label { color: #fff9f5; font-weight: bold; font-size: 15pt; }
-#setup .brand label.version { color: #ffc7a5; font-size: 10pt; }
-#setup label.title { font-size: 17pt; font-weight: bold; }
-#setup .sub { color: #635b69; font-size: 10pt; }
-#setup .hint { background: #f6ede5; padding: 10px 12px; border-radius: 8px; }
-#setup .card { background: #ffffff; border: 1px solid #dcd6db; border-radius: 10px; padding: 12px; }
-#setup .selected { background: #fff5ed; border-color: #cc6340; }
-#setup .card label { font-weight: bold; }
-#setup .card label.sub { font-weight: normal; }
-#setup button { background: #fff; padding: 7px 15px; border: 1px solid #dad4da; border-radius: 8px;
- box-shadow: none; text-shadow: none; }
-#setup button:hover { background: #f4eeea; }
-#setup button.primary { background: #ff995d; border-color: #f89a62; }
-#setup button.primary:hover { background: #ffac77; }
-#setup button.primary label { font-weight: bold; color: #2c2030; }
-#setup button.remove label { color: #a2303d; }
-#setup progressbar progress { background: #dc6435; }
-"""
+import alloy
+import voices
+
+CSS = alloy.STYLE
 
 
 def style(widget, name):
@@ -38,9 +20,9 @@ def style(widget, name):
 
 
 def label(text, css="", width=50):
-    item = Gtk.Label(label=text, xalign=0)
+    item = alloy.keep_name(Gtk.Label(label=text, xalign=0))
     item.set_line_wrap(True)
-    item.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    item.set_line_wrap_mode(Pango.WrapMode.WORD if css == "title" else Pango.WrapMode.WORD_CHAR)
     item.set_max_width_chars(width)
     return style(item, css) if css else item
 
@@ -59,7 +41,7 @@ class Wizard:
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.window = Gtk.Window(title="HearthAV setup")
         self.window.set_name("setup")
-        self.window.set_default_size(540, 340)
+        self.window.set_default_size(720, 410)
         self.window.set_position(Gtk.WindowPosition.CENTER_ALWAYS)
         self.window.connect("delete-event", self.close)
         root = column(0)
@@ -72,18 +54,26 @@ class Wizard:
             brand.add(Gtk.Image.new_from_pixbuf(icon))
         except GLib.Error:
             pass
-        brand.add(label("HearthAV"))
-        brand.pack_end(label("4.1  •  Preview", "version"), False, False, 0)
+        brand.add(alloy.keep_name(Gtk.Label(label="HEARTHAV")))
+        brand.pack_end(style(Gtk.Label(label="ALLOY HEARTH   /   4.1 PREVIEW"), "version"), False, False, 0)
         root.add(brand)
+        root.add(alloy.rail())
+        stage = Gtk.Box(spacing=8)
+        stage.set_border_width(15)
+        stage.pack_start(alloy.shield(132), False, False, 0)
+        panel = style(column(0), "paper")
+        panel.add(label("/ SETUP", "caption"))
+        stage.pack_start(panel, True, True, 0)
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroll.set_propagate_natural_height(True)
         scroll.set_max_content_height(540)
         self.body = column(12)
-        self.body.set_border_width(22)
+        self.body.set_border_width(16)
         scroll.add(self.body)
-        root.pack_start(scroll, True, True, 0)
-        self.buttons = Gtk.Box(spacing=10)
+        panel.pack_start(scroll, True, True, 0)
+        root.pack_start(stage, True, True, 0)
+        self.buttons = style(Gtk.Box(spacing=10), "buttons")
         self.buttons.set_border_width(16)
         root.add(self.buttons)
         self.waiting = threading.Event()
@@ -149,7 +139,7 @@ class Wizard:
             display = self.window.get_display()
             monitor = display.get_monitor_at_window(self.window.get_window())
             limit = monitor.get_workarea().height - 50 if monitor else self.height
-            self.window.resize(560, min(self.height, limit))
+            self.window.resize(720, min(self.height + 90, limit))
 
         GLib.idle_add(show)
         self.waiting.wait()
@@ -240,6 +230,10 @@ class Wizard:
 
         def draw():
             remove = action == "Remove HearthAV"
+            if action == "Open HearthAV":
+                voices.play("setup-ready")
+            elif error:
+                voices.play("test-failed" if "scanner test failed" in text.lower() else "incomplete")
             self.page("Remove HearthAV?" if remove else "Setup couldn’t finish" if error else
                       "HearthAV is ready" if action else "HearthAV was removed")
             self.body.add(label(text.removeprefix("Setup stopped. ")))

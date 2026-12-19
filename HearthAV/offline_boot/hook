@@ -1,0 +1,72 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Invoked only by the private mkinitramfs build. Do not add to /etc/initramfs-tools.
+set -e
+if [ "${1:-}" = prereqs ]; then echo ""; exit 0; fi
+. /usr/share/initramfs-tools/hook-functions
+base=/usr/lib/hearthav-offline
+app=/usr/lib/hearthav-premount
+# Keep the copied application independent of /usr on the target.
+install -d -m 755 "$DESTDIR$app" "$DESTDIR/var/lib/clamav" "$DESTDIR/etc"
+install -m 644 "$base"/runtime/*.py "$base/offline_report.py" "$DESTDIR$app/"
+install -m 644 "$CONFDIR/hearthav-request" "$DESTDIR$app/request"
+copy_exec "$base/runtime/hearth-engine" "$app/hearth-engine"
+copy_exec /usr/bin/unshare
+copy_exec /usr/bin/mount "$app/mount"
+copy_exec /usr/bin/umount "$app/umount"
+copy_exec /usr/sbin/dmsetup "$app/dmsetup"
+chmod 755 "$DESTDIR$app/hearth-engine" "$DESTDIR$app/mount" "$DESTDIR$app/umount" "$DESTDIR$app/dmsetup"
+copy_exec /usr/bin/python3
+stdlib=$(/usr/bin/python3 -IBS -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')
+# copy_exec must see native modules before their destinations exist.
+for module in "$stdlib"/lib-dynload/*.so; do
+    copy_exec "$module"
+done
+/usr/bin/python3 -IBS - "$stdlib" "$DESTDIR$stdlib" <<'PY'
+import pathlib, shutil, sys
+base, dest = map(pathlib.Path, sys.argv[1:])
+for file in base.rglob("*.py"):
+    rel = file.relative_to(base)
+    if file.is_symlink() or any(p in ("dist-packages", "site-packages", "test", "tests", "idlelib", "tkinter") for p in rel.parts):
+        continue
+    (dest/rel.parent).mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(file, dest/rel)
+PY
+# The engine checks that its Landlock sandbox denies a real file.
+if [ ! -e "$DESTDIR/etc/passwd" ]; then
+    printf 'root:x:0:0:root:/:/bin/false\nnobody:x:65534:65534:nobody:/:/bin/false\n' > "$DESTDIR/etc/passwd"
+fi
+# ClamAV 1.5 loads the packaged public certificate and detached signatures.
+if [ -f /etc/clamav/certs/clamav.crt ]; then
+    install -D -m 644 /etc/clamav/certs/clamav.crt "$DESTDIR/etc/clamav/certs/clamav.crt"
+fi
+# Snapshot just the official databases. Never follow updater-controlled symlinks.
+/usr/bin/python3 -IBS - "$DESTDIR/var/lib/clamav" <<'PY'
+import os, pathlib, re, shutil, stat, sys
+out = pathlib.Path(sys.argv[1])
+folder = pathlib.Path("/var/lib/clamav")
+if not stat.S_ISDIR(folder.lstat().st_mode):
+    raise SystemExit("Unsafe definitions directory")
+def snapshot(src, limit):
+    with os.fdopen(os.open(src, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+        st = os.fstat(stream.fileno())
+        if not stat.S_ISREG(st.st_mode) or not 0 < st.st_size <= limit:
+            raise SystemExit("Invalid definitions")
+        with (out/src.name).open("xb") as target:
+            shutil.copyfileobj(stream, target, 1024**2)
+            if target.tell() != st.st_size or os.fstat(stream.fileno()).st_ctime_ns != st.st_ctime_ns:
+                raise SystemExit("Definitions changed during preparation")
+        (out/src.name).chmod(0o644)
+for group in ("main", "daily", "bytecode"):
+    files = [folder/(group+"."+ext) for ext in ("cvd","cld")]
+    src, = (p for p in files if os.path.lexists(p))
+    snapshot(src, 384*1024**2)
+    signs = [p for p in folder.glob(group + "-*.sign")
+             if re.fullmatch(group + r"-[0-9]{1,12}\.(cvd|cld)\.sign", p.name)]
+    if len(signs) > 16:
+        raise SystemExit("Unexpected signature count")
+    for signature in signs:
+        snapshot(signature, 128*1024)
+PY
+manual_add_modules dm_mod
+manual_add_modules ext4

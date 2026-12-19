@@ -1,0 +1,345 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Unprivileged offline scan controls and report viewer. All scans run outside GTK."""
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+import re
+from pathlib import Path
+import subprocess
+import threading
+
+from gi.repository import Gtk, GLib, Pango
+import alloy
+import offline_report as reports
+import voices
+
+HELPER = Path("/usr/lib/hearthav-offline/host.py")
+AUTH = Path("/usr/bin/pkexec")
+
+
+def label(content="", role=None):
+    item = alloy.keep_name(Gtk.Label(label=content, xalign=0))
+    item.set_line_wrap(True)
+    item.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    item.set_max_width_chars(70)
+    if role:
+        alloy.style(item, role)
+    return item
+
+
+def count(n, singular, plural=None):
+    noun = singular if n == 1 else plural or singular + "s"
+    return f"{n:,} {noun}"
+
+
+def row(parent, vertical=False, space=8, pad=0, style=None):
+    item = Gtk.Box(orientation=Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL,
+                   spacing=space)
+    if style:
+        alloy.style(item, style)
+    if pad:
+        item.set_border_width(pad)
+    parent.pack_start(item, False, False, 0)
+    return item
+
+
+def button(parent, name, callback, primary=False):
+    item = Gtk.Button(label=name)
+    if primary:
+        alloy.style(item, "primary")
+    item.connect("clicked", callback)
+    parent.add(item)
+    return item
+
+
+def platform_issue(home_only):
+    if home_only:
+        return "The SteamOS sandbox cannot prepare a host startup scan."
+    if not Path("/sys/firmware/efi/efivars").is_dir():
+        return "One-time startup requires UEFI and systemd-boot."
+    if not Path("/usr/sbin/mkinitramfs").is_file() or not Path("/usr/bin/bootctl").is_file():
+        return "This version needs initramfs-tools and systemd-boot."
+    if not AUTH.is_file():
+        return "Administrator authorization is unavailable. Check the desktop PolicyKit installation."
+    if not HELPER.is_file():
+        return ("Install HearthAV-Offline-amd64.deb from the matching preview, then refresh. "
+                "The desktop scanner cannot modify startup files by itself.")
+    return ""
+
+
+def system_volume():
+    try:
+        kind = subprocess.check_output(["/usr/bin/findmnt", "-nro", "FSTYPE", "/"], timeout=3,
+                                       cwd="/", stderr=subprocess.DEVNULL, text=True).strip()
+        info = os.statvfs("/")
+        size = info.f_blocks * info.f_frsize / 1024**3
+        return f"System volume   /    {reports.text(kind, 16)}    ·    {size:,.1f} GiB", kind
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return "System volume   /    Size unavailable", None
+
+
+def command(action, request):
+    if action not in ("prepare", "restart", "cancel"):
+        raise ValueError("Unknown offline action")
+    # No root execution of a desktop script, selected file or user-defined boot command.
+    if (action == "prepare" and request != "-") or (action != "prepare" and
+            not re.fullmatch("[a-f0-9]{32}", request)):
+        raise ValueError("Invalid offline request")
+    return [str(AUTH), "--disable-internal-agent", "/usr/bin/python3", "-IBS", str(HELPER), action, request]
+
+
+class Offline:
+    def __init__(self, window, home_only):
+        self.window = window
+        self.home_only = home_only
+        self.root = reports.STATE/str(os.getuid())
+        self.view = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.request = ""
+        self.raw = None
+        self.reading = False
+        panel = row(self.view, True, 0, style="panel")
+        panel.add(label("/ OFFLINE SCAN", "caption"))
+        top = row(panel, pad=14, space=16)
+        top.add(alloy.shield(124))
+        body = row(top, True)
+        top.set_child_packing(body, True, True, 0, Gtk.PackType.START)
+        body.add(label("Check before Linux starts", "heading"))
+        self.volume = label("", "smallhead")
+        body.add(self.volume)
+        body.add(label("After a restart, HearthAV checks regular files on the ext4 system volume "
+                       "before Linux mounts it. The scan is read-only. Unlock an encrypted disk as usual."))
+        body.add(label("Separate home, boot and EFI partitions are outside this scan. If you suspect "
+                       "boot tampering, use independently trusted recovery media.", "muted"))
+        state = row(panel, True, pad=14)
+        self.status = label("", "smallhead")
+        self.message = label("", "muted")
+        state.add(self.status)
+        state.add(self.message)
+        controls = row(state)
+        self.primary = button(controls, "Prepare scan…", self.ask, True)
+        self.cancel = button(controls, "Discard preparation…", self.discard)
+        self.reload = button(controls, "Refresh", self.refresh)
+        self.cancel.set_no_show_all(True)
+        self.spinner = Gtk.Spinner()
+        controls.add(self.spinner)
+        self.recent = row(self.view, True, 0, style="panel")
+        self.recent.add(label("/ LAST OFFLINE REPORT", "caption"))
+        self.body = row(self.recent, True, pad=14)
+        self.body.add(label("Checking for a saved report…", "muted"))
+
+    def refresh(self, *_):
+        if self.window.offline_busy or self.reading:
+            return
+        self.reading = True
+        self.cancel.set_sensitive(False)
+        self.primary.set_sensitive(False)
+        self.reload.set_sensitive(False)
+        self.status.set_text("Checking startup and saved reports…")
+        self.spinner.start()
+
+        def read():
+            issue = platform_issue(self.home_only)
+            if not self.home_only:
+                description, kind = system_volume()
+                GLib.idle_add(self.volume.set_text, description)
+                if kind and kind != "ext4":
+                    issue = "This system uses " + reports.text(kind) + ". The boot scanner currently supports ext4."
+            pending = ""
+            raw = doc = None
+            error = ""
+            try:
+                marker = json.loads(reports.read(self.root/"ready.json", 1024, os.getuid()))
+                if not isinstance(marker, dict) or not isinstance(marker.get("request"), str):
+                    raise ValueError()
+                if not re.fullmatch("[a-f0-9]{32}", marker["request"]):
+                    raise ValueError()
+                pending = marker["request"]
+            except FileNotFoundError:
+                pass
+            except (OSError, RecursionError, ValueError):
+                issue = "Cannot verify the pending request. Ask the administrator to check offline storage."
+            try:
+                raw = reports.read(self.root/"latest.json", reports.MAX_REPORT, os.getuid())
+                doc = reports.decode(raw)
+            except FileNotFoundError:
+                pass
+            except (OSError, RecursionError, ValueError):
+                error = "Report unreadable or incomplete. No scan verdict is available."
+            GLib.idle_add(self.display, issue, pending, doc, raw, error)
+
+        threading.Thread(target=read, daemon=True).start()
+
+    def display(self, issue, pending, doc, raw, error):
+        if self.window.closed:
+            return
+        self.reading = False
+        self.cancel.set_sensitive(True)
+        self.spinner.stop()
+        self.reload.set_sensitive(True)
+        self.request = pending
+        self.primary.set_label("Restart and scan…" if pending else "Prepare scan…")
+        self.primary.set_sensitive(not issue)
+        self.cancel.set_visible(bool(pending) and not issue)
+        self.status.set_text("Setup required" if issue else "Ready for one restart" if pending
+                             else "Check startup compatibility and prepare")
+        self.message.set_text(issue or ("Save your work. The boot console shows progress and can stop "
+                              "the scan. Linux continues automatically and saves the report."
+                              if pending else "Preparation checks the boot loader, disk, kernel and local "
+                              "definitions. It can take several minutes. Restart is a separate step."))
+        for child in self.body.get_children():
+            child.destroy()
+        self.raw = raw if doc else None
+        self.view.reorder_child(self.recent, 0 if doc and not pending else 1)
+        if pending:
+            self.window.offline_link.set_label("Offline scan   ·   Prepared")
+            self.window.offline_link.show()
+        elif doc:
+            self.window.offline_link.set_label("Offline report   ·   " + reports.verdict(doc))
+            self.window.offline_link.show()
+        elif error:
+            self.window.offline_link.set_label("Offline scan   ·   Check report")
+            self.window.offline_link.show()
+        else:
+            self.window.offline_link.hide()
+        if not doc:
+            self.body.add(label(error or "No offline report has been saved for this account.", "muted"))
+        else:
+            self.results(doc)
+        self.body.show_all()
+
+    def results(self, doc):
+        self.body.add(label(reports.verdict(doc), "smallhead"))
+        self.body.add(label(reports.text(doc["finished_utc"]) + "    /    " + reports.text(doc["device"]), "muted"))
+        if doc["status"] == "complete":
+            self.body.add(label("    ·    ".join((
+                count(doc["submitted"], "file") + " checked", count(doc["matches"], "match", "matches"),
+                f"{doc['reviews']:,} for review", count(doc["gaps"], "gap")))))
+            self.body.add(label("    ·    ".join((
+                count(doc["regular"], "regular file"), f"{doc['empty']:,} empty",
+                count(doc["symlinks"], "link") + " and " +
+                count(doc["special"], "special entry", "special entries") + " skipped")), "muted"))
+            self.body.add(label("ClamAV {engine}    /    Database {database}    /    "
+                                "{signatures:,} signatures".format(**doc["scanner"]), "muted"))
+            try:
+                updated = datetime.fromtimestamp(doc["scanner"]["db_time"], timezone.utc)
+                started = datetime.fromisoformat(doc["started_utc"])
+                ended = datetime.fromisoformat(doc["finished_utc"])
+                minutes, seconds = divmod(max(0, int((ended - started).total_seconds())), 60)
+                self.body.add(label(f"{minutes} min {seconds} s    ·    {doc['bytes']/1024**3:,.2f} GiB seen"
+                                    f"    ·    Definitions {updated:%Y-%m-%d %H:%M} UTC", "muted"))
+            except (ValueError, OSError, OverflowError, TypeError):
+                pass
+            if doc["matches"] or doc["reviews"] or doc["gaps"]:
+                self.body.add(label("Keep flagged files closed. Findings are indicators, and some files "
+                                    "may need another scan. Treat names and reasons as untrusted text.", "muted"))
+            for name, group in zip(("Matches", "Review", "Coverage gaps"), reports.GROUPS):
+                items = doc["first_" + group]
+                if not items:
+                    continue
+                expander = Gtk.Expander(label=f"{name}   ·   showing {len(items)} of {doc[group]:,}")
+                area = Gtk.ScrolledWindow()
+                area.set_min_content_height(165)
+                details = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR)
+                details.set_left_margin(9)
+                details.set_right_margin(9)
+                details.get_buffer().set_text("\n\n".join(
+                    reports.text(x["path"], 1024) + "\n" + reports.text(x["reason"], 1024) for x in items))
+                area.add(details)
+                expander.add(area)
+                self.body.add(expander)
+        else:
+            self.body.add(label(reports.text(doc["message"]), "muted"))
+        self.body.add(label("Saved on this computer at " + str(self.root/"latest.json"), "muted"))
+        digest = label("SHA-256   " + hashlib.sha256(self.raw).hexdigest(), "muted")
+        digest.set_selectable(True)
+        self.body.add(digest)
+        button(row(self.body), "Save a private copy…", self.export)
+
+    def export(self, *_):
+        dialog = Gtk.FileChooserDialog(title="Save offline report", transient_for=self.window,
+                                       action=Gtk.FileChooserAction.SAVE)
+        dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Save", Gtk.ResponseType.ACCEPT)
+        dialog.set_current_name("HearthAV-offline.json")
+        try:
+            if dialog.run() != Gtk.ResponseType.ACCEPT:
+                return
+            filename = dialog.get_filename()
+            if not filename:
+                return
+            fd = os.open(filename, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "wb") as out:
+                out.write(self.raw)
+                out.flush()
+                os.fsync(out.fileno())
+            self.window.result.set_text("Saved a private copy of the offline report.")
+            voices.play("report-saved")
+        except FileExistsError:
+            self.window.result.set_text("Choose a new filename to keep the existing report.")
+        except OSError:
+            self.window.result.set_text("Could not save the report. Check space and permissions.")
+        finally:
+            dialog.destroy()
+
+    def ask(self, *_):
+        win = self.window
+        if win.busy or win.job or win.offline_busy or win.network_busy:
+            win.result.set_text("Please finish the current operation first.")
+            return
+        if self.request:
+            if win.confirm("Restart this computer and scan?",
+                           "Save your work first. Every session will close. The next boot scans the system "
+                           "drive and then continues into Linux. A large drive can take hours.", "Restart and scan"):
+                self.run("restart")
+        elif win.confirm("Prepare an offline scan?",
+                         "An administrator must authorize a temporary systemd-boot entry and recovery image "
+                         "on the EFI partition. This step does not restart the computer. The report may contain "
+                         "private filenames from other accounts and will be saved for your account.", "Prepare"):
+            self.run("prepare")
+
+    def discard(self, *_):
+        if self.window.confirm("Discard the prepared scan?", "Remove only HearthAV’s temporary startup files.",
+                               "Discard"):
+            self.run("cancel")
+
+    def run(self, action):
+        self.window.offline_busy = True
+        for widget in (self.primary, self.cancel, self.reload):
+            widget.set_sensitive(False)
+        self.spinner.start()
+        self.status.set_text({"prepare": "Preparing the scan…", "restart": "Requesting a restart…",
+                              "cancel": "Removing startup files…"}[action])
+        self.message.set_text("Waiting for administrator authorization.")
+
+        def work():
+            ok = False
+            message = "Administrator approval was cancelled or unavailable."
+            try:
+                with subprocess.Popen(command(action, self.request or "-"), cwd="/",
+                                      stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                      stderr=subprocess.DEVNULL, text=True, errors="replace") as proc:
+                    for line in proc.stdout:
+                        message = reports.text(line.strip(), 350)
+                        GLib.idle_add(self.message.set_text, message)
+                    ok = proc.wait() == 0
+            except (OSError, ValueError):
+                message = "Could not launch the offline helper."
+            GLib.idle_add(self.finished, action, ok, message)
+        threading.Thread(target=work, daemon=False).start()
+
+    def finished(self, action, ok, message):
+        self.window.offline_busy = False
+        self.spinner.stop()
+        self.cancel.set_sensitive(True)
+        if not ok:
+            self.status.set_text("Offline request did not finish")
+            self.message.set_text(message)
+            self.reload.set_sensitive(True)
+            self.primary.set_sensitive(True)
+        elif action == "restart":
+            self.status.set_text("Restart requested")
+            self.reload.set_sensitive(True)
+        else:
+            if action == "prepare":
+                voices.play("offline-ready")
+            self.refresh()

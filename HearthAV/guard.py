@@ -43,10 +43,12 @@ SOURCES = {f"{LIB}/{name}": name for name in (
     "guard.py", "notify.py", "hearthav", "hearth-engine", "decisions.py", "audit.py",
     "audit_mcp.py", "alert_rules.py", "events.py", "behavior.py", "monitor.py", "scanner.py", "vault.py",
     "hearth-shield", "inspection.py", "investigation.py", "browser.py", "preservation.py",
-    "desktop.py", "ledger.py", "adaptive.py", "preferences.py", "response.py", "resume.py", "mountpolicy.py",
+    "desktop.py", "alloy.py", "voices.py", "offline_ui.py", "offline_report.py", "ledger.py", "adaptive.py", "preferences.py", "response.py", "resume.py", "mountpolicy.py",
     "script_guest.py", "core_alerts.py", "correlation.py", "intake.py", "web_reputation.py",
     "managed.py", "generation.py", "deception.py", "hearthprobe.py", "hearthprobe_containers.py",
     "hearthprobe_deobfuscate.py", "hearthprobe_acg.py", "hearthprobe_binary.py", "hearthprobe_ml.py")}
+SOURCES[LIB+"/alloy.svg"] = "system/alloy.svg"
+SOURCES[LIB+"/voices.zip"] = "system/voices.zip"
 FIREFOX = "usr/share/hearthav/firefox"
 for asset in ("manifest.json", "background.js", "blocked.html", "hearth-web", "hearthav.web.json"):
     SOURCES[FIREFOX+"/"+asset] = "system/firefox/"+asset

@@ -33,6 +33,10 @@ If you turned off sign-in checks, **Start watching** checks for changes until yo
 
 Use **Protection** to adjust power use or decide which background checks to run. **Use defaults** puts the suggested choices back on both settings pages. **Save settings** applies both pages. SteamOS has manual scans only, so it hides these controls.
 
+In the Alloy Hearth desktop, **Protection → Notification sounds** saves your choice immediately. Choose **First Light**, **Polished Alloy** or **Silent**. Select an event and click **Listen** to hear its cue. Playback needs a working desktop sound service with `paplay`, `pw-play` or `aplay`. Visual status and alerts remain available without sound.
+
+For a one-time startup check on a compatible systemd-boot test machine, see [Scan before the system volume mounts](OFFLINE-STARTUP.md). The desktop and its optional administrator companion install separately.
+
 ## What a warning means
 
 Open **Activity** and select a row. Read the advice, filename and reason before acting. The list shows up to 250 recent entries, including earlier scans. **Technical details** contains the file fingerprint when available.

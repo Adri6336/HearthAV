@@ -1,5 +1,7 @@
 # Scan an encrypted Linux system offline
 
+For a routine check from a working Linux desktop, the [one-time startup scan](OFFLINE-STARTUP.md) uses the installed system’s kernel and local definitions. Use the independent workflow below if you distrust the host or need to check separate boot and EFI partitions.
+
 Use the standalone **recovery.py** tool on independently trusted media. It scans regular files throughout one selected ext4 filesystem, including root-only locations. It can also scan separate ext4 boot and FAT EFI partitions in the same session. It requests a native LUKS passphrase prompt and never requests an encryption key through HearthAV, a chat or a report.
 
 For a system with several separately encrypted filesystems, scan each one in its own session. This workflow looks for malware, suspicious file contents and incomplete coverage. [Offline comparison](PLATFORM.md#offline-verification-from-a-trusted-recovery-environment) is a separate way to check selected system files against a known-good baseline.

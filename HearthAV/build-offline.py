@@ -1,0 +1,74 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+"""Build an optional root-owned Debian companion. Never install or edit the active boot loader."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parent
+BOOT = ROOT/"offline_boot"
+RUNTIME = ("recovery.py", "scanner.py", "inspection.py", "mountpolicy.py", "preservation.py",
+           "hearthprobe.py", "hearthprobe_containers.py", "hearthprobe_deobfuscate.py",
+           "hearthprobe_acg.py", "hearthprobe_binary.py", "hearthprobe_ml.py")
+UNIT = "hearthav-offline.service"
+
+
+def build(dest, headers=None):
+    if not os.getuid() or os.geteuid() != os.getuid():
+        raise ValueError("Build as an ordinary user.")
+    if os.path.lexists(dest):
+        raise ValueError("Choose a new output file.")
+    arch = subprocess.check_output(["dpkg", "--print-architecture"], text=True).strip()
+    if arch != "amd64":
+        raise ValueError("This preview currently supports Debian-family x86-64 systems.")
+    with tempfile.TemporaryDirectory() as work:
+        stage = Path(work)/"package"
+        lib = stage/"usr/lib/hearthav-offline"
+        scanner = lib/"runtime"
+        units = stage/"usr/lib/systemd/system"
+        wants = units/"multi-user.target.wants"
+        for target in (scanner, wants, stage/"DEBIAN"):
+            target.mkdir(parents=True, mode=0o755)
+        for name in ("build.sh", "engine.c"):
+            shutil.copy(ROOT/name, work)
+        subprocess.run(["sh", str(Path(work)/"build.sh"), *([str(headers.resolve())] if headers else [])],
+                       check=True)
+        shutil.copyfile(Path(work)/"hearth-engine", scanner/"hearth-engine")
+        (scanner/"hearth-engine").chmod(0o755)
+        for name in RUNTIME:
+            shutil.copyfile(ROOT/name, scanner/name)
+        shutil.copyfile(BOOT/"premount.py", scanner/"premount.py")
+        shutil.copyfile(ROOT/"offline_report.py", lib/"offline_report.py")
+        for name in ("hook", "premount", "host.py"):
+            shutil.copyfile(BOOT/name, lib/name)
+        for source in lib.rglob("*.py"):
+            compile(source.read_bytes(), str(source), "exec")
+        shutil.copyfile(BOOT/UNIT, units/UNIT)
+        (wants/UNIT).symlink_to("../"+UNIT)
+        (stage/"DEBIAN/control").write_text(f"""Package: hearthav-offline
+Version: 4.1.0~preview1
+Architecture: {arch}
+Maintainer: HearthAV contributors <hearthav@localhost>
+Priority: optional
+Section: admin
+Depends: python3 (>= 3.10), libclamav12, clamav-freshclam, initramfs-tools, systemd (>= 249), util-linux, dmsetup, mount, policykit-1 | pkexec
+Description: HearthAV one-time boot scan for systemd-boot
+ Scans the resolved ext4 system volume before it is mounted by the
+ normal OS. The desktop requests preparation and restart separately.
+""")
+        for path in stage.rglob("*"):
+            if not path.is_symlink():
+                path.chmod(0o755 if path.is_dir() or path.name == "hearth-engine" else 0o644)
+        subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", str(stage), str(dest)],
+                       check=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("dest", type=Path)
+    parser.add_argument("--headers", type=Path, help="unpacked libclamav-dev directory")
+    opts = parser.parse_args()
+    build(opts.dest, opts.headers)

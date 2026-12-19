@@ -1,0 +1,22 @@
+[Unit]
+Description=Save the HearthAV offline report and remove temporary startup files
+After=local-fs.target
+RequiresMountsFor=/var/lib
+ConditionPathExists=/var/lib/hearthav-offline/pending.json
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IBS /usr/lib/hearthav-offline/host.py collect
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=full
+ReadWritePaths=-/boot/efi
+UMask=0077
+LimitCORE=0
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target

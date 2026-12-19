@@ -13,7 +13,7 @@ Use **[HearthAV-Setup.run](HearthAV-Setup.run)** for Ubuntu, Debian, Fedora Work
 3. **Choose your protection.** Check the Linux name at the top. For most people, leave the recommended settings on. Select **Install HearthAV**. Linux may ask for your password more than once to install software and start services.
 4. **Wait for the scanner test.** The first download can take several minutes. When the test passes, choose **Open HearthAV**. Later, look for **HearthAV** in your applications menu.
 
-![Setup on Debian with Unified protection and background checks selected](HearthAV/HearthAV-Setup.png)
+![Alloy Hearth setup for Pop!_OS with Unified protection and background checks selected](HearthAV/HearthAV-Setup.png)
 
 | Choice | What it does |
 | --- | --- |
@@ -46,6 +46,12 @@ Choose **Quick scan** to check Downloads, Desktop and local programs. To check a
 | **No new warnings** | Nothing new was flagged in the files checked. A scan can miss threats. Keep your system updated and back up important files. |
 | **Something needs review** | Leave the file closed. Choose **See results** and select the warning in **Activity** for advice. |
 | **Scan incomplete** | Check **Activity** for files HearthAV couldn’t fully read. They may be too large, locked or password-protected. |
+
+## Sounds and offline scanning
+
+**First Light** is the default voice for the Alloy Hearth desktop. Open **Protection → Notification sounds** to audition 21 cues, change banks or choose **Silent**.
+
+**Offline scan** can start a one-time, read-only check of the ext4 system volume from a supported Linux desktop. It needs the separate unsigned [offline companion](HearthAV-Offline-amd64.deb) on a compatible systemd-boot test machine. [Check compatibility and follow the startup guide](HearthAV/OFFLINE-STARTUP.md) before preparing a scan. After startup, open **Offline scan** to see findings, gaps and the saved report.
 
 ## What HearthAV inspects (`HearthProbe` default engine)
 

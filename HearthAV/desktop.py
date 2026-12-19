@@ -23,61 +23,12 @@ import preferences
 import vault
 from scanner import HERE, STALE, response_root, safe
 
-ICON = (
-    HERE / "system/hearthav.svg"
-    if HERE != Path("/usr/lib/hearthav")
-    else Path("/usr/share/icons/hicolor/scalable/apps/hearthav.svg")
-)
-CSS = b"""
-#hearth { background: #faf8f6; color: #302c37; }
-#hearth label { color: #302c37; font-family: Cantarell, Sans; }
-#hearth .muted { color: #6e6671; font-size: 10pt; }
-#hearth .heading { font-size: 19pt; font-weight: 800; }
-#hearth .smallhead { font-size: 11pt; font-weight: bold; }
-#hearth .side { background: #272231; }
-#hearth .side label { color: #fdf7f2; }
-#hearth .side .muted { color: #d9cbd7; }
-#hearth .side .brand { font-size: 15pt; font-weight: 800; }
-#hearth .panel { background: #fff; border: 1px solid #e9e3e0; border-radius: 13px; }
-#hearth .hero { background-image: linear-gradient(112deg,#352c40,#533347 65%,#874838); border-radius: 16px; }
-#hearth .hero label { color: #fffaf7; }
-#hearth .hero .muted { color: #f2dad5; }
-#hearth .hero.warning { background-image: linear-gradient(110deg,#512639,#833442); }
-#hearth .number { font-size: 17pt; font-weight: 800; color: #372d41; }
-#hearth button { background-image: none; background-color: #fff; box-shadow: none; text-shadow: none;
- border: 1px solid #dfd8d9; border-radius: 8px; padding: 7px 13px; color: #342d3c; }
-#hearth button:hover { background-color:#fff1e7; border-color: #f39763; }
-#hearth button.primary { background-color: #ff985b; border-color:#ff985b; font-weight: bold; }
-#hearth .side .section { color: #c6b8c8; font-size: 9pt; font-weight:bold; }
-#hearth .scan image { color:#ac4829; }
-#hearth .scan { padding:15px 12px; border-radius:12px; }
-#hearth .scan.primary { background-color:#ffeadb; border:1px solid #f5b58c; }
-#hearth .scan.primary:hover { background-color:#ffdfc8; }
-#hearth .scan.primary .muted { color:#72442e; font-weight:normal; }
-#hearth .hero button label { color:#342d3c; }
-#hearth button.primary:hover { background-color:#ffb780; }
-#hearth button:disabled label { color:#948b92; }
-#hearth button:checked { background-color: #ffe1cd; }
-#hearth headerbar { background: #272231; box-shadow: none; border-color: #44394a; }
-#hearth headerbar label { color: #fff8f1; }
-#hearth .side image { color: #ffe1cb; }
-#hearth switch slider { background: #ffffff; }
-#hearth switch { background: #c8bec8; border-color: #9c8b99; }
-#hearth .side button { background: transparent; border-color: transparent; padding:9px 12px; }
-#hearth .side button:hover { background-color:#3a3246; }
-#hearth .side button.current { background-color:#4d3944; }
-#hearth .side button.current label { color:#ffb886; font-weight: bold; }
-#hearth treeview { background: #fff; color: #302c37; }
-#hearth treeview:selected { background: #fbe2d4; color: #372938; }
-#hearth treeview header button { background: #f5f0ee; border-radius:0; }
-#hearth switch:checked { background-color:#aa492b; border-color:#aa492b; }
-#hearth .badge { color:#993c20; font-size:10pt; font-weight:bold; }
-#hearth button:focus, #hearth treeview:focus, #hearth switch:focus {
- outline: 2px solid #9f4022; outline-offset: -3px; }
-#hearth .side button:focus { outline-color:#ffbd8e; }
-#hearth .review { background:#fff0e5; border:1px solid #f5c6a6; border-radius:12px; }
-#hearth .review label { color:#693522; }
-"""
+import alloy
+import voices
+import offline_ui
+
+ICON = alloy.ICON
+CSS = alloy.STYLE
 
 
 def _clean_env(*, include_home=False):
@@ -100,10 +51,10 @@ def style(widget, name):
 
 
 def label(text="", *, wrap=False, role=None):
-    w = Gtk.Label(label=text, xalign=0)
+    w = alloy.keep_name(Gtk.Label(label=text, xalign=0))
     w.set_line_wrap(wrap)
     if wrap:
-        w.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        w.set_line_wrap_mode(Pango.WrapMode.WORD if role == "heading" else Pango.WrapMode.WORD_CHAR)
         w.set_max_width_chars(64)
     if role:
         style(w, role)
@@ -206,18 +157,26 @@ class Window(Gtk.Window):
         self.loading = self.closed = self.busy = False
         self.connect("destroy", self.shutdown)
         self.connect("key-press-event", self.shortcut)
-        self.set_titlebar(Gtk.HeaderBar(title="HearthAV", show_close_button=True))
-        root = box(gap=0)
-        self.add(root)
-        outer, side = card(True, 6, 15, "side")
-        outer.set_size_request(190, -1)
+        self.watch_ready = False
+        self.offline_busy = False
+        chrome = box(True, 0)
+        self.add(chrome)
+        header = box(gap=11, role="chrome")
+        brand = box(gap=9, pad=10)
+        put(brand, self.mark(31), label("HEARTHAV", role="brand"))
+        put(header, brand)
+        edition = label("ALLOY HEARTH    /    LINUX", role="edition")
+        edition.set_margin_end(20)
+        header.pack_end(edition, False, False, 0)
+        put(chrome, header, alloy.rail())
+        root = box(gap=18, pad=18)
+        chrome.pack_start(root, True, True, 0)
+        outer, side = card(True, 2, 0, "side")
+        outer.set_size_request(182, -1)
+        outer.set_valign(Gtk.Align.START)
         put(root, outer)
-        logo = box(gap=9)
-        logo.set_margin_bottom(12)
-        logo.set_margin_top(6)
-        put(logo, self.mark(33), label("HearthAV", role="brand"))
-        put(side, logo)
-        main = box(True, 13, pad=23)
+        put(side, label("/ NAVIGATION", role="section"))
+        main = box(True, 12)
         root.pack_start(main, True, True, 0)
         self.stack = Gtk.Stack(
             transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=155
@@ -228,17 +187,17 @@ class Window(Gtk.Window):
             ("Overview", "go-home-symbolic"),
             ("Activity", "view-list-symbolic"),
             ("Protection", "security-high-symbolic"),
+            ("Offline scan", "drive-harddisk-symbolic"),
             ("Investigate", "system-search-symbolic"),
             ("Network", "network-wired-symbolic"),
             ("Advanced", "preferences-system-symbolic"),
             ("Quick guide", "help-browser-symbolic"),
         ):
-            if name in ("Overview", "Investigate"):
-                heading = label("EVERYDAY" if name == "Overview" else "MORE TOOLS", role="section")
-                heading.set_margin_start(12)
-                heading.set_margin_top(10)
-                put(side, heading)
+            if name == "Investigate":
+                put(side, label("/ TOOLS", role="section"))
             nav = Gtk.Button()
+            nav.set_margin_start(5)
+            nav.set_margin_end(5)
             line = box(gap=12)
             glyph = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON)
             put(line, glyph, label(name))
@@ -271,7 +230,9 @@ class Window(Gtk.Window):
         self.settings_page("Protection", OPTIONS[:6])
         self.settings_page("Advanced", OPTIONS[6:])
         self.guide()
-        footer = box()
+        self.offline = offline_ui.Offline(self, HOME_ONLY)
+        self.stack.add_named(scroll(self.offline.view), "Offline scan")
+        footer = box(role="footer")
         self.spinner = Gtk.Spinner()
         self.result = label("Scans stay on this computer. HearthAV won’t upload your files.", wrap=True, role="muted")
         self.result.set_lines(2)
@@ -283,8 +244,10 @@ class Window(Gtk.Window):
         self.review_scan = button("See results", self.show_results)
         self.review_scan.set_no_show_all(True)
         put(footer, self.cancel, self.review_scan)
-        put(main, footer)
+        put(chrome, footer)
         self.show_page("Overview")
+        if not HOME_ONLY:
+            self.offline.refresh()
         self.refresh()
         self.timer = GLib.timeout_add_seconds(3, self.refresh)
 
@@ -305,6 +268,9 @@ class Window(Gtk.Window):
 
     def show_page(self, name, ident=None):
         self.stack.set_visible_child_name(name)
+        framed = name not in ("Overview", "Offline scan")
+        getattr(self.stack.get_style_context(), "add_class" if framed else "remove_class")("paper")
+        self.stack.set_border_width(10 if framed else 0)
         for key, b in self.nav.items():
             getattr(b.get_style_context(), "add_class" if key == name else "remove_class")("current")
             b.get_accessible().set_description("Current page" if key == name else "")
@@ -312,6 +278,8 @@ class Window(Gtk.Window):
             self.result.set_text("Network changes apply to every account on this computer.")
         elif not self.job and self.result.get_text().startswith("Network changes apply"):
             self.result.set_text("Scans stay on this computer.")
+        if name == "Offline scan":
+            self.offline.refresh()
         if name == "Activity":
             self.refresh()
         elif name == "Investigate":
@@ -320,26 +288,28 @@ class Window(Gtk.Window):
     def overview(self):
         page = box(True, 15)
         self.stack.add_named(scroll(page), "Overview")
-        put(page, label("Overview", role="heading"))
-        self.hero, line = card(False, 20, 22, "hero")
-        put(page, self.hero)
-        details = box(True, 6)
+        stage = box(gap=10)
+        put(page, stage)
+        emblem = alloy.shield(222)
+        emblem.set_valign(Gtk.Align.CENTER)
+        stage.pack_start(emblem, True, True, 0)
+        self.hero, frame = card(True, 0, 0, "hero")
+        stage.pack_start(self.hero, True, True, 0)
+        put(frame, label("/ OVERVIEW", role="caption"))
+        details = box(True, 6, pad=16)
+        put(frame, details)
         self.title_line = label("Checking protection…", wrap=True, role="heading")
         self.sub = label(wrap=True)
         self.hero_hint = label(wrap=True, role="muted")
         self.network_shortcut = button("Open Network", lambda *_: self.show_page("Network"), True)
-        self.watch = button("Start watching", self.toggle_watch, True)
+        self.watch = button("Start watching", self.toggle_watch)
         for control in (self.network_shortcut, self.watch):
             control.set_halign(Gtk.Align.START)
             control.set_no_show_all(True)
-            control.set_margin_top(5)
+            control.set_margin_top(4)
         put(details, self.title_line, self.sub, self.hero_hint, self.network_shortcut, self.watch)
-        line.pack_start(details, True, True, 0)
-        put(line, self.mark(96))
-
-        put(page, label("What would you like to scan?", role="smallhead"))
-        actions = box()
-        actions.set_homogeneous(True)
+        actions = box(True, 7)
+        actions.set_margin_top(6)
         for title, description, icon, callback in (
             ("Quick scan", "Downloads, Desktop and local programs", "system-search", lambda *_: self.start("scan")),
             ("Scan a file…", "Choose one file to check before opening", "text-x-generic", lambda *_: self.pick(False)),
@@ -348,18 +318,20 @@ class Window(Gtk.Window):
             action = style(Gtk.Button(), "scan")
             if not self.actions:
                 style(action, "primary")
-            content = box(True, 7)
             heading = box(gap=8)
             put(heading, Gtk.Image.new_from_icon_name(icon+"-symbolic", Gtk.IconSize.BUTTON),
                 label(title, role="smallhead", wrap=True))
-            put(content, heading, label(description, wrap=True, role="muted"))
-            action.add(content)
+            action.add(heading)
+            action.set_tooltip_text(description)
             action.get_accessible().set_name(title)
             action.get_accessible().set_description(description)
             action.connect("clicked", callback)
             self.actions.append(action)
             actions.pack_start(action, True, True, 0)
-        put(page, actions)
+        put(details, actions)
+        offline = button("Offline scan…", lambda *_: self.show_page("Offline scan"))
+        offline.set_tooltip_text("Restart into a read-only scan before Linux mounts your system drive.")
+        put(details, offline)
 
         panel, summary = card(False, 12)
         copy = box(True, 5)
@@ -371,6 +343,9 @@ class Window(Gtk.Window):
         review.set_valign(Gtk.Align.CENTER)
         put(summary, review)
         put(page, panel)
+        self.offline_link = button("Offline report", lambda *_: self.show_page("Offline scan"))
+        self.offline_link.set_no_show_all(True)
+        put(page, self.offline_link)
         self.metrics = label(wrap=True, role="muted")
         self.metrics.set_no_show_all(True)
         put(page, self.metrics)
@@ -674,6 +649,7 @@ class Window(Gtk.Window):
         if not paths:
             self.result.set_text("Report save failed. Check the permissions and space in your private state folder.")
             return False
+        voices.play("report-saved")
         folder = str(Path(paths["report"]).parent)
         self.result.set_text("Saved a local report and AI instructions. Review them before sharing.")
         dialog = Gtk.Dialog(title="Reports saved", transient_for=self, modal=True)
@@ -1283,6 +1259,51 @@ class Window(Gtk.Window):
         self.refresh()
         return False
 
+    def audio_controls(self):
+        panel, body = card(True)
+        put(body, label("Notification sounds", role="smallhead"))
+        line = box()
+        banks = Gtk.ComboBoxText()
+        for key, name in voices.BANKS.items():
+            banks.append(key, name)
+        banks.set_active_id(voices.selected())
+        banks.get_accessible().set_name("Notification sounds")
+        cues = Gtk.ComboBoxText()
+        for key, name in voices.CUES.items():
+            cues.append(key, name)
+        cues.set_active(0)
+        cues.get_accessible().set_name("Event to preview")
+        detail = label("Sound changes apply immediately. Alerts always stay visible.", wrap=True, role="muted")
+
+        def preview(*_):
+            name = cues.get_active_text()
+            def feedback(ok):
+                if self.closed:
+                    return
+                detail.set_text("Played " + name + "." if ok else
+                                "No audio output. Check your sound service or install paplay, pw-play or aplay.")
+            voices.play(cues.get_active_id(), preview=True, callback=lambda ok: GLib.idle_add(feedback, ok))
+
+        test = button("Listen", preview)
+
+        def update(widget=None):
+            if widget:
+                try:
+                    voices.choose(banks.get_active_id())
+                    detail.set_text("Sound preference saved. Alerts stay visible.")
+                except (ValueError, OSError) as exc:
+                    detail.set_text("Sound preference could not be saved. " + safe(exc))
+                    with banks.handler_block(changed):
+                        banks.set_active_id(voices.selected())
+            test.set_sensitive(banks.get_active_id() != "off")
+            cues.set_sensitive(test.get_sensitive())
+
+        changed = banks.connect("changed", update)
+        update()
+        put(line, banks, cues, test)
+        put(body, line, detail)
+        return panel
+
     def settings_page(self, name, settings):
         page = box(True, 12)
         holder = box(True, 10)
@@ -1302,6 +1323,8 @@ class Window(Gtk.Window):
         if not HOME_ONLY:
             put(page, label("Save settings applies both pages. You can try the defaults before saving.",
                             role="muted", wrap=True))
+        if name == "Protection":
+            put(page, self.audio_controls())
         if name == "Advanced":
             self.scope = label(wrap=True, role="muted")
             self.model_info = label(wrap=True, role="muted")
@@ -1586,6 +1609,10 @@ class Window(Gtk.Window):
                                (not SYSTEM_APP and not HOME_ONLY and not d.get("managed")
                                 and not Path("/usr/lib/hearthav").exists() and not d["active"]
                                 and d.get("audit", {}).get("valid") is not False))
+        if (self.watcher and not self.stopping and not self.watch_ready and d.get("active")
+                and d.get("pid") == self.watcher.pid and d.get("engine")):
+            self.watch_ready = True
+            voices.play("activate")
         if self.watcher and d["active"] and self.result.get_text().startswith("Starting checks."):
             self.result.set_text("Keep this window open to watch for changes.")
         self.watch.set_sensitive(not self.stopping)
@@ -1781,6 +1808,9 @@ class Window(Gtk.Window):
             text=title,
         )
         dialog.format_secondary_text(safe(message))
+        for child in dialog.get_message_area().get_children():
+            if isinstance(child, Gtk.Label):
+                alloy.keep_name(child)
         dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, action, Gtk.ResponseType.OK)
         dialog.set_default_response(Gtk.ResponseType.CANCEL)
         ok = dialog.run() == Gtk.ResponseType.OK
@@ -1802,6 +1832,7 @@ class Window(Gtk.Window):
         ):
             def move():
                 vault.isolate(Path(path), sha)
+                voices.play("quarantined")
                 return "File moved to quarantine. Choose Restore… in Activity to get it back."
             self.background(move)
 
@@ -1829,7 +1860,11 @@ class Window(Gtk.Window):
                 info["path"] + "   ·   Restore only if you trust this file.",
                 "Restore",
             ):
-                self.background(lambda: "Restored  " + safe(vault.restore(key)))
+                def move():
+                    path = vault.restore(key)
+                    voices.play("restored-file")
+                    return "Restored  " + safe(path)
+                self.background(move)
         except (OSError, KeyError, ValueError, RuntimeError, sqlite3.Error) as exc:
             self.result.set_text("Restore failed. " + safe(exc))
 
@@ -1875,13 +1910,16 @@ class Window(Gtk.Window):
             return True
         self.result.set_text("Background checks stopped." if self.stopping else
                              "Background checks stopped unexpectedly. Check Activity and try Test scanner in Quick guide.")
+        if self.watch_ready or not self.stopping:
+            voices.play("deactivate" if self.stopping else "protection-lost")
+        self.watch_ready = False
         self.watcher = None
         self.stopping = False
         self.refresh()
         return False
 
     def start(self, *args):
-        if self.job or self.busy:
+        if self.job or self.busy or self.offline_busy:
             self.result.set_text("Please wait for the current task to finish.")
             return
         try:
@@ -1894,6 +1932,8 @@ class Window(Gtk.Window):
             self.result.set_text("Couldn’t start the scanner. " + safe(exc))
             return
         self.testing = args[0] == "self-test"
+        if not self.testing:
+            voices.play("scan-start")
         self.spinner.start()
         self.review_scan.hide()
         self.result.set_text("Testing the scanner with harmless files…" if self.testing else
@@ -1947,6 +1987,18 @@ class Window(Gtk.Window):
                 message = "Scan incomplete. Check Activity for files that couldn’t be fully checked."
         else:
             message = "Couldn’t finish the scan. " + last
+        if code < 0:
+            cue = "scan-stopped"
+        elif self.testing:
+            cue = "test-failed" if code else "setup-ready"
+        elif not code:
+            cue = "scan-finished"
+        elif re.search(r"[1-9][0-9]* signature hits", last):
+            cue = "match"
+        else:
+            cue = "review" if code == 1 else "incomplete"
+        if not (SYSTEM_APP and show_results and cue in ("match", "review")):
+            voices.play(cue)
         self.review_scan.set_visible(show_results)
         self.result.set_text(message)
         self.refresh()
@@ -1957,6 +2009,9 @@ class Window(Gtk.Window):
             self.job.terminate()
 
     def before_close(self, *_):
+        if self.offline_busy:
+            self.result.set_text("Wait for offline preparation to finish before closing.")
+            return True
         if self.job or self.watcher:
             return not self.confirm("Stop checks and close HearthAV?",
                                     "Closing this window stops the checks you started here. "
