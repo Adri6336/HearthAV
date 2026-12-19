@@ -47,6 +47,28 @@ Choose **Quick scan** to check Downloads, Desktop and local programs. To check a
 | **Something needs review** | Leave the file closed. Choose **See results** and select the warning in **Activity** for advice. |
 | **Scan incomplete** | Check **Activity** for files HearthAV couldn’t fully read. They may be too large, locked or password-protected. |
 
+## What HearthAV inspects (`HearthProbe` default engine)
+
+HearthAV enables **`HearthProbe`** by default across both the Python scanner ([scanner.py](HearthAV/scanner.py) + `HearthAV/hearthprobe*.py`) and the sandboxed zero-unsafe Rust worker ([hearth-probe](HearthAV/core/crates/hearth-probe/src/lib.rs) inside Landlock+seccomp [hearth-scan-worker](HearthAV/core/bins/hearth-scan-worker/src/main.rs)), supplementing ClamAV signatures with signature-independent deep file and runtime analysis:
+
+| Defense Layer | What it inspects by default |
+| --- | --- |
+| **Containers & polyglots (Stage 0)** | Multi-offset magic carving, triple polyglots (PNG/PDF/GIF/ELF + archive/script), and bounded in-memory unpacking for ZIP/ZIP64, TAR, GZIP, BZ2, XZ, `ar`/`.deb`, `cpio`, `.pyz`, and `.jar` (100:1 decompression-ratio and depth-8 caps). |
+| **Obfuscation & cryptanalysis (Stage 1)** | Gapless streaming scanning, 6-layer Base64/32/85/ASCII85/Hex/Octal/UTF-16/Unicode/ROT13/Caesar/char-array decoding, static shell/Python/JS variable folding, and single-byte, rolling/affine, and multi-byte XOR recovery. |
+| **Exotic languages & capability graphs (Stage 2)** | Language-agnostic Abstract Capability Graph across Bash, Python, JS/TS/ESM, Lua, Perl, Ruby, PHP, PowerShell, Awk, Tcl, Nix, PostScript, Guile, GNU m4, build/supply-chain files (`Makefile`, `CMakeLists.txt`, `meson.build`, `build.rs`, `setup.py`, `pyproject.toml`), desktop LOTL, and AI-agent configs. |
+| **Stripped binaries & bytecode (Stage 3)** | Zero-symbol ELF/eBPF parsing, x86-64/IA32/ARM64 static raw-syscall abstract slicing (including indirect registers, stack spills, and trampolines), localized 4 KiB entropy-dilution & RC4/import-starvation detection, `.rodata`/`.data` XOR recovery, and zero-execution `.pyc`/`.wasm`/`.class`/Lua bytecode parsers. |
+| **Unknown threats & runtime APT defense (Stages 4–5)** | Calibrated zero-IOC statistical obfuscation scoring, priority-pinned LRU + cross-lineage artifact taint + slow-and-low APT correlation in [hearth-fusion](HearthAV/core/crates/hearth-fusion/src/lib.rs), anti-poisoning bounded online learning in [adaptive.py](HearthAV/adaptive.py), IA32 compat telemetry in [sensor.bpf.c](HearthAV/core/bpf/sensor.bpf.c), and TCP Fast Open strict egress enforcement in [net_lsm.bpf.c](HearthAV/core/bpf/net_lsm.bpf.c). |
+
+### Measured evaluation summary (Rounds 0–5 R&D)
+
+Evaluated on a reproducible **2,693-file (`501.32 MiB`)** suite (`129` inert synthetic evasion/APT fixtures across Waves 1–4, `40` benign lookalikes, **`2,500` real Linux OS files**, and `24` parser-DoS fuzz fixtures) — see full methodology, ablation studies, and limitations in the research reports below:
+
+- **Production Landlock+seccomp `hearth-scan-worker` (`hearth-probe` + YARA-X):** `128/129` (`99.22%`) content-only TPR (`100%` combined with `scanner.py` filename checks), **`0/2,500` (`0.00%`) real-OS FPR** (95% Clopper-Pearson UCB `0.120%`), `0/40` lookalike FPR, `24/24` fuzz pass (`8.60 ms` max), `~58 MiB` RSS vs. ClamAV's `980 MiB` (`0/71` synthetic TPR at `4.32 MB/s`).
+- **Standalone zero-unsafe Rust `hearth-probe-rs`:** `129/129` (`100%`) TPR, **`0/2,500` real-OS FPR**, **`304.9 MB/s`** (`71.4×` ClamAV), `0.20 / 2.11 ms` p50/p95 latency, `46.7 MiB` RSS, `75.0%` (`15/20`) blind zero-shot TPR (`0/6` FPR) on unseen Wave 4 payloads.
+- **Automated regression suite:** `763/763` tests passing (`603` Python + `160` Rust workspace), `0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`, `#![forbid(unsafe_code)]` on `hearth-probe` and `hearth-fusion`.
+
+> **Honesty & scope note:** These measurements come from inert synthetic fixtures, offline telemetry replays, and 2,500 local Linux OS files — not live wild malware or a production field pilot. Note also that the prebuilt `HearthAV-Setup.run` bundle may lag source commits; build from source (`sh HearthAV/install.sh` or `build-core.py`) to run the latest `HearthProbe` core. See [Future Tests & Validation Roadmap](research/FUTURE_TESTS.md) for planned QEMU live-kernel, 50k-file multi-distro, air-gapped malware-zoo, `cargo-fuzz`, and field-pilot validation.
+
 ## Updates and removal
 
 HearthAV gets new threat lists automatically. On SteamOS, open the app while online to let it check. For a new version of the app, close HearthAV, open the new installer and choose **Update or change**. Use the same option to change your settings.
@@ -75,8 +97,8 @@ The [installer build guide](HearthAV/README.md#for-administrators-and-developers
 - [Private reports and audit tools](HearthAV/AUDIT.md) · [Example reports](HearthAV/example-report/) · [Recovery](HearthAV/RECOVERY.md) · [Protecting backups](HearthAV/PRESERVATION.md)
 - [Security review](HearthAV/SECURITY.md) · [Defense audit](HearthAV/DEFENSE-AUDIT.md) · [Rollout evidence](benchmarks/rollout.md) · [GNU GPL v2](HearthAV/LICENSE)
 
-### Next-generation `HearthProbe` deep inspection & security research
+### Security research & future testing
 
-HearthAV enables **`HearthProbe`** by default across both the main Python scanner (`HearthAV/scanner.py` + `HearthAV/hearthprobe*.py`) and the sandboxed Rust scan worker (`HearthAV/core/crates/hearth-probe/` inside Landlock+seccomp `hearth-scan-worker`), alongside hardened APT intrusion correlation (`hearth-fusion`), anti-poisoning local learning (`adaptive.py`), and eBPF/firewall fixes (`sensor.bpf.c`, `net_lsm.bpf.c`).
-
-- [Master Research Report (Rounds 0–5 Red-Team vs Blue-Team R&D)](research/RESEARCH_REPORT.md) · [Future Tests & Validation Roadmap](research/FUTURE_TESTS.md) · [Research Directory & Reproducible Benchmarks](research/README.md)
+- [Master Research Report (Rounds 0–5 Red-Team vs Blue-Team R&D)](research/RESEARCH_REPORT.md) — Complete scientific methodology, benchmarks, ablation study, and hypothesis scorecard (`H1–H18`)
+- [Future Tests & Validation Roadmap](research/FUTURE_TESTS.md) — Recommended QEMU kernel/BPF, 50k-file multi-distro, malware-zoo, differential fuzzing, and field-pilot tests
+- [Research Directory & Reproducible Benchmarks](research/README.md) — Reproducible corpus generators, evaluation harness, per-round lab reports, and standalone prototypes
