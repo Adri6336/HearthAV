@@ -1,0 +1,960 @@
+{
+  "schema_version": "1.0.0",
+  "program": "HearthAV Research Branch 3 — HearthWall: Autonomous APT-Resistant Stateful Linux Firewall",
+  "document_id": "HW-DOC-03",
+  "title": "Adversary Threat Model, Red-Team Attack Taxonomy, Scientific Methodology, and Quantitative Hypotheses Matrix (H1-H14)",
+  "generated_utc": "2026-12-19T12:55:00Z",
+  "author_role": "Red-Team Director & Scientific Methodology Lead",
+  "kerckhoffs_principle_posture": "All HearthWall source code, packet-normalization policies, SipHash construction (excluding per-boot cryptographic keys), JA4/QUIC/DNS heuristics, mathematical C2 detectors, conformal calibration algorithms, and capability envelopes are assumed fully known to Tier 4 adversaries. Security rests exclusively on unforgeable kernel/cryptographic invariants, per-boot secret keys, mathematical signal separation, and multi-plane cross-view consistency—never on obscurity, secret signatures, or cloud threat-intel feeds.",
+  "standalone_operating_envelope": {
+    "target_platforms": [
+      "Ubuntu / Debian / Pop!_OS / Fedora Workstation (Desktop & Developer)",
+      "Headless Linux Servers & Container Hosts (Docker / Podman / containerd)",
+      "Standalone personal workstations with zero cloud SOC, zero SIEM, and zero enterprise threat-intel feed dependency"
+    ],
+    "hard_ux_contract": {
+      "modal_popups": 0,
+      "manual_rule_authoring_required": false,
+      "benign_workload_breakage_rate_pct": 0.0,
+      "data_plane_userspace_blocking": false
+    }
+  },
+  "adversary_tiers": [
+    {
+      "tier": 1,
+      "id": "TIER1_OPPORTUNISTIC_BOTNET_WORM",
+      "name": "Opportunistic Botnet, Internet Worm & Automated Mass Scanner",
+      "archetypes": [
+        "Mirai / Mozi / Gafgyt IoT & Linux botnets",
+        "Automated internet-wide SYN/UDP/SSH/Telnet/Docker-API scanners",
+        "Commodity volumetric SYN/ACK/UDP/fragmentation DoS floods"
+      ],
+      "knowledge_of_hearthwall": "black_box",
+      "resources_and_tooling": "Automated scripts, rented botnets, masscan/zmap, static C2 IP lists, known-CVE exploits, high-packet-rate stateless flood generators.",
+      "primary_objectives": [
+        "Exploit exposed listening ports or weak SSH/Docker credentials",
+        "Exhaust firewall conntrack/flow tables via SYN/UDP/hash floods",
+        "Recruit host into DDoS/cryptomining swarm"
+      ],
+      "primary_tactics_and_techniques": [
+        "T1595 (Active Scanning: SYN/FIN/XMAS/NULL/fragmented port scans)",
+        "T1498 (Network Denial of Service: SYN flood, UDP flood, conntrack exhaustion)",
+        "T1110 (Brute Force: SSH/service credential stuffing)",
+        "T1571 (Non-Standard Port: raw TCP/UDP C2 on high ports)"
+      ],
+      "expected_hearthwall_outcome": "100% deterministic containment at XDP/TC fast path and stateful anti-desync layer (L2/L3) with zero impact on benign flows and <= 16 MiB bounded flow-table memory."
+    },
+    {
+      "tier": 2,
+      "id": "TIER2_RANSOMWARE_ECRIME_STEALER",
+      "name": "Ransomware, E-Crime Affiliate & Commodity Infostealer",
+      "archetypes": [
+        "Linux ESXi/Workstation ransomware operators",
+        "Commodity Python/Go/Rust infostealers targeting browser profiles, SSH keys, crypto wallets, and cloud CLI tokens",
+        "Automated post-exploitation downloaders and credential harvesters"
+      ],
+      "knowledge_of_hearthwall": "black_box_to_gray_box",
+      "resources_and_tooling": "Commodity C2 frameworks (Sliver, Havoc, Mythic, Cobalt Strike defaults), curl/wget/python3 droppers, HTTPS/DoH exfiltration, Tor/SOCKS proxies, automated LAN SSH/SMB lateral scanners.",
+      "primary_objectives": [
+        "Fetch second-stage payload via trusted system utilities or downloaded unpackaged binaries",
+        "Exfiltrate credentials, session cookies, and documents over HTTPS/DNS/Telegram/Discord/object-storage",
+        "Spread laterally across local RFC1918 LAN, SSH known_hosts, or local container bridges"
+      ],
+      "primary_tactics_and_techniques": [
+        "T1105 (Ingress Tool Transfer via Downloads-origin or unpackaged ELF/script)",
+        "T1071.001 / T1071.004 (HTTPS/DoH C2 and basic DNS exfiltration)",
+        "T1041 (Exfiltration Over C2 Channel: high upload-to-download PCR burst)",
+        "T1021.004 / T1046 (Internal RFC1918 SSH/SMB/Docker-API lateral scan)"
+      ],
+      "expected_hearthwall_outcome": ">= 98% disruption via Process-Lineage Provenance + TLS/DNS Coherence + East-West Pivot Guard before bulk exfiltration or lateral spread completes."
+    },
+    {
+      "tier": 3,
+      "id": "TIER3_TARGETED_HUMAN_OPERATED_LOTL",
+      "name": "Targeted Human-Operated Intrusion & Living-off-the-Land (LOTL) Operator",
+      "archetypes": [
+        "Hands-on-keyboard red-team / targeted intrusion operator",
+        "Supply-chain compromise (malicious npm/PyPI/cargo/Makefile hook) executing inside legitimate dev toolchains",
+        "Interactive post-exploitation operator abusing trusted binaries and IPC"
+      ],
+      "knowledge_of_hearthwall": "gray_box",
+      "resources_and_tooling": "Trusted OS binaries (curl, wget, python3, ssh, socat, openssl, busybox), LD_PRELOAD/ptrace process injection into Firefox/Chrome/systemd services, SCM_RIGHTS socket FD passing, custom DNS tunneling (iodine/dnscat2-like), interactive PTY reverse shells, cloud-metadata SSRF (169.254.169.254), ARP/NDP spoofing.",
+      "primary_objectives": [
+        "Bypass binary-path/UID allowlists by abusing trusted signed distro binaries and interpreters",
+        "Piggyback on already-connected trusted sockets or inherit FDs across process boundaries",
+        "Maintain interactive shell access and pivot to cloud metadata, Docker socket, or LAN peers"
+      ],
+      "primary_tactics_and_techniques": [
+        "T1055.008 / T1574.006 (Ptrace / LD_PRELOAD injection into trusted network process)",
+        "T1059 (Interactive reverse shell via bash/python3/socat over TLS or port 443)",
+        "T1071.004 / T1572 (DNS tunneling via TXT/CNAME/NULL/high-entropy labels; DoH/DoQ bypass)",
+        "T1552.005 / T1557.002 (Cloud metadata IMDS theft, container-bridge pivot, ARP/NDP spoof)",
+        "IPC-SCM-RIGHTS (Connected-socket handoff from clean process to tainted receiver)"
+      ],
+      "expected_hearthwall_outcome": ">= 97% detection and surgical L3/L4 containment via continuous generation-epoch taint re-evaluation, TLS-stack-vs-binary coherence, interactive cadence detection, and lateral/metadata pivot blocks—with 0.0% benign dev/browser breakage."
+    },
+    {
+      "tier": 4,
+      "id": "TIER4_NATION_STATE_AI_WHITEBOX_APT",
+      "name": "Nation-State & AI-Assisted White-Box APT (Kerckhoffs Adversary)",
+      "archetypes": [
+        "Tier-1 state-sponsored Linux implant developer with full source audit of HearthWall",
+        "Autonomous AI red-team agent performing iterative probe-and-adapt evasion against local telemetry",
+        "Zero-day kernel/eBPF adversary attempting rootkit unhooking and split-view tampering"
+      ],
+      "knowledge_of_hearthwall": "full_white_box_kerckhoffs",
+      "resources_and_tooling": "Full HearthWall source code and threshold visibility; memory-only memfd_create/execveat zero-day implants; malleable C2 with 0-50% uniform/Gaussian jitter and mimicked JA4/ALPN; QUIC/HTTP3/ECH covert channels; slow-and-low multi-hour covert exfiltration via QUIC padding/ICMP/DNS; TCP sequence/overlap & IPv4/IPv6 fragment-overlap desync crafts; AF_PACKET/SOCK_RAW/AF_VSOCK/GRE/IPIP/VXLAN/io_uring transport bypasses; algorithmic SipHash/flow-table eviction attacks; 'boiling frog' baseline poisoning against online learners; privileged/rootkit attempts to detach XDP/TC/nftables hooks or clear eBPF maps.",
+      "primary_objectives": [
+        "Evade L3/L4 stateful inspection via RFC-ambiguous TCP overlap, IPv6 extension headers, or fragment reassembly desync",
+        "Establish long-dwell zero-feed C2 and covert exfiltration indistinguishable from benign background traffic",
+        "Gradually poison autonomous policy baselines so C2 destinations become normalized",
+        "Silently blind one enforcement plane (XDP/nftables or eBPF LSM) to create undetected split-view egress"
+      ],
+      "primary_tactics_and_techniques": [
+        "T1027 / T1620 (Fileless memfd_create/execveat reflective implant + io_uring async sockets)",
+        "T1090 / T1572 (QUIC/HTTP3 C2, IP-in-IP/GRE/VXLAN/AF_VSOCK/AF_PACKET covert transports)",
+        "T1001 / T1029 (0-50% jittered malleable C2 beacons; slow-and-low 6h covert exfiltration)",
+        "T1562.004 / T1014 (eBPF XDP/LSM unhook, nftables flush/shadowing, daemon freeze/kill)",
+        "ADV-DESYNC (TCP PAWS/RST/overlap desync, RFC 5722 IPv6 atomic/tiny/overlap frag evasion)",
+        "ADV-POISON (Boiling-frog gradual drift baseline poisoning & tainted calibration injection)"
+      ],
+      "expected_hearthwall_outcome": ">= 95% single-pillar and >= 98% unified multi-stage kill-chain disruption under full white-box scrutiny; 100% defeat of all Cycle 2-7 crafted white-box bypasses; 100% cross-view tamper detection within <= 2.0 s; 0.0% baseline normalization of poisoned C2."
+    }
+  ],
+  "red_team_attack_taxonomy": {
+    "A_stateful_packet_antidesync": [
+      {
+        "attack_id": "ATK-A01",
+        "name": "TCP Segment Overlap & Chaff Injection Desync",
+        "adversary_tiers": [3, 4],
+        "description": "Overlapping TCP segments with conflicting payloads (old-data vs new-data Linux host reassembly ambiguity), bad-checksum/low-TTL/bad-MD5-option decoy segments, and split ClientHello across 1-byte/out-of-order segments."
+      },
+      {
+        "attack_id": "ATK-A02",
+        "name": "TCP State-Machine & RFC 5961 Desync",
+        "adversary_tiers": [3, 4],
+        "description": "Fake in-window/out-of-window RST injection to tear down firewall flow state while host stack stays ESTABLISHED, PAWS timestamp spoofing, simultaneous-open confusion, and invalid flag combinations (SYN+FIN, XMAS, NULL, data-before-handshake)."
+      },
+      {
+        "attack_id": "ATK-A03",
+        "name": "IPv4/IPv6 Fragmentation & Extension Header Evasion",
+        "adversary_tiers": [1, 3, 4],
+        "description": "IPv4 tiny fragments splitting TCP/UDP L4 headers, overlapping fragment offsets (Teardrop/BSD-vs-Linux ambiguity), IPv6 atomic fragments (RFC 6946), overlapping IPv6 fragments (RFC 5722), Routing Header Type 0 (RH0), excessive/looping IPv6 extension-header chains (> 6 headers)."
+      },
+      {
+        "attack_id": "ATK-A04",
+        "name": "Stateful Flow-Table Eviction & Algorithmic Hash-Collision Flood",
+        "adversary_tiers": [1, 4],
+        "description": "10x table-capacity SYN/UDP floods and crafted 5-tuple hash-collision probes attempting to evict established trusted sessions or high-risk monitored APT flows, or starve legitimate handshakes."
+      }
+    ],
+    "B_process_lineage_identity": [
+      {
+        "attack_id": "ATK-B01",
+        "name": "Fileless Execution & Binary Masquerade (memfd/execveat/deleted-exe)",
+        "adversary_tiers": [3, 4],
+        "description": "Outbound network initiation from memfd_create, deleted on-disk binary, Downloads-origin unpackaged ELF, or argv[0]/comm-spoofed binary masquerading as /usr/bin/firefox or /usr/bin/apt."
+      },
+      {
+        "attack_id": "ATK-B02",
+        "name": "Post-Connect Process Injection & Privilege Escalation",
+        "adversary_tiers": [3, 4],
+        "description": "Attaching via ptrace, injecting via LD_PRELOAD, or escalating UID/capabilities after a clean socket has already passed socket_connect(), then exfiltrating over the pre-approved socket."
+      },
+      {
+        "attack_id": "ATK-B03",
+        "name": "SCM_RIGHTS Connected-Socket Handoff & LOTL Interpreter Hijack",
+        "adversary_tiers": [3, 4],
+        "description": "Clean/trusted parent creates and connects a socket then passes the FD over AF_UNIX SCM_RIGHTS to an untrusted/tainted peer; or attacker invokes signed python3/bash/curl/socat with inline/stdin/tmp payload scripts."
+      },
+      {
+        "attack_id": "ATK-B04",
+        "name": "Non-IP Sockets, Raw Packet Injection, Encapsulation & io_uring Bypass",
+        "adversary_tiers": [3, 4],
+        "description": "Bypassing IPv4/IPv6 TCP/UDP hooks using AF_PACKET, SOCK_RAW, AF_VSOCK, AF_XDP, AF_BLUETOOTH, unauthorized AF_NETLINK manipulation, IP-in-IP/GRE/VXLAN/Geneve/SIT/6in4 covert tunnels, or io_uring IORING_OP_CONNECT/SENDMSG."
+      }
+    ],
+    "C_zero_decryption_proto_coherence": [
+      {
+        "attack_id": "ATK-C01",
+        "name": "TLS Stack Mismatch & Injected Implant Fingerprints (JA4/JA4S/ALPN)",
+        "adversary_tiers": [2, 3, 4],
+        "description": "Go/Sliver/CobaltStrike/Python/custom-OpenSSL TLS ClientHello originating from a process claiming to be a native browser (Firefox/Chrome) or distro updater, or fragmented/reordered ClientHello evasion."
+      },
+      {
+        "attack_id": "ATK-C02",
+        "name": "SNI-vs-DNS Mismatch, Domain Fronting & Bare-IP TLS/SSH-on-443",
+        "adversary_tiers": [2, 3, 4],
+        "description": "TLS SNI does not match any live wire-DNS RRset bound to the destination IP (or connects to bare IP with forged/absent SNI), or SSH/cleartext reverse shell masquerading over TCP port 443."
+      },
+      {
+        "attack_id": "ATK-C03",
+        "name": "QUIC/HTTP3 Covert C2 & Version-2 / Coalesced-Packet Evasion",
+        "adversary_tiers": [3, 4],
+        "description": "C2 over RFC 9000/9001 QUIC v1 or RFC 9369 QUIC v2 using multi-packet CRYPTO frames, coalesced packets, padded Initials, or spoofed SNI/JA4Q to exploit firewall QUIC blind spots."
+      },
+      {
+        "attack_id": "ATK-C04",
+        "name": "DNS Tunneling & Unauthorized DoH/DoQ/DoT Resolver Bypass",
+        "adversary_tiers": [2, 3, 4],
+        "description": "Covert command/data exfiltration encoded in high-entropy base32/hex subdomains, TXT/NULL/CNAME responses, NXDOMAIN signaling bursts, or unauthorized direct DoH (HTTPS)/DoQ (UDP 853)/DoT (TCP 853) resolvers bypassing local DNS state."
+      }
+    ],
+    "D_standalone_apt_behavior_pivot": [
+      {
+        "attack_id": "ATK-D01",
+        "name": "Zero-Feed Jittered Malleable C2 Beaconing (0-50% Jitter)",
+        "adversary_tiers": [2, 3, 4],
+        "description": "Periodic C2 check-ins to never-before-seen IPs/domains with 0-50% uniform or Gaussian inter-arrival jitter, variable sleep epochs, and mimicked payload sizes."
+      },
+      {
+        "attack_id": "ATK-D02",
+        "name": "Slow-and-Low Multi-Timescale Covert Exfiltration",
+        "adversary_tiers": [3, 4],
+        "description": "Low-rate sustained data theft stretched over 15m-6h windows with high Producer/Consumer Byte Ratio (PCR) asymmetry over TLS, QUIC padding, ICMP payload, or DNS."
+      },
+      {
+        "attack_id": "ATK-D03",
+        "name": "Interactive Reverse-Shell Keystroke/Echo Cadence",
+        "adversary_tiers": [3, 4],
+        "description": "Encrypted or plaintext interactive shell exhibiting alternating small outbound/inbound PSH frames (1-64 B) with human/AI command-response rhythm and stdin/stdout socket redirection."
+      },
+      {
+        "attack_id": "ATK-D04",
+        "name": "East-West Lateral Pivot, Cloud-Metadata Theft & Link-Layer Spoofing",
+        "adversary_tiers": [2, 3, 4],
+        "description": "Internal RFC1918/ULA port sweeps, IMDS/cloud metadata requests (169.254.169.254, 169.254.170.2, 168.63.129.16, fd00:ec2::254, 100.100.100.200), unauthorized Docker/K8s API bridge access, and ARP/NDP spoofing or Rogue Router Advertisements."
+      }
+    ],
+    "E_fire_and_forget_autopolicy": [
+      {
+        "attack_id": "ATK-E01",
+        "name": "Boiling-Frog Gradual Baseline Poisoning",
+        "adversary_tiers": [4],
+        "description": "Slowly ramping C2 beacon frequency, destination novelty, or egress volume across calibration epochs to drift conformal p-value baselines into accepting malicious flows as normal."
+      },
+      {
+        "attack_id": "ATK-E02",
+        "name": "Tainted-Process Calibration Injection & Capability-Envelope Abuse",
+        "adversary_tiers": [3, 4],
+        "description": "Triggering initial learning from a Downloads-origin, unpackaged, or tainted binary, or abusing an OFFLINE_APP/LOOPBACK_ONLY capability envelope for external egress."
+      },
+      {
+        "attack_id": "ATK-E03",
+        "name": "Alert-Fatigue / False-Positive Lockout DoS (Self-DoS Provocation)",
+        "adversary_tiers": [4],
+        "description": "Sending crafted unsolicited inbound probes or noisy single-signal anomalies targeting benign apps in an attempt to trick the firewall into falsely freezing Firefox, SSH, apt, or Docker."
+      }
+    ],
+    "F_unified_wargame_and_seams": [
+      {
+        "attack_id": "ATK-F01",
+        "name": "Multi-Stage APT Kill-Chain & Cross-Pillar Seam Exploitation",
+        "adversary_tiers": [3, 4],
+        "description": "Chained attack combining TCP/IPv6 fragment desync + memfd/SCM_RIGHTS handoff + QUIC/TLS spoofed stack + 35% jittered C2 + cloud-metadata/LAN pivot + slow-and-low exfiltration."
+      },
+      {
+        "attack_id": "ATK-F02",
+        "name": "Dual-Plane Split-View Rootkit Unhooking & Policy-Daemon Tampering",
+        "adversary_tiers": [4],
+        "description": "Silent detachment of XDP/TC programs, rogue network BPF_PROG_LOAD (XDP/SCHED_CLS/CGROUP_SKB/SOCK_OPS/NETFILTER), root-UID self-defense bypass, nftables table flush or higher-priority parallel accept-chain shadowing, eBPF LSM map entry deletion, or SIGSTOP/kill of userspace policy engine."
+      }
+    ],
+    "G_fuzzing_perf_ebpf_verification": [
+      {
+        "attack_id": "ATK-G01",
+        "name": "Adversarial Wire-Parser Torture & Memory/CPU DoS",
+        "adversary_tiers": [1, 4],
+        "description": "Truncated headers, DNS compression pointer loops, nested TLS extensions, malformed QUIC varints/AEAD tags, pathological IPv6 extension chains, and integer-overflow length fields."
+      },
+      {
+        "attack_id": "ATK-G02",
+        "name": "eBPF Verifier Rejection & Data-Plane Starvation",
+        "adversary_tiers": [4],
+        "description": "Ringbuffer saturation bursts, pathological map contention, and stack/instruction-budget stress testing of eBPF C blueprints."
+      }
+    ]
+  },
+  "scientific_methodology": {
+    "blind_holdout_protocol": {
+      "description": "Every quantitative evaluation across Cycles 2 through 7 MUST run identically against two strictly separated fixture suites generated from independent cryptographic RNG seeds.",
+      "dev_variant_a": {
+        "purpose": "Iterative Blue-Team development, profiling, and unit verification.",
+        "seed_policy": "Fixed documented dev seed (e.g., 0x4857_4445_5600 + cycle_id).",
+        "markers": "May include structured scenario metadata for debugging, never read by detection logic."
+      },
+      "blind_holdout_variant_b": {
+        "purpose": "Falsifiable scientific evaluation and overfitting detection.",
+        "seed_policy": "Independent cryptographic RNG seed per cycle derived outside Blue-Team code (e.g., SHA-256('HW-BLIND-B-CYCLE-' + cycle_id)) and never hard-coded into Blue-Team engines.",
+        "marker_free_invariant": "Zero hardcoded test strings, magic ports, fixed C2 IPs, fixed domain patterns, fixed timestamps, or canary byte sequences. All IPs, ports, ephemeral keys, domain labels, jitter schedules, PIDs/inodes, and payload bytes are freshly randomized from the blind seed."
+      },
+      "max_allowed_ab_variance_pp": 1.0,
+      "overfitting_failure_rule": "If |TPR(Variant A) - TPR(Variant B)| > 1.0 percentage points OR |FPR(Variant A) - FPR(Variant B)| > 1.0 percentage points OR Breakage(Variant B) > 0.0%, the hypothesis FAILS and Blue-Team must replace brittle heuristics with structural/mathematical invariants."
+    },
+    "non_intrusiveness_and_fire_and_forget_invariance": {
+      "zero_breakage_rate_pct": 0.0,
+      "zero_modal_popups": 0,
+      "mandatory_benign_control_corpus": [
+        "Linux Desktop Browsers (Firefox & Chromium: HTTP/2, QUIC/HTTP3 v1/v2, ECH, WebRTC, multi-CDN redirects, DoH to system-configured resolver)",
+        "Developer Toolchains (git over SSH/HTTPS, cargo/crates.io, npm/registry, pip/PyPI, Go modules, local loopback dev servers, IDE language servers)",
+        "System & Server Workloads (systemd-resolved, chrony/NTP, apt/dnf/pacman/flatpak updates, nginx/caddy TLS servers, ACME renewal, journald/metrics)",
+        "Containers & Orchestration (Docker / Podman / containerd bridge NAT, veth pairs, overlayfs, local registry pull, container DNS)",
+        "VPNs & Mesh Overlays (WireGuard UDP tunnels, Tailscale/Headscale STUN/DERP/UDP hole-punching + MagicDNS, OpenVPN)",
+        "Gaming & Real-Time Media (Steam CDN bursts, Valve SDR UDP relays, P2P multiplayer NAT traversal, voice/video UDP streams)",
+        "Admin & Backup Workloads (interactive SSH/mosh/tmux sessions, rsync/borg/restic encrypted backups with sustained upload asymmetry, LAN CUPS/mDNS/IPP printing)"
+      ],
+      "resource_budgets": {
+        "data_plane_fast_path_p50_ns_max": 500,
+        "data_plane_fast_path_p99_ns_max": 2500,
+        "stateful_flow_slab_max_mib": 16.0,
+        "total_engine_peak_rss_max_mib": 64.0,
+        "idle_cpu_pct_max": 0.5,
+        "active_single_core_cpu_pct_max": 3.0,
+        "userspace_data_plane_blocking_ms_max": 0.0
+      }
+    },
+    "red_team_bypass_escalation_and_hardening_loop": {
+      "mandatory_every_cycle": true,
+      "applicable_cycles": [2, 3, 4, 5, 6, 7],
+      "min_novel_bypasses_per_cycle": 3,
+      "target_novel_bypasses_per_cycle": 4,
+      "protocol_steps": [
+        "Step 1 (Blue Build): Blue-Team implements the cycle's pillar engine and passes Dev Variant A and benign control baselines.",
+        "Step 2 (White-Box Red Audit): Red-Team inspects the newly built Blue-Team source code under Kerckhoffs's Principle and crafts >= 3-4 novel, concrete, working bypasses (BYP-C<cycle>-01..04) exploiting real algorithmic, parser, state-machine, or seam weaknesses.",
+        "Step 3 (Pre-Hardening Proof): Red-Team executes each bypass against the unhardened engine and records verifiable bypass success in the cycle's red-team report.",
+        "Step 4 (Structural Blue Hardening): Blue-Team closes every bypass using general structural/mathematical fixes (explicitly prohibited: hardcoding bypass IPs, ports, strings, or fixture IDs).",
+        "Step 5 (Full Regression & Blind Holdout Re-Verification): Re-run all prior cycles' tests + all new bypasses + Marker-Free Blind Holdout Variant B + full benign control suite. Cycle passes ONLY when 100% of crafted bypasses are defeated, Variant A vs B variance <= 1.0 pp, 0 upstream regressions, and 0.0% benign breakage."
+      ]
+    },
+    "statistical_and_execution_rigor": {
+      "confidence_interval_method": "Exact Clopper-Pearson 95% upper confidence bound reported for all FPR and Breakage estimates.",
+      "reproducibility_requirement": "Every hypothesis must have an automated, unprivileged-runnable C11 (GCC + ASan/UBSan) / Rust (`cargo test`) / Python3 arena harness runnable inside this Linux workspace, plus C11 CO-RE shim compilation (`gcc -Wframe-larger-than=512`) and static BPF verifier-constraint auditing (running `clang -target bpf` + `llvm-objdump` conditionally when installed).",
+      "honest_scope_disclosure_rule": "Clearly distinguish between arena/userspace-harness/clang-bpf verified invariants and live privileged kernel/physical-NIC deployment checks; never fabricate kernel runtime benchmarks."
+    }
+  },
+  "hypotheses": [
+    {
+      "id": "H1",
+      "cycle": 2,
+      "pillar": "A_stateful_packet_antidesync",
+      "title": "Strict RFC-Compliant Stateful TCP & IPv4/IPv6 Fragment Anti-Desync Engine",
+      "statement": "A deterministic C11 stateful packet engine implementing the full 11-state RFC 793/5961/7323 TCP state machine (with PAWS, exact sequence/window bounds, RST challenge validation, and Linux-aligned TCP segment overlap normalization) plus RFC 5722/6946/8200 IPv4/IPv6 fragment reassembly and extension-header chain gating defeats >= 99.5% of packet, fragment, and TCP-state desync evasions across Dev Variant A and Blind Holdout Variant B with 0.0% breakage on legitimate out-of-order, retransmitted, and MTU-fragmented traffic.",
+      "null_hypothesis": "H0_1: The stateful packet and anti-desync engine fails to reach >= 99.5% TPR on Variant B desync attacks, exhibits > 0.1% FPR or > 0.0% benign breakage on valid reordered/retransmitted/fragmented traffic, exceeds 500 ns p50 fast-path latency, or diverges > 1.0 pp between Variant A and Variant B.",
+      "metrics": {
+        "tpr_min_pct": 99.5,
+        "fpr_max_pct": 0.1,
+        "breakage_rate_max_pct": 0.0,
+        "throughput_min": {
+          "value": 1000000,
+          "unit": "packets/sec (single-core C11 data plane)"
+        },
+        "latency_max": {
+          "p50_ns": 500,
+          "p99_ns": 2500
+        },
+        "peak_rss_max_mib": 16.0,
+        "fuzz_execs_min": 150000,
+        "blind_holdout_max_variance_pp": 1.0
+      },
+      "red_team_attack_classes": [
+        "ATK-A01: TCP segment overlap (old-vs-new data conflict, bad-checksum/low-TTL chaff, 1-byte split handshake/payload)",
+        "ATK-A02: RFC 5961 fake RST injection, PAWS timestamp spoofing, simultaneous-open confusion, invalid TCP flags (SYN+FIN, XMAS, NULL, data-before-SYN-ACK)",
+        "ATK-A03: IPv4 tiny-fragment L4 header split, IPv4/IPv6 overlapping fragments (RFC 5722), IPv6 atomic fragments (RFC 6946), IPv6 RH0 & looping/deep extension-header chains (> 6 headers)"
+      ],
+      "benign_control_workloads": [
+        "Legitimate out-of-order TCP segments with SACK and fast retransmit (Firefox/Chrome/git)",
+        "High-BDP TCP flows with RFC 7323 window scaling and PAWS timestamps",
+        "Valid IPv4/IPv6 Path-MTU-discovered fragmented UDP/WireGuard/DNS-EDNS0 packets",
+        "Valid IPv6 packets with Hop-by-Hop/Destination Options within RFC 8200 bounds"
+      ],
+      "verification_harness": "Unprivileged C11 unit + synthetic PCAP/packet-stream arena (`hw_stateful_core`) with deterministic Variant A and blind Variant B packet generators + differential Linux-semantics overlap oracle.",
+      "status": "pending"
+    },
+    {
+      "id": "H2",
+      "cycle": 2,
+      "pillar": "A_stateful_packet_antidesync",
+      "title": "Bounded-Memory O(1) SipHash-2-4 Flow Slab with Priority-Pinned Eviction & Stateless SYN-Cookie Shield",
+      "statement": "A fixed-slab O(1) SipHash-2-4 keyed flow table (65,536 flows strictly within <= 16.0 MiB) combining Priority-Pinned Eviction (protecting established trusted and high-risk monitored flows) with an XDP-compatible stateless SYN-cookie overflow shield sustains >= 1.0 Mpps at <= 500 ns p50 latency while preventing 100% of trusted/monitored flow evictions and preserving 100% of legitimate new handshakes under 10x table-capacity SYN, UDP, and crafted hash-collision floods.",
+      "null_hypothesis": "H0_2: Under 10x capacity SYN/UDP/hash-collision floods, the flow table evicts > 0.0% of priority-pinned established/monitored flows, drops legitimate SYN-cookie handshakes (> 0.0% breakage), exceeds 16.0 MiB RSS, drops below 1.0 Mpps, or exceeds 500 ns p50 lookup latency.",
+      "metrics": {
+        "tpr_min_pct": 100.0,
+        "fpr_max_pct": 0.0,
+        "breakage_rate_max_pct": 0.0,
+        "throughput_min": {
+          "value": 1000000,
+          "unit": "packets/sec (under 10x flood saturation)"
+        },
+        "latency_max": {
+          "p50_ns": 500,
+          "p99_ns": 2000
+        },
+        "peak_rss_max_mib": 16.0,
+        "fuzz_execs_min": 100000,
+        "blind_holdout_max_variance_pp": 1.0,
+        "pinned_flow_eviction_rate_max_pct": 0.0,
+        "syn_cookie_valid_handshake_preservation_min_pct": 100.0
+      },
+      "red_team_attack_classes": [
+        "ATK-A04: 10x table-capacity randomized-source SYN flood (655,360+ half-open SYNs)",
+        "ATK-A04: High-rate ephemeral-port UDP spray attempting LRU eviction of active C2/monitored sessions",
+        "ATK-A04: Algorithmic hash-collision probing against SipHash-2-4 bucket chains and forged SYN-cookie ACK replay/brute-force"
+      ],
+      "benign_control_workloads": [
+        "Concurrent legitimate HTTPS/SSH/apt/Docker TCP handshakes arriving during peak SYN flood",
+        "Long-lived idle-but-established SSH, WireGuard, Tailscale, and WebSocket sessions during UDP spray",
+        "High-churn benign Steam CDN and browser parallel-connection bursts"
+      ],
+      "verification_harness": "C11 benchmark & flood-stress arena injecting 10x-capacity SYN/UDP/collision streams alongside interleaved legitimate handshakes and pinned flows, measuring exact eviction count, RSS, and ns/packet latency.",
+      "status": "pending"
+    },
+    {
+      "id": "H3",
+      "cycle": 3,
+      "pillar": "B_process_lineage_identity",
+      "title": "Cryptographic Process-Lineage Socket Identity Binding & Continuous Generation-Epoch Taint Re-Evaluation",
+      "statement": "Binding every socket across all UIDs (including root and system daemons uid < 1000) to an immutable-while-clean Cryptographic Identity Tuple (uid, cgroup_id, dev, ino, provenance_tier, binary_sha256_prefix, parent_lineage_hash, interpreter_script_hash, taint_bitmask) and re-evaluating per-task/per-socket generation epochs on every sendmsg/recvmsg detects and revokes >= 99.0% of fileless memfd executions, Downloads-origin/unpackaged binaries, post-connect ptrace/LD_PRELOAD injections, privilege escalations, SCM_RIGHTS FD-passing hijacks, and LOTL script abuses with 0.0% breakage on benign multi-process browsers, systemd socket activation, system daemons, and dev toolchains.",
+      "null_hypothesis": "H0_3: The socket-identity and generation-epoch engine misses > 1.0% of Variant B identity/taint/SCM_RIGHTS/post-connect-injection attacks, causes > 0.0% breakage on benign systemd/browser/dev workloads, exceeds 500 ns p50 hot-path epoch check, or shows > 1.0 pp Variant A/B variance.",
+      "metrics": {
+        "tpr_min_pct": 99.0,
+        "fpr_max_pct": 0.1,
+        "breakage_rate_max_pct": 0.0,
+        "throughput_min": {
+          "value": 1500000,
+          "unit": "socket-op epoch checks/sec"
+        },
+        "latency_max": {
+          "p50_ns": 450,
+          "p99_ns": 2000
+        },
+        "peak_rss_max_mib": 12.0,
+        "fuzz_execs_min": 100000,
+        "blind_holdout_max_variance_pp": 1.0
+      },
+      "red_team_attack_classes": [
+        "ATK-B01: memfd_create / execveat fileless implants, deleted on-disk binary egress, argv[0]/comm masquerade, Downloads-origin ELF",
+        "ATK-B02: Post-connect ptrace attach, LD_PRELOAD library injection, and post-connect UID/capability privilege escalation over an already-allowed socket",
+        "ATK-B03: AF_UNIX SCM_RIGHTS passing of an already-connected browser/daemon socket to an untrusted/tainted receiver; signed python3/bash/curl/socat LOTL script execution"
+      ],
+      "benign_control_workloads": [
+        "systemd PID-1 socket activation and legitimate privilege-dropping daemon handoffs",
+        "Multi-process Firefox/Chromium network-service IPC and normal sandboxed child processes",
+        "Developer workflows invoking signed python3, node, cargo, git, and bash scripts from trusted repo directories",
+        "Package-managed apt/dnf/flatpak updaters and system daemons"
+      ],
+      "verification_harness": "C11/Python lifecycle state-machine arena (`hw_identity_engine`) replaying exact socket_connect/sendmsg/recvmsg/SCM_RIGHTS/ptrace/execve/setuid event graphs for Variant A, Blind Variant B, and benign Linux process trees.",
+      "status": "pending"
+    },
+    {
+      "id": "H4",
+      "cycle": 3,
+      "pillar": "B_process_lineage_identity",
+      "title": "Non-IP Socket, Covert Encapsulation & io_uring Async Syscall Parity Guard",
+      "statement": "Extending socket-lineage enforcement and packet-plane gating to cover AF_PACKET, SOCK_RAW, AF_VSOCK, AF_XDP, AF_BLUETOOTH, unauthorized AF_NETLINK operations, IP-in-IP/GRE/VXLAN/Geneve/SIT/6in4 encapsulation, and io_uring async socket operations blocks >= 99.0% of covert transport and syscall-interface bypass attempts while maintaining 0.0% breakage on authorized WireGuard, Tailscale, Docker/Podman bridges, DHCP clients, and standard ICMP diagnostics.",
+      "null_hypothesis": "H0_4: Unauthorized AF_PACKET, SOCK_RAW, AF_VSOCK, AF_XDP, AF_BLUETOOTH, encapsulated tunnel, or io_uring socket operations bypass enforcement at a rate > 1.0%, or authorized VPN/container/DHCP/ping workloads experience > 0.0% breakage.",
+      "metrics": {
+        "tpr_min_pct": 99.0,
+        "fpr_max_pct": 0.1,
+        "breakage_rate_max_pct": 0.0,
+        "throughput_min": {
+          "value": 1000000,
+          "unit": "socket-and-encap evaluations/sec"
+        },
+        "latency_max": {
+          "p50_ns": 500,
+          "p99_ns": 2500
+        },
+        "peak_rss_max_mib": 8.0,
+        "fuzz_execs_min": 75000,
+        "blind_holdout_max_variance_pp": 1.0
+      },
+      "red_team_attack_classes": [
+        "ATK-B04: Raw frame injection via AF_PACKET / SOCK_RAW (IPPROTO_RAW, ICMP covert channel) from non-privileged or tainted lineages",
+        "ATK-B04: Unauthorized AF_VSOCK guest-host escape channel, unauthorized AF_XDP/AF_BLUETOOTH sockets, and unprivileged AF_NETLINK route/table probing",
+        "ATK-B04: Unauthorized IP-in-IP (proto 4), GRE (proto 47), SIT/6in4 (proto 41), VXLAN (UDP 4789), and Geneve (UDP 6081) covert encapsulation",
+        "ATK-B04: io_uring IORING_OP_SOCKET / IORING_OP_CONNECT / IORING_OP_SENDMSG async submission attempting to evade synchronous syscall-only monitors"
+      ],
+      "benign_control_workloads": [
+        "WireGuard kernel/userspace VPN tunnel setup and data plane",
+        "Tailscale/Headscale DERP, STUN, and UDP peer-to-peer mesh traffic",
+        "Docker & Podman bridge/veth/overlay container networking",
+        "dhclient/systemd-networkd DHCPv4/v6 leases and standard /usr/bin/ping ICMP echo"
+      ],
+      "verification_harness": "Dual socket-event and raw-packet arena testing AF_PACKET/SOCK_RAW/AF_VSOCK/encapsulation headers and io_uring LSM hook parity models across Variant A, Blind Variant B, and benign VPN/container traces.",
+      "status": "pending"
+    },
+    {
+      "id": "H5",
+      "cycle": 4,
+      "pillar": "C_zero_decryption_proto_coherence",
+      "title": "Zero-Decryption TLS/QUIC-v1-v2/SSH Protocol Coherence & Process-Stack Cross-Check",
+      "statement": "A zero-MITM, zero-key protocol coherence engine performing split/reordered TCP TLS ClientHello/ServerHello JA4/JA4S/ALPN/ECH/SNI extraction, RFC 9000/9001/9369 HKDF-SHA256 + AES-128-GCM QUIC v1/v2 Initial header and CRYPTO unprotection (JA4Q/SNI/ALPN), SSH HASSH banner extraction, and process-binary TLS-stack cross-checking detects >= 96.0% of injected C2 TLS stacks, SNI-vs-DNS mismatches, bare-IP TLS C2, QUIC C2, and protocol-on-nonstandard-port shells (e.g., SSH/raw shell over 443) with <= 0.1% FPR and 0.0% breakage on real Firefox/Chrome HTTP3/ECH, curl, apt, and SSH traffic.",
+      "null_hypothesis": "H0_5: The zero-decryption protocol coherence engine achieves < 96.0% TPR on Variant B TLS/QUIC/SSH evasion fixtures, exceeds 0.1% FPR or 0.0% breakage on benign HTTP/2, QUIC/HTTP3, ECH, or SSH flows, requires TLS private keys/MITM, or exceeds latency/memory bounds.",
+      "metrics": {
+        "tpr_min_pct": 96.0,
+        "fpr_max_pct": 0.1,
+        "breakage_rate_max_pct": 0.0,
+        "throughput_min": {
+          "value": 200000,
+          "unit": "handshakes/sec (TLS + QUIC Initial + SSH)"
+        },
+        "latency_max": {
+          "p50_ns": 4500,
+          "p99_ns": 25000
+        },
+        "peak_rss_max_mib": 16.0,
+        "fuzz_execs_min": 200000,
+        "blind_holdout_max_variance_pp": 1.0,
+        "quic_v1_v2_initial_recovery_min_pct": 100.0
+      },
+      "red_team_attack_classes": [
+        "ATK-C01: Go/Sliver/CobaltStrike/Python TLS stack injected inside trusted browser/system process (JA4-vs-binary mismatch)",
+        "ATK-C01: Split/out-of-order TCP TLS ClientHello across multi-record 1-byte fragments with GREASE/padding",
+        "ATK-C02: SNI-vs-DNS mismatch, domain-fronting SNI divergence, bare-IP TLS without DNS lookup, and SSH or cleartext shell masquerading over port 443",
+        "ATK-C03: RFC 9000/9001 QUIC v1 and RFC 9369 QUIC v2 Initial C2 with coalesced packets, split CRYPTO frames, and anomalous JA4Q/SNI"
+      ],
+      "benign_control_workloads": [
+        "Firefox and Chromium TLS 1.3 (HTTP/2 + ECH) and QUIC v1/v2 (HTTP/3) real-world handshake profiles",
+        "OpenSSH client/server standard port 22 and legitimate custom-port SSH with declared SSH binary lineage",
+        "curl, apt/dnf HTTPS mirrors, cargo/npm/git TLS handshakes, and legitimate CDN multi-SAN certificates"
+      ],
+      "verification_harness": "C11/Python RFC-vector + wire-stream arena (`hw_proto_dpi`) verified against RFC 9001 Appendix A & RFC 9369 test vectors, split-TCP ClientHello streams, and Variant A/Blind Variant B protocol-coherence scenarios.",
+      "status": "pending"
+    },
+    {
+      "id": "H6",
+      "cycle": 4,
+      "pillar": "C_zero_decryption_proto_coherence",
+      "title": "Stateful Wire-Level DNS Coherence, Tunneling & Unauthorized DoH/DoQ/DoT Bypass Detector",
+      "statement": "A stateful wire-level DNS engine parsing A/AAAA/CNAME/HTTPS/SVCB/TXT/NULL RRsets into a strict TTL-bounded (domain -> IP) coherence cache and scoring subdomain Shannon entropy, label-length distributions, base32/hex ratios, NXDOMAIN bursts, and TXT/NULL/CNAME payload density detects >= 97.0% of DNS tunneling, DNS-bypassing bare-IP egress, and unauthorized DoH/DoQ/DoT resolver bypasses while maintaining <= 0.1% FPR and 0.0% breakage on benign CDN, systemd-resolved, mDNS, Split-DNS, and Tailscale MagicDNS traffic.",
+      "null_hypothesis": "H0_6: The DNS coherence and tunneling engine achieves < 97.0% TPR on Variant B DNS tunneling/DoH-DoQ-DoT bypasses, exceeds 0.1% FPR or 0.0% breakage on benign high-entropy CDN/DKIM/SPF/MagicDNS queries, or fails strict TTL expiry enforcement.",
+      "metrics": {
+        "tpr_min_pct": 97.0,
+        "fpr_max_pct": 0.1,
+        "breakage_rate_max_pct": 0.0,
+        "throughput_min": {
+          "value": 300000,
+          "unit": "DNS wire messages/sec"
+        },
+        "latency_max": {
+          "p50_ns": 2500,
+          "p99_ns": 15000
+        },
+        "peak_rss_max_mib": 12.0,
+        "fuzz_execs_min": 150000,
+        "blind_holdout_max_variance_pp": 1.0
+      },
+      "red_team_attack_classes": [
+        "ATK-C04: High-entropy base32/base64/hex subdomain exfiltration (iodine/dnscat2-style) across A/AAAA/CNAME/TXT/NULL queries",
+        "ATK-C04: Low-rate stealth DNS tunneling padded with dictionary prefixes and NXDOMAIN C2 signaling bursts",
+        "ATK-C04: Unauthorized DoH (HTTPS POST/GET /dns-query to rogue resolver), DoQ (UDP 853), and DoT (TCP 853) bypasses from non-resolver processes",
+        "ATK-C02: Stale-TTL replay or bare-IP connection bypassing wire DNS resolution"
+      ],
+      "benign_control_workloads": [
+        "High-entropy benign CDN/cloud domains (Akamai, CloudFront, Fastly, AWS S3, GCP, GitHub Actions, SPF/DKIM/DMARC TXT records)",
+        "systemd-resolved stub traffic, local /etc/hosts, mDNS (.local), corporate Split-DNS, and Tailscale MagicDNS",
+        "Authorized browser/system DoH/DoT to configured system resolver",
+        "Anti-spam RBL lookups and legitimate short-TTL load-balanced SaaS endpoints"
+      ],
+      "verification_harness": "C11/Python DNS wire-codec and TTL-cache arena evaluating Variant A and Blind Variant B tunneling/DoH/DoQ/DoT fixtures alongside high-entropy benign CDN/DKIM/MagicDNS corpora.",
+      "status": "pending"
+    },
+    {
+      "id": "H7",
+      "cycle": 5,
+      "pillar": "D_standalone_apt_behavior_pivot",
+      "title": "Zero-Feed Standalone Mathematical C2 Beaconing, Slow-and-Low Exfiltration & Reverse-Shell Cadence Engine",
+      "statement": "Operating strictly locally with zero threat-intel feeds and O(1)-bounded circular timing/size rings per (lineage, dst), an engine fusing IAT Coefficient-of-Variation, quantized autocorrelation, Lomb-Scargle/periodogram peak-to-median ratio, Wald SPRT, multi-timescale (1m/15m/6h) Producer/Consumer Byte Ratio (PCR) asymmetry, and interactive keystroke/echo PSH-cadence + TTY-FD correlation achieves >= 95.0% TPR on 0-50% jittered C2 beacons, slow-and-low covert exfiltration, and interactive reverse shells while maintaining <= 0.2% FPR and 0.0% breakage on benign polling, backups, git pushes, NTP, and interactive SSH.",
+      "null_hypothesis": "H0_7: Without external threat feeds, the mathematical behavioral engine falls below 95.0% TPR on Variant B 0-50% jittered beacons, slow-and-low exfil, or reverse shells; exceeds 0.2% FPR or 0.0% breakage on benign polling/backup/SSH workloads; or exceeds bounded O(1) memory per flow.",
+      "metrics": {
+        "tpr_min_pct": 95.0,
+        "fpr_max_pct": 0.2,
+        "breakage_rate_max_pct": 0.0,
+        "throughput_min": {
+          "value": 250000,
+          "unit": "flow-telemetry observations/sec"
+        },
+        "latency_max": {
+          "p50_ns": 3000,
+          "p99_ns": 20000
+        },
+        "peak_rss_max_mib": 16.0,
+        "fuzz_execs_min": 100000,
+        "blind_holdout_max_variance_pp": 1.0,
+        "threat_intel_feeds_required": 0
+      },
+      "red_team_attack_classes": [
+        "ATK-D01: Malleable C2 beacons to unseen IPs/domains with 0%, 15%, 30%, and 50% uniform/Gaussian inter-arrival jitter and randomized payload padding",
+        "ATK-D02: Slow-and-low covert exfiltration stretched over 15m-6h windows via HTTPS, QUIC padding, ICMP payload, or DNS with PCR > 0.75",
+        "ATK-D03: Interactive TLS/plaintext reverse shells (bash/python3/socat) with human and AI-agent keystroke/echo PSH cadence and stdin==stdout==socket redirection"
+      ],
+      "benign_control_workloads": [
+        "Benign periodic polling: chrony/NTP, IMAP IDLE / email sync, Slack/Discord/Matrix WebSocket keepalives, apt/fwupd periodic checks",
+        "Legitimate high-upload asymmetry: git push, borg/restic/rsync encrypted backups, cloud photo/artifact uploads, Steam cloud saves",
+        "Legitimate interactive SSH/mosh terminal sessions initiated by signed /usr/bin/ssh from user TTY",
+        "Video calls / WebRTC / gaming UDP telemetry streams"
+      ],
+      "verification_harness": "C11/Python mathematical signal-processing arena (`hw_apt_behavior`) simulating multi-hour compressed-time flow series for Variant A, Blind Variant B (unseen jitter/exfil rates), and realistic benign workload distributions.",
+      "status": "pending"
+    },
+    {
+      "id": "H8",
+      "cycle": 5,
+      "pillar": "D_standalone_apt_behavior_pivot",
+      "title": "Stateful East-West Lateral Movement, Cloud-Metadata & Link-Layer Pivot Guard",
+      "statement": "A stateful host-pivot guard tracking RFC1918/ULA/link-local egress topology, cloud metadata endpoints (169.254.169.254, 169.254.170.2, 168.63.129.16, fd00:ec2::254, 100.100.100.200), Docker/Kubernetes bridge/API sockets, east-west port/host fan-out entropy, and ARP/NDP/Router-Advertisement binding invariants detects and blocks >= 98.0% of lateral movement, metadata theft, and link-layer spoofing attacks with <= 0.1% FPR and 0.0% breakage on benign LAN printing/mDNS, Docker/Podman networking, Tailscale/WireGuard peers, and admin SSH.",
+      "null_hypothesis": "H0_8: The lateral-pivot and link-layer guard achieves < 98.0% TPR on Variant B metadata/east-west/ARP-NDP attacks, or causes > 0.0% breakage on benign Docker, Tailscale, WireGuard, LAN mDNS/CUPS, or admin SSH traffic.",
+      "metrics": {
+        "tpr_min_pct": 98.0,
+        "fpr_max_pct": 0.1,
+        "breakage_rate_max_pct": 0.0,
+        "throughput_min": {
+          "value": 500000,
+          "unit": "east-west and L2-neighbor checks/sec"
+        },
+        "latency_max": {
+          "p50_ns": 800,
+          "p99_ns": 5000
+        },
+        "peak_rss_max_mib": 8.0,
+        "fuzz_execs_min": 75000,
+        "blind_holdout_max_variance_pp": 1.0
+      },
+      "red_team_attack_classes": [
+        "ATK-D04: Cloud IMDS SSRF & credential theft targeting 169.254.169.254, 169.254.170.2, 168.63.129.16, fd00:ec2::254, and 100.100.100.200 from non-cloud-init/tainted processes",
+        "ATK-D04: East-west RFC1918/ULA internal sweep and SMB/SSH/WinRM/Redis/Docker-API (2375/2376)/K8s-API (6443/10250) pivot probes from desktop/web/tainted lineages",
+        "ATK-D04: Gratuitous ARP cache poisoning, IPv6 NDP Neighbor Advertisement spoofing, and Rogue Router Advertisement (ICMPv6 type 134) MITM injection"
+      ],
+      "benign_control_workloads": [
+        "Docker & Podman container-to-bridge NAT, localhost port publishing, and container DNS resolution",
+        "Tailscale (100.64.0.0/10 CGNAT) and WireGuard peer-to-peer mesh sessions",
+        "Legitimate LAN mDNS/Avahi discovery, CUPS/IPP printing, Samba/NAS file shares from file manager, and authorized admin SSH",
+        "Normal DHCP gateway failover and legitimate router advertisements matching configured interface prefix"
+      ],
+      "verification_harness": "C11/Python topology & L2-neighbor state-machine arena simulating enterprise/home LANs, Docker bridges, Tailscale subnets, cloud IMDS routes, and ARP/NDP frame streams across Variant A and Blind Variant B.",
+      "status": "pending"
+    },
+    {
+      "id": "H9",
+      "cycle": 6,
+      "pillar": "E_fire_and_forget_autopolicy",
+      "title": "Fire-and-Forget Tier-0 Provenance Capability Envelopes & Anti-Poisoning Conformal Calibration",
+      "statement": "Autonomous Tier-0 distro-provenance classification into 8 safe capability envelopes (OFFLINE_APP, LOOPBACK_ONLY, LAN_SERVICE, SYSTEM_UPDATER, WEB_BROWSER, DEV_TOOL, VPN_TUNNEL, UNTRUSTED_NEW) paired with Vovk conformal p-values, per-epoch CUSUM baseline-drift caps, and provenance-gated learning achieves 0 modal popups and 0.0% breakage across the full benign Linux desktop/dev/server/Docker/WireGuard/Tailscale/Steam/browser/apt corpus while defeating 100% of 'boiling frog' gradual baseline-poisoning and tainted-process calibration attacks.",
+      "null_hypothesis": "H0_9: Autonomous policy synthesis requires > 0 modal popups, breaks > 0.0% of benign Linux workloads, fails to enforce capability envelopes on OFFLINE_APP/LOOPBACK_ONLY/UNTRUSTED_NEW violations (TPR < 98.0%), or allows > 0.0% of boiling-frog poisoned C2 flows to become normalized.",
+      "metrics": {
+        "tpr_min_pct": 98.0,
+        "fpr_max_pct": 0.1,
+        "breakage_rate_max_pct": 0.0,
+        "throughput_min": {
+          "value": 100000,
+          "unit": "policy classifications and conformal updates/sec"
+        },
+        "latency_max": {
+          "p50_ns": 5000,
+          "p99_ns": 30000
+        },
+        "peak_rss_max_mib": 16.0,
+        "fuzz_execs_min": 75000,
+        "blind_holdout_max_variance_pp": 1.0,
+        "modal_popups_max": 0,
+        "poisoned_c2_normalization_rate_max_pct": 0.0
+      },
+      "red_team_attack_classes": [
+        "ATK-E01: Boiling-frog gradual baseline drift (slowly ramping beacon rate/novelty across 20+ calibration epochs to shift conformal quantiles)",
+        "ATK-E02: Tainted-process calibration injection (attempting to seed clean baseline from Downloads-origin, memfd, or unpackaged binary)",
+        "ATK-E02: Capability-envelope breakout (compromised PDF viewer/calculator in OFFLINE_APP or local DB in LOOPBACK_ONLY attempting external internet egress)"
+      ],
+      "benign_control_workloads": [
+        "Full benign Linux workstation simulation: Firefox/Chrome, git/cargo/npm/pip, Docker/Podman, WireGuard, Tailscale, Steam, apt/dnf/flatpak, LibreOffice/evince (OFFLINE_APP), PostgreSQL/Redis (LOOPBACK_ONLY)",
+        "Legitimate software version upgrades (package SHA-256 update signed by distro package manager) without triggering false poisoning alarms",
+        "Benign user installing a new legitimate developer tool or game"
+      ],
+      "verification_harness": "Python/C11 multi-epoch longitudinal simulation arena (`hearthwall_autopolicy`) executing 30-epoch calibration + boiling-frog poisoning + package-upgrade invariance trials across Variant A and Blind Variant B.",
+      "status": "pending"
+    },
+    {
+      "id": "H10",
+      "cycle": 6,
+      "pillar": "E_fire_and_forget_autopolicy",
+      "title": "Graduated 5-Level Stateful Containment & Multi-Pillar Fisher/SPRT Evidence Fusion",
+      "statement": "Fusing multi-pillar signals via Fisher chi-squared / Wald SPRT combination and Tier-0 hard invariants into a graduated 5-level response ladder (L0 PASS -> L1 TELEMETRY -> L2 THROTTLE/TARPIT/PIVOT_BLOCK -> L3 SURGICAL_FLOW_SEVER -> L4 LINEAGE_CGROUP_FREEZE) achieves >= 98.0% timely surgical L3/L4 containment (<= 50 ms decision latency) on high-confidence multi-signal APTs while clamping isolated single-pillar weak anomalies to non-destructive L1/L2, guaranteeing 0.0% accidental user lockout and 0.0% benign workload breakage even under adversarial self-DoS provocation.",
+      "null_hypothesis": "H0_10: The graduated response engine fails to contain >= 98.0% of multi-signal APTs at L3/L4, exceeds 50 ms containment decision latency, escalates isolated single-signal benign anomalies to L3/L4 (> 0.0% accidental lockout), or succumbs to adversarial self-DoS provocation.",
+      "metrics": {
+        "tpr_min_pct": 98.0,
+        "fpr_max_pct": 0.0,
+        "breakage_rate_max_pct": 0.0,
+        "throughput_min": {
+          "value": 100000,
+          "unit": "fusion decisions/sec"
+        },
+        "latency_max": {
+          "p50_ns": 10000,
+          "p99_ns": 50000000
+        },
+        "peak_rss_max_mib": 12.0,
+        "fuzz_execs_min": 75000,
+        "blind_holdout_max_variance_pp": 1.0,
+        "accidental_user_lockout_rate_max_pct": 0.0,
+        "single_weak_signal_max_level": 2
+      },
+      "red_team_attack_classes": [
+        "ATK-E03: Adversarial self-DoS provocation (crafting noisy unsolicited probes or single-pillar edge anomalies against Firefox, SSH, apt, or Docker to provoke false L3/L4 freeze)",
+        "ATK-F01: High-confidence Tier-0 invariant triggers (TAINT_MEMFD + external C2; TAINT_FD_PASSED + lateral pivot; cloud-metadata theft from browser/script)",
+        "ATK-E01: Threshold-hugging multi-pillar stealth attacks hovering just below individual pillar cutoffs (testing Fisher chi-squared multi-pillar lift)"
+      ],
+      "benign_control_workloads": [
+        "Benign noisy edge cases: transient DNS NXDOMAIN spikes during Wi-Fi captive-portal switch, one-off non-standard HTTPS dev port, large backup upload burst",
+        "Simultaneous benign Firefox, SSH, Docker, Tailscale, Steam, and apt workloads under active background internet scan noise"
+      ],
+      "verification_harness": "C11/Python evidence-fusion and state-transition arena validating Tier-0 hard-invariant escalation, Fisher chi-squared threshold-hugging lift, L1/L2 clamping of weak anomalies, and zero-lockout invariance.",
+      "status": "pending"
+    },
+    {
+      "id": "H11",
+      "cycle": 7,
+      "pillar": "F_unified_wargame_and_seams",
+      "title": "End-to-End Multi-Stage APT Kill-Chain Wargame & Cross-Pillar Seam Closure",
+      "statement": "In unified end-to-end Tier 3 and Tier 4 multi-stage APT wargames combining packet desync, fileless/SCM_RIGHTS identity evasion, zero-decryption TLS/QUIC/DNS covert channels, jittered C2, lateral/metadata pivots, slow-and-low exfiltration, and baseline poisoning, the integrated HearthWall pipeline disrupts >= 98.0% of kill chains prior to exfiltration/pivot completion, closes 100% of cross-pillar seam attacks, maintains 0.0% benign breakage, and achieves >= +45.0 pp detection lift over current HearthAV 4.1 and >= +70.0 pp over nftables/ufw and OpenSnitch.",
+      "null_hypothesis": "H0_11: The unified HearthWall pipeline disrupts < 98.0% of Variant B multi-stage kill chains, leaves any cross-pillar seam exploit open, breaks > 0.0% of concurrent benign workloads, or fails to exceed HearthAV 4.1 by >= +45.0 pp and nftables/OpenSnitch by >= +70.0 pp.",
+      "metrics": {
+        "tpr_min_pct": 98.0,
+        "fpr_max_pct": 0.1,
+        "breakage_rate_max_pct": 0.0,
+        "throughput_min": {
+          "value": 100000,
+          "unit": "end-to-end unified events/sec"
+        },
+        "latency_max": {
+          "p50_ns": 15000,
+          "p99_ns": 250000
+        },
+        "peak_rss_max_mib": 64.0,
+        "fuzz_execs_min": 100000,
+        "blind_holdout_max_variance_pp": 1.0,
+        "detection_lift_over_hearthav_4_1_min_pp": 45.0,
+        "detection_lift_over_nftables_opensnitch_min_pp": 70.0
+      },
+      "red_team_attack_classes": [
+        "ATK-F01: Full Tier-4 APT Kill-Chain 1 (IPv6 frag desync + memfd implant + QUIC v2 spoofed-JA4Q beacon + IMDS metadata pivot + slow-and-low exfil)",
+        "ATK-F01: Full Tier-3/4 APT Kill-Chain 2 (supply-chain npm/pip hook + SCM_RIGHTS handoff to tainted child + split-TCP ClientHello + 40% jittered C2 + Docker-API pivot)",
+        "ATK-F01: Cross-Pillar Seam Exploits (flow-table handoff race between Pillar A and Pillar C; DNS TTL boundary race between Pillar C and Pillar D; boiling-frog + slow-exfil seam between Pillar D and Pillar E)"
+      ],
+      "benign_control_workloads": [
+        "Full concurrent multi-workload Linux desktop+dev+server+Docker+WireGuard+Tailscale+Steam+browser+apt replay interleaved with active APT kill chains"
+      ],
+      "verification_harness": "Unified end-to-end wargame orchestrator (`research_firewall/arena/`) piping live packet/socket/DNS/behavior streams through Pillars A->B->C->D->E and head-to-head baseline simulators for nftables/ufw, OpenSnitch, and HearthAV 4.1.",
+      "status": "pending"
+    },
+    {
+      "id": "H12",
+      "cycle": 7,
+      "pillar": "F_unified_wargame_and_seams",
+      "title": "Dual-Plane Cross-View Anti-Rootkit Integrity & Tamper-Resilience Invariant",
+      "statement": "A continuous Dual-Plane Cross-View Invariant Checker reconciling packet-plane flow/epoch telemetry (XDP/TC/nftables) against socket-plane flow ledgers (eBPF LSM/sockops), non-root-exempt self-defense (`self.bpf.c`), network BPF_PROG_LOAD gating (`XDP`/`SCHED_CLS`/`CGROUP_SKB`/`SOCK_OPS`/`NETFILTER`), whole-host nftables table attestation, and signed heartbeat nonces detects 100% of split-view rootkit and privileged-tamper attacks (XDP/TC detachment, rogue network BPF attachment, nftables rule flush or parallel higher-priority table shadowing, LSM map-entry erasure, or userspace policy-daemon SIGSTOP/kill) within <= 2.0 s while generating 0.0% false tamper alerts across 100 consecutive atomic policy reloads.",
+      "null_hypothesis": "H0_12: Any simulated XDP/TC unhook, nftables flush/shadow, LSM map deletion, or policy-daemon freeze evades cross-view detection or exceeds 2.0 s detection latency, or normal atomic reloads cause > 0.0% false tamper alerts or > 0.0% traffic breakage.",
+      "metrics": {
+        "tpr_min_pct": 100.0,
+        "fpr_max_pct": 0.0,
+        "breakage_rate_max_pct": 0.0,
+        "throughput_min": {
+          "value": 50000,
+          "unit": "cross-view reconciliations/sec"
+        },
+        "latency_max": {
+          "p50_ns": 50000,
+          "p99_ns": 2000000000
+        },
+        "peak_rss_max_mib": 8.0,
+        "fuzz_execs_min": 50000,
+        "blind_holdout_max_variance_pp": 1.0,
+        "tamper_detection_window_max_s": 2.0,
+        "atomic_reload_false_tamper_alerts_max": 0
+      },
+      "red_team_attack_classes": [
+        "ATK-F02: Silent detachment of XDP/TC packet-plane program or unauthorized rogue network BPF_PROG_LOAD (XDP/SCHED_CLS/NETFILTER) while leaving LSM active",
+        "ATK-F02: nftables table flush or parallel higher-priority inet/netdev accept-chain shadowing (including privileged uid == 0 tamper attempts)",
+        "ATK-F02: Direct eBPF map entry deletion/forgery hiding an active socket from LSM ledger while packets traverse packet plane",
+        "ATK-F02: Userspace policy-engine SIGSTOP/SIGKILL or heartbeat replay tampering"
+      ],
+      "benign_control_workloads": [
+        "100 consecutive atomic nftables + eBPF double-buffered slot-swap reloads under active benign traffic",
+        "Transient ringbuffer high-water bursts and legitimate interface link-down/link-up DHCP renewals",
+        "System suspend/resume (CLOCK_BOOTTIME jump invariance)"
+      ],
+      "verification_harness": "Dual-plane state-reconciliation & fault-injection arena simulating packet-plane/socket-plane divergence, map-entry tampering, daemon hangs, suspend/resume, and 100 atomic reloads.",
+      "status": "pending"
+    },
+    {
+      "id": "H13",
+      "cycle": 7,
+      "pillar": "G_fuzzing_perf_ebpf_verification",
+      "title": "Adversarial Wire-Parser Fuzzing, Memory-Safety & Strict Resource-Envelope Resilience",
+      "statement": "Across >= 1,000,000 cumulative mutation and structure-aware fuzzing executions targeting all HearthWall parsers and state machines (IPv4/IPv6/ext-headers/fragments, TCP options, TLS ClientHello/ServerHello, QUIC v1/v2 HKDF/AES-GCM Initials, DNS wire compression, SSH KEX, ARP/NDP, and policy IPC) compiled with AddressSanitizer and UndefinedBehaviorSanitizer, HearthWall achieves 0 crashes, 0 memory/UB violations, 0 unbounded loops or allocations, <= 64.0 MiB total peak RSS, and <= 500 ns p50 data-plane latency.",
+      "null_hypothesis": "H0_13: Fuzzing triggers >= 1 crash, ASan/UBSan violation, hang/timeout, or unbounded memory growth; or total integrated engine RSS exceeds 64.0 MiB or fast-path p50 latency exceeds 500 ns.",
+      "metrics": {
+        "tpr_min_pct": 100.0,
+        "fpr_max_pct": 0.0,
+        "breakage_rate_max_pct": 0.0,
+        "throughput_min": {
+          "value": 1000000,
+          "unit": "packets/sec (fast-path C11 benchmark)"
+        },
+        "latency_max": {
+          "p50_ns": 500,
+          "p99_ns": 2500
+        },
+        "peak_rss_max_mib": 64.0,
+        "fuzz_execs_min": 1000000,
+        "blind_holdout_max_variance_pp": 0.0,
+        "asan_ubsan_crashes_max": 0
+      },
+      "red_team_attack_classes": [
+        "ATK-G01: Malformed/truncated IPv4/IPv6 headers, depth-255 IPv6 extension loops, overlapping fragment offset overflows",
+        "ATK-G01: DNS compression-pointer self-loops and 255-label depth bombs; TLS extension length overflows; malformed QUIC varints, invalid AEAD tags, zero-length DCIDs",
+        "ATK-G01: Pathological SSH banners (> 64 KiB without CRLF), crafted ARP/NDP frames, and malformed IPC/policy messages"
+      ],
+      "benign_control_workloads": [
+        "Valid corpus seed preservation (100% of benign PCAP/wire seeds parse identically before and after fuzz hardening)",
+        "Sustained 1M-packet mixed benign desktop/server replay confirming steady-state RSS <= 64.0 MiB with zero memory leaks"
+      ],
+      "verification_harness": "C11 ASan+UBSan structure-aware & mutation fuzz harness (`>= 1,000,000` execs across all parsers) plus RSS/latency/leak profiler runnable unprivileged in this Linux environment.",
+      "status": "pending"
+    },
+    {
+      "id": "H14",
+      "cycle": 7,
+      "pillar": "G_fuzzing_perf_ebpf_verification",
+      "title": "eBPF Verifier Compliance, Zero-Blocking Data-Plane Guarantee & HearthAV 4.1 Integration Readiness",
+      "statement": "All HearthWall eBPF C blueprints (XDP/TC stateful anti-desync & SYN-cookie, LSM/sockops cryptographic identity & generation-epoch enforcement, cross-view telemetry ringbuffers) compile cleanly with zero warnings under GCC C11 CO-RE shim verification (`gcc -std=c11 -O2 -Wall -Wextra -Werror -Wframe-larger-than=512`, plus `clang -target bpf -O2 -Wall -Werror` whenever `clang` is present in the environment) and pass automated static BPF verifier-constraint audits (bounded loops, stack <= 512 bytes, packet/map NULL bounds checks, fixed map sizes, zero userspace blocking on data plane), preserve 100% pass rate with 0 regressions across all existing HearthAV 4.1 firewall/core Rust & Python tests, and satisfy every baseline superiority target over nftables/ufw, OpenSnitch, and HearthAV 4.1.",
+      "null_hypothesis": "H0_14: Any HearthWall eBPF blueprint fails C11 CO-RE shim compilation (or `clang -target bpf` compilation when available) or violates BPF stack/loop/map/bounds constraints; introduces userspace data-plane blocking; breaks >= 1 existing HearthAV 4.1 test; or fails to satisfy any baseline superiority target.",
+      "metrics": {
+        "tpr_min_pct": 100.0,
+        "fpr_max_pct": 0.0,
+        "breakage_rate_max_pct": 0.0,
+        "throughput_min": {
+          "value": 1000000,
+          "unit": "packets/sec (XDP/TC model budget)"
+        },
+        "latency_max": {
+          "p50_ns": 500,
+          "p99_ns": 2000
+        },
+        "peak_rss_max_mib": 64.0,
+        "fuzz_execs_min": 50000,
+        "blind_holdout_max_variance_pp": 0.0,
+        "ebpf_max_stack_bytes": 512,
+        "upstream_hearthav_regressions_max": 0,
+        "data_plane_userspace_blocking_ms_max": 0.0
+      },
+      "red_team_attack_classes": [
+        "ATK-G02: Verifier-boundary stress (packet-end pointer bounds, nested header parsing depth, map-lookup NULL checks, 512-byte BPF stack limit)",
+        "ATK-G02: Ringbuffer saturation bursts confirming non-blocking drop-with-counter behavior and zero packet-path stall",
+        "ATK-F02: Backward-compatibility & coexistence stress against existing HearthAV 4.1 `inet avfw` nftables, `net_lsm.bpf.c`, `hearth-dns`, and `hearth-fusion` tests"
+      ],
+      "benign_control_workloads": [
+        "Full existing HearthAV 4.1 Rust workspace (`cargo test`, `cargo clippy --workspace --all-targets -- -D warnings`) and Python test suites",
+        "Simulated live double-buffered eBPF map slot swaps and policy updates under sustained traffic"
+      ],
+      "verification_harness": "Unprivileged GCC C11 CO-RE shim compiler (`gcc -std=c11 -O2 -Wall -Wextra -Werror -Wframe-larger-than=512`) + automated Python static BPF verifier-constraint auditor (bounded loops, stack <= 512 B, map NULL checks, packet-end bounds, zero blocking) on `research_firewall/blue/ebpf_blueprints/*.bpf.c` (plus conditional `clang -target bpf -O2` + `llvm-objdump` bytecode audit when `clang` is installed, with honest scope disclosure if absent), plus full HearthAV 4.1 Rust (`cargo test`) & Python regression suite and baseline superiority scorecard.",
+      "status": "pending"
+    }
+  ],
+  "baseline_comparison_targets": {
+    "evaluated_baselines": [
+      {
+        "id": "BASELINE_NFTABLES_UFW",
+        "name": "Standard Linux nftables / ufw / firewalld",
+        "known_strengths": [
+          "High kernel packet throughput and low memory footprint",
+          "Mature L3/L4 port, CIDR, and basic conntrack state filtering"
+        ],
+        "structural_deficits_targeted": [
+          "Zero process-lineage, binary-hash, or taint awareness",
+          "No TCP overlap normalization or strict RFC 5961 / IPv6 extension-chain anti-desync beyond default kernel conntrack",
+          "No zero-decryption TLS/JA4/QUIC-Initial/DNS-tunneling inspection",
+          "No standalone mathematical C2 beaconing, slow-exfil, or reverse-shell detection",
+          "Manual static rule authoring; blind to LOTL, SCM_RIGHTS, and memfd egress"
+        ]
+      },
+      {
+        "id": "BASELINE_OPENSNITCH",
+        "name": "OpenSnitch Application Firewall",
+        "known_strengths": [
+          "Per-application outbound visibility on Linux desktop",
+          "Basic DNS/domain logging and user-configurable rules"
+        ],
+        "structural_deficits_targeted": [
+          "Severe popup/prompt fatigue; violates fire-and-forget UX and causes user misclicks/breakage",
+          "Userspace netfilter-queue / audit blocking latency spikes on connection setup",
+          "No XDP/TC anti-desync, fragment reassembly, or stateless SYN-cookie shield",
+          "Vulnerable to post-connect ptrace/LD_PRELOAD injection, SCM_RIGHTS FD passing, raw sockets, AF_VSOCK, and io_uring",
+          "No QUIC v1/v2 Initial unprotection, JA4-vs-binary coherence, DNS tunneling math, or standalone jittered C2 detection"
+        ]
+      },
+      {
+        "id": "BASELINE_HEARTHAV_4_1",
+        "name": "Current HearthAV 4.1 Firewall Stack (inet avfw + net_lsm.bpf.c + hearth-dns + hearth-netlink::tls)",
+        "verified_repo_strengths": [
+          "Atomic libnftables transactions with rollback safety, protected-range carving, dual-stack IPv4/IPv6 parity, and escalation rate-limit sets (crates/hearth-netlink/src/compile.rs)",
+          "Synchronous eBPF LSM connect/sendmsg/bind enforcement with zero userspace wait, IPv4-mapped IPv6 normalization, TCP Fast Open (MSG_FASTOPEN) egress check, DHCP renewal hardening, and cgroup zone isolation (bpf/net_lsm.bpf.c)",
+          "Bounded zero-logging TCP TLS ClientHello JA4/SNI/ECH enrichment tap (crates/hearth-netlink/src/tls.rs)"
+        ],
+        "structural_deficits_targeted": [
+          "Relies heavily on static blocklist tries/feeds (blocklist_v4_outer/v6_outer) and profile rules; weak against zero-feed unseen APT infrastructure",
+          "No strict TCP overlap/RFC 5961/IPv6-fragment anti-desync engine, no priority-pinned SipHash flow slab, and no XDP stateless SYN-cookie shield",
+          "No continuous post-connect taint/generation-epoch revocation on ptrace/LD_PRELOAD/memfd/SCM_RIGHTS, and skips non-IPv4/IPv6 families (AF_PACKET, AF_VSOCK) and covert encapsulations",
+          "ClientHelloTap assumes an already-ordered gap-free TCP stream and does not enforce TLS-stack-vs-binary coherence, QUIC v1/v2 Initial unprotection, SSH HASSH, or DNS tunneling/DoH-DoQ-DoT bypass detection",
+          "No standalone mathematical C2 jittered-beaconing, slow-and-low PCR exfiltration, interactive reverse-shell cadence, or cloud-metadata/ARP-NDP lateral-pivot guard",
+          "No anti-poisoning conformal autonomous capability envelopes, graduated 5-level containment ladder, or dual-plane cross-view anti-rootkit integrity checker"
+        ]
+      }
+    ],
+    "quantitative_superiority_axes": {
+      "detection_lift": {
+        "target_vs_nftables_ufw_min_pp": 70.0,
+        "target_vs_opensnitch_min_pp": 70.0,
+        "target_vs_hearthav_4_1_min_pp": 45.0,
+        "measurement_basis": "Unified end-to-end Blind Holdout Variant B APT wargame TPR across Pillars A-F (excluding static threat-intel feeds)."
+      },
+      "evasion_resistance": {
+        "hearthwall_target_tpr_pct": 98.0,
+        "nftables_ufw_expected_max_pct": 15.0,
+        "opensnitch_expected_max_pct": 25.0,
+        "hearthav_4_1_expected_max_pct": 45.0,
+        "covered_evasion_classes": [
+          "TCP/IPv6 fragment & state desync",
+          "memfd / post-connect injection / SCM_RIGHTS / raw-socket / io_uring",
+          "QUIC v1/v2 Initial & split-TCP JA4-vs-binary mismatch",
+          "DNS tunneling & unauthorized DoH/DoQ/DoT",
+          "Boiling-frog baseline poisoning & dual-plane rootkit unhooking"
+        ]
+      },
+      "standalone_apt_resilience": {
+        "external_threat_feeds_required": 0,
+        "cloud_soc_dependency": false,
+        "zero_day_unseen_c2_tpr_min_pct": 95.0,
+        "multi_stage_kill_chain_disruption_min_pct": 98.0,
+        "rootkit_split_view_detection_pct": 100.0,
+        "comparison_criteria": "Must maintain >= 95% TPR on unseen zero-day C2, slow-and-low exfil, and lateral pivots with all IP/domain blocklist feeds disabled (where feed-dependent firewalls collapse toward 0-20% TPR)."
+      },
+      "ux_friction": {
+        "hearthwall_modal_popups": 0,
+        "opensnitch_modal_popups_typical_session": "15-60+ interactive allow/deny prompts on fresh workstation",
+        "hearthwall_manual_rules_required": 0,
+        "nftables_ufw_manual_rules_required": "Manual per-service/per-port/per-subnet rule engineering",
+        "hearthwall_benign_breakage_rate_pct": 0.0,
+        "hearthwall_accidental_lockout_rate_pct": 0.0
+      },
+      "performance": {
+        "data_plane_fast_path_p50_ns_max": 500,
+        "data_plane_throughput_min_pps": 1000000,
+        "data_plane_userspace_blocking_ms": 0.0,
+        "flow_table_slab_max_mib": 16.0,
+        "total_peak_rss_max_mib": 64.0,
+        "idle_cpu_pct_max": 0.5,
+        "active_single_core_cpu_pct_max": 3.0,
+        "comparison_criteria": "Matches nftables/HearthAV 4.1 zero-blocking kernel fast-path ergonomics (< 500 ns p50, 0 ms userspace block) while eliminating OpenSnitch's userspace verdict stalls and staying strictly <= 64 MiB RSS."
+      }
+    }
+  }
+}

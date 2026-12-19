@@ -1,0 +1,65 @@
+{
+  "cycle": 1,
+  "review_role": "Independent Technical Reviewer — HearthAV Research Branch 3 (HearthWall)",
+  "reviewed_artifacts": [
+    "docs/01_comparative_firewall_audit.md",
+    "docs/02_hearthwall_architecture.md",
+    "docs/03_threat_model_and_hypotheses.json"
+  ],
+  "verdict": "APPROVED_WITH_MINOR_FIXES_APPLIED",
+  "hypotheses_count": 14,
+  "gaps_mapped": {
+    "gap_1_non_ip_raw_desync_dos": {
+      "audit_evidence": "net_lsm.bpf.c:138, compile.rs:94-116, 233, 284-289",
+      "architecture_components": [
+        "Pillar A (hw_stateful_core: RFC 793/5961/7323 FSM, overlap hash-conflict trap, RFC 5722/6946/8200 frag/ext-hdr gate, 65,536-flow SipHash-2-4 slab <=16 MiB, Priority-Pinned Eviction, XDP SYN-Cookie shield)",
+        "Pillar B Section 3.4 (lsm/socket_create AF_PACKET/AF_XDP/AF_VSOCK/AF_BLUETOOTH/SOCK_RAW/encap/io_uring gate)"
+      ],
+      "hypotheses": ["H1", "H2", "H4"]
+    },
+    "gap_2_connected_socket_scm_rights_post_taint": {
+      "audit_evidence": "net_lsm.bpf.c:171-181, 210-218, net_cgroup_fallback.bpf.c:14",
+      "architecture_components": [
+        "Pillar B (hw_identity_engine: 128B hw_sock_identity in SK_STORAGE, lsm/file_receive SCM_RIGHTS taint, O(1) continuous generation-epoch sendmsg/recvmsg guard, bpf_sock_destroy revocation)"
+      ],
+      "hypotheses": ["H3"]
+    },
+    "gap_3_unwired_tls_ja4_quic_doh_dns_tunnel": {
+      "audit_evidence": "service.rs:1430-1436, tls.rs:7, 113, hearth-dns/src/lib.rs:34-196",
+      "architecture_components": [
+        "Pillar C (hw_proto_dpi: Linux-coherent TLS ClientHello/ServerHello JA4/JA4S/ECH + Binary TLS-Stack Dissonance + Wire DNS RRset/TTL cache, RFC 9000/9001/9369 QUIC v1/v2 Initial unprotection JA4Q, SSH HASSH + protocol-port coherence, 5-feature DNS tunneling & DoH/DoQ/DoT bypass detector)"
+      ],
+      "hypotheses": ["H5", "H6"]
+    },
+    "gap_4_zero_feed_beaconing_slow_exfil_revshell_lateral": {
+      "audit_evidence": "service.rs:354-383, net_lsm.bpf.c:217, graph.rs:23-27, hearth-policy/src/feed.rs:124, rules.rs:64-80",
+      "architecture_components": [
+        "Pillar D (hw_apt_behavior: 64-slot O(1) HwBeaconRing CV/QCD/ACF/Lomb-Scargle/SPRT against 0-50% jitter, 1m/15m/6h PCR slow-and-low exfil + ICMP/DNS/QUIC covert trackers, reverse-shell PSH cadence + HW_TAINT_STDIN_IS_SOCK, Cloud-Metadata incl. 168.63.129.16 / XDP ARP-NDP-RA / East-West pivot guard)"
+      ],
+      "hypotheses": ["H7", "H8"]
+    },
+    "gap_5_root_exempt_self_defense_and_split_view": {
+      "audit_evidence": "self.bpf.c:14-24, 32-55, runtime.rs:116-152, 235",
+      "architecture_components": [
+        "Section 1.5 Dual-Plane Cross-View Invariant Checker (OBSERVED_* bitmask, LSM/TC/XDP parity, iter/bpf_prog inventory, self.bpf.c non-root-exempt armed() + network BPF_PROG_LOAD gate for XDP/SCHED_CLS/CGROUP_SKB/SOCK_OPS/SK_MSG/NETFILTER, whole-host nftables table/hook audit, NETLINK_NETFILTER write-lock)"
+      ],
+      "hypotheses": ["H11", "H12"]
+    },
+    "gap_6_binary_blind_egress_uid_lt_1000_ux_cliff_poisoning": {
+      "audit_evidence": "hearth-policy/src/lib.rs:48-55, apps.rs:44-80, sensor.bpf.c:11-16, hearth-fusion/src/lib.rs:368-377",
+      "architecture_components": [
+        "Pillar B Section 3.1 (all-UID identity binding & telemetry including uid < 1000 system daemons)",
+        "Pillar E (hearthwall_autopolicy: 8 Tier-0 Distro Provenance Capability Envelopes, Vovk Mondrian conformal p-values + provenance gating + Page CUSUM drift caps, Tier-0 Hard Invariants + Brown-corrected Fisher chi-squared + SPRT -> L0-L4 graduated containment with 0.0% accidental user lockout)",
+        "Section 0.2 & Section 7 (Fuzzing, <500 ns fast-path, <=16 MiB slab / <=64 MiB RSS, BPF verifier compliance & HearthAV 4.1 zero-regression readiness)"
+      ],
+      "hypotheses": ["H3", "H9", "H10", "H13", "H14"]
+    }
+  },
+  "readiness_for_cycle2": true,
+  "notes": [
+    "Verified 100% of cited HearthAV 4.1 files, hooks, maps, functions, and line numbers against /home/self/Repo/Security/HearthAV/HearthAV/core/ (zero fabricated files or hooks; ClientHelloTap is indeed unwired in hearthd and Context.tls_mismatch is never set in production).",
+    "Verified exact byte-level ABI math for all 4 core structures in 02_hearthwall_architecture.md (hw_frag_entry=224B, hw_flow_entry=192B, hw_sock_identity=128B, HwBeaconRing=1024B; Pillar A kernel slab total 13.38 MiB <= 16 MiB).",
+    "Fixed 6 minor cross-document discrepancies in place across 02_hearthwall_architecture.md and 03_threat_model_and_hypotheses.json: (1) aligned H14 & reproducibility methodology with actual unprivileged Linux workspace tooling (GCC 11/12 with ASan/UBSan + -Wframe-larger-than=512 CO-RE shim & static BPF verifier audit, Python3, and rustup cargo 1.94.0, since clang/llvm-objdump are not installed locally—running clang-bpf conditionally with honest scope disclosure); (2) explicitly closed self.bpf.c uid==0 exemption, network BPF_PROG_LOAD (XDP/SCHED_CLS/CGROUP_SKB/SOCK_OPS/SK_MSG/NETFILTER), and whole-host parallel nftables table auditing in Section 0.1/1.5 & H12; (3) added AF_XDP and AF_BLUETOOTH to Section 3.4 & H4/ATK-B04; (4) explicitly closed the uid < 1000 system daemon telemetry blind spot in Section 3.1 & H3 (and clarified 15-bit total taint mask = 6 v1 + 9 Pillar B bits); (5) added Azure WireServer/IMDS 168.63.129.16 to SCOPE_CLOUD_METADATA in Section 5.5 & H8/ATK-D04 for full parity with HearthAV 4.1 rules.rs:76.",
+    "All 14 hypotheses H1-H14 are quantitatively falsifiable with concrete C11/Python/Rust unprivileged arena harnesses and ready for Cycle 2 (Pillar A: hw_stateful_core) execution."
+  ]
+}

@@ -1,0 +1,314 @@
+{
+  "schema_version": "hearthwall.cycle8.ebpf_verification.v1",
+  "hypothesis": "H14",
+  "overall_status": "PASS",
+  "toolchain": {
+    "host_kernel": "7.2.15-76070215-generic",
+    "host_arch": "x86_64",
+    "gcc_available": true,
+    "gcc_version": "gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0",
+    "clang_available": false,
+    "clang_version": "",
+    "clang_bpf_available": false,
+    "bpftool_available": true,
+    "bpftool_version": "bpftool v7.8.0"
+  },
+  "gcc_shim_verification": {
+    "command": "gcc -O2 -std=c11 -Wall -Wextra -Werror -Wframe-larger-than=512 -fstack-usage /home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_ebpf_abi_check.c -o /home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_ebpf_abi_check",
+    "exit_code": 0,
+    "warnings_count": 0,
+    "stderr": "",
+    "compile_passed": true,
+    "stack_frame_limit_bytes": 512,
+    "max_bpf_function_stack_bytes": 336,
+    "max_all_function_stack_bytes": 352,
+    "dynamic_bpf_stack_frames": 0,
+    "stack_limit_passed": true,
+    "bpf_function_stack_frames": [
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_tc_sockops_dpi.bpf.c",
+        "function": "hw_tc_dpi_tap_egress",
+        "stack_bytes": 336,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_tc_sockops_dpi.bpf.c",
+        "function": "hw_tc_dpi_tap_ingress",
+        "stack_bytes": 336,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_xdp_stateful.bpf.c",
+        "function": "hw_xdp_stateful_prog",
+        "stack_bytes": 272,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_lsm_identity.bpf.c",
+        "function": "hw_lsm_socket_connect.part.0",
+        "stack_bytes": 256,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_lsm_identity.bpf.c",
+        "function": "hw_lsm_bprm_committed_creds",
+        "stack_bytes": 240,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_lsm_identity.bpf.c",
+        "function": "hw_lsm_bpf_v3",
+        "stack_bytes": 144,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_lsm_identity.bpf.c",
+        "function": "hw_lsm_bpf_v4.part.0",
+        "stack_bytes": 144,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_lsm_identity.bpf.c",
+        "function": "hw_lsm_socket_bind.part.0.isra",
+        "stack_bytes": 144,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_lsm_identity.bpf.c",
+        "function": "hw_lsm_socket_sendmsg.part.0.isra",
+        "stack_bytes": 144,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_lsm_identity.bpf.c",
+        "function": "hw_lsm_socket_create.part.0",
+        "stack_bytes": 112,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_lsm_identity.bpf.c",
+        "function": "hw_lsm_task_fix_setuid",
+        "stack_bytes": 112,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_lsm_identity.bpf.c",
+        "function": "hw_lsm_file_receive",
+        "stack_bytes": 96,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_lsm_identity.bpf.c",
+        "function": "hw_lsm_ptrace_access_check.part.0",
+        "stack_bytes": 96,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_lsm_identity.bpf.c",
+        "function": "hw_lsm_uring_sqpoll",
+        "stack_bytes": 96,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_tc_sockops_dpi.bpf.c",
+        "function": "hw_iter_sever_tcp",
+        "stack_bytes": 96,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_tc_sockops_dpi.bpf.c",
+        "function": "hw_iter_sever_udp",
+        "stack_bytes": 96,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_tc_sockops_dpi.bpf.c",
+        "function": "hw_sockops_beacon_tap",
+        "stack_bytes": 96,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_xdp_stateful.bpf.c",
+        "function": "hw_xdp_tx_syncookie_v4",
+        "stack_bytes": 32,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_tc_sockops_dpi.bpf.c",
+        "function": "hw_dpi_mirror_chunk",
+        "stack_bytes": 16,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_lsm_identity.bpf.c",
+        "function": "hw_lsm_bpf_v4",
+        "stack_bytes": 8,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_lsm_identity.bpf.c",
+        "function": "hw_lsm_emit_alert",
+        "stack_bytes": 8,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_lsm_identity.bpf.c",
+        "function": "hw_lsm_ptrace_access_check",
+        "stack_bytes": 8,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_lsm_identity.bpf.c",
+        "function": "hw_lsm_socket_bind",
+        "stack_bytes": 8,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_lsm_identity.bpf.c",
+        "function": "hw_lsm_socket_connect",
+        "stack_bytes": 8,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_lsm_identity.bpf.c",
+        "function": "hw_lsm_socket_create",
+        "stack_bytes": 8,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_lsm_identity.bpf.c",
+        "function": "hw_lsm_socket_sendmsg",
+        "stack_bytes": 8,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      },
+      {
+        "file": "/home/self/Repo/Security/HearthAV/research_firewall/blue/ebpf_blueprints/hw_tc_sockops_dpi.bpf.c",
+        "function": "hw_dpi_emit_beacon_sample",
+        "stack_bytes": 8,
+        "qualifier": "static",
+        "is_bpf_blueprint": true
+      }
+    ]
+  },
+  "abi_and_runtime_verification": {
+    "passed": true,
+    "stderr": "",
+    "result": {
+      "status": "PASS",
+      "abi_checks": {
+        "hw_sock_identity_bytes": 128,
+        "hw_beacon_ring_bytes": 1024,
+        "hw_beacon_sample_bytes": 64,
+        "hw_dpi_tap_hdr_bytes": 72,
+        "taint_bitmask_width": 15,
+        "field_offset_assertions": 28,
+        "reason_code_assertions": 24
+      },
+      "runtime_tests": {
+        "xdp_stateful_syncookie_ipv6_l2": "PASS",
+        "lsm_identity_taint_nonip_bpf_guard": "PASS",
+        "tc_sockops_dpi_and_surgical_sock_destroy": "PASS"
+      }
+    }
+  },
+  "blueprint_static_audits": [
+    {
+      "file": "hw_xdp_stateful.bpf.c",
+      "lines": 1083,
+      "bytes": 42131,
+      "prog_sections": [
+        "xdp"
+      ],
+      "map_count": 6,
+      "static_asserts": 7,
+      "bounded_for_loops": 7,
+      "noinline_subprogs_checked": 1,
+      "has_gpl_license": true,
+      "has_core_preserve_access_index": false,
+      "violations": [],
+      "passed": true
+    },
+    {
+      "file": "hw_lsm_identity.bpf.c",
+      "lines": 1488,
+      "bytes": 58593,
+      "prog_sections": [
+        "lsm/bprm_committed_creds",
+        "lsm/task_fix_setuid",
+        "lsm/ptrace_access_check",
+        "lsm/file_receive",
+        "lsm/socket_create",
+        "lsm/socket_bind",
+        "lsm/socket_connect",
+        "lsm/socket_sendmsg",
+        "lsm/uring_sqpoll",
+        "lsm/bpf",
+        "lsm/bpf"
+      ],
+      "map_count": 10,
+      "static_asserts": 12,
+      "bounded_for_loops": 0,
+      "noinline_subprogs_checked": 1,
+      "has_gpl_license": true,
+      "has_core_preserve_access_index": true,
+      "violations": [],
+      "passed": true
+    },
+    {
+      "file": "hw_tc_sockops_dpi.bpf.c",
+      "lines": 819,
+      "bytes": 31372,
+      "prog_sections": [
+        "tc",
+        "tc",
+        "sockops",
+        "iter/tcp",
+        "iter/udp"
+      ],
+      "map_count": 8,
+      "static_asserts": 10,
+      "bounded_for_loops": 0,
+      "noinline_subprogs_checked": 2,
+      "has_gpl_license": true,
+      "has_core_preserve_access_index": true,
+      "violations": [],
+      "passed": true
+    }
+  ],
+  "live_kernel_validation_commands": {
+    "clang_core_compile_xdp": "clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -Wall -Wextra -Werror -I/usr/include/x86_64-linux-gnu -I$DEP_BPF_INCLUDE -c research_firewall/blue/ebpf_blueprints/hw_xdp_stateful.bpf.c -o /tmp/hw_xdp_stateful.bpf.o",
+    "clang_core_compile_lsm": "clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -Wall -Wextra -Werror -I/usr/include/x86_64-linux-gnu -I$DEP_BPF_INCLUDE -c research_firewall/blue/ebpf_blueprints/hw_lsm_identity.bpf.c -o /tmp/hw_lsm_identity.bpf.o",
+    "clang_core_compile_tc_sockops": "clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -Wall -Wextra -Werror -I/usr/include/x86_64-linux-gnu -I$DEP_BPF_INCLUDE -c research_firewall/blue/ebpf_blueprints/hw_tc_sockops_dpi.bpf.c -o /tmp/hw_tc_sockops_dpi.bpf.o",
+    "bpftool_verifier_load_xdp": "sudo bpftool -d prog load /tmp/hw_xdp_stateful.bpf.o /sys/fs/bpf/hw_xdp_stateful type xdp",
+    "bpftool_verifier_load_lsm": "sudo bpftool -d prog loadall /tmp/hw_lsm_identity.bpf.o /sys/fs/bpf/hw_lsm_identity",
+    "bpftool_verifier_load_tc_sockops": "sudo bpftool -d prog loadall /tmp/hw_tc_sockops_dpi.bpf.o /sys/fs/bpf/hw_tc_sockops_dpi",
+    "hearthav_cargo_live_build": "cd HearthAV/core && cargo test --locked --offline -p hearth-bpf --features live && cargo build --locked --offline -p hearthd --features hearthd/live",
+    "qemu_guest_validation_lsm_firewall_handover": "cd HearthAV/core && python3 -I bpf/tests/guest.py --kernel \"$KERNEL\" --daemon target/debug/hearthd --systemd --firewall \"$MODULES\" --handover --guarded --controls target/debug/hearth-ctl --barrier target/debug/hearth-recovery"
+  }
+}

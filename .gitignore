@@ -16,3 +16,8 @@ quarantine/
 /research/STOP
 /research_offline_boot/blue/*.so
 /research_offline_boot/arena/fuzz_c11_engines
+/research_firewall/STOP
+/research_firewall/blue/*.so
+/research_firewall/arena/fuzz_hearthwall_c11
+/research_firewall/blue/ebpf_blueprints/hw_ebpf_abi_check
+/research_firewall/blue/ebpf_blueprints/*.su

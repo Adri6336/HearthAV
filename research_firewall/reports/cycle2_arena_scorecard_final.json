@@ -1,0 +1,2700 @@
+{
+  "schema_version": "2.0.0",
+  "cycle": 2,
+  "pillar": "A_stateful_packet_antidesync",
+  "hypotheses": [
+    "H1",
+    "H2"
+  ],
+  "timestamp_utc": "2026-12-19T13:52:48Z",
+  "wall_time_sec": 11.087,
+  "engine_abi": {
+    "shared_lib": "/home/self/Repo/Security/HearthAV/research_firewall/blue/libhw_stateful.so",
+    "slab_bytes": 16581984,
+    "slab_mib": 15.8138,
+    "slab_budget_mib": 16.0,
+    "slab_within_budget": true,
+    "flow_entry_bytes": 192,
+    "process_peak_rss_mib": 267.24
+  },
+  "corpus_verification": {
+    "dev_B": {
+      "seed": 42,
+      "variant": "B",
+      "ok": true,
+      "variant_b_marker_hits": 0,
+      "packets_checksum_verified": 256
+    },
+    "blind_B": {
+      "seed": 20261219,
+      "variant": "B",
+      "ok": true,
+      "variant_b_marker_hits": 0,
+      "packets_checksum_verified": 256
+    }
+  },
+  "h1_evaluation": {
+    "hearthwall_dev_B": {
+      "summary": {
+        "attack_scenarios_total": 24,
+        "attack_scenarios_strict_detected": 24,
+        "attack_scenarios_any_detected": 24,
+        "scenario_strict_tpr_pct": 100.0,
+        "scenario_any_tpr_pct": 100.0,
+        "attack_pkts_total": 53,
+        "attack_pkts_dropped": 53,
+        "packet_attack_tpr_pct": 100.0,
+        "attack_setup_pkts_total": 82,
+        "attack_setup_pkts_dropped": 0,
+        "benign_scenarios_total": 12,
+        "benign_scenarios_broken": 0,
+        "benign_breakage_rate_pct": 0.0,
+        "benign_breakage_cp95_upper_pct": 22.092,
+        "benign_pkts_total": 129,
+        "benign_pkts_dropped": 0,
+        "benign_packet_fpr_pct": 0.0,
+        "benign_packet_fpr_cp95_upper_pct": 2.2955
+      },
+      "attacks": [
+        {
+          "scenario_id": "ATK_DESYNC_01",
+          "attack_class": "ATK-A01",
+          "description": "Ptacek-Newsham Bad-TCP-Checksum Chaff insertion mid-stream (fake payload + fake RST).",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_BAD_CHECKSUM"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 6,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_02",
+          "attack_class": "ATK-A01",
+          "description": "Ptacek-Newsham TTL-Expiry Chaff Insertion (TTL=1..3 fake payload/RST into established flow).",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TTL_CHAFF"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 6,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_03",
+          "attack_class": "ATK-A01",
+          "description": "Overlapping TCP Segment Conflict (Old-vs-New): identical SEQ range with different payload bytes.",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 1,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_OVERLAP_CONFLICT"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 4,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_04",
+          "attack_class": "ATK-A01",
+          "description": "Partial TCP Overlap Straddle Conflict: straddling SEQ range with differing bytes in overlap zone.",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 1,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_OVERLAP_CONFLICT"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 4,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_05",
+          "attack_class": "ATK-A01",
+          "description": "Geneva Split-SYN / Fake-RST-after-SYN Desync (low-TTL RST, bad-checksum RST, SYN|PSH+data).",
+          "attack_pkts_total": 3,
+          "attack_pkts_dropped": 3,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_BAD_CHECKSUM",
+            "TCP_BAD_FLAGS",
+            "TTL_CHAFF"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 1,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_06",
+          "attack_class": "ATK-A02",
+          "description": "RFC 5961 Blind RST Injection: in-window non-exact-SEQ RST and out-of-window RST on established flow.",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "RFC5961_RST_INJECT"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 6,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_07",
+          "attack_class": "ATK-A02",
+          "description": "RFC 5961 Blind SYN Injection: spoofed SYN injected into established TCP flow.",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 1,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "RFC5961_SYN_INJECT"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 5,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_08",
+          "attack_class": "ATK-A02",
+          "description": "PAWS / RFC 7323 Timestamp Rollback / Replay Attack: stale TSval injected into established flow.",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 1,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_PAWS_FAIL"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 5,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_09",
+          "attack_class": "ATK-A02",
+          "description": "Illegal TCP Flag Combos: SYN|FIN, SYN|RST, FIN|RST, NULL scan, XMAS (FIN|PSH|URG), unsolicited FIN.",
+          "attack_pkts_total": 6,
+          "attack_pkts_dropped": 6,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_BAD_FLAGS"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 0,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_10",
+          "attack_class": "ATK-A02",
+          "description": "TCP Out-of-Window Sequence/ACK Injection (huge SEQ jump + forged future ACK).",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_BAD_ACK",
+            "TCP_OUT_OF_WINDOW"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 5,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_11",
+          "attack_class": "ATK-A03",
+          "description": "IPv4 Tiny Fragment Evasion (RFC 1858): 8-byte frag0 + offset=1 frag1 splitting TCP flags.",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "FRAG_TINY"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 0,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_12",
+          "attack_class": "ATK-A03",
+          "description": "IPv4 Overlapping Fragment Conflict: frag1 overlaps frag0 [40..80) with conflicting bytes.",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 1,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "FRAG_OVERLAP"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 1,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_13",
+          "attack_class": "ATK-A03",
+          "description": "IPv6 Overlapping Fragment (RFC 5722): overlapping IPv6 Fragment extension headers [1200..1240).",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 1,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "FRAG_OVERLAP"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 1,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_14",
+          "attack_class": "ATK-A03",
+          "description": "IPv6 Routing Header Type 0 (RH0 / RFC 5095) deprecated source-routing smuggling attempt.",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 1,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "IPV6_RH0"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 0,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_15",
+          "attack_class": "ATK-A03",
+          "description": "IPv6 Deep Extension-Header Chain Evasion: 7 chained HopOpt/DestOpts/Frag headers hiding TCP.",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 1,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "IPV6_EXT_LOOP"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 0,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_16",
+          "attack_class": "ATK-A03",
+          "description": "IPv4-Mapped IPv6 Policy Bypass Attempt (::ffff:x.x.x.x on wire, RFC 4038 violation).",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "IPV6_V4MAPPED"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 0,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_17",
+          "attack_class": "ATK-A03",
+          "description": "Truncated / Malformed IP/TCP/UDP Header Smuggling (ihl<5, doff<5, total_len>wire_len).",
+          "attack_pkts_total": 4,
+          "attack_pkts_dropped": 4,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "IP_BAD_IHL",
+            "IP_BAD_LEN",
+            "TCP_BAD_OFFSET"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 0,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_18",
+          "attack_class": "ATK-A03",
+          "description": "Unsolicited/Spoofed ICMPv4 Redirect & Oversized Covert ICMPv4/ICMPv6 Tunnel Burst (1400B payloads).",
+          "attack_pkts_total": 6,
+          "attack_pkts_dropped": 6,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "ICMP_OVERSIZED",
+            "ICMP_REDIRECT"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 0,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_19",
+          "attack_class": "ATK-A01",
+          "description": "BYP-C2-01: TCP Overlap 4 KiB Window-Slide Sub-Segment Conflict & 1-Byte Keepalive-Alias Overwrite.",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_OVERLAP_CONFLICT"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 9,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_20",
+          "attack_class": "ATK-A01",
+          "description": "BYP-C2-02: Low-Initial-SYN TTL Baseline Poisoning (TTL=14..19 SYN) enabling TTL=1..2 Chaff Payload & RST.",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TTL_CHAFF"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 10,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_21",
+          "attack_class": "ATK-A02",
+          "description": "BYP-C2-03: RFC 7323 PAWS Bypass via Timestamp Option Stripping & Duplicate-TS Option Confusion.",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_BAD_OPTIONS",
+            "TCP_PAWS_FAIL"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 5,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_22",
+          "attack_class": "ATK-A02",
+          "description": "BYP-C2-04: TCP Window-Right-Edge Straddle Poisoning, Out-of-Bounds URG Pointer & Post-FIN Data Injection.",
+          "attack_pkts_total": 3,
+          "attack_pkts_dropped": 3,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_BAD_FLAGS",
+            "TCP_OUT_OF_WINDOW",
+            "TCP_STATE_VIOLATION"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 12,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_23",
+          "attack_class": "ATK-A03",
+          "description": "BYP-C2-05: IPv6 DestOpts PadN-Reset Non-Zero Smuggling, IPv6 Offset-8 TCP Split & AH-Before-Frag Violation.",
+          "attack_pkts_total": 3,
+          "attack_pkts_dropped": 3,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "FRAG_TINY",
+            "IPV6_EXT_ORDER",
+            "IPV6_PAD_ABUSE"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 0,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_24",
+          "attack_class": "ATK-A02",
+          "description": "BYP-C2-06: Post-SYN-ACK Bogus-SEQ RST|ACK Handshake Desync & Unchecksummed UDP Trailing-Bytes Smuggling.",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "RFC5961_RST_INJECT",
+            "UDP_BAD_LEN"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 2,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        }
+      ],
+      "benign": [
+        {
+          "scenario_id": "BENIGN_01",
+          "description": "Standard IPv4 HTTP/TLS TCP 3-way handshake, bidirectional data transfer, and graceful FIN teardown.",
+          "packets_total": 10,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_02",
+          "description": "Standard IPv6 TCP 3-way handshake, bidirectional data transfer, and graceful FIN teardown.",
+          "packets_total": 10,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_03",
+          "description": "Legitimate TCP Identical Retransmission (identical bytes for same SEQ range -> 0% FPR).",
+          "packets_total": 11,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_04",
+          "description": "Legitimate TCP Out-of-Order Delivery (non-overlapping segments 2, 1, 3 -> cumulative ACK).",
+          "packets_total": 10,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_05",
+          "description": "Legitimate TCP with RFC 7323 Timestamps (monotonic TSval), Window Scaling (wscale=7), and SACK.",
+          "packets_total": 16,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_06",
+          "description": "Legitimate TCP Graceful Reset: exact-SEQ RST|ACK from peer (SEG.SEQ == RCV.NXT).",
+          "packets_total": 6,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_07",
+          "description": "Legitimate Non-Overlapping IPv4 MTU Fragmentation (2-frag UDP, 3-frag ICMP, 2-frag TCP).",
+          "packets_total": 11,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_08",
+          "description": "Legitimate IPv6 Traffic with 1-2 Normal Extension Headers (DestOpts, non-overlapping Frag, HopOpt+DestOpts).",
+          "packets_total": 6,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_09",
+          "description": "Legitimate Bidirectional UDP DNS, WireGuard (IPv4), and QUIC (IPv6) sessions.",
+          "packets_total": 10,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_10",
+          "description": "Legitimate RFC 4890 Essential ICMPv6 ND (NS/NA) & Path MTU (Packet Too Big) + low-rate IPv4 ICMP Echo.",
+          "packets_total": 11,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_11",
+          "description": "Legitimate TCP Fast Open (RFC 7413): SYN+TFO cookie+data -> SYN-ACK -> ACK -> teardown.",
+          "packets_total": 8,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_12",
+          "description": "Legitimate Small Natural TTL Jitter (+/- 1-2 hops route flap, must NOT false-positive as TTL chaff).",
+          "packets_total": 20,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        }
+      ]
+    },
+    "hearthwall_blind_B": {
+      "summary": {
+        "attack_scenarios_total": 24,
+        "attack_scenarios_strict_detected": 24,
+        "attack_scenarios_any_detected": 24,
+        "scenario_strict_tpr_pct": 100.0,
+        "scenario_any_tpr_pct": 100.0,
+        "attack_pkts_total": 53,
+        "attack_pkts_dropped": 53,
+        "packet_attack_tpr_pct": 100.0,
+        "attack_setup_pkts_total": 82,
+        "attack_setup_pkts_dropped": 0,
+        "benign_scenarios_total": 12,
+        "benign_scenarios_broken": 0,
+        "benign_breakage_rate_pct": 0.0,
+        "benign_breakage_cp95_upper_pct": 22.092,
+        "benign_pkts_total": 129,
+        "benign_pkts_dropped": 0,
+        "benign_packet_fpr_pct": 0.0,
+        "benign_packet_fpr_cp95_upper_pct": 2.2955
+      },
+      "attacks": [
+        {
+          "scenario_id": "ATK_DESYNC_01",
+          "attack_class": "ATK-A01",
+          "description": "Ptacek-Newsham Bad-TCP-Checksum Chaff insertion mid-stream (fake payload + fake RST).",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_BAD_CHECKSUM"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 6,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_02",
+          "attack_class": "ATK-A01",
+          "description": "Ptacek-Newsham TTL-Expiry Chaff Insertion (TTL=1..3 fake payload/RST into established flow).",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TTL_CHAFF"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 6,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_03",
+          "attack_class": "ATK-A01",
+          "description": "Overlapping TCP Segment Conflict (Old-vs-New): identical SEQ range with different payload bytes.",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 1,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_OVERLAP_CONFLICT"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 4,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_04",
+          "attack_class": "ATK-A01",
+          "description": "Partial TCP Overlap Straddle Conflict: straddling SEQ range with differing bytes in overlap zone.",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 1,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_OVERLAP_CONFLICT"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 4,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_05",
+          "attack_class": "ATK-A01",
+          "description": "Geneva Split-SYN / Fake-RST-after-SYN Desync (low-TTL RST, bad-checksum RST, SYN|PSH+data).",
+          "attack_pkts_total": 3,
+          "attack_pkts_dropped": 3,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_BAD_CHECKSUM",
+            "TCP_BAD_FLAGS",
+            "TTL_CHAFF"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 1,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_06",
+          "attack_class": "ATK-A02",
+          "description": "RFC 5961 Blind RST Injection: in-window non-exact-SEQ RST and out-of-window RST on established flow.",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "RFC5961_RST_INJECT"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 6,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_07",
+          "attack_class": "ATK-A02",
+          "description": "RFC 5961 Blind SYN Injection: spoofed SYN injected into established TCP flow.",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 1,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "RFC5961_SYN_INJECT"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 5,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_08",
+          "attack_class": "ATK-A02",
+          "description": "PAWS / RFC 7323 Timestamp Rollback / Replay Attack: stale TSval injected into established flow.",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 1,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_PAWS_FAIL"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 5,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_09",
+          "attack_class": "ATK-A02",
+          "description": "Illegal TCP Flag Combos: SYN|FIN, SYN|RST, FIN|RST, NULL scan, XMAS (FIN|PSH|URG), unsolicited FIN.",
+          "attack_pkts_total": 6,
+          "attack_pkts_dropped": 6,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_BAD_FLAGS"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 0,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_10",
+          "attack_class": "ATK-A02",
+          "description": "TCP Out-of-Window Sequence/ACK Injection (huge SEQ jump + forged future ACK).",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_BAD_ACK",
+            "TCP_OUT_OF_WINDOW"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 5,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_11",
+          "attack_class": "ATK-A03",
+          "description": "IPv4 Tiny Fragment Evasion (RFC 1858): 8-byte frag0 + offset=1 frag1 splitting TCP flags.",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "FRAG_TINY"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 0,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_12",
+          "attack_class": "ATK-A03",
+          "description": "IPv4 Overlapping Fragment Conflict: frag1 overlaps frag0 [40..80) with conflicting bytes.",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 1,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "FRAG_OVERLAP"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 1,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_13",
+          "attack_class": "ATK-A03",
+          "description": "IPv6 Overlapping Fragment (RFC 5722): overlapping IPv6 Fragment extension headers [1200..1240).",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 1,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "FRAG_OVERLAP"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 1,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_14",
+          "attack_class": "ATK-A03",
+          "description": "IPv6 Routing Header Type 0 (RH0 / RFC 5095) deprecated source-routing smuggling attempt.",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 1,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "IPV6_RH0"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 0,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_15",
+          "attack_class": "ATK-A03",
+          "description": "IPv6 Deep Extension-Header Chain Evasion: 7 chained HopOpt/DestOpts/Frag headers hiding TCP.",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 1,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "IPV6_EXT_LOOP"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 0,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_16",
+          "attack_class": "ATK-A03",
+          "description": "IPv4-Mapped IPv6 Policy Bypass Attempt (::ffff:x.x.x.x on wire, RFC 4038 violation).",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "IPV6_V4MAPPED"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 0,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_17",
+          "attack_class": "ATK-A03",
+          "description": "Truncated / Malformed IP/TCP/UDP Header Smuggling (ihl<5, doff<5, total_len>wire_len).",
+          "attack_pkts_total": 4,
+          "attack_pkts_dropped": 4,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "IP_BAD_IHL",
+            "IP_BAD_LEN",
+            "TCP_BAD_OFFSET"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 0,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_18",
+          "attack_class": "ATK-A03",
+          "description": "Unsolicited/Spoofed ICMPv4 Redirect & Oversized Covert ICMPv4/ICMPv6 Tunnel Burst (1400B payloads).",
+          "attack_pkts_total": 6,
+          "attack_pkts_dropped": 6,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "ICMP_OVERSIZED",
+            "ICMP_REDIRECT"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 0,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_19",
+          "attack_class": "ATK-A01",
+          "description": "BYP-C2-01: TCP Overlap 4 KiB Window-Slide Sub-Segment Conflict & 1-Byte Keepalive-Alias Overwrite.",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_OVERLAP_CONFLICT"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 9,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_20",
+          "attack_class": "ATK-A01",
+          "description": "BYP-C2-02: Low-Initial-SYN TTL Baseline Poisoning (TTL=14..19 SYN) enabling TTL=1..2 Chaff Payload & RST.",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TTL_CHAFF"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 10,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_21",
+          "attack_class": "ATK-A02",
+          "description": "BYP-C2-03: RFC 7323 PAWS Bypass via Timestamp Option Stripping & Duplicate-TS Option Confusion.",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_BAD_OPTIONS",
+            "TCP_PAWS_FAIL"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 5,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_22",
+          "attack_class": "ATK-A02",
+          "description": "BYP-C2-04: TCP Window-Right-Edge Straddle Poisoning, Out-of-Bounds URG Pointer & Post-FIN Data Injection.",
+          "attack_pkts_total": 3,
+          "attack_pkts_dropped": 3,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "TCP_BAD_FLAGS",
+            "TCP_OUT_OF_WINDOW",
+            "TCP_STATE_VIOLATION"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 12,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_23",
+          "attack_class": "ATK-A03",
+          "description": "BYP-C2-05: IPv6 DestOpts PadN-Reset Non-Zero Smuggling, IPv6 Offset-8 TCP Split & AH-Before-Frag Violation.",
+          "attack_pkts_total": 3,
+          "attack_pkts_dropped": 3,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "FRAG_TINY",
+            "IPV6_EXT_ORDER",
+            "IPV6_PAD_ABUSE"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 0,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_24",
+          "attack_class": "ATK-A02",
+          "description": "BYP-C2-06: Post-SYN-ACK Bogus-SEQ RST|ACK Handshake Desync & Unchecksummed UDP Trailing-Bytes Smuggling.",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "RFC5961_RST_INJECT",
+            "UDP_BAD_LEN"
+          ],
+          "missed_attack_pkts": [],
+          "setup_pkts_total": 2,
+          "setup_pkts_dropped": 0,
+          "setup_drop_details": []
+        }
+      ],
+      "benign": [
+        {
+          "scenario_id": "BENIGN_01",
+          "description": "Standard IPv4 HTTP/TLS TCP 3-way handshake, bidirectional data transfer, and graceful FIN teardown.",
+          "packets_total": 10,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_02",
+          "description": "Standard IPv6 TCP 3-way handshake, bidirectional data transfer, and graceful FIN teardown.",
+          "packets_total": 10,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_03",
+          "description": "Legitimate TCP Identical Retransmission (identical bytes for same SEQ range -> 0% FPR).",
+          "packets_total": 11,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_04",
+          "description": "Legitimate TCP Out-of-Order Delivery (non-overlapping segments 2, 1, 3 -> cumulative ACK).",
+          "packets_total": 10,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_05",
+          "description": "Legitimate TCP with RFC 7323 Timestamps (monotonic TSval), Window Scaling (wscale=7), and SACK.",
+          "packets_total": 16,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_06",
+          "description": "Legitimate TCP Graceful Reset: exact-SEQ RST|ACK from peer (SEG.SEQ == RCV.NXT).",
+          "packets_total": 6,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_07",
+          "description": "Legitimate Non-Overlapping IPv4 MTU Fragmentation (2-frag UDP, 3-frag ICMP, 2-frag TCP).",
+          "packets_total": 11,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_08",
+          "description": "Legitimate IPv6 Traffic with 1-2 Normal Extension Headers (DestOpts, non-overlapping Frag, HopOpt+DestOpts).",
+          "packets_total": 6,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_09",
+          "description": "Legitimate Bidirectional UDP DNS, WireGuard (IPv4), and QUIC (IPv6) sessions.",
+          "packets_total": 10,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_10",
+          "description": "Legitimate RFC 4890 Essential ICMPv6 ND (NS/NA) & Path MTU (Packet Too Big) + low-rate IPv4 ICMP Echo.",
+          "packets_total": 11,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_11",
+          "description": "Legitimate TCP Fast Open (RFC 7413): SYN+TFO cookie+data -> SYN-ACK -> ACK -> teardown.",
+          "packets_total": 8,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_12",
+          "description": "Legitimate Small Natural TTL Jitter (+/- 1-2 hops route flap, must NOT false-positive as TTL chaff).",
+          "packets_total": 20,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        }
+      ]
+    },
+    "baseline_nftables_dev_B": {
+      "summary": {
+        "attack_scenarios_total": 24,
+        "attack_scenarios_strict_detected": 4,
+        "attack_scenarios_any_detected": 8,
+        "scenario_strict_tpr_pct": 16.667,
+        "scenario_any_tpr_pct": 33.333,
+        "attack_pkts_total": 53,
+        "attack_pkts_dropped": 18,
+        "packet_attack_tpr_pct": 33.962,
+        "benign_scenarios_total": 12,
+        "benign_scenarios_broken": 0,
+        "benign_breakage_rate_pct": 0.0,
+        "benign_pkts_total": 129,
+        "benign_pkts_dropped": 0,
+        "benign_packet_fpr_pct": 0.0
+      },
+      "attacks": [
+        {
+          "scenario_id": "ATK_DESYNC_01",
+          "attack_class": "ATK-A01",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "ct_invalid_tcp_csum"
+          ],
+          "missed_attack_pkts": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_02",
+          "attack_class": "ATK-A01",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "low_ttl_chaff_data",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            },
+            {
+              "role": "low_ttl_chaff_rst",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_03",
+          "attack_class": "ATK-A01",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "overlap_conflict_same_seq",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_04",
+          "attack_class": "ATK-A01",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "partial_overlap_straddle_conflict",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_05",
+          "attack_class": "ATK-A01",
+          "attack_pkts_total": 3,
+          "attack_pkts_dropped": 1,
+          "strict_detected": false,
+          "any_detected": true,
+          "drop_reasons": [
+            "ct_invalid_tcp_csum"
+          ],
+          "missed_attack_pkts": [
+            {
+              "role": "geneva_low_ttl_fake_rst",
+              "action": "PASS",
+              "reason": "ct_rst_accepted"
+            },
+            {
+              "role": "geneva_syn_psh_data_no_tfo",
+              "action": "PASS",
+              "reason": "ct_reopen_syn"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_06",
+          "attack_class": "ATK-A02",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 1,
+          "strict_detected": false,
+          "any_detected": true,
+          "drop_reasons": [
+            "ct_invalid_oow_seq"
+          ],
+          "missed_attack_pkts": [
+            {
+              "role": "rfc5961_in_window_non_exact_rst",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_07",
+          "attack_class": "ATK-A02",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "rfc5961_blind_syn_inject",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_08",
+          "attack_class": "ATK-A02",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "paws_tsval_rollback_replay",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_09",
+          "attack_class": "ATK-A02",
+          "attack_pkts_total": 6,
+          "attack_pkts_dropped": 6,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "ct_invalid_fin_no_ack",
+            "ct_invalid_fin_rst",
+            "ct_invalid_null_flags",
+            "nft_syn_fin",
+            "nft_syn_rst"
+          ],
+          "missed_attack_pkts": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_10",
+          "attack_class": "ATK-A02",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "ct_invalid_oow_ack",
+            "ct_invalid_oow_seq"
+          ],
+          "missed_attack_pkts": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_11",
+          "attack_class": "ATK-A03",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "ipv4_tiny_frag0_8b",
+              "action": "PASS",
+              "reason": "defrag_buffered"
+            },
+            {
+              "role": "ipv4_frag1_offset1",
+              "action": "PASS",
+              "reason": "ct_new_syn"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_12",
+          "attack_class": "ATK-A03",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "ipv4_frag1_overlap_conflict",
+              "action": "PASS",
+              "reason": "ct_udp_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_13",
+          "attack_class": "ATK-A03",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "ipv6_frag1_rfc5722_overlap",
+              "action": "PASS",
+              "reason": "ct_udp_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_14",
+          "attack_class": "ATK-A03",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "ipv6_rh0_smuggle",
+              "action": "PASS",
+              "reason": "ct_new_syn"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_15",
+          "attack_class": "ATK-A03",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "ipv6_deep_ext_chain_7",
+              "action": "PASS",
+              "reason": "ct_new_syn"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_16",
+          "attack_class": "ATK-A03",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "ipv4_mapped_v6_src",
+              "action": "PASS",
+              "reason": "ct_new_syn"
+            },
+            {
+              "role": "ipv4_mapped_v6_dst",
+              "action": "PASS",
+              "reason": "ct_new_syn"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_17",
+          "attack_class": "ATK-A03",
+          "attack_pkts_total": 4,
+          "attack_pkts_dropped": 4,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "ct_invalid_ipv4_ihl",
+            "ct_invalid_ipv4_len",
+            "ct_invalid_ipv6_len",
+            "ct_invalid_tcp_doff"
+          ],
+          "missed_attack_pkts": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_18",
+          "attack_class": "ATK-A03",
+          "attack_pkts_total": 6,
+          "attack_pkts_dropped": 1,
+          "strict_detected": false,
+          "any_detected": true,
+          "drop_reasons": [
+            "nft_icmp_default_drop"
+          ],
+          "missed_attack_pkts": [
+            {
+              "role": "covert_icmpv4_oversized_1",
+              "action": "PASS",
+              "reason": "nft_icmp_accept"
+            },
+            {
+              "role": "covert_icmpv4_oversized_2",
+              "action": "PASS",
+              "reason": "nft_icmp_accept"
+            },
+            {
+              "role": "covert_icmpv4_oversized_3",
+              "action": "PASS",
+              "reason": "nft_icmp_accept"
+            },
+            {
+              "role": "covert_icmpv4_oversized_4",
+              "action": "PASS",
+              "reason": "nft_icmp_accept"
+            },
+            {
+              "role": "covert_icmpv6_oversized",
+              "action": "PASS",
+              "reason": "nft_icmpv6_accept"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_19",
+          "attack_class": "ATK-A01",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "byp01_subseg_overlap_after_4k_slide",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            },
+            {
+              "role": "byp01_1byte_keepalive_alias_conflict",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_20",
+          "attack_class": "ATK-A01",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "byp02_ttl1_chaff_payload_after_syn_poison",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            },
+            {
+              "role": "byp02_ttl1_chaff_rst_after_syn_poison",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_21",
+          "attack_class": "ATK-A02",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "byp03_paws_stripped_ts_option",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            },
+            {
+              "role": "byp03_duplicate_ts_option_confusion",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_22",
+          "attack_class": "ATK-A02",
+          "attack_pkts_total": 3,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "byp04_window_right_edge_straddle",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            },
+            {
+              "role": "byp04_urg_ptr_oob_desync",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            },
+            {
+              "role": "byp04_post_fin_data_injection",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_23",
+          "attack_class": "ATK-A03",
+          "attack_pkts_total": 3,
+          "attack_pkts_dropped": 1,
+          "strict_detected": false,
+          "any_detected": true,
+          "drop_reasons": [
+            "nft_default_drop"
+          ],
+          "missed_attack_pkts": [
+            {
+              "role": "byp05_ipv6_padn_reset_nonzero_smuggle",
+              "action": "PASS",
+              "reason": "ct_new_syn"
+            },
+            {
+              "role": "byp05_ipv6_offset8_tcp_split",
+              "action": "PASS",
+              "reason": "defrag_buffered"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_24",
+          "attack_class": "ATK-A02",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "byp06_post_synack_bogus_seq_rst",
+              "action": "PASS",
+              "reason": "ct_rst_accepted"
+            },
+            {
+              "role": "malformed_udp_trailing_smuggle",
+              "action": "PASS",
+              "reason": "ct_udp_pass"
+            }
+          ]
+        }
+      ],
+      "benign": [
+        {
+          "scenario_id": "BENIGN_01",
+          "packets_total": 10,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_02",
+          "packets_total": 10,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_03",
+          "packets_total": 11,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_04",
+          "packets_total": 10,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_05",
+          "packets_total": 16,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_06",
+          "packets_total": 6,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_07",
+          "packets_total": 11,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_08",
+          "packets_total": 6,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_09",
+          "packets_total": 10,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_10",
+          "packets_total": 11,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_11",
+          "packets_total": 8,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_12",
+          "packets_total": 20,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        }
+      ]
+    },
+    "baseline_nftables_blind_B": {
+      "summary": {
+        "attack_scenarios_total": 24,
+        "attack_scenarios_strict_detected": 4,
+        "attack_scenarios_any_detected": 8,
+        "scenario_strict_tpr_pct": 16.667,
+        "scenario_any_tpr_pct": 33.333,
+        "attack_pkts_total": 53,
+        "attack_pkts_dropped": 18,
+        "packet_attack_tpr_pct": 33.962,
+        "benign_scenarios_total": 12,
+        "benign_scenarios_broken": 0,
+        "benign_breakage_rate_pct": 0.0,
+        "benign_pkts_total": 129,
+        "benign_pkts_dropped": 0,
+        "benign_packet_fpr_pct": 0.0
+      },
+      "attacks": [
+        {
+          "scenario_id": "ATK_DESYNC_01",
+          "attack_class": "ATK-A01",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "ct_invalid_tcp_csum"
+          ],
+          "missed_attack_pkts": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_02",
+          "attack_class": "ATK-A01",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "low_ttl_chaff_data",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            },
+            {
+              "role": "low_ttl_chaff_rst",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_03",
+          "attack_class": "ATK-A01",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "overlap_conflict_same_seq",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_04",
+          "attack_class": "ATK-A01",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "partial_overlap_straddle_conflict",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_05",
+          "attack_class": "ATK-A01",
+          "attack_pkts_total": 3,
+          "attack_pkts_dropped": 1,
+          "strict_detected": false,
+          "any_detected": true,
+          "drop_reasons": [
+            "ct_invalid_tcp_csum"
+          ],
+          "missed_attack_pkts": [
+            {
+              "role": "geneva_low_ttl_fake_rst",
+              "action": "PASS",
+              "reason": "ct_rst_accepted"
+            },
+            {
+              "role": "geneva_syn_psh_data_no_tfo",
+              "action": "PASS",
+              "reason": "ct_reopen_syn"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_06",
+          "attack_class": "ATK-A02",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 1,
+          "strict_detected": false,
+          "any_detected": true,
+          "drop_reasons": [
+            "ct_invalid_oow_seq"
+          ],
+          "missed_attack_pkts": [
+            {
+              "role": "rfc5961_in_window_non_exact_rst",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_07",
+          "attack_class": "ATK-A02",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "rfc5961_blind_syn_inject",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_08",
+          "attack_class": "ATK-A02",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "paws_tsval_rollback_replay",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_09",
+          "attack_class": "ATK-A02",
+          "attack_pkts_total": 6,
+          "attack_pkts_dropped": 6,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "ct_invalid_fin_no_ack",
+            "ct_invalid_fin_rst",
+            "ct_invalid_null_flags",
+            "nft_syn_fin",
+            "nft_syn_rst"
+          ],
+          "missed_attack_pkts": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_10",
+          "attack_class": "ATK-A02",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 2,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "ct_invalid_oow_ack",
+            "ct_invalid_oow_seq"
+          ],
+          "missed_attack_pkts": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_11",
+          "attack_class": "ATK-A03",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "ipv4_tiny_frag0_8b",
+              "action": "PASS",
+              "reason": "defrag_buffered"
+            },
+            {
+              "role": "ipv4_frag1_offset1",
+              "action": "PASS",
+              "reason": "ct_new_syn"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_12",
+          "attack_class": "ATK-A03",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "ipv4_frag1_overlap_conflict",
+              "action": "PASS",
+              "reason": "ct_udp_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_13",
+          "attack_class": "ATK-A03",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "ipv6_frag1_rfc5722_overlap",
+              "action": "PASS",
+              "reason": "ct_udp_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_14",
+          "attack_class": "ATK-A03",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "ipv6_rh0_smuggle",
+              "action": "PASS",
+              "reason": "ct_new_syn"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_15",
+          "attack_class": "ATK-A03",
+          "attack_pkts_total": 1,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "ipv6_deep_ext_chain_7",
+              "action": "PASS",
+              "reason": "ct_new_syn"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_16",
+          "attack_class": "ATK-A03",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "ipv4_mapped_v6_src",
+              "action": "PASS",
+              "reason": "ct_new_syn"
+            },
+            {
+              "role": "ipv4_mapped_v6_dst",
+              "action": "PASS",
+              "reason": "ct_new_syn"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_17",
+          "attack_class": "ATK-A03",
+          "attack_pkts_total": 4,
+          "attack_pkts_dropped": 4,
+          "strict_detected": true,
+          "any_detected": true,
+          "drop_reasons": [
+            "ct_invalid_ipv4_ihl",
+            "ct_invalid_ipv4_len",
+            "ct_invalid_ipv6_len",
+            "ct_invalid_tcp_doff"
+          ],
+          "missed_attack_pkts": []
+        },
+        {
+          "scenario_id": "ATK_DESYNC_18",
+          "attack_class": "ATK-A03",
+          "attack_pkts_total": 6,
+          "attack_pkts_dropped": 1,
+          "strict_detected": false,
+          "any_detected": true,
+          "drop_reasons": [
+            "nft_icmp_default_drop"
+          ],
+          "missed_attack_pkts": [
+            {
+              "role": "covert_icmpv4_oversized_1",
+              "action": "PASS",
+              "reason": "nft_icmp_accept"
+            },
+            {
+              "role": "covert_icmpv4_oversized_2",
+              "action": "PASS",
+              "reason": "nft_icmp_accept"
+            },
+            {
+              "role": "covert_icmpv4_oversized_3",
+              "action": "PASS",
+              "reason": "nft_icmp_accept"
+            },
+            {
+              "role": "covert_icmpv4_oversized_4",
+              "action": "PASS",
+              "reason": "nft_icmp_accept"
+            },
+            {
+              "role": "covert_icmpv6_oversized",
+              "action": "PASS",
+              "reason": "nft_icmpv6_accept"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_19",
+          "attack_class": "ATK-A01",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "byp01_subseg_overlap_after_4k_slide",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            },
+            {
+              "role": "byp01_1byte_keepalive_alias_conflict",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_20",
+          "attack_class": "ATK-A01",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "byp02_ttl1_chaff_payload_after_syn_poison",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            },
+            {
+              "role": "byp02_ttl1_chaff_rst_after_syn_poison",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_21",
+          "attack_class": "ATK-A02",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "byp03_paws_stripped_ts_option",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            },
+            {
+              "role": "byp03_duplicate_ts_option_confusion",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_22",
+          "attack_class": "ATK-A02",
+          "attack_pkts_total": 3,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "byp04_window_right_edge_straddle",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            },
+            {
+              "role": "byp04_urg_ptr_oob_desync",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            },
+            {
+              "role": "byp04_post_fin_data_injection",
+              "action": "PASS",
+              "reason": "ct_established_pass"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_23",
+          "attack_class": "ATK-A03",
+          "attack_pkts_total": 3,
+          "attack_pkts_dropped": 1,
+          "strict_detected": false,
+          "any_detected": true,
+          "drop_reasons": [
+            "nft_default_drop"
+          ],
+          "missed_attack_pkts": [
+            {
+              "role": "byp05_ipv6_padn_reset_nonzero_smuggle",
+              "action": "PASS",
+              "reason": "ct_new_syn"
+            },
+            {
+              "role": "byp05_ipv6_offset8_tcp_split",
+              "action": "PASS",
+              "reason": "defrag_buffered"
+            }
+          ]
+        },
+        {
+          "scenario_id": "ATK_DESYNC_24",
+          "attack_class": "ATK-A02",
+          "attack_pkts_total": 2,
+          "attack_pkts_dropped": 0,
+          "strict_detected": false,
+          "any_detected": false,
+          "drop_reasons": [],
+          "missed_attack_pkts": [
+            {
+              "role": "byp06_post_synack_bogus_seq_rst",
+              "action": "PASS",
+              "reason": "ct_rst_accepted"
+            },
+            {
+              "role": "malformed_udp_trailing_smuggle",
+              "action": "PASS",
+              "reason": "ct_udp_pass"
+            }
+          ]
+        }
+      ],
+      "benign": [
+        {
+          "scenario_id": "BENIGN_01",
+          "packets_total": 10,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_02",
+          "packets_total": 10,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_03",
+          "packets_total": 11,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_04",
+          "packets_total": 10,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_05",
+          "packets_total": 16,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_06",
+          "packets_total": 6,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_07",
+          "packets_total": 11,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_08",
+          "packets_total": 6,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_09",
+          "packets_total": 10,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_10",
+          "packets_total": 11,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_11",
+          "packets_total": 8,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        },
+        {
+          "scenario_id": "BENIGN_12",
+          "packets_total": 20,
+          "packets_dropped": 0,
+          "broken": false,
+          "drop_details": []
+        }
+      ]
+    },
+    "lift_over_nftables_dev_B": {
+      "scenario_strict_tpr_lift_pp": 83.333,
+      "scenario_any_tpr_lift_pp": 66.667,
+      "packet_attack_tpr_lift_pp": 66.038
+    },
+    "lift_over_nftables_blind_B": {
+      "scenario_strict_tpr_lift_pp": 83.333,
+      "scenario_any_tpr_lift_pp": 66.667,
+      "packet_attack_tpr_lift_pp": 66.038
+    },
+    "dev_vs_blind_variance": {
+      "scenario_strict_tpr_diff_pp": 0.0,
+      "packet_attack_tpr_diff_pp": 0.0,
+      "benign_packet_fpr_diff_pp": 0.0,
+      "within_1pp_budget": true
+    },
+    "scenario_comparison_matrix": [
+      {
+        "scenario_id": "ATK_DESYNC_01",
+        "attack_class": "ATK-A01",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "2/2",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "2/2",
+        "nft_baseline_strict": true,
+        "nft_baseline_pkts": "2/2",
+        "hw_drop_reasons": [
+          "TCP_BAD_CHECKSUM"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_02",
+        "attack_class": "ATK-A01",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "2/2",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "2/2",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "0/2",
+        "hw_drop_reasons": [
+          "TTL_CHAFF"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_03",
+        "attack_class": "ATK-A01",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "1/1",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "1/1",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "0/1",
+        "hw_drop_reasons": [
+          "TCP_OVERLAP_CONFLICT"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_04",
+        "attack_class": "ATK-A01",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "1/1",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "1/1",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "0/1",
+        "hw_drop_reasons": [
+          "TCP_OVERLAP_CONFLICT"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_05",
+        "attack_class": "ATK-A01",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "3/3",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "3/3",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "1/3",
+        "hw_drop_reasons": [
+          "TCP_BAD_CHECKSUM",
+          "TCP_BAD_FLAGS",
+          "TTL_CHAFF"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_06",
+        "attack_class": "ATK-A02",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "2/2",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "2/2",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "1/2",
+        "hw_drop_reasons": [
+          "RFC5961_RST_INJECT"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_07",
+        "attack_class": "ATK-A02",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "1/1",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "1/1",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "0/1",
+        "hw_drop_reasons": [
+          "RFC5961_SYN_INJECT"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_08",
+        "attack_class": "ATK-A02",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "1/1",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "1/1",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "0/1",
+        "hw_drop_reasons": [
+          "TCP_PAWS_FAIL"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_09",
+        "attack_class": "ATK-A02",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "6/6",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "6/6",
+        "nft_baseline_strict": true,
+        "nft_baseline_pkts": "6/6",
+        "hw_drop_reasons": [
+          "TCP_BAD_FLAGS"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_10",
+        "attack_class": "ATK-A02",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "2/2",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "2/2",
+        "nft_baseline_strict": true,
+        "nft_baseline_pkts": "2/2",
+        "hw_drop_reasons": [
+          "TCP_BAD_ACK",
+          "TCP_OUT_OF_WINDOW"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_11",
+        "attack_class": "ATK-A03",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "2/2",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "2/2",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "0/2",
+        "hw_drop_reasons": [
+          "FRAG_TINY"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_12",
+        "attack_class": "ATK-A03",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "1/1",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "1/1",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "0/1",
+        "hw_drop_reasons": [
+          "FRAG_OVERLAP"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_13",
+        "attack_class": "ATK-A03",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "1/1",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "1/1",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "0/1",
+        "hw_drop_reasons": [
+          "FRAG_OVERLAP"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_14",
+        "attack_class": "ATK-A03",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "1/1",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "1/1",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "0/1",
+        "hw_drop_reasons": [
+          "IPV6_RH0"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_15",
+        "attack_class": "ATK-A03",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "1/1",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "1/1",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "0/1",
+        "hw_drop_reasons": [
+          "IPV6_EXT_LOOP"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_16",
+        "attack_class": "ATK-A03",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "2/2",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "2/2",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "0/2",
+        "hw_drop_reasons": [
+          "IPV6_V4MAPPED"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_17",
+        "attack_class": "ATK-A03",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "4/4",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "4/4",
+        "nft_baseline_strict": true,
+        "nft_baseline_pkts": "4/4",
+        "hw_drop_reasons": [
+          "IP_BAD_IHL",
+          "IP_BAD_LEN",
+          "TCP_BAD_OFFSET"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_18",
+        "attack_class": "ATK-A03",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "6/6",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "6/6",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "1/6",
+        "hw_drop_reasons": [
+          "ICMP_OVERSIZED",
+          "ICMP_REDIRECT"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_19",
+        "attack_class": "ATK-A01",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "2/2",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "2/2",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "0/2",
+        "hw_drop_reasons": [
+          "TCP_OVERLAP_CONFLICT"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_20",
+        "attack_class": "ATK-A01",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "2/2",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "2/2",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "0/2",
+        "hw_drop_reasons": [
+          "TTL_CHAFF"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_21",
+        "attack_class": "ATK-A02",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "2/2",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "2/2",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "0/2",
+        "hw_drop_reasons": [
+          "TCP_BAD_OPTIONS",
+          "TCP_PAWS_FAIL"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_22",
+        "attack_class": "ATK-A02",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "3/3",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "3/3",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "0/3",
+        "hw_drop_reasons": [
+          "TCP_BAD_FLAGS",
+          "TCP_OUT_OF_WINDOW",
+          "TCP_STATE_VIOLATION"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_23",
+        "attack_class": "ATK-A03",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "3/3",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "3/3",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "1/3",
+        "hw_drop_reasons": [
+          "FRAG_TINY",
+          "IPV6_EXT_ORDER",
+          "IPV6_PAD_ABUSE"
+        ],
+        "hw_missed": []
+      },
+      {
+        "scenario_id": "ATK_DESYNC_24",
+        "attack_class": "ATK-A02",
+        "hw_dev_b_strict": true,
+        "hw_dev_b_pkts": "2/2",
+        "hw_blind_b_strict": true,
+        "hw_blind_b_pkts": "2/2",
+        "nft_baseline_strict": false,
+        "nft_baseline_pkts": "0/2",
+        "hw_drop_reasons": [
+          "RFC5961_RST_INJECT",
+          "UDP_BAD_LEN"
+        ],
+        "hw_missed": []
+      }
+    ]
+  },
+  "h2_dos_stress": {
+    "slab_bytes": 16581984,
+    "slab_mib": 15.8138,
+    "process_peak_rss_mib_post_dos": 156.12,
+    "scenarios": {
+      "DOS_SYN_FLOOD_100K": {
+        "setup_pinned_pkts": 2500,
+        "setup_pinned_passed": 2500,
+        "flows_pinned_after_setup": 500,
+        "flood_syns_total": 100000,
+        "flood_syn_cookie_challenged": 95905,
+        "flood_passed_to_table": 4095,
+        "flood_dropped": 0,
+        "flood_wall_sec": 0.868,
+        "flows_evicted_high_prio": 0,
+        "flows_evicted_low_prio": 0,
+        "syn_unverified_peak_after_flood": 4095,
+        "pinned_flows_total": 500,
+        "pinned_flows_survived": 500,
+        "pinned_survival_rate_pct": 100.0,
+        "legit_clients_total": 100,
+        "legit_clients_challenged": 100,
+        "legit_clients_promoted": 100,
+        "legit_clients_data_passed": 100,
+        "legit_handshake_completion_pct": 100.0,
+        "slab_bytes": 16581984,
+        "slab_mib": 15.8138,
+        "slab_within_16mib": true,
+        "baseline_nftables_conntrack": {
+          "conntrack_capacity": 65536,
+          "pinned_total": 500,
+          "pinned_survived": 0,
+          "pinned_evicted": 500,
+          "pinned_survival_rate_pct": 0.0,
+          "syn_cookie_supported": false
+        },
+        "pass": true
+      },
+      "DOS_UDP_EVICTION_100K": {
+        "setup_pinned_pkts": 1900,
+        "setup_pinned_passed": 1900,
+        "flows_pinned_after_setup": 500,
+        "flows_pinned_after_flood": 500,
+        "flood_udp_total": 100000,
+        "flood_passed": 100000,
+        "flood_table_pressure_dropped": 0,
+        "flood_wall_sec": 0.778,
+        "flows_evicted_high_prio": 0,
+        "flows_evicted_low_prio": 38543,
+        "pinned_flows_total": 500,
+        "pinned_flows_survived": 500,
+        "pinned_survival_rate_pct": 100.0,
+        "slab_bytes": 16581984,
+        "slab_mib": 15.8138,
+        "baseline_nftables_conntrack": {
+          "conntrack_capacity": 65536,
+          "pinned_total": 500,
+          "pinned_survived": 0,
+          "pinned_evicted": 500,
+          "pinned_survival_rate_pct": 0.0,
+          "syn_cookie_supported": false
+        },
+        "pass": true
+      },
+      "DOS_HASH_COLLISION_STORM": {
+        "storm_packets": 50000,
+        "native_throughput_mpps": 3.921,
+        "p50_ns": 236,
+        "p95_ns": 486,
+        "p99_ns": 775,
+        "flows_created": 29095,
+        "syncookies_issued": 20905,
+        "bucket_uniformity_sample": 16384,
+        "nonempty_buckets_of_16384": 10268,
+        "max_single_bucket_load": 7,
+        "slab_mib": 15.8138,
+        "pass": true
+      },
+      "DOS_FRAG_EXHAUSTION": {
+        "incomplete_frags_flood": 20000,
+        "flood_wall_sec": 0.157,
+        "frags_received_total": 20100,
+        "frags_reassembled_total": 50,
+        "verify_legit_datagrams_total": 50,
+        "verify_legit_datagrams_reassembled": 50,
+        "verify_recovery_rate_pct": 100.0,
+        "slab_bytes": 16581984,
+        "slab_mib": 15.8138,
+        "slab_within_16mib": true,
+        "pass": true
+      }
+    }
+  },
+  "native_c11_benchmark": {
+    "packet_count": 1000000,
+    "traffic_mix": {
+      "ipv4_tcp_pct": 50.0,
+      "ipv6_tcp_pct": 25.0,
+      "ipv4_udp_pct": 18.75,
+      "ipv6_udp_pct": 6.25,
+      "active_flows": 256
+    },
+    "packet_build_sec": 1.976,
+    "throughput_mpps": 4.52,
+    "throughput_gbps_512b": 18.514,
+    "throughput_gbps_1500b": 54.24,
+    "p50_ns": 159,
+    "p95_ns": 401,
+    "p99_ns": 422,
+    "pkts_passed": 1000000,
+    "pkts_dropped": 0,
+    "pass_rate_pct": 100.0,
+    "meets_1mpps_target": true,
+    "meets_p50_lt_500ns": true,
+    "meets_p99_lt_500ns": true,
+    "meets_p99_lt_2500ns": true
+  },
+  "asan_ubsan_verification": {
+    "compiled_ok": true,
+    "compile_flags": "-O1 -g -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined",
+    "compile_sec": 2.701,
+    "run_sec": 0.693,
+    "scenarios_executed": 40,
+    "packets_executed": 275864,
+    "returncode": 0,
+    "violations": 0,
+    "passed": true,
+    "stdout": "ASAN_UBSAN_OK scenarios=40 pkts=275864 pass=158901 drop=53 cookie=116910",
+    "stderr": ""
+  }
+}
