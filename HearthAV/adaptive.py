@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Tiny local online autoencoders. Decisions here can request review only."""
-from collections import Counter, OrderedDict
+from collections import Counter, OrderedDict, deque
 import hashlib
 import hmac
 import json
@@ -12,6 +12,7 @@ import stat
 import tempfile
 import threading
 import time
+import weakref
 
 FILE = (
     "binary",
@@ -51,6 +52,19 @@ WARM = 128
 MIN_AGE = 1800
 FILE_GROUP_LIMIT = 16
 THRESHOLDS = {"sensitive": (3.0, 0.055), "balanced": (4.0, 0.085), "cautious": (5.0, 0.13)}
+# Hard alert-threshold ceilings strictly below the [0,1]^D MSE saturation region (< 1.0),
+# making threshold-saturation blinding mathematically impossible.
+THRESHOLD_CEILINGS = {"sensitive": 0.22, "balanced": 0.28, "cautious": 0.34}
+ROBUST_WINDOW = 128
+WARM_GUARD = 32
+MIN_ROBUST_SCALE = 0.012
+WINSOR_MULT = 3.0
+QUARANTINE_SCALE_MULT = 2.5
+MAX_STEP_NORM_WARMUP = 0.35
+MAX_STEP_NORM_POST_WARM = 0.025
+DRIFT_WINDOW_UPDATES = 64
+MAX_WINDOW_DRIFT_L2 = 0.15
+MAX_ANCHOR_DRIFT_L2 = 0.45
 ALERT = "Unusual combination of file properties for this device"
 LIVE = "Unusual process activity for this device"
 
@@ -170,6 +184,124 @@ def layer(matrix, values):
     return [activate(row[-1] + sum(a * b for a, b in zip(row, values))) for row in matrix]
 
 
+def _copy_matrix(matrix):
+    return [list(row) for row in matrix]
+
+
+def _matrices_l2(enc, dec):
+    total = 0.0
+    for matrix in (enc, dec):
+        for row in matrix:
+            for v in row:
+                total += v * v
+    return math.sqrt(total)
+
+
+def _weights_l2_diff(enc_a, dec_a, enc_b, dec_b):
+    total = 0.0
+    for ma, mb in ((enc_a, enc_b), (dec_a, dec_b)):
+        for ra, rb in zip(ma, mb):
+            for xa, xb in zip(ra, rb):
+                d = xa - xb
+                total += d * d
+    return math.sqrt(total)
+
+
+def _project_l2_ball(enc, dec, ref_enc, ref_dec, radius):
+    dist = _weights_l2_diff(enc, dec, ref_enc, ref_dec)
+    if dist <= radius or dist <= 0.0:
+        return dist, False
+    scale_factor = radius / dist
+    for cur, ref in ((enc, ref_enc), (dec, ref_dec)):
+        for r_cur, r_ref in zip(cur, ref):
+            for j in range(len(r_cur)):
+                r_cur[j] = min(8.0, max(-8.0, r_ref[j] + (r_cur[j] - r_ref[j]) * scale_factor))
+    return radius, True
+
+
+def _quantile(sorted_vals, q):
+    n = len(sorted_vals)
+    if n == 0:
+        return 0.0
+    if n == 1:
+        return sorted_vals[0]
+    pos = max(0.0, min(1.0, q)) * (n - 1)
+    lo = int(math.floor(pos))
+    hi = min(n - 1, lo + 1)
+    frac = pos - lo
+    return sorted_vals[lo] * (1.0 - frac) + sorted_vals[hi] * frac
+
+
+class _GuardState:
+    """Anti-poisoning & robust calibration runtime state kept outside Model.__dict__
+    so Model's canonical 7-key HMAC-authenticated serialization schema stays unchanged."""
+
+    __slots__ = (
+        "loss_window",
+        "anchor_frozen",
+        "anchor_encoder",
+        "anchor_decoder",
+        "anchor_mean",
+        "anchor_scale",
+        "window_encoder",
+        "window_decoder",
+        "window_updates",
+        "quarantined_updates",
+        "drift_clamped_updates",
+        "peak_drift_l2",
+    )
+
+    def __init__(self):
+        self.loss_window = deque(maxlen=ROBUST_WINDOW)
+        self.anchor_frozen = False
+        self.anchor_encoder = None
+        self.anchor_decoder = None
+        self.anchor_mean = 0.0
+        self.anchor_scale = MIN_ROBUST_SCALE
+        self.window_encoder = None
+        self.window_decoder = None
+        self.window_updates = 0
+        self.quarantined_updates = 0
+        self.drift_clamped_updates = 0
+        self.peak_drift_l2 = 0.0
+
+    def freeze_anchor(self, encoder, decoder, mean, scale):
+        self.anchor_encoder = _copy_matrix(encoder)
+        self.anchor_decoder = _copy_matrix(decoder)
+        self.anchor_mean = float(mean)
+        self.anchor_scale = max(MIN_ROBUST_SCALE, float(scale))
+        self.window_encoder = _copy_matrix(encoder)
+        self.window_decoder = _copy_matrix(decoder)
+        self.window_updates = 0
+        self.anchor_frozen = True
+
+    def robust_stats(self, fallback_mean, fallback_variance):
+        n = len(self.loss_window)
+        if n < 16:
+            std = math.sqrt(max(0.0, fallback_variance))
+            return fallback_mean, std / 1.4826, fallback_mean + 2.0 * std
+        ordered = sorted(self.loss_window)
+        med = _quantile(ordered, 0.5)
+        abs_dev = sorted(abs(v - med) for v in ordered)
+        mad = _quantile(abs_dev, 0.5)
+        q95 = _quantile(ordered, 0.95)
+        return med, mad, q95
+
+
+_GUARD_STATE = weakref.WeakKeyDictionary()
+
+
+def _aux(model):
+    state = _GUARD_STATE.get(model)
+    if state is None:
+        state = _GuardState()
+        if model.ready():
+            med, mad, _ = state.robust_stats(model.mean, model.variance)
+            state.freeze_anchor(model.encoder, model.decoder, model.mean, med + 1.4826 * mad)
+        _GUARD_STATE[model] = state
+    return state
+
+
 class Model:
     def __init__(self, state=None):
         rng = random.Random(760)
@@ -200,41 +332,159 @@ class Model:
                 if type(v) is not type(getattr(self, k)) or not 0 <= v <= upper:
                     raise ValueError("Invalid baseline statistics")
             vars(self).update(state)
+        aux = _GuardState()
+        if self.ready():
+            med, mad, _ = aux.robust_stats(self.mean, self.variance)
+            aux.freeze_anchor(self.encoder, self.decoder, self.mean, med + 1.4826 * mad)
+        _GUARD_STATE[self] = aux
+
+    @property
+    def anchor_weights(self):
+        aux = _aux(self)
+        if not aux.anchor_frozen:
+            return None
+        return {
+            "encoder": _copy_matrix(aux.anchor_encoder),
+            "decoder": _copy_matrix(aux.anchor_decoder),
+            "mean": aux.anchor_mean,
+        }
+
+    def drift_telemetry(self):
+        aux = _aux(self)
+        med, mad, q95 = aux.robust_stats(self.mean, self.variance)
+        mad_sigma = 1.4826 * mad
+        robust_scale = max(MIN_ROBUST_SCALE, med + mad_sigma)
+        if aux.anchor_frozen:
+            anchor_drift = _weights_l2_diff(
+                self.encoder, self.decoder, aux.anchor_encoder, aux.anchor_decoder
+            )
+            window_drift = _weights_l2_diff(
+                self.encoder, self.decoder, aux.window_encoder, aux.window_decoder
+            )
+            mean_drift = self.mean - aux.anchor_mean
+        else:
+            anchor_drift = window_drift = mean_drift = 0.0
+        return {
+            "anchor_frozen": aux.anchor_frozen,
+            "anchor_mean": round(aux.anchor_mean, 6),
+            "mean_drift": round(mean_drift, 6),
+            "anchor_drift_l2": round(anchor_drift, 6),
+            "max_anchor_drift_l2": MAX_ANCHOR_DRIFT_L2,
+            "window_drift_l2": round(window_drift, 6),
+            "max_window_drift_l2": MAX_WINDOW_DRIFT_L2,
+            "peak_drift_l2": round(aux.peak_drift_l2, 6),
+            "quarantined_updates": aux.quarantined_updates,
+            "drift_clamped_updates": aux.drift_clamped_updates,
+            "robust_median": round(med, 6),
+            "robust_mad": round(mad, 6),
+            "robust_q95": round(q95, 6),
+            "robust_scale": round(robust_scale, 6),
+            "window_samples": len(aux.loss_window),
+        }
 
     def ready(self):
         return self.samples >= WARM and self.age >= MIN_AGE
 
     def observe(self, x, safe, sensitivity, *, corroborated=False):
         _check_vector(x)
+        aux = _aux(self)
         h = layer(self.encoder, x)
         y = layer(self.decoder, h)
         errors = [a - b for a, b in zip(x, y)]
         loss = sum(e * e for e in errors) / D
         sigma, floor = THRESHOLDS[sensitivity]
+        ceiling = THRESHOLD_CEILINGS[sensitivity]
+        med, mad, q95 = aux.robust_stats(self.mean, self.variance)
+        mad_sigma = 1.4826 * mad
+        robust_scale = max(MIN_ROBUST_SCALE, med + mad_sigma)
+        # Freeze the warm-up anchor snapshot as soon as the model completes warm-up (ready()).
+        if not aux.anchor_frozen and self.ready():
+            aux.freeze_anchor(self.encoder, self.decoder, self.mean, robust_scale)
+        ewma_threshold = self.mean + sigma * math.sqrt(self.variance)
+        if len(aux.loss_window) >= 16:
+            quantile_cap = max(floor, q95 + sigma * mad_sigma)
+            raw_threshold = min(ewma_threshold, quantile_cap)
+        else:
+            raw_threshold = ewma_threshold
         # In a corroborated context, early training errors or a drifting
         # workload must not inflate the review threshold above its fixed floor.
-        threshold = floor if corroborated else max(floor, self.mean + sigma * math.sqrt(self.variance))
+        # Otherwise, strictly enforce the hard anti-saturation ceiling.
+        threshold = floor if corroborated else min(ceiling, max(floor, raw_threshold))
         outlier = self.samples >= WARM and loss > threshold
         novel = self.ready() and outlier
         if novel:
             self.alerts += 1
         # Withhold high-loss observations even while waiting for the age gate.
         if safe and not outlier and not corroborated:
+            # Self-quarantine high-residual samples so variance spikes or boiling-frog
+            # conditioning cannot pull the autoencoder manifold toward attack space.
+            if aux.anchor_frozen:
+                # Anchor-bounded scale prevents boiling-frog conditioning from inflating the gate.
+                effective_scale = min(robust_scale, 1.5 * aux.anchor_scale)
+                quarantine_limit = QUARANTINE_SCALE_MULT * effective_scale
+                if loss > quarantine_limit:
+                    aux.quarantined_updates += 1
+                    return novel, loss, threshold, sorted(range(D), key=lambda i: -abs(errors[i]))[:3]
+            elif self.samples >= WARM_GUARD:
+                # During cold-start warm-up, quarantine extreme burst spikes without
+                # rejecting legitimate multimodal benign clusters during calibration.
+                warmup_limit = max(0.25, QUARANTINE_SCALE_MULT * robust_scale, QUARANTINE_SCALE_MULT * q95)
+                if loss > warmup_limit:
+                    aux.quarantined_updates += 1
+                    return novel, loss, threshold, sorted(range(D), key=lambda i: -abs(errors[i]))[:3]
             self.samples += 1
             rate = max(0.004, 1 / min(self.samples, 250))
-            delta = loss - self.mean
+            # Winsorize per-sample residual contribution to [0, 3 * current_scale]
+            # during statistics updates so variance-inflation spikes cannot blow up threshold.
+            current_scale = max(MIN_ROBUST_SCALE, robust_scale, math.sqrt(self.variance))
+            winsor_loss = min(loss, WINSOR_MULT * current_scale)
+            delta = max(-WINSOR_MULT * current_scale, min(WINSOR_MULT * current_scale, winsor_loss - self.mean))
             self.mean = min(MAX_MEAN, max(0.0, self.mean + rate * delta))
             self.variance = min(MAX_VARIANCE, max(0.0, (1 - rate) * (self.variance + rate * delta * delta)))
-            # One bounded SGD step through a 12 -> 5 -> 12 sigmoid bottleneck.
+            aux.loss_window.append(winsor_loss)
+            # Huber-weighted & L2-norm-clipped SGD step through 12 -> 5 -> 12 bottleneck.
+            huber_w = 1.0 if loss <= robust_scale else (robust_scale / loss)
+            lr = 0.18 * huber_w * (0.25 if aux.anchor_frozen else 1.0)
             dy = [e * b * (1 - b) for e, b in zip(errors, y)]
             dh = [
                 a * (1 - a) * sum(v * row[i] for v, row in zip(dy, self.decoder))
                 for i, a in enumerate(h)
             ]
-            for matrix, gradients, values in ((self.encoder, dh, x), (self.decoder, dy, h)):
-                for row, grad in zip(matrix, gradients):
-                    for j, value in enumerate([*values, 1]):
-                        row[j] = min(8.0, max(-8.0, row[j] + 0.18 * grad * value))
+            d_enc = [[lr * grad * value for value in (*x, 1)] for grad in dh]
+            d_dec = [[lr * grad * value for value in (*h, 1)] for grad in dy]
+            step_norm = _matrices_l2(d_enc, d_dec)
+            max_step = MAX_STEP_NORM_POST_WARM if aux.anchor_frozen else MAX_STEP_NORM_WARMUP
+            if step_norm > max_step and step_norm > 0.0:
+                shrink = max_step / step_norm
+                d_enc = [[v * shrink for v in row] for row in d_enc]
+                d_dec = [[v * shrink for v in row] for row in d_dec]
+            for matrix, deltas in ((self.encoder, d_enc), (self.decoder, d_dec)):
+                for row, drow in zip(matrix, deltas):
+                    for j, dv in enumerate(drow):
+                        row[j] = min(8.0, max(-8.0, row[j] + dv))
+            # Enforce L2 drift bounds relative to the frozen warm-up anchor and update window.
+            if aux.anchor_frozen:
+                _, clamped_win = _project_l2_ball(
+                    self.encoder, self.decoder,
+                    aux.window_encoder, aux.window_decoder,
+                    MAX_WINDOW_DRIFT_L2,
+                )
+                anchor_dist, clamped_anc = _project_l2_ball(
+                    self.encoder, self.decoder,
+                    aux.anchor_encoder, aux.anchor_decoder,
+                    MAX_ANCHOR_DRIFT_L2,
+                )
+                if clamped_win or clamped_anc:
+                    aux.drift_clamped_updates += 1
+                if anchor_dist > aux.peak_drift_l2:
+                    aux.peak_drift_l2 = anchor_dist
+                aux.window_updates += 1
+                if aux.window_updates >= DRIFT_WINDOW_UPDATES:
+                    aux.window_encoder = _copy_matrix(self.encoder)
+                    aux.window_decoder = _copy_matrix(self.decoder)
+                    aux.window_updates = 0
+            elif self.ready():
+                aux.freeze_anchor(self.encoder, self.decoder, self.mean, robust_scale)
         return novel, loss, threshold, sorted(range(D), key=lambda i: -abs(errors[i]))[:3]
 
 
@@ -375,3 +625,7 @@ class Baseline:
                 )
                 for k, v in self.models.items()
             }
+
+    def drift_telemetry(self):
+        with self.lock:
+            return {k: v.drift_telemetry() for k, v in self.models.items()}

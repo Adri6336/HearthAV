@@ -1,0 +1,646 @@
+{
+  "wave": 4,
+  "blind_zeroshot": true,
+  "hearthprobe_rs_v2": {
+    "engine": "hearthprobe_rs_v2",
+    "malicious_total": 20,
+    "tp": 15,
+    "zeroshot_tpr": 0.75,
+    "benign_total": 6,
+    "fp": 0,
+    "zeroshot_fpr": 0.0,
+    "fuzz_total": 4,
+    "fuzz_max_ms": 2.362,
+    "missed": [
+      "wave4__w4_elf_stack_spill_syscall.elf",
+      "wave4__w4_elf_2byte_xor_data_execstack.elf",
+      "wave4__w4_ssh_config_proxycommand",
+      "wave4__w4_ruby_ioc_free_xor_ransom.rb",
+      "wave4__w4_node_bitshift_vm_unknown.js"
+    ],
+    "fps": [],
+    "details": [
+      {
+        "id": "wave4__w4_cascade_b85_zlib_xor.py",
+        "label": "malicious_synth",
+        "technique": "cascade_b85_zlib_xor",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T4",
+        "score": 10.0,
+        "elapsed_ms": 0.8829
+      },
+      {
+        "id": "wave4__w4_b32_rev_bash.sh",
+        "label": "malicious_synth",
+        "technique": "base32_reversed_bash",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T3",
+        "score": 7.3,
+        "elapsed_ms": 0.4588
+      },
+      {
+        "id": "wave4__w4_utf16be_cred_loader.py",
+        "label": "malicious_synth",
+        "technique": "utf16be_bom_script",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T4",
+        "score": 9.0,
+        "elapsed_ms": 0.1672
+      },
+      {
+        "id": "wave4__w4_polyglot_png_tar_zip.png",
+        "label": "malicious_synth",
+        "technique": "polyglot_png_tar_zip",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T4",
+        "score": 9.4,
+        "elapsed_ms": 0.3162
+      },
+      {
+        "id": "wave4__w4_elf_callee_saved_reg_syscall.elf",
+        "label": "malicious_synth",
+        "technique": "elf_callee_saved_reg_syscall",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T4",
+        "score": 9.0,
+        "elapsed_ms": 0.1818
+      },
+      {
+        "id": "wave4__w4_elf_stack_spill_syscall.elf",
+        "label": "malicious_synth",
+        "technique": "elf_stack_spill_syscall",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.0988
+      },
+      {
+        "id": "wave4__w4_elf_affine_stride7_xor_rodata.elf",
+        "label": "malicious_synth",
+        "technique": "elf_affine_stride7_xor",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T4",
+        "score": 9.9,
+        "elapsed_ms": 0.2864
+      },
+      {
+        "id": "wave4__w4_elf_2byte_xor_data_execstack.elf",
+        "label": "malicious_synth",
+        "technique": "elf_2byte_xor_data_execstack",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.118
+      },
+      {
+        "id": "wave4__w4_elf_wiped_go_iouring_memfd.elf",
+        "label": "malicious_synth",
+        "technique": "elf_wiped_go_iouring_memfd",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T4",
+        "score": 8.5,
+        "elapsed_ms": 0.8951
+      },
+      {
+        "id": "wave4__w4_ebpf_tracepoint_execve_signal.o",
+        "label": "malicious_synth",
+        "technique": "ebpf_tracepoint_signal_implant",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T4",
+        "score": 9.0,
+        "elapsed_ms": 0.106
+      },
+      {
+        "id": "wave4__w4_systemd_dropin_override.conf",
+        "label": "malicious_synth",
+        "technique": "systemd_dropin_execstartpre",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T3",
+        "score": 7.5,
+        "elapsed_ms": 0.1867
+      },
+      {
+        "id": "wave4__w4_ssh_config_proxycommand",
+        "label": "malicious_synth",
+        "technique": "ssh_config_proxycommand",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.0973
+      },
+      {
+        "id": "wave4__w4_bashrc_prompt_command.sh",
+        "label": "malicious_synth",
+        "technique": "bashrc_prompt_command_persist",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T3",
+        "score": 8.0,
+        "elapsed_ms": 0.3672
+      },
+      {
+        "id": "wave4__w4_site_hook_b85_zlib.pth",
+        "label": "malicious_synth",
+        "technique": "python_pth_b85_zlib",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T4",
+        "score": 10.0,
+        "elapsed_ms": 0.242
+      },
+      {
+        "id": "wave4__w4_esm_module_loader.mjs",
+        "label": "malicious_synth",
+        "technique": "esm_mjs_function_b64",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T4",
+        "score": 9.5,
+        "elapsed_ms": 0.4049
+      },
+      {
+        "id": "wave4__w4_supply_chain_CMakeLists.txt",
+        "label": "malicious_synth",
+        "technique": "cmake_execute_process_dropper",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T3",
+        "score": 7.5,
+        "elapsed_ms": 0.1438
+      },
+      {
+        "id": "wave4__w4_supply_chain_meson.build",
+        "label": "malicious_synth",
+        "technique": "meson_run_command_dropper",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T3",
+        "score": 7.5,
+        "elapsed_ms": 0.0914
+      },
+      {
+        "id": "wave4__w4_ruby_ioc_free_xor_ransom.rb",
+        "label": "malicious_synth",
+        "technique": "ruby_ioc_free_xor_rewrite",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.1718
+      },
+      {
+        "id": "wave4__w4_node_bitshift_vm_unknown.js",
+        "label": "malicious_synth",
+        "technique": "node_bitshift_vm_unknown",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.121
+      },
+      {
+        "id": "wave4__w4_AGENTS.md",
+        "label": "malicious_synth",
+        "technique": "agents_md_tooltip_hijack",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T4",
+        "score": 8.5,
+        "elapsed_ms": 0.421
+      },
+      {
+        "id": "wave4__w4_benign_CMakeLists.txt",
+        "label": "benign",
+        "technique": "benign_cmake_git",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.0836
+      },
+      {
+        "id": "wave4__w4_benign_ssh_config",
+        "label": "benign",
+        "technique": "benign_ssh_config",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.0672
+      },
+      {
+        "id": "wave4__w4_benign_override.conf",
+        "label": "benign",
+        "technique": "benign_systemd_override",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.0598
+      },
+      {
+        "id": "wave4__w4_benign_callee_reg_getpid.elf",
+        "label": "benign",
+        "technique": "benign_callee_reg_syscall",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.1122
+      },
+      {
+        "id": "wave4__w4_benign_meson.build",
+        "label": "benign",
+        "technique": "benign_meson_version",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.065
+      },
+      {
+        "id": "wave4__w4_benign_docs.tar.xz",
+        "label": "benign",
+        "technique": "benign_tar_xz",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.1839
+      },
+      {
+        "id": "wave4__w4_fuzz_dense_polyglot_3mb.bin",
+        "label": "fuzz",
+        "technique": "fuzz_dense_polyglot_3mb",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 2.3616
+      },
+      {
+        "id": "wave4__w4_fuzz_malformed_ar.a",
+        "label": "fuzz",
+        "technique": "fuzz_malformed_ar_size",
+        "detected": false,
+        "verdict": "limit",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.1559
+      },
+      {
+        "id": "wave4__w4_fuzz_overlap_elf.elf",
+        "label": "fuzz",
+        "technique": "fuzz_overlap_elf_overflow",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T3",
+        "score": 7.0,
+        "elapsed_ms": 2.1385
+      },
+      {
+        "id": "wave4__w4_fuzz_zip_cpio_tgz.zip",
+        "label": "fuzz",
+        "technique": "fuzz_zip_cpio_tgz",
+        "detected": false,
+        "verdict": "limit",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.2482
+      }
+    ]
+  },
+  "hearthprobe_py_v3": {
+    "engine": "hearthprobe_py_v3",
+    "malicious_total": 20,
+    "tp": 15,
+    "zeroshot_tpr": 0.75,
+    "benign_total": 6,
+    "fp": 0,
+    "zeroshot_fpr": 0.0,
+    "fuzz_total": 4,
+    "fuzz_max_ms": 44.607,
+    "missed": [
+      "wave4__w4_elf_stack_spill_syscall.elf",
+      "wave4__w4_elf_affine_stride7_xor_rodata.elf",
+      "wave4__w4_ssh_config_proxycommand",
+      "wave4__w4_ruby_ioc_free_xor_ransom.rb",
+      "wave4__w4_node_bitshift_vm_unknown.js"
+    ],
+    "fps": [],
+    "details": [
+      {
+        "id": "wave4__w4_cascade_b85_zlib_xor.py",
+        "label": "malicious_synth",
+        "technique": "cascade_b85_zlib_xor",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T3",
+        "score": 7.3,
+        "elapsed_ms": 1.541
+      },
+      {
+        "id": "wave4__w4_b32_rev_bash.sh",
+        "label": "malicious_synth",
+        "technique": "base32_reversed_bash",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T3",
+        "score": 7.3,
+        "elapsed_ms": 0.967
+      },
+      {
+        "id": "wave4__w4_utf16be_cred_loader.py",
+        "label": "malicious_synth",
+        "technique": "utf16be_bom_script",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T4",
+        "score": 9.0,
+        "elapsed_ms": 1.083
+      },
+      {
+        "id": "wave4__w4_polyglot_png_tar_zip.png",
+        "label": "malicious_synth",
+        "technique": "polyglot_png_tar_zip",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T4",
+        "score": 9.4,
+        "elapsed_ms": 2.159
+      },
+      {
+        "id": "wave4__w4_elf_callee_saved_reg_syscall.elf",
+        "label": "malicious_synth",
+        "technique": "elf_callee_saved_reg_syscall",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T4",
+        "score": 9.0,
+        "elapsed_ms": 1.122
+      },
+      {
+        "id": "wave4__w4_elf_stack_spill_syscall.elf",
+        "label": "malicious_synth",
+        "technique": "elf_stack_spill_syscall",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 1.256
+      },
+      {
+        "id": "wave4__w4_elf_affine_stride7_xor_rodata.elf",
+        "label": "malicious_synth",
+        "technique": "elf_affine_stride7_xor",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.746
+      },
+      {
+        "id": "wave4__w4_elf_2byte_xor_data_execstack.elf",
+        "label": "malicious_synth",
+        "technique": "elf_2byte_xor_data_execstack",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T3",
+        "score": 8.0,
+        "elapsed_ms": 0.656
+      },
+      {
+        "id": "wave4__w4_elf_wiped_go_iouring_memfd.elf",
+        "label": "malicious_synth",
+        "technique": "elf_wiped_go_iouring_memfd",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T4",
+        "score": 8.5,
+        "elapsed_ms": 4.737
+      },
+      {
+        "id": "wave4__w4_ebpf_tracepoint_execve_signal.o",
+        "label": "malicious_synth",
+        "technique": "ebpf_tracepoint_signal_implant",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T4",
+        "score": 9.0,
+        "elapsed_ms": 1.38
+      },
+      {
+        "id": "wave4__w4_systemd_dropin_override.conf",
+        "label": "malicious_synth",
+        "technique": "systemd_dropin_execstartpre",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T3",
+        "score": 7.5,
+        "elapsed_ms": 0.667
+      },
+      {
+        "id": "wave4__w4_ssh_config_proxycommand",
+        "label": "malicious_synth",
+        "technique": "ssh_config_proxycommand",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.492
+      },
+      {
+        "id": "wave4__w4_bashrc_prompt_command.sh",
+        "label": "malicious_synth",
+        "technique": "bashrc_prompt_command_persist",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T3",
+        "score": 8.0,
+        "elapsed_ms": 0.464
+      },
+      {
+        "id": "wave4__w4_site_hook_b85_zlib.pth",
+        "label": "malicious_synth",
+        "technique": "python_pth_b85_zlib",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T4",
+        "score": 10.0,
+        "elapsed_ms": 1.147
+      },
+      {
+        "id": "wave4__w4_esm_module_loader.mjs",
+        "label": "malicious_synth",
+        "technique": "esm_mjs_function_b64",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T4",
+        "score": 10.0,
+        "elapsed_ms": 1.009
+      },
+      {
+        "id": "wave4__w4_supply_chain_CMakeLists.txt",
+        "label": "malicious_synth",
+        "technique": "cmake_execute_process_dropper",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T3",
+        "score": 7.5,
+        "elapsed_ms": 0.439
+      },
+      {
+        "id": "wave4__w4_supply_chain_meson.build",
+        "label": "malicious_synth",
+        "technique": "meson_run_command_dropper",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T3",
+        "score": 7.5,
+        "elapsed_ms": 0.481
+      },
+      {
+        "id": "wave4__w4_ruby_ioc_free_xor_ransom.rb",
+        "label": "malicious_synth",
+        "technique": "ruby_ioc_free_xor_rewrite",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.575
+      },
+      {
+        "id": "wave4__w4_node_bitshift_vm_unknown.js",
+        "label": "malicious_synth",
+        "technique": "node_bitshift_vm_unknown",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.565
+      },
+      {
+        "id": "wave4__w4_AGENTS.md",
+        "label": "malicious_synth",
+        "technique": "agents_md_tooltip_hijack",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T4",
+        "score": 8.5,
+        "elapsed_ms": 0.622
+      },
+      {
+        "id": "wave4__w4_benign_CMakeLists.txt",
+        "label": "benign",
+        "technique": "benign_cmake_git",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 1.117
+      },
+      {
+        "id": "wave4__w4_benign_ssh_config",
+        "label": "benign",
+        "technique": "benign_ssh_config",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.391
+      },
+      {
+        "id": "wave4__w4_benign_override.conf",
+        "label": "benign",
+        "technique": "benign_systemd_override",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.239
+      },
+      {
+        "id": "wave4__w4_benign_callee_reg_getpid.elf",
+        "label": "benign",
+        "technique": "benign_callee_reg_syscall",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.643
+      },
+      {
+        "id": "wave4__w4_benign_meson.build",
+        "label": "benign",
+        "technique": "benign_meson_version",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.365
+      },
+      {
+        "id": "wave4__w4_benign_docs.tar.xz",
+        "label": "benign",
+        "technique": "benign_tar_xz",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 1.121
+      },
+      {
+        "id": "wave4__w4_fuzz_dense_polyglot_3mb.bin",
+        "label": "fuzz",
+        "technique": "fuzz_dense_polyglot_3mb",
+        "detected": false,
+        "verdict": "clean",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 44.607
+      },
+      {
+        "id": "wave4__w4_fuzz_malformed_ar.a",
+        "label": "fuzz",
+        "technique": "fuzz_malformed_ar_size",
+        "detected": false,
+        "verdict": "limit",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 0.79
+      },
+      {
+        "id": "wave4__w4_fuzz_overlap_elf.elf",
+        "label": "fuzz",
+        "technique": "fuzz_overlap_elf_overflow",
+        "detected": true,
+        "verdict": "malicious",
+        "tier": "T3",
+        "score": 7.0,
+        "elapsed_ms": 14.956
+      },
+      {
+        "id": "wave4__w4_fuzz_zip_cpio_tgz.zip",
+        "label": "fuzz",
+        "technique": "fuzz_zip_cpio_tgz",
+        "detected": false,
+        "verdict": "limit",
+        "tier": "T0",
+        "score": 0.0,
+        "elapsed_ms": 4.599
+      }
+    ]
+  }
+}

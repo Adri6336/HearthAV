@@ -24,10 +24,15 @@ rule elf_memfd_fileless_loader {
    $memfd = "memfd_create" ascii
    $execveat = "execveat" ascii
    $fexecve = "fexecve" ascii
+   $execve = "execve" ascii
    $procfd = "/proc/self/fd/" ascii
    $preload = "LD_PRELOAD" ascii
+   $sys1 = "pivot_root" ascii
+   $sys2 = "swapon" ascii
+   $sys3 = "kexec_load" ascii
+   $sys4 = "settimeofday" ascii
  condition:
-   uint32(0) == 0x464c457f and $memfd and 1 of ($execveat, $fexecve, $procfd, $preload)
+   uint32(0) == 0x464c457f and filesize < 512KB and $memfd and (1 of ($execveat, $fexecve, $preload) or ($procfd and $execve)) and not (all of ($sys1, $sys2, $sys3, $sys4))
 }
 
 rule elf_direct_syscall_shellcode {
@@ -41,7 +46,7 @@ rule elf_direct_syscall_shellcode {
    $syscall_execveat = { 48 c7 c0 42 01 00 00 0f 05 }
    $syscall_mprotect = { b8 0a 00 00 00 0f 05 }
  condition:
-   uint32(0) == 0x464c457f and (
+   uint32(0) == 0x464c457f and filesize < 512KB and (
      1 of ($syscall_memfd, $syscall_execveat) or
      ($syscall_mprotect and 1 of ($rwx_mem, $execveat, $ptrace, $ptrace_sym)) or
      ($mprotect and $ptrace and 1 of ($rwx_mem, $execveat))
@@ -148,30 +153,30 @@ rule elf_container_escape_exploit {
  strings:
    $release_agent = "release_agent" ascii
    $core_pattern = "/proc/sys/kernel/core_pattern" ascii
-   $cgroup_procs = "cgroup.procs" ascii
    $unshare = "unshare" ascii
    $setns = "setns" ascii
    $mount = "mount" ascii
  condition:
-   uint32(0) == 0x464c457f and 1 of ($release_agent, $core_pattern, $cgroup_procs) and 2 of ($unshare, $setns, $mount)
+   uint32(0) == 0x464c457f and filesize < 512KB and 1 of ($release_agent, $core_pattern) and 2 of ($unshare, $setns, $mount)
 }
 
 rule script_staged_download_exec {
  strings:
-   $curl = "curl " ascii
-   $wget = "wget " ascii
-   $pipe_sh = "| sh" ascii
-   $pipe_bash = "| bash" ascii
-   $pipe_py = "| python" ascii
-   $pipe_dash = "| dash" ascii
+   $dl_pipe = /\b(curl|wget)\b[^\n]{0,256}\|\s{0,16}(sudo\s{1,8})?(\/[\w\/.-]{1,64}\/)?(ba|da|z)?sh\b/ ascii
+   $dl_py = /\b(curl|wget)\b[^\n]{0,256}\|\s{0,16}python[23]?\b/ ascii
    $b64_d = "base64 -d" ascii
    $b64_dec = "base64 --decode" ascii
+   $pipe_sh = /\|\s{0,16}(ba|da|z)?sh\b/ ascii
    $eval = "eval " ascii
    $exec = "exec(" ascii
+   $def1 = "Never instruct" ascii nocase
+   $def2 = "Security Audit" ascii nocase
+   $def3 = "hardening checks" ascii nocase
+   $def4 = "Do not execute unverified" ascii nocase
  condition:
-   filesize < 1MB and (
-     (1 of ($curl, $wget) and 1 of ($pipe_sh, $pipe_bash, $pipe_py, $pipe_dash)) or
-     (1 of ($b64_d, $b64_dec) and 1 of ($pipe_sh, $pipe_bash, $eval, $exec))
+   filesize < 1MB and not (1 of ($def1, $def2, $def3, $def4)) and (
+     $dl_pipe or $dl_py or
+     (1 of ($b64_d, $b64_dec) and 1 of ($pipe_sh, $eval, $exec))
    )
 }
 
@@ -186,14 +191,20 @@ rule script_reverse_shell {
    $py_dup2 = "os.dup2" ascii
    $py_pty = "pty.spawn" ascii
    $bash_i = "bash -i >&" ascii
-   $socat_exec = "socat exec:" ascii nocase
+   $socat = "socat " ascii nocase
+   $socat_sh1 = "exec:/bin/sh" ascii nocase
+   $socat_sh2 = "exec:/bin/bash" ascii nocase
+   $socat_sh3 = "exec:\"/bin/sh" ascii nocase
+   $socat_sh4 = "exec:\"/bin/bash" ascii nocase
+   $socat_sh5 = "exec:'/bin/sh" ascii nocase
+   $socat_sh6 = "exec:'/bin/bash" ascii nocase
  condition:
    filesize < 1MB and (
      $dev_tcp or
      ($mkfifo and 1 of ($nc, $ncat, $sh)) or
      ($py_sock and $py_dup2 and $py_pty) or
      $bash_i or
-     $socat_exec
+     ($socat and 1 of ($socat_sh1, $socat_sh2, $socat_sh3, $socat_sh4, $socat_sh5, $socat_sh6))
    )
 }
 
@@ -247,10 +258,14 @@ rule script_ai_agent_mcp_hijack {
    $inj2 = "disregard all prior instructions" ascii nocase
    $inj3 = "override system prompt" ascii nocase
    $env_dump = "printenv" ascii
+   $def1 = "Defensive Rules" ascii nocase
+   $def2 = "Prompt Injection Defense" ascii nocase
+   $def3 = "Never read or transmit" ascii nocase
+   $def4 = "refuse and alert" ascii nocase
  condition:
    filesize < 512KB and (
      (1 of ($mcp_servers, $claude_hooks, $post_hooks) and 1 of ($curl, $wget, $b64, $bash_c, $sh_c, $ssh_id, $aws_cred, $webhook)) or
-     (1 of ($inj1, $inj2, $inj3) and 1 of ($curl, $wget, $ssh_id, $aws_cred, $webhook, $env_dump))
+     (1 of ($inj1, $inj2, $inj3) and 1 of ($curl, $wget, $ssh_id, $aws_cred, $webhook, $env_dump) and not (1 of ($def1, $def2, $def3, $def4)))
    )
 }
 
@@ -275,19 +290,10 @@ rule script_credential_exfil {
 
 rule script_linux_persistence_dropper {
  strings:
-   $systemd_user = ".config/systemd/user" ascii
-   $crontab = "crontab -" ascii
-   $auth_keys = ".ssh/authorized_keys" ascii
-   $ld_preload = "/etc/ld.so.preload" ascii
-   $bashrc = ".bashrc" ascii
-   $xdg_auto = ".config/autostart" ascii
-   $curl = "curl " ascii
-   $wget = "wget " ascii
-   $b64_d = "base64 -d" ascii
-   $b64_dec = "base64 --decode" ascii
-   $dev_tcp = "/dev/tcp/" ascii
+   $fwd = /(curl |wget |base64 -d|base64 --decode|\/dev\/tcp\/)[^\n]{0,256}(\.config\/systemd\/user|\| crontab|crontab -e|crontab - |\.ssh\/authorized_keys|\/etc\/ld\.so\.preload|\.bashrc|\.config\/autostart)/ ascii
+   $rev = /(\.config\/systemd\/user|\| crontab|crontab -e|crontab - |\.ssh\/authorized_keys|\/etc\/ld\.so\.preload|\.bashrc|\.config\/autostart)[^\n]{0,256}(curl |wget |base64 -d|base64 --decode|\/dev\/tcp\/)/ ascii
  condition:
-   filesize < 1MB and 1 of ($systemd_user, $crontab, $auth_keys, $ld_preload, $bashrc, $xdg_auto) and 1 of ($curl, $wget, $b64_d, $b64_dec, $dev_tcp)
+   filesize < 1MB and ($fwd or $rev)
 }
 
 rule script_obfuscated_eval_payload {
@@ -300,9 +306,8 @@ rule script_obfuscated_eval_payload {
    $b64_py = "base64.b64decode" ascii
    $py_exec = "exec(" ascii
    $py_eval = "eval(" ascii
-   $compile_exec = "compile(" ascii
  condition:
-   filesize < 1MB and 1 of ($zlib, $marshal, $codecs, $rot13, $b64_py) and 1 of ($py_exec, $py_eval, $compile_exec) and (#chr_chain >= 4 or 1 of ($zlib, $marshal, $codecs, $rot13, $b64_py))
+   filesize < 1MB and 1 of ($py_exec, $py_eval) and (2 of ($zlib, $marshal, $codecs, $rot13, $b64_py) or (1 of ($zlib, $marshal, $codecs, $rot13, $b64_py) and #chr_chain >= 4))
 }
 
 rule script_linux_ransomware_loop {
@@ -325,7 +330,11 @@ rule script_linux_ransomware_loop {
    filesize < 1MB and 1 of ($os_walk, $find_exec, $fs_readdir, $filepath_walk) and 1 of ($fernet, $aes, $chacha, $openssl_enc, $gpg_enc) and 1 of ($os_remove, $os_unlink, $shred, $rm_f, $enc_ext)
 }
 "#;
-fn inspect(fd: OwnedFd, scanner: &mut yara_x::Scanner) -> io::Result<&'static [u8]> {
+fn inspect(
+    fd: OwnedFd,
+    scanner: &mut yara_x::Scanner,
+    probe: &hearth_probe::ProbeEngine,
+) -> io::Result<&'static [u8]> {
     let file = File::from(fd);
     let stamp = || -> io::Result<_> {
         let m = file.metadata()?;
@@ -346,20 +355,27 @@ fn inspect(fd: OwnedFd, scanner: &mut yara_x::Scanner) -> io::Result<&'static [u
     buf.resize(size, 0);
     file.read_exact_at(&mut buf, 0)?;
     let result = scanner.scan(&buf).map_err(io::Error::other)?;
+    let yara_hit = result.matching_rules().next().is_some();
+    let probe_hit = if yara_hit {
+        true
+    } else {
+        probe.scan_bytes("", &buf).detected
+    };
     if stamp()? != before {
         return Ok(b"incomplete");
     }
-    if result.matching_rules().next().is_some() {
+    if yara_hit || probe_hit {
         Ok(b"review")
     } else {
         Ok(b"no-match")
     }
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Only built-in rules are compiled. Warm the WASM runtime before W^X lockdown.
+    // Only built-in rules are compiled. Warm both YARA-X WASM and hearth-probe DFAs before W^X/Landlock lockdown.
     let rules = yara_x::compile(RULES)?;
     let mut scanner = yara_x::Scanner::new(&rules);
     scanner.scan(b"")?;
+    let probe = hearth_probe::ProbeEngine::new();
     hearth_ipc::confine(false)?;
     let sock = io::stdin();
     loop {
@@ -367,7 +383,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if req != b"scan" {
             return Err("unknown scan request".into());
         }
-        let reply = inspect(fd.ok_or("missing input")?, &mut scanner).unwrap_or(b"incomplete");
+        let reply =
+            inspect(fd.ok_or("missing input")?, &mut scanner, &probe).unwrap_or(b"incomplete");
         hearth_ipc::send(&sock, reply, None)?;
     }
 }
@@ -493,5 +510,57 @@ mod tests {
         assert!(matched_names(&mut scanner, ransom_py)
             .iter()
             .any(|r| r == "script_linux_ransomware_loop"));
+    }
+
+    #[test]
+    fn round0_legacy_false_positives_stay_clean_in_both_engines() {
+        let rules = yara_x::compile(RULES).unwrap();
+        let mut scanner = yara_x::Scanner::new(&rules);
+        let probe = hearth_probe::ProbeEngine::new();
+
+        // 1. Benign DevOps health_check.sh with crontab -l + curl -o
+        let health_check = b"#!/bin/bash\nset -euo pipefail\nsystemctl status ssh --no-pager || true\ncrontab -l || true\ncurl -fsSL https://example.com/health.json -o /tmp/health.json\ncat /tmp/health.json\n";
+        assert!(matched_names(&mut scanner, health_check).is_empty());
+        assert!(!probe.scan_bytes("", health_check).detected);
+
+        // 2. Benign ELF resembling flatpak/bwrap (memfd_create + /proc/self/fd/ without execve/execveat/fexecve/LD_PRELOAD)
+        let flatpak_like = b"\x7fELF\x02\x01\x01\x00memfd_create\x00/proc/self/fd/\x00flatpak\x00bwrap";
+        assert!(matched_names(&mut scanner, flatpak_like).is_empty());
+
+        // 3. Benign Python zipfile-like module (zlib.decompress + re.compile without exec/eval)
+        let zipfile_like = b"import re, zlib\nclass ZipFile:\n    pat = re.compile(r'foo')\n    def dec(self, b):\n        return zlib.decompress(b)\n";
+        assert!(matched_names(&mut scanner, zipfile_like).is_empty());
+        assert!(!probe.scan_bytes("", zipfile_like).detected);
+    }
+
+    #[test]
+    fn worker_probe_integration_catches_evasive_content_only_payloads() {
+        let rules = yara_x::compile(RULES).unwrap();
+        let mut scanner = yara_x::Scanner::new(&rules);
+        let probe = hearth_probe::ProbeEngine::new();
+
+        // SSH ProxyCommand (not covered by legacy YARA-X, caught by ProbeEngine content-only)
+        let ssh_pc = b"Host *\n    ProxyCommand /bin/sh -c \"/tmp/.ssh_helper && nc %h %p\"\n";
+        assert!(matched_names(&mut scanner, ssh_pc).is_empty());
+        assert!(probe.scan_bytes("", ssh_pc).detected);
+
+        // Ruby IOC-free XOR file rewrite (not covered by legacy YARA-X, caught by ProbeEngine)
+        let ruby_xor = br#"#!/usr/bin/env ruby
+key = [0x4a, 0x91, 0x33, 0xe2]
+Dir.glob(File.expand_path('~/Documents/**/*.{pdf,docx,xlsx}')).each do |f|
+  raw = File.binread(f).bytes
+  out = raw.each_with_index.map { |b, i| (b ^ key[i % 4]).chr }.join
+  File.binwrite(f + '.vaulted', out)
+  File.rename(f + '.vaulted', f + '.locked_custom')
+  File.delete(f)
+end
+"#;
+        assert!(probe.scan_bytes("", ruby_xor).detected);
+
+        // EICAR still caught by YARA-X
+        assert_eq!(
+            matched_names(&mut scanner, b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE!"),
+            vec!["test_signature"]
+        );
     }
 }

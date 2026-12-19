@@ -1,0 +1,2436 @@
+//! Stage 0: Multi-Offset Magic Carving, Polyglot Detection & Safe Container Unpacker.
+//!
+//! Zero unsafe code, zero disk writes, zero panics on malformed inputs.
+//! Enforces strict anti-DoS budgets: 8 max depth, 4 MiB global extracted cap,
+//! 512 KiB per member, 100:1 compression ratio abort, 512 CD entries scanned,
+//! 128 members decompressed, and 32 failed carved-GZIP probe cap.
+
+use std::collections::{HashMap, HashSet};
+use std::io::Read;
+use std::path::Path;
+use std::sync::OnceLock;
+
+use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
+use flate2::read::{DeflateDecoder, GzDecoder, ZlibDecoder};
+use memchr::memmem;
+
+use crate::codecs::{decode_bz2_bounded, decode_xz_bounded, decode_zip_method14_lzma};
+use crate::types::Stage0Result;
+
+struct CarveFinders {
+    ac: AhoCorasick,
+}
+
+fn finders() -> &'static CarveFinders {
+    static CELL: OnceLock<CarveFinders> = OnceLock::new();
+    CELL.get_or_init(|| {
+        let pats: &[&[u8]] = &[
+            b"\x7fELF",                 // 0: ELF
+            b"\x00asm\x01\x00\x00\x00", // 1: WASM
+            b"\xca\xfe\xba\xbe",        // 2: JVM .class
+            b"\x1bLua",                 // 3: Lua bytecode
+            b"\x1f\x8b\x08",            // 4: GZIP
+            b"\xfd7zXZ\x00",            // 5: XZ
+            b"!<arch>\n",               // 6: ar / .deb
+            b"070701",                  // 7: cpio newc
+            b"070702",                  // 8: cpio crc
+            b"ustar\x00",               // 9: POSIX ustar TAR
+            b"ustar ",                  // 10: GNU TAR
+        ];
+        let ac = AhoCorasickBuilder::new()
+            .kind(Some(aho_corasick::AhoCorasickKind::DFA))
+            .match_kind(MatchKind::LeftmostFirst)
+            .build(pats)
+            .unwrap_or_else(|_| unreachable!());
+        CarveFinders { ac }
+    })
+}
+
+pub fn warmup() {
+    let _ = finders();
+}
+
+// ---------------------------------------------------------------------------
+// Hard Anti-DoS Resource Bounds (Per Root Scan)
+// ---------------------------------------------------------------------------
+pub const MAX_RECURSION_DEPTH: usize = 8;
+pub const MAX_TOTAL_EXTRACTED: usize = 4 * 1024 * 1024;
+pub const MAX_MEMBER_BYTES: usize = 512 * 1024;
+pub const MAX_COMPRESSION_RATIO: f64 = 100.0;
+pub const RATIO_MIN_OUTPUT_BYTES: usize = 64 * 1024;
+pub const MAX_MEMBERS_INSPECTED: usize = 128;
+pub const MAX_CD_ENTRIES_SCANNED: usize = 512;
+pub const MAX_CARVED_OBJECTS: usize = 24;
+pub const MAX_CARVE_SCAN_BYTES: usize = 8 * 1024 * 1024;
+pub const MAX_FAILED_GZIP_PROBES: usize = 4;
+const STREAM_OUT_CHUNK: usize = 16384;
+
+const DOC_IMAGE_EXTS: &[&str] = &[
+    ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".txt", ".docx", ".xlsx", ".pptx",
+    ".svg", ".rtf", ".odt", ".csv",
+];
+
+const ZIP_PREFIX_BENIGN_EXTS: &[&str] = &[".pyz", ".whl", ".egg"];
+
+const HIGH_PRIORITY_EXTS: &[&str] = &[
+    ".py", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".rb", ".php", ".pl", ".ps1",
+    ".lua", ".awk", ".tcl", ".nix", ".class", ".jar", ".pyc", ".wasm", ".luac", ".elf", ".so",
+    ".o", ".c", ".rs", ".go", ".zip", ".pyz", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".json",
+    ".yaml", ".yml", ".desktop", ".service", ".md",
+];
+
+const MAKESELF_MARKERS: &[&[u8]] = &[
+    b"tail",
+    b"dd ",
+    b"/tmp",
+    b"/dev/shm",
+    b"chmod",
+    b"mktemp",
+    b"skip=",
+    b"archive",
+    b"exec ",
+    b"eval ",
+];
+
+struct ScanState {
+    signals: Vec<(String, f64, String)>,
+    extracted_views: Vec<(String, Vec<u8>)>,
+    limits: Vec<String>,
+    total_extracted: usize,
+    members_inspected: usize,
+    carved_objects: usize,
+    failed_gzip_probes: usize,
+    seen_signals: HashSet<(String, String)>,
+    seen_limits: HashSet<String>,
+    seen_hashes: HashSet<u64>,
+}
+
+impl ScanState {
+    fn new() -> Self {
+        Self {
+            signals: Vec::new(),
+            extracted_views: Vec::new(),
+            limits: Vec::new(),
+            total_extracted: 0,
+            members_inspected: 0,
+            carved_objects: 0,
+            failed_gzip_probes: 0,
+            seen_signals: HashSet::new(),
+            seen_limits: HashSet::new(),
+            seen_hashes: HashSet::new(),
+        }
+    }
+
+    fn remaining_bytes(&self) -> usize {
+        MAX_TOTAL_EXTRACTED.saturating_sub(self.total_extracted)
+    }
+
+    fn add_signal(&mut self, code: &str, severity: f64, detail: String) {
+        let key = (code.to_string(), detail.clone());
+        if self.seen_signals.insert(key) {
+            self.signals.push((code.to_string(), severity, detail));
+        }
+    }
+
+    fn add_limit(&mut self, limit: String) {
+        if self.seen_limits.insert(limit.clone()) {
+            self.limits.push(limit);
+        }
+    }
+
+    fn add_view(&mut self, virtual_name: String, content: &[u8]) -> bool {
+        if content.is_empty() {
+            return false;
+        }
+        let rem = self.remaining_bytes();
+        if rem == 0 {
+            self.add_limit(format!("budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}"));
+            return false;
+        }
+        let take = content.len().min(MAX_MEMBER_BYTES).min(rem);
+        let clipped = &content[..take];
+        let digest = fnv1a_64(clipped) ^ ((clipped.len() as u64).rotate_left(17));
+        if !self.seen_hashes.insert(digest) {
+            return false;
+        }
+        self.total_extracted = self.total_extracted.saturating_add(clipped.len());
+        self.extracted_views.push((virtual_name, clipped.to_vec()));
+        true
+    }
+}
+
+fn fnv1a_64(data: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in data {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    h
+}
+
+// ---------------------------------------------------------------------------
+// Safe Little/Big-Endian Slice Readers
+// ---------------------------------------------------------------------------
+#[inline]
+fn read_u16_le(data: &[u8], off: usize) -> Option<u16> {
+    let s = data.get(off..off.checked_add(2)?)?;
+    Some(u16::from_le_bytes([s[0], s[1]]))
+}
+
+#[inline]
+fn read_u32_le(data: &[u8], off: usize) -> Option<u32> {
+    let s = data.get(off..off.checked_add(4)?)?;
+    Some(u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+}
+
+#[inline]
+fn read_u32_be(data: &[u8], off: usize) -> Option<u32> {
+    let s = data.get(off..off.checked_add(4)?)?;
+    Some(u32::from_be_bytes([s[0], s[1], s[2], s[3]]))
+}
+
+#[inline]
+fn read_u64_le(data: &[u8], off: usize) -> Option<u64> {
+    let s = data.get(off..off.checked_add(8)?)?;
+    Some(u64::from_le_bytes([
+        s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7],
+    ]))
+}
+
+// ---------------------------------------------------------------------------
+// High-Precision Magic Validators
+// ---------------------------------------------------------------------------
+pub fn is_valid_elf_at(data: &[u8], pos: usize) -> bool {
+    let Some(hdr) = data.get(pos..pos.saturating_add(52)) else {
+        return false;
+    };
+    if &hdr[0..4] != b"\x7fELF" {
+        return false;
+    }
+    let ei_class = hdr[4];
+    let ei_data = hdr[5];
+    let ei_version = hdr[6];
+    if (ei_class != 1 && ei_class != 2) || (ei_data != 1 && ei_data != 2) || ei_version != 1 {
+        return false;
+    }
+    if &hdr[9..16] != b"\x00\x00\x00\x00\x00\x00\x00" {
+        return false;
+    }
+    let e_type = if ei_data == 1 {
+        u16::from_le_bytes([hdr[16], hdr[17]])
+    } else {
+        u16::from_be_bytes([hdr[16], hdr[17]])
+    };
+    e_type <= 4
+}
+
+pub fn is_valid_gzip_at(data: &[u8], pos: usize) -> bool {
+    let Some(hdr) = data.get(pos..pos.saturating_add(18)) else {
+        return false;
+    };
+    if &hdr[0..3] != b"\x1f\x8b\x08" {
+        return false;
+    }
+    (hdr[3] & 0xE0) == 0
+}
+
+pub fn is_valid_bz2_at(data: &[u8], pos: usize) -> bool {
+    let Some(hdr) = data.get(pos..pos.saturating_add(14)) else {
+        return false;
+    };
+    if &hdr[0..3] != b"BZh" {
+        return false;
+    }
+    let lvl = hdr[3];
+    if !(b'1'..=b'9').contains(&lvl) {
+        return false;
+    }
+    let h6 = &hdr[4..10];
+    h6 == b"\x31\x41\x59\x26\x53\x59" || h6 == b"\x17\x72\x45\x38\x50\x90"
+}
+
+pub fn is_valid_xz_at(data: &[u8], pos: usize) -> bool {
+    let Some(hdr) = data.get(pos..pos.saturating_add(12)) else {
+        return false;
+    };
+    if &hdr[0..6] != b"\xfd7zXZ\x00" {
+        return false;
+    }
+    if hdr[6] != 0 || (hdr[7] & 0xF0) != 0 {
+        return false;
+    }
+    let expected = u32::from_le_bytes([hdr[8], hdr[9], hdr[10], hdr[11]]);
+    crc32_ieee(&hdr[6..8]) == expected
+}
+
+fn crc32_ieee(bytes: &[u8]) -> u32 {
+    let mut crc: u32 = 0xFFFF_FFFF;
+    for &b in bytes {
+        crc ^= b as u32;
+        for _ in 0..8 {
+            let mask = (crc & 1).wrapping_neg();
+            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+        }
+    }
+    !crc
+}
+
+pub fn is_valid_wasm_at(data: &[u8], pos: usize) -> bool {
+    data.get(pos..pos.saturating_add(8)) == Some(b"\x00asm\x01\x00\x00\x00".as_slice())
+}
+
+pub fn is_valid_jvm_class_at(data: &[u8], pos: usize) -> bool {
+    let Some(hdr) = data.get(pos..pos.saturating_add(10)) else {
+        return false;
+    };
+    if &hdr[0..4] != b"\xca\xfe\xba\xbe" {
+        return false;
+    }
+    let major = u16::from_be_bytes([hdr[6], hdr[7]]);
+    let cp_count = u16::from_be_bytes([hdr[8], hdr[9]]);
+    (45..=85).contains(&major) && cp_count >= 2
+}
+
+pub fn is_valid_lua_bytecode_at(data: &[u8], pos: usize) -> bool {
+    let Some(hdr) = data.get(pos..pos.saturating_add(12)) else {
+        return false;
+    };
+    if &hdr[0..4] != b"\x1bLua" {
+        return false;
+    }
+    let ver = hdr[4];
+    let fmt = hdr[5];
+    (0x51..=0x54).contains(&ver) && fmt == 0
+}
+
+pub fn is_valid_tar_header(buf: &[u8]) -> bool {
+    let Some(hdr) = buf.get(0..512) else {
+        return false;
+    };
+    if hdr.iter().all(|&b| b == 0) {
+        return false;
+    }
+    let magic = &hdr[257..263];
+    if magic == b"ustar\x00" || magic == b"ustar " {
+        return true;
+    }
+    let raw_ck = &hdr[148..156];
+    let trimmed: Vec<u8> = raw_ck
+        .iter()
+        .copied()
+        .take_while(|&b| b != 0)
+        .filter(|&b| b != b' ')
+        .collect();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let Ok(s) = std::str::from_utf8(&trimmed) else {
+        return false;
+    };
+    let Ok(expected) = u32::from_str_radix(s, 8) else {
+        return false;
+    };
+    let mut actual: u32 = 8 * 32;
+    for &b in &hdr[0..148] {
+        actual = actual.saturating_add(b as u32);
+    }
+    for &b in &hdr[156..512] {
+        actual = actual.saturating_add(b as u32);
+    }
+    actual == expected && expected > 0
+}
+
+// ---------------------------------------------------------------------------
+// Path Sanitization & 3-Family Credential Store Classifier
+// ---------------------------------------------------------------------------
+fn check_and_sanitize_member_name(raw_name: &str) -> (String, bool) {
+    let norm = raw_name.replace('\\', "/");
+    let mut is_traversal = false;
+    let bytes = norm.as_bytes();
+    if norm.starts_with('/')
+        || (bytes.len() >= 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic())
+    {
+        is_traversal = true;
+    }
+    let mut safe_parts = Vec::new();
+    for p in norm.split('/') {
+        if p == ".." {
+            is_traversal = true;
+            safe_parts.push("_dotdot_");
+        } else if p.is_empty() || p == "." {
+            continue;
+        } else {
+            safe_parts.push(p);
+        }
+    }
+    let safe_name = if safe_parts.is_empty() {
+        "unnamed".to_string()
+    } else {
+        safe_parts.join("/")
+    };
+    (safe_name, is_traversal)
+}
+
+fn classify_cred_family(raw: &str) -> Option<&'static str> {
+    let norm = raw
+        .replace('\\', "/")
+        .trim_start_matches("./")
+        .trim_start_matches('/')
+        .to_ascii_lowercase();
+    if norm.is_empty() || norm.ends_with('/') || norm.ends_with(".pub") {
+        return None;
+    }
+    let parts: Vec<&str> = norm.split('/').collect();
+    let last = *parts.last()?;
+    let prev = if parts.len() >= 2 {
+        Some(parts[parts.len() - 2])
+    } else {
+        None
+    };
+
+    if matches!(prev, Some(".ssh") | Some("ssh"))
+        && matches!(
+            last,
+            "id_rsa" | "id_ed25519" | "id_ecdsa" | "id_dsa" | "authorized_keys" | "identity"
+        )
+    {
+        return Some("ssh_key");
+    }
+    if matches!(prev, Some(".aws") | Some("aws")) && matches!(last, "credentials" | "config") {
+        return Some("aws_creds");
+    }
+    if matches!(last, ".git-credentials" | "git-credentials") {
+        return Some("git_creds");
+    }
+    if matches!(prev, Some(".kube") | Some("kube")) && last == "config" {
+        return Some("kube_config");
+    }
+    if matches!(last, ".pypirc" | "pypirc") {
+        return Some("pypi_rc");
+    }
+    if matches!(last, ".npmrc" | "npmrc") {
+        return Some("npm_rc");
+    }
+    if matches!(prev, Some(".docker") | Some("docker")) && last == "config.json" {
+        return Some("docker_cfg");
+    }
+    if norm.contains(".gnupg/private-keys")
+        || norm.contains("gnupg/private-keys")
+        || norm.ends_with(".gnupg/secring.gpg")
+        || norm.ends_with("gnupg/secring.gpg")
+        || norm.ends_with(".gnupg/trustdb.gpg")
+    {
+        return Some("gnupg_priv");
+    }
+    if matches!(last, "key4.db" | "logins.json") {
+        return Some("firefox_creds");
+    }
+    if matches!(last, "login data" | "local state") {
+        return Some("chromium_creds");
+    }
+    if last == "wallet.dat" || (prev == Some("keystore") && last.ends_with(".json")) {
+        return Some("crypto_wallet");
+    }
+    if last == ".netrc" {
+        return Some("netrc");
+    }
+    None
+}
+
+fn classify_cred_families<'a>(names: impl Iterator<Item = &'a str>) -> HashSet<&'static str> {
+    let mut fams = HashSet::new();
+    for n in names {
+        if let Some(f) = classify_cred_family(n) {
+            fams.insert(f);
+        }
+    }
+    fams
+}
+
+fn member_priority(name: &str) -> u8 {
+    let low = name.to_ascii_lowercase();
+    let base = low.rsplit('/').next().unwrap_or(&low);
+    if matches!(
+        base,
+        "__main__.py"
+            | "makefile"
+            | "setup.py"
+            | "pyproject.toml"
+            | "build.rs"
+            | "manifest.mf"
+            | "skill.md"
+            | ".cursorrules"
+    ) {
+        return 0;
+    }
+    let Some(dot) = base.rfind('.') else {
+        return 1;
+    };
+    let ext = &base[dot..];
+    if matches!(
+        ext,
+        ".py" | ".sh" | ".class" | ".jar" | ".elf" | ".wasm" | ".pyc" | ".luac" | ".gz" | ".tar"
+    ) {
+        return 0;
+    }
+    if HIGH_PRIORITY_EXTS.contains(&ext) {
+        return 1;
+    }
+    2
+}
+
+// ---------------------------------------------------------------------------
+// Safe Bounded Streaming Decompression (100:1 Ratio Guard + Size Caps)
+// ---------------------------------------------------------------------------
+#[derive(Copy, Clone, Debug)]
+pub enum Codec {
+    Gzip,
+    Zlib,
+    RawDeflate,
+}
+
+pub fn safe_decompress_stream_bounded(
+    comp_data: &[u8],
+    codec: Codec,
+    max_output: usize,
+) -> (Option<Vec<u8>>, Option<String>) {
+    if comp_data.is_empty() || max_output == 0 {
+        return (None, None);
+    }
+    match codec {
+        Codec::Gzip => read_with_ratio_guard(GzDecoder::new(comp_data), comp_data.len(), max_output, "gzip"),
+        Codec::Zlib => read_with_ratio_guard(ZlibDecoder::new(comp_data), comp_data.len(), max_output, "zlib"),
+        Codec::RawDeflate => read_with_ratio_guard(
+            DeflateDecoder::new(comp_data),
+            comp_data.len(),
+            max_output,
+            "raw_deflate",
+        ),
+    }
+}
+
+fn read_with_ratio_guard<R: Read>(
+    mut reader: R,
+    comp_len: usize,
+    max_output: usize,
+    codec_name: &str,
+) -> (Option<Vec<u8>>, Option<String>) {
+    let mut out = Vec::new();
+    let mut chunk = [0u8; STREAM_OUT_CHUNK];
+    let denom = comp_len.max(1) as f64;
+    loop {
+        let remaining = max_output.saturating_sub(out.len());
+        let to_read = remaining.min(STREAM_OUT_CHUNK).max(1);
+        match reader.read(&mut chunk[..to_read]) {
+            Ok(0) => break,
+            Ok(n) => {
+                if out.len().saturating_add(n) > max_output {
+                    let keep = max_output.saturating_sub(out.len());
+                    out.extend_from_slice(&chunk[..keep]);
+                    if out.len() >= RATIO_MIN_OUTPUT_BYTES && (out.len() as f64 / denom) > MAX_COMPRESSION_RATIO {
+                        return (None, Some(format!("archive:ratio_exceeded:{codec_name}")));
+                    }
+                    return (
+                        Some(out),
+                        Some(format!("archive:member_size_capped:{max_output}")),
+                    );
+                }
+                out.extend_from_slice(&chunk[..n]);
+                if out.len() >= RATIO_MIN_OUTPUT_BYTES
+                    && (out.len() as f64 / denom) > MAX_COMPRESSION_RATIO
+                {
+                    return (None, Some(format!("archive:ratio_exceeded:{codec_name}")));
+                }
+                if out.len() >= max_output {
+                    // Probe 1 extra byte to see if stream continues (bomb / oversized)
+                    let mut extra = [0u8; 1];
+                    if matches!(reader.read(&mut extra), Ok(1)) {
+                        if out.len() >= RATIO_MIN_OUTPUT_BYTES
+                            && ((out.len() + 1) as f64 / denom) > MAX_COMPRESSION_RATIO
+                        {
+                            return (None, Some(format!("archive:ratio_exceeded:{codec_name}")));
+                        }
+                        return (
+                            Some(out),
+                            Some(format!("archive:member_size_capped:{max_output}")),
+                        );
+                    }
+                    break;
+                }
+            }
+            Err(_) => {
+                if out.is_empty() {
+                    return (None, None);
+                }
+                // Partial recovery only if stream was mostly valid? Better reject corrupt partial on gzip probe
+                return (None, None);
+            }
+        }
+    }
+    if out.is_empty() {
+        (None, None)
+    } else {
+        (Some(out), None)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Tolerant ZIP & ZIP64 Parser (Central Directory + Local Header Fallback)
+// ---------------------------------------------------------------------------
+#[derive(Debug, Clone)]
+struct ZipEntry {
+    name: String,
+    method: u16,
+    comp_size: u64,
+    uncomp_size: u64,
+    lfh_offset: u64,
+    from_cd: bool,
+    data_offset: Option<usize>,
+}
+
+/// Parse ZIP64 Extended Information Extra Field (header ID 0x0001).
+fn parse_zip64_extra(
+    extra: &[u8],
+    uncomp: &mut u64,
+    comp: &mut u64,
+    lfh_off: Option<&mut u64>,
+) {
+    let mut pos = 0usize;
+    let mut steps = 0usize;
+    while pos + 4 <= extra.len() && steps < 64 {
+        steps += 1;
+        let hid = read_u16_le(extra, pos).unwrap_or(0);
+        let hlen = read_u16_le(extra, pos + 2).unwrap_or(0) as usize;
+        pos += 4;
+        if pos.saturating_add(hlen) > extra.len() {
+            break;
+        }
+        if hid == 0x0001 {
+            let field = &extra[pos..pos + hlen];
+            let mut fpos = 0usize;
+            if *uncomp == 0xFFFF_FFFF {
+                if let Some(v) = read_u64_le(field, fpos) {
+                    *uncomp = v;
+                    fpos += 8;
+                }
+            }
+            if *comp == 0xFFFF_FFFF {
+                if let Some(v) = read_u64_le(field, fpos) {
+                    *comp = v;
+                    fpos += 8;
+                }
+            }
+            if let Some(off_ref) = lfh_off {
+                if *off_ref == 0xFFFF_FFFF {
+                    if let Some(v) = read_u64_le(field, fpos) {
+                        *off_ref = v;
+                    }
+                }
+            }
+            return;
+        }
+        pos += hlen;
+    }
+}
+
+/// Find valid ZIP End-of-Central-Directory (`PK\x05\x06`) anywhere in the buffer
+/// (fast tail search first, then arbitrary-trailer backward search up to 8 MiB!).
+fn find_zip_eocd(data: &[u8]) -> Option<(usize, usize, u64, u64)> {
+    let n = data.len();
+    if n < 22 {
+        return None;
+    }
+    // 1. Fast path: standard tail 66 KiB window
+    let tail_start = n.saturating_sub(65557 + 1024);
+    for rel in memmem::rfind_iter(&data[tail_start..], b"PK\x05\x06") {
+        let pos = tail_start + rel;
+        if let Some(res) = validate_eocd(data, pos) {
+            return Some(res);
+        }
+    }
+    // 2. Extended polyglot path: search backward across up to 8 MiB (closes >66 KiB PDF tailpad!)
+    let scan_end = n.min(MAX_CARVE_SCAN_BYTES);
+    if scan_end > tail_start {
+        for rel in memmem::rfind_iter(&data[..tail_start.min(scan_end)], b"PK\x05\x06") {
+            if let Some(res) = validate_eocd(data, rel) {
+                return Some(res);
+            }
+        }
+    }
+    None
+}
+
+fn validate_eocd(data: &[u8], pos: usize) -> Option<(usize, usize, u64, u64)> {
+    if pos + 22 > data.len() {
+        return None;
+    }
+    let total_entries = read_u16_le(data, pos + 10)? as usize;
+    let cd_size = read_u32_le(data, pos + 12)? as u64;
+    let cd_offset = read_u32_le(data, pos + 16)? as u64;
+    // Check if ZIP64 EOCD locator (`PK\x06\x07`) sits 20 bytes before EOCD
+    let mut final_entries = total_entries;
+    let mut final_cd_size = cd_size;
+    let mut final_cd_offset = cd_offset;
+
+    if pos >= 20 && data.get(pos - 20..pos - 16) == Some(b"PK\x06\x07".as_slice()) {
+        if let Some(z64_off_u64) = read_u64_le(data, pos - 12) {
+            let z64_off = z64_off_u64 as usize;
+            if z64_off + 56 <= data.len() && data.get(z64_off..z64_off + 4) == Some(b"PK\x06\x06".as_slice()) {
+                if let (Some(e), Some(sz), Some(co)) = (
+                    read_u64_le(data, z64_off + 32),
+                    read_u64_le(data, z64_off + 40),
+                    read_u64_le(data, z64_off + 48),
+                ) {
+                    final_entries = (e as usize).min(MAX_CD_ENTRIES_SCANNED);
+                    final_cd_size = sz;
+                    final_cd_offset = co;
+                }
+            }
+        }
+    }
+
+    if final_cd_size == 0 || final_cd_size > data.len() as u64 {
+        return None;
+    }
+    // Verify either cd_offset or (pos - cd_size) points to PK\x01\x02
+    let direct_ok = (final_cd_offset as usize)
+        .checked_add(4)
+        .and_then(|end| data.get(final_cd_offset as usize..end))
+        == Some(b"PK\x01\x02".as_slice());
+    let delta_ok = (final_cd_size as usize) <= pos
+        && data.get(pos - final_cd_size as usize..pos - final_cd_size as usize + 4)
+            == Some(b"PK\x01\x02".as_slice());
+    if direct_ok || delta_ok {
+        Some((pos, final_entries, final_cd_size, final_cd_offset))
+    } else {
+        None
+    }
+}
+
+fn parse_zip_central_directory(
+    data: &[u8],
+    eocd_pos: usize,
+    cd_size: u64,
+    cd_offset: u64,
+) -> (Vec<ZipEntry>, isize) {
+    let mut entries = Vec::new();
+    let cd_sz = cd_size as usize;
+    let cd_off = cd_offset as usize;
+    let (actual_cd_pos, prefix_delta): (usize, isize) =
+        if data.get(cd_off..cd_off.saturating_add(4)) == Some(b"PK\x01\x02".as_slice()) {
+            (cd_off, 0)
+        } else if cd_sz <= eocd_pos
+            && data.get(eocd_pos - cd_sz..eocd_pos - cd_sz + 4) == Some(b"PK\x01\x02".as_slice())
+        {
+            let actual = eocd_pos - cd_sz;
+            (actual, actual as isize - cd_off as isize)
+        } else {
+            return (entries, 0);
+        };
+
+    let cd_end = actual_cd_pos.saturating_add(cd_sz).min(data.len());
+    let mut pos = actual_cd_pos;
+    while pos + 46 <= cd_end && entries.len() < MAX_CD_ENTRIES_SCANNED {
+        if data.get(pos..pos + 4) != Some(b"PK\x01\x02".as_slice()) {
+            break;
+        }
+        let method = read_u16_le(data, pos + 10).unwrap_or(0);
+        let mut comp_size = read_u32_le(data, pos + 20).unwrap_or(0) as u64;
+        let mut uncomp_size = read_u32_le(data, pos + 24).unwrap_or(0) as u64;
+        let name_len = read_u16_le(data, pos + 28).unwrap_or(0) as usize;
+        let extra_len = read_u16_le(data, pos + 30).unwrap_or(0) as usize;
+        let comment_len = read_u16_le(data, pos + 32).unwrap_or(0) as usize;
+        let mut lfh_offset = read_u32_le(data, pos + 42).unwrap_or(0) as u64;
+
+        let name_start = pos + 46;
+        let name_end = name_start.saturating_add(name_len);
+        let extra_end = name_end.saturating_add(extra_len);
+        let next_pos = extra_end.saturating_add(comment_len);
+        if name_end > cd_end {
+            break;
+        }
+        let name = String::from_utf8_lossy(&data[name_start..name_end]).into_owned();
+        if extra_len >= 4 && extra_end <= cd_end {
+            parse_zip64_extra(
+                &data[name_end..extra_end],
+                &mut uncomp_size,
+                &mut comp_size,
+                Some(&mut lfh_offset),
+            );
+        }
+        entries.push(ZipEntry {
+            name,
+            method,
+            comp_size,
+            uncomp_size,
+            lfh_offset,
+            from_cd: true,
+            data_offset: None,
+        });
+        if next_pos <= pos {
+            break;
+        }
+        pos = next_pos;
+    }
+    (entries, prefix_delta)
+}
+
+fn fallback_scan_zip_lfhs(data: &[u8], start_at: usize) -> Vec<ZipEntry> {
+    let mut entries = Vec::new();
+    let scan_end = data.len().min(MAX_CARVE_SCAN_BYTES);
+    let mut search = start_at;
+    while search < scan_end && entries.len() < MAX_CD_ENTRIES_SCANNED {
+        let Some(rel) = memmem::find(&data[search..scan_end], b"PK\x03\x04") else {
+            break;
+        };
+        let pos = search + rel;
+        search = pos + 4;
+        if pos + 30 > data.len() {
+            break;
+        }
+        let method = read_u16_le(data, pos + 8).unwrap_or(0);
+        let mut comp_size = read_u32_le(data, pos + 18).unwrap_or(0) as u64;
+        let mut uncomp_size = read_u32_le(data, pos + 22).unwrap_or(0) as u64;
+        let name_len = read_u16_le(data, pos + 26).unwrap_or(0) as usize;
+        let extra_len = read_u16_le(data, pos + 28).unwrap_or(0) as usize;
+        let name_start = pos + 30;
+        let name_end = name_start.saturating_add(name_len);
+        let data_off = name_end.saturating_add(extra_len);
+        if name_len == 0 || name_len > 512 || data_off > data.len() {
+            continue;
+        }
+        let name = String::from_utf8_lossy(&data[name_start..name_end]).into_owned();
+        if extra_len >= 4 {
+            parse_zip64_extra(&data[name_end..data_off], &mut uncomp_size, &mut comp_size, None);
+        }
+        entries.push(ZipEntry {
+            name,
+            method,
+            comp_size,
+            uncomp_size,
+            lfh_offset: pos as u64,
+            from_cd: false,
+            data_offset: Some(data_off),
+        });
+        if comp_size > 0 && (data_off as u64).saturating_add(comp_size) <= data.len() as u64 {
+            search = data_off.saturating_add(comp_size as usize);
+        }
+    }
+    entries
+}
+
+fn decompress_zip_entry(
+    data: &[u8],
+    entry: &ZipEntry,
+    prefix_delta: isize,
+    state: &mut ScanState,
+) -> Option<Vec<u8>> {
+    let (data_off, comp_sz, uncomp_sz) = if entry.from_cd {
+        let lfh_pos_isize = (entry.lfh_offset as isize).saturating_add(prefix_delta);
+        if lfh_pos_isize < 0 {
+            state.add_limit("archive:zip_lfh_oob".to_string());
+            return None;
+        }
+        let lfh_pos = lfh_pos_isize as usize;
+        if lfh_pos + 30 > data.len() || data.get(lfh_pos..lfh_pos + 4) != Some(b"PK\x03\x04".as_slice()) {
+            state.add_limit("archive:zip_lfh_oob".to_string());
+            return None;
+        }
+        let name_len = read_u16_le(data, lfh_pos + 26).unwrap_or(0) as usize;
+        let extra_len = read_u16_le(data, lfh_pos + 28).unwrap_or(0) as usize;
+        let mut lfh_comp = read_u32_le(data, lfh_pos + 18).unwrap_or(0) as u64;
+        let mut lfh_uncomp = read_u32_le(data, lfh_pos + 22).unwrap_or(0) as u64;
+        let d_off = lfh_pos.saturating_add(30).saturating_add(name_len).saturating_add(extra_len);
+        if d_off > data.len() {
+            state.add_limit("archive:zip_lfh_oob".to_string());
+            return None;
+        }
+        if extra_len >= 4 {
+            let ex_start = lfh_pos + 30 + name_len;
+            parse_zip64_extra(&data[ex_start..d_off], &mut lfh_uncomp, &mut lfh_comp, None);
+        }
+        let c = if entry.comp_size > 0 { entry.comp_size } else { lfh_comp };
+        let u = if entry.uncomp_size > 0 { entry.uncomp_size } else { lfh_uncomp };
+        (d_off, c, u)
+    } else {
+        (entry.data_offset?, entry.comp_size, entry.uncomp_size)
+    };
+
+    let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
+    if cap == 0 {
+        state.add_limit(format!("budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}"));
+        return None;
+    }
+
+    let comp_slice = if comp_sz > 0 {
+        let end = data_off.saturating_add((comp_sz as usize).min(data.len().saturating_sub(data_off)));
+        data.get(data_off..end)?
+    } else {
+        let end = data_off.saturating_add(MAX_MEMBER_BYTES).min(data.len());
+        data.get(data_off..end)?
+    };
+
+    if comp_sz > 0
+        && uncomp_sz >= RATIO_MIN_OUTPUT_BYTES as u64
+        && (uncomp_sz as f64 / comp_sz.max(1) as f64) > MAX_COMPRESSION_RATIO
+    {
+        state.add_limit("archive:ratio_exceeded:zip".to_string());
+        return None;
+    }
+
+    match entry.method {
+        0 => {
+            let take = comp_slice.len().min(cap);
+            Some(comp_slice[..take].to_vec())
+        }
+        8 => {
+            let (out, lim) = safe_decompress_stream_bounded(comp_slice, Codec::RawDeflate, cap);
+            if let Some(l) = lim {
+                state.add_limit(l);
+            }
+            out
+        }
+        12 => {
+            let (out, lim) = decode_bz2_bounded(comp_slice, cap);
+            if let Some(l) = lim {
+                state.add_limit(l);
+            }
+            out
+        }
+        14 => {
+            let hint = if uncomp_sz > 0 && uncomp_sz <= cap as u64 {
+                Some(uncomp_sz as usize)
+            } else {
+                None
+            };
+            let (out, lim) = decode_zip_method14_lzma(comp_slice, hint, cap);
+            if let Some(l) = lim {
+                state.add_limit(l);
+            }
+            out
+        }
+        _ => None,
+    }
+}
+
+fn inspect_zip_bytes(
+    data: &[u8],
+    vprefix: &str,
+    depth: usize,
+    state: &mut ScanState,
+    root_path: Option<&Path>,
+    outer_polyglot_flagged: bool,
+) -> bool {
+    if depth >= MAX_RECURSION_DEPTH {
+        state.add_limit(format!("archive:max_depth_reached:{MAX_RECURSION_DEPTH}"));
+        return false;
+    }
+
+    let (entries, prefix_delta) = if let Some((eocd_pos, _total, cd_size, cd_offset)) = find_zip_eocd(data) {
+        let (cd_entries, delta) = parse_zip_central_directory(data, eocd_pos, cd_size, cd_offset);
+        if cd_entries.is_empty() {
+            (fallback_scan_zip_lfhs(data, 0), 0)
+        } else {
+            (cd_entries, delta)
+        }
+    } else if let Some(pk) = memmem::find(&data[..data.len().min(MAX_CARVE_SCAN_BYTES)], b"PK\x03\x04") {
+        (fallback_scan_zip_lfhs(data, pk), 0)
+    } else {
+        return false;
+    };
+
+    if entries.is_empty() {
+        return false;
+    }
+
+    // Check prefixed ZIP bypass (non-zero offset ZIP with non-benign extension)
+    if depth == 0 && !outer_polyglot_flagged {
+        let first_pk = memmem::find(&data[..data.len().min(65536)], b"PK\x03\x04").unwrap_or(0);
+        if first_pk > 0 {
+            let ext = root_path
+                .and_then(|p| p.extension())
+                .and_then(|e| e.to_str())
+                .map(|e| format!(".{}", e.to_ascii_lowercase()))
+                .unwrap_or_default();
+            let is_benign_zipapp = ZIP_PREFIX_BENIGN_EXTS.contains(&ext.as_str())
+                || (data.starts_with(b"#!") && first_pk <= 256);
+            if !is_benign_zipapp {
+                state.add_signal(
+                    "polyglot.prefixed_zip",
+                    7.0,
+                    format!("ZIP archive prefixed with {first_pk} leading non-ZIP bytes"),
+                );
+            }
+        }
+    }
+
+    // Path traversal & 3-family private credential collection check across all scanned entries (up to 512)
+    let mut sanitized_names = Vec::with_capacity(entries.len());
+    for e in &entries {
+        let (safe_name, is_trav) = check_and_sanitize_member_name(&e.name);
+        if is_trav {
+            state.add_limit("archive:path_traversal_rejected".to_string());
+            state.add_signal(
+                "archive.path_traversal",
+                2.0,
+                format!("Archive member contains path traversal: {}", e.name),
+            );
+        }
+        sanitized_names.push(safe_name);
+    }
+
+    let cred_fams = classify_cred_families(entries.iter().map(|e| e.name.as_str()));
+    if cred_fams.len() >= 3 {
+        let mut sorted: Vec<&str> = cred_fams.into_iter().collect();
+        sorted.sort_unstable();
+        state.add_signal(
+            "archive.private_stores_v2",
+            8.5,
+            format!(
+                "Archive bundles {} distinct private credential store families: {}",
+                sorted.len(),
+                sorted.join(", ")
+            ),
+        );
+    }
+
+    // Prioritize interesting members for bounded decompression
+    let mut order: Vec<usize> = (0..entries.len()).collect();
+    order.sort_by_key(|&i| (member_priority(&entries[i].name), i));
+
+    for idx in order {
+        if state.members_inspected >= MAX_MEMBERS_INSPECTED {
+            state.add_limit(format!("archive:max_members_inspected:{MAX_MEMBERS_INSPECTED}"));
+            break;
+        }
+        if state.remaining_bytes() == 0 {
+            state.add_limit(format!("budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}"));
+            break;
+        }
+        let entry = &entries[idx];
+        if entry.name.ends_with('/') {
+            continue;
+        }
+        state.members_inspected += 1;
+        if let Some(content) = decompress_zip_entry(data, entry, prefix_delta, state) {
+            let safe_name = &sanitized_names[idx];
+            let sub_vname = format!("{vprefix}!zip:{safe_name}");
+            state.add_view(sub_vname.clone(), &content);
+            if looks_like_container(&content, safe_name) {
+                inspect_recursive(&content, &sub_vname, depth + 1, state);
+            }
+        }
+    }
+
+    true
+}
+
+// ---------------------------------------------------------------------------
+// POSIX / GNU TAR Unpacker
+// ---------------------------------------------------------------------------
+fn parse_tar_size(raw: &[u8]) -> usize {
+    if raw.is_empty() {
+        return 0;
+    }
+    if (raw[0] & 0x80) != 0 {
+        let mut val: u64 = 0;
+        for &b in &raw[1..] {
+            val = (val << 8) | (b as u64);
+        }
+        return (val as usize).min(MAX_TOTAL_EXTRACTED * 4);
+    }
+    let trimmed: Vec<u8> = raw
+        .iter()
+        .copied()
+        .take_while(|&b| b != 0)
+        .filter(|&b| b != b' ')
+        .collect();
+    let Ok(s) = std::str::from_utf8(&trimmed) else {
+        return 0;
+    };
+    usize::from_str_radix(s, 8).unwrap_or(0)
+}
+
+fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanState) -> bool {
+    if depth >= MAX_RECURSION_DEPTH {
+        state.add_limit(format!("archive:max_depth_reached:{MAX_RECURSION_DEPTH}"));
+        return false;
+    }
+    if !is_valid_tar_header(data) {
+        return false;
+    }
+
+    let mut pos = 0usize;
+    let n = data.len();
+    let mut member_names = Vec::new();
+    let mut members: Vec<(String, usize, usize)> = Vec::new();
+
+    while pos + 512 <= n && member_names.len() < MAX_CD_ENTRIES_SCANNED {
+        let hdr = &data[pos..pos + 512];
+        if hdr.iter().all(|&b| b == 0) {
+            break;
+        }
+        if !is_valid_tar_header(hdr) {
+            break;
+        }
+        let name_raw = &hdr[0..100];
+        let name_end = name_raw.iter().position(|&b| b == 0).unwrap_or(100);
+        let base_name = String::from_utf8_lossy(&name_raw[..name_end]).into_owned();
+        let prefix_raw = &hdr[345..500];
+        let pfx_end = prefix_raw.iter().position(|&b| b == 0).unwrap_or(0);
+        let full_name = if pfx_end > 0 {
+            format!(
+                "{}/{}",
+                String::from_utf8_lossy(&prefix_raw[..pfx_end]),
+                base_name
+            )
+        } else {
+            base_name
+        };
+
+        let size = parse_tar_size(&hdr[124..136]);
+        let typeflag = hdr[156];
+        let data_start = pos + 512;
+        let data_end = data_start.saturating_add(size).min(n);
+
+        let (safe_name, is_trav) = check_and_sanitize_member_name(&full_name);
+        if is_trav {
+            state.add_limit("archive:path_traversal_rejected".to_string());
+            state.add_signal(
+                "archive.path_traversal",
+                2.0,
+                format!("TAR member contains path traversal: {full_name}"),
+            );
+        }
+        member_names.push(full_name);
+        if matches!(typeflag, 0 | b'0') && size > 0 && data_start < data_end {
+            members.push((safe_name, data_start, data_end));
+        }
+
+        let padded = (size.saturating_add(511)) & !511;
+        let next = data_start.saturating_add(padded);
+        if next <= pos {
+            break;
+        }
+        pos = next;
+    }
+
+    let cred_fams = classify_cred_families(member_names.iter().map(|s| s.as_str()));
+    if cred_fams.len() >= 3 {
+        let mut sorted: Vec<&str> = cred_fams.into_iter().collect();
+        sorted.sort_unstable();
+        state.add_signal(
+            "archive.private_stores_v2",
+            8.5,
+            format!(
+                "TAR archive bundles {} distinct private credential store families: {}",
+                sorted.len(),
+                sorted.join(", ")
+            ),
+        );
+    }
+
+    members.sort_by_key(|(name, _, _)| member_priority(name));
+    for (safe_name, dstart, dend) in members {
+        if state.members_inspected >= MAX_MEMBERS_INSPECTED {
+            state.add_limit(format!("archive:max_members_inspected:{MAX_MEMBERS_INSPECTED}"));
+            break;
+        }
+        if state.remaining_bytes() == 0 {
+            break;
+        }
+        state.members_inspected += 1;
+        let slice = &data[dstart..dend.min(dstart.saturating_add(MAX_MEMBER_BYTES))];
+        let sub_vname = format!("{vprefix}!tar:{safe_name}");
+        state.add_view(sub_vname.clone(), slice);
+        if looks_like_container(slice, &safe_name) {
+            inspect_recursive(slice, &sub_vname, depth + 1, state);
+        }
+    }
+
+    true
+}
+
+// ---------------------------------------------------------------------------
+// Pure-Rust Zero-Unsafe Unix `ar` / `.deb` (`!<arch>\n`) Parser
+// ---------------------------------------------------------------------------
+fn inspect_ar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanState) -> bool {
+    if depth >= MAX_RECURSION_DEPTH {
+        state.add_limit(format!("archive:max_depth_reached:{MAX_RECURSION_DEPTH}"));
+        return false;
+    }
+    if data.len() < 68 || !data.starts_with(b"!<arch>\n") {
+        return false;
+    }
+
+    let mut pos = 8usize;
+    let n = data.len();
+    let mut parsed_any = false;
+    let mut members_seen = 0usize;
+    let mut raw_names: Vec<String> = Vec::new();
+    let mut members: Vec<(String, usize, usize)> = Vec::new();
+
+    while pos + 60 <= n && members_seen < MAX_MEMBERS_INSPECTED {
+        let hdr = &data[pos..pos + 60];
+        if &hdr[58..60] != b"`\n" {
+            break;
+        }
+        members_seen += 1;
+        let size_raw = std::str::from_utf8(&hdr[48..58]).unwrap_or("").trim();
+        let Ok(size) = size_raw.parse::<usize>() else {
+            state.add_limit("archive:ar_invalid_size".to_string());
+            break;
+        };
+        let data_start = pos + 60;
+        // Strict anti-DoS bounds check BEFORE slicing/allocating (closes multi-GB fuzz headers in < 1 us!)
+        if size > 64 * 1024 * 1024 || size > n.saturating_sub(data_start) {
+            state.add_limit("archive:ar_member_oob".to_string());
+            break;
+        }
+        let data_end = data_start + size;
+        parsed_any = true;
+
+        let raw_name_slice = &hdr[0..16];
+        let name_str = String::from_utf8_lossy(raw_name_slice)
+            .trim_end_matches(' ')
+            .trim_end_matches('/')
+            .to_string();
+
+        // Handle BSD `#1/<len>` extended member names safely
+        let (final_name, payload_start) = if let Some(rest) = name_str.strip_prefix("#1/") {
+            if let Ok(ext_len) = rest.parse::<usize>() {
+                if ext_len > 0 && ext_len <= 512 && data_start.saturating_add(ext_len) <= data_end {
+                    let ext_raw = &data[data_start..data_start + ext_len];
+                    let end = ext_raw.iter().position(|&b| b == 0).unwrap_or(ext_len);
+                    (
+                        String::from_utf8_lossy(&ext_raw[..end]).into_owned(),
+                        data_start + ext_len,
+                    )
+                } else {
+                    (name_str, data_start)
+                }
+            } else {
+                (name_str, data_start)
+            }
+        } else {
+            (name_str, data_start)
+        };
+
+        if !final_name.is_empty()
+            && final_name != "/"
+            && final_name != "//"
+            && !final_name.starts_with("__.SYMDEF")
+            && payload_start < data_end
+        {
+            let (safe_name, is_trav) = check_and_sanitize_member_name(&final_name);
+            if is_trav {
+                state.add_limit("archive:path_traversal_rejected".to_string());
+                state.add_signal(
+                    "archive.path_traversal",
+                    2.0,
+                    format!("AR member contains path traversal: {final_name}"),
+                );
+            }
+            raw_names.push(final_name);
+            members.push((safe_name, payload_start, data_end));
+        }
+
+        let aligned_end = data_end.saturating_add(size & 1);
+        if aligned_end <= pos {
+            break;
+        }
+        pos = aligned_end;
+    }
+
+    let cred_fams = classify_cred_families(raw_names.iter().map(|s| s.as_str()));
+    if cred_fams.len() >= 3 {
+        let mut sorted: Vec<&str> = cred_fams.into_iter().collect();
+        sorted.sort_unstable();
+        state.add_signal(
+            "archive.private_stores_v2",
+            8.5,
+            format!(
+                "AR archive bundles {} distinct private credential store families: {}",
+                sorted.len(),
+                sorted.join(", ")
+            ),
+        );
+    }
+
+    members.sort_by_key(|(name, _, _)| member_priority(name));
+    for (safe_name, dstart, dend) in members {
+        if state.members_inspected >= MAX_MEMBERS_INSPECTED {
+            state.add_limit(format!("archive:max_members_inspected:{MAX_MEMBERS_INSPECTED}"));
+            break;
+        }
+        if state.remaining_bytes() == 0 {
+            break;
+        }
+        state.members_inspected += 1;
+        let slice = &data[dstart..dend.min(dstart.saturating_add(MAX_MEMBER_BYTES))];
+        let sub_vname = format!("{vprefix}!ar:{safe_name}");
+        state.add_view(sub_vname.clone(), slice);
+        if looks_like_container(slice, &safe_name) {
+            inspect_recursive(slice, &sub_vname, depth + 1, state);
+        }
+    }
+
+    parsed_any
+}
+
+// ---------------------------------------------------------------------------
+// Pure-Rust Zero-Unsafe SVR4 `cpio` newc / crc (`070701` / `070702`) Parser
+// ---------------------------------------------------------------------------
+fn is_cpio_newc_at(data: &[u8], pos: usize) -> bool {
+    let Some(magic) = data.get(pos..pos.saturating_add(6)) else {
+        return false;
+    };
+    magic == b"070701" || magic == b"070702"
+}
+
+fn parse_hex8(slice: &[u8]) -> Option<usize> {
+    if slice.len() != 8 {
+        return None;
+    }
+    let s = std::str::from_utf8(slice).ok()?;
+    usize::from_str_radix(s, 16).ok()
+}
+
+fn inspect_cpio_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanState) -> bool {
+    if depth >= MAX_RECURSION_DEPTH {
+        state.add_limit(format!("archive:max_depth_reached:{MAX_RECURSION_DEPTH}"));
+        return false;
+    }
+    if data.len() < 110 || !is_cpio_newc_at(data, 0) {
+        return false;
+    }
+
+    let mut pos = 0usize;
+    let n = data.len();
+    let mut parsed_any = false;
+    let mut members_seen = 0usize;
+    let mut raw_names: Vec<String> = Vec::new();
+    let mut members: Vec<(String, usize, usize)> = Vec::new();
+
+    while pos + 110 <= n && members_seen < MAX_MEMBERS_INSPECTED {
+        if !is_cpio_newc_at(data, pos) {
+            break;
+        }
+        members_seen += 1;
+        let Some(filesize) = parse_hex8(&data[pos + 54..pos + 62]) else {
+            state.add_limit("archive:cpio_invalid_header".to_string());
+            break;
+        };
+        let Some(namesize) = parse_hex8(&data[pos + 94..pos + 102]) else {
+            state.add_limit("archive:cpio_invalid_header".to_string());
+            break;
+        };
+        // Strict bounds checks BEFORE slicing/allocating (multi-GB fuzz headers bail in < 1 us!)
+        if namesize == 0 || namesize > 4096 || namesize > n.saturating_sub(pos + 110) {
+            state.add_limit("archive:cpio_name_oob".to_string());
+            break;
+        }
+        let name_start = pos + 110;
+        let name_end = name_start + namesize;
+        let data_start = (name_end + 3) & !3;
+        if data_start > n || filesize > 64 * 1024 * 1024 || filesize > n.saturating_sub(data_start) {
+            state.add_limit("archive:cpio_member_oob".to_string());
+            break;
+        }
+        let data_end = data_start + filesize;
+        parsed_any = true;
+
+        let name_raw = &data[name_start..name_end];
+        let nul_end = name_raw.iter().position(|&b| b == 0).unwrap_or(name_raw.len());
+        let full_name = String::from_utf8_lossy(&name_raw[..nul_end]).into_owned();
+        if full_name == "TRAILER!!!" {
+            break;
+        }
+
+        let (safe_name, is_trav) = check_and_sanitize_member_name(&full_name);
+        if is_trav {
+            state.add_limit("archive:path_traversal_rejected".to_string());
+            state.add_signal(
+                "archive.path_traversal",
+                2.0,
+                format!("CPIO member contains path traversal: {full_name}"),
+            );
+        }
+        raw_names.push(full_name);
+        if filesize > 0 {
+            members.push((safe_name, data_start, data_end));
+        }
+
+        let next_pos = (data_end + 3) & !3;
+        if next_pos <= pos {
+            break;
+        }
+        pos = next_pos;
+    }
+
+    let cred_fams = classify_cred_families(raw_names.iter().map(|s| s.as_str()));
+    if cred_fams.len() >= 3 {
+        let mut sorted: Vec<&str> = cred_fams.into_iter().collect();
+        sorted.sort_unstable();
+        state.add_signal(
+            "archive.private_stores_v2",
+            8.5,
+            format!(
+                "CPIO archive bundles {} distinct private credential store families: {}",
+                sorted.len(),
+                sorted.join(", ")
+            ),
+        );
+    }
+
+    members.sort_by_key(|(name, _, _)| member_priority(name));
+    for (safe_name, dstart, dend) in members {
+        if state.members_inspected >= MAX_MEMBERS_INSPECTED {
+            state.add_limit(format!("archive:max_members_inspected:{MAX_MEMBERS_INSPECTED}"));
+            break;
+        }
+        if state.remaining_bytes() == 0 {
+            break;
+        }
+        state.members_inspected += 1;
+        let slice = &data[dstart..dend.min(dstart.saturating_add(MAX_MEMBER_BYTES))];
+        let sub_vname = format!("{vprefix}!cpio:{safe_name}");
+        state.add_view(sub_vname.clone(), slice);
+        if looks_like_container(slice, &safe_name) {
+            inspect_recursive(slice, &sub_vname, depth + 1, state);
+        }
+    }
+
+    parsed_any
+}
+
+fn inspect_xz_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanState) -> bool {
+    if depth >= MAX_RECURSION_DEPTH {
+        state.add_limit(format!("archive:max_depth_reached:{MAX_RECURSION_DEPTH}"));
+        return false;
+    }
+    if !is_valid_xz_at(data, 0) {
+        return false;
+    }
+    let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
+    if cap == 0 {
+        return false;
+    }
+    let (out, lim) = decode_xz_bounded(data, cap);
+    if let Some(l) = lim {
+        state.add_limit(l);
+    }
+    if let Some(decompressed) = out {
+        let sub_vname = format!("{vprefix}!xz");
+        if is_valid_tar_header(&decompressed) {
+            inspect_tar_bytes(&decompressed, &sub_vname, depth + 1, state);
+        } else {
+            state.add_view(sub_vname.clone(), &decompressed);
+            if looks_like_container(&decompressed, "") {
+                inspect_recursive(&decompressed, &sub_vname, depth + 1, state);
+            }
+        }
+        return true;
+    }
+    false
+}
+
+fn inspect_bz2_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanState) -> bool {
+    if depth >= MAX_RECURSION_DEPTH {
+        state.add_limit(format!("archive:max_depth_reached:{MAX_RECURSION_DEPTH}"));
+        return false;
+    }
+    if !is_valid_bz2_at(data, 0) {
+        return false;
+    }
+    let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
+    if cap == 0 {
+        return false;
+    }
+    let (out, lim) = decode_bz2_bounded(data, cap);
+    if let Some(l) = lim {
+        state.add_limit(l);
+    }
+    if let Some(decompressed) = out {
+        let sub_vname = format!("{vprefix}!bz2");
+        if is_valid_tar_header(&decompressed) {
+            inspect_tar_bytes(&decompressed, &sub_vname, depth + 1, state);
+        } else {
+            state.add_view(sub_vname.clone(), &decompressed);
+            if looks_like_container(&decompressed, "") {
+                inspect_recursive(&decompressed, &sub_vname, depth + 1, state);
+            }
+        }
+        return true;
+    }
+    false
+}
+
+fn looks_like_container(data: &[u8], name_hint: &str) -> bool {
+    if data.len() < 8 {
+        return false;
+    }
+    if data.starts_with(b"PK\x03\x04")
+        || is_valid_gzip_at(data, 0)
+        || is_valid_xz_at(data, 0)
+        || is_valid_bz2_at(data, 0)
+        || data.starts_with(b"!<arch>\n")
+        || is_cpio_newc_at(data, 0)
+        || is_valid_tar_header(data)
+    {
+        return true;
+    }
+    let low = name_hint.to_ascii_lowercase();
+    if (low.ends_with(".zip") || low.ends_with(".jar") || low.ends_with(".pyz"))
+        && find_zip_eocd(data).is_some()
+    {
+        return true;
+    }
+    false
+}
+
+// ---------------------------------------------------------------------------
+// PNG / JPEG / PDF / Shell Polyglot & Extension Masquerade Checks
+// ---------------------------------------------------------------------------
+fn compute_elf_logical_end(data: &[u8]) -> Option<usize> {
+    if data.len() < 52 || &data[0..4] != b"\x7fELF" {
+        return None;
+    }
+    let ei_class = data[4];
+    let ei_data = data[5];
+    if (ei_class != 1 && ei_class != 2) || (ei_data != 1 && ei_data != 2) {
+        return None;
+    }
+    let wide = ei_class == 2;
+    let le = ei_data == 1;
+    let hdr_size = if wide { 64 } else { 52 };
+    if data.len() < hdr_size {
+        return None;
+    }
+    let r16 = |off: usize| -> Option<u16> {
+        let s = data.get(off..off.checked_add(2)?)?;
+        Some(if le { u16::from_le_bytes([s[0], s[1]]) } else { u16::from_be_bytes([s[0], s[1]]) })
+    };
+    let r32 = |off: usize| -> Option<u32> {
+        let s = data.get(off..off.checked_add(4)?)?;
+        Some(if le { u32::from_le_bytes([s[0], s[1], s[2], s[3]]) } else { u32::from_be_bytes([s[0], s[1], s[2], s[3]]) })
+    };
+    let r64 = |off: usize| -> Option<u64> {
+        let s = data.get(off..off.checked_add(8)?)?;
+        Some(if le {
+            u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]])
+        } else {
+            u64::from_be_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]])
+        })
+    };
+
+    let (phoff, shoff, phent, phnum, shent, shnum) = if wide {
+        (
+            r64(32)? as usize,
+            r64(40)? as usize,
+            r16(54)? as usize,
+            r16(56)? as usize,
+            r16(58)? as usize,
+            r16(60)? as usize,
+        )
+    } else {
+        (
+            r32(28)? as usize,
+            r32(32)? as usize,
+            r16(42)? as usize,
+            r16(44)? as usize,
+            r16(46)? as usize,
+            r16(48)? as usize,
+        )
+    };
+    let exp_phent = if wide { 56 } else { 32 };
+    let exp_shent = if wide { 64 } else { 40 };
+    if phnum > 256 || shnum > 512 {
+        return None;
+    }
+
+    let mut max_end = hdr_size;
+    if phnum > 0 && phent >= exp_phent && phent <= 256 && phoff > 0 && phoff < data.len() {
+        let cnt = phnum.min((data.len() - phoff) / phent);
+        max_end = max_end.max(phoff.saturating_add(cnt * phent));
+        for i in 0..cnt {
+            let off = phoff + i * phent;
+            let (p_off, p_fsz) = if wide {
+                (r64(off + 8).unwrap_or(0) as usize, r64(off + 32).unwrap_or(0) as usize)
+            } else {
+                (r32(off + 4).unwrap_or(0) as usize, r32(off + 16).unwrap_or(0) as usize)
+            };
+            if p_fsz > 0 && p_off <= data.len() && p_off.saturating_add(p_fsz) <= data.len() {
+                max_end = max_end.max(p_off + p_fsz);
+            }
+        }
+    }
+    if shnum > 0 && shent >= exp_shent && shent <= 256 && shoff > 0 && shoff < data.len() {
+        let cnt = shnum.min((data.len() - shoff) / shent);
+        max_end = max_end.max(shoff.saturating_add(cnt * shent));
+        for i in 0..cnt {
+            let off = shoff + i * shent;
+            let (sh_type, sh_off, sh_sz) = if wide {
+                (
+                    r32(off + 4).unwrap_or(0),
+                    r64(off + 24).unwrap_or(0) as usize,
+                    r64(off + 32).unwrap_or(0) as usize,
+                )
+            } else {
+                (
+                    r32(off + 4).unwrap_or(0),
+                    r32(off + 16).unwrap_or(0) as usize,
+                    r32(off + 20).unwrap_or(0) as usize,
+                )
+            };
+            if sh_type != 8 && sh_sz > 0 && sh_off <= data.len() && sh_off.saturating_add(sh_sz) <= data.len() {
+                max_end = max_end.max(sh_off + sh_sz);
+            }
+        }
+    }
+    Some(max_end)
+}
+
+fn contains_script_marker_ci(buf: &[u8]) -> bool {
+    let sample = &buf[..buf.len().min(4096)];
+    let low: Vec<u8> = sample.iter().map(|b| b.to_ascii_lowercase()).collect();
+    const MARKERS: &[&[u8]] = &[
+        b"<?php",
+        b"<script",
+        b"#!/",
+        b"passthru(",
+        b"shell_exec(",
+        b"system(",
+        b"eval(",
+        b"exec(",
+        b"fetch(",
+        b"function(",
+        b"new function",
+        b"curl ",
+        b"wget ",
+        b"import ",
+        b"require(",
+    ];
+    MARKERS.iter().any(|&m| memmem::find(&low, m).is_some())
+}
+
+fn inspect_gif_polyglot(
+    data: &[u8],
+    vprefix: &str,
+    state: &mut ScanState,
+    carved_offsets: &mut HashSet<usize>,
+) -> bool {
+    if data.len() < 14 || (!data.starts_with(b"GIF89a") && !data.starts_with(b"GIF87a")) {
+        return false;
+    }
+    let mut zip_handled = false;
+    let packed = data[10];
+    let mut pos = 13usize;
+    if (packed & 0x80) != 0 {
+        let gct_size = 3usize << ((packed & 7) + 1);
+        pos = pos.saturating_add(gct_size);
+    }
+
+    let mut trailer_after: Option<usize> = None;
+    let mut blocks = 0usize;
+    while pos < data.len() && blocks < 4096 {
+        blocks += 1;
+        match data[pos] {
+            0x21 => {
+                // Extension block
+                let ext_start = pos;
+                if pos + 2 >= data.len() {
+                    break;
+                }
+                let label = data[pos + 1];
+                pos += 2;
+                let mut comment_buf = Vec::new();
+                let mut sub_blocks = 0usize;
+                while pos < data.len() && sub_blocks < 1024 {
+                    sub_blocks += 1;
+                    let sz = data[pos] as usize;
+                    pos += 1;
+                    if sz == 0 {
+                        break;
+                    }
+                    let end = pos.saturating_add(sz).min(data.len());
+                    if label == 0xFE && comment_buf.len() < MAX_MEMBER_BYTES {
+                        let rem = MAX_MEMBER_BYTES - comment_buf.len();
+                        comment_buf.extend_from_slice(&data[pos..end.min(pos + rem)]);
+                    }
+                    pos = end;
+                }
+                if label == 0xFE && comment_buf.len() >= 8 && contains_script_marker_ci(&comment_buf) {
+                    carved_offsets.insert(ext_start);
+                    state.add_signal(
+                        "polyglot.gif_comment_script",
+                        7.5,
+                        format!(
+                            "GIF Comment Extension (0x21 0xFE) embeds executable script payload ({} B at offset {ext_start})",
+                            comment_buf.len()
+                        ),
+                    );
+                    state.add_view(
+                        format!("{vprefix}!gif_comment@{ext_start}.php"),
+                        &comment_buf,
+                    );
+                }
+            }
+            0x2C => {
+                // Image Descriptor
+                if pos + 10 > data.len() {
+                    break;
+                }
+                let l_packed = data[pos + 9];
+                pos += 10;
+                if (l_packed & 0x80) != 0 {
+                    let lct_size = 3usize << ((l_packed & 7) + 1);
+                    pos = pos.saturating_add(lct_size);
+                }
+                if pos >= data.len() {
+                    break;
+                }
+                pos += 1; // LZW minimum code size
+                let mut sub_blocks = 0usize;
+                while pos < data.len() && sub_blocks < 4096 {
+                    sub_blocks += 1;
+                    let sz = data[pos] as usize;
+                    pos += 1;
+                    if sz == 0 {
+                        break;
+                    }
+                    pos = pos.saturating_add(sz).min(data.len());
+                }
+            }
+            0x3B => {
+                trailer_after = Some(pos + 1);
+                break;
+            }
+            0x00 => {
+                pos += 1;
+            }
+            _ => break,
+        }
+    }
+
+    if let Some(t_off) = trailer_after {
+        if t_off + 8 <= data.len() {
+            let trailing = &data[t_off..];
+            let trimmed_start = trailing
+                .iter()
+                .position(|&b| !b.is_ascii_whitespace() && b != 0)
+                .unwrap_or(trailing.len());
+            if trimmed_start < trailing.len() {
+                let payload = &trailing[trimmed_start..];
+                let abs_off = t_off + trimmed_start;
+                if let Some(pk_rel) = memmem::find(payload, b"PK\x03\x04") {
+                    carved_offsets.insert(abs_off + pk_rel);
+                    state.add_signal(
+                        "polyglot.gif_trailing_payload",
+                        7.5,
+                        format!("GIF image carries appended ZIP archive after 0x3B at offset {}", abs_off + pk_rel),
+                    );
+                    zip_handled = inspect_zip_bytes(payload, vprefix, 1, state, None, true);
+                } else if payload.len() >= 12 && (contains_script_marker_ci(payload) || looks_like_container(payload, "")) {
+                    carved_offsets.insert(abs_off);
+                    state.add_signal(
+                        "polyglot.gif_trailing_payload",
+                        7.5,
+                        format!(
+                            "GIF image carries trailing executable/container payload after 0x3B ({} B at offset {abs_off})",
+                            payload.len()
+                        ),
+                    );
+                    let tag = format!("{vprefix}!gif_trailing@{abs_off}.js");
+                    state.add_view(tag.clone(), payload);
+                    if looks_like_container(payload, "") {
+                        inspect_recursive(payload, &tag, 1, state);
+                    }
+                }
+            }
+        }
+    }
+
+    // Fallback carve for malformed GIFs embedding `<?php` or `<script`
+    if carved_offsets.is_empty() && data.len() <= MAX_CARVE_SCAN_BYTES {
+        for &(tag, needle) in &[("php", b"<?php".as_slice()), ("script", b"<script".as_slice())] {
+            if let Some(idx) = memmem::find(&data[6..], needle) {
+                let abs = 6 + idx;
+                carved_offsets.insert(abs);
+                state.add_signal(
+                    "polyglot.gif_comment_script",
+                    7.5,
+                    format!("GIF image embeds '{tag}' tag at offset {abs}"),
+                );
+                let end = abs.saturating_add(MAX_MEMBER_BYTES).min(data.len());
+                state.add_view(format!("{vprefix}!gif_carved@{abs}.{tag}"), &data[abs..end]);
+            }
+        }
+    }
+
+    zip_handled
+}
+
+fn find_png_logical_end(data: &[u8]) -> Option<usize> {
+    if !data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return None;
+    }
+    let mut pos = 8usize;
+    let n = data.len();
+    let mut steps = 0usize;
+    while pos + 12 <= n && steps < 4096 {
+        let len = read_u32_be(data, pos)? as usize;
+        let ctype = &data[pos + 4..pos + 8];
+        let chunk_end = pos.checked_add(12)?.checked_add(len)?;
+        if ctype == b"IEND" {
+            return Some(chunk_end.min(n));
+        }
+        if chunk_end <= pos || chunk_end > n {
+            break;
+        }
+        pos = chunk_end;
+        steps += 1;
+    }
+    if let Some(rel) = memmem::find(&data[8..], b"IEND") {
+        let end = 8 + rel + 8;
+        if end <= n {
+            return Some(end);
+        }
+    }
+    None
+}
+
+fn check_outer_masquerades_and_polyglots(
+    path: &Path,
+    data: &[u8],
+    vprefix: &str,
+    state: &mut ScanState,
+) -> (bool, HashSet<usize>) {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| format!(".{}", e.to_ascii_lowercase()))
+        .unwrap_or_default();
+    let mut zip_handled = false;
+    let mut carved_offsets = HashSet::new();
+
+    // 1. Extension-vs-Magic Masquerade at offset 0
+    if DOC_IMAGE_EXTS.contains(&ext.as_str()) {
+        if is_valid_elf_at(data, 0) {
+            state.add_signal(
+                "polyglot.ext_magic_masquerade",
+                7.5,
+                format!("ELF executable masquerading with document/image extension '{ext}'"),
+            );
+        } else if data.starts_with(b"#!") && data.len() >= 8 {
+            let head = &data[..data.len().min(64)];
+            let first_line = head.split(|&b| b == b'\n').next().unwrap_or(head);
+            if memmem::find(first_line, b"/bin/").is_some()
+                || memmem::find(first_line, b"/usr/").is_some()
+                || memmem::find(first_line, b"env ").is_some()
+            {
+                state.add_signal(
+                    "polyglot.ext_magic_masquerade",
+                    6.5,
+                    format!("Executable shebang script masquerading with extension '{ext}'"),
+                );
+            }
+        } else if is_valid_wasm_at(data, 0) {
+            state.add_signal(
+                "polyglot.ext_magic_masquerade",
+                7.0,
+                format!("WebAssembly binary masquerading with extension '{ext}'"),
+            );
+        } else if is_valid_jvm_class_at(data, 0) {
+            state.add_signal(
+                "polyglot.ext_magic_masquerade",
+                7.0,
+                format!("JVM class bytecode masquerading with extension '{ext}'"),
+            );
+        } else if is_valid_lua_bytecode_at(data, 0) {
+            state.add_signal(
+                "polyglot.ext_magic_masquerade",
+                7.0,
+                format!("Lua bytecode masquerading with extension '{ext}'"),
+            );
+        }
+    }
+
+    // 2. PNG Outer Carrier + Trailing Overlay after IEND (ELF, ZIP, TAR ustar, GZIP/BZ2/XZ/#!)
+    if data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        if let Some(iend_end) = find_png_logical_end(data) {
+            if iend_end < data.len() {
+                let overlay = &data[iend_end..];
+                if let Some(elf_rel) = memmem::find(overlay, b"\x7fELF") {
+                    if is_valid_elf_at(overlay, elf_rel) {
+                        let abs_off = iend_end + elf_rel;
+                        carved_offsets.insert(abs_off);
+                        state.add_signal(
+                            "polyglot.png_trailing_elf",
+                            8.5,
+                            format!("PNG image carries trailing ELF binary after IEND at offset {abs_off}"),
+                        );
+                        let end = abs_off.saturating_add(MAX_MEMBER_BYTES).min(data.len());
+                        state.add_view(format!("{vprefix}!png_overlay_elf@{abs_off}"), &data[abs_off..end]);
+                    }
+                } else if let Some(pk_rel) = memmem::find(overlay, b"PK\x03\x04") {
+                    if find_zip_eocd(data).is_some() {
+                        let abs_off = iend_end + pk_rel;
+                        carved_offsets.insert(abs_off);
+                        state.add_signal(
+                            "polyglot.png_trailing_zip",
+                            7.5,
+                            format!("PNG image carries appended ZIP archive after IEND at offset {abs_off}"),
+                        );
+                        zip_handled = inspect_zip_bytes(data, vprefix, 1, state, Some(path), true);
+                    }
+                } else if is_valid_tar_header(overlay) {
+                    // Wave 2 #8: PNG + trailing POSIX ustar TAR archive!
+                    carved_offsets.insert(iend_end);
+                    state.add_signal(
+                        "polyglot.png_trailing_tar",
+                        7.5,
+                        format!("PNG image carries trailing POSIX ustar TAR archive after IEND at offset {iend_end}"),
+                    );
+                    inspect_tar_bytes(overlay, &format!("{vprefix}!png_overlay_tar@{iend_end}"), 1, state);
+                } else if overlay.len() >= 16
+                    && (overlay.starts_with(b"#!")
+                        || is_valid_gzip_at(overlay, 0)
+                        || is_valid_bz2_at(overlay, 0)
+                        || is_valid_xz_at(overlay, 0))
+                {
+                    carved_offsets.insert(iend_end);
+                    state.add_signal(
+                        "polyglot.png_trailing_overlay",
+                        6.5,
+                        format!("PNG image carries executable/compressed trailing overlay at offset {iend_end}"),
+                    );
+                    let tag = format!("{vprefix}!png_overlay@{iend_end}");
+                    state.add_view(tag.clone(), overlay);
+                    if looks_like_container(overlay, "") {
+                        inspect_recursive(overlay, &tag, 1, state);
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. JPEG Outer Carrier + Trailing Overlay after EOI (FF D9)
+    if data.starts_with(b"\xff\xd8\xff") && data.len() > 32 {
+        if let Some(eoi) = memmem::rfind(data, b"\xff\xd9") {
+            if eoi + 18 <= data.len() {
+                let overlay = &data[eoi + 2..];
+                if let Some(elf_rel) = memmem::find(overlay, b"\x7fELF") {
+                    if is_valid_elf_at(overlay, elf_rel) {
+                        let abs_off = eoi + 2 + elf_rel;
+                        carved_offsets.insert(abs_off);
+                        state.add_signal(
+                            "polyglot.jpeg_trailing_elf",
+                            8.5,
+                            format!("JPEG image carries trailing ELF binary after EOI at offset {abs_off}"),
+                        );
+                        state.add_view(format!("{vprefix}!jpeg_overlay_elf@{abs_off}"), &data[abs_off..]);
+                    }
+                } else if let Some(pk_rel) = memmem::find(overlay, b"PK\x03\x04") {
+                    if find_zip_eocd(data).is_some() {
+                        let abs_off = eoi + 2 + pk_rel;
+                        carved_offsets.insert(abs_off);
+                        state.add_signal(
+                            "polyglot.jpeg_trailing_zip",
+                            7.5,
+                            format!("JPEG image carries appended ZIP archive after EOI at offset {abs_off}"),
+                        );
+                        zip_handled = inspect_zip_bytes(data, vprefix, 1, state, Some(path), true);
+                    }
+                }
+            }
+        }
+    }
+
+    // 4. PDF Outer Carrier + Appended/Embedded ZIP (arbitrary tailpad!) or Embedded ELF
+    if data.starts_with(b"%PDF-") && data.len() > 16 {
+        let eof_pos = memmem::rfind(data, b"%%EOF");
+        let scan_end = data.len().min(MAX_CARVE_SCAN_BYTES);
+        if let Some(pk_rel) = memmem::find(&data[5..scan_end], b"PK\x03\x04") {
+            let pk_pos = 5 + pk_rel;
+            let has_eocd = find_zip_eocd(data).is_some();
+            // Validate LFH structure if EOCD was stripped or pushed far out
+            let valid_lfh = pk_pos + 30 <= data.len()
+                && read_u16_le(data, pk_pos + 26).map_or(false, |nl| nl > 0 && nl < 260);
+            if has_eocd || valid_lfh {
+                carved_offsets.insert(pk_pos);
+                let where_str = if eof_pos.map_or(false, |ep| pk_pos > ep) {
+                    "after %%EOF"
+                } else {
+                    "embedded"
+                };
+                state.add_signal(
+                    "polyglot.pdf_appended_zip",
+                    7.5,
+                    format!("PDF document contains {where_str} ZIP archive at offset {pk_pos}"),
+                );
+                zip_handled = inspect_zip_bytes(data, vprefix, 1, state, Some(path), true);
+            }
+        }
+        if let Some(elf_rel) = memmem::find(&data[5..scan_end], b"\x7fELF") {
+            let elf_pos = 5 + elf_rel;
+            if is_valid_elf_at(data, elf_pos) {
+                carved_offsets.insert(elf_pos);
+                state.add_signal(
+                    "polyglot.pdf_embedded_elf",
+                    8.5,
+                    format!("PDF document contains embedded ELF binary at offset {elf_pos}"),
+                );
+                state.add_view(format!("{vprefix}!pdf_carved_elf@{elf_pos}"), &data[elf_pos..]);
+            }
+        }
+    }
+
+    // 5. Shell Script (`#!`) Embedding ELF (Makeself / SFX Pattern)
+    if data.starts_with(b"#!") {
+        let scan_end = data.len().min(MAX_CARVE_SCAN_BYTES);
+        let mut search = 2usize;
+        while search < scan_end {
+            let Some(rel) = memmem::find(&data[search..scan_end], b"\x7fELF") else {
+                break;
+            };
+            let elf_pos = search + rel;
+            search = elf_pos + 4;
+            if is_valid_elf_at(data, elf_pos) {
+                carved_offsets.insert(elf_pos);
+                let end = elf_pos.saturating_add(MAX_MEMBER_BYTES).min(data.len());
+                state.add_view(format!("{vprefix}!shell_carved_elf@{elf_pos}"), &data[elf_pos..end]);
+                let stub = &data[..elf_pos.min(16384)];
+                let stub_low: Vec<u8> = stub.iter().map(|b| b.to_ascii_lowercase()).collect();
+                let mut hits = Vec::new();
+                for &m in MAKESELF_MARKERS {
+                    if memmem::find(&stub_low, m).is_some() {
+                        hits.push(String::from_utf8_lossy(m).into_owned());
+                    }
+                }
+                if hits.len() >= 2
+                    || memmem::find(&stub_low, b"tail").is_some()
+                    || memmem::find(&stub_low, b"dd ").is_some()
+                    || memmem::find(&stub_low, b"/tmp").is_some()
+                {
+                    state.add_signal(
+                        "polyglot.shell_wrapped_elf",
+                        7.5,
+                        format!(
+                            "Shell script embeds ELF binary at offset {elf_pos} (stub markers: {})",
+                            hits.iter().take(4).cloned().collect::<Vec<_>>().join(", ")
+                        ),
+                    );
+                } else {
+                    state.add_signal(
+                        "polyglot.embedded_elf",
+                        5.5,
+                        format!("Shell script embeds ELF binary at offset {elf_pos}"),
+                    );
+                }
+                break;
+            }
+        }
+    }
+
+    // 6. GIF87a / GIF89a Polyglot (Comment Extension 0x21 0xFE + Post-Trailer 0x3B)
+    if data.starts_with(b"GIF89a") || data.starts_with(b"GIF87a") {
+        if inspect_gif_polyglot(data, vprefix, state, &mut carved_offsets) {
+            zip_handled = true;
+        }
+    }
+
+    // 7. Triple Polyglot: ELF Trailing Overlay beyond elf_end (ZIP with 72KiB+ tailpad, TAR, GZIP, XZ, BZ2, scripts)
+    // Zero cost on normal /usr/bin ELFs because elf_end == data.len()!
+    if data.starts_with(b"\x7fELF") {
+        if let Some(elf_end) = compute_elf_logical_end(data) {
+            if elf_end < data.len() && data.len() - elf_end >= 16 {
+                let overlay = &data[elf_end..];
+                let ov_scan = &overlay[..overlay.len().min(MAX_CARVE_SCAN_BYTES)];
+                // Skip PyInstaller MEI CArchive overlays (handled natively by Stage 3 MEI TOC extractor)
+                let tail_start = elf_end.max(data.len().saturating_sub(4096));
+                let is_pyinstaller = memmem::find(&data[tail_start..], b"MEI\x0c\x0b\x0a\x0b\x0e").is_some();
+                if !is_pyinstaller {
+                    if let Some(pk_rel) = memmem::find(ov_scan, b"PK\x03\x04") {
+                        let pk_pos = elf_end + pk_rel;
+                        let valid_lfh = pk_pos + 30 <= data.len()
+                            && read_u16_le(data, pk_pos + 26).map_or(false, |nl| nl > 0 && nl < 260);
+                        if valid_lfh || find_zip_eocd(overlay).is_some() {
+                            carved_offsets.insert(pk_pos);
+                            state.add_signal(
+                                "polyglot.elf_trailing_zip",
+                                8.0,
+                                format!("ELF executable carries appended ZIP archive in trailing overlay at offset {pk_pos}"),
+                            );
+                            zip_handled = inspect_zip_bytes(overlay, &format!("{vprefix}!elf_overlay@{elf_end}"), 1, state, Some(path), true);
+                        }
+                    } else if is_valid_tar_header(overlay) {
+                        carved_offsets.insert(elf_end);
+                        state.add_signal(
+                            "polyglot.elf_trailing_tar",
+                            7.5,
+                            format!("ELF executable carries trailing TAR archive at offset {elf_end}"),
+                        );
+                        inspect_tar_bytes(overlay, &format!("{vprefix}!elf_overlay_tar@{elf_end}"), 1, state);
+                    } else if is_valid_gzip_at(overlay, 0)
+                        || is_valid_xz_at(overlay, 0)
+                        || is_valid_bz2_at(overlay, 0)
+                        || overlay.starts_with(b"!<arch>\n")
+                        || is_cpio_newc_at(overlay, 0)
+                    {
+                        carved_offsets.insert(elf_end);
+                        state.add_signal(
+                            "polyglot.elf_trailing_container",
+                            7.5,
+                            format!("ELF executable carries trailing compressed/archive container at offset {elf_end}"),
+                        );
+                        inspect_recursive(overlay, &format!("{vprefix}!elf_overlay@{elf_end}"), 1, state);
+                    } else if overlay.starts_with(b"#!")
+                        || memmem::find(&ov_scan[..ov_scan.len().min(4096)], b"<?php").is_some()
+                        || memmem::find(&ov_scan[..ov_scan.len().min(4096)], b"<script").is_some()
+                    {
+                        carved_offsets.insert(elf_end);
+                        state.add_signal(
+                            "polyglot.elf_trailing_script",
+                            7.5,
+                            format!("ELF executable carries trailing script payload at offset {elf_end}"),
+                        );
+                        state.add_view(format!("{vprefix}!elf_overlay_script@{elf_end}"), overlay);
+                    }
+                }
+            }
+        }
+    }
+
+    (zip_handled, carved_offsets)
+}
+
+// ---------------------------------------------------------------------------
+// Single-Pass SIMD Aho-Corasick Multi-Offset Carver (Zero-Unsafe, Carve-Storm Budgeted)
+// ---------------------------------------------------------------------------
+fn carve_non_zero_magics(
+    data: &[u8],
+    vprefix: &str,
+    depth: usize,
+    state: &mut ScanState,
+    already_carved: &mut HashSet<usize>,
+    is_root_elf: bool,
+) {
+    let scan_len = data.len().min(MAX_CARVE_SCAN_BYTES);
+    if scan_len < 16 || is_root_elf {
+        return;
+    }
+    let slice = &data[..scan_len];
+    let ac = &finders().ac;
+    let mut skip_until = 1usize;
+
+    for mat in ac.find_iter(slice) {
+        if state.carved_objects >= MAX_CARVED_OBJECTS {
+            break;
+        }
+        let idx = mat.start();
+        if idx < skip_until || already_carved.contains(&idx) {
+            continue;
+        }
+        match mat.pattern().as_usize() {
+            0 => {
+                // Embedded ELF
+                if idx >= 4 && is_valid_elf_at(data, idx) {
+                    already_carved.insert(idx);
+                    state.carved_objects += 1;
+                    state.add_signal(
+                        "carve.embedded_elf",
+                        6.5,
+                        format!("Embedded ELF binary carved at non-zero offset {idx}"),
+                    );
+                    let end = idx.saturating_add(MAX_MEMBER_BYTES).min(data.len());
+                    state.add_view(format!("{vprefix}!carved_elf@{idx}"), &data[idx..end]);
+                    skip_until = idx + 52;
+                }
+            }
+            1 => {
+                // Embedded WebAssembly
+                already_carved.insert(idx);
+                state.carved_objects += 1;
+                state.add_signal(
+                    "carve.embedded_wasm",
+                    5.5,
+                    format!("Embedded WASM module carved at offset {idx}"),
+                );
+                let end = idx.saturating_add(MAX_MEMBER_BYTES).min(data.len());
+                state.add_view(format!("{vprefix}!carved_wasm@{idx}"), &data[idx..end]);
+                skip_until = idx + 8;
+            }
+            2 => {
+                // Embedded JVM .class
+                if is_valid_jvm_class_at(data, idx) {
+                    already_carved.insert(idx);
+                    state.carved_objects += 1;
+                    state.add_signal(
+                        "carve.embedded_jvm_class",
+                        5.0,
+                        format!("Embedded JVM class carved at offset {idx}"),
+                    );
+                    let end = idx.saturating_add(MAX_MEMBER_BYTES).min(data.len());
+                    state.add_view(format!("{vprefix}!carved_class@{idx}"), &data[idx..end]);
+                    skip_until = idx + 10;
+                }
+            }
+            3 => {
+                // Embedded Lua bytecode
+                if is_valid_lua_bytecode_at(data, idx) {
+                    already_carved.insert(idx);
+                    state.carved_objects += 1;
+                    state.add_signal(
+                        "carve.embedded_luac",
+                        5.0,
+                        format!("Embedded Lua bytecode carved at offset {idx}"),
+                    );
+                    let end = idx.saturating_add(MAX_MEMBER_BYTES).min(data.len());
+                    state.add_view(format!("{vprefix}!carved_luac@{idx}"), &data[idx..end]);
+                    skip_until = idx + 12;
+                }
+            }
+            4 => {
+                // Embedded GZIP (probe-budgeted + RFC 1952 XFL/OS sanity check)
+                if depth + 1 >= MAX_RECURSION_DEPTH || state.failed_gzip_probes >= MAX_FAILED_GZIP_PROBES {
+                    continue;
+                }
+                if !is_valid_gzip_at(data, idx) {
+                    continue;
+                }
+                let xfl = data[idx + 8];
+                let os_id = data[idx + 9];
+                if !matches!(xfl, 0 | 2 | 4) || (os_id > 13 && os_id != 255) {
+                    continue;
+                }
+                let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
+                if cap == 0 {
+                    continue;
+                }
+                let end = idx.saturating_add(MAX_MEMBER_BYTES).min(data.len());
+                let (out, lim) = safe_decompress_stream_bounded(&data[idx..end], Codec::Gzip, cap);
+                if let Some(l) = lim {
+                    state.add_limit(l);
+                }
+                if let Some(decompressed) = out {
+                    if decompressed.len() >= 16 {
+                        already_carved.insert(idx);
+                        state.carved_objects += 1;
+                        let sub_vname = format!("{vprefix}!carved_gzip@{idx}");
+                        state.add_view(sub_vname.clone(), &decompressed);
+                        if is_valid_tar_header(&decompressed) || looks_like_container(&decompressed, "") {
+                            inspect_recursive(&decompressed, &sub_vname, depth + 1, state);
+                        }
+                        continue;
+                    }
+                }
+                state.failed_gzip_probes += 1;
+            }
+            5 => {
+                // Embedded XZ
+                if depth + 1 < MAX_RECURSION_DEPTH && is_valid_xz_at(data, idx) {
+                    let end = idx.saturating_add(MAX_MEMBER_BYTES).min(data.len());
+                    if inspect_xz_bytes(&data[idx..end], &format!("{vprefix}!carved_xz@{idx}"), depth + 1, state) {
+                        already_carved.insert(idx);
+                        state.carved_objects += 1;
+                    }
+                }
+            }
+            6 => {
+                // Embedded AR archive
+                if depth + 1 < MAX_RECURSION_DEPTH {
+                    let end = idx.saturating_add(MAX_MEMBER_BYTES * 2).min(data.len());
+                    if inspect_ar_bytes(&data[idx..end], &format!("{vprefix}!carved_ar@{idx}"), depth + 1, state) {
+                        already_carved.insert(idx);
+                        state.carved_objects += 1;
+                    }
+                }
+            }
+            7 | 8 => {
+                // Embedded CPIO archive
+                if depth + 1 < MAX_RECURSION_DEPTH && idx + 110 <= data.len() {
+                    let end = idx.saturating_add(MAX_MEMBER_BYTES * 2).min(data.len());
+                    if inspect_cpio_bytes(&data[idx..end], &format!("{vprefix}!carved_cpio@{idx}"), depth + 1, state) {
+                        already_carved.insert(idx);
+                        state.carved_objects += 1;
+                        skip_until = idx + 110;
+                    }
+                }
+            }
+            9 | 10 => {
+                // Embedded POSIX/GNU TAR (`ustar` sits at offset 257 inside a 512-byte TAR header!)
+                if depth + 1 < MAX_RECURSION_DEPTH && idx >= 257 {
+                    let tar_start = idx - 257;
+                    if !already_carved.contains(&tar_start) && is_valid_tar_header(&data[tar_start..]) {
+                        already_carved.insert(tar_start);
+                        state.carved_objects += 1;
+                        inspect_tar_bytes(
+                            &data[tar_start..],
+                            &format!("{vprefix}!carved_tar@{tar_start}"),
+                            depth + 1,
+                            state,
+                        );
+                        skip_until = tar_start + 512;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn inspect_recursive(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanState) {
+    if depth >= MAX_RECURSION_DEPTH {
+        state.add_limit(format!("archive:max_depth_reached:{MAX_RECURSION_DEPTH}"));
+        return;
+    }
+    if data.len() < 4 {
+        return;
+    }
+    if data.starts_with(b"PK\x03\x04") || find_zip_eocd(data).is_some() {
+        inspect_zip_bytes(data, vprefix, depth, state, None, true);
+        return;
+    }
+    if is_valid_gzip_at(data, 0) {
+        let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
+        if cap == 0 {
+            return;
+        }
+        let (out, lim) = safe_decompress_stream_bounded(data, Codec::Gzip, cap);
+        if let Some(l) = lim {
+            state.add_limit(l);
+        }
+        if let Some(decompressed) = out {
+            let sub_vname = format!("{vprefix}!gzip");
+            if is_valid_tar_header(&decompressed) {
+                inspect_tar_bytes(&decompressed, &sub_vname, depth + 1, state);
+            } else {
+                state.add_view(sub_vname.clone(), &decompressed);
+                if looks_like_container(&decompressed, "") {
+                    inspect_recursive(&decompressed, &sub_vname, depth + 1, state);
+                }
+            }
+        }
+        return;
+    }
+    if is_valid_xz_at(data, 0) {
+        inspect_xz_bytes(data, vprefix, depth, state);
+        return;
+    }
+    if is_valid_bz2_at(data, 0) {
+        inspect_bz2_bytes(data, vprefix, depth, state);
+        return;
+    }
+    if data.starts_with(b"!<arch>\n") {
+        inspect_ar_bytes(data, vprefix, depth, state);
+        return;
+    }
+    if is_cpio_newc_at(data, 0) {
+        inspect_cpio_bytes(data, vprefix, depth, state);
+        return;
+    }
+    if is_valid_tar_header(data) {
+        inspect_tar_bytes(data, vprefix, depth, state);
+    }
+}
+
+/// Public entry point for Stage 0.
+pub fn inspect_containers_and_carve(path: &Path, data: &[u8]) -> Stage0Result {
+    let mut state = ScanState::new();
+    if data.len() < 4 {
+        return Stage0Result::default();
+    }
+
+    let root_name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("root");
+    let is_root_elf = data.starts_with(b"\x7fELF");
+
+    // 1. Masquerades & Outer Polyglots (including GIF89a & ELF trailing overlays!)
+    let (zip_handled, mut carved_offsets) =
+        check_outer_masquerades_and_polyglots(path, data, root_name, &mut state);
+
+    // 2. Primary Container Dispatch at offset 0 (or prefixed ZIP)
+    let mut root_container_parsed = false;
+    if !zip_handled && !is_root_elf {
+        if data.starts_with(b"PK\x03\x04") {
+            inspect_zip_bytes(data, root_name, 0, &mut state, Some(path), false);
+            root_container_parsed = true;
+        } else if is_valid_gzip_at(data, 0) {
+            let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
+            let (out, lim) = safe_decompress_stream_bounded(data, Codec::Gzip, cap);
+            if let Some(l) = lim {
+                state.add_limit(l);
+            }
+            if let Some(decompressed) = out {
+                let sub_vname = format!("{root_name}!gzip");
+                if is_valid_tar_header(&decompressed) {
+                    inspect_tar_bytes(&decompressed, &sub_vname, 1, &mut state);
+                } else {
+                    state.add_view(sub_vname.clone(), &decompressed);
+                    if looks_like_container(&decompressed, "") {
+                        inspect_recursive(&decompressed, &sub_vname, 1, &mut state);
+                    }
+                }
+            }
+            root_container_parsed = true;
+        } else if is_valid_xz_at(data, 0) {
+            inspect_xz_bytes(data, root_name, 0, &mut state);
+            root_container_parsed = true;
+        } else if is_valid_bz2_at(data, 0) {
+            inspect_bz2_bytes(data, root_name, 0, &mut state);
+            root_container_parsed = true;
+        } else if data.starts_with(b"!<arch>\n") {
+            inspect_ar_bytes(data, root_name, 0, &mut state);
+            root_container_parsed = true;
+        } else if is_cpio_newc_at(data, 0) {
+            inspect_cpio_bytes(data, root_name, 0, &mut state);
+            root_container_parsed = true;
+        } else if is_valid_tar_header(data) {
+            inspect_tar_bytes(data, root_name, 0, &mut state);
+            root_container_parsed = true;
+        } else if memmem::find(&data[..data.len().min(65536)], b"PK\x03\x04").is_some()
+            && find_zip_eocd(data).is_some()
+        {
+            inspect_zip_bytes(data, root_name, 0, &mut state, Some(path), false);
+            root_container_parsed = true;
+        }
+    }
+
+    // 3. Multi-offset carving (skipped for root ELF executables & clean root ar/cpio/xz/bz2)
+    if !root_container_parsed || !state.limits.is_empty() {
+        carve_non_zero_magics(
+            data,
+            root_name,
+            0,
+            &mut state,
+            &mut carved_offsets,
+            is_root_elf,
+        );
+    }
+
+    // Deduplicate signals preserving order
+    let mut best_sigs: HashMap<String, (f64, String)> = HashMap::new();
+    for (code, sev, det) in state.signals {
+        best_sigs
+            .entry(code)
+            .and_modify(|e| {
+                if sev > e.0 {
+                    *e = (sev, det.clone());
+                }
+            })
+            .or_insert((sev, det));
+    }
+    let signals = best_sigs
+        .into_iter()
+        .map(|(c, (s, d))| (c, s, d))
+        .collect();
+
+    Stage0Result {
+        signals,
+        extracted_views: state.extracted_views,
+        limits: state.limits,
+    }
+}

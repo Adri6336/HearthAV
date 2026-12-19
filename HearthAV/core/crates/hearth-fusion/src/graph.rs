@@ -14,13 +14,17 @@ const PROCESS_LIMIT: usize = 16384;
 // One full reader batch can separate a packet verdict from its process exit.
 const EXIT_LIMIT: usize = 1024;
 const ARTIFACT_LIMIT: usize = 16384;
+const EVICT_SCAN_WINDOW: usize = 64;
 const PROCESS_IDLE: u64 = 300 * SECOND;
 const ORIGIN_WINDOW: u64 = 900 * SECOND;
+const CRED_ARTIFACT_TTL: u64 = 900 * SECOND;
 const DOCUMENT_COUNT: usize = 5;
 const SLOW_DOCUMENT_COUNT: usize = 25;
 const SLOW_DOCUMENT_WINDOW: u64 = 120 * SECOND;
 pub const CREDENTIAL_WINDOW: u64 = 30 * SECOND;
+pub const INTERPRETER_CREDENTIAL_WINDOW: u64 = 180 * SECOND;
 pub const TAINTED_CREDENTIAL_WINDOW: u64 = 600 * SECOND;
+pub const LONG_FUSION_WINDOW: u64 = 30 * 60 * SECOND;
 const AI_CADENCE_WINDOW: u64 = 2 * SECOND;
 const AI_STEP_MAX_DT: u64 = 250_000_000;
 const COOLDOWN: u64 = 60 * SECOND;
@@ -51,10 +55,22 @@ impl<K: Hash + Ord + Copy, V> Lru<K, V> {
         Some(v)
     }
     fn insert(&mut self, key: K, v: V, limit: usize) -> Option<V> {
-        self.remove(key);
-        self.insert_new(key, v, limit)
+        self.insert_with_risk(key, v, limit, |_| 0)
     }
-    fn insert_new(&mut self, key: K, v: V, limit: usize) -> Option<V> {
+    fn insert_with_risk<F>(&mut self, key: K, v: V, limit: usize, risk: F) -> Option<V>
+    where
+        F: Fn(&V) -> u8,
+    {
+        self.remove(key);
+        self.insert_new_with_risk(key, v, limit, risk)
+    }
+    /// Bounded risk-weighted LRU eviction: scan up to `EVICT_SCAN_WINDOW`
+    /// oldest entries and evict the oldest clean/unexposed (tier 0) entry first,
+    /// falling back to the lowest-risk entry within the scan window.
+    fn insert_new_with_risk<F>(&mut self, key: K, v: V, limit: usize, risk: F) -> Option<V>
+    where
+        F: Fn(&V) -> u8,
+    {
         debug_assert!(self.peek(key).is_none());
         // The displaced head becomes newest in the ordered remainder.
         let (key, v) = self.head.replace((key, v))?;
@@ -62,8 +78,20 @@ impl<K: Hash + Ord + Copy, V> Lru<K, V> {
             return Some(v);
         }
         let evicted = if self.rows.len() + 1 >= limit {
-            if let Some((_, old)) = self.queue.pop_first() {
-                self.rows.remove(&old).map(|r| r.1)
+            let mut candidate: Option<(u8, u64, K)> = None;
+            for &(ticket, old_key) in self.queue.iter().take(EVICT_SCAN_WINDOW) {
+                let tier = self.rows.get(&old_key).map_or(0, |(_, val)| risk(val));
+                if tier == 0 {
+                    candidate = Some((0, ticket, old_key));
+                    break;
+                }
+                if candidate.is_none_or(|(best_tier, _, _)| tier < best_tier) {
+                    candidate = Some((tier, ticket, old_key));
+                }
+            }
+            if let Some((_, ticket, old_key)) = candidate {
+                self.queue.remove(&(ticket, old_key));
+                self.rows.remove(&old_key).map(|r| r.1)
             } else {
                 None
             }
@@ -185,6 +213,20 @@ pub struct Artifact {
     from_source: bool,
     potential: Potential,
     persistent: bool,
+    cred_tainted: bool,
+    source_lineage: u64,
+}
+
+impl Artifact {
+    fn risk_tier(&self, now: u64) -> u8 {
+        if self.persistent || (self.cred_tainted && recent(now, self.ts, CRED_ARTIFACT_TTL)) {
+            2
+        } else if self.potential.value(now, self.persistent) > 0. {
+            1
+        } else {
+            0
+        }
+    }
 }
 
 #[derive(Default)]
@@ -192,6 +234,7 @@ pub struct Lineage {
     pub id: u64,
     pub origin: u64,
     exposure: Option<Exposure>,
+    pub cred_laundered: bool,
     documents: VecDeque<(FileId, u64)>,
     pub slow_burn_ts: u64,
     pub ai_cadence: AiCadence,
@@ -207,12 +250,7 @@ pub struct Lineage {
 }
 
 impl Lineage {
-    pub fn expose(&mut self, ts: u64, extended: bool) {
-        let window = if extended {
-            TAINTED_CREDENTIAL_WINDOW
-        } else {
-            CREDENTIAL_WINDOW
-        };
+    pub fn expose(&mut self, ts: u64, window: u64) {
         if self
             .exposure
             .as_ref()
@@ -229,6 +267,16 @@ impl Lineage {
         self.exposure
             .as_ref()
             .is_some_and(|obs| recent(ts, obs.ts, obs.window))
+    }
+    pub fn has_recent_killchain_rule(&self, ts: u64) -> bool {
+        crate::rules::RULES.iter().any(|&r| {
+            r.weight() >= 1.5
+                && recent(
+                    ts,
+                    self.last_rule.get(r as usize).copied().unwrap_or(0),
+                    LONG_FUSION_WINDOW,
+                )
+        })
     }
     pub fn burst(&mut self, e: &Event) -> BurstKind {
         if e.ino == 0 || self.documents.back().is_some_and(|(_, ts)| e.ts < *ts) {
@@ -291,6 +339,7 @@ impl Lineage {
 #[derive(Clone, Copy, Default)]
 pub struct Activity {
     pub interpreter: u64,
+    pub tiered_cred: bool,
     pub download: u64,
     pub input: u64,
     pub runtime_risk: u64,
@@ -309,6 +358,26 @@ pub struct Process {
     pub parent_role: u16,
     pub ephemeral: bool,
     pub package: Option<crate::packages::Image>,
+}
+
+impl Process {
+    fn risk_tier(&self, now: u64) -> u8 {
+        let l = self.lineage.lock().unwrap_or_else(|err| err.into_inner());
+        if l.exposed(now)
+            || self.activity.runtime_risk != 0
+            || l.has_recent_killchain_rule(now)
+        {
+            2
+        } else if l.origin != 0
+            || self.activity.download != 0
+            || self.ephemeral
+            || l.potential.value(now, false) > 0.
+        {
+            1
+        } else {
+            0
+        }
+    }
 }
 
 type ProcessKey = (u32, u32, u64, u32);
@@ -361,12 +430,11 @@ impl Graph {
     pub fn begin(&mut self, e: &Event) -> Process {
         let mut dormant = Potential::default();
         if let Some(mut p) = self.processes.remove(key(e)) {
-            let still_exposed = p
-                .lineage
-                .lock()
-                .unwrap_or_else(|err| err.into_inner())
-                .exposed(e.ts);
-            if e.ts.saturating_sub(p.seen) <= PROCESS_IDLE || still_exposed {
+            let (still_exposed, has_killchain) = {
+                let l = p.lineage.lock().unwrap_or_else(|err| err.into_inner());
+                (l.exposed(e.ts), l.has_recent_killchain_rule(e.ts))
+            };
+            if e.ts.saturating_sub(p.seen) <= PROCESS_IDLE || still_exposed || has_killchain {
                 p.seen = p.seen.max(e.ts);
                 return p;
             }
@@ -386,12 +454,18 @@ impl Graph {
         if let Some(parent) = self
             .processes
             .peek((e.uid, e.ppid, e.pstart, e.zone_id))
-            .filter(|p| recent(e.ts, p.seen, PROCESS_IDLE))
+            .filter(|p| {
+                recent(e.ts, p.seen, PROCESS_IDLE) || {
+                    let l = p.lineage.lock().unwrap_or_else(|err| err.into_inner());
+                    l.exposed(e.ts) || l.has_recent_killchain_rule(e.ts)
+                }
+            })
         {
             child.parent_role = parent.actor_role;
             if e.kind == Kind::Fork {
                 child.external = parent.external.clone();
                 child.activity.interpreter = parent.activity.interpreter;
+                child.activity.tiered_cred = parent.activity.tiered_cred;
                 child.activity.input = parent.activity.input;
                 child.activity.runtime_risk = parent.activity.runtime_risk;
                 child.activity.signals = parent.activity.signals;
@@ -430,14 +504,24 @@ impl Graph {
         }
         let key = file(e);
         if let Some(item) = self.artifacts.remove(key) {
-            if e.ts.saturating_sub(item.ts) > ORIGIN_WINDOW && !item.persistent {
+            let cred_fresh = item.cred_tainted && recent(e.ts, item.ts, CRED_ARTIFACT_TTL);
+            if e.ts.saturating_sub(item.ts) > ORIGIN_WINDOW && !item.persistent && !cred_fresh {
                 return false;
             }
-            self.artifacts.insert_new(key, item, ARTIFACT_LIMIT);
+            let ts = e.ts;
+            self.artifacts
+                .insert_new_with_risk(key, item, ARTIFACT_LIMIT, |a| a.risk_tier(ts));
             if e.kind == Kind::Exec {
                 family
                     .potential
                     .inherit(e.ts, item.potential.value(e.ts, item.persistent))
+            }
+            if cred_fresh {
+                family.expose(e.ts, INTERPRETER_CREDENTIAL_WINDOW);
+                if item.source_lineage != 0 && item.source_lineage != family.id {
+                    family.cred_laundered = true;
+                }
+                family.exclude();
             }
             return item.from_source && recent(e.ts, item.ts, ORIGIN_WINDOW);
         }
@@ -450,27 +534,34 @@ impl Graph {
             && !matches!(e.class, Class::Credential | Class::SensitivePersistence)
         {
             let key = file(e);
-            let potential = process
-                .lineage
-                .lock()
-                .unwrap_or_else(|err| err.into_inner())
-                .potential;
-            if (from_source || potential.value(e.ts, false) > 0.)
+            let (potential, cred_exposed, lineage_id) = {
+                let l = process.lineage.lock().unwrap_or_else(|err| err.into_inner());
+                (l.potential, l.exposed(e.ts), l.id)
+            };
+            if (from_source || potential.value(e.ts, false) > 0. || cred_exposed)
                 && self.artifacts.peek(key).is_none_or(|old| old.ts <= e.ts)
             {
-                self.artifacts.insert(
+                let ts = e.ts;
+                self.artifacts.insert_with_risk(
                     key,
                     Artifact {
-                        ts: e.ts,
+                        ts,
                         from_source,
                         potential,
                         persistent: e.class == Class::Persistence,
+                        cred_tainted: cred_exposed,
+                        source_lineage: lineage_id,
                     },
                     ARTIFACT_LIMIT,
+                    |a| a.risk_tier(ts),
                 );
             }
         }
-        if let Some(old) = self.processes.insert_new(key(e), process, PROCESS_LIMIT) {
+        let ts = e.ts;
+        if let Some(old) = self
+            .processes
+            .insert_new_with_risk(key(e), process, PROCESS_LIMIT, |p| p.risk_tier(ts))
+        {
             Self::discard(old)
         }
     }

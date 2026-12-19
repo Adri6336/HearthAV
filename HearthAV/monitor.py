@@ -22,6 +22,7 @@ import adaptive
 import browser
 import core_alerts
 import guard
+import hearthprobe
 import inspection
 import notify
 import preferences
@@ -274,15 +275,19 @@ class EarlyReview(threading.Thread):
             if len(data) != min(SAMPLE, info.st_size):
                 return
             flags = rules(path, data, info.st_mode)
-            if (self.fast_enabled and self.fast and 0 < info.st_size <= 16*1024**2 and
-                    (info.st_mode & 0o111 or data.startswith((b"#!", b"\x7fELF", b"MZ")))):
+            if (self.fast_enabled and self.fast and 0 < info.st_size <= 16*1024**2):
                 try:
                     if self.fast.check(fd):
                         flags.append(core_alerts.UNIFIED["fusion.yara"])
                 except (ValueError, OSError):
                     self.emit("error", "HearthAV", core_alerts.UNIFIED["coverage.fast_scan"])
+            elif not flags and info.st_size <= SAMPLE:
+                for reason in hearthprobe.inspect_bytes(path, data, info.st_size):
+                    if reason not in flags:
+                        flags.append(reason)
             if info.st_size <= SAMPLE and inspection.archive_stores(fd, info.st_size, data):
-                flags.append(inspection.ARCHIVE_STORES)
+                if inspection.ARCHIVE_STORES not in flags:
+                    flags.append(inspection.ARCHIVE_STORES)
             if not flags:
                 return
             # Request observation only, even while waiting for evidence.

@@ -550,13 +550,20 @@ def pending(log, remaining):
         return ids
 
 
-def drain(log, engine, ids, current=None):
+def drain(log, engine, ids, current=None, *, keep_paused=True, terminate_on_confirm=False):
     remaining = LIMIT
     failed = False
     while ids:
         for ident in ids:
             try:
-                handle(log, engine, ident, current=current)
+                handle(
+                    log,
+                    engine,
+                    ident,
+                    current=current,
+                    keep_paused=keep_paused,
+                    terminate_on_confirm=terminate_on_confirm,
+                )
             except (ValueError, OSError, RuntimeError, sqlite3.Error, RecursionError):
                 failed = True
                 with log.db as db:

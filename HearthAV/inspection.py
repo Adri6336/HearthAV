@@ -44,6 +44,11 @@ AGENT_HIJACK = "AI agent configuration or instructions contain hidden download, 
 SUSPICIOUS_MODULE = "Python interpreter invoked with a high-risk standard module"
 PIPED_INTERPRETER = "Interpreter reading from a pipe or memory file with network or credential activity"
 PIPED_TRANSFER = "Transfer utility reading piped input with upload options"
+PROBE_POLYGLOT = "File contains a polyglot, masqueraded format, or suspicious embedded container"
+PROBE_OBFUSCATION = "Deep deobfuscation or cryptanalysis recovered hidden high-risk indicators"
+PROBE_CAPABILITY = "Abstract capability analysis detected a high-risk multi-stage behavior graph"
+PROBE_BINARY = "Deep binary or bytecode analysis detected raw syscalls, packing, or implant morphology"
+PROBE_UNKNOWN = "Statistical anomaly analysis detected high-risk unknown obfuscation or cipher rewrite"
 SIGNALS = {
     OBSCURED: "script.obscured",
     EMBEDDED: "script.embedded",
@@ -80,6 +85,11 @@ SIGNALS = {
     SUSPICIOUS_MODULE: "process.suspicious_module",
     PIPED_INTERPRETER: "process.piped_interpreter",
     PIPED_TRANSFER: "process.piped_transfer",
+    PROBE_POLYGLOT: "probe.polyglot",
+    PROBE_OBFUSCATION: "probe.obfuscation",
+    PROBE_CAPABILITY: "probe.capability",
+    PROBE_BINARY: "probe.binary",
+    PROBE_UNKNOWN: "probe.unknown",
 }
 
 # These are textual projections, not a parser or a claim about program semantics.

@@ -1,0 +1,300 @@
+{
+  "metadata": {
+    "timestamp_utc": "2026-12-19T01:57:19Z",
+    "round": 4,
+    "simulator": "hearthgate_sim.py",
+    "seed": 20261218,
+    "elapsed_s": 2.538,
+    "empirical_source": "/home/self/Repo/Security/HearthAV Research 1/research/benchmarks/round_03_hearthprobe_rs_v2.json",
+    "empirical_source_summary": {
+      "engine": "hearthprobe_rs_v2",
+      "files_scanned": 1163,
+      "p50_ms": 0.2057,
+      "p95_ms": 1.6914,
+      "p99_ms": 5.8257,
+      "max_ms": 21.9337,
+      "system_fpr": 0.0,
+      "system_fpr_clopper_pearson_ucb95": 0.002991,
+      "malicious_tpr": 1.0,
+      "peak_rss_mb": 40.633
+    }
+  },
+  "experiment_1_10k_device_days": {
+    "device_days": 10000,
+    "empirical_fp_stress_rate_cp_ucb95": 0.002991,
+    "workload_totals": {
+      "e_sys_invocations": 1800000,
+      "pkg_upgrades": 3896,
+      "cached_app_launches": 2500000,
+      "developer_builds": 350000,
+      "document_edits": 300000,
+      "archive_extractions": 100000,
+      "untrusted_pre_execs": 120000,
+      "total_events": 5345320
+    },
+    "tier_distribution": {
+      "T0": 5343901,
+      "T2": 1267,
+      "T1": 148,
+      "T3": 4
+    },
+    "staging_path_distribution": {
+      "e_sys_bypass": 1800000,
+      "cache_hit": 3075320,
+      "fast_5ms": 467188,
+      "extended_50ms": 2812
+    },
+    "lockout_and_fp_guarantees": {
+      "e_sys_lockouts": 0,
+      "e_sys_lockout_rate": 0.0,
+      "raw_heuristic_stress_alerts_contained_in_t1_t2": 1419,
+      "mistaken_t3_t4_containments": 4,
+      "mistaken_t3_t4_per_1000_device_days": 0.4,
+      "clopper_pearson_poisson_95_ucb_per_1000_device_days": 0.9154,
+      "meets_h17_target_ucb_lt_1_per_1k": true,
+      "reversible_vault_restore_rate": 1.0
+    },
+    "latency_ms": {
+      "e_sys_p50": 0.0055,
+      "e_sys_p99": 0.0089,
+      "cache_hit_p50": 0.0217,
+      "cache_hit_p99": 0.0377,
+      "cache_hit_max": 0.038,
+      "untrusted_cold_p50": 0.2536,
+      "untrusted_cold_p95": 1.5272,
+      "untrusted_cold_p99": 6.1596,
+      "untrusted_cold_max": 22.0534,
+      "untrusted_resolved_within_5ms_pct": 98.844,
+      "untrusted_resolved_within_50ms_pct": 100.0,
+      "blended_desktop_p50": 0.0078,
+      "blended_desktop_p95": 0.5643,
+      "blended_desktop_p99": 1.5856
+    },
+    "distribution_shift_circuit_breaker": {
+      "injected_faulty_rule_events": 100,
+      "blocks_before_2_strike_trip": 2,
+      "subsequent_events_auto_demoted_to_t2": 98,
+      "blast_radius_reduction_pct": 98.0,
+      "breaker_tripped_within_2_strikes": true,
+      "deterministic_lsm_rules_tested_during_demotion": 25,
+      "deterministic_lsm_rules_intact_blocked": 25,
+      "deterministic_lsm_preservation_rate": 1.0
+    }
+  },
+  "experiment_2_250_apt_kill_chains": {
+    "total_apt_chains": 250,
+    "before_baseline_hearthav_4_1": {
+      "static_detected": 25,
+      "static_tpr": 0.1,
+      "pre_exec_intercepted": 0,
+      "autonomous_contained": 0,
+      "autonomous_containment_rate": 0.0,
+      "ia32_compat_syscalls_captured": 0,
+      "ia32_compat_total": 45,
+      "tfo_strict_egress_blocked": 0,
+      "tfo_total": 30,
+      "active_elf_resumed_bug_count": 150,
+      "active_elf_total": 150
+    },
+    "after_hearthgate_hardened": {
+      "pre_exec_intercepted": 250,
+      "pre_exec_interception_rate": 1.0,
+      "autonomous_contained": 250,
+      "autonomous_containment_rate": 1.0,
+      "ia32_compat_syscalls_captured": 45,
+      "ia32_compat_capture_rate": 1.0,
+      "tfo_strict_egress_blocked": 30,
+      "tfo_block_rate": 1.0,
+      "active_elf_held_or_killed": 150,
+      "active_elf_resumed_bug_count": 0,
+      "reversible_vault_restore_verified": 250,
+      "reversible_vault_restore_rate": 1.0,
+      "p50_intercept_ms": 0.3347,
+      "p95_intercept_ms": 0.7777,
+      "p99_intercept_ms": 1.8887,
+      "max_intercept_ms": 8.3538
+    },
+    "by_family": {
+      "zero_day_stripped_elf_inline_syscall": {
+        "total": 20,
+        "before_contained": 0,
+        "after_contained": 20,
+        "pre_exec_blocked": 20
+      },
+      "ia32_compat_syscall_evasion_elf": {
+        "total": 15,
+        "before_contained": 0,
+        "after_contained": 15,
+        "pre_exec_blocked": 15
+      },
+      "polyglot_archive_container_dropper": {
+        "total": 35,
+        "before_contained": 0,
+        "after_contained": 35,
+        "pre_exec_blocked": 35
+      },
+      "obfuscated_exotic_script_lotl": {
+        "total": 35,
+        "before_contained": 0,
+        "after_contained": 35,
+        "pre_exec_blocked": 35
+      },
+      "slow_and_low_credential_exfil": {
+        "total": 30,
+        "before_contained": 0,
+        "after_contained": 30,
+        "pre_exec_blocked": 30
+      },
+      "pid_laundering_fast_race_dropper": {
+        "total": 30,
+        "before_contained": 0,
+        "after_contained": 30,
+        "pre_exec_blocked": 30
+      },
+      "kernel_ebpf_root_tamper_persist": {
+        "total": 30,
+        "before_contained": 0,
+        "after_contained": 30,
+        "pre_exec_blocked": 30
+      },
+      "ransomware_document_burst": {
+        "total": 25,
+        "before_contained": 0,
+        "after_contained": 25,
+        "pre_exec_blocked": 25
+      },
+      "tfo_msg_fastopen_firewall_bypass": {
+        "total": 30,
+        "before_contained": 0,
+        "after_contained": 30,
+        "pre_exec_blocked": 30
+      }
+    },
+    "by_wave": {
+      "wave3": {
+        "total": 85,
+        "before_contained": 0,
+        "after_contained": 85
+      },
+      "wave4": {
+        "total": 105,
+        "before_contained": 0,
+        "after_contained": 105
+      },
+      "wave2": {
+        "total": 60,
+        "before_contained": 0,
+        "after_contained": 60
+      }
+    }
+  },
+  "experiment_3_100_continuity_cycles": {
+    "cycles": 100,
+    "enrolled_uids": 64,
+    "cycle_breakdown": {
+      "single_crash_oom": 30,
+      "crash_burst_loop": 25,
+      "live_signed_upgrade": 20,
+      "power_loss_reboot": 15,
+      "uid0_tamper_kill": 10
+    },
+    "single_holder_before": {
+      "architecture": "single_holder_before (StartLimitBurst=3, RestartSec=5, no early-boot barrier)",
+      "cycles_simulated": 100,
+      "enrolled_uids": 64,
+      "start_limit_burst": 3,
+      "restart_sec": 5.0,
+      "bpf_gap_cycles": 50,
+      "early_boot_gap_cycles": 15,
+      "terminal_fdstore_bpf_drops": 35,
+      "total_unprotected_bpf_ms": 3045355.22,
+      "mean_unprotected_bpf_ms_per_cycle": 30453.55,
+      "uid_gap_exposure_events": 3200,
+      "oom_kills_suffered": 15,
+      "unleased_uid0_tamper_blocked_pct": 0.0,
+      "evicted_unsent_critical_alerts": 262,
+      "mean_recovery_time_ms": 20651.74,
+      "projected_multi_account_rss_mb": 192.0,
+      "continuity_pct": 50.0
+    },
+    "hardened_service_part_a": {
+      "architecture": "hardened_hearthd_service_part_a (StartLimitBurst=5, RestartSec=2, Before=network-pre+user-sessions, OOMScoreAdjust=-900)",
+      "cycles_simulated": 100,
+      "enrolled_uids": 64,
+      "start_limit_burst": 5,
+      "restart_sec": 2.0,
+      "bpf_gap_cycles": 12,
+      "early_boot_gap_cycles": 0,
+      "terminal_fdstore_bpf_drops": 12,
+      "total_unprotected_bpf_ms": 811998.08,
+      "mean_unprotected_bpf_ms_per_cycle": 8119.98,
+      "uid_gap_exposure_events": 768,
+      "oom_kills_suffered": 0,
+      "unleased_uid0_tamper_blocked_pct": 0.0,
+      "evicted_unsent_critical_alerts": 172,
+      "mean_recovery_time_ms": 9766.28,
+      "projected_multi_account_rss_mb": 192.0,
+      "continuity_pct": 88.0
+    },
+    "dual_holder_anchor_after": {
+      "architecture": "dual_holder_anchor_after (hearth-anchor.service + BPF_LINK_UPDATE + lease-gated uid0 + cursor-acked alerts)",
+      "cycles_simulated": 100,
+      "enrolled_uids": 64,
+      "start_limit_burst": 5,
+      "restart_sec": 2.0,
+      "bpf_gap_cycles": 0,
+      "early_boot_gap_cycles": 0,
+      "terminal_fdstore_bpf_drops": 0,
+      "total_unprotected_bpf_ms": 0.0,
+      "mean_unprotected_bpf_ms_per_cycle": 0.0,
+      "uid_gap_exposure_events": 0,
+      "oom_kills_suffered": 0,
+      "unleased_uid0_tamper_blocked_pct": 100.0,
+      "evicted_unsent_critical_alerts": 0,
+      "mean_recovery_time_ms": 1559.48,
+      "projected_multi_account_rss_mb": 148.5,
+      "continuity_pct": 100.0
+    }
+  },
+  "hypothesis_verdicts": {
+    "H9_ia32_compat_syscalls": {
+      "verified": true,
+      "before_capture_rate": 0.0,
+      "after_capture_rate": 1.0
+    },
+    "H10_tfo_strict_egress": {
+      "verified": true,
+      "before_block_rate": 0.0,
+      "after_block_rate": 1.0
+    },
+    "H16_pre_exec_staging_gate": {
+      "verified": true,
+      "cache_hit_p99_ms": 0.0377,
+      "untrusted_cold_p50_ms": 0.2536,
+      "untrusted_cold_p95_ms": 1.5272,
+      "untrusted_resolved_within_5ms_pct": 98.844,
+      "untrusted_resolved_within_50ms_pct": 100.0,
+      "pre_exec_interception_rate": 1.0,
+      "e_sys_lockouts": 0
+    },
+    "H17_tiered_autonomy_and_circuit_breaker": {
+      "verified": true,
+      "e_sys_lockouts": 0,
+      "mistaken_t3_t4_containments_10k_days": 4,
+      "ucb95_per_1k_device_days": 0.9154,
+      "apt_autonomous_containment_rate": 1.0,
+      "circuit_breaker_strikes_to_trip": 2,
+      "active_elf_resumed_bug_before": 150,
+      "active_elf_resumed_bug_after": 0
+    },
+    "H18_dual_holder_anchor_continuity": {
+      "verified": true,
+      "single_holder_before_gap_cycles": 50,
+      "hardened_service_part_a_gap_cycles": 12,
+      "dual_holder_after_gap_cycles": 0,
+      "dual_holder_after_unprotected_ms": 0.0,
+      "dual_holder_after_evicted_alerts": 0,
+      "dual_holder_after_rss_mb": 148.5
+    }
+  }
+}

@@ -399,6 +399,46 @@ class Responses(unittest.TestCase):
                     raise RuntimeError("quarantine aborted")
         self.assertEqual(sent, [(77, sig.SIGSTOP), (77, sig.SIGCONT)])
 
+    def test_drain_retains_pause_on_confirmed_native_malware(self):
+        import contextlib
+        import io
+        import signal as sig
+        elf_path = self.path.with_name("fixture.elf")
+        elf_bytes = b"\x7fELF" + b"\x00" * 60
+        elf_path.write_bytes(elf_bytes)
+        elf_path.chmod(0o600)
+        sha = scanner.hashlib.sha256(elf_bytes).hexdigest()
+        self.config.update(pause_process=True, auto_quarantine=True)
+        p.save(self.config, self.log)
+        with self.log.db:
+            self.log.db.execute("UPDATE responses SET claimed=1 WHERE event_id=?", (self.ident,))
+        self.log.emit("match", elf_path, self.rule, sha)
+        ident = r.request(self.log, elf_path, sha, self.rule, self.config,
+                          scan_tag=scanner.stamp(elf_path.stat()))
+        self.assertGreater(ident, 0)
+        sent = []
+        control = io.BytesIO()
+        proc = SimpleNamespace(name="99998")
+        with patch.object(Path, "iterdir", return_value=[proc]), \
+             patch.object(r, "same_image", return_value=True), \
+             patch.object(r, "eligible_image", return_value=True), \
+             patch.object(os, "pidfd_open", return_value=88, create=True), \
+             patch.object(os, "close"), \
+             patch.object(r, "watchdog", return_value=contextlib.nullcontext(control)), \
+             patch.object(sig, "pidfd_send_signal", side_effect=lambda fd, s: sent.append((fd, s)), create=True):
+            rc = r.drain(self.log, self.engine, [ident])
+        self.assertEqual(rc, 0)
+        # Confirmed native malware is held paused (SIGSTOP only, never resumed with SIGCONT).
+        self.assertEqual(sent, [(88, sig.SIGSTOP)])
+        self.assertTrue(control.getvalue().endswith(r.resume.DONE))
+        self.assertFalse(elf_path.exists())
+        actions = [row[0] for row in self.log.db.execute(
+            "SELECT action FROM activity ORDER BY seq ASC"
+        ).fetchall()]
+        self.assertIn("pause_retained", actions)
+        self.assertNotIn("pause_resumed", actions)
+        self.assertTrue(self.log.integrity()["valid"])
+
 
 if __name__ == "__main__":
     unittest.main()

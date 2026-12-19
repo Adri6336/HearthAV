@@ -4,6 +4,7 @@ import contextlib
 import gzip
 import hashlib
 import zlib
+import hearthprobe
 import inspection
 import mountpolicy
 import functools
@@ -843,13 +844,25 @@ def _samples(path, fd, st):
 def _static(path, fd, st):
     head, content, gap = _samples(path, fd, st)
     findings = [("review", reason) for reason in rules(path, content, st.st_mode)]
+    seen = {reason for _, reason in findings}
+    archive_incomplete = False
     if st.st_size <= LIMIT and (head.startswith(b"PK\x03\x04") or path.suffix.lower() == ".zip"):
         try:
             if inspection.archive_stores(fd, st.st_size, head, require_complete=True):
-                findings.append(("review", inspection.ARCHIVE_STORES))
+                if inspection.ARCHIVE_STORES not in seen:
+                    findings.append(("review", inspection.ARCHIVE_STORES))
+                    seen.add(inspection.ARCHIVE_STORES)
         except OSError:
             # Preserve the normal signature scan even on a short metadata read.
+            archive_incomplete = True
             findings.append(("limit", inspection.ARCHIVE_PARTIAL))
+    # Run HearthProbe deep multi-stage investigation by default whenever legacy rules
+    # did not already flag the file, preventing duplicate review alerts on the same input.
+    if not archive_incomplete and not any(level == "review" for level, _ in findings):
+        for reason in hearthprobe.inspect_fd(path, fd, st, head, content, gap=gap):
+            if reason not in seen:
+                findings.append(("review", reason))
+                seen.add(reason)
     if gap:
         findings.append(("limit", gap))
     return findings, head

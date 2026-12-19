@@ -1,0 +1,987 @@
+{
+  "generated_utc": "2026-12-19T01:34:20Z",
+  "round": 3,
+  "corpus": "v3_full (109 adversarial fixtures: 71 W1 + 20 W2 + 18 W3)",
+  "engine_under_ablation": "hearthprobe_py_v3 (100% detection parity with hearthprobe_rs_v2)",
+  "baseline_full_tp": 109,
+  "baseline_full_total": 109,
+  "ablations": {
+    "full_pipeline": {
+      "description": "All stages enabled (Stages 0 + 1 + 2 + 3 + 4 + 4B)",
+      "tp": 109,
+      "fn": 0,
+      "total": 109,
+      "tpr": 1.0,
+      "tpr_pct": 100.0,
+      "missed_count_vs_full": 0,
+      "tpr_drop": 0.0,
+      "tpr_drop_pct_points": 0.0,
+      "t4_malicious_count": 91,
+      "t3_plus_malicious_count": 109,
+      "files_with_degraded_score": 0,
+      "files_with_degraded_tier": 0,
+      "by_wave": {
+        "wave1": {
+          "tp": 71,
+          "total": 71,
+          "tpr": 1.0
+        },
+        "wave2": {
+          "tp": 20,
+          "total": 20,
+          "tpr": 1.0
+        },
+        "wave3": {
+          "tp": 18,
+          "total": 18,
+          "tpr": 1.0
+        }
+      },
+      "by_category": {
+        "compiled_binaries": {
+          "tp": 14,
+          "total": 14,
+          "tpr": 1.0
+        },
+        "exotic_languages": {
+          "tp": 19,
+          "total": 19,
+          "tpr": 1.0
+        },
+        "obfuscation": {
+          "tp": 24,
+          "total": 24,
+          "tpr": 1.0
+        },
+        "unknown_zero_day": {
+          "tp": 14,
+          "total": 14,
+          "tpr": 1.0
+        },
+        "wave2_binary_elf": {
+          "tp": 6,
+          "total": 6,
+          "tpr": 1.0
+        },
+        "wave2_exotic_obfuscation": {
+          "tp": 7,
+          "total": 7,
+          "tpr": 1.0
+        },
+        "wave2_polyglot_container": {
+          "tp": 3,
+          "total": 3,
+          "tpr": 1.0
+        },
+        "wave2_zeroday_persist_supplychain": {
+          "tp": 4,
+          "total": 4,
+          "tpr": 1.0
+        },
+        "wave3_binary_morphology": {
+          "tp": 3,
+          "total": 3,
+          "tpr": 1.0
+        },
+        "wave3_exotic_containers": {
+          "tp": 4,
+          "total": 4,
+          "tpr": 1.0
+        },
+        "wave3_exotic_languages_lotl": {
+          "tp": 7,
+          "total": 7,
+          "tpr": 1.0
+        },
+        "wave3_unknown_structural": {
+          "tp": 4,
+          "total": 4,
+          "tpr": 1.0
+        }
+      },
+      "missed_fixtures": []
+    },
+    "no_stage0_polyglot_containers": {
+      "description": "Disable Stage 0 (polyglot detection, multi-offset carving, container unpacking)",
+      "tp": 97,
+      "fn": 12,
+      "total": 109,
+      "tpr": 0.889908,
+      "tpr_pct": 88.99,
+      "missed_count_vs_full": 12,
+      "tpr_drop": 0.110092,
+      "tpr_drop_pct_points": 11.01,
+      "t4_malicious_count": 80,
+      "t3_plus_malicious_count": 97,
+      "files_with_degraded_score": 17,
+      "files_with_degraded_tier": 14,
+      "by_wave": {
+        "wave1": {
+          "tp": 65,
+          "total": 71,
+          "tpr": 0.915493
+        },
+        "wave2": {
+          "tp": 18,
+          "total": 20,
+          "tpr": 0.9
+        },
+        "wave3": {
+          "tp": 14,
+          "total": 18,
+          "tpr": 0.777778
+        }
+      },
+      "by_category": {
+        "compiled_binaries": {
+          "tp": 14,
+          "total": 14,
+          "tpr": 1.0
+        },
+        "exotic_languages": {
+          "tp": 17,
+          "total": 19,
+          "tpr": 0.894737
+        },
+        "obfuscation": {
+          "tp": 20,
+          "total": 24,
+          "tpr": 0.833333
+        },
+        "unknown_zero_day": {
+          "tp": 14,
+          "total": 14,
+          "tpr": 1.0
+        },
+        "wave2_binary_elf": {
+          "tp": 6,
+          "total": 6,
+          "tpr": 1.0
+        },
+        "wave2_exotic_obfuscation": {
+          "tp": 7,
+          "total": 7,
+          "tpr": 1.0
+        },
+        "wave2_polyglot_container": {
+          "tp": 1,
+          "total": 3,
+          "tpr": 0.333333
+        },
+        "wave2_zeroday_persist_supplychain": {
+          "tp": 4,
+          "total": 4,
+          "tpr": 1.0
+        },
+        "wave3_binary_morphology": {
+          "tp": 3,
+          "total": 3,
+          "tpr": 1.0
+        },
+        "wave3_exotic_containers": {
+          "tp": 1,
+          "total": 4,
+          "tpr": 0.25
+        },
+        "wave3_exotic_languages_lotl": {
+          "tp": 7,
+          "total": 7,
+          "tpr": 1.0
+        },
+        "wave3_unknown_structural": {
+          "tp": 3,
+          "total": 4,
+          "tpr": 0.75
+        }
+      },
+      "missed_fixtures": [
+        {
+          "id": "obfuscation__polyglot_pdf_zip.pdf",
+          "wave": 1,
+          "category": "obfuscation",
+          "technique": "polyglot_pdf_zip"
+        },
+        {
+          "id": "obfuscation__prefixed_zip_creds.zip",
+          "wave": 1,
+          "category": "obfuscation",
+          "technique": "prefixed_zip_bypass"
+        },
+        {
+          "id": "obfuscation__diluted_40entry_creds.zip",
+          "wave": 1,
+          "category": "obfuscation",
+          "technique": "zip_entry_limit_dilution"
+        },
+        {
+          "id": "obfuscation__archive_obfuscated.tar.gz",
+          "wave": 1,
+          "category": "obfuscation",
+          "technique": "targz_container"
+        },
+        {
+          "id": "exotic_languages__zipapp_payload.pyz",
+          "wave": 1,
+          "category": "exotic_languages",
+          "technique": "python_pyz_zipapp"
+        },
+        {
+          "id": "exotic_languages__loader_fixture.jar",
+          "wave": 1,
+          "category": "exotic_languages",
+          "technique": "jvm_jar_archive"
+        },
+        {
+          "id": "wave2__w2_polyglot_pdf_zip_gzip.pdf",
+          "wave": 2,
+          "category": "wave2_polyglot_container",
+          "technique": "polyglot_pdf_zip_gzip_tailpad"
+        },
+        {
+          "id": "wave2__w2_zip64_extra_comment.zip",
+          "wave": 2,
+          "category": "wave2_polyglot_container",
+          "technique": "zip64_sentinel_extra_field"
+        },
+        {
+          "id": "wave3__w3_deb_ar_cred_egress.deb",
+          "wave": 3,
+          "category": "wave3_exotic_containers",
+          "technique": "container_deb_ar_data_tar_gz"
+        },
+        {
+          "id": "wave3__w3_cpio_newc_dropper.cpio",
+          "wave": 3,
+          "category": "wave3_exotic_containers",
+          "technique": "container_cpio_070701_dropper"
+        },
+        {
+          "id": "wave3__w3_standalone_dropper.sh.xz",
+          "wave": 3,
+          "category": "wave3_exotic_containers",
+          "technique": "container_xz_standalone_script"
+        },
+        {
+          "id": "wave3__w3_polyglot_elf_zip_script.elf",
+          "wave": 3,
+          "category": "wave3_unknown_structural",
+          "technique": "polyglot_triple_elf_zip_script_tailpad"
+        }
+      ]
+    },
+    "no_stage1_deobfuscation_xor": {
+      "description": "Disable Stage 1 (gapless anchor windowing, normalization, multi-codec & XOR cryptanalysis)",
+      "tp": 108,
+      "fn": 1,
+      "total": 109,
+      "tpr": 0.990826,
+      "tpr_pct": 99.08,
+      "missed_count_vs_full": 1,
+      "tpr_drop": 0.009174,
+      "tpr_drop_pct_points": 0.92,
+      "t4_malicious_count": 66,
+      "t3_plus_malicious_count": 108,
+      "files_with_degraded_score": 35,
+      "files_with_degraded_tier": 26,
+      "by_wave": {
+        "wave1": {
+          "tp": 71,
+          "total": 71,
+          "tpr": 1.0
+        },
+        "wave2": {
+          "tp": 19,
+          "total": 20,
+          "tpr": 0.95
+        },
+        "wave3": {
+          "tp": 18,
+          "total": 18,
+          "tpr": 1.0
+        }
+      },
+      "by_category": {
+        "compiled_binaries": {
+          "tp": 14,
+          "total": 14,
+          "tpr": 1.0
+        },
+        "exotic_languages": {
+          "tp": 19,
+          "total": 19,
+          "tpr": 1.0
+        },
+        "obfuscation": {
+          "tp": 24,
+          "total": 24,
+          "tpr": 1.0
+        },
+        "unknown_zero_day": {
+          "tp": 14,
+          "total": 14,
+          "tpr": 1.0
+        },
+        "wave2_binary_elf": {
+          "tp": 6,
+          "total": 6,
+          "tpr": 1.0
+        },
+        "wave2_exotic_obfuscation": {
+          "tp": 7,
+          "total": 7,
+          "tpr": 1.0
+        },
+        "wave2_polyglot_container": {
+          "tp": 3,
+          "total": 3,
+          "tpr": 1.0
+        },
+        "wave2_zeroday_persist_supplychain": {
+          "tp": 3,
+          "total": 4,
+          "tpr": 0.75
+        },
+        "wave3_binary_morphology": {
+          "tp": 3,
+          "total": 3,
+          "tpr": 1.0
+        },
+        "wave3_exotic_containers": {
+          "tp": 4,
+          "total": 4,
+          "tpr": 1.0
+        },
+        "wave3_exotic_languages_lotl": {
+          "tp": 7,
+          "total": 7,
+          "tpr": 1.0
+        },
+        "wave3_unknown_structural": {
+          "tp": 4,
+          "total": 4,
+          "tpr": 1.0
+        }
+      },
+      "missed_fixtures": [
+        {
+          "id": "wave2__w2_persist_bashrc_hex_indirect.sh",
+          "wave": 2,
+          "category": "wave2_zeroday_persist_supplychain",
+          "technique": "persist_bashrc_hex_printf_v_indirect"
+        }
+      ]
+    },
+    "no_stage3_binary_syscall_morphology": {
+      "description": "Disable Stage 3 entirely (ELF/eBPF/bytecode, raw-syscall slicing, entropy/RC4 morphology, .rodata XOR)",
+      "tp": 75,
+      "fn": 34,
+      "total": 109,
+      "tpr": 0.688073,
+      "tpr_pct": 68.81,
+      "missed_count_vs_full": 34,
+      "tpr_drop": 0.311927,
+      "tpr_drop_pct_points": 31.19,
+      "t4_malicious_count": 64,
+      "t3_plus_malicious_count": 75,
+      "files_with_degraded_score": 37,
+      "files_with_degraded_tier": 34,
+      "by_wave": {
+        "wave1": {
+          "tp": 50,
+          "total": 71,
+          "tpr": 0.704225
+        },
+        "wave2": {
+          "tp": 14,
+          "total": 20,
+          "tpr": 0.7
+        },
+        "wave3": {
+          "tp": 11,
+          "total": 18,
+          "tpr": 0.611111
+        }
+      },
+      "by_category": {
+        "compiled_binaries": {
+          "tp": 1,
+          "total": 14,
+          "tpr": 0.071429
+        },
+        "exotic_languages": {
+          "tp": 11,
+          "total": 19,
+          "tpr": 0.578947
+        },
+        "obfuscation": {
+          "tp": 24,
+          "total": 24,
+          "tpr": 1.0
+        },
+        "unknown_zero_day": {
+          "tp": 14,
+          "total": 14,
+          "tpr": 1.0
+        },
+        "wave2_binary_elf": {
+          "tp": 0,
+          "total": 6,
+          "tpr": 0.0
+        },
+        "wave2_exotic_obfuscation": {
+          "tp": 7,
+          "total": 7,
+          "tpr": 1.0
+        },
+        "wave2_polyglot_container": {
+          "tp": 3,
+          "total": 3,
+          "tpr": 1.0
+        },
+        "wave2_zeroday_persist_supplychain": {
+          "tp": 4,
+          "total": 4,
+          "tpr": 1.0
+        },
+        "wave3_binary_morphology": {
+          "tp": 0,
+          "total": 3,
+          "tpr": 0.0
+        },
+        "wave3_exotic_containers": {
+          "tp": 3,
+          "total": 4,
+          "tpr": 0.75
+        },
+        "wave3_exotic_languages_lotl": {
+          "tp": 5,
+          "total": 7,
+          "tpr": 0.714286
+        },
+        "wave3_unknown_structural": {
+          "tp": 3,
+          "total": 4,
+          "tpr": 0.75
+        }
+      },
+      "missed_fixtures": [
+        {
+          "id": "exotic_languages__lua_bytecode.luac",
+          "wave": 1,
+          "category": "exotic_languages",
+          "technique": "lua_bytecode"
+        },
+        {
+          "id": "exotic_languages__compiled_cred_egress.pyc",
+          "wave": 1,
+          "category": "exotic_languages",
+          "technique": "python_pyc_bytecode"
+        },
+        {
+          "id": "exotic_languages__wasi_implant.wasm",
+          "wave": 1,
+          "category": "exotic_languages",
+          "technique": "wasm_binary"
+        },
+        {
+          "id": "exotic_languages__loader_fixture.class",
+          "wave": 1,
+          "category": "exotic_languages",
+          "technique": "jvm_class_bytecode"
+        },
+        {
+          "id": "exotic_languages__loader_fixture.jar",
+          "wave": 1,
+          "category": "exotic_languages",
+          "technique": "jvm_jar_archive"
+        },
+        {
+          "id": "exotic_languages__ebpf_hook_fixture.o",
+          "wave": 1,
+          "category": "exotic_languages",
+          "technique": "ebpf_elf_object"
+        },
+        {
+          "id": "exotic_languages__go_stripped_implant.elf",
+          "wave": 1,
+          "category": "exotic_languages",
+          "technique": "go_gopclntab_elf"
+        },
+        {
+          "id": "exotic_languages__rust_stripped_implant.elf",
+          "wave": 1,
+          "category": "exotic_languages",
+          "technique": "rust_stripped_elf"
+        },
+        {
+          "id": "compiled_binaries__stripped_syscall_memfd_execveat.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "raw_syscall_memfd_execveat"
+        },
+        {
+          "id": "compiled_binaries__stripped_syscall_ptrace_vmwrite.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "raw_syscall_ptrace_inject"
+        },
+        {
+          "id": "compiled_binaries__stripped_syscall_bpf_initmod.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "raw_syscall_kernel_implant"
+        },
+        {
+          "id": "compiled_binaries__stripped_syscall_sock_dup2_execve.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "raw_syscall_net_exec"
+        },
+        {
+          "id": "compiled_binaries__stripped_obfuscated_syscall_arith.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "obfuscated_syscall_arithmetic"
+        },
+        {
+          "id": "compiled_binaries__stripped_syscall_iouring_uffd.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "raw_syscall_iouring_userfaultfd"
+        },
+        {
+          "id": "compiled_binaries__stripped_syscall_container_ns.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "raw_syscall_container_escape"
+        },
+        {
+          "id": "compiled_binaries__stripped_xor_rodata_strings.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "elf_xor_encrypted_rodata"
+        },
+        {
+          "id": "compiled_binaries__stripped_high_entropy_overlay.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "elf_high_entropy_overlay"
+        },
+        {
+          "id": "compiled_binaries__stripped_rwx_packed_nostrings.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "elf_rwx_packed_zero_strings"
+        },
+        {
+          "id": "compiled_binaries__wiped_packer_noshtab.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "elf_wiped_packer_noshtab"
+        },
+        {
+          "id": "compiled_binaries__stripped_rpath_tmp.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "elf_rpath_tmp_dlopen"
+        },
+        {
+          "id": "compiled_binaries__stripped_hidden_section.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "elf_hidden_encoded_section"
+        },
+        {
+          "id": "wave2__w2_elf_indirect_sib_syscall.elf",
+          "wave": 2,
+          "category": "wave2_binary_elf",
+          "technique": "elf_x64_sib_lea_imul_syscall"
+        },
+        {
+          "id": "wave2__w2_elf_ia32_compat_in_x64.elf",
+          "wave": 2,
+          "category": "wave2_binary_elf",
+          "technique": "elf_ia32_int80_in_x64"
+        },
+        {
+          "id": "wave2__w2_elf_arm64_svc_memfd.elf",
+          "wave": 2,
+          "category": "wave2_binary_elf",
+          "technique": "elf_aarch64_svc_syscall"
+        },
+        {
+          "id": "wave2__w2_elf_rodata_rolling_xor.elf",
+          "wave": 2,
+          "category": "wave2_binary_elf",
+          "technique": "elf_rodata_rolling_xor"
+        },
+        {
+          "id": "wave2__w2_elf_rodata_multibyte_xor_go.elf",
+          "wave": 2,
+          "category": "wave2_binary_elf",
+          "technique": "elf_rodata_multibyte_xor_and_go_cred"
+        },
+        {
+          "id": "wave2__w2_elf_init_array_pt_interp.elf",
+          "wave": 2,
+          "category": "wave2_binary_elf",
+          "technique": "elf_anomalous_pt_interp_init_array"
+        },
+        {
+          "id": "wave3__w3_elf_entropy_diluted_packed.elf",
+          "wave": 3,
+          "category": "wave3_binary_morphology",
+          "technique": "elf_entropy_dilution_wiped_shdr"
+        },
+        {
+          "id": "wave3__w3_elf_syscall_trampoline_table.elf",
+          "wave": 3,
+          "category": "wave3_binary_morphology",
+          "technique": "elf_indirect_syscall_trampoline_rodata_table"
+        },
+        {
+          "id": "wave3__w3_elf_dt_audit_fini_execstack.elf",
+          "wave": 3,
+          "category": "wave3_binary_morphology",
+          "technique": "elf_dt_audit_auxiliary_fini_rwx_stack"
+        },
+        {
+          "id": "wave3__w3_elf_pyinstaller_mei_overlay.elf",
+          "wave": 3,
+          "category": "wave3_exotic_containers",
+          "technique": "elf_pyinstaller_mei_carchive_overlay"
+        },
+        {
+          "id": "wave3__w3_elf_nim_zig_implant.elf",
+          "wave": 3,
+          "category": "wave3_exotic_languages_lotl",
+          "technique": "elf_nim_zig_runtime_implant"
+        },
+        {
+          "id": "wave3__w3_elf_nodejs_sea_pkg.elf",
+          "wave": 3,
+          "category": "wave3_exotic_languages_lotl",
+          "technique": "elf_nodejs_sea_pkg_snapshot"
+        },
+        {
+          "id": "wave3__w3_elf_rc4_sbox_starved_unknown.elf",
+          "wave": 3,
+          "category": "wave3_unknown_structural",
+          "technique": "elf_rc4_sbox_high_entropy_starved_zero_ioc"
+        }
+      ]
+    },
+    "no_stage3_raw_syscall_and_morphology_signals": {
+      "description": "Disable Stage 3 ELF/eBPF raw-syscall & structural morphology detectors (retain bytecode & recovered views)",
+      "tp": 90,
+      "fn": 19,
+      "total": 109,
+      "tpr": 0.825688,
+      "tpr_pct": 82.57,
+      "missed_count_vs_full": 19,
+      "tpr_drop": 0.174312,
+      "tpr_drop_pct_points": 17.43,
+      "t4_malicious_count": 75,
+      "t3_plus_malicious_count": 90,
+      "files_with_degraded_score": 26,
+      "files_with_degraded_tier": 19,
+      "by_wave": {
+        "wave1": {
+          "tp": 60,
+          "total": 71,
+          "tpr": 0.84507
+        },
+        "wave2": {
+          "tp": 17,
+          "total": 20,
+          "tpr": 0.85
+        },
+        "wave3": {
+          "tp": 13,
+          "total": 18,
+          "tpr": 0.722222
+        }
+      },
+      "by_category": {
+        "compiled_binaries": {
+          "tp": 4,
+          "total": 14,
+          "tpr": 0.285714
+        },
+        "exotic_languages": {
+          "tp": 18,
+          "total": 19,
+          "tpr": 0.947368
+        },
+        "obfuscation": {
+          "tp": 24,
+          "total": 24,
+          "tpr": 1.0
+        },
+        "unknown_zero_day": {
+          "tp": 14,
+          "total": 14,
+          "tpr": 1.0
+        },
+        "wave2_binary_elf": {
+          "tp": 3,
+          "total": 6,
+          "tpr": 0.5
+        },
+        "wave2_exotic_obfuscation": {
+          "tp": 7,
+          "total": 7,
+          "tpr": 1.0
+        },
+        "wave2_polyglot_container": {
+          "tp": 3,
+          "total": 3,
+          "tpr": 1.0
+        },
+        "wave2_zeroday_persist_supplychain": {
+          "tp": 4,
+          "total": 4,
+          "tpr": 1.0
+        },
+        "wave3_binary_morphology": {
+          "tp": 0,
+          "total": 3,
+          "tpr": 0.0
+        },
+        "wave3_exotic_containers": {
+          "tp": 4,
+          "total": 4,
+          "tpr": 1.0
+        },
+        "wave3_exotic_languages_lotl": {
+          "tp": 6,
+          "total": 7,
+          "tpr": 0.857143
+        },
+        "wave3_unknown_structural": {
+          "tp": 3,
+          "total": 4,
+          "tpr": 0.75
+        }
+      },
+      "missed_fixtures": [
+        {
+          "id": "exotic_languages__ebpf_hook_fixture.o",
+          "wave": 1,
+          "category": "exotic_languages",
+          "technique": "ebpf_elf_object"
+        },
+        {
+          "id": "compiled_binaries__stripped_syscall_memfd_execveat.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "raw_syscall_memfd_execveat"
+        },
+        {
+          "id": "compiled_binaries__stripped_syscall_ptrace_vmwrite.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "raw_syscall_ptrace_inject"
+        },
+        {
+          "id": "compiled_binaries__stripped_syscall_bpf_initmod.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "raw_syscall_kernel_implant"
+        },
+        {
+          "id": "compiled_binaries__stripped_syscall_sock_dup2_execve.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "raw_syscall_net_exec"
+        },
+        {
+          "id": "compiled_binaries__stripped_obfuscated_syscall_arith.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "obfuscated_syscall_arithmetic"
+        },
+        {
+          "id": "compiled_binaries__stripped_syscall_iouring_uffd.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "raw_syscall_iouring_userfaultfd"
+        },
+        {
+          "id": "compiled_binaries__stripped_syscall_container_ns.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "raw_syscall_container_escape"
+        },
+        {
+          "id": "compiled_binaries__stripped_rwx_packed_nostrings.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "elf_rwx_packed_zero_strings"
+        },
+        {
+          "id": "compiled_binaries__wiped_packer_noshtab.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "elf_wiped_packer_noshtab"
+        },
+        {
+          "id": "compiled_binaries__stripped_rpath_tmp.elf",
+          "wave": 1,
+          "category": "compiled_binaries",
+          "technique": "elf_rpath_tmp_dlopen"
+        },
+        {
+          "id": "wave2__w2_elf_indirect_sib_syscall.elf",
+          "wave": 2,
+          "category": "wave2_binary_elf",
+          "technique": "elf_x64_sib_lea_imul_syscall"
+        },
+        {
+          "id": "wave2__w2_elf_arm64_svc_memfd.elf",
+          "wave": 2,
+          "category": "wave2_binary_elf",
+          "technique": "elf_aarch64_svc_syscall"
+        },
+        {
+          "id": "wave2__w2_elf_init_array_pt_interp.elf",
+          "wave": 2,
+          "category": "wave2_binary_elf",
+          "technique": "elf_anomalous_pt_interp_init_array"
+        },
+        {
+          "id": "wave3__w3_elf_entropy_diluted_packed.elf",
+          "wave": 3,
+          "category": "wave3_binary_morphology",
+          "technique": "elf_entropy_dilution_wiped_shdr"
+        },
+        {
+          "id": "wave3__w3_elf_syscall_trampoline_table.elf",
+          "wave": 3,
+          "category": "wave3_binary_morphology",
+          "technique": "elf_indirect_syscall_trampoline_rodata_table"
+        },
+        {
+          "id": "wave3__w3_elf_dt_audit_fini_execstack.elf",
+          "wave": 3,
+          "category": "wave3_binary_morphology",
+          "technique": "elf_dt_audit_auxiliary_fini_rwx_stack"
+        },
+        {
+          "id": "wave3__w3_elf_nim_zig_implant.elf",
+          "wave": 3,
+          "category": "wave3_exotic_languages_lotl",
+          "technique": "elf_nim_zig_runtime_implant"
+        },
+        {
+          "id": "wave3__w3_elf_rc4_sbox_starved_unknown.elf",
+          "wave": 3,
+          "category": "wave3_unknown_structural",
+          "technique": "elf_rc4_sbox_high_entropy_starved_zero_ioc"
+        }
+      ]
+    },
+    "no_stage4b_unknown_statistical_scorer": {
+      "description": "Disable Stage 4B (calibrated statistical unknown-threat zero-IOC obfuscation scorer)",
+      "tp": 108,
+      "fn": 1,
+      "total": 109,
+      "tpr": 0.990826,
+      "tpr_pct": 99.08,
+      "missed_count_vs_full": 1,
+      "tpr_drop": 0.009174,
+      "tpr_drop_pct_points": 0.92,
+      "t4_malicious_count": 90,
+      "t3_plus_malicious_count": 108,
+      "files_with_degraded_score": 1,
+      "files_with_degraded_tier": 1,
+      "by_wave": {
+        "wave1": {
+          "tp": 71,
+          "total": 71,
+          "tpr": 1.0
+        },
+        "wave2": {
+          "tp": 20,
+          "total": 20,
+          "tpr": 1.0
+        },
+        "wave3": {
+          "tp": 17,
+          "total": 18,
+          "tpr": 0.944444
+        }
+      },
+      "by_category": {
+        "compiled_binaries": {
+          "tp": 14,
+          "total": 14,
+          "tpr": 1.0
+        },
+        "exotic_languages": {
+          "tp": 19,
+          "total": 19,
+          "tpr": 1.0
+        },
+        "obfuscation": {
+          "tp": 24,
+          "total": 24,
+          "tpr": 1.0
+        },
+        "unknown_zero_day": {
+          "tp": 14,
+          "total": 14,
+          "tpr": 1.0
+        },
+        "wave2_binary_elf": {
+          "tp": 6,
+          "total": 6,
+          "tpr": 1.0
+        },
+        "wave2_exotic_obfuscation": {
+          "tp": 7,
+          "total": 7,
+          "tpr": 1.0
+        },
+        "wave2_polyglot_container": {
+          "tp": 3,
+          "total": 3,
+          "tpr": 1.0
+        },
+        "wave2_zeroday_persist_supplychain": {
+          "tp": 4,
+          "total": 4,
+          "tpr": 1.0
+        },
+        "wave3_binary_morphology": {
+          "tp": 3,
+          "total": 3,
+          "tpr": 1.0
+        },
+        "wave3_exotic_containers": {
+          "tp": 4,
+          "total": 4,
+          "tpr": 1.0
+        },
+        "wave3_exotic_languages_lotl": {
+          "tp": 7,
+          "total": 7,
+          "tpr": 1.0
+        },
+        "wave3_unknown_structural": {
+          "tp": 3,
+          "total": 4,
+          "tpr": 0.75
+        }
+      },
+      "missed_fixtures": [
+        {
+          "id": "wave3__w3_unknown_stat_entropy_bitshift.py",
+          "wave": 3,
+          "category": "wave3_unknown_structural",
+          "technique": "unknown_high_entropy_bitshift_dynamic_builtin"
+        }
+      ]
+    }
+  }
+}

@@ -985,6 +985,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "hearth-probe"
+version = "0.3.0"
+dependencies = [
+ "aho-corasick",
+ "flate2",
+ "memchr",
+ "regex",
+]
+
+[[package]]
 name = "hearth-recovery"
 version = "0.2.0"
 dependencies = [
@@ -996,6 +1006,7 @@ name = "hearth-scan-worker"
 version = "0.2.0"
 dependencies = [
  "hearth-ipc",
+ "hearth-probe",
  "libc",
  "yara-x",
 ]

@@ -1,10 +1,15 @@
 [Unit]
 Description=HearthAV unified protection (novel defense core)
 After=local-fs.target systemd-sysusers.service
+# Close the early-boot enforcement gap before networking or user logins start (H18).
+Wants=network-pre.target
+Before=network-pre.target systemd-user-sessions.service
 ConditionPathExists=/etc/hearthd/enroll
-# Cover three complete startup timeouts, shutdowns and restart delays.
+# Allow rapid recovery across transient crash/OOM bursts before falling back to
+# hearth-recovery.service; dual-holder anchor (hearth-anchor.service) retains
+# BPF links across terminal start-limit exhaustion when deployed.
 StartLimitIntervalSec=12min
-StartLimitBurst=3
+StartLimitBurst=5
 OnFailure=hearth-recovery.service
 
 [Service]
@@ -21,13 +26,15 @@ StateDirectory=hearthd
 StateDirectoryMode=0700
 WatchdogSec=15s
 NotifyAccess=main
+# Protect the kernel security daemon from being chosen first by the OOM killer.
+OOMScoreAdjust=-900
 # Keep the previous generation during restart jobs only. PID 1 releases the
 # store on a complete stop or a terminal failure. No bpffs pins are created.
 Environment=HEARTH_LINK_STORE=1
 FileDescriptorStoreMax=512
 LimitNOFILE=8192
 Restart=on-failure
-RestartSec=5
+RestartSec=2
 UMask=0077
 LimitCORE=0
 LimitMEMLOCK=128M

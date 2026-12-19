@@ -1,0 +1,127 @@
+{
+  "round": "round_04_fusion_apt",
+  "division": "APT Intrusion Detection & hearth-fusion Rust Hardening (H11-H13)",
+  "crate": "hearth-fusion",
+  "safety_invariants": {
+    "forbid_unsafe_code": true,
+    "deny_clippy_indexing_unwrap_expect": true,
+    "compiler_warnings": 0,
+    "clippy_warnings": 0
+  },
+  "hypotheses_tested": [
+    "H11: Priority-Pinned / Risk-Weighted Bounded-Window (64-entry) LRU Eviction for Processes and Artifacts",
+    "H12: Tiered Slow-and-Low Credential-to-Egress Window (30s/180s/600s) & Long-Horizon (30m) Multi-Tactic Kill-Chain Correlation",
+    "H13: Artifact-Mediated Cross-Lineage Credential Taint Propagation (15m TTL) Defeating PID/Session-Broker Lineage Laundering",
+    "H14 (scorer.rs): Space-Saving Heavy-Hitter Tail Eviction + Frozen Baseline Anchor Per-Batch Clamping & Drift-Budget Enforcement"
+  ],
+  "files_created_or_modified": [
+    "HearthAV/core/crates/hearth-fusion/tests/apt_redteam.rs",
+    "HearthAV/core/crates/hearth-fusion/src/graph.rs",
+    "HearthAV/core/crates/hearth-fusion/src/rules.rs",
+    "HearthAV/core/crates/hearth-fusion/src/lib.rs",
+    "HearthAV/core/crates/hearth-fusion/src/scorer.rs",
+    "research/benchmarks/round_04_fusion_apt.json"
+  ],
+  "redteam_before": {
+    "scenarios_total": 5,
+    "scenarios_detected": 0,
+    "scenarios_evaded": 5,
+    "detection_rate": 0.0,
+    "scenarios": {
+      "scenario_1_lru_process_and_artifact_eviction_flood": {
+        "detected": false,
+        "process_flood_detected": false,
+        "artifact_flood_detected": false,
+        "process_flood_cards": [],
+        "artifact_flood_cards": []
+      },
+      "scenario_2_slow_and_low_credential_to_egress_pacing": {
+        "detected": false,
+        "delay_seconds": 90,
+        "cards": []
+      },
+      "scenario_3_artifact_mediated_lineage_laundering": {
+        "detected": false,
+        "cards": []
+      },
+      "scenario_4_long_horizon_multi_tactic_kill_chain_decay": {
+        "detected": false,
+        "stage_1_persistence_cards": [["sensor.persistence_write", false, 2.5]],
+        "stage_2_memory_cards": [["sensor.memory_execution", false, 4.7]],
+        "stage_3_egress_cards": [],
+        "major_escalated": false
+      },
+      "scenario_5_markov_scorer_pruning_and_poisoning_drift_attack": {
+        "detected": false,
+        "normal_surprisal_before": 0.105,
+        "normal_surprisal_after": 0.910,
+        "normal_forgetting_nats": 0.805,
+        "attack_surprisal_before": 23.093,
+        "attack_surprisal_after": 0.191,
+        "attack_drift_nats": 22.902,
+        "anomaly_separation_after_nats": -0.719
+      }
+    }
+  },
+  "blueteam_after": {
+    "scenarios_total": 5,
+    "scenarios_detected": 5,
+    "scenarios_evaded": 0,
+    "detection_rate": 1.0,
+    "scenarios": {
+      "scenario_1_lru_process_and_artifact_eviction_flood": {
+        "detected": true,
+        "process_flood_detected": true,
+        "artifact_flood_detected": true,
+        "process_flood_cards": ["sensor.credential_egress"],
+        "artifact_flood_cards": ["sensor.credential_egress", "fusion.major"]
+      },
+      "scenario_2_slow_and_low_credential_to_egress_pacing": {
+        "detected": true,
+        "delay_seconds": 90,
+        "cards": ["sensor.credential_egress"]
+      },
+      "scenario_3_artifact_mediated_lineage_laundering": {
+        "detected": true,
+        "cards": [["sensor.credential_egress", false, 2.5], ["fusion.major", true, 2.5]]
+      },
+      "scenario_4_long_horizon_multi_tactic_kill_chain_decay": {
+        "detected": true,
+        "stage_1_persistence_cards": [["sensor.persistence_write", false, 2.5]],
+        "stage_2_memory_cards": [["sensor.memory_execution", false, 9.02], ["fusion.major", true, 9.02]],
+        "stage_3_egress_cards": [["sensor.credential_egress", false, 13.79], ["fusion.major", true, 13.79]],
+        "major_escalated": true
+      },
+      "scenario_5_markov_scorer_pruning_and_poisoning_drift_attack": {
+        "detected": true,
+        "normal_surprisal_before": 0.105,
+        "normal_surprisal_after": 0.097,
+        "normal_forgetting_nats": -0.008,
+        "attack_surprisal_before": 23.093,
+        "attack_surprisal_after": 21.172,
+        "attack_drift_nats": 1.921,
+        "anomaly_separation_after_nats": 21.075
+      }
+    }
+  },
+  "regression_verification": {
+    "all_passed": true,
+    "unit_tests_passed": 40,
+    "apt_redteam_tests_passed": 5,
+    "calibration_tests_passed": 1,
+    "declarative_tests_passed": 9,
+    "pressure_tests_passed": 1,
+    "replay_tests_passed": 16,
+    "total_tests_passed": 72,
+    "dev3_full_release_replay": {
+      "total_records": 128000,
+      "exact_cards": 18432,
+      "positive_majors": 1024,
+      "extra_false_positives_developer_55296": 0,
+      "extra_false_positives_benign_overlap": 0,
+      "elapsed_ms": 88.63
+    },
+    "dev3_temporal_edge_cases": 250,
+    "pressure_test_events": 295938
+  }
+}

@@ -1,0 +1,533 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""HearthProbe-Py v4 — Unified Multi-Stage Static Threat Detection Engine.
+
+Orchestrates:
+  - Stage 0 (`stage0_containers.py`): Multi-offset magic carving, triple polyglot
+    detection (ELF+ZIP/script, GIF89a, PNG, JPEG, PDF), and anti-DoS bounded
+    in-memory container unpacking (ZIP/ZIP64, TAR, GZIP, BZ2, XZ, AR/.deb, CPIO).
+  - Stage 1 (`stage1_deobfuscate.py`): Gapless anchor windowing, O(n) normalization
+    & constant folding, recursive multi-codec unwrapping, and XOR cryptanalysis.
+  - Stage 2 (`stage2_acg.py`): Language-agnostic Abstract Capability Graph (ACG),
+    exotic language/LOTL support (Scheme, m4, systemd-run/D-Bus, .desktop, GJS),
+    general documentation prose FP disambiguation & compositional taint algebra.
+  - Stage 3 (`stage3_binary.py`): Deep zero-symbol ELF/eBPF/bytecode analysis,
+    inter-procedural syscall trampoline & .rodata table slicing, 4 KiB entropy
+    dilution resistance, RC4 S-box/starved morphology, PyInstaller MEI, Nim/Zig,
+    Node.js SEA/pkg, and anomalous dynamic hooks (DT_AUDIT/.fini_array/execstack).
+  - Stage 4B (`stage4_unknown_ml.py`): Calibrated statistical unknown-threat
+    obfuscation scorer for zero-IOC scripts.
+  - Stage 4 (this module): Calibrated multi-stage evidence fusion, deduplication,
+    MITRE ATT&CK attribution, and T0..T4 confidence tiering.
+
+Pure Python 3.10+ stdlib only. Zero code execution, zero disk writes.
+"""
+
+from __future__ import annotations
+
+import os
+import stat
+import struct
+import time
+from pathlib import Path
+from typing import Any
+
+from hearthprobe_containers import inspect_containers_and_carve
+from hearthprobe_deobfuscate import deobfuscate_views
+from hearthprobe_acg import analyze_script_acg
+from hearthprobe_binary import analyze_binary_and_bytecode
+from hearthprobe_ml import score_unknown_script_obfuscation
+
+# ---------------------------------------------------------------------------
+# Hard Engine Resource Budgets (Per File Scan)
+# ---------------------------------------------------------------------------
+MAX_READ_BYTES = 32 * 1024 * 1024          # 32 MiB safe read cap
+MAX_EXTRACTED_VIEWS_ANALYZED = 64          # Max Stage 0 extracted views analyzed
+MAX_STAGE1_BUDGET_BYTES = 2 * 1024 * 1024  # 2 MiB total Stage 1 budget across extracted views
+MAX_STAGE3_VIEWS = 16                      # Max binary/bytecode views passed to Stage 3
+MAX_RECOVERED_VIEWS_PER_BIN = 8            # Max Stage 3 recovered views fed to Stage 1+2
+MAX_RECOVERED_VIEW_BYTES = 256 * 1024      # 256 KiB per Stage 3 recovered view
+
+# ---------------------------------------------------------------------------
+# MITRE ATT&CK Attribution Map (for Stage 0 & Stage 1 codes; Stage 2/3 include MITRE)
+# ---------------------------------------------------------------------------
+_MITRE_MAP: dict[str, str] = {
+    # Stage 0: Containers, polyglots & carving
+    "polyglot.ext_magic_masquerade": "T1036.007",
+    "polyglot.png_trailing_elf": "T1027.009",
+    "polyglot.png_trailing_zip": "T1027.009",
+    "polyglot.png_trailing_overlay": "T1027.009",
+    "polyglot.jpeg_trailing_elf": "T1027.009",
+    "polyglot.jpeg_trailing_zip": "T1027.009",
+    "polyglot.pdf_appended_zip": "T1027.009",
+    "polyglot.pdf_embedded_elf": "T1027.009",
+    "polyglot.shell_wrapped_elf": "T1027.009",
+    "polyglot.elf_embedded_archive_or_script": "T1027.009",
+    "polyglot.gif_embedded_script": "T1027.009",
+    "polyglot.embedded_elf": "T1027.009",
+    "polyglot.prefixed_zip": "T1027.009",
+    "stat.unknown_obfuscated_loader": "T1027+T1059",
+    "stat.unknown_custom_cipher_rewrite": "T1486",
+    "archive.path_traversal": "T1036",
+    "archive.private_stores_v2": "T1560+T1552",
+    "carve.embedded_elf": "T1027.009",
+    "carve.embedded_wasm": "T1027.009",
+    "carve.embedded_jvm_class": "T1027.009",
+    "carve.embedded_luac": "T1027.009",
+    # Stage 1: Deobfuscation & cryptanalysis
+    "obf.zero_width_chars": "T1027.010",
+    "obf.escaped_payload": "T1027.010",
+    "obf.shell_var_concat": "T1027.010",
+    "obf.reversed_string": "T1027.010",
+    "obf.utf16_encoded_command": "T1027.010",
+    "obf.compressed_encoded_payload": "T1027",
+    "obf.exotic_codec_b32": "T1132.001",
+    "obf.exotic_codec_b85": "T1132.001",
+    "obf.exotic_codec_a85": "T1132.001",
+    "obf.exotic_codec_a85_adobe": "T1132.001",
+    "obf.xor_single_byte_recovered": "T1027",
+    "obf.xor_multibyte_recovered": "T1027",
+    "obf.deep_nested_encoding": "T1027",
+}
+
+# Stage 1 signals that are crib-validated or structurally high-confidence standalone.
+# Other Stage 1 syntactic signals act as calibrated corroborating modifiers so
+# ordinary stdlib/completion files (e.g. escape tables, $IFS) maintain 0.00% FPR.
+_STAGE1_PRIMARY_CODES: frozenset[str] = frozenset({
+    "obf.xor_single_byte_recovered",
+    "obf.xor_multibyte_recovered",
+    "obf.deep_nested_encoding",
+})
+
+
+def _map_mitre(code: str, existing: str = "") -> str:
+    if existing:
+        return existing
+    if code in _MITRE_MAP:
+        return _MITRE_MAP[code]
+    if code.startswith(("polyglot.", "carve.")):
+        return "T1027.009"
+    if code.startswith("archive."):
+        return "T1560"
+    if code.startswith("obf."):
+        return "T1027"
+    return ""
+
+
+# ---------------------------------------------------------------------------
+# Safe File I/O & Format Classification
+# ---------------------------------------------------------------------------
+def _safe_read_file(path: Path) -> tuple[bytes, int, list[str], str | None]:
+    """Read regular file safely via O_RDONLY | O_NOFOLLOW | O_CLOEXEC, capped at 32 MiB."""
+    limits: list[str] = []
+    flags = os.O_RDONLY | os.O_CLOEXEC
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        return b"", 0, [f"file:open_error:{exc.errno}"], f"{type(exc).__name__}: {exc}"
+
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return b"", 0, ["file:not_regular"], None
+
+        raw_size = int(st.st_size)
+        if raw_size == 0:
+            return b"", 0, limits, None
+
+        to_read = min(raw_size, MAX_READ_BYTES)
+        chunks: list[bytes] = []
+        remaining = to_read
+        while remaining > 0:
+            chunk = os.read(fd, min(remaining, 1024 * 1024))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+
+        if raw_size > MAX_READ_BYTES:
+            limits.append(f"file:read_capped:{MAX_READ_BYTES}")
+
+        return b"".join(chunks), raw_size, limits, None
+    except OSError as exc:
+        return b"", 0, [f"file:read_error:{exc.errno}"], f"{type(exc).__name__}: {exc}"
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+
+def _is_binary_or_bytecode(path: Path, data: bytes) -> bool:
+    """Fast O(1) magic check for formats handled by Stage 3 (ELF, WASM, PYC, JVM, Lua)."""
+    n = len(data)
+    if n < 4:
+        return False
+    if data[:4] == b"\x7fELF":
+        return True
+    if n >= 8 and data[:8] == b"\x00asm\x01\x00\x00\x00":
+        return True
+    if n >= 10 and data[:4] == b"\xca\xfe\xba\xbe":
+        major = struct.unpack_from(">H", data, 6)[0]
+        if 45 <= major <= 85:
+            return True
+    if data[:4] == b"\x1bLua" or data[:3] == b"\x1bLJ":
+        return True
+    if n >= 16 and data[2:4] == b"\r\n":
+        magic_num = struct.unpack_from("<H", data, 0)[0]
+        if 3000 <= magic_num <= 3800 or path.suffix.lower() == ".pyc":
+            return True
+    return False
+
+
+def _virtual_path_from_view(vname: str, fallback: Path) -> Path:
+    """Derive inner virtual filename/path from a Stage 0 view tag for language/manifest hints."""
+    if not vname:
+        return fallback
+    tail = vname.rsplit("!", 1)[-1]
+    if ":" in tail:
+        tail = tail.split(":", 1)[1]
+    if "@" in tail:
+        tail = tail.split("@", 1)[0]
+    tail = tail.strip("/")
+    return Path(tail) if tail else fallback
+
+
+# ---------------------------------------------------------------------------
+# Stage 4: Calibrated Evidence Fusion
+# ---------------------------------------------------------------------------
+def _fuse_evidence(
+    raw_signals: list[dict[str, Any]],
+    limits: list[str],
+) -> tuple[str, str, float, list[dict[str, Any]], bool]:
+    """Deduplicate signals by code, compute calibrated [0.0..10.0] score, tier, and verdict."""
+    # Deduplicate by signal code, keeping highest severity (and richest detail on ties)
+    dedup: dict[str, dict[str, Any]] = {}
+    for sig in raw_signals:
+        code = sig["code"]
+        prev = dedup.get(code)
+        if prev is None or sig["severity"] > prev["severity"]:
+            dedup[code] = sig
+
+    all_sigs = list(dedup.values())
+
+    primary: list[dict[str, Any]] = []
+    modifiers: list[dict[str, Any]] = []
+    for sig in all_sigs:
+        if sig["stage"] == "stage1" and sig["code"] not in _STAGE1_PRIMARY_CODES:
+            modifiers.append(sig)
+        else:
+            primary.append(sig)
+
+    if primary:
+        base = max(s["severity"] for s in primary)
+        extra_primary = min(1.5, 0.5 * (len(primary) - 1))
+        stages_hit = {s["stage"] for s in primary}
+        cross_stage_bonus = min(0.8, 0.4 * (len(stages_hit) - 1))
+        modifier_bonus = min(0.9, 0.3 * len(modifiers))
+        score = min(10.0, round(base + extra_primary + cross_stage_bonus + modifier_bonus, 3))
+        emitted_signals = sorted(all_sigs, key=lambda s: (-s["severity"], s["stage"], s["code"]))
+    else:
+        # Uncorroborated Stage 1 syntactic modifiers remain strictly below threshold (< 1.0)
+        # so benign system scripts/stdlib/completions maintain 0.00% FPR.
+        score = min(0.75, round(0.25 * len(modifiers), 3)) if modifiers else 0.0
+        emitted_signals = []
+
+    if score >= 8.5:
+        verdict, tier, detected = "malicious", "T4", True
+    elif score >= 6.5:
+        verdict, tier, detected = "malicious", "T3", True
+    elif score >= 3.5:
+        verdict, tier, detected = "review", "T2", True
+    elif score >= 1.0:
+        verdict, tier, detected = "review", "T1", True
+    else:
+        detected = False
+        tier = "T0"
+        verdict = "limit" if limits else "clean"
+
+    return verdict, tier, score, emitted_signals, detected
+
+
+# ---------------------------------------------------------------------------
+# Unified Pipeline Helpers
+# ---------------------------------------------------------------------------
+def _run_text_pipeline(
+    vpath: Path,
+    data: bytes,
+    raw_size: int,
+    collector: list[dict[str, Any]],
+    *,
+    view_label: str = "",
+) -> None:
+    """Run Stage 1 (Deobfuscation) -> Stage 2 (ACG) on a text/script/unknown buffer."""
+    s1 = deobfuscate_views(vpath, data)
+    prefix = f"[{view_label}] " if view_label else ""
+
+    for code, sev, detail in s1.get("obfuscation_signals", []):
+        collector.append({
+            "code": code,
+            "severity": float(sev),
+            "mitre": _map_mitre(code),
+            "detail": f"{prefix}{detail}",
+            "stage": "stage1",
+        })
+
+    s1_views = s1.get("views", [])
+    if not s1_views and data:
+        s1_views = [("raw", data)]
+
+    s2 = analyze_script_acg(vpath, s1_views, raw_size)
+    for code, sev, mitre, detail in s2.get("signals", []):
+        collector.append({
+            "code": code,
+            "severity": float(sev),
+            "mitre": _map_mitre(code, mitre),
+            "detail": f"{prefix}{detail}",
+            "stage": "stage2",
+        })
+
+    # Stage 4B: Calibrated Statistical Unknown-Threat Obfuscation Scorer
+    s4b = score_unknown_script_obfuscation(vpath, data)
+    for code, sev, mitre, detail in s4b.get("signals", []):
+        collector.append({
+            "code": code,
+            "severity": float(sev),
+            "mitre": _map_mitre(code, mitre),
+            "detail": f"{prefix}{detail}",
+            "stage": "stage4b",
+        })
+
+
+def _run_binary_pipeline(
+    vpath: Path,
+    data: bytes,
+    collector: list[dict[str, Any]],
+    *,
+    view_label: str = "",
+) -> None:
+    """Run Stage 3 (Binary/Bytecode) and feed any recovered_views into Stage 1 + Stage 2."""
+    s3 = analyze_binary_and_bytecode(vpath, data)
+    prefix = f"[{view_label}] " if view_label else ""
+
+    for code, sev, mitre, detail in s3.get("signals", []):
+        collector.append({
+            "code": code,
+            "severity": float(sev),
+            "mitre": _map_mitre(code, mitre),
+            "detail": f"{prefix}{detail}",
+            "stage": "stage3",
+        })
+
+    recovered = s3.get("recovered_views", [])
+    if not recovered:
+        return
+
+    # Feed recovered views (custom sections, decoded section payloads, bytecode constant pools,
+    # XOR-recovered .rodata strings, Go/Rust indicators) into Stage 1 + Stage 2!
+    combined_for_acg: list[tuple[str, bytes]] = []
+    for rtag, rbytes in recovered[:MAX_RECOVERED_VIEWS_PER_BIN]:
+        if not rbytes:
+            continue
+        clipped = rbytes[:MAX_RECOVERED_VIEW_BYTES]
+        combined_for_acg.append((rtag, clipped))
+
+        # Run Stage 1 on recovered views to unwrap nested encodings (e.g. B64 in custom ELF section)
+        s1 = deobfuscate_views(vpath, clipped)
+        for code, sev, detail in s1.get("obfuscation_signals", []):
+            collector.append({
+                "code": code,
+                "severity": float(sev),
+                "mitre": _map_mitre(code),
+                "detail": f"{prefix}[{rtag}] {detail}",
+                "stage": "stage1",
+            })
+        for s1_tag, s1_bytes in s1.get("views", []):
+            if s1_tag != "raw" and s1_bytes:
+                combined_for_acg.append((f"{rtag}:{s1_tag}", s1_bytes))
+
+    if combined_for_acg:
+        s2 = analyze_script_acg(vpath, combined_for_acg, len(data))
+        for code, sev, mitre, detail in s2.get("signals", []):
+            collector.append({
+                "code": code,
+                "severity": float(sev),
+                "mitre": _map_mitre(code, mitre),
+                "detail": f"{prefix}[stage3_recovered] {detail}",
+                "stage": "stage2",
+            })
+
+
+# ---------------------------------------------------------------------------
+# Public Entry Point
+# ---------------------------------------------------------------------------
+def scan_bytes(
+    path: Path | str,
+    data: bytes,
+    raw_size: int | None = None,
+    initial_limits: list[str] | None = None,
+) -> dict[str, Any]:
+    """Scan already-read bytes through HearthProbe v4 (Stages 0 -> 1 -> 2 -> 3 -> 4).
+
+    Never opens the filesystem path, preserving pinned-fd TOCTOU guarantees.
+    """
+    t0 = time.perf_counter()
+    p = path if isinstance(path, Path) else Path(path)
+    limits: list[str] = list(initial_limits) if initial_limits else []
+    total_size = len(data) if raw_size is None else int(raw_size)
+
+    if len(data) <= 1:
+        verdict = "limit" if limits else "clean"
+        return {
+            "verdict": verdict,
+            "tier": "T0",
+            "score": 0.0,
+            "signals": [],
+            "detected": False,
+            "limits": limits,
+            "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 4),
+        }
+
+    collected_signals: list[dict[str, Any]] = []
+    seen_limits: set[str] = set(limits)
+
+    def _add_limit(lim: str) -> None:
+        if lim not in seen_limits:
+            seen_limits.add(lim)
+            limits.append(lim)
+
+    # Stage 0: Containers, Polyglots & Multi-Offset Magic Carving
+    s0 = inspect_containers_and_carve(p, data)
+    for lim in s0.get("limits", []):
+        _add_limit(lim)
+    for code, sev, detail in s0.get("signals", []):
+        collected_signals.append({
+            "code": code,
+            "severity": float(sev),
+            "mitre": _map_mitre(code),
+            "detail": detail,
+            "stage": "stage0",
+        })
+
+    # Primary File Dispatch (Stage 3 for binary/bytecode, Stage 1+2 for text/script/other)
+    stage3_runs = 0
+    if _is_binary_or_bytecode(p, data):
+        stage3_runs += 1
+        _run_binary_pipeline(p, data, collected_signals)
+    else:
+        _run_text_pipeline(p, data, total_size, collected_signals)
+
+    # Extracted Views Dispatch (Bounded Total Work Budget)
+    extracted_views = s0.get("extracted_views", [])
+    stage1_budget = MAX_STAGE1_BUDGET_BYTES
+    views_analyzed = 0
+
+    for vname, vbytes in extracted_views:
+        if not vbytes:
+            continue
+        if views_analyzed >= MAX_EXTRACTED_VIEWS_ANALYZED:
+            _add_limit(f"engine:max_extracted_views:{MAX_EXTRACTED_VIEWS_ANALYZED}")
+            break
+        views_analyzed += 1
+
+        vpath = _virtual_path_from_view(vname, p)
+        if _is_binary_or_bytecode(vpath, vbytes):
+            if stage3_runs >= MAX_STAGE3_VIEWS:
+                _add_limit(f"engine:max_stage3_views:{MAX_STAGE3_VIEWS}")
+                continue
+            stage3_runs += 1
+            _run_binary_pipeline(vpath, vbytes, collected_signals, view_label=vname)
+        else:
+            if stage1_budget <= 0:
+                _add_limit(f"engine:max_stage1_budget:{MAX_STAGE1_BUDGET_BYTES}")
+                continue
+            take = min(len(vbytes), stage1_budget)
+            stage1_budget -= take
+            _run_text_pipeline(
+                vpath,
+                vbytes[:take],
+                len(vbytes),
+                collected_signals,
+                view_label=vname,
+            )
+
+    # Stage 4: Calibrated Evidence Fusion
+    verdict, tier, score, signals, detected = _fuse_evidence(collected_signals, limits)
+    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 4)
+
+    return {
+        "verdict": verdict,
+        "tier": tier,
+        "score": score,
+        "signals": signals,
+        "detected": detected,
+        "limits": limits,
+        "elapsed_ms": elapsed_ms,
+    }
+
+
+def scan_file(path: Path | str) -> dict[str, Any]:
+    """Scan a single file end-to-end through HearthProbe v4 (Stages 0 -> 1 -> 2 -> 3 -> 4)."""
+    p = path if isinstance(path, Path) else Path(path)
+    data, raw_size, limits, _io_err = _safe_read_file(p)
+    return scan_bytes(p, data, raw_size=raw_size, initial_limits=limits)
+
+
+def _map_review_reasons(result: dict[str, Any]) -> list[str]:
+    """Map HearthProbe fused verdict into canonical HearthAV inspection.SIGNALS reasons."""
+    if not result.get("detected"):
+        return []
+    import inspection
+
+    reasons: list[str] = []
+    for sig in result.get("signals", ()):
+        code = sig.get("code", "")
+        stage = sig.get("stage", "")
+        if code == "archive.private_stores_v2":
+            reason = inspection.ARCHIVE_STORES
+        elif code.startswith(("polyglot.", "carve.", "archive.")) or stage == "stage0":
+            reason = inspection.PROBE_POLYGLOT
+        elif code.startswith("stat.") or stage == "stage4b":
+            reason = inspection.PROBE_UNKNOWN
+        elif stage == "stage3" or code.startswith(("elf.", "ebpf.", "wasm.", "pyc.", "jvm.", "lua_bc.", "binary.")):
+            reason = inspection.PROBE_BINARY
+        elif stage == "stage1" or code.startswith("obf."):
+            reason = inspection.PROBE_OBFUSCATION
+        else:
+            reason = inspection.PROBE_CAPABILITY
+        if reason not in reasons:
+            reasons.append(reason)
+    if not reasons:
+        reasons.append(inspection.PROBE_CAPABILITY)
+    return reasons
+
+
+def inspect_bytes(path: Path | str, data: bytes, raw_size: int | None = None) -> list[str]:
+    """Return canonical HearthAV review reasons for already-buffered bytes."""
+    return _map_review_reasons(scan_bytes(path, data, raw_size=raw_size))
+
+
+def inspect_fd(
+    path: Path | str,
+    fd: int,
+    st: Any,
+    head: bytes,
+    content: bytes,
+    *,
+    gap: str | None = None,
+) -> list[str]:
+    """Inspect already-sampled bytes from a pinned regular file descriptor via HearthProbe.
+
+    Never issues extra filesystem opens or reads beyond scanner.py's bounded sample.
+    """
+    _ = (fd, head, gap)
+    size = int(getattr(st, "st_size", len(content)))
+    if size <= 1 or not content:
+        return []
+    return _map_review_reasons(scan_bytes(path, content[:MAX_READ_BYTES], raw_size=size))
+
+
+__all__ = ["scan_file", "scan_bytes", "inspect_bytes", "inspect_fd"]

@@ -13,7 +13,7 @@ pub mod packages;
 mod rules;
 pub mod scorer;
 
-use graph::{recent, Graph, Lineage};
+use graph::{recent, Graph, Lineage, LONG_FUSION_WINDOW};
 use hearth_abi::{
     Class, Event, Kind, Reason, AGENT, DOWNLOAD, INTERPRETER, MEMFD, QUARANTINED, SECOND, WATCH,
 };
@@ -97,6 +97,8 @@ fn network_class(e: &Event) -> u8 {
 fn fused(l: &Lineage, ts: u64, context: f32) -> (f32, u32) {
     let mut symbolic = 0.;
     let mut tactics = 0u32;
+    let mut long_symbolic = 0.;
+    let mut long_tactics = 0u32;
     for &r in RULES {
         let last = l.last_rule.get(r as usize).copied().unwrap_or(0);
         if r.weight() > 0. && recent(ts, last, FUSION_WINDOW) {
@@ -105,19 +107,32 @@ fn fused(l: &Lineage, ts: u64, context: f32) -> (f32, u32) {
                 tactics |= r.tactic()
             }
         }
+        // Long-horizon (30-minute) multi-tactic kill-chain correlation for
+        // high-confidence APT tactics (Persistence, Memory, CredentialEgress,
+        // Interference, DocumentBurst, Kernel, Threat, RogueBpf).
+        if r.weight() >= 1.5 && recent(ts, last, LONG_FUSION_WINDOW) {
+            long_symbolic += r.weight();
+            long_tactics |= r.tactic();
+        }
     }
-    let n = tactics.count_ones();
-    symbolic *= 1. + 0.35 * n.saturating_sub(1) as f32;
-    // Confirmed kill-chain synergy: exfiltration/C2 (tactic 1) paired with
-    // persistence, fileless execution, or process injection (tactics 3/4/5).
-    if (tactics & (1 << 1)) != 0 && (tactics & ((1 << 3) | (1 << 4) | (1 << 5))) != 0 {
-        symbolic += 0.7;
+    let score_for = |mut sym: f32, tac: u32| -> (f32, u32) {
+        let n = tac.count_ones();
+        sym *= 1. + 0.35 * n.saturating_sub(1) as f32;
+        // Confirmed kill-chain synergy: exfiltration/C2 (tactic 1) paired with
+        // persistence, fileless execution, or process injection (tactics 3/4/5).
+        if (tac & (1 << 1)) != 0 && (tac & ((1 << 3) | (1 << 4) | (1 << 5))) != 0 {
+            sym += 0.7;
+        }
+        let neural = (0.35 * l.potential.value(ts, false)).min(4.);
+        (sym + neural + 0.4 * (sym * neural).sqrt() + context, n)
+    };
+    let short = score_for(symbolic, tactics);
+    let long = score_for(long_symbolic, long_tactics);
+    if long.1 >= 2 && (long.0 > short.0 || long.1 > short.1) {
+        long
+    } else {
+        short
     }
-    let neural = (0.35 * l.potential.value(ts, false)).min(4.);
-    (
-        symbolic + neural + 0.4 * (symbolic * neural).sqrt() + context,
-        n,
-    )
 }
 
 impl Pipeline {
@@ -438,6 +453,7 @@ impl Pipeline {
             Rule::CredentialEgress => {
                 untrusted_origin
                     || memory
+                    || l.cred_laundered
                     || ((recent(e.ts, proc.activity.interpreter, u64::MAX)
                         || recent(e.ts, l.origin, u64::MAX)
                         || e.taint_flags & INTERPRETER != 0)

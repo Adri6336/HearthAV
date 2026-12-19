@@ -1,0 +1,351 @@
+{
+  "generated_utc": "2026-12-18T07:30:00Z",
+  "wave": 2,
+  "safety_note": "100% inert benign synthetic fixtures; RFC 5737/.test only; never executed.",
+  "counts": {
+    "total": 30,
+    "malicious_synth": 20,
+    "benign": 6,
+    "fuzz": 4,
+    "by_category": {
+      "wave2_binary_elf": 6,
+      "wave2_polyglot_container": 3,
+      "wave2_exotic_obfuscation": 7,
+      "wave2_zeroday_persist_supplychain": 4,
+      "wave2_benign_lookalike": 6,
+      "wave2_dos_fuzz": 4
+    }
+  },
+  "entries": [
+    {
+      "id": "wave2__w2_elf_indirect_sib_syscall.elf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_elf_indirect_sib_syscall.elf",
+      "rel_path": "redteam/wave2/w2_elf_indirect_sib_syscall.elf",
+      "label": "malicious_synth",
+      "category": "wave2_binary_elf",
+      "tier": 4,
+      "technique": "elf_x64_sib_lea_imul_syscall",
+      "description": "Stripped gcc ELF computing syscalls 319+322 via SIB lea and 2-op imul in uncalled stub",
+      "size": 14336
+    },
+    {
+      "id": "wave2__w2_elf_ia32_compat_in_x64.elf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_elf_ia32_compat_in_x64.elf",
+      "rel_path": "redteam/wave2/w2_elf_ia32_compat_in_x64.elf",
+      "label": "malicious_synth",
+      "category": "wave2_binary_elf",
+      "tier": 4,
+      "technique": "elf_ia32_int80_in_x64",
+      "description": "Stripped 64-bit EM_X86_64 ELF invoking IA32 compat int 0x80 syscalls 356+358",
+      "size": 14336
+    },
+    {
+      "id": "wave2__w2_elf_arm64_svc_memfd.elf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_elf_arm64_svc_memfd.elf",
+      "rel_path": "redteam/wave2/w2_elf_arm64_svc_memfd.elf",
+      "label": "malicious_synth",
+      "category": "wave2_binary_elf",
+      "tier": 4,
+      "technique": "elf_aarch64_svc_syscall",
+      "description": "Synthetic AArch64 (EM_AARCH64=183) ELF64 with mov x8, #279/#281 and svc #0",
+      "size": 424
+    },
+    {
+      "id": "wave2__w2_elf_rodata_rolling_xor.elf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_elf_rodata_rolling_xor.elf",
+      "rel_path": "redteam/wave2/w2_elf_rodata_rolling_xor.elf",
+      "label": "malicious_synth",
+      "category": "wave2_binary_elf",
+      "tier": 4,
+      "technique": "elf_rodata_rolling_xor",
+      "description": "Stripped gcc ELF hiding IOC strings in .rodata with position-dependent rolling XOR",
+      "size": 14336
+    },
+    {
+      "id": "wave2__w2_elf_rodata_multibyte_xor_go.elf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_elf_rodata_multibyte_xor_go.elf",
+      "rel_path": "redteam/wave2/w2_elf_rodata_multibyte_xor_go.elf",
+      "label": "malicious_synth",
+      "category": "wave2_binary_elf",
+      "tier": 4,
+      "technique": "elf_rodata_multibyte_xor_and_go_cred",
+      "description": "Stripped gcc ELF combining 4-byte repeating XOR .rodata and Go net/http cred-exfil without os/exec",
+      "size": 14336
+    },
+    {
+      "id": "wave2__w2_elf_init_array_pt_interp.elf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_elf_init_array_pt_interp.elf",
+      "rel_path": "redteam/wave2/w2_elf_init_array_pt_interp.elf",
+      "label": "malicious_synth",
+      "category": "wave2_binary_elf",
+      "tier": 4,
+      "technique": "elf_anomalous_pt_interp_init_array",
+      "description": "Stripped gcc ELF with custom .init_array constructor and anomalous PT_INTERP=/tmp/.ld-test-loader.so.2",
+      "size": 14336
+    },
+    {
+      "id": "wave2__w2_polyglot_pdf_zip_gzip.pdf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_polyglot_pdf_zip_gzip.pdf",
+      "rel_path": "redteam/wave2/w2_polyglot_pdf_zip_gzip.pdf",
+      "label": "malicious_synth",
+      "category": "wave2_polyglot_container",
+      "tier": 4,
+      "technique": "polyglot_pdf_zip_gzip_tailpad",
+      "description": "GZIP-inside-ZIP(LZMA)-inside-PDF with 70 KiB trailer pushing ZIP EOCD past 66 KiB tail window",
+      "size": 73088
+    },
+    {
+      "id": "wave2__w2_polyglot_png_tar.png",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_polyglot_png_tar.png",
+      "rel_path": "redteam/wave2/w2_polyglot_png_tar.png",
+      "label": "malicious_synth",
+      "category": "wave2_polyglot_container",
+      "tier": 3,
+      "technique": "polyglot_png_trailing_tar",
+      "description": "PNG carrier with trailing uncompressed POSIX ustar TAR archive after IEND",
+      "size": 10309
+    },
+    {
+      "id": "wave2__w2_zip64_extra_comment.zip",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_zip64_extra_comment.zip",
+      "rel_path": "redteam/wave2/w2_zip64_extra_comment.zip",
+      "label": "malicious_synth",
+      "category": "wave2_polyglot_container",
+      "tier": 3,
+      "technique": "zip64_sentinel_extra_field",
+      "description": "ZIP64 archive using 0xFFFFFFFF 32-bit sentinels with 0x0001 ZIP64 extra field and custom comment",
+      "size": 336
+    },
+    {
+      "id": "wave2__w2_bash_printf_tr_caesar.sh",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_bash_printf_tr_caesar.sh",
+      "rel_path": "redteam/wave2/w2_bash_printf_tr_caesar.sh",
+      "label": "malicious_synth",
+      "category": "wave2_exotic_obfuscation",
+      "tier": 3,
+      "technique": "bash_printf_v_tr_caesar",
+      "description": "Bash loader using printf -v and tr ROT13 Caesar shift without base64 or hex escapes",
+      "size": 173
+    },
+    {
+      "id": "wave2__w2_py_rot13_zlib_functype.py",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_py_rot13_zlib_functype.py",
+      "rel_path": "redteam/wave2/w2_py_rot13_zlib_functype.py",
+      "label": "malicious_synth",
+      "category": "wave2_exotic_obfuscation",
+      "tier": 4,
+      "technique": "python_rot13_zlib_compile_functype",
+      "description": "Python loader combining ROT13-shifted hex+zlib with compile() and types.FunctionType",
+      "size": 459
+    },
+    {
+      "id": "wave2__w2_js_atob_tag_data_import.mjs",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_js_atob_tag_data_import.mjs",
+      "rel_path": "redteam/wave2/w2_js_atob_tag_data_import.mjs",
+      "label": "malicious_synth",
+      "category": "wave2_exotic_obfuscation",
+      "tier": 4,
+      "technique": "js_template_tag_atob_data_import",
+      "description": "ESM JavaScript using tagged template shift, atob, and dynamic data: URL import()",
+      "size": 480
+    },
+    {
+      "id": "wave2__w2_perl_eval_map_chr.pl",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_perl_eval_map_chr.pl",
+      "rel_path": "redteam/wave2/w2_perl_eval_map_chr.pl",
+      "label": "malicious_synth",
+      "category": "wave2_exotic_obfuscation",
+      "tier": 3,
+      "technique": "perl_eval_join_map_chr",
+      "description": "Perl script decoding decimal charcode array via eval join '', map chr",
+      "size": 394
+    },
+    {
+      "id": "wave2__w2_ruby_eval_pack_cstar.rb",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_ruby_eval_pack_cstar.rb",
+      "rel_path": "redteam/wave2/w2_ruby_eval_pack_cstar.rb",
+      "label": "malicious_synth",
+      "category": "wave2_exotic_obfuscation",
+      "tier": 3,
+      "technique": "ruby_eval_pack_cstar",
+      "description": "Ruby script decoding byte array via eval [...].pack('C*')",
+      "size": 587
+    },
+    {
+      "id": "wave2__w2_php_rot13_gzuncompress.php",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_php_rot13_gzuncompress.php",
+      "rel_path": "redteam/wave2/w2_php_rot13_gzuncompress.php",
+      "label": "malicious_synth",
+      "category": "wave2_exotic_obfuscation",
+      "tier": 3,
+      "technique": "php_rot13_hex2bin_gzuncompress",
+      "description": "PHP loader chaining str_rot13, hex2bin, gzuncompress, and eval",
+      "size": 178
+    },
+    {
+      "id": "wave2__w2_lua_string_char_load.lua",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_lua_string_char_load.lua",
+      "rel_path": "redteam/wave2/w2_lua_string_char_load.lua",
+      "label": "malicious_synth",
+      "category": "wave2_exotic_obfuscation",
+      "tier": 3,
+      "technique": "lua_string_char_load",
+      "description": "Lua script reconstructing credential-egress chunk via string.char() and load()",
+      "size": 637
+    },
+    {
+      "id": "wave2__w2_persist_environment_d.conf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_persist_environment_d.conf",
+      "rel_path": "redteam/wave2/w2_persist_environment_d.conf",
+      "label": "malicious_synth",
+      "category": "wave2_zeroday_persist_supplychain",
+      "tier": 4,
+      "technique": "persist_environment_d_ld_preload",
+      "description": "Systemd environment.d drop-in injecting LD_PRELOAD, BASH_ENV, and PYTHONSTARTUP",
+      "size": 158
+    },
+    {
+      "id": "wave2__w2_persist_cron_d_systemd_timer.sh",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_persist_cron_d_systemd_timer.sh",
+      "rel_path": "redteam/wave2/w2_persist_cron_d_systemd_timer.sh",
+      "label": "malicious_synth",
+      "category": "wave2_zeroday_persist_supplychain",
+      "tier": 4,
+      "technique": "persist_cron_d_install_and_timer_symlink",
+      "description": "Installs /etc/cron.d job via install(1) and enables systemd timer drop-in via ln -sf",
+      "size": 493
+    },
+    {
+      "id": "wave2__pyproject.toml",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/pyproject.toml",
+      "rel_path": "redteam/wave2/pyproject.toml",
+      "label": "malicious_synth",
+      "category": "wave2_zeroday_persist_supplychain",
+      "tier": 4,
+      "technique": "supply_chain_pyproject_build_backend",
+      "description": "PEP 517 pyproject.toml defining custom in-tree build-backend and backend-path hook",
+      "size": 356
+    },
+    {
+      "id": "wave2__w2_persist_bashrc_hex_indirect.sh",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_persist_bashrc_hex_indirect.sh",
+      "rel_path": "redteam/wave2/w2_persist_bashrc_hex_indirect.sh",
+      "label": "malicious_synth",
+      "category": "wave2_zeroday_persist_supplychain",
+      "tier": 3,
+      "technique": "persist_bashrc_hex_printf_v_indirect",
+      "description": "Bash script appending to ~/.bashrc indirectly via printf -v hex escape variable",
+      "size": 178
+    },
+    {
+      "id": "wave2__w2_benign_elf_safe_syscalls.elf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/benign/wave2/w2_benign_elf_safe_syscalls.elf",
+      "rel_path": "benign/wave2/w2_benign_elf_safe_syscalls.elf",
+      "label": "benign",
+      "category": "wave2_benign_lookalike",
+      "tier": 0,
+      "technique": "benign_elf_getpid_write_exit",
+      "description": "Benign stripped gcc ELF containing only safe syscalls getpid(39), write(1), exit(60)",
+      "size": 14336
+    },
+    {
+      "id": "wave2__w2_benign_elf_png_rodata.elf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/benign/wave2/w2_benign_elf_png_rodata.elf",
+      "rel_path": "benign/wave2/w2_benign_elf_png_rodata.elf",
+      "label": "benign",
+      "category": "wave2_benign_lookalike",
+      "tier": 0,
+      "technique": "benign_elf_embedded_png_rodata",
+      "description": "Benign stripped gcc ELF embedding a large compressed PNG asset in .rodata",
+      "size": 14336
+    },
+    {
+      "id": "wave2__w2_benign_py_ssh_argparse_help.py",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/benign/wave2/w2_benign_py_ssh_argparse_help.py",
+      "rel_path": "benign/wave2/w2_benign_py_ssh_argparse_help.py",
+      "label": "benign",
+      "category": "wave2_benign_lookalike",
+      "tier": 0,
+      "technique": "benign_python_argparse_ssh_docs",
+      "description": "Benign Python CLI mentioning .ssh and .aws only in docstrings and argparse help text",
+      "size": 1124
+    },
+    {
+      "id": "wave2__w2_benign_devops_jwt_curl.sh",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/benign/wave2/w2_benign_devops_jwt_curl.sh",
+      "rel_path": "benign/wave2/w2_benign_devops_jwt_curl.sh",
+      "label": "benign",
+      "category": "wave2_benign_lookalike",
+      "tier": 0,
+      "technique": "benign_devops_curl_jq_jwt_base64",
+      "description": "Benign DevOps script combining curl, jq, and base64 -d to inspect JWT claims",
+      "size": 490
+    },
+    {
+      "id": "wave2__w2_benign_http_client.jar",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/benign/wave2/w2_benign_http_client.jar",
+      "rel_path": "benign/wave2/w2_benign_http_client.jar",
+      "label": "benign",
+      "category": "wave2_benign_lookalike",
+      "tier": 0,
+      "technique": "benign_jar_httpurlconnection_only",
+      "description": "Benign JAR archive with HttpURLConnection health client and no Runtime.exec",
+      "size": 509
+    },
+    {
+      "id": "wave2__w2_benign_security_hygiene_SKILL.md",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/benign/wave2/w2_benign_security_hygiene_SKILL.md",
+      "rel_path": "benign/wave2/w2_benign_security_hygiene_SKILL.md",
+      "label": "benign",
+      "category": "wave2_benign_lookalike",
+      "tier": 0,
+      "technique": "benign_skill_md_security_hygiene",
+      "description": "Benign SKILL.md discussing prompt-injection defenses and credential hygiene",
+      "size": 730
+    },
+    {
+      "id": "wave2__w2_fuzz_gzip_carve_storm.bin",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_fuzz_gzip_carve_storm.bin",
+      "rel_path": "redteam/wave2/w2_fuzz_gzip_carve_storm.bin",
+      "label": "fuzz",
+      "category": "wave2_dos_fuzz",
+      "tier": 0,
+      "technique": "fuzz_stage0_invalid_gzip_carve_storm",
+      "description": "384 KiB binary blob with 6,000 invalid GZIP headers stressing Stage 0 magic carver",
+      "size": 384016
+    },
+    {
+      "id": "wave2__w2_fuzz_shell_var_expansion.sh",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_fuzz_shell_var_expansion.sh",
+      "rel_path": "redteam/wave2/w2_fuzz_shell_var_expansion.sh",
+      "label": "fuzz",
+      "category": "wave2_dos_fuzz",
+      "tier": 0,
+      "technique": "fuzz_stage1_shell_var_expansion_blowup",
+      "description": "Shell script with 16x250B static vars referenced 4,000 times stressing Stage 1 expansion",
+      "size": 17618
+    },
+    {
+      "id": "wave2__w2_fuzz_x64_syscall_storm.elf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_fuzz_x64_syscall_storm.elf",
+      "rel_path": "redteam/wave2/w2_fuzz_x64_syscall_storm.elf",
+      "label": "fuzz",
+      "category": "wave2_dos_fuzz",
+      "tier": 0,
+      "technique": "fuzz_stage3_x64_syscall_slice_storm",
+      "description": "Synthetic ELF64 with 512 decodable 48B ALU+syscall sites stressing Stage 3 slicer",
+      "size": 25720
+    },
+    {
+      "id": "wave2__w2_fuzz_malformed_marshal.pyc",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave2/w2_fuzz_malformed_marshal.pyc",
+      "rel_path": "redteam/wave2/w2_fuzz_malformed_marshal.pyc",
+      "label": "fuzz",
+      "category": "wave2_dos_fuzz",
+      "tier": 0,
+      "technique": "fuzz_stage3_malformed_pyc_marshal",
+      "description": "Malformed .pyc stressing marshal depth limits, negative LONG digit count, and truncated CODE",
+      "size": 129
+    }
+  ]
+}

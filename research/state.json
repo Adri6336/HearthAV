@@ -1,0 +1,1029 @@
+{
+  "program": "HearthAV Next-Generation R&D (Red-Team vs Blue-Team)",
+  "started_utc": "2026-12-18T06:10:00Z",
+  "updated_utc": "2026-12-19T03:06:00Z",
+  "current_round": 5,
+  "status": "round_5_complete",
+  "stop_sentinel": "/home/self/Repo/Security/HearthAV Research 1/research/STOP",
+  "artifacts": {
+    "master_report": "/home/self/Repo/Security/HearthAV Research 1/research/RESEARCH_REPORT.md",
+    "architecture_spec": "/home/self/Repo/Security/HearthAV Research 1/research/reports/hearthprobe_architecture.md",
+    "round_0_report": "/home/self/Repo/Security/HearthAV Research 1/research/reports/round_00_baseline.md",
+    "round_1_report": "/home/self/Repo/Security/HearthAV Research 1/research/reports/round_01_hearthprobe_py.md",
+    "round_1_metrics": "/home/self/Repo/Security/HearthAV Research 1/research/benchmarks/round_01_hearthprobe_py_v1.json",
+    "round_1_wave2_metrics": "/home/self/Repo/Security/HearthAV Research 1/research/benchmarks/round_01_wave2_redteam.json",
+    "round_2_report": "/home/self/Repo/Security/HearthAV Research 1/research/reports/round_02_binary_rust_probe.md",
+    "round_2_py_v2_metrics": "/home/self/Repo/Security/HearthAV Research 1/research/benchmarks/round_02_hearthprobe_py_v2.json",
+    "round_2_rs_v1_metrics": "/home/self/Repo/Security/HearthAV Research 1/research/benchmarks/round_02_hearthprobe_rs_v1.json",
+    "round_2_wave3_metrics": "/home/self/Repo/Security/HearthAV Research 1/research/benchmarks/round_02_wave3_redteam.json",
+    "round_3_report": "/home/self/Repo/Security/HearthAV Research 1/research/reports/round_03_unknown_threats_1000os.md",
+    "round_3_py_v3_metrics": "/home/self/Repo/Security/HearthAV Research 1/research/benchmarks/round_03_hearthprobe_py_v3.json",
+    "round_3_rs_v2_metrics": "/home/self/Repo/Security/HearthAV Research 1/research/benchmarks/round_03_hearthprobe_rs_v2.json",
+    "round_3_ablation_metrics": "/home/self/Repo/Security/HearthAV Research 1/research/benchmarks/round_03_ablation.json",
+    "round_4_report": "/home/self/Repo/Security/HearthAV Research 1/research/reports/round_04_apt_fusion_fireandforget.md",
+    "round_4_fusion_apt_metrics": "/home/self/Repo/Security/HearthAV Research 1/research/benchmarks/round_04_fusion_apt.json",
+    "round_4_adaptive_ml_metrics": "/home/self/Repo/Security/HearthAV Research 1/research/benchmarks/round_04_adaptive_ml.json",
+    "round_4_hearthgate_sim_metrics": "/home/self/Repo/Security/HearthAV Research 1/research/benchmarks/round_04_hearthgate_sim.json",
+    "round_5_report": "/home/self/Repo/Security/HearthAV Research 1/research/reports/round_05_prod_integration_2500os.md",
+    "round_5_wave4_zeroshot_metrics": "/home/self/Repo/Security/HearthAV Research 1/research/benchmarks/round_05_wave4_zeroshot.json",
+    "round_5_rs_v3_metrics": "/home/self/Repo/Security/HearthAV Research 1/research/benchmarks/round_05_hearthprobe_rs_v3.json",
+    "round_5_prod_worker_metrics": "/home/self/Repo/Security/HearthAV Research 1/research/benchmarks/round_05_prod_hearth_scan_worker.json",
+    "round_5_py_v4_metrics": "/home/self/Repo/Security/HearthAV Research 1/research/benchmarks/round_05_hearthprobe_py_v4.json",
+    "prod_hearth_probe_crate": "/home/self/Repo/Security/HearthAV Research 1/HearthAV/core/crates/hearth-probe",
+    "prod_hearth_scan_worker": "/home/self/Repo/Security/HearthAV Research 1/HearthAV/core/bins/hearth-scan-worker",
+    "hearthgate_simulator": "/home/self/Repo/Security/HearthAV Research 1/research/prototypes/hearthgate_sim.py",
+    "rust_probe_crate": "/home/self/Repo/Security/HearthAV Research 1/research/prototypes/hearth-probe-rs",
+    "metrics_log": "/home/self/Repo/Security/HearthAV Research 1/research/benchmarks/metrics.jsonl",
+    "audits": [
+      "/home/self/Repo/Security/HearthAV Research 1/research/reports/audit_static_scan.md",
+      "/home/self/Repo/Security/HearthAV Research 1/research/reports/audit_binary_runtime.md",
+      "/home/self/Repo/Security/HearthAV Research 1/research/reports/audit_fusion_intrusion.md",
+      "/home/self/Repo/Security/HearthAV Research 1/research/reports/audit_fire_and_forget.md"
+    ]
+  },
+  "hypotheses": [
+    {
+      "id": "H1",
+      "division": "static_scan",
+      "title": "Bounded Algebraic Deobfuscation, XOR Recovery & AST Normalization",
+      "status": "confirmed",
+      "target_round": 2,
+      "round_1_note": "R0 24/24 (100%, p=6.10e-5), 0% FPR, 0 hangs; corpus p95=26.84ms (>15ms in Py), Wave 2 obf 0/7",
+      "round_2_note": "Confirmed on 435-file R0+W2: 31/31 (100%, p=1.91e-6 vs static), 0/328 FPR, Rust corpus p95=1.90ms (<=15ms), 0 hangs across 20 fuzz files",
+      "round_3_note": "Re-confirmed at 1,163-file / 1,000-OS scale: 31/31 W1+W2 obf + W3 octal/ZW .desktop + W3 bitshift Py, 0/1,034 FPR (95% UCB 0.2893% <= 0.5%), RS v2 corpus p95=1.69ms, 0/20 fuzz hangs; Stage 1 ablation proves +25 T4 verdicts (91->66, p=2.98e-8)"
+    },
+    {
+      "id": "H2",
+      "division": "static_scan",
+      "title": "Streaming Overlap Scanning & Tolerant Polyglot/Container Carving",
+      "status": "confirmed",
+      "target_round": 3,
+      "round_1_note": "R0 10/10 (100%, p=3.91e-3), 47.46 MiB RSS, 0% FPR; Rust >=250 MiB/s pending R2, Wave 2 containers 0/3",
+      "round_2_note": "R0+W2 13/13 (100%, p=4.88e-4), 30.57 MiB RSS, 0/328 FPR; Rust throughput 150.33 MB/s (176.10 internal, <250 MiB/s gate) & W3 containers 2/4 Py / 1/4 RS",
+      "round_3_note": "Promoted to Confirmed: 19/19 W1+W2+W3 containers/polyglots (p=7.63e-6 vs R0 union, incl. pure-Rust LZMA1/XZ/BZip2, ar, cpio, PyInstaller MEI, triple ELF+ZIP, GIF89a), RS v2 throughput 368.06 MB/s E2E / 418.89 MiB/s internal (>>250 MiB/s gate), 40.63 MiB RSS (<=64 MiB), 0/1,034 FPR (UCB 0.2893% <= 0.5%); Stage 0 ablation -11.01 pp (p=4.88e-4)"
+    },
+    {
+      "id": "H3",
+      "division": "static_scan",
+      "title": "Static Syscall Slicing & Stripped/Exotic Native Capability Recovery",
+      "status": "confirmed",
+      "target_round": 3,
+      "round_1_note": "R0 17/17 (100%, p=3.05e-5), 0/120 /usr/bin FPR, 8.13ms ELF p95; Wave 2 binary ELF 0/6",
+      "round_2_note": "R0+W2 23/23 (100%, p=4.77e-7), 0/120 /usr/bin FPR, Rust /usr/bin p95=1.45ms (<<25ms); W3 new ELF vectors 0/5",
+      "round_3_note": "Promoted to Confirmed: 29/29 W1+W2+W3 native ELF & eBPF (p=7.45e-9 vs R0 union, incl. trampoline, DT_AUDIT/fini/RWX-stack, Nim/Zig, Node-SEA, RC4 S-box), 0/400 real OS ELF FPR (UCB 0.746% <= 1.0%), OS ELF p95=1.69ms (<<25ms); Stage 3 ablation -31.19 pp (p=1.16e-10)"
+    },
+    {
+      "id": "H4",
+      "division": "static_scan",
+      "title": "Safe Zero-Execution Bytecode Disassemblers & Exotic Script Parsers",
+      "status": "confirmed",
+      "target_round": 3,
+      "round_1_note": "R0 19/19 (100%, p=3.05e-5), 0% FPR, 0 fuzz crashes; 0 bytecode bypasses, Wave 2 exotic-script obf 0/4",
+      "round_2_note": "R0+W2 23/23 (100%, p=1.53e-5), 0% FPR, 0 fuzz crashes; 0 bytecode bypasses, W3 exotic scripts 0/3",
+      "round_3_note": "Promoted to Confirmed: 28/28 W1+W2+W3 exotic languages/bytecode/LOTL (p=9.54e-7 vs R0 union, incl. Guile Scheme, GNU m4, systemd-run/D-Bus, XDG .desktop, GNOME GJS), 0/1,034 benign FPR (0/350 OS scripts, UCB 0.289% <= 0.5%), 0/20 fuzz crashes"
+    },
+    {
+      "id": "H5",
+      "division": "static_scan",
+      "title": "HearthProbe Capability-Graph & Morphological Engine Superseding ClamAV",
+      "status": "confirmed",
+      "target_round": 3,
+      "round_1_note": "R0 71/71 vs ClamAV 0/71 (p=8.47e-22), 0/300 OS FPR, -95.2% RSS, -99.5% start; Wave 2 zero-day 0/4 & 1/6 lookalike FP",
+      "round_2_note": "R0+W2 91/91 vs ClamAV 0/91 (p=8.08e-28), 0/300 OS FPR, 0/28 lookalike FPR, -96.88% RSS (30.57 MiB), -99.59% start (43.6ms), 35.25x faster; W3 unseen 2/18 Py / 1/18 RS & 1/6 SECURITY_AUDIT.md FP",
+      "round_3_note": "Promoted to Confirmed: 109/109 (100%, 45/45 T4 APT, 22/22 zero-day/unknown-structural, p=1.53e-5 vs R2 RS v1, p=8.08e-28 paired vs ClamAV), 0/1,000 empirical OS FPR (95% Clopper-Pearson UCB 0.2991%; 0/34 lookalikes incl. SECURITY_AUDIT.md), 40.63 MiB RSS (-95.85% vs ClamAV), 49.4ms start (-99.54%), 368.06 MB/s (86.30x vs ClamAV); blind W4 & >=50k distro UCB tracked in R4",
+      "round_5_note": "Re-confirmed at 2,693-file / 2,500-OS scale & in production Landlock+seccomp worker: blind Wave 4 zero-shot 75.00% (15/20, 0/6 lookalike FP, 2.36ms fuzz max); post-adapt RS v3 & Py v4 129/129 (100%), 0/2,500 OS FPR (95% UCB 0.1198% < 0.20%), 304.92 MB/s (345.32 MiB/s int, 71.41x ClamAV), 46.67 MiB RSS; prod_hearth_scan_worker 128/129 (99.22% content-only / 100% combined), 1/2,500 OS FPR (0.1896% < 0.20% UCB, legacy YARA-X pi_netrw.txt only), 157.56 MB/s, 4.04ms p95, 58.85 MiB RSS"
+    },
+    {
+      "id": "H6",
+      "division": "binary_runtime",
+      "title": "Stripped Static ELF Structural & Inline-Syscall Capability Slicing",
+      "status": "confirmed",
+      "target_round": 3,
+      "round_1_note": "R0 7/7 x86-64 0f05 (100%, p=0.0156), 0/120 ELF FPR; Wave 2 cd80/svc#0/SIB-lea-imul 0/3",
+      "round_2_note": "R0+W2 10/10 multi-arch x64/IA32/ARM64 (100%, p=1.95e-3), 0/120 OS + 0/1 W3 benign-syscall FP, /usr/bin p95=1.45ms (<5ms); W3 .rodata trampoline table 0/1 (10/11=90.9%)",
+      "round_3_note": "Promoted to Confirmed: 11/11 (100%, p=9.77e-4 vs all R0 engines) incl. W3 inter-procedural .rodata trampoline table (0.17ms), 0/400 real OS ELF FPR + 0/1 benign syscall ELF FP, OS ELF p95=1.69ms (<5ms)"
+    },
+    {
+      "id": "H7",
+      "division": "binary_runtime",
+      "title": "Header-Agnostic Multi-Window Entropy Topology & Packer/Overlay Detection",
+      "status": "confirmed",
+      "target_round": 3,
+      "round_1_note": "R0 3/3 (100%, p=0.25 at n=3), 0/120 OS ELF FPR + 0/1 Wave 2 PNG-rodata FP, 2.27ms max packed",
+      "round_2_note": "Reopened from R1 Confirmed: 0/120 OS + 0/2 compressed-rodata FP, /usr/bin p95=1.45ms; Wave 3 falsified whole-segment entropy via 4KiB localized dilution (H=6.12 vs 7.96) + RC4 S-box starved ELF (0/2)",
+      "round_3_note": "Re-confirmed in R3: 5/5 (100%, p=0.0625 at n=5) closing both W3 4KiB entropy-diluted wiped ELF (0.54ms) and zero-IOC RC4 S-box starved ELF (1.78ms), 0/400 real OS ELF FPR (UCB 0.746% <= 1.0%) + 0/2 compressed-rodata FP, OS ELF p95=1.69ms (<8ms)"
+    },
+    {
+      "id": "H8",
+      "division": "binary_runtime",
+      "title": "Unified Multi-Format Bytecode Static Inspector (PYC/WASM/JVM/Lua/eBPF)",
+      "status": "confirmed",
+      "target_round": 1,
+      "round_1_note": "R0 6/6 (7/7 w/ pyz, p=0.0156), 0% FPR incl. Wave 2 JAR, 0.92ms max, 0 fuzz crash incl. Wave 2 malformed pyc",
+      "round_2_note": "Confirmed across all 463 files (R0+W2+W3): 0 bytecode bypasses, 0% FPR, 0.20ms max in Rust, 0 fuzz crashes",
+      "round_3_note": "Re-confirmed across all 1,163 files: 6/6 (7/7 w/ pyz, 100%), 0/1,034 benign FPR (UCB 0.289% <= 0.5%), 0.28ms max in RS v2, 0/20 fuzz crashes"
+    },
+    {
+      "id": "H9",
+      "division": "binary_runtime",
+      "title": "Kernel Sensor ABI Normalization, Missing Primitives & Privileged Persistence Audit",
+      "status": "partially_confirmed",
+      "target_round": 4,
+      "round_2_note": "Deferred from R2 while engineering focused on Wave 2 20/20 closure & hearth-probe-rs v1",
+      "round_3_note": "Scheduled for Round 4 Track 3 alongside H13 kernel hooks now that H1-H8 are 100% confirmed",
+      "round_4_note": "Production C fix landed in HearthAV/core/bpf/sensor.bpf.c: explicit __USER32_CS==0x23 IA32 compat dispatch (9 critical syscalls) + x86-64 __NR_userfaultfd & __NR_bpf(BPF_PROG_LOAD); 45/45 (100%) IA32 capture verified in HearthGate Exp. 2. QEMU BPF verifier 10k ev/s ringbuf test & remaining LSM hooks tracked for R5."
+    },
+    {
+      "id": "H10",
+      "division": "binary_runtime",
+      "title": "TCP Fast Open Strict Egress Fix, Taint-Propagated Downloads Gate & Hardened Argv Parsing",
+      "status": "partially_confirmed",
+      "target_round": 4,
+      "round_2_note": "Deferred from R2 alongside H9",
+      "round_3_note": "Scheduled for Round 4 Track 3/4 alongside H16 HearthGate pre-exec integration",
+      "round_4_note": "Production C fix landed in HearthAV/core/bpf/net_lsm.bpf.c: (name && len && s->type == 1) closes TCP Fast Open (MSG_FASTOPEN) Strict/Lockdown egress bypass; 30/30 (100%) TFO blocked in HearthGate Exp. 2. INODE_STORAGE localized Downloads taint, hash-map grant/interpreter registries & option-aware argv parser tracked for R5."
+    },
+    {
+      "id": "H11",
+      "division": "fusion_intrusion",
+      "title": "Risk-Weighted Bounded-Window Priority-Pinned LRU Eviction for Processes & Artifacts",
+      "status": "confirmed",
+      "target_round": 4,
+      "round_4_note": "Confirmed in production Rust (HearthAV/core/crates/hearth-fusion/src/graph.rs): 64-entry bounded risk-weighted LRU + idle-wipe exemption; 100% survival vs 17,000-process & 17,000-artifact floods (apt_redteam Scenario 1); 72/72 hearth-fusion tests pass, 0 extra FPs across 128,000-record dev3_byte_replay (88.63 ms)."
+    },
+    {
+      "id": "H12",
+      "division": "fusion_intrusion",
+      "title": "Tiered Slow-and-Low Credential Window (30s/180s/600s) & Long-Horizon (30m) Multi-Tactic Kill-Chain Correlation",
+      "status": "confirmed",
+      "target_round": 4,
+      "round_4_note": "Confirmed in production Rust (graph.rs, rules.rs, lib.rs): 180s INTERPRETER_CREDENTIAL_WINDOW caught 90s delayed cred egress (Scenario 2); 30m LONG_FUSION_WINDOW + has_recent_killchain_rule escalated 0s/410s/810s Persistence->Memfd->CredEgress to fusion.major (score 13.79, Scenario 4); 0 extra FPs on 128k replay + 250 temporal edge cases."
+    },
+    {
+      "id": "H13",
+      "division": "fusion_intrusion",
+      "title": "Artifact-Mediated Cross-Lineage Credential Taint Propagation + IA32/TFO Kernel Fixes",
+      "status": "confirmed",
+      "target_round": 4,
+      "round_4_note": "Confirmed in production Rust & C (graph.rs, lib.rs, net_lsm.bpf.c, sensor.bpf.c): CRED_ARTIFACT_TTL=900s, cred_tainted & cred_laundered defeat PID-laundering staging handoff with fusion.major escalation (Scenario 3), paired with 30/30 TFO & 45/45 IA32 closure; 0 extra FPs on 128k replay. Explicit D-Bus/loopback/SCM_RIGHTS edges noted as R5 extension."
+    },
+    {
+      "id": "H14",
+      "division": "fusion_intrusion",
+      "title": "Anti-Poisoning & Saturation-Free Autoencoder (adaptive.py <0.45) + Space-Saving Frozen-Anchor Markov (scorer.rs)",
+      "status": "confirmed",
+      "target_round": 4,
+      "round_4_note": "Confirmed in production Python & Rust: adaptive.py ceilings 0.22/0.28/0.34 eliminate >1.0 blinding (0%->100% TPR), boiling-frog 512/750 rejected (APT loss drop 99.2%->6.92%, L2 drift 7.72->0.45, TPR 0%->100%), variance DoS 2.15x->1.0x (TPR 0%->100%), stealth 70%->100%, 0/500 benign FPR; scorer.rs prune_tail() + frozen anchor restores Markov separation -0.719->+21.075 nats (Scenario 5)."
+    },
+    {
+      "id": "H15",
+      "division": "fusion_intrusion",
+      "title": "Local Zero-Cloud Behavioral Anomaly Detection & WL-2 Graph-Motif Egress Asymmetry",
+      "status": "partially_confirmed",
+      "target_round": 4,
+      "round_4_note": "Hardened zero-cloud adaptive.py achieves 100/100 TPR across novel behavioral attack vectors with 0/500 benign FPR even post-stealth-poisoning, and scorer.rs preserves +21.075 nats separation. Incremental 2-hop WL-2 CIFG motif hashing fused with bytes_out asymmetry in hearth-fusion tracked for R5."
+    },
+    {
+      "id": "H16",
+      "division": "fire_and_forget",
+      "title": "HearthGate Sub-5ms Synchronous Pre-Exec Gate (exec_verdict_cache + Scoped fanotify + hearth-probe-rs v2 Pool)",
+      "status": "partially_confirmed",
+      "target_round": 4,
+      "round_4_note": "Verified in empirical 10k-device-day & 250-APT simulation parameterized directly from real R3 hearth-probe-rs v2 timings: 100% (250/250) pre-exec interception (p99=1.889 ms), 8.9 us E_sys p99 (0 lockouts), 37.7 us cache hit p99, 98.844% <=5 ms / 100% <=50 ms untrusted cold scans. Production hearth-scan-worker embedding tracked for R5.",
+      "round_5_note": "Production hearth-probe v0.3.0 crate (14,125 SLOC, #![forbid(unsafe_code)]) embedded directly inside Landlock+seccomp HearthAV/core/bins/hearth-scan-worker: 4.04 ms p95 / 0.26 ms p50 across 2,693 files (501.32 MiB), 157.56 MB/s, 58.85 MiB RSS, 0 respawns, 99.22% content-only / 100% combined TPR, 0.1896% (<0.20%) 95% UCB across 2,500 real OS files. Remaining: gate.bpf.c exec_verdict_cache + scoped fanotify daemon wiring & live QEMU boot test."
+    },
+    {
+      "id": "H17",
+      "division": "fire_and_forget",
+      "title": "5-Tier Confidence-Calibrated Autonomous Response, Zero-Lockout Guarantee (<1/1000 UCB) & SIGSTOP-Retention Fix",
+      "status": "confirmed",
+      "target_round": 4,
+      "round_4_note": "Confirmed via production response.py fix (drain() defaults keep_paused=True, eliminating confirmed-ELF SIGCONT resume bug; verified by test_drain_retains_pause_on_confirmed_native_malware & 595/595 Py PASS) + 10k-day/250-APT empirical sim: 0 E_sys lockouts, 4/10,000 mistaken T3/T4 -> 95% Poisson UCB 0.9154/1,000 (<1.0), 250/250 (100%) APT containment, 0/150 active-ELF resumes, 98% 2-strike breaker blast-radius cut, 100% reversible vault."
+    },
+    {
+      "id": "H18",
+      "division": "fire_and_forget",
+      "title": "hearthd.service Hardening + Dual-Holder BPF Anchor, Unified 64-UID Daemon, Lease-Gated Root Defense & Acked Alert Rings",
+      "status": "partially_confirmed",
+      "target_round": 4,
+      "round_4_note": "Part A production systemd hardening landed in HearthAV/core/system/hearthd.service (Before=network-pre.target systemd-user-sessions.service, OOMScoreAdjust=-900, StartLimitBurst=5, RestartSec=2 -> 0 early-boot gaps, 0 OOM kills, continuity 50%->88%). Part B dual-holder hearth-anchor + BPF_LINK_UPDATE + lease-gated uid0 + cursor-acked rings verified at 0 gaps (0.0 ms), 0 evicted alerts, 100% root-tamper denial, 148.5 MiB 64-UID RSS in 100-cycle sim; daemon implementation tracked for R5."
+    }
+  ],
+  "rounds_completed": [
+    {
+      "round": 0,
+      "completed_utc": "2026-12-18T06:30:00Z",
+      "report_path": "/home/self/Repo/Security/HearthAV Research 1/research/reports/round_00_baseline.md",
+      "corpus": {
+        "total": 405,
+        "malicious_synth": 71,
+        "benign_lookalikes": 22,
+        "benign_system": 300,
+        "fuzz": 12,
+        "total_bytes": 36331620
+      },
+      "baseline_metrics": {
+        "hearthav_static": {
+          "overall_tpr": 0.197183,
+          "tp": 14,
+          "fn": 57,
+          "tpr_by_category": {
+            "obfuscation": 0.375,
+            "exotic_languages": 0.157895,
+            "compiled_binaries": 0.071429,
+            "unknown_zero_day": 0.071429
+          },
+          "tpr_by_tier": {
+            "1": 1.0,
+            "2": 0.5,
+            "3": 0.151515,
+            "4": 0.0
+          },
+          "lookalike_fpr": 0.0,
+          "system_fpr": 0.003333,
+          "combined_benign_fpr": 0.003106,
+          "p50_ms": 0.6522,
+          "p95_ms": 12.5798,
+          "p99_ms": 50.1138,
+          "throughput_mb_s": 23.978,
+          "peak_rss_mb": 43.965,
+          "startup_time_s": 0.031,
+          "fuzz_passed": true,
+          "fuzz_max_ms": 67.5772
+        },
+        "hearth_scan_worker": {
+          "overall_tpr": 0.169014,
+          "tp": 12,
+          "fn": 59,
+          "tpr_by_category": {
+            "obfuscation": 0.208333,
+            "exotic_languages": 0.157895,
+            "compiled_binaries": 0.0,
+            "unknown_zero_day": 0.285714
+          },
+          "tpr_by_tier": {
+            "1": 0.0,
+            "2": 0.1875,
+            "3": 0.272727,
+            "4": 0.0
+          },
+          "lookalike_fpr": 0.045455,
+          "system_fpr": 0.006667,
+          "combined_benign_fpr": 0.009317,
+          "p50_ms": 0.0843,
+          "p95_ms": 0.6796,
+          "p99_ms": 3.1358,
+          "throughput_mb_s": 240.948,
+          "peak_rss_mb": 29.008,
+          "startup_time_s": 0.0167,
+          "fuzz_passed": true,
+          "fuzz_max_ms": 1.961
+        },
+        "clamav": {
+          "overall_tpr": 0.0,
+          "tp": 0,
+          "fn": 71,
+          "tpr_by_category": {
+            "obfuscation": 0.0,
+            "exotic_languages": 0.0,
+            "compiled_binaries": 0.0,
+            "unknown_zero_day": 0.0
+          },
+          "tpr_by_tier": {
+            "1": 0.0,
+            "2": 0.0,
+            "3": 0.0,
+            "4": 0.0
+          },
+          "lookalike_fpr": 0.0,
+          "system_fpr": 0.0,
+          "combined_benign_fpr": 0.0,
+          "p50_ms": 9.4019,
+          "p95_ms": 41.2723,
+          "p99_ms": 157.9717,
+          "throughput_mb_s": 4.324,
+          "peak_rss_mb": 980.105,
+          "startup_time_s": 10.7488,
+          "fuzz_passed": true,
+          "fuzz_max_ms": 1266.4912
+        },
+        "baseline_union": {
+          "overall_tpr": 0.28169,
+          "tp": 20,
+          "fn": 51,
+          "missed_by_all_three": 51,
+          "tier_4_tpr": 0.0,
+          "combined_benign_fpr": 0.009317,
+          "combined_benign_fp": 3
+        }
+      }
+    },
+    {
+      "round": 1,
+      "completed_utc": "2026-12-18T13:38:17Z",
+      "report_path": "/home/self/Repo/Security/HearthAV Research 1/research/reports/round_01_hearthprobe_py.md",
+      "engine": "hearthprobe_py_v1",
+      "engine_path": "/home/self/Repo/Security/HearthAV Research 1/research/prototypes/hearthprobe/engine.py",
+      "round_0_corpus_metrics": {
+        "files_scanned": 405,
+        "total_bytes": 36331620,
+        "overall_tpr": 1.0,
+        "tp": 71,
+        "fn": 0,
+        "mcnemar_p_vs_clamav": 8.4703e-22,
+        "mcnemar_p_vs_hearthav_static": 1.3878e-17,
+        "mcnemar_p_vs_hearth_scan_worker": 3.4694e-18,
+        "mcnemar_p_vs_baseline_union": 8.8818e-16,
+        "tpr_by_category": {
+          "obfuscation": 1.0,
+          "exotic_languages": 1.0,
+          "compiled_binaries": 1.0,
+          "unknown_zero_day": 1.0
+        },
+        "tpr_by_tier": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "engine_verdict_tiers": {
+          "T4": 60,
+          "T3": 11
+        },
+        "lookalike_fpr": 0.0,
+        "lookalike_fp": 0,
+        "system_fpr": 0.0,
+        "system_fp": 0,
+        "combined_benign_fpr": 0.0,
+        "combined_benign_fp": 0,
+        "p50_ms": 0.9996,
+        "p95_ms": 26.8358,
+        "p99_ms": 73.5345,
+        "mean_ms": 5.772,
+        "max_ms": 102.7282,
+        "throughput_mb_s": 14.77,
+        "peak_rss_mb": 47.461,
+        "startup_time_s": 0.0536,
+        "fuzz_passed": true,
+        "fuzz_max_ms": 50.2858
+      },
+      "wave2_redteam_metrics": {
+        "corpus_counts": {
+          "total": 30,
+          "malicious_synth": 20,
+          "benign_lookalikes": 6,
+          "fuzz": 4
+        },
+        "wave2_tpr": 0.0,
+        "tp": 0,
+        "fn": 20,
+        "tpr_by_category": {
+          "wave2_binary_elf": 0.0,
+          "wave2_polyglot_container": 0.0,
+          "wave2_exotic_obfuscation": 0.0,
+          "wave2_zeroday_persist_supplychain": 0.0
+        },
+        "combined_r0_w2_malicious_tpr": 0.78022,
+        "combined_r0_w2_tp": 71,
+        "combined_r0_w2_total": 91,
+        "wave2_lookalike_fpr": 0.1667,
+        "wave2_lookalike_fp": 1,
+        "wave2_lookalike_fp_files": [
+          {
+            "id": "wave2__w2_benign_security_hygiene_SKILL.md",
+            "technique": "benign_skill_md_security_hygiene",
+            "score": 8.5,
+            "signals": ["ACG_AI_AGENT_HIJACK"]
+          }
+        ],
+        "wave2_fuzz_passed": true,
+        "wave2_fuzz_crash_count": 0,
+        "wave2_fuzz_max_ms": 110.5662,
+        "bypassed_techniques": [
+          "elf_x64_sib_lea_imul_syscall",
+          "elf_ia32_int80_in_x64",
+          "elf_aarch64_svc_syscall",
+          "elf_rodata_rolling_xor",
+          "elf_rodata_multibyte_xor_and_go_cred",
+          "elf_anomalous_pt_interp_init_array",
+          "polyglot_pdf_zip_gzip_tailpad",
+          "polyglot_png_trailing_tar",
+          "zip64_sentinel_extra_field",
+          "bash_printf_v_tr_caesar",
+          "python_rot13_zlib_compile_functype",
+          "js_template_tag_atob_data_import",
+          "perl_eval_join_map_chr",
+          "ruby_eval_pack_cstar",
+          "php_rot13_hex2bin_gzuncompress",
+          "lua_string_char_load",
+          "persist_environment_d_ld_preload",
+          "persist_cron_d_install_and_timer_symlink",
+          "supply_chain_pyproject_build_backend",
+          "persist_bashrc_hex_printf_v_indirect"
+        ]
+      },
+      "round_2_remediation_tracks": [
+        "hearthprobe_py_v2: close 20/20 Wave 2 bypasses, fix SKILL.md negation-context FP, cap GZIP carve storm (64) and x64 syscall storm (256)",
+        "hearth-probe (Rust, #![forbid(unsafe_code)]): port Stages 0-4 with SIMD Aho-Corasick + multi-arch ELF slicers targeting >=95% R0+W2 TPR, 0% OS/lookalike FPR, p95 <=5ms, >=150-250 MB/s, <=64 MiB RSS"
+      ]
+    },
+    {
+      "round": 2,
+      "completed_utc": "2026-12-18T14:35:46Z",
+      "report_path": "/home/self/Repo/Security/HearthAV Research 1/research/reports/round_02_binary_rust_probe.md",
+      "corpus_combined": {
+        "total": 435,
+        "malicious_synth": 91,
+        "wave1_malicious": 71,
+        "wave2_malicious": 20,
+        "benign_lookalikes": 28,
+        "benign_system": 300,
+        "fuzz": 16,
+        "total_bytes": 36950558
+      },
+      "engines": {
+        "hearthprobe_py_v2": {
+          "engine_path": "/home/self/Repo/Security/HearthAV Research 1/research/prototypes/hearthprobe/engine.py",
+          "overall_tpr": 1.0,
+          "tp": 91,
+          "fn": 0,
+          "wave1_tpr": 1.0,
+          "wave2_tpr": 1.0,
+          "tier_4_tpr": 1.0,
+          "engine_verdict_tiers": {"T4": 78, "T3": 13},
+          "lookalike_fpr": 0.0,
+          "lookalike_fp": 0,
+          "system_fpr": 0.0,
+          "system_fp": 0,
+          "combined_benign_fpr": 0.0,
+          "p50_ms": 1.1228,
+          "p95_ms": 32.0809,
+          "p99_ms": 85.2379,
+          "mean_ms": 6.8664,
+          "max_ms": 112.2733,
+          "throughput_mb_s": 11.76,
+          "peak_rss_mb": 48.543,
+          "startup_time_s": 0.0634,
+          "total_scan_time_s": 2.9966,
+          "fuzz_passed": true,
+          "fuzz_max_ms": 62.8571
+        },
+        "hearthprobe_rs_v1": {
+          "binary_path": "/home/self/Repo/Security/HearthAV Research 1/research/prototypes/hearth-probe-rs/target/release/hearth-probe-rs",
+          "binary_size_bytes": 2698480,
+          "forbid_unsafe_code": true,
+          "overall_tpr": 1.0,
+          "tp": 91,
+          "fn": 0,
+          "wave1_tpr": 1.0,
+          "wave2_tpr": 1.0,
+          "tier_4_tpr": 1.0,
+          "engine_verdict_tiers": {"T4": 75, "T3": 16},
+          "mcnemar_p_vs_clamav": 8.0779e-28,
+          "mcnemar_p_vs_hearthav_static": 5.294e-23,
+          "mcnemar_p_vs_hearth_scan_worker": 6.6174e-24,
+          "mcnemar_p_vs_baseline_union": 3.3881e-21,
+          "mcnemar_p_vs_r1_py_v1": 1.9073e-06,
+          "lookalike_fpr": 0.0,
+          "lookalike_fp": 0,
+          "system_fpr": 0.0,
+          "system_fp": 0,
+          "combined_benign_fpr": 0.0,
+          "p50_ms": 0.2304,
+          "p95_ms": 1.9017,
+          "p99_ms": 5.1757,
+          "mean_ms": 0.5164,
+          "max_ms": 9.0527,
+          "throughput_mb_s": 150.327,
+          "engine_internal_throughput_mb_s": 176.095,
+          "engine_internal_total_ms": 200.1126,
+          "peak_rss_mb": 30.566,
+          "startup_time_s": 0.0436,
+          "total_scan_time_s": 0.2344,
+          "fuzz_passed": true,
+          "fuzz_max_ms": 7.1737,
+          "ratios_vs_clamav_435": {
+            "throughput_speedup": 35.25,
+            "scan_time_speedup": 35.25,
+            "wall_time_speedup": 68.39,
+            "startup_speedup": 246.53,
+            "p50_speedup": 40.14,
+            "p95_speedup": 19.77,
+            "p99_speedup": 27.43,
+            "rss_reduction_ratio": 32.07,
+            "rss_reduction_pct": 96.88,
+            "fuzz_max_speedup": 176.55
+          },
+          "ratios_vs_py_v2_435": {
+            "throughput_speedup": 12.78,
+            "internal_throughput_speedup": 14.97,
+            "scan_time_speedup": 12.78,
+            "startup_speedup": 1.45,
+            "p50_speedup": 4.87,
+            "p95_speedup": 16.87,
+            "p99_speedup": 16.47,
+            "stdlib_p95_speedup": 32.98,
+            "usr_bin_p95_speedup": 10.1,
+            "rss_reduction_ratio": 1.59,
+            "rss_reduction_pct": 37.03,
+            "fuzz_max_speedup": 8.76
+          }
+        }
+      },
+      "wave3_redteam_metrics": {
+        "corpus_counts": {
+          "total": 28,
+          "malicious_synth": 18,
+          "benign_lookalikes": 6,
+          "fuzz": 4,
+          "total_bytes": 2396553
+        },
+        "hearthprobe_py_v2": {
+          "wave3_tpr": 0.1111,
+          "tp": 2,
+          "fn": 16,
+          "tpr_by_category": {
+            "wave3_binary_morphology": 0.0,
+            "wave3_exotic_containers": 0.5,
+            "wave3_exotic_languages_lotl": 0.0,
+            "wave3_unknown_structural": 0.0
+          },
+          "wave3_lookalike_fpr": 0.1667,
+          "lookalike_fp": 1,
+          "fuzz_passed": true,
+          "fuzz_max_ms": 21.4242,
+          "total_ms": 56.8487
+        },
+        "hearthprobe_rs_v1": {
+          "wave3_tpr": 0.0556,
+          "tp": 1,
+          "fn": 17,
+          "tpr_by_category": {
+            "wave3_binary_morphology": 0.0,
+            "wave3_exotic_containers": 0.25,
+            "wave3_exotic_languages_lotl": 0.0,
+            "wave3_unknown_structural": 0.0
+          },
+          "wave3_lookalike_fpr": 0.1667,
+          "lookalike_fp": 1,
+          "fuzz_passed": true,
+          "fuzz_max_ms": 3.9591,
+          "total_ms": 12.273
+        },
+        "lookalike_fp_files": [
+          {
+            "id": "wave3__SECURITY_AUDIT.md",
+            "technique": "benign_security_audit_markdown_prose",
+            "score": 9.5,
+            "signals": ["ACG_FILELESS_MEMFD_EXEC", "ACG_STAGED_REMOTE_EXEC"]
+          }
+        ],
+        "bypassed_by_both_count": 16,
+        "detected_only_by_py_v2": ["wave3__w3_standalone_dropper.sh.xz"],
+        "detected_by_both": ["wave3__w3_deb_ar_cred_egress.deb"],
+        "bypassed_techniques_rs_v1": [
+          "elf_entropy_dilution_wiped_shdr",
+          "elf_indirect_syscall_trampoline_rodata_table",
+          "elf_dt_audit_auxiliary_fini_rwx_stack",
+          "container_cpio_070701_dropper",
+          "container_xz_standalone_script",
+          "elf_pyinstaller_mei_carchive_overlay",
+          "elf_nim_zig_runtime_implant",
+          "elf_nodejs_sea_pkg_snapshot",
+          "lang_guile_scheme_open_input_pipe_system",
+          "lang_gnu_m4_esyscmd_macro",
+          "lotl_systemd_run_dbus_send_transient",
+          "persist_desktop_entry_path_url_obf_exec",
+          "persist_gnome_extension_xinitrc_glib_spawn",
+          "unknown_high_entropy_bitshift_dynamic_builtin",
+          "polyglot_triple_elf_zip_script_tailpad",
+          "polyglot_gif89a_comment_php_trailing_js",
+          "elf_rc4_sbox_high_entropy_starved_zero_ioc"
+        ]
+      },
+      "round_3_engineering_pillars": [
+        "Pillar 1 (Unknown-Threat Statistical/ML/Morphological Layer): 4KiB sliding-window ELF entropy dilution topology (re-confirm H7), RC4 S-box KSA/PRGA starved-ELF morphology, zero-IOC script statistical/ML obfuscation scorer, and universal Markdown/prose context damper (eliminating SECURITY_AUDIT.md FP)",
+        "Pillar 2 (Exotic Containers, Polyglots, Exotic Languages & LOTL): pure-Rust zero-unsafe LZMA1/XZ/BZip2 codecs, native ar + SVR4 cpio (070701), PyInstaller MEI CArchive overlay, ELF trailing-overlay ZIP LFH carving, GIF89a comment+trailer carving, Nim/Zig ELF, Node.js SEA/pkg carving, Guile Scheme, GNU m4 macro expansion, systemd-run/dbus-send LOTL, XDG .desktop autostart, and GNOME GJS extension.js",
+        "Pillar 3 (Inter-Procedural Syscall Trampolines, ELF Dynamic-Linker Hardening & Streaming): call->trampoline + RIP-relative .rodata syscall table slicing, DT_AUDIT/DT_AUXILIARY/.fini_array/PT_GNU_STACK RWX fusion, and fast-path streaming optimization surpassing >=250 MiB/s (H2)"
+      ]
+    },
+    {
+      "round": 3,
+      "completed_utc": "2026-12-19T01:36:00Z",
+      "report_path": "/home/self/Repo/Security/HearthAV Research 1/research/reports/round_03_unknown_threats_1000os.md",
+      "corpus_v3_full": {
+        "total": 1163,
+        "malicious_synth": 109,
+        "wave1_malicious": 71,
+        "wave2_malicious": 20,
+        "wave3_malicious": 18,
+        "benign_lookalikes": 34,
+        "benign_system": 1000,
+        "benign_system_subtypes": {
+          "os_elf_binaries": 400,
+          "os_scripts_modules": 350,
+          "os_configs_assets_docs": 250
+        },
+        "benign_total": 1034,
+        "fuzz": 20,
+        "total_bytes": 252372270,
+        "total_mib": 240.68
+      },
+      "engines": {
+        "hearthprobe_py_v3": {
+          "engine_path": "/home/self/Repo/Security/HearthAV Research 1/research/prototypes/hearthprobe/engine.py",
+          "overall_tpr": 1.0,
+          "tp": 109,
+          "fn": 0,
+          "wave1_tpr": 1.0,
+          "wave2_tpr": 1.0,
+          "wave3_tpr": 1.0,
+          "tier_4_tpr": 1.0,
+          "engine_verdict_tiers": {"T4": 91, "T3": 18},
+          "lookalike_fpr": 0.0,
+          "lookalike_fp": 0,
+          "system_fpr": 0.0,
+          "system_fpr_clopper_pearson_ucb95": 0.002991,
+          "system_fp": 0,
+          "combined_benign_fpr": 0.0,
+          "combined_benign_fpr_clopper_pearson_ucb95": 0.002893,
+          "p50_ms": 1.758,
+          "p95_ms": 36.7757,
+          "p99_ms": 107.1044,
+          "mean_ms": 9.0259,
+          "max_ms": 502.6455,
+          "throughput_mb_s": 22.86,
+          "peak_rss_mb": 58.25,
+          "startup_time_s": 0.077,
+          "total_scan_time_s": 10.5287,
+          "fuzz_passed": true,
+          "fuzz_max_ms": 121.8944
+        },
+        "hearthprobe_rs_v2": {
+          "binary_path": "/home/self/Repo/Security/HearthAV Research 1/research/prototypes/hearth-probe-rs/target/release/hearth-probe-rs",
+          "binary_size_bytes": 2785072,
+          "forbid_unsafe_code": true,
+          "deny_unwrap_expect": true,
+          "overall_tpr": 1.0,
+          "tp": 109,
+          "fn": 0,
+          "wave1_tpr": 1.0,
+          "wave2_tpr": 1.0,
+          "wave3_tpr": 1.0,
+          "tier_4_tpr": 1.0,
+          "engine_verdict_tiers": {"T4": 91, "T3": 18},
+          "mcnemar_p_vs_r2_rs_v1_on_109": 1.5259e-05,
+          "mcnemar_p_vs_r2_py_v2_on_109": 3.0518e-05,
+          "mcnemar_p_vs_clamav_paired_91": 8.0779e-28,
+          "lookalike_fpr": 0.0,
+          "lookalike_fp": 0,
+          "system_fpr": 0.0,
+          "system_fpr_clopper_pearson_ucb95": 0.002991,
+          "system_fp": 0,
+          "combined_benign_fpr": 0.0,
+          "combined_benign_fpr_clopper_pearson_ucb95": 0.002893,
+          "p50_ms": 0.2057,
+          "p95_ms": 1.6914,
+          "p99_ms": 5.8257,
+          "mean_ms": 0.5413,
+          "max_ms": 21.9337,
+          "os_1000_p50_ms": 0.204,
+          "os_1000_p95_ms": 1.693,
+          "os_1000_p99_ms": 6.126,
+          "throughput_mb_s": 368.06,
+          "engine_internal_throughput_mib_s": 418.886,
+          "engine_internal_total_ms": 574.5733,
+          "peak_rss_mb": 40.633,
+          "startup_time_s": 0.0494,
+          "total_scan_time_s": 0.6539,
+          "fuzz_passed": true,
+          "fuzz_max_ms": 4.1723,
+          "ratios_vs_clamav": {
+            "throughput_speedup": 86.3,
+            "internal_throughput_speedup": 98.21,
+            "startup_speedup": 217.59,
+            "startup_reduction_pct": 99.54,
+            "p50_speedup": 44.96,
+            "p95_speedup": 22.23,
+            "p99_speedup": 24.37,
+            "rss_reduction_ratio": 24.12,
+            "rss_reduction_pct": 95.85,
+            "fuzz_max_speedup": 303.55
+          },
+          "ratios_vs_py_v3_1163": {
+            "throughput_speedup": 16.1,
+            "internal_throughput_speedup": 18.32,
+            "scan_time_speedup": 16.1,
+            "startup_speedup": 1.56,
+            "p50_speedup": 8.55,
+            "p95_speedup": 21.74,
+            "p99_speedup": 18.38,
+            "max_speedup": 22.92,
+            "rss_reduction_ratio": 1.43,
+            "rss_reduction_pct": 30.24,
+            "fuzz_max_speedup": 29.22
+          },
+          "ratios_vs_rs_v1": {
+            "throughput_speedup": 2.45,
+            "internal_throughput_speedup": 2.38
+          }
+        }
+      },
+      "ablation_summary": {
+        "full_pipeline": {"tp": 109, "fn": 0, "tpr_pct": 100.0, "tpr_drop_pp": 0.0, "t4": 91},
+        "no_stage0_polyglot_containers": {"tp": 97, "fn": 12, "tpr_pct": 88.99, "tpr_drop_pp": 11.01, "t4": 80, "mcnemar_p": 4.8828e-04},
+        "no_stage1_deobfuscation_xor": {"tp": 108, "fn": 1, "tpr_pct": 99.08, "tpr_drop_pp": 0.92, "t4": 66, "degraded_score": 35, "degraded_tier": 26},
+        "no_stage2_acg": {"tp": 47, "fn": 62, "tpr_pct": 43.12, "tpr_drop_pp": 56.88, "t4": 21, "degraded_score": 81, "degraded_tier": 79, "mcnemar_p": 4.3368e-19},
+        "no_stage3_binary_syscall_morphology": {"tp": 75, "fn": 34, "tpr_pct": 68.81, "tpr_drop_pp": 31.19, "t4": 64, "mcnemar_p": 1.1642e-10},
+        "no_stage3_raw_syscall_and_morphology_signals": {"tp": 90, "fn": 19, "tpr_pct": 82.57, "tpr_drop_pp": 17.43, "t4": 75, "mcnemar_p": 3.8147e-06},
+        "no_stage4b_unknown_statistical_scorer": {"tp": 108, "fn": 1, "tpr_pct": 99.08, "tpr_drop_pp": 0.92, "t4": 90}
+      },
+      "hypotheses_confirmed_cumulative": ["H1", "H2", "H3", "H4", "H5", "H6", "H7", "H8"],
+      "round_4_handoff_tracks": [
+        "Track 1 (hearth-fusion APT Hardening — H11, H12, H13, H15): Risk-tiered partitioned provenance graph + 64B Dormant Taint Sketch, 3-timescale exponential kill-chain bank + sticky cred taint + slow-ransomware Page-Hinkley CUSUM + spectral cadence, Cross-Boundary CIFG (D-Bus/systemd/loopback/SCM_RIGHTS), and local zero-cloud WL-2 motif surprisal + bytes_out egress asymmetry",
+        "Track 2 (adaptive.py & Markov Anti-Poisoning/Saturation Fix — H14): Replace adaptive.py threshold >1.0 blinding with Winsorized Median+MAD strictly <0.45 + 24h quarantine + EWC genesis regularization + process group caps + stratified sampling; add immutable Genesis anchor + full-table JSD + Space-Saving eviction + 9th joint table + Vovk Power Conformal Martingale in scorer.rs/checkpoint.rs",
+        "Track 3 (Kernel Sensor ABI, TFO Fix & Root-APT Defense — H9, H10, H13, H18): Arch-independent LSM/fentry hooks eliminating IA32 cs!=0x33 and dual-mapped RX bypasses, net_lsm.bpf.c TFO outbound fix, INODE_STORAGE origin taint + scalable grant/interpreter hash maps, and lease-gated uid=0 + rogue-BPF denial in self.bpf.c",
+        "Track 4 (HearthGate & Fire-and-Forget Autonomous Defense — H16, H17, H18): Embed hearth-probe-rs v2 into hearth-scan-worker behind exec_verdict_cache + scoped fanotify (5ms soft/50ms hard), fix response.py:559 SIGCONT bug, 5-tier T0-T4 autonomy + E_sys exclusion + 2-strike circuit breaker + GuidedStrict egress, hearth-anchor BPF_LINK_UPDATE continuity, and cursor-acked priority alert rings"
+      ]
+    },
+    {
+      "round": 4,
+      "completed_utc": "2026-12-19T02:02:00Z",
+      "report_path": "/home/self/Repo/Security/HearthAV Research 1/research/reports/round_04_apt_fusion_fireandforget.md",
+      "regression_gate": {
+        "zero_regressions": true,
+        "python_full_suite_passed": 595,
+        "python_full_suite_failed": 0,
+        "python_full_suite_runtime_s": 80.583,
+        "rust_workspace_passed": 125,
+        "rust_workspace_failed": 0,
+        "rust_workspace_ignored_qemu_guest": 5,
+        "rust_crates": {
+          "hearth-dns": {"passed": 15, "failed": 0},
+          "hearth-fusion": {"passed": 72, "failed": 0},
+          "hearth-ledger": {"passed": 3, "failed": 0},
+          "hearth-netlink": {"passed": 20, "failed": 0, "ignored_guest": 5},
+          "hearth-policy": {"passed": 12, "failed": 0},
+          "hearth-scan-worker": {"passed": 3, "failed": 0}
+        },
+        "total_automated_tests_passed": 720
+      },
+      "hearth_fusion_apt_results": {
+        "before_detected": 0,
+        "after_detected": 5,
+        "scenarios_total": 5,
+        "detection_rate_before": 0.0,
+        "detection_rate_after": 1.0,
+        "markov_separation_before_nats": -0.719,
+        "markov_separation_after_nats": 21.075,
+        "dev3_replay_records": 128000,
+        "dev3_replay_extra_fp": 0,
+        "dev3_replay_elapsed_ms": 88.63,
+        "forbid_unsafe_code": true,
+        "compiler_and_clippy_warnings": 0
+      },
+      "adaptive_ml_results": {
+        "attack_1_cautious_peak_before": 1.06405,
+        "attack_1_cautious_peak_after": 0.34,
+        "attack_1_balanced_threshold_before": 0.803551,
+        "attack_1_balanced_threshold_after": 0.263631,
+        "attack_1_tpr_before": 0.0,
+        "attack_1_tpr_after": 1.0,
+        "attack_2_poison_rejected": 512,
+        "attack_2_apt_loss_drop_pct_before": 99.2,
+        "attack_2_apt_loss_drop_pct_after": 6.92,
+        "attack_2_weight_drift_l2_before": 7.724763,
+        "attack_2_weight_drift_l2_after": 0.45,
+        "attack_2_tpr_before": 0.0,
+        "attack_2_tpr_after": 1.0,
+        "attack_3_inflation_ratio_before": 2.1507,
+        "attack_3_inflation_ratio_after": 1.0,
+        "attack_3_tpr_before": 0.0,
+        "attack_3_tpr_after": 1.0,
+        "attack_4_benign_fpr_after": 0.0,
+        "attack_4_post_stealth_poison_tpr_before": 0.7,
+        "attack_4_post_stealth_poison_tpr_after": 1.0
+      },
+      "surgical_production_fixes": [
+        "HearthAV/core/bpf/sensor.bpf.c (IA32 __USER32_CS==0x23 9-syscall compat dispatch + x86-64 userfaultfd/bpf)",
+        "HearthAV/core/bpf/net_lsm.bpf.c (TCP Fast Open MSG_FASTOPEN outbound Strict/Lockdown fix)",
+        "HearthAV/response.py & HearthAV/test_response.py (drain() keep_paused=True eliminating confirmed-ELF SIGCONT resume bug)",
+        "HearthAV/core/system/hearthd.service (Before=network-pre.target systemd-user-sessions.service, OOMScoreAdjust=-900, StartLimitBurst=5, RestartSec=2)"
+      ],
+      "hearthgate_sim_results": {
+        "device_days": 10000,
+        "total_events": 5345320,
+        "e_sys_lockouts": 0,
+        "mistaken_t3_t4_containments": 4,
+        "poisson_95_ucb_per_1k_device_days": 0.9154,
+        "circuit_breaker_blast_radius_reduction_pct": 98.0,
+        "untrusted_resolved_within_5ms_pct": 98.844,
+        "untrusted_resolved_within_50ms_pct": 100.0,
+        "apt_chains_total": 250,
+        "apt_pre_exec_interception_rate_after": 1.0,
+        "apt_autonomous_containment_rate_after": 1.0,
+        "ia32_compat_capture_rate_after": 1.0,
+        "tfo_block_rate_after": 1.0,
+        "active_elf_resumed_bug_after": 0,
+        "continuity_single_holder_before_pct": 50.0,
+        "continuity_hardened_service_part_a_pct": 88.0,
+        "continuity_dual_holder_after_pct": 100.0,
+        "dual_holder_unprotected_ms": 0.0,
+        "dual_holder_evicted_alerts": 0,
+        "dual_holder_64uid_rss_mb": 148.5
+      },
+      "hypotheses_confirmed_cumulative": [
+        "H1", "H2", "H3", "H4", "H5", "H6", "H7", "H8",
+        "H11", "H12", "H13", "H14", "H17"
+      ],
+      "hypotheses_partially_confirmed": ["H9", "H10", "H15", "H18"],
+      "hypotheses_verified_in_simulation": ["H16"],
+      "round_5_handoff_tracks": [
+        "Embed hearth-probe-rs v2 into hearth-scan-worker (SOCK_SEQPACKET + SCM_RIGHTS) behind gate.bpf.c exec_verdict_cache + scoped fanotify (H16)",
+        "Ship hearth-anchor.service (BPF_LINK_UPDATE), lease-gated uid=0 self.bpf.c, and 256-slot cursor-acked critical_rows (H18)",
+        "Run QEMU kernel-VM BPF verifier/guest tests and add INODE_STORAGE localized Downloads taint, hash-map grant/interpreter maps, pidfd_getfd/dual-RX LSM hooks, and option-aware argv parser (H9, H10)",
+        "Implement incremental 2-hop WL-2 CIFG motif hashing fused with bytes_out egress asymmetry in hearth-fusion (H15)"
+      ]
+    },
+    {
+      "round": 5,
+      "completed_utc": "2026-12-19T03:06:00Z",
+      "report_path": "/home/self/Repo/Security/HearthAV Research 1/research/reports/round_05_prod_integration_2500os.md",
+      "blind_wave4_zeroshot": {
+        "corpus_counts": {
+          "total": 30,
+          "malicious_synth": 20,
+          "benign_lookalikes": 6,
+          "fuzz": 4
+        },
+        "hearthprobe_rs_v2_pre_adaptation": {
+          "tp": 15,
+          "malicious_total": 20,
+          "zeroshot_tpr": 0.75,
+          "fp": 0,
+          "benign_total": 6,
+          "zeroshot_fpr": 0.0,
+          "fuzz_max_ms": 2.362,
+          "missed": [
+            "wave4__w4_elf_stack_spill_syscall.elf",
+            "wave4__w4_elf_2byte_xor_data_execstack.elf",
+            "wave4__w4_ssh_config_proxycommand",
+            "wave4__w4_ruby_ioc_free_xor_ransom.rb",
+            "wave4__w4_node_bitshift_vm_unknown.js"
+          ]
+        },
+        "hearthprobe_py_v3_pre_adaptation": {
+          "tp": 15,
+          "malicious_total": 20,
+          "zeroshot_tpr": 0.75,
+          "fp": 0,
+          "benign_total": 6,
+          "zeroshot_fpr": 0.0,
+          "fuzz_max_ms": 44.607,
+          "missed": [
+            "wave4__w4_elf_stack_spill_syscall.elf",
+            "wave4__w4_elf_affine_stride7_xor_rodata.elf",
+            "wave4__w4_ssh_config_proxycommand",
+            "wave4__w4_ruby_ioc_free_xor_ransom.rb",
+            "wave4__w4_node_bitshift_vm_unknown.js"
+          ]
+        },
+        "blind_generalization_curve_tpr": {
+          "round_1_wave2": 0.0,
+          "round_2_wave3_rs": 0.0556,
+          "round_2_wave3_py": 0.1111,
+          "round_5_wave4_rs_and_py": 0.75
+        }
+      },
+      "corpus_v5_scale": {
+        "total": 2693,
+        "malicious_synth": 129,
+        "wave1_malicious": 71,
+        "wave2_malicious": 20,
+        "wave3_malicious": 18,
+        "wave4_malicious": 20,
+        "benign_lookalikes": 40,
+        "benign_system": 2500,
+        "benign_system_subtypes": {
+          "os_elf_binaries": 1000,
+          "os_scripts_modules": 800,
+          "os_configs_assets_docs": 700
+        },
+        "benign_total": 2540,
+        "fuzz": 24,
+        "total_bytes": 525669285,
+        "total_mib": 501.32
+      },
+      "engines": {
+        "hearthprobe_rs_v3": {
+          "binary_path": "/home/self/Repo/Security/HearthAV Research 1/research/prototypes/hearth-probe-rs/target/release/hearth-probe-rs",
+          "binary_size_bytes": 2800832,
+          "forbid_unsafe_code": true,
+          "overall_tpr": 1.0,
+          "tp": 129,
+          "fn": 0,
+          "tier_4_tpr": 1.0,
+          "lookalike_fpr": 0.0,
+          "lookalike_fp": 0,
+          "system_fpr": 0.0,
+          "system_fp": 0,
+          "system_fpr_clopper_pearson_ucb95": 0.001198,
+          "combined_benign_fpr": 0.0,
+          "combined_benign_fpr_clopper_pearson_ucb95": 0.001179,
+          "p50_ms": 0.203,
+          "p95_ms": 2.1053,
+          "p99_ms": 5.3766,
+          "max_ms": 26.9914,
+          "throughput_mb_s": 304.919,
+          "engine_internal_throughput_mib_s": 345.32,
+          "startup_time_s": 0.065,
+          "total_scan_time_s": 1.6441,
+          "peak_rss_mb": 46.668,
+          "fuzz_passed": true,
+          "fuzz_max_ms": 3.8286
+        },
+        "prod_hearth_scan_worker": {
+          "binary_path": "/home/self/Repo/Security/HearthAV Research 1/HearthAV/core/target/release/hearth-scan-worker",
+          "binary_size_bytes": 15722072,
+          "confinement": "Landlock + seccomp",
+          "protocol": "AF_UNIX SOCK_SEQPACKET + SCM_RIGHTS (content-only fd, no filenames)",
+          "worker_respawns": 0,
+          "overall_tpr_content_only": 0.992248,
+          "combined_production_tpr_with_scanner_py": 1.0,
+          "tp": 128,
+          "fn": 1,
+          "fn_note": "compiled_binaries__invoice_report.pdf (Tier 1 ELF masquerading as .pdf; filename check performed in parent HearthAV/scanner.py)",
+          "tier_4_tpr": 1.0,
+          "lookalike_fpr": 0.0,
+          "lookalike_fp": 0,
+          "system_fpr": 0.0004,
+          "system_fp": 1,
+          "system_fp_note": "/usr/share/vim/vim82/doc/pi_netrw.txt (clean T0 in hearth-probe; triggered strictly by legacy YARA-X rules)",
+          "system_fpr_clopper_pearson_ucb95": 0.001896,
+          "combined_benign_fpr": 0.000394,
+          "combined_benign_fpr_clopper_pearson_ucb95": 0.001866,
+          "p50_ms": 0.2575,
+          "p95_ms": 4.043,
+          "p99_ms": 16.6172,
+          "max_ms": 64.4829,
+          "throughput_mb_s": 157.559,
+          "startup_time_s": 0.0674,
+          "total_scan_time_s": 3.1818,
+          "peak_rss_mb": 58.852,
+          "fuzz_passed": true,
+          "fuzz_max_ms": 10.7022
+        },
+        "hearthprobe_py_v4": {
+          "engine_path": "/home/self/Repo/Security/HearthAV Research 1/research/prototypes/hearthprobe/engine.py",
+          "overall_tpr": 1.0,
+          "tp": 129,
+          "fn": 0,
+          "tier_4_tpr": 1.0,
+          "lookalike_fpr": 0.0,
+          "lookalike_fp": 0,
+          "system_fpr": 0.0,
+          "system_fp": 0,
+          "system_fpr_clopper_pearson_ucb95": 0.001198,
+          "combined_benign_fpr": 0.0,
+          "combined_benign_fpr_clopper_pearson_ucb95": 0.001179,
+          "p50_ms": 2.2074,
+          "p95_ms": 41.8103,
+          "p99_ms": 109.5781,
+          "max_ms": 544.7512,
+          "throughput_mb_s": 19.052,
+          "startup_time_s": 0.0885,
+          "total_scan_time_s": 26.3131,
+          "peak_rss_mb": 73.84,
+          "fuzz_passed": true,
+          "fuzz_max_ms": 196.984
+        }
+      },
+      "regression_gate": {
+        "zero_regressions": true,
+        "python_full_suite_passed": 595,
+        "python_full_suite_failed": 0,
+        "python_full_suite_runtime_s": 63.755,
+        "rust_full_workspace_passed": 160,
+        "rust_full_workspace_failed": 0,
+        "rust_full_workspace_ignored": 7,
+        "rust_workspace_members": 17,
+        "total_automated_tests_passed": 755,
+        "clippy_workspace_all_targets_warnings": 0,
+        "forbid_unsafe_code_crates": ["hearth-probe", "hearth-fusion"]
+      },
+      "hypotheses_confirmed_cumulative": [
+        "H1", "H2", "H3", "H4", "H5", "H6", "H7", "H8",
+        "H11", "H12", "H13", "H14", "H17"
+      ],
+      "hypotheses_partially_confirmed": ["H9", "H10", "H15", "H16", "H18"],
+      "hypotheses_open": [],
+      "remaining_qemu_and_field_pilot_steps": [
+        "Run QEMU kernel-VM BPF verifier/guest tests for sensor.bpf.c, net_lsm.bpf.c, and 5 ignored hearth-netlink guest tests + add INODE_STORAGE Downloads taint & pidfd_getfd/dual-RX LSM hooks (H9, H10)",
+        "Implement incremental 2-hop WL-2 CIFG motif hashing fused with sk_verdict_storage.bytes_out asymmetry in hearth-fusion (H15)",
+        "Wire gate.bpf.c exec_verdict_cache + scoped fanotify in hearthd around the shipped hearth-probe-integrated hearth-scan-worker (H16)",
+        "Ship hearth-anchor.service (BPF_LINK_UPDATE), lease-gated uid=0 self.bpf.c, and 256-slot cursor-acked critical_rows in service.rs (H18)",
+        "Retire or add prose-context dampers to legacy YARA-X rules matching /usr/share/vim/vim82/doc/pi_netrw.txt & conduct 30-90 day Linux desktop field pilot (H5, H17)"
+      ]
+    }
+  ]
+}

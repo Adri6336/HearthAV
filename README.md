@@ -74,3 +74,9 @@ The [installer build guide](HearthAV/README.md#for-administrators-and-developers
 - [Settings and limitations](HearthAV/PROTECTION.md) · [Inspection rules](HearthAV/INSPECTION.md) · [File intake](HearthAV/INTAKE.md) · [Local Firefox checks](HearthAV/WEB.md)
 - [Private reports and audit tools](HearthAV/AUDIT.md) · [Example reports](HearthAV/example-report/) · [Recovery](HearthAV/RECOVERY.md) · [Protecting backups](HearthAV/PRESERVATION.md)
 - [Security review](HearthAV/SECURITY.md) · [Defense audit](HearthAV/DEFENSE-AUDIT.md) · [Rollout evidence](benchmarks/rollout.md) · [GNU GPL v2](HearthAV/LICENSE)
+
+### Next-generation `HearthProbe` deep inspection & security research
+
+HearthAV enables **`HearthProbe`** by default across both the main Python scanner (`HearthAV/scanner.py` + `HearthAV/hearthprobe*.py`) and the sandboxed Rust scan worker (`HearthAV/core/crates/hearth-probe/` inside Landlock+seccomp `hearth-scan-worker`), alongside hardened APT intrusion correlation (`hearth-fusion`), anti-poisoning local learning (`adaptive.py`), and eBPF/firewall fixes (`sensor.bpf.c`, `net_lsm.bpf.c`).
+
+- [Master Research Report (Rounds 0–5 Red-Team vs Blue-Team R&D)](research/RESEARCH_REPORT.md) · [Future Tests & Validation Roadmap](research/FUTURE_TESTS.md) · [Research Directory & Reproducible Benchmarks](research/README.md)

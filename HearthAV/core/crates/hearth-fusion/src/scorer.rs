@@ -51,6 +51,10 @@ const LIMIT: usize = 3072; // independent, bounded model per enrolled account
 const TABLES: usize = 8;
 const TOTAL: u32 = u32::MAX;
 const MIN_REGIME_SAMPLES: usize = 64;
+const ANCHOR_WARMUP: u64 = 192;
+const MAX_BATCH_PAIR_DELTA: u32 = 4;
+const MAX_RARE_PAIR_COUNT: u32 = 4;
+const MAX_ANCHOR_DRIFT_NATS: f32 = 3.0;
 
 impl FactorizedEvent {
     fn regime(&self) -> u8 {
@@ -100,30 +104,65 @@ pub struct HierarchicalMarkovScorer {
     counts: HashMap<(u64, u32), u32>,
     // Per-model, volatile, categorical only. No identity or lineage keys.
     predictions: [Option<(FactorizedEvent, SurpriseOutput)>; 32],
+    // Frozen baseline snapshot captured once mature, guarding against poisoning drift.
+    baseline_anchor: Option<HashMap<(u64, u32), u32>>,
+    total_committed: u64,
 }
 
 impl HierarchicalMarkovScorer {
-    fn probability(&self, (ctx, outcome): (u64, u32), prior: f32) -> f32 {
-        let count = |k| self.counts.get(&(ctx, k)).copied().unwrap_or(0) as f32;
-        (count(outcome) + 8.0 * prior) / (count(TOTAL) + 8.0)
+    fn probability_in(
+        counts: &HashMap<(u64, u32), u32>,
+        (ctx, outcome): (u64, u32),
+        prior: f32,
+        delta: Option<(u64, u32, u32)>,
+    ) -> f32 {
+        let mut out_count = counts.get(&(ctx, outcome)).copied().unwrap_or(0);
+        let mut tot_count = counts.get(&(ctx, TOTAL)).copied().unwrap_or(0);
+        if let Some((d_ctx, d_out, d_w)) = delta {
+            if d_ctx == ctx {
+                tot_count = tot_count.saturating_add(d_w);
+                if d_out == outcome {
+                    out_count = out_count.saturating_add(d_w);
+                }
+            }
+        }
+        (out_count as f32 + 8.0 * prior) / (tot_count as f32 + 8.0)
     }
-    fn predict(&self, e: &FactorizedEvent) -> SurpriseOutput {
+    fn predict_counts(
+        counts: &HashMap<(u64, u32), u32>,
+        e: &FactorizedEvent,
+        delta: Option<(u64, u32, u32)>,
+    ) -> SurpriseOutput {
         let [p0, p1, p2, p3, p4, p5, p6, p7] = e.pairs();
         // Half of the target prior reserved for ordinary, unclassified
         // activity. The other half is uniform over the remaining v1 classes.
         let mut target = if e.target_class == 0 { 0.5 } else { 0.5 / 12. };
         for pair in [p0, p1, p2, p3] {
-            target = self.probability(pair, target);
+            target = Self::probability_in(counts, pair, target, delta);
         }
         let factors = [
             ("target", target),
-            ("transition", self.probability(p4, 1. / (20. * 13.))),
-            ("activity_time", self.probability(p5, 1. / (9. * 3.))),
+            (
+                "transition",
+                Self::probability_in(counts, p4, 1. / (20. * 13.), delta),
+            ),
+            (
+                "activity_time",
+                Self::probability_in(counts, p5, 1. / (9. * 3.), delta),
+            ),
             (
                 "network",
-                self.probability(p6, if e.net_class == 0 { 0.75 } else { 0.25 / 8. }),
+                Self::probability_in(
+                    counts,
+                    p6,
+                    if e.net_class == 0 { 0.75 } else { 0.25 / 8. },
+                    delta,
+                ),
             ),
-            ("cadence", self.probability(p7, 1. / 64.)),
+            (
+                "cadence",
+                Self::probability_in(counts, p7, 1. / 64., delta),
+            ),
         ];
         let mut terms = factors.map(|(feature, p)| AttributionFactor {
             feature,
@@ -138,22 +177,38 @@ impl HierarchicalMarkovScorer {
             regime_id: e.regime(),
         }
     }
-    /// Halve all outcome counts and drop zeroed low-frequency entries while
-    /// preserving exact per-context totals. Prevents synthetic event cycling
-    /// from permanently freezing the table at LIMIT.
-    fn prune_half(&mut self) {
+    fn predict(&self, e: &FactorizedEvent) -> SurpriseOutput {
+        Self::predict_counts(&self.counts, e, None)
+    }
+    /// Space-Saving heavy-hitter tail eviction: drop the lowest-count non-anchor
+    /// tail entries (~25% of table) while preserving established baseline mass
+    /// and exact per-context totals. Prevents `prune_half()` catastrophic forgetting.
+    fn prune_tail(&mut self) {
+        let anchor = self.baseline_anchor.as_ref();
+        let mut entries: Vec<(bool, u32, u64, u32)> = self
+            .counts
+            .iter()
+            .filter_map(|(&(ctx, outcome), &count)| {
+                if outcome == TOTAL {
+                    return None;
+                }
+                let in_anchor = anchor
+                    .is_some_and(|a| a.get(&(ctx, outcome)).copied().unwrap_or(0) > 0);
+                Some((in_anchor, count, ctx, outcome))
+            })
+            .collect();
+        if entries.is_empty() {
+            self.counts.clear();
+            return;
+        }
+        entries.sort_unstable();
+        let drop_count = (entries.len() / 4).max(1);
         let mut next = HashMap::new();
         let mut sums = HashMap::<u64, u32>::new();
-        for (&(ctx, outcome), &count) in &self.counts {
-            if outcome == TOTAL {
-                continue;
-            }
-            let halved = count / 2;
-            if halved > 0 {
-                next.insert((ctx, outcome), halved);
-                let total = sums.entry(ctx).or_default();
-                *total = total.saturating_add(halved);
-            }
+        for &(_, count, ctx, outcome) in entries.iter().skip(drop_count) {
+            next.insert((ctx, outcome), count);
+            let total = sums.entry(ctx).or_default();
+            *total = total.saturating_add(count);
         }
         for (ctx, total) in sums {
             if total > 0 {
@@ -241,6 +296,14 @@ impl HierarchicalMarkovScorer {
                 return Err("bad model total");
             }
         }
+        let table0_total: u64 = sums
+            .iter()
+            .filter_map(|(&ctx, &sum)| (ctx >> 40 == 0).then_some(sum))
+            .sum();
+        result.total_committed = table0_total;
+        if table0_total >= ANCHOR_WARMUP {
+            result.baseline_anchor = Some(result.counts.clone());
+        }
         Ok(result)
     }
 }
@@ -269,28 +332,92 @@ impl SurpriseScorer for HierarchicalMarkovScorer {
     }
     fn commit_clean_batch(&mut self, batch: &[(FactorizedEvent, u8)]) {
         self.predictions.fill(None);
-        for (event, weight) in batch {
-            if *weight == 0 {
+        let mut batch_pair_added = HashMap::<(u64, u32), u32>::new();
+        for &(event, raw_weight) in batch {
+            if raw_weight == 0 {
                 continue;
             }
+            let anchored = self.baseline_anchor.is_some();
+            let base_weight = if anchored {
+                u32::from(raw_weight).min(MAX_BATCH_PAIR_DELTA)
+            } else {
+                u32::from(raw_weight)
+            };
+            let anchor_surprise = self
+                .baseline_anchor
+                .as_ref()
+                .map(|anchor| Self::predict_counts(anchor, &event, None).raw_surprise);
             for (ctx, value) in event.pairs() {
+                let mut w = base_weight;
+                if let Some(anchor) = &self.baseline_anchor {
+                    let already = batch_pair_added.get(&(ctx, value)).copied().unwrap_or(0);
+                    let batch_room = MAX_BATCH_PAIR_DELTA.saturating_sub(already);
+                    w = w.min(batch_room);
+                    if w == 0 {
+                        continue;
+                    }
+                    let in_anchor = anchor.get(&(ctx, value)).copied().unwrap_or(0) > 0;
+                    if !in_anchor {
+                        let current_val = self.counts.get(&(ctx, value)).copied().unwrap_or(0);
+                        let rare_room = MAX_RARE_PAIR_COUNT.saturating_sub(current_val);
+                        w = w.min(rare_room);
+                        if w == 0 {
+                            continue;
+                        }
+                        if let Some(a_surp) = anchor_surprise {
+                            let current_s =
+                                Self::predict_counts(&self.counts, &event, None).raw_surprise;
+                            if a_surp - current_s >= MAX_ANCHOR_DRIFT_NATS {
+                                continue;
+                            }
+                            let mut allowed_w = 0u32;
+                            for try_w in (1..=w).rev() {
+                                let total = self.counts.get(&(ctx, TOTAL)).copied().unwrap_or(0);
+                                if total.checked_add(try_w).is_none() {
+                                    continue;
+                                }
+                                let projected_s = Self::predict_counts(
+                                    &self.counts,
+                                    &event,
+                                    Some((ctx, value, try_w)),
+                                )
+                                .raw_surprise;
+                                if a_surp - projected_s <= MAX_ANCHOR_DRIFT_NATS {
+                                    allowed_w = try_w;
+                                    break;
+                                }
+                            }
+                            if allowed_w == 0 {
+                                continue;
+                            }
+                            w = allowed_w;
+                        }
+                    }
+                }
                 let mut guard = 0u8;
                 while self.counts.len() + 2 > LIMIT
                     && !self.counts.contains_key(&(ctx, value))
                     && !self.counts.is_empty()
-                    && guard < 32
+                    && guard < 8
                 {
-                    self.prune_half();
+                    self.prune_tail();
                     guard += 1;
                 }
                 if self.counts.len() + 2 > LIMIT && !self.counts.contains_key(&(ctx, value)) {
                     continue;
                 }
                 let total = self.counts.get(&(ctx, TOTAL)).copied().unwrap_or(0);
-                if let Some(next) = total.checked_add(u32::from(*weight)) {
+                if let Some(next) = total.checked_add(w) {
                     self.counts.insert((ctx, TOTAL), next);
-                    *self.counts.entry((ctx, value)).or_default() += u32::from(*weight);
+                    *self.counts.entry((ctx, value)).or_default() += w;
+                    if anchored {
+                        *batch_pair_added.entry((ctx, value)).or_default() += w;
+                    }
                 }
+            }
+            self.total_committed = self.total_committed.saturating_add(u64::from(raw_weight));
+            if self.baseline_anchor.is_none() && self.total_committed >= ANCHOR_WARMUP {
+                self.baseline_anchor = Some(self.counts.clone());
             }
         }
     }

@@ -10,3 +10,7 @@ status.json
 startup.json
 quarantine/
 /HearthAV/core/target/
+/research/prototypes/hearth-probe-rs/target/
+/research/corpus/redteam/
+/research/corpus/benign/
+/research/STOP

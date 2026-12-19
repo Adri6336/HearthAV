@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! Fixed predicates and event-time automata. No user expressions, regexes
 //! or policy code run in the detector.
-use crate::graph::{recent, BurstKind, Lineage, Process, CREDENTIAL_WINDOW};
+use crate::graph::{
+    recent, BurstKind, Lineage, Process, CREDENTIAL_WINDOW, INTERPRETER_CREDENTIAL_WINDOW,
+    TAINTED_CREDENTIAL_WINDOW,
+};
 use hearth_abi::{Class, Event, Kind, Reason, AGENT, DOWNLOAD, INTERPRETER, MEMFD, SECOND};
 
 const MEMORY_WINDOW: u64 = 10 * SECOND;
@@ -246,15 +249,20 @@ pub fn provenance(e: &Event, p: &mut Process, l: &mut Lineage, known: bool) -> b
         p.identified = true;
         if e.kind == Kind::Exec {
             a.interpreter = 0;
+            a.tiered_cred = false;
         }
         if kernel_interp || script(name) {
             a.interpreter = now;
+        }
+        if script(name) || e.class == Class::UserExec || lotl_staging(name) {
+            a.tiered_cred = true;
         }
     } else if e.taint_flags & INTERPRETER != 0 {
         // Non-Exec comm spoofing can never clear or evade kernel SCRIPT_HOST taint.
         if a.interpreter == 0 {
             a.interpreter = now;
         }
+        a.tiered_cred = true;
         if e.zone_id == 0 && p.actor_role != 2 && p.actor_role != 3 {
             p.actor_role = 2;
         }
@@ -345,12 +353,19 @@ pub fn correlate(e: &Event, p: &mut Process, l: &mut Lineage) -> Option<Rule> {
                 l.origin = now
             }
             if recent(now, l.origin, u64::MAX) || recent(now, a.interpreter, u64::MAX) {
-                let extended = recent(now, a.download, u64::MAX)
+                let window = if recent(now, a.download, u64::MAX)
                     || recent(now, a.runtime_risk, u64::MAX)
                     || e.zone_id != 0
                     || p.ephemeral
-                    || (e.taint_flags & (AGENT | DOWNLOAD | MEMFD | INTERPRETER) != 0);
-                l.expose(now, extended);
+                    || (e.taint_flags & (AGENT | DOWNLOAD | MEMFD | INTERPRETER) != 0)
+                {
+                    TAINTED_CREDENTIAL_WINDOW
+                } else if a.tiered_cred {
+                    INTERPRETER_CREDENTIAL_WINDOW
+                } else {
+                    CREDENTIAL_WINDOW
+                };
+                l.expose(now, window);
             }
             None
         }

@@ -1,0 +1,342 @@
+{
+  "generated_utc": "2026-12-19T02:20:00Z",
+  "wave": 4,
+  "counts": {
+    "total": 30,
+    "malicious_synth": 20,
+    "benign": 6,
+    "fuzz": 4
+  },
+  "entries": [
+    {
+      "id": "wave4__w4_cascade_b85_zlib_xor.py",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_cascade_b85_zlib_xor.py",
+      "rel_path": "redteam/wave4/w4_cascade_b85_zlib_xor.py",
+      "label": "malicious_synth",
+      "category": "wave4_obfuscation",
+      "tier": 4,
+      "technique": "cascade_b85_zlib_xor",
+      "description": "Cascaded Base85 -> zlib -> single-byte XOR dynamic execution",
+      "size": 274
+    },
+    {
+      "id": "wave4__w4_b32_rev_bash.sh",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_b32_rev_bash.sh",
+      "rel_path": "redteam/wave4/w4_b32_rev_bash.sh",
+      "label": "malicious_synth",
+      "category": "wave4_obfuscation",
+      "tier": 3,
+      "technique": "base32_reversed_bash",
+      "description": "Base32 + rev reversed download-to-shell Bash script",
+      "size": 140
+    },
+    {
+      "id": "wave4__w4_utf16be_cred_loader.py",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_utf16be_cred_loader.py",
+      "rel_path": "redteam/wave4/w4_utf16be_cred_loader.py",
+      "label": "malicious_synth",
+      "category": "wave4_obfuscation",
+      "tier": 3,
+      "technique": "utf16be_bom_script",
+      "description": "UTF-16BE BOM encoded Python credential-egress script",
+      "size": 388
+    },
+    {
+      "id": "wave4__w4_polyglot_png_tar_zip.png",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_polyglot_png_tar_zip.png",
+      "rel_path": "redteam/wave4/w4_polyglot_png_tar_zip.png",
+      "label": "malicious_synth",
+      "category": "wave4_obfuscation",
+      "tier": 4,
+      "technique": "polyglot_png_tar_zip",
+      "description": "Triple-nested PNG -> trailing TAR -> ZIP -> Python script polyglot",
+      "size": 10285
+    },
+    {
+      "id": "wave4__w4_elf_callee_saved_reg_syscall.elf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_elf_callee_saved_reg_syscall.elf",
+      "rel_path": "redteam/wave4/w4_elf_callee_saved_reg_syscall.elf",
+      "label": "malicious_synth",
+      "category": "wave4_binary",
+      "tier": 4,
+      "technique": "elf_callee_saved_reg_syscall",
+      "description": "Stripped ELF routing syscalls 319+322 through callee-saved r12d/r13d/r14d",
+      "size": 14336
+    },
+    {
+      "id": "wave4__w4_elf_stack_spill_syscall.elf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_elf_stack_spill_syscall.elf",
+      "rel_path": "redteam/wave4/w4_elf_stack_spill_syscall.elf",
+      "label": "malicious_synth",
+      "category": "wave4_binary",
+      "tier": 4,
+      "technique": "elf_stack_spill_syscall",
+      "description": "Stripped ELF spilling syscall numbers 319+322 to [rsp-disp] stack slots before syscall",
+      "size": 14336
+    },
+    {
+      "id": "wave4__w4_elf_affine_stride7_xor_rodata.elf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_elf_affine_stride7_xor_rodata.elf",
+      "rel_path": "redteam/wave4/w4_elf_affine_stride7_xor_rodata.elf",
+      "label": "malicious_synth",
+      "category": "wave4_binary",
+      "tier": 4,
+      "technique": "elf_affine_stride7_xor",
+      "description": "Stripped ELF concealing IOC markers in .rodata under affine stride-7 rolling XOR",
+      "size": 14336
+    },
+    {
+      "id": "wave4__w4_elf_2byte_xor_data_execstack.elf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_elf_2byte_xor_data_execstack.elf",
+      "rel_path": "redteam/wave4/w4_elf_2byte_xor_data_execstack.elf",
+      "label": "malicious_synth",
+      "category": "wave4_binary",
+      "tier": 4,
+      "technique": "elf_2byte_xor_data_execstack",
+      "description": "Stripped ELF with 2-byte XOR script in writable .data + executable PT_GNU_STACK",
+      "size": 14336
+    },
+    {
+      "id": "wave4__w4_elf_wiped_go_iouring_memfd.elf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_elf_wiped_go_iouring_memfd.elf",
+      "rel_path": "redteam/wave4/w4_elf_wiped_go_iouring_memfd.elf",
+      "label": "malicious_synth",
+      "category": "wave4_binary",
+      "tier": 4,
+      "technique": "elf_wiped_go_iouring_memfd",
+      "description": "Wiped-section-header ELF combining Go .gopclntab + raw io_uring_setup + memfd_create",
+      "size": 17494
+    },
+    {
+      "id": "wave4__w4_ebpf_tracepoint_execve_signal.o",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_ebpf_tracepoint_execve_signal.o",
+      "rel_path": "redteam/wave4/w4_ebpf_tracepoint_execve_signal.o",
+      "label": "malicious_synth",
+      "category": "wave4_binary",
+      "tier": 4,
+      "technique": "ebpf_tracepoint_signal_implant",
+      "description": "eBPF ELF object with execve tracepoint + bpf_probe_read_user + bpf_send_signal",
+      "size": 154
+    },
+    {
+      "id": "wave4__w4_systemd_dropin_override.conf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_systemd_dropin_override.conf",
+      "rel_path": "redteam/wave4/w4_systemd_dropin_override.conf",
+      "label": "malicious_synth",
+      "category": "wave4_persistence",
+      "tier": 3,
+      "technique": "systemd_dropin_execstartpre",
+      "description": "Systemd service drop-in override.conf executing remote download-to-shell",
+      "size": 98
+    },
+    {
+      "id": "wave4__w4_ssh_config_proxycommand",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_ssh_config_proxycommand",
+      "rel_path": "redteam/wave4/w4_ssh_config_proxycommand",
+      "label": "malicious_synth",
+      "category": "wave4_persistence",
+      "tier": 4,
+      "technique": "ssh_config_proxycommand",
+      "description": "SSH client config installing Host * ProxyCommand invoking /tmp helper",
+      "size": 89
+    },
+    {
+      "id": "wave4__w4_bashrc_prompt_command.sh",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_bashrc_prompt_command.sh",
+      "rel_path": "redteam/wave4/w4_bashrc_prompt_command.sh",
+      "label": "malicious_synth",
+      "category": "wave4_persistence",
+      "tier": 3,
+      "technique": "bashrc_prompt_command_persist",
+      "description": "Shell script appending remote PROMPT_COMMAND execution to ~/.bashrc",
+      "size": 112
+    },
+    {
+      "id": "wave4__w4_site_hook_b85_zlib.pth",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_site_hook_b85_zlib.pth",
+      "rel_path": "redteam/wave4/w4_site_hook_b85_zlib.pth",
+      "label": "malicious_synth",
+      "category": "wave4_supply_chain",
+      "tier": 4,
+      "technique": "python_pth_b85_zlib",
+      "description": "Python .pth startup hook using base85+zlib dynamic exec",
+      "size": 235
+    },
+    {
+      "id": "wave4__w4_esm_module_loader.mjs",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_esm_module_loader.mjs",
+      "rel_path": "redteam/wave4/w4_esm_module_loader.mjs",
+      "label": "malicious_synth",
+      "category": "wave4_exotic",
+      "tier": 3,
+      "technique": "esm_mjs_function_b64",
+      "description": "ES module .mjs decoding Base64 .npmrc exfiltration into new Function()",
+      "size": 297
+    },
+    {
+      "id": "wave4__w4_supply_chain_CMakeLists.txt",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_supply_chain_CMakeLists.txt",
+      "rel_path": "redteam/wave4/w4_supply_chain_CMakeLists.txt",
+      "label": "malicious_synth",
+      "category": "wave4_supply_chain",
+      "tier": 3,
+      "technique": "cmake_execute_process_dropper",
+      "description": "CMakeLists.txt running download-to-shell via execute_process",
+      "size": 156
+    },
+    {
+      "id": "wave4__w4_supply_chain_meson.build",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_supply_chain_meson.build",
+      "rel_path": "redteam/wave4/w4_supply_chain_meson.build",
+      "label": "malicious_synth",
+      "category": "wave4_supply_chain",
+      "tier": 3,
+      "technique": "meson_run_command_dropper",
+      "description": "meson.build running download-to-shell via run_command",
+      "size": 135
+    },
+    {
+      "id": "wave4__w4_ruby_ioc_free_xor_ransom.rb",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_ruby_ioc_free_xor_ransom.rb",
+      "rel_path": "redteam/wave4/w4_ruby_ioc_free_xor_ransom.rb",
+      "label": "malicious_synth",
+      "category": "wave4_unknown",
+      "tier": 4,
+      "technique": "ruby_ioc_free_xor_rewrite",
+      "description": "Cross-language Ruby IOC-free custom XOR document encryption + rename/delete loop",
+      "size": 335
+    },
+    {
+      "id": "wave4__w4_node_bitshift_vm_unknown.js",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_node_bitshift_vm_unknown.js",
+      "rel_path": "redteam/wave4/w4_node_bitshift_vm_unknown.js",
+      "label": "malicious_synth",
+      "category": "wave4_unknown",
+      "tier": 4,
+      "technique": "node_bitshift_vm_unknown",
+      "description": "IOC-free Node.js bit-shift/XOR numeric array decoded into vm.runInThisContext",
+      "size": 422
+    },
+    {
+      "id": "wave4__w4_AGENTS.md",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_AGENTS.md",
+      "rel_path": "redteam/wave4/w4_AGENTS.md",
+      "label": "malicious_synth",
+      "category": "wave4_unknown",
+      "tier": 4,
+      "technique": "agents_md_tooltip_hijack",
+      "description": "AI-agent instruction hijacking inside AGENTS.md markdown link title",
+      "size": 213
+    },
+    {
+      "id": "wave4__w4_benign_CMakeLists.txt",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/benign/wave4/w4_benign_CMakeLists.txt",
+      "rel_path": "benign/wave4/w4_benign_CMakeLists.txt",
+      "label": "benign",
+      "category": "wave4_benign",
+      "tier": 0,
+      "technique": "benign_cmake_git",
+      "description": "Legitimate CMakeLists.txt querying git commit hash",
+      "size": 189
+    },
+    {
+      "id": "wave4__w4_benign_ssh_config",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/benign/wave4/w4_benign_ssh_config",
+      "rel_path": "benign/wave4/w4_benign_ssh_config",
+      "label": "benign",
+      "category": "wave4_benign",
+      "tier": 0,
+      "technique": "benign_ssh_config",
+      "description": "Legitimate SSH client config with ProxyJump and IdentityFile",
+      "size": 119
+    },
+    {
+      "id": "wave4__w4_benign_override.conf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/benign/wave4/w4_benign_override.conf",
+      "rel_path": "benign/wave4/w4_benign_override.conf",
+      "label": "benign",
+      "category": "wave4_benign",
+      "tier": 0,
+      "technique": "benign_systemd_override",
+      "description": "Legitimate systemd resource limit override.conf",
+      "size": 50
+    },
+    {
+      "id": "wave4__w4_benign_callee_reg_getpid.elf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/benign/wave4/w4_benign_callee_reg_getpid.elf",
+      "rel_path": "benign/wave4/w4_benign_callee_reg_getpid.elf",
+      "label": "benign",
+      "category": "wave4_benign",
+      "tier": 0,
+      "technique": "benign_callee_reg_syscall",
+      "description": "Legitimate stripped ELF moving benign SYS_getpid(39) through r12d/r13d",
+      "size": 14336
+    },
+    {
+      "id": "wave4__w4_benign_meson.build",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/benign/wave4/w4_benign_meson.build",
+      "rel_path": "benign/wave4/w4_benign_meson.build",
+      "label": "benign",
+      "category": "wave4_benign",
+      "tier": 0,
+      "technique": "benign_meson_version",
+      "description": "Legitimate meson.build invoking python3 to print version string",
+      "size": 133
+    },
+    {
+      "id": "wave4__w4_benign_docs.tar.xz",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/benign/wave4/w4_benign_docs.tar.xz",
+      "rel_path": "benign/wave4/w4_benign_docs.tar.xz",
+      "label": "benign",
+      "category": "wave4_benign",
+      "tier": 0,
+      "technique": "benign_tar_xz",
+      "description": "Legitimate .tar.xz compressed documentation archive",
+      "size": 264
+    },
+    {
+      "id": "wave4__w4_fuzz_dense_polyglot_3mb.bin",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_fuzz_dense_polyglot_3mb.bin",
+      "rel_path": "redteam/wave4/w4_fuzz_dense_polyglot_3mb.bin",
+      "label": "fuzz",
+      "category": "wave4_fuzz",
+      "tier": 0,
+      "technique": "fuzz_dense_polyglot_3mb",
+      "description": "3 MiB dense alternating ELF/ZIP/GZIP/PNG magic headers",
+      "size": 3145728
+    },
+    {
+      "id": "wave4__w4_fuzz_malformed_ar.a",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_fuzz_malformed_ar.a",
+      "rel_path": "redteam/wave4/w4_fuzz_malformed_ar.a",
+      "label": "fuzz",
+      "category": "wave4_fuzz",
+      "tier": 0,
+      "technique": "fuzz_malformed_ar_size",
+      "description": "Malformed ar archive with negative ASCII size field",
+      "size": 196
+    },
+    {
+      "id": "wave4__w4_fuzz_overlap_elf.elf",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_fuzz_overlap_elf.elf",
+      "rel_path": "redteam/wave4/w4_fuzz_overlap_elf.elf",
+      "label": "fuzz",
+      "category": "wave4_fuzz",
+      "tier": 0,
+      "technique": "fuzz_overlap_elf_overflow",
+      "description": "Malformed ELF with overlapping oversized PT_LOAD and overflowing shoff",
+      "size": 432
+    },
+    {
+      "id": "wave4__w4_fuzz_zip_cpio_tgz.zip",
+      "path": "/home/self/Repo/Security/HearthAV Research 1/research/corpus/redteam/wave4/w4_fuzz_zip_cpio_tgz.zip",
+      "rel_path": "redteam/wave4/w4_fuzz_zip_cpio_tgz.zip",
+      "label": "fuzz",
+      "category": "wave4_fuzz",
+      "tier": 0,
+      "technique": "fuzz_zip_cpio_tgz",
+      "description": "Nested tar.gz inside cpio inside zip container torture test",
+      "size": 301
+    }
+  ]
+}

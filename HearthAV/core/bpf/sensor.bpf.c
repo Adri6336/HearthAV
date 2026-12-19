@@ -598,32 +598,69 @@ int BPF_PROG(on_clone, struct kernel_clone_args *args) {
     return 0;
 }
 
-// Native x86-64 syscall ABI. Skip IA32 compatibility calls with overlapping IDs.
+// Native x86-64 and IA32 compatibility syscall ABI normalization (H9).
+// Maps critical IA32 compat syscalls (__USER32_CS == 0x23) into the canonical
+// telemetry path rather than silently dropping 32-bit compatibility calls.
 SEC("tp_btf/sys_enter")
 int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
     (void)ctx;
-    int kind;
-    switch (id) {
-    case __NR_memfd_create: kind = MEMFD; break;
-    case __NR_execveat: kind = EXECVEAT; break;
-    case __NR_ptrace: kind = PTRACE; break;
-    case __NR_process_vm_writev: kind = VM_WRITEV; break;
-    case __NR_io_uring_setup: kind = IO_URING; break;
-    case __NR_init_module:
-    case __NR_finit_module: kind = MODULE; break;
-    case __NR_unshare:
-        if (!(regs->di & CLONE_NEWUSER)) return 0;
-        kind = USERNS;
-        break;
-    case __NR_mmap:
-    case __NR_mprotect:
-    case __NR_pkey_mprotect:
-        kind = memory_kind(id, regs->dx, regs->r10);
-        if (kind == NUM_KINDS) return 0;
-        break;
-    default: return 0;
+    int kind = NUM_KINDS;
+#if defined(__TARGET_ARCH_x86)
+    if (regs->cs == 0x23) {
+        // IA32 compatibility ABI (__USER32_CS): linux/arch/x86/entry/syscalls/syscall_32.tbl
+        switch (id) {
+        case 356: kind = MEMFD; break;       // __NR_ia32_memfd_create
+        case 358: kind = EXECVEAT; break;    // __NR_ia32_execveat
+        case 26:  kind = PTRACE; break;      // __NR_ia32_ptrace
+        case 348:                            // __NR_ia32_process_vm_writev
+        case 374: kind = VM_WRITEV; break;   // __NR_ia32_userfaultfd
+        case 425: kind = IO_URING; break;    // __NR_ia32_io_uring_setup
+        case 128:                            // __NR_ia32_init_module
+        case 350:                            // __NR_ia32_finit_module
+        case 357: kind = MODULE; break;      // __NR_ia32_bpf
+        default: return 0;
+        }
+    } else if (regs->cs == 0x33) {
+        switch (id) {
+        case __NR_memfd_create: kind = MEMFD; break;
+        case __NR_execveat: kind = EXECVEAT; break;
+        case __NR_ptrace: kind = PTRACE; break;
+        case __NR_process_vm_writev:
+#ifdef __NR_userfaultfd
+        case __NR_userfaultfd:
+#endif
+            kind = VM_WRITEV;
+            break;
+        case __NR_io_uring_setup: kind = IO_URING; break;
+        case __NR_init_module:
+        case __NR_finit_module: kind = MODULE; break;
+#ifdef __NR_bpf
+        case __NR_bpf:
+            if (regs->di != BPF_PROG_LOAD) return 0;
+            kind = MODULE;
+            break;
+#endif
+        case __NR_unshare:
+            if (!(regs->di & CLONE_NEWUSER)) return 0;
+            kind = USERNS;
+            break;
+        case __NR_mmap:
+        case __NR_mprotect:
+        case __NR_pkey_mprotect:
+            kind = memory_kind(id, regs->dx, regs->r10);
+            if (kind == NUM_KINDS) return 0;
+            break;
+        default: return 0;
+        }
+    } else {
+        return 0;
     }
-    if (regs->cs != 0x33) return 0;
+#else
+    (void)regs;
+    (void)id;
+    return 0;
+#endif
+    if (kind == NUM_KINDS) return 0;
     if (monitored() ||
         ((kind == MEMFD || kind == PTRACE || kind == VM_WRITEV ||
           kind == MODULE || kind == IO_URING) && privileged_audit())) {

@@ -170,9 +170,12 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
     __u16 host = bpf_ntohs(port);
     // A bound UDP socket can be replying to an incoming client. Only
     // conntrack can distinguish that from a new destination on sendto.
+    // TCP Fast Open (MSG_FASTOPEN) initiates an outbound SOCK_STREAM flow via
+    // sendmsg(msg_name != NULL) without invoking socket_connect() (H10).
     // Non-TCP/UDP protocols (ICMP, raw, SCTP) always undergo outbound checks.
     int outbound = kind == CONNECT ||
                    (sk->sk_protocol != 6 && sk->sk_protocol != 17) ||
+                   (name && len && s->type == 1) ||
                    (name && len && s->type == 2 && !sk->__sk_common.skc_num);
     int renewal = !k.zone && sk->sk_protocol == 17 &&
                   dhcp_pair(k.family,sk->__sk_common.skc_num,host) && sk->sk_uid.val < 1000;
