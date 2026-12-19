@@ -49,7 +49,7 @@ def build(dest, headers=None):
         shutil.copyfile(BOOT/UNIT, units/UNIT)
         (wants/UNIT).symlink_to("../"+UNIT)
         (stage/"DEBIAN/control").write_text(f"""Package: hearthav-offline
-Version: 4.1.0~preview1
+Version: 4.1.0~preview3
 Architecture: {arch}
 Maintainer: HearthAV contributors <hearthav@localhost>
 Priority: optional

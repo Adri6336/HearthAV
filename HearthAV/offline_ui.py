@@ -16,6 +16,17 @@ import voices
 
 HELPER = Path("/usr/lib/hearthav-offline/host.py")
 AUTH = Path("/usr/bin/pkexec")
+NORMAL_BOOT = ("Restart normally before preparing another offline scan. "
+               "Your saved report will still be available after you sign in.")
+
+
+def from_offline_boot():
+    # LoaderEntrySelected still names the temporary entry after collection.
+    # This is only a UI hint. The privileged helper checks the loader itself.
+    try:
+        return any(arg.startswith(b"hearthav.scan=") for arg in Path("/proc/cmdline").read_bytes().split())
+    except OSError:
+        return False
 
 
 def label(content="", role=None):
@@ -31,6 +42,15 @@ def label(content="", role=None):
 def count(n, singular, plural=None):
     noun = singular if n == 1 else plural or singular + "s"
     return f"{n:,} {noun}"
+
+
+def detail(item):
+    # Recovery keys include a volume name. On this root-only scan root/root/a
+    # is the Linux file /root/a. Keep the original key in the exported JSON.
+    path = item["path"]
+    if path.startswith("root/"):
+        path = path[4:]
+    return reports.text(path, 1024) + "\n" + reports.text(item["reason"], 1024)
 
 
 def row(parent, vertical=False, space=8, pad=0, style=None):
@@ -159,6 +179,8 @@ class Offline:
                 pass
             except (OSError, RecursionError, ValueError):
                 issue = "Cannot verify the pending request. Ask the administrator to check offline storage."
+            if not issue and not pending and from_offline_boot():
+                issue = NORMAL_BOOT
             try:
                 raw = reports.read(self.root/"latest.json", reports.MAX_REPORT, os.getuid())
                 doc = reports.decode(raw)
@@ -181,7 +203,8 @@ class Offline:
         self.primary.set_label("Restart and scan…" if pending else "Prepare scan…")
         self.primary.set_sensitive(not issue)
         self.cancel.set_visible(bool(pending) and not issue)
-        self.status.set_text("Setup required" if issue else "Ready for one restart" if pending
+        self.status.set_text("Normal restart needed" if issue == NORMAL_BOOT else
+                             "Setup required" if issue else "Ready for one restart" if pending
                              else "Check startup compatibility and prepare")
         self.message.set_text(issue or ("Save your work. The boot console shows progress and can stop "
                               "the scan. Linux continues automatically and saves the report."
@@ -211,7 +234,9 @@ class Offline:
     def results(self, doc):
         self.body.add(label(reports.verdict(doc), "smallhead"))
         self.body.add(label(reports.text(doc["finished_utc"]) + "    /    " + reports.text(doc["device"]), "muted"))
-        if doc["status"] == "complete":
+        if doc["status"] != "complete":
+            self.body.add(label(reports.text(doc["message"]), "muted"))
+        if doc["status"] == "complete" or doc.get("partial"):
             self.body.add(label("    ·    ".join((
                 count(doc["submitted"], "file") + " checked", count(doc["matches"], "match", "matches"),
                 f"{doc['reviews']:,} for review", count(doc["gaps"], "gap")))))
@@ -243,13 +268,10 @@ class Offline:
                 details = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR)
                 details.set_left_margin(9)
                 details.set_right_margin(9)
-                details.get_buffer().set_text("\n\n".join(
-                    reports.text(x["path"], 1024) + "\n" + reports.text(x["reason"], 1024) for x in items))
+                details.get_buffer().set_text("\n\n".join(detail(item) for item in items))
                 area.add(details)
                 expander.add(area)
                 self.body.add(expander)
-        else:
-            self.body.add(label(reports.text(doc["message"]), "muted"))
         self.body.add(label("Saved on this computer at " + str(self.root/"latest.json"), "muted"))
         digest = label("SHA-256   " + hashlib.sha256(self.raw).hexdigest(), "muted")
         digest.set_selectable(True)

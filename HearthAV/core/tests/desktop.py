@@ -54,6 +54,8 @@ def check(window, tmp, capture):
     # No boot operations or desktop notifications during these exercises.
     window.show_page("Offline scan")
     offline = window.offline
+    assert offline_ui.detail(dict(path="root/root/test", reason="Hit")) == "/root/test\nHit"
+    assert offline_ui.detail(dict(path="definitions", reason="Old")) == "definitions\nOld"
     offline.display("", "", None, None, "")
     assert offline.primary.get_sensitive() and not offline.cancel.get_visible()
     with patch.object(window, "confirm", return_value=False), patch.object(offline, "run") as run:
@@ -68,6 +70,12 @@ def check(window, tmp, capture):
         run.assert_called_once_with("restart")
     offline.display("Missing support", "", None, None, "Report unreadable")
     assert not offline.primary.get_sensitive()
+    with patch.object(Path, "read_bytes", return_value=b"ro hearthav.scan=abc quiet"):
+        assert offline_ui.from_offline_boot()
+    with patch.object(Path, "read_bytes", return_value=b"ro quiet splash"):
+        assert not offline_ui.from_offline_boot()
+    offline.display(offline_ui.NORMAL_BOOT, "", None, None, "")
+    assert not offline.primary.get_sensitive() and "restart" in offline.status.get_text()
     target = tmp/"offline-copy.json"
     offline.raw = b'{"status":"cancelled"}\n'
     with patch.object(Gtk, "FileChooserDialog") as chooser:

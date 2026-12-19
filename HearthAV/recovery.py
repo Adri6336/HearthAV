@@ -434,9 +434,20 @@ def result(doc):
     return doc
 
 
-def inspect(channel, fd, key):
+def inspect(channel, fd, key, *, pulse=None):
     try:
         socket.send_fds(channel, [os.fsencode(key)], [fd])
+        if pulse is not None:
+            # Large archives may take seconds. Keep the console responsive while
+            # preserving the original per-file deadline and one reply per file.
+            deadline = time.monotonic() + channel.gettimeout()
+            while True:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise TimeoutError()
+                if select.select([channel], [], [], min(left, 0.5))[0]:
+                    break
+                pulse()
         return result(packet(channel))
     except OSError:
         raise ValueError("Recovery worker failed or timed out") from None

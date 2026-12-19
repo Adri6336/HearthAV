@@ -33,6 +33,7 @@ class Console:
         self.terminal = os.isatty(0) and os.isatty(1)
         self.attrs = None
         self.info = None
+        self.stats = None
         self.device = "system"
 
     def __enter__(self):
@@ -96,11 +97,33 @@ class Console:
     def starting(self):
         self.progress(None)
 
+    def waiting(self, stats):
+        # The worker still has the file open. Drain its reply before allowing
+        # cancellation to close it and unwind the read-only mapping.
+        if self.key(0).lower() == b"q":
+            scan.cancel()
+        if scan.CANCELLED:
+            self.draw("Stopping the scan", stats, "Finishing the current file before releasing the drive.")
+        else:
+            self.draw("Inspecting the system drive", stats)
+
     def progress(self, stats):
+        # Keep the live counts, including the last reply received before Q.
+        self.stats = stats
         if self.key(0).lower() == b"q":
             scan.cancel()
         scan.checkpoint()
         self.draw("Starting the scanner" if stats is None else "Inspecting the system drive", stats)
+
+    def interrupted(self, error):
+        stopped = type(error) is ValueError and str(error) == "Cancelled"
+        message = ("Stopped by request." if stopped else
+                   "Incomplete scan. " + reports.text(str(error), 360))
+        result = dict(status="cancelled" if stopped else "failed", message=message)
+        if self.stats is not None:
+            result.update(partial=True, incomplete=True, scanner=self.info, **self.stats)
+            result["message"] += " Partial results only."
+        return result
 
     def finish(self, doc):
         end = time.monotonic() + 12
@@ -155,7 +178,10 @@ def inspect(root, ui):
     with contextlib.ExitStack() as workers:
         info, channel = workers.enter_context(scan.analyzer(ui.starting))
         ui.info = info
-        stats = scan.Walk(lambda fd, key: scan.inspect(channel, fd, key), progress=ui.progress)
+        def waiting():
+            ui.waiting(stats.d)
+
+        stats = scan.Walk(lambda fd, key: scan.inspect(channel, fd, key, pulse=waiting), progress=ui.progress)
         if not -3600 <= time.time() - info["db_time"] <= 72*3600:
             stats.record("gaps", "definitions", "Database age exceeds 72 hours or clock is incorrect")
         ui.progress(stats.d)
@@ -191,10 +217,7 @@ def main(root):
         try:
             result = inspect(root, ui)
         except (OSError, ValueError, subprocess.SubprocessError, RecursionError) as error:
-            stopped = type(error) is ValueError and str(error) == "Cancelled"
-            result = dict(status="cancelled" if stopped else "failed",
-                          message="Stopped by request." if stopped else
-                          "Incomplete scan. " + reports.text(str(error), 360))
+            result = ui.interrupted(error)
         doc = dict(format=reports.FORMAT, request=request, started_utc=start, finished_utc=scan.timestamp(),
                    device=ui.device, **result)
         raw = scan.encode(doc) + b"\n"

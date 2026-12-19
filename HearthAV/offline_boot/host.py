@@ -122,7 +122,9 @@ def boot_entry(original, request):
                  "resume=", "resume_offset=", "rootflags=", "console=", "debug")
     require(len(original) < 8192 and all(re.fullmatch(r"[a-zA-Z0-9_.,:/+=@-]+", a) and
             not a.startswith(forbidden) for a in args), "Custom boot options require independent recovery media.")
-    keep = [a for a in args if a not in ("splash", "quiet", "rw", "ro") and not a.startswith("loglevel=")]
+    # Keep the distro's quiet startup so kernel messages do not run into
+    # the native disk-unlock prompt. The scan draws directly on /dev/console.
+    keep = [a for a in args if a not in ("splash", "rw", "ro") and not a.startswith("loglevel=")]
     options = " ".join([*keep, "ro", "noresume", "plymouth.enable=0", "hearthav.scan=" + request])
     body = ("title HearthAV offline scan (one restart)\nlinux " + values["linux"] +
             "\ninitrd /EFI/hearthav-offline.img\noptions " + options + "\n")

@@ -41,12 +41,16 @@ def decode(raw, expected=None):
     check(doc.get("status") in ("complete", "failed", "cancelled", "skipped"))
     for key in ("device", "started_utc", "finished_utc", "message"):
         check(isinstance(doc.get(key), str) and len(doc[key]) <= 512)
-    if doc["status"] != "complete":
+    partial = doc.get("partial", False)
+    check(type(partial) is bool)
+    if partial:
+        check(doc["status"] in ("cancelled", "failed"))
+    elif doc["status"] != "complete":
         return doc
     for key in COUNTS:
         check(type(doc.get(key)) is int and 0 <= doc[key] < 2**63)
-    check(doc["submitted"] <= doc["regular"] and doc.get("incomplete") is bool(doc["gaps"]))
-    check(doc["submitted"] > 0 or doc["gaps"] > 0)
+    check(doc["submitted"] <= doc["regular"] and doc.get("incomplete") is (partial or bool(doc["gaps"])))
+    check(partial or doc["submitted"] > 0 or doc["gaps"] > 0)
     scanner = doc.get("scanner")
     check(isinstance(scanner, dict) and isinstance(scanner.get("engine"), str)
           and len(scanner["engine"]) <= 64)
@@ -70,8 +74,11 @@ def text(value, limit=256):
 
 def verdict(doc):
     if doc["status"] != "complete":
-        return {"cancelled": "Scan stopped", "skipped": "Offline scan did not run",
-                "failed": "Offline scan failed"}[doc["status"]]
+        title = {"cancelled": "Scan stopped", "skipped": "Offline scan did not run",
+                 "failed": "Offline scan failed"}[doc["status"]]
+        if doc.get("partial"):
+            title += " · possible threats found" if doc["matches"] else " · partial results"
+        return title
     title = ("Possible threats found" if doc["matches"] else
              "Review recommended" if doc["reviews"] else
              "Incomplete coverage" if doc["gaps"] else "No warnings in the files checked")

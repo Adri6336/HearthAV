@@ -127,6 +127,59 @@ class Reports(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Cancelled"):
                 console.progress({})
 
+    def test_cancel_during_large_file_waits_for_reply_before_unmount(self):
+        ui, channel = premount.Console(), Mock()
+        channel.gettimeout.return_value = 120
+        channel.recv.return_value = b'["",[]]'
+        scan = premount.scan
+        with patch.object(scan, "CANCELLED", False), patch.object(scan.socket, "send_fds") as send, \
+                patch.object(ui, "key", side_effect=[b"", b"q"]), patch.object(ui, "draw") as draw, \
+                patch.object(scan.select, "select", side_effect=[([], [], []), ([], [], []), ([channel], [], [])]):
+            reply = scan.inspect(channel, 10, "root/test", pulse=lambda: ui.waiting({"submitted": 32}))
+            self.assertEqual(reply, ["", []])
+            send.assert_called_once()
+            channel.recv.assert_called_once()
+            self.assertEqual(draw.call_args_list[0].args[0], "Inspecting the system drive")
+            self.assertEqual(draw.call_args.args[0], "Stopping the scan")
+            with self.assertRaisesRegex(ValueError, "Cancelled"):
+                scan.checkpoint()
+
+    def test_interruption_keeps_last_findings_without_an_all_clear(self):
+        ui = premount.Console()
+        self.assertNotIn("partial", ui.interrupted(ValueError("Cancelled")))
+        ui.info = json.loads(result())["scanner"]
+        walk = premount.scan.Walk(Mock())
+        with patch.object(ui, "key", return_value=b""), patch.object(ui, "draw"):
+            ui.progress(walk.d)
+        # A reply can arrive between the last redraw and the cancellation checkpoint.
+        walk.d.update(submitted=1, regular=1)
+        walk.record("matches", "root/root/test", "Test marker")
+        for exc, status in [(ValueError("Cancelled"), "cancelled"), (OSError("error"), "failed")]:
+            doc = reports.decode(result(**ui.interrupted(exc)))
+            self.assertEqual(doc["status"], status)
+            self.assertTrue(doc["partial"] and doc["incomplete"])
+            self.assertEqual(doc["submitted"], 1)
+            self.assertEqual(doc["first_matches"][0]["path"], "root/root/test")
+            self.assertIn("threats", reports.verdict(doc))
+
+    def test_partial_counts_are_validated(self):
+        for props in (dict(status="skipped"), dict(status="complete"), dict(matches=1),
+                      dict(incomplete=False), dict(submitted=-1), dict(partial="true")):
+            with self.assertRaises(ValueError):
+                reports.decode(result(**(dict(status="cancelled", incomplete=True, partial=True) | props)))
+        doc = reports.decode(result(status="cancelled", partial=True, incomplete=True, submitted=0))
+        self.assertIn("partial", reports.verdict(doc))
+
+    def test_console_ticks_do_not_extend_scan_timeout(self):
+        channel = Mock()
+        channel.gettimeout.return_value = 120
+        scan = premount.scan
+        with patch.object(scan.socket, "send_fds"), patch.object(scan.time, "monotonic", side_effect=[0, 1, 121]), \
+                patch.object(scan.select, "select", return_value=([], [], [])):
+            with self.assertRaisesRegex(ValueError, "timed out"):
+                scan.inspect(channel, 10, "root/test", pulse=Mock())
+            channel.recv.assert_not_called()
+
 
 class Startup(unittest.TestCase):
     source = ("title Pop!_OS\nlinux /EFI/Pop_OS-abc/vmlinuz.efi\ninitrd /EFI/Pop_OS-abc/initrd.img\n"
@@ -138,6 +191,7 @@ class Startup(unittest.TestCase):
         self.assertIn(b"root=UUID=abcd-1234", data)
         self.assertIn(b"nvidia_drm.modeset=1", data)
         self.assertNotIn(b"splash", data)
+        self.assertIn(b" quiet ", data)
         self.assertIn(b"hearthav.scan="+b"a"*32, data)
         self.assertNotIn(b"initrd.img", data)
         for invalid in (self.source+"options extra\n", self.source+"initrd /another\n",
