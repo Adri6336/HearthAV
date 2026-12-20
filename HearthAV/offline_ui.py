@@ -258,8 +258,17 @@ class Offline:
             if doc["matches"] or doc["reviews"] or doc["gaps"]:
                 self.body.add(label("Keep flagged files closed. Findings are indicators, and some files "
                                     "may need another scan. Treat names and reasons as untrusted text.", "muted"))
-            for name, group in zip(("Matches", "Review", "Coverage gaps"), reports.GROUPS):
-                items = doc["first_" + group]
+            known = []
+            if doc.get("reference"):
+                known.append(f"{doc['reference']:,} in the Pop!_OS 22.04 NVIDIA image")
+            if doc.get("sources"):
+                known.append(f"{doc['sources']:,} in HearthAV source code")
+            if known:
+                self.body.add(label("Other indicators match " + " and ".join(known) +
+                                    ". File paths, content and permissions also matched.", "muted"))
+            for name, group in (("Matches", "matches"), ("Review", "reviews"), ("Coverage gaps", "gaps"),
+                                ("Pop!_OS indicators", "reference"), ("HearthAV source code", "sources")):
+                items = doc.get("first_" + group)
                 if not items:
                     continue
                 expander = Gtk.Expander(label=f"{name}   ·   showing {len(items)} of {doc[group]:,}")

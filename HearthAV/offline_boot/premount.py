@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Read-only early boot scan of the already resolved, still unmounted system volume."""
 import contextlib
+import json
 import os
 from pathlib import Path
 import re
 import resource
 import select
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -26,6 +28,135 @@ import offline_report as reports
 import recovery as scan
 
 
+def worker_count():
+    """Reserve space for Linux, extraction and the boot image before adding engines."""
+    with open("/proc/meminfo", encoding="ascii") as stream:
+        mib = next((int(line.split()[1]) // 1024 for line in stream
+                    if line.startswith("MemAvailable:")), 0)
+    return max(1, min(6, len(os.sched_getaffinity(0)), (mib - 1536) // 1536))
+
+
+def start_workers(stack, count, pulse):
+    # Spawn every worker before mounting the volume. They inherit no target
+    # descriptors and each owns an isolated engine, socket and temporary directory.
+    channels = [stack.enter_context(scan.worker_channel()) for _ in range(count)]
+    pending = set(channels)
+    deadline = time.monotonic() + 560
+    info = None
+    while pending:
+        pulse()
+        scan.require(time.monotonic() < deadline, "Scanner startup timed out")
+        for channel in select.select(list(pending), [], [], 1)[0]:
+            started = scan.greeting(scan.packet(channel))
+            scan.require(info is None or started == info, "Inconsistent offline scanners")
+            info = started
+            channel.settimeout(240)
+            pending.remove(channel)
+    return info, channels
+
+
+class OfflineWalk(scan.Walk):
+    """Exactly one pinned regular file in flight per channel, with no stale replies."""
+    def __init__(self, channels, ui, reference, sources=None):
+        super().__init__(None, progress=ui.progress)
+        self.ui = ui
+        self.idle = list(channels)
+        self.active = {}
+        self.reference = reference
+        self.sources = sources or {}
+        self.d.update(workers=len(channels), reference=0, first_reference=[],
+                      sources=0, first_sources=[])
+
+    def submit(self, fd, key, st):
+        while not self.idle:
+            self.receive()
+        scan.checkpoint()
+        channel = self.idle.pop()
+        pinned = os.dup(fd)
+        try:
+            socket.send_fds(channel, [os.fsencode(key)], [pinned])
+            self.active[channel] = (time.monotonic() + channel.gettimeout(), pinned, key, st)
+        except OSError:
+            os.close(pinned)
+            raise ValueError("Could not dispatch offline file") from None
+
+    def receive(self):
+        deadline = min(item[0] for item in self.active.values())
+        left = deadline - time.monotonic()
+        scan.require(left > 0, "Recovery worker timed out")
+        try:
+            ready = select.select(list(self.active), [], [], min(0.5, left))[0]
+        except OSError:
+            raise ValueError("Offline worker unavailable") from None
+        for channel in ready:
+            expiration, fd, key, st = self.active.pop(channel)
+            try:
+                scan.require(time.monotonic() <= expiration, "Recovery worker timed out")
+                digest, findings = scan.result(scan.packet(channel))
+                try:
+                    self.complete(fd, key, st, digest, findings)
+                except OSError as exc:
+                    self.record("gaps", key, f"Entry access failed (errno {exc.errno})")
+            except OSError:
+                raise ValueError("Offline worker failed") from None
+            finally:
+                os.close(fd)
+            self.idle.append(channel)
+        if time.monotonic() - self.last >= 0.5:
+            self.ui.waiting(self.d)
+            self.last = time.monotonic()
+
+    def recognized(self, fd, key, st, digest, findings):
+        # Never classify a match, an error or a partial verdict as expected.
+        if (not digest or st.st_nlink != 1 or st.st_mode & 0o6022 or scan.PROTECTED.fullmatch(key)
+                or any(kind in ("match", "error") or " / incomplete: " in reason
+                       for kind, reason in findings)):
+            return None
+        reasons = sorted(reason for kind, reason in findings if kind == "review")
+        if not reasons:
+            return None
+        if (not st.st_uid and not st.st_gid
+                and self.reference.get(key) == [digest, stat.S_IMODE(st.st_mode), reasons]):
+            group = "reference"
+        elif (stat.S_IMODE(st.st_mode) == 0o644 and len(reasons) == len(findings)
+              and self.sources.get(key) == [st.st_uid, st.st_gid, digest, reasons]):
+            group = "sources"
+        else:
+            return None
+        try:
+            return group if not os.listxattr(fd) else None
+        except OSError:
+            return None
+
+    def complete(self, fd, key, st, digest, findings):
+        # Enrich only after the full scanner reply. Check file stability before
+        # recording either group, preserving any separate coverage warnings.
+        group = self.recognized(fd, key, st, digest, findings)
+        if not group:
+            return super().complete(fd, key, st, digest, findings)
+        super().complete(fd, key, st, digest, [(k, r) for k, r in findings if k != "review"])
+        for kind, reason in findings:
+            if kind == "review":
+                self.d[group] += 1
+                self.d["first_" + group].append(dict(path=key, reason=reason, sha256=digest))
+
+    def run(self, root):
+        try:
+            try:
+                self.walk(root, "root", os.fstat(root).st_dev)
+            except ValueError as exc:
+                if not scan.CANCELLED or str(exc) != "Cancelled":
+                    raise
+            # Q prevents new requests. Finish the bounded in-flight set and
+            # retain the results, including any matches, before releasing it.
+            while self.active:
+                self.receive()
+        finally:
+            for _, fd, _, _ in self.active.values():
+                os.close(fd)
+            self.active.clear()
+
+
 class Console:
     """An ANSI console needs neither a graphics stack nor the user's profile."""
     def __init__(self):
@@ -33,6 +164,7 @@ class Console:
         self.terminal = os.isatty(0) and os.isatty(1)
         self.attrs = None
         self.info = None
+        self.workers = 1
         self.stats = None
         self.device = "system"
 
@@ -81,7 +213,8 @@ class Console:
             "  Files checked   {submitted:>12,}       Folders       {directories:>12,}".format(**counts),
             "  Matches         {matches:>12,}       For review    {reviews:>12,}".format(**counts),
             "  Coverage gaps   {gaps:>12,}       GiB seen      {:>12.2f}".format(counts["bytes"]/1024**3, **counts),
-            "",
+            "  Pop!_OS signals {:>12,}       Workers       {:>12}".format(data.get("reference", 0), self.workers),
+            "  HearthAV source {:>12,}".format(data.get("sources", 0)),
             "  \033[1;31m" + line + "\033[0m   Regular files on this volume only",
             "",
             "  " + hint[:73],
@@ -103,7 +236,7 @@ class Console:
         if self.key(0).lower() == b"q":
             scan.cancel()
         if scan.CANCELLED:
-            self.draw("Stopping the scan", stats, "Finishing the current file before releasing the drive.")
+            self.draw("Stopping the scan", stats, "Finishing active files before releasing the drive.")
         else:
             self.draw("Inspecting the system drive", stats)
 
@@ -174,14 +307,19 @@ def inspect(root, ui):
     prepare()
     path, dev = verify_root(root)
     ui.device = str(path)
+    ui.workers = worker_count()
     ui.draw("Starting the scanner")
+    indexes = []
+    for name in ("reference.json", "sources.json"):
+        metadata = HERE / name
+        scan.trusted(metadata, readonly=True)
+        index = json.loads(metadata.read_bytes())
+        scan.require(isinstance(index, dict), "Invalid software reference")
+        indexes.append(index)
     with contextlib.ExitStack() as workers:
-        info, channel = workers.enter_context(scan.analyzer(ui.starting))
+        info, channels = start_workers(workers, ui.workers, ui.starting)
         ui.info = info
-        def waiting():
-            ui.waiting(stats.d)
-
-        stats = scan.Walk(lambda fd, key: scan.inspect(channel, fd, key, pulse=waiting), progress=ui.progress)
+        stats = OfflineWalk(channels, ui, *indexes)
         if not -3600 <= time.time() - info["db_time"] <= 72*3600:
             stats.record("gaps", "definitions", "Database age exceeds 72 hours or clock is incorrect")
         ui.progress(stats.d)
@@ -191,8 +329,8 @@ def inspect(root, ui):
             scope.callback(folder.rmdir)
             mapped, number = scan.new_mapping(scope, dev)
             fd = scan.mount(scope, "root", mapped, number, folder)
-            scope.callback(workers.close)
-            stats.walk(fd, "root", os.fstat(fd).st_dev)
+            scope.enter_context(workers.pop_all())
+            stats.run(fd)
             if not stats.d["submitted"]:
                 stats.record("gaps", "root", "No non-empty regular files inspected")
             ui.draw("Closing the read-only scan", stats.d, "Releasing scanner and device handles…")

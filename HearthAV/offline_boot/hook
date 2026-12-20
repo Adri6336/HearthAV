@@ -9,6 +9,8 @@ app=/usr/lib/hearthav-premount
 # Keep the copied application independent of /usr on the target.
 install -d -m 755 "$DESTDIR$app" "$DESTDIR/var/lib/clamav" "$DESTDIR/etc"
 install -m 644 "$base"/runtime/*.py "$base/offline_report.py" "$DESTDIR$app/"
+install -m 644 "$base/runtime/reference.json" "$DESTDIR$app/"
+install -m 644 "$CONFDIR/hearthav-sources" "$DESTDIR$app/sources.json"
 install -m 644 "$CONFDIR/hearthav-request" "$DESTDIR$app/request"
 copy_exec "$base/runtime/hearth-engine" "$app/hearth-engine"
 copy_exec /usr/bin/unshare

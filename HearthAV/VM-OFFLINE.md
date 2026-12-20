@@ -22,6 +22,58 @@ Both runs went from [preparation](qa/offline-uefi/prepared.png) through [read-on
 
 The return service succeeded, removed both temporary EFI files and cleared the pending records. The normal loader, entry, kernel, initrd and test file retained their original hashes. For the updated run the in-memory report, saved report and private copy were byte-identical at 141,268 bytes with SHA-256 `218a361ae017e514abc2ca350cf29f373bc20f8ed3578db35ad52aeb79d91121`.
 
+## Parallel scan retest on December 19, 2026
+
+The previous guest disks had been discarded. A fresh guest used the same encrypted layout, six vCPUs, 12 GiB of RAM, kernel, signature database and test file. The cached Pop!_OS 22.04 LTS NVIDIA ISO matched the [System76 download checksum](https://system76.com/download-pop/) `2b622525da3fd4deb913540810ffe68651a529acd57bcf44bb7f69df6161fec0`. The software installation and generated files changed slightly between tests. These are individual runs, with times from the scan report excluding preparation, disk unlock, the summary countdown and OS startup.
+
+| Run | Scan time | Files checked | GiB seen | Matches | Review | Pop!_OS | HearthAV source | Gaps |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Previous build | 87 min 33 s | 177,296 | 9.11 | 1 | 488 | — | — | 238 |
+| [Preview 4](qa/offline-uefi/parallel.png) | 18 min 08 s | 177,286 | 9.09 | 1 | 122 | 378 | — | 33 |
+| [Preview 5](qa/offline-uefi/preview5.png) | 18 min 13 s | 177,296 | 9.10 | 1 | 50 | 378 | 72 | 32 |
+
+Preview 5 ran **4.81 times as fast**, saving 69 min 20 s. It submitted all 177,296 nonempty regular files on the root volume. There were 10,301 empty files, 29,271 links and 12 special entries. Six separate workers loaded the same 3,628,218 signatures and scanned open files concurrently. The scanner still used the private read-only mount and the native engines reported Landlock ABI 7.
+
+### What triggered review
+
+The original JSON kept only 256 of 488 review details. To investigate the missing context, we replayed the old static checks on 176,777 nonempty regular files from the ISO under `usr`, `etc`, `var`, `boot` and `opt`. Among the 411 indicators on 382 files were 155 capability combinations, 112 recovered-text signals and 63 deep binary signals. Common sources included firmware, Tcl data, certificates, package metadata and documentation. A comparison by path and exact reason retained all 411 indicators and added 10 with expanded inspection. Static gaps fell from 197 to 28. This replay did not include ClamAV, installed applications or generated files.
+
+Both new VM runs retained **500 heuristic indicators** and one EICAR match. All 501 path-and-reason pairs agreed between the two reports, including repeat counts. Of these, 496 also had identical SHA-256 digests. The remaining five were on the rebuilt installer, `engine.c` and two package status files that changed during the update.
+
+- The [first retest](qa/offline-uefi/parallel-report.png) separated 378 indicators across 349 exact distribution files. Of the 122 remaining indicators, 80 came from files matching the HearthAV build.
+- The [final report](qa/offline-uefi/preview5-report.png) also separated 72 expected indicators across 19 [HearthAV sources](qa/offline-uefi/preview5-source.png). Both groups were checked against their packaged indexes. They remain inspectable and exportable. See the [matching conditions](OFFLINE-STARTUP.md#read-the-result).
+- All 50 remaining review items on 37 files were examined by comparing hashes with the ISO and build artifacts. Of these, 39 matched 31 distribution files, including firmware, system configuration and package metadata. Eight matched the installer and two compiled HearthAV programs. Three were capability signals in the local manual index and the current and previous dpkg status files. These files remain visible for review. A matching digest alone cannot establish that software is safe in its current context.
+
+The 89.8% reduction describes items requiring review. It does not measure a false-positive rate or establish malware recall. These tests used a stock OS, synthetic regression cases and a harmless test signature.
+
+### Where coverage still stops
+
+The original 238 gap count included 109 ZIP directory warnings, 91 sampled binaries, 32 incomplete embedded-content checks, two sampled scripts and two Firefox timeouts. The saved summary did not identify the other two. The replay accounted for 106 of 108 distribution ZIP warnings by checking larger directories and matching signed data descriptors. The additional contiguous static pass covered 62 more binaries and one script in that replay.
+
+The final **32 gaps on 30 files** were all present in the GUI and export.
+
+| Count | Remaining check |
+| ---: | --- |
+| 26 | Binaries larger than the contiguous static budget, including Firefox's `libxul.so`. Eight windows were checked. |
+| 1 | The desktop installer exceeded the script budget. The sampled checks and embedded-content review still found indicators. |
+| 4 | Two encrypted firmware archives, `X3fw.ncf` and `X3fw-pxe.ncf`, each generated both a ZIP metadata gap and a ClamAV encryption warning. |
+| 1 | Embedded-content review was incomplete on Firefox's `browser/omni.ja`. The engine reports a combined layer, byte or read limit. |
+
+No ClamAV timeout remained in the final run. The first retest still had one on `browser/omni.ja`. The final companion increased the offline time limit from 120 to 180 seconds and the embedded prefix budget from 32 to 64 MiB. The firmware and Firefox gaps still make the overall result incomplete.
+
+### Return and export verification
+
+Both runs went through desktop [preparation](qa/offline-uefi/preview5-ready.png), PolicyKit, the one-time UEFI entry, LUKS unlock, [read-only inspection](qa/offline-uefi/preview5-running.png) and [return to the desktop](qa/offline-uefi/preview5-return.png). Both identified `/root/offline-check/eicar-test.txt` as `Eicar-Test-Signature`. The return service succeeded, the temporary EFI and request files were removed, and the original boot and test-file hashes matched.
+
+The first private export survived a normal reboot. The GUI protected it when the same filename was selected again. Saving to `HearthAV-second.json` produced a mode `0600` copy identical to the in-memory result and the mode `0400` saved report. The final report was 126,690 bytes with SHA-256 `162da2190a59d635b733d0b9bcdeddc669f81d216a76861613a3f731288fa7bc`. After the next normal reboot the selected entry was `pop_os-current.conf`, the one-time request was gone and the saved report still matched the private copy.
+
+The 414 local regression tests passed, including out-of-order replies, cancellation, source and distribution matching, metadata changes, streamed ZIPs and failed reads. The GTK checks exercised both recognized-file sections. Native verdict tests passed for both desktop and boot builds.
+
+| Tested preview 5 artifact | SHA-256 |
+| --- | --- |
+| Desktop installer | `a9fcf57973f543c4f6ca6213e1e4fafe642f4aa9ff4204bc504e24edfdec4242` |
+| Debian offline companion | `37bae9a19a37b0acb7eb6cbdf53b44a803da603c312d85dfd8f2bbd604c14b2a` |
+
 ## Repeat the test
 
 1. Take a snapshot of a disposable guest. Install the matching desktop and offline preview packages. Choose **Unified protection** and leave background checks on. Allow the installer to finish its scanner self-test.

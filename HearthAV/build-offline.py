@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Build an optional root-owned Debian companion. Never install or edit the active boot loader."""
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
@@ -14,6 +16,34 @@ RUNTIME = ("recovery.py", "scanner.py", "inspection.py", "mountpolicy.py", "pres
            "hearthprobe.py", "hearthprobe_containers.py", "hearthprobe_deobfuscate.py",
            "hearthprobe_acg.py", "hearthprobe_binary.py", "hearthprobe_ml.py")
 UNIT = "hearthav-offline.service"
+
+
+def source_index():
+    """Pin only the source code and exact static indicators of this build."""
+    sys.path.insert(0, str(ROOT))
+    import portable
+    import scanner
+    from offline_report import SOURCE_LIMIT
+
+    sources = {"desktop": {}, "runtime": {}}
+    names = portable.sources()
+    for name in sorted(names | set(RUNTIME)):
+        if not name.endswith(".py") and name != "engine.c":
+            continue
+        with (ROOT/name).open("rb") as stream:
+            fd = stream.fileno()
+            st = os.fstat(fd)
+            findings = scanner.inspect_static(Path(name), fd, st, offline=True)
+            if not findings or any(kind != "review" for kind, _ in findings):
+                continue
+            item = [scanner.digest(fd, st.st_size), sorted(reason for _, reason in findings)]
+            if name in names:
+                sources["desktop"][name] = item
+            if name in RUNTIME:
+                sources["runtime"][name] = item
+    if sum(len(v[1]) for group in sources.values() for v in group.values()) > SOURCE_LIMIT:
+        raise ValueError("Too many source indicators")
+    return sources
 
 
 def build(dest, headers=None):
@@ -35,12 +65,14 @@ def build(dest, headers=None):
         for name in ("build.sh", "engine.c"):
             shutil.copy(ROOT/name, work)
         subprocess.run(["sh", str(Path(work)/"build.sh"), *([str(headers.resolve())] if headers else [])],
-                       check=True)
+                       check=True, env={**os.environ, "HEARTH_OFFLINE_BUILD": "1"})
         shutil.copyfile(Path(work)/"hearth-engine", scanner/"hearth-engine")
         (scanner/"hearth-engine").chmod(0o755)
         for name in RUNTIME:
             shutil.copyfile(ROOT/name, scanner/name)
         shutil.copyfile(BOOT/"premount.py", scanner/"premount.py")
+        shutil.copyfile(BOOT/"reference.json", scanner/"reference.json")
+        (lib/"sources.json").write_text(json.dumps(source_index(), sort_keys=True))
         shutil.copyfile(ROOT/"offline_report.py", lib/"offline_report.py")
         for name in ("hook", "premount", "host.py"):
             shutil.copyfile(BOOT/name, lib/name)
@@ -49,7 +81,7 @@ def build(dest, headers=None):
         shutil.copyfile(BOOT/UNIT, units/UNIT)
         (wants/UNIT).symlink_to("../"+UNIT)
         (stage/"DEBIAN/control").write_text(f"""Package: hearthav-offline
-Version: 4.1.0~preview3
+Version: 4.1.0~preview5
 Architecture: {arch}
 Maintainer: HearthAV contributors <hearthav@localhost>
 Priority: optional

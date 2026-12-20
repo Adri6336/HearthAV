@@ -24,6 +24,7 @@ cp /usr/bin/busybox guest/bin/
 ln -s busybox guest/bin/sh
 request=0123456789abcdef0123456789abcdef
 echo "$request" > config/hearthav-request
+echo '{}' > config/hearthav-sources
 echo "Harmless test document" > sample/welcome.txt
 truncate -s 32M root.ext4
 mkfs.ext4 -q -F -d sample -U aabbccdd-1234-4567-babe-123456789abc root.ext4

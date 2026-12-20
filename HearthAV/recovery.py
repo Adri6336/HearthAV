@@ -377,8 +377,11 @@ def worker():
     sys.path.insert(0, str(HERE))
     import scanner  # Only trusted recovery modules. Never imported in the elevated helper.
     # Boot guests can be CPU-emulated and have no warm filesystem cache.
-    options = {"startup_timeout": 540} if HERE == Path("/usr/lib/hearthav-premount") else {}
+    boot = HERE == Path("/usr/lib/hearthav-premount")
+    options = {"startup_timeout": 540} if boot else {}
     with socket.socket(fileno=0) as channel, scanner.Engine(**options) as engine:
+        if boot:
+            engine.sock.settimeout(205)  # Offline ClamAV budget plus IPC and cleanup.
         channel.sendall(encode(engine.info))
         while True:
             name, fds, flags, _ = socket.recv_fds(channel, 4096, 1)
@@ -391,7 +394,10 @@ def worker():
                 st = os.fstat(fd)
                 require(stat.S_ISREG(st.st_mode), "Invalid file type received")
                 key = os.fsdecode(name)
-                findings = scanner.inspect_static(Path(key), fd, st)
+                try:
+                    findings = scanner.inspect_static(Path(key), fd, st, offline=boot)
+                except OSError:
+                    findings = [("error", "Static inspection read failed")]
                 if 0 < st.st_size <= MAX_FILE:
                     item = engine.scan(fd)
                     if item:
@@ -399,7 +405,10 @@ def worker():
                 digest = ""
                 if st.st_size <= MAX_FILE and (
                         PROTECTED.fullmatch(key) or any(k in ("match", "review") for k, _ in findings)):
-                    digest = scanner.digest(fd, st.st_size)
+                    try:
+                        digest = scanner.digest(fd, st.st_size)
+                    except OSError:
+                        findings.append(("error", "File digest read failed"))
                 channel.sendall(encode([digest, findings]))
             except OSError:
                 channel.sendall(encode(["", [["error", "File read failed"]]]))
@@ -454,7 +463,8 @@ def inspect(channel, fd, key, *, pulse=None):
 
 
 @contextlib.contextmanager
-def analyzer(pulse=None):
+def worker_channel():
+    """Launch without waiting so offline workers can load signatures concurrently."""
     channel, child = socket.socketpair(type=socket.SOCK_SEQPACKET)
     with channel, child:
         with subprocess.Popen([*PYTHON, "--worker"], stdin=child, stdout=subprocess.DEVNULL,
@@ -462,21 +472,12 @@ def analyzer(pulse=None):
                               close_fds=True, user=65534, group=65534, extra_groups=[]) as proc:
             child.close()
             try:
-                channel.settimeout(180)
-                if pulse is not None:
-                    deadline = time.monotonic() + 560
-                    try:
-                        while not select.select([channel], [], [], 1)[0]:
-                            pulse()
-                            require(time.monotonic() < deadline, "Scanner startup timed out")
-                    except BaseException:
-                        # No target has been mounted yet. Stop the worker and its engine together.
-                        with contextlib.suppress(ProcessLookupError):
-                            os.killpg(proc.pid, signal.SIGKILL)
-                        raise
-                info = greeting(packet(channel))
-                channel.settimeout(120)
-                yield info, channel
+                yield channel
+            except BaseException:
+                # Do not wait for hung parsers or a partially started database.
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(proc.pid, signal.SIGKILL)
+                raise
             finally:
                 channel.close()
                 try:
@@ -486,6 +487,20 @@ def analyzer(pulse=None):
                     proc.wait()
                     raise ValueError("Recovery worker failed to stop") from None
             require(proc.returncode == 0, "Recovery worker closed unexpectedly")
+
+
+@contextlib.contextmanager
+def analyzer(pulse=None):
+    with worker_channel() as channel:
+        channel.settimeout(180)
+        if pulse is not None:
+            deadline = time.monotonic() + 560
+            while not select.select([channel], [], [], 1)[0]:
+                pulse()
+                require(time.monotonic() < deadline, "Scanner startup timed out")
+        info = greeting(packet(channel))
+        channel.settimeout(120)
+        yield info, channel
 
 
 def _finding_priority(group, key, reason):
@@ -552,29 +567,34 @@ class Walk:
         try:
             if not os.path.samestat(st, os.fstat(fd)):
                 raise OSError("Identity mismatch")
-            digest, findings = self.scan(fd, key)
-            now = os.fstat(fd)
-            if (now.st_size, now.st_mtime_ns, now.st_ctime_ns) != (
-                    st.st_size, st.st_mtime_ns, st.st_ctime_ns):
-                raise OSError("File changed")
-            self.d["submitted"] += 1
-            if PROTECTED.fullmatch(key):
-                if digest and len(self.d["protected_files"]) < 128:
-                    self.d["protected_files"][safe_text(key)] = dict(
-                        bytes=st.st_size, sha256=digest,
-                        uid=st.st_uid, gid=st.st_gid,
-                        mode=oct(st.st_mode & 0o7777))
-                else:
-                    self.record("gaps", key, "Missing protected digest or protected record limit")
-            if st.st_size > MAX_FILE and not any(kind == "limit" for kind, _ in findings):
-                self.record("gaps", key, "Over 256 MiB, no ClamAV inspection", st=st)
-            for kind, reason in findings:
-                group = {"match": "matches", "review": "reviews"}.get(kind, "gaps")
-                self.record(group, key, reason, digest, st)
-                if kind == "review" and " / incomplete: " in reason:
-                    self.record("gaps", key, "Incomplete scanner verdict", digest, st)
+            self.submit(fd, key, st)
         finally:
             os.close(fd)
+
+    def submit(self, fd, key, st):
+        self.complete(fd, key, st, *self.scan(fd, key))
+
+    def complete(self, fd, key, st, digest, findings):
+        now = os.fstat(fd)
+        if (now.st_size, now.st_mtime_ns, now.st_ctime_ns) != (
+                st.st_size, st.st_mtime_ns, st.st_ctime_ns):
+            raise OSError("File changed")
+        self.d["submitted"] += 1
+        if PROTECTED.fullmatch(key):
+            if digest and len(self.d["protected_files"]) < 128:
+                self.d["protected_files"][safe_text(key)] = dict(
+                    bytes=st.st_size, sha256=digest,
+                    uid=st.st_uid, gid=st.st_gid,
+                    mode=oct(st.st_mode & 0o7777))
+            else:
+                self.record("gaps", key, "Missing protected digest or protected record limit")
+        if st.st_size > MAX_FILE and not any(kind == "limit" for kind, _ in findings):
+            self.record("gaps", key, "Over 256 MiB, no ClamAV inspection", st=st)
+        for kind, reason in findings:
+            group = {"match": "matches", "review": "reviews"}.get(kind, "gaps")
+            self.record(group, key, reason, digest, st)
+            if kind == "review" and " / incomplete: " in reason:
+                self.record("gaps", key, "Incomplete scanner verdict", digest, st)
 
     def walk(self, parent, prefix, dev, depth=0):
         self.d["directories"] += 1

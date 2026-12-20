@@ -76,6 +76,20 @@ def check(window, tmp, capture):
         assert not offline_ui.from_offline_boot()
     offline.display(offline_ui.NORMAL_BOOT, "", None, None, "")
     assert not offline.primary.get_sensitive() and "restart" in offline.status.get_text()
+    report = dict(status="complete", finished_utc="2026-01-01", started_utc="2026-01-01",
+                  device="demo", bytes=5, submitted=1, regular=1, matches=0, reviews=0,
+                  gaps=0, empty=0, symlinks=0, special=0, reference=1,
+                  first_reference=[dict(path="root/usr/example", reason="Example")],
+                  scanner=dict(engine="1.5", database=1, signatures=123, db_time=1))
+    offline.display("", "", report, b"{}", "")
+    sections = [item for item in offline.body.get_children() if isinstance(item, Gtk.Expander)]
+    assert len(sections) == 1 and "Pop!_OS" in sections[0].get_label()
+    sections[0].set_expanded(True)
+    assert "Pop!_OS" in window.offline_link.get_label()
+    report.update(sources=1, first_sources=[dict(path="root/usr/lib/example", reason="Sample")])
+    offline.display("", "", report, b"{}", "")
+    sections = [item for item in offline.body.get_children() if isinstance(item, Gtk.Expander)]
+    assert len(sections) == 2 and "HearthAV source" in sections[1].get_label()
     target = tmp/"offline-copy.json"
     offline.raw = b'{"status":"cancelled"}\n'
     with patch.object(Gtk, "FileChooserDialog") as chooser:

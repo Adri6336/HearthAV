@@ -6,6 +6,12 @@ This **unsigned preview** is for a disposable Linux test system. Keep a snapshot
 
 HearthAV opens the resolved **ext4 root volume** through a read-only device mapping before the normal root mount. It examines regular files, including those belonging to other users. It skips links and special entries. Separate filesystems such as a separate home partition, boot volume and EFI partition are outside the scan. No files are quarantined or repaired at startup.
 
+The boot scanner uses one to six workers according to available memory and CPUs. Each worker loads the same signature database before the volume is mounted and handles one open file at a time. Completion order can vary. Pressing **Q** stops dispatch and lets in-flight files finish. A failed worker, inconsistent database or expired worker deadline interrupts the scan.
+
+The offline scanner keeps the standard static samples and adds a contiguous pass for sampled binaries up to 32 MiB and scripts up to 8 MiB. Larger files still have sampling limits. The signature scan accepts nonempty files up to 256 MiB. Individual checks have additional limits, including HearthProbe's own analysis budgets.
+
+Offline ZIP metadata inspection accepts up to 8,192 entries and 512 KiB of directory data. It checks streamed entries with signed 32-bit data descriptors against the directory and local headers. Encrypted or ambiguous directories can still produce gaps. During ClamAV scanning the extra embedded-content check examines up to 64 KiB per layer, 8,192 layers and 64 MiB total. ClamAV has a 180-second per-file time budget in the boot build.
+
 ### Compatibility
 
 - A Debian-family amd64 desktop with Python 3.10+, systemd 249+, UEFI, systemd-boot, initramfs-tools, PolicyKit, libclamav12 and the local FreshClam databases. The kernel needs device mapper, private mount and network namespaces, seccomp and Landlock ABI 3 or newer.
@@ -26,6 +32,12 @@ HearthAV opens the resolved **ext4 root volume** through a read-only device mapp
 ## Read the result
 
 **Matches** indicate possible threats. **Review** lists other findings. Keep flagged files closed. **Coverage gaps** include unreadable files, size limits, or definitions older than 72 hours. The report retains totals and up to 256 prioritized details per category. A scan can have both findings and gaps. A stopped, failed, skipped or unreadable scan gives no all-clear.
+
+**Pop!_OS indicators** lists heuristic findings that also occur on a specific [System76 installation image](https://system76.com/download-pop/). The companion carries an index of exact paths under `/usr` and `/var/lib/apt/lists`, SHA-256 digests, modes and complete review reason lists. Only root-owned, single-link files with no extended attributes, set-ID bits or group/other write access qualify. Signatures and static checks run before comparison. An extra reason, a signature match, an inspection error or a protected path keeps a file in the ordinary results. Coverage gaps remain visible. Identical software can still be vulnerable or misused.
+
+**HearthAV source code** separates expected signals in the scanner’s own rules from other reviews. At build time the companion records source hashes and static review reasons. At preparation it selects exact paths in the root-owned runtime and the requesting account’s desktop installation under `/home`. A source must match the expected owner and group, mode `0644`, one link, no extended attributes, SHA-256 and complete list of reasons. A limit, error, match or unexpected reason keeps the observations in the ordinary groups. There is no directory-wide exception. The installer and compiled programs remain subject to ordinary review.
+
+The JSON fields `reference` and `first_reference` hold the distribution count and details. The corresponding source fields are `sources` and `first_sources`. Each recognized indicator retains the path, reason and digest. Add `reviews`, `reference` and `sources` to compare raw heuristic totals. Older reports can omit the extra groups. A different release or a package update may match fewer entries.
 
 If the scanner stops after inspection begins, **partial results** preserve the findings it received up to that point. Run a new scan for the remaining files. The viewer uses Linux paths. In the JSON report the first `root/` identifies the volume, so `root/root/test.txt` corresponds to `/root/test.txt`.
 
@@ -49,8 +61,10 @@ python3 -B sound_design/render.py
 python3 -IB build-core.py --unified "$work/core"
 python3 -IB build-setup.py --core "$work/core" "$work/HearthAV-Setup.run"
 python3 -IB build-offline.py "$work/HearthAV-Offline-amd64.deb"
-python3 -B -m unittest test_alloy test_recovery
+python3 -B -m unittest test_alloy test_recovery test_offline_parallel test_archive_stores
 ~~~
+
+The optional index check uses the original Pop!_OS 22.04 LTS NVIDIA disc, 7-Zip and squashfs-tools. Run `python3 -IB offline_boot/build_reference.py --check /path/to/disc.iso` as an ordinary user. It verifies the pinned SHA-256 before extraction, needs temporary space for the disc and expanded files, and runs the standard static checks over the distribution trees. Omitting `--check` rebuilds the index. No reference data is taken from the scanned volume.
 
 The [QEMU smoke test](offline_boot/test-vm.sh) takes the companion, a readable kernel image and its matching kernel release. It needs local definitions, initramfs-tools, BusyBox, cpio, sfdisk, e2fsprogs, QEMU and a kernel with built-in virtio-blk, device mapper, ext4 and serial console support.
 

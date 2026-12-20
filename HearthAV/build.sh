@@ -11,6 +11,7 @@ if [ "$#" -gt 0 ]; then
   lib=-l:libclamav.so.12
   set -- -I"$1/usr/include" -I"$1/usr/include/$(cc -dumpmachine)"
 fi
+if [ "${HEARTH_OFFLINE_BUILD:-}" = 1 ]; then set -- -DHEARTH_OFFLINE "$@"; fi
 cc -std=c11 -O2 -Wall -Wextra -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
   -fPIE -pie -Wl,-z,relro,-z,now,-z,noexecstack "$@" engine.c "$lib" -o "$out"
 chmod 0755 "$out"

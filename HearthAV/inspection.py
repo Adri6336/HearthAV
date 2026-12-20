@@ -276,6 +276,7 @@ _ZIP_LOCAL = struct.Struct("<4s5H3I2H")
 _ZIP_ENTRIES = 32
 _ZIP_DIRECTORY = 65536
 _ZIP_NAME = 1024
+_ZIP_DESCRIPTOR = struct.Struct("<4sIII")
 _KEYS = {b"id_ed25519", b"id_ed25519_sk", b"id_ecdsa", b"id_ecdsa_sk", b"id_rsa"}
 
 
@@ -305,15 +306,15 @@ def _private_collection(files):
     return (paired or "ssh" in names) and families >= 3
 
 
-def archive_stores(fd, size, head, *, require_complete=False):
+def archive_stores(fd, size, head, *, require_complete=False, extended=False):
     """A missing review signal alone never establishes inspection coverage."""
-    result = _archive_stores(fd, size, head)
+    result = _archive_stores(fd, size, head, extended=extended)
     if require_complete and result is None:
         raise OSError(ARCHIVE_PARTIAL)
     return bool(result)
 
 
-def _archive_stores(fd, size, head):
+def _archive_stores(fd, size, head, *, extended=False):
     """Review only compact, internally consistent classic ZIP directories.
 
     The scanner already holds a regular read-only descriptor and head sample.
@@ -337,8 +338,9 @@ def _archive_stores(fd, size, head):
     if at < 0 or at + _ZIP_END.size > tail:
         return None
     _, disk, start, here, count, length, offset, comment = _ZIP_END.unpack_from(end, at)
+    max_entries, max_directory = (8192, 512 * 1024) if extended else (_ZIP_ENTRIES, _ZIP_DIRECTORY)
     if (at + _ZIP_END.size + comment != tail or disk or start or here != count
-            or not 1 <= count <= _ZIP_ENTRIES or not count * _ZIP_CENTRAL.size <= length <= _ZIP_DIRECTORY
+            or not 1 <= count <= max_entries or not count * _ZIP_CENTRAL.size <= length <= max_directory
             or offset + length != size - tail + at):
         return None
     directory = read(offset, length)
@@ -352,9 +354,9 @@ def _archive_stores(fd, size, head):
         row = _ZIP_CENTRAL.unpack_from(directory, cursor)
         sign, _, version, flags, method, _, _, _, packed, plain, n, extra, note, volume, _, attrs, pos = row
         cursor += _ZIP_CENTRAL.size
-        # Support ordinary stored/deflated entries with known sizes, no encryption
-        # or trailing descriptors. Reject ambiguous paths and special-file entries.
-        if (sign != b"PK\x01\x02" or volume or not 10 <= version <= 20 or flags & ~0x806
+        # The offline budget also covers streamed files with signed, 32-bit
+        # data descriptors. Still reject encryption, ZIP64 and ambiguous names.
+        if (sign != b"PK\x01\x02" or volume or not 10 <= version <= 20 or flags & ~(0x80e if extended else 0x806)
                 or method not in (0, 8) or (method == 0 and packed != plain)
                 or (plain and not packed) or plain == 0xffffffff or not 0 < n <= _ZIP_NAME
                 or cursor + n + extra + note > length or pos in entries
@@ -386,9 +388,19 @@ def _archive_stores(fd, size, head):
         fields, raw = entries[pos]
         header = read(pos, _ZIP_LOCAL.size + len(raw))
         local = _ZIP_LOCAL.unpack_from(header)
-        if (local[0] != b"PK\x03\x04" or local[1:10] != fields or header[_ZIP_LOCAL.size:] != raw):
+        if (local[0] != b"PK\x03\x04" or local[1:6] != fields[:5] or local[9] != len(raw)
+                or header[_ZIP_LOCAL.size:] != raw):
             return None
-        expected = pos + len(header) + local[10] + local[7]
+        expected = pos + len(header) + local[10] + fields[6]
+        if local[2] & 8:
+            if local[6:9] != (0, 0, 0) or expected + _ZIP_DESCRIPTOR.size > offset:
+                return None
+            descriptor = _ZIP_DESCRIPTOR.unpack(read(expected, _ZIP_DESCRIPTOR.size))
+            if descriptor != (b"PK\x07\x08", *fields[5:8]):
+                return None
+            expected += _ZIP_DESCRIPTOR.size
+        elif local[6:9] != fields[5:8]:
+            return None
     return bool(_private_collection(files)) if expected == offset else None
 
 

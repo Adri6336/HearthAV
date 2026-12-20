@@ -219,7 +219,11 @@ struct review {
     const char *signal;
     int partial;
 };
+#if defined(HEARTH_OFFLINE)
+enum { LAYER_LIMIT = 8192, PREFIX = 65536, TOTAL = 64 * 1024 * 1024 };
+#else
 enum { LAYER_LIMIT = 64, PREFIX = 65536, TOTAL = 1024 * 1024 };
+#endif
 static cl_error_t inspect_layer(cl_scan_layer_t *layer, void *context) {
     struct review *r = context;
     if (!r || r->signal || r->partial) return CL_SUCCESS;
@@ -350,7 +354,11 @@ int main(int argc, char **argv) {
     check(cl_engine_set_num(engine, CL_ENGINE_MAX_SCANSIZE, 768 * MB));
     check(cl_engine_set_num(engine, CL_ENGINE_MAX_RECURSION, 25));
     check(cl_engine_set_num(engine, CL_ENGINE_MAX_FILES, 20000));
+#if defined(HEARTH_OFFLINE)
+    check(cl_engine_set_num(engine, CL_ENGINE_MAX_SCANTIME, 180000));
+#else
     check(cl_engine_set_num(engine, CL_ENGINE_MAX_SCANTIME, 60000));
+#endif
     struct daily_database selected = {pattern ? "ndb" : "hsb", 0};
     const char *database = cl_retdbdir();
 #if CLAMAV_VERSION_NUM >= 0x010500

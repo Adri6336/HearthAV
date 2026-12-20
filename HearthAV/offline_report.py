@@ -10,6 +10,8 @@ import unicodedata
 STATE = Path("/var/lib/hearthav-offline")
 MAX_REPORT = 32 * 1024**2
 GROUPS = ("matches", "reviews", "gaps")
+REFERENCE_LIMIT = 1024
+SOURCE_LIMIT = 256
 COUNTS = ("regular", "submitted", "bytes", "directories", "symlinks", "special", "empty", *GROUPS)
 FORMAT = "hearthav-premount-v1"
 
@@ -49,6 +51,8 @@ def decode(raw, expected=None):
         return doc
     for key in COUNTS:
         check(type(doc.get(key)) is int and 0 <= doc[key] < 2**63)
+    if "workers" in doc:
+        check(type(doc["workers"]) is int and 1 <= doc["workers"] <= 6)
     check(doc["submitted"] <= doc["regular"] and doc.get("incomplete") is (partial or bool(doc["gaps"])))
     check(partial or doc["submitted"] > 0 or doc["gaps"] > 0)
     scanner = doc.get("scanner")
@@ -56,11 +60,21 @@ def decode(raw, expected=None):
           and len(scanner["engine"]) <= 64)
     for key in ("db_time", "signatures", "database", "landlock"):
         check(type(scanner.get(key)) is int and 0 < scanner[key] < 2**63)
-    for group in GROUPS:
+    groups = GROUPS
+    if "reference" in doc or "first_reference" in doc:
+        check(type(doc.get("reference")) is int and 0 <= doc["reference"] <= REFERENCE_LIMIT)
+        groups += ("reference",)
+    if "sources" in doc or "first_sources" in doc:
+        check(type(doc.get("sources")) is int and 0 <= doc["sources"] <= SOURCE_LIMIT)
+        groups += ("sources",)
+    for group in groups:
         items = doc.get("first_" + group)
-        check(isinstance(items, list) and len(items) == min(doc[group], 256))
+        limit = REFERENCE_LIMIT if group == "reference" else 256
+        check(isinstance(items, list) and len(items) == min(doc[group], limit))
         for item in items:
             check(isinstance(item, dict))
+            if group in ("reference", "sources"):
+                check(isinstance(item.get("sha256"), str) and re.fullmatch("[a-f0-9]{64}", item["sha256"]))
             for key in ("path", "reason"):
                 check(isinstance(item.get(key), str) and len(item[key]) <= 8192)
     return doc
@@ -81,7 +95,10 @@ def verdict(doc):
         return title
     title = ("Possible threats found" if doc["matches"] else
              "Review recommended" if doc["reviews"] else
-             "Incomplete coverage" if doc["gaps"] else "No warnings in the files checked")
+             "Incomplete coverage" if doc["gaps"] else
+             "Indicators in recognized files" if doc.get("sources") else
+             "Only indicators also found in Pop!_OS" if doc.get("reference") else
+             "No warnings in the files checked")
     if (doc["matches"] or doc["reviews"]) and doc["gaps"]:
         title += " · incomplete coverage"
     return title

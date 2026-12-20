@@ -841,14 +841,14 @@ def _samples(path, fd, st):
     return head, separator.join(chunks), gap
 
 
-def _static(path, fd, st):
+def _static(path, fd, st, *, offline=False):
     head, content, gap = _samples(path, fd, st)
     findings = [("review", reason) for reason in rules(path, content, st.st_mode)]
     seen = {reason for _, reason in findings}
     archive_incomplete = False
     if st.st_size <= LIMIT and (head.startswith(b"PK\x03\x04") or path.suffix.lower() == ".zip"):
         try:
-            if inspection.archive_stores(fd, st.st_size, head, require_complete=True):
+            if inspection.archive_stores(fd, st.st_size, head, require_complete=True, extended=offline):
                 if inspection.ARCHIVE_STORES not in seen:
                     findings.append(("review", inspection.ARCHIVE_STORES))
                     seen.add(inspection.ARCHIVE_STORES)
@@ -863,14 +863,30 @@ def _static(path, fd, st):
             if reason not in seen:
                 findings.append(("review", reason))
                 seen.add(reason)
+    # Keep the exact original samples and their findings. In the offline
+    # environment we can also afford the contiguous view of medium files.
+    # Only retire a sampling gap after that extra pass succeeds.
+    if offline and gap and ((gap == inspection.BINARY_GAP and st.st_size <= 32 * 1024**2)
+                            or (gap == inspection.SCRIPT_GAP and st.st_size <= 8 * 1024**2)):
+        try:
+            full = _read_at(fd, st.st_size, 0)
+        except OSError:
+            pass  # Preserve the sample verdict and gap on a short second read.
+        else:
+            extra = rules(path, full, st.st_mode)
+            extra.extend(hearthprobe.inspect_fd(path, fd, st, head, full))
+            for reason in extra:
+                if ("review", reason) not in findings:
+                    findings.append(("review", reason))
+            gap = None
     if gap:
         findings.append(("limit", gap))
     return findings, head
 
 
-def inspect_static(path, fd, st):
+def inspect_static(path, fd, st, *, offline=False):
     """Static signals on an already pinned regular file. Caller verifies identity and stability."""
-    return _static(path, fd, st)[0]
+    return _static(path, fd, st, offline=offline)[0]
 
 
 def _identity_error(path, fd, first):

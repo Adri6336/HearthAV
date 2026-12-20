@@ -169,7 +169,19 @@ def preflight(request):
     return config
 
 
-def build_image(work, request):
+def installed_sources(index, account):
+    # Derive the expected paths from the requesting account, never by reading
+    # desktop files, asking the desktop for hashes or searching arbitrary homes.
+    runtime = "root/usr/lib/hearthav-offline/runtime/"
+    rows = {runtime + name: [0, 0, *entry] for name, entry in index["runtime"].items()}
+    if re.fullmatch(r"/home/[a-zA-Z0-9_][a-zA-Z0-9_.-]*", account.pw_dir):
+        desktop = "root" + account.pw_dir + "/.local/share/hearthav-desktop/"
+        rows.update({desktop + name: [account.pw_uid, account.pw_gid, *entry]
+                     for name, entry in index["desktop"].items()})
+    return rows
+
+
+def build_image(work, request, uid):
     # Use a private initramfs-tools configuration. Never install hooks on regular boots.
     conf = work/"config"
     shutil.copytree("/etc/initramfs-tools", conf, symlinks=True)
@@ -181,6 +193,9 @@ def build_image(work, request):
         dest.chmod(0o755)
     with (conf/"hearthav-request").open("x") as marker:
         marker.write(request)
+    with (conf/"hearthav-sources").open("x") as output:
+        index = json.loads((HERE/"sources.json").read_bytes())
+        json.dump(installed_sources(index, pwd.getpwuid(uid)), output)
     image = work/"scan.img"
     note("Building the temporary startup image with local definitions…")
     subprocess.run(["/usr/sbin/mkinitramfs", "-d", str(conf), "-c", "gzip", "-o", str(image),
@@ -191,6 +206,8 @@ def build_image(work, request):
                                         text=True, timeout=120).splitlines())
     require({"scripts/local-premount/hearthav", "usr/lib/hearthav-premount/premount.py",
              "usr/lib/hearthav-premount/hearth-engine", "usr/lib/hearthav-premount/request",
+             "usr/lib/hearthav-premount/reference.json",
+             "usr/lib/hearthav-premount/sources.json",
              "usr/bin/python3", "usr/bin/unshare"}.issubset(names) and
             all(any("var/lib/clamav/"+name+ext in names for ext in (".cld", ".cvd"))
                 for name in ("daily", "main", "bytecode")), "The offline image did not pass inspection.")
@@ -228,7 +245,7 @@ def prepare(uid):
     user = STATE/str(uid)
     directory(user, create=True)
     with tempfile.TemporaryDirectory(dir=STATE) as folder:
-        image = build_image(Path(folder), request)
+        image = build_image(Path(folder), request, uid)
         require(image.stat().st_size + 64*1024**2 < shutil.disk_usage(ESP).free,
                 "Not enough EFI space for this image and 64 MiB of free space.")
         require(preflight(request) == config, "Startup entry changed. Try again.")
