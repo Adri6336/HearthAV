@@ -107,6 +107,44 @@ class VaultSafety(unittest.TestCase):
         events.STATE.chmod(0o700)
         self.assertTrue(self.log.integrity()["valid"])
 
+    def test_history_change_before_rename_preserves_original(self):
+        def interrupt():
+            events.STATE.chmod(0o755)
+
+        with self.assertRaisesRegex(ValueError, "integrity"):
+            vault.isolate(self.path, self.sha, before_move=interrupt)
+        self.assertEqual(self.path.read_bytes(), b"inert")
+        self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o750)
+        [box] = vault.VAULT.iterdir()
+        self.assertTrue((box / "info.json").exists())
+        self.assertFalse((box / "payload").exists())
+        self.assertIsNotNone(self.log.db.execute("SELECT 1 FROM vault_proofs").fetchone())
+        events.STATE.chmod(0o700)
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_history_change_during_last_restore_check_keeps_payload(self):
+        key = vault.isolate(self.path, self.sha)
+        read = vault._metadata
+        calls = 0
+
+        def interrupt(*args):
+            nonlocal calls
+            result = read(*args)
+            calls += 1
+            if calls == 2:
+                events.STATE.chmod(0o755)
+            return result
+
+        with patch.object(vault, "_metadata", side_effect=interrupt), self.assertRaisesRegex(ValueError, "integrity"):
+            vault.restore(key)
+        self.assertEqual(calls, 2)
+        self.assertFalse(self.path.exists())
+        payload = vault.VAULT / key / "payload"
+        self.assertEqual(payload.read_bytes(), b"inert")
+        self.assertEqual(stat.S_IMODE(payload.stat().st_mode), 0o400)
+        events.STATE.chmod(0o700)
+        self.check_restored(key)
+
     def test_history_change_after_move_preserves_prepared_record(self):
         with self.interrupt_history("quarantined"), self.assertRaisesRegex(RuntimeError, "File moved"):
             vault.isolate(self.path, self.sha)
