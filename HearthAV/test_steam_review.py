@@ -307,3 +307,52 @@ class SteamSetup(unittest.TestCase):
             trial.launch.assert_not_called()
             setup.admin_core.assert_not_called()
             self.assertFalse(any(p.exists() for p in (trial.app, trial.menu, trial.unit, steam.DATABASE)))
+
+    def test_setup_requires_complete_lists_even_when_offline_launcher_can_reopen(self):
+        import setup_desktop as setup
+        import test_guided_recovery as guided
+        trial = guided.GuidedRecovery()
+        definitions = guard.definitions
+        with trial.fixture("steam", installed=False), ExitStack() as stack:
+            enter = stack.enter_context
+            enter(patch.object(guard, "definitions", definitions))
+            enter(patch.object(steam, "__file__", str(trial.app / "steam.py")))
+            enter(patch.dict(os.environ, WAYLAND_DISPLAY="wayland-0"))
+            enter(patch.object(Path, "is_socket", return_value=True))
+            notice = enter(patch.object(steam, "notify"))
+            self.assertEqual(trial.perform()[0], 1)  # Updater exited zero but left an empty folder.
+            self.assertFalse(trial.app.exists() or trial.menu.exists())
+            for name in ("main.cvd", "bytecode.cld", "daily.cld"):
+                (steam.DATABASE / name).write_bytes(b"x")
+            code, text = trial.perform()
+            self.assertEqual(code, 0)
+            self.assertIn("Background checks are off", text)
+            self.assertEqual(trial.menu.read_text(), setup.shortcut(True))
+            self.assertEqual((trial.app / "steam.py").read_bytes(), (setup.ROOT / "steam.py").read_bytes())
+            paths = [trial.app / "image.id", trial.app / "steam.py", trial.menu]
+            prior = [(p.stat().st_ino, p.read_bytes()) for p in paths]
+            item = steam.DATABASE / "bytecode.cld"
+            item.unlink()
+            trial.failure = "run"
+            self.assertEqual(trial.perform()[0], 1)
+            self.assertEqual([(p.stat().st_ino, p.read_bytes()) for p in paths], prior)
+            trial.failure = None
+            trial.commands.clear()
+            self.assertEqual(steam.main(), 0)
+            self.assertIn("missing", notice.call_args.args[0])
+            self.assertIn("/usr/bin/freshclam", trial.commands[0])
+            self.assertIn("--network=none", trial.commands[-1])
+            self.assertIn(IMAGE, trial.commands[-1])
+            item.write_bytes(b"repaired")
+            notice.reset_mock()
+            trial.commands.clear()
+            self.assertEqual(steam.main(), 0)
+            self.assertEqual(len(trial.commands), 1)
+            notice.assert_not_called()
+            self.assertEqual(trial.perform()[0], 0)
+            self.assertEqual(trial.perform(remove=True)[0], 0)
+            self.assertFalse(trial.app.exists() or trial.menu.exists() or trial.unit.exists())
+            self.assertEqual(definitions(steam.DATABASE), [])
+            self.assertEqual(trial.perform()[0], 0)
+            setup.admin_core.assert_not_called()
+            trial.launch.assert_not_called()
