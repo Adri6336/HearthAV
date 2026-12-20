@@ -12,13 +12,22 @@ On supported Intel and AMD PCs, leave **Unified protection** selected for the ex
 
 You can cancel before setup starts. Once you continue, it downloads the software it needs, prepares a scanner for this computer and checks it with harmless test files. If that test fails, setup leaves the previous app in place. Linux may keep software or updates it already installed.
 
+## Tested Linux systems
+
+These results cover particular x86-64 test images. The scanner needs Landlock ABI 3 or newer. Run `sh HearthAV-Setup.run --check` as your normal account to preview the plan without changing the system. This check cannot confirm repository availability or a successful installation.
+
 | Your computer | What setup does |
 | --- | --- |
-| Ubuntu or Debian | Uses the system software manager (APT) for missing tools and FreshClam for threat updates. Some Ubuntu kernels limit system monitoring to network activity. File scans still work. |
+| Ubuntu 22.04, 24.04 and 26.04 | Uses APT and FreshClam. On 22.04, Linux 5.15 reported Landlock 1 and setup stopped. The supported [Ubuntu HWE kernel](https://ubuntu.com/kernel/lifecycle) at 6.8 passed after a reboot. Some Ubuntu kernels limit system monitoring to network activity. File scans still work. |
+| Debian | Debian 13 passed both fresh and after a [Debian 12 to 13 upgrade](https://www.debian.org/releases/trixie/release-notes/upgrading.en.html). Stock Debian 12 with Linux 6.1 reported Landlock 2 and setup stopped. Keep the kernel protections enabled. |
+| Linux Mint 27 Cinnamon and Pop!_OS 26.04 | Guided setup and file alerts worked in live desktop sessions. The Pop!_OS test had network-only kernel monitoring. These tests ended with removal on the same boot. |
 | Fedora Workstation | Uses Fedora’s software manager (DNF) and FreshClam. With SELinux enforcing its rules, firewall management stays with Linux. Read-only editions such as Silverblue need a different package. |
+| Rocky Linux 10.3 | An administrator provided EPEL packages for the [ClamAV development files](https://packages.fedoraproject.org/pkgs/clamav/clamav-devel/) and [FreshClam](https://packages.fedoraproject.org/pkgs/clamav/clamav-freshclam/). HearthAV adds no repositories. Setup works without the optional Wayland window positioning library. |
 | SteamOS | Start in [Desktop Mode](https://help.steampowered.com/en/faqs/view/671A-4453-E8D2-323C). Setup uses [Podman](https://distrobox.it/compatibility/) to prepare a separate Debian environment for this account. It leaves the system image locked. |
 
 On SteamOS the app can read and change files in your home folder so it can scan, quarantine and restore them. It runs without network access. A separate updater can go online and has access to the downloaded threat list. It checks on launch when the daily file is at least a day old. Reopen HearthAV while online to retry an update. Only scan files inside your home folder.
+
+For Arch and openSUSE Tumbleweed, see [portable builds](PORTABLE.md). A passing test in a virtual machine does not guarantee the same desktop, hardware or package availability on your computer.
 
 ## Choose what to check
 

@@ -13,7 +13,7 @@ Use a trusted Linux installation, a normal local account, Python 3.10 or newer a
 | Distribution family | Suggested development packages to look for |
 | --- | --- |
 | Pop!_OS, Ubuntu, Debian, Mint | build-essential, linux-libc-dev, libclamav-dev, clamav-freshclam, libssl-dev, python3-gi, gir1.2-gtk-3.0, librsvg2-common |
-| Fedora, RHEL derivatives | gcc, glibc-devel, kernel-headers, clamav-devel, clamav-freshclam, python3-gobject, gtk3, librsvg2. Let DNF select the matching OpenSSL headers. |
+| Fedora, Rocky Linux 10.3 | gcc, glibc-devel, kernel-headers, clamav-devel, clamav-freshclam, python3-gobject, gtk3, librsvg2. Let DNF select the matching OpenSSL headers. Rocky needed administrator-provided EPEL packages for ClamAV. |
 | Arch, EndeavourOS, Manjaro | base-devel, linux-api-headers, clamav, openssl, python-gobject, gtk3, librsvg |
 | openSUSE Tumbleweed | gcc, glibc-devel, linux-glibc-devel, clamav, clamav-devel, libopenssl-devel, python313-gobject (match the system Python), typelib-1_0-Gtk-3_0, librsvg-2-2 |
 
@@ -53,4 +53,6 @@ Quick scan and the foreground monitor read folder locations from `~/.config/user
 
 Run `./hearthav monitor` in a terminal and `./hearthav gui` in another. The monitor can create decoy files in your home and listen locally on a Unix socket and IPv4 loopback. Use `./hearthav decoy status` to see the current coverage. Stop the monitor before provisioning decoys or registering an already retired credential file as a trap. Closing its terminal ends foreground protection. A read-only AI client can use the absolute path to this build's `hearthav` with the sole argument `mcp`. That interface uses standard input and output and needs no network listener.
 
-Full desktop installation and reboot testing on Pop!_OS covered [4.0](VM-4.md). The [3.0 report](VM-3.md) describes a narrower Debian user-space test. Portable builds on x86-64 Arch and openSUSE Tumbleweed guests passed the sandboxed self-test and icon check. This covers the tested snapshots only. Other CPU targets and full desktop sessions still need validation. The native Debian builder targets systems matching the managed service assumptions, including the libclamav12 1.5 family.
+Portable builds on x86-64 Arch and openSUSE Tumbleweed guests passed the sandboxed self-test, icon check and foreground monitor controls. The other CPU targets have emulation results only. Some emulated workers were too slow for the ordinary startup deadline. Verify on physical hardware before relying on them.
+
+See [guided test results and kernel requirements](README.md#tested-linux-systems) for the other images. The separate managed Debian package assumes the libclamav12 1.5 family. Historical reports describe [Pop!_OS 4.0 testing](VM-4.md) and a [3.0 Debian user-space test](VM-3.md).

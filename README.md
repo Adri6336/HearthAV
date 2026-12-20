@@ -10,7 +10,7 @@ The [Ar Lorg Dóchais interface](HearthAV/DESIGN-AUDIT.md) is shown below. The [
 
 ## Install the preview
 
-Use **HearthAV-Setup.run from the new build directory** for Ubuntu, Debian, Fedora Workstation and SteamOS. You’ll need internet access during setup.
+Use **HearthAV-Setup.run from the new build directory**. You’ll need internet access during setup. Check [which systems and kernels passed](HearthAV/README.md#tested-linux-systems) first. Debian 12 with Linux 6.1 and Ubuntu 22.04 with Linux 5.15 lack a required scanner safety feature.
 
 1. **On a Steam Deck**, choose **Steam → Power → Switch to Desktop** first. On other computers, start from your usual desktop.
 2. **Open the folder with the installer.** Right-click the installer, choose **Properties → Permissions** and allow it to run as a program. Open it and choose **Run**. Only run a copy from a source you trust.
