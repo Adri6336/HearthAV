@@ -27,7 +27,7 @@ class Cold(unittest.TestCase):
         test_response.Responses.setUp(self)
         now = int(time.time())
         self.health = dict(healthy=True, unit_checks_pending=False, checked_at=now)
-        self.monitor = dict(pid=123, updated=now, engine="1.5.5", db_time=now, database=42,
+        self.monitor = dict(pid=123, updated=now, phase="Monitoring", engine="1.5.5", db_time=now, database=42,
                             protections=self.config, audit=dict(valid=True))
         self.replace(guard, "health", return_value=self.health)
         self.verify = self.replace(guard, "verify", return_value=dict(ok=True, manifest="installed"))
@@ -199,6 +199,29 @@ class Cold(unittest.TestCase):
         self.normal.scan.side_effect = full_scan
         self.assertEqual(response.run(), 0)
         self.assertFalse(self.path.exists())
+
+    def test_monitor_phase_required_before_loading_verifier(self):
+        self.monitor.pop("phase")
+        for phase in (None, "Loading signatures", "Scanner stopped", "other"):
+            with self.subTest(phase=phase):
+                if phase:
+                    self.monitor["phase"] = phase
+                with response.OnDemand() as job, self.assertRaisesRegex(ValueError, "Unverified on-demand"):
+                    response.handle(self.log, job, self.ident)
+                self.assertTrue(self.path.exists())
+        self.assertEqual(response.pending(self.log, response.LIMIT), [self.ident])
+        self.fast.assert_not_called()
+        self.full.assert_not_called()
+
+    def test_monitor_reload_during_independent_scan_prevents_move(self):
+        def change(fd):
+            self.monitor["phase"] = "Loading signatures"
+            return "match", self.rule
+
+        self.worker.scan.side_effect = change
+        self.assertEqual(response.run(), 2)
+        self.assertTrue(self.path.exists())
+        self.assertTrue(self.log.integrity()["valid"])
 
     def test_guard_failure_does_not_launch_any_engine(self):
         self.verify.return_value = dict(ok=False)

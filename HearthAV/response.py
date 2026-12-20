@@ -347,6 +347,13 @@ def confirm(db, ident, options, expected):
         raise ValueError("State changed while verifying")
 
 
+def _monitor_ready(health, status):
+    """A recent heartbeat can retain the previous engine during a reload."""
+    return (status.get("phase") == "Monitoring" and status.get("engine")
+            and not status.get("xdg_changed") and guard.readiness(health) == "ready"
+            and not notify.issues(health, status, int(time.time())))
+
+
 class OnDemand(ExitStack):
     """One cold job. Select the verifier before doing anything to a file."""
     def __init__(self):
@@ -360,8 +367,7 @@ class OnDemand(ExitStack):
         status = notify.load(scanner.STATE / "status.json")
         if (not check["ok"] or not check.get("manifest") or
                 self.manifest is not None and check["manifest"] != self.manifest or
-                guard.readiness(health) != "ready" or notify.issues(health, status, int(time.time())) or
-                status.get("xdg_changed") or not status.get("engine")):
+                not _monitor_ready(health, status)):
             raise ValueError("Unverified on-demand response")
         self.manifest = check["manifest"]
         return status
@@ -679,10 +685,8 @@ def warm(read_fd, write_fd):
         health = guard.health()
         status = notify.load(scanner.STATE / "status.json")
         protections = status.get("protections")
-        if (guard.readiness(health) != "ready" or not status.get("engine")
-                or status.get("xdg_changed") or not isinstance(protections, dict)
-                or protections.get("auto_quarantine") is not True
-                or notify.issues(health, status, int(time.time()))):
+        if (not _monitor_ready(health, status) or not isinstance(protections, dict)
+                or protections.get("auto_quarantine") is not True):
             raise ValueError("Independent response unavailable")
         check = guard.verify()
         if not check["ok"] or not check.get("manifest") or manifest is not None and check["manifest"] != manifest:
