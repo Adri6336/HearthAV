@@ -62,6 +62,25 @@ class Guards(unittest.TestCase):
                 bench.main()
             self.assertEqual(error.exception.code, 2)
 
+    def test_account_vm_and_capability_checks_precede_any_source_lookup(self):
+        flags = SimpleNamespace(isolated=True, no_site=True, dont_write_bytecode=True)
+        kernel = b"CapEff:\t0\nCapAmb:\t0\nCapPrm:\t0\n"
+        cases = ((0, "hearth-rescueqa", kernel, "ordinary_account_required"),
+                 (1117, "other", kernel, "dedicated_guest_required"),
+                 (1117, "hearth-rescueqa", kernel.replace(b"0", b"1"), "capabilities_present"),
+                 (1117, "hearth-rescueqa", kernel, "kvm_required"))
+        for uid, node, status, expected in cases:
+            info = SimpleNamespace(nodename=node, machine="x86_64")
+            vm = SimpleNamespace(returncode=0, stdout=b"qemu\n")
+            with self.subTest(expected=expected), patch.object(bench, "sys", SimpleNamespace(flags=flags)), \
+                    patch.object(bench, "bounded", return_value=status), \
+                    patch.object(bench.subprocess, "run", return_value=vm) as detect, \
+                    patch.multiple(bench.os, getuid=lambda: uid, getgid=lambda: 1010, getgroups=lambda: [1010],
+                                   getresuid=lambda: (uid,) * 3, getresgid=lambda: (1010,) * 3,
+                                   uname=lambda: info), self.assertRaisesRegex(bench.Invalid, expected):
+                bench.guest(None)
+            self.assertEqual(detect.call_count, int(expected == "kvm_required"))
+
     def test_no_external_actions_or_other_sqlite_paths(self):
         path = bench.STATE / "history.sqlite"
         for name in (path, str(path), os.fsencode(path)):
