@@ -94,6 +94,16 @@ def startup(home, stage):
 
 
 class FilenamePortability(unittest.TestCase):
+    def test_launcher_help_in_ascii_and_utf8(self):
+        launcher = Path(__file__).resolve().with_name("hearthav")
+        for mode, dot in ((0, b"\\xb7"), (1, "·".encode())):
+            with self.subTest(utf8=mode), tempfile.TemporaryDirectory() as root:
+                result = subprocess.run([sys.executable, "-IB", "-X", f"utf8={mode}", launcher, "--help"],
+                                        env={"HOME": root, "LC_ALL": "C", "PATH": "/usr/bin:/bin"},
+                                        cwd=root, capture_output=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(b"HearthAV " + dot + b" local Linux desktop scanner", result.stdout)
+
     def run_case(self, home, utf8, stage):
         result = subprocess.run(
             [sys.executable, "-IBS", "-X", "utf8=" + str(utf8), str(Path(__file__).resolve()), "--case", stage],

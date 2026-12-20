@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 import argparse
 from collections import Counter
+import io
 import os
 from pathlib import Path
 import sqlite3
@@ -245,6 +246,10 @@ def scan_paths(paths, log, counts):
 def main():
     if os.geteuid() == 0:
         raise RuntimeError("Run HearthAV as your desktop user, without sudo.")
+    # A legacy terminal encoding can reject even the loading banner. Leave
+    # the terminal codec and filesystem arguments intact and show escapes.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="backslashreplace")
     os.umask(0o077)
     managed_entry()
     if sys.argv[1:2] == ["intake"]:
