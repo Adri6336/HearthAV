@@ -67,6 +67,9 @@ class Browser:
             self.iterator = None
         self.force_scan = True
         self.next_at = 0
+        # An explicit invalidation retires the previous completion stamp.
+        # Do not clear known gaps until the new walk can resolve them.
+        self.status = dict(state="pending", files=0, gaps=self.status["gaps"])
 
     def children(self, path):
         try:
@@ -188,6 +191,7 @@ class Browser:
         current = {}
         try:
             for target in self.targets():
+                self.observed = len(current)
                 yield
                 if not target:
                     continue
@@ -248,12 +252,12 @@ class Browser:
 
     def step(self, enabled, now, economy):
         if not enabled:
-            if self.iterator:
-                self.iterator.close()
-                self.iterator = None
-            self.status = dict(state="off", files=0, gaps=0)
-            self.next_at = 0
+            if self.status["state"] != "off":
+                self.reset()
+                self.status = dict(state="off", files=0, gaps=0)
             return
+        if self.status["state"] == "off":
+            self.reset()
         if now < self.next_at:
             return
         if self.iterator is None:
@@ -266,3 +270,5 @@ class Browser:
                 break
             if time.monotonic() >= until:
                 break
+        if self.iterator is not None and self.gaps:
+            self.status = dict(state="partial", files=self.observed, gaps=self.gaps)

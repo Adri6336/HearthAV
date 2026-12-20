@@ -60,6 +60,76 @@ class Coverage(unittest.TestCase):
     def changes(self):
         return [row[1] for row in self.messages if row[0] == "change"]
 
+    def finish(self, now, economy=True):
+        for _ in range(30):
+            if self.watch.iterator is None:
+                return
+            self.watch.step(True, now, economy)
+        self.fail("Fixture walk did not complete")
+
+    def test_reset_and_reenable_invalidate_previous_state(self):
+        paths = self.populate(48)
+        self.collect()
+        for action in ("reset", "off"):
+            with self.subTest(action=action):
+                self.scans.clear()
+                if action == "reset":
+                    self.watch.reset()
+                    self.assertEqual(self.watch.status["state"], "pending")
+                else:
+                    self.watch.step(False, 10, True)
+                    self.assertEqual(self.watch.status["state"], "off")
+                with patch.object(b.time, "monotonic", return_value=10.):
+                    self.watch.step(True, 20, True)
+                    self.assertIsNotNone(self.watch.iterator)
+                    self.assertEqual(self.watch.status, dict(state="pending", files=0, gaps=0))
+                    self.finish(21)
+                self.assertEqual(self.watch.status["state"], "observed")
+                self.assertCountEqual([row[0] for row in self.scans], paths)
+                self.assertFalse(self.changes())
+                self.assertEqual(self.watch.next_at, 321)
+                self.watch.step(True, 320, True)
+                self.assertIsNone(self.watch.iterator)
+
+    def test_report_known_gap_before_long_walk_completes(self):
+        self.populate(48)
+        self.collect()
+        original = b.regular
+        attempts = []
+
+        def access(path):
+            attempts.append(path)
+            if len(attempts) == 1:
+                raise PermissionError("fixture")
+            return original(path)
+
+        with patch.object(b, "regular", new=access), patch.object(b.time, "monotonic", return_value=10.):
+            self.watch.step(True, 20, True)
+            self.assertIsNotNone(self.watch.iterator)
+            self.assertTrue(attempts)
+            self.assertEqual(self.watch.status, dict(state="partial", files=len(attempts)-1, gaps=1))
+            self.watch.reset()
+            self.assertEqual(self.watch.status["gaps"], 1)
+            self.watch.step(True, 21, True)
+            self.finish(22)
+        self.assertEqual(self.watch.status["state"], "observed")
+        self.assertEqual(self.watch.status["gaps"], 0)
+
+    def test_disable_mid_walk_releases_iterator_and_resumes_from_start(self):
+        self.populate(48)
+        self.collect()
+        with patch.object(b.time, "monotonic", return_value=10.):
+            self.watch.step(True, 30, True)
+            self.assertIsNotNone(self.watch.iterator)
+            self.assertEqual(self.watch.status["state"], "observed")
+            self.watch.step(False, 31, True)
+            self.assertIsNone(self.watch.iterator)
+            self.scans.clear()
+            self.watch.step(True, 32, True)
+            self.finish(33)
+        self.assertEqual(len(self.scans), 48)
+        self.assertFalse(self.changes())
+
     def test_restore_skipped_subtree_without_false_changes(self):
         paths = self.populate()
         self.collect()
