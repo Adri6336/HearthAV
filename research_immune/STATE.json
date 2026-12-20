@@ -2,8 +2,8 @@
   "program": "HearthImmune R&D Program",
   "version": "1.0.0",
   "started_utc": "2026-12-20T22:04:00Z",
-  "current_round": 0,
-  "status": "INITIALIZED",
+  "current_round": 2,
+  "status": "ROUND_2_REVIEW_COMPLETE_HARDENING_REQUIRED",
   "base_commit": "238b37b",
   "branches": {
     "program": "immune/program",
@@ -15,15 +15,21 @@
     "hearthav_integration": "immune/hearthav-integration"
   },
   "hypotheses": {
-    "H19": {"name": "Graduated Homeostatic Reflex vs SIGKILL", "gate": "G1", "status": "OPEN"},
-    "H20": {"name": "Race-Free Mutually-Respawning & Fileless Eradication", "gate": "G2", "status": "OPEN"},
-    "H21": {"name": "16-Vector Surgical Persistence Healing & Benign Preservation", "gate": "G3", "status": "OPEN"},
-    "H22": {"name": "Dual-Backend CoW & Ext4 Shadow Micro-Journal Rollback", "gate": "G4", "status": "OPEN"},
-    "H23": {"name": "Post-Heal Cross-View Verification & L3 Escalation", "gate": "G5", "status": "OPEN"},
-    "H24": {"name": "Consumer PC Efficiency & C11 ASan/UBSan Memory Safety", "gate": "G6", "status": "OPEN"},
-    "H25": {"name": "7-Class White-Box Anti-Healer Red-Team Resilience", "gate": "G7", "status": "OPEN"},
-    "H26": {"name": "10k Device-Day Longitudinal Zero-Lockout & Undo Fidelity", "gate": "G8", "status": "OPEN"}
+    "H19": {"name": "Graduated Homeostatic Reflex vs SIGKILL", "gate": "G1", "status": "CONFIRMED_QUICK"},
+    "H20": {"name": "Race-Free Mutually-Respawning & Fileless Eradication", "gate": "G2", "status": "CONFIRMED_QUICK"},
+    "H21": {"name": "16-Vector Surgical Persistence Healing & Benign Preservation", "gate": "G3", "status": "CONFIRMED_QUICK"},
+    "H22": {"name": "Dual-Backend CoW & Ext4 Shadow Micro-Journal Rollback", "gate": "G4", "status": "CONFIRMED_QUICK"},
+    "H23": {"name": "Post-Heal Cross-View Verification & L3 Escalation", "gate": "G5", "status": "FAILED_R2_REHYPOTHESIZED"},
+    "H24": {"name": "Consumer PC Efficiency & C11 ASan/UBSan Memory Safety", "gate": "G6", "status": "FAILED_R2_REHYPOTHESIZED"},
+    "H25": {"name": "7-Class White-Box Anti-Healer Red-Team Resilience", "gate": "G7", "status": "FAILED_R2_REHYPOTHESIZED"},
+    "H26": {"name": "10k Device-Day Longitudinal Zero-Lockout & Undo Fidelity", "gate": "G8", "status": "CONFIRMED_QUICK"}
   },
-  "rounds": [],
+  "round_2_findings": [
+    "R2-F1: Critical FIFO blocking DoS in hi_core.c (missing O_NONBLOCK before fstat S_ISREG)",
+    "R2-F2: Quota zero-bypass in hi_copy_file_safe (max_bytes==0 escalated to 256 MiB)",
+    "R2-F3: Non-fail-closed pkg_integrity_results parsing in PostHealVerifier (9.09% FCR)",
+    "R2-F4: Bind-mount cloaking over persistence dirs missed in PersistenceHealer/PostHealVerifier",
+    "R2-F5: Baseline manifest integrity check hashed parsed JSON instead of exact raw bytes"
+  ],
   "integration_threshold_met": false
 }

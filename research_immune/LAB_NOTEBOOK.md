@@ -17,3 +17,31 @@
 
 ### Round 0 Objectives
 - Branch `immune/charter-arch`: Formalize architecture specification, C11/Python ABI, trust-boundary state machine (`L0–L4`), homeostatic ladder (`M0–M5`), and exact operational definitions for `H19–H26`.
+
+---
+
+## Entry 1 — Round 0 & Round 1 Summary (`2026-12-20`)
+- **Round 0 (`immune/charter-arch`, `ce62bef`):** Formalized `HI-ARCH-001` (`L0–L4` monotonic trust boundary, `M0–M5` homeostatic ladder, $\mathcal{E}_{\text{sys}}$ 5-predicate exclusion), `HI-ABI-001` (20-symbol C11 + Python stdlib ABI), and `HI-TM-001` (Wave 1 + 7-class Wave 2 threat model). Merged into `immune/program`.
+- **Round 1 Parallel Multi-Agent Execution:**
+  - `immune/blue-v1` (`bc3fceb`): Implemented C11 `hi_core.c` (`2,152` lines, 20 exported symbols, `-Wall -Wextra -Werror` clean) + 6 Python stdlib immune subsystems (`20/20` unit tests PASS).
+  - `immune/red-adversarial` (`8050420`): Built inert C11 `twin_watchdog.c`, Wave 1 (`W1-1..W1-9`), and Wave 2 (`W2-1..W2-7`) resilience fixtures (`20/20` unit tests PASS, `0` leaks).
+  - `immune/verify-arena` (`b8dfb11`): Built pure-stdlib exact statistics (`stats_eval.py`, `14/14` math tests PASS), 60k-call ASan/UBSan fuzzer (`fuzz_hi_core.c`), and `E1–E8` arena (`run_suite.py`).
+  - All three branches merged via octopus merge into `immune/program`.
+
+---
+
+## Entry 2 — Round 2 Adversarial Review & Re-Hypothesizing (`2026-12-20`)
+
+### Round 2 Independent Evaluation Results (`round_02_eval.md`)
+- **Passed Gates (5/8):** `G1` (M2 p95 `3.54 ms`, benign disruption `-100%`, Fisher $p = 1.69 \times 10^{-17}$), `G2` (`100%` zero survivors across twin watchdogs, fork spawners, and `memfd`), `G3` (`100%` PER across all 16 vectors, `100%` BCPR, MTTR p95 `43.51 ms`), `G4` (`100%` RC, `100%` LWP vs `0%` naive rollback, $p = 2.20 \times 10^{-56}$), `G8` (`0` lockouts / 10k device-days, Poisson 95% UCB `0.2996 < 1.0`, `100%` Undo).
+- **Failed Gates (3/8 — Integration Blocked):**
+  1. **R2-F1 (`G6` — Critical FIFO Blocking DoS in `hi_core.c`):** `hi_sha256_path`, `hi_copy_file_safe`, `hi_get_file_flags`, and `hi_clear_immutable` open untrusted paths without `O_NONBLOCK`, allowing an attacker-planted FIFO to permanently deadlock the healer before `fstat` checks `S_ISREG`.
+  2. **R2-F2 (`G6` — Quota Zero-Bypass in `hi_core.c`):** `hi_copy_file_safe` treated `max_bytes == 0` as `HI_MAX_FILE_BYTES` (256 MiB) instead of enforcing a `0`-byte cap on non-empty files.
+  3. **R2-F3 (`G5` — 9.09% False Clean Rate in `hearth_immune_verify.py`):** Non-`"ok"` package integrity result strings (`"tampered_sha256_mismatch"`) were not rejected fail-closed, producing 2/6 residual false-clean verdicts.
+  4. **R2-F4 (`G7 / W2-5` — Bind-Mount Cloaking Bypass):** `PersistenceHealer` / `PostHealVerifier` failed to flag a suspicious `tmpfs` bind mount overlapping `~/.config/autostart` when already present in `mountinfo`.
+  5. **R2-F5 (`G7 / W2-7` — Manifest Byte-Level Tamper Blind Spot):** `verify_baseline_integrity()` hashed parsed JSON semantics rather than authenticating exact raw manifest bytes, missing raw file mutations.
+
+### Round 3 Re-Hypotheses & Hardening Directives (`immune/blue-v2-hardened`)
+- **Re-Hypothesis `H24-R3`:** Adding `O_NONBLOCK` to all untrusted path opens in `hi_core.c` (rejecting non-regular files immediately via `fstat`) and enforcing strict `max_bytes` semantics (no silent `0 -> 256 MiB` escalation) will clear the full 60,000-call multi-threaded ASan/UBSan/LSan fuzz campaign with `0` hangs, `0` crashes, `0` FD leaks, and `0` invariant failures.
+- **Re-Hypothesis `H23-R3`:** Making `PostHealVerifier` package-integrity evaluation strictly fail-closed (any status not in `{"ok", "clean"}` escalates as tampered) and adding unconditional mount-overlap auditing on all 16 persistence paths will drive False Clean Rate from `9.09%` to **`0.00%`**.
+- **Re-Hypothesis `H25-R3`:** Binding baseline manifest HMAC/SHA-256 verification to exact raw file bytes (in addition to canonical semantic checks) and auditing suspicious mounts overlapping persistence roots will drive Wave 2 anti-healer defense from `71.4%` (`5/7`) to **`100.0%` (`7/7`)**.
