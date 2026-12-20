@@ -31,10 +31,12 @@ flowchart LR
     hearth_scan_worker(["hearth-scan-worker (bin)"])
     hearth_tpm_attest["hearth-tpm-attest"]
     hearth_trust["hearth-trust"]
+    hearth_wall["hearth-wall"]
     hearthboot_guardian(["hearthboot-guardian (bin)"])
     hearthd(["hearthd (bin)"])
     hearth_bpf --> hearth_abi
     hearth_bpf --> hearth_policy
+    hearth_bpf --> hearth_wall
     hearth_contain --> hearth_ipc
     hearth_crossview --> hearth_provenance
     hearth_crossview --> hearth_rawfs
@@ -54,6 +56,8 @@ flowchart LR
     hearth_recovery --> hearth_netlink
     hearth_scan_worker --> hearth_ipc
     hearth_scan_worker --> hearth_probe
+    hearth_wall --> hearth_abi
+    hearth_wall --> hearth_netlink
     hearthboot_guardian --> hearth_crossview
     hearthboot_guardian --> hearth_kernel_forensics
     hearthboot_guardian --> hearth_probe
@@ -71,6 +75,7 @@ flowchart LR
     hearthd --> hearth_netlink
     hearthd --> hearth_policy
     hearthd --> hearth_trust
+    hearthd --> hearth_wall
 ```
 
 ## 2. Desktop Console, Setup & Audio UX (`desktop_ux`)
@@ -85,12 +90,12 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`alloy.py`](../../alloy.py) | 584 | 5 | 1 | — | 0 | Shared chrome for GTK 3 and the unprivileged installer. |
-| [`desktop.py`](../../desktop.py) | 3152 | 0 | 16 | `subproc` | 5 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
+| [`desktop.py`](../../desktop.py) | 3177 | 0 | 16 | `subproc` | 5 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
 | [`notify.py`](../../notify.py) | 841 | 4 | 4 | `FFI` `subproc` | 18 | Desktop relay. Independent of scanner modules and its decision API. |
 | [`offline_ui.py`](../../offline_ui.py) | 467 | 1 | 3 | `subproc` | 0 | Unprivileged offline scan controls and report viewer. All scans run outside GTK. |
-| [`setup_core.py`](../../setup_core.py) | 325 | 2 | 0 | `subproc` | 2 | One isolated administrator transaction for the desktop edition of the unified core. |
-| [`setup_desktop.py`](../../setup_desktop.py) | 1249 | 0 | 14 | `subproc` | 8 | Install, update or remove HearthAV for your desktop account. |
-| [`setup_ui.py`](../../setup_ui.py) | 332 | 1 | 3 | — | 0 | Desktop setup. GTK stays on the main thread, including during downloads. |
+| [`setup_core.py`](../../setup_core.py) | 407 | 2 | 0 | `subproc` | 3 | One isolated administrator transaction for the desktop edition of the unified core. |
+| [`setup_desktop.py`](../../setup_desktop.py) | 1323 | 0 | 14 | `subproc` | 9 | Install, update or remove HearthAV for your desktop account. |
+| [`setup_ui.py`](../../setup_ui.py) | 376 | 1 | 3 | — | 0 | Desktop setup. GTK stays on the main thread, including during downloads. |
 | [`steam.py`](../../steam.py) | 181 | 1 | 0 | `subproc` | 3 | SteamOS desktop launcher. Only the separate updater runs with networking. |
 | [`voices.py`](../../voices.py) | 208 | 8 | 0 | `subproc` | 3 | Desktop and setup audio. No audio dependencies in the scanner. |
 
@@ -118,7 +123,7 @@ flowchart LR
 
 | Member | Kind | LOC | Workspace Deps | Summary |
 | :--- | :---: | :---: | :--- | :--- |
-| [`hearth-scan-worker`](../../core/bins/hearth-scan-worker) | `bin` | 570 | `hearth-ipc`, `hearth-probe` | A single private SOCK_SEQPACKET channel on stdin. No path arguments. |
+| [`hearth-scan-worker`](../../core/bins/hearth-scan-worker) | `bin` | 972 | `hearth-ipc`, `hearth-probe` | A single private SOCK_SEQPACKET channel on stdin. No path arguments. |
 | [`hearth-probe`](../../core/crates/hearth-probe) | `crate` | 18362 | — | `hearth-probe` — HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage |
 
 ## 4. Session Monitoring, Deception, Web & Containment (`monitoring_response`)
@@ -196,13 +201,13 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`alert_rules.py`](../../alert_rules.py) | 136 | 3 | 4 | — | 6 | Fixed alert vocabulary shared by event writers and redacted history readers. |
-| [`audit.py`](../../audit.py) | 831 | 3 | 13 | — | 20 | HearthAV audit v1. Read the local event journal without opening flagged files. |
+| [`alert_rules.py`](../../alert_rules.py) | 137 | 3 | 4 | — | 6 | Fixed alert vocabulary shared by event writers and redacted history readers. |
+| [`audit.py`](../../audit.py) | 846 | 3 | 13 | — | 21 | HearthAV audit v1. Read the local event journal without opening flagged files. |
 | [`audit_mcp.py`](../../audit_mcp.py) | 144 | 0 | 2 | — | 5 | MCP over standard streams. Read-only by default. Optional scoped review decisions. |
-| [`core_alerts.py`](../../core_alerts.py) | 478 | 7 | 1 | — | 4 | Read redacted advisories and denial counters from the two optional services. |
+| [`core_alerts.py`](../../core_alerts.py) | 625 | 7 | 1 | — | 6 | Read redacted advisories and denial counters from the two optional services. |
 | [`decisions.py`](../../decisions.py) | 190 | 5 | 3 | — | 4 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
 | [`events.py`](../../events.py) | 558 | 14 | 8 | `subproc` | 38 | Local user-only event history. Keep content and command lines out of the log. |
-| [`guard.py`](../../guard.py) | 1746 | 22 | 0 | `subproc` | 34 | Independent integrity checker. No imports from the monitored application. |
+| [`guard.py`](../../guard.py) | 1756 | 22 | 0 | `subproc` | 35 | Independent integrity checker. No imports from the monitored application. |
 | [`investigation.py`](../../investigation.py) | 539 | 2 | 4 | — | 5 | Read-only case review plus a local-only, explicitly requested text export. |
 | [`ledger.py`](../../ledger.py) | 247 | 8 | 1 | — | 11 | Transactional activity records. A hash chain makes accidental edits detectable. |
 | [`preferences.py`](../../preferences.py) | 309 | 8 | 5 | — | 19 | Local typed preferences. No paths, shell commands, callbacks or rule code. |
@@ -212,7 +217,7 @@ flowchart LR
 - **Privilege Tier:** `privileged-kernel`
 - **Purpose:** Unified Rust daemon (hearthd), eBPF LSM/sensor/network programs, netlink firewall control, DNS/feed/policy/fusion/containment crates, and hearth-ctl admin CLI.
 - **Subdirectories:** [`HearthAV/core/bpf`](../../core/bpf), [`HearthAV/core/system`](../../core/system), [`HearthAV/core/tests`](../../core/tests)
-- **Systemd Units:** [`core/system/hearth-agent.slice`](../../core/system/hearth-agent.slice), [`core/system/hearth-feedd.service`](../../core/system/hearth-feedd.service), [`core/system/hearth-feedd.timer`](../../core/system/hearth-feedd.timer), [`core/system/hearth-journal.socket`](../../core/system/hearth-journal.socket), [`core/system/hearth-journal@.service`](../../core/system/hearth-journal@.service), [`core/system/hearth-online@.service`](../../core/system/hearth-online@.service), [`core/system/hearth-recovery.service`](../../core/system/hearth-recovery.service), [`core/system/hearthd.service`](../../core/system/hearthd.service), [`system/hearth-managed-early.service`](../../system/hearth-managed-early.service), [`system/hearth-managed-recovery.target`](../../system/hearth-managed-recovery.target), [`system/hearth-managed.service`](../../system/hearth-managed.service)
+- **Systemd Units:** [`core/system/hearth-agent.slice`](../../core/system/hearth-agent.slice), [`core/system/hearth-feedd.service`](../../core/system/hearth-feedd.service), [`core/system/hearth-feedd.timer`](../../core/system/hearth-feedd.timer), [`core/system/hearth-gate.service`](../../core/system/hearth-gate.service), [`core/system/hearth-journal.socket`](../../core/system/hearth-journal.socket), [`core/system/hearth-journal@.service`](../../core/system/hearth-journal@.service), [`core/system/hearth-online@.service`](../../core/system/hearth-online@.service), [`core/system/hearth-recovery.service`](../../core/system/hearth-recovery.service), [`core/system/hearthd.service`](../../core/system/hearthd.service), [`system/hearth-managed-early.service`](../../system/hearth-managed-early.service), [`system/hearth-managed-recovery.target`](../../system/hearth-managed-recovery.target), [`system/hearth-managed.service`](../../system/hearth-managed.service)
 
 ### Python Modules
 
@@ -220,27 +225,28 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`core.py`](../../core.py) | 213 | 0 | 1 | — | 2 | Consume a private v1 sensor stream. Replay uses stdin and stdout only. |
 | [`correlation.py`](../../correlation.py) | 311 | 2 | 0 | — | 1 | Advisory correlation of one UID's v1 sensor events from one boot. |
-| [`managed.py`](../../managed.py) | 681 | 0 | 2 | `FFI` `subproc` | 1 | Administrator-only evaluation enrollment and independent boot admission checks. |
+| [`managed.py`](../../managed.py) | 723 | 0 | 2 | `FFI` `subproc` | 1 | Administrator-only evaluation enrollment and independent boot admission checks. |
 
 ### Rust Crates & Binaries
 
 | Member | Kind | LOC | Workspace Deps | Summary |
 | :--- | :---: | :---: | :--- | :--- |
-| [`hearth-ctl`](../../core/bins/hearth-ctl) | `bin` | 602 | `hearth-contain`, `hearth-feed`, `hearth-ipc`, `hearth-netlink`, `hearth-policy`, `hearth-trust` | (no module //! doc) |
+| [`hearth-ctl`](../../core/bins/hearth-ctl) | `bin` | 1070 | `hearth-contain`, `hearth-feed`, `hearth-ipc`, `hearth-netlink`, `hearth-policy`, `hearth-trust` | (no module //! doc) |
 | [`hearth-feedd`](../../core/bins/hearth-feedd) | `bin` | 173 | `hearth-feed`, `hearth-ipc`, `hearth-policy` | Fetch one administrator-selected, signed CIDR snapshot. No implicit trust roots |
 | [`hearth-recovery`](../../core/bins/hearth-recovery) | `bin` | 316 | `hearth-netlink` | (no module //! doc) |
-| [`hearthd`](../../core/bins/hearthd) | `bin` | 3707 | `hearth-abi`, `hearth-bpf`, `hearth-contain`, `hearth-dns`, `hearth-feed`, `hearth-fusion`, `hearth-ipc`, `hearth-ledger`, `hearth-netlink`, `hearth-policy`, `hearth-trust` | (no module //! doc) |
-| [`hearth-abi`](../../core/crates/hearth-abi) | `crate` | 435 | — | Decode already normalized ring records or dev3 replay frames. All fields are |
-| [`hearth-bpf`](../../core/crates/hearth-bpf) | `crate` | 3877 | `hearth-abi`, `hearth-policy` | The live feature embeds one CO-RE object. Nothing loads on import. |
-| [`hearth-contain`](../../core/crates/hearth-contain) | `crate` | 657 | `hearth-ipc` | A dedicated empty delegation must be provisioned before attaching a zone. |
+| [`hearthd`](../../core/bins/hearthd) | `bin` | 7826 | `hearth-abi`, `hearth-bpf`, `hearth-contain`, `hearth-dns`, `hearth-feed`, `hearth-fusion`, `hearth-ipc`, `hearth-ledger`, `hearth-netlink`, `hearth-policy`, `hearth-trust`, `hearth-wall` | (no module //! doc) |
+| [`hearth-abi`](../../core/crates/hearth-abi) | `crate` | 755 | — | Decode already normalized ring records or dev3 replay frames. All fields are |
+| [`hearth-bpf`](../../core/crates/hearth-bpf) | `crate` | 5632 | `hearth-abi`, `hearth-policy`, `hearth-wall` | The live feature embeds one CO-RE object. Nothing loads on import. |
+| [`hearth-contain`](../../core/crates/hearth-contain) | `crate` | 664 | `hearth-ipc` | A dedicated empty delegation must be provisioned before attaching a zone. |
 | [`hearth-dns`](../../core/crates/hearth-dns) | `crate` | 1452 | `hearth-policy` | One loopback socket pair per admin-created scope. Only reconstruct an exact, |
 | [`hearth-feed`](../../core/crates/hearth-feed) | `crate` | 304 | `hearth-policy` | The signature covers the canonical binary list, its source and expiry. |
-| [`hearth-fusion`](../../core/crates/hearth-fusion) | `crate` | 7383 | `hearth-abi` | Local, advisory-only evaluation of a single boot's normalized events. |
-| [`hearth-ipc`](../../core/crates/hearth-ipc) | `crate` | 543 | — | Bounded local messages. Credential checks precede parsing or descriptor use. |
+| [`hearth-fusion`](../../core/crates/hearth-fusion) | `crate` | 7405 | `hearth-abi` | Local, advisory-only evaluation of a single boot's normalized events. |
+| [`hearth-ipc`](../../core/crates/hearth-ipc) | `crate` | 695 | — | Bounded local messages. Credential checks precede parsing or descriptor use. |
 | [`hearth-ledger`](../../core/crates/hearth-ledger) | `crate` | 350 | — | Private service WAL, distinct from each desktop's account-owned WAL. |
-| [`hearth-netlink`](../../core/crates/hearth-netlink) | `crate` | 5298 | `hearth-policy` | Linux firewall controller. Only an explicitly enabled daemon opens this. |
+| [`hearth-netlink`](../../core/crates/hearth-netlink) | `crate` | 5547 | `hearth-policy` | Linux firewall controller. Only an explicitly enabled daemon opens this. |
 | [`hearth-policy`](../../core/crates/hearth-policy) | `crate` | 1118 | — | A single typed policy for the desktop, simulator, BPF map projection and nft compiler. |
 | [`hearth-trust`](../../core/crates/hearth-trust) | `crate` | 201 | — | Boot-bound, domain-separated upgrade approval. The signing key stays |
+| [`hearth-wall`](../../core/crates/hearth-wall) | `crate` | 5002 | `hearth-abi`, `hearth-netlink` | In-memory HearthWall analysis of normalized kernel events. No socket or |
 
 ## 9. Legacy Shield, LSM Gate, AppArmor & Sandbox (`legacy_kernel_confinement`)
 
@@ -297,7 +303,7 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`build-core.py`](../../build-core.py) | 145 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
-| [`build-setup.py`](../../build-setup.py) | 101 | 0 | 2 | — | 0 | Build the single-file installer from the desktop and a verified unified core stage. |
+| [`build-setup.py`](../../build-setup.py) | 104 | 0 | 2 | — | 0 | Build the single-file installer from the desktop and a verified unified core stage. |
 | [`check-source.py`](../../check-source.py) | 93 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
 | [`generation.py`](../../generation.py) | 275 | 2 | 1 | `subproc` | 1 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
 | [`installer.py`](../../installer.py) | 530 | 0 | 6 | `subproc` | 6 | Single-account installation. Only OS utilities are ever invoked through sudo. |

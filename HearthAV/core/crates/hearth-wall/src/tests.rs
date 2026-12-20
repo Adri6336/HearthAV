@@ -1,0 +1,465 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#![allow(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
+use super::*;
+use hearth_abi::{Class, Reason, AGENT, DOWNLOAD, MEMFD, SECOND};
+use std::net::Ipv4Addr;
+
+pub(super) fn event(kind: Kind, class: Class) -> Event {
+    let mut b = [0; 128];
+    b[..8].copy_from_slice(&SECOND.to_le_bytes());
+    b[8] = 3;
+    b[24] = 4;
+    b[32] = 5;
+    b[48] = 6;
+    b[56] = 7;
+    b[60] = kind as u8;
+    b[64] = class as u8;
+    b[68..72].copy_from_slice(&1000u32.to_le_bytes());
+    b[72..75].copy_from_slice(b"ssh");
+    if matches!(kind, Kind::Connect | Kind::Sendmsg) {
+        b[104..108].copy_from_slice(&[169, 254, 169, 254]);
+        b[120] = 80;
+        b[122] = 2;
+        b[123] = 6;
+    }
+    Event::parse(&b).unwrap()
+}
+
+pub(super) fn sample() -> WallSample {
+    WallSample {
+        ts: 2 * SECOND,
+        pid: 6,
+        uid: 1000,
+        start: 3,
+        cgroup: 4,
+        cookie: 8,
+        lineage: 3 ^ (6 << 32),
+        dev: 7,
+        ino: 5,
+        generation: 0,
+        taint_flags: 0,
+        zone_id: 0,
+        remote: Ipv4Addr::new(169, 254, 169, 254).into(),
+        local: Ipv4Addr::new(10, 0, 0, 5).into(),
+        port: 80,
+        local_port: 50001,
+        protocol: 6,
+        seq: 0,
+        ingress: false,
+        tcp_flags: 2,
+        payload_len: 0,
+        payload: Vec::new(),
+    }
+}
+
+#[test]
+fn event_only_and_shadow_paths_cannot_enforce() {
+    let mut wall = Engine::new(Mode::Strict);
+    let e = event(Kind::Connect, Class::Tcp);
+    wall.event(&e);
+    let d = wall.pop().unwrap();
+    assert_eq!(d.rule, "wall.cloud_metadata");
+    assert_eq!(d.level, Level::Observe);
+    assert!(d.target.is_none());
+    wall.set_mode(Mode::Shadow);
+    wall.event(&event(Kind::Exec, Class::MemfdExec));
+    let mut s = sample();
+    s.taint_flags = MEMFD;
+    wall.sample(&s);
+    let d = wall.pop().unwrap();
+    assert_eq!(d.level, Level::Observe);
+    assert_eq!(d.proposed, Level::Sever);
+    assert!(d.target.is_none());
+    assert_eq!(wall.stats().observed, 2);
+    assert!(wall.pop().is_none());
+}
+
+#[test]
+fn exclusions_and_image_identity_bound_automatic_actions() {
+    let mut wall = Engine::new(Mode::Autonomous);
+    let mut s = sample();
+    s.taint_flags = MEMFD;
+    wall.sample(&s);
+    assert_eq!(wall.pop().unwrap().level, Level::Observe); // no exec record
+    wall.event(&event(Kind::Exec, Class::MemfdExec));
+    wall.sample(&s);
+    let d = wall.pop().unwrap();
+    assert_eq!(d.level, Level::Sever);
+    assert_eq!(d.target, Some(s.target()));
+    assert_eq!(d.factors, ["wall.cloud_metadata", "wall.memfd_egress"]);
+    for i in 0..10 {
+        let mut bad = s.clone();
+        bad.ts += (i + 1) * 61 * SECOND;
+        match i {
+            0 => bad.uid += 1,
+            1 => bad.start += 1,
+            2 => bad.pid += 1,
+            3 => bad.ino += 1,
+            4 => bad.dev += 1,
+            5 => bad.generation += 1,
+            6 => bad.cgroup = 0,
+            7 => bad.ingress = true,
+            8 => bad.taint_flags = 0,
+            _ => bad.tcp_flags = 4,
+        }
+        wall.sample(&bad);
+        assert_eq!(wall.pop().unwrap().level, Level::Observe, "case {i}");
+    }
+    wall.event(&event(Kind::Exit, Class::Other));
+    s.ts += 1000 * SECOND;
+    wall.sample(&s);
+    assert_eq!(wall.pop().unwrap().level, Level::Observe);
+    assert_eq!(wall.stats().severed, 1);
+}
+
+#[test]
+fn task_name_cannot_grant_management_exemptions() {
+    let mut wall = Engine::new(Mode::Autonomous);
+    let e = event(Kind::Exec, Class::Other);
+    let mut s = sample();
+    s.taint_flags = MEMFD;
+    wall.exec_provenance(&e, "/usr/bin/ssh");
+    wall.event(&e);
+    wall.sample(&s);
+    assert_eq!(wall.pop().unwrap().level, Level::Observe);
+    // A denied exec does not clear the current trusted image.
+    let mut denied = event(Kind::Exec, Class::Download);
+    denied.reason = Reason::File;
+    wall.event(&denied);
+    s.ts += 61 * SECOND;
+    wall.sample(&s);
+    assert_eq!(wall.pop().unwrap().level, Level::Observe);
+    // Same label on a subsequent exec but no matching inventory lookup.
+    wall.event(&e);
+    wall.sample(&s);
+    assert_eq!(wall.pop().unwrap().level, Level::Sever);
+}
+
+#[test]
+fn only_recognized_isolated_jobs_can_reach_l4() {
+    for (mode, zone_id, flags, expected) in [
+        (Mode::Autonomous, 8, MEMFD | AGENT, Level::Sever),
+        (Mode::Strict, 0, MEMFD | AGENT, Level::Sever),
+        (Mode::Strict, 8, MEMFD, Level::Sever),
+        (Mode::Strict, 8, MEMFD | AGENT, Level::Freeze),
+        (Mode::Strict, 8, DOWNLOAD | AGENT, Level::Throttle),
+    ] {
+        let mut wall = Engine::new(mode);
+        wall.event(&event(Kind::Exec, Class::Other));
+        wall.event(&event(Kind::Open, Class::Credential));
+        let mut s = sample();
+        s.zone_id = zone_id;
+        s.taint_flags = flags;
+        wall.sample(&s);
+        assert_eq!(wall.pop().unwrap().level, expected);
+    }
+}
+
+#[test]
+fn mode_change_loss_and_privileged_exclusion() {
+    let mut wall = Engine::new(Mode::Strict);
+    let mut s = sample();
+    s.taint_flags = MEMFD;
+    for uid in [0, 999, 60000, u32::MAX] {
+        let mut e = event(Kind::Exec, Class::MemfdExec);
+        e.uid = uid;
+        wall.event(&e);
+        s.uid = uid;
+        wall.sample(&s);
+    }
+    assert_eq!(wall.stats().invalid, 8);
+    assert!(wall.pop().is_none());
+    s.uid = 1000;
+    wall.event(&event(Kind::Exec, Class::MemfdExec));
+    wall.sample(&s);
+    wall.set_mode(Mode::Shadow);
+    assert!(wall.pop().is_none());
+    wall.set_mode(Mode::Strict);
+    wall.event(&event(Kind::Exec, Class::MemfdExec));
+    wall.sample(&s);
+    let mut loss = event(Kind::Exec, Class::Other);
+    loss.kind = Kind::Loss;
+    wall.event(&loss);
+    assert!(wall.pop().is_none());
+    wall.sample(&s);
+    assert_eq!(wall.pop().unwrap().level, Level::Observe);
+}
+
+#[test]
+fn reserved_action_lanes_survive_observation_pressure() {
+    let mut wall = Engine::new(Mode::Autonomous);
+    wall.event(&event(Kind::Exec, Class::MemfdExec));
+    let mut s = sample();
+    s.taint_flags = MEMFD;
+    wall.sample(&s);
+    wall.sample(&s);
+    assert_eq!(wall.stats().suppressed, 1);
+    let mut e = event(Kind::Connect, Class::Tcp);
+    for n in 100..400 {
+        e.pid = n;
+        wall.event(&e);
+    }
+    assert_eq!(wall.pop().unwrap().target, Some(s.target()));
+    assert_eq!(wall.stats().evicted, 236);
+    assert_eq!(std::iter::from_fn(|| wall.pop()).count(), 64);
+}
+
+#[test]
+fn bounded_per_tenant_queue_preserves_minorities() {
+    let mut wall = Engine::new(Mode::Autonomous);
+    let mut e = event(Kind::Exec, Class::MemfdExec);
+    let mut s = sample();
+    s.taint_flags = MEMFD;
+    for i in 0..200 {
+        e.pid = 100 + i;
+        e.cgroup = if i == 0 { 10 } else { 11 };
+        s.cgroup = e.cgroup;
+        s.pid = e.pid;
+        s.cookie = u64::from(i + 10);
+        wall.event(&e);
+        wall.sample(&s);
+    }
+    let acts = std::iter::from_fn(|| wall.pop()).collect::<Vec<_>>();
+    assert_eq!(acts.len(), 64);
+    assert_eq!(acts.first().unwrap().cgroup, 10);
+    assert_eq!(wall.stats().evicted, 136);
+}
+
+#[test]
+fn fixed_storage_budget() {
+    let engine = Engine::default();
+    let dpi = engine.protocol.bytes();
+    let bytes = std::mem::size_of::<Engine>()
+        + engine.identity.bytes()
+        + engine.queue.bytes()
+        + engine.protocol.bytes()
+        + engine.behavior.bytes()
+        + engine.history.bytes();
+    eprintln!("Bounded table and active prefix storage: {bytes} bytes, including {dpi} for DPI");
+    assert!(dpi <= 12 * 1024 * 1024, "{dpi}");
+    assert!(bytes <= 36 * 1024 * 1024, "{bytes}");
+}
+
+#[test]
+fn socket_only_taints_are_context_not_permission() {
+    use hearth_abi::{
+        WALL_ANON_EXEC, WALL_CREDENTIALS, WALL_DELETED_IMAGE, WALL_FD_RECEIVED, WALL_IO_WORKER,
+        WALL_PRIVILEGE, WALL_RAW_SOCKET, WALL_TRACED, WALL_USER_IMAGE,
+    };
+    let mut wall = Engine::new(Mode::Strict);
+    wall.event(&event(Kind::Exec, Class::Other));
+    let mut s = sample();
+    s.remote = Ipv4Addr::new(192, 0, 2, 1).into();
+    s.port = 443;
+    for flags in [
+        WALL_ANON_EXEC,
+        WALL_CREDENTIALS,
+        WALL_DELETED_IMAGE,
+        WALL_FD_RECEIVED,
+        WALL_IO_WORKER,
+        WALL_RAW_SOCKET,
+        WALL_USER_IMAGE,
+    ] {
+        s.taint_flags = flags;
+        wall.sample(&s);
+        assert!(wall.pop().is_none());
+    }
+    for flags in [WALL_TRACED, WALL_PRIVILEGE, WALL_TAINT_MASK & !63] {
+        s.ts += 61 * SECOND;
+        s.taint_flags = flags;
+        wall.sample(&s);
+        let d = wall.pop().unwrap();
+        assert!(matches!(
+            d.rule,
+            "wall.traced_process" | "wall.privilege_attempt"
+        ));
+        assert_eq!(d.level, Level::Observe);
+        assert!(d.target.is_none());
+    }
+    s.taint_flags = WALL_TAINT_MASK + 1;
+    wall.sample(&s);
+    assert_eq!(wall.stats().invalid, 1);
+    s.remote = sample().remote;
+    for flags in [WALL_CREDENTIALS, WALL_IO_WORKER, WALL_FD_RECEIVED] {
+        s.ts += 61 * SECOND;
+        s.taint_flags = flags | MEMFD;
+        wall.sample(&s);
+        let d = wall.pop().unwrap();
+        assert_eq!(d.proposed, Level::Sever);
+        assert_eq!(d.level, Level::Observe);
+        assert!(d.target.is_none());
+    }
+}
+
+#[test]
+fn forked_or_migrated_subjects_and_future_events_do_not_elevate_responses() {
+    let mut wall = Engine::new(Mode::Strict);
+    let parent = event(Kind::Exec, Class::MemfdExec);
+    wall.event(&parent);
+    let mut child = event(Kind::Fork, Class::Other);
+    child.ppid = parent.pid;
+    child.pstart = parent.start;
+    child.pid += 1;
+    child.start += 1;
+    child.ts += 1;
+    wall.event(&child);
+    let mut s = sample();
+    s.taint_flags = MEMFD | AGENT;
+    s.zone_id = 7;
+    s.pid = child.pid;
+    s.start = child.start;
+    wall.sample(&s);
+    assert_eq!(wall.pop().unwrap().level, Level::Observe);
+    child.kind = Kind::Exec;
+    child.ts += 1;
+    wall.event(&child);
+    s.cgroup += 1;
+    s.ts += 61 * SECOND;
+    wall.sample(&s);
+    assert_eq!(wall.pop().unwrap().level, Level::Observe);
+    s.cgroup = child.cgroup;
+    let mut future = child;
+    future.kind = Kind::Open;
+    future.class = Class::Credential;
+    future.ts = s.ts + SECOND;
+    wall.event(&future);
+    wall.sample(&s); // sampled before the credential access
+    let d = wall.pop().unwrap();
+    assert_eq!(d.level, Level::Sever);
+    assert!(!d.factors.contains(&"wall.credential_egress"));
+    s.ts += 3 * SECOND;
+    wall.sample(&s);
+    assert_eq!(wall.pop().unwrap().level, Level::Freeze);
+    child.ts = s.ts + 1;
+    wall.event(&child);
+    s.ts += 3 * SECOND;
+    wall.sample(&s);
+    assert_eq!(wall.pop().unwrap().level, Level::Sever); // prior image's credential mark
+}
+
+#[test]
+fn pending_actions_cannot_mask_promotions_or_leave_a_downgrade() {
+    let mut wall = Engine::new(Mode::Strict);
+    wall.event(&event(Kind::Exec, Class::Other));
+    wall.event(&event(Kind::Open, Class::Credential));
+    let mut s = sample();
+    s.taint_flags = DOWNLOAD;
+    wall.sample(&s); // throttle
+    s.taint_flags |= MEMFD;
+    wall.sample(&s); // sever, same rule and proposed rank
+    s.taint_flags |= AGENT;
+    s.zone_id = 74;
+    wall.sample(&s); // freeze
+    s.cookie += 1;
+    wall.sample(&s); // a second freeze on this cgroup
+    s.ts += 2 * SECOND;
+    s.cookie -= 1;
+    s.zone_id = 0;
+    s.taint_flags = MEMFD;
+    wall.sample(&s); // lower pending response
+    assert_eq!(wall.pop().unwrap().level, Level::Freeze);
+    assert!(wall.pop().is_none());
+    assert_eq!(wall.stats().suppressed, 4);
+}
+
+#[test]
+fn advisory_pressure_preserves_highest_shadow_proposals() {
+    let mut wall = Engine::default();
+    let mut e = event(Kind::Connect, Class::Tcp);
+    for pid in 20..220 {
+        e.pid = pid;
+        e.taint_flags = if pid == 25 { MEMFD } else { 0 };
+        wall.event(&e);
+    }
+    let top = wall.pop().unwrap();
+    assert_eq!(
+        (top.pid, top.level, top.proposed),
+        (25, Level::Observe, Level::Sever)
+    );
+    assert_eq!(std::iter::from_fn(|| wall.pop()).count(), 63);
+}
+
+#[test]
+fn table_churn_reclaims_partial_streams_and_loses_no_action_capacity() {
+    let mut wall = Engine::new(Mode::Autonomous);
+    let mut s = sample();
+    s.remote = Ipv4Addr::new(192, 0, 2, 4).into();
+    s.port = 443;
+    s.tcp_flags = 0x18;
+    s.payload = vec![22, 3, 1, 15, 250, 1, 0, 15, 246];
+    s.payload_len = s.payload.len() as u32;
+    for cookie in 100..20100 {
+        s.cookie = cookie;
+        s.ts += 10_000;
+        wall.sample(&s);
+    }
+    assert_eq!(wall.stats().samples, 20_000);
+    assert!(wall.stats().state_evictions > 18_000);
+    assert_eq!(wall.stats().tls, 0);
+    assert!(wall.pop().is_none());
+    wall.event(&event(Kind::Exec, Class::MemfdExec));
+    let s = WallSample {
+        taint_flags: MEMFD,
+        ..sample()
+    };
+    wall.sample(&s);
+    assert_eq!(wall.pop().unwrap().level, Level::Sever);
+    wall.telemetry_lost();
+    wall.set_mode(Mode::Autonomous);
+    wall.sample(&s);
+    assert_eq!(wall.pop().unwrap().level, Level::Observe);
+}
+
+#[test]
+fn root_cgroup_cannot_be_a_supervised_job() {
+    let mut wall = Engine::new(Mode::Strict);
+    for (kind, class) in [
+        (Kind::Exec, Class::MemfdExec),
+        (Kind::Open, Class::Credential),
+    ] {
+        let mut e = event(kind, class);
+        e.cgroup = 1;
+        wall.event(&e);
+    }
+    let s = WallSample {
+        cgroup: 1,
+        zone_id: 5,
+        taint_flags: MEMFD | AGENT,
+        ..sample()
+    };
+    wall.sample(&s);
+    let d = wall.pop().unwrap();
+    assert_eq!((d.level, d.proposed), (Level::Sever, Level::Sever));
+}
+
+#[test]
+fn sensitive_addresses_only_elevate_matching_tcp_services() {
+    let mut wall = Engine::new(Mode::Autonomous);
+    wall.event(&event(Kind::Exec, Class::MemfdExec));
+    let mut s = sample();
+    let cloud = s.remote;
+    let lan = Ipv4Addr::new(10, 0, 1, 20).into();
+    s.taint_flags = MEMFD;
+    for (endpoint, protocol, port, expected) in [
+        (cloud, 17, 53, Level::Observe),
+        (cloud, 17, 123, Level::Observe),
+        (cloud, 17, 80, Level::Observe),
+        (cloud, 6, 53, Level::Observe),
+        (lan, 17, 2375, Level::Observe),
+        (lan, 17, 6443, Level::Observe),
+        (cloud, 6, 443, Level::Sever),
+        (cloud, 6, 8080, Level::Sever),
+        (lan, 6, 2375, Level::Sever),
+    ] {
+        s.ts += 61 * SECOND;
+        s.cookie += 1;
+        s.remote = endpoint;
+        s.port = port;
+        s.protocol = protocol;
+        s.tcp_flags = if protocol == 6 { 2 } else { 0 };
+        wall.sample(&s);
+        let d = wall.pop().unwrap();
+        assert_eq!(d.level, expected);
+        assert_eq!(d.target.is_some(), expected == Level::Sever);
+    }
+}

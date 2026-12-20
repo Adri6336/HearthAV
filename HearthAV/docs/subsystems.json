@@ -247,7 +247,8 @@
         "hearth-ledger",
         "hearth-netlink",
         "hearth-policy",
-        "hearth-trust"
+        "hearth-trust",
+        "hearth-wall"
       ],
       "rust_bins": [
         "hearth-ctl",
@@ -265,6 +266,7 @@
         "core/system/hearth-agent.slice",
         "core/system/hearth-feedd.service",
         "core/system/hearth-feedd.timer",
+        "core/system/hearth-gate.service",
         "core/system/hearth-journal.socket",
         "core/system/hearth-journal@.service",
         "core/system/hearth-online@.service",
@@ -410,12 +412,12 @@
     {
       "dir": "research_firewall",
       "name": "HearthWall Stateful Firewall & DPI R&D",
-      "status": "standalone-rd",
+      "status": "graduated",
       "report": "research_firewall/docs/FINAL_RESEARCH_REPORT.md",
       "target_subsystems": [
         "unified_core_bpf"
       ],
-      "notes": "Standalone stateful firewall, process-lineage identity, and DPI research prototype; not yet integrated directly into HearthAV/."
+      "notes": "HearthWall graduated into HearthAV/core/crates/hearth-wall, unified BPF/XDP hooks, and hearthd alongside HearthGate (core/system/hearth-gate.service)."
     }
   ]
 }

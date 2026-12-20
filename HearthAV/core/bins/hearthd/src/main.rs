@@ -4,6 +4,7 @@ use hearth_fusion::{Card, Pipeline};
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+mod wall_replay;
 
 fn record(c: &Card) -> Value {
     let mut value = json!({"uid":c.uid,"pid":c.pid,"start":c.start,"ts":c.ts,"zone":c.zone_id,"cgroup":c.cgroup,
@@ -72,6 +73,9 @@ fn dns_worker() -> io::Result<()> {
 
 fn main() -> Result<()> {
     match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
+        [cmd, wall, format] if cmd == "replay" && wall == "wall" => {
+            wall_replay::run(io::stdin().lock(), io::stdout().lock(), format)
+        }
         [cmd, abi] if cmd == "replay" && matches!(abi.as_str(), "v1" | "v2") => replay(
             io::stdin().lock(),
             io::stdout().lock(),
@@ -80,8 +84,10 @@ fn main() -> Result<()> {
         #[cfg(feature = "live")]
         [cmd] if cmd == "serve" => service::run(),
         #[cfg(feature = "live")]
+        [cmd] if cmd == "gate-watch" => service::run_gate(),
+        #[cfg(feature = "live")]
         [cmd] if cmd == "dns-worker" => Ok(dns_worker()?),
-        _ => Err("use hearthd replay v1|v2 < frames, or start the packaged service".into()),
+        _ => Err("use hearthd replay v1|v2, hearthd replay wall v2|stream, or start the packaged service".into()),
     }
 }
 #[test]

@@ -5,6 +5,7 @@ mod apps;
 pub use apps::AppGrant;
 mod compile;
 mod diag;
+pub mod neighbors;
 mod network;
 mod runtime;
 mod socket;
@@ -77,7 +78,14 @@ const SHADOW: Duration = Duration::from_secs(24 * 3600);
 /// opted-in host this lets the kernel resolve the nftables subsystem before
 /// the loader checks for the optional UDP observation hook.
 pub fn probe_firewall() -> Result<(), String> {
-    runtime::existing().map(|_| ())
+    owned_firewall_handle().map(|_| ())
+}
+
+/// Read the kernel's inet avfw table handle only after verifying its exact
+/// ownership marker. A same-name foreign table is an error, even during
+/// removal after the service has stopped.
+pub fn owned_firewall_handle() -> Result<Option<u64>, String> {
+    runtime::existing()
 }
 
 // CLOCK_BOOTTIME includes suspend. Moving the wall clock or closing a

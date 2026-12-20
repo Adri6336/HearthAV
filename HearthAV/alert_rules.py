@@ -105,7 +105,8 @@ def classify(level, reason, *, details=False, rule_id=None):
             reason = DESCRIPTIONS[rule]
         kind = ("coverage" if level in ("limit", "error") or rule.startswith("coverage.") else
                 "browser" if rule.startswith("browser.") else
-                "kernel_policy" if rule.startswith(("shield.", "protect.", "fw.", "agent.", "app.", "deception.")) else
+                "kernel_policy" if rule.startswith(("shield.", "protect.", "fw.", "agent.", "app.", "deception.",
+                                                     "wall.", "gate.")) else
                 "file_heuristic" if rule == "fusion.yara" else
                 "process" if rule.startswith(("sensor.", "fusion.", "journal.")) else
                 "process" if pid is not None else "startup" if level == "change" else

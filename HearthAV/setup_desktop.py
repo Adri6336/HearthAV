@@ -230,8 +230,8 @@ class Guide:
     def edition(self, options):
         # Keep the current combination first, including scanner-only users who enabled sign-in checks in GTK.
         labels = {
-            "Unified with sign-in scans": Options(True, True, options.desktop),
-            "Unified without sign-in scans": Options(True, False, options.desktop),
+            "Unified with sign-in scans": Options(True, True, options.desktop, options.wall, options.gate),
+            "Unified without sign-in scans": Options(True, False, options.desktop, options.wall, options.gate),
             "File scanner with sign-in scans": Options(False, True, options.desktop),
             "File scanner without sign-in scans": Options(False, False, options.desktop),
         }
@@ -529,7 +529,9 @@ class Options:
     unified: bool = False
     watch: bool = False
     desktop: bool = False
-    # The three installation switches above have independent ownership checks.
+    wall: str = "off"
+    gate: str = "off"
+    # The desktop protection profile is applied separately from the core modes.
     protection: Protection | None = field(default=None, compare=False, repr=False)
     notes: list = field(default_factory=list, compare=False, repr=False)
     warnings: list = field(default_factory=list, compare=False, repr=False)
@@ -663,7 +665,8 @@ def current_options(installed):
     unified = core.owned(os.getuid())
     if not unified and any(os.path.lexists(p) for p in (core.BIN, core.CONFIG, *core.FILES)):
         raise ValueError("A separate HearthAV core is installed. Ask its administrator for help.")
-    return Options(unified, unit.exists(), icon.exists())
+    wall, gate = core.defense_modes(os.getuid()) if unified else ("off", "off")
+    return Options(unified, unit.exists(), icon.exists(), wall, gate)
 
 
 def supported(kind):
@@ -672,12 +675,35 @@ def supported(kind):
             and Path("/sys/fs/cgroup/cgroup.controllers").exists())
 
 
-def admin_core(guide, enable):
+def wall_options():
+    """Preview only. The privileged transaction checks the live kernel again."""
+    uncertain = False
+    try:
+        lsms = Path("/sys/kernel/security/lsm").read_text(encoding="ascii").strip()
+        if lsms and "bpf" not in lsms.split(","):
+            return ("off",), ("HearthWall needs BPF LSM, which is inactive on this boot. "
+                              "Choose Off for HearthWall. HearthGate can run separately.")
+        uncertain = not lsms
+    except (OSError, UnicodeError):
+        uncertain = True
+    try:
+        if Path("/sys/fs/selinux/enforce").read_text(encoding="ascii").strip() == "1":
+            return ("off", "shadow"), ("Linux manages the firewall while SELinux is enforcing. "
+                                      "For HearthWall, choose Off or Observe only.")
+    except FileNotFoundError:
+        pass
+    except (OSError, UnicodeError):
+        uncertain = True
+    return core.WALL_MODES, ("Administrator setup will check BPF LSM and firewall support."
+                             if uncertain else None)
+
+
+def admin_core(guide, enable, wall="off", gate="off"):
     action = "install" if enable else "remove"
     guide.step("Updating and starting the Unified core…" if enable else "Removing the Unified core…")
     auth = ["/usr/bin/pkexec"] if guide.ui else ["/usr/bin/sudo", "--"]
     script = (ROOT/"setup_core.py").read_text()
-    args = auth + ["/usr/bin/python3", "-IBS", "-c", script, action, str(os.getuid())]
+    args = auth + ["/usr/bin/python3", "-IBS", "-c", script, action, str(os.getuid()), wall, gate]
     with (PAYLOAD if enable else Path("/dev/null")).open("rb") as stream:
         result = subprocess.run(args, cwd="/", stdin=stream, timeout=600)
     if result.returncode == core.SPACE_EXIT:
@@ -902,7 +928,7 @@ def publish(guide, work, app, steam_os, before, after):
             watch(True)
         # Last step. The administrator transaction restores its own previous files on failure.
         if after.unified or before.unified:
-            admin_core(guide, after.unified)
+            admin_core(guide, after.unified, after.wall, after.gate)
     except BaseException:
         # Restore the app before the temporary staging directory disappears,
         # even when systemd cannot stop the replacement monitor.
@@ -1060,6 +1086,19 @@ def completion(options):
             warnings.append("The unified core couldn’t confirm monitoring.")
         if mode in ("lsm", "cgroup") and not status.get("control"):
             text += " Linux is managing your firewall separately."
+        for key, product, selected in (("wall", "HearthWall", options.wall), ("gate", "HearthGate", options.gate)):
+            if selected == "off":
+                continue
+            report = status.get(key) or {}
+            if not report.get("active") or not report.get("healthy"):
+                warnings.append(f"{product} could not confirm complete coverage.")
+            elif key == "wall" and selected == "autonomous" and report.get("mode") == "shadow":
+                warnings.append("HearthWall is observing only. Confirm a blocking profile in Network before "
+                                "it can restrict connections.")
+            elif report.get("mode") != selected:
+                warnings.append(f"{product} is not running in the selected mode.")
+            else:
+                text += f" {product} · {core_alerts.defense_summary(status, key)}."
     if options.watch:
         text += " Setup enabled sign-in checks."
         if warning := background_warning():
@@ -1096,11 +1135,20 @@ def main(guide, args):
         raise ValueError("This account still has native HearthAV services. Remove those on the original "
                          "Linux installation before setting up the SteamOS scanner.")
     available = supported(kind)
-    options = Options(before.unified, before.watch, before.desktop) if installed else Options(available, kind != "steam")
+    options = (Options(before.unified, before.watch, before.desktop, before.wall, before.gate)
+               if installed else Options(available, kind != "steam"))
     if getattr(args, "scanner_only", False):
         options.unified = options.watch = False
     if getattr(args, "unified", False):
         options.unified = options.watch = True
+    if not options.unified:
+        options.wall = options.gate = "off"
+    for key in ("wall", "gate"):
+        mode = getattr(args, key, None)
+        if mode is not None:
+            if mode != "off" and not options.unified:
+                raise ValueError("HearthWall and HearthGate need the unified core. Choose --unified.")
+            setattr(options, key, mode)
     if getattr(args, "no_autostart", False):
         options.watch = False
     if options.unified and not available:
@@ -1131,9 +1179,10 @@ def main(guide, args):
             options.warnings.append(note)
             notes.append(note)
     advice = "\n".join(notes) or None
+    wall_support = wall_options() if available else None
     if graphical:
         if not guide.configure(name, steam_os, available, options, can_pin, installed, before.unified,
-                               advice=advice):
+                               advice=advice, wall_support=wall_support):
             return
     elif guide.ui and available:
         selected = guide.edition(options)
@@ -1147,6 +1196,23 @@ def main(guide, args):
             elif not options.protection.saved:
                 options.protection = protection_plan(selected, args)
         options.unified, options.watch = selected.unified, selected.watch
+        options.wall, options.gate = selected.wall, selected.gate
+    if options.unified and options.wall != "off" and wall_support:
+        allowed, note = wall_support
+        if options.wall not in allowed:
+            raise ValueError(note)
+        if note and not graphical:
+            advice = "\n".join(filter(None, (advice, note)))
+    if options.gate != "off":
+        folder = Path.home()/"Downloads"
+        try:
+            safe = all(stat.S_ISDIR((m := p.lstat()).st_mode) and m.st_uid == os.getuid()
+                       and not m.st_mode & 0o022 for p in (Path.home(), folder))
+        except OSError:
+            safe = False
+        if not safe:
+            raise ValueError("HearthGate needs an existing ~/Downloads directory. Your home and Downloads "
+                             "must be owned by you, without links or shared write permissions.")
     plans = []
     if steam_os:
         details = ("Setup leaves the SteamOS system image unchanged. Podman downloads an offline scanner. "
@@ -1163,6 +1229,12 @@ def main(guide, args):
         details += " Setup refreshes existing HearthAV GNOME extensions for this account."
         if options.protection and (selection := options.protection.describe()):
             details += "\n" + selection
+        if options.unified and (options.wall != "off" or before.wall != "off"):
+            details += "\nHearthWall · "+{"off": "Off.", "shadow": "Observe network activity.",
+                "autonomous": "Limit high-risk connections after a blocking firewall profile is confirmed."}[options.wall]
+        if options.unified and (options.gate != "off" or before.gate != "off"):
+            details += "\nHearthGate · "+{"off": "Off.", "shadow": "Review direct launches from ~/Downloads.",
+                "enforce": "Check direct launches from ~/Downloads and block high-confidence findings."}[options.gate]
         if before.unified and not options.unified:
             details += " Setup will remove the unified core and any HearthAV firewall rules."
         if plans or before.unified or options.unified:
@@ -1227,6 +1299,8 @@ if __name__ == "__main__":
     edition = parser.add_mutually_exclusive_group()
     edition.add_argument("--scanner-only", action="store_true", help="choose manual file scans")
     edition.add_argument("--unified", action="store_true", help="choose the unified core and background checks")
+    parser.add_argument("--wall", choices=core.WALL_MODES, help="HearthWall network checks for the unified core")
+    parser.add_argument("--gate", choices=core.GATE_MODES, help="HearthGate direct launch checks in ~/Downloads")
     parser.add_argument("--no-autostart", action="store_true", help="keep file checks off at sign-in")
     for name, help_text in (("enhanced", "higher sensitivity and more frequent checks"),
                             ("inspector", "review copied shell commands locally"),

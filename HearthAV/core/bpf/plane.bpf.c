@@ -14,6 +14,9 @@
 #include "gate.bpf.c"
 #include "self.bpf.c"
 #include "net_lsm.bpf.c"
+#include "wall_identity.bpf.c"
+#include "wall_packets.bpf.c"
+#include "wall_xdp.bpf.c"
 #include "net_cgroup_fallback.bpf.c"
 #include "sock_kill.bpf.c"
 char LICENSE[] SEC("license") = "GPL";

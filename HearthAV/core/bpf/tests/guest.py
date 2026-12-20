@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
-"""Run the compiled probe inside a fresh TCG guest with no network card."""
+"""Run the compiled probe inside a fresh TCG guest without host or Internet networking."""
 import argparse
 import os
 from pathlib import Path
@@ -298,6 +298,12 @@ def main():
                         help="test daemon policy changes with matching guest modules")
     parser.add_argument("--systemd", action="store_true", help="test the actual daemon unit in the dev3 guest")
     persistence = parser.add_mutually_exclusive_group()
+    parser.add_argument("--defenses", type=Path, metavar="BINDIR",
+                        help="test Wall and Gate alone or add them to --handover, --reboots or guarded --controls")
+    persistence.add_argument("--wall-ethernet", action="store_true",
+                             help="give wall-probe a virtio Ethernet interface without a network backend")
+    parser.add_argument("--wall-ipv6", action="store_true",
+                        help="exercise the same reversible flow checks over IPv6 with --wall-ethernet")
     persistence.add_argument("--feed-scale", action="store_true", help="exercise both 250,000-entry BPF publication slots")
     persistence.add_argument("--authorization", type=Path, metavar="CTL",
                              help="exercise desktop approval using real Polkit and a guest-only PAM account")
@@ -306,8 +312,18 @@ def main():
     persistence.add_argument("--providers", type=Path, help="test journal and learning with expired_fixture output")
     persistence.add_argument("--zones", action="store_true", help="test occupied external scope recovery")
     persistence.add_argument("--reboots", action="store_true", help="pending policy, rollback, recovery boot, normal boot")
+    persistence.add_argument("--setup-bundle", type=Path, metavar="RUN",
+                             help="test the privileged part of a matching local desktop installer in the guest")
+    parser.add_argument("--upgrade-from", type=Path, metavar="RUN", help="start the setup guest with a pre-Gate edition")
+    parser.add_argument("--nft", type=Path, default=Path("/usr/sbin/nft"), help="trusted nft for the setup guest")
+    persistence.add_argument("--defense-soak", type=int, metavar="MINUTES",
+                             help="repeat local shadow launches and connections with hourly restarts (1 to 1440 minutes)")
     persistence.add_argument("--handover", action="store_true", help="test crash and clean restart, then admin stop")
     persistence.add_argument("--recovery", type=Path, metavar="BINARY", help="test start limit and recovery unit")
+    parser.add_argument("--instruction-clock", action="store_true",
+                        help="run TCG functional checks at one virtual ns per guest instruction, not a latency benchmark")
+    parser.add_argument("--gate-lifecycle", action="store_true",
+                        help="use --defenses to exercise companion restart, isolation and file replacement")
     parser.add_argument("--guarded", action="store_true", help="opt the daemon into the experimental object guard")
     parser.add_argument("--controls", help="path to hearth-ctl for the Strict app guest")
     parser.add_argument("--udp-load", action="store_true", help="stress bound UDP reports in the dual-stack controls guest")
@@ -320,6 +336,32 @@ def main():
     parser.add_argument("--firmware")
     parser.add_argument("--no-bpf-lsm", action="store_true")
     args = parser.parse_args()
+    if args.instruction_clock and (args.kvm or not (args.defenses or args.setup_bundle)):
+        parser.error("--instruction-clock is only for emulated --defenses or --setup-bundle guests")
+    if args.setup_bundle and (not args.systemd or not args.firewall or args.guarded
+                              or args.controls or args.jobs or args.defenses):
+        parser.error("--setup-bundle needs a separate --systemd --firewall daemon guest")
+    if args.upgrade_from and not args.setup_bundle:
+        parser.error("--upgrade-from requires --setup-bundle")
+    if args.defense_soak is not None and not 1 <= args.defense_soak <= 1440:
+        parser.error("--defense-soak accepts 1 through 1440 minutes")
+    if args.defense_soak and (not args.defenses or not args.firewall or args.no_bpf_lsm or args.controls):
+        parser.error("--defense-soak needs --defenses and an LSM --systemd --firewall guest")
+    if args.gate_lifecycle and (not args.defenses or args.firewall or args.no_bpf_lsm):
+        parser.error("--gate-lifecycle needs --defenses and a separate LSM guest without --firewall")
+    if args.defenses and (not args.systemd or not (args.firewall or args.gate_lifecycle)
+                          or args.jobs or args.providers or args.resources or args.zones
+                          or args.authorization or args.feed_scale or args.udp_load
+                          or (args.controls and not args.guarded)
+                          or (args.guarded and not (args.controls or args.handover))
+                          or (args.no_bpf_lsm and (args.reboots or args.handover or args.recovery))):
+        parser.error("--defenses needs --systemd with --firewall or the standalone --gate-lifecycle")
+    if args.defenses and args.controls and (args.defenses/"hearth-ctl").resolve() != Path(args.controls).resolve():
+        parser.error("use the same hearth-ctl for --controls and --defenses")
+    if args.wall_ethernet and (not args.probe or args.no_bpf_lsm):
+        parser.error("--wall-ethernet requires the standalone LSM wall-probe")
+    if args.wall_ipv6 and not args.wall_ethernet:
+        parser.error("--wall-ipv6 requires --wall-ethernet")
     if args.feed_scale and not args.probe:
         parser.error("--feed-scale requires a standalone probe")
     if args.authorization and (not args.systemd or not args.firewall or args.controls or args.jobs
@@ -366,6 +408,13 @@ def main():
         binaries = [test, ("/usr/bin/setpriv", "hearth-setpriv")]
         if args.firewall:
             binaries.append(("/usr/sbin/ip", "hearth-ip"))
+        if args.setup_bundle:
+            binaries.extend((("/usr/bin/python3", "python3"), ("/usr/bin/systemd-sysusers", "systemd-sysusers"),
+                             (args.nft, "nft")))
+        if args.defenses:
+            binaries.append((args.defenses/"hearth-scan-worker", "hearth-scan-worker"))
+            if not args.controls:
+                binaries.append((args.defenses/"hearth-ctl", "hearth-ctl"))
         if args.barrier:
             binaries.append((args.barrier, "hearth-recovery"))
         if args.controls or args.jobs:
@@ -392,8 +441,14 @@ def main():
                 init = INIT.split("/bin/hearth-setpriv", 1)[0] + config.replace("$plane", "cgroup" if args.no_bpf_lsm else "lsm")
             else:
                 init = INIT.replace("$mode", "fallback" if args.no_bpf_lsm else "")
+                if args.wall_ethernet:
+                    (root/"wall-ethernet").touch()
+                    init = init.replace("mkdir /run", "ip link set eth0 up\nmkdir /run")
                 if args.feed_scale:
                     (root/"feed-scale").touch()
+                if args.wall_ipv6:
+                    (root/"wall-ipv6").touch()
+                if args.feed_scale or args.wall_ipv6:
                     init = init.replace("mkdir /run", "ip -6 addr add 2001:db8::9/128 dev lo\nmkdir /run")
             (root/"init").write_text(init)
             (root/"init").chmod(0o755)
@@ -435,15 +490,36 @@ def main():
         if args.reboots:
             boots = runpy.run_path(str(Path(__file__).with_name("reboots.py")))
             boots["stage"](root)
+        if args.defenses:
+            defenses = runpy.run_path(str(Path(__file__).with_name("defenses.py")))
+            if args.defense_soak:
+                soak = runpy.run_path(str(Path(__file__).with_name("defense_soak.py")))
+                defenses["stage"](root, True, checks=soak["checks"](args.defense_soak))
+            else:
+                defenses["stage"](root, not args.no_bpf_lsm, managed=bool(args.controls),
+                                  handover=args.handover, reboots=args.reboots, recovery=bool(args.recovery))
+            if args.gate_lifecycle:
+                runpy.run_path(str(Path(__file__).with_name("gate_lifecycle.py")))["stage"](root)
+        if args.setup_bundle:
+            runpy.run_path(str(Path(__file__).with_name("setup_guest.py")))["stage"](
+                root, args.setup_bundle, args.daemon, args.upgrade_from)
         image = Path(folder)/"root.raw"
-        subprocess.run(["mke2fs", "-q", "-t", "ext4", "-d", root, "-F", "-E", "root_owner=0:0", image, "180M"], check=True)
+        size = "520M" if args.setup_bundle else "320M" if args.defenses else "180M"
+        subprocess.run(["mke2fs", "-q", "-t", "ext4", "-d", root, "-F", "-E", "root_owner=0:0", image, size], check=True)
         lsm = "landlock,yama" if args.no_bpf_lsm else "landlock,yama,bpf"
         cmd = [args.qemu, "-no-user-config", "-nodefaults", "-display", "none", "-serial", "stdio",
                "-monitor", "none", "-nic", "none", "-accel", "kvm" if args.kvm else "tcg",
-               "-cpu", "host" if args.kvm else "max", "-m", "768M",
+               "-cpu", "host" if args.kvm else "max", "-m", "1024M" if args.defenses or args.setup_bundle else "768M",
                "-no-reboot", "-kernel", args.kernel, "-append",
                f"console=ttyS0 root=/dev/vda rw init=/init panic=-1 loglevel=3 hearth_vm_fixture lsm={lsm}",
                "-drive", f"file={image},if=virtio,format=raw,snapshot=on"]
+        if args.instruction_clock:
+            # TCG may run slower than the 45 ms permission budget, particularly
+            # for first-time code translation. Leave production deadlines intact.
+            cmd.extend(["-icount", "shift=0,align=off,sleep=off"])
+        if args.wall_ethernet:
+            # Keep -nodefaults and -nic none. No netdev, bridge or host socket.
+            cmd.extend(["-device", "virtio-net-pci,romfile=,mac=02:00:00:00:02:01"])
         if args.bios:
             cmd.extend(["-bios", args.bios])
         if args.firmware:
@@ -451,9 +527,15 @@ def main():
         if args.reboots:
             boots["run"](cmd, folder)
             return
+        extended = args.handover or args.zones or args.jobs or args.recovery or args.controls
+        timeout = 510 if extended else 240
+        if args.setup_bundle or args.defenses:
+            timeout = 1200 if args.setup_bundle else 800
+        if args.defense_soak:
+            timeout += args.defense_soak * 65
         try:
             result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                stdin=subprocess.DEVNULL, env=dict(os.environ,TMPDIR=folder), timeout=510 if args.handover or args.zones or args.jobs or args.recovery or args.controls else 240)
+                                    stdin=subprocess.DEVNULL, env=dict(os.environ,TMPDIR=folder), timeout=timeout)
         except subprocess.TimeoutExpired as exc:
             print((exc.stdout or b"").decode(errors="replace"))
             raise SystemExit("Guest timed out") from exc
@@ -462,6 +544,39 @@ def main():
         marker = "HEARTH_DAEMON_PASS" if args.daemon else "HEARTH_PLANE_PASS"
         if args.firewall and "BPF_NFTABLES_APPLY_CONFIRM_ROLLBACK_PASS" not in text.splitlines():
             raise SystemExit("Combined policy verification failed")
+        if args.setup_bundle:
+            required = {"HEARTH_SETUP_ROLLBACK_PASS", "HEARTH_SETUP_SHADOW_PASS",
+                        "HEARTH_SETUP_ENFORCE_PASS", "HEARTH_SETUP_REMOVAL_PASS",
+                        "HEARTH_SETUP_OWNERSHIP_PASS"}
+            if args.upgrade_from:
+                required.add("HEARTH_SETUP_PREVIOUS_PASS")
+            if args.no_bpf_lsm:
+                required.add("HEARTH_SETUP_FALLBACK_PASS")
+            if not required.issubset(text.splitlines()):
+                raise SystemExit("Installer verification failed")
+        if args.gate_lifecycle:
+            if "HEARTH_GATE_LIFECYCLE_PASS" not in text.splitlines():
+                raise SystemExit("Execution scanner lifecycle verification failed")
+        elif args.defense_soak:
+            soak["verify"](text, args.defense_soak)
+        elif args.defenses and args.recovery:
+            if "HEARTH_DEFENSES_RELEASED_PASS" not in text.splitlines():
+                raise SystemExit("Recovery left a defense running")
+        elif args.defenses and (args.controls or args.handover):
+            if "HEARTH_DEFENSES_RETAINED_PASS" not in text.splitlines():
+                raise SystemExit("Retained defenses verification failed")
+        elif args.defenses:
+            wall = "HEARTH_WALL_FALLBACK_PASS" if args.no_bpf_lsm else "HEARTH_WALL_ROLLOUT_PASS"
+            if not {wall, "HEARTH_GATE_REVERSE_PASS", "HEARTH_GATE_TIMEOUT_PASS", "HEARTH_DEFENSES_PASS"}.issubset(text.splitlines()):
+                raise SystemExit("Unified defenses verification failed")
+        if args.wall_ethernet and not {"HEARTH_WALL_XDP_PASS", "HEARTH_WALL_ETHERNET_PASS"}.issubset(text.splitlines()):
+            raise SystemExit("HearthWall device or packet checks failed")
+        if args.wall_ethernet and "HEARTH_WALL_ACTOR_PASS" not in text.splitlines():
+            raise SystemExit("HearthWall task verification failed")
+        if args.wall_ethernet and "HEARTH_WALL_RESPONSE_PASS" not in text.splitlines():
+            raise SystemExit("HearthWall decision or release verification failed")
+        if args.wall_ipv6 and "HEARTH_WALL_IPV6_PASS" not in text.splitlines():
+            raise SystemExit("HearthWall IPv6 checks failed")
         if args.feed_scale and "HEARTH_FEED_MAPS_PASS" not in text.splitlines():
             raise SystemExit("Feed map verification failed")
         if args.controls and "DEDICATED_APP_CONTROLS_PASS" not in text.splitlines():

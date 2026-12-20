@@ -107,7 +107,8 @@ class GuidedRecovery(unittest.TestCase):
                       audit={"valid": True}, counts={})
         (self.state / "status.json").write_text(json.dumps(report | updates))
 
-    def admin(self, guide, enable):
+    def admin(self, guide, enable, wall="off", gate="off"):
+        self.assertEqual((wall, gate), ("off", "off"))
         if self.failure == "core":
             raise ValueError("fixture core failure")
         self.core = enable
@@ -487,8 +488,8 @@ class GuidedRecovery(unittest.TestCase):
         for condition in ("ready", "stopped", "stale", "pid", "missing", "query", "malformed", "errors",
                           "limited", "traps", "browser", "config", "locations", "partial-core", "no-core"):
             with self.subTest(condition=condition), self.fixture():
-                def finish(guide, enable):
-                    self.admin(guide, enable)
+                def finish(guide, enable, wall, gate):
+                    self.admin(guide, enable, wall, gate)
                     if condition == "missing":
                         (self.state / "status.json").unlink()
                     elif condition == "query":

@@ -29,7 +29,7 @@ def check_brand(window):
 
 def check_companions():
     """Render the wizard and live session without an installer or controller."""
-    from types import SimpleNamespace
+    from setup_desktop import Options, Protection
     from desktop import Gtk
     from rescue import app
     import notify
@@ -47,9 +47,10 @@ def check_companions():
     try:
         check_brand(wizard.window)
         progress = wizard.progress
-        profile = SimpleNamespace(enhanced=True, inspector=True, quarantine=True, pause=True, can_inspect=True,
-                                  root=Path.home() / "Downloads", folder="~/Downloads")
-        options = SimpleNamespace(unified=True, desktop=True, watch=True, protection=profile)
+        profile = Protection(expected={}, root=Path.home() / "Downloads", enhanced=True, inspector=True,
+                             quarantine=True, pause=True, can_inspect=True, saved=False,
+                             immune_heal=True, can_immune=True)
+        options = Options(unified=True, desktop=True, watch=True, protection=profile)
         with patch.object(wizard, "ask", side_effect=lambda draw: draw()):
             wizard.configure("Test Linux", False, True, options, True, False, False)
         wizard.show_page()
@@ -58,22 +59,26 @@ def check_companions():
         assert full.get_active()
         checks = [w for w in descendants(wizard.body) if isinstance(w, Gtk.CheckButton)
                   and not isinstance(w, Gtk.RadioButton)]
-        watch, enhanced, inspector, quarantine, pause, pin = checks
+        watch, enhanced, inspector, quarantine, pause, immune, pin = checks
         assert all(w.get_active() and w.get_sensitive() for w in checks)
         pause.clicked()
         watch.clicked()
-        assert all(not w.get_sensitive() and not w.get_active() for w in (enhanced, quarantine, pause))
+        assert all(not w.get_sensitive() and not w.get_active() for w in (enhanced, quarantine, pause, immune))
         assert inspector.get_active() and pin.get_active()
         watch.clicked()
         assert enhanced.get_active() and quarantine.get_active() and not pause.get_active()
         simple.clicked()
         assert not any(w.get_active() for w in checks[:-1])
         full.clicked()
-        assert all(w.get_active() for w in (watch, enhanced, inspector, quarantine, pin))
+        assert all(w.get_active() for w in (watch, enhanced, inspector, quarantine, immune, pin))
         assert not pause.get_active()
         simple.clicked()
         assert simple.get_active() and simple.get_style_context().has_class("selected")
         assert not full.get_active() and not full.get_style_context().has_class("selected")
+        section, = (w for w in descendants(wizard.body) if isinstance(w, Gtk.Expander))
+        assert not section.get_sensitive()
+        full.clicked()
+        assert section.get_sensitive() and not section.get_expanded()
     finally:
         wizard.window.destroy()
     with patch.object(app.Rescue, "listen"), patch.object(Gtk.Window, "fullscreen"), \
@@ -579,6 +584,12 @@ def check(window, tmp, capture):
     assert window.network_controls.get_visible() and window.network_try.get_sensitive()
     assert not window.network_advanced.get_expanded()
     assert window.network_choice.get_active_id() == "balanced"
+    wall = dict(configured=True, active=True, healthy=True, mode="shadow",
+                reviews=1234, throttled=0, blocked=0, isolated=0)
+    status(wall=wall)
+    assert "HearthWall · Observe only" in window.network_detail.get_text()
+    assert "1,234 reviews" in window.network_detail.get_text()
+    status()
     def screenshot(suffix, widget=window):
         if not capture:
             return
@@ -778,6 +789,22 @@ def check(window, tmp, capture):
     window.apply_status(flags, [], [], healthy, "ready", False)
     assert "PROTECTION ACTIVE" in window.signal.get_text() and window.lamp.get_text() == "●"
     assert "Verified" in window.posture["Integrity"][1].get_text()
+    gate = dict(configured=True, active=True, healthy=True, mode="enforce",
+                scopes=2, checked=27, denied=1, reviews=2, incomplete=0, timeouts=0)
+    net = dict(mode="lsm", profile="balanced", wall=wall, gate=gate)
+    window.apply_status(flags, [], [], dict(healthy, unified=net), "ready", False)
+    assert "PROTECTION ACTIVE" in window.signal.get_text()
+    assert "HearthGate · Check and block" in window.kernel_summary.get_text()
+    assert "Checked 27" in window.defense_details["gate"].get_text()
+    assert "Reviewed 1,234" in window.defense_details["wall"].get_text()
+    for key in ("wall", "gate"):
+        missing = net | {key: dict(net[key], active=False, healthy=False)}
+        window.apply_status(flags, [], [], dict(healthy, unified=missing), "ready", False)
+        assert "NEEDS ATTENTION" in window.signal.get_text()
+        assert "Check coverage" in window.coverage_tags[key].get_text()
+        assert "since service start" not in window.defense_details[key].get_text()
+    window.apply_status(flags, [], [], healthy, "ready", False)
+    assert all("No current report" in item.get_text() for item in window.defense_details.values())
     window.apply_status(flags, [], [], dict(healthy, folders=[], volume_policy="ready"), "ready", False)
     assert "NEEDS ATTENTION" in window.signal.get_text() and "No report" in window.posture["Files"][1].get_text()
     assert "Noexec mount" in window.coverage_tags["kernel"].get_text()
@@ -844,7 +871,9 @@ def check(window, tmp, capture):
     assert window.checklist.get_visible() and "Disconnect" in window.first_step.get_text()
     assert "ACTION REQUIRED" in window.signal.get_text()
     assert len(window.posture) == 5 and all(w.get_tooltip_text() for w, _ in window.posture.values())
-    assert len(window.coverage_tags) == 8
+    assert set(window.coverage_tags) == {
+        "engine", "integrity", "folders", "kernel", "traps", "learning", "apps", "network", "wall", "gate"
+    }
     window.apply_status(flags, [], [], dict(summary, audit={"valid": False}), "pending", True)
     assert "Critical" in window.title_line.get_text()
     window.refresh_failed("Lost connection")

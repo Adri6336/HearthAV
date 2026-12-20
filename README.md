@@ -4,6 +4,8 @@ HearthAV checks downloads and other files for possible threats. Scans run locall
 
 **HearthAV 4.1 preview · dev6.4.1** is for disposable test systems. [Download the guided installer](HearthAV-Setup.run) and [verify its signed checksums](HearthAV/VERIFY.md) before opening it. The full [Orbit chime](HearthAV/system/orbit.wav) now plays once after a successful new installation. Setup preselects enhanced monitoring, Bash inspection and automatic actions on supported desktops.
 
+**Building from source?** The dev6.4.2 desktop sources include HearthImmune and support [HearthWall network controls and HearthGate launch checks](HearthAV/HEARTH-DEFENSES.md) with the dev6.4 unified core. Wall and Gate are opt-in. Build a matching installer for a test guest. The signed dev6.4.1 download above predates these integrations.
+
 Already running the 4.0, dev6.1, dev6.2, dev6.3 or dev6.4 system package? Follow the [system upgrade instructions](HearthAV/README.md#installation-and-rebuild). The guided installer keeps system installations separate.
 
 The [Ar Lorg Dóchais interface](HearthAV/docs/archive/audits/DESIGN-AUDIT.md) is shown below. The [earlier audit](research/reports/preview-audit.md) and [VM and release checks](research/reports/vm-lifecycle.md) cover earlier candidates.

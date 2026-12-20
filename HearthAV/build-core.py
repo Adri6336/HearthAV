@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 VERSION = "0.1.0~rc1"
 DEB = f"hearthav-core_{VERSION}_amd64.deb"
-UNIFIED_VERSION = "0.2.0~dev6.1"
+UNIFIED_VERSION = "0.2.0~dev6.4"
 UNIFIED_DEB = f"hearthav-core_{UNIFIED_VERSION}_amd64.deb"
 
 
@@ -38,7 +38,7 @@ def unified_stage(dest, lib, units, commands):
     users = dest/"usr/lib/sysusers.d"
     users.mkdir(parents=True)
     shutil.copyfile(workspace/"system/hearthd.conf", users/"hearthd.conf")
-    for name in ("hearthd.service", "hearth-recovery.service", "hearth-feedd.service",
+    for name in ("hearthd.service", "hearth-recovery.service", "hearth-gate.service", "hearth-feedd.service",
                  "hearth-feedd.timer", "hearth-agent.slice", "hearth-journal.socket", "hearth-journal@.service", "hearth-online@.service"):
         shutil.copyfile(workspace/"system"/name, units/name)
     shutil.copyfile(ROOT/"system/hearthav-job@.service", units/"hearthav-job@.service")

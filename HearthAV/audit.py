@@ -218,6 +218,7 @@ def heartbeat(*, health=None):
         "kernel_mode": mode, "kernel_file_policy": files,
         "firewall_profile": profile if isinstance(profile, str) and profile in core_alerts.PROFILES else None,
         "firewall_pending": _flag(net.get("pending")),
+        "defenses": core_alerts.defense_snapshot(net),
         "quarantine_verifier": verifier_status(live, health) if health is not None and running else None,
         "engine": engine if running else None, "database": database if running else None,
         "definitions_stale": stale, "pending": _counter(live.get("pending")),
@@ -468,6 +469,20 @@ ACCOUNT_RECOVERY = ("If you suspect account access, use a separate trusted devic
 
 
 def kernel_guidance(rule):
+    if rule == "coverage.gate":
+        return ("Check the HearthGate service and watched folders. Until checks resume, scan files before "
+                "running them. A timeout can let a program start.")
+    if rule == "coverage.wall":
+        return ("Check HearthWall status and the active firewall profile. A gap can leave connections "
+                "unreported. Keep existing firewall rules in place while investigating.")
+    if rule in ("gate.denied", "gate.review"):
+        return ("Check the program you launched at this time. Scan its original file and verify its source "
+                "before trying again. A launch check does not move files to quarantine.")
+    if rule == "wall.isolated":
+        return "Check the task and its network activity with your administrator before releasing its isolation."
+    if rule.startswith("wall."):
+        return ("Review the program and any related launch warnings. A network pattern alone cannot confirm "
+                "infection. Temporary connection limits expire automatically.")
     if rule in ("coverage.unified_initial", "coverage.unified"):
         return "Check the unified service status and account enrollment before relying on its protection."
     if rule in ("coverage.unified_backlog", "coverage.unified_gap"):

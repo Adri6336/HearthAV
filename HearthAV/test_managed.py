@@ -180,6 +180,26 @@ class Rosters(unittest.TestCase):
             with self.assertRaises(ValueError):
                 managed.policy(gen.encode(dict(POLICY, **changes)), ACCOUNTS)
 
+    def test_wall_and_gate_are_explicit_and_bound_to_the_reviewed_generation(self):
+        pins = "eth0 192.0.2.1 02:00:00:00:00:02\neth0 2001:db8::1 02:00:00:00:00:03\n"
+        gate = "1000 shadow /home/alex/Downloads\n59999 enforce /home/sam/Incoming files\n"
+        config = {"gate": gate, "wall": "strict\n", "wall-neighbors": pins}
+        doc = managed.policy(gen.encode(dict(POLICY, configuration=config)), ACCOUNTS)
+        generated = managed.configuration(doc, ACCOUNTS, A)
+        for name, text in config.items():
+            self.assertEqual(generated[name], text.encode("ascii"))
+        for changed in ({"wall": "yes\n"}, {"wall": "off\n"}, {"wall-neighbors": pins+pins},
+                        {"wall-neighbors": pins.replace("02:", "03:")},
+                        {"wall-neighbors": pins.replace("eth0", "lo")},
+                        {"wall-neighbors": pins.replace("192.0.2.1", "::ffff:192.0.2.1")},
+                        {"gate": gate+gate}, {"gate": gate+"1000 enforce /home/alex/Other\n"},
+                        {"gate": "1000 shadow /home/sam/Downloads\n"}, {"gate": "1000 shadow /home/alex/../sam\n"},
+                        {"gate": "1000 enforce /home/alex\n"}, {"gate": "0 shadow /home/alex/Downloads\n"},
+                        {"gate": "1001 enforce /home/another/Downloads\n"},
+                        {"gate": "".join(f"1000 shadow /home/alex/{n}\n" for n in range(65))}):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                managed.policy(gen.encode(dict(POLICY, configuration=config | changed)), ACCOUNTS)
+
     def test_discover_required_readers_and_refuse_uncertain_login_shells(self):
         files = [Path("/usr/bin")/n for n in ("node", "nodejs", "bash", "python3.12", "perl", "editor")]
         def resolve(path, *, strict):
@@ -306,8 +326,13 @@ class Rosters(unittest.TestCase):
                            dict(browser={"state": "partial"}), dict(xdg_changed=True), dict(scanner_state="queue")):
                 self.assertEqual(guard.managed_status(state | change), "unavailable")
             for change in (dict(mode="cgroup"), dict(partial=True), dict(file_policy=False), dict(pending=True),
-                           dict(profile="balanced"), dict(control=False), dict(zones_unavailable=True)):
+                           dict(profile="balanced"), dict(control=False), dict(zones_unavailable=True),
+                           dict(gate={"configured": True, "healthy": True, "active": False}),
+                           dict(wall={"configured": True, "healthy": False, "active": True})):
                 self.assertEqual(guard.managed_status(dict(state, unified=net | change)), "unavailable")
+            both = dict(net, gate=dict(configured=False, active=False, healthy=False),
+                        wall=dict(configured=True, active=True, healthy=True))
+            self.assertEqual(guard.managed_status(dict(state, unified=both)), "ready")
             lease.return_value = False
             self.assertEqual(guard.managed_status(state), "unavailable")
             lease.return_value = True

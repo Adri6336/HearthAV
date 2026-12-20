@@ -23,12 +23,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **75** (67,178 LOC) / **88** test suites |
-| Rust Workspace (`HearthAV/core`) | **17** crates + **6** binaries (88,930 LOC across 129 `.rs` files) |
-| Systemd Units / Privileged-Cap Units | **26** total / **10** holding Linux capabilities |
-| eBPF Kernel Hooks / C `_Static_assert` Contracts | **82** `SEC(...)` hooks / **11** ABI static asserts |
+| Root Python Modules (non-test / test) | **75** (67,621 LOC) / **90** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (101,426 LOC across 165 `.rs` files) |
+| Systemd Units / Privileged-Cap Units | **27** total / **11** holding Linux capabilities |
+| eBPF Kernel Hooks / C `_Static_assert` Contracts | **94** `SEC(...)` hooks / **13** ABI static asserts |
 | Python `ctypes` FFI Bridges | **13** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **75/75** (100%) / **24.7%** / **54.2%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **75/75** (100%) / **25.0%** / **47.8%** |
 
 ## 3. Subsystem Context Graph
 
@@ -101,9 +101,9 @@ Modifying signatures, invariants, or file formats in these hubs ripples across t
 | Python | [`alloy.py`](../../alloy.py) | **5** | `desktop_ux` | Shared chrome for GTK 3 and the unprivileged installer. |
 | Rust | [`hearth-policy`](../../core/crates/hearth-policy) | **7** | `unified_core_bpf` | A single typed policy for the desktop, simulator, BPF map projection and nft compiler. |
 | Rust | [`hearth-ipc`](../../core/crates/hearth-ipc) | **5** | `unified_core_bpf` | Bounded local messages. Credential checks precede parsing or descriptor use. |
-| Rust | [`hearth-abi`](../../core/crates/hearth-abi) | **3** | `unified_core_bpf` | Decode already normalized ring records or dev3 replay frames. All fields are |
+| Rust | [`hearth-abi`](../../core/crates/hearth-abi) | **4** | `unified_core_bpf` | Decode already normalized ring records or dev3 replay frames. All fields are |
+| Rust | [`hearth-netlink`](../../core/crates/hearth-netlink) | **4** | `unified_core_bpf` | Linux firewall controller. Only an explicitly enabled daemon opens this. |
 | Rust | [`hearth-feed`](../../core/crates/hearth-feed) | **3** | `unified_core_bpf` | The signature covers the canonical binary list, its source and expiry. |
-| Rust | [`hearth-netlink`](../../core/crates/hearth-netlink) | **3** | `unified_core_bpf` | Linux firewall controller. Only an explicitly enabled daemon opens this. |
 | Rust | [`hearth-contain`](../../core/crates/hearth-contain) | **2** | `unified_core_bpf` | A dedicated empty delegation must be provisioned before attaching a zone. |
 
 ## 5. Production ↔ Research Boundary Audit

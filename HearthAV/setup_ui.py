@@ -90,6 +90,11 @@ class Wizard:
         self.scroll.get_vadjustment().set_value(0)
         self.window.show_all()
         self.buttons.set_visible(self.progress is None)
+        self.fit_page()
+
+    def fit_page(self):
+        if not self.window.get_realized():
+            return
         display = self.window.get_display()
         monitor = display.get_monitor_at_window(self.window.get_window())
         height = self.window.get_child().get_preferred_height_for_width(720).natural_height
@@ -158,7 +163,8 @@ class Wizard:
             self.button("Cancel", None)
         return self.ask(draw)
 
-    def configure(self, name, steam, available, options, can_pin, installed, had_core, *, advice=None):
+    def configure(self, name, steam, available, options, can_pin, installed, had_core, *,
+                  advice=None, wall_support=None):
         def draw():
             self.page("Choose your protection", "OPTIONS")
             self.body.add(label(name + "   •   " + ("Close HearthAV before updating." if installed
@@ -191,6 +197,42 @@ class Wizard:
                               "Check files without the system service." +
                               (" This removes the core and its firewall rules." if had_core else ""))
                 (full if options.unified else simple).set_active(True)
+                advanced = Gtk.Expander(label="HearthWall and HearthGate")
+                advanced.set_expanded(options.wall != "off" or options.gate != "off")
+                advanced.connect("notify::expanded", lambda *_: GLib.idle_add(self.fit_page))
+                advanced.set_sensitive(options.unified)
+                full.connect("toggled", lambda choice: advanced.set_sensitive(choice.get_active()))
+                choices = column(8)
+                advanced.add(choices)
+
+                def defense(title, current, modes, description):
+                    row = Gtk.Box(spacing=12)
+                    row.pack_start(label(title), True, True, 0)
+                    menu = Gtk.ComboBoxText()
+                    menu.get_accessible().set_name(title)
+                    for mode, caption in modes:
+                        menu.append(mode, caption)
+                    menu.set_active_id(current)
+                    row.pack_end(menu, False, False, 0)
+                    choices.add(row)
+                    choices.add(label(description, "sub"))
+                    return menu
+
+                modes = {"off": "Off", "shadow": "Observe only", "autonomous": "Automatic limits"}
+                allowed, note = wall_support or (tuple(modes), None)
+                # Keep a previous selection visible until the user explicitly
+                # changes it. A different boot must not silently disable policy.
+                visible = [(mode, caption if mode in allowed else caption + " (unavailable)")
+                           for mode, caption in modes.items() if mode in allowed or mode == options.wall]
+                wall = defense("HearthWall", options.wall, visible, note or
+                               "Checks unusual connections on supported kernels. Limits require a confirmed "
+                               "blocking profile in Network.")
+                wall.set_sensitive(len(visible) > 1)
+                gate = defense("HearthGate", options.gate, (("off", "Off"), ("shadow", "Observe only"),
+                               ("enforce", "Check and block")),
+                               "Checks programs launched directly from ~/Downloads. Subfolders and files "
+                               "opened through an interpreter are outside this check.")
+                self.body.add(advanced)
             elif steam:
                 self.body.add(label("File scanner for SteamOS", "title"))
                 self.body.add(label("Scan your home folder offline. A separate updater checks the threat list "
@@ -275,6 +317,8 @@ class Wizard:
 
             def choose():
                 options.unified = bool(full and full.get_active())
+                options.wall = wall.get_active_id() if options.unified else "off"
+                options.gate = gate.get_active_id() if options.unified else "off"
                 options.watch = watch.get_active() and not steam
                 options.desktop = pin.get_active()
                 if profile:

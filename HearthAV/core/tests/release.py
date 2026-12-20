@@ -11,6 +11,7 @@ import lzma
 import os
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tarfile
@@ -21,7 +22,8 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import generation
 import guard
-from test_managed import POLICY
+import managed
+from test_managed import ACCOUNTS, POLICY
 
 
 def test_bundle(packages, work):
@@ -36,10 +38,14 @@ def test_bundle(packages, work):
     store.mkdir()
     for path, name in zip(packages, ("desktop.deb", "core.deb"), strict=True):
         shutil.copyfile(path, folder/name)
-    (folder/"policy.json").write_bytes(generation.encode(POLICY))
+    settings = {"wall": "shadow\n", "gate": "1000 shadow /home/alex/Downloads\n",
+                "wall-neighbors": "eth0 192.0.2.1 02:00:00:00:00:01\n"}
+    policy = generation.encode(dict(POLICY, configuration=settings))
+    (folder/"policy.json").write_bytes(policy)
     (folder/"recovery.iso").write_bytes(b"test fixture only")
     generation.sign(folder, key, 24, 1)
     identity, info = generation.stage(folder, store, keys, time.time())
+    assert managed.policy((store/identity/"policy.json").read_bytes(), ACCOUNTS)["configuration"] == settings
     (folder/"recovery.iso").write_bytes(b"changed")
     try:
         generation.stage(folder, store, keys, time.time())
@@ -134,6 +140,59 @@ def worker_test(program, work):
                 process.wait(timeout=5)
 
 
+def gate_worker(program, work):
+    """Check the installed supervisor protocol without marking any directories."""
+    client, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    sample = work/"gate-data"
+    with client, child, subprocess.Popen([program, "--gate"], stdin=child,
+                                        env={"RAYON_NUM_THREADS": "1"}) as process:
+        child.close()
+        client.settimeout(10)
+
+        def check(seq, accepted, expected, mode="rb"):
+            message = struct.pack("<QQ", seq, accepted)
+            with sample.open(mode) as handle:
+                fds = array.array("i", [handle.fileno()])
+                assert client.sendmsg([message], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, fds)]) == len(message)
+                assert client.recv(128) == struct.pack("<QB", seq, expected)
+
+        try:
+            assert client.recv(64) == b"gate-v2"
+            sample.write_bytes(b"#!/bin/sh\nexit 0\n")
+            check(1, 0, 0)
+            check(2, 0, 0)  # Unconfirmed clean decisions stay out of the cache.
+            check(3, 2, 1)
+            check(4, 0, 2, "r+b")
+            sample.write_bytes(b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE!")
+            check(5, 0, 5)
+        finally:
+            process.terminate()
+            process.wait(timeout=5)
+    print("PASS packaged HearthGate worker, cache confirmation, writable descriptor and changed file")
+
+
+def wall_replay(program):
+    """The production daemon should accept both offline framings without privileges."""
+    record = bytearray(128)
+    struct.pack_into("<QQ", record, 0, 2, 1)
+    struct.pack_into("<I", record, 48, 28)
+    struct.pack_into("<III", record, 60, 5, 5, 1000)  # Connect, TCP, enrolled UID
+    record[72:78] = b"secret"
+    record[104:108] = bytes((169, 254, 169, 254))
+    struct.pack_into("<HBB", record, 120, 80, 2, 6)
+    command = [program, "replay", "wall"]
+    plain = subprocess.check_output([*command, "v2"], input=record, timeout=5)
+    mixed = subprocess.check_output([*command, "stream"], input=struct.pack("<BH", 0, 128)+record, timeout=5)
+    assert plain == mixed and b"secret" not in plain and b"169.254" not in plain
+    report = json.loads(plain)
+    assert report["uid"] == 1000 and report["level"] == 1 and report["rule"] == "wall.cloud_metadata"
+    assert set(report) == {"uid", "pid", "ts", "rule", "score", "factors", "proposed", "level"}
+    for encoding, bad in (("stream", b"\x01\xff\xff"), ("v2", record[:-1])):
+        result = subprocess.run([*command, encoding], input=bad, capture_output=True, timeout=5)
+        assert result.returncode and not result.stdout
+    print("PASS packaged HearthWall replay, review-only recommendations, redaction and framing")
+
+
 def feed_boundaries(ctl):
     """Exercise the installed publisher at the full limit without loading a firewall."""
     deadline = int(time.time())+3600
@@ -207,7 +266,11 @@ def check(directory, work):
         assert ("table inet avfw" in result.stdout) == success
     feed_boundaries(ctl)
     vpn_drafts(ctl)
-    worker_test(tree/guard.CORE_LIB/"hearth-scan-worker", work)
+    worker = tree/guard.CORE_LIB/"hearth-scan-worker"
+    worker_test(worker, work)
+    gate_worker(worker, work)
+    wall_replay(tree/guard.CORE_LIB/"hearthd")
+    assert (tree/"usr/lib/sysusers.d/hearthd.conf").read_bytes() == (sources/"hearthd.conf").read_bytes()
     print("PASS package inventories, binary protections, offline policy checks and sandboxed YARA-X worker")
     test_bundle(packages, work)
 

@@ -34,10 +34,14 @@ Extracted statically from [`HearthAV/hearthav`](../../hearthav), [`HearthAV/core
 | `["job-bind",uid]` | user / local |
 | `["job-run",uid]` | user / local |
 | `["prepare-feed",source,consent,expires]` | user / local |
+| `["firewall-handle"]` | user / local |
 | `["status"]` | user / local |
 | `["status","--require-enforcement"]` | user / local |
 | `["managed-ready",digest,uids @ ..]` | root (`admin` IPC) |
 | `["managed-trial",uids @ ..]` | root (`admin` IPC) |
+| `[name @ ("wall-status"\|"wall-crossview"\|"wall-neighbors"\|"gate-status")]` | root (`admin` IPC) |
+| `[name @ ("wall-unsever"\|"wall-status"\|"gate-reverse"),id] if defenses::number(id)` | root (`admin` IPC) |
+| `["wall-rollout",mode @ ("off"\|"shadow"\|"autonomous")]` | root (`admin` IPC) |
 | `["delivery"]` | root (`admin` IPC) |
 | `["settings"]` | root (`admin` IPC) |
 | `["edit",id,"--confirm","30s"] if is_digest(id)` | user / local |
@@ -89,4 +93,4 @@ Top-level `research*` trees hold reproducible red/blue arenas, corpora, and hist
 | `research_bash_inspector/` | HearthShell Clipboard Bash Inspector R&D | `graduated` | `bash_inspector` | [`research_bash_inspector/docs/FINAL_RESEARCH_REPORT.md`](../../../research_bash_inspector/docs/FINAL_RESEARCH_REPORT.md) | C11 lexer/confinement, symbolic deobfuscator, parser, translator, and HearthProbe bridge graduated into HearthAV/. |
 | `research_immune/` | HearthImmune Active Healing R&D | `graduated` | `hearth_immune` | [`research_immune/reports/FINAL_MASTER_REPORT.md`](../../../research_immune/reports/FINAL_MASTER_REPORT.md) | Integrated as guided-install default (hearth_immune*.py, hi_core.c, hi_bindings.py, hearthav immune CLI). |
 | `research_offline_boot/` | HearthBoot Offline Cross-View & Forensics R&D | `graduated-with-shared-ref` | `offline_boot_rescue` | [`research_offline_boot/docs/FINAL_RESEARCH_REPORT.md`](../../../research_offline_boot/docs/FINAL_RESEARCH_REPORT.md) | Rust crates (hearth-rawfs, hearth-crossview, hearth-kernel-forensics, hearth-tpm-attest, hearthboot-guardian) graduated; check-source.py still imports blue/hearthboot_crossview.py for interop testing. |
-| `research_firewall/` | HearthWall Stateful Firewall & DPI R&D | `standalone-rd` | `unified_core_bpf` | [`research_firewall/docs/FINAL_RESEARCH_REPORT.md`](../../../research_firewall/docs/FINAL_RESEARCH_REPORT.md) | Standalone stateful firewall, process-lineage identity, and DPI research prototype; not yet integrated directly into HearthAV/. |
+| `research_firewall/` | HearthWall Stateful Firewall & DPI R&D | `graduated` | `unified_core_bpf` | [`research_firewall/docs/FINAL_RESEARCH_REPORT.md`](../../../research_firewall/docs/FINAL_RESEARCH_REPORT.md) | HearthWall graduated into HearthAV/core/crates/hearth-wall, unified BPF/XDP hooks, and hearthd alongside HearthGate (core/system/hearth-gate.service). |

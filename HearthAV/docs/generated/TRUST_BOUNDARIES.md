@@ -10,6 +10,7 @@ Extracted directly from live systemd units, Polkit XML policies, and AppArmor pr
 
 | Unit | Subsystem | Identity | Ambient / Bounding Capabilities | ExecStart | Hardening Flags |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| [`core/system/hearth-gate.service`](../../core/system/hearth-gate.service) | `unified_core_bpf` | `hearth-gate:hearth-gate` | Ambient: `CAP_SYS_ADMIN CAP_DAC_READ_SEARCH` / Bounding: `CAP_SYS_ADMIN CAP_DAC_READ_SEARCH` | `/usr/lib/hearthav-core/hearthd gate-watch` | `PRIVILEGED_CAPS`, `AF_UNIX_ONLY`, `PROTECT_SYSTEM_STRICT`, `NO_NEW_PRIVS` |
 | [`core/system/hearth-recovery.service`](../../core/system/hearth-recovery.service) | `unified_core_bpf` | `hearthd:hearthd` | Ambient: `CAP_NET_ADMIN` / Bounding: `CAP_NET_ADMIN` | `/usr/lib/hearthav-core/hearth-recovery` | `PRIVILEGED_CAPS`, `PROTECT_SYSTEM_STRICT`, `NO_NEW_PRIVS` |
 | [`core/system/hearthd.service`](../../core/system/hearthd.service) | `unified_core_bpf` | `hearthd:hearthd` | Ambient: `CAP_BPF CAP_PERFMON CAP_NET_ADMIN` / Bounding: `CAP_BPF CAP_PERFMON CAP_NET_ADMIN` | `/usr/lib/hearthav-core/hearthd serve` | `PRIVILEGED_CAPS`, `PROTECT_SYSTEM_STRICT`, `NO_NEW_PRIVS` |
 | [`exec-gate/hearthav-exec-gate.service`](../../exec-gate/hearthav-exec-gate.service) | `legacy_kernel_confinement` | `hearthav-shield:hearthav-shield` | Ambient: `CAP_SYS_ADMIN` / Bounding: `CAP_SYS_ADMIN` | `/usr/lib/hearthav/hearth-exec-gate` | `PRIVILEGED_CAPS`, `AF_UNIX_ONLY`, `NO_NEW_PRIVS` |
@@ -28,6 +29,7 @@ Extracted directly from live systemd units, Polkit XML policies, and AppArmor pr
 | [`core/system/hearth-agent.slice`](../../core/system/hearth-agent.slice) | `slice` | `unified_core_bpf` | `—` | `(unset)` | `unset` | `unset` | `unset` | Isolated HearthAV jobs |
 | [`core/system/hearth-feedd.service`](../../core/system/hearth-feedd.service) | `service` | `unified_core_bpf` | `hearth-feedd:hearth-feedd` | `(empty — dropped all)` | `yes` | `strict` | `AF_UNIX AF_INET AF_INET6` | Fetch and stage a signed HearthAV network list |
 | [`core/system/hearth-feedd.timer`](../../core/system/hearth-feedd.timer) | `timer` | `unified_core_bpf` | `—` | `(unset)` | `unset` | `unset` | `unset` | Check for signed HearthAV feed updates |
+| [`core/system/hearth-gate.service`](../../core/system/hearth-gate.service) | `service` | `unified_core_bpf` | `hearth-gate:hearth-gate` | `CAP_SYS_ADMIN CAP_DAC_READ_SEARCH` | `yes` | `strict` | `AF_UNIX` | HearthGate scoped execution scanner |
 | [`core/system/hearth-journal.socket`](../../core/system/hearth-journal.socket) | `socket` | `unified_core_bpf` | `—` | `(unset)` | `unset` | `unset` | `unset` | HearthAV optional journal metadata stream |
 | [`core/system/hearth-journal@.service`](../../core/system/hearth-journal@.service) | `service` | `unified_core_bpf` | `(root/default)` | `(empty — dropped all)` | `yes` | `strict` | `AF_UNIX` | HearthAV restricted metadata reader |
 | [`core/system/hearth-online@.service`](../../core/system/hearth-online@.service) | `service` | `unified_core_bpf` | `%i` | `(empty — dropped all)` | `yes` | `strict` | `AF_UNIX AF_INET AF_INET6` | Restricted HearthAV online job for account %i |
