@@ -44,19 +44,26 @@ import time
 # mark-safe so an AI/MCP agent cannot suppress its own trap alerts).
 # ---------------------------------------------------------------------------
 MAJOR_ALERT = (
-    "High-confidence intrusion trap threshold reached. Disconnect from the "
-    "network immediately, run a full scan, and run an offline scan from "
-    "trusted recovery media."
+    "Major intrusion trap alert. Disconnect from the network immediately, "
+    "run a full scan, and run an offline scan from trusted recovery media."
 )
-CANARY_MUTATION = "A protected decoy file was modified, renamed, or deleted."
-CREDENTIAL_READ = "A decoy credential or retired key was read."
-COLD_SWEEP = "Multiple dormant files were accessed outside normal interactive activity."
+CANARY_MUTATION = "A monitored file was opened for writing, changed, moved, or deleted."
+CREDENTIAL_READ = "Activity involved a monitored credential file or multiple credential stores."
+COLD_SWEEP = "A monitored dormant file was accessed."
 ACTIVE_TRAP = "A process connected to an internal decoy endpoint."
-META_RECON = "Anti-monitoring or trap-discovery reconnaissance was detected."
+META_RECON = "Activity involving monitoring data or inspection tools needs review."
 WATCH_GAP = "Some intrusion trap files are no longer monitored. Check the monitor and restart it."
 EVENT_LOSS = "The intrusion trap event queue overflowed. File activity may have been missed."
 
 SIGNALS = {
+    # Register historical messages first so the current descriptions below
+    # remain canonical in alert_rules while earlier journal records still resolve.
+    "High-confidence intrusion trap threshold reached. Disconnect from the network immediately, "
+    "run a full scan, and run an offline scan from trusted recovery media.": "deception.major",
+    "A protected decoy file was modified, renamed, or deleted.": "deception.canary_mutation",
+    "A decoy credential or retired key was read.": "deception.credential_read",
+    "Multiple dormant files were accessed outside normal interactive activity.": "deception.cold_sweep",
+    "Anti-monitoring or trap-discovery reconnaissance was detected.": "deception.meta_recon",
     MAJOR_ALERT: "deception.major",
     CANARY_MUTATION: "deception.canary_mutation",
     CREDENTIAL_READ: "deception.credential_read",
@@ -127,6 +134,16 @@ THRESHOLDS = {
     "sensitive": 8.5,   # alpha ~= 2.0e-4, posterior > 96.0% from 0.5% prior
     "balanced": 10.0,   # alpha ~= 4.5e-5, posterior > 99.1% from 0.5% prior
     "cautious": 11.5,   # alpha ~= 1.0e-5, posterior > 99.8% from 0.5% prior
+}
+
+# Keep legacy field names in status output for existing clients.
+SCORE_LABELS = {
+    "score_model": "heuristic",
+    "score_calibrated": False,
+    "score_scope": "monitor_session",
+    "score_note": ("Scores describe the last event, if any, in this monitor session. "
+                   "The legacy posterior field is a transformed score. "
+                   "No intrusion probability or false alarm rate is estimated."),
 }
 
 # Benign desktop indexers / thumbnailers / HearthAV workers ignored on read-only hits
@@ -314,6 +331,9 @@ class EvidenceEngine:
         self.total_signals = 0
         self.last_decision = {
             "major": False,
+            "emit_major": False,
+            "score": 0.0,
+            "sensitivity": self.sensitivity,
             "sprt_llr": 0.0,
             "martingale_log": 0.0,
             "fisher_neg_log_p": 0.0,
@@ -539,6 +559,8 @@ class EvidenceEngine:
         self.last_decision = {
             "major": crossed,
             "emit_major": emit_major,
+            "score": round(combined_evidence, 3),
+            "sensitivity": self.sensitivity,
             "sprt_llr": round(sprt_llr, 3),
             "martingale_log": round(self.martingale_log, 3),
             "fisher_neg_log_p": round(fisher_neg_log_p, 3),
@@ -1621,7 +1643,8 @@ class DeceptionManager:
                 interactive_human=False,
                 tainted=tainted,
             )
-            self._emit_signal("deception.canary_mutation", CANARY_MUTATION, "Decoy file trap", decision, pid)
+            subject = "Dormant file trap" if pillar == PILLAR_COLD_REAL else "Decoy file trap"
+            self._emit_signal("deception.canary_mutation", CANARY_MUTATION, subject, decision, pid)
             return
 
         # Pillar 2: Credential decoy / zombie key read or tamper
@@ -1875,8 +1898,13 @@ class DeceptionManager:
             "zombie_credentials": roles.count("zombie_cred"),
             "armed_cold_files": len(self.armed_cold),
             "active_listeners": listeners,
+            **SCORE_LABELS,
             "sensitivity": self.engine.sensitivity,
-            "threshold": dec["threshold"],
+            "threshold": self.engine.threshold,
+            "last_decision_threshold": dec["threshold"] if self.engine.total_signals else None,
+            "last_decision_sensitivity": dec["sensitivity"] if self.engine.total_signals else None,
+            "last_decision_score": dec["score"] if self.engine.total_signals else None,
+            "last_decision_emitted_major": dec["emit_major"] if self.engine.total_signals else None,
             "sprt_llr": dec["sprt_llr"],
             "martingale_log": dec["martingale_log"],
             "fisher_neg_log_p": dec["fisher_neg_log_p"],
@@ -1922,7 +1950,7 @@ def cli(argv: list[str]) -> int:
     import events as _events
     parser = argparse.ArgumentParser(prog="hearthav decoy", description="Inspect or manage local intrusion traps")
     sub = parser.add_subparsers(dest="action", required=True)
-    sub.add_parser("status", help="show deception trap counts and statistical risk state")
+    sub.add_parser("status", help="show trap coverage and uncalibrated alert scores")
     sub.add_parser("provision", help="ensure standard per-host traps are initialized")
     retire = sub.add_parser("retire", help="register an existing retired credential file as a zombie trap")
     retire.add_argument("path", help="path to a retired credential file owned by your account")
@@ -1945,6 +1973,9 @@ def cli(argv: list[str]) -> int:
         status = report.get("deception")
         if not isinstance(status, dict) or not status:
             status = {"active": False, "note": "The running monitor has no intrusion trap report."}
+        elif "posterior" in status and "score_model" not in status:
+            # Older monitor still running after an update.
+            status = {**status, **SCORE_LABELS}
     else:
         try:
             with _maintenance(_events.STATE, create=False, readonly=True):

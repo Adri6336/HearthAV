@@ -1,8 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Numerical references and synthetic scoring controls. No active manager."""
+from contextlib import redirect_stdout
+import io
 from itertools import combinations
+import json
 import math
+from pathlib import Path
+import sys
 import unittest
+from unittest.mock import Mock, patch
 
 import deception as d
 
@@ -94,3 +100,91 @@ class Timing(unittest.TestCase):
                              (first["sprt_llr"], first["martingale_log"]))
             self.assertFalse(value["emit_major"])
         self.assertEqual(engine.total_signals, 6)
+
+
+class ScoringStatus(unittest.TestCase):
+    def setUp(self):
+        self.manager = object.__new__(d.DeceptionManager)
+        self.manager.__dict__.update(
+            manifest=dict(decoys=[], zombies=[]), armed_cold={}, wd_map={}, cold_candidates={},
+            listeners_requested=False, watch_gap=False, event_overflows=0, attribution_timeouts=0,
+            listener_config_current=True, emit=Mock(), engine=d.EvidenceEngine())
+
+    def test_new_session_distinguishes_no_events_from_a_risk_estimate(self):
+        first = self.manager.summary()
+        self.assertEqual(first["score_model"], "heuristic")
+        self.assertFalse(first["score_calibrated"])
+        self.assertIsNone(first["last_decision_score"])
+        self.assertIsNone(first["last_decision_emitted_major"])
+        self.assertIsNone(first["last_decision_threshold"])
+        self.assertIsNone(first["last_decision_sensitivity"])
+        self.assertEqual(first["score_scope"], "monitor_session")
+        self.assertIn("posterior", first["score_note"])
+        self.assertEqual(first["posterior"], d.PRIOR_INTRUSION)
+        self.assertEqual(first["major_count"], 0)
+
+    def test_change_of_settings_preserves_last_decision_and_updates_live_threshold(self):
+        value = self.manager.engine.record(d.PILLAR_COLD_REAL, 10.0, target_id="synthetic-document")
+        self.manager.set_sensitivity("cautious")
+        status = self.manager.summary()
+        self.assertEqual(status["sensitivity"], "cautious")
+        self.assertFalse(status["last_decision_emitted_major"])
+        self.assertEqual(status["threshold"], 11.5)
+        self.assertEqual(status["last_decision_threshold"], 10.0)
+        self.assertEqual(status["last_decision_sensitivity"], "balanced")
+        self.assertEqual(status["last_decision_score"], value["score"])
+        self.assertEqual(status["last_decision_score"], value["sprt_llr"])
+        self.assertNotIn("synthetic-document", json.dumps(status))
+        for key in ("sprt_llr", "martingale_log", "fisher_neg_log_p", "posterior"):
+            self.assertEqual(status[key], value[key])
+        self.manager.engine.record(d.PILLAR_COLD_REAL, 20.0, target_id="second")
+        self.assertEqual(self.manager.summary()["last_decision_threshold"], 11.5)
+        self.assertTrue(self.manager.summary()["last_decision_emitted_major"])
+
+    def test_legacy_score_in_live_report_is_labeled_without_rewriting_record(self):
+        previous = {"active": True, "posterior": 0.998}
+        output = io.StringIO()
+        with patch.dict(sys.modules, events=Mock(status=lambda: {"active": True, "deception": previous})), \
+             redirect_stdout(output):
+            self.assertEqual(d.cli(["status"]), 0)
+        report = json.loads(output.getvalue())
+        self.assertFalse(report["score_calibrated"])
+        self.assertEqual(report["posterior"], 0.998)
+        self.assertNotIn("score_calibrated", previous)
+
+    def test_observed_doc_activity_has_correct_labels_and_unchanged_severity(self):
+        item = dict(path=Path("synthetic-document"), role="cold_real", pillar=d.PILLAR_COLD_REAL,
+                    dir_id="group", target_id="document")
+        self.manager.wd_map = {1: item}
+        self.manager.armed_cold = {"file": item}
+        with patch.object(d, "_attribute_open_path", return_value=(None, "", False)), \
+             patch.object(d, "_seat_recently_active", return_value=False):
+            self.manager._handle_inotify_event(1, d.IN_OPEN, 10.0)
+            self.manager._handle_inotify_event(1, d.IN_CLOSE_WRITE, 20.0)
+        events = self.manager.emit.call_args_list
+        self.assertEqual([(call.args[0], call.kwargs["rule_id"]) for call in events], [
+            ("review", "deception.cold_sweep"), ("review", "deception.canary_mutation"),
+            ("match", "deception.major")])
+        self.assertNotIn("multiple", events[0].args[2].lower())
+        self.assertNotIn("decoy", " ".join(events[1].args[1:]).lower())
+        self.assertNotIn("confidence", events[2].args[2].lower())
+        for call in events:
+            self.assertNotIn("synthetic-document", str(call))
+        for phrase in ("disconnect", "full scan", "offline scan"):
+            self.assertIn(phrase, events[2].args[2].lower())
+
+    def test_previous_descriptions_still_map_to_the_same_ids(self):
+        import alert_rules
+        old = {
+            "High-confidence intrusion trap threshold reached. Disconnect from the network immediately, "
+            "run a full scan, and run an offline scan from trusted recovery media.": "major",
+            "Multiple dormant files were accessed outside normal interactive activity.": "cold_sweep",
+            "A protected decoy file was modified, renamed, or deleted.": "canary_mutation",
+            "A decoy credential or retired key was read.": "credential_read",
+            "Anti-monitoring or trap-discovery reconnaissance was detected.": "meta_recon",
+        }
+        for message, suffix in old.items():
+            rule = "deception." + suffix
+            self.assertEqual(alert_rules.SIGNALS[message], rule)
+            self.assertNotEqual(alert_rules.DESCRIPTIONS[rule], message)
+        self.assertEqual(alert_rules.DESCRIPTIONS["deception.major"], d.MAJOR_ALERT)
