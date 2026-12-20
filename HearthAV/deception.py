@@ -491,10 +491,14 @@ class EvidenceEngine:
         pillar_min_p: dict[str, float] = {}
         non_interactive_ts = []
         for ev in self.events:
-            age = max(0.0, now - ev["ts"])
-            weight = math.exp(-age / DECAY_TAU_SECONDS)
-            if age <= FAST_WINDOW_SECONDS:
-                weight = min(1.0, weight * 1.05)
+            # Repeats still occupy their window position and count toward
+            # target history. They contribute neither points nor cadence.
+            if ev["llr"] == 0.0 and ev["p"] == 1.0:
+                continue
+            age = now - ev["ts"]
+            # Throughout the 15-minute window, 1.05 * exp(-age/86400)
+            # exceeds 1. The original capped weight is exactly one.
+            weight = 1.0 if age <= FAST_WINDOW_SECONDS else math.exp(-age / DECAY_TAU_SECONDS)
             sprt_llr += ev["llr"] * weight
             if ev["p"] < 1.0 and age <= DECAY_TAU_SECONDS:
                 prev = pillar_min_p.get(ev["pillar"], 1.0)
