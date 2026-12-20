@@ -1,0 +1,9 @@
+--- a/HearthAV/events.py
++++ b/HearthAV/events.py
+@@ -118 +118,5 @@
+-            json.dump(obj, tmp, ensure_ascii=True)
++            if name == "status.json":
++                # One write per bounded heartbeat, with the same JSON encoding.
++                tmp.write(json.dumps(obj, ensure_ascii=True))
++            else:
++                json.dump(obj, tmp, ensure_ascii=True)
