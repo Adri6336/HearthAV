@@ -104,6 +104,32 @@ class Watcher(unittest.TestCase):
         self.assertEqual(self.clip.text, "echo stop")
         self.drawer.result.assert_not_called()
 
+    def test_duplicate_copy_requests_and_discard_during_restore(self):
+        self.clip.put("pwd")
+        self.clip.delay = True
+        for _ in range(8):
+            self.watcher.finish(True)
+        (callback, value), = self.clip.reads
+        self.watcher.finish(False)
+        callback(self.clip, value)
+        self.complete()
+        self.assertEqual(self.clip.writes, [""])
+        self.assertIsNone(self.watcher.pending)
+        self.drawer.result.assert_not_called()
+        self.drawer.copy_failed.assert_not_called()
+
+    def test_failed_restore_keeps_original_available_for_one_retry(self):
+        self.clip.put("pwd")
+        self.complete()
+        self.clip.refused = True
+        self.watcher.finish(True)
+        self.drawer.copy_failed.assert_called_once_with()
+        self.assertEqual(self.watcher.pending, "pwd")
+        self.clip.refused = False
+        self.watcher.finish(True)
+        self.assertEqual(self.clip.text, "pwd")
+        self.assertIsNone(self.watcher.pending)
+
     def test_ownerless_notifications_do_not_retrigger(self):
         self.clip.put("pwd", None)
         self.clip.put("", None)

@@ -186,14 +186,16 @@ class Drawer:
 
     def loading(self):
         self.busy = True
-        self.set_status("Inspecting command…", "Checking locally without running it.", "info",
-                        "dialog-information-symbolic")
+        close = "Escape" if self.overlay else "Escape or closing the window"
+        self.set_status("Inspecting command…", f"Checking without running it. {close} requests the original back.",
+                        "info", "dialog-information-symbolic")
         self.note.set_text("Clearing the clipboard…")
         self.note.get_style_context().remove_class("badge")
         self.copy.set_tooltip_text("Stop reviewing and restore the original command.")
+        self.discard.set_tooltip_text("Dismiss without restoring. A failed clear may leave the command in place.")
         self.report.hide()
         self.view.set_size_request(-1, -1)
-        self.discard.hide()
+        self.discard.show()
         if self.overlay:
             self.reveal(True)
             return
@@ -224,9 +226,10 @@ class Drawer:
     def copy_failed(self):
         self.busy = False
         self.discard.show()
-        self.set_status("Copy failed", "Try again or discard this command.", "warn",
+        self.copy.set_tooltip_text("Try to restore the original command again.")
+        self.set_status("Copy unconfirmed", "Try again or press Escape to dismiss this review.", "warn",
                         "dialog-warning-symbolic")
-        self.warning("HearthAV couldn’t confirm the clipboard contents.")
+        self.warning("HearthAV couldn’t confirm the clipboard contents. Check before pasting.")
         self.fit_report()
 
     def set_status(self, title, description, role, symbol):
@@ -243,6 +246,8 @@ class Drawer:
         self.busy = False
         self.discard.show()
         self.copy.set_tooltip_text("Restore the exact text, including any hidden characters.")
+        close = "Escape" if self.overlay else "Escape or closing the window"
+        self.note.set_text(f"{self.note.get_text()} {close} dismisses without copying.")
         self.set_status(*VERDICTS[tier])
         for i, step in enumerate(steps, 1):
             row = alloy.style(Gtk.Box(spacing=12), "step")

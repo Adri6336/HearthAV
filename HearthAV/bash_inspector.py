@@ -133,6 +133,7 @@ class Inspector:
         self.pending = None
         self.working = False
         self.queued = None
+        self.restoring = False
         self.writing = False
         self.own_write = None
         self.monitor = None
@@ -173,6 +174,7 @@ class Inspector:
 
     def dismiss(self):
         self.serial += 1
+        self.restoring = False
         self.pending = self.queued = None
         self.drawer.hide()
 
@@ -309,6 +311,9 @@ class Inspector:
         if not copy:
             self.dismiss()
             return
+        if self.restoring:
+            return
+        self.restoring = True
         # Recheck before restoring, including if the command was dismissed
         # during analysis. Never put an older command over a newer copy.
         self.serial += 1
@@ -316,6 +321,7 @@ class Inspector:
         seq = self.serial
 
         def restored(ok):
+            self.restoring = False
             if ok:
                 if self.window is not None:
                     self.restored = hash(self.pending)
@@ -331,7 +337,7 @@ class Inspector:
             elif text == self.pending:
                 self.dismiss()
             elif text is None:
-                self.drawer.copy_failed()
+                restored(False)
             else:
                 self.dismiss()
 

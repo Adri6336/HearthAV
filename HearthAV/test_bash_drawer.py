@@ -76,3 +76,27 @@ class DrawerMotion(unittest.TestCase):
             drawer.anchor(self.window)
             layer.init_for_window.assert_called_once_with(self.window)
             layer.set_keyboard_mode.assert_called_once_with(self.window, layer.KeyboardMode.NONE)
+
+    def test_loading_and_review_offer_both_choices_and_describe_escape(self):
+        panel = self.panel
+        for name in ("overlay", "on_close", "set_status", "note", "copy", "discard", "report",
+                     "view", "fit_report", "reveal", "warning"):
+            setattr(panel, name, Mock())
+        panel.loading()
+        panel.discard.show.assert_called_once_with()
+        self.assertIn("Escape requests the original", panel.set_status.call_args.args[1])
+        panel.key(None, Mock(keyval=drawer.Gdk.KEY_Escape))
+        panel.on_close.assert_called_once_with(True)
+        panel.cleared(False)
+        self.assertIn("Don’t paste", panel.warning.call_args.args[0])
+        panel.note.get_text.return_value = panel.warning.call_args.args[0]
+        panel.result("unknown", [])
+        self.assertIn("Don’t paste", panel.note.set_text.call_args.args[0])
+        self.assertIn("Escape dismisses", panel.note.set_text.call_args.args[0])
+        panel.close_window()
+        panel.on_close.assert_called_with(False)
+        panel.copy_failed()
+        self.assertEqual(panel.set_status.call_args.args[0], "Copy unconfirmed")
+        self.assertIn("Try again", panel.set_status.call_args.args[1])
+        panel.close_window()
+        panel.on_close.assert_called_with(False)
