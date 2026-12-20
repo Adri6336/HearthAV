@@ -887,4 +887,7 @@ class Watches:
                     yield self.paths[wd] / name, mask
 
     def close(self):
-        os.close(self.fd)
+        # A failed replacement can leave this watcher on the shutdown path.
+        fd, self.fd = self.fd, None
+        if fd is not None:
+            os.close(fd)

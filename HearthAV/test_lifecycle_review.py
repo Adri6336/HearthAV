@@ -323,3 +323,20 @@ class Session(Private):
             log.drain_notices()
         self.assertEqual(log.recent()[0][3], "Late evidence")
         self.assertTrue(log.integrity()["valid"])
+
+
+class WatchRetirement(unittest.TestCase):
+    def test_failed_watch_recreation_cannot_close_the_old_number_twice(self):
+        for error in (None, OSError("close interrupted")):
+            with self.subTest(error=error), patch.object(os, "close", side_effect=[error, None]) as close:
+                watch = object.__new__(monitor.bh.Watches)
+                watch.fd = 5005
+                if error is None:
+                    watch.close()
+                else:
+                    with self.assertRaises(OSError):
+                        watch.close()
+                # A failed replacement leaves the previous watcher in the
+                # monitor object, so final shutdown reaches it a second time.
+                watch.close()
+                close.assert_called_once_with(5005)
