@@ -1,0 +1,17 @@
+# Linux desktop folder compatibility
+
+Baseline `87da0e3`. All paths below refer to fresh private temporary homes. Ordinary text files and user directory settings were synthetic. The tests used no host desktop, account lookup, package manager, clipboard, external services, scanner engine or startup changes. Monitor construction, preference refresh, enumeration and report production ran locally. The watch backend, power state, signature metadata, live service checks, sound and widgets were simulated.
+
+## Findings and acceptance criteria before changes
+
+| ID | Observed behavior | Acceptance criteria |
+| --- | --- | --- |
+| L1 | A running monitor retained the original content and bulk-change folders after the XDG preferences changed. Its status and redacted audit correctly reported the change. The ordinary CLI still returned 0. The GTK status view displayed ongoing checking and requested the activation sound. | Return a nonzero coverage status, identify the earlier targets, advise manual checks of the new folders and review before restarting. Preserve higher-priority alerts, suppress activation during the gap and recover on verified current reports. Do not move or widen any watches. |
+| L2 | With only a configured `Bureau` folder the setup wizard did not offer a shortcut. With both `Bureau` and `~/Desktop`, the wizard offered a shortcut to “my desktop” but targeted `~/Desktop/HearthAV.desktop`. A symlink could appear eligible before the existing ownership checks rejected it. A Desktop mapped to the whole home was omitted from quick scans. | Name the fixed icon destination clearly and describe the actual quick scan scope. Preserve the exact shortcut location, options and authority checks. Do not move any existing file or create a localized directory. |
+| L3 | Under `LC_ALL=C` with Python UTF-8 mode disabled and the UTF-8 home name `Château Pré`, the synthetic distribution label `Édition locale` stopped the preview. The progress ellipsis also raised a Unicode encoding error. Direct optional icon creation in the temporary home failed after creating a zero-byte file. The same test in UTF-8 mode completed. | Encode desktop entries as UTF-8 using the original filesystem bytes. Reject unrepresentable names before creating anything. Preserve byte-for-byte comparisons, guided ownership checks and exclusive creation. Keep terminal output usable, verify removal and retry after failure. |
+
+## Scope controls
+
+With a normal `~/.config/user-dirs.dirs`, the first file queue held one harmless file in each of `Téléchargements`, `Bureau` and `~/.local/bin`. The bulk-change list contained `Mes documents` and `Images`. Changing the three user preferences made a freshly constructed monitor select the new roots, and restoring the original settings cleared the old monitor’s mismatch. The live monitor kept its startup targets throughout.
+
+The ordinary folder reader accepted a syntactically valid group-writable fixture and took the last of duplicate assignments. The strict Documents and Downloads readers refused both. An invalid UTF-8 file produced the existing read-only fallback and strict refusal. A mapping to the whole home omitted the corresponding desktop roots. A setting in an alternate `XDG_CONFIG_HOME` alone left the fixed configuration path and defaults unchanged. These are different scopes. None of these observations justifies granting action authority, adopting a new enrollment or changing the fallback.
