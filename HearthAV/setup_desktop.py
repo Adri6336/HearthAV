@@ -387,16 +387,24 @@ def desktop_path():
     return Path.home()/"Desktop/HearthAV.desktop"
 
 
+def option_identity(path, expected):
+    check_folder(path.parent)
+    info = path.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
+            or guard.read_file(path, 16384) not in {item.encode() for item in expected}):
+        raise ValueError(f"The file at {path} changed. Review it before continuing.")
+    return identity(info)
+
+
 def current_options(installed):
     unit = unit_path()
     icon = desktop_path()
     for path in (unit, icon):
         if not os.path.lexists(path):
             continue
-        check_folder(path.parent)
-        if (not installed or not stat.S_ISREG(path.lstat().st_mode) or path.stat().st_uid != os.getuid()
-                or path.read_text() not in ((WATCH,) if path == unit else (shortcut(True), shortcut(False)))):
+        if not installed:
             raise ValueError(f"Setup found another file at {path}. Move it aside before continuing.")
+        option_identity(path, (WATCH,) if path == unit else (shortcut(True), shortcut(False)))
     unified = core.owned(os.getuid())
     if not unified and any(os.path.lexists(p) for p in (core.BIN, core.CONFIG, *core.FILES)):
         raise ValueError("A separate HearthAV core is installed. Ask its administrator for help.")
@@ -452,8 +460,11 @@ def watch(enable):
                     return
             time.sleep(1)
         raise ValueError("Background checks didn’t start. Close any running copy of HearthAV and try again.")
-    elif unit.exists() and unit.read_text() == WATCH:
+    elif os.path.lexists(unit):
+        original = option_identity(unit, (WATCH,))
         run([SYSTEMCTL, "--user", "disable", "--now", UNIT], problem)
+        if option_identity(unit, (WATCH,)) != original:
+            raise ValueError("The background service changed. Review it before continuing.")
         unit.unlink()
         run([SYSTEMCTL, "--user", "daemon-reload"], problem)
 
@@ -462,7 +473,8 @@ def icon_is_steam():
     # Downloads and compilation may take minutes after the initial folder check.
     icon = desktop_path()
     check_folder(icon.parent)
-    if icon.lstat().st_uid == os.getuid():
+    info = icon.lstat()
+    if info.st_uid == os.getuid() and info.st_nlink == 1:
         data = guard.read_file(icon, 16*1024)
         for edition in (False, True):
             if data == shortcut(edition).encode():
@@ -472,6 +484,8 @@ def icon_is_steam():
 
 def suspend_watch():
     """Stop the previous monitor without losing its unit on a failed reload."""
+    if not os.path.lexists(unit_path()):
+        raise ValueError("The background service changed. Review it before continuing.")
     try:
         watch(False)
     except BaseException:
@@ -498,19 +512,44 @@ def publish(guide, work, app, steam_os, before, after):
     old = work/"previous"
     entry = work/"shortcut"
     entry.write_text(shortcut(steam_os))
-    installed = existing()
-    previous = SHORTCUT.read_bytes() if SHORTCUT.exists() else None
+    installed = installed_files()
+    previous = guard.read_file(SHORTCUT, 16384) if SHORTCUT in installed else None
+    published = None
     old_steam = before.desktop and icon_is_steam()
     icon_removed = icon_added = False
     state = Path.home() / ".local/state/hearthav-desktop"
     created = set()
+
+    def rollback():
+        if not app.exists() and APP.exists():
+            APP.rename(app)
+        if old.exists():
+            old.rename(APP)
+        if created:
+            deception.cleanup(state, only=created)
+        if icon_added:
+            change_icon(False, steam_os)
+        if icon_removed:
+            change_icon(True, old_steam)
+        if published is not None:
+            if option_identity(SHORTCUT, (shortcut(steam_os),)) != published:
+                raise ValueError("The application shortcut changed. Review it before continuing.")
+            if previous is None:
+                SHORTCUT.unlink()
+            else:
+                entry.write_bytes(previous)
+                entry.replace(SHORTCUT)
+
     if before.watch:
         suspend_watch()
     try:
+        if before.watch and installed_files() != installed:
+            raise ValueError("The app changed during setup. Review the app folder before retrying.")
         if installed:
             APP.rename(old)
         app.rename(APP)
         entry.replace(SHORTCUT)
+        published = identity(SHORTCUT.lstat())
         if not steam_os:
             try:
                 import deception
@@ -536,22 +575,11 @@ def publish(guide, work, app, steam_os, before, after):
             if after.watch and unit_path().exists():
                 watch(False)
         finally:
-            if not app.exists() and APP.exists():
-                APP.rename(app)
-            if old.exists():
-                old.rename(APP)
-            if created:
-                deception.cleanup(state, only=created)
-            if previous is None:
-                SHORTCUT.unlink(missing_ok=True)
-            elif not entry.exists():
-                SHORTCUT.write_bytes(previous)
-            if icon_added:
-                change_icon(False, steam_os)
-            if icon_removed:
-                change_icon(True, old_steam)
-        if before.watch:
-            watch(True)
+            try:
+                rollback()
+            finally:
+                if before.watch and not os.path.lexists(unit_path()):
+                    watch(True)
         raise
 
 
