@@ -185,11 +185,40 @@ class Wizard:
                 full = card(None, "Unified protection   ·   Recommended",
                             "Adds system monitoring and extra checks for new programs. "
                             "What it can watch depends on your version of Linux. "
-                            "Setup won’t turn on firewall blocking.")
+                            "Setup keeps the current firewall profile.")
                 simple = card(full, "File scanner",
                               "Check files for known threats without system monitoring." +
                               (" This removes the core and its firewall rules." if had_core else ""))
                 (full if options.unified else simple).set_active(True)
+                advanced = Gtk.Expander(label="HearthWall and HearthGate")
+                advanced.set_expanded(options.wall != "off" or options.gate != "off")
+                advanced.set_sensitive(options.unified)
+                full.connect("toggled", lambda choice: advanced.set_sensitive(choice.get_active()))
+                choices = column(8)
+                advanced.add(choices)
+
+                def defense(title, current, modes, description):
+                    row = Gtk.Box(spacing=12)
+                    row.pack_start(label(title), True, True, 0)
+                    menu = Gtk.ComboBoxText()
+                    menu.get_accessible().set_name(title)
+                    for mode, caption in modes:
+                        menu.append(mode, caption)
+                    menu.set_active_id(current)
+                    row.pack_end(menu, False, False, 0)
+                    choices.add(row)
+                    choices.add(label(description, "sub"))
+                    return menu
+
+                wall = defense("HearthWall", options.wall, (("off", "Off"), ("shadow", "Observe only"),
+                               ("autonomous", "Automatic limits")),
+                               "Checks unusual connections on supported kernels. Limits require a confirmed "
+                               "blocking profile in Network.")
+                gate = defense("HearthGate", options.gate, (("off", "Off"), ("shadow", "Observe only"),
+                               ("enforce", "Check and block")),
+                               "Checks programs launched directly from ~/Downloads. Subfolders and files "
+                               "opened through an interpreter are outside this check.")
+                self.body.add(advanced)
             elif steam:
                 self.body.add(label("File scanner for SteamOS", "title"))
                 self.body.add(label("Scan your home folder offline. A separate updater checks the threat list "
@@ -216,6 +245,8 @@ class Wizard:
 
             def choose():
                 options.unified = bool(full and full.get_active())
+                options.wall = wall.get_active_id() if options.unified else "off"
+                options.gate = gate.get_active_id() if options.unified else "off"
                 options.watch = watch.get_active() and not steam
                 options.desktop = pin.get_active()
                 return True

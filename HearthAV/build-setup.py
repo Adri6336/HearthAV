@@ -72,7 +72,10 @@ def build(output, stage=None):
             if path.parent == core.SYSTEM and data != (portable.ROOT/"core/system"/path.name).read_bytes():
                 raise ValueError(f"Staged {path.name} differs from source. Rebuild the unified core.")
         # No feed endpoint or privileged feed account in this edition.
-        pieces[-1] = next(line for line in pieces[-1].splitlines(True) if line.startswith(b"u hearthd "))
+        if pieces[-1] != (portable.ROOT/"core/system/hearthd.conf").read_bytes():
+            raise ValueError("Staged service accounts differ from the unified core")
+        pieces[-1] = b"".join(line for line in pieces[-1].splitlines(True)
+                              if line.startswith((b"u hearthd ", b"u hearth-gate ")))
         pins = tuple((len(data), core.digest(data)) for data in pieces)
         contents["setup_core.py"] = contents["setup_core.py"].replace(
             b"PINS = ()", b"PINS = " + repr(pins).encode(), 1)

@@ -31,7 +31,8 @@ BOOT = Path("/proc/sys/kernel/random/boot_id")
 CORE = [Path("/usr/lib/hearthav-core") / name for name in
         ("hearthd", "hearth-recovery", "hearth-scan-worker")]
 CORE += [Path("/usr/bin/hearth-ctl"), Path("/usr/lib/systemd/system/hearthd.service"),
-         Path("/usr/lib/systemd/system/hearth-recovery.service"), Path("/usr/lib/sysusers.d/hearthd.conf")]
+         Path("/usr/lib/systemd/system/hearth-recovery.service"), Path("/usr/lib/systemd/system/hearth-gate.service"),
+         Path("/usr/lib/sysusers.d/hearthd.conf")]
 MARKER = (b"X5O!P%@AP[4" + bytes([92]) + b"PZX54(P^)7CC)7}$" +
           b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
 
@@ -127,7 +128,7 @@ def absent():
              Path("/etc/hearthd"), Path("/usr/lib/hearthav-core"), *CORE]
     leftovers = [str(path) for path in paths if os.path.lexists(path)]
     require(not leftovers, f"Unexpected leftovers {leftovers}")
-    for scope, name in [([], "hearthd.service"), ([], "hearth-recovery.service"), (["--user"], SERVICE)]:
+    for scope, name in [([], "hearthd.service"), ([], "hearth-recovery.service"), ([], "hearth-gate.service"), (["--user"], SERVICE)]:
         result = run("systemctl", *scope, "show", "-p", "LoadState", "--value", name)
         require(result == "not-found", f"Still registered {name}: {result}")
     require((STATE / "history.sqlite").is_file(), "History missing after removal")

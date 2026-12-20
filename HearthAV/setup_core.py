@@ -22,11 +22,14 @@ CONFIG = Path("/etc/hearthd")
 STATE = Path("/var/lib/hearthd")
 RECEIPT = CONFIG/"desktop.json"
 SERVICE = "hearthd.service"
+GATE = "hearth-gate.service"
+WALL_MODES = ("off", "shadow", "autonomous")
+GATE_MODES = ("off", "shadow", "enforce")
 SYSTEM = Path("/usr/lib/systemd/system")
 USERS = Path("/usr/lib/sysusers.d/hearthd.conf")
 PROGRAMS = (BIN/"hearthd", BIN/"hearth-recovery", BIN/"hearth-scan-worker", Path("/usr/bin/hearth-ctl"))
-FILES = (*PROGRAMS, SYSTEM/SERVICE, SYSTEM/"hearth-recovery.service", USERS)
-SETTINGS = (CONFIG/"kernel", CONFIG/"enroll", CONFIG/"firewall")
+FILES = (*PROGRAMS, SYSTEM/SERVICE, SYSTEM/"hearth-recovery.service", SYSTEM/GATE, USERS)
+SETTINGS = (CONFIG/"kernel", CONFIG/"enroll", CONFIG/"firewall", CONFIG/"wall", CONFIG/"gate")
 PINS = ()  # filled by build-setup.py
 SPACE_EXIT = os.EX_CANTCREAT
 
@@ -51,9 +54,10 @@ def decode(stream, pins):
     return result
 
 
-def owned(uid):
+def layout(uid):
+    """An older receipt covers the entire previous edition in its original order."""
     if not os.path.lexists(RECEIPT):
-        return False
+        return ()
     info = RECEIPT.lstat()
     problem = "This core belongs to another installation or its receipt is damaged. Ask its administrator."
     if (not stat.S_ISREG(info.st_mode) or info.st_uid or info.st_nlink != 1
@@ -67,19 +71,25 @@ def owned(uid):
             or type(data["desktop_uid"]) is not int or data["desktop_uid"] != uid):
         raise ValueError(problem)
     hashes = data["sha256"]
-    if (not isinstance(hashes, list) or len(hashes) != len(FILES) + len(SETTINGS)
+    paths = (*FILES, *SETTINGS)
+    legacy = tuple(p for p in paths if p not in (SYSTEM/GATE, CONFIG/"wall", CONFIG/"gate"))
+    if (not isinstance(hashes, list) or len(hashes) not in (len(paths), len(legacy))
             or any(not isinstance(value, str) or len(value) != 64
                    or any(ch not in "0123456789abcdef" for ch in value) for value in hashes)):
         raise ValueError(problem)
-    return True
+    return legacy if len(hashes) == len(legacy) else paths
+
+
+def owned(uid):
+    return bool(layout(uid))
 
 
 def inventory(uid):
     previous = {}
-    installed = owned(uid)
+    installed = layout(uid)
     for folder in (BIN, CONFIG):
         if os.path.lexists(folder):
-            if not installed or set(folder.iterdir()) != {p for p in (*FILES, *SETTINGS, RECEIPT) if p.parent == folder}:
+            if not installed or set(folder.iterdir()) != {p for p in (*installed, RECEIPT) if p.parent == folder}:
                 raise ValueError("Unexpected core directory")
     for path in (*FILES, *SETTINGS, RECEIPT):
         for parent in path.parents:
@@ -88,7 +98,7 @@ def inventory(uid):
             info = parent.lstat()
             if not stat.S_ISDIR(info.st_mode) or info.st_uid or info.st_mode & 0o022:
                 raise ValueError("Unsafe system folder")
-        if not installed:
+        if not installed or path != RECEIPT and path not in installed:
             if os.path.lexists(path):
                 raise ValueError("Existing system component")
             continue
@@ -97,13 +107,13 @@ def inventory(uid):
                 or info.st_mode & 0o022 or info.st_size > 48*1024*1024):
             raise ValueError("Unsafe core file")
         previous[path] = path.read_bytes()
-    if installed and receipt(previous, uid) != previous[RECEIPT]:
+    if installed and receipt(previous, uid, installed) != previous[RECEIPT]:
         raise ValueError("Core files have been changed by another administrator")
     return previous
 
 
-def receipt(data, uid):
-    hashes = [digest(data[p]) for p in (*FILES, *SETTINGS)]
+def receipt(data, uid, paths=None):
+    hashes = [digest(data[p]) for p in (paths or (*FILES, *SETTINGS))]
     return json.dumps({"desktop_uid": uid, "sha256": hashes}, sort_keys=True).encode()
 
 
@@ -136,6 +146,10 @@ def activate(enabled, active):
             system("reset-failed", SERVICE)
         system("start", SERVICE)
         system("is-active", "--quiet", SERVICE)
+        policy = CONFIG/"gate"
+        if policy in SETTINGS and policy.is_file() and policy.stat().st_size:
+            system("start", GATE)
+            system("is-active", "--quiet", GATE)
 
 
 def discard_staged(ready):
@@ -209,22 +223,62 @@ def desktop_account(uid):
     return account.pw_dir == f"/home/{account.pw_name}"
 
 
-def change(action, uid):
+def defense_settings(uid, wall, gate):
+    if not 1000 <= uid < 60000 or wall not in WALL_MODES or gate not in GATE_MODES:
+        raise ValueError("Unknown protection mode")
+    policy = b""
+    if gate != "off":
+        user = pwd.getpwuid(uid)
+        if (user.pw_dir != f"/home/{user.pw_name}" or "/" in user.pw_name or user.pw_name in ("", ".", "..")
+                or not user.pw_name.isprintable() or user.pw_name.strip() != user.pw_name):
+            raise ValueError("Unsupported HearthGate account")
+        policy = f"{uid} {gate} {user.pw_dir}/Downloads\n".encode()
+    return {CONFIG/"wall": (wall+"\n").encode(), CONFIG/"gate": policy}
+
+
+def defense_modes(uid):
+    paths = layout(uid)
+    if CONFIG/"wall" not in paths:
+        return "off", "off"
+    def read(path):
+        # This also runs in the unprivileged update preview, before inventory().
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        with os.fdopen(fd, "rb") as stream:
+            m = os.fstat(stream.fileno())
+            if (not stat.S_ISREG(m.st_mode) or m.st_uid or m.st_mode & 0o022 or m.st_nlink != 1
+                    or m.st_size > 4096):
+                raise ValueError("Untrusted defense configuration")
+            return stream.read(4097)
+    wall = read(CONFIG/"wall")
+    gate = read(CONFIG/"gate")
+    for w in WALL_MODES:
+        if wall == (w+"\n").encode():
+            for g in GATE_MODES:
+                if defense_settings(uid, w, g)[CONFIG/"gate"] == gate:
+                    return w, g
+    raise ValueError("This core has custom protection settings. Ask its administrator.")
+
+
+def change(action, uid, wall="off", gate="off"):
     if action not in ("install", "remove") or not desktop_account(uid):
         raise ValueError("Unsupported desktop account")
-    for unit in (SERVICE, "hearth-recovery.service"):
+    for unit in (SERVICE, "hearth-recovery.service", GATE):
         for base in (Path("/etc/systemd/system"), Path("/run/systemd/system")):
             if os.path.lexists(base/unit) or os.path.lexists(base/(unit+".d")):
                 raise ValueError("Existing service override")
     previous = inventory(uid)
-    try:
-        account = pwd.getpwnam("hearthd")
-    except KeyError:
-        account = None
-    if account and (not 0 < account.pw_uid < 1000 or account.pw_dir != "/nonexistent"
-                    or account.pw_shell != "/usr/sbin/nologin"
-                    or account.pw_gecos != "HearthAV protection service"):
-        raise ValueError("Existing account is not the HearthAV service")
+    identities = set()
+    for name, description in (("hearthd", "HearthAV protection service"),
+                              ("hearth-gate", "HearthAV execution scanner")):
+        try:
+            account = pwd.getpwnam(name)
+        except KeyError:
+            continue
+        if (not 0 < account.pw_uid < 1000 or account.pw_dir != "/nonexistent"
+                or account.pw_shell != "/usr/sbin/nologin" or account.pw_gecos != description
+                or account.pw_uid in identities):
+            raise ValueError("Existing account is not the HearthAV service")
+        identities.add(account.pw_uid)
     if not previous:
         if (action == "remove" or os.path.lexists(STATE) or os.path.lexists("/run/hearthd")
                 or firewall_handle() or os.path.lexists("/usr/lib/hearthav")):
@@ -240,11 +294,15 @@ def change(action, uid):
         enforce = Path("/sys/fs/selinux/enforce")
         restricted = enforce.exists() and enforce.read_text().strip() == "1"
         files[CONFIG/"firewall"] = b"disabled\n" if restricted else b"enabled\n"
+        additions = defense_settings(uid, wall, gate)
+        if wall != "off" and ("bpf" not in modes or wall == "autonomous" and restricted):
+            raise ValueError("This kernel or firewall cannot provide the requested HearthWall mode")
+        files.update((path, value) for path, value in additions.items() if path in SETTINGS)
         if previous.get(CONFIG/"firewall") == b"enabled\n" and restricted and firewall_handle():
             raise ValueError("Review existing HearthAV firewall rules before changing policy")
         files[RECEIPT] = receipt(files, uid)
         if files == previous and not system("is-active", "--quiet", SERVICE, check=False).returncode:
-            system("enable", SERVICE)
+            activate(True, True)
             return
     if not files:
         return switch(files, previous, publish)
@@ -276,6 +334,8 @@ def switch(files, previous, apply):
         active = system("is-active", "--quiet", SERVICE, check=False).returncode == 0
         try:
             system("disable", "--now", SERVICE)
+            if SYSTEM/GATE in previous:
+                system("stop", GATE)
             system("stop", "hearth-recovery.service")
         except BaseException:
             # The previous files are still in place. Undo just the service changes.
@@ -295,6 +355,11 @@ def switch(files, previous, apply):
             with suppress(OSError, subprocess.SubprocessError):
                 system(*args, check=False)
         if previous:
+            # Rollback to an older receipt must also remove each newly
+            # published component whose name was absent in that generation.
+            for path, tmp in files.items():
+                if tmp is None and path not in previous:
+                    path.unlink(missing_ok=True)
             apply(previous, enabled=enabled, active=active)
         else:
             # Fresh install. Only undo the renames we actually completed.
@@ -318,7 +383,7 @@ if __name__ == "__main__":
     try:
         lock = os.open("/run/hearthav-desktop.lock", os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600)
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        change(sys.argv[1], uid)
+        change(sys.argv[1], uid, *sys.argv[3:])
     except OSError as exc:
         if exc.errno not in (errno.ENOSPC, errno.EDQUOT):
             raise
