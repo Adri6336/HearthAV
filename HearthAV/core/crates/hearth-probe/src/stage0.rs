@@ -1238,6 +1238,18 @@ fn parse_tar_size(raw: &[u8]) -> Option<usize> {
     usize::from_str_radix(text.trim_matches(['\0', ' ']), 8).ok()
 }
 
+// At an arbitrary offset, a short TAR marker can be ordinary prose. Keep
+// damaged archives eligible when a size, version or checksum corroborates it.
+// Known container boundaries continue to use the full parser directly.
+fn plausible_embedded_tar(data: &[u8]) -> bool {
+    let Some(header) = data.get(..512) else {
+        return false;
+    };
+    header.get(124..136).and_then(parse_tar_size).is_some()
+        || matches!(header.get(257..265), Some(b"ustar\x0000" | b"ustar  \0"))
+        || tar_checksum_valid(header)
+}
+
 // Share the byte and member accounting across uncompressed archive formats.
 fn inspect_plain_members(
     data: &[u8],
@@ -2859,7 +2871,7 @@ fn carve_non_zero_magics(
                 // Embedded POSIX/GNU TAR (`ustar` sits at offset 257 inside a 512-byte TAR header!)
                 let tar_start = idx - 257;
                 if let Some(tar_slice) = data.get(tar_start..) {
-                    if !already_carved.contains(&tar_start) && is_valid_tar_header(tar_slice) {
+                    if !already_carved.contains(&tar_start) && plausible_embedded_tar(tar_slice) {
                         already_carved.insert(tar_start);
                         state.carved_objects += 1;
                         inspect_tar_bytes(

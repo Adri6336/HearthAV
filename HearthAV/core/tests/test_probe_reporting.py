@@ -70,6 +70,10 @@ def cases():
     c = cpio(single)
     yield "notes.txt", NOTE, False, False
     yield "ordinary.txt", b"070701 catalog number\n", False, False
+    yield "manual.txt", NOTE * 20 + b"Chapter on the ustar format.\n" + NOTE * 19, False, False
+    yield "embedded.dat", NOTE + t, False, False
+    yield "embedded-sum.dat", NOTE + b"A" + t[1:], False, True
+    yield "embedded-names.dat", NOTE + tar([(name, NOTE) for name in LABELS]), True, False
     yield "plain.zip", z, False, False
     yield "empty.zip", zipped([]), False, False
     yield "plain.tar", t, False, False
