@@ -252,3 +252,109 @@ class ManualScan(Storage):
         self.assertIn("incomplete", self.err.getvalue().lower())
         self.inspect.side_effect = None
         self.retry()
+
+
+class Quarantine(Storage):
+    def setUp(self):
+        super().setUp()
+        self.original = self.path.stat()
+
+    def assert_private_box(self, box):
+        self.assertEqual(stat.S_IMODE(box.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE((box / "info.json").stat().st_mode), 0o600)
+
+    def assert_home(self):
+        self.assert_unchanged()
+        self.assertTrue(os.path.samestat(self.original, self.path.stat()))
+
+    def assert_proofs(self, expected):
+        with closing(events.Log()) as log:
+            self.assertEqual(log.db.execute("SELECT count(*) FROM vault_proofs").fetchone()[0], expected)
+            self.assertTrue(log.integrity()["valid"])
+        self.assert_closed()
+
+    def round_trip(self, remaining=0):
+        key = vault.isolate(self.path, self.sha)
+        self.assertEqual(vault.restore(key), self.path)
+        self.assert_home()
+        self.assert_proofs(remaining)
+        self.assert_verified()
+
+    def test_metadata_write_failure_removes_only_our_unpublished_prefix(self):
+        for size in (0, 7):
+            def fail(info, output):
+                output.write(vault.json.dumps(info)[:size])
+                output.flush()
+                raise no_space()
+
+            with self.subTest(size=size), patch.object(vault.json, "dump", side_effect=fail), \
+                    self.assertRaises(OSError) as caught:
+                vault.isolate(self.path, self.sha)
+            self.assertEqual(caught.exception.errno, errno.ENOSPC)
+            self.assert_home()
+            self.assertFalse(list(vault.VAULT.iterdir()))
+            self.assert_proofs(0)
+        self.round_trip()
+
+    def test_metadata_write_failure_keeps_changed_or_replaced_content(self):
+        for replaced in (False, True):
+            key = vault.secrets.token_hex(16)
+            record = vault.VAULT / key / "info.json"
+
+            def fail(info, output):
+                output.write(vault.json.dumps(info)[:7])
+                output.flush()
+                if replaced:
+                    record.rename(record.with_suffix(".old"))
+                record.write_bytes(b"altered")
+                record.chmod(0o600)
+                raise no_space()
+
+            with self.subTest(replaced=replaced), patch.object(vault.json, "dump", side_effect=fail), \
+                    patch.object(vault.secrets, "token_hex", return_value=key), self.assertRaises(OSError):
+                vault.isolate(self.path, self.sha)
+            self.assert_home()
+            self.assertEqual(record.read_bytes(), b"altered")
+            self.assert_private_box(record.parent)
+            self.assert_proofs(0)
+        self.round_trip()
+
+    def test_failed_prefix_read_retains_unverified_record_and_original_error(self):
+        read = os.pread
+
+        def unreadable(fd, size, offset):
+            if Path(os.readlink(f"/proc/self/fd/{fd}")).name == "info.json":
+                raise OSError(errno.EIO, "Read failed")
+            return read(fd, size, offset)
+
+        def fail(info, output):
+            output.write(vault.json.dumps(info)[:7])
+            raise no_space()
+
+        with patch.object(vault.json, "dump", side_effect=fail), patch.object(vault.os, "pread", side_effect=unreadable), \
+                self.assertRaises(OSError) as caught:
+            vault.isolate(self.path, self.sha)
+        self.assertEqual(caught.exception.errno, errno.ENOSPC)
+        [box] = vault.VAULT.iterdir()
+        self.assert_private_box(box)
+        self.assertEqual((box / "info.json").stat().st_size, 7)
+        self.assert_home()
+        self.assert_proofs(0)
+        self.round_trip()
+
+    def test_sync_or_preparation_failure_stops_before_rename(self):
+        sync = os.fsync
+
+        def fail(fd):
+            if Path(os.readlink(f"/proc/self/fd/{fd}")).name == "info.json":
+                raise no_space()
+            return sync(fd)
+
+        for fault, expected in ((patch.object(vault.os, "fsync", side_effect=fail), OSError),
+                                (self.fail_records("quarantine_prepared"), sqlite3.OperationalError)):
+            with self.subTest(expected=expected), fault, self.assertRaises(expected):
+                vault.isolate(self.path, self.sha)
+            self.assert_home()
+            self.assertFalse(list(vault.VAULT.iterdir()))
+            self.assert_proofs(0)
+        self.round_trip()

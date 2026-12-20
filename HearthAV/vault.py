@@ -20,6 +20,9 @@ from preservation import mount, PIN, NEW, opened
 from scanner import HOME, STATE, HERE, LIMIT, digest, pinned, regular, stamp
 
 VAULT = STATE / "quarantine"
+# Keep exclusive creation, with read access on this descriptor to verify
+# incomplete writes before considering the private record for cleanup.
+NEW_RECORD = (NEW & ~os.O_WRONLY) | os.O_RDWR
 
 
 def _same_mount(fd, ident):
@@ -179,6 +182,18 @@ def _verify_record(box, record):
         os.close(node)
 
 
+def _partial_record(output, directory, info):
+    """Identify only the bytes our descriptor published before a write failed."""
+    expected = json.dumps(info).encode("ascii")
+    with suppress(OSError):
+        current = os.fstat(output)
+        size = current.st_size
+        if (size <= len(expected) and os.lseek(output, 0, os.SEEK_CUR) == size
+                and os.pread(output, size, 0) == expected[:size]):
+            return directory, current
+    return None
+
+
 def _discard_empty(root, key, node, record):
     """Only retire our pinned record after verifying that no payload remains."""
     if not os.path.samestat(os.fstat(node), os.stat(key, dir_fd=root, follow_symlinks=False)):
@@ -256,11 +271,17 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                 binding = ledger.digest([key, info])
                 pending = ledger.digest(["prepared", key, info, before.st_ino])
                 try:
-                    with os.fdopen(os.open("info.json", NEW, 0o600, dir_fd=node), "w") as f:
-                        json.dump(info, f)
-                        f.flush()
-                        record = box_info, os.fstat(f.fileno())
-                        os.fsync(f.fileno())
+                    with opened("info.json", NEW_RECORD, node) as output:
+                        if not _same_record(node, (box_info, os.fstat(output))):
+                            raise ValueError("Quarantine record changed or no longer private.")
+                        try:
+                            with os.fdopen(output, "w", encoding="ascii", closefd=False) as stream:
+                                json.dump(info, stream)
+                        except OSError:
+                            record = _partial_record(output, box_info, info)
+                            raise
+                        record = box_info, os.fstat(output)
+                        os.fsync(output)
                     _sync_dir(node)
                     _sync_dir(root)
                     if not managed:
