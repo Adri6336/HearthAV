@@ -53,28 +53,48 @@ install_core off off
 check_off
 /bin/desktop policy
 previous=$(sha256sum /etc/hearthd/desktop.json)
+if grep -qw bpf /sys/kernel/security/lsm; then
+    test "$(cat /etc/hearthd/kernel)" = lsm
+    observe=shadow
+    active=autonomous
+    label='HearthWall observation only.'
+else
+    test "$(cat /etc/hearthd/kernel)" = cgroup
+    # Even if the desktop preview was unavailable, the administrator
+    # transaction must refuse unsupported modes without disturbing the core.
+    before=$(systemctl show --value -p MainPID hearthd.service)
+    if install_core shadow shadow; then exit 1; fi
+    if install_core autonomous enforce; then exit 1; fi
+    test "$(systemctl show --value -p MainPID hearthd.service)" = "$before"
+    test "$(sha256sum /etc/hearthd/desktop.json)" = "$previous"
+    check_off
+    observe=off
+    active=off
+    label='HearthWall off.'
+    echo HEARTH_SETUP_FALLBACK_PASS
+fi
 # Trigger a real companion startup failure. The prior edition must return.
 mv /home/alex/Downloads /home/alex/Unenrolled
-if install_core shadow shadow; then exit 1; fi
+if install_core "$observe" shadow; then exit 1; fi
 test "$(sha256sum /etc/hearthd/desktop.json)" = "$previous"
 check_off
 mv /home/alex/Unenrolled /home/alex/Downloads
 echo HEARTH_SETUP_ROLLBACK_PASS
-install_core shadow shadow
+install_core "$observe" shadow
 check_active
 systemctl is-active --quiet hearth-gate.service
-as_user hearth-ctl status | grep -F 'HearthWall observation only. HearthGate observation only.'
+as_user hearth-ctl status | grep -F "$label HearthGate observation only."
 as_user /home/alex/Downloads/marker
-hearth-ctl wall-status | grep -F '"mode":"shadow"'
+hearth-ctl wall-status | grep -F "\"mode\":\"$observe\""
 hearth-ctl gate-status | grep -F '"healthy":true'
 # Re-running the same plan should leave both processes running.
 before=$(systemctl show --value -p MainPID hearthd.service hearth-gate.service)
-install_core shadow shadow
+install_core "$observe" shadow
 test "$(systemctl show --value -p MainPID hearthd.service hearth-gate.service)" = "$before"
 echo HEARTH_SETUP_SHADOW_PASS
-install_core autonomous enforce
+install_core "$active" enforce
 check_active
-hearth-ctl wall-status | grep -F '"mode":"autonomous"'
+hearth-ctl wall-status | grep -F "\"mode\":\"$active\""
 hearth-ctl gate-status | grep -F '"mode":"enforce"'
 if as_user /home/alex/Downloads/marker; then exit 1; fi
 sleep 1

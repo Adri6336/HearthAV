@@ -338,7 +338,7 @@ def main():
     args = parser.parse_args()
     if args.instruction_clock and (args.kvm or not (args.defenses or args.setup_bundle)):
         parser.error("--instruction-clock is only for emulated --defenses or --setup-bundle guests")
-    if args.setup_bundle and (not args.systemd or not args.firewall or args.no_bpf_lsm or args.guarded
+    if args.setup_bundle and (not args.systemd or not args.firewall or args.guarded
                               or args.controls or args.jobs or args.defenses):
         parser.error("--setup-bundle needs a separate --systemd --firewall daemon guest")
     if args.upgrade_from and not args.setup_bundle:
@@ -350,11 +350,11 @@ def main():
     if args.gate_lifecycle and (not args.defenses or args.firewall or args.no_bpf_lsm):
         parser.error("--gate-lifecycle needs --defenses and a separate LSM guest without --firewall")
     if args.defenses and (not args.systemd or not (args.firewall or args.gate_lifecycle)
-                          or args.jobs or args.providers or args.resources or args.recovery or args.zones
+                          or args.jobs or args.providers or args.resources or args.zones
                           or args.authorization or args.feed_scale or args.udp_load
                           or (args.controls and not args.guarded)
                           or (args.guarded and not (args.controls or args.handover))
-                          or (args.no_bpf_lsm and (args.reboots or args.handover))):
+                          or (args.no_bpf_lsm and (args.reboots or args.handover or args.recovery))):
         parser.error("--defenses needs --systemd with --firewall or the standalone --gate-lifecycle")
     if args.defenses and args.controls and (args.defenses/"hearth-ctl").resolve() != Path(args.controls).resolve():
         parser.error("use the same hearth-ctl for --controls and --defenses")
@@ -497,7 +497,7 @@ def main():
                 defenses["stage"](root, True, checks=soak["checks"](args.defense_soak))
             else:
                 defenses["stage"](root, not args.no_bpf_lsm, managed=bool(args.controls),
-                                  handover=args.handover, reboots=args.reboots)
+                                  handover=args.handover, reboots=args.reboots, recovery=bool(args.recovery))
             if args.gate_lifecycle:
                 runpy.run_path(str(Path(__file__).with_name("gate_lifecycle.py")))["stage"](root)
         if args.setup_bundle:
@@ -550,6 +550,8 @@ def main():
                         "HEARTH_SETUP_OWNERSHIP_PASS"}
             if args.upgrade_from:
                 required.add("HEARTH_SETUP_PREVIOUS_PASS")
+            if args.no_bpf_lsm:
+                required.add("HEARTH_SETUP_FALLBACK_PASS")
             if not required.issubset(text.splitlines()):
                 raise SystemExit("Installer verification failed")
         if args.gate_lifecycle:
@@ -557,6 +559,9 @@ def main():
                 raise SystemExit("Execution scanner lifecycle verification failed")
         elif args.defense_soak:
             soak["verify"](text, args.defense_soak)
+        elif args.defenses and args.recovery:
+            if "HEARTH_DEFENSES_RELEASED_PASS" not in text.splitlines():
+                raise SystemExit("Recovery left a defense running")
         elif args.defenses and (args.controls or args.handover):
             if "HEARTH_DEFENSES_RETAINED_PASS" not in text.splitlines():
                 raise SystemExit("Retained defenses verification failed")

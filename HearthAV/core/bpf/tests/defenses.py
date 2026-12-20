@@ -176,7 +176,7 @@ echo HEARTH_DEFENSES_RETAINED_PASS
 """
 
 
-def stage(root, lsm, *, managed=False, handover=False, reboots=False, checks=CHECKS):
+def stage(root, lsm, *, managed=False, handover=False, reboots=False, recovery=False, checks=CHECKS):
     here = Path(__file__).resolve().parent
     target = root/"usr/lib/systemd/system/hearth-gate.service"
     shutil.copy(here.parents[1]/"system/hearth-gate.service", target)
@@ -186,7 +186,7 @@ def stage(root, lsm, *, managed=False, handover=False, reboots=False, checks=CHE
         f.write("hearth-gate:x:982:982::/nonexistent:/usr/sbin/nologin\n")
     with (root/"etc/group").open("a") as f:
         f.write("hearth-gate:x:982:\n")
-    mode = "enforce" if reboots or handover else "shadow"
+    mode = "enforce" if reboots or handover or recovery else "shadow"
     (root/"etc/hearthd/gate").write_text(f"1000 {mode} /home/alex/Downloads\n")
     (root/"etc/hearthd/wall").write_text("strict\n" if managed else "shadow\n")
     (root/"etc/hearthd/wall-neighbors").write_text("local0 198.51.100.2 02:00:00:00:00:02\n")
@@ -206,7 +206,7 @@ def stage(root, lsm, *, managed=False, handover=False, reboots=False, checks=CHE
     shutil.copy(downloads/"marker", downloads.parent/"outside")
     check = root/"check"
     script = check.read_text()
-    start = "systemctl start hearthd.service"
+    start = "\nsystemctl start hearthd.service\n"
     stop = "systemctl stop hearthd.service"
     assert script.count(start) == 1
     script = script.replace("journalctl -a", "journalctl -u hearth-gate.service -a").replace(start, PREPARE+start)
@@ -215,6 +215,15 @@ def stage(root, lsm, *, managed=False, handover=False, reboots=False, checks=CHE
             marker = "echo "+tag
             assert script.count(marker) == 1
             script = script.replace(marker, probe+marker)
+    elif recovery:
+        pending = "/bin/desktop --pending"
+        failed = "echo CRASH_LIMIT_RECOVERY_PASS"
+        rejected = "echo UNAVAILABLE_STORE_REJECTED"
+        assert all(script.count(tag) == 1 for tag in (pending, failed, rejected))
+        released = ("if systemctl is-active --quiet hearth-gate.service; then exit 1; fi\n"
+                    "test ! -e /run/hearthd/gate\nas_user /home/alex/Downloads/marker\n")
+        script = script.replace(pending, ACTIVE+pending).replace(failed, released+failed)
+        script = script.replace(rejected, released+"echo HEARTH_DEFENSES_RELEASED_PASS\n"+rejected)
     elif handover:
         for tag in ("CRASH_HANDOVER_PASS", "CLEAN_HANDOVER_PASS"):
             marker = "echo "+tag

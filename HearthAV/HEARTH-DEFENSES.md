@@ -91,9 +91,9 @@ python3 -I bpf/tests/guest.py --kernel "$KERNEL" --daemon target/release/hearthd
     --systemd --firewall "$MODULES" --defenses target/release --instruction-clock
 ```
 
-Expect `HEARTH_DEFENSES_PASS` and `HEARTH_DAEMON_PASS`. Repeat with `--no-bpf-lsm` for the fallback. Use `--handover` and `--reboots` in separate runs for process failure and recovery boots. The instruction clock makes functional guest checks repeatable. Use normal timing for the separate [Gate lifecycle](HEARTHGATE.md#developer-checks) and [Ethernet and socket](core/bpf/HEARTHWALL.md#disconnected-guest-verification) probes. These tests do not establish physical-machine latency, detection rates or performance under sustained load.
+Expect `HEARTH_DEFENSES_PASS` and `HEARTH_DAEMON_PASS`. Repeat with `--no-bpf-lsm` for the fallback. Use `--handover` and `--reboots` in separate runs for process failure and recovery boots. Use `--recovery target/release/hearth-recovery` in a third run to exhaust the daemon’s start limit, verify release of Gate marks and test refusal to start without descriptor storage. Expect `HEARTH_DEFENSES_RELEASED_PASS`. The instruction clock makes functional guest checks repeatable. Use normal timing for the separate [Gate lifecycle](HEARTHGATE.md#developer-checks) and [Ethernet and socket](core/bpf/HEARTHWALL.md#disconnected-guest-verification) probes. These tests do not establish physical-machine latency, detection rates or performance under sustained load.
 
-For a faster, offline check of account attribution and redaction, run `python3 -IB tests/wall_stream.py target/release/hearthd`. This streams a day of synthetic timestamps for 64 accounts, including DNS exchanges, split TLS handshakes, SSH greetings, public QUIC headers and known review events. It checks each account's observations against the input times and enforces a 128 MiB process memory limit for this test. It never opens a network connection. Expect `HEARTH_WALL_STREAM_PASS`.
+For a faster, offline check of account attribution and redaction, run `python3 -IB tests/wall_stream.py target/release/hearthd`. This streams a day of synthetic timestamps for 64 accounts, including DNS exchanges, split TLS handshakes, SSH greetings, public QUIC headers and known review events. It checks each account's observations against the input times and checks peak resident memory against a 128 MiB target after replay. It never opens a network connection. Expect `HEARTH_WALL_STREAM_PASS`.
 
 ### Check repeated activity and restarts
 
@@ -115,5 +115,7 @@ python3 -I bpf/tests/guest.py --kernel "$KERNEL" --systemd --firewall "$MODULES"
     --daemon "$STAGE/usr/lib/hearthav-core/hearthd" --setup-bundle "$BUNDLE" \
     --nft "$NFT" --instruction-clock
 ```
+
+Add `--no-bpf-lsm` to the installer test to check Gate separately. The transaction must refuse both unsupported Wall modes before changing the existing service or receipt. Look for `HEARTH_SETUP_FALLBACK_PASS` followed by the Gate checks.
 
 The guest runs the packaged privileged core transaction. It checks default-off setup, rollback after a missing directory, repeated setup, activation, refusal of a harmless test marker and removal. It also checks the root-only `hearth-ctl firewall-handle` query. This queries table metadata directly when the daemon is stopped. The engine must recognize its own marker, distinguish an absent table and reject a same-name foreign table. Look for `HEARTH_SETUP_REMOVAL_PASS` and `HEARTH_SETUP_OWNERSHIP_PASS`. This test does not download scanner databases or automate a distribution’s package manager.
