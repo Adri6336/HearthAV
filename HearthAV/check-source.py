@@ -27,7 +27,7 @@ def main():
         home = Path(folder)/"home"
         work.mkdir()
         home.mkdir(mode=0o700)
-        for pattern in ("*.py", "*.c", "hs_*.h", "hearthav", "LICENSE", "build.sh", "build-shield.sh",
+        for pattern in ("*.py", "*.c", "hs_*.h", "hearthav", "LICENSE", "install.sh", "build.sh", "build-shield.sh",
                         "build-hearthshell.sh", "hearthav-offline-reader", "AUDIT.md", "PORTABLE.md"):
             for source in ROOT.glob(pattern):
                 shutil.copy(source, work/source.name)
