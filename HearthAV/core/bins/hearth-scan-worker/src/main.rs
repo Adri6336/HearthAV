@@ -336,7 +336,7 @@ fn inspect(
     fd: OwnedFd,
     scanner: &mut yara_x::Scanner,
     probe: &hearth_probe::ProbeEngine,
-    cache: Option<&mut gate::Cache>,
+    cache: Option<(&mut gate::Cache, u64)>,
 ) -> io::Result<Evidence> {
     let file = File::from(fd);
     let before = file.metadata()?;
@@ -358,8 +358,8 @@ fn inspect(
     }
     buf.resize(size, 0);
     file.read_exact_at(&mut buf, 0)?;
-    let reply = if let Some(cache) = cache {
-        cache.evaluate(&before, &buf, scanner, probe)?
+    let reply = if let Some((cache, seq)) = cache {
+        cache.evaluate(seq, &before, &buf, scanner, probe)?
     } else if scanner
         .scan(&buf)
         .map_err(io::Error::other)?
@@ -404,6 +404,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut scanner = yara_x::Scanner::new(&rules);
     scanner.scan(b"")?;
     let probe = hearth_probe::ProbeEngine::new();
+    // SAFETY: keep this private descriptor channel and in-flight input
+    // inaccessible through same-UID procfs and ptrace interfaces.
+    if gate_mode && unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) } != 0 {
+        return Err(io::Error::last_os_error().into());
+    }
     hearth_ipc::confine(false)?;
     let sock = io::stdin();
     let mut cache = gate_mode.then(gate::Cache::default);
@@ -413,8 +418,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     loop {
         let (req, fd) = hearth_ipc::receive(&sock, true)?;
-        let seq = if gate_mode {
-            Some(u64::from_le_bytes(req.as_slice().try_into()?))
+        let seq = if let Some(cache) = cache.as_mut() {
+            let scan = hearth_ipc::gate::Scan::decode(&req).ok_or("invalid gate request")?;
+            cache.confirm(scan.accepted)?;
+            Some(scan.seq)
         } else if req == b"scan" {
             None
         } else {
@@ -424,7 +431,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             fd.ok_or("missing input")?,
             &mut scanner,
             &probe,
-            cache.as_mut(),
+            cache.as_mut().zip(seq),
         )
         .unwrap_or(Evidence::Incomplete);
         if let Some(seq) = seq {

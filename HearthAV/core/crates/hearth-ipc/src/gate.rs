@@ -4,7 +4,50 @@
 use nix::sys::socket::{self, AddressFamily, SockFlag, SockType};
 use std::{io, os::fd::OwnedFd};
 
-pub const READY: &[u8] = b"gate-v1";
+pub const READY: &[u8] = b"gate-v2";
+
+/// One scan is in flight at a time. The next request carries the sequence
+/// of the last *accepted* clean decision, or zero to discard it. A late,
+/// cancelled or changed execution cannot populate the cache.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Scan {
+    pub seq: u64,
+    pub accepted: u64,
+}
+
+impl Scan {
+    pub fn encode(self) -> [u8; 16] {
+        let mut bytes = [0; 16];
+        let (seq, ack) = bytes.split_at_mut(8);
+        seq.copy_from_slice(&self.seq.to_le_bytes());
+        ack.copy_from_slice(&self.accepted.to_le_bytes());
+        bytes
+    }
+
+    pub fn decode(bytes: &[u8]) -> Option<Self> {
+        let (seq, ack) = bytes.split_at_checked(8)?;
+        let seq = u64::from_le_bytes(seq.try_into().ok()?);
+        let accepted = u64::from_le_bytes(ack.try_into().ok()?);
+        (accepted == 0 || accepted < seq).then_some(Self { seq, accepted })
+    }
+}
+
+#[test]
+fn only_earlier_requests_can_be_confirmed() {
+    for (seq, accepted, valid) in [
+        (0, 0, true),
+        (1, 0, true),
+        (9, 4, true),
+        (8, 8, false),
+        (1, 2, false),
+    ] {
+        let request = Scan { seq, accepted };
+        assert_eq!(Scan::decode(&request.encode()), valid.then_some(request));
+    }
+    for size in [0, 7, 8, 15, 17, 32] {
+        assert_eq!(Scan::decode(&vec![0; size]), None);
+    }
+}
 
 pub fn channel() -> io::Result<(OwnedFd, OwnedFd)> {
     Ok(socket::socketpair(

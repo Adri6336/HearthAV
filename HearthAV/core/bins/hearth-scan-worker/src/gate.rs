@@ -19,11 +19,30 @@ struct Key {
 }
 
 #[derive(Default)]
-pub(super) struct Cache(VecDeque<Key>);
+pub(super) struct Cache {
+    accepted: VecDeque<Key>,
+    candidate: Option<(u64, Key)>,
+}
 
 impl Cache {
+    pub(super) fn confirm(&mut self, accepted: u64) -> io::Result<()> {
+        let candidate = self.candidate.take();
+        if accepted == 0 {
+            return Ok(());
+        }
+        let Some((_, key)) = candidate.filter(|(seq, _)| *seq == accepted) else {
+            return Err(io::Error::other("stale cache acknowledgement"));
+        };
+        if self.accepted.len() >= CAPACITY {
+            self.accepted.pop_front();
+        }
+        self.accepted.push_back(key);
+        Ok(())
+    }
+
     pub(super) fn evaluate(
         &mut self,
+        seq: u64,
         metadata: &Metadata,
         data: &[u8],
         scanner: &mut yara_x::Scanner,
@@ -36,18 +55,14 @@ impl Cache {
             ctime: (metadata.ctime(), metadata.ctime_nsec()),
             digest: Sha256::digest(data).into(),
         };
-        if self.0.contains(&key) {
+        if self.accepted.contains(&key) {
             return Ok(Evidence::Cached);
         }
         let finding = grade(data, key.digest, scanner, probe)?;
-        if finding != Evidence::Clear {
-            return Ok(finding);
+        if seq != 0 && finding == Evidence::Clear {
+            self.candidate = Some((seq, key));
         }
-        if self.0.len() >= CAPACITY {
-            self.0.pop_front();
-        }
-        self.0.push_back(key);
-        Ok(Evidence::Clear)
+        Ok(finding)
     }
 }
 
@@ -105,4 +120,41 @@ pub(super) fn self_test(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn candidate(seq: u64) -> (u64, Key) {
+        (
+            seq,
+            Key {
+                uid: 1000,
+                dev: 8,
+                ino: seq,
+                ctime: (0, 1),
+                digest: [1; 32],
+            },
+        )
+    }
+
+    #[test]
+    fn stale_cache_acceptance_is_rejected_and_entries_are_bounded() -> io::Result<()> {
+        let mut cache = Cache {
+            candidate: Some(candidate(2)),
+            ..Default::default()
+        };
+        assert!(cache.confirm(1).is_err());
+        assert!(cache.confirm(2).is_err());
+        assert!(cache.accepted.is_empty());
+        for seq in 1..=CAPACITY as u64 + 1 {
+            cache.candidate = Some(candidate(seq));
+            cache.confirm(seq)?;
+        }
+        assert_eq!(cache.accepted.len(), CAPACITY);
+        assert!(!cache.accepted.contains(&candidate(1).1));
+        assert!(cache.accepted.contains(&candidate(2).1));
+        Ok(())
+    }
 }
