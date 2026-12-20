@@ -27,24 +27,46 @@ MAX_FILES, MAX_ENTRIES = 4096, 30000
 MAX_MANIFEST = 256 * 1024
 
 
-def wide_permissions(data):
+def permission_report(data):
+    """Keep valid grants separate from gaps in other manifest fields."""
     doc = json.loads(data)
     if not isinstance(doc, dict):
         raise ValueError("Invalid manifest")
+    complete = True
+
     def strings(obj, name):
+        nonlocal complete
         values = obj.get(name, [])
+        result = set()
         if not isinstance(values, list):
-            raise ValueError("Invalid permission list")
-        return {s for s in values if isinstance(s, str)}
+            complete = False
+            return result
+        for value in values:
+            if isinstance(value, str):
+                result.add(value)
+            else:
+                complete = False
+        return result
+
     permissions = strings(doc, "permissions")
     hosts = permissions | strings(doc, "host_permissions")
     scripts = doc.get("content_scripts", [])
     if not isinstance(scripts, list):
-        raise ValueError("Invalid script list")
-    for entry in scripts:
-        if isinstance(entry, dict):
-            hosts.update(strings(entry, "matches"))
-    return bool(hosts & WIDE and permissions & SENSITIVE)
+        complete = False
+    else:
+        for entry in scripts:
+            if isinstance(entry, dict):
+                hosts.update(strings(entry, "matches"))
+            else:
+                complete = False
+    return bool(hosts & WIDE and permissions & SENSITIVE), complete
+
+
+def wide_permissions(data):
+    broad, complete = permission_report(data)
+    if not complete:
+        raise ValueError("Invalid permission list")
+    return broad
 
 
 class Browser:
@@ -110,11 +132,11 @@ class Browser:
                 yield from self.extension(child, depth+1)
             elif stat.S_ISLNK(mode):
                 self.gaps += 1
-            elif stat.S_ISREG(mode):
-                if child.name == "manifest.json":
-                    yield child, "manifest"
-                elif child.suffix.lower() in (".js", ".mjs", ".wasm", ".xpi"):
-                    yield child, "code"
+            elif child.name == "manifest.json" or child.suffix.lower() in (".js", ".mjs", ".wasm", ".xpi"):
+                if stat.S_ISREG(mode):
+                    yield child, "manifest" if child.name == "manifest.json" else "code"
+                else:
+                    self.gaps += 1
 
     def targets(self):
         bridges = []
@@ -189,15 +211,17 @@ class Browser:
             except (ValueError, RecursionError):
                 self.gaps += 1
         current = {}
+        attempts = 0
         try:
             for target in self.targets():
                 self.observed = len(current)
                 yield
                 if not target:
                     continue
-                if len(current)>=MAX_FILES:
+                if attempts >= MAX_FILES:
                     self.gaps += 1
                     break
+                attempts += 1
                 path, kind = target
                 key = hashlib.sha256(os.fsencode(path)).hexdigest()
                 try:
@@ -207,35 +231,32 @@ class Browser:
                         cached = self.checkpoint.get(key) if self.checkpoint is not None else None
                         unchanged = cached == identity
                         if kind == "manifest":
-                            # A distinct digest remembers a failed permission check
-                            # without changing the checkpoint format. Old checkpoints
-                            # already contain ordinary identities for oversized files.
+                            # The partial digest marks a previously failed permission
+                            # check. Reassess ordinary legacy digests on forced scans.
                             partial = hashlib.sha256(b"partial:" + identity.encode()).hexdigest()
-                            unchanged = unchanged or cached == partial
-                            if st.st_size > MAX_MANIFEST or cached == partial:
-                                self.gaps += 1
-                        if unchanged:
-                            if self.force_scan or key in self.retry:
-                                self.submit(path, False, st.st_size)
-                            current[key] = cached
-                            continue
-                        if kind == "manifest" and st.st_size <= MAX_MANIFEST:
-                            data = os.pread(fd, st.st_size, 0)
-                            if len(data) != st.st_size or stamp(os.fstat(fd)) != stamp(st):
-                                raise ValueError()
-                            try:
-                                broad = wide_permissions(data)
-                            except (ValueError, RecursionError):
-                                # Cache the failed permission check separately. An invalid
-                                # manifest still needs a change event and a file scan.
+                            if cached == partial:
                                 identity = partial
+                                unchanged = True
                                 self.gaps += 1
-                            else:
-                                if broad:
-                                    self.emit("review",path,BROAD,hashlib.sha256(data).hexdigest())
-                        if self.checkpoint is not None:
-                            self.emit("change",path,BRIDGE if kind=="bridge" else CODE)
-                        self.submit(path, False, st.st_size)
+                            elif st.st_size > MAX_MANIFEST:
+                                self.gaps += 1
+                            elif not unchanged or self.force_scan:
+                                data = os.pread(fd, st.st_size, 0)
+                                if len(data) != st.st_size or stamp(os.fstat(fd)) != stamp(st):
+                                    raise ValueError("Manifest changed during inspection")
+                                try:
+                                    broad, complete = permission_report(data)
+                                except (ValueError, RecursionError):
+                                    broad = complete = False
+                                if not complete:
+                                    identity = partial
+                                    self.gaps += 1
+                                if broad and not unchanged:
+                                    self.emit("review", path, BROAD, hashlib.sha256(data).hexdigest())
+                        if not unchanged and self.checkpoint is not None:
+                            self.emit("change", path, BRIDGE if kind == "bridge" else CODE)
+                        if not unchanged or self.force_scan or key in self.retry:
+                            self.submit(path, False, st.st_size)
                         current[key] = identity
                 except (OSError, ValueError, RecursionError):
                     self.gaps += 1

@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -IBS
 # SPDX-License-Identifier: GPL-2.0-only
 """Synthetic local extension trees, with no browser, network or browsing data."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import browser as b
 import events
 import preferences
+from scanner import stamp
 
 
 class Coverage(unittest.TestCase):
@@ -129,6 +131,94 @@ class Coverage(unittest.TestCase):
             self.finish(33)
         self.assertEqual(len(self.scans), 48)
         self.assertFalse(self.changes())
+
+    def test_eligible_file_budget_counts_failed_reads(self):
+        self.populate(7)
+        original = b.regular
+        attempted = []
+
+        def read(path):
+            attempted.append(path)
+            if len(attempted) <= 3:
+                raise PermissionError("fixture")
+            return original(path)
+
+        with patch.object(b, "MAX_FILES", 4), patch.object(b, "regular", new=read):
+            report = self.collect()
+        self.assertEqual(len(attempted), 4)
+        self.assertEqual((report["files"], report["gaps"]), (1, 4))
+        self.assertEqual(len(self.scans), 1)
+
+    def test_eligible_limit_is_inclusive_and_retention_bounded(self):
+        self.populate(4)
+        with patch.object(b, "MAX_FILES", 4):
+            self.assertEqual(self.collect()["state"], "observed")
+            (self.ext / "extra.js").write_text("// extra")
+            self.assertEqual(self.collect()["state"], "partial")
+            self.assertEqual(len(self.watch.checkpoint), 4)
+            self.assertLessEqual(len(self.watch.retry), 4)
+
+    def test_special_file_with_code_name_is_a_gap_without_opening(self):
+        os.mkfifo(self.ext / "empty.js")
+        with patch.object(b, "regular", side_effect=AssertionError("must skip special files")):
+            report = self.collect()
+        self.assertEqual((report["state"], report["files"], report["gaps"]), ("partial", 0, 1))
+        self.assertFalse(self.scans)
+
+    def test_incomplete_permission_fields_report_gaps_without_losing_scans(self):
+        path = self.ext / "manifest.json"
+        for index, entry in enumerate(({"permissions": ["activeTab", None]},
+                                       {"host_permissions": [None]}, {"content_scripts": [None]},
+                                       {"content_scripts": [{"matches": [None]}]}), start=1):
+            with self.subTest(entry=entry):
+                path.write_text(json.dumps(entry))
+                self.assertEqual(self.collect()["state"], "partial")
+                self.assertEqual(self.collect()["gaps"], 1)
+                self.assertEqual(len(self.scans), index)
+        path.write_text('{"permissions":["activeTab"]}')
+        self.assertEqual(self.collect()["state"], "observed")
+
+    def test_supported_permission_forms_and_forced_rescan(self):
+        path = self.ext / "manifest.json"
+        for entry, broad in (({"permissions": ["activeTab"]}, False),
+                             ({"permissions": ["cookies"]}, False),
+                             ({"host_permissions": ["<all_urls>"]}, False),
+                             ({"permissions": ["cookies", "<all_urls>"]}, True),
+                             ({"permissions": ["cookies"], "host_permissions": ["https://*/*"]}, True),
+                             ({"permissions": ["cookies"], "content_scripts": [{"matches": ["*://*/*"]}]}, True)):
+            with self.subTest(entry=entry):
+                text = json.dumps(entry)
+                self.assertEqual(b.wide_permissions(text), broad)
+                path.write_text(text)
+                self.messages.clear()
+                self.scans.clear()
+                self.assertEqual(self.collect()["state"], "observed")
+                self.watch.reset()
+                self.assertEqual(self.collect()["state"], "observed")
+                self.assertEqual(len(self.scans), 2)
+                self.assertEqual([row[2] for row in self.messages if row[0] == "review"], [b.BROAD] if broad else [])
+        with self.assertRaises(ValueError):
+            b.wide_permissions('{"host_permissions":null}')
+
+    def test_valid_permission_evidence_survives_an_unrelated_field_error(self):
+        path = self.ext / "manifest.json"
+        path.write_text(json.dumps({"permissions": ["cookies", "<all_urls>"], "content_scripts": None}))
+        self.assertEqual(self.collect()["state"], "partial")
+        self.assertEqual(self.collect()["state"], "partial")
+        self.assertEqual([m[2] for m in self.messages if m[0] == "review"], [b.BROAD])
+        self.assertEqual(len(self.scans), 1)
+
+    def test_force_refresh_rechecks_legacy_manifest_without_false_change(self):
+        path = self.ext / "manifest.json"
+        path.write_text('{"permissions":["activeTab",null]}')
+        key = hashlib.sha256(os.fsencode(path)).hexdigest()
+        value = hashlib.sha256(repr(stamp(path.stat())).encode()).hexdigest()
+        events.save(b.CHECKPOINT, {key: value})
+        self.assertEqual(self.collect()["state"], "partial")
+        self.assertFalse(self.changes())
+        self.assertEqual(len(self.scans), 1)
+        self.assertEqual(self.collect()["state"], "partial")
+        self.assertEqual(len(self.scans), 1)
 
     def test_restore_skipped_subtree_without_false_changes(self):
         paths = self.populate()
