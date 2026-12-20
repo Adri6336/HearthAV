@@ -15,7 +15,7 @@ LIVE = ROOT/"rescue"
 BASE = "hearthav-debian-live:local"
 
 
-def stage(target, definitions):
+def stage(target, definitions, core=None):
     spec = spec_from_file_location("companion", ROOT/"build-offline.py")
     companion = module_from_spec(spec)
     spec.loader.exec_module(companion)
@@ -28,7 +28,7 @@ def stage(target, definitions):
         shutil.copyfile(ROOT/"offline_boot"/name, app/name)
     for name in ("app.py", "controller.py"):
         shutil.copyfile(LIVE/name, app/name)
-    (app/"sources.json").write_text(json.dumps(companion.source_index(), sort_keys=True))
+    (app/"sources.json").write_text(json.dumps(companion.source_index(core), sort_keys=True))
     for name in ("hearthav.svg", "alloy.svg", "voices.zip"):
         shutil.copyfile(ROOT/"system"/name, target/"assets"/name)
     for name in ("build.sh", "engine.c"):
@@ -44,7 +44,7 @@ def stage(target, definitions):
         shutil.copyfile(matches[0], target/"db"/matches[0].name)
 
 
-def build(dest, definitions, refresh=False):
+def build(dest, definitions, refresh=False, core=None):
     if not os.getuid() or os.getuid() != os.geteuid():
         raise ValueError("Use a regular account with Docker access.")
     dest.mkdir(parents=True, exist_ok=True)
@@ -54,7 +54,7 @@ def build(dest, definitions, refresh=False):
         distro, kit = Path(tmp)/"distro", Path(tmp)/"kit"
         distro.mkdir()
         kit.mkdir()
-        stage(kit, definitions)
+        stage(kit, definitions, core)
         for name in ("Dockerfile", "medium", "base.sh"):
             shutil.copyfile(LIVE/name, distro/name)
         subprocess.run(["docker", "build", *(["--pull", "--no-cache"] if refresh else []),
@@ -68,6 +68,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--definitions", type=Path, default=Path("/var/lib/clamav"))
+    parser.add_argument("--core", type=Path, help="verified unified core build directory used by setup")
     parser.add_argument("--refresh", action="store_true", help="Rebuild the Debian base and refresh packages")
     args = parser.parse_args()
-    build(args.directory, args.definitions, args.refresh)
+    build(args.directory, args.definitions, args.refresh, args.core)

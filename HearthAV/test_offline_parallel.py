@@ -150,7 +150,11 @@ class Reference(unittest.TestCase):
         self.assertTrue(index)
         self.assertLessEqual(sum(len(r) for _, _, r in index.values()), offline_report.REFERENCE_LIMIT)
         for path, (digest, mode, reasons) in index.items():
-            self.assertTrue(path.startswith(("root/usr/", "root/var/lib/apt/lists/")))
+            self.assertTrue(path.startswith(("root/usr/", "root/var/lib/apt/lists/", "root/var/lib/dpkg/info/"))
+                            or path in {"root/etc/init.d/udev", "root/etc/ssl/certs/ca-certificates.crt",
+                                        "root/etc/lvm/profile/command_profile_template.profile",
+                                        "root/etc/lvm/profile/metadata_profile_template.profile",
+                                        "root/var/lib/fwupd/pki/client.pem"})
             self.assertNotIn("..", Path(path).parts)
             self.assertRegex(digest, r"^[0-9a-f]{64}$")
             self.assertFalse(mode & 0o6022)
@@ -158,6 +162,60 @@ class Reference(unittest.TestCase):
 
 
 class ExtraInspection(unittest.TestCase):
+    def test_offline_binary_pass_reaches_the_previous_gaps(self):
+        # Two inert marker strings, far apart in a sparse binary fixture.
+        with tempfile.TemporaryFile() as source:
+            source.write(b"MZ")
+            source.seek(2 * 1024**2)
+            source.write(b"memfd_create")
+            source.seek(36 * 1024**2)
+            source.write(b"fexecve")
+            source.flush()
+            fd = source.fileno()
+            st = os.fstat(fd)
+            with patch.object(scanner.hearthprobe, "inspect_fd", return_value=[]):
+                original = scanner.inspect_static(Path("sample.bin"), fd, st)
+                extended = scanner.inspect_static(Path("sample.bin"), fd, st, offline=True)
+            self.assertIn(("limit", inspection.BINARY_GAP), original)
+            self.assertNotIn(("limit", inspection.BINARY_GAP), extended)
+            self.assertIn(("review", "Binary contains indicators of in-memory execution"), extended)
+
+    def test_oversize_is_never_treated_as_a_full_read(self):
+        st = SimpleNamespace(st_mode=0o100644, st_size=scanner.LIMIT + 1)
+        with patch.object(scanner, "_samples", return_value=(b"MZ", b"MZ", inspection.OVERSIZE)), \
+                patch.object(scanner.hearthprobe, "inspect_fd", return_value=[]), \
+                patch.object(scanner, "_read_at") as read:
+            findings = scanner.inspect_static(Path("large"), -1, st, offline=True)
+        read.assert_not_called()
+        self.assertIn(("limit", inspection.OVERSIZE), findings)
+
+    def test_locked_directory_checks_names_but_preserves_content_gap(self):
+        # Uninterpreted dummy member data. Only the directory is under test.
+        blob = bytearray(archives.archive(archives.POSITIVE, compression=zipfile.ZIP_DEFLATED,
+                                         label=bytes(range(64))))
+        for sig, flag in ((b"PK\x03\x04", 6), (b"PK\x01\x02", 8)):
+            start = 0
+            while (pos := blob.find(sig, start)) >= 0:
+                blob[pos+flag] |= 1
+                start = pos+4
+        data = bytes(blob)
+        self.assertIsNone(inspection.archive_inventory(-1, len(data), data))
+        self.assertEqual(inspection.archive_inventory(-1, len(data), data, extended=True), (True, True))
+        st = SimpleNamespace(st_mode=0o100644, st_size=len(data))
+        with patch.object(scanner, "_read_at", return_value=data):
+            findings = scanner.inspect_static(Path("test.zip"), -1, st, offline=True)
+        self.assertIn(("review", inspection.ARCHIVE_STORES), findings)
+        self.assertIn(("limit", inspection.ARCHIVE_LOCKED), findings)
+        for kind in ("match", "error", "review", "limit"):
+            copy = findings[:]
+            scanner.append_offline_signature(copy, (kind, "unrelated"))
+            self.assertEqual(copy, [*findings, (kind, "unrelated")])
+        reason = ("limit", "ClamAV could not fully inspect this file. Heuristics.Encrypted.Zip")
+        scanner.append_offline_signature(findings, reason)
+        self.assertEqual(findings, [("review", inspection.ARCHIVE_STORES), reason])
+        blob[6] = 0
+        self.assertIsNone(inspection.archive_inventory(-1, len(data), bytes(blob), extended=True))
+
     def test_large_and_streamed_archives_and_corrupt_descriptors(self):
         class Pipe(io.BytesIO):
             def seekable(self):
@@ -192,5 +250,7 @@ class ExtraInspection(unittest.TestCase):
             self.assertIn(("limit", inspection.BINARY_GAP), old)
             self.assertEqual(scanner.inspect_static(Path("example"), -1, st, offline=True),
                              [("review", "sample"), ("review", "more")])
-            read.side_effect = OSError
-            self.assertEqual(scanner.inspect_static(Path("example"), -1, st, offline=True), old)
+            for error in (OSError, MemoryError):
+                with self.subTest(error=error):
+                    read.side_effect = error
+                    self.assertEqual(scanner.inspect_static(Path("example"), -1, st, offline=True), old)

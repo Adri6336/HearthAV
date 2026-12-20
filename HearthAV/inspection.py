@@ -21,6 +21,7 @@ SECRET_BUNDLE = "Script combines credential store references with collection and
 ARCHIVE_STORES = "ZIP lists several types of private credential files. Check that this collection is expected."
 FAST_ONLY = "Only the quick rules ran. File verdict unknown until a full signature scan."
 ARCHIVE_PARTIAL = "Could not finish reading ZIP directory metadata for the private-store check."
+ARCHIVE_LOCKED = "ZIP directory checked. Encrypted member contents could not be inspected."
 IDENTITY_UNAVAILABLE = "Could not verify the file at this location. Rescan required."
 EXTRA_UNAVAILABLE = "Could not read the additional file sample. Rescan required."
 SECRET_STORES = "Binary references multiple credential families and network transfer functions"
@@ -308,14 +309,14 @@ def _private_collection(files):
 
 def archive_stores(fd, size, head, *, require_complete=False, extended=False):
     """A missing review signal alone never establishes inspection coverage."""
-    result = _archive_stores(fd, size, head, extended=extended)
+    result = archive_inventory(fd, size, head, extended=extended)
     if require_complete and result is None:
         raise OSError(ARCHIVE_PARTIAL)
-    return bool(result)
+    return bool(result and result[0])
 
 
-def _archive_stores(fd, size, head, *, extended=False):
-    """Review only compact, internally consistent classic ZIP directories.
+def archive_inventory(fd, size, head, *, extended=False):
+    """Return (private-store signal, encrypted members) or None for an unverified directory.
 
     The scanner already holds a regular read-only descriptor and head sample.
     An unsupported layout supplies no evidence. A short read is a coverage gap.
@@ -348,16 +349,22 @@ def _archive_stores(fd, size, head, *, extended=False):
     entries = {}
     paths = set()
     files = []
+    encrypted = False
     for _ in range(count):
         if cursor + _ZIP_CENTRAL.size > length:
             return None
         row = _ZIP_CENTRAL.unpack_from(directory, cursor)
         sign, _, version, flags, method, _, _, _, packed, plain, n, extra, note, volume, _, attrs, pos = row
         cursor += _ZIP_CENTRAL.size
-        # The offline budget also covers streamed files with signed, 32-bit
-        # data descriptors. Still reject encryption, ZIP64 and ambiguous names.
-        if (sign != b"PK\x01\x02" or volume or not 10 <= version <= 20 or flags & ~(0x80e if extended else 0x806)
-                or method not in (0, 8) or (method == 0 and packed != plain)
+        # Ordinary ZIP encryption leaves the two sets of names visible. In
+        # offline mode check those names and flag the payload separately.
+        # Reject strong encryption, masked headers and ambiguous sizes.
+        locked = bool(flags & 1)
+        overhead = 12 if locked else 0
+        if (sign != b"PK\x01\x02" or volume or not 10 <= version <= 20 or flags & ~(0x80f if extended else 0x806)
+                or method not in (0, 8) or packed < overhead or (locked and (flags & 8 or version < 20))
+                or (method == 0 and packed != plain + overhead)
+                or (locked and packed == overhead and plain)
                 or (plain and not packed) or plain == 0xffffffff or not 0 < n <= _ZIP_NAME
                 or cursor + n + extra + note > length or pos in entries
                 or pos + _ZIP_LOCAL.size + n + packed > offset):
@@ -365,6 +372,9 @@ def _archive_stores(fd, size, head, *, extended=False):
         raw = bytes(directory[cursor:cursor + n])
         cursor += n + extra + note
         folder = raw.endswith(b"/")
+        if locked and folder:
+            return None
+        encrypted |= locked
         kind = (attrs >> 16) & 0o170000
         path = raw.removesuffix(b"/")
         if (b"\x00" in path or b"\\" in path or path in paths
@@ -401,7 +411,7 @@ def _archive_stores(fd, size, head, *, extended=False):
             expected += _ZIP_DESCRIPTOR.size
         elif local[6:9] != fields[5:8]:
             return None
-    return bool(_private_collection(files)) if expected == offset else None
+    return (bool(_private_collection(files)), encrypted) if expected == offset else None
 
 
 _IMDS_HOSTS = (b"169.254.169.254", b"168.63.129.16", b"metadata.google.internal", b"100.100.100.200")

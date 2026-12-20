@@ -277,12 +277,12 @@ class Offline:
             if doc.get("reference"):
                 known.append(f"{doc['reference']:,} in the Pop!_OS 22.04 NVIDIA image")
             if doc.get("sources"):
-                known.append(f"{doc['sources']:,} in HearthAV source code")
+                known.append(f"{doc['sources']:,} in HearthAV build files")
             if known:
                 self.body.add(label("Other indicators match " + " and ".join(known) +
                                     ". File paths, content and permissions also matched.", "muted"))
             for name, group in (("Matches", "matches"), ("Review", "reviews"), ("Coverage gaps", "gaps"),
-                                ("Pop!_OS indicators", "reference"), ("HearthAV source code", "sources")):
+                                ("Pop!_OS indicators", "reference"), ("HearthAV build files", "sources")):
                 items = doc.get("first_" + group)
                 if not items:
                     continue

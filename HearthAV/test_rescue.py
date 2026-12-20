@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
@@ -30,6 +31,52 @@ def digest(path):
 
 
 class Entry(unittest.TestCase):
+    def test_account_scoped_recognition_does_not_trust_target_homes(self):
+        account = SimpleNamespace(pw_dir="/home/qa", pw_uid=1000, pw_gid=1001)
+        with tempfile.TemporaryDirectory() as root, patch.object(host, "EFI", Path(root)), \
+                patch.object(host.pwd, "getpwuid", return_value=account), \
+                patch.object(subprocess, "check_output", side_effect=["/dev/vda1", PART]):
+            (Path(root)/"SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c").write_bytes(bytes(5))
+            config = host.rescue_entry(REQUEST, CERT, 1000).decode()
+        self.assertNotIn("/home/qa", config)
+        pin = config.split("hearthav.account=")[1].split()[0]
+        session = live.Session(Mock(), (REQUEST, PART, CERT), pin)
+        index = {"desktop": {"scanner.py": [CERT, ["expected"]]}, "runtime": {}}
+        walk = live.RescueWalk([Mock()], session, {}, index)
+        key = "root/home/qa/.local/share/hearthav-desktop/scanner.py"
+        st = SimpleNamespace(st_uid=1000, st_gid=1001, st_mode=0o100644, st_nlink=1)
+        signals = [("review", "expected")]
+        with patch.object(os, "listxattr", return_value=[]):
+            self.assertEqual(walk.recognized(5, key, st, CERT, signals), "sources")
+            for change in (dict(st_uid=0), dict(st_gid=1000), dict(st_mode=0o100755), dict(st_nlink=2)):
+                other = SimpleNamespace(**(vars(st) | change))
+                self.assertIsNone(walk.recognized(5, key, other, CERT, signals))
+            self.assertIsNone(walk.recognized(5, key.replace("/qa/", "/other/"), st, CERT, signals))
+            self.assertIsNone(walk.recognized(5, key, st, "c"*64, signals))
+            for kind in ("match", "error", "limit", "review"):
+                self.assertIsNone(walk.recognized(5, key, st, CERT, signals + [(kind, "extra")]))
+            session.destination = ("b"*32, PART, CERT)
+            self.assertIsNone(walk.recognized(5, key, st, CERT, signals))
+            session.destination = None
+            self.assertIsNone(walk.recognized(5, key, st, CERT, signals))
+
+    def test_core_requires_exact_program_mode_identity_and_complete_result(self):
+        index = {"desktop": {}, "runtime": {}, "core": {"hearthd": [CERT, ["expected"]]}}
+        walk = live.RescueWalk([Mock()], live.Session(Mock(), None), {}, index)
+        st = SimpleNamespace(st_uid=0, st_gid=0, st_mode=0o100755, st_nlink=1)
+        signals = [("review", "expected")]
+        key = "root/usr/lib/hearthav-core/hearthd"
+        with patch.object(os, "listxattr", return_value=[]) as attrs:
+            self.assertEqual(walk.recognized(5, key, st, CERT, signals), "sources")
+            for mode in (0o100644, 0o100775, 0o104755):
+                other = SimpleNamespace(**(vars(st) | dict(st_mode=mode)))
+                self.assertIsNone(walk.recognized(5, key, other, CERT, signals))
+            self.assertIsNone(walk.recognized(5, key, st, CERT, signals + [("match", "test")]))
+            self.assertIsNone(walk.recognized(5, key, st, CERT, signals + [("limit", "partial")]))
+            self.assertIsNone(walk.recognized(5, key, st, "c"*64, signals))
+            attrs.return_value = ["security.capability"]
+            self.assertIsNone(walk.recognized(5, key, st, CERT, signals))
+
     def test_standalone_or_exactly_one_handoff(self):
         self.assertIsNone(live.boot(["boot=live", "quiet"]))
         args = ["hearthav.rescue="+REQUEST, "hearthav.esp="+PART, "hearthav.cert="+CERT]

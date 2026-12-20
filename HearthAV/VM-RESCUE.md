@@ -1,5 +1,7 @@
 # HearthAV Rescue on encrypted Pop!_OS
 
+**Preview 1 baseline.** The [preview 2 retest](VM-RESCUE-RETEST.md) investigates all 88 review items and 32 gaps below. The screenshots, package hashes and results on this page describe the earlier build.
+
 The [Rescue guide](RESCUE.md) covers installation, use, limitations and building fresh media. This exercise used disposable QEMU/KVM guests with private OVMF firmware variables, virtual audio and no network adapter. The screenshots came from the running guests.
 
 ## Test fixture

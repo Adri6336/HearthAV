@@ -176,8 +176,7 @@ def preflight(request):
 def installed_sources(index, account):
     # Derive the expected paths from the requesting account, never by reading
     # desktop files, asking the desktop for hashes or searching arbitrary homes.
-    runtime = "root/usr/lib/hearthav-offline/runtime/"
-    rows = {runtime + name: [0, 0, *entry] for name, entry in index["runtime"].items()}
+    rows = reports.system_sources(index)
     if re.fullmatch(r"/home/[a-zA-Z0-9_][a-zA-Z0-9_.-]*", account.pw_dir):
         desktop = "root" + account.pw_dir + "/.local/share/hearthav-desktop/"
         rows.update({desktop + name: [account.pw_uid, account.pw_gid, *entry]
@@ -247,7 +246,7 @@ def slot(request):
     return ESP/"EFI"/("hearthav-" + request + ".cms")
 
 
-def rescue_entry(request, cert):
+def rescue_entry(request, cert, uid=None):
     require(ID.fullmatch(request) and re.fullmatch("[0-9a-f]{64}", cert), "Invalid Rescue request.")
     secure = EFI/"SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
     require(secure.read_bytes()[4:] == b"\x00", "This Rescue build does not support Secure Boot.")
@@ -258,6 +257,11 @@ def rescue_entry(request, cert):
                                    env=ENV, timeout=10, text=True).strip().lower()
     require(re.fullmatch("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", part), "A GPT EFI partition is required.")
     options = (HERE/"rescue-options").read_text().strip()
+    if uid is not None:
+        user = pwd.getpwuid(uid)
+        pin = reports.account_pin(request, user.pw_dir, user.pw_uid, user.pw_gid)
+        if pin:
+            options += " hearthav.account=" + pin
     return ("title HearthAV Rescue (Debian Live, one restart)\nlinux /EFI/hearthav-rescue.efi\n"
             "initrd /EFI/hearthav-offline.img\noptions " + options +
             f" hearthav.rescue={request} hearthav.esp={part} hearthav.cert={cert}\n").encode("ascii")
@@ -294,7 +298,7 @@ def prepare(uid, rescue=False):
                 "Not enough EFI space for this image and 64 MiB of free space.")
         require(preflight(request) == config, "Startup entry changed. Try again.")
         if rescue:
-            config = rescue_entry(request, extra["cert"])
+            config = rescue_entry(request, extra["cert"], uid)
         data = dict(uid=uid, request=request, config=hashlib.sha256(config).hexdigest(), image=digest(image),
                     boot=BOOT_ID.read_text().strip(), created=int(time.time()), **extra)
         note("Saving a separate boot entry. The normal entry stays in place…")
@@ -404,7 +408,7 @@ def authorized(action, request, uid):
     if data.get("rescue"):
         require(digest(KEY) == data["key"] and digest(KERNEL) == data["kernel"] and
                 digest(slot(request)) == data["cert"], "Rescue files changed. Discard and prepare again.")
-        config = rescue_entry(request, data["cert"])
+        config = rescue_entry(request, data["cert"], uid)
     require(digest(CONF) == data["config"] == hashlib.sha256(config).hexdigest()
             and digest(IMAGE) == data["image"], "Startup files have changed. Discard and prepare again.")
     note("Requesting the one-time startup scan…")

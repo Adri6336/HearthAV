@@ -103,10 +103,28 @@ def deliver(destination, raw):
         scan.require(reports.read(slot, len(sealed), 0) == sealed, "Could not verify saved report.")
 
 
+class RescueWalk(premount.OfflineWalk):
+    """Use the issuing host's account pin, never the scanned volume's user database."""
+
+    def __init__(self, channels, ui, reference, index):
+        super().__init__(channels, ui, reference, reports.system_sources(index))
+        self.desktop = index["desktop"]
+
+    def source_entry(self, key, st):
+        if not self.ui.account or not self.ui.destination or not key.startswith("root/home/"):
+            return super().source_entry(key, st)
+        home, marker, name = key[4:].partition("/.local/share/hearthav-desktop/")
+        if (marker and name in self.desktop and
+                reports.account_pin(self.ui.destination[0], home, st.st_uid, st.st_gid) == self.ui.account):
+            return [st.st_uid, st.st_gid, *self.desktop[name]]
+        return None
+
+
 class Session:
-    def __init__(self, ui, destination):
+    def __init__(self, ui, destination, account=None):
         self.ui = ui
         self.destination = destination
+        self.account = account
         self.doc = None
         self.saved = False
         self.inputs = {}
@@ -156,9 +174,8 @@ class Session:
             with ExitStack() as workers:
                 self.info, channels = premount.start_workers(workers, count, self.progress)
                 reference = json.loads((HERE/"reference.json").read_bytes())
-                installed = json.loads((HERE/"sources.json").read_bytes())["runtime"]
-                sources = {"root/usr/lib/hearthav-offline/runtime/"+k: [0, 0, *v] for k, v in installed.items()}
-                self.stats = premount.OfflineWalk(channels, self, reference, sources)
+                installed = json.loads((HERE/"sources.json").read_bytes())
+                self.stats = RescueWalk(channels, self, reference, installed)
                 if not -3600 <= time.time() - self.info["db_time"] <= 72*3600:
                     self.stats.record("gaps", "definitions", "Database age exceeds 72 hours or clock is incorrect")
                 if tuple(map(int, self.info["engine"].split(".")[:2])) < (1, 5):
@@ -238,7 +255,8 @@ def main():
                           user=user.pw_uid, group=user.pw_gid, extra_groups=[grp.getgrnam("audio").gr_gid],
                           bufsize=0) as ui:
         try:
-            Session(ui, boot(args)).run()
+            pins = [s.partition("=")[2] for s in args if s.startswith("hearthav.account=")]
+            Session(ui, boot(args), pins[0] if len(pins) == 1 else None).run()
         except BrokenPipeError:
             if ui.poll() is None:
                 raise

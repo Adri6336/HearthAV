@@ -10,9 +10,9 @@ HearthAV opens the resolved **ext4 root volume** through a read-only device mapp
 
 The boot scanner uses one to six workers according to available memory and CPUs. Each worker loads the same signature database before the volume is mounted and handles one open file at a time. Completion order can vary. Pressing **Q** stops dispatch and lets in-flight files finish. A failed worker, inconsistent database or expired worker deadline interrupts the scan.
 
-The offline scanner keeps the standard static samples and adds a contiguous pass for sampled binaries up to 32 MiB and scripts up to 8 MiB. Larger files still have sampling limits. The signature scan accepts nonempty files up to 256 MiB. Individual checks have additional limits, including HearthProbe's own analysis budgets.
+The offline scanner keeps the standard static samples. For sampled ELF and MZ binaries up to 256 MiB it also runs the binary rules on all bytes together. The corresponding script limit is 8 MiB. A failed extra pass leaves the sampling warning in place. The signature scan accepts nonempty files up to 256 MiB. Individual checks have additional limits, including HearthProbe's own analysis budgets.
 
-Offline ZIP metadata inspection accepts up to 8,192 entries and 512 KiB of directory data. It checks streamed entries with signed 32-bit data descriptors against the directory and local headers. Encrypted or ambiguous directories can still produce gaps. During ClamAV scanning the extra embedded-content check examines up to 64 KiB per layer, 8,192 layers and 64 MiB total. ClamAV has a 180-second per-file time budget in the boot build.
+Offline ZIP metadata inspection accepts up to 8,192 entries and 512 KiB of directory data. It checks streamed entries with signed 32-bit data descriptors against the directory and local headers. For supported encrypted ZIPs with visible filenames it checks those names while reporting the unreadable contents. Ambiguous or unreadable directories still produce gaps. During ClamAV scanning the extra embedded-content check examines up to 64 KiB per layer, 8,192 layers and 64 MiB total. ClamAV has a 180-second per-file time budget in the boot build.
 
 ### Compatibility
 
@@ -35,9 +35,9 @@ Offline ZIP metadata inspection accepts up to 8,192 entries and 512 KiB of direc
 
 **Matches** indicate possible threats. **Review** lists other findings. Keep flagged files closed. **Coverage gaps** include unreadable files, size limits, or definitions older than 72 hours. The report retains totals and up to 256 prioritized details per category. A scan can have both findings and gaps. A stopped, failed, skipped or unreadable scan gives no all-clear.
 
-**Pop!_OS indicators** lists heuristic findings that also occur on a specific [System76 installation image](https://system76.com/download-pop/). The companion carries an index of exact paths under `/usr` and `/var/lib/apt/lists`, SHA-256 digests, modes and complete review reason lists. Only root-owned, single-link files with no extended attributes, set-ID bits or group/other write access qualify. Signatures and static checks run before comparison. An extra reason, a signature match, an inspection error or a protected path keeps a file in the ordinary results. Coverage gaps remain visible. Identical software can still be vulnerable or misused.
+**Pop!_OS indicators** lists heuristic findings that also occur on a specific [System76 installation image](https://system76.com/download-pop/). The companion indexes exact paths under `/usr`, `/var/lib/apt/lists`, `/var/lib/dpkg/info` and [selected installation files](offline_boot/build_reference.py). Each entry records the SHA-256, mode and complete list of review reasons. Only root-owned, single-link files with no extended attributes, set-ID bits or group/other write access qualify. Signatures and static checks run before comparison. An extra reason, a signature match, an inspection error or a protected path keeps a file in the ordinary results. Coverage gaps remain visible. Identical software can still be vulnerable or misused.
 
-**HearthAV source code** separates expected signals in the scanner’s own rules from other reviews. At build time the companion records source hashes and static review reasons. At preparation it selects exact paths in the root-owned runtime and the requesting account’s desktop installation under `/home`. A source must match the expected owner and group, mode `0644`, one link, no extended attributes, SHA-256 and complete list of reasons. A limit, error, match or unexpected reason keeps the observations in the ordinary groups. There is no directory-wide exception. The installer and compiled programs remain subject to ordinary review.
+**HearthAV build files** separates expected signals in the scanner’s own rules and programs. The companion records hashes and static review reasons at build time. It selects exact paths in the root-owned runtime and the requesting account’s desktop installation under `/home`. Builds with `--core` can also recognize the matching root-owned `hearthd` and `hearth-scan-worker` programs. Each file must match the expected owner and group, mode (`0644` for sources or `0755` for those two programs), one link, no extended attributes, SHA-256 and complete list of reasons. A limit, error, match or unexpected reason keeps the observations in the ordinary groups. There is no directory-wide exception.
 
 The JSON fields `reference` and `first_reference` hold the distribution count and details. The corresponding source fields are `sources` and `first_sources`. Each recognized indicator retains the path, reason and digest. Add `reviews`, `reference` and `sources` to compare raw heuristic totals. Older reports can omit the extra groups. A different release or a package update may match fewer entries.
 
@@ -62,7 +62,7 @@ work=$(mktemp -d)
 python3 -B sound_design/render.py
 python3 -IB build-core.py --unified "$work/core"
 python3 -IB build-setup.py --core "$work/core" "$work/HearthAV-Setup.run"
-python3 -IB build-offline.py "$work/HearthAV-Offline-amd64.deb"
+python3 -IB build-offline.py --core "$work/core" "$work/HearthAV-Offline-amd64.deb"
 python3 -B -m unittest test_alloy test_recovery test_offline_parallel test_archive_stores
 ~~~
 

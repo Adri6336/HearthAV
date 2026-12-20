@@ -106,6 +106,9 @@ class OfflineWalk(scan.Walk):
             self.ui.waiting(self.d)
             self.last = time.monotonic()
 
+    def source_entry(self, key, st):
+        return self.sources.get(key)
+
     def recognized(self, fd, key, st, digest, findings):
         # Never classify a match, an error or a partial verdict as expected.
         if (not digest or st.st_nlink != 1 or st.st_mode & 0o6022 or scan.PROTECTED.fullmatch(key)
@@ -118,8 +121,9 @@ class OfflineWalk(scan.Walk):
         if (not st.st_uid and not st.st_gid
                 and self.reference.get(key) == [digest, stat.S_IMODE(st.st_mode), reasons]):
             group = "reference"
-        elif (stat.S_IMODE(st.st_mode) == 0o644 and len(reasons) == len(findings)
-              and self.sources.get(key) == [st.st_uid, st.st_gid, digest, reasons]):
+        elif (stat.S_IMODE(st.st_mode) == (0o755 if key.startswith(reports.CORE_DIR) else 0o644)
+              and len(reasons) == len(findings)
+              and self.source_entry(key, st) == [st.st_uid, st.st_gid, digest, reasons]):
             group = "sources"
         else:
             return None
@@ -214,7 +218,7 @@ class Console:
             "  Matches         {matches:>12,}       For review    {reviews:>12,}".format(**counts),
             "  Coverage gaps   {gaps:>12,}       GiB seen      {:>12.2f}".format(counts["bytes"]/1024**3, **counts),
             "  Pop!_OS signals {:>12,}       Workers       {:>12}".format(data.get("reference", 0), self.workers),
-            "  HearthAV source {:>12,}".format(data.get("sources", 0)),
+            "  HearthAV build  {:>12,}".format(data.get("sources", 0)),
             "  \033[1;31m" + line + "\033[0m   Regular files on this volume only",
             "",
             "  " + hint[:73],

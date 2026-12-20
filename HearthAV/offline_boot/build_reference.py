@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Rebuild the offline indicator index from the pinned Pop!_OS installation disc."""
 import argparse
+from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 import hashlib
 import json
 import os
@@ -19,11 +21,16 @@ from offline_report import REFERENCE_LIMIT
 # System76, Pop!_OS 22.04 LTS NVIDIA, https://system76.com/download-pop/
 ISO = "2b622525da3fd4deb913540810ffe68651a529acd57bcf44bb7f69df6161fec0"
 IMAGE = "casper_pop-os_22.04_amd64_nvidia_debug_1348/filesystem.squashfs"
-TREES = ("usr", "var/lib/apt/lists")
+TREES = ("usr", "var/lib/apt/lists", "var/lib/dpkg/info")
+# Include selected immutable installation inputs, never the machine's live
+# package status, password databases, private keys or dynamic caches.
+FILES = ("etc/init.d/udev", "etc/ssl/certs/ca-certificates.crt",
+         "etc/lvm/profile/command_profile_template.profile",
+         "etc/lvm/profile/metadata_profile_template.profile", "var/lib/fwupd/pki/client.pem")
 
 
 def entry(root, relative):
-    if not relative.startswith(tuple(tree + "/" for tree in TREES)):
+    if relative not in FILES and not relative.startswith(tuple(tree + "/" for tree in TREES)):
         return None
     path = root / relative
     st = path.lstat()
@@ -33,7 +40,9 @@ def entry(root, relative):
     key = "root/" + relative
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as source:
         fd = source.fileno()
-        findings = scanner.inspect_static(Path(key), fd, st)
+        # Generate the same findings as the offline worker, including its
+        # contiguous second pass on binaries and streamed ZIP directories.
+        findings = scanner.inspect_static(Path(key), fd, st, offline=True)
         reasons = sorted(reason for kind, reason in findings if kind == "review")
         if reasons:
             return key, [scanner.digest(fd, st.st_size), stat.S_IMODE(st.st_mode), reasons]
@@ -61,9 +70,11 @@ def build(source, work):
     subprocess.run(["7z", "e", str(disc), IMAGE], cwd=work, check=True)
     root = work / "pop"
     subprocess.run(["unsquashfs", "-no-xattrs", "-no-progress", "-d", str(root),
-                    "filesystem.squashfs", *TREES], cwd=work, check=True)
-    return render(entry(root, str((Path(folder) / name).relative_to(root)))
-                  for folder, _, files in os.walk(root) for name in files)
+                    "filesystem.squashfs", *TREES, *FILES], cwd=work, check=True)
+    names = (str((Path(folder) / name).relative_to(root))
+             for folder, _, files in os.walk(root) for name in files)
+    with ProcessPoolExecutor(max_workers=min(4, len(os.sched_getaffinity(0)))) as pool:
+        return render(pool.map(partial(entry, root), names, chunksize=64))
 
 
 if __name__ == "__main__":

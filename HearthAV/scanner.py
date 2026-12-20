@@ -848,7 +848,13 @@ def _static(path, fd, st, *, offline=False):
     archive_incomplete = False
     if st.st_size <= LIMIT and (head.startswith(b"PK\x03\x04") or path.suffix.lower() == ".zip"):
         try:
-            if inspection.archive_stores(fd, st.st_size, head, require_complete=True, extended=offline):
+            directory = inspection.archive_inventory(fd, st.st_size, head, extended=offline)
+            if directory is None:
+                raise OSError(inspection.ARCHIVE_PARTIAL)
+            stores, locked = directory
+            if locked:
+                findings.append(("limit", inspection.ARCHIVE_LOCKED))
+            if stores:
                 if inspection.ARCHIVE_STORES not in seen:
                     findings.append(("review", inspection.ARCHIVE_STORES))
                     seen.add(inspection.ARCHIVE_STORES)
@@ -864,17 +870,18 @@ def _static(path, fd, st, *, offline=False):
                 findings.append(("review", reason))
                 seen.add(reason)
     # Keep the exact original samples and their findings. In the offline
-    # environment we can also afford the contiguous view of medium files.
-    # Only retire a sampling gap after that extra pass succeeds.
-    if offline and gap and ((gap == inspection.BINARY_GAP and st.st_size <= 32 * 1024**2)
+    # environment apply binary rules to all bytes up to the signature ceiling.
+    # HearthProbe retains its separate bounded parser budget. Only retire a
+    # sampling gap after both the contiguous read and extra pass succeed.
+    if offline and gap and ((gap == inspection.BINARY_GAP and st.st_size <= LIMIT)
                             or (gap == inspection.SCRIPT_GAP and st.st_size <= 8 * 1024**2)):
         try:
             full = _read_at(fd, st.st_size, 0)
-        except OSError:
-            pass  # Preserve the sample verdict and gap on a short second read.
-        else:
             extra = rules(path, full, st.st_mode)
             extra.extend(hearthprobe.inspect_fd(path, fd, st, head, full))
+        except (OSError, MemoryError):
+            pass  # Keep sample evidence and gap. The signature pass must still run.
+        else:
             for reason in extra:
                 if ("review", reason) not in findings:
                     findings.append(("review", reason))
@@ -882,6 +889,16 @@ def _static(path, fd, st, *, offline=False):
     if gap:
         findings.append(("limit", gap))
     return findings, head
+
+
+def append_offline_signature(findings, item):
+    """Keep one explicit gap for the same locked payload, even if ClamAV is silent."""
+    if item:
+        locked = ("limit", inspection.ARCHIVE_LOCKED)
+        if (locked in findings and item[0] == "limit"
+                and item[1].endswith(" Heuristics.Encrypted.Zip")):
+            findings.remove(locked)
+        findings.append(item)
 
 
 def inspect_static(path, fd, st, *, offline=False):

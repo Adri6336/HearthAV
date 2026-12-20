@@ -88,6 +88,7 @@ class Rescue:
         label(brand, "ALLOY HEARTH    +    DEBIAN LIVE    /    AMD64", "edition")
         self.mode = label(top, "INITIALIZING", "badge")
         self.mode.set_line_wrap(False)
+        self.mode.set_margin_end(22)
         layout.add(alloy.rail())
         mid = box(layout, gap=16, pad=18, grow=True)
         mid.set_halign(Gtk.Align.CENTER)
@@ -116,7 +117,8 @@ class Rescue:
         layout.add(alloy.rail())
         bottom = box(layout, role="footer")
         self.footer = label(bottom, "Starting Debian Live…", grow=True)
-        label(bottom, "F1  Help    /    F2  Scan    /    F3  Report", "edition")
+        shortcuts = label(bottom, "F1 Help   /   F2 Scan   /   F3 Report", "edition")
+        shortcuts.set_line_wrap(False)
         self.restart = button(bottom, "Restart…", lambda: self.leave("reboot"))
         self.power = button(bottom, "Shut down…", lambda: self.leave("poweroff"))
         self.win.fullscreen()
@@ -421,7 +423,7 @@ class Rescue:
                                  "USB session only. Results disappear at shutdown.")
         self.groups.remove_all()
         for key, name in (("matches","Possible threats"), ("reviews","Review"), ("gaps","Coverage gaps"),
-                          ("reference","Recognized Pop!_OS files"), ("sources","Recognized HearthAV source")):
+                          ("reference","Recognized Pop!_OS files"), ("sources","Recognized HearthAV build files")):
             self.groups.append(key, f"{name}   /   {d.get(key, 0):,}")
         self.groups.set_active(next((i for i, k in enumerate(reports.GROUPS) if d.get(k)), 0))
         voices.play("match" if d.get("matches") else "scan-stopped" if d["status"] == "cancelled" else

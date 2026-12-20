@@ -2,7 +2,7 @@
 
 **Unsigned x86-64 UEFI preview for disposable test systems.** Rescue boots Debian Live into the Alloy Hearth interface and checks one selected ext4 volume. The installed OS stays shut down. You choose when to scan, stop, save and leave. Rescue performs no quarantine or repair.
 
-![Rescue drive selection](qa/rescue/selection.png)
+![Rescue drive selection](qa/rescue/preview2-selection.png)
 
 ## Choose how to start
 
@@ -52,6 +52,12 @@ The USB route requires no HearthAV installation, boot-loader modification or net
 
 The inspected filesystem is mounted with `ro,noload,nosuid,nodev,noexec` on read-only device mappings. Skipping ext4 journal replay may hide recent changes on a dirty volume. The walker skips links, special files and other mounts. A separate home, EFI, boot or data volume is outside the selected filesystem. This preview does not inspect running memory or firmware. It does not support Btrfs, NTFS/BitLocker, ZFS, RAID or thin LVM.
 
+## Interpreting recognized files
+
+Rescue runs the checks before comparing the results with the bundled [Pop!_OS and HearthAV references](OFFLINE-STARTUP.md#read-the-result). The report preserves the path, reason and SHA-256 for each recognized indicator. These counts refer to indicators, so one file can contribute several. Open the recognized groups to inspect them. Signature matches and coverage warnings stay visible.
+
+For a desktop launch the helper derives a value from this request, the requesting account's home directory and its numeric user and group IDs. Rescue uses it to check the location and ownership of per-user HearthAV files without consulting the scanned system's account database. The boot entry contains the digest instead of the account name. This consistency check provides no authentication or secrecy. Standalone USB sessions and unsupported home layouts leave these per-user signals in **Review**.
+
 ## Boot and report boundaries
 
 - [Debian live-boot](https://manpages.debian.org/trixie/live-boot-doc/live-boot.7.en.html) mounts the embedded Debian and Rescue filesystems and creates an ephemeral overlay. The custom media hook selects the bundled images directly. This avoids searching an unlocked system disk for a live root. The system has no configured network, persistence or swap.
@@ -69,8 +75,10 @@ python3 -IB build-rescue.py ../output/rescue-new --refresh
 python3 -IB build-offline.py ../output/rescue-new/HearthAV-Offline-amd64.deb
 ```
 
+For a matched Unified release, pass `--core /path/to/staged-core` to both commands using the same [Unified core build](OFFLINE-STARTUP.md#build-and-test-without-installing) as `build-setup.py`. Both builders check the stage before recording exact program hashes and signals. Without that option, compiled core programs stay in ordinary review.
+
 The companion build also needs a C toolchain, libclamav development headers and dpkg. Follow [the desktop build guide](README.md) for the matching installer. Use `--definitions DIR` to supply a trusted snapshot with one each of main, daily and bytecode in CVD or CLD form. Build into a new directory. The build uses an allowlist of sources, packages the existing code-synthesized sound bank, compiles the offline engine inside Debian, and creates the ISO and image package without attaching host devices or mounting the host EFI partition. The builder does not update the machine's boot loader.
 
 Rebuild to refresh bundled definitions and Debian packages. Installing new host definitions alone does not refresh Rescue. This image uses Debian's ClamAV 1.4 LTS library. Its archive scanning works, but HearthAV's extra 1.5 nested-layer review callback is unavailable. Rescue records a coverage gap for that limitation and a further warning if the definitions exceed 72 hours or the clock appears wrong.
 
-See [test evidence and limitations](VM-RESCUE.md).
+See the [encrypted Pop!_OS retest and limitations](VM-RESCUE-RETEST.md) and the [original test](VM-RESCUE.md).

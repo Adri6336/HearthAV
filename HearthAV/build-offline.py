@@ -18,12 +18,12 @@ RUNTIME = ("recovery.py", "scanner.py", "inspection.py", "mountpolicy.py", "pres
 UNIT = "hearthav-offline.service"
 
 
-def source_index():
-    """Pin only the source code and exact static indicators of this build."""
+def source_index(core=None):
+    """Pin exact static indicators from this build and an optional verified core stage."""
     sys.path.insert(0, str(ROOT))
     import portable
     import scanner
-    from offline_report import SOURCE_LIMIT
+    from offline_report import CORE_PROGRAMS, SOURCE_LIMIT
 
     sources = {"desktop": {}, "runtime": {}}
     names = portable.sources()
@@ -41,12 +41,26 @@ def source_index():
                 sources["desktop"][name] = item
             if name in RUNTIME:
                 sources["runtime"][name] = item
+    if core:
+        report = portable.guard.verify_core(core, os.getuid())
+        if not report.get("unified") or report["failures"]:
+            raise ValueError("Use the same clean unified core stage as build-setup.py.")
+        sources["core"] = {}
+        for name in CORE_PROGRAMS:
+            relative = Path("usr/lib/hearthav-core")/name
+            with (core/relative).open("rb") as stream:
+                fd = stream.fileno()
+                st = os.fstat(fd)
+                findings = scanner.inspect_static(Path("root")/relative, fd, st, offline=True)
+                if findings and all(kind == "review" for kind, _ in findings):
+                    sources["core"][name] = [scanner.digest(fd, st.st_size),
+                                              sorted(reason for _, reason in findings)]
     if sum(len(v[1]) for group in sources.values() for v in group.values()) > SOURCE_LIMIT:
         raise ValueError("Too many source indicators")
     return sources
 
 
-def build(dest, headers=None):
+def build(dest, headers=None, core=None):
     if not os.getuid() or os.geteuid() != os.getuid():
         raise ValueError("Build as an ordinary user.")
     if os.path.lexists(dest):
@@ -72,7 +86,7 @@ def build(dest, headers=None):
             shutil.copyfile(ROOT/name, scanner/name)
         shutil.copyfile(BOOT/"premount.py", scanner/"premount.py")
         shutil.copyfile(BOOT/"reference.json", scanner/"reference.json")
-        (lib/"sources.json").write_text(json.dumps(source_index(), sort_keys=True))
+        (lib/"sources.json").write_text(json.dumps(source_index(core), sort_keys=True))
         shutil.copyfile(ROOT/"offline_report.py", lib/"offline_report.py")
         for name in ("hook", "premount", "host.py", "rescue-options"):
             shutil.copyfile(BOOT/name, lib/name)
@@ -81,7 +95,7 @@ def build(dest, headers=None):
         shutil.copyfile(BOOT/UNIT, units/UNIT)
         (wants/UNIT).symlink_to("../"+UNIT)
         (stage/"DEBIAN/control").write_text(f"""Package: hearthav-offline
-Version: 4.1.0~preview6
+Version: 4.1.0~preview7
 Architecture: {arch}
 Maintainer: HearthAV contributors <hearthav@localhost>
 Priority: optional
@@ -102,5 +116,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dest", type=Path)
     parser.add_argument("--headers", type=Path, help="unpacked libclamav-dev directory")
+    parser.add_argument("--core", type=Path, help="verified unified core build directory used by setup")
     opts = parser.parse_args()
-    build(opts.dest, opts.headers)
+    build(opts.dest, opts.headers, opts.core)

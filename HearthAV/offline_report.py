@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Data-only boundary between the early scanner, the host and the desktop."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,25 @@ REFERENCE_LIMIT = 1024
 SOURCE_LIMIT = 256
 COUNTS = ("regular", "submitted", "bytes", "directories", "symlinks", "special", "empty", *GROUPS)
 FORMAT = "hearthav-premount-v1"
+CORE_PROGRAMS = ("hearthd", "hearth-scan-worker")
+CORE_DIR = "root/usr/lib/hearthav-core/"
+
+
+def system_sources(index):
+    runtime = "root/usr/lib/hearthav-offline/runtime/"
+    rows = {runtime + name: [0, 0, *entry] for name, entry in index["runtime"].items()}
+    for name, entry in index.get("core", {}).items():
+        if name in CORE_PROGRAMS:
+            rows[CORE_DIR + name] = [0, 0, *entry]
+    return rows
+
+
+def account_pin(request, home, uid, gid):
+    """Bind a desktop install to one launch without putting the login name in /proc/cmdline."""
+    if not (re.fullmatch(r"[0-9a-f]{32}", request) and
+            re.fullmatch(r"/home/[a-zA-Z0-9_][a-zA-Z0-9_.-]*", home) and uid >= 1000 and gid > 0):
+        return None
+    return hashlib.sha256(f"{request}:{home}:{uid}:{gid}".encode("ascii")).hexdigest()
 
 
 def read(path, limit, owner):

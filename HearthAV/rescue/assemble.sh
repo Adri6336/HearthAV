@@ -34,12 +34,12 @@ printf 'hearth\nhearth/filesystem.squashfs\nhearth/rescue.squashfs\n' | cpio -o 
 test "$(stat -c %s "$dest/initrd.img")" -lt 805306368
 cat >package/DEBIAN/control <<EOF
 Package: hearthav-rescue
-Version: 4.1.0~preview1
+Version: 4.1.0~preview2
 Architecture: amd64
 Maintainer: HearthAV contributors <hearthav@localhost>
 Section: admin
 Priority: optional
-Depends: hearthav-offline (>= 4.1.0~preview6)
+Depends: hearthav-offline (>= 4.1.0~preview7)
 Description: HearthAV Rescue Debian Live image for one-time UEFI startup
  A private live kernel, graphical scanner, First Light cues and offline definitions.
 EOF

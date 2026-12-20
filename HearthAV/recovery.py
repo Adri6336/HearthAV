@@ -413,9 +413,7 @@ def worker():
                 except OSError:
                     findings = [("error", "Static inspection read failed")]
                 if 0 < st.st_size <= MAX_FILE:
-                    item = engine.scan(fd)
-                    if item:
-                        findings.append(item)
+                    scanner.append_offline_signature(findings, engine.scan(fd))
                 digest = ""
                 if st.st_size <= MAX_FILE and (
                         PROTECTED.fullmatch(key) or any(k in ("match", "review") for k, _ in findings)):
