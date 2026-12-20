@@ -15,7 +15,7 @@ use std::{
 const DRAIN: Duration = Duration::from_millis(350);
 const FREEZE: Duration = Duration::from_secs(2);
 
-fn boot_time() -> io::Result<Duration> {
+pub(super) fn boot_time() -> io::Result<Duration> {
     let mut t = libc::timespec {
         tv_sec: 0,
         tv_nsec: 0,
@@ -25,7 +25,7 @@ fn boot_time() -> io::Result<Duration> {
         return Err(io::Error::last_os_error());
     }
     if t.tv_sec < 0 || !(0..1_000_000_000).contains(&t.tv_nsec) {
-        return Err(io::Error::other("invalid DNS clock"));
+        return Err(io::Error::other("invalid boot clock"));
     }
     Ok(Duration::new(t.tv_sec as u64, t.tv_nsec as u32))
 }
@@ -436,14 +436,16 @@ impl Zone {
         })
     }
     pub(super) fn matches(&self, c: &Card) -> bool {
+        c.major && self.matches_scope(c.uid, c.zone_id, c.cgroup)
+    }
+    pub(super) fn matches_scope(&self, uid: u32, zone_id: u32, cgroup: u64) -> bool {
         !self.paused
-            && c.major
-            && c.zone_id == self.dns.zone
-            && c.uid == self.uid
+            && zone_id == self.dns.zone
+            && uid == self.uid
             && self
                 .scope
                 .as_ref()
-                .is_some_and(|s| c.cgroup == s.id && !s.isolated)
+                .is_some_and(|s| cgroup == s.id && !s.isolated)
     }
     pub(super) fn isolate(&mut self, p: &mut Plane) -> Result<()> {
         let scope = self.scope.as_mut().ok_or("inactive service")?;

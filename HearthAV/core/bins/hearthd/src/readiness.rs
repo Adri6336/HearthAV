@@ -77,6 +77,7 @@ impl Ready {
             fds.push(watch(client.apps.wait_fd()));
             fds.push(watch(client.listener.wait_fd()));
             fds.push(watch(client.extended.wait_fd()));
+            fds.push(watch(client.v3.wait_fd()));
         }
         let clients = fds.len();
         fds.push(watch(feed.wait_fd()));
@@ -90,6 +91,7 @@ impl Ready {
         fds.push(watch(control.wait_fd()));
         if let Some(p) = &host.plane {
             fds.extend(p.wait_fds().map(watch));
+            fds.extend(p.wall_fd().map(watch));
         }
         if let Some(fd) = host.gate.wait_fd() {
             fds.push(watch(fd));
@@ -109,16 +111,17 @@ impl Ready {
         Ok(())
     }
 
-    pub(super) fn clients(&self) -> impl Iterator<Item = (bool, bool, bool)> + '_ {
+    pub(super) fn clients(&self) -> impl Iterator<Item = (bool, bool, bool, bool)> + '_ {
         self.desktops
-            .as_chunks::<3>()
+            .as_chunks::<4>()
             .0
             .iter()
-            .map(|[apps, legacy, extended]| {
+            .map(|[apps, legacy, extended, v3]| {
                 (
                     apps.revents != 0,
                     legacy.revents != 0,
                     extended.revents != 0,
+                    v3.revents != 0,
                 )
             })
     }
@@ -146,39 +149,44 @@ mod tests {
         let (one, first) = UnixDatagram::pair()?;
         let (two, second) = UnixDatagram::pair()?;
         let (three, third) = UnixDatagram::pair()?;
+        let (four, fourth) = UnixDatagram::pair()?;
         let mut ready = Ready {
             desktops: vec![
                 watch(one.as_fd()),
                 watch(first.as_fd()),
                 watch(two.as_fd()),
                 watch(second.as_fd()),
+                watch(four.as_fd()),
                 watch(three.as_fd()),
                 watch(third.as_fd()),
+                watch(fourth.as_fd()),
             ],
             ..Default::default()
         };
         first.send(b"a")?;
         three.send(b"b")?;
+        second.send(b"v3")?;
         for _ in 0..2 {
             wait(&mut ready.desktops, Duration::ZERO)?;
             assert_eq!(
                 ready.clients().collect::<Vec<_>>(),
-                [(true, false, false), (false, false, true)]
+                [(true, false, true, false), (false, false, true, false)]
             );
         }
         one.recv(&mut [0; 1])?;
         third.recv(&mut [0; 1])?;
+        two.recv(&mut [0; 2])?;
         one.send(b"c")?;
-        second.send(b"d")?;
+        two.send(b"d")?;
         wait(&mut ready.desktops, Duration::ZERO)?;
         assert_eq!(
             ready.clients().collect::<Vec<_>>(),
-            [(false, true, true), (false, false, false)]
+            [(false, true, false, true), (false, false, false, false)]
         );
         first.recv(&mut [0; 1])?;
-        two.recv(&mut [0; 1])?;
+        second.recv(&mut [0; 1])?;
         wait(&mut ready.desktops, Duration::ZERO)?;
-        assert!(ready.clients().all(|r| r == (false, false, false)));
+        assert!(ready.clients().all(|r| r == (false, false, false, false)));
         Ok(())
     }
 }

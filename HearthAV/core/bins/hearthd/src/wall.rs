@@ -1,0 +1,603 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! The single owner of network decisions is hearthd. Replay and desktop
+//! listeners have no kernel authority. Installing a response requires the
+//! current policy generation, recent evidence and a live socket-map match.
+#![forbid(unsafe_code)]
+use super::*;
+use hearth_abi::{Event, Kind, WallSample, SECOND};
+use hearth_bpf::{WallAction, WallMode, WallStats};
+use hearth_netlink::neighbors::{self, Roster};
+use hearth_wall::{Decision, Engine, Hints, Level, Mode};
+
+#[path = "wall/correlation.rs"]
+mod correlation;
+#[path = "wall/responses.rs"]
+mod responses;
+use correlation::Correlation;
+use responses::Responses;
+
+fn name(mode: WallMode) -> &'static str {
+    match mode {
+        WallMode::Off => "off",
+        WallMode::Shadow => "shadow",
+        WallMode::Autonomous => "autonomous",
+        WallMode::Strict => "strict",
+    }
+}
+
+fn parse_mode(s: &str) -> Result<WallMode> {
+    match s {
+        "off" => Ok(WallMode::Off),
+        "shadow" => Ok(WallMode::Shadow),
+        "autonomous" => Ok(WallMode::Autonomous),
+        "strict" => Ok(WallMode::Strict),
+        _ => Err("invalid HearthWall mode".into()),
+    }
+}
+
+fn serial(s: &str) -> Result<u64> {
+    let value = s.parse::<u64>()?;
+    if value == 0 || value.to_string() != s {
+        return Err("expected a positive numeric identifier".into());
+    }
+    Ok(value)
+}
+
+#[derive(Default)]
+struct Account {
+    reviews: u64,
+    throttled: u64,
+    blocked: u64,
+    isolated: u64,
+    last_notice: u64,
+}
+
+#[derive(Default)]
+pub(super) struct Wall {
+    requested: WallMode,
+    effective: WallMode,
+    loaded: bool,
+    fault: Option<&'static str>,
+    warned: bool,
+    engine: Option<Engine>,
+    accounts: BTreeMap<u32, Account>,
+    correlation: Correlation,
+    responses: Responses,
+    roster: Roster,
+    roster_digest: String,
+    pins: Vec<neighbors::Pin>,
+    refreshed: Option<Instant>,
+    since: u64,
+    declined: u64,
+    released: u64,
+    installed: u64,
+}
+
+fn settings() -> Result<(WallMode, String)> {
+    let mode = parse_mode(config("wall")?.as_deref().unwrap_or("off"))?;
+    let raw = config_limit("wall-neighbors", 96 * 1024)?.unwrap_or_default();
+    if mode == WallMode::Off && !raw.is_empty() {
+        return Err("neighbor pins require HearthWall".into());
+    }
+    Ok((mode, raw))
+}
+
+#[derive(Clone, Copy, Default)]
+struct Coverage {
+    confirmed: Option<Profile>,
+    pending: bool,
+    retained: bool,
+    managed: bool,
+    degraded: bool,
+}
+
+impl Wall {
+    pub(super) fn load() -> Self {
+        let mut wall = Self::default();
+        match settings() {
+            Ok((mode, text)) => {
+                wall.requested = mode;
+                wall.roster_digest = digest(&text);
+                if text.is_empty() {
+                    return wall;
+                }
+                match Roster::parse(&text) {
+                    Ok(pins) => wall.roster = pins,
+                    Err(_) => wall.fault = Some("neighbors"),
+                }
+            }
+            Err(_) => wall.fault = Some("configuration"),
+        }
+        wall
+    }
+
+    pub(super) fn attach(&mut self, ids: &[u32], guarded: bool, firewall: bool) -> Result<Plane> {
+        if self.requested != WallMode::Off {
+            match Plane::load_wall(ids, guarded, firewall, WallMode::Shadow) {
+                Ok(mut plane) => {
+                    self.refresh(&mut plane);
+                    self.loaded = true;
+                    self.effective = WallMode::Shadow;
+                    self.engine = Some(Engine::new(Mode::Shadow));
+                    return Ok(plane);
+                }
+                Err(error) => {
+                    eprintln!(
+                        "HearthWall hooks unavailable, retaining baseline protection ({error})"
+                    );
+                    self.fault = Some("hooks");
+                }
+            }
+        }
+        Ok(if firewall {
+            Plane::load_firewall(ids, guarded)?
+        } else if guarded {
+            Plane::load_guarded(ids)?
+        } else {
+            Plane::load(ids, true)?
+        })
+    }
+
+    fn refresh(&mut self, plane: &mut Plane) {
+        self.refreshed = Some(Instant::now());
+        let _ = plane.refresh_wall_interfaces();
+        let pins = match self.roster.resolve() {
+            Ok(pins) => pins,
+            Err(_) => {
+                self.fault.get_or_insert("neighbors");
+                Vec::new()
+            }
+        };
+        if self.pins != pins {
+            if plane.replace_wall_neighbors(&pins).is_ok() {
+                self.pins = pins;
+            } else {
+                self.fault.get_or_insert("neighbors");
+            }
+        }
+    }
+
+    fn selected(&self, state: Coverage) -> WallMode {
+        if !self.loaded || self.requested == WallMode::Off {
+            return WallMode::Off;
+        }
+        if self.fault.is_some()
+            || state.pending
+            || state.degraded
+            || state.confirmed.is_none_or(Profile::log_only)
+        {
+            return WallMode::Shadow;
+        }
+        match self.requested {
+            WallMode::Strict
+                if !state.managed
+                    || !state.retained
+                    || !matches!(state.confirmed, Some(Profile::Lockdown | Profile::Strict)) =>
+            {
+                WallMode::Shadow
+            }
+            other => other,
+        }
+    }
+
+    fn sync(&mut self, plane: Option<&mut Plane>, state: Coverage) -> Result<()> {
+        if self.requested != WallMode::Off && !self.loaded {
+            self.fault.get_or_insert("hooks");
+        }
+        if state.degraded && self.effective != WallMode::Off {
+            self.lost();
+        }
+        let next = self.selected(state);
+        if next == self.effective {
+            return Ok(());
+        }
+        let plane = plane.ok_or("missing kernel network provider")?;
+        plane.configure_wall(next)?;
+        self.since = now();
+        self.effective = next;
+        self.responses = Responses::default();
+        self.correlation = Correlation::default();
+        if next == WallMode::Off {
+            self.engine = None;
+        } else {
+            let mode = match next {
+                WallMode::Strict => Mode::Strict,
+                WallMode::Autonomous => Mode::Autonomous,
+                _ => Mode::Shadow,
+            };
+            self.engine
+                .get_or_insert_with(|| Engine::new(mode))
+                .set_mode(mode);
+        }
+        Ok(())
+    }
+
+    fn lost(&mut self) {
+        if self.effective != WallMode::Off && self.fault.is_none() {
+            self.fault = Some("telemetry");
+            self.correlation = Correlation::default();
+            if let Some(engine) = &mut self.engine {
+                engine.telemetry_lost();
+            }
+        }
+    }
+
+    fn configured(&self) -> bool {
+        self.requested != WallMode::Off || self.fault.is_some()
+    }
+
+    pub(super) fn ready(&self, trial: bool) -> bool {
+        self.fault.is_none()
+            && settings().is_ok_and(|(mode, text)| {
+                mode == self.requested
+                    && digest(&text) == self.roster_digest
+                    && (self.effective == mode
+                        || trial && mode == WallMode::Strict && self.effective == WallMode::Shadow)
+            })
+    }
+
+    pub(super) fn status_for(&self, uid: u32) -> Value {
+        let default = Account::default();
+        let a = self.accounts.get(&uid).unwrap_or(&default);
+        json!({
+            "mode":name(self.effective), "configured":self.configured(),
+            "active":self.engine.is_some(), "healthy":self.fault.is_none(),
+            "reviews":a.reviews, "throttled":a.throttled, "blocked":a.blocked, "isolated":a.isolated,
+        })
+    }
+
+    fn summary(&self, k: WallStats, after: u64) -> Result<String> {
+        let s = self.engine.as_ref().map(Engine::stats).unwrap_or_default();
+        let (rows, more) = self.responses.page(zones::boot_time()?, after);
+        let analysis = json!({
+            "events":s.events, "samples":s.samples, "observed":s.observed,
+            "throttled":s.throttled, "severed":s.severed, "frozen":s.frozen,
+            "suppressed":s.suppressed, "evicted":s.evicted, "state_evictions":s.state_evictions,
+            "invalid":s.invalid, "gaps":s.gaps, "malformed":s.malformed, "tls":s.tls,
+            "tls_server":s.tls_server, "ssh":s.ssh, "ssh_kex":s.ssh_kex, "quic":s.quic,
+            "dns":s.dns, "unmatched_dns":s.unmatched_dns, "beacons":s.beacons,
+            "fanout":s.fanout, "interactive":s.interactive, "asymmetric":s.asymmetric
+        });
+        let kernel = json!({
+            "sampled":k.sampled, "dropped":k.dropped, "denied":k.denied, "throttled":k.throttled,
+            "malformed":k.malformed, "unattributed":k.unattributed, "shared":k.shared,
+            "established":k.established, "retransmits":k.retransmits, "refused_family":k.refused_family,
+            "xdp_interfaces":k.xdp_interfaces, "xdp_skipped":k.xdp_skipped,
+            "xdp_observed":k.xdp_observed, "xdp_anomalies":k.xdp_anomalies,
+            "xdp_dropped":k.xdp_dropped, "neighbor_conflicts":k.neighbor_conflicts, "xdp_replies":k.xdp_replies,
+            "active":k.active
+        });
+        Ok(json!({
+            "configured":self.configured(), "active":self.engine.is_some(), "healthy":self.fault.is_none(),
+            "fault":self.fault.unwrap_or("none"), "mode":name(self.effective), "requested":name(self.requested),
+            "analysis":analysis, "kernel":kernel, "installed":self.installed, "released":self.released,
+            "declined":self.declined, "restrictions":rows, "more":more,
+        }).to_string())
+    }
+
+    fn crossview(&self) -> String {
+        let c = &self.correlation;
+        json!({"matched":c.matched,"unmatched":c.unmatched,"waiting":c.pending(),
+              "evicted":c.evicted,"gate_reviews":c.joined})
+        .to_string()
+    }
+
+    fn neighbors(&self) -> Result<String> {
+        let pins = self.roster.resolve()?;
+        let check = neighbors::compare(&pins)?;
+        Ok(json!({"pins":pins.len(),"matches":check.matches,
+            "conflicts":check.conflicts,"unresolved":check.unresolved})
+        .to_string())
+    }
+
+    pub(super) fn frame(
+        &mut self,
+        frame: &[u8; 128],
+        clients: &BTreeMap<u32, Desktop>,
+        pipeline: &mut Pipeline,
+    ) -> Hints {
+        if self.engine.is_none() {
+            return Hints::default();
+        }
+        let Ok(e) = Event::parse(frame) else {
+            self.lost();
+            return Hints::default();
+        };
+        if e.kind == Kind::Heartbeat || !clients.contains_key(&e.uid) {
+            return Hints::default();
+        }
+        if e.kind == Kind::Loss {
+            self.lost();
+            return Hints::default();
+        }
+        if e.ts < self.since {
+            return Hints::default();
+        }
+        if let Some(engine) = &mut self.engine {
+            self.correlation.event(&e);
+            if e.kind == Kind::Exec {
+                if let Some(path) = pipeline.package_path(e.ts, e.dev, e.ino) {
+                    engine.exec_provenance(&e, path);
+                }
+            }
+            engine.event(&e);
+            return engine.hints(&e);
+        }
+        Hints::default()
+    }
+}
+
+// Hints describe existing fusion records. In particular, a shadow-mode DPI
+// observation must never make a desktop or supervised-job action eligible.
+pub(super) fn evidence(c: &Card, hints: Hints) -> Value {
+    let mut body = record(c);
+    if hints != Hints::default() {
+        if let Some(fields) = body.as_object_mut() {
+            fields.insert(
+                "wall".into(),
+                json!({"tls_mismatch":hints.tls_mismatch,"network_burst":hints.network_burst}),
+            );
+        }
+    }
+    body
+}
+
+impl Host {
+    pub(super) fn sync_wall(&mut self) -> Result<()> {
+        let state = Coverage {
+            confirmed: self.policy().map(Policy::profile),
+            pending: self.pending.is_some()
+                || self.firewall.as_ref().is_some_and(Firewall::pending),
+            retained: self.retained,
+            managed: self.managed.is_some(),
+            degraded: self.degraded,
+        };
+        self.wall.sync(self.plane.as_mut(), state)?;
+        if self.wall.fault.is_some() && !self.wall.warned {
+            self.wall.warned = true;
+            self.notice("coverage.wall")?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn wall_admin(&mut self, request: &str) -> Result<String> {
+        if request == "wall-status" || request.starts_with("wall-status ") {
+            let after = request
+                .strip_prefix("wall-status ")
+                .map(serial)
+                .transpose()?
+                .unwrap_or(0);
+            let kernel = self
+                .plane
+                .as_ref()
+                .map(Plane::wall_stats)
+                .transpose()?
+                .unwrap_or_default();
+            return self.wall.summary(kernel, after);
+        }
+        if request == "wall-crossview" {
+            return Ok(self.wall.crossview());
+        }
+        if request == "wall-neighbors" {
+            return self.wall.neighbors();
+        }
+        if let Some(value) = request.strip_prefix("wall-rollout ") {
+            let mode = parse_mode(value)?;
+            if mode == WallMode::Strict || self.managed.is_some() {
+                return Err("strict requires a reviewed managed generation".into());
+            }
+            if mode != WallMode::Off && !self.wall.loaded {
+                return Err("configure HearthWall and restart hearthd to load the hooks".into());
+            }
+            if mode == WallMode::Autonomous
+                && (self.pending.is_some()
+                    || self.degraded
+                    || self.wall.fault.is_some()
+                    || self.policy().is_none_or(|p| p.profile().log_only()))
+            {
+                return Err("requires healthy coverage and confirmed firewall policy".into());
+            }
+            let previous = self.wall.requested;
+            self.wall.requested = mode;
+            if let Err(err) = self.sync_wall() {
+                self.wall.requested = previous;
+                return Err(err);
+            }
+            self.record_ledger("wall.rollout", json!({"mode":value}));
+            return Ok(name(self.wall.effective).to_owned());
+        }
+        if let Some(value) = request.strip_prefix("wall-unsever ") {
+            let id = serial(value)?;
+            self.plane
+                .as_mut()
+                .ok_or("missing kernel provider")?
+                .wall_release(id)?;
+            self.wall.responses.released(id);
+            self.wall.released = self.wall.released.saturating_add(1);
+            self.record_ledger("wall.released", json!({"cookie":id}));
+            return Ok("released".into());
+        }
+        Err("invalid HearthWall request".into())
+    }
+
+    pub(super) fn checkpoint_wall(&mut self) -> Result<()> {
+        if self.wall.engine.is_some() {
+            if self
+                .wall
+                .refreshed
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(10))
+            {
+                if let Some(plane) = self.plane.as_mut() {
+                    self.wall.refresh(plane);
+                }
+            }
+            self.wall.correlation.checkpoint(now());
+            self.wall.responses.expire(zones::boot_time()?);
+            if !self
+                .plane
+                .as_ref()
+                .is_some_and(|p| p.wall_stats().is_ok_and(|s| s.dropped == 0))
+            {
+                self.wall.lost();
+            }
+            self.sync_wall()?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn wall_samples(&mut self) -> Result<Vec<WallSample>> {
+        if self.wall.engine.is_none() {
+            return Ok(Vec::new());
+        }
+        let Some(p) = self.plane.as_mut() else {
+            return Ok(Vec::new());
+        };
+        match p.drain_wall() {
+            Ok(samples) => Ok(samples),
+            Err(_) => {
+                self.wall.lost();
+                self.sync_wall()?;
+                Ok(Vec::new())
+            }
+        }
+    }
+
+    pub(super) fn wall_reviews(
+        &mut self,
+        reviews: Vec<gate::Review>,
+        limiter: &mut LedgerLimiter,
+    ) -> bool {
+        let mut dirty = false;
+        if self.wall.engine.is_some() {
+            for event in reviews {
+                if self.wall.correlation.review(
+                    event.uid,
+                    event.pid,
+                    event.dev,
+                    event.ino,
+                    event.ts_ns,
+                ) {
+                    dirty |= self.gate_warning(event.uid, event.pid, limiter);
+                }
+            }
+        }
+        dirty
+    }
+
+    fn gate_warning(&mut self, uid: u32, pid: u32, limiter: &mut LedgerLimiter) -> bool {
+        if let Some(client) = self.clients.get_mut(&uid) {
+            client.push("wall.gate_review", pid);
+        }
+        self.record_ledger_limited(
+            limiter,
+            uid,
+            "wall.gate_review",
+            json!({"uid":uid,"pid":pid}),
+        )
+    }
+
+    fn respond(&mut self, d: &Decision) -> Result<Level> {
+        if d.level <= Level::Observe
+            || self.wall.fault.is_some()
+            || self.degraded
+            || self.syncing
+            || self.pending.is_some()
+            || !self.clients.contains_key(&d.uid)
+        {
+            return Ok(Level::Observe);
+        }
+        let boot = zones::boot_time()?;
+        let Some(plan) = self
+            .wall
+            .responses
+            .plan(d, self.wall.effective, now(), boot)
+        else {
+            return Ok(Level::Observe);
+        };
+        let p = self.plane.as_mut().ok_or("missing kernel provider")?;
+        if p.wall_restrict(plan.target, plan.action, plan.ttl).is_err() {
+            self.wall.declined = self.wall.declined.saturating_add(1);
+            return Ok(Level::Observe);
+        }
+        self.wall.responses.installed(d, plan, boot);
+        self.wall.installed = self.wall.installed.saturating_add(1);
+        if d.level == Level::Freeze && self.wall.effective == WallMode::Strict {
+            if let Some(z) = self.zones.get_mut(&d.zone_id) {
+                if z.matches_scope(d.uid, d.zone_id, d.cgroup) && z.verify(p).is_ok() {
+                    if z.isolate(p).is_ok() {
+                        return Ok(Level::Freeze);
+                    }
+                    self.notice("coverage.isolation")?;
+                }
+            }
+        }
+        Ok(d.level.min(Level::Sever))
+    }
+
+    fn publish_wall(&mut self, d: Decision, limiter: &mut LedgerLimiter) -> Result<bool> {
+        if !self.clients.contains_key(&d.uid) {
+            return Ok(false);
+        }
+        let applied = self.respond(&d)?;
+        let acc = self.wall.accounts.entry(d.uid).or_default();
+        let (rule, counter) = match applied {
+            Level::Pass => return Ok(false),
+            Level::Observe => ("wall.review", &mut acc.reviews),
+            Level::Throttle => ("wall.throttled", &mut acc.throttled),
+            Level::Sever => ("wall.blocked", &mut acc.blocked),
+            Level::Freeze => ("wall.isolated", &mut acc.isolated),
+        };
+        *counter = counter.saturating_add(1);
+        if applied > Level::Observe
+            || acc.last_notice == 0
+            || d.ts.saturating_sub(acc.last_notice) >= SECOND
+        {
+            if let Some(client) = self.clients.get_mut(&d.uid) {
+                client.push(rule, d.pid);
+            }
+            acc.last_notice = d.ts;
+        }
+        let record = json!({"uid":d.uid,"pid":d.pid,"start":d.start,"ts":d.ts,
+                "zone":d.zone_id,"rule":d.rule,"score":d.score,"factors":d.factors,
+                "proposed":d.proposed as u8,"selected":d.level as u8,"applied":applied as u8});
+        let mut dirty = if applied > Level::Observe {
+            self.record_ledger(rule, record)
+        } else {
+            self.record_ledger_limited(limiter, d.uid, rule, record)
+        };
+        if self.wall.correlation.warning(d.uid, d.pid, d.start, d.ts) {
+            dirty |= self.gate_warning(d.uid, d.pid, limiter);
+        }
+        Ok(dirty)
+    }
+
+    pub(super) fn run_wall(
+        &mut self,
+        samples: Vec<WallSample>,
+        limiter: &mut LedgerLimiter,
+    ) -> Result<bool> {
+        if self.wall.engine.is_none() {
+            return Ok(false);
+        }
+        if self.degraded || self.wall.fault.is_some() {
+            self.sync_wall()?;
+        }
+        if let Some(engine) = &mut self.wall.engine {
+            for s in samples {
+                if s.ts >= self.wall.since && self.clients.contains_key(&s.uid) {
+                    self.wall.correlation.packet(&s);
+                    engine.sample(&s);
+                }
+            }
+        }
+        let mut dirty = false;
+        while let Some(d) = self.wall.engine.as_mut().and_then(Engine::pop) {
+            dirty |= self.publish_wall(d, limiter)?;
+        }
+        Ok(dirty)
+    }
+}
+
+#[cfg(test)]
+#[path = "wall/tests.rs"]
+mod tests;

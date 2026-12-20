@@ -46,7 +46,16 @@ pub(super) fn check_accounts(
 // Editing a setting or creating a new exception invalidates the reviewed
 // configuration. A signed feed is allowed through its usual trial path.
 pub(super) fn allowed(command: &str) -> bool {
-    matches!(command, "settings" | "transition" | "use-feed" | "delivery")
+    matches!(
+        command,
+        "settings"
+            | "transition"
+            | "use-feed"
+            | "delivery"
+            | "wall-status"
+            | "wall-crossview"
+            | "wall-neighbors"
+    ) || command.starts_with("wall-status ")
         || [
             "zone-ready ",
             "job-bind ",
@@ -86,6 +95,9 @@ impl Host {
         }
         if !self.retained || self.coverage != "lsm" || self.syncing || self.pending.is_some() {
             return Err("requires retained LSM and a confirmed firewall".into());
+        }
+        if !self.wall.ready(self.managed.is_none()) {
+            return Err("HearthWall configuration or coverage changed".into());
         }
         if !self.gate.ready() {
             return Err("HearthGate configuration or coverage changed".into());

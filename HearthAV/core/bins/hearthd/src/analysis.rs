@@ -309,6 +309,8 @@ mod tests {
             reports: delivery::Reports::default(),
             listener: listener("alerts")?,
             extended: listener("extended")?,
+            v3: listener("v3")?,
+            notices: defenses::Notices::default(),
             apps: listener("apps")?,
             serial: 0,
             shadow_count: 0,
@@ -317,6 +319,7 @@ mod tests {
         };
         fs::remove_dir(dir)?;
         let mut host = Host {
+            wall: wall::Wall::default(),
             gate: gate::Gate::default(),
             clients: BTreeMap::from([(1000, client)]),
             ledger: Ledger::open(Path::new(":memory:"))?,
