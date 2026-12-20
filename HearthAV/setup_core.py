@@ -4,6 +4,7 @@
 The builder pins the binary payload here. The privileged process runs in / with
 Python -IBS, reads only those bytes from stdin and never imports the desktop.
 """
+from contextlib import suppress
 import fcntl
 import hashlib
 import json
@@ -52,10 +53,22 @@ def owned(uid):
     if not os.path.lexists(RECEIPT):
         return False
     info = RECEIPT.lstat()
+    problem = "This core belongs to another installation or its receipt is damaged. Ask its administrator."
     if (not stat.S_ISREG(info.st_mode) or info.st_uid or info.st_nlink != 1
-            or info.st_mode & 0o022 or info.st_size > 4096 or
-            json.loads(RECEIPT.read_bytes()).get("desktop_uid") != uid):
-        raise ValueError("This core belongs to another installation. Ask its administrator.")
+            or info.st_mode & 0o022 or info.st_size > 4096):
+        raise ValueError(problem)
+    try:
+        data = json.loads(RECEIPT.read_bytes())
+    except (ValueError, RecursionError):
+        raise ValueError(problem) from None
+    if (not isinstance(data, dict) or set(data) != {"desktop_uid", "sha256"}
+            or type(data["desktop_uid"]) is not int or data["desktop_uid"] != uid):
+        raise ValueError(problem)
+    hashes = data["sha256"]
+    if (not isinstance(hashes, list) or len(hashes) != len(FILES) + len(SETTINGS)
+            or any(not isinstance(value, str) or len(value) != 64
+                   or any(ch not in "0123456789abcdef" for ch in value) for value in hashes)):
+        raise ValueError(problem)
     return True
 
 
@@ -225,8 +238,11 @@ def change(action, uid):
                 command("/usr/sbin/nft", "delete", "table", "inet", "handle", handle)
             archive_state()
     except BaseException:
-        system("disable", "--now", SERVICE, check=False)
-        system("stop", "hearth-recovery.service", check=False)
+        # Even check=False can raise on a timeout or a missing executable.
+        # Attempt both stops and always reach file restoration.
+        for args in (("disable", "--now", SERVICE), ("stop", "hearth-recovery.service")):
+            with suppress(OSError, subprocess.SubprocessError):
+                system(*args, check=False)
         publish(previous, enabled=enabled, active=active)
         if not previous:
             archive_state()

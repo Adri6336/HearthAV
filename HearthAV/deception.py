@@ -52,6 +52,8 @@ CREDENTIAL_READ = "A decoy credential or retired key was read."
 COLD_SWEEP = "Multiple dormant files were accessed outside normal interactive activity."
 ACTIVE_TRAP = "A process connected to an internal decoy endpoint."
 META_RECON = "Anti-monitoring or trap-discovery reconnaissance was detected."
+WATCH_GAP = "Some intrusion trap files are no longer monitored. Check the monitor and restart it."
+EVENT_LOSS = "The intrusion trap event queue overflowed. File activity may have been missed."
 
 SIGNALS = {
     MAJOR_ALERT: "deception.major",
@@ -60,6 +62,8 @@ SIGNALS = {
     COLD_SWEEP: "deception.cold_sweep",
     ACTIVE_TRAP: "deception.active_trap",
     META_RECON: "deception.meta_recon",
+    WATCH_GAP: "coverage.trap_watches",
+    EVENT_LOSS: "coverage.trap_events",
 }
 
 MAJOR_GUIDANCE = (
@@ -103,6 +107,10 @@ _libc.inotify_rm_watch.argtypes = (ctypes.c_int, ctypes.c_int)
 STATE_FILE = "deception.json"
 KEY_FILE = "deception.key"
 MAX_STATE_BYTES = 262144
+# One batch per readiness check. Unread records stay queued for select().
+INOTIFY_BATCH_BYTES = 32 * _INOTIFY_HDR.size
+ACCEPTS_PER_LISTENER = 8
+ATTRIBUTION_SECONDS = 0.025
 COLD_AGE_SECONDS = 30 * 86400
 MAX_COLD_REAL = 48
 MAX_CANDIDATES = 4096
@@ -1007,17 +1015,28 @@ def _seat_recently_active(window_seconds: float = 45.0) -> bool:
     return False
 
 
-def _attribute_open_path(target_path: Path) -> tuple[int | None, str, bool]:
+class _AttributionExpired(Exception):
+    """The current monitor iteration has no time left for optional PID lookups."""
+
+
+def _check_attribution_time(deadline: float | None) -> None:
+    if deadline is not None and time.monotonic() >= deadline:
+        raise _AttributionExpired
+
+
+def _attribute_open_path(target_path: Path, deadline: float | None = None) -> tuple[int | None, str, bool]:
     """Best-effort same-UID /proc attribution for an inotify event.
 
     Returns (pid, comm, is_tainted_or_headless).
     """
+    _check_attribution_time(deadline)
     my_pid = os.getpid()
     uid = os.getuid()
     target_str = str(target_path)
     try:
         with os.scandir("/proc") as proc_it:
             for entry in proc_it:
+                _check_attribution_time(deadline)
                 if not entry.name.isdecimal():
                     continue
                 pid = int(entry.name)
@@ -1028,6 +1047,7 @@ def _attribute_open_path(target_path: Path) -> tuple[int | None, str, bool]:
                         continue
                     with os.scandir(Path(entry.path) / "fd") as fd_it:
                         for fd_ent in fd_it:
+                            _check_attribution_time(deadline)
                             try:
                                 if os.readlink(fd_ent.path) == target_str:
                                     comm = (Path(entry.path) / "comm").read_text(errors="ignore").strip()
@@ -1047,8 +1067,10 @@ def _attribute_open_path(target_path: Path) -> tuple[int | None, str, bool]:
     return None, "", False
 
 
-def _attribute_loopback_peer(local_port: int, peer_port: int) -> tuple[int | None, str]:
+def _attribute_loopback_peer(local_port: int, peer_port: int,
+                             deadline: float | None = None) -> tuple[int | None, str]:
     """Match a loopback TCP client ephemeral port to its same-UID PID via /proc/net/tcp."""
+    _check_attribution_time(deadline)
     want_local = f"0100007F:{peer_port:04X}"
     want_remote = f"0100007F:{local_port:04X}"
     target_inode = None
@@ -1056,6 +1078,7 @@ def _attribute_loopback_peer(local_port: int, peer_port: int) -> tuple[int | Non
         with open("/proc/net/tcp", "r", encoding="ascii", errors="ignore") as f:
             next(f, None)
             for line in f:
+                _check_attribution_time(deadline)
                 cols = line.split()
                 if len(cols) >= 10 and cols[1] == want_local and cols[2] == want_remote:
                     target_inode = f"socket:[{cols[9]}]"
@@ -1069,6 +1092,7 @@ def _attribute_loopback_peer(local_port: int, peer_port: int) -> tuple[int | Non
     try:
         with os.scandir("/proc") as proc_it:
             for entry in proc_it:
+                _check_attribution_time(deadline)
                 if not entry.name.isdecimal() or int(entry.name) == my_pid:
                     continue
                 try:
@@ -1076,6 +1100,7 @@ def _attribute_loopback_peer(local_port: int, peer_port: int) -> tuple[int | Non
                         continue
                     with os.scandir(Path(entry.path) / "fd") as fd_it:
                         for fd_ent in fd_it:
+                            _check_attribution_time(deadline)
                             try:
                                 if os.readlink(fd_ent.path) == target_inode:
                                     comm = (Path(entry.path) / "comm").read_text(errors="ignore").strip()
@@ -1134,6 +1159,9 @@ class DeceptionManager:
             self.inotify_fd = None
 
         self.wd_map: dict[int, dict] = {}
+        self.watch_gap = False
+        self.event_overflows = 0
+        self.attribution_timeouts = 0
         self.cold_candidates: OrderedDict[str, tuple[int, int, float]] = OrderedDict()
         self.armed_cold: dict[str, dict] = {}
         self.disarmed_cold: set[str] = set()
@@ -1149,10 +1177,22 @@ class DeceptionManager:
 
         # Finish writing endpoints and metadata before installing watches.
         # Monitor our final files without treating setup as a mutation.
-        if active_sockets:
-            self._start_active_listeners()
-        self._arm_manifest_watches()
-        self._arm_meta_watches()
+        self.configured_listeners = int(active_sockets) * (1 + int(bool(self.manifest.get("unix_socket"))))
+        try:
+            if active_sockets:
+                self._start_active_listeners()
+            self._arm_manifest_watches()
+            self._arm_meta_watches()
+            if len(self.wd_map) < len(self.manifest["decoys"]) + len(self.manifest["zombies"]) + 2:
+                self._report_watch_gap()
+        except BaseException:
+            self.close()
+            raise
+
+    def _report_watch_gap(self) -> None:
+        if not self.watch_gap:
+            self.watch_gap = True
+            self.emit("error", "Intrusion traps", WATCH_GAP, rule_id=SIGNALS[WATCH_GAP])
 
     def set_sensitivity(self, sensitivity: str) -> None:
         self.engine.set_sensitivity(sensitivity)
@@ -1395,7 +1435,7 @@ class DeceptionManager:
         if decision.get("emit_major"):
             self.emit("match", "HearthAV Deception", MAJOR_ALERT, rule_id="deception.major")
 
-    def _handle_inotify_event(self, wd: int, mask: int, now: float) -> None:
+    def _handle_inotify_event(self, wd: int, mask: int, now: float, deadline: float | None = None) -> None:
         meta = self.wd_map.get(wd)
         if not meta:
             return
@@ -1404,6 +1444,8 @@ class DeceptionManager:
             if meta["pillar"] == PILLAR_COLD_REAL:
                 self.armed_cold.pop(str(meta["path"]), None)
                 self.cold_candidates.pop(str(meta["path"]), None)
+            else:
+                self._report_watch_gap()
             return
         pillar = meta["pillar"]
         path: Path = meta["path"]
@@ -1417,7 +1459,11 @@ class DeceptionManager:
         if not is_mutation and not is_read and not (mask & IN_ATTRIB):
             return
 
-        pid, comm, tainted = _attribute_open_path(path)
+        try:
+            pid, comm, tainted = _attribute_open_path(path, deadline)
+        except _AttributionExpired:
+            self.attribution_timeouts += 1
+            pid, comm, tainted = None, "", False
         if pid == os.getpid():
             return
         if comm in BENIGN_READER_NAMES and not is_mutation and not tainted:
@@ -1490,42 +1536,48 @@ class DeceptionManager:
             )
             self._emit_signal("deception.meta_recon", META_RECON, "Trap integrity monitor", decision, pid)
 
-    def _poll_inotify(self, now: float) -> None:
+    def _poll_inotify(self, now: float, deadline: float | None = None) -> None:
         if self.inotify_fd is None:
             return
-        for _ in range(8):
-            try:
-                buf = os.read(self.inotify_fd, 65536)
-            except BlockingIOError:
-                return
-            except OSError:
-                return
-            if not buf:
-                return
-            pos = 0
-            while pos + _INOTIFY_HDR.size <= len(buf):
-                wd, mask, _cookie, length = _INOTIFY_HDR.unpack_from(buf, pos)
-                pos += _INOTIFY_HDR.size + length
-                if mask & IN_Q_OVERFLOW:
-                    continue
-                self._handle_inotify_event(wd, mask, now)
+        try:
+            buf = os.read(self.inotify_fd, INOTIFY_BATCH_BYTES)
+        except (BlockingIOError, InterruptedError):
+            return
+        except OSError:
+            buf = b""
+        if not buf:
+            self._close_watches()
+            self._report_watch_gap()
+            return
+        pos = 0
+        while pos + _INOTIFY_HDR.size <= len(buf):
+            wd, mask, _cookie, length = _INOTIFY_HDR.unpack_from(buf, pos)
+            pos += _INOTIFY_HDR.size + length
+            if mask & IN_Q_OVERFLOW:
+                self.event_overflows += 1
+                if self.event_overflows == 1:
+                    self.emit("error", "Intrusion traps", EVENT_LOSS, rule_id=SIGNALS[EVENT_LOSS])
+                continue
+            self._handle_inotify_event(wd, mask, now, deadline)
 
-    def _poll_active_sockets(self, now: float) -> None:
+    def _poll_active_sockets(self, now: float, deadline: float | None = None) -> None:
         # 1. Loopback TCP canary connections
         if self.tcp_sock is not None:
-            while True:
+            for _ in range(ACCEPTS_PER_LISTENER):
                 try:
                     conn, addr = self.tcp_sock.accept()
-                except BlockingIOError:
-                    break
                 except OSError:
                     break
                 peer_port = addr[1] if isinstance(addr, tuple) and len(addr) >= 2 else 0
-                pid, _comm = _attribute_loopback_peer(self.tcp_port, peer_port)
+                pid = None
                 try:
-                    conn.close()
-                except OSError:
-                    pass
+                    with suppress(OSError):
+                        pid, _comm = _attribute_loopback_peer(self.tcp_port, peer_port, deadline)
+                except _AttributionExpired:
+                    self.attribution_timeouts += 1
+                finally:
+                    with suppress(OSError):
+                        conn.close()
                 decision = self.engine.record(
                     PILLAR_ACTIVE_TRAP,
                     now,
@@ -1538,23 +1590,19 @@ class DeceptionManager:
 
         # 2. Hidden Unix domain canary socket connections (exact SO_PEERCRED PID!)
         if self.unix_sock is not None:
-            while True:
+            for _ in range(ACCEPTS_PER_LISTENER):
                 try:
                     conn, _ = self.unix_sock.accept()
-                except BlockingIOError:
-                    break
                 except OSError:
                     break
                 pid = None
                 try:
-                    creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
-                    pid = struct.unpack("3i", creds)[0]
-                except OSError:
-                    pass
-                try:
-                    conn.close()
-                except OSError:
-                    pass
+                    with suppress(OSError, struct.error):
+                        creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+                        pid = struct.unpack("3i", creds)[0]
+                finally:
+                    with suppress(OSError):
+                        conn.close()
                 decision = self.engine.record(
                     PILLAR_ACTIVE_TRAP,
                     now,
@@ -1671,19 +1719,28 @@ class DeceptionManager:
 
     def poll(self, now: float | None = None) -> None:
         now = time.monotonic() if now is None else now
-        self._poll_inotify(now)
-        self._poll_active_sockets(now)
+        deadline = time.monotonic() + ATTRIBUTION_SECONDS
+        self._poll_inotify(now, deadline)
+        self._poll_active_sockets(now, deadline)
         self.refresh_cold_pool(now)
 
     def summary(self) -> dict:
         """Privacy-safe status summary for status.json, CLI, and GUI (zero paths/secrets)."""
         dec = self.engine.last_decision
+        listeners = int(self.tcp_sock is not None) + int(self.unix_sock is not None)
+        roles = [meta["role"] for meta in self.wd_map.values()]
         return {
-            "active": self.inotify_fd is not None or self.tcp_sock is not None or self.unix_sock is not None,
-            "managed_decoys": len(self.manifest.get("decoys", [])),
-            "zombie_credentials": len(self.manifest.get("zombies", [])),
+            "active": bool(self.wd_map or listeners),
+            "coverage_incomplete": self.watch_gap or bool(self.event_overflows) or listeners < self.configured_listeners,
+            "event_overflows": self.event_overflows,
+            "attribution_timeouts": self.attribution_timeouts,
+            "configured_decoys": len(self.manifest["decoys"]),
+            "configured_zombie_credentials": len(self.manifest["zombies"]),
+            "configured_listeners": self.configured_listeners,
+            "managed_decoys": sum(role in ("ssh_cred", "config_cred", "doc_ransom") for role in roles),
+            "zombie_credentials": roles.count("zombie_cred"),
             "armed_cold_files": len(self.armed_cold),
-            "active_listeners": int(self.tcp_sock is not None) + int(self.unix_sock is not None),
+            "active_listeners": listeners,
             "sensitivity": self.engine.sensitivity,
             "threshold": dec["threshold"],
             "sprt_llr": dec["sprt_llr"],
@@ -1696,13 +1753,18 @@ class DeceptionManager:
             "total_signals": self.engine.total_signals,
         }
 
-    def close(self) -> None:
+    def _close_watches(self) -> None:
         if self.inotify_fd is not None:
             try:
                 os.close(self.inotify_fd)
             except OSError:
                 pass
             self.inotify_fd = None
+        self.wd_map.clear()
+        self.armed_cold.clear()
+
+    def close(self) -> None:
+        self._close_watches()
         for attr in ("tcp_sock", "unix_sock"):
             sock = getattr(self, attr, None)
             if sock is not None:

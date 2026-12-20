@@ -1,8 +1,9 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """Lifecycle regressions with disposable home/state directories and mock sockets."""
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stdout
 import io
+import itertools
 import json
 import os
 from pathlib import Path
@@ -211,6 +212,120 @@ class DecoySafety(unittest.TestCase):
         self.assertEqual(saved["configured_zombie_credentials"], 1)
         self.assertEqual(saved["zombie_credentials"], 0)
         self.assertEqual(self.manager().summary()["zombie_credentials"], 1)
+
+    def test_unavailable_watches_do_not_report_live_file_protection(self):
+        for operation in ("inotify_init1", "inotify_add_watch"):
+            self.emit.reset_mock()
+            with self.subTest(operation=operation), patch.object(d._libc, operation, return_value=-1):
+                mgr = self.manager()
+                status = mgr.summary()
+                self.assertFalse(status["active"])
+                self.assertTrue(status["coverage_incomplete"])
+                self.assertEqual(status["managed_decoys"], 0)
+                self.assertEqual(status["configured_decoys"], 3)
+                self.assertFalse(status["major_alert"])
+                self.emit.assert_called_once_with("error", "Intrusion traps", d.WATCH_GAP,
+                                                  rule_id="coverage.trap_watches")
+                mgr.close()
+
+    def test_lost_watch_and_read_failure_update_live_counts(self):
+        mgr = self.manager()
+        self.assertFalse(mgr.summary()["coverage_incomplete"])
+        wd = next(wd for wd, meta in mgr.wd_map.items() if meta["path"] == self.config)
+        mgr._handle_inotify_event(wd, d.IN_IGNORED, 100)
+        status = mgr.summary()
+        self.assertTrue(status["active"])
+        self.assertTrue(status["coverage_incomplete"])
+        self.assertEqual(status["managed_decoys"], 2)
+        with patch.object(os, "read", side_effect=OSError("simulated failure")):
+            mgr._poll_inotify(101)
+        self.assertEqual(mgr.select_fds(), [])
+        self.assertFalse(mgr.summary()["active"])
+        self.assertEqual(mgr.summary()["managed_decoys"], 0)
+        self.assertEqual(self.emit.call_count, 1)
+        mgr.close()
+        replacement = self.manager()
+        self.assertFalse(replacement.summary()["coverage_incomplete"])
+        self.assertEqual(replacement.summary()["managed_decoys"], 3)
+        replacement.close()
+        self.assertFalse(replacement.summary()["active"])
+        self.assertEqual(replacement.summary()["managed_decoys"], 0)
+
+    def test_queue_overflow_reports_coverage_once_without_triggering_alarm(self):
+        import alert_rules
+        mgr = self.manager()
+        overflow = d._INOTIFY_HDR.pack(-1, d.IN_Q_OVERFLOW, 0, 0)
+        ordinary = d._INOTIFY_HDR.pack(1, d.IN_ACCESS, 0, 0)
+        with patch.object(os, "read", side_effect=[overflow+ordinary+overflow, BlockingIOError]), \
+                patch.object(mgr, "_handle_inotify_event") as handle:
+            mgr._poll_inotify(100)
+        handle.assert_called_once_with(1, d.IN_ACCESS, 100, None)
+        status = mgr.summary()
+        self.assertTrue(status["coverage_incomplete"])
+        self.assertEqual(status["event_overflows"], 2)
+        self.assertEqual(status["total_signals"], 0)
+        self.assertFalse(status["major_alert"])
+        self.emit.assert_called_once_with("error", "Intrusion traps", d.EVENT_LOSS,
+                                          rule_id="coverage.trap_events")
+        for reason in (d.EVENT_LOSS, d.WATCH_GAP):
+            self.assertEqual(alert_rules.classify("error", reason)[:3], ("coverage", d.SIGNALS[reason], reason))
+
+    def test_busy_file_queue_yields_without_discarding_records(self):
+        mgr = self.manager()
+        queue = io.BytesIO(b"".join(d._INOTIFY_HDR.pack(i, d.IN_ACCESS, 0, 0) for i in range(65)))
+        with patch.object(os, "read", side_effect=lambda fd, size: queue.read(size)), \
+                patch.object(mgr, "_handle_inotify_event") as handle:
+            for expected in (32, 64, 65):
+                mgr._poll_inotify(100)
+                self.assertEqual(handle.call_count, expected)
+            self.assertEqual([call.args[0] for call in handle.call_args_list], list(range(65)))
+        self.assertEqual(mgr.summary()["event_overflows"], 0)
+
+    def test_busy_listeners_share_cycles_and_close_unattributed_connections(self):
+        mgr = self.manager()
+        mgr.tcp_sock, mgr.unix_sock = Mock(), Mock()
+        clients = [Mock() for _ in range(128)]
+        for client in clients[64:]:
+            client.getsockopt.return_value = b""
+        mgr.tcp_sock.accept.side_effect = [(c, ("127.0.0.1", 1)) for c in clients[:64]] + [BlockingIOError]
+        mgr.unix_sock.accept.side_effect = [(c, "") for c in clients[64:]] + [BlockingIOError]
+        with patch.object(d, "_attribute_loopback_peer", side_effect=PermissionError("unavailable")):
+            for cycle in range(1, 9):
+                mgr._poll_active_sockets(100)
+                self.assertEqual(mgr.tcp_sock.accept.call_count, 8*cycle)
+                self.assertEqual(mgr.unix_sock.accept.call_count, 8*cycle)
+                self.assertEqual(mgr.summary()["total_signals"], 16*cycle)
+            mgr._poll_active_sockets(100)
+        for client in clients:
+            client.close.assert_called_once_with()
+        self.assertEqual(mgr.summary()["total_signals"], 128)
+
+    def test_attribution_deadline_is_shared_without_losing_underlying_events(self):
+        mgr = self.manager()
+        wd = next(wd for wd, meta in mgr.wd_map.items() if meta["path"] == self.config)
+        events = d._INOTIFY_HDR.pack(wd, d.IN_ACCESS, 0, 0) * 2
+        client = Mock()
+        mgr.tcp_sock = Mock()
+        mgr.tcp_sock.accept.side_effect = [(client, ("127.0.0.1", 1)), BlockingIOError]
+        proc = Mock(path="/proc/1234567")
+        proc.name = "1234567"
+        proc.stat.return_value.st_uid = os.getuid()
+        fds = itertools.repeat(Mock(path="/proc/1234567/fd/1"), 10000)
+        clock = itertools.count()
+        with patch.object(os, "scandir", side_effect=[nullcontext([proc]), nullcontext(fds)]), \
+                patch.object(os, "readlink", return_value="/tmp/inert") as lookup, \
+                patch.object(os, "read", return_value=events), \
+                patch.object(d, "_seat_recently_active", return_value=False), \
+                patch.object(time, "monotonic", side_effect=lambda: next(clock)*0.001), \
+                patch.object(mgr, "refresh_cold_pool"):
+            mgr.poll(100)
+        self.assertGreater(lookup.call_count, 0)
+        self.assertLessEqual(lookup.call_count, d.ATTRIBUTION_SECONDS * 1000)
+        client.close.assert_called_once_with()
+        status = mgr.summary()
+        self.assertEqual(status["attribution_timeouts"], 3)
+        self.assertEqual(status["total_signals"], 3)
+        self.assertEqual(status["event_overflows"], 0)
 
     def test_listen_failure_retires_only_own_socket(self):
         tcp, unix = Mock(), Mock()
