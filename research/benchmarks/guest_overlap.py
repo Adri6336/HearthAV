@@ -172,15 +172,20 @@ def trial(build, limit, home):
         require(db.execute("PRAGMA quick_check").fetchall() == [("ok",)] and audit["valid"],
                 "Damaged history")
         require(all(path.read_bytes() == data for path, data in files.items()), "Fixture changed")
-        require(not any(rows(db, p) for p, data in files.items() if data != MARKER),
-                "Unexpected plain text finding")
+        # Preserve errors as well as verdicts when a worker dies. No path or
+        # free-form message leaves the disposable home.
+        findings = []
+        for path, data in files.items():
+            for level, rule, sha in db.execute(
+                    "SELECT level,rule_id,sha FROM events WHERE path=? ORDER BY id", (os.fsencode(path),)):
+                findings.append(dict(stage="manual" if path.parent == manual else path.name.split("-")[0],
+                                     marker=data == MARKER, level=level, rule=rule,
+                                     digest_matches=sha == hashlib.sha256(data).hexdigest()))
         controls = {p: rows(db, p) for p, data in files.items() if data == MARKER}
-        require(all(records in ([], [("match", DIGEST)]) for records in controls.values()),
-                "Unexpected signature history")
-        hit = controls[manual / "control.txt"]
+        hit = controls[manual / "control.txt"] == [("match", DIGEST)]
         manual_actions = [row[0] for row in db.execute(
             "SELECT action FROM activity WHERE actor='manual' AND action LIKE 'scan_%' ORDER BY seq")]
-        background_matches = sum(bool(controls[p]) for p in controls if p.parent == inbox)
+        background_matches = sum(controls[p] == [("match", DIGEST)] for p in controls if p.parent == inbox)
     matched = (job.returncode == 1 and "eicar" in output.lower() and
                "Checked 2 files · 1 signature hits · 0 heuristic flags · 0 limits · 0 errors" in output
                and hit and manual_actions == ["scan_started", "scan_completed"])
@@ -196,7 +201,8 @@ def trial(build, limit, home):
                 monitor_phase=phase, monitor_ms=[first, second, third], background_matches=background_matches,
                 manual=result, manual_exit=job.returncode, manual_actions=manual_actions,
                 manual_memory_message="memory" in errors.lower(), manual_interval_s=round(total, 3),
-                ledger_valid=audit["valid"], ordinary_findings=0, files_unchanged=len(files))
+                ledger_valid=audit["valid"], ordinary_findings=sum(not row["marker"] for row in findings),
+                files_unchanged=len(files), findings=findings)
 
 
 def main():
@@ -231,6 +237,9 @@ def main():
         results.append(result)
     for row in results:
         require(row["manual"] != "unexpected", "Manual result did not agree with its journal")
+        require(not row["ordinary_findings"] and all(
+            item["level"] == "match" and item["rule"] == "clamav.match" and item["digest_matches"]
+            for item in row["findings"]), "Unexpected event on a trial file")
         if row["limit_mib"] == 2688:
             require(row["monitor_alive"] and row["worker_unchanged"] and row["monitor_exit"] == 0 and
                     row["manual"] == "matched" and row["concurrent_workers"] and
