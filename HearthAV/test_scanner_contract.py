@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Defensive scanner contracts using inert text, local archives and injected errors."""
+import base64
 import bz2
 import gzip
 import io
@@ -363,3 +364,29 @@ class SharedBudgets(LocalScan):
                     self.assertIsNone(body)
                     self.assertTrue(stopped)
                     self.assertEqual(state.remaining_bytes, 4)
+
+
+class LiteralWork(unittest.TestCase):
+    def test_attempt_ceiling_stops_candidate_iteration(self):
+        seen = 0
+        original = inspection._TOKEN
+
+        def observed(content):
+            nonlocal seen
+            for match in original.finditer(content):
+                seen += 1
+                yield match
+
+        with patch.object(inspection, "_TOKEN") as matcher, patch.object(inspection, "MAX_ATTEMPTS", 8):
+            matcher.finditer.side_effect = observed
+            self.assertFalse(list(inspection.literals((b"Z" * 25 + b" ") * 2000)))
+        self.assertLessEqual(seen, 9)
+
+    def test_short_and_multiline_candidates_across_block_edges(self):
+        note = b"Test record one intended for local review."
+        token = base64.b64encode(note)
+        for candidate in (token, b"\r\n".join(token[i:i+8] for i in range(0, len(token), 8))):
+            for before in range(25):
+                with self.subTest(length=len(candidate), before=before):
+                    content = b"." * (65536 - before) + candidate
+                    self.assertIn(note, list(inspection.literals(content)))

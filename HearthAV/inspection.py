@@ -127,6 +127,8 @@ _MULTILINE_B64 = re.compile(
 )
 _QUOTED = re.compile(rb"""(['"])([a-zA-Z0-9_./:@() \t-]{16,4096})\1""")
 _WHITESPACE = bytes(b" \t\r\n")
+_TOKEN_BYTES = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/_-"
+_TOKEN_RUN = bytes.maketrans(_TOKEN_BYTES, b"A" * len(_TOKEN_BYTES))
 _PRINTABLE = bytes(range(32, 127)) + b"\n\t\r"
 MAX_TOKEN = 65536
 MAX_TOKENS = 32
@@ -187,21 +189,40 @@ def _is_text(decoded):
     return bool(decoded) and len(decoded.translate(None, _PRINTABLE)) * 5 < len(decoded)
 
 
+def _literal_candidates(content):
+    """Stream candidates in the original order, starting with wrapped lines."""
+    multiline = b"\n" in content
+    single = True
+    if len(content) >= 4096:
+        # Regexes require runs of at least 8 and 24 alphabet bytes. For
+        # ordinary prose and source, skip impossible searches with a cheap
+        # byte translation. Overlap by 23 to include every boundary case.
+        single = wrapped = False
+        for start in range(0, len(content), 65536):
+            runs = content[start:start + 65536 + 23].translate(_TOKEN_RUN)
+            if b"A" * 24 in runs:
+                single = wrapped = True
+                break
+            if multiline and b"A" * 8 in runs:
+                wrapped = True
+        multiline = multiline and wrapped
+    if multiline:
+        for match in _MULTILINE_B64.finditer(content):
+            compact = match.group().translate(None, _WHITESPACE)
+            if 24 <= len(compact) <= MAX_TOKEN:
+                yield compact
+    if single:
+        for match in _TOKEN.finditer(content):
+            if match.end() - match.start() <= MAX_TOKEN:
+                yield match.group()
+
+
 def literals(data):
     """Breadth-first, with one global work budget across all branches and depths."""
     tried = accepted = encoded = total = 0
     pending = [(data, 1)]
     for content, depth in pending:
-        candidates = []
-        if b"\n" in content:
-            for m in _MULTILINE_B64.finditer(content):
-                compact = m.group().translate(None, _WHITESPACE)
-                if 24 <= len(compact) <= MAX_TOKEN:
-                    candidates.append(compact)
-        for m in _TOKEN.finditer(content):
-            if m.end() - m.start() <= MAX_TOKEN:
-                candidates.append(m.group())
-        for token in candidates:
+        for token in _literal_candidates(content):
             length = len(token)
             if accepted >= MAX_TOKENS or tried >= MAX_ATTEMPTS or encoded + length > MAX_ENCODED:
                 return
@@ -230,6 +251,8 @@ def literals(data):
             yield projected
             if depth < MAX_LAYERS:
                 pending.append((projected, depth + 1))
+        if b"13" not in content or (b'"' not in content and b"'" not in content):
+            continue
         low = content.lower()
         if b"rot_13" in low or b"rot13" in low:
             for m in _QUOTED.finditer(content):
