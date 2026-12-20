@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """Exercise interrupted moves with real, disposable files and a private journal."""
+import errno
 import hashlib
 import os
 from pathlib import Path
@@ -9,7 +10,7 @@ import stat
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import events
@@ -49,6 +50,31 @@ class VaultSafety(unittest.TestCase):
         self.assertEqual(list(vault.items()), [])
         self.assertEqual(self.log.db.execute("SELECT count(*) FROM vault_proofs").fetchone()[0], 0)
         self.assertTrue(self.log.integrity()["valid"])
+
+    def test_missing_atomic_move_api_preserves_each_original_location(self):
+        with patch.object(vault.ctypes, "CDLL", return_value=object()), self.assertRaisesRegex(OSError, "renameat2"):
+            vault.isolate(self.path, self.sha)
+        self.assertEqual(self.path.read_bytes(), b"inert")
+        self.assertIsNone(self.log.db.execute("SELECT 1 FROM vault_proofs").fetchone())
+        key = vault.isolate(self.path, self.sha)
+        with patch.object(vault.ctypes, "CDLL", return_value=object()), self.assertRaisesRegex(OSError, "renameat2"):
+            vault.restore(key)
+        self.assertFalse(self.path.exists())
+        self.assertEqual((vault.VAULT / key / "payload").read_bytes(), b"inert")
+        self.check_restored(key)
+
+    def test_unsupported_filesystem_never_falls_back_to_overwriting(self):
+        for code in (errno.ENOSYS, errno.EOPNOTSUPP, errno.EINVAL):
+            api = Mock()
+            api.renameat2.return_value = -1
+            with self.subTest(code=code), patch.object(vault.ctypes, "CDLL", return_value=api), \
+                 patch.object(vault.ctypes, "get_errno", return_value=code), self.assertRaises(OSError) as failure:
+                vault.isolate(self.path, self.sha)
+            self.assertEqual(failure.exception.errno, code)
+            self.assertEqual(api.renameat2.call_args.args[-1], 1)
+            self.assertEqual(self.path.read_bytes(), b"inert")
+            self.assertIsNone(self.log.db.execute("SELECT 1 FROM vault_proofs").fetchone())
+            self.assertTrue(self.log.integrity()["valid"])
 
     def test_ignored_isolation_mode_preserves_prepared_proof(self):
         with patch.object(os, "fchmod", return_value=None), self.assertRaisesRegex(OSError, "permission"):

@@ -3,6 +3,7 @@
 """Administrator-only evaluation enrollment and independent boot admission checks."""
 import argparse
 import ctypes
+import errno
 import fcntl
 import ipaddress
 import os
@@ -492,9 +493,31 @@ def watch():
         time.sleep(5)
 
 
+def _policy_publisher(previous=None):
+    """Select no-overwrite or exchange before staging, with no replacing fallback."""
+    try:
+        rename = ctypes.CDLL(None, use_errno=True).renameat2
+    except AttributeError:
+        raise OSError(errno.ENOSYS, "Atomic policy publication requires renameat2 support.") from None
+    rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+    rename.restype = ctypes.c_int
+    flags = 1 if previous is None else 2  # RENAME_NOREPLACE or RENAME_EXCHANGE
+
+    def publish(candidate):
+        if previous is not None:
+            guard.trusted_parent(Path("/"), "etc/hearthd/managed", 0)
+            require(os.path.samestat(previous, CONFIG.lstat()), "Policy directory changed during recovery")
+        if rename(-100, os.fsencode(candidate), -100, os.fsencode(CONFIG), flags):
+            code = ctypes.get_errno()
+            raise OSError(code, os.strerror(code))
+
+    return publish
+
+
 def prepare(files, accounts):
     """Only initialize an empty guest. Never replace another controller or existing policy."""
     require(not os.path.lexists(CONFIG), "Review existing /etc/hearthd. Automatic overwrite refused")
+    publish_policy = _policy_publisher()
     require(not run("/usr/sbin/nft", "list", "tables").strip(),
             "Review firewall ownership. Fresh preparation expects an empty guest ruleset")
     for uid, name in accounts.items():
@@ -507,7 +530,7 @@ def prepare(files, accounts):
                 gen.write_new(folder/name, data, 0o644)
         folder.chmod(0o755)
         gen.sync_dir(folder)
-        folder.rename(CONFIG)
+        publish_policy(folder)
         gen.sync_dir(CONFIG.parent)
 
 
@@ -549,8 +572,13 @@ def repair(files):
         require(state in (b"inactive", b"failed"), "Enter local rescue mode before policy recovery")
     require(not os.path.lexists(guard.READY), "Wait for the watchdog lease to be withdrawn")
     guard.trusted_parent(Path("/"), "etc/hearthd", 0)
-    if os.path.lexists(CONFIG):
+    try:
+        previous = CONFIG.lstat()
+    except FileNotFoundError:
+        previous = None
+    else:
         guard.trusted_parent(Path("/"), "etc/hearthd/managed", 0)
+    publish_policy = _policy_publisher(previous)
     # No automatic cleanup after the exchange. The old tree can contain
     # independent approvals and evidence needed for a subsequent repair.
     backup = Path(tempfile.mkdtemp(prefix=".hearth-recovery-", dir=CONFIG.parent))
@@ -562,19 +590,10 @@ def repair(files):
     candidate.chmod(0o755)
     gen.sync_dir(candidate)
     gen.sync_dir(backup)
-    if os.path.lexists(CONFIG):
-        # Both locations are below a trusted /etc and on the same filesystem.
-        # No unlink/rename fallback on filesystems without RENAME_EXCHANGE.
-        rename = ctypes.CDLL(None, use_errno=True).renameat2
-        rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
-        rename.restype = ctypes.c_int
-        if rename(-100, os.fsencode(candidate), -100, os.fsencode(CONFIG), 2):
-            code = ctypes.get_errno()
-            raise OSError(code, os.strerror(code))
+    publish_policy(candidate)
+    if previous is not None:
         gen.sync_dir(backup)
         print("Previous policy preserved in", backup)
-    else:
-        candidate.rename(CONFIG)
     gen.sync_dir(CONFIG.parent)
     print("Restored signed policy. Keep ordinary sessions closed until live checks pass.")
 

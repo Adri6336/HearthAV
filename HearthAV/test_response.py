@@ -461,6 +461,17 @@ class Responses(unittest.TestCase):
     def test_queue_resumes_after_pause_only(self):
         self.check_brief_pause(False)
 
+    def test_missing_atomic_move_api_skips_combined_job_without_a_pause(self):
+        path, ident = self.queue_native(True)
+        with self.fake_images() as (signals, _, _), patch.object(vault.ctypes, "CDLL", return_value=object()):
+            self.assertEqual(r.drain(self.log, self.engine, [ident]), 2)
+        self.assertEqual(signals, [])
+        self.assertTrue(path.exists())
+        self.assertIn("response_skipped", self.actions())
+        self.assertIn("pause_skipped", self.actions())
+        self.assertIsNone(self.log.db.execute("SELECT 1 FROM vault_proofs").fetchone())
+        self.assertTrue(self.log.integrity()["valid"])
+
     def test_failed_move_resumes_immediately(self):
         path, ident = self.queue_native(True)
         with self.fake_images() as (sent, control, wait), patch.object(vault, "move_once", side_effect=OSError):
