@@ -93,7 +93,8 @@ class Browser:
         # Do not clear known gaps until the new walk can resolve them.
         self.status = dict(state="pending", files=0, gaps=self.status["gaps"])
 
-    def children(self, path):
+    def children(self, path, *, progress=False):
+        """Optionally yield a progress point even when metadata is unavailable."""
         try:
             fd = pinned(path)
             try:
@@ -110,9 +111,13 @@ class Browser:
                             mode = item.stat(follow_symlinks=False).st_mode
                         except FileNotFoundError:
                             # Another process can remove a temporary file mid-walk.
+                            if progress:
+                                yield None, None
                             continue
                         except OSError:
                             self.gaps += 1
+                            if progress:
+                                yield None, None
                             continue
                         yield path/item.name, mode
             finally:
@@ -126,25 +131,32 @@ class Browser:
         if depth > 10:
             self.gaps += 1
             return
-        for child, mode in self.children(path):
-            yield None
+        # One scheduling point per directory entry, including skipped files.
+        for child, mode in self.children(path, progress=True):
+            if child is None:
+                yield None
+                continue
             if stat.S_ISDIR(mode):
+                yield None
                 yield from self.extension(child, depth+1)
-            elif stat.S_ISLNK(mode):
-                self.gaps += 1
-            elif child.name == "manifest.json" or child.suffix.lower() in (".js", ".mjs", ".wasm", ".xpi"):
-                if stat.S_ISREG(mode):
-                    yield child, "manifest" if child.name == "manifest.json" else "code"
-                else:
+                continue
+            eligible = child.name == "manifest.json" or child.suffix.lower() in (".js", ".mjs", ".wasm", ".xpi")
+            if eligible and stat.S_ISREG(mode):
+                yield child, "manifest" if child.name == "manifest.json" else "code"
+            else:
+                if eligible or stat.S_ISLNK(mode):
                     self.gaps += 1
+                yield None
 
     def targets(self):
         bridges = []
         for base in CHROMIUM:
             root = self.home/base
             bridges.append(root/"NativeMessagingHosts")
-            for profile, mode in self.children(root):
+            for profile, mode in self.children(root, progress=True):
                 yield None
+                if profile is None:
+                    continue
                 if (profile.name in ("Default", "Guest Profile") or profile.name.startswith("Profile ")):
                     if stat.S_ISDIR(mode):
                         yield from self.extension(profile/"Extensions")
@@ -153,20 +165,22 @@ class Browser:
         for base in FIREFOX:
             root = self.home/base
             bridges.append(root/"native-messaging-hosts")
-            for profile, mode in self.children(root/"firefox"):
+            for profile, mode in self.children(root/"firefox", progress=True):
                 yield None
+                if profile is None:
+                    continue
                 if stat.S_ISDIR(mode):
                     yield from self.extension(profile/"extensions")
                 elif stat.S_ISLNK(mode):
                     self.gaps += 1
         for folder in bridges:
-            for item, mode in self.children(folder):
-                yield None
-                if item.suffix == ".json":
+            for item, mode in self.children(folder, progress=True):
+                if item is not None and item.suffix == ".json":
                     if stat.S_ISREG(mode):
                         yield item, "bridge"
-                    else:
-                        self.gaps += 1
+                        continue
+                    self.gaps += 1
+                yield None
 
     def save_inventory(self, current):
         self.retry.clear()

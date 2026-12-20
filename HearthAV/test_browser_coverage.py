@@ -132,6 +132,47 @@ class Coverage(unittest.TestCase):
         self.assertEqual(len(self.scans), 48)
         self.assertFalse(self.changes())
 
+    def test_count_one_unit_per_entry_for_ordinary_code_and_bridges(self):
+        self.populate(48)
+        bridge = self.home / ".config/chromium/NativeMessagingHosts"
+        bridge.mkdir()
+        for n in range(12):
+            (bridge / f"example{n}.json").write_text("{}")
+        with patch.object(b.time, "monotonic", return_value=0.):
+            self.watch.step(True, 0, False)
+        self.assertIsNone(self.watch.iterator)
+        self.assertEqual(len(self.scans), 60)
+        self.assertEqual(self.watch.status["state"], "observed")
+
+    def test_entry_failures_respect_step_budget(self):
+        class Entry:
+            name = "gone.js"
+
+            def stat(self, *, follow_symlinks):
+                raise problem("fixture")
+
+        for problem in (FileNotFoundError, PermissionError):
+            with self.subTest(problem=problem.__name__):
+                watch = self.observer()
+                try:
+                    with patch.object(b.os, "scandir") as listing, \
+                         patch.object(b.time, "monotonic", return_value=0.):
+                        listing.return_value.__enter__.return_value = [Entry()] * 120
+                        watch.step(True, 0, True)
+                        self.assertEqual(watch.entries, 32)
+                        self.assertEqual(watch.gaps, 32 if problem is PermissionError else 0)
+                        self.assertIsNotNone(watch.iterator)
+                finally:
+                    watch.reset()
+
+    def test_time_guard_yields_between_work_units(self):
+        self.populate(50)
+        with patch.object(b.time, "monotonic", side_effect=[0., .006]):
+            self.watch.step(True, 0, False)
+        self.assertIsNotNone(self.watch.iterator)
+        self.assertEqual(self.watch.entries, 1)
+        self.watch.reset()
+
     def test_eligible_file_budget_counts_failed_reads(self):
         self.populate(7)
         original = b.regular
