@@ -22,6 +22,9 @@ ARCHIVE_STORES = "ZIP lists several types of private credential files. Check tha
 FAST_ONLY = "Only the quick rules ran. File verdict unknown until a full signature scan."
 PROBE_PARTIAL = "HearthProbe could not inspect all content within its format or resource limits."
 PROBE_FAILED = "HearthProbe could not finish static analysis. Rescan required."
+RULES_FAILED = "Static file rules could not finish. Rescan required."
+OBSERVER_FAILED = "Could not finish the local file profile check. Rescan required."
+STATIC_READ_FAILED = "Static inspection read failed"
 ENGINE_PARTIAL = "ClamAV returned a warning but could not finish the scan."
 DEFINITIONS_INVALID = "Threat lists are too old or dated in the future. Check FreshClam and your clock."
 ARCHIVE_PARTIAL = "Could not finish reading ZIP directory metadata for the private-store check."
@@ -69,9 +72,13 @@ SIGNALS = {
     FAST_ONLY: "coverage.quick_only",
     PROBE_PARTIAL: "coverage.probe",
     PROBE_FAILED: "coverage.probe_error",
+    RULES_FAILED: "coverage.static_rules",
+    OBSERVER_FAILED: "coverage.file_profile",
+    STATIC_READ_FAILED: "coverage.static_read",
     ENGINE_PARTIAL: "coverage.engine_partial",
     DEFINITIONS_INVALID: "coverage.stale",
     ARCHIVE_PARTIAL: "coverage.archive_directory",
+    ARCHIVE_LOCKED: "coverage.archive_locked",
     SECRET_STORES: "file.secret_stores",
     WX_LOADER: "file.executable_segments",
     OVERSIZE: "coverage.size",
