@@ -167,7 +167,7 @@ def status():
     if not isinstance(state, dict):
         return {"active": False}
     pid = state.get("pid")
-    if type(pid) is not int or not (pid == 0 or 1 < pid < 2**31):
+    if not guard.monitor_pid(pid, allow_stopped=True):
         return {"active": False}
     state["active"] = bool(pid) and guard.fresh(state, "updated", 30, time.time())
     if state["active"]:

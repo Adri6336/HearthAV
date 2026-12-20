@@ -114,8 +114,9 @@ def heartbeat(*, health=None):
     path = STATE / "status.json"
     try:
         private(path)
-        with path.open("rb") as f:
-            data = json.loads(f.read(65536))
+        data = json.loads(guard.read_file(path, 65536, os.getuid(), 0o600))
+        if not isinstance(data, dict) or not guard.monitor_pid(data.get("pid"), allow_stopped=True):
+            return {"heartbeat": "unavailable"}
         recent = guard.fresh(data, "updated", 30, time.time())
         current = "stopped" if not data.get("pid") else "recent" if recent else "stale"
         engine = str(data.get("engine", ""))

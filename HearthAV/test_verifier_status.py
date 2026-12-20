@@ -186,7 +186,8 @@ class VerifierStatus(unittest.TestCase):
             self.assertEqual(send.call_args.args[1], "Scanning engine unavailable")
 
     def test_relay_rejects_absent_or_unknown_phase_and_missing_definition_date(self):
-        for change in (dict(phase=None), dict(phase="other"), dict(db_time=None)):
+        for change in (dict(phase=None), dict(phase="other"), dict(db_time=None), dict(pid=1),
+                       dict(pid=True), dict(pid=3.5), dict(pid=2**31), dict(pid="4")):
             with self.subTest(change=change):
                 self.assertTrue(notify.issues(self.health, self.monitor | change, self.monitor["updated"]))
 

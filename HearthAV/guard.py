@@ -1664,6 +1664,11 @@ def heartbeat():
     return dict(monotonic=time.monotonic(), boot_id=boot_id)
 
 
+def monitor_pid(value, *, allow_stopped=False):
+    """Validate report shape only. Zero denotes an orderly stop."""
+    return type(value) is int and (1 < value < 2**31 or allow_stopped and value == 0)
+
+
 def fresh(data, field, limit, now):
     if "monotonic" not in data and "boot_id" not in data:
         # Allow an in-place upgrade from reports using Unix timestamps.

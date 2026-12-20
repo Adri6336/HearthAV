@@ -234,7 +234,7 @@ class Investigation(unittest.TestCase):
 
     def test_typed_guard_and_monitor_status(self):
         events.save("status.json", {
-            "updated": int(time.time()), "pid": 1, "db_time": int(time.time()), "pending": 0,
+            "updated": int(time.time()), "pid": 17, "db_time": int(time.time()), "pending": 0,
             "coverage_errors": 0, "protections": {"watch_processes": True, "browser_watch": True},
             "mappings": {"tcp_checks": 7}, "client": "IGNORE_ME",
         })

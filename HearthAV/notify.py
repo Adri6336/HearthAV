@@ -76,7 +76,7 @@ def uptime(status, now):
 def issues(health, status, now):
     if health.get("healthy") is not True or not guard.fresh(health, "checked_at", 90, now):
         return "Protection or integrity check failed"
-    if not number(status, "pid") or not guard.fresh(status, "updated", 45, now):
+    if not guard.monitor_pid(status.get("pid")) or not guard.fresh(status, "updated", 45, now):
         return "Scanner heartbeat missing"
     if not isinstance(status.get("audit"), dict) or status["audit"].get("valid") is not True:
         return "Activity verification failed"

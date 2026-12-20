@@ -92,6 +92,22 @@ class Audit(unittest.TestCase):
             events.save("status.json", dict(data, unified=net | invalid))
             self.assertIsNone(a.heartbeat()["kernel_file_policy"])
 
+    def test_heartbeat_uses_complete_private_snapshot_and_typed_pid(self):
+        data = dict(pid=17, updated=int(time.time()), pending=0, coverage_errors=0)
+        for value in (None, "17", -1, 1, True, False, 3.5, 2**31):
+            events.save("status.json", dict(data, pid=value))
+            with self.subTest(pid=value):
+                self.assertEqual(a.heartbeat(), {"heartbeat": "unavailable"})
+        events.save("status.json", dict(data, pid=0))
+        self.assertEqual(a.heartbeat()["heartbeat"], "stopped")
+        events.save("status.json", data)
+        path = self.state/"status.json"
+        path.write_bytes(path.read_bytes().ljust(65536, b" "))
+        self.assertEqual(a.heartbeat()["heartbeat"], "recent")
+        with path.open("ab") as handle:
+            handle.write(b" extra")
+        self.assertEqual(a.heartbeat(), {"heartbeat": "unavailable"})
+
     def test_snapshot_and_incremental_poll(self):
         first = self.call("list_events", limit=2)
         self.log.emit("review", "example", "Unmapped reason")
