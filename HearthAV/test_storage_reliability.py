@@ -128,7 +128,6 @@ class ManualScan(Storage):
         self.program = str(Path(__file__).with_name("hearthav"))
         enter(patch.object(sys, "path", sys.path.copy()))
         enter(patch.object(scanner, "HERE", self.home))
-        self.scan = runpy.run_path(self.program)["scan"]
         self.engine = enter(patch.object(scanner, "Engine"))
         self.engine.return_value.__enter__.return_value.info = {"db_time": time.time()}
         self.review = "Document name with a second, executable extension"
@@ -191,5 +190,65 @@ class ManualScan(Storage):
                 self.assert_closed()
                 self.err.seek(0)
                 self.err.truncate()
+        self.inspect.side_effect = None
+        self.retry()
+
+    def test_detection_storage_failure_keeps_all_current_findings_and_stops(self):
+        other = self.home / "second"
+        other.write_bytes(b"inert")
+        for failure in (full, no_space):
+            with self.subTest(failure=failure), self.fail_records("detection", failure=failure):
+                self.inspect.reset_mock()
+                for stream in (self.out, self.err):
+                    stream.seek(0)
+                    stream.truncate()
+                self.assertEqual(self.cli(self.path, other), 2)
+                self.inspect.assert_called_once()
+                self.assertEqual(self.inspect.call_args.args[0], self.path)
+                output = self.out.getvalue()
+                for fragment in ("[MATCH]", "Synthetic warning", "[REVIEW]", self.review, self.sha):
+                    self.assertIn(fragment, output)
+                self.assertNotIn("[ERROR]", output)
+                self.assertNotIn("Checked 1 file", output)
+                self.assertNotIn(str(other), output)
+                self.assertIn("incomplete", self.err.getvalue().lower())
+                self.assertNotIn(str(self.path), self.err.getvalue())
+                self.assert_closed()
+                with closing(events.Log()) as log:
+                    self.assertEqual(log.recent(), [])
+                    action, data = log.db.execute("SELECT action,data FROM activity ORDER BY seq DESC LIMIT 1").fetchone()
+                    self.assertEqual(action, "scan_interrupted")
+                    self.assertNotIn(str(self.path), data)
+                    self.assertNotIn(self.sha, data)
+                    self.assertNotIn(self.review, data)
+                    self.assertTrue(log.integrity()["valid"])
+        self.retry()
+
+    def test_exact_approval_still_suppresses_after_an_unsaved_match(self):
+        with closing(events.Log()) as log:
+            log.emit("review", self.path, self.review, self.sha)
+            ident, info = log.recent(with_ids=True)[0][-2:]
+            log.decide(ident, info["review_token"], True)
+        with self.fail_records("detection"):
+            self.assertEqual(self.cli(self.path), 2)
+        self.assertIn("Synthetic warning", self.out.getvalue())
+        self.assertNotIn(self.review, self.out.getvalue())
+        self.assert_closed()
+        with closing(events.Log()) as log:
+            saved = log.recent(with_ids=True, safe_only=True)
+            self.assertEqual(len(saved), 1)
+            self.assertEqual(saved[0][-1]["suppressed_observations"], 1)
+            self.assertEqual(log.recent(), [])
+        self.retry()
+        self.assertNotIn(self.review, self.out.getvalue())
+
+    def test_worker_and_storage_failure_keep_prior_evidence_without_an_actionable_hash(self):
+        self.inspect.side_effect = scanner.ScanInterrupted(RuntimeError("worker stopped"), [("review", self.review)])
+        with self.fail_records("detection", "scan_interrupted"):
+            self.assertEqual(self.cli(self.path), 2)
+        self.assertIn(self.review, self.out.getvalue())
+        self.assertNotIn("SHA-256", self.out.getvalue())
+        self.assertIn("worker stopped", self.err.getvalue())
+        self.assertIn("incomplete", self.err.getvalue().lower())
         self.inspect.side_effect = None
         self.retry()

@@ -220,13 +220,26 @@ def scan(paths):
 
 def scan_paths(paths, log, counts, *, summary=True):
 
-    def notice(path, reason, level="error", sha=""):
-        if log.emit(level, path, reason, sha) is False:
-            return
-        counts[level] += 1
-        print(f"[{level.upper()}] {s.safe(path)}\n  {s.safe(reason)}", flush=True)
-        if sha:
-            print("  SHA-256", sha, flush=True)
+    def report(path, findings, sha=""):
+        failure = None
+        for level, reason in findings:
+            try:
+                if _history(log.emit, level, path, reason, sha) is False:
+                    continue
+            except ScanHistoryError as exc:
+                # Only a committed suppression can hide an observation. Finish
+                # displaying this file's results, then stop before the next one.
+                if failure is None:
+                    failure = exc
+            counts[level] += 1
+            print(f"[{level.upper()}] {s.safe(path)}\n  {s.safe(reason)}", flush=True)
+            if sha:
+                print("  SHA-256", sha, flush=True)
+        if failure is not None:
+            raise failure
+
+    def notice(path, reason):
+        report(path, [("error", reason)])
 
     if paths and s.covers_home(paths):
         from deception import HOME_SCAN_NOTICE
@@ -240,14 +253,17 @@ def scan_paths(paths, log, counts, *, summary=True):
                 counts["checked"] += 1
                 try:
                     results, sha, _ = s.inspect_file(path, engine)
-                    for level, reason in results:
-                        notice(path, reason, level, sha)
                 except s.ScanInterrupted as exc:
-                    for level, reason in exc.findings:
-                        notice(path, reason, level)
+                    try:
+                        report(path, exc.findings)
+                    except ScanHistoryError as failure:
+                        with suppress(OSError):
+                            print(failure, file=sys.stderr)
                     raise
                 except (OSError, ValueError) as exc:
                     notice(path, str(exc))
+                else:
+                    report(path, results, sha)
                 if counts["checked"] % 500 == 0:
                     print(f"Checked {counts['checked']:,} files…", flush=True)
     if summary:
