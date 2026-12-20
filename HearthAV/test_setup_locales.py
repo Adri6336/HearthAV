@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Exercise real Linux filename codecs with synthetic homes and no desktop services."""
 from contextlib import ExitStack
+import io
+import locale
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -111,6 +114,58 @@ def invalid_case():
     assert list(home.rglob("*")) == [home / "Desktop"]
 
 
+def output_case():
+    import setup_desktop as setup
+
+    case = unittest.TestCase()
+    assert Path.home() == Path.cwd()
+    with io.TextIOWrapper(io.BytesIO(), encoding="ascii", errors="strict") as stream, \
+            patch.object(sys, "stdout", stream):
+        guide = setup.Guide(True)
+        guide.message("Édition locale")
+        guide.step("Checking…")
+        assert stream.buffer.getvalue() == b"\\xc9dition locale\nChecking\\u2026\n"
+        assert stream.errors == "strict"
+    snapshot = dict(proc_self_fd=True, seccomp_mode=0, memory={"visible_cgroup_max_mib": None, "available_mib": 4096})
+    platform = dict(architecture=True, python_compatible=True, sqlite_compatible=True, landlock_abi=4)
+    release = {"ID": "steamos", "PRETTY_NAME": "Édition locale"}
+    with patch.object(sys, "argv", ["setup_desktop.py", "--check"]), \
+            patch.object(setup.platform, "freedesktop_os_release", return_value=release), \
+            patch.object(setup.guard, "managed_generation", return_value=None), \
+            patch.object(setup.portable, "scanner_platform", return_value=platform), \
+            patch.object(setup.portable, "runtime_snapshot", return_value=snapshot), \
+            patch.object(os.path, "lexists", return_value=False), patch.object(Path, "exists", return_value=False), \
+            patch.object(Path, "is_file", new=lambda path: str(path) == setup.steam.PODMAN), \
+            patch.object(os, "access", return_value=True), \
+            patch.object(subprocess, "run", side_effect=AssertionError("Unexpected command")), \
+            case.assertRaises(SystemExit) as preview:
+        runpy.run_path(str(ROOT / "setup_desktop.py"), run_name="__main__")
+    assert preview.exception.code == 0 and not list(Path.home().iterdir())
+    expected = "Édition locale".encode() if sys.flags.utf8_mode else b"\\xc9dition locale"
+    progress = "Checking…".encode() if sys.flags.utf8_mode else b"Checking\\u2026"
+    for name in ("zenity", "kdialog"):
+        guide = setup.Guide(True)
+        guide.ui = "/usr/bin/" + name
+        commands = []
+        pipe = io.BytesIO()
+
+        def run(command):
+            commands.append([os.fsencode(part) for part in command])
+            return Mock(returncode=0)
+
+        with patch.object(subprocess, "run", new=run), patch.object(subprocess, "Popen") as popen:
+            popen.return_value.stdin = io.TextIOWrapper(pipe, encoding=locale.getpreferredencoding(False))
+            assert guide.message("Édition locale", action="Install HearthAV")
+            assert expected in commands[0] and b"Cancel" in commands[0]
+            guide.step("Checking…")
+            if name == "zenity":
+                assert pipe.getvalue() == b"# " + progress + b"\n"
+            else:
+                assert progress in commands[1]
+            guide.finish()
+            popen.return_value.stdin.close()
+
+
 class SetupLocales(unittest.TestCase):
     def child(self, home, mode, call):
         result = subprocess.run([sys.executable, "-IBS", "-X", f"utf8={mode}", "-c",
@@ -135,3 +190,12 @@ class SetupLocales(unittest.TestCase):
                 home = Path(root) / os.fsdecode(b"Home-\xff")
                 home.mkdir(mode=0o700)
                 self.child(home, mode, "invalid_case()")
+
+    def test_preview_and_fallback_dialog_text(self):
+        for mode in (0, 1):
+            with self.subTest(utf8=mode), tempfile.TemporaryDirectory() as root:
+                result = self.child(Path(root), mode, "output_case()")
+                label = "Édition locale".encode() if mode else b"\\xc9dition locale"
+                self.assertIn(b"preview for " + label, result.stdout)
+                self.assertIn(b"Preview only. No changes made.", result.stdout)
+                self.assertFalse(result.stderr)

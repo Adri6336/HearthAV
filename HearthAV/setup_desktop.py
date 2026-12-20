@@ -3,6 +3,7 @@
 """Install, update or remove HearthAV for your desktop account."""
 import argparse
 import grp
+import io
 import json
 import pwd
 from dataclasses import dataclass
@@ -196,6 +197,20 @@ def approval_route(*, preview, graphical):
     return "Setup will request administrator approval."
 
 
+def dialog_text(text):
+    """Only escape characters a fallback dialog's argument encoding cannot carry."""
+    encoding = sys.getfilesystemencoding()
+    return text.encode(encoding, "backslashreplace").decode(encoding)
+
+
+def print_status(text, *, error=False):
+    # An imported guide may be writing to a legacy stream supplied by a caller.
+    stream = sys.stderr if error else sys.stdout
+    if isinstance(stream, io.TextIOWrapper):
+        text = text.encode(stream.encoding, "backslashreplace").decode(stream.encoding)
+    print(text, file=stream, flush=True)
+
+
 class Guide:
     def __init__(self, terminal):
         self.ui = None
@@ -205,9 +220,9 @@ class Guide:
 
     def message(self, text, *, action=None, error=False):
         self.finish()
-        print(text, file=sys.stderr if error else sys.stdout, flush=True)
+        print_status(text, error=error)
         if self.ui:
-            text = "\n".join(textwrap.fill(line, width=65) for line in text.splitlines())
+            text = "\n".join(textwrap.fill(line, width=65) for line in dialog_text(text).splitlines())
             if self.ui.endswith("zenity"):
                 args = ["--question" if action else "--error" if error else "--info",
                         "--no-markup", "--width=460", "--text", text]
@@ -250,9 +265,10 @@ class Guide:
                     "Remove HearthAV": "remove"}.get(result.stdout.strip())
 
     def step(self, text):
-        print(text, flush=True)
+        print_status(text)
         if not self.ui:
             return
+        text = dialog_text(text)
         if self.ui.endswith("zenity"):
             if not self.progress:
                 self.progress = subprocess.Popen([self.ui, "--progress", "--title=HearthAV setup",
@@ -818,7 +834,7 @@ def main(guide, args):
     if args.check:
         text += ("\nThe optional setup shortcut uses ~/Desktop/HearthAV.desktop." if can_pin else
                  "\nThe optional shortcut needs an existing ~/Desktop folder you control.")
-        print(text + "\n\nPreview only. No changes made. Package availability and the scanner still need testing.")
+        print_status(text + "\n\nPreview only. No changes made. Package availability and the scanner still need testing.")
         return
     if installed:
         text += "\n\nClose HearthAV first. Setup keeps your history and quarantine."
@@ -862,6 +878,8 @@ def execute(guide, args):
 
 
 if __name__ == "__main__":
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="backslashreplace")
     os.umask(0o077)
     os.environ["PATH"] = PATH
     parser = argparse.ArgumentParser(description=__doc__)
