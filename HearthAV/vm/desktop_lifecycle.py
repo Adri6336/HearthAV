@@ -192,20 +192,31 @@ def check_cloud_boot(previous, installed):
 def window_check():
     import desktop
     window = desktop.Window()
-    window.show_all()
-    until = time.monotonic() + 40
-    while time.monotonic() < until:
-        while desktop.Gtk.events_pending():
-            desktop.Gtk.main_iteration_do(False)
-        title = window.title_line.get_text()
-        if window.get_mapped() and not window.loading and title != "Checking protection…":
-            break
-        time.sleep(0.05)
-    print("GTK overview", title, flush=True)
-    require(window.get_mapped() and not window.loading and title not in
-            ("Status unavailable", "Checking protection…", "Background checks have stopped", "Manual scans only"),
-            "Desktop did not render a live report")
-    window.destroy()
+    waiting = {"Checking protection…", "Getting ready to scan…", "Checking startup services",
+               "Starting background checks…", "Stopping background checks…"}
+    # Repeated controls may still have an outstanding EICAR review.
+    ready = {"Background checks are on", "Checking files in the background", "Review a signature match"}
+    try:
+        window.show_all()
+        title = ""
+        until = time.monotonic() + 40
+        while time.monotonic() < until:
+            # An active compositor may continuously queue frame callbacks.
+            for _ in range(64):
+                if not desktop.Gtk.events_pending():
+                    break
+                desktop.Gtk.main_iteration_do(False)
+            title = window.title_line.get_text()
+            if window.get_mapped() and not window.loading and title and title not in waiting:
+                require(title in ready, f"Unexpected desktop status ({title})")
+                print("GTK overview", title, flush=True)
+                break
+            time.sleep(0.05)
+        else:
+            raise RuntimeError(f"Timed out waiting for live desktop status ({title})")
+    finally:
+        window.destroy()
+    require(window.closed, "Desktop window did not finish shutdown")
 
 
 def main():
