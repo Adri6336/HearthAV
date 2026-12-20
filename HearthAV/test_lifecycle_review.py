@@ -373,3 +373,58 @@ class WatchRetirement(unittest.TestCase):
                 # monitor object, so final shutdown reaches it a second time.
                 watch.close()
                 close.assert_called_once_with(5005)
+
+
+class OptionalSound(Private):
+    def test_healthy_preview_and_disabled_inputs_keep_the_same_launch_contract(self):
+        callback = Mock()
+        with patch.object(voices.threading, "Thread") as thread, patch.object(voices.os, "geteuid", return_value=1000):
+            self.assertIsNone(voices.play("invalid cue", preview=True, callback=callback))
+            thread.assert_not_called()
+            handle = voices.play("review", preview=True, callback=callback)
+            self.assertIsInstance(handle, voices.Preview)
+            thread.assert_called_once_with(target=voices._emit, args=("review", handle, callback), daemon=True)
+            thread.return_value.start.assert_called_once_with()
+            callback.assert_not_called()
+
+    def test_visual_failures_retry_and_success_advances_despite_unavailable_audio(self):
+        with closing(events.Log()) as log:
+            log.emit("match", self.home / "private-note", "Synthetic finding")
+        cursor = {}
+        with patch.object(voices.os, "geteuid", return_value=1000), \
+                patch.object(threading.Thread, "start", side_effect=RuntimeError("No audio thread")), \
+                patch.object(notify.subprocess, "run", side_effect=[OSError("Busy"), None]) as send, \
+                redirect_stdout(io.StringIO()):
+            notify.findings(cursor)
+            self.assertFalse(cursor)
+            notify.findings(cursor)
+            self.assertEqual(cursor["event_id"], 1)
+            notify.findings(cursor)
+        self.assertEqual(send.call_count, 2)
+        self.assertNotIn("private-note", str(send.call_args_list))
+        self.assertNotIn("Synthetic finding", str(send.call_args_list))
+
+    def test_visual_review_acknowledgement_survives_audio_failure(self):
+        child = Mock(stdout=io.BytesIO())
+        with patch.object(voices.os, "geteuid", return_value=1000), \
+                patch.object(threading.Thread, "start", side_effect=OSError("No audio thread")), \
+                patch.object(notify, "review_job", None), patch.object(notify.subprocess, "Popen", return_value=child), \
+                patch.object(notify.select, "select", return_value=([child.stdout], [], [])), \
+                patch.object(notify.os, "read", return_value=b"1"), patch.object(child.stdout, "fileno", return_value=55):
+            self.assertTrue(notify.review_notice())
+            self.assertIs(notify.review_job, child)
+        child.kill.assert_not_called()
+
+    def test_unavailable_preview_finishes_once_and_scan_result_still_renders(self):
+        import desktop
+        complete = Mock()
+        scope = Mock(selection=("light", "review"), handle=None)
+        window = Mock(closed=False, busy=False, actions=[], testing=False, home_scan=False)
+        with patch.object(voices.os, "geteuid", return_value=1000), \
+                patch.object(threading.Thread, "start", side_effect=RuntimeError("No audio thread")), \
+                patch.object(desktop.alloy, "activity"):
+            desktop.alloy.Scope.play(scope, complete)
+            desktop.Window.done(window, 2, "HearthAV · " + scanner.LOW_SCAN_MEMORY)
+        complete.assert_called_once_with(False)
+        self.assertIsNone(scope.handle)
+        window.result.set_text.assert_called_once_with(scanner.LOW_SCAN_MEMORY)
