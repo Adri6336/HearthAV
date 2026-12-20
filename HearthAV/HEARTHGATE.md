@@ -38,9 +38,11 @@ The gate cannot cover ordinary file reads by interpreters, executable mappings, 
 | --- | --- | --- |
 | T0 | Complete scan without a finding, including a verified cache hit | Allow |
 | T1 | Weak evidence or incomplete scan | Allow. Incomplete scans affect coverage. |
-| T2 | Reviewable Probe result, YARA heuristic alone or a demoted finding | Allow and report `gate.review` |
-| T3 | Complete Probe score of at least 8 with a named signal | Deny and report `gate.denied`, subject to safeguards |
-| T4 | Probe score of at least 8.5 plus a YARA match, or the built-in deterministic test marker | Deny and report `gate.denied`. The two-engine heuristic remains reversible. |
+| T2 | Reviewable Probe result, broad correlations, YARA heuristic alone or a demoted finding | Allow and report `gate.review` |
+| T3 | Complete scan with an eligible individual Probe signal of severity at least 8 | Deny and report `gate.denied`, subject to safeguards |
+| T4 | Eligible individual signal of severity at least 8.5 plus a YARA match, or the built-in deterministic test marker | Deny and report `gate.denied`. The two-engine heuristic remains reversible. |
+
+Gate permits heuristic refusal only for [selected stage and rule pairs](core/bins/hearth-scan-worker/src/gate.rs) and a total score of at least 8. A high combined score can come from unrelated operations in a legitimate utility. New rules and broad correlations alone stay advisory, including when a YARA match is also present. The strongest eligible signal supplies the reversal identifier for the rule.
 
 Both heuristic engines inspect static bytes. Their agreement does not establish observed runtime behavior. The deterministic control is the worker's small EICAR test signature. It verifies the decision path and provides no general malware detection guarantee. Shadow mode permits every execution from this component and reports T2 through T4 findings as reviews.
 
@@ -78,6 +80,14 @@ From `HearthAV/core` run the worker's descriptor tests and the daemon's live-fea
 cargo test --locked -p hearth-ipc -p hearth-scan-worker
 cargo test --locked -p hearthd --features live service::gate
 ```
+
+To compare first checks with immediate repeats on three disjoint blocks of Debian package files, run this read-only worker test on a system with a sufficiently large local dpkg inventory.
+
+```sh
+python3 -IB tests/worker_controls.py target/release/hearth-scan-worker --gate --replication --per-group 300
+```
+
+The test checks installed file content against the local package inventory and passes read-only descriptors to a confined worker. It never executes the samples or marks a directory. Reported microseconds cover the worker round trip over a local socket with the file already open. They exclude the kernel permission wait, queuing in a live Gate service and final policy checks. The worker receives confirmation only for complete, timely clear results. The sample does not establish field detection or false-positive rates.
 
 For the [disconnected lifecycle guest](core/bpf/tests/gate_lifecycle.py), follow the [guest prerequisites](core/bpf/README.md). Supply the guest kernel path in `KERNEL` and use the release build for timing checks.
 

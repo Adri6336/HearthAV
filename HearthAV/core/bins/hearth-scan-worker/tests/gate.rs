@@ -71,9 +71,13 @@ fn confined_worker_responds_to_exact_file_versions() -> Result<(), Box<dyn std::
     let finding = scan(&reader, false)?;
     assert!(matches!(finding, Evidence::High { dual: false, .. }));
     assert_eq!(scan(&reader, false)?, finding);
-    // The existing preload text fixture plus a YARA marker, in a
-    // never-executed anonymous file. Both engines must contribute.
-    let dual = b"# /dev/tcp/\n/usr/lib/x86_64-linux-gnu/libext_compat.so.1\n";
+    // A lone library path and unrelated marker can occur in documentation.
+    let note = b"# /dev/tcp/\n/usr/lib/x86_64-linux-gnu/libext_compat.so.1\n";
+    writable.set_len(note.len() as u64)?;
+    writable.write_all_at(note, 0)?;
+    assert_eq!(scan(&reader, false)?, Evidence::Review);
+    // Inert settings in a never-executed anonymous file.
+    let dual = b"# /dev/tcp/\nBASH_ENV=/dev/null\nPYTHONSTARTUP=/dev/null\n";
     writable.set_len(dual.len() as u64)?;
     writable.write_all_at(dual, 0)?;
     assert!(matches!(

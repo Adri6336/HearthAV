@@ -4,6 +4,7 @@
 //! change forces a miss, even on filesystems with coarse timestamps.
 #![forbid(unsafe_code)]
 use hearth_ipc::gate::Evidence;
+use hearth_probe::{DetailedProbeVerdict, ProbeSignal};
 use sha2::{Digest, Sha256};
 use std::{collections::VecDeque, fs::Metadata, io, os::unix::fs::MetadataExt};
 
@@ -80,26 +81,63 @@ fn grade(
         }
         yara = true;
     }
-    // A heuristic YARA match alone is not sufficient to stop execution.
-    // Keep the existing 3-state scan API separate from this stricter path.
-    let verdict = probe.scan_bytes("", data);
+    Ok(classify(&probe.scan_bytes_detailed("", data), digest, yara))
+}
+
+// Whole-file correlations can accumulate a high score in ordinary utilities
+// and even manuals. Only reviewed, individual findings can authorize refusal.
+// A new Probe rule starts as advisory, even if a separate YARA rule fires.
+fn eligible_for_gate_denial(signal: &ProbeSignal) -> bool {
+    (8.0..=10.0).contains(&signal.severity)
+        && matches!(
+            (signal.stage.as_str(), signal.code.as_str()),
+            (
+                "stage2",
+                "ACG_PERSIST_ENV_DROPIN"
+                    | "ACG_PERSIST_SSH_PROXYCOMMAND"
+                    | "ACG_PERSIST_GNOME_GJS"
+                    | "ACG_PERSIST_DESKTOP_AUTOSTART"
+                    | "ACG_COVERT_DNS_EXFIL"
+                    | "ACG_STEALTH_RANSOMWARE"
+                    | "ACG_CTYPES_DIRECT_SYSCALL"
+                    | "ACG_LD_PRELOAD_ROOTKIT"
+                    | "ACG_AI_AGENT_HIJACK"
+                    | "ACG_SUPPLY_CHAIN_PYPROJECT"
+            ) | (
+                "stage3",
+                "elf.raw_syscall_fileless_net"
+                    | "elf.raw_syscall_injection"
+                    | "elf.raw_syscall_kernel_implant"
+                    | "elf.raw_syscall_net_shell"
+                    | "elf.dynamic_linker_hijack_and_execstack"
+                    | "pyc.cred_egress_bytecode"
+            )
+        )
+}
+
+fn classify(report: &DetailedProbeVerdict, digest: [u8; 32], yara: bool) -> Evidence {
+    let verdict = &report.verdict;
     if verdict.incomplete {
-        return Ok(Evidence::Incomplete);
+        return Evidence::Incomplete;
     }
-    if verdict.score >= 8.0 && !verdict.top_signal.is_empty() {
-        return Ok(Evidence::High {
-            rule: Sha256::digest(verdict.top_signal.as_bytes()).into(),
-            content: digest,
-            dual: yara && verdict.score >= 8.5,
-        });
+    if verdict.score >= 8.0 {
+        // Probe orders signals by descending severity. Bind reversals to
+        // the specific qualifying rule, even if another signal ranked higher.
+        if let Some(signal) = report.signals.iter().find(|s| eligible_for_gate_denial(s)) {
+            return Evidence::High {
+                rule: Sha256::digest(signal.code.as_bytes()).into(),
+                content: digest,
+                dual: yara && signal.severity >= 8.5,
+            };
+        }
     }
     if yara || verdict.tier >= 2 {
-        return Ok(Evidence::Review);
+        return Evidence::Review;
     }
     if verdict.detected {
-        return Ok(Evidence::Low);
+        return Evidence::Low;
     }
-    Ok(Evidence::Clear)
+    Evidence::Clear
 }
 
 /// Exercise both decision paths after confinement. Do not advertise a
@@ -125,6 +163,58 @@ pub(super) fn self_test(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn signal(stage: &str, code: &str, severity: f64) -> ProbeSignal {
+        ProbeSignal {
+            code: code.into(),
+            severity,
+            stage: stage.into(),
+            mitre: String::new(),
+            detail: String::new(),
+        }
+    }
+
+    #[test]
+    fn aggregate_and_unreviewed_signals_stay_advisory() {
+        let mut report = DetailedProbeVerdict {
+            verdict: hearth_probe::ProbeVerdict {
+                detected: true,
+                tier: 4,
+                score: 9.3,
+                top_signal: "ACG_OBFUSCATED_EXEC".into(),
+                incomplete: false,
+                coverage_gaps: Vec::new(),
+            },
+            signals: vec![
+                signal("stage2", "ACG_FILELESS_MEMFD_EXEC", 9.0),
+                signal("stage2", "ACG_OBFUSCATED_EXEC", 8.5),
+                signal("stage2", "ACG_PERSIST_LOADER_HIJACK", 8.5),
+                signal("stage2", "ACG_STAGED_REMOTE_EXEC", 8.0),
+                signal("stage2", "new_unreviewed", 8.0),
+                signal("stage1", "ACG_PERSIST_ENV_DROPIN", 8.0),
+                signal("stage2", "ACG_PERSIST_ENV_DROPIN", 7.99),
+            ],
+        };
+        for yara in [true, false] {
+            assert_eq!(classify(&report, [1; 32], yara), Evidence::Review);
+        }
+        let code = "ACG_PERSIST_ENV_DROPIN";
+        for (severity, yara, dual) in [(8.0, true, false), (8.5, false, false), (8.5, true, true)] {
+            report.signals.insert(1, signal("stage2", code, severity));
+            assert_eq!(
+                classify(&report, [1; 32], yara),
+                Evidence::High {
+                    rule: Sha256::digest(code.as_bytes()).into(),
+                    content: [1; 32],
+                    dual,
+                }
+            );
+            report.signals.remove(1);
+        }
+        report.signals.insert(1, signal("stage2", code, 8.5));
+        report.verdict.incomplete = true;
+        assert_eq!(classify(&report, [1; 32], true), Evidence::Incomplete);
+    }
 
     fn candidate(seq: u64) -> (u64, Key) {
         (
