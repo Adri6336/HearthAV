@@ -53,3 +53,11 @@ After four warm-up cycles, a separate 256-cycle exercise alternated both Wayland
 ## Limits
 
 These are controller and transport simulations. They cannot prove real display placement, clipboard ownership, GNOME compatibility across versions, desktop service availability, detection rates or prompt delivery under load. The GTK check and write are separate desktop operations. A new selection can still arrive between them. Dismissing a review cannot recall a write already submitted to the desktop. History managers can retain earlier text and a paste can precede a notification. See the [integrated audit](hearth-audit.md) for separate system-level evidence.
+
+## Follow-up with an isolated X server
+
+The next phase starts at integrated revision `e060d69`. Unlike the earlier controller fixtures, this phase uses real X11 selection transfer, two independent GTK clients, the actual review drawer, and GLib event loops. Analysis remains simulated. The server is a fresh authenticated Xvfb display with TCP disabled, an empty temporary home, no inherited display or session bus and synthetic selections only.
+
+| ID | Observation before follow-up | Acceptance criterion |
+| --- | --- | --- |
+| C10 | The checks in `1724d72` passed once, including exact restoration of a 256 KiB UTF-8 selection and refusal of one extra byte. A repeat with new later cases exited with signal 11 after the paired privacy checks, before printing the boundary result. The phase and cause require isolation. | Supervise the clients outside GTK, collect a location without exposing clipboard text, compare against ordinary GTK transfers, repeat both boundary cases, and distinguish a harness fault from a product issue. No runtime edits pending attribution. |
