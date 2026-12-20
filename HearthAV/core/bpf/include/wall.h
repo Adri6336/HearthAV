@@ -48,7 +48,18 @@ struct hw_counters {
     __u64 sampled, dropped, denied, throttled, malformed, unattributed;
     __u64 xdp_observed, xdp_anomalies, xdp_dropped;
     __u64 shared, established, retransmits, refused_family;
+    __u64 neighbor_conflicts, xdp_replies;
 };
+// The ingress view has no process identity. A match is supplementary
+// telemetry, never authorization. Neither NAT nor cache churn is a denial.
+struct hw_tuple {
+    __u8 remote[16], local[16];
+    __u16 port, local_port;
+    __u8 protocol, family;
+    __u16 reserved;
+};
+struct hw_seen { __u64 ts; __u32 revision, reserved; };
+TRACK(hw_outgoing,struct hw_tuple,struct hw_seen,8192);
 struct hw_peer {
     __u64 cookie;
     __u8 remote[16];

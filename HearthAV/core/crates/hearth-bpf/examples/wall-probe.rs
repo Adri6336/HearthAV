@@ -97,8 +97,23 @@ fn drain(plane: &mut Plane) -> Vec<WallSample> {
 }
 
 fn loader() {
+    xdp_checks();
     let mut p = Plane::load_wall(&[1000], true, false, WallMode::Shadow).unwrap();
     assert!(p.wall_fd().is_some());
+    p.refresh_wall_interfaces().unwrap();
+    let ethernet = Path::new("/wall-ethernet").exists();
+    assert_eq!(
+        p.wall_stats().unwrap().xdp_interfaces,
+        usize::from(ethernet)
+    );
+    if ethernet {
+        assert_eq!(p.wall_stats().unwrap().xdp_skipped, 0);
+        println!("HEARTH_WALL_ETHERNET_PASS");
+    }
+    let pin = (2, ADDRESS.parse().unwrap(), [2, 0, 0, 0, 0, 1]);
+    p.replace_wall_neighbors(&[pin]).unwrap();
+    assert!(p.replace_wall_neighbors(&[pin, pin]).is_err());
+    p.replace_wall_neighbors(&[]).unwrap();
     signal("ready");
     wait("shadow-traffic");
     let local: u16 = fs::read_to_string("/run/client").unwrap().parse().unwrap();
@@ -169,6 +184,13 @@ fn loader() {
     assert!(p.wall_stats().unwrap().denied >= 2);
     p.wall_release(primary.cookie).unwrap();
     assert!(p.wall_release(primary.cookie).is_err());
+    assert_eq!(
+        p.wall_restrict(udp, WallAction::Throttle, ttl)
+            .unwrap_err()
+            .kind(),
+        ErrorKind::AlreadyExists
+    );
+    p.wall_release(udp.cookie).unwrap();
     p.wall_restrict(udp, WallAction::Throttle, ttl).unwrap();
     signal("released");
     wait("policed");
@@ -197,11 +219,117 @@ fn main() {
         .unwrap()
         .split_whitespace()
         .any(|word| word == "hearth_vm_fixture"));
-    assert!(!Path::new("/sys/class/net/eth0").exists());
+    assert_eq!(
+        Path::new("/sys/class/net/eth0").exists(),
+        Path::new("/wall-ethernet").exists()
+    );
     // SAFETY: getuid has no arguments.
     match unsafe { libc::getuid() } {
         980 => loader(),
         1000 => actor(),
         _ => panic!("guest fixture only"),
     }
+}
+
+// BPF_PROG_TEST_RUN exercises the ingress program on inert byte arrays in
+// the guest. The runner has no network adapter. Its default ifindex is lo.
+fn xdp_checks() {
+    use libbpf_rs::{MapCore, MapFlags, ObjectBuilder, ProgramInput};
+    let mut object = ObjectBuilder::default()
+        .open_memory(include_bytes!(concat!(env!("OUT_DIR"), "/plane.o")))
+        .unwrap();
+    for mut prog in object.progs_mut() {
+        let attach = prog.name() == "wall_xdp";
+        prog.set_autoload(attach);
+    }
+    let obj = object.load().unwrap();
+    let prog = obj.progs_mut().find(|p| p.name() == "wall_xdp").unwrap();
+    let map = |name: &str| obj.maps().find(|m| m.name() == name).unwrap();
+    let set = |mode: WallMode| {
+        map("hw_config")
+            .update(&[0; 4], &(mode as u32).to_ne_bytes(), MapFlags::ANY)
+            .unwrap()
+    };
+    let run = |b: &[u8]| {
+        prog.test_run(ProgramInput {
+            data_in: Some(b),
+            ..Default::default()
+        })
+        .unwrap()
+        .return_value
+    };
+    const PASS: u32 = 2;
+    const DROP: u32 = 1;
+    let mut tcp = [0u8; 60];
+    tcp[12..14].copy_from_slice(&0x0800u16.to_be_bytes());
+    tcp[14] = 0x45;
+    tcp[17] = 40;
+    tcp[23] = 6;
+    tcp[46] = 0x50;
+    tcp[47] = 3;
+    for mode in [WallMode::Off, WallMode::Shadow, WallMode::Autonomous] {
+        set(mode);
+        assert_eq!(run(&tcp), PASS);
+    }
+    set(WallMode::Strict);
+    assert_eq!(run(&tcp), DROP);
+    tcp[47] = 2;
+    assert_eq!(run(&tcp), PASS);
+    tcp[17] = 44;
+    tcp[46] = 0x60;
+    tcp[54..58].copy_from_slice(&[2, 4, 0x05, 0xb4]);
+    assert_eq!(run(&tcp), PASS);
+    tcp[55] = 8;
+    assert_eq!(run(&tcp), DROP);
+
+    let key = |family: u8, ip: &[u8]| {
+        let mut b = [0; 24];
+        b[0] = 1;
+        b[4] = family;
+        b[8..8 + ip.len()].copy_from_slice(ip);
+        b
+    };
+    let mac = [2, 3, 4, 5, 6, 7];
+    let val = [2, 3, 4, 5, 6, 7, 0, 0];
+    let mut arp = [0u8; 60];
+    arp[6..12].copy_from_slice(&mac);
+    arp[12..22].copy_from_slice(&[8, 6, 0, 1, 8, 0, 6, 4, 0, 2]);
+    arp[22..28].copy_from_slice(&mac);
+    arp[28..32].copy_from_slice(&[192, 0, 2, 1]);
+    map("hw_empty")
+        .update(&key(2, &arp[28..32]), &val, MapFlags::ANY)
+        .unwrap();
+    assert_eq!(run(&arp), PASS);
+    arp[24] ^= 1;
+    assert_eq!(run(&arp), DROP);
+    arp[31] = 2;
+    assert_eq!(run(&arp), PASS);
+    let mut v6 = [0u8; 86];
+    v6[6..12].copy_from_slice(&mac);
+    v6[12..15].copy_from_slice(&[0x86, 0xdd, 0x60]);
+    v6[19..22].copy_from_slice(&[32, 58, 255]);
+    v6[54] = 136;
+    v6[62..64].copy_from_slice(&[0xfe, 0x80]);
+    v6[77] = 1;
+    v6[78..80].copy_from_slice(&[2, 1]);
+    v6[80..86].copy_from_slice(&mac);
+    map("hw_empty")
+        .update(&key(10, &v6[62..78]), &val, MapFlags::ANY)
+        .unwrap();
+    assert_eq!(run(&v6), PASS);
+    v6[85] ^= 1;
+    assert_eq!(run(&v6), DROP);
+    set(WallMode::Shadow);
+    assert_eq!(run(&v6), PASS);
+    set(WallMode::Strict);
+    v6[20] = 43;
+    v6[54..58].copy_from_slice(&[59, 0, 0, 1]);
+    assert_eq!(run(&v6), DROP);
+    let stats = map("hw_counters")
+        .lookup(&[0; 4], MapFlags::ANY)
+        .unwrap()
+        .unwrap();
+    assert_eq!(&stats[104..112], &3u64.to_ne_bytes());
+    assert_eq!(&stats[64..72], &5u64.to_ne_bytes());
+    println!("HEARTH_WALL_XDP_PASS");
 }

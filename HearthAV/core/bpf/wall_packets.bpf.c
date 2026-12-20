@@ -111,6 +111,17 @@ static __noinline void hw_publish(struct __sk_buff *skb, struct hw_header *h,
     else HW_COUNT(sampled);
 }
 
+// Only fresh confirmations of a socket-originated flow can count
+// toward ingress cross-view totals. Keep keys private to this generation.
+static __noinline void hw_remember(const struct hw_header *h, __u32 revision) {
+    struct hw_tuple tuple = {.port=h->port,.local_port=h->local_port,
+        .family=h->family,.protocol=h->protocol};
+    __builtin_memcpy(tuple.local,h->local,16);
+    __builtin_memcpy(tuple.remote,h->remote,16);
+    struct hw_seen seen = {.ts=h->ts,.revision=revision};
+    bpf_map_update_elem(&hw_outgoing,&tuple,&seen,BPF_ANY);
+}
+
 // A throttle is a bounded 256 KiB/s egress policer. Keep control-only
 // frames moving. Never busy-wait, sleep, hold a socket lock or redirect.
 static __always_inline int hw_police(struct hw_flow *flow, __u64 now, __u32 bytes) {
@@ -154,6 +165,7 @@ static __always_inline int hw_packet(struct __sk_buff *skb, int ingress) {
     struct hw_flow *flow = bpf_map_lookup_elem(&hw_flows,&key);
     if (!flow || flow->revision != revision) {
         if (ingress) return 1;
+        hw_remember(&h,revision);
         struct hw_flow initial = {.revision=revision,.owner_start=h.start,.uid=h.uid};
         bpf_map_update_elem(&hw_flows,&key,&initial,BPF_ANY);
         flow = bpf_map_lookup_elem(&hw_flows,&key);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! Optional HearthWall probes share the existing native link inventory.
 //! The daemon remains the single writer for all configuration and policy.
-use super::{bad, clock, map, put, read, Plane, ZERO};
+use super::{bad, clock, map, put, read, wall_interfaces::Interfaces, Plane, ZERO};
 use hearth_abi::{WallSample, WallTarget};
 use libbpf_rs::{MapCore, Object, RingBuffer, RingBufferBuilder};
 use std::{
@@ -52,17 +52,19 @@ pub struct WallStats {
     pub xdp_observed: u64,
     pub xdp_anomalies: u64,
     pub xdp_dropped: u64,
+    pub xdp_replies: u64,
     pub neighbor_conflicts: u64,
 }
 
 pub(super) struct Wall {
     ring: RingBuffer<'static>,
+    pub(super) interfaces: Interfaces,
     receiver: Receiver<Option<WallSample>>,
-    mode: WallMode,
+    pub(super) mode: WallMode,
     revision: u32,
     valid_after: u64,
     rejected: u64,
-    rules: BTreeMap<u64, (WallTarget, u64)>,
+    rules: BTreeMap<u64, (WallTarget, WallAction, u64)>,
 }
 
 impl Wall {
@@ -82,6 +84,7 @@ impl Wall {
             ring: builder.build().map_err(Error::other)?,
             receiver,
             mode: WallMode::Off,
+            interfaces: Interfaces::default(),
             revision: 0,
             valid_after: 0,
             rejected: 0,
@@ -100,11 +103,14 @@ impl Wall {
         // Updating this one word invalidates every old rule synchronously.
         put(obj, "hw_config", &ZERO, &revision.to_ne_bytes())?;
         self.mode = mode;
+        // Interface coverage is supplementary. A device driver failure
+        // never disables the LSM, process controls or packet sample path.
+        let _ = self.interfaces.refresh(obj, mode);
         self.revision = revision;
         self.valid_after = u64::MAX;
         self.valid_after = clock(libc::CLOCK_MONOTONIC)?;
         let entries = map(obj, "hw_rules")?;
-        self.rules.retain(|cookie, (_, expiry)| {
+        self.rules.retain(|cookie, (_, _, expiry)| {
             *expiry = 0;
             entries.delete(&cookie.to_ne_bytes()).is_err()
         });
@@ -113,7 +119,7 @@ impl Wall {
 
     fn expire(&mut self, obj: &Object, now: u64) -> Result<()> {
         let entries = map(obj, "hw_rules")?;
-        self.rules.retain(|cookie, (_, expiry)| {
+        self.rules.retain(|cookie, (_, _, expiry)| {
             *expiry > now || entries.delete(&cookie.to_ne_bytes()).is_err()
         });
         Ok(())
@@ -217,7 +223,7 @@ impl Plane {
         };
         let data = read(&self.obj, "hw_counters", &ZERO)?;
         let (
-            [sampled, dropped, denied, throttled, malformed, unattributed, xdp_observed, xdp_anomalies, xdp_dropped, shared, established, retransmits, refused_family],
+            [sampled, dropped, denied, throttled, malformed, unattributed, xdp_observed, xdp_anomalies, xdp_dropped, shared, established, retransmits, refused_family, neighbor_conflicts, xdp_replies],
             [],
         ) = data.as_chunks::<8>()
         else {
@@ -236,13 +242,14 @@ impl Plane {
             established: count(established),
             retransmits: count(retransmits),
             refused_family: count(refused_family),
-            active: wall.rules.values().filter(|(_, end)| *end > now).count(),
-            xdp_interfaces: 0,
-            xdp_skipped: 0,
+            active: wall.rules.values().filter(|(_, _, end)| *end > now).count(),
+            xdp_interfaces: wall.interfaces.count(),
+            xdp_skipped: wall.interfaces.skipped,
             xdp_observed: count(xdp_observed),
             xdp_anomalies: count(xdp_anomalies),
             xdp_dropped: count(xdp_dropped),
-            neighbor_conflicts: 0,
+            neighbor_conflicts: count(neighbor_conflicts),
+            xdp_replies: count(xdp_replies),
         })
     }
 
@@ -261,7 +268,7 @@ impl Plane {
             .filter(|w| matches!(w.mode, WallMode::Autonomous | WallMode::Strict))
             .ok_or_else(|| bad("wall enforcement is inactive"))?;
         let now = clock(libc::CLOCK_BOOTTIME)?;
-        let expires = deadline(now, ttl)?;
+        let mut expires = deadline(now, ttl)?;
         let key = target_bytes(target)?;
         if !self.users.contains_key(&target.uid)
             || !owned(&read(&self.obj, "hw_flows", &key)?, target, wall.revision)
@@ -272,8 +279,19 @@ impl Plane {
             wall.expire(&self.obj, now)?;
         }
         match wall.rules.get(&target.cookie) {
-            Some((existing, end)) if *existing != target && *end > now => {
-                return Err(bad("another wall peer is active"))
+            Some((existing, previous, end)) if *end > now => {
+                if *existing != target {
+                    return Err(bad("another wall peer is active"));
+                }
+                if *previous == WallAction::Deny && action == WallAction::Throttle {
+                    return Err(Error::new(
+                        ErrorKind::AlreadyExists,
+                        "stronger wall restriction active",
+                    ));
+                }
+                if action == *previous {
+                    expires = expires.max(*end);
+                }
             }
             None if wall.rules.len() >= LIMIT => return Err(bad("wall response limit")),
             _ => {}
@@ -286,7 +304,7 @@ impl Plane {
         rule[24..44].copy_from_slice(&key[8..28]);
         rule[44..].copy_from_slice(&(action as u32).to_ne_bytes());
         put(&self.obj, "hw_rules", &target.cookie.to_ne_bytes(), &rule)?;
-        wall.rules.insert(target.cookie, (target, expires));
+        wall.rules.insert(target.cookie, (target, action, expires));
         Ok(())
     }
 
@@ -294,7 +312,11 @@ impl Plane {
     pub fn wall_release(&mut self, cookie: u64) -> Result<()> {
         let wall = self.wall.as_mut().ok_or_else(|| bad("wall unavailable"))?;
         let now = clock(libc::CLOCK_BOOTTIME)?;
-        if wall.rules.get(&cookie).is_none_or(|(_, end)| *end <= now) {
+        if wall
+            .rules
+            .get(&cookie)
+            .is_none_or(|(_, _, end)| *end <= now)
+        {
             return Err(Error::new(
                 ErrorKind::NotFound,
                 "no active wall restriction",
