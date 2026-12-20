@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Local user-only event history. Keep content and command lines out of the log."""
+from contextlib import suppress
 import json
 import os
 import sqlite3
@@ -87,10 +88,36 @@ def prepare():
         os.close(folder)
 
 
-def save(name, obj):
+def save(name, obj, *, durable=False):
+    """Publish private state. Only persistent settings need both syncs."""
     with tempfile.NamedTemporaryFile(mode="w", dir=STATE, delete=False) as tmp:
-        json.dump(obj, tmp, ensure_ascii=True)
-    os.replace(tmp.name, STATE / name)
+        try:
+            original = os.fstat(tmp.fileno())
+            if not _private_file(original):
+                raise RuntimeError("unsafe state file")
+            json.dump(obj, tmp, ensure_ascii=True)
+            tmp.flush()
+            if durable:
+                os.fsync(tmp.fileno())
+            candidate = os.lstat(tmp.name)
+            if not _private_file(candidate) or not os.path.samestat(original, candidate):
+                raise RuntimeError("state file changed before publication")
+            os.replace(tmp.name, STATE / name)
+        except BaseException:
+            # A different writer may have replaced the temporary name.
+            with suppress(OSError):
+                if os.path.samestat(os.fstat(tmp.fileno()), os.lstat(tmp.name)):
+                    os.unlink(tmp.name)
+            raise
+    if durable:
+        folder = os.open(STATE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(folder)
+            published = os.stat(name, dir_fd=folder, follow_symlinks=False)
+            if not _private_file(published) or not os.path.samestat(original, published):
+                raise RuntimeError("state file changed during publication")
+        finally:
+            os.close(folder)
 
 
 def load(name, default=None):
