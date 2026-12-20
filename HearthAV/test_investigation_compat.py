@@ -231,3 +231,63 @@ class OptionalHealth(LocalHistory):
         result = review.coverage()
         self.assertEqual(result["shield"], "stale")
         self.assertIsNone(result.get("shield_gaps"))
+
+
+class LegacyHistory(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("CREATE TABLE events(id INTEGER PRIMARY KEY,at INTEGER,level TEXT,path BLOB,reason TEXT,sha TEXT)")
+        self.db.executemany("INSERT INTO events VALUES(?,?,?,?,?,?)", (
+            (1, 10, "match", b"legacy-trap", OLD_MAJOR, ""),
+            (2, 20, "review", b"legacy-label", "fixture", ""),
+        ))
+        self.db.commit()
+
+    def query(self, name, **args):
+        self.db.execute("PRAGMA query_only=ON")
+        return audit.query(self.db, "hearthav_" + name, args, False)
+
+    def test_event_only_journal_keeps_known_findings_and_explicit_omissions(self):
+        before = list(self.db.iterdump())
+        for name, args in (("triage", {}), ("investigate", {"id": 1})):
+            result = self.query(name, **args)
+            self.assertFalse(result["integrity"]["valid"])
+            self.assertFalse(result["approvals_available"])
+            self.assertFalse(result["actions_available"])
+            self.assertIsNone(result["approved_rows"])
+            self.assertEqual(result["actions"], [])
+            self.assertEqual(result["counts"]["match"], 1)
+            text = review.render(result, {"heartbeat": "unavailable"})
+            for fragment in ("deception.major", "WARNING", "Approval history unavailable", "Response history unavailable"):
+                self.assertIn(fragment, text)
+            self.assertNotIn("legacy-label", text)
+            self.assertNotIn("legacy-trap", text)
+        self.assertEqual(list(self.db.iterdump()), before)
+
+    def test_partial_upgrade_does_not_hide_visible_records_or_offer_decisions(self):
+        self.db.execute("ALTER TABLE events ADD COLUMN safety_key TEXT")
+        self.db.execute("UPDATE events SET safety_key='event:2' WHERE id=2")
+        for name in ("summary", "list_events", "triage"):
+            view = self.query(name)
+            self.assertFalse(view["approvals_available"])
+        detail = self.query("get_event", id=2)
+        self.assertFalse(detail["decision"]["mcp_mark_eligible"])
+        self.assertNotIn("review_token", detail["decision"])
+        self.assertIsNone(detail["event"]["marked_safe"])
+        self.assertFalse(self.query("summary", safe_only=True)["approvals_available"])
+
+    def test_pre_rule_id_journal_with_intact_activity_still_verifies(self):
+        import decisions
+        self.db.execute("ALTER TABLE events ADD COLUMN safety_key TEXT")
+        decisions.initialize(self.db)
+        self.db.execute("ALTER TABLE events DROP COLUMN rule_id")
+        ledger.initialize(self.db)
+        self.db.commit()
+        with patch.object(ledger.guard, "local_anchor", return_value=None):
+            result = self.query("triage")
+        self.assertTrue(result["integrity"]["valid"])
+        self.assertTrue(result["actions_available"])
+        self.assertTrue(result["approvals_available"])
+        self.assertEqual(result["groups"][0]["focus"]["rule_id"], "deception.major")

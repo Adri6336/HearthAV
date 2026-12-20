@@ -216,8 +216,13 @@ def snapshot(db, args):
         # ledger.verify emits fixed issue codes, never the problematic raw data.
         integrity["issue"] = check["issue"]
     rule = "e.rule_id" if ledger.has_rule_ids(db) else "NULL"
-    sql = (f"SELECT e.id,e.at,e.level,e.path,e.reason,e.sha,{rule} AS rule_id,a.event_id AS approved FROM events AS e "
-           "LEFT JOIN approvals AS a ON a.key=e.safety_key ")
+    approvals = audit.has_approvals(db)
+    actions = {"seq", "at", "action", "actor", "data"} <= audit.columns(db, "activity")
+    approved = "a.event_id" if approvals else "NULL"
+    sql = (f"SELECT e.id,e.at,e.level,e.path,e.reason,e.sha,{rule} AS rule_id,{approved} AS approved "
+           "FROM events AS e ")
+    if approvals:
+        sql += "LEFT JOIN approvals AS a ON a.key=e.safety_key "
     labels = {}, {}
     records = [entry(row, labels) for row in db.execute(sql + "ORDER BY e.id DESC LIMIT ?", (WINDOW,))]
     if anchor and not any(r[0]["id"] == anchor for r in records):
@@ -234,11 +239,12 @@ def snapshot(db, args):
         "integrity": integrity,
         "retained": retained, "examined": len(records), "older_omitted": retained - len(records),
         "history_gap": bool(first and (first != 1 or last != retained)),
-        "approved_rows": sum(r[0]["approval_id"] is not None for r in records),
+        "approvals_available": approvals, "actions_available": actions,
+        "approved_rows": sum(r[0]["approval_id"] is not None for r in records) if approvals else None,
         "coverage_gaps": sum(r[0]["coverage_gap"] for r in records),
         "counts": {k: counts[k] for k in audit.LEVELS},
         "interpretation": (
-            "Counts include approvals. S and F labels apply only within this reply. S means the "
+            "Counts include any available approvals. S and F labels apply only within this reply. S means the "
             "same subject label, F the same recorded file digest. Proximity alone cannot show causation. "
             "Check the integrity and omissions before relying on a report."
         ),
@@ -249,7 +255,10 @@ def snapshot(db, args):
     else:
         view.update(triage(records, valid, limit))
         ids = {g["focus"]["id"] for g in view["groups"]}
-    view["actions"], view["actions_truncated"] = linked_actions(db, ids)
+        if not approvals:
+            for group in view["groups"]:
+                group["approved_rows"] = None
+    view["actions"], view["actions_truncated"] = linked_actions(db, ids) if actions else ([], False)
     # A request may still be in progress. Point out an unmatched request without
     # inferring process state. A backup timer can resume without a ledger record.
     pending = {}
@@ -336,6 +345,8 @@ def render(view, status):
         f"WARNING  History verification failed ({check['issue']}). Treat every row and approval as unverified."
     )
     fields = [(k, "unknown" if v is None else v) for k, v in status.items()]
+    approvals = (f"{view['approved_rows']} rows with recorded approvals." if view["approvals_available"]
+                 else "Approval history unavailable.")
     lines = [
         "HearthAV  |  " + title, "Generated " + view["as_of"] + "  |  UTC", "",
         "1. Check coverage", integrity,
@@ -345,8 +356,8 @@ def render(view, status):
         "Recorded counts reflect the last report. The major alert flag refers to its latest trap decision.",
         "",
         "2. Scope of this snapshot",
-        f"Examined {view['examined']} of {view['retained']} retained findings, including "
-        f"{view['approved_rows']} rows with approvals and {view['coverage_gaps']} incomplete checks.",
+        f"Examined {view['examined']} of {view['retained']} retained findings. "
+        f"{view['coverage_gaps']} incomplete checks. {approvals}",
         "  ".join(f"{k}={v}" for k, v in view["counts"].items()),
         f"Latest retained event #{view['latest_id'] or 'none'}. Older rows omitted from analysis = {view['older_omitted']}.",
         "Some IDs are missing." if view["history_gap"] else "No gaps found in retained IDs.",
@@ -379,12 +390,15 @@ def render(view, status):
             lines.extend([
                 "", describe(group["focus"]), "  " + group["focus"]["observation"],
                 f"  Findings {group['rows']}  |  Rules {group['rules']}  |  Incomplete {group['gaps']}  |  "
-                f"{group['approved_rows']} approved. {group['first_seen']} to {group['last_seen']}.",
+                + (f"{group['approved_rows']} approved. " if view["approvals_available"] else "")
+                + f"{group['first_seen']} to {group['last_seen']}.",
                 "  " + group["guidance"],
             ])
     lines.extend(["", "4. Recorded responses and decisions",
                   "Only retained actions explicitly linked to displayed IDs are shown. Manual vault actions may lack these links."])
-    if not view["actions"]:
+    if not view["actions_available"]:
+        lines.append("Response history unavailable. No program or file outcome can be confirmed.")
+    elif not view["actions"]:
         lines.append("No linked actions found. This cannot confirm that a program is stopped or a file is isolated.")
     for item in view["actions"]:
         lines.append(f"Sequence {item['sequence']}  {item['at']}  #{item['id']}  {item['action']}  {item['actor']}")

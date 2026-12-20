@@ -372,13 +372,22 @@ def record(row, details):
     return item
 
 
+def columns(db, table):
+    """Inspect older journal layouts without running migrations from a reader."""
+    return {row[0] for row in db.execute("SELECT name FROM pragma_table_info(?)", (table,))}
+
+
+def has_approvals(db):
+    return "safety_key" in columns(db, "events") and {"key", "event_id"} <= columns(db, "approvals")
+
+
 def event_decision(db, row):
     key = row["safety_key"] if "safety_key" in row.keys() else None
     rule_id = row["rule_id"] if "rule_id" in row.keys() else None
     return decisions.state(db, row["id"], key, row["level"], rule_id)
 
 
-def related(db, row, item):
+def related(db, row, item, *, decisions_available=True):
     # Correlate evidence without implying identical paths prove identical bytes.
     # PIDs are reusable, so only group observations in the same short window.
     if item["pid"] is not None:
@@ -398,7 +407,7 @@ def related(db, row, item):
     for other in rows[:20]:
         compact = record(other, False)
         ref = {k: compact[k] for k in ("id", "at", "level", "rule_id", "subject_ref")}
-        ref["marked_safe"] = event_decision(db, other)["marked_safe"]
+        ref["marked_safe"] = event_decision(db, other)["marked_safe"] if decisions_available else None
         refs.append(ref)
     return {"basis": basis, "events": refs, "truncated": len(rows) > 20}
 
@@ -537,7 +546,7 @@ def query(db, tool, args, details):
     if tool == "hearthav_activity":
         result.update(ledger.page(db, args.get("after_id", 0), args.get("limit", 20)))
         return result
-    upgraded = any(r[1] == "safety_key" for r in db.execute("PRAGMA table_info(events)"))
+    upgraded = result["approvals_available"] = has_approvals(db)
     if tool == "hearthav_get_event":
         row = db.execute("SELECT * FROM events WHERE id=?", (args["id"],)).fetchone()
         if row is None:
@@ -549,10 +558,14 @@ def query(db, tool, args, details):
                         "process. Its command line was not retained and PIDs can be reused.")
         elif event["kind"] == "bulk_activity":
             guidance = "Ask whether a bulk edit, copy or sync was expected at the recorded time."
-        status = event_decision(db, row)
+        available = (upgraded and {"marked", "actor", "repeats", "last_seen"} <= columns(db, "approvals")
+                     and {"seq", "key", "event_id", "at", "action", "actor", "repeats"} <= columns(db, "decision_history"))
+        status = (event_decision(db, row) if available else
+                  {"scope": None, "marked_safe": None, "mcp_mark_eligible": False})
         event["marked_safe"] = status["marked_safe"]
-        changes = decisions.trail(db, row["safety_key"]) if upgraded else []
-        result.update(event=event, related=related(db, row, event),
+        changes = decisions.trail(db, row["safety_key"]) if available else []
+        result.update(event=event, related=related(db, row, event, decisions_available=available),
+                      decision_history_available=available,
                       review_guidance=kernel_guidance(event["rule_id"]) or guidance,
                       decision=status, decision_history=changes)
         return result
@@ -566,9 +579,10 @@ def query(db, tool, args, details):
     conditions = ["id > ?", "id <= ?"]
     values = [after, through]
     result["safe_only"] = args.get("safe_only", False)
+    result["approval_integrity"] = ledger.verify(db)["valid"] if upgraded else None
     if result["safe_only"]:
         conditions.append("id IN (SELECT event_id FROM approvals)" if upgraded else "0")
-    elif upgraded and ledger.verify(db)["valid"]:
+    elif result["approval_integrity"]:
         conditions.append("NOT EXISTS (SELECT 1 FROM approvals WHERE key=events.safety_key)")
     if "levels" in args:
         conditions.append("level IN ("+",".join("?" for _ in args["levels"])+")")
@@ -601,7 +615,7 @@ def query(db, tool, args, details):
         page = []
         for row in rows[:size]:
             item = record(row, details)
-            item["marked_safe"] = result["safe_only"]
+            item["marked_safe"] = result["safe_only"] if result["approval_integrity"] else None
             page.append(item)
         more = len(rows) > size
         result.update(events=page, has_more=more, next_after_id=page[-1]["id"] if more else through)
