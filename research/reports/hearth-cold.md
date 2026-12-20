@@ -41,3 +41,28 @@ At 400 ms, 19/24 system-bytecode and 23/24 empty-prefix pairs favored the candid
 Before adoption, use elapsed wall-clock waits of 350 and 400 ms substituting only for native loading. Start the synthetic timer when the parser starts and sleep for any remaining interval before completing the quarantine import. Randomize 12 active and four identical-code pairs for each setup and wait, balancing order. Include the delayed import cost. The no-overlap control remains relevant if these timers overstate actual independent overlap. Report each bytecode configuration separately and never infer guest timing from synthetic values.
 
 The integration owner refined the guest-test decision before the elapsed-time results. Use the mean of the paired median gains across independent runs at the two waits. Require at least 10 ms for normal system bytecode, at least 15 ms uncached, consistent positive direction and a gain above the typical same-code control variation for the normal configuration. Use two independent 128-interpreter blocks (seeds 46 and 47), with 12 active and four A/A pairs per wait and configuration in each block. Compare the mean absolute A/A median with the corresponding gain and disclose individual medians. A candidate failing this test should stay a research finding. Passing it permits guest validation subject to import-failure safety and maintainability.
+
+## C1 elapsed-time results and decision
+
+Each block ran 128 fresh interpreters. For each of four configurations (two bytecode settings and two waits), each quarter of a block contained three candidate pairs and one same-source pair. The order within the quarter was shuffled with Python `random.Random` using the block seed. Which source ran first alternated separately within each configuration and pair type. The child used a private empty HOME, `/usr/bin/python3 -IBS`, the source directory on the import path and, in the uncached condition only, an empty private bytecode prefix. No cache was dropped or warmed for a chosen file. The real parser import ran between the two timer readings. The child waited for any remainder of the fixed interval, then finished importing quarantine support. Every active pair completed both parser imports within the selected interval. This design isolates Python work under a timer. A timer does not consume resources like a real engine.
+
+Wall times are in milliseconds. The before and after columns are medians within each group of 12 active pairs. Gain is the median of within-pair differences, so it need not equal the difference between the before and after columns. A/A reports the signed paired median of the four same-source controls.
+
+| Block | Configuration | Wait | Before | After | Gain | Positive pairs | A/A |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 46 | System | 350 | 501.080 | 492.373 | 11.460 | 10/12 | 10.077 |
+| 46 | System | 400 | 546.335 | 542.907 | 6.604 | 8/12 | −2.343 |
+| 47 | System | 350 | 523.997 | 500.378 | 21.632 | 8/12 | −24.794 |
+| 47 | System | 400 | 562.730 | 550.921 | 0.944 | 7/12 | −9.266 |
+| 46 | Uncached | 350 | 788.506 | 729.460 | 43.920 | 10/12 | −27.333 |
+| 46 | Uncached | 400 | 829.145 | 741.065 | 53.165 | 11/12 | −7.406 |
+| 47 | Uncached | 350 | 833.905 | 759.719 | 47.198 | 11/12 | 11.860 |
+| 47 | Uncached | 400 | 855.477 | 800.917 | 67.281 | 10/12 | 26.673 |
+
+**Decision — retain the existing startup order.** System bytecode produced a mean paired-median gain of 10.160 ms across the four elapsed-time cells, below the 11.620 ms mean absolute A/A median. The timing criterion therefore failed despite a positive direction in 33/48 pairs. The uncached mean gain of 52.891 ms exceeded 18.318 ms of corresponding control variation, with 42/48 positive pairs. This separate result does not establish the same advantage on normal installations. The four controls per cell give a coarse noise reference. These results do not establish that the true effect is zero.
+
+The shared host was also running emulated guests. CPU availability, scheduling and cache state varied. Each comparison is local to this Python build and checkout. No imports from the installed AV, native scanner launch, real response, process control or change to the guest tests occurred. Across both modeled and elapsed experiments, 512 fresh interpreter runs were measured. None of these synthetic results replaces a measured file-close to isolation time.
+
+An in-memory feasibility check used only mock scanner, readiness, claim and quarantine calls. The candidate retained two authorization callbacks, kept import errors, syntax errors, I/O errors, runtime errors, value errors and SQLite errors from consuming a request, and withheld warm readiness if support failed to load. This required additional startup failure handling. No candidate was committed. The potential benefit under normal bytecode did not clear the noise criterion, so the extra failure cases and maintenance burden are unwarranted.
+
+I46 remains open. Keep the 1,019.44 ms observation. If revisiting the goal, collect per-phase elapsed timings on a quiet guest host for normal and uncached installations, separating file-close notification, responder launch, preflight, independent engine readiness, confirmation and durable isolation. Continue checking exact refusal paths, user consent, worker deadlines and integrity evidence. Do not interpret this study as a new latency guarantee.
