@@ -831,6 +831,27 @@ scanner.test_engine = Mock()
             with self.assertRaises(ValueError):
                 core.decode(io.BytesIO(damaged), pins)
 
+    def test_failed_cleanup_commands_still_restore_previous_core_files(self):
+        previous = {"previous": b"fixture"}
+
+        def system(action, *args, check=True):
+            if not check and action == "disable":
+                raise subprocess.TimeoutExpired(action, 180)
+            if not check and action == "stop":
+                raise FileNotFoundError("systemctl")
+            return Mock(returncode=0)
+
+        with patch.object(core, "desktop_account", return_value=True), patch.object(
+                core.pwd, "getpwnam", side_effect=KeyError), patch.object(os.path, "lexists", return_value=False), \
+                patch.object(core, "inventory", return_value=previous), patch.object(
+                core, "firewall_handle", return_value=None), patch.object(core, "system", side_effect=system) as commands, \
+                patch.object(core, "publish", side_effect=[ValueError("publish failed"), None]) as publish:
+            with self.assertRaisesRegex(ValueError, "publish failed"):
+                core.change("remove", 1000)
+        self.assertEqual(commands.call_args_list[-2:], [call("disable", "--now", core.SERVICE, check=False),
+                                                       call("stop", "hearth-recovery.service", check=False)])
+        self.assertEqual(publish.call_args_list, [call({}), call(previous, enabled=True, active=True)])
+
     def test_receipt_binds_account_settings_and_code(self):
         files = {path: b"fixture" for path in (*core.FILES, *core.SETTINGS)}
         receipt = core.receipt(files, 1000)

@@ -4,6 +4,7 @@
 The builder pins the binary payload here. The privileged process runs in / with
 Python -IBS, reads only those bytes from stdin and never imports the desktop.
 """
+from contextlib import suppress
 import fcntl
 import hashlib
 import json
@@ -237,8 +238,11 @@ def change(action, uid):
                 command("/usr/sbin/nft", "delete", "table", "inet", "handle", handle)
             archive_state()
     except BaseException:
-        system("disable", "--now", SERVICE, check=False)
-        system("stop", "hearth-recovery.service", check=False)
+        # Even check=False can raise on a timeout or a missing executable.
+        # Attempt both stops and always reach file restoration.
+        for args in (("disable", "--now", SERVICE), ("stop", "hearth-recovery.service")):
+            with suppress(OSError, subprocess.SubprocessError):
+                system(*args, check=False)
         publish(previous, enabled=enabled, active=active)
         if not previous:
             archive_state()
