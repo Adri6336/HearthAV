@@ -171,6 +171,74 @@ class DataControl(unittest.TestCase):
 
 
 class Gnome(unittest.TestCase):
+    def bridge(self):
+        clip = bash_gnome.Clipboard.__new__(bash_gnome.Clipboard)
+        clip.serial, clip.sending = 1, False
+        clip.pending = clip.queued = clip.value = clip.bus = None
+        clip.changed, clip.lost, clip.input, clip.output = Mock(), Mock(), Mock(), Mock()
+        clip.cancel = bash_gnome.Gio.Cancellable()
+        self.addCleanup(clip.close)
+        return clip
+
+    def test_serializes_output_and_only_sends_current_decision(self):
+        clip = self.bridge()
+        clip.write("", Mock())
+        for serial in (2, 3):
+            clip.event(serial, "Blue label")
+            clip.write("", Mock())
+        clip.output.write_all_async.assert_called_once()
+        clip.sent(clip.output, None)
+        self.assertEqual(clip.output.write_all_async.call_count, 2)
+        data = clip.output.write_all_async.call_args.args[0]
+        self.assertEqual(json.loads(data), ["write", 3, ""])
+        clip.event(4, "Green label")
+        clip.write("", Mock())
+        clip.close()
+        clip.sent(clip.output, None)
+        self.assertEqual(clip.output.write_all_async.call_count, 2)
+
+    @patch.object(GLib, "timeout_add", return_value=42)
+    def test_expired_confirmation_releases_only_latest_read_and_skips_late_echo(self, timer):
+        clip = self.bridge()
+        done, old, current = Mock(), Mock(), Mock()
+        clip.write("pwd", done)
+        clip.read(set(), old)
+        clip.read(set(), current)
+        delay, expire = timer.call_args.args
+        self.assertEqual(delay, 2500)
+        self.assertFalse(expire())
+        done.assert_called_once_with(False)
+        old.assert_not_called()
+        current.assert_called_once_with(None)
+        self.assertIsNone(clip.pending)
+        clip.event(2, "pwd", True)
+        clip.changed.assert_not_called()
+        self.assertIsNone(clip.value)
+        clip.event(3, "Blue label")
+        clip.changed.assert_called_once_with()
+
+    def test_cancelled_or_disconnected_bridge_cannot_resume(self):
+        clip = self.bridge()
+        clip.write("", Mock())
+        clip.input.read_line_finish_utf8.return_value = (None, 0)
+        clip.received(clip.input, None)
+        self.assertIsNone(clip.pending)
+        self.assertTrue(clip.cancel.is_cancelled())
+        clip.input.read_line_finish_utf8.return_value = ('[2, "Blue label"]', 17)
+        clip.received(clip.input, None)
+        clip.changed.assert_not_called()
+        clip.lost.assert_called_once_with()
+        clip.input.read_line_async.assert_not_called()
+
+    def test_failed_output_cancels_confirmation(self):
+        clip = self.bridge()
+        clip.output.write_all_async.side_effect = GLib.Error("unavailable")
+        clip.write("", Mock())
+        self.assertTrue(clip.cancel.is_cancelled())
+        self.assertIsNone(clip.pending)
+        clip.lost.assert_called_once_with()
+
+
     @patch.object(bash_gnome, "HERE", Path("/usr/lib/hearthav"))
     @patch.object(bash_gnome, "bundle")
     @patch.object(bash_gnome.subprocess, "run")
