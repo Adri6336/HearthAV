@@ -125,16 +125,33 @@ def system(*argv, check=True):
     return command("/usr/bin/systemctl", *argv, check=check)
 
 
-def firewall_handle():
-    # Never flush a ruleset, or delete someone else's table by name.
+def firewall_handle(previous=None):
+    # Only use a CLI covered by the verified current edition's receipt.
+    # nft 1.0.2 can omit the table comment in JSON. The engine checks the
+    # kernel marker and handle in a single dump even after daemon shutdown.
+    if previous and SYSTEM/GATE in previous:
+        cli = Path("/usr/bin/hearth-ctl")
+        if cli not in previous:
+            raise ValueError("Missing verified firewall client")
+        reply = subprocess.check_output([str(cli), "firewall-handle"], timeout=10)
+        if reply == b"absent\n":
+            return None
+        number = reply.removesuffix(b"\n")
+        if (not 1 <= len(number) <= 20 or not number.isdigit() or number.startswith(b"0")
+                or reply != number+b"\n" or int(number) >= 1 << 64):
+            raise ValueError("Unrecognized firewall handle")
+        return number.decode("ascii")
+    # Fresh install or a legacy client. Refuse any unmarked table.
     nft = "/usr/sbin/nft"
     result = subprocess.check_output([nft, "-j", "-a", "list", "tables"], timeout=10)
     for item in json.loads(result)["nftables"]:
         table = item.get("table", {})
         if table.get("family") == "inet" and table.get("name") == "avfw":
-            if table.get("comment") != "HearthAV unified firewall v1":
+            handle = table.get("handle")
+            if (table.get("comment") != "HearthAV unified firewall v1"
+                    or type(handle) is not int or not 0 < handle < 1 << 64):
                 raise ValueError("Unrecognized firewall table")
-            return str(int(table["handle"]))
+            return str(handle)
     return None
 
 
@@ -298,7 +315,7 @@ def change(action, uid, wall="off", gate="off"):
         if wall != "off" and ("bpf" not in modes or wall == "autonomous" and restricted):
             raise ValueError("This kernel or firewall cannot provide the requested HearthWall mode")
         files.update((path, value) for path, value in additions.items() if path in SETTINGS)
-        if previous.get(CONFIG/"firewall") == b"enabled\n" and restricted and firewall_handle():
+        if previous.get(CONFIG/"firewall") == b"enabled\n" and restricted and firewall_handle(previous):
             raise ValueError("Review existing HearthAV firewall rules before changing policy")
         files[RECEIPT] = receipt(files, uid)
         if files == previous and not system("is-active", "--quiet", SERVICE, check=False).returncode:
@@ -342,7 +359,7 @@ def switch(files, previous, apply):
             activate(enabled, active)
             raise
     try:
-        handle = firewall_handle() if not files else None
+        handle = firewall_handle(previous) if not files else None
         apply(files)
         if not files:
             if handle:

@@ -149,6 +149,27 @@ class Upgrade(unittest.TestCase):
             state["gate"]["healthy"] = False
             self.assertIn("HearthGate could not confirm", setup.completion(opts)[0])
 
+    @patch.object(core.subprocess, "check_output")
+    def test_removal_uses_only_receipted_client_and_exact_verified_handle(self, check):
+        previous = {core.SYSTEM/core.GATE: b"unit", Path("/usr/bin/hearth-ctl"): b"client"}
+        check.return_value = b"17\n"
+        self.assertEqual(core.firewall_handle(previous), "17")
+        check.assert_called_once_with(["/usr/bin/hearth-ctl", "firewall-handle"], timeout=10)
+        check.return_value = b"absent\n"
+        self.assertIsNone(core.firewall_handle(previous))
+        for reply in (b"", b"0\n", b"-1\n", b"01\n", b"2", b"3\n4\n", b"18446744073709551616\n"):
+            check.return_value = reply
+            with self.subTest(reply=reply), self.assertRaises(ValueError):
+                core.firewall_handle(previous)
+        check.reset_mock()
+        with self.assertRaises(ValueError):
+            core.firewall_handle({core.SYSTEM/core.GATE: b"unit"})
+        check.assert_not_called()
+        check.return_value = b'{"nftables":[{"table":{"name":"avfw","family":"inet","handle":2}}]}'
+        with self.assertRaises(ValueError):
+            core.firewall_handle({Path("/usr/bin/hearth-ctl"): b"legacy"})
+        check.assert_called_once_with(["/usr/sbin/nft", "-j", "-a", "list", "tables"], timeout=10)
+
     def test_missing_companion_rejected_for_a_current_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
