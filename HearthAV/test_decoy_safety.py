@@ -40,7 +40,11 @@ class DecoySafety(unittest.TestCase):
         tcp.bind.side_effect = unix.bind.side_effect = PermissionError("denied")
         mgr = self.manager(tcp, unix)
         self.assertEqual(mgr.summary()["active_listeners"], 0)
+        self.assertEqual(mgr.summary()["requested_listeners"], 2)
+        self.assertEqual(mgr.summary()["listener_status"], {"tcp": "unavailable", "unix": "unavailable"})
+        self.assertTrue(mgr.summary()["coverage_incomplete"])
         mgr.close()
+        self.assertEqual(mgr.summary()["listener_status"], {"tcp": "disabled", "unix": "disabled"})
         tcp.close.assert_called_once_with()
         unix.close.assert_called_once_with()
 
@@ -230,6 +234,8 @@ class DecoySafety(unittest.TestCase):
 
     def test_lost_watch_and_read_failure_update_live_counts(self):
         mgr = self.manager()
+        self.assertEqual(mgr.summary()["requested_listeners"], 0)
+        self.assertEqual(mgr.summary()["listener_status"], {"tcp": "disabled", "unix": "disabled"})
         self.assertFalse(mgr.summary()["coverage_incomplete"])
         wd = next(wd for wd, meta in mgr.wd_map.items() if meta["path"] == self.config)
         mgr._handle_inotify_event(wd, d.IN_IGNORED, 100)
@@ -391,6 +397,30 @@ class DecoySafety(unittest.TestCase):
         mgr.close()
         self.assertEqual(d.cleanup(self.state), 2)
         self.assertEqual(self.config.read_bytes(), b"user-edited")
+
+    def test_partial_endpoint_update_retries_after_restart(self):
+        tcp, unix = Mock(), Mock()
+        tcp.getsockname.return_value = ("127.0.0.1", 30001)
+        unix.bind.side_effect = PermissionError("denied")
+        write = os.pwrite
+
+        def update(fd, content, offset):
+            if b"service_endpoint" in content:
+                raise PermissionError("temporary error")
+            return write(fd, content, offset)
+
+        with patch.object(os, "pwrite", side_effect=update):
+            mgr = self.manager(tcp, unix)
+            self.assertFalse(mgr.summary()["listener_config_current"])
+            mgr.close()
+        saved = d._load_manifest(self.state, mgr.key)
+        self.assertEqual(saved["tcp_port"], 30001)
+        self.assertNotIn(b"127.0.0.1:30001", self.config.read_bytes())
+        second = self.manager(tcp, unix)
+        self.assertTrue(second.summary()["listener_config_current"])
+        second.close()
+        self.assertIn(b"127.0.0.1:30001", self.config.read_bytes())
+        self.assertEqual(d.cleanup(self.state), 3)
 
     def test_cleanup_preserves_identical_copy_and_shared_files(self):
         copy = self.config.with_name("saved")

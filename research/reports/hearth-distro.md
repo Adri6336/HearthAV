@@ -56,3 +56,62 @@ P16 follow-up found that `decoy retire` promises activation after a wait. The ru
 - **P20, medium.** A failed package database query was interpreted as 12 missing APT dependencies or 11 missing DNF dependencies, with one process per package. The Pop!_OS guided APT probe took 392 ms in one local trial. One read-only batch with the same packages and one extra absent fixture took 32 ms. Verify one bounded batch per platform, preserve exactly the missing package list in plan order and stop before authorization on malformed responses or unavailable tools. Include native, foreign and architecture-independent packages. Follow [dpkg-query exit status and format](https://manpages.debian.org/trixie/dpkg/dpkg-query.1.en.html) and [RPM package query output](https://rpm.org/docs/6.0.x/man/rpm.8).
 - **P21, medium.** A simulated system-owned desktop receipt containing a JSON array or null raised an uncaught AttributeError. A receipt with only a floating-point account number incorrectly indicated ownership. Stop with a controlled explanation unless the receipt has the original account and inventory format. Retain the existing verification of actual files at the administrator step.
 - **P22, high.** A simulated failed core removal followed by a timeout in the first service cleanup bypassed all remaining rollback, including restoration of the former application files. Attempt each cleanup independently, restore the prior inventory and service settings and report that maintenance failed. Do not claim a running replacement after incomplete rollback.
+
+### Packaging controls after the first combined rerun
+
+- **P12, release follow-up.** The unchanged signed installer has SHA-256 `fb896721e3063be0a009a3ee0e74d15f83075a9bf62e903b57a1a9967c1b36b3`. Extracting only its Python files and SVG assets into a temporary home and running its exact check with a mock engine returned 1 with the same missing `desktop.GdkPixbuf` error. No installer transaction was run for this artifact. Its `--version` string is also the rebuilt branch’s version. The signed release requires a new build, validation and a separate release decision.
+- **P23, medium.** The [single-account boot service](../../HearthAV/system/hearthav-monitor@.service) permits Unix sockets and writes under the private state directory. It denies TCP sockets and makes the rest of the home read-only. A simulated boot policy therefore rejected both attempted listeners, because the Unix path was in the cache directory. The guided user service has neither restriction. Preserve the sandbox, keep Unix monitoring where permitted, distinguish unavailable and intentionally unsupported capabilities, and retain the guided configuration and file watches.
+- **P24, medium.** A collision at the Unix endpoint caused the monitor to choose a new path. An injected read-only filesystem error on updating the synthetic configuration left that file pointing to the old location. Both the initial and the next startup described the listener as fully covered. Preserve the unrelated file, report partial coverage, retry failed work on restart and keep the earlier saved endpoint if no changes can be applied.
+
+## Results and scope
+
+The corrections through `d9f5264` are local source changes. The [integration journal](hearth-audit.md) identifies the combined builds and final guest results. These controls demonstrate behavior under the conditions below. They do not estimate real-world detection rates or prove resistance to advanced intrusions.
+
+### Compatibility evidence
+
+| Platform | Kind of evidence | Result and limits |
+| --- | --- | --- |
+| Ubuntu 24.04.5, Debian 13 and Fedora 45 Cloud, x86-64 | Fresh KVM guests run by the integration team, [image identifiers](../../HearthAV/VM-SETUP.md) | Each failed the baseline installation at the GTK icon check. No core, user monitor or app remained. After retrying with the distribution build from `890ce21`, all three passed the [installed-state checks](../../HearthAV/vm/desktop_lifecycle.py). The background alert fired. A manual scan detected all three EICAR controls, including nested ZIP, and left the ordinary file unflagged. Quarantine and restore preserved its bytes and mode 0640. The retry used the dependencies installed by the baseline attempts. Fedora Cloud with a test desktop does not validate every Workstation configuration. |
+| SteamOS recovery environment, x86-64 | KVM guest with rootless Podman run by the integration team | The `890ce21` installer completed the initial home-only setup. Scanner and updater container arguments were also checked in isolation. No claim of native system monitoring or physical Steam Deck testing. |
+| Pop!_OS 22.04, x86-64 | Local, unprivileged, isolated files and live Linux APIs | Real package reads, GTK SVG decoding, temporary Debian archives, file watches, Unix sockets, localhost TCP and the staged scanner test passed. No replacement of the existing host installation. |
+| Mint, Ubuntu/Pop!_OS derivatives, mixed ID_LIKE values, read-only Fedora variants | Simulated release and manager data | Primary IDs and unambiguous families route to APT or DNF. Ambiguous, unknown and known immutable profiles stop. SteamOS uses its separate container path. These are planning checks. |
+| arm64, ppc64le, riscv64 | Modeled APT architecture names and code review | Native package records are distinguished from foreign-architecture packages. No native execution or CPU compatibility verdict. The guided core and Bash inspector native helpers target x86-64. Arch and openSUSE portable builds remain untested here. |
+
+The unsigned baseline installer from `259828d` was `1799d195dc20cc2f8efc738a0660e5d3ddbd10a2cd4799614a1e1470e7f6e1e8`. The distribution-only installer from `890ce21` was `1625a15294f68937800810128137bf2146633793c24f039b16f8ff4e7f1bc28a`. The later local suite uses `d9f5264`. Do not extrapolate an earlier guest pass to later code or the signed download.
+
+### Checks against the acceptance criteria
+
+| IDs | Corrections and controls |
+| --- | --- |
+| P1, P5, P7, P9 | Simulated authorization, definition and package failures leave no new decoys. Initial provisioning follows package success and precedes service activation. Guided components block overlapping installation. A changed launcher stops migration. Removal explicitly stops both user units. The inspector timer detects replacement, removal and in-place edits. Only mocked clipboard data was used. |
+| P2, P3 | A single [systemctl show](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html) snapshot distinguishes missing, disabled, static and active services. All three clean native guests returned status 0 with three not-found blocks. After package installation the daemon was enabled and active and both alternatives were disabled and inactive. Across 64 modeled enabled/active combinations with current definitions, five needed no work, 19 reached a consistent state after simulated repair and 40 stopped for administrator review. The single-account package requires the daemon alone. |
+| P4, P6, P20 | Guided setup queries dependencies in one batch and refuses ambiguous records. A Fedora 45 guest RPM fixture returned exit 1 for one missing package and exit 2 for two, with both installed names and missing diagnostics in stdout. Modeled APT/DNF errors, missing tools and timeouts stop before authorization. Optional launcher bytecode must match CPython 3.10. The ordinary build keeps its broader interpreter compatibility. |
+| P8, P13, P14, P21, P22 | Inventory checks repeat around confirmation and service changes. Removal unlinks recognized entries individually. Independent files and edited launchers survive the tested transitions. Malformed receipts stop with a controlled message. In the simulated rollback a timeout and a missing command did not skip restoring the previous files and settings. A real service manager outage can still prevent restart. |
+| P10, P11, P15 | Short writes, failed publication and independent replacements preserve unrelated files. Failed initial publication rolls back new unchanged files. A missing or damaged key, corrupt inventory and special file fail safely. Repeated identical provisioning performs no state-file publication. |
+| P12 | The isolated staged check uses the GTK image loader directly and fails when the SVG is removed. With the checkout’s existing native worker and a temporary home, the actual scanner check passed clean text, EICAR, compressed EICAR, embedded reviews, limits and signature precedence on ClamAV 1.5.5 with 3,628,218 signatures, daily 28217 and Landlock ABI 10. |
+| P16, P17 | Status is read-only, uses a current top-level monitor report, and distinguishes saved enrollment from live watches. Denied registration gives zero live files. Injecting two [kernel queue overflow notifications](https://man7.org/linux/man-pages/man7/inotify.7.html) generated one coverage warning and a count of two notifications, with zero threat signals. The number of lost events is unknown. |
+| P18, P19 | One poll reads at most 512 bytes of file notifications and accepts at most eight connections per listener. A synthetic 65-record queue delivered 32, 32 and one record in order. Two queues of 64 mocked clients each drained in eight cycles, with every client closed once. A shared 25 ms monotonic budget for optional PID searches preserved three unattributed observations when the fake clock expired. It is a cooperative budget, with no hard deadline on system calls. Sustained load can still overflow queues. |
+| P23, P24 | The single-account installer selects a Unix endpoint in the private service state directory. Existing generated configuration moves only after successful replacement publication and revalidation. The boot profile reports unsupported TCP, while the guided profile requests both protocols. A real temporary Unix connection produced the expected trap signals and the socket was removed on shutdown. Separate mocks exercised denied listeners, a read-only home, name collisions, partial endpoint writes and restart recovery. The real socket check ran under a modeled profile outside systemd. |
+
+### Reproduction and resource checks
+
+Run the focused suite as an ordinary user from `HearthAV/` with the native helpers present and permission to use localhost and temporary Unix sockets. The combined rerun on `d9f5264` passed all 144 tests in 47.460 seconds. The sandbox initially denied live socket creation. Rerunning the same local integration tests with socket access passed. Package actions, authorization and service transitions remained simulated.
+
+```sh
+python3 -B -W error::ResourceWarning -m unittest \
+  test_setup_desktop test_install_lifecycle test_bash_inspector.Watcher \
+  test_lsm_package test_security.Packaging test_decoy_safety test_deception \
+  test_resilience.Resilience.test_slow_initial_download \
+  test_resilience.Resilience.test_system_updater_stops_for_review_before_any_conflict \
+  test_resilience.Resilience.test_refreshes_sudo_after_wait_before_staging \
+  test_resilience.Resilience.test_missing_signatures_timeout_and_stopped_updater
+```
+
+For P20, warm both implementations once, then alternate which runs first in 11 successive pairs. Measure wall time with `time.perf_counter()` for the 12-name unified APT list, including `nftables`. Compare the original per-package query from `259828d` with `setup_desktop.missing("apt", True)`. All 22 lists identified exactly `libclamav-dev`, `libssl-dev`, `gir1.2-gtklayershell-0.1` and `nftables`, in order.
+
+| Local APT planning | Processes per probe | Median | Range |
+| --- | ---: | ---: | ---: |
+| Baseline | 12 | 439.4 ms | 411.2–491.2 ms |
+| Batched | 1 | 38.3 ms | 32.9–47.1 ms |
+
+This measures local package discovery only. It excludes downloading, compiling and scanning. Two temporary builds of the scanner-only setup bundle matched SHA-256 `363e13ed1874f5846de80660620e797638f2c016eb7bad2d4c4b7dbc78ee6784`, and both temporary Debian test packages matched `a0bef8b94d03b054208090fbb43d092d01c4dd463905bc5a78e7ed3118b90405`. The setup bundle included the new FreshClam helper byte-for-byte. The system installer imported it under isolated Python with site packages off. The [release builder](../../build-release.sh) includes tracked installer sources. No signed file or native release binary was replaced.

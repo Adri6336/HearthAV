@@ -456,7 +456,7 @@ def main():
         # this account only once the package is actually installed.
         try:
             import deception
-            deception.provision(home, state_folder(home, user.pw_uid, create=False))
+            deception.provision(home, state_folder(home, user.pw_uid, create=False), boot_service=True)
         except (OSError, ValueError):
             receipt("decoys_incomplete")
         activate(monitor, layout)

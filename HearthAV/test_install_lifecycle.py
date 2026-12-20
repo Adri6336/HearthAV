@@ -110,12 +110,106 @@ class SystemLifecycle(unittest.TestCase):
 
         def activate(*_):
             self.assertEqual(len(self.decoys()), 3)
+            manifest = deception._load_manifest(self.state, deception._stored_key(self.state))
+            self.assertEqual(Path(manifest["unix_socket"]).parent, self.state)
             raise ValueError("stop before live health check")
 
         installer.staged_install.side_effect = stage
         installer.activate.side_effect = activate
         with self.assertRaisesRegex(ValueError, "stop before"):
             self.install()
+
+    def test_boot_endpoint_migration_preserves_prior_files_on_failure(self):
+        original = deception.provision(self.home, self.state)
+        self.assertEqual(Path(original["unix_socket"]).parent, self.home/".cache")
+        previous = {path: path.read_bytes() for path in self.decoys()}
+        key = deception._stored_key(self.state)
+        with patch.object(deception, "_save_manifest", side_effect=OSError("failed")), self.assertRaises(OSError):
+            deception.provision(self.home, self.state, boot_service=True)
+        self.assertEqual(deception._load_manifest(self.state, key), original)
+        self.assertEqual({path: path.read_bytes() for path in self.decoys()}, previous)
+        with patch.object(deception, "_create_exclusive", return_value=None):
+            self.assertEqual(deception.provision(self.home, self.state, boot_service=True), original)
+        updated = deception.provision(self.home, self.state, boot_service=True)
+        self.assertEqual(Path(updated["unix_socket"]).parent, self.state)
+        self.assertEqual(len(self.decoys()), 3)
+        config, = self.decoys() - set(previous)
+        self.assertIn(os.fsencode(updated["unix_socket"]), config.read_bytes())
+        self.assertEqual(deception.provision(self.home, self.state, boot_service=True), updated)
+        self.assertEqual(deception.cleanup(self.state), 3)
+
+    def test_boot_endpoint_migration_preserves_independent_edits(self):
+        original = deception.provision(self.home, self.state)
+        config = Path(next(i["path"] for i in original["decoys"] if i["role"] == "config_cred"))
+        save = deception._save_manifest
+
+        def publish(*args):
+            config.write_bytes(b"personal file")
+            save(*args)
+
+        with patch.object(deception, "_save_manifest", side_effect=publish):
+            updated = deception.provision(self.home, self.state, boot_service=True)
+        self.assertEqual(Path(updated["unix_socket"]).parent, self.state)
+        self.assertEqual(deception.cleanup(self.state), 3)
+        self.assertEqual(config.read_bytes(), b"personal file")
+
+    def test_boot_monitor_attempts_only_the_permitted_unix_listener(self):
+        manifest = deception.provision(self.home, self.state, boot_service=True)
+        endpoint = Path(manifest["unix_socket"])
+        unix = Mock()
+        unix.bind.side_effect = lambda path: Path(path).touch(exist_ok=False)
+        with patch.dict(os.environ, HEARTHAV_BOOT="1"), patch.object(
+                deception.socket, "socket", return_value=unix) as create, patch.object(
+                deception, "_socket_identity", return_value=(1, 2, 3)):
+            manager = deception.DeceptionManager(Mock(), home=self.home, state_dir=self.state)
+            try:
+                create.assert_called_once_with(deception.socket.AF_UNIX, deception.socket.SOCK_STREAM)
+                unix.bind.assert_called_once_with(str(endpoint))
+                status = manager.summary()
+                self.assertEqual(status["listener_status"], {"tcp": "unsupported", "unix": "active"})
+                self.assertEqual(status["active_listeners"], 1)
+                self.assertEqual(status["requested_listeners"], 1)
+                self.assertFalse(status["coverage_incomplete"])
+                self.assertEqual(status["managed_decoys"], 3)
+            finally:
+                manager.close()
+            self.assertFalse(endpoint.exists())
+            create.side_effect = PermissionError("unavailable")
+            manager = deception.DeceptionManager(Mock(), home=self.home, state_dir=self.state)
+            self.addCleanup(manager.close)
+            status = manager.summary()
+            self.assertEqual(status["listener_status"], {"tcp": "unsupported", "unix": "unavailable"})
+            self.assertEqual(status["active_listeners"], 0)
+            self.assertEqual(status["requested_listeners"], 1)
+            self.assertTrue(status["coverage_incomplete"])
+            self.assertEqual(status["managed_decoys"], 3)
+
+    def test_boot_listener_collision_preserves_config_when_home_is_read_only(self):
+        manifest = deception.provision(self.home, self.state, boot_service=True)
+        endpoint = Path(manifest["unix_socket"])
+        endpoint.write_bytes(b"unrelated")
+        unix = Mock()
+        unix.bind.side_effect = lambda path: Path(path).touch(exist_ok=False)
+        with patch.dict(os.environ, HEARTHAV_BOOT="1"), patch.object(
+                deception.socket, "socket", return_value=unix), patch.object(
+                deception, "_socket_identity", return_value=(1, 2, 3)), patch.object(
+                os, "pwrite", side_effect=PermissionError("read-only home")):
+            for _ in range(2):
+                manager = deception.DeceptionManager(Mock(), home=self.home, state_dir=self.state)
+                try:
+                    status = manager.summary()
+                    self.assertTrue(status["coverage_incomplete"])
+                    self.assertFalse(status["listener_config_current"])
+                    self.assertEqual(status["active_listeners"], 1)
+                finally:
+                    manager.close()
+                self.assertEqual(endpoint.read_bytes(), b"unrelated")
+                self.assertEqual(deception._load_manifest(self.state, manager.key), manifest)
+            endpoint.unlink()
+            manager = deception.DeceptionManager(Mock(), home=self.home, state_dir=self.state)
+            self.assertTrue(manager.summary()["listener_config_current"])
+            self.assertFalse(manager.summary()["coverage_incomplete"])
+            manager.close()
 
     def test_successful_uninstall_cleans_only_unchanged_installer_decoys(self):
         deception.provision(self.home, self.state)
