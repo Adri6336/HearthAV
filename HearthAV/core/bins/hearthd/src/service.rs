@@ -7,6 +7,8 @@ mod analysis;
 mod applications;
 #[path = "delivery.rs"]
 mod delivery;
+#[path = "gate.rs"]
+mod gate;
 #[path = "managed.rs"]
 mod managed;
 #[path = "readiness.rs"]
@@ -442,6 +444,7 @@ impl Desktop {
     }
 }
 struct Host {
+    gate: gate::Gate,
     delivery: delivery::Queue,
     managed: Option<String>,
     degraded: bool,
@@ -599,6 +602,9 @@ impl Host {
     }
     fn admin(&mut self, data: &[u8]) -> Result<String> {
         let raw = std::str::from_utf8(data)?;
+        if raw == "gate-status" {
+            return self.gate.status();
+        }
         if raw == "delivery" {
             return self.delivery_summary();
         }
@@ -612,6 +618,11 @@ impl Host {
         }
         if self.managed.is_some() && !managed::allowed(raw) {
             return Err("managed policy requires a reviewed generation change".into());
+        }
+        if let Some(id) = raw.strip_prefix("gate-reverse ") {
+            let result = self.gate.reverse(id)?;
+            self.record_ledger("gate.reversal_queued", json!({"id":id}));
+            return Ok(result);
         }
         if let Some(args) = raw.strip_prefix("zone-ready ") {
             self.check_admission()?;
@@ -920,6 +931,9 @@ impl Host {
         Ok(())
     }
 }
+pub(super) fn run_gate() -> Result<()> {
+    gate::run()
+}
 pub(super) fn run() -> Result<()> {
     let mut handover = hearth_bpf::Handover::receive()?;
     let uid = ipc::account("hearthd")?;
@@ -1094,6 +1108,7 @@ pub(super) fn run() -> Result<()> {
         Applications::default()
     };
     let mut host = Host {
+        gate: gate::Gate::load(&ids, safe),
         delivery: delivery::Queue::default(),
         managed,
         degraded: false,
@@ -1216,6 +1231,8 @@ pub(super) fn run() -> Result<()> {
             ready.poll(&host, &control, &feed, Duration::ZERO)?;
         }
         host.tick()?;
+        let (gate_dirty, _gate_reviews) = host.drain_gate(&mut ledger_limiter);
+        dirty |= gate_dirty;
         host.serve_desktops(&ready)?;
         let unavailable = host.zones.values().any(Zone::paused);
         if zone_warning && !unavailable {

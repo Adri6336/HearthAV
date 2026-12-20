@@ -91,6 +91,9 @@ impl Ready {
         if let Some(p) = &host.plane {
             fds.extend(p.wait_fds().map(watch));
         }
+        if let Some(fd) = host.gate.wait_fd() {
+            fds.push(watch(fd));
+        }
         if repeated && !timeout.is_zero() {
             let (local, critical) = fds.split_at_mut(admin);
             wait(critical, timeout.min(FAST))?;

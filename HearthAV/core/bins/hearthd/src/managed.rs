@@ -87,6 +87,9 @@ impl Host {
         if !self.retained || self.coverage != "lsm" || self.syncing || self.pending.is_some() {
             return Err("requires retained LSM and a confirmed firewall".into());
         }
+        if !self.gate.ready() {
+            return Err("HearthGate configuration or coverage changed".into());
+        }
         if self.degraded || self.apps.unavailable || self.zones.values().any(Zone::paused) {
             return Err("coverage degraded, review the protection record".into());
         }
