@@ -594,6 +594,58 @@ class Install(unittest.TestCase):
             setup.main(self.guide, self.args)
         self.assertTrue(other.exists())
 
+    def test_removal_rechecks_inventory_after_confirmation(self):
+        with patch.object(setup, "run"):
+            setup.main(self.guide, self.args)
+        self.args.remove = True
+        setup.current_options.return_value = setup.Options(unified=True)
+        added = self.app/"personal.txt"
+
+        def confirm(*args, **kwargs):
+            if kwargs.get("action") == "Remove HearthAV":
+                added.write_text("my file")
+                self.entry.write_text("my launcher")
+            return True
+
+        self.guide.message.side_effect = confirm
+        with patch.object(setup, "admin_core") as core_change, self.assertRaises(ValueError):
+            setup.main(self.guide, self.args)
+        core_change.assert_not_called()
+        self.assertEqual(added.read_text(), "my file")
+        self.assertEqual(self.entry.read_text(), "my launcher")
+        self.assertTrue((self.app/"hearthav").is_file())
+
+    def test_removal_preserves_changes_during_final_authorization(self):
+        with patch.object(setup, "run"):
+            setup.main(self.guide, self.args)
+        self.args.remove = True
+        setup.current_options.return_value = setup.Options(unified=True)
+        changed = self.app/"desktop.py"
+
+        def edit(*args):
+            changed.write_text("local changes")
+
+        with patch.object(setup, "admin_core", side_effect=edit), self.assertRaisesRegex(ValueError, "changed"):
+            setup.main(self.guide, self.args)
+        self.assertEqual(changed.read_text(), "local changes")
+        self.assertEqual(self.entry.read_text(), setup.shortcut(False))
+
+    def test_removal_never_recurses_into_late_additions(self):
+        with patch.object(setup, "run"):
+            setup.main(self.guide, self.args)
+        self.args.remove = True
+        extra = self.app/"system/personal.txt"
+        unlink = Path.unlink
+
+        def add_after_start(path, *args, **kwargs):
+            if path.parent == self.app and not extra.exists():
+                extra.write_text("personal")
+            unlink(path, *args, **kwargs)
+
+        with patch.object(Path, "unlink", new=add_after_start), self.assertRaises(OSError):
+            setup.main(self.guide, self.args)
+        self.assertEqual(extra.read_text(), "personal")
+
     def test_symlinked_output_or_shortcut_is_rejected(self):
         self.entry.parent.mkdir(parents=True)
         self.entry.symlink_to(self.home/"missing")
