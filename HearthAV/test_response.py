@@ -1,7 +1,10 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """Automatic actions tested against disposable user files. No real process signals."""
+from contextlib import contextmanager, nullcontext
+import io
 from pathlib import Path
+import signal
 import os
 import sqlite3
 import tempfile
@@ -359,84 +362,83 @@ class Responses(unittest.TestCase):
             daily_cls.assert_called_once()
         self.assertFalse(self.path.exists())
 
-    def test_keep_paused_and_terminate_on_confirm(self):
-        import contextlib
-        import io
-        import signal as sig
-        for mode, expected_sig in (("keep_paused", None), ("terminate_on_confirm", sig.SIGKILL)):
-            with self.subTest(mode=mode):
-                sent = []
-                control = io.BytesIO()
-                proc = SimpleNamespace(name="99999")
-                with patch.object(Path, "iterdir", return_value=[proc]), \
-                     patch.object(r, "same_image", return_value=True), \
-                     patch.object(r, "eligible_image", return_value=True), \
-                     patch.object(os, "pidfd_open", return_value=77, create=True), \
-                     patch.object(os, "close"), \
-                     patch.object(r, "watchdog", return_value=contextlib.nullcontext(control)), \
-                     patch.object(sig, "pidfd_send_signal", side_effect=lambda fd, s: sent.append((fd, s)), create=True):
-                    with r.pause_matching(self.path, self.path.stat(), **{mode: True}) as count:
-                        self.assertEqual(count, 1)
-                self.assertEqual(sent[0], (77, sig.SIGSTOP))
-                if expected_sig is None:
-                    self.assertEqual(len(sent), 1)
-                else:
-                    self.assertEqual(sent[1:], [(77, expected_sig)])
-                self.assertTrue(control.getvalue().endswith(r.resume.DONE))
-        # On failure inside context, fail-safe still resumes via SIGCONT
+    @contextmanager
+    def fake_images(self, count=1, fail_resume=False):
         sent = []
         control = io.BytesIO()
-        proc = SimpleNamespace(name="99999")
-        with patch.object(Path, "iterdir", return_value=[proc]), \
+        procs = [SimpleNamespace(name=str(10_000_000 + i)) for i in range(count)]
+
+        def send(fd, sig):
+            sent.append((fd, sig))
+            if fail_resume and sig == signal.SIGCONT and fd == sent[0][0]:
+                raise PermissionError("mock resume failure")
+
+        with patch.object(Path, "iterdir", return_value=procs), \
              patch.object(r, "same_image", return_value=True), \
              patch.object(r, "eligible_image", return_value=True), \
-             patch.object(os, "pidfd_open", return_value=77, create=True), \
-             patch.object(os, "close"), \
-             patch.object(r, "watchdog", return_value=contextlib.nullcontext(control)), \
-             patch.object(sig, "pidfd_send_signal", side_effect=lambda fd, s: sent.append((fd, s)), create=True):
-            with self.assertRaises(RuntimeError):
-                with r.pause_matching(self.path, self.path.stat(), terminate_on_confirm=True):
-                    raise RuntimeError("quarantine aborted")
-        self.assertEqual(sent, [(77, sig.SIGSTOP), (77, sig.SIGCONT)])
+             patch.object(os, "pidfd_open", side_effect=lambda pid: os.open("/dev/null", os.O_RDONLY), create=True), \
+             patch.object(r, "watchdog", return_value=nullcontext(control)), \
+             patch.object(signal, "pidfd_send_signal", side_effect=send, create=True), \
+             patch.object(time, "sleep") as wait:
+            yield sent, control, wait
 
-    def test_drain_retains_pause_on_confirmed_native_malware(self):
-        import contextlib
-        import io
-        import signal as sig
-        elf_path = self.path.with_name("fixture.elf")
-        elf_bytes = b"\x7fELF" + b"\x00" * 60
-        elf_path.write_bytes(elf_bytes)
-        elf_path.chmod(0o600)
-        sha = scanner.hashlib.sha256(elf_bytes).hexdigest()
-        self.config.update(pause_process=True, auto_quarantine=True)
+    def queue_native(self, quarantine):
+        path = self.path.with_name("fixture.elf")
+        data = b"\x7fELF" + b"\x00" * 60
+        path.write_bytes(data)
+        path.chmod(0o600)
+        sha = scanner.hashlib.sha256(data).hexdigest()
+        self.config.update(pause_process=True, auto_quarantine=quarantine)
         p.save(self.config, self.log)
         with self.log.db:
             self.log.db.execute("UPDATE responses SET claimed=1 WHERE event_id=?", (self.ident,))
-        self.log.emit("match", elf_path, self.rule, sha)
-        ident = r.request(self.log, elf_path, sha, self.rule, self.config,
-                          scan_tag=scanner.stamp(elf_path.stat()))
+        self.log.emit("match", path, self.rule, sha)
+        ident = r.request(self.log, path, sha, self.rule, self.config, scan_tag=scanner.stamp(path.stat()))
         self.assertGreater(ident, 0)
-        sent = []
-        control = io.BytesIO()
-        proc = SimpleNamespace(name="99998")
-        with patch.object(Path, "iterdir", return_value=[proc]), \
-             patch.object(r, "same_image", return_value=True), \
-             patch.object(r, "eligible_image", return_value=True), \
-             patch.object(os, "pidfd_open", return_value=88, create=True), \
-             patch.object(os, "close"), \
-             patch.object(r, "watchdog", return_value=contextlib.nullcontext(control)), \
-             patch.object(sig, "pidfd_send_signal", side_effect=lambda fd, s: sent.append((fd, s)), create=True):
-            rc = r.drain(self.log, self.engine, [ident])
-        self.assertEqual(rc, 0)
-        # Confirmed native malware is held paused (SIGSTOP only, never resumed with SIGCONT).
-        self.assertEqual(sent, [(88, sig.SIGSTOP)])
+        return path, ident
+
+    def actions(self):
+        return [row[0] for row in self.log.db.execute("SELECT action FROM activity ORDER BY seq")]
+
+    def check_brief_pause(self, quarantine):
+        path, ident = self.queue_native(quarantine)
+        with self.fake_images() as (sent, control, wait):
+            self.assertEqual(r.drain(self.log, self.engine, [ident]), 0)
+        self.assertEqual(sent, [(sent[0][0], signal.SIGSTOP), (sent[0][0], signal.SIGCONT)])
+        wait.assert_called_once()
+        self.assertLessEqual(wait.call_args.args[0], r.PAUSE)
         self.assertTrue(control.getvalue().endswith(r.resume.DONE))
-        self.assertFalse(elf_path.exists())
-        actions = [row[0] for row in self.log.db.execute(
-            "SELECT action FROM activity ORDER BY seq ASC"
-        ).fetchall()]
-        self.assertIn("pause_retained", actions)
-        self.assertNotIn("pause_resumed", actions)
+        self.assertEqual(path.exists(), not quarantine)
+        self.assertIn("pause_resumed", self.actions())
+        self.assertNotIn("pause_retained", self.actions())
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_queue_resumes_after_quarantine(self):
+        self.check_brief_pause(True)
+
+    def test_queue_resumes_after_pause_only(self):
+        self.check_brief_pause(False)
+
+    def test_failed_move_resumes_immediately(self):
+        path, ident = self.queue_native(True)
+        with self.fake_images() as (sent, control, wait), patch.object(vault, "move_once", side_effect=OSError):
+            self.assertEqual(r.drain(self.log, self.engine, [ident]), 2)
+        wait.assert_not_called()
+        self.assertEqual(sent, [(sent[0][0], signal.SIGSTOP), (sent[0][0], signal.SIGCONT)])
+        self.assertTrue(control.getvalue().endswith(r.resume.DONE))
+        self.assertIn("pause_resumed", self.actions())
+        self.assertTrue(path.exists())
+
+    def test_resume_failure_keeps_rescue_armed_and_tries_all_targets(self):
+        _, ident = self.queue_native(False)
+        with self.fake_images(2, fail_resume=True) as (sent, control, _):
+            self.assertEqual(r.drain(self.log, self.engine, [ident]), 2)
+        first, second = sent[0][0], sent[1][0]
+        self.assertEqual(sent, [(first, signal.SIGSTOP), (second, signal.SIGSTOP),
+                                (first, signal.SIGCONT), (second, signal.SIGCONT)])
+        self.assertEqual(control.getvalue(), b"\x00\x01")
+        self.assertIn("pause_unconfirmed", self.actions())
+        self.assertNotIn("pause_resumed", self.actions())
         self.assertTrue(self.log.integrity()["valid"])
 
 

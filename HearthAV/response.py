@@ -249,7 +249,7 @@ def watchdog(pidfds):
 
 
 @contextmanager
-def pause_matching(path, identity, seconds=PAUSE, *, keep_paused=False, terminate_on_confirm=False):
+def pause_matching(path, identity, seconds=PAUSE):
     """Share one pause window across independently rechecked, pinned processes."""
     with ExitStack() as stack:
         targets = []
@@ -276,7 +276,6 @@ def pause_matching(path, identity, seconds=PAUSE, *, keep_paused=False, terminat
             yield 0
             return
         stopped = []
-        confirmed = False
         deadline = time.monotonic() + 0.5
         try:
             for index, (proc, fd) in enumerate(targets):
@@ -296,43 +295,25 @@ def pause_matching(path, identity, seconds=PAUSE, *, keep_paused=False, terminat
                     continue
             until = time.monotonic() + seconds
             yield len(stopped)
-            confirmed = True
-            if stopped and not (keep_paused or terminate_on_confirm):
+            if stopped:
                 time.sleep(max(0., until - time.monotonic()))
         finally:
-            if confirmed and stopped and terminate_on_confirm:
-                for fd in stopped:
-                    try:
-                        signal.pidfd_send_signal(fd, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                    except OSError:
-                        pass
+            # The only user choice is a brief pause. Resume even on a
+            # successful quarantine. Let the watchdog retry on any failure.
+            resumed = True
+            for fd in stopped:
                 try:
-                    control.write(resume.DONE)
-                except BrokenPipeError:
+                    signal.pidfd_send_signal(fd, signal.SIGCONT)
+                except ProcessLookupError:
                     pass
-            elif confirmed and stopped and keep_paused:
-                try:
-                    control.write(resume.DONE)
-                except BrokenPipeError:
-                    pass
-            else:
-                resumed = True
-                for fd in stopped:
-                    try:
-                        signal.pidfd_send_signal(fd, signal.SIGCONT)
-                    except ProcessLookupError:
-                        pass
-                    except OSError:
-                        resumed = False
-                if resumed:
-                    try:
-                        control.write(resume.DONE)
-                    except BrokenPipeError:
-                        pass
-                else:
-                    raise ResumeError("Could not confirm process resume")
+                except OSError:
+                    resumed = False
+            if not resumed:
+                raise ResumeError("Could not confirm process resume")
+            try:
+                control.write(resume.DONE)
+            except BrokenPipeError:
+                pass
 
 
 def confirm_scan(db, ident, sha, tag, engine):
@@ -444,7 +425,7 @@ class OnDemand(ExitStack):
         return self.full, scanner.inspect_file(path, self.full), self._current if notify.MANAGED else None
 
 
-def handle(log, engine, ident, *, current=None, keep_paused=False, terminate_on_confirm=False):
+def handle(log, engine, ident, *, current=None):
     options = preferences.read(log)
     if not (options["pause_process"] or options["auto_quarantine"]):
         raise ValueError("Response disabled")
@@ -491,22 +472,12 @@ def handle(log, engine, ident, *, current=None, keep_paused=False, terminate_on_
             ledger.add(db, "pause_requested", "automatic", event_id=ident)
 
     paused = 0
-    contained = False
     resume_failed = False
     try:
         with ExitStack() as active:
             def start_pause():
                 nonlocal paused
-                if keep_paused or terminate_on_confirm:
-                    ctx = pause_matching(
-                        path,
-                        identity,
-                        keep_paused=keep_paused,
-                        terminate_on_confirm=terminate_on_confirm,
-                    )
-                else:
-                    ctx = pause_matching(path, identity)
-                paused = active.enter_context(ctx)
+                paused = active.enter_context(pause_matching(path, identity))
 
             if options["auto_quarantine"]:
                 # Complete hashing and durable preparation before the pause.
@@ -515,7 +486,6 @@ def handle(log, engine, ident, *, current=None, keep_paused=False, terminate_on_
                               before_move=start_pause if pause else None)
             elif pause:
                 start_pause()
-            contained = True
     except ResumeError:
         resume_failed = bool(paused)
         raise
@@ -525,10 +495,6 @@ def handle(log, engine, ident, *, current=None, keep_paused=False, terminate_on_
                 outcome = "pause_unconfirmed"
             elif not paused:
                 outcome = "pause_skipped"
-            elif contained and terminate_on_confirm:
-                outcome = "pause_terminated"
-            elif contained and keep_paused:
-                outcome = "pause_retained"
             else:
                 outcome = "pause_resumed"
             log.record(outcome, "automatic", event_id=ident, processes=paused)
@@ -550,20 +516,13 @@ def pending(log, remaining):
         return ids
 
 
-def drain(log, engine, ids, current=None, *, keep_paused=True, terminate_on_confirm=False):
+def drain(log, engine, ids, current=None):
     remaining = LIMIT
     failed = False
     while ids:
         for ident in ids:
             try:
-                handle(
-                    log,
-                    engine,
-                    ident,
-                    current=current,
-                    keep_paused=keep_paused,
-                    terminate_on_confirm=terminate_on_confirm,
-                )
+                handle(log, engine, ident, current=current)
             except (ValueError, OSError, RuntimeError, sqlite3.Error, RecursionError):
                 failed = True
                 with log.db as db:
