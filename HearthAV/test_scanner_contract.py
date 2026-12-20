@@ -299,3 +299,67 @@ class ArchiveConsistency(LocalScan):
                         self.assertEqual(("review", inspection.ARCHIVE_STORES) in hits, reviewed)
                         self.assertEqual(scanner.incomplete(hits), damaged)
                         self.assertNotIn("office", str(hits))
+
+
+class SharedBudgets(LocalScan):
+    @staticmethod
+    def repeated(content, count, method):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=method) as archive:
+            for i in range(count):
+                archive.writestr(f"note-{i}", content)
+        return buf.getvalue()
+
+    def test_repeated_members_consume_extraction_budget(self):
+        for method in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED, zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA):
+            for count, partial in ((2, False), (3, True)):
+                with self.subTest(method=method, count=count), patch.object(containers, "MAX_TOTAL_EXTRACTED", 8):
+                    data = self.repeated(b"word", count, method)
+                    result = containers.inspect_containers_and_carve(self.path, data)
+                    self.assertEqual([body for _, body in result["extracted_views"]], [b"word"])
+                    self.assertEqual(bool(result["limits"]), partial)
+
+    def test_identical_inner_archive_processed_once(self):
+        data = self.repeated(gzip.compress(b"meeting notes"), 5, zipfile.ZIP_STORED)
+        with patch.object(containers, "safe_decompress_stream",
+                          wraps=containers.safe_decompress_stream) as decoder:
+            result = containers.inspect_containers_and_carve(self.path, data)
+        self.assertIn(b"meeting notes", [body for _, body in result["extracted_views"]])
+        self.assertEqual(result["limits"], [])
+        self.assertEqual(decoder.call_count, 1)
+
+    def test_decoded_tar_respects_depth_and_shared_output(self):
+        raw = tar_notes(b"word")
+        data = gzip.compress(raw)
+        with patch.object(containers, "MAX_RECURSION_DEPTH", 1):
+            self.assertTrue(probe.scan_bytes("notes.tar.gz", data)["limits"])
+        for extra, partial in ((3, True), (4, False)):
+            with self.subTest(extra=extra), patch.object(containers, "MAX_TOTAL_EXTRACTED", len(raw) + extra):
+                result = probe.scan_bytes("notes.tar.gz", data)
+                self.assertEqual(bool(result["limits"]), partial)
+
+    def test_shallower_revisit_still_inspects_inner_bytes(self):
+        state = containers._ScanState()
+        data = gzip.compress(b"meeting notes")
+        with patch.object(containers, "MAX_RECURSION_DEPTH", 2):
+            containers._inspect_recursive(data, "nested", 2, state)
+            self.assertFalse(state.extracted_views)
+            self.assertTrue(state.limits)
+            containers._inspect_recursive(data, "direct", 1, state)
+        self.assertEqual([body for _, body in state.extracted_views], [b"meeting notes"])
+
+    def test_decoder_error_and_success_share_the_output_ceiling(self):
+        for encode, codec in ((gzip.compress, "gzip"), (bz2.compress, "bz2"), (lzma.compress, "lzma")):
+            with self.subTest(codec=codec), patch.object(containers, "MAX_TOTAL_EXTRACTED", 8):
+                state = containers._ScanState()
+                for content in (encode(b"word"), encode(b"word"), encode(b"word")):
+                    containers.safe_decompress_stream(content, codec, 16, state)
+                self.assertEqual(state.total_extracted, 8)
+                self.assertTrue(state.limits)
+                with patch.object(containers, "RATIO_MIN_OUTPUT_BYTES", 1), \
+                        patch.object(containers, "MAX_COMPRESSION_RATIO", 0):
+                    state = containers._ScanState()
+                    body, stopped = containers.safe_decompress_stream(encode(b"note"), codec, 16, state)
+                    self.assertIsNone(body)
+                    self.assertTrue(stopped)
+                    self.assertEqual(state.remaining_bytes, 4)

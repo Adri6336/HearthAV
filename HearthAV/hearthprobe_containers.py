@@ -92,6 +92,7 @@ class _ScanState:
     _seen_signals: set[tuple[str, str]] = field(default_factory=set)
     _seen_limits: set[str] = field(default_factory=set)
     _seen_hashes: set[bytes] = field(default_factory=set)
+    _nested_depth: dict[bytes, int] = field(default_factory=dict)
 
     @property
     def remaining_bytes(self) -> int:
@@ -114,20 +115,32 @@ class _ScanState:
             self.add_limit(f"archive:member_size_capped:{take}")
         return take
 
-    def add_view(self, virtual_name: str, content: bytes) -> bool:
+    def add_view(self, virtual_name: str, content: bytes, *, decoded: bool = False) -> bool:
         if not content:
             return False
-        if self.remaining_bytes <= 0:
-            self.add_limit(f"budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}")
-            return False
-        clipped = content[:self.member_size(len(content))]
-        digest = hashlib.blake2b(clipped, digest_size=12).digest()
+        # The decoder accounts for output as it is produced, even when it
+        # stops on a limit. Charge uncompressed members before deduplication.
+        if not decoded:
+            if not self.remaining_bytes:
+                self.add_limit(f"budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}")
+                return False
+            content = content[:self.member_size(len(content))]
+            self.total_extracted += len(content)
+        digest = hashlib.blake2b(content, digest_size=12).digest()
         if digest in self._seen_hashes:
             return False
         self._seen_hashes.add(digest)
-        self.total_extracted += len(clipped)
-        self.extracted_views.append((virtual_name, clipped))
+        self.extracted_views.append((virtual_name, content))
         return True
+
+    def already_inspected(self, content: bytes, depth: int) -> bool:
+        """Allow a shallower revisit when it can reach more nested members."""
+        digest = hashlib.blake2b(content, digest_size=12).digest()
+        previous = self._nested_depth.get(digest)
+        if previous is not None and previous <= depth:
+            return True
+        self._nested_depth[digest] = depth
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -369,6 +382,7 @@ def safe_decompress_stream(
                 piece = decomp.decompress(pending, step_limit)
                 pending = decomp.unconsumed_tail
                 if piece:
+                    state.total_extracted += min(len(piece), cap - total_out)
                     total_out += len(piece)
                     if total_out > cap:
                         # Clip to cap and check ratio
@@ -407,6 +421,7 @@ def safe_decompress_stream(
                 step_limit = min(STREAM_OUT_CHUNK, cap - total_out + 1)
                 piece = decomp.decompress(chunk, max_length=step_limit)
                 if piece:
+                    state.total_extracted += min(len(piece), cap - total_out)
                     total_out += len(piece)
                     if total_out > cap:
                         excess = total_out - cap
@@ -995,7 +1010,7 @@ def _carve_zip_lfh_entries(
             continue
         extracted_any = True
         member_vname = f"{vprefix}!zip:{entry.safe_name}"
-        state.add_view(member_vname, content)
+        state.add_view(member_vname, content, decoded=entry.method != 0)
         if _looks_like_container(content, entry.safe_name):
             _inspect_recursive(content, member_vname, depth + 1, state)
 
@@ -1081,7 +1096,7 @@ def inspect_zip_bytes(
             continue
 
         member_vname = f"{vprefix}!zip:{entry.safe_name}"
-        state.add_view(member_vname, content)
+        state.add_view(member_vname, content, decoded=entry.method != 0)
 
         # Recurse into nested containers (respecting MAX_RECURSION_DEPTH)
         if _looks_like_container(content, entry.safe_name):
@@ -1113,6 +1128,9 @@ def _parse_tar_size(raw: bytes) -> int:
 
 def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) -> bool:
     """Safely parse an in-memory POSIX/GNU TAR stream. Returns True if valid TAR."""
+    if depth >= MAX_RECURSION_DEPTH:
+        state.add_limit(f"archive:max_depth_reached:{MAX_RECURSION_DEPTH}")
+        return False
     if not _is_valid_tar_header(data):
         return False
 
@@ -1918,7 +1936,7 @@ def _check_outer_masquerades_and_polyglots(
                                     f"ELF binary carries embedded {codec} stream after logical EOF at offset {m_pos}",
                                 )
                                 sub_vname = f"{vprefix}!elf_polyglot_{codec}@{m_pos}"
-                                state.add_view(sub_vname, out)
+                                state.add_view(sub_vname, out, decoded=True)
                                 if _looks_like_container(out):
                                     _inspect_recursive(out, sub_vname, 1, state)
                                 break
@@ -2177,7 +2195,7 @@ def _carve_non_zero_magics(
                 already_carved.add(idx)
                 state.carved_objects += 1
                 sub_vname = f"{vprefix}!carved_{codec}@{idx}"
-                state.add_view(sub_vname, out)
+                state.add_view(sub_vname, out, decoded=True)
                 if _is_valid_tar_header(out) or _looks_like_container(out):
                     _inspect_recursive(out, sub_vname, depth + 1, state)
             else:
@@ -2195,7 +2213,7 @@ def _inspect_recursive(
     *,
     root_path: Path | None = None,
 ) -> None:
-    if not data:
+    if not data or (depth and state.already_inspected(data, depth)):
         return
     if depth >= MAX_RECURSION_DEPTH:
         state.add_limit(f"archive:max_depth_reached:{MAX_RECURSION_DEPTH}")
@@ -2243,7 +2261,7 @@ def _inspect_recursive(
                 if _is_valid_tar_header(out):
                     inspect_tar_bytes(out, name, depth + 1, state)
                 else:
-                    state.add_view(name, out)
+                    state.add_view(name, out, decoded=True)
                     if _looks_like_container(out):
                         _inspect_recursive(out, name, depth + 1, state)
             return
