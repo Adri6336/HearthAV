@@ -280,6 +280,57 @@ class LiveTrapAndPackagingTests(unittest.TestCase):
             mgr.poll(time.monotonic())
         self.assertIn("deception.active_trap", [r for _, _, _, r in emitted])
 
+    def manager(self):
+        manager = deception.DeceptionManager(lambda *a, **kw: None, home=self.home,
+                                            state_dir=self.state, active_sockets=False)
+        self.addCleanup(manager.close)
+        return manager
+
+    def test_cold_names_use_filesystem_bytes_including_legacy_encodings(self):
+        paths = []
+        old = time.time() - 60 * 86400
+        for name in (os.fsdecode(b"notes-\xE9"), "notes-é"):
+            path = self.home / "Documents" / name / (name + ".txt")
+            path.parent.mkdir()
+            path.write_bytes(b"ordinary document\n" * 80)
+            os.utime(path, (old, old))
+            paths.append(str(path))
+        mgr = self.manager()
+        self.assertEqual(mgr.refresh_cold_pool(time.monotonic(), force=True), 2)
+        self.assertEqual(set(mgr.armed_cold), set(paths))
+        for field in ("target_id", "dir_id"):
+            self.assertEqual(len({meta[field] for meta in mgr.armed_cold.values()}), 2)
+        self.assertNotIn("notes-", str(mgr.summary()))
+
+    def test_registered_legacy_name_remains_watched(self):
+        marker = self.home / os.fsdecode(b"retired-\xE9")
+        marker.write_bytes(b"inert retired record")
+        marker.chmod(0o600)
+        deception.retire_credential(marker, state_dir=self.state)
+        mgr = self.manager()
+        self.assertEqual(mgr.summary()["zombie_credentials"], 1)
+        self.assertNotIn("retired-", str(mgr.summary()))
+
+    def test_full_pool_skips_ranking_but_fills_a_later_vacancy(self):
+        mgr = self.manager()
+        old = time.time() - 60 * 86400
+        for n in range(deception.MAX_COLD_REAL + 1):
+            path = self.home / "Documents" / f"record-{n}.txt"
+            path.write_bytes(b"ordinary document\n" * 80)
+            os.utime(path, (old, old))
+        now = time.monotonic()
+        self.assertEqual(mgr.refresh_cold_pool(now, force=True), deception.MAX_COLD_REAL)
+        spare, = set(mgr.cold_candidates) - set(mgr.armed_cold)
+        with patch.object(deception.hmac, "new", wraps=deception.hmac.new) as rank:
+            self.assertEqual(mgr.refresh_cold_pool(now + 61), deception.MAX_COLD_REAL)
+            self.assertEqual(rank.call_count, 0)
+        self.assertEqual(mgr.last_cold_rearm, now + 61)
+        old_path, old_meta = next(iter(mgr.armed_cold.items()))
+        mgr._handle_inotify_event(old_meta["wd"], deception.IN_IGNORED, now + 62)
+        self.assertNotIn(old_path, mgr.armed_cold)
+        self.assertEqual(mgr.refresh_cold_pool(now + 122), deception.MAX_COLD_REAL)
+        self.assertIn(spare, mgr.armed_cold)
+
     def test_cold_real_file_dark_space_arming_and_retire_zombie_key(self):
         # Create organic real files aged 60 days in two separate subdirectories
         old_ts = time.time() - 60 * 86400

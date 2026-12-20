@@ -1338,8 +1338,8 @@ class DeceptionManager:
                 "path": p,
                 "pillar": pillar,
                 "role": item.get("role", "decoy"),
-                "target_id": hashlib.sha256(str(p).encode()).hexdigest()[:16],
-                "dir_id": hashlib.sha256(str(p.parent).encode()).hexdigest()[:16],
+                "target_id": hashlib.sha256(os.fsencode(p)).hexdigest()[:16],
+                "dir_id": hashlib.sha256(os.fsencode(p.parent)).hexdigest()[:16],
             })
 
     def _arm_meta_watches(self) -> None:
@@ -1515,7 +1515,8 @@ class DeceptionManager:
         if not force and (now - self.last_cold_rearm) < 60.0:
             return len(self.armed_cold)
         self.last_cold_rearm = now
-        if self.inotify_fd is None:
+        slots = MAX_COLD_REAL - len(self.armed_cold)
+        if self.inotify_fd is None or slots <= 0:
             return len(self.armed_cold)
         if len(self.cold_candidates) < MAX_COLD_REAL:
             self.scan_cold_roots((self.home / "Documents", self.home / "Pictures"))
@@ -1531,8 +1532,7 @@ class DeceptionManager:
             scored.append((rank, path_str))
         scored.sort(key=lambda pair: pair[0])
 
-        slots = MAX_COLD_REAL - len(self.armed_cold)
-        for _rank, path_str in scored[:max(0, slots)]:
+        for _rank, path_str in scored[:slots]:
             p = Path(path_str)
             dev, ino, mtime = self.cold_candidates[path_str]
             try:
@@ -1549,8 +1549,8 @@ class DeceptionManager:
                 "path": p,
                 "pillar": PILLAR_COLD_REAL,
                 "role": "cold_real",
-                "target_id": hashlib.sha256(path_str.encode()).hexdigest()[:16],
-                "dir_id": hashlib.sha256(str(p.parent).encode()).hexdigest()[:16],
+                "target_id": hashlib.sha256(os.fsencode(p)).hexdigest()[:16],
+                "dir_id": hashlib.sha256(os.fsencode(p.parent)).hexdigest()[:16],
             }
             wd = self._add_watch(p, COLD_WATCH_MASK, meta)
             if wd is not None:
