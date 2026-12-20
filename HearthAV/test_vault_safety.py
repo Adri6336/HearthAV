@@ -153,6 +153,91 @@ class VaultSafety(unittest.TestCase):
                     last, = self.log.db.execute("SELECT action FROM activity ORDER BY seq DESC LIMIT 1").fetchone()
                     self.assertEqual(last, "restore_failed" if restoring else "quarantine_failed")
 
+    def test_moved_file_never_commits_after_record_or_directory_change(self):
+        apply_mode = vault._apply_mode
+        for restoring in (False, True):
+            for change in ("metadata", "directory", "copy"):
+                with self.subTest(restoring=restoring, change=change):
+                    path = self.path.with_name(f"test-{restoring}-{change}")
+                    path.write_bytes(b"inert")
+                    path.chmod(0o750)
+                    key = vault.isolate(path, self.sha) if restoring else vault.secrets.token_hex(16)
+                    box = vault.VAULT / key
+                    record = box / "info.json"
+
+                    def change_record(fd, mode):
+                        apply_mode(fd, mode)
+                        if change == "directory":
+                            box.rename(box.with_suffix(".old"))
+                            box.mkdir(mode=0o700)
+                        if change == "copy":
+                            other = box / "other"
+                            other.write_bytes(record.read_bytes())
+                            other.chmod(0o600)
+                            other.replace(record)
+                        else:
+                            record.write_bytes(b"updated")
+
+                    with patch.object(vault.secrets, "token_hex", return_value=key), \
+                         patch.object(vault, "_apply_mode", side_effect=change_record), \
+                         self.assertRaisesRegex((RuntimeError, OSError), "quarantine"):
+                        if restoring:
+                            vault.restore(key)
+                        else:
+                            vault.isolate(path, self.sha)
+                    self.assertTrue(record.exists())
+                    if change != "copy":
+                        self.assertEqual(record.read_bytes(), b"updated")
+                    self.assertTrue(self.log.db.execute("SELECT 1 FROM vault_proofs WHERE item=?",
+                                                        (ledger.digest(key),)).fetchone())
+                    self.assertTrue(self.log.integrity()["valid"])
+
+    def test_restore_cleanup_ignores_metadata_replaced_during_commit(self):
+        key = vault.isolate(self.path, self.sha)
+        box = vault.VAULT / key
+        record = box / "info.json"
+        add = ledger.add
+
+        def replace_metadata(db, action, *args, **fields):
+            add(db, action, *args, **fields)
+            if action == "restored":
+                record.write_bytes(b"new metadata")
+
+        with patch.object(ledger, "add", side_effect=replace_metadata):
+            self.check_restored(key)
+        self.assertEqual(record.read_bytes(), b"new metadata")
+
+    def test_abort_before_rename_leaves_new_metadata_alone(self):
+        key = vault.secrets.token_hex(16)
+        record = vault.VAULT / key / "info.json"
+
+        def cancel():
+            record.write_bytes(b"edited")
+            raise ValueError("cancel")
+
+        with patch.object(vault.secrets, "token_hex", return_value=key), self.assertRaisesRegex(ValueError, "cancel"):
+            vault.isolate(self.path, self.sha, before_move=cancel)
+        self.assertEqual(record.read_bytes(), b"edited")
+        self.assertEqual(self.path.read_bytes(), b"inert")
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_restore_rejects_shared_and_nonprivate_record(self):
+        key = vault.isolate(self.path, self.sha)
+        box = vault.VAULT / key
+        record = box / "info.json"
+        peer = box / "other"
+        os.link(record, peer)
+        with self.assertRaises(ValueError):
+            vault.restore(key)
+        peer.unlink()
+        for path, mode in ((record, 0o644), (box, 0o750)):
+            original = stat.S_IMODE(path.stat().st_mode)
+            path.chmod(mode)
+            with self.assertRaises(ValueError):
+                vault.restore(key)
+            path.chmod(original)
+        self.check_restored(key)
+
     def test_failed_parent_sync_keeps_evidence_in_both_directions(self):
         fsync = os.fsync
 

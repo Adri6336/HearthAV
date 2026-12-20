@@ -147,7 +147,28 @@ def _sync_dir(fd):
         os.fsync(directory)
 
 
-def _discard_empty(root, key, node):
+def _same_record(node, record):
+    """The directory's timestamps change as the payload moves, its identity must not."""
+    directory, metadata = record
+    current = os.fstat(node)
+    if (not stat.S_ISDIR(current.st_mode) or current.st_uid != os.getuid()
+            or stat.S_IMODE(current.st_mode) != 0o700 or not os.path.samestat(current, directory)):
+        return False
+    stored = os.stat("info.json", dir_fd=node, follow_symlinks=False)
+    return (stat.S_ISREG(stored.st_mode) and stored.st_uid == os.getuid() and stored.st_nlink == 1
+            and stat.S_IMODE(stored.st_mode) in (0o400, 0o600) and stamp(stored) == stamp(metadata))
+
+
+def _verify_record(box, record):
+    node = pinned(box)
+    try:
+        if not _same_record(node, record):
+            raise ValueError("Quarantine record changed or no longer private.")
+    finally:
+        os.close(node)
+
+
+def _discard_empty(root, key, node, record):
     """Only retire our pinned record after verifying that no payload remains."""
     if not os.path.samestat(os.fstat(node), os.stat(key, dir_fd=root, follow_symlinks=False)):
         return False
@@ -156,7 +177,9 @@ def _discard_empty(root, key, node):
         return False
     except FileNotFoundError:
         pass
-    with suppress(FileNotFoundError):
+    if record is not None:
+        if not _same_record(node, record):
+            return False
         os.unlink("info.json", dir_fd=node)
     os.rmdir(key, dir_fd=root)
     _sync_dir(root)
@@ -215,12 +238,14 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                         or stat.S_IMODE(box_info.st_mode) != 0o700):
                     raise ValueError("unsafe quarantine record directory")
                 prepared = moved = False
+                record = None
                 binding = ledger.digest([key, info])
                 pending = ledger.digest(["prepared", key, info, before.st_ino])
                 try:
                     with os.fdopen(os.open("info.json", NEW, 0o600, dir_fd=node), "w") as f:
                         json.dump(info, f)
                         f.flush()
+                        record = box_info, os.fstat(f.fileno())
                         os.fsync(f.fileno())
                     _sync_dir(node)
                     _sync_dir(root)
@@ -228,8 +253,7 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                         # This may be the first isolation, which created VAULT.
                         with opened("..", os.O_RDONLY | os.O_DIRECTORY, root) as state:
                             os.fsync(state)
-                    if not os.path.samestat(box_info, box.lstat()):
-                        raise ValueError("Quarantine directory changed")
+                    _verify_record(box, record)
                     # Commit a restore proof *before* any rename. A crash or a
                     # failed final audit commit cannot strand an unbound payload.
                     with transaction(log) as db:
@@ -253,6 +277,7 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                             moved = True
                             _apply_mode(fd, 0o400)
                         _verify_move(box / "payload", fd, before, 0o400, ident)
+                        _verify_record(box, record)
                         db.execute("UPDATE vault_proofs SET binding=? WHERE item=?", (binding, item))
                         ledger.add(db, "quarantined", actor, item=item, binding=binding)
                         if origin is not None:
@@ -267,7 +292,7 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                         raise RuntimeError("File moved to quarantine but verification or logging did not finish. "
                                            "Leave it closed and check both locations and permissions.") from exc
                     with suppress(OSError):
-                        if _discard_empty(root, key, node) and prepared:
+                        if _discard_empty(root, key, node, record) and prepared:
                             with transaction(log) as db:
                                 db.execute("DELETE FROM vault_proofs WHERE item=? AND binding=?", (item, pending))
                                 ledger.add(db, "quarantine_cancelled", actor, item=item)
@@ -303,7 +328,8 @@ def restore(key, actor="gui"):
             try:
                 with transaction(log) as db:
                     row = db.execute("SELECT binding FROM vault_proofs WHERE item=?", (item,)).fetchone()
-                    if (not row or row[0] != binding or _metadata(box, profile)[0] != info
+                    current, _, record = _metadata(box, profile)
+                    if (not row or row[0] != binding or current != info
                             or guard.managed_generation() != policy):
                         raise ValueError("Quarantine proof or policy changed. Restore cancelled.")
                     if decision:
@@ -323,6 +349,7 @@ def restore(key, actor="gui"):
                                 moved = False
                             raise
                     _verify_move(dest, fd, before, info["mode"], ident)
+                    _verify_record(box, record)
                     db.execute("DELETE FROM vault_proofs WHERE item=?", (item,))
                     ledger.add(db, "restored", actor, item=item, binding=binding)
             except Exception as exc:
@@ -335,7 +362,7 @@ def restore(key, actor="gui"):
             root = pinned(box.parent)
             try:
                 with opened(key, PIN, root) as node:
-                    _discard_empty(root, key, node)
+                    _discard_empty(root, key, node, record)
             finally:
                 os.close(root)
         return dest
@@ -356,9 +383,18 @@ def _metadata(box, profile):
     with regular(box / "info.json") as fd:
         if profile is not None:
             _same_mount(fd, profile)
-        if os.fstat(fd).st_size > 65536:
+        metadata = os.fstat(fd)
+        if metadata.st_size > 65536:
             raise ValueError("Oversized quarantine record")
-        info = json.loads(os.pread(fd, 65536, 0))
+        record = box.lstat(), metadata
+        raw = os.pread(fd, 65536, 0)
+        _verify_record(box, record)
+        if len(raw) != metadata.st_size:
+            raise ValueError("Incomplete quarantine record")
+        try:
+            info = json.loads(raw)
+        except RecursionError:
+            raise ValueError("Invalid quarantine record") from None
     if (not isinstance(info, dict) or type(info.get("path")) is not str
             or type(info.get("sha")) is not str or not re.fullmatch("[0-9a-f]{64}", info["sha"])
             or type(info.get("mode")) is not int or not 0 <= info["mode"] <= 0o777
@@ -369,7 +405,7 @@ def _metadata(box, profile):
     dest = home_path(info["path"], restoring=True)
     if (mountpolicy.downloads() in dest.parents) != (profile is not None):
         raise ValueError("Wrong vault for recorded path")
-    return info, dest
+    return info, dest, record
 
 
 @contextmanager
@@ -379,7 +415,7 @@ def held(key, proof):
     for folder, profile in _locations():
         box = folder / key
         try:
-            info, dest = _metadata(box, profile)
+            info, dest, _ = _metadata(box, profile)
         except FileNotFoundError:
             continue
         break
@@ -427,7 +463,7 @@ def items():
                         continue  # Prepared or interrupted operation.
                     if not stat.S_ISREG(st.st_mode):
                         raise ValueError("unsafe quarantined item")
-                info, _ = _metadata(folder / key, profile)
+                info, _, _ = _metadata(folder / key, profile)
                 yield key, info
         finally:
             os.close(root)
