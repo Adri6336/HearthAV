@@ -101,7 +101,8 @@ def owner(channel):
         data.set_text(SAMPLES["slow"], -1)
 
     providers = {}
-    for name, types in (("unmarked", ("UTF8_STRING",)), ("private", ("UTF8_STRING", PRIVATE))):
+    for name, types in (("unmarked", ("UTF8_STRING",)), ("private", ("UTF8_STRING", PRIVATE)),
+                        ("legacy", ("STRING",))):
         widget = providers[name] = Gtk.Invisible.new()
         widget.realize()
         for i, mime in enumerate(types):
@@ -336,15 +337,21 @@ def exercise(channel, reference=False, no_motion=False, controller=False):
                 "restore replaced a newer copy whose notification was queued")
         print("PASS identical copy and replacement before ownership notification", flush=True)
 
+        exchange("legacy")
+        reviewed("slow")
+        key(Gdk.KEY_Escape)
+        require(watcher.pending is None and exchange("read") == "", "dismiss completed legacy review")
+        print("PASS legacy STRING transfer and Escape after a result", flush=True)
+
         gate.clear()
         exchange("slow")
-        until(lambda: panel.busy and len(calls) == 9, "review before disable")
+        until(lambda: panel.busy and len(calls) == 10, "review before disable")
         watcher.disable()
         gate.set()
         until(lambda: not watcher.working, "late worker after disable")
         exchange("command")
         settle()
-        require(len(calls) == 9 and watcher.pending is None and exchange("read") == SAMPLES["command"],
+        require(len(calls) == 10 and watcher.pending is None and exchange("read") == SAMPLES["command"],
                 "listener after disable")
         require(exchange("read-primary") == SAMPLES["slow"], "primary selection not preserved")
         require(not errors, "GTK callback failed")
