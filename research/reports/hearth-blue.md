@@ -285,3 +285,15 @@ at the queue claim and immediately before the first process or file action.
 The original location must retain the file on refusal. Keep recovery
 records when journal identity is uncertain. Test interruption with both
 pause options and prove the successful controls still work.
+
+The restored B22 snapshot control now returns an invalid history and no
+settings. The legacy migration test left no new binding behind. Before each
+move the revised control kept the original file location. If a preparation
+was already committed, both proof and metadata remained available together
+for review. A restore could proceed once privacy and history were
+reverified. The settings and move selections passed 64 and 85 tests.
+
+A second queue check changed privacy during `response_requested` on a new
+file. It returned request ID 2 and committed a second row while the next
+integrity check failed. Reject that request and preserve the original
+queue and head. A request alone cannot authorize a move.
