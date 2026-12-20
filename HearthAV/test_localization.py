@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Model desktop folder choices in disposable homes without starting a monitor or desktop."""
+from collections import Counter
 from contextlib import ExitStack, redirect_stdout
 import io
 import os
@@ -130,6 +131,85 @@ class FolderScope(unittest.TestCase):
                 self.report(second, False)
                 self.folders(self.names)
                 self.report(first, False)
+
+    def test_relocated_settings_and_explicit_scans_across_service_contexts(self):
+        alternate = self.home / "Private settings"
+        alternate.mkdir()
+        alternate_file = alternate / "user-dirs.dirs"
+        alternate_file.write_bytes(b'XDG_DOWNLOAD_DIR="$HOME/Other downloads"\n'
+                                   b'XDG_DESKTOP_DIR="$HOME/Other desktop"\n')
+        other = self.home / "Other downloads"
+        for path in [other, self.bin, *(self.home / name for name in (*self.names.values(), *self.base.values()))]:
+            path.mkdir(exist_ok=True)
+            (path / "note.txt").write_bytes(b"Timetable\n")
+        scan = runpy.run_path(str(ROOT / "hearthav"))["scan_paths"]
+
+        def checked(paths):
+            with patch.object(scanner, "Engine") as engine, \
+                    patch.object(scanner, "inspect_file", return_value=([], "", None)) as inspect, \
+                    redirect_stdout(io.StringIO()) as output:
+                engine.return_value.__enter__.return_value.info = {"db_time": time.time()}
+                self.assertEqual(scan(paths, Mock(), Counter()), 0)
+                self.assertNotIn(str(self.home), output.getvalue())
+                return [call.args[0].parent for call in inspect.call_args_list]
+
+        for names in (self.base, self.names):
+            if names is self.names:
+                self.folders(names)
+            expected = [self.home / name for name in names.values()]
+            content = expected[:2] + [self.bin]
+            for boot in (False, True):
+                with self.subTest(boot=boot, names=names), patch.dict(os.environ, XDG_CONFIG_HOME=str(alternate)):
+                    if boot:
+                        os.environ.pop("XDG_CONFIG_HOME")
+                        os.environ["HEARTHAV_BOOT"] = "1"
+                    else:
+                        os.environ.pop("HEARTHAV_BOOT", None)
+                    # Exercise the production defaults without starting processes or traps.
+                    monitor_session = monitor.Monitor(Mock())
+                    self.assertEqual(monitor_session.roots, content)
+                    self.assertEqual(monitor_session.bulk, expected[2:])
+                    self.assertEqual(monitor_session.processes.downloads, expected[:1])
+                    before = alternate_file.read_bytes()
+                    alternate_file.write_bytes(before.replace(b"Other desktop", b"Bureau 2"))
+                    monitor_session.configure()
+                    self.assertFalse(monitor_session.xdg_changed)
+                    alternate_file.write_bytes(before)
+                    os.environ.pop("HEARTHAV_BOOT", None)
+                    os.environ["XDG_CONFIG_HOME"] = str(alternate)
+                    self.assertEqual(checked([]), content)
+                    self.assertEqual(checked([other]), [other])
+
+    def test_scan_help_explains_default_and_explicit_scope(self):
+        main = runpy.run_path(str(ROOT / "hearthav"))["main"]
+        with patch.object(sys, "argv", ["hearthav", "scan", "--help"]), patch.object(os, "umask"), \
+                patch.dict(os.environ, COLUMNS="88"), redirect_stdout(io.StringIO()) as output, \
+                self.assertRaises(SystemExit) as exit_code:
+            main()
+        self.assertEqual(exit_code.exception.code, 0)
+        text = " ".join(output.getvalue().split())
+        for part in ("~/.config/user-dirs.dirs", "XDG_CONFIG_HOME", "~/Downloads", "~/Desktop",
+                     "~/.local/bin", "filesystem root", "file or folder"):
+            self.assertIn(part, text)
+
+    def test_quick_guide_and_accessible_hint_explain_custom_folders(self):
+        try:
+            import desktop
+        except (ImportError, ValueError):
+            self.skipTest("GTK 3 bindings unavailable")
+        window = Mock(actions=[])
+        labels = Mock(side_effect=lambda *a, **k: Mock())
+        with patch.multiple(desktop, Gtk=Mock(), alloy=Mock(), box=Mock(), card=Mock(return_value=(Mock(), Mock())),
+                            label=labels, button=Mock(), style=lambda widget, *_: widget, scroll=Mock(), put=Mock()):
+            desktop.Window.overview(window)
+            hint = window.actions[0].get_accessible().set_description.call_args_list[0].args[0]
+            self.assertIn("Quick guide", hint)
+            self.assertIn("~/.local/bin", hint)
+            desktop.Window.guide(window)
+        advice = next(call.args[0] for call in labels.call_args_list if call.args and "Quick scan " in call.args[0])
+        for part in ("~/.config/user-dirs.dirs", "XDG_CONFIG_HOME", "~/Downloads", "~/Desktop",
+                     "filesystem root", "Scan a folder"):
+            self.assertIn(part, advice)
 
     def test_read_only_folder_selection_does_not_grant_action_authority(self):
         paths = self.folders(self.names)

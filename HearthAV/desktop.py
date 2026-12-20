@@ -361,7 +361,7 @@ class Window(Gtk.Window):
         actions = box(True, 8, pad=13)
         frame.pack_start(actions, True, True, 0)
         for title, description, icon, callback in (
-            ("Quick scan", "Available download and desktop folders, plus ~/.local/bin",
+            ("Quick scan", "Downloads, Desktop and ~/.local/bin if present. See Quick guide for custom folders.",
              "system-search", lambda *_: self.start("scan")),
             ("Scan a file…", "Choose one file to check before opening", "text-x-generic", lambda *_: self.pick(False)),
             ("Scan a folder…", "Choose a folder and its subfolders", "folder", lambda *_: self.pick(True)),
@@ -406,8 +406,10 @@ class Window(Gtk.Window):
         self.stack.add_named(scroll(page), "Quick guide")
         put(page, label("Quick guide", role="heading"))
         for title, advice, action, handler in (
-            ("Where do I start?", "Quick scan checks available download and desktop folders, plus ~/.local/bin. "
-             "It skips a folder mapped to your entire home or the filesystem root. "
+            ("Where do I start?", "Quick scan checks Downloads, Desktop and ~/.local/bin where available. "
+             "It reads folder locations from ~/.config/user-dirs.dirs and defaults to ~/Downloads and ~/Desktop. "
+             "A custom XDG_CONFIG_HOME does not redirect this lookup. "
+             "It skips folders mapped to your whole home or the filesystem root. "
              "Use Scan a folder for Documents or another location. Large or locked files can be checked only in part. "
              "A home scan can trigger file traps. Review monitor alerts even if no files are flagged.",
              "Choose a scan", lambda *_: self.show_page("Overview")),
@@ -1750,7 +1752,7 @@ class Window(Gtk.Window):
             elif d.get("on_demand") and not hit:
                 title = "Limited background scanning"
                 scope = "Only flagged or incomplete files get a full background scan."
-                advice = "Choose Quick scan to check your usual folders for known threats."
+                advice = "Choose Quick scan or select a folder to check for known threats."
             elif not d.get("engine"):
                 title = "Getting ready to scan…"
                 scope = "Loading the list of known threats. This can take a moment."

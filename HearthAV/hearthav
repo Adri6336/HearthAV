@@ -327,8 +327,14 @@ def main():
     mcp.add_argument("--allow-decisions", action="store_true", help="allow exact mark-safe and undo-safe tools")
     mcp.add_argument("--include-details", action="store_true",
                      help="expose paths and original messages to this client")
-    check = commands.add_parser("scan", help="scan files and folders on demand")
-    check.add_argument("paths", nargs="*")
+    check = commands.add_parser(
+        "scan", help="scan files and folders on demand",
+        description="Without paths, Quick scan checks Downloads, Desktop and ~/.local/bin where available. "
+                    "It reads folder locations from ~/.config/user-dirs.dirs and defaults to ~/Downloads and ~/Desktop. "
+                    "A custom XDG_CONFIG_HOME does not redirect this lookup. "
+                    "It skips folders mapped to your whole home or the filesystem root.",
+    )
+    check.add_argument("paths", nargs="*", help="choose a file or folder to scan directly")
     hist = commands.add_parser("alerts", help="show local history including scan limits")
     hist.add_argument("-n", type=int, default=30)
     hist.add_argument("--hide-limits", action="store_true")
