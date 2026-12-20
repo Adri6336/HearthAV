@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory(prefix="hearthav-setup-") as work:
 
 def desktop_sources():
     files = portable.sources() | {"setup_desktop.py", "setup_ui.py", "setup_core.py", "steam.py",
-                                  "freshclam_status.py"}
+                                  "freshclam_status.py", "system/orbit.wav"}
     return {name: (portable.ROOT/name).read_bytes() for name in files}
 
 

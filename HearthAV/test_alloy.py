@@ -71,6 +71,44 @@ class Audio(unittest.TestCase):
             result.assert_called_once_with(False)
             self.assertIsNone(voices.waveform("light", "match"))
 
+    def test_setup_plays_the_reviewed_full_orbit_with_room_for_device_startup(self):
+        with patch.object(voices, "selected", return_value="light"), patch.object(os, "access", return_value=True), \
+                patch.object(subprocess, "Popen") as spawn:
+            spawn.return_value.returncode = 0
+            voices._emit("install-ready", None, None)
+            spawn.assert_called_once()
+            play = spawn.return_value.communicate
+            play.assert_called_once()
+            raw, = play.call_args.args
+            self.assertEqual(hashlib.sha256(raw).hexdigest(),
+                             "5c1f6ddd73c7e558901bf59f3754d41afd1f370274ef922efc3e4899be02d8d7")
+            with wave.open(io.BytesIO(raw)) as stream:
+                self.assertEqual(stream.getparams()[:4], (2, 2, 22050, 128552))
+            self.assertGreaterEqual(play.call_args.kwargs["timeout"], 8)
+        self.assertNotIn("install-ready", voices.CUES)
+        with patch.object(voices.threading, "Thread") as thread:
+            voices.play("install-ready", preview=True)
+            thread.assert_not_called()
+            voices.play("install-ready")
+            self.assertFalse(thread.call_args.kwargs["daemon"])
+            voices.play("setup-ready")
+            self.assertTrue(thread.call_args.kwargs["daemon"])
+
+    def test_install_sound_is_optional_and_never_restarts_after_late_failure(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(voices, "selected", return_value="off") as bank, \
+                patch.object(os, "access", return_value=True), patch.object(subprocess, "Popen") as spawn:
+            voices._emit("install-ready", None, None)
+            bank.return_value = "light"
+            with patch.object(voices, "ORBIT", Path(tmp)/"orbit.wav"):
+                voices._emit("install-ready", None, None)
+                voices.ORBIT.write_bytes(bytes(voices.ORBIT_BYTES))
+                voices._emit("install-ready", None, None)
+            spawn.assert_not_called()
+            spawn.return_value.returncode = 1
+            with patch.object(time, "monotonic", side_effect=[2, 7]):
+                voices._emit("install-ready", None, None)
+            spawn.assert_called_once()
+
     def test_preview_matches_kit_activation_traces(self):
         # The rendered heights are normalized independently of the stereo peak.
         for bank, seconds, peak, digest in (

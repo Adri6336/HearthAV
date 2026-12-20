@@ -1,10 +1,10 @@
 # Verify HearthAV 4.1 preview
 
-**Use the `4.1.0~rc2~dev6.4` preview on a disposable test computer.** Setup refreshes the scanner engine and GNOME extension and offers stronger defaults. The [older dev6.2 installer](https://github.com/Adri6336/HearthAV/tree/57d5bea6c7130b5c8a944a2b08d6b76fe7188d7b) with SHA-256 `fb896721e3063be0a009a3ee0e74d15f83075a9bf62e903b57a1a9967c1b36b3` fails its [GTK self-test](../research/reports/hearth-audit.md). Keep the files for each build in a separate directory.
+**Use the `4.1.0~rc2~dev6.4.1` preview on a disposable test computer.** This build adds the full Orbit chime to guided setup. The [older dev6.2 installer](https://github.com/Adri6336/HearthAV/tree/57d5bea6c7130b5c8a944a2b08d6b76fe7188d7b) with SHA-256 `fb896721e3063be0a009a3ee0e74d15f83075a9bf62e903b57a1a9967c1b36b3` fails its [GTK self-test](../research/reports/hearth-audit.md). Keep the files for each build in a separate directory.
 
 The detached Ed25519 signature covers [SHA256SUMS](../SHA256SUMS), including the guided installer, Linux archive, desktop package, optional offline companion and non-bootable tools ISO. The separate Debian Live Rescue image is outside this release.
 
-**Get the SHA-256 fingerprint of the public key through an independent trusted channel.** This build uses a new one-time key. Keys from earlier previews cannot authenticate dev6.4. Anyone who replaces all the downloads could also replace the public key and signature. Without an independently trusted fingerprint you can check consistency only.
+**Get the SHA-256 fingerprint of the public key through an independent trusted channel.** This build uses a new one-time key. Keys from earlier previews cannot authenticate dev6.4.1. Anyone who replaces all the downloads could also replace the public key and signature. Without an independently trusted fingerprint you can check consistency only.
 
 ## Verify the installer
 
@@ -17,7 +17,7 @@ openssl pkeyutl -verify -rawin -pubin -inkey HearthAV-release.pem \
 grep -F '  HearthAV-Setup.run' SHA256SUMS | sha256sum --check -
 ~~~
 
-After verification, `sh HearthAV-Setup.run --version` should print `HearthAV 4.1.0~rc2~dev6.4`. Run `sh HearthAV-Setup.run --check` to preview the installation plan without changing the system. Setup tests the scanner during installation.
+After verification, `sh HearthAV-Setup.run --version` should print `HearthAV 4.1.0~rc2~dev6.4.1`. Run `sh HearthAV-Setup.run --check` to preview the installation plan without changing the system. Setup tests the scanner during installation.
 
 ## Other downloads
 
@@ -32,7 +32,7 @@ grep -F '  HearthAV-offline-tools-x86_64.iso' SHA256SUMS | sha256sum --check -
 Extract the verified archive into a fresh, private directory. It includes the guided installer, matching source tree, system package and companion. For the [system installation](README.md#installation-and-rebuild), verify the desktop package below and pass its signed digest to `./install.sh --sha256` from inside `HearthAV/`. Keep the installer and native helpers from this archive together.
 
 ~~~sh
-grep -F '  HearthAV/hearthav_4.1.0~rc2~dev6.4_amd64.deb' SHA256SUMS | sha256sum --check -
+grep -F '  HearthAV/hearthav_4.1.0~rc2~dev6.4.1_amd64.deb' SHA256SUMS | sha256sum --check -
 ~~~
 
 For the complete check, put the verified archive, tools ISO, key, signature and checksum list beside the extracted files. Run `sha256sum --check SHA256SUMS`. The [verification utility](release-sign.py) also checks the pinned key, signature and expected inventory. Use a trusted copy of the script from the verified archive.

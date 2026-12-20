@@ -165,7 +165,7 @@ class GuidedRecovery(unittest.TestCase):
             self.assertEqual(self.kind, "steam")
             if args[1] == "build":
                 args[args.index("--iidfile") + 1].write_text("a" * 64)
-            if self.failure == args[1]:
+            if self.failure == args[1] or (self.failure == "scanner" and setup.CHECK in args):
                 raise subprocess.CalledProcessError(1, args)
         else:
             self.assertTrue(Path(args[0]).name == "build.sh" or setup.CHECK in args)
@@ -536,6 +536,44 @@ class GuidedRecovery(unittest.TestCase):
             text, warning = setup.completion(setup.Options(unified=True))
             self.assertTrue(warning)
             self.assertIn("coverage is incomplete", text)
+
+    def test_wizard_plays_orbit_once_after_fresh_success_only(self):
+        for kind in ("apt", "steam"):
+            libs = {"gi": Mock(), "gi.repository": Mock(), "alloy": Mock(), "voices": Mock()}
+            with self.subTest(kind=kind), self.fixture(kind, installed=False), patch.dict(sys.modules, libs):
+                page = runpy.run_path(str(setup.ROOT / "setup_ui.py"))["Wizard"]
+                play = libs["voices"].play
+                self.guide.wizard = self.guide.ui = True
+                wizard = Mock()
+                wizard.ask.side_effect = lambda draw: draw()
+                self.guide.message.side_effect = lambda *args, **kwargs: page.message(wizard, *args, **kwargs)
+                self.failure = "scanner"
+                self.assertEqual(self.perform()[0], 1)
+                play.assert_called_once_with("test-failed")
+                play.reset_mock()
+                self.failure = None
+                self.assertEqual(self.perform()[0], 0)
+                play.assert_called_once_with("install-ready")
+                self.assertTrue(setup.existing())
+                play.reset_mock()
+                self.assertEqual(self.perform()[0], 0)
+                play.assert_called_once_with("setup-ready")
+
+    def test_terminal_install_chime_requires_clean_fresh_success(self):
+        with self.fixture(installed=False), patch.object(setup.voices, "play") as play, \
+                patch.object(sys, "stdin", SimpleNamespace(isatty=lambda: True)), \
+                patch("builtins.input", return_value="yes"), redirect_stdout(io.StringIO()):
+            args = SimpleNamespace(check=False, remove=False)
+            self.status["partial"] = True
+            self.assertEqual(setup.execute(setup.Guide(True), args), 0)
+            play.assert_not_called()
+            self.status["partial"] = False
+            self.assertEqual(setup.execute(setup.Guide(True), args), 0)
+            play.assert_not_called()
+            self.assertEqual(setup.execute(setup.Guide(True), SimpleNamespace(remove=True, check=False)), 0)
+            play.assert_not_called()
+            self.assertEqual(setup.execute(setup.Guide(True), args), 0)
+            play.assert_called_once_with("install-ready")
 
     def test_wizard_does_not_announce_ready_when_coverage_is_uncertain(self):
         libs = {"gi": Mock(), "gi.repository": Mock(), "alloy": Mock(), "voices": Mock()}

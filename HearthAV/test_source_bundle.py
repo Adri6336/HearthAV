@@ -59,7 +59,7 @@ class SourceBundle(unittest.TestCase):
         self.bundle = self.home / "HearthAV-Setup.run"
         portable.stage(self.source)
         for name in ("install.sh", "setup_desktop.py", "setup_ui.py", "setup_core.py",
-                     "steam.py", "freshclam_status.py", "build-setup.py"):
+                     "steam.py", "freshclam_status.py", "build-setup.py", "system/orbit.wav"):
             shutil.copyfile(ROOT / name, self.source / name)
         subprocess.run([sys.executable, "-IB", self.source / "build-setup.py", self.bundle],
                        check=True, cwd="/", env={"HOME": str(self.home)})
@@ -91,3 +91,11 @@ class SourceBundle(unittest.TestCase):
         self.assertNotEqual(damaged.returncode, 0)
         self.assertNotIn(b"unexpected", damaged.stdout)
         self.assertNotIn(b"Traceback", damaged.stderr)
+
+    def test_orbit_is_a_checked_installer_only_input(self):
+        name = "system/orbit.wav"
+        self.assertNotIn(name, portable.sources())
+        with zipfile.ZipFile(self.bundle) as bundle:
+            self.assertEqual(bundle.read(name), (ROOT/name).read_bytes())
+        (self.source/name).write_bytes(b"changed")
+        self.assertNotEqual(self.launch().returncode, 0)

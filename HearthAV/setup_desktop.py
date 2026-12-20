@@ -30,6 +30,7 @@ from guard import check_folder
 import portable
 import steam
 import setup_core as core
+import voices
 from freshclam_status import SYSTEMCTL, UPDATER, TIMER, ONCE, read_units
 
 PACKAGES = {
@@ -203,9 +204,11 @@ class Guide:
         if not terminal and (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
             self.ui = shutil.which("zenity", path=PATH) or shutil.which("kdialog", path=PATH)
 
-    def message(self, text, *, action=None, error=False, attention=False):
+    def message(self, text, *, action=None, error=False, attention=False, fresh_install=False):
         self.finish()
         print_status(text, error=error)
+        if fresh_install and not (error or attention):
+            voices.play("install-ready")
         if self.ui:
             text = "\n".join(textwrap.fill(line, width=65) for line in dialog_text(text).splitlines())
             if self.ui.endswith("zenity"):
@@ -1185,7 +1188,8 @@ def main(guide, args):
         return
     install(guide, kind, plans, before, options)
     success, attention = completion(options)
-    if guide.message(success, action="Open HearthAV" if guide.ui else None, attention=attention) and guide.ui:
+    if guide.message(success, action="Open HearthAV" if guide.ui else None, attention=attention,
+                     fresh_install=not installed and not attention) and guide.ui:
         launch = (["/usr/bin/python3", "-IB", APP/"steam.py"] if steam_os else [APP/"hearthav", "gui"])
         try:
             subprocess.Popen(launch, cwd="/", start_new_session=True, stdin=subprocess.DEVNULL,

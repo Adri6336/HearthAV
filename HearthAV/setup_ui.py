@@ -291,7 +291,7 @@ class Wizard:
             self.step("Checking what needs to be installed…")
         return result
 
-    def message(self, text, action=None, error=False, attention=False):
+    def message(self, text, action=None, error=False, attention=False, fresh_install=False):
         print(text, flush=True)
 
         def draw():
@@ -305,7 +305,7 @@ class Wizard:
                 voices.play("test-failed" if "scanner test failed" in text.lower() else "incomplete")
                 self.page("Setup couldn’t finish", "ERROR")
             elif action == "Open HearthAV":
-                voices.play("setup-ready")
+                voices.play("install-ready" if fresh_install else "setup-ready")
                 self.page("HearthAV is ready", "COMPLETE")
             else:
                 self.page("HearthAV was removed", "COMPLETE")
@@ -327,4 +327,6 @@ def launch(execute, args):
 
     threading.Thread(target=work, daemon=True).start()
     Gtk.main()
+    # Dismiss the wizard immediately, even if the installation chime is still playing.
+    wizard.window.destroy()
     return wizard.code

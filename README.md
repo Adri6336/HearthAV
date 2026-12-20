@@ -2,9 +2,9 @@
 
 HearthAV checks downloads and other files for possible threats. Scans run locally. You can review findings in Activity and choose when HearthAV can act automatically.
 
-**HearthAV 4.1 preview · dev6.4** is for disposable test systems. [Download the guided installer](HearthAV-Setup.run) and [verify its signed checksums](HearthAV/VERIFY.md) before opening it. This update refreshes the antivirus engine and the Bash inspector GNOME extension. Setup now preselects enhanced monitoring, Bash inspection and automatic actions on supported desktops.
+**HearthAV 4.1 preview · dev6.4.1** is for disposable test systems. [Download the guided installer](HearthAV-Setup.run) and [verify its signed checksums](HearthAV/VERIFY.md) before opening it. The full [Orbit chime](HearthAV/system/orbit.wav) now plays once after a successful new installation. Setup preselects enhanced monitoring, Bash inspection and automatic actions on supported desktops.
 
-Already running the 4.0, dev6.1, dev6.2 or dev6.3 system package? Follow the [system upgrade instructions](HearthAV/README.md#installation-and-rebuild). The guided installer keeps system installations separate.
+Already running the 4.0, dev6.1, dev6.2, dev6.3 or dev6.4 system package? Follow the [system upgrade instructions](HearthAV/README.md#installation-and-rebuild). The guided installer keeps system installations separate.
 
 The [Ar Lorg Dóchais interface](HearthAV/DESIGN-AUDIT.md) is shown below. The [earlier audit](research/reports/preview-audit.md) and [VM and release checks](research/reports/vm-lifecycle.md) cover earlier candidates.
 
@@ -118,18 +118,18 @@ Open **Quick guide** in the app for help or read the [desktop guide](HearthAV/RE
 
 ## Signed preview downloads
 
-[Verify the signed checksums](HearthAV/VERIFY.md) with the [checksum list](SHA256SUMS), [signature](SHA256SUMS.sig) and [public key](HearthAV-release.pem). Obtain the dev6.4 key fingerprint independently. The dev6.3 key applies only to the [previous build](https://github.com/Adri6336/HearthAV/tree/b6566141ee3189713d2906e213cebb49a3b14234).
+[Verify the signed checksums](HearthAV/VERIFY.md) with the [checksum list](SHA256SUMS), [signature](SHA256SUMS.sig) and [public key](HearthAV-release.pem). Obtain the dev6.4.1 key fingerprint independently. The dev6.4 key applies only to the [previous build](https://github.com/Adri6336/HearthAV/tree/238b37b0b023f930485cfb8f8272cfd159b78c38).
 
 | Download | Contents |
 | --- | --- |
 | [HearthAV-Setup.run](HearthAV-Setup.run) | Guided desktop installer with the file scanner and optional Unified core. |
-| [Linux x86-64 archive](HearthAV-linux-x86_64.tar.gz) | Includes setup, source, native helpers, the offline companion and the [desktop Debian package](HearthAV/hearthav_4.1.0~rc2~dev6.4_amd64.deb). Use the [system installer](HearthAV/README.md#installation-and-rebuild) for single-account system upgrades. |
+| [Linux x86-64 archive](HearthAV-linux-x86_64.tar.gz) | Includes setup, source, native helpers, the offline companion and the [desktop Debian package](HearthAV/hearthav_4.1.0~rc2~dev6.4.1_amd64.deb). Use the [system installer](HearthAV/README.md#installation-and-rebuild) for single-account system upgrades. |
 | [Offline companion](HearthAV-Offline-amd64.deb) | Adds optional [one-time startup scanning](HearthAV/OFFLINE-STARTUP.md) on compatible systems. |
 | [Offline tools ISO](HearthAV-offline-tools-x86_64.iso) | Use alongside a [trusted recovery OS](HearthAV/RECOVERY.md). This data image cannot boot a computer. |
 
 ## For administrators and contributors
 
-The [release build guide](HearthAV/VERIFY.md#build-the-release-files) covers the complete download set. The [installer build guide](HearthAV/README.md#for-administrators-and-developers) and [earlier VM test results](HearthAV/VM-SETUP.md) cover the guided preview. The separate [desktop build guide](HearthAV/README.md#rebuild-from-source) covers `4.1.0~rc2~dev6.4`.
+The [release build guide](HearthAV/VERIFY.md#build-the-release-files) covers the complete download set. The [installer build guide](HearthAV/README.md#for-administrators-and-developers) and [earlier VM test results](HearthAV/VM-SETUP.md) cover the guided preview. The separate [desktop build guide](HearthAV/README.md#rebuild-from-source) covers `4.1.0~rc2~dev6.4.1`.
 
 - [Unified core 0.2.0~dev6.1 and release blockers](HearthAV/UNIFIED.md) · [Managed evaluation](HearthAV/MANAGED.md) · [Legacy core 0.1.0~rc1](HearthAV/CORE.md)
 - [Settings and limitations](HearthAV/PROTECTION.md) · [Inspection rules](HearthAV/INSPECTION.md) · [File intake](HearthAV/INTAKE.md) · [Local Firefox checks](HearthAV/WEB.md)

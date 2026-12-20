@@ -21,6 +21,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import guard
 import package
+import voices
 from freshclam_status import SYSTEMCTL, UPDATER, TIMER, ONCE, read_units
 
 ENV = {"PATH":"/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL":"C"}
@@ -281,7 +282,8 @@ def inventory(monitor, installed):
     guard_identity(allow_missing=True, identity="hearthav-shield", description="HearthAV execution policy")
     require(installed in (None, "2.0.0", "2.0.1", "2.1.0", "2.1.1", "2.2.0", "2.2.1",
                           "3.0.0", "4.0.0", "4.1.0~rc2~dev5.2", "4.1.0~rc2~dev6.0",
-                          "4.1.0~rc2~dev6.1", "4.1.0~rc2~dev6.2", "4.1.0~rc2~dev6.3", guard.RELEASE),
+                          "4.1.0~rc2~dev6.1", "4.1.0~rc2~dev6.2", "4.1.0~rc2~dev6.3",
+                          "4.1.0~rc2~dev6.4", guard.RELEASE),
             "Different system package version. Review migration first.")
     if installed is None:
         for folder in ("/usr/lib/hearthav", "/usr/share/hearthav", "/"+guard.LSM_LIB, "/"+guard.SESSION_DIR):
@@ -513,6 +515,8 @@ def main():
                                stdout=subprocess.DEVNULL, timeout=15).returncode == 0):
             receipt("health_checked", manifest=status["manifest"])
             print("HearthAV is running. Inspect /usr/bin/hearthav audit security and review any alerts.")
+            if installed is None:
+                voices.play("install-ready")
             return
     raise ValueError("Health checks did not pass within three minutes. Inspect the guard and monitor journals.")
 
