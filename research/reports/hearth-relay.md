@@ -55,3 +55,14 @@ Review of worker outcomes identified a separate distinction. An old warm acknowl
 The cold earlier-completion control and both earlier warm outcomes failed before `615b0e8`. The unchanged-history label passed. All 62 selected checks passed afterward. The set includes all relay lifecycle, relay wakeup and mocked warm relay cases plus related guard, audio, platform, policy, status, and event checks. Repeat in three fixed random orders to assess state isolation.
 
 For a bounded local resource comparison, run the original `findings` from `e060d69` and the current relay against the same private SQLite table with 5,000 ordinary synthetic reviews. Use the registered rule vocabulary, no approvals, intercepted sends and an idle re-read. Both revisions must emit one generic review then stay quiet, and a concurrent insert must appear on the following poll. Compare paired warm full-range and idle reads in alternating order. Report medians and Python allocation peaks separately. These results describe this local fixture only. The SQLite query still visits unread rows. Native SQLite memory, D-Bus delivery, scanner performance and host-wide resource consumption are outside this measurement.
+
+### First paired run and counterfactuals
+
+All three random orders passed (seeds 1201, 1207 and 1223, 186 test executions). The paired backlog control used Python 3.10, SQLite 3.37.2, a private WAL table, 48 fixed advisory IDs, three warmups, 41 alternating pairs per workload and seven independent `tracemalloc` runs per workload. Both versions delivered exactly one advisory, stayed quiet on reread and delivered a finding inserted during a mock send on the next poll.
+
+| Read | Median before | Median at 615b0e8 | Median Python peak before | Median Python peak at 615b0e8 |
+| --- | ---: | ---: | ---: | ---: |
+| 5,000 unread | 5.650 ms | 7.401 ms | 18,934 B | 8,600 B |
+| Already read | 0.337 ms | 0.403 ms | 4,362 B | 5,682 B |
+
+The four aggregate expressions reduce exposure to arbitrary output size but cost additional processing on full batches. Recheck with a single highest-priority aggregate and a bounded set of notification categories. Require the same delivery semantics for no alerts, reviews, signature matches, explicit trap IDs, legacy exact text, mixed levels, filtered limits and approvals. Keep independent private file checks around every snapshot, including idle reads.
