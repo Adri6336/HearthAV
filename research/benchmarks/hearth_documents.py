@@ -39,6 +39,14 @@ PROJECTS = {
         ("Café menu", "São Paulo", "Diners chose soup and fresh bread", 30, 7, 15, 5, 384),
         ("School calendar", "台北", "Classes prepared the science fair", 60, 12, 25, 8, 640),
     ],
+    # Frozen after the first two partitions revealed the inventory limit.
+    # Presentations cross the proposed 64-entry bound in the last project.
+    "replication": [
+        ("Trail maps", "Zürich", "The club drew maps of the valley", 7, 3, 12, 4, 120),
+        ("Concert dates", "İzmir", "Players chose the first programme", 17, 6, 19, 6, 244),
+        ("Book reviews", "서울", "The class selected a short novel", 37, 9, 27, 9, 420),
+        ("River birds", "Québec", "Visitors took notes at the lake", 51, 14, 28, 11, 556),
+    ],
 }
 FORMATS = {"odt": 0, "docx": 0, "ods": 1, "xlsx": 1, "odp": 2, "pptx": 2,
            "pdf": 3, "png": 4, "bmp": 4}
