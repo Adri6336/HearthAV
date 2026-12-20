@@ -411,6 +411,13 @@ class Engine(_ScanChannel):
             self.close()
             raise
 
+    def cancel(self):
+        """Unblock in-flight calls. Only the owning scan thread closes and reaps."""
+        for channel in (self, self.priority):
+            if channel is not None:
+                with contextlib.suppress(OSError):
+                    channel.sock.shutdown(socket.SHUT_RDWR)
+
     def close(self):
         if self.priority is not None:
             self.priority.sock.close()

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Unprivileged session monitor. Live file events take priority over scheduled scans."""
 from collections import Counter, OrderedDict, deque
+from contextlib import contextmanager, suppress
 import fcntl
 import hashlib
 import os
@@ -165,6 +166,7 @@ class Queue:
         self.backlog = OrderedDict()
         self.large = OrderedDict()
         self.stop = False
+        self.cancel = None
         self.busy = False
         self.current = self.swept = None
         self.assisting = self.assist_swept = None
@@ -288,9 +290,21 @@ class Queue:
             backlog = len(self.backlog) + len(self.large)
             return backlog, backlog + len(self.live) + int(self.busy) + int(self.assisting is not None)
 
+    @contextmanager
+    def serving(self, engine):
+        with self.cv:
+            self.cancel = engine.cancel
+        try:
+            yield
+        finally:
+            with self.cv:
+                self.cancel = None
+
     def finish(self):
         with self.cv:
             self.stop = True
+            if self.cancel is not None:
+                self.cancel()
             self.cv.notify_all()
             self.live_ready.notify_all()
 
@@ -461,8 +475,23 @@ class OnDemand:
         self.db = database_stamp()
         self.info = {"on_demand": True, "database": 0, "signatures": 0}
         self.used = 0.
+        self.cancelled = False
+
+    def cancel(self):
+        self.cancelled = True
+        client, heavy = self.fast.client, self.heavy
+        if client is not None:
+            with suppress(OSError):
+                client.shutdown(socket.SHUT_RDWR)
+        if heavy is not None:
+            heavy.cancel()
+
+    def check_stop(self):
+        if self.cancelled:
+            raise RuntimeError("Monitor stopping")
 
     def inspect(self, fd, size, findings):
+        self.check_stop()
         verdict = None
         if size <= 16*1024**2:
             try:
@@ -476,8 +505,10 @@ class OnDemand:
             findings.append(("limit", inspection.FAST_ONLY))
             return
         if self.heavy is None:
-            self.heavy = Engine()
+            self.check_stop()
+            self.heavy = Engine(startup_check=self.check_stop)
             self.info.update(self.heavy.info)
+        self.check_stop()
         outcome = self.heavy.scan(fd)
         self.used = time.monotonic()
         if outcome:
@@ -620,6 +651,17 @@ class Scans(threading.Thread):
         if self.tasks.stop:
             raise StartupCancelled
 
+    def scan_failed(self, path, exc):
+        # A single file must not trap the service in a restart loop.
+        self.count("error")
+        self.count("unknown")
+        with self.lock:
+            self.cache.pop(path, None)
+        if self.tasks.stop:
+            self.emit("error", path, "Scan incomplete. Monitor stopped during the check.")
+        else:
+            self.emit("error", path, f"Scan incomplete. Reloading worker. {exc}")
+
     def run(self):
         try:
             previous_db = None
@@ -629,7 +671,8 @@ class Scans(threading.Thread):
                 if self.profile is not None:
                     # Do not train on process samples while a new worker starts.
                     self.profile.pause(True)
-                with (OnDemand() if use_fast_background() else Engine(startup_check=self.check_startup)) as engine:
+                context = OnDemand() if use_fast_background() else Engine(startup_check=self.check_startup)
+                with context as engine, self.tasks.serving(engine):
                     with self.lock:
                         self.info = dict(engine.info)
                         if engine.db != previous_db:
@@ -663,12 +706,7 @@ class Scans(threading.Thread):
                                         if not self.tasks.live and not self.tasks.stop:
                                             self.tasks.cv.wait(.025)
                             except RuntimeError as exc:
-                                # A single file must not trap the service in a restart loop.
-                                self.count("error")
-                                self.count("unknown")
-                                self.emit("error", path, f"Scan incomplete. Reloading worker. {exc}")
-                                with self.lock:
-                                    self.cache.pop(path, None)
+                                self.scan_failed(path, exc)
                                 break
         except StartupCancelled:
             return

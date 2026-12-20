@@ -129,7 +129,7 @@ class DefinitionPolling(unittest.TestCase):
             opened.append((clock.now, db))
             if db is None:
                 raise RuntimeError("Missing ClamAV definitions")
-            return nullcontext(SimpleNamespace(db=db, info={"database": 42}))
+            return nullcontext(SimpleNamespace(db=db, info={"database": 42}, cancel=lambda: None))
 
         def poll():
             polls.append(clock.now)

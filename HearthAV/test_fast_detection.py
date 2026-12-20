@@ -346,7 +346,7 @@ class LiveReview(unittest.TestCase):
         with patch.object(monitor, "time", clock), patch.object(monitor, "Engine") as engine, \
              patch.object(self.monitor.reviews, "wait", side_effect=wait), redirect_stdout(io.StringIO()):
             engine.return_value.__enter__.return_value = SimpleNamespace(
-                db=(1,), info=dict(database=1, engine="test", signatures=1, db_time=time.time()))
+                db=(1,), cancel=lambda: None, info=dict(database=1, engine="test", signatures=1, db_time=time.time()))
             self.monitor.run()
         self.assertEqual(observed, [False, True])
         self.assertTrue(self.log.integrity()["valid"])
@@ -388,7 +388,8 @@ class LiveReview(unittest.TestCase):
              patch.object(notify, "send", return_value=True) as send, patch.object(notify, "FALLBACK", 2), \
              patch.object(notify.subprocess, "Popen", side_effect=AssertionError("unexpected response")), \
              redirect_stdout(io.StringIO()):
-            engine.return_value.__enter__.return_value = SimpleNamespace(db=(1,), info=info, scan=scan)
+            engine.return_value.__enter__.return_value = SimpleNamespace(
+                db=(1,), info=info, scan=scan, cancel=release.set)
             thread = threading.Thread(target=run)
             thread.start()
             try:

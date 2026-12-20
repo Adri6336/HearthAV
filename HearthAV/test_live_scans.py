@@ -21,6 +21,7 @@ class Channels(unittest.TestCase):
         self.proc = Mock()
         self.proc.poll.return_value = None
         self.reply = b"READY-LIVE"
+        self.started = threading.Event()
         stamp = [(base + ".cvd", ()) for base in ("main", "daily", "bytecode")]
         stack.enter_context(patch.object(scanner, "database_stamp", return_value=stamp))
         stack.enter_context(patch.object(scanner, "_load_probe"))
@@ -38,6 +39,7 @@ class Channels(unittest.TestCase):
                 child.settimeout(1)
                 self.peers.append(child)
             self.peers[0].send(self.reply + b" 1.5.5 100 200 300 4")
+            self.started.set()
             return self.proc
 
         self.launch = stack.enter_context(patch.object(scanner.subprocess, "Popen", side_effect=launch))
@@ -109,6 +111,59 @@ class Channels(unittest.TestCase):
         self.proc.terminate.assert_called_once()
         self.assertEqual(self.launch.call_count, 1)
         self.assertEqual([p.recv(1) for p in self.peers], [b"", b""])
+
+    def test_stopping_waiting_monitor_releases_the_owned_worker(self):
+        self.reply = b"READY"
+        tasks = monitor.Queue()
+        tasks.submit(self.note)
+        emit = Mock()
+        worker = monitor.Scans(tasks, emit)
+        with patch.object(monitor, "use_fast_background", return_value=False), \
+                patch.object(monitor.response, "headroom", return_value=0):
+            worker.start()
+            try:
+                self.assertTrue(self.started.wait(2))
+                packet, fds, *_ = socket.recv_fds(self.peers[0], 1, 1)
+                for fd in fds:
+                    os.close(fd)
+                self.assertEqual(packet, b"S")
+                tasks.finish()
+                worker.join(timeout=3)
+                self.assertFalse(worker.is_alive())
+                self.proc.wait.assert_called_once_with(timeout=2)
+                self.assertEqual(worker.counts["unknown"], 1)
+                self.assertNotIn(self.note, worker.cache)
+                self.assertFalse(worker.fatal)
+                self.assertFalse(any("Reloading" in str(call) for call in emit.call_args_list))
+            finally:
+                tasks.finish()
+                for peer in self.peers:
+                    peer.close()
+                worker.join(timeout=3)
+
+    def test_stop_shuts_down_both_channels_before_their_owner_reaps(self):
+        tasks = monitor.Queue()
+        with scanner.Engine(live=True) as engine, tasks.serving(engine):
+            tasks.finish()
+            self.assertEqual([p.recv(1) for p in self.peers], [b"", b""])
+            self.proc.wait.assert_not_called()
+        self.proc.wait.assert_called_once_with(timeout=2)
+        self.assertIsNone(tasks.cancel)
+
+    def test_stop_observed_during_on_demand_fallback_load(self):
+        tasks = monitor.Queue()
+
+        def loading(*, startup_check):
+            tasks.finish()
+            startup_check()
+            self.fail("missed cancellation")
+
+        with patch.object(monitor, "database_stamp", return_value=()), \
+                patch.object(monitor, "Engine", side_effect=loading), \
+                monitor.OnDemand() as trial, tasks.serving(trial):
+            with self.assertRaisesRegex(RuntimeError, "stopping"):
+                trial.inspect(0, 32 << 20, [])
+            self.assertIsNone(trial.heavy)
 
 
 class QueueOwnership(unittest.TestCase):
