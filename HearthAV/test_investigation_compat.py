@@ -99,3 +99,80 @@ class Pagination(LocalHistory):
         for cursor in (False, 0, [], "next"):
             result = server.handle(dict(jsonrpc="2.0", id=2, method="tools/list", params={"cursor": cursor}))
             self.assertEqual(result["error"]["code"], -32602)
+
+
+class MonitorCoverage(unittest.TestCase):
+    NOW = 2_000_000_000
+
+    def setUp(self):
+        scope = ExitStack()
+        self.addCleanup(scope.close)
+        self.reader = scope.enter_context(patch.object(audit.guard, "read_file"))
+        scope.enter_context(patch.object(audit, "private"))
+        scope.enter_context(patch("time.time", return_value=self.NOW))
+        self.current = dict(pid=17, updated=self.NOW, phase="Monitoring", engine="1.5.5", database=5,
+                            signatures=7, db_time=self.NOW, coverage_errors=0, pending=0,
+                            counts=dict(match=3), protections=dict(watch_processes=True, browser_watch=True),
+                            deception=dict(major_alert=True, major_count=2, coverage_incomplete=False,
+                                           active=True, path="private-label"))
+
+    def reports(self, **changes):
+        self.reader.return_value = json.dumps(self.current | changes)
+        return audit.heartbeat(), review.coverage()
+
+    def test_live_observations_distinguish_definition_age_and_missing_inputs(self):
+        for stamp, stale, status in ((self.NOW, False, "within_age_limit"),
+                                     (self.NOW - 72 * 3600, True, "stale"),
+                                     (self.NOW + 3601, True, "stale"), (None, None, "unknown")):
+            source, coverage = self.reports(db_time=stamp)
+            self.assertIs(source["definitions_stale"], stale)
+            self.assertEqual(coverage["definitions"], status)
+            self.assertEqual(coverage["heartbeat"], "recent")
+            self.assertTrue(coverage["process_monitoring"])
+            self.assertEqual(source["engine"], "1.5.5")
+
+    def test_stale_or_stopped_retains_last_recorded_major_but_not_current_protection(self):
+        for changes in ({"updated": self.NOW - 30}, {"pid": 0}):
+            source, coverage = self.reports(**changes)
+            for key in ("engine", "definitions_stale", "intrusion_trap_gap", "kernel_file_policy"):
+                self.assertIsNone(source[key], key)
+            self.assertIsNone(coverage.get("process_monitoring"))
+            self.assertEqual(coverage["definitions"], "unknown")
+            for record in (source, coverage):
+                self.assertIs(record["recorded_major_alert"], True)
+                self.assertEqual(record["recorded_major_count"], 2)
+                self.assertEqual(record["recorded_matches"], 3)
+                self.assertNotIn("private-label", json.dumps(record))
+
+    def test_recent_heartbeat_does_not_turn_unavailable_engine_into_coverage(self):
+        for changes in (dict(phase="Loading signatures"), dict(phase="Scanner stopped"), dict(phase=None),
+                        dict(scanner_state="engine"), dict(engine="unavailable"), dict(engine=1.5),
+                        dict(on_demand=True), dict(database=None), dict(database=False), dict(signatures=0)):
+            with self.subTest(changes=changes):
+                source, coverage = self.reports(**changes)
+                self.assertIsNone(source["definitions_stale"])
+                self.assertIsNone(source["engine"])
+                self.assertEqual(coverage["definitions"], "unknown")
+                self.assertEqual(coverage["recorded_major_count"], 2)
+                self.assertNotEqual(source["background_signatures"], "standard")
+
+    def test_partial_telemetry_is_not_replaced_by_false_or_zero(self):
+        source, coverage = self.reports(protections=None, mappings={"tcp_checks": True},
+                                        pending="pending", coverage_errors=False, counts={"match": True},
+                                        deception={"major_alert": "true", "major_count": -1, "path": "private-label"})
+        self.assertEqual(source["heartbeat"], "recent")
+        self.assertIsNone(source["mapping_probes"]["tcp_checks"])
+        self.assertIsNone(source["protections"]["learn"])
+        self.assertIsNone(coverage["process_monitoring"])
+        for field in ("pending", "watch_errors", "recorded_major_alert", "recorded_major_count", "recorded_matches"):
+            self.assertIsNone(source[field])
+            self.assertIsNone(coverage[field])
+        self.assertNotIn("private-label", json.dumps(source))
+
+    def test_recorded_major_count_survives_later_non_major_observation(self):
+        source, coverage = self.reports(deception={"major_alert": False, "major_count": 2},
+                                        mappings={"tcp_checks": None}, browser={"completed": "none"})
+        self.assertIs(source["recorded_major_alert"], False)
+        self.assertEqual(coverage["recorded_major_count"], 2)
+        self.assertIsNone(coverage["browser_pass_completed"])
+        self.assertIsNone(coverage["tcp_checks"])

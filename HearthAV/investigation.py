@@ -265,23 +265,26 @@ def snapshot(db, args):
 def coverage():
     """Capture only a small typed subset of monitor and guard health outside the transaction."""
     monitor = audit.heartbeat()
-    result = {"heartbeat": monitor["heartbeat"], "guard": "unavailable", "inventory": "unavailable"}
+    result = {"heartbeat": monitor["heartbeat"], "guard": "unavailable", "inventory": "unavailable",
+              "scanner": monitor.get("scanner", "unavailable"), "definitions": "unknown"}
     if result["heartbeat"] != "unavailable":
+        for key in ("updated_at", "recorded_major_alert", "recorded_major_count", "recorded_matches",
+                    "pending", "watch_errors", "intrusion_trap_gap", "event_losses", "unknown_inspections",
+                    "learning_paused", "settings_unverified", "folder_locations_changed"):
+            result[key] = monitor.get(key)
         protected = monitor["protections"]
         result.update(process_monitoring=protected["watch_processes"], mapping_checks=protected["inspect_maps"],
                       browser_monitoring=protected["browser_watch"], learning=protected["learn"],
                       automatic_quarantine=protected["auto_quarantine"], brief_pause=protected["pause_process"])
-        browser = monitor.get("browser", {})
         if protected["browser_watch"]:
-            result.update(browser_files=count(browser.get("files",0)),
-                          browser_gaps=count(browser.get("gaps",0)),
-                          browser_pass_completed=count(browser.get("completed",0))>0)
+            browser = monitor["browser"]
+            passes = browser["completed"]
+            result.update(browser_files=browser["files"], browser_gaps=browser["gaps"],
+                          browser_pass_completed=passes > 0 if passes is not None else None)
         probes = monitor["mapping_probes"]
-        result.update({k: count(probes[k]) for k in ("tcp_checks", "tcp_partial", "fd_partial")})
-        result.update(updated_at=monitor["updated_at"], pending=count(monitor["pending"]),
-                      watch_errors=count(monitor["watch_errors"]), intrusion_trap_gap=monitor.get("intrusion_trap_gap"),
-                      definitions=("unknown" if monitor["definitions_stale"] is None else
-                                   "stale" if monitor["definitions_stale"] else "within_age_limit"))
+        result.update({k: probes[k] for k in ("tcp_checks", "tcp_partial", "fd_partial")})
+        if monitor["definitions_stale"] is not None:
+            result["definitions"] = "stale" if monitor["definitions_stale"] else "within_age_limit"
     if Path(__file__).resolve().parent == Path("/usr/lib/hearthav"):
         health = guard.health()
         shield = guard.shield_status()

@@ -110,7 +110,20 @@ def verifier_status(data, health):
     return "unconfirmed"
 
 
+def _object(value):
+    return value if isinstance(value, dict) else {}
+
+
+def _flag(value):
+    return value if type(value) is bool else None
+
+
+def _counter(value):
+    return value if type(value) is int and 0 <= value <= MAX_ID else None
+
+
 def heartbeat(*, health=None):
+    """Separate the last reported findings from current scanner observations."""
     path = STATE / "status.json"
     try:
         private(path)
@@ -118,48 +131,89 @@ def heartbeat(*, health=None):
         if not isinstance(data, dict) or not guard.monitor_pid(data.get("pid"), allow_stopped=True):
             return {"heartbeat": "unavailable"}
         recent = guard.fresh(data, "updated", 30, time.time())
-        current = "stopped" if not data.get("pid") else "recent" if recent else "stale"
-        engine = str(data.get("engine", ""))
-        net = data.get("unified")
-        # Historical desktop observations are not live evidence of protection.
-        if current != "recent" or not isinstance(net, dict):
-            net = {}
-        files = net.get("file_policy")
-        if (type(files) is not bool or net.get("mode") not in core_alerts.MODES
-                or files and (net["mode"] != "lsm" or net.get("partial") is not False)):
-            files = None
-        return {"heartbeat": current, "updated_at": utc(data["updated"]),
-                "intrusion_trap_gap": guard.intrusion_trap_gap(data) if current == "recent" else None,
-                "background_signatures": "on_demand" if data.get("on_demand") is True else "standard",
-                "kernel_mode": net.get("mode") if net.get("mode") in core_alerts.MODES else None,
-                "kernel_file_policy": files,
-                "firewall_profile": net.get("profile") if net.get("profile") in core_alerts.PROFILES else None,
-                "firewall_pending": net.get("pending") if type(net.get("pending")) is bool else None,
-                "quarantine_verifier": verifier_status(data, health) if health is not None else None,
-                "engine": engine if re.fullmatch(r"\d+(?:\.\d+){1,3}", engine) else None,
-                "database": int(data["database"]) if data.get("database") else None,
-                "definitions_stale": not current_definitions(data.get("db_time")) if engine else None,
-                "pending": int(data["pending"]), "watch_errors": int(data["coverage_errors"]),
-                "folder_locations_changed": data.get("xdg_changed") is True,
-                "settings_unverified": data.get("config_error") is True,
-                "learning_paused": data.get("learning_paused") is True,
-                "event_losses": int(data.get("event_losses", 0)),
-                "unknown_inspections": int(data.get("counts", {}).get("unknown", 0)),
-                "learning": {k: {j: int(data.get("baseline",{}).get(k,{}).get(j,0))
-                                 for j in ("samples","alerts","ready","seconds")} for k in ("file","process")},
-                "protections": {k:data.get("protections",{}).get(k) is True
-                                for k in ("learn","watch_processes","inspect_maps","developer_watch",
-                                          "browser_watch","deep_review","auto_quarantine","pause_process")},
-                "browser": {k: int(data.get("browser", {}).get(k, 0)) for k in ("files","gaps","completed")},
-                "economy": data.get("power",{}).get("economy") is True,
-                "mapping_probes": {k: int(data.get("mappings", {}).get(k, 0))
-                                   for k in ("inspected", "unavailable", "partial", "tcp_checks",
-                                             "tcp_partial", "tcp_correlated", "fd_partial",
-                                             "credential_then_tcp", "mapping_then_tcp", "followups",
-                                             "rapid_checks", "rapid_probed", "rapid_alerts", "rapid_partial")},
-                "enumerating": bool(data.get("enumerating"))}
+        current = "stopped" if not data["pid"] else "recent" if recent else "stale"
+        updated = utc(data["updated"])
     except (AttributeError, OSError, KeyError, TypeError, ValueError, OverflowError, RecursionError, AuditError):
         return {"heartbeat": "unavailable"}
+
+    traps = _object(data.get("deception"))
+    counts = _object(data.get("counts"))
+    result = {"heartbeat": current, "updated_at": updated,
+              "recorded_major_alert": _flag(traps.get("major_alert")),
+              "recorded_major_count": _counter(traps.get("major_count")),
+              "recorded_matches": _counter(counts.get("match"))}
+    # Keep observations from an older session visible, but never reuse its
+    # settings, engine, kernel policy or counters as current measurements.
+    live = data if current == "recent" else {}
+    engine = live.get("engine")
+    database = _counter(live.get("database"))
+    phase = live.get("phase")
+    managed = live.get("scanner_state")
+    if current != "recent":
+        scanner = current
+    elif phase == "Loading signatures":
+        scanner = "loading"
+    elif phase in ("Scanner stopped", "Stopped"):
+        scanner = "stopped"
+    elif phase != "Monitoring":
+        scanner = "unknown"
+    elif live.get("on_demand") is True or managed == "on_demand":
+        scanner = "on_demand"
+    elif (managed == "engine" or not isinstance(engine, str) or len(engine) > 64
+          or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}", engine)
+          or not database or not _counter(live.get("signatures"))):
+        scanner = "unavailable"
+    else:
+        scanner = "monitoring"
+    running = scanner == "monitoring"
+    stamp = live.get("db_time")
+    stale = None
+    if running and type(stamp) in (int, float) and 0 < stamp < 2**63:
+        stale = managed == "definitions" or not current_definitions(stamp)
+
+    net = _object(live.get("unified"))
+    mode = net.get("mode")
+    profile = net.get("profile")
+    if not isinstance(mode, str) or mode not in core_alerts.MODES:
+        mode = None
+    files = _flag(net.get("file_policy"))
+    if not mode or (files and (mode != "lsm" or net.get("partial") is not False)):
+        files = None
+    protections = _object(live.get("protections"))
+    baseline = _object(live.get("baseline"))
+    mappings = _object(live.get("mappings"))
+    browser = _object(live.get("browser"))
+    result.update({
+        "scanner": scanner,
+        "intrusion_trap_gap": guard.intrusion_trap_gap(live),
+        "background_signatures": "standard" if running else "on_demand" if scanner == "on_demand" else None,
+        "kernel_mode": mode, "kernel_file_policy": files,
+        "firewall_profile": profile if isinstance(profile, str) and profile in core_alerts.PROFILES else None,
+        "firewall_pending": _flag(net.get("pending")),
+        "quarantine_verifier": verifier_status(live, health) if health is not None and running else None,
+        "engine": engine if running else None, "database": database if running else None,
+        "definitions_stale": stale, "pending": _counter(live.get("pending")),
+        "watch_errors": _counter(live.get("coverage_errors")),
+        "folder_locations_changed": _flag(live.get("xdg_changed")),
+        "settings_unverified": _flag(live.get("config_error")),
+        "learning_paused": _flag(live.get("learning_paused")),
+        "event_losses": _counter(live.get("event_losses")),
+        "unknown_inspections": _counter(_object(live.get("counts")).get("unknown")),
+        "learning": {k: {j: (_flag if j == "ready" else _counter)(_object(baseline.get(k)).get(j))
+                         for j in ("samples", "alerts", "ready", "seconds")} for k in ("file", "process")},
+        "protections": {k: _flag(protections.get(k))
+                        for k in ("learn", "watch_processes", "inspect_maps", "developer_watch",
+                                  "browser_watch", "deep_review", "auto_quarantine", "pause_process")},
+        "browser": {k: _counter(browser.get(k)) for k in ("files", "gaps", "completed")},
+        "economy": _flag(_object(live.get("power")).get("economy")),
+        "mapping_probes": {k: _counter(mappings.get(k))
+                           for k in ("inspected", "unavailable", "partial", "tcp_checks",
+                                     "tcp_partial", "tcp_correlated", "fd_partial",
+                                     "credential_then_tcp", "mapping_then_tcp", "followups",
+                                     "rapid_checks", "rapid_probed", "rapid_alerts", "rapid_partial")},
+        "enumerating": _flag(live.get("enumerating")),
+    })
+    return result
 
 
 def _local_mounts():
