@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import time
 
@@ -23,6 +24,7 @@ SENSITIVE = {"cookies", "nativeMessaging", "webRequestBlocking", "debugger", "pr
              "clipboardRead", "management", "downloads.open", "history"}
 WIDE = {"<all_urls>", "*://*/*", "https://*/*", "http://*/*"}
 CHECKPOINT = "browser-v1.json"
+DIGEST = re.compile(r"[0-9a-f]{64}")
 MAX_FILES, MAX_ENTRIES = 4096, 30000
 MAX_MANIFEST = 256 * 1024
 
@@ -182,9 +184,9 @@ class Browser:
                     self.gaps += 1
                 yield None
 
-    def save_inventory(self, current):
+    def save_inventory(self, current, *, incomplete):
         self.retry.clear()
-        if self.gaps:
+        if incomplete:
             if self.checkpoint is None and not current:
                 return
             # An incomplete walk cannot establish that an unseen file was
@@ -212,9 +214,10 @@ class Browser:
         if self.checkpoint is None:
             try:
                 previous = preferences.private_json(CHECKPOINT, 640000)
-                if (not isinstance(previous, dict) or len(previous)>MAX_FILES or
-                    any(not isinstance(v,str) or len(k)!=64 or len(v)!=64 for k,v in previous.items())):
-                    raise ValueError()
+                if (not isinstance(previous, dict) or len(previous) > MAX_FILES
+                        or any(not isinstance(value, str) or not DIGEST.fullmatch(value)
+                               for pair in previous.items() for value in pair)):
+                    raise ValueError("Invalid browser reference")
                 self.checkpoint = previous
             except FileNotFoundError:
                 pass
@@ -224,6 +227,7 @@ class Browser:
                 self.gaps += 1
             except (ValueError, RecursionError):
                 self.gaps += 1
+        reference_gaps = self.gaps
         current = {}
         attempts = 0
         try:
@@ -279,7 +283,7 @@ class Browser:
         self.force_scan = read_error
         observed = len(current)
         if not read_error:
-            self.save_inventory(current)
+            self.save_inventory(current, incomplete=self.gaps > reference_gaps)
         if self.gaps:
             self.emit("error", "Browser extensions", PARTIAL)
         self.status = dict(state="partial" if self.gaps else "observed", files=observed,

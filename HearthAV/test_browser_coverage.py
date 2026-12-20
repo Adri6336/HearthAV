@@ -350,6 +350,25 @@ class Coverage(unittest.TestCase):
         self.assertEqual(self.changes(), [other, paths[0]])
         self.assertEqual(len(self.watch.checkpoint), 4)
 
+    def test_malformed_digests_invalidate_reference_without_false_changes(self):
+        self.populate(4)
+        self.collect()
+        original = self.watch.checkpoint
+        for broken in ({key: "?" * 64 for key in original}, {"?" * 64: "0" * 64}):
+            with self.subTest(entries=len(broken)):
+                events.save(b.CHECKPOINT, broken)
+                self.watch = self.observer()
+                self.assertEqual(self.collect()["state"], "partial")
+                self.assertFalse(self.changes())
+                self.assertEqual(self.collect()["state"], "observed")
+                self.assertEqual(self.watch.checkpoint, original)
+
+    def test_complete_empty_walk_recovers_after_bad_reference(self):
+        events.save(b.CHECKPOINT, {"incomplete": "fixture"})
+        self.assertEqual(self.collect()["state"], "partial")
+        self.assertEqual(self.collect()["state"], "observed")
+        self.assertEqual(json.loads((self.state / b.CHECKPOINT).read_bytes()), {})
+
     def test_failed_first_walk_does_not_establish_an_empty_reference(self):
         self.populate(4)
         with self.deny(self.ext):
