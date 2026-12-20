@@ -118,6 +118,48 @@ class Plans(unittest.TestCase):
                 setup, "read_units", return_value=services(setup.UPDATER)):
             self.assertEqual(setup.native_plan("dnf"), ([], []))
 
+    def test_inventory_batches_native_multiarch_and_absent_packages(self):
+        names = ("gcc", "headers", "runtime", "docs", "absent")
+        for kind, arch, generic, status in (("apt", "amd64", "all", 1), ("dnf", "x86_64", "noarch", 2)):
+            data = (f"gcc\t{arch}\tinstalled\ngcc\ti386\tinstalled\nheaders\ti386\tinstalled\n"
+                    f"runtime\t{arch}\tinstalled\ndocs\t{generic}\tinstalled\n")
+            absent = ("absent", "nftables")
+            diagnostic = ""
+            if kind == "apt":
+                diagnostic = "".join(f"dpkg-query: no packages found matching {p}\n" for p in absent)
+            else:
+                data += "".join(f"package {p} is not installed\n" for p in absent)
+            response = Mock(returncode=status, stdout=data, stderr=diagnostic)
+            with self.subTest(kind=kind), patch.dict(setup.PACKAGES, {kind: names}), \
+                    patch.object(setup.platform, "machine", return_value="x86_64"), \
+                    patch.object(setup.subprocess, "run", return_value=response) as run:
+                self.assertEqual(setup.missing(kind, unified=True), ["headers", *absent])
+                run.assert_called_once()
+                self.assertEqual(run.call_args.args[0][-6:], [*names, "nftables"])
+                self.assertEqual(run.call_args.kwargs["env"]["LC_ALL"], "C")
+
+    def test_apt_incomplete_packages_and_alternate_architectures(self):
+        for machine, arch in (("aarch64", "arm64"), ("riscv64", "riscv64"), ("ppc64le", "ppc64el")):
+            data = f"gcc\t{arch}\tinstalled\nheaders\t{arch}\tunpacked\nextra\t\tnot-installed\n"
+            with self.subTest(machine=machine), patch.dict(setup.PACKAGES, {"apt": ("gcc", "headers", "extra")}), \
+                    patch.object(setup.platform, "machine", return_value=machine), patch.object(
+                        setup.subprocess, "run", return_value=Mock(returncode=0, stdout=data, stderr="")):
+                self.assertEqual(setup.missing("apt"), ["headers", "extra"])
+
+    def test_package_inventory_failure_stops_before_service_planning(self):
+        for kind in ("apt", "dnf"):
+            for error in (FileNotFoundError(), subprocess.TimeoutExpired("query", 15),
+                          Mock(returncode=2, stdout="", stderr="database unavailable"),
+                          Mock(returncode=1, stdout="", stderr=""), Mock(returncode=0, stdout="", stderr=""),
+                          Mock(returncode=0, stdout="unknown\tarch\tinstalled\n", stderr=""),
+                          Mock(returncode=0, stdout="gcc\t\tinstalled\n", stderr=""),
+                          Mock(returncode=0, stdout="malformed\n", stderr="")):
+                with self.subTest(kind=kind, error=error), patch.object(
+                        setup.subprocess, "run", side_effect=[error]), patch.object(setup, "read_units") as units:
+                    with self.assertRaisesRegex(ValueError, "package manager"):
+                        setup.native_plan(kind)
+                    units.assert_not_called()
+
     def test_debian_package_enables_competing_boot_jobs(self):
         guide = Mock(ui=True)
         units = {setup.UPDATER, setup.TIMER, setup.ONCE}

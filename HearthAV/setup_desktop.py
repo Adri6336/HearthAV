@@ -38,6 +38,7 @@ PACKAGES = {
     "dnf": ("gcc", "glibc-devel", "kernel-headers", "clamav-devel",
             "clamav-freshclam", "python3-gobject", "gtk3", "gtk-layer-shell", "librsvg2", "libnotify"),
 }
+DEBIAN_ARCHES = {"x86_64": "amd64", "aarch64": "arm64", "ppc64le": "ppc64el", "riscv64": "riscv64"}
 APP = Path.home() / ".local/share/hearthav-desktop"
 SHORTCUT = APP.parent / "applications/hearthav-desktop.desktop"
 MARKER = ".desktop-install"
@@ -150,8 +151,7 @@ def preflight():
             ("/usr/lib/hearthav", "/usr/bin/hearthav", Path.home()/".local/lib/hearthav")):
         raise ValueError(f"Another HearthAV installation is already on {name}. "
                          "Keep using that copy or ask its administrator.")
-    if (platform.machine() not in ("x86_64", "aarch64", "ppc64le", "riscv64") or
-            sqlite3.sqlite_version_info < (3, 35)):
+    if platform.machine() not in DEBIAN_ARCHES or sqlite3.sqlite_version_info < (3, 35):
         raise ValueError("This computer needs a supported 64-bit processor and SQLite 3.35 or later.")
     # landlock_create_ruleset(NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)
     if ctypes.CDLL(None).syscall(444, 0, 0, 1) < 3:
@@ -255,14 +255,51 @@ def run(args, problem, *, timeout=1200, cwd="/"):
 
 
 def missing(kind, unified=False):
-    result = []
-    for name in PACKAGES[kind] + (("nftables",) if unified else ()):
-        query = (["/usr/bin/dpkg-query", "-W", "-f=${db:Status-Status}", name] if kind == "apt" else
-                 ["/usr/bin/rpm", "-q", name])
-        item = subprocess.run(query, capture_output=True, timeout=15)
-        if item.returncode or (kind == "apt" and item.stdout != b"installed"):
-            result.append(name)
-    return result
+    """Query the package database once, retaining native and architecture-independent records."""
+    names = PACKAGES[kind] + (("nftables",) if unified else ())
+    problem = "Couldn’t read the installed software list. Check the Linux package manager before trying again."
+    if kind == "apt":
+        query = ["/usr/bin/dpkg-query", "-W", r"-f=${Package}\t${Architecture}\t${db:Status-Status}\n"]
+        arches = (DEBIAN_ARCHES[platform.machine()], "all")
+        states = {"not-installed", "config-files", "half-installed", "unpacked", "half-configured",
+                  "triggers-awaited", "triggers-pending", "installed"}
+    else:
+        query = ["/usr/bin/rpm", "-q", "--qf", r"%{NAME}\t%{ARCH}\tinstalled\n"]
+        arches = (platform.machine(), "noarch")
+        states = {"installed"}
+    try:
+        result = subprocess.run([*query, *names], env={"PATH": PATH, "LC_ALL": "C"}, cwd="/", timeout=15,
+                                stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    except (OSError, subprocess.SubprocessError, UnicodeError) as exc:
+        raise ValueError(problem) from exc
+    observed, present, absent = set(), set(), set()
+    for line in result.stdout.splitlines():
+        if kind == "dnf" and line.startswith("package ") and line.endswith(" is not installed"):
+            absent.add(line.removeprefix("package ").removesuffix(" is not installed"))
+            continue
+        fields = line.split("\t")
+        if len(fields) != 3 or fields[0] not in names or fields[2] not in states:
+            raise ValueError(problem)
+        name, arch, state = fields
+        observed.add(name)
+        if state == "installed":
+            if not arch:
+                raise ValueError(problem)
+            if arch in arches:
+                present.add(name)
+    # dpkg-query omits unknown names with exit 1. RPM prints one diagnostic
+    # per absent package. Never interpret a failed database read as a plan.
+    unknown = set(names) - observed
+    if kind == "apt":
+        prefix = "dpkg-query: no packages found matching "
+        absent = {line.removeprefix(prefix) for line in result.stderr.splitlines() if line.startswith(prefix)}
+        if result.returncode != int(bool(unknown)):
+            raise ValueError(problem)
+    elif result.returncode not in (int(bool(absent)), len(absent)):
+        raise ValueError(problem)
+    if absent != unknown:
+        raise ValueError(problem)
+    return [name for name in names if name not in present]
 
 
 def native_plan(kind, unified=False):
