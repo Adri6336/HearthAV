@@ -117,7 +117,7 @@ impl History {
         if let Some(s) = packet {
             self.publish(a, s, fresh.hints(), stats);
         }
-        let flow = packet.map(Flow::from);
+        let flow = packet.map(|s| Flow::new(a, s));
         let job = packet
             .filter(|s| s.zone_id != 0 && s.taint_flags & AGENT != 0 && s.cgroup > 1)
             .map(|s| (s.uid, s.cgroup, s.zone_id));

@@ -2,7 +2,7 @@
 //! Passive DNS. No address grants. Only a complete response paired with the
 //! same socket, endpoint, transaction and question can inform a later hint.
 //! Persistent state uses keyed hashes of names and never stores their text.
-use super::{Actor, Flow, Reader, Role, Signal, Slots, Stats, WallSample, SECOND};
+use super::{Actor, Flow, Reader, Role, Signal, Slots, Stats, WallSample, SECOND, STREAM_MAX};
 use crate::{identity::Subject, recent, scope::canonical};
 use std::{
     hash::{BuildHasher, RandomState},
@@ -23,11 +23,12 @@ type Digest = u64;
 pub(super) struct Cache {
     key: RandomState,
     pending: Slots<(Flow, u16), Query, 2048>,
-    answers: Slots<(Subject, Digest, bool), Binding, 4096>,
+    answers: Slots<(Subject, Digest, bool, u16), Binding, 4096>,
     domains: Slots<(Subject, Digest), Activity, 1024>,
     nxdomain: Slots<Subject, Activity, 512>,
 }
 
+#[derive(Clone, Copy, Default)]
 struct Query {
     ts: u64,
     kind: u16,
@@ -59,6 +60,9 @@ struct Activity {
 
 impl Activity {
     fn add(&mut self, ts: u64, name: u64, suspicious: bool) -> bool {
+        if ts < self.start {
+            return false;
+        }
         if !recent(ts, self.start, 60 * SECOND) {
             *self = Self {
                 start: ts,
@@ -90,22 +94,24 @@ impl Activity {
 
 impl Cache {
     pub fn mismatch(&self, actor: Actor, sample: &WallSample, name: &str) -> bool {
-        let key = (
-            Subject::for_sample(actor, sample),
-            self.key.hash_one(name.as_bytes()),
-            sample.remote.is_ipv4(),
-        );
-        let Some(row) = self.answers.get(&key) else {
-            return false;
-        };
+        let subject = Subject::for_sample(actor, sample);
+        let name = self.key.hash_one(name.as_bytes());
+        let v4 = sample.remote.is_ipv4();
         let mut active = false;
-        for entry in row.addresses.iter().flatten() {
-            let expiry = row.ts.saturating_add(u64::from(entry.ttl) * SECOND);
-            if row.received <= sample.ts && sample.ts < expiry {
-                if canonical(sample.remote) == canonical(entry.address) {
-                    return false;
+        // A service binding can coexist with a direct A/AAAA answer. Do
+        // not manufacture a mismatch by overwriting either kind of record.
+        for kind in [if v4 { 1 } else { 28 }, 64, 65] {
+            let Some(row) = self.answers.get(&(subject, name, v4, kind)) else {
+                continue;
+            };
+            for entry in row.addresses.iter().flatten() {
+                let expiry = row.ts.saturating_add(u64::from(entry.ttl) * SECOND);
+                if row.received <= sample.ts && sample.ts < expiry {
+                    if canonical(sample.remote) == canonical(entry.address) {
+                        return false;
+                    }
+                    active = true;
                 }
-                active = true;
             }
         }
         active
@@ -124,10 +130,13 @@ impl Cache {
         };
         stats.dns = stats.dns.saturating_add(1);
         let subject = Subject::for_sample(actor, s);
-        let transaction = (Flow::from(s), msg.id);
+        let transaction = (Flow::new(actor, s), msg.id);
         let name = self.key.hash_one(msg.question.as_slice());
         let trusted = matches!(actor.effective_role(), Role::Dns | Role::Vpn | Role::Cloud);
         if !s.ingress {
+            if self.pending.get(&transaction).is_some_and(|q| q.ts > s.ts) {
+                return None;
+            }
             let (apex, sub) = split_domain(&msg.question);
             let query = Query {
                 ts: s.ts,
@@ -150,26 +159,20 @@ impl Cache {
                     signal = Some(Signal::new("wall.dns_tunnel", 38));
                 }
             }
-            let slot = self
+            *self
                 .pending
-                .entry(transaction, &mut stats.state_evictions, || Query {
-                    ts: 0,
-                    kind: 0,
-                    name: 0,
-                    apex: 0,
-                    suspicious: false,
-                })?;
-            *slot = query;
+                .entry(transaction, &mut stats.state_evictions, Query::default)? = query;
             return signal;
         }
-        let Some(query) = self
-            .pending
-            .remove(&transaction)
-            .filter(|q| q.kind == msg.kind && q.name == name && recent(s.ts, q.ts, QUERY_WINDOW))
+        let Some(query) =
+            self.pending.get(&transaction).copied().filter(|q| {
+                q.kind == msg.kind && q.name == name && recent(s.ts, q.ts, QUERY_WINDOW)
+            })
         else {
             stats.unmatched_dns = stats.unmatched_dns.saturating_add(1);
             return None;
         };
+        self.pending.remove(&transaction);
         if msg.rcode == 3 && !trusted {
             let entry =
                 self.nxdomain
@@ -186,7 +189,7 @@ impl Cache {
             if !matches!((msg.kind, v4), (1, true) | (28, false) | (64 | 65, _)) {
                 continue;
             }
-            let key = (subject, name, v4);
+            let key = (subject, name, v4, msg.kind);
             if self.answers.get(&key).is_some_and(|old| old.ts > query.ts) {
                 continue;
             }
@@ -251,7 +254,7 @@ impl Message {
             let Some((_, alias, limit)) = next.next() else {
                 return Some((name, ttl));
             };
-            if next.next().is_some() {
+            if next.next().is_some() || self.addresses.iter().any(|(owner, _)| *owner == name) {
                 return None;
             }
             name = *alias;
@@ -280,13 +283,19 @@ impl Message {
     }
 }
 
-fn read_name(r: &mut Reader<'_>) -> Option<Name> {
+/// Remember only label boundaries. A backwards offset into the middle of
+/// some earlier field must never be interpreted as another name.
+type LabelMap = [u64; STREAM_MAX / 64];
+
+fn read_name(r: &mut Reader<'_>, labels: &mut LabelMap, compression: bool) -> Option<Name> {
     let mut out = Zeroizing::new(Vec::with_capacity(253));
     let mut resume = None;
     let mut limit = r.pos;
     let mut jumps = 0;
     loop {
+        let start = r.pos;
         let size = r.byte()?;
+        *labels.get_mut(start / 64)? |= 1u64 << (start % 64);
         if size == 0 {
             if let Some(pos) = resume {
                 r.pos = pos
@@ -296,7 +305,12 @@ fn read_name(r: &mut Reader<'_>) -> Option<Name> {
         if size & 0xc0 == 0xc0 {
             jumps += 1;
             let offset = (usize::from(size & 0x3f) << 8) | usize::from(r.byte()?);
-            if jumps > 16 || offset < 12 || offset >= limit {
+            if !compression
+                || jumps > 16
+                || offset < 12
+                || offset >= limit
+                || *labels.get(offset / 64)? & (1u64 << (offset % 64)) == 0
+            {
                 return None;
             }
             resume.get_or_insert(r.pos);
@@ -331,7 +345,7 @@ fn parse(data: &[u8], reply: bool, key: &RandomState) -> Option<Message> {
     let rcode = flags & 0x0f;
     if flags & 0x7a40 != 0
         || (flags & 0x8000 != 0) != reply
-        || (!reply && rcode != 0)
+        || (!reply && (rcode != 0 || flags & 0x0480 != 0))
         || r.u16()? != 1
     {
         return None;
@@ -342,7 +356,8 @@ fn parse(data: &[u8], reply: bool, key: &RandomState) -> Option<Message> {
     if total > RR_LIMIT || (!reply && answers + authority != 0) {
         return None;
     }
-    let question = read_name(&mut r)?;
+    let mut labels: LabelMap = [0; STREAM_MAX / 64];
+    let question = read_name(&mut r, &mut labels, false)?;
     let kind = r.u16()?;
     if question.is_empty() || r.u16()? != 1 {
         return None;
@@ -356,7 +371,7 @@ fn parse(data: &[u8], reply: bool, key: &RandomState) -> Option<Message> {
         addresses: Vec::new(),
     };
     for n in 0..total {
-        let owner = key.hash_one(read_name(&mut r)?.as_slice());
+        let owner = key.hash_one(read_name(&mut r, &mut labels, true)?.as_slice());
         let typ = r.u16()?;
         let class = r.u16()?;
         let ttl = r.u32()?;
@@ -374,7 +389,7 @@ fn parse(data: &[u8], reply: bool, key: &RandomState) -> Option<Message> {
                 }
             }
             2 | 5 | 12 => {
-                let alias = read_name(&mut r)?;
+                let alias = read_name(&mut r, &mut labels, true)?;
                 if alias.is_empty() {
                     return None;
                 }
@@ -385,7 +400,7 @@ fn parse(data: &[u8], reply: bool, key: &RandomState) -> Option<Message> {
             }
             64 | 65 if answer && kind == typ => {
                 let priority = r.u16()?;
-                let target = read_name(&mut r)?;
+                let target = read_name(&mut r, &mut labels, false)?;
                 if priority == 0 {
                     if target.is_empty() || r.pos != end {
                         return None;

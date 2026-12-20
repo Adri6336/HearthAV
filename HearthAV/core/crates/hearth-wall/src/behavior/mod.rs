@@ -77,9 +77,11 @@ impl Behavior {
                 .timing
                 .record(a, peer, s.ts, Some(s.payload_len), stats);
         }
-        let volume =
-            self.transfers
-                .entry(Flow::from(s), &mut stats.state_evictions, Transfer::default)?;
+        let volume = self.transfers.entry(
+            Flow::new(a, s),
+            &mut stats.state_evictions,
+            Transfer::default,
+        )?;
         if let Some(alert) = volume.update(a, s) {
             stats.asymmetric = stats.asymmetric.saturating_add(1);
             alert.offer(&mut signal);
@@ -93,7 +95,7 @@ impl Behavior {
             )
         {
             let state = self.interactive.entry(
-                Flow::from(s),
+                Flow::new(a, s),
                 &mut stats.state_evictions,
                 Conversation::default,
             )?;

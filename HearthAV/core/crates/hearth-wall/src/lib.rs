@@ -15,7 +15,7 @@ mod scope;
 mod slots;
 
 use hearth_abi::{Event, Kind, WallSample, WallTarget, WALL_CAPTURE, WALL_TAINT_MASK};
-use identity::Identity;
+use identity::{Actor, Identity, Subject};
 use policy::Evidence;
 use queue::Queue;
 use scope::Scope;
@@ -120,28 +120,18 @@ struct Flow {
     target: WallTarget,
     local: std::net::IpAddr,
     local_port: u16,
-    pid: u32,
-    cgroup: u64,
-    dev: u32,
-    ino: u64,
-    generation: u32,
+    subject: Subject,
     lineage: u64,
-    zone: u32,
 }
 
-impl From<&WallSample> for Flow {
-    fn from(s: &WallSample) -> Self {
+impl Flow {
+    fn new(a: Actor, s: &WallSample) -> Self {
         Self {
             target: s.target(),
             local: s.local,
             local_port: s.local_port,
-            pid: s.pid,
-            cgroup: s.cgroup,
-            dev: s.dev,
-            ino: s.ino,
-            generation: s.generation,
-            lineage: s.lineage,
-            zone: s.zone_id,
+            subject: Subject::for_sample(a, s),
+            lineage: a.family.lineage,
         }
     }
 }

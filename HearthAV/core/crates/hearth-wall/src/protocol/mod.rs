@@ -29,7 +29,7 @@ impl Inspector {
 
     pub fn observe(&mut self, a: Actor, s: &WallSample, stats: &mut Stats) -> Option<Signal> {
         if s.protocol == 6 {
-            let id = (Flow::from(s), s.ingress);
+            let id = (Flow::new(a, s), s.ingress);
             if s.tcp_flags & 0x04 != 0 {
                 self.tcp.remove(&id);
                 self.tcp.remove(&(id.0, !id.1));

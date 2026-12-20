@@ -437,7 +437,7 @@ fn stalled_prefixes_release_on_idle_fin_and_peer_reset() {
         let mut s = web();
         s.cookie += n;
         s.ts += n * 45 * SECOND;
-        let id = (Flow::from(&s), false);
+        let id = (Flow::new(wall.identity.sample(&s), &s), false);
         send(&mut wall, &mut s, &hello[..12], 12);
         assert!(wall.protocol.tcp.get(&id).is_some());
         match n {
@@ -489,4 +489,81 @@ fn server_hello_counts_only_well_framed_negotiation() {
     assert_eq!(wall.stats().tls_server, 1);
     assert_eq!(wall.stats().malformed, 6);
     assert!(wall.pop().is_none());
+}
+
+#[test]
+fn dns_unmatched_replies_do_not_consume_a_valid_pending_question() {
+    let mut wall = Engine::default();
+    let mut dns = datagram();
+    let q = query("client.example", 1);
+    send(&mut wall, &mut dns, &q, 1000);
+    dns.ingress = true;
+    let other = query("other.example", 1);
+    send(&mut wall, &mut dns, &answer(&other), 1000);
+    let mut bad = q.clone();
+    bad[2] = 0x81;
+    bad[3] = 0x80;
+    bad[7] = 1;
+    // Byte zero of the question type isn't an actual root label.
+    bad.extend(rr(&[0xc0, (q.len() - 4) as u8], 1, 5, &[192, 0, 2, 4]));
+    send(&mut wall, &mut dns, &bad, 1000);
+    send(&mut wall, &mut dns, &answer(&q), 1000);
+    send(&mut wall, &mut dns, &answer(&q), 1000); // replay
+    assert_eq!(wall.stats().unmatched_dns, 2);
+    assert_eq!(wall.stats().malformed, 1);
+    let mut client = web();
+    client.ts = dns.ts;
+    send(&mut wall, &mut client, &hello("client.example"), 1000);
+    assert_eq!(wall.pop().unwrap().rule, "wall.dns_name_mismatch");
+}
+
+#[test]
+fn dns_service_hints_do_not_displace_addresses_or_cross_an_exec() {
+    let mut wall = Engine::new(Mode::Autonomous);
+    let mut exec = event(Kind::Exec, Class::Other);
+    wall.event(&exec);
+    let mut dns = datagram();
+    let q = query("client.example", 1);
+    send(&mut wall, &mut dns, &q, 1000);
+    dns.ingress = true;
+    send(&mut wall, &mut dns, &answer(&q), 1000);
+    let mut q = query("client.example", 65);
+    dns.ingress = false;
+    send(&mut wall, &mut dns, &q, 1000);
+    dns.ingress = true;
+    q[2] = 0x81;
+    q[3] = 0x80;
+    q[7] = 1;
+    q.extend(rr(
+        &[0xc0, 12],
+        65,
+        60,
+        &[0, 1, 0, 0, 4, 0, 4, 192, 0, 2, 34],
+    ));
+    send(&mut wall, &mut dns, &q, 1000);
+    for host in [14, 34, 10] {
+        let mut client = web();
+        client.ts = dns.ts + SECOND;
+        client.remote = Ipv4Addr::new(192, 0, 2, host).into();
+        if host == 10 {
+            exec.ts = client.ts;
+            wall.event(&exec);
+        }
+        send(&mut wall, &mut client, &hello("client.example"), 1000);
+        assert!(wall.pop().is_none());
+    }
+}
+
+#[test]
+fn half_handshakes_do_not_span_exec_even_on_the_same_inode() {
+    let bytes = hello("client.example");
+    let mut wall = Engine::default();
+    let mut exec = event(Kind::Exec, Class::Other);
+    wall.event(&exec);
+    let mut client = web();
+    send(&mut wall, &mut client, &bytes[..7], 7);
+    exec.ts = client.ts;
+    wall.event(&exec);
+    send(&mut wall, &mut client, &bytes[7..], 1000);
+    assert_eq!(wall.stats().tls, 0);
 }
