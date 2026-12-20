@@ -56,7 +56,7 @@ def restrictions(child, expected):
     return result
 
 
-def trial(program, live, batches, reverse, idle=False, startup_timeout=120):
+def trial(program, live, batches, reverse, idle=False, startup_timeout=120, shutdown_timeout=5):
     with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
         root = Path(directory)
         work = root / "worker"
@@ -83,12 +83,12 @@ def trial(program, live, batches, reverse, idle=False, startup_timeout=120):
         try:
             parents[0].settimeout(startup_timeout)
             reply = parents[0].recv(1024).decode().split()
+            load = time.monotonic()-start
             parents[0].settimeout(120)
             require(len(reply) == 6 and reply[0] == ("READY-LIVE" if live else "READY")
                     and int(reply[-1]) >= 3, "Worker not ready")
             state = restrictions(proc, len(parents))
             ready = snapshot(proc)
-            load = time.monotonic()-start
             checked = Counter()
             started = time.monotonic()
 
@@ -130,18 +130,22 @@ def trial(program, live, batches, reverse, idle=False, startup_timeout=120):
                 receive(remaining, key)
             require(all(path.read_bytes() == content for path, content in inputs.values()), "Changed fixture")
         finally:
+            closing = time.monotonic()
             for parent in parents:
                 parent.close()
             try:
-                proc.wait(timeout=5)
+                proc.wait(timeout=shutdown_timeout)
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait()
                 raise
+            shutdown = time.monotonic()-closing
         require(proc.returncode == 0, "Worker failed during shutdown")
         return dict(live=live, batches=batches, remaining_channel=int(reverse) if live else None,
                     idle_requests=(batches-1)//24 if idle else 0,
                     startup_timeout_s=startup_timeout, within_default=load <= 120,
+                    shutdown_timeout_s=shutdown_timeout, shutdown_s=round(shutdown, 4),
+                    within_close_grace=shutdown <= 2, within_native_test=shutdown <= 5,
                     worker=reply, restrictions=state, counts=checked, startup_s=round(load, 4),
                     scan_s=round(elapsed, 4), cpu_s=round(after["cpu_s"]-ready["cpu_s"], 3),
                     ready=ready, after=after, exit=proc.returncode)
@@ -153,7 +157,8 @@ def main():
     parser.add_argument("--batches", type=int, default=96)
     parser.add_argument("--idle", action="store_true", help="Test the optional background idle acknowledgement")
     parser.add_argument("--emulated-startup", action="store_true",
-                        help="Allow up to 900 s only in the test client. Still report the normal 120 s cutoff.")
+                        help="Diagnose slow emulation with up to 900 s to start and 120 s to stop. "
+                             "Record normal deadlines separately.")
     options = parser.parse_args()
     program = options.program.resolve(strict=True)
     require(os.getuid() == os.geteuid() != 0 and program.is_file() and program.stat().st_uid == os.getuid()
@@ -161,7 +166,8 @@ def main():
     require(24 <= options.batches <= 1024 and options.batches % 24 == 0, "Use a multiple of 24")
     for i, live in enumerate((False, True, True, False)):
         result = trial(program, live, options.batches, i == 2, options.idle,
-                       900 if options.emulated_startup else 120)
+                       startup_timeout=900 if options.emulated_startup else 120,
+                       shutdown_timeout=120 if options.emulated_startup else 5)
         print(json.dumps(result, sort_keys=True), flush=True)
 
 
