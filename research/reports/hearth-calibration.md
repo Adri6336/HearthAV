@@ -45,3 +45,91 @@ No operational attack testing, malicious inputs, model fitting or live
 incident labels are part of this experiment. A well-calibrated probability
 would require prospective, representative labeled observations, a defined
 prediction window and appropriately separated evaluation data.
+
+## Discovery observations before correction
+
+The generator was frozen at `4e280df`. Loading two byte-identical copies of
+`deception.py` from `79f9b2d` produced identical records for all 168 paired
+event evaluations (56 rows at each of three settings). The independent
+reference uses integer combinations and rational division, plus 275-digit
+decimal arithmetic for the remaining formulas. No validation partition
+was opened.
+
+### C1. Formula checks
+
+| Helper | Checks | Outside tolerance | Included failures at exact zero |
+| --- | ---: | ---: | ---: |
+| Hypergeometric | 40 | 15 | 11 |
+| Poisson | 48 | 28 | 7 |
+| Fisher combination | 6 | 2 | 1 |
+| Prior and log odds | 16 | 11 | 4 |
+| Total | 110 | 56 | 23 |
+
+Some failures come from deliberate score floors in functions labeled
+as exact. Others occur far above the floors. With Poisson mean 0.0125
+and six observations the reference is 5.241733612647546e-15 and the old
+helper returned 5.329070518200751e-15, about 1.67% high. With mean 0.0025
+and four observations the relative error was 5.91e-5. A neutral evidence
+value changed a supplied prior of 1e-12 to approximately 1e-9. Separate
+mathematical calculations from policy bounds and retain existing alert
+rules. No claim of changed detection accuracy follows from these errors.
+
+### C2. Conditional alarms
+
+Every sensitivity produced the same counts in this small design.
+A record is one synthetic notification, and an emission is the engine's
+decision to request a major alert. The notification layer is outside this
+test. The last column counts the legacy numeric field greater than 0.99.
+
+| Discovery trace | Records | Major emissions | Legacy field above 0.99 |
+| --- | ---: | ---: | ---: |
+| No selected document | 0 | 0 | 0 |
+| Daily interactive lookup | 6 | 0 | 0 |
+| Backup | 6 | 1 | 5 |
+| Backup with duplicate notifications | 12 | 1 | 10 |
+| Backup with one service restart | 6 | 2 | 4 |
+| Interactive document search | 4 | 1 | 2 |
+| Periodic indexing | 8 | 1 | 7 |
+| Irregular indexing | 8 | 1 | 7 |
+| Repeats of one document | 6 | 0 | 0 |
+
+Six of nine scenarios at each setting made seven requests in total.
+The field exceeded 0.99 on 35 of 56 records. The periodic indexing batch
+received a positive timing bonus on five records and the irregular batch
+received none. An ordinary regularly scheduled job therefore shares the
+timing pattern. Each batch intentionally contains selected monitored
+documents, except for the zero-event control. These are counterexamples
+to attributing timing to AI or interpreting a high score as proof of
+compromise. They give no population frequency or assurance about an
+actual search or backup program.
+
+Inspection also found no fitted null distribution or intrusion likelihood
+for these features. The cold document calculation uses a proxy for the
+number of draws and takes the smaller of two tails. The same events
+inform multiple scores. A running term is clipped and each category
+contributes its smallest weight to a combination formula. The result is
+a maximum over dependent scores. These operations do not establish the
+assumptions of the named tests or the claimed false alarm bounds. No
+labeled compromise outcome enters the transformation called posterior.
+
+### C3–C5. Timing, session state and resources
+
+* After five idle days the next event began with the previous running
+  term intact, moving it from 1.596 to 3.192. A fresh manager had zero
+  signals and zero running score. Restarting during the backup yielded
+  two emissions versus one in the uninterrupted control. The running
+  term lacks the documented inactivity decay. Document its actual scope.
+* Identical 20 ms spacings produced a 2.755849 timing bonus at clock
+  origins zero and one million seconds, and zero at 1,000 seconds.
+  The subtraction at 1,000 yielded 0.01999999999998181. Preserve the
+  inclusive boundary within representable clock precision. The duplicate,
+  cooldown and correlation window checks otherwise followed the existing
+  inequalities, which must remain unchanged.
+* After a balanced to cautious switch the manager advertised cautious
+  with threshold 10.0, although 11.5 would apply to the next event.
+  Distinguish current settings from the last observed decision and
+  explicitly label scores as uncalibrated. Keep compatibility fields.
+* Even an empty simulated poll invoked the notification reader, listener
+  reader and pool refresh once each. The monitor has other periodic work.
+  Event-driven dispatch avoids a dedicated polling thread. It cannot
+  establish a zero CPU percentage. No hardware utilization was measured.
