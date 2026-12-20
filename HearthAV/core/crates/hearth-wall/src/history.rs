@@ -152,6 +152,13 @@ impl History {
         prior
     }
 
+    pub fn clear(&mut self) {
+        self.flows.clear();
+        self.families.clear();
+        self.jobs.clear();
+        self.hints.clear();
+    }
+
     #[cfg(test)]
     pub fn bytes(&self) -> usize {
         self.flows.bytes() + self.families.bytes() + self.jobs.bytes() + self.hints.bytes()

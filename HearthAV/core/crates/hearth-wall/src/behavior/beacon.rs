@@ -106,6 +106,11 @@ impl Timing {
         }
     }
 
+    pub fn clear(&mut self) {
+        self.pairs.clear();
+        self.aggregate.clear();
+    }
+
     #[cfg(test)]
     pub fn bytes(&self) -> usize {
         self.pairs.bytes() + self.aggregate.bytes()

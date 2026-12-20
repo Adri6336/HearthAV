@@ -94,6 +94,11 @@ impl<K: Eq + Hash, V, const C: usize> Slots<K, V, C> {
         Some(&mut row.value)
     }
 
+    pub fn clear(&mut self) {
+        self.clock = 0;
+        self.entries.fill_with(|| None);
+    }
+
     #[cfg(test)]
     pub fn bytes(&self) -> usize {
         std::mem::size_of_val(&*self.entries)

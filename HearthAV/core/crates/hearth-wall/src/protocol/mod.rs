@@ -47,6 +47,11 @@ impl Inspector {
         None
     }
 
+    pub fn clear(&mut self) {
+        self.tcp.clear();
+        self.dns.clear();
+    }
+
     #[cfg(test)]
     pub fn bytes(&self) -> usize {
         // A TCP parser owns either ClientHelloTap or a non-growing prefix.
