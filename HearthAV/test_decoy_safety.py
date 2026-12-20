@@ -269,6 +269,36 @@ class DecoySafety(unittest.TestCase):
         for reason in (d.EVENT_LOSS, d.WATCH_GAP):
             self.assertEqual(alert_rules.classify("error", reason)[:3], ("coverage", d.SIGNALS[reason], reason))
 
+    def test_busy_file_queue_yields_without_discarding_records(self):
+        mgr = self.manager()
+        queue = io.BytesIO(b"".join(d._INOTIFY_HDR.pack(i, d.IN_ACCESS, 0, 0) for i in range(65)))
+        with patch.object(os, "read", side_effect=lambda fd, size: queue.read(size)), \
+                patch.object(mgr, "_handle_inotify_event") as handle:
+            for expected in (32, 64, 65):
+                mgr._poll_inotify(100)
+                self.assertEqual(handle.call_count, expected)
+            self.assertEqual([call.args[0] for call in handle.call_args_list], list(range(65)))
+        self.assertEqual(mgr.summary()["event_overflows"], 0)
+
+    def test_busy_listeners_share_cycles_and_close_unattributed_connections(self):
+        mgr = self.manager()
+        mgr.tcp_sock, mgr.unix_sock = Mock(), Mock()
+        clients = [Mock() for _ in range(128)]
+        for client in clients[64:]:
+            client.getsockopt.return_value = b""
+        mgr.tcp_sock.accept.side_effect = [(c, ("127.0.0.1", 1)) for c in clients[:64]] + [BlockingIOError]
+        mgr.unix_sock.accept.side_effect = [(c, "") for c in clients[64:]] + [BlockingIOError]
+        with patch.object(d, "_attribute_loopback_peer", side_effect=PermissionError("unavailable")):
+            for cycle in range(1, 9):
+                mgr._poll_active_sockets(100)
+                self.assertEqual(mgr.tcp_sock.accept.call_count, 8*cycle)
+                self.assertEqual(mgr.unix_sock.accept.call_count, 8*cycle)
+                self.assertEqual(mgr.summary()["total_signals"], 16*cycle)
+            mgr._poll_active_sockets(100)
+        for client in clients:
+            client.close.assert_called_once_with()
+        self.assertEqual(mgr.summary()["total_signals"], 128)
+
     def test_listen_failure_retires_only_own_socket(self):
         tcp, unix = Mock(), Mock()
         tcp.listen.side_effect = unix.listen.side_effect = OSError("simulated listen failure")

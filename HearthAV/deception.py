@@ -107,6 +107,9 @@ _libc.inotify_rm_watch.argtypes = (ctypes.c_int, ctypes.c_int)
 STATE_FILE = "deception.json"
 KEY_FILE = "deception.key"
 MAX_STATE_BYTES = 262144
+# One batch per readiness check. Unread records stay queued for select().
+INOTIFY_BATCH_BYTES = 32 * _INOTIFY_HDR.size
+ACCEPTS_PER_LISTENER = 8
 COLD_AGE_SECONDS = 30 * 86400
 MAX_COLD_REAL = 48
 MAX_CANDIDATES = 4096
@@ -1513,44 +1516,43 @@ class DeceptionManager:
     def _poll_inotify(self, now: float) -> None:
         if self.inotify_fd is None:
             return
-        for _ in range(8):
-            try:
-                buf = os.read(self.inotify_fd, 65536)
-            except (BlockingIOError, InterruptedError):
-                return
-            except OSError:
-                buf = b""
-            if not buf:
-                self._close_watches()
-                self._report_watch_gap()
-                return
-            pos = 0
-            while pos + _INOTIFY_HDR.size <= len(buf):
-                wd, mask, _cookie, length = _INOTIFY_HDR.unpack_from(buf, pos)
-                pos += _INOTIFY_HDR.size + length
-                if mask & IN_Q_OVERFLOW:
-                    self.event_overflows += 1
-                    if self.event_overflows == 1:
-                        self.emit("error", "Intrusion traps", EVENT_LOSS, rule_id=SIGNALS[EVENT_LOSS])
-                    continue
-                self._handle_inotify_event(wd, mask, now)
+        try:
+            buf = os.read(self.inotify_fd, INOTIFY_BATCH_BYTES)
+        except (BlockingIOError, InterruptedError):
+            return
+        except OSError:
+            buf = b""
+        if not buf:
+            self._close_watches()
+            self._report_watch_gap()
+            return
+        pos = 0
+        while pos + _INOTIFY_HDR.size <= len(buf):
+            wd, mask, _cookie, length = _INOTIFY_HDR.unpack_from(buf, pos)
+            pos += _INOTIFY_HDR.size + length
+            if mask & IN_Q_OVERFLOW:
+                self.event_overflows += 1
+                if self.event_overflows == 1:
+                    self.emit("error", "Intrusion traps", EVENT_LOSS, rule_id=SIGNALS[EVENT_LOSS])
+                continue
+            self._handle_inotify_event(wd, mask, now)
 
     def _poll_active_sockets(self, now: float) -> None:
         # 1. Loopback TCP canary connections
         if self.tcp_sock is not None:
-            while True:
+            for _ in range(ACCEPTS_PER_LISTENER):
                 try:
                     conn, addr = self.tcp_sock.accept()
-                except BlockingIOError:
-                    break
                 except OSError:
                     break
                 peer_port = addr[1] if isinstance(addr, tuple) and len(addr) >= 2 else 0
-                pid, _comm = _attribute_loopback_peer(self.tcp_port, peer_port)
+                pid = None
                 try:
-                    conn.close()
-                except OSError:
-                    pass
+                    with suppress(OSError):
+                        pid, _comm = _attribute_loopback_peer(self.tcp_port, peer_port)
+                finally:
+                    with suppress(OSError):
+                        conn.close()
                 decision = self.engine.record(
                     PILLAR_ACTIVE_TRAP,
                     now,
@@ -1563,23 +1565,19 @@ class DeceptionManager:
 
         # 2. Hidden Unix domain canary socket connections (exact SO_PEERCRED PID!)
         if self.unix_sock is not None:
-            while True:
+            for _ in range(ACCEPTS_PER_LISTENER):
                 try:
                     conn, _ = self.unix_sock.accept()
-                except BlockingIOError:
-                    break
                 except OSError:
                     break
                 pid = None
                 try:
-                    creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
-                    pid = struct.unpack("3i", creds)[0]
-                except OSError:
-                    pass
-                try:
-                    conn.close()
-                except OSError:
-                    pass
+                    with suppress(OSError, struct.error):
+                        creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+                        pid = struct.unpack("3i", creds)[0]
+                finally:
+                    with suppress(OSError):
+                        conn.close()
                 decision = self.engine.record(
                     PILLAR_ACTIVE_TRAP,
                     now,
