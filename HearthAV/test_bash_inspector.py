@@ -113,6 +113,43 @@ class Watcher(unittest.TestCase):
         self.assertIsNone(self.watcher.pending)
         self.assertEqual(self.clip.text, "pwd")
 
+    def test_ownerless_private_replacement_never_requests_text(self):
+        self.clip.put("pwd")
+        self.complete()
+        self.clip.private = True
+        self.clip.request_text = Mock(wraps=self.clip.request_text)
+        self.clip.put("Blue label", None)
+        self.clip.request_text.assert_not_called()
+        self.assertIsNone(self.watcher.pending)
+        self.assertEqual(self.clip.text, "Blue label")
+
+    def test_missing_targets_skip_text_and_private_restore_can_retry(self):
+        with patch.object(self.clip, "request_targets", side_effect=lambda cb: cb(self.clip, None)), \
+                patch.object(self.clip, "request_text") as text:
+            self.clip.put("Blue label")
+            text.assert_not_called()
+        self.clip.put("pwd")
+        self.complete()
+        self.clip.private = True
+        with patch.object(self.clip, "request_text") as text:
+            self.watcher.finish(True)
+            text.assert_not_called()
+        self.drawer.copy_failed.assert_called_once_with()
+        self.assertEqual(self.clip.writes, [""])
+        self.clip.private = False
+        self.watcher.finish(True)
+        self.assertEqual(self.clip.writes, ["", "pwd"])
+
+    def test_verify_after_write_also_checks_formats(self):
+        def refused(*_):
+            self.clip.private = True
+        with patch.object(self.clip, "set_text", side_effect=refused), \
+                patch.object(self.clip, "request_text", wraps=self.clip.request_text) as text:
+            self.clip.put("pwd")
+            self.complete()
+            text.assert_called_once()
+        self.drawer.cleared.assert_called_once_with(False)
+
     def test_focus_gated_clipboard(self):
         self.watcher.disable()
         window = Mock()
@@ -132,6 +169,30 @@ class Watcher(unittest.TestCase):
         self.assertEqual(self.clip.text, "")
         self.watcher.disable()
         window.disconnect.assert_called_once()
+
+    def test_foreground_review_yields_to_new_copy_on_refocus(self):
+        window = self.watcher.window = Mock()
+        window.is_active.return_value = True
+        self.clip.put("pwd")
+        self.complete()
+        window.is_active.return_value = False
+        with patch.object(self.clip, "request_targets") as targets:
+            self.clip.put("", "local")  # late echo of our clear
+            self.assertEqual(self.watcher.pending, "pwd")
+            self.clip.put("ls")
+            self.assertIsNone(self.watcher.pending)
+            targets.assert_not_called()
+        window.is_active.return_value = True
+        self.watcher.refocus()
+        self.complete()
+        self.assertEqual(self.watcher.pending, "ls")
+        self.watcher.refocus()
+        self.assertEqual(self.watcher.pending, "ls")  # still our own empty selection
+        self.clip.text = "Blue label"  # compositor delivered no event
+        self.watcher.refocus()
+        self.assertIsNone(self.watcher.pending)
+        self.assertEqual(self.clip.text, "Blue label")
+        self.assertEqual(self.analyze.call_count, 2)
 
     def test_never_overwrite_more_recent_copy(self):
         self.clip.put("echo old")

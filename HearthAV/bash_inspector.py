@@ -149,7 +149,9 @@ class Inspector:
                 self.focus_handler = self.window.connect("focus-in-event", self.refocus)
 
     def refocus(self, *_):
-        self.request()
+        # Focus-only compositors need not announce copies made in another
+        # application. Revalidate even when a review is already displayed.
+        self.request(recheck=True)
         return False
 
     def disable(self):
@@ -177,8 +179,7 @@ class Inspector:
     def changed(self, clipboard, event):
         if self.handler is None or self.writing:
             return
-        if self.window is not None and not self.window.is_active():
-            return
+        active = self.window is None or self.window.is_active()
         # X11 identifies our own writes by owner. Some compositors omit
         # that field. Match one prompt echo by value on those displays.
         expected = self.own_write
@@ -188,20 +189,26 @@ class Inspector:
             if owner is not None and owner == event.owner:
                 return
             if event.owner is None and time.monotonic() - when < 1:
+                if not active:
+                    return
                 seq = self.serial
 
                 def echo(clip, text, *args):
                     if seq == self.serial and hash(text) != fingerprint:
+                        self.restored = None
                         self.dismiss()
-                        self.request()
+                        if text is not None:
+                            self.request()
 
-                clipboard.request_text(echo)
+                self.read(echo)
                 return
+        self.restored = None
         self.dismiss()
-        self.request()
+        if active:
+            self.request()
 
-    def request(self, manual=False):
-        if self.handler is None or self.pending is not None:
+    def request(self, manual=False, recheck=False):
+        if self.handler is None or (self.pending is not None and not recheck):
             return
         seq = self.serial
 
@@ -212,6 +219,10 @@ class Inspector:
                 if not self.window.is_active() or (not manual and hash(text) == self.restored):
                     return
                 self.restored = None
+                if self.pending is not None:
+                    if text == self.pending:
+                        return
+                    self.dismiss()
             if not looks_like_bash(text) and not (
                     manual and len(text) <= MAX_PASTE_BYTES and len(text.encode("utf-8")) <= MAX_PASTE_BYTES):
                 return
@@ -231,8 +242,9 @@ class Inspector:
         def targets(clipboard, atoms, *args):
             if seq != self.serial:
                 return
-            if any(a.name().lower() in PRIVATE_TARGETS for a in atoms or ()):
-                return
+            if (not atoms or (self.window is not None and not self.window.is_active())
+                    or any(not name or name.lower() in PRIVATE_TARGETS for name in (a.name() for a in atoms))):
+                return received(clipboard, None)
             clipboard.request_text(received)
 
         self.clipboard.request_targets(targets)
@@ -256,7 +268,7 @@ class Inspector:
             return
         finally:
             self.writing = False
-        self.clipboard.request_text(verified)
+        self.read(verified)
 
     def cleared(self, ok):
         self.drawer.cleared(ok)
