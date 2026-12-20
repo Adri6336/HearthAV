@@ -215,3 +215,14 @@ the monitor used alert-only defaults. A failed JSON write left no extra file,
 while a concurrent replacement remained intact. Policy, verifier, response,
 platform, managed intake, activity and adaptive checks passed 164 tests.
 A filesystem and SQLite still do not provide a single shared commit point.
+
+### B19. Cross-interface parity after B10
+
+**High.** After checking B10 in the GUI, repeat the test across all three
+decision interfaces. Change the temporary state directory to 0755 during
+the decision write, leaving the main file itself private. Desktop, CLI and
+MCP all committed the mark, suppressed the next alert and reported valid
+history. The CLI and MCP check path privacy on open but had no identity
+recheck inside the transaction. Require the same active journal and private
+parent on all three paths. A change before commit must roll back and the
+open desktop must continue showing the match while privacy is unverified.
