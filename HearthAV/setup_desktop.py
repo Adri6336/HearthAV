@@ -807,16 +807,30 @@ def remove(guide, before):
         raise
     if before.desktop:
         change_icon(False, edition)
+
+    def unlink_checked(path):
+        if identity(path.lstat()) != files[path]:
+            raise ValueError("An installed file changed during removal. Check the app folder.")
+        path.unlink()
+
     # Never recursively delete additions made during the operation. rmdir
     # will leave a newly populated directory in place and report the error.
-    for path, expected in files.items():
-        if path not in (APP, APP/"system"):
-            if identity(path.lstat()) != expected:
-                raise ValueError("An installed file changed during removal. Check the app folder.")
-            path.unlink()
+    marker = APP / MARKER
+    for path in files:
+        if path not in (APP, APP/"system", marker):
+            unlink_checked(path)
     if APP/"system" in files:
         (APP/"system").rmdir()
-    APP.rmdir()
+    # A retry needs the original marker even when only part of the app remains.
+    unlink_checked(marker)
+    try:
+        APP.rmdir()
+    except BaseException:
+        with suppress(OSError, ValueError):
+            check_folder(APP)
+            if identity(APP.lstat())[:2] == files[APP][:2] and not any(APP.iterdir()):
+                write_new_entry(marker, STAMP.encode())
+        raise
     try:
         import deception
         deception.cleanup(Path.home() / ".local/state/hearthav-desktop")

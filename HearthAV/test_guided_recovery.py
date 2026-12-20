@@ -309,3 +309,63 @@ class GuidedRecovery(unittest.TestCase):
                     self.assertEqual(self.icon.read_bytes(), b"personal entry")
                     with self.assertRaises(FileExistsError):
                         setup.change_icon(True, False)
+
+    def test_interrupted_deletion_retains_ownership_for_retry_and_reinstall(self):
+        for target in ("hearthav", "system/hearthav.svg", "menu", "system", setup.MARKER, "."):
+            with self.subTest(target=target), self.fixture():
+                entry = self.menu if target == "menu" else self.app / target
+                method = "rmdir" if entry.is_dir() else "unlink"
+                original = getattr(Path, method)
+
+                def interrupt(path, *args, **kwargs):
+                    if path == entry:
+                        raise OSError(errno.EIO, "Interrupted removal")
+                    return original(path, *args, **kwargs)
+
+                with patch.object(Path, method, new=interrupt):
+                    code, text = self.perform(remove=True)
+                self.assertEqual(code, 1)
+                self.assertNotIn("was removed", text)
+                self.assertTrue(setup.existing())
+                self.assertEqual((self.app / setup.MARKER).read_bytes(), setup.STAMP.encode())
+                self.assertEqual(self.perform(remove=True)[0], 0)
+                self.assertFalse(setup.existing() or self.running or self.core)
+                self.assertEqual(self.perform(scanner_only=True)[0], 0)
+                self.assertEqual(setup.current_options(setup.existing()), setup.Options())
+
+    def test_interrupted_removal_never_claims_a_new_or_repopulated_directory(self):
+        for replace in (True, False):
+            with self.subTest(replace=replace), self.fixture():
+                original = Path.rmdir
+                independent = self.app / "personal.txt"
+
+                def change(path):
+                    if path != self.app:
+                        return original(path)
+                    if replace:
+                        self.app.rename(self.home / "earlier")
+                        self.app.mkdir()
+                    else:
+                        independent.write_bytes(b"user document")
+                    raise OSError(errno.ENOTEMPTY, "Independent change")
+
+                with patch.object(Path, "rmdir", new=change):
+                    self.assertEqual(self.perform(remove=True)[0], 1)
+                self.assertFalse((self.app / setup.MARKER).exists())
+                self.assertEqual(self.perform(remove=True)[0], 1)
+                if not replace:
+                    self.assertEqual(independent.read_bytes(), b"user document")
+
+    def test_removal_does_not_restore_an_independently_removed_marker(self):
+        with self.fixture():
+            marker = self.app / setup.MARKER
+            original = Path.rmdir
+
+            def change(path):
+                if path == self.app / "system":
+                    marker.unlink()
+                return original(path)
+
+            with patch.object(Path, "rmdir", new=change):
+                self.assertEqual(self.perform(remove=True)[0], 1)
+            self.assertFalse(marker.exists())
