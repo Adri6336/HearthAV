@@ -1,6 +1,9 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """Lifecycle regressions with disposable home/state directories and mock sockets."""
+from contextlib import redirect_stdout
+import io
+import json
 import os
 from pathlib import Path
 import sys
@@ -171,6 +174,43 @@ class DecoySafety(unittest.TestCase):
     def test_repeated_provision_does_not_republish_unchanged_state(self):
         with patch.object(d, "_safe_write_private", side_effect=AssertionError("redundant write")):
             self.assertEqual(d.provision(self.home, self.state), self.manifest)
+
+    def cli(self, state, report, *args):
+        import events
+        import scanner
+        with patch.multiple(scanner, HOME=self.home, STATE=state), patch.object(events, "STATE", state), \
+                patch.object(events, "status", return_value=report), redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(d.cli(list(args)), 0)
+        return out.getvalue()
+
+    def test_status_never_provisions_or_reuses_inactive_heartbeat(self):
+        absent = self.state/"empty"
+        status = json.loads(self.cli(absent, {}, "status"))
+        self.assertFalse(status["active"])
+        self.assertEqual(status["configured_decoys"], 0)
+        self.assertFalse(absent.exists())
+        stale = {"active": False, "deception": {"active": True, "managed_decoys": 100}}
+        status = json.loads(self.cli(self.state, stale, "status"))
+        self.assertFalse(status["active"])
+        self.assertEqual(status["managed_decoys"], 0)
+        self.assertEqual(status["configured_decoys"], 3)
+
+    def test_live_status_does_not_open_watched_private_files(self):
+        live = {"active": True, "managed_decoys": 3}
+        with patch.object(d, "_stored_key", side_effect=AssertionError("unexpected read")):
+            status = json.loads(self.cli(self.state, {"active": True, "deception": live}, "status"))
+            self.assertEqual(status, live)
+            unavailable = json.loads(self.cli(self.state, {"active": True, "deception": {}}, "status"))
+            self.assertFalse(unavailable["active"])
+
+    def test_retire_reports_configuration_until_monitor_starts(self):
+        retired = self.home/"retired"
+        retired.write_bytes(b"inert")
+        self.assertIn("restart", self.cli(self.state, {}, "retire", str(retired)))
+        saved = json.loads(self.cli(self.state, {}, "status"))
+        self.assertEqual(saved["configured_zombie_credentials"], 1)
+        self.assertEqual(saved["zombie_credentials"], 0)
+        self.assertEqual(self.manager().summary()["zombie_credentials"], 1)
 
     def test_listen_failure_retires_only_own_socket(self):
         tcp, unix = Mock(), Mock()

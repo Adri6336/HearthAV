@@ -1727,7 +1727,7 @@ def cli(argv: list[str]) -> int:
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("status", help="show deception trap counts and statistical risk state")
     sub.add_parser("provision", help="ensure standard per-host traps are initialized")
-    retire = sub.add_parser("retire", help="arm an existing retired credential file as a zombie trap")
+    retire = sub.add_parser("retire", help="register an existing retired credential file as a zombie trap")
     retire.add_argument("path", help="path to a retired credential file owned by your account")
     args = parser.parse_args(argv)
     if args.action == "provision":
@@ -1740,17 +1740,24 @@ def cli(argv: list[str]) -> int:
         return 0
     if args.action == "retire":
         retire_credential(Path(args.path))
-        print("Armed retired credential trap. Restart or wait for the monitor to pick it up.")
+        print("Saved retired credential trap. Start or restart the monitor to activate it.")
         return 0
-    status = _events.status().get("deception")
-    if isinstance(status, dict):
-        print(json.dumps(status, indent=2, sort_keys=True))
-        return 0
-    manifest = provision()
-    print(json.dumps({
-        "active": False,
-        "managed_decoys": len(manifest.get("decoys", [])),
-        "zombie_credentials": len(manifest.get("zombies", [])),
-        "note": "Start the HearthAV monitor to activate live trap watching.",
-    }, indent=2, sort_keys=True))
+    report = _events.status()
+    if report.get("active") is True:
+        # Reading the private inventory during live monitoring can itself generate a signal.
+        status = report.get("deception")
+        if not isinstance(status, dict) or not status:
+            status = {"active": False, "note": "The running monitor has no intrusion trap report."}
+    else:
+        key = _stored_key(_events.STATE)
+        manifest = (_load_manifest(_events.STATE, key) if key else None) or {}
+        status = {
+            "active": False,
+            "managed_decoys": 0,
+            "zombie_credentials": 0,
+            "configured_decoys": len(manifest.get("decoys", [])),
+            "configured_zombie_credentials": len(manifest.get("zombies", [])),
+            "note": "No live report. Start the HearthAV monitor to activate trap watching.",
+        }
+    print(json.dumps(status, indent=2, sort_keys=True))
     return 0
