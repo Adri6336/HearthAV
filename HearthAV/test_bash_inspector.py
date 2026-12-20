@@ -486,10 +486,50 @@ class Watcher(unittest.TestCase):
         sample = "echo " + "é" * ((inspector.MAX_PASTE_BYTES - 6) // 2) + "\n"
         self.clip.put(sample)
         self.complete()
+        # Two exact-boundary reads, then the clear verification.
+        self.assertEqual(self.clip.request_contents.call_count, 3)
         self.drawer.cleared.assert_called_once_with(True)
         self.watcher.finish(True)
         self.assertEqual(self.clip.writes, ["", sample])
         self.clip.request_text.assert_not_called()
+
+    def test_x11_short_first_reply_cannot_clear_an_oversized_original(self):
+        raw = b"echo " + b"x" * (inspector.MAX_PASTE_BYTES - 5)
+        for second in (raw + b"a", b"other" + raw[5:], b"", None):
+            with self.subTest(length=len(second) if second is not None else None):
+                replies = iter((raw, second))
+
+                def direct(target, callback):
+                    data = next(replies)
+                    length = -1 if data is None else len(data)
+                    callback(self.clip, SimpleNamespace(get_length=lambda: length, get_data=lambda: data))
+
+                self.clip.request_contents = Mock(side_effect=direct)
+                self.clip.put((raw + b"a").decode())
+                self.assertEqual(self.clip.request_contents.call_count, 2)
+                self.assertEqual(self.clip.writes, [])
+                self.assertIsNone(self.watcher.pending)
+                self.assertFalse(self.watcher.reads)
+                self.analyze.assert_not_called()
+
+    def test_boundary_retry_rechecks_privacy_and_can_be_cancelled(self):
+        self.watcher.loop = loop = Mock()
+        raw = b"echo " + b"x" * (inspector.MAX_PASTE_BYTES - 5)
+        data = SimpleNamespace(get_length=lambda: len(raw), get_data=lambda: raw)
+        self.clip.request_contents = Mock(side_effect=lambda target, cb: cb(self.clip, data))
+        self.clip.put(raw.decode())
+        self.clip.private = True
+        self.assertFalse(loop.idle_add.call_args.args[0]())
+        self.clip.request_contents.assert_called_once()
+        self.assertFalse(self.clip.writes)
+        self.clip.private = False
+        self.clip.put(raw.decode())
+        late = loop.idle_add.call_args.args[0]
+        self.watcher.disable()
+        self.assertFalse(late())
+        self.assertEqual(self.clip.request_contents.call_count, 2)
+        self.assertFalse(self.clip.writes)
+        self.analyze.assert_not_called()
 
     def test_legacy_only_selection_uses_gtk_conversion(self):
         self.clip.request_targets = lambda cb: cb(self.clip, [SimpleNamespace(name=lambda: "STRING")])
