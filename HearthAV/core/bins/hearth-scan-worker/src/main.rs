@@ -2,6 +2,8 @@
 //! A single private SOCK_SEQPACKET channel on stdin. No path arguments.
 #![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 
+mod gate;
+use hearth_ipc::gate::Evidence;
 use std::{
     fs::File,
     io,
@@ -334,47 +336,69 @@ fn inspect(
     fd: OwnedFd,
     scanner: &mut yara_x::Scanner,
     probe: &hearth_probe::ProbeEngine,
-) -> io::Result<&'static [u8]> {
+    cache: Option<&mut gate::Cache>,
+) -> io::Result<Evidence> {
     let file = File::from(fd);
-    let stamp = || -> io::Result<_> {
-        let m = file.metadata()?;
-        Ok((m.is_file(), m.len(), m.ctime(), m.ctime_nsec()))
-    };
-    let before = stamp()?;
+    let before = file.metadata()?;
+    // SAFETY: only query the access flags of this live descriptor.
     let flags = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFL) };
-    if !before.0 || before.1 > MAX || flags < 0 || flags & libc::O_ACCMODE != libc::O_RDONLY {
-        return Ok(b"incomplete");
+    if !before.is_file()
+        || before.len() > MAX
+        || flags < 0
+        || flags & libc::O_ACCMODE != libc::O_RDONLY
+    {
+        return Ok(Evidence::Incomplete);
     }
-    let Ok(size) = usize::try_from(before.1) else {
-        return Ok(b"incomplete");
+    let Ok(size) = usize::try_from(before.len()) else {
+        return Ok(Evidence::Incomplete);
     };
     let mut buf = Vec::new();
     if buf.try_reserve_exact(size).is_err() {
-        return Ok(b"incomplete");
+        return Ok(Evidence::Incomplete);
     }
     buf.resize(size, 0);
     file.read_exact_at(&mut buf, 0)?;
-    let result = scanner.scan(&buf).map_err(io::Error::other)?;
-    let reply: &[u8] = if result.matching_rules().next().is_some() {
-        b"review"
+    let reply = if let Some(cache) = cache {
+        cache.evaluate(&before, &buf, scanner, probe)?
+    } else if scanner
+        .scan(&buf)
+        .map_err(io::Error::other)?
+        .matching_rules()
+        .next()
+        .is_some()
+    {
+        Evidence::Review
     } else {
         let verdict = probe.scan_bytes("", &buf);
-        // A positive finding takes priority in this three-state protocol.
-        // A negative result requires complete coverage from both engines.
+        // A positive finding takes priority in the original three-state protocol.
         if verdict.detected {
-            b"review"
+            Evidence::Review
         } else if verdict.incomplete {
-            b"incomplete"
+            Evidence::Incomplete
         } else {
-            b"no-match"
+            Evidence::Clear
         }
     };
-    if stamp()? != before {
-        return Ok(b"incomplete");
+    let stamp = |m: &std::fs::Metadata| {
+        (
+            m.len(),
+            m.ctime(),
+            m.ctime_nsec(),
+            m.mtime(),
+            m.mtime_nsec(),
+        )
+    };
+    if stamp(&file.metadata()?) != stamp(&before) {
+        return Ok(Evidence::Incomplete);
     }
     Ok(reply)
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let gate_mode = match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
+        [] => false,
+        [arg] if arg == "--gate" => true,
+        _ => return Err("expected no arguments or --gate".into()),
+    };
     // Only built-in rules are compiled. Warm both YARA-X WASM and hearth-probe DFAs before W^X/Landlock lockdown.
     let rules = yara_x::compile(RULES)?;
     let mut scanner = yara_x::Scanner::new(&rules);
@@ -382,14 +406,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let probe = hearth_probe::ProbeEngine::new();
     hearth_ipc::confine(false)?;
     let sock = io::stdin();
+    let mut cache = gate_mode.then(gate::Cache::default);
+    if gate_mode {
+        hearth_ipc::send(&sock, hearth_ipc::gate::READY, None)?;
+    }
     loop {
         let (req, fd) = hearth_ipc::receive(&sock, true)?;
-        if req != b"scan" {
+        let seq = if gate_mode {
+            Some(u64::from_le_bytes(req.as_slice().try_into()?))
+        } else if req == b"scan" {
+            None
+        } else {
             return Err("unknown scan request".into());
+        };
+        let result = inspect(
+            fd.ok_or("missing input")?,
+            &mut scanner,
+            &probe,
+            cache.as_mut(),
+        )
+        .unwrap_or(Evidence::Incomplete);
+        if let Some(seq) = seq {
+            hearth_ipc::send(&sock, &result.encode(seq), None)?;
+        } else {
+            let reply: &[u8] = match result {
+                Evidence::Clear => b"no-match",
+                Evidence::Review => b"review",
+                _ => b"incomplete",
+            };
+            hearth_ipc::send(&sock, reply, None)?;
         }
-        let reply =
-            inspect(fd.ok_or("missing input")?, &mut scanner, &probe).unwrap_or(b"incomplete");
-        hearth_ipc::send(&sock, reply, None)?;
     }
 }
 
@@ -528,7 +574,8 @@ mod tests {
         assert!(!probe.scan_bytes("", health_check).detected);
 
         // 2. Benign ELF resembling flatpak/bwrap (memfd_create + /proc/self/fd/ without execve/execveat/fexecve/LD_PRELOAD)
-        let flatpak_like = b"\x7fELF\x02\x01\x01\x00memfd_create\x00/proc/self/fd/\x00flatpak\x00bwrap";
+        let flatpak_like =
+            b"\x7fELF\x02\x01\x01\x00memfd_create\x00/proc/self/fd/\x00flatpak\x00bwrap";
         assert!(matched_names(&mut scanner, flatpak_like).is_empty());
 
         // 3. Benign Python zipfile-like module (zlib.decompress + re.compile without exec/eval)

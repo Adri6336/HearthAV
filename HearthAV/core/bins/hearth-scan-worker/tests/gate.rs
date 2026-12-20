@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! Exercise the installed entry point over a real private descriptor channel.
+use hearth_ipc::{self as ipc, gate::Evidence};
+use std::{
+    fs::File,
+    io::{self, Write},
+    os::{
+        fd::{AsRawFd, FromRawFd, OwnedFd},
+        unix::fs::FileExt,
+    },
+    process::{Command, Stdio},
+};
+
+#[test]
+fn confined_worker_responds_to_exact_file_versions() -> Result<(), Box<dyn std::error::Error>> {
+    let (client, server) = ipc::gate::channel()?;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_hearth-scan-worker"))
+        .arg("--gate")
+        .stdin(Stdio::from(server))
+        .env_clear()
+        .env("RAYON_NUM_THREADS", "1")
+        .spawn()?;
+    let receive = || -> io::Result<Vec<u8>> {
+        let mut poll = libc::pollfd {
+            fd: client.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: poll points to one initialized pollfd.
+        if unsafe { libc::poll(&mut poll, 1, 15000) } < 1 {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        Ok(ipc::receive(&client, false)?.0)
+    };
+    assert_eq!(receive()?, ipc::gate::READY);
+    let mut sequence = 0u64;
+    let mut scan = |file: &OwnedFd| -> io::Result<Evidence> {
+        sequence += 1;
+        ipc::send(&client, &sequence.to_le_bytes(), Some(file))?;
+        Evidence::decode(sequence, &receive()?).ok_or_else(|| io::ErrorKind::InvalidData.into())
+    };
+    // SAFETY: an anonymous test file with a constant nul-terminated name.
+    let raw = unsafe { libc::memfd_create(c"gate-test".as_ptr(), libc::MFD_CLOEXEC) };
+    if raw < 0 {
+        return Err(io::Error::last_os_error().into());
+    }
+    // SAFETY: successful memfd_create transferred one new descriptor.
+    let mut writable = unsafe { File::from_raw_fd(raw) };
+    let reader = OwnedFd::from(File::open(format!("/proc/self/fd/{raw}"))?);
+    let marker = b"#!/bin/sh\n# EICAR-STANDARD-ANTIVIRUS-TEST-FILE!\nexit 0\n";
+    writable.write_all(&vec![b' '; marker.len()])?;
+    assert_eq!(scan(&reader)?, Evidence::Clear);
+    assert_eq!(scan(&reader)?, Evidence::Cached);
+    writable.write_all_at(marker, 0)?;
+    assert_eq!(scan(&reader)?, Evidence::TestSignature);
+    assert_eq!(scan(&reader)?, Evidence::TestSignature);
+    let review = b"#!/bin/sh\n# /dev/tcp/\n";
+    writable.set_len(review.len() as u64)?;
+    writable.write_all_at(review, 0)?;
+    assert_eq!(scan(&reader)?, Evidence::Review);
+    let high = b"Host *\n    ProxyCommand /bin/sh -c \"/tmp/.ssh_helper && nc %h %p\"\n";
+    writable.set_len(high.len() as u64)?;
+    writable.write_all_at(high, 0)?;
+    let finding = scan(&reader)?;
+    assert!(matches!(finding, Evidence::High { dual: false, .. }));
+    assert_eq!(scan(&reader)?, finding);
+    writable.set_len(4)?;
+    writable.write_all_at(b"\x7fELF", 0)?;
+    assert_eq!(scan(&reader)?, Evidence::Incomplete);
+    writable.set_len(16 * 1024 * 1024 + 1)?;
+    assert_eq!(scan(&reader)?, Evidence::Incomplete);
+    writable.set_len(4)?;
+    assert_eq!(scan(&OwnedFd::from(writable))?, Evidence::Incomplete);
+    child.kill()?;
+    child.wait()?;
+    Ok(())
+}

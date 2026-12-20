@@ -9,6 +9,7 @@ publish = false
 hearth-ipc={path="../../crates/hearth-ipc"}
 hearth-probe={path="../../crates/hearth-probe"}
 libc="0.2"
+sha2="0.10"
 # The pinned crate ships its generated protobuf modules. Use those identical
 # inputs without pulling in another build-time generator and its dependencies.
 yara-x={version="=1.25.0",default-features=false,features=["constant-folding","fast-regexp"]}
