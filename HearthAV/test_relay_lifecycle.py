@@ -149,3 +149,46 @@ class SchemaAndDelivery(Relay):
         notify.tick()
         self.assertEqual(self.messages()[1:], [(True, "Possible threat")])
         self.assertNotIn("unreadable", notify.load(notify.CURSOR))
+
+
+class IndependentWarnings(Relay):
+    def test_returning_guard_does_not_repeat_an_earlier_incident(self):
+        self.log()
+        self.health["last_incident"] = {"time": NOW-40}
+        notify.tick()
+        with patch.object(notify.guard, "health", return_value={}):
+            notify.tick()
+        notify.tick()
+        notify.tick()
+        self.health["last_incident"] = {"time": NOW-1}
+        notify.tick()
+        self.assertEqual(self.messages(), [(True, "Earlier protection failure"),
+                                           (True, "Protection or integrity check failed"),
+                                           (True, "Earlier protection failure")])
+        self.assertEqual(notify.load(notify.CURSOR)["incident"], NOW-1)
+
+    def test_checkpoint_grace_defers_only_that_alarm(self):
+        self.status.update(started=NOW-24, audit={"valid": False, "issue": "checkpoint_unavailable"})
+        self.health.update(unit_checks_pending=True, last_incident={"time": NOW-10},
+                           platform={"last_critical": {"time": NOW-7}}, last_sensitive_change=NOW-4)
+        cursor = {}
+        notify.alarms(cursor, self.health, self.status, NOW)
+        notify.alarms(cursor, self.health, self.status, NOW)
+        self.assertEqual(self.messages(), [(True, "Earlier protection failure"),
+                                           (True, "Review system integrity"),
+                                           (True, "Sensitive system configuration changed")])
+        self.voice.assert_not_called()
+        self.assertEqual(notify.issues(self.health, self.status, NOW), "Activity verification failed")
+        notify.alarms(cursor, self.health, self.status, NOW+1)
+        self.assertEqual(self.messages()[3:], [(True, "Activity verification failed")])
+
+    def test_partial_reports_cannot_rewind_separate_warning_timestamps(self):
+        cursor = dict(platform_event=NOW-3, change=NOW-5)
+        self.health.update(platform={"last_critical": {"time": NOW-10}, "last_event": {"time": NOW-3}},
+                           last_sensitive_change=NOW-20, last_change=NOW-5)
+        notify.alarms(cursor, self.health, self.status, NOW)
+        notify.alarms(cursor, self.health, self.status, NOW)
+        self.assertEqual(self.messages(), [(True, "Review system integrity"),
+                                           (True, "Sensitive system configuration changed")])
+        self.assertEqual(cursor["platform_event"], NOW-3)
+        self.assertEqual(cursor["change"], NOW-5)

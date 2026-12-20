@@ -102,18 +102,18 @@ def issues(health, status, now):
 
 def alarms(cursor, health, status, now):
     current = issues(health, status, now)
-    loading = current == LOADING
-    if loading:
+    # Defer only the expected startup warning. Independent incidents and
+    # system changes still need delivery. Neither state can authorize actions.
+    deferred = current == LOADING or (
+        current == "Activity verification failed" and health.get("unit_checks_pending") is True
+        and isinstance(status.get("audit"), dict)
+        and status["audit"].get("issue") == "checkpoint_unavailable"
+        and 0 <= uptime(status, now) < 25)
+    if deferred:
         current = ""
-    # The first monitor poll may precede the guard's first checkpoint.
-    # Only defer this one specific startup condition, never trust approvals for it.
-    if (current == "Activity verification failed" and health.get("unit_checks_pending") is True
-            and isinstance(status.get("audit"), dict)
-            and status["audit"].get("issue") == "checkpoint_unavailable"
-            and 0 <= uptime(status, now) < 25):
-        return
     incident = number(health.get("last_incident"), "time")
-    unseen = incident > number(cursor,"incident")
+    delivered = number(cursor, "incident")
+    unseen = incident > delivered
     if current or unseen:
         title = current or "Earlier protection failure"
         if unseen or cursor.get("title") != title or not 0 <= now-number(cursor, "alert") < INTERVAL:
@@ -122,14 +122,14 @@ def alarms(cursor, health, status, now):
                        "Inspect the guard journal with journalctl -u hearthav-guard.service. "
                        "Verify the installation before trusting the scanner.")
             if send(True, title, message):
-                cursor.update(incident=incident, title=title, alert=now)
-    elif not loading and guard.intrusion_trap_gap(status):
+                cursor.update(incident=max(incident, delivered), title=title, alert=now)
+    elif not deferred and guard.intrusion_trap_gap(status):
         # Advisory only. This does not change the authority to verify or act on a file.
         if ("trap_alert" not in cursor or not 0 <= now-number(cursor, "trap_alert") < INTERVAL):
             if send(False, "Intrusion trap coverage incomplete",
                     "Check Activity and the intrusion trap report in Advanced. File scanning is separate."):
                 cursor["trap_alert"] = now
-    elif not loading:
+    elif not deferred:
         cursor.pop("trap_alert", None)
         previous = cursor.pop("title", None)
         if previous and status.get("engine") and guard.readiness(health) == "ready":
@@ -144,7 +144,8 @@ def alarms(cursor, health, status, now):
         if critical > number(cursor, "platform_critical"):
             if send(True, "Review system integrity",
                     "A privileged file, boot, firmware or kernel check changed. Inspect the HearthAV guard journal."):
-                cursor.update(platform_critical=critical, platform_event=critical)
+                cursor.update(platform_critical=critical,
+                              platform_event=max(critical, number(cursor, "platform_event")))
         elif event > number(cursor, "platform_event"):
             if send(False, "Review kernel indicators",
                     "Check recent drivers and updates against the HearthAV guard journal."):
@@ -153,7 +154,7 @@ def alarms(cursor, health, status, now):
     if sensitive > number(cursor, "sensitive"):
         if send(True, "Sensitive system configuration changed",
                 "Check journalctl -u hearthav-guard.service for changes. Verify any recent system updates."):
-            cursor.update(sensitive=sensitive, change=sensitive)
+            cursor.update(sensitive=sensitive, change=max(sensitive, number(cursor, "change")))
         else:
             return
     changed = number(health, "last_change")
