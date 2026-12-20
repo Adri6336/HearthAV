@@ -2,6 +2,7 @@
 mod handover;
 mod udp;
 mod wall;
+mod wall_actor;
 mod wall_interfaces;
 use crate::{anchors::Anchors, labels::LABELS, safemode, wire::*};
 pub use handover::Handover;
@@ -113,6 +114,7 @@ fn prepare(
     }
     for mut prog in open.progs_mut() {
         let enable = match prog.name().to_str().unwrap_or("") {
+            "hw_verify_task" => false, // Optional, loaded only for an explicit Strict check.
             name if name.starts_with("wall_") => wall.includes(name),
             "guard_bpf4" => lsm && bpf_arity == 4,
             "guard_bpf3" => lsm && bpf_arity == 3,
