@@ -258,6 +258,24 @@ class Coverage(unittest.TestCase):
                     self.engine.info["db_time"] = now - age
                     self.assertEqual(scan([self.path], Mock(), Counter()), expected)
 
+    def test_home_scan_advice_does_not_change_results_or_quick_scan(self):
+        import deception
+        scan = runpy.run_path(str(Path(__file__).with_name("hearthav")))["scan_paths"]
+        home = self.path.parent
+        with patch.object(scanner, "Engine") as factory, patch.object(scanner, "HOME", home), \
+                patch.object(scanner, "desktop_dirs", return_value=[self.path]):
+            factory.return_value.__enter__.return_value = self.engine
+            for targets, advice in (([home], True), ([self.path], False), ([], False)):
+                with self.subTest(targets=targets), patch("builtins.print") as output:
+                    counts = Counter()
+                    self.assertEqual(scan(targets, Mock(), counts), 0)
+                    self.assertEqual(counts, {"checked": 1})
+                    lines = [c.args[0] for c in output.call_args_list]
+                    self.assertEqual(deception.HOME_SCAN_NOTICE in lines, advice)
+                    self.assertTrue(lines[-1].startswith("Checked 1 file · 0 signature hits"))
+            self.assertTrue(scanner.covers_home([home.parent]))
+            self.assertFalse(scanner.covers_home([home / "Documents"]))
+
 
 if __name__ == "__main__":
     unittest.main()

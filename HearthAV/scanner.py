@@ -128,6 +128,11 @@ def desktop_dirs():
     return xdg_dirs("Downloads", "Desktop") + [HOME / ".local/bin"]
 
 
+def covers_home(paths):
+    """Use the same lexical roots as walk for the home scan notice."""
+    return any(HOME.is_relative_to(os.path.abspath(Path(p).expanduser())) for p in paths)
+
+
 def safe(value):
     """Quote nonprintable characters, including terminal controls and bidi overrides."""
     return "".join(c if c.isprintable() else ascii(c)[1:-1] for c in str(value))
