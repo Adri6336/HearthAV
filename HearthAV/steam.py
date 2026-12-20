@@ -82,7 +82,7 @@ def launch():
     if DATABASE.is_symlink() or not DATABASE.is_dir():
         raise ValueError("The threat list is missing. Run HearthAV setup again.")
     if needs_update():
-        notify("Checking for updates before opening HearthAV…")
+        notify("Updating the threat list before opening HearthAV…")
         try:
             subprocess.run(updater(image), check=True, timeout=600)
         except subprocess.SubprocessError:

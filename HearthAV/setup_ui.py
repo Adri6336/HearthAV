@@ -190,9 +190,9 @@ class Wizard:
                 (full if options.unified else simple).set_active(True)
             elif steam:
                 self.body.add(label("File scanner for SteamOS", "title"))
-                self.body.add(label("Scan files in your home folder. The scanner runs offline in a separate "
-                                    "environment and checks for updates when opened. Your SteamOS installation "
-                                    "stays read-only. System monitoring is unavailable."))
+                self.body.add(label("Scan your home folder offline. A separate updater checks the threat list "
+                                    "when you open HearthAV. Run setup again to refresh the scanner engine. "
+                                    "SteamOS stays read-only. System monitoring is unavailable."))
             else:
                 self.body.add(label("File scanner • This installer or computer doesn’t support the unified core."))
             watch = Gtk.CheckButton(label="Check files in the background when I sign in")

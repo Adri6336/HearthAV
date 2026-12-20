@@ -76,7 +76,11 @@ Need a second opinion? Select a warning, choose **Investigate → Save .txt…**
 
 ## Update or remove the preview
 
-**Threat lists** update automatically. **App updates** need a new installer. Close HearthAV, open the installer and choose **Update or change**. Rerunning the same version rebuilds the scanner and lets you change options. Setup remembers your previous choices.
+**Threat lists** update through FreshClam. On SteamOS, open the app while online. The updater runs when a required list is missing or the daily list needs refreshing.
+
+**ClamAV engine updates** come from your Linux software manager. On SteamOS the engine lives inside the separate Debian environment. Rerun a trusted installer and choose **Update or change** to rebuild that environment with current Debian packages. FreshClam may recommend a newer engine even when all three threat lists are current. Check your distributor’s package and security notices.
+
+**App updates** need a new installer. Close HearthAV, open the installer and choose **Update or change**. Rerunning the same version rebuilds the scanner and lets you change options. Setup remembers your previous choices.
 
 To uninstall, choose **Remove…** and confirm **Remove HearthAV**. In a terminal, run `sh HearthAV-Setup.run --remove` or, in this source folder, `sh install.sh --remove`.
 

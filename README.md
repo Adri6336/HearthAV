@@ -92,7 +92,9 @@ The [earlier research report](research/RESEARCH_REPORT.md) covers different buil
 
 ## Updates and removal
 
-HearthAV gets new threat lists automatically. On SteamOS, open the app while online to let it check. For a new version of the app, close HearthAV, open the new installer and choose **Update or change**. Use the same option to change your settings.
+HearthAV gets new threat lists automatically. On SteamOS, open the app while online to let it check. The scanner engine needs separate updates.
+
+Keep the ClamAV engine up to date through your Linux software manager. On SteamOS, rerun a trusted installer and choose **Update or change** to rebuild the separate scanner with the packages available from Debian. To update HearthAV itself, close the app and use the new installer.
 
 To uninstall, open the installer, choose **Remove…** and then **Remove HearthAV**. Your history, quarantined files and downloaded software stay on your computer. [See exactly what stays](HearthAV/README.md#update-or-remove-the-preview).
 

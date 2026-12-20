@@ -321,10 +321,11 @@ class Plans(unittest.TestCase):
             for name in ("main.cvd", "bytecode.cld", "daily.cld"):
                 (db/name).write_bytes(b"test")
             with patch.multiple(steam, __file__=str(root/"steam.py"), DATABASE=db), patch.object(
-                    steam, "notify"), patch.dict(os.environ, HOME=temp, WAYLAND_DISPLAY="", DISPLAY=":1",
+                    steam, "notify") as notice, patch.dict(os.environ, HOME=temp, WAYLAND_DISPLAY="", DISPLAY=":1",
                                                  XAUTHORITY="/missing"), patch.object(
                     steam.subprocess, "run") as run:
                 steam.launch()
+                notice.assert_not_called()
                 self.assertEqual(run.call_count, 1)
                 self.assertIn("--network=none", run.call_args.args[0])
                 for name in ("main.cvd", "bytecode.cld", "daily.cld"):
@@ -333,6 +334,8 @@ class Plans(unittest.TestCase):
                         (db/name).unlink()
                         (db/"daily.cid").write_bytes(b"unrelated")
                         steam.launch()
+                        self.assertIn("threat list", notice.call_args.args[0])
+                        notice.reset_mock()
                         (db/name).write_bytes(b"test")
                         self.assertIn("/usr/bin/freshclam", run.call_args_list[0].args[0])
                         self.assertIn("--network=none", run.call_args.args[0])

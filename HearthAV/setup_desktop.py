@@ -781,8 +781,8 @@ def main(guide, args):
         options = selected
     plans = []
     if steam_os:
-        details = ("SteamOS stays read-only. Podman downloads a separate scanner and threat list. "
-                   "Only files in your home folder can be scanned. The app checks for updates when opened.")
+        details = ("SteamOS stays read-only. Podman downloads a separate scanner for your home folder. "
+                   "The app checks the threat list when opened. Run setup again to refresh the scanner engine.")
     else:
         packages, plans = native_plan(kind, options.unified)
         details = ("Unified core and file scanner." if options.unified else "File scanner only.")

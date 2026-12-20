@@ -1882,7 +1882,7 @@ class Window(Gtk.Window):
             self.summary.set_tooltip_text(None)
         browser = d.get("browser", {})
         self.scope.set_text(
-            (f"ClamAV {d['engine']}   ·   {d['signatures']:,} signatures   ·   Updated "
+            (f"ClamAV {d['engine']}   ·   {d['signatures']:,} signatures   ·   Threat list dated "
              f"{events.format_time(d['db_time'])}\n" if d.get("engine") and d["active"] else "")
             + "File checks    "
             + (", ".join(safe(path) for path in d.get("folders", [])) or "No report")
