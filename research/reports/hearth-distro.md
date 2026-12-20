@@ -1,0 +1,32 @@
+# Linux installation and removal audit
+
+Source baseline `259828d` on Pop!_OS 22.04 x86-64, Linux 7.2.15, Python 3.10.12. The initial guided installer suite passed all 36 methods. A read-only host preview stopped at its existing-installation check. The portable report found GTK, a compiler and three database files. Neither observation establishes a successful installation.
+
+## Experimental protocol
+
+Exercise each installer as an ordinary user. Keep generated files in disposable homes. Substitute the package manager, registry, authentication, services and system directories. Assert exactly which commands the installer requests and which files survive each failure. Exercise normal transitions as controls and repeat the original suite. Keep new source results separate from the [earlier guest boots](vm-lifecycle.md) and from the unchanged signed release. Each entry below records the observed behavior and the acceptance check before the corresponding source edit.
+
+## First observations
+
+| ID | Impact and evidence | Acceptance check |
+| --- | --- | --- |
+| P1 | High. Rejecting the first simulated sudo request in the single-account installer left three newly generated decoys in an otherwise empty test home with Documents. The guided edition already cleans up rejected transactions. | No decoys on a rejected request, definition failure or staging failure. Retain earlier records. Provision before the system monitor starts because its home is read-only. Remove only confirmed untouched generated files on successful removal. |
+| P2 | High. The single-account installer requested daemon enablement without checking for the competing FreshClam timer or one-shot service. Debian's [package inventory](https://packages.debian.org/trixie/amd64/clamav-freshclam/filelist) includes all three units. | Stop for review if an alternate updater is enabled, running or in transition. Preserve normal installs where the two alternate units are absent, static or dormant. |
+| P3 | High. In guided setup a previously planned daemon enable was sent for authorization even though a valid enabled timer was now active. The no-package path replayed its old plan. Service probes also treated nonpersistent schedules and query failures like disabled units. | Refresh the plan immediately before service changes. Preserve a valid timer, detect ambiguous states, and keep the existing Debian conflict repair. |
+| P4 | Medium. A distribution fixture with Fedora as its primary ID and Debian in ID_LIKE chose APT. A derivative with two competing package families also chose APT. | Follow [os-release](https://www.freedesktop.org/software/systemd/man/latest/os-release.html) by using the primary ID first. Stop on ambiguous derivative profiles and known immutable variants before scheduling packages. |
+| P5 | High. The standard system installer checks the legacy home layout but does not check for the account’s guided preview or its separate system core. The reverse order is already refused by guided setup. | Reject conflicting guided components before system installation. Preserve the system removal path and separate core package workflow. |
+| P6 | Medium. The optional Debian builder accepts CPython 3.11–3.13 for bytecode named with the 3.10 [cache tag](https://docs.python.org/3/library/sys.html#sys.implementation). The optional session launcher, site hook and compatibility LSM builder target 3.10. | Reject mismatched optional builds before publishing a package and express the required minor version in the optional package metadata. Preserve ordinary desktop builds on newer interpreters. |
+| P7 | High. System removal stops the session relay but omits the installed Bash inspector service. The guided edition removes its startup entry but an active inspector observes only its preference file. | Stop the matching system-package session unit on removal. Confirm that an already-running preview listener stops after its application is removed. Preserve user settings and history. |
+
+## Follow-up observations before further changes
+
+- **P5 check.** A normal guided preview marker in a temporary home was ignored by `legacy_layout`. No commands were required to reproduce this.
+- **P7 counterevidence.** The first review missed a separate source-inode poll in `bash_inspector.run`. It already requests shutdown within the next two-second timer callback on source removal. The narrower system-package gap is the absence of an explicit service stop before package changes. Test the existing self-stop as a second safeguard, including an in-place update. No real clipboard is needed.
+- **P8, high.** In guided removal, adding a personal text file to the staged app and editing the menu shortcut from the simulated confirmation callback caused both to disappear. Revalidate the recognized inventory after prompts and service changes. Delete only verified entries. Preserve additions, replacements and independent edits.
+- **P9, medium.** After preflight, editing a legacy v1 launcher caused the new contents to be moved to the disabled backup by the eventual system installation. Check the legacy layout again at migration before touching the previous service or launcher.
+- **P10, medium.** Failure at the final replacement of a private decoy state file left one unrelated temporary filename. Returning zero from the decoy file writer left its target on disk. Track each new file through completion. On failure discard only the original unpublished file, preserving any independent replacement.
+- **P11, high.** Interrupting manifest publication left two generated credential fixtures on disk without a usable manifest in a fresh test home. Roll back only newly created, unchanged fixtures. Preserve earlier records and local edits even when provisioning only partially succeeds.
+
+### P12 — critical setup failure
+
+The integration team observed a scanner-test failure on a new Ubuntu 24.04.5 guest with the baseline source-built installer whose SHA-256 starts with `1799d195`. Local inspection confirmed that `desktop.ICON` exists while `desktop.GdkPixbuf` does not. The shared GTK module imports the image loader. Both native and SteamOS use the same setup check, so this exception prevents both from reaching the scanner self-test. The previous 36 tests mocked the entire subprocess. Execute the actual check against a staged desktop without a display, load the actual SVG, require the current-definition engine test, and confirm failure if the SVG is missing.

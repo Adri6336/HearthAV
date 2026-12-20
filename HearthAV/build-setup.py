@@ -31,7 +31,8 @@ with tempfile.TemporaryDirectory(prefix="hearthav-setup-") as work:
 
 
 def build(output, stage=None):
-    files = portable.sources() | {"setup_desktop.py", "setup_ui.py", "setup_core.py", "steam.py"}
+    files = portable.sources() | {"setup_desktop.py", "setup_ui.py", "setup_core.py", "steam.py",
+                                  "freshclam_status.py"}
     contents = {name: (portable.ROOT/name).read_bytes() for name in files}
     if stage:
         report = portable.guard.verify_core(stage, os.getuid())

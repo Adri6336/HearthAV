@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit
 import behavior
 import events
+import freshclam_status as updates
 import guard
 import installer
 import ledger
@@ -48,13 +49,37 @@ class Resilience(unittest.TestCase):
         # The observed fresh download took longer than the old 180-second installer limit.
         checks = [["main_database_missing"]]*46 + [[]]
         with patch.object(installer, "check_units") as units, patch.object(installer,"admin") as admin, \
+                patch.object(installer, "check_update_schedule") as schedules, \
                 patch.object(installer, "run", return_value="active"), patch.object(installer,"receipt"), \
                 patch.object(guard,"definitions",side_effect=checks), patch("time.sleep") as wait, \
                 patch("builtins.print"):
             installer.prepare_definitions()
             self.assertEqual(wait.call_count,46)
             units.assert_called_once_with(None)
+            self.assertEqual(schedules.call_count, 2)
             admin.assert_called_once_with("systemctl","enable","--now",installer.UPDATER)
+
+    def test_system_updater_stops_for_review_before_any_conflict(self):
+        absent = updates.Unit(False, False, available=False)
+        ordinary = {updates.UPDATER: updates.Unit(True, True), updates.TIMER: absent, updates.ONCE: absent}
+        for job in (updates.TIMER, updates.ONCE):
+            for enabled, running in ((True, False), (False, True), (True, True)):
+                competing = {**ordinary, job: updates.Unit(enabled, running)}
+                with self.subTest(job=job, enabled=enabled, running=running), \
+                        patch.object(installer, "check_units"), patch.object(installer, "admin") as admin, \
+                        patch.object(installer, "read_units", return_value=competing), \
+                        patch.object(installer, "run", return_value="active"), patch.object(installer, "receipt"), \
+                        patch.object(guard, "definitions", return_value=[]), self.assertRaisesRegex(ValueError, "FreshClam"):
+                    installer.prepare_definitions()
+                admin.assert_not_called()
+        changed = {**ordinary, updates.TIMER: updates.Unit(True, True)}
+        with patch.object(installer, "check_units"), patch.object(installer, "admin") as admin, \
+                patch.object(installer, "read_units", side_effect=(ordinary, changed)), \
+                patch.object(installer, "run", return_value="active"), patch.object(installer, "receipt") as receipt, \
+                patch.object(guard, "definitions", return_value=[]), self.assertRaisesRegex(ValueError, "FreshClam"):
+            installer.prepare_definitions()
+        admin.assert_called_once_with("systemctl", "enable", "--now", updates.UPDATER)
+        receipt.assert_not_called()
 
     def test_refreshes_sudo_after_wait_before_staging(self):
         actions = []
@@ -78,6 +103,7 @@ class Resilience(unittest.TestCase):
 
     def test_missing_signatures_timeout_and_stopped_updater(self):
         with patch.object(installer,"check_units"), patch.object(installer,"admin"), \
+                patch.object(installer, "check_update_schedule"), \
                 patch.object(installer,"run",return_value="active") as service, \
                 patch.object(guard,"definitions",return_value=["daily_database_missing"]), \
                 patch("time.sleep") as wait, patch("builtins.print"):
