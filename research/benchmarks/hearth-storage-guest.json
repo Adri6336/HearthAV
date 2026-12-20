@@ -1,0 +1,122 @@
+{
+  "revision": "880e8e67cdb03eb65c1ddd9580921b8087975ae4",
+  "guest": "Ubuntu 24.04 x86-64 KVM Linux 6.8.0-155-generic",
+  "harness_sha256": "a67978262e04813dd64abcd73c5367dafc3d144510a8649a0b8d137eb8f75d7b",
+  "method": "Unprivileged trial per new bounded tmpfs in a private mount namespace. The scanner backend supplied synthetic evidence. Real SQLite WAL and filesystem. Read hearth-storage-guest.md for acceptance criteria.",
+  "runs": [
+    {
+      "trial": 1,
+      "evidence": [
+        {
+          "capacity_bytes": 16777216,
+          "landlock_abi": 4,
+          "python": "3.12.3",
+          "sqlite": "3.45.1",
+          "stage": "ready"
+        },
+        {
+          "earlier_rows": 1,
+          "enospc": true,
+          "exits": [
+            0,
+            2,
+            1
+          ],
+          "match_visible": true,
+          "reserved_bytes": 16678912,
+          "retry_rows": 2,
+          "sqlite_full": true,
+          "stage": "manual"
+        },
+        {
+          "enospc": true,
+          "history_valid": true,
+          "intact_inputs": 2,
+          "reserved_bytes": 16666624,
+          "restored": true,
+          "stage": "quarantine"
+        },
+        {
+          "accepted": true,
+          "stage": "complete"
+        }
+      ]
+    },
+    {
+      "trial": 2,
+      "evidence": [
+        {
+          "capacity_bytes": 12582912,
+          "landlock_abi": 4,
+          "python": "3.12.3",
+          "sqlite": "3.45.1",
+          "stage": "ready"
+        },
+        {
+          "earlier_rows": 1,
+          "enospc": true,
+          "exits": [
+            0,
+            2,
+            1
+          ],
+          "match_visible": true,
+          "reserved_bytes": 12484608,
+          "retry_rows": 2,
+          "sqlite_full": true,
+          "stage": "manual"
+        },
+        {
+          "enospc": true,
+          "history_valid": true,
+          "intact_inputs": 2,
+          "reserved_bytes": 12472320,
+          "restored": true,
+          "stage": "quarantine"
+        },
+        {
+          "accepted": true,
+          "stage": "complete"
+        }
+      ]
+    },
+    {
+      "trial": 3,
+      "evidence": [
+        {
+          "capacity_bytes": 16777216,
+          "landlock_abi": 4,
+          "python": "3.12.3",
+          "sqlite": "3.45.1",
+          "stage": "ready"
+        },
+        {
+          "earlier_rows": 1,
+          "enospc": true,
+          "exits": [
+            0,
+            2,
+            1
+          ],
+          "match_visible": true,
+          "reserved_bytes": 16678912,
+          "retry_rows": 2,
+          "sqlite_full": true,
+          "stage": "manual"
+        },
+        {
+          "enospc": true,
+          "history_valid": true,
+          "intact_inputs": 2,
+          "reserved_bytes": 16666624,
+          "restored": true,
+          "stage": "quarantine"
+        },
+        {
+          "accepted": true,
+          "stage": "complete"
+        }
+      ]
+    }
+  ]
+}

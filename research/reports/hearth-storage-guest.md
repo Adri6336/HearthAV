@@ -37,3 +37,17 @@ For the scanner control, checkpoint and truncate the private SQLite WAL after th
 Seven pure controls in [test_guest_storage.py](../benchmarks/test_guest_storage.py) passed via `python3 -IBS research/benchmarks/test_guest_storage.py`. They cover explicit opt-in, account and VM refusals, mount identity, flags and capacity, order and credit, path and activity restrictions, and release on error with inert descriptor sentinels. A separate mock-only rehearsal used a temporary private home, a synthetic signature result, simulated SQLite-full and simulated metadata ENOSPC. Real reservation APIs, Landlock installation, external launches, signals and connections were blocked during the rehearsal. Python 3.10 delivered the SQLite audit path as bytes. The gate now compares the exact filesystem encoding for path objects, strings and bytes. The rehearsal then passed with the external-operation and SQLite path checks active before loading application modules.
 
 The authoring checks did not mount a filesystem, allocate pressure or run the guest. Only an independently recorded VM result can establish this acceptance control.
+
+## Guest acceptance on 20 December 2026
+
+The [recorded runs](../benchmarks/hearth-storage-guest.json) used the checked portable sources from `880e8e6`, the harness hash above and an isolated Ubuntu 24.04 x86-64 KVM guest. Linux 6.8.0-155-generic, Landlock ABI 4, CPython 3.12.3 and SQLite 3.45.1. Each trial ran as an unprivileged user in a distinct private mount namespace. The parent discarded the RAM filesystem by leaving the namespace after each trial. All four required stages completed in each case. No host disk pressure or change to the guest system volume was required.
+
+| Fresh tmpfs | Bytes reserved during history error | Bytes reserved during metadata error | History before retry → after | Restore |
+| ---: | ---: | ---: | ---: | --- |
+| 16 MiB | 16,678,912 | 16,666,624 | 1 → 2 | Passed |
+| 12 MiB | 12,484,608 | 12,472,320 | 1 → 2 | Passed |
+| 16 MiB | 16,678,912 | 16,666,624 | 1 → 2 | Passed |
+
+Each run produced a real SQLite full error and a real metadata write failure. All six independent checks for ENOSPC across the three pairs of reservations passed. In every trial the manual scan returned 0, 2 and 1 for the clean, interrupted and successful retry cases. The first finding stayed visible while storage was unavailable. The earlier activity survived. The vault kept the original note accessible on failed preparation and returned it unchanged after a later successful isolation and restore. Both synthetic files were intact and the history verified.
+
+These runs measure application recovery after a short local failure with space restored for subsequent records. Persistent exhaustion, crash consistency, hardware writeback errors, a failed graphical notification channel and the accuracy of a malware verdict remain outside this test.
