@@ -416,3 +416,37 @@ class BoundedSummaries(LocalHistory):
         timeline = self.call("investigate", id=1, limit=2)
         self.assertEqual([row["id"] for row in timeline["timeline"]], [1, 29])
         self.assertTrue(timeline["results_truncated"])
+
+
+class PartialSummaries(LocalHistory):
+    def test_summary_counts_incomplete_findings_next_to_limits_without_double_counting(self):
+        for level, name in (("match", "one"), ("review", "two"), ("limit", "three")):
+            self.log.emit(level, name, "ClamAV · Synthetic / incomplete: fixture")
+        self.log.emit("match", "ordinary", "ClamAV · Synthetic")
+        self.log.emit("error", "component", "unavailable")
+        for filters, expected in (({}, 4), ({"levels": ["match"]}, 1), ({"after_id": 2, "through_id": 4}, 1),
+                                  ({"levels": ["change"]}, 0), ({"safe_only": True}, 0)):
+            summary = self.call("summary", **filters)
+            events_page = self.call("list_events", **filters)
+            self.assertEqual(summary["coverage_gaps"], expected)
+            self.assertEqual(summary["coverage_gaps"], sum(r["coverage_gap"] for r in events_page["events"]))
+        self.assertEqual(self.call("triage")["coverage_gaps"], self.call("summary")["coverage_gaps"])
+
+    def test_activity_cursor_ahead_is_distinct_from_unavailable_history(self):
+        self.log.emit("review", "document", "example")
+        page = self.call("activity")
+        end = page["next_after_id"]
+        self.assertFalse(self.call("activity", after_id=end)["has_more"])
+        with self.assertRaises(audit.AuditError) as failure:
+            self.call("activity", after_id=end + 1)
+        self.assertEqual(failure.exception.code, "cursor_ahead")
+
+    def test_missing_activity_sequences_are_visible_alongside_invalid_integrity(self):
+        self.log.emit("review", "first", "fixture")
+        self.log.emit("review", "second", "fixture")
+        with self.log.db:
+            self.log.db.execute("DELETE FROM activity WHERE seq=2")
+        page = self.call("activity")
+        self.assertFalse(page["integrity"]["valid"])
+        self.assertTrue(page["history_gap"])
+        self.assertEqual([item["sequence"] for item in page["activity"]], [1, 3])

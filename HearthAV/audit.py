@@ -555,7 +555,13 @@ def query(db, tool, args, details):
         result.update(investigation.snapshot(db, args))
         return result
     if tool == "hearthav_activity":
-        result.update(ledger.page(db, args.get("after_id", 0), args.get("limit", 20)))
+        cursor = args.get("after_id", 0)
+        if cursor and cursor > db.execute("SELECT coalesce(max(seq),0) FROM activity").fetchone()[0]:
+            raise AuditError("cursor_ahead", "Cursor exceeds the latest retained activity sequence.")
+        result.update(ledger.page(db, cursor, args.get("limit", 20)))
+        # Even if verification failed, a hole in the returned sequence is observable.
+        if any(row["sequence"] != cursor + step for step, row in enumerate(result["activity"], 1)):
+            result["history_gap"] = True
         return result
     upgraded = result["approvals_available"] = has_approvals(db)
     if tool == "hearthav_get_event":
@@ -614,11 +620,17 @@ def query(db, tool, args, details):
     result.update(through_id=through, history_gap=gap)
     if tool == "hearthav_summary":
         counts = {k: 0 for k in LEVELS}
-        for name, n in db.execute("SELECT level,count(*) FROM events"+where+" GROUP BY level", values):
+        gaps = 0
+        # A partial inspection can have both a finding and a coverage gap.
+        sql = ("SELECT level,count(*),sum(CASE WHEN level IN ('limit','error') "
+               "OR instr(reason,' / incomplete: ') > 0 THEN 1 ELSE 0 END) "
+               "FROM events" + where + " GROUP BY level")
+        for name, n, incomplete in db.execute(sql, values):
             if name not in counts:
                 raise ValueError("unknown level")
             counts[name] = n
-        result.update(counts=counts, total=sum(counts.values()), monitor=heartbeat(),
+            gaps += incomplete
+        result.update(counts=counts, total=sum(counts.values()), coverage_gaps=gaps, monitor=heartbeat(),
                       counting="Retained journal rows. Identical findings can be merged for 24 hours.")
     else:
         size = args.get("limit", 20)
