@@ -226,6 +226,8 @@ class ManagedDispatch(unittest.TestCase):
     def test_folder_outside_an_enabled_policy_prevents_dispatch(self):
         health = dict(healthy=True, checked_at=10, downloads_gate={"state": "active"})
         status = dict(pid=3, updated=10, audit={"valid": True}, engine="1.5.5", db_time=10)
+        self.assertIn("unavailable", notify.issues(health, status | {"lsm_scope": True}, 10))
+        status["phase"] = "Monitoring"
         for changed in (status, status | {"lsm_scope": False}):
             self.assertIn("outside", notify.issues(health, changed, 10))
         self.assertFalse(notify.issues(health, status | {"lsm_scope": True}, 10))
