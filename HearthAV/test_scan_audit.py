@@ -279,12 +279,17 @@ class Coverage(unittest.TestCase):
         with patch.object(scanner, "rules", return_value=[inspection.REMOTE_CODE]), \
                 patch.object(scanner, "Engine") as factory, patch("builtins.print"):
             factory.return_value.__enter__.return_value = self.engine
-            for run in (lambda: scan([self.path], log, Counter()),
-                        lambda: background.check(self.path, self.engine)):
-                log.reset_mock()
-                with self.subTest(run=run), self.assertRaisesRegex(RuntimeError, "lost worker"):
-                    run()
-                log.emit.assert_called_once_with("review", self.path, inspection.REMOTE_CODE, "")
+            with self.assertRaisesRegex(RuntimeError, "lost worker"):
+                scan([self.path], log, Counter())
+            review, gap = log.emit.call_args_list
+            self.assertEqual(review.args, ("review", self.path, inspection.REMOTE_CODE, ""))
+            self.assertEqual(gap.args[:2], ("error", self.path))
+            self.assertIn("Manual scan interrupted", gap.args[2])
+            self.assertEqual(gap.args[3], "")
+            log.reset_mock()
+            with self.assertRaisesRegex(RuntimeError, "lost worker"):
+                background.check(self.path, self.engine)
+            log.emit.assert_called_once_with("review", self.path, inspection.REMOTE_CODE, "")
         self.assertNotIn(self.path, background.cache)
 
     def test_closed_worker_suggests_resources_without_assuming_oom(self):
