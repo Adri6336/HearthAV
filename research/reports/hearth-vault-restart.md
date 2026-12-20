@@ -62,3 +62,19 @@ All 17 stages were replayed through the actual CLI listing and a simulated GTK d
 Two final controls check the boundaries of **explicit** recovery, without retrying anything automatically. After Q5, Q8, Q9 and R2, create an ordinary second note at the original name before a separate manual request. It must survive unchanged and the held note and proof must remain. After R3, R6 and R7, supply the previous ID to a manual restore request. An unavailable payload must never be treated as a completed move, a missing proof cannot imply isolation, and the prior note and permissions must remain unchanged. The active proof check currently advises leaving an item isolated even before inspecting either file location. Test whether that guidance fits all three observed states.
 
 All seven additional controls preserved their exact files, modes, proof rows and previous activity. Each explicit unsuccessful request appended only `restore_requested` and `restore_failed` to a verified history. The four occupied destinations produced EEXIST without replacing either note. R3 and R6 reported ENOENT and asked the user to check the original location. R7 had no proof and the completed note was at its original name in mode 0750. That request told the caller to “Leave isolated for manual review.” The file had already returned. Make the missing-proof diagnostic location-neutral, retain the existing rejection type and never infer a location or advise permission changes from a missing proof.
+
+The missing-proof refusal in `3d21385` now requests inspection of both locations and Activity. All seven additional manual controls passed again, including retained private metadata at R7. The final neighboring selection passed all 44 tests, comprising 18 vault safety checks, five inventory checks, 15 quarantine and history storage checks and six simulated mount-policy cases. The restart module separately passed both tests covering the 17 primary trials and the four positive manual controls. No application cleanup or recovery step was added.
+
+## Local reproduction
+
+Run from the checkout root as an ordinary unprivileged user with Python 3.10 or later. Optionally set `TMPDIR` to a private writable directory outside the source directory, on the filesystem of interest. The fixture uses separate actor and observer interpreters. Only the children receive a replacement home and working directory. The parent removes its own disposable fixture after collecting the result.
+
+```sh
+/usr/bin/python3 -IBS HearthAV/test_vault_restart.py --matrix --notices
+/usr/bin/python3 -IBS HearthAV/test_vault_restart.py Restart.test_explicit_restore_with_a_prepared_or_final_proof -v
+/usr/bin/python3 -IBS HearthAV/test_vault_inventory.py -v
+```
+
+The first command emits one JSON object per stage. The `notices` count is 1 for Q2–Q5 and R3–R7, otherwise 0. Each observer also checks which notice applies. Omitting `--notices` preserves the original machine-readable rows. The first two commands passed in a minimal local copy of `test_vault_restart.py`, `core_alerts.py`, `correlation.py`, `decisions.py`, `events.py`, `guard.py`, `inspection.py`, `intake.py`, `ledger.py`, `mountpolicy.py`, `preservation.py`, `scanner.py` and `vault.py`. That copy needed no launcher binary, installed service or scanner. The third command uses the source launcher and simulated UI objects.
+
+These local measurements do not exercise an installed package, an actual GTK session, managed intake or a missing storage volume. They do not establish power-loss durability. A surviving entry can stay visible on later listings. Inventory observations do not authorize recovery or resolve uncertainty about who changed a file. Preserve the private evidence and consult the recorded activity before manually recovering a known good file.
