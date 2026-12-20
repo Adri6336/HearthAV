@@ -6,6 +6,7 @@ from pathlib import Path
 import socket
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -23,7 +24,7 @@ class Channels(unittest.TestCase):
         self.reply = b"READY-LIVE"
         self.started = threading.Event()
         stamp = [(base + ".cvd", ()) for base in ("main", "daily", "bytecode")]
-        stack.enter_context(patch.object(scanner, "database_stamp", return_value=stamp))
+        self.database = stack.enter_context(patch.object(scanner, "database_stamp", return_value=stamp))
         stack.enter_context(patch.object(scanner, "_load_probe"))
 
         def launch(command, *, stdin, pass_fds, **kwargs):
@@ -34,11 +35,12 @@ class Channels(unittest.TestCase):
                 self.assertEqual(command[2:], ["--monitor", str(pass_fds[0])])
             else:
                 self.assertEqual(len(command), 2)
+            first = len(self.peers)
             for fd in channels:
                 child = stack.enter_context(socket.socket(fileno=os.dup(fd)))
-                child.settimeout(1)
+                child.settimeout(3)
                 self.peers.append(child)
-            self.peers[0].send(self.reply + b" 1.5.5 100 200 300 4")
+            self.peers[first].send(self.reply + b" 1.5.5 100 200 300 4")
             self.started.set()
             return self.proc
 
@@ -165,6 +167,162 @@ class Channels(unittest.TestCase):
                 trial.inspect(0, 32 << 20, [])
             self.assertIsNone(trial.heavy)
 
+    def until(self, condition):
+        deadline = time.monotonic() + 3
+        while not condition():
+            self.assertFalse(self.worker.fatal, self.worker.fatal)
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(.005)
+
+    def receive(self, index):
+        packet, fds, *_ = socket.recv_fds(self.peers[index], 1, 1)
+        try:
+            self.assertEqual((packet, len(fds)), (b"S", 1))
+            return os.fstat(fds[0]).st_ino
+        finally:
+            for fd in fds:
+                os.close(fd)
+
+    def blocked(self, free=lambda: 2 * monitor.LIVE_HEADROOM):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(patch.object(monitor, "use_fast_background", return_value=False))
+        stack.enter_context(patch.object(monitor.response, "headroom", side_effect=free))
+        stack.enter_context(patch.object(monitor, "database_stamp", self.database))
+        self.q = monitor.Queue()
+        self.worker = monitor.Scans(self.q, Mock())
+        self.archive = self.note.with_name("long-read")
+        self.archive.write_bytes(b"Meeting agenda")
+        self.q.submit(self.archive)
+        self.worker.start()
+
+        def stop():
+            self.q.finish()
+            self.worker.join(4)
+            self.assertFalse(self.worker.is_alive())
+            self.assertIsNone(self.q.cancel)
+
+        self.addCleanup(stop)
+        self.assertTrue(self.started.wait(3))
+        self.assertEqual(self.receive(0), self.archive.stat().st_ino)
+
+    def test_live_result_and_new_version_during_a_blocked_primary(self):
+        self.blocked()
+        w = self.worker
+        w.settings = dict(w.settings, auto_quarantine=True)
+        w.responder = Mock()
+        with patch.object(monitor, "current_definitions", return_value=True), \
+                patch.object(monitor.response, "request", return_value=31) as request:
+            self.q.submit(self.note, True, 22)
+            self.assertEqual(self.receive(1), self.note.stat().st_ino)
+            self.assertGreaterEqual(time.monotonic(), self.q.ready_at)
+            self.note.write_text("Revised meeting notes")
+            self.q.submit(self.note, True, 21)
+            self.peers[1].send(b"HIT Earlier")
+            self.assertEqual(self.receive(1), self.note.stat().st_ino)
+            request.assert_not_called()
+            self.assertNotIn(self.note, w.cache)
+            self.peers[1].send(b"HIT Inert")
+            self.until(lambda: w.request_id == 31)
+            self.assertEqual(self.q.current, self.archive)
+            self.assertEqual(request.call_args.kwargs["scan_db"], self.database.return_value)
+            self.assertEqual(request.call_args.kwargs["scan_tag"], scanner.stamp(self.note.stat()))
+            self.assertEqual(request.call_args.args[2], scanner.hashlib.sha256(self.note.read_bytes()).hexdigest())
+            self.assertEqual(w.counts["match"], 2)
+            self.assertEqual(w.counts["unknown"], 1)
+        self.peers[0].send(b"OK")
+        self.until(lambda: self.q.load() == (0, 0))
+        self.assertEqual(w.counts["checked"], 3)
+
+    def test_growth_after_hint_is_given_back_before_any_evidence(self):
+        self.blocked()
+        self.note.write_bytes(b"a" * (scanner.SAMPLE + 1))
+        self.q.submit(self.note, True, 100)
+        self.until(lambda: self.note in self.q.live and self.note not in self.q.small)
+        self.assertFalse(self.worker.counts)
+        self.worker.emit.assert_not_called()
+        self.peers[0].send(b"OK")
+        self.assertEqual(self.receive(0), self.note.stat().st_ino)
+        self.peers[0].send(b"OK")
+        self.until(lambda: self.q.load() == (0, 0))
+        self.assertEqual(self.worker.counts["checked"], 2)
+
+    def test_unknown_startup_headroom_leaves_work_serial(self):
+        self.reply = b"READY"
+        self.blocked(lambda: 0)
+        self.assertEqual(len(self.peers), 1)
+        self.assertNotIn("live_channel", self.worker.info)
+        self.q.submit(self.note, True, 30)
+        self.peers[0].send(b"OK")
+        self.assertEqual(self.receive(0), self.note.stat().st_ino)
+        self.peers[0].send(b"OK")
+        self.until(lambda: self.q.load() == (0, 0))
+
+    def test_pressure_during_admission_keeps_the_primary_eligible(self):
+        pressure = threading.Event()
+
+        def free():
+            if self.started.is_set():
+                pressure.set()
+                return monitor.LIVE_HEADROOM - 1
+            return monitor.LIVE_HEADROOM * 2
+
+        self.blocked(free)
+        self.assertFalse(pressure.is_set())
+        self.q.submit(self.note, True, 10)
+        self.assertTrue(pressure.wait(2))
+        self.assertIn(self.note, self.q.live)
+        self.peers[0].send(b"OK")
+        self.assertEqual(self.receive(0), self.note.stat().st_ino)
+        self.peers[0].send(b"OK")
+        self.until(lambda: self.q.load() == (0, 0))
+        self.assertEqual(self.worker.counts["checked"], 2)
+
+    def test_definition_replacement_joins_old_helper_before_loading(self):
+        with patch.object(monitor, "DEFINITION_POLL_SECONDS", 0):
+            self.blocked()
+            self.q.submit(self.note, True, 12)
+            self.assertEqual(self.receive(1), self.note.stat().st_ino)
+            self.database.return_value = [(name, (2,)) for name, _ in self.database.return_value]
+            self.peers[0].send(b"OK")
+            self.until(lambda: self.q.current is None)
+            self.assertEqual(self.launch.call_count, 1)
+            self.peers[1].send(b"HIT Inert")
+            self.until(lambda: self.worker.generation == 2)
+            self.assertEqual(self.worker.counts["match"], 1)
+            self.assertFalse(self.worker.cache)
+            self.assertEqual([p.recv(1) for p in self.peers[:2]], [b"", b""])
+            self.assertEqual(len(self.peers), 4)
+
+    def test_bad_helper_response_keeps_prior_evidence_and_reloads(self):
+        self.blocked()
+        self.worker.cache[self.note] = ("old",)
+        with patch.object(scanner, "_static", return_value=([("review", "inert")], b"")):
+            self.q.submit(self.note, True, 8)
+            self.assertEqual(self.receive(1), self.note.stat().st_ino)
+            self.peers[1].send(b"unrecognized")
+            self.until(lambda: self.worker.counts["error"] == 1 and self.q.assisting is None)
+        self.worker.emit.assert_any_call("review", self.note, "inert", "")
+        self.assertEqual(self.worker.counts["unknown"], 1)
+        self.assertNotIn(self.note, self.worker.cache)
+        self.peers[0].send(b"OK")
+        self.until(lambda: len(self.peers) == 4)
+        self.assertFalse(self.worker.fatal)
+        self.assertEqual(self.worker.generation, 1)
+
+    def test_helper_start_failure_keeps_primary_and_closes_extra_socket(self):
+        worker = monitor.Scans(monitor.Queue(), Mock())
+        with scanner.Engine(live=True) as engine, \
+                patch.object(threading.Thread, "start", side_effect=RuntimeError("no threads")), \
+                worker.live_checks(engine) as ending:
+            self.assertFalse(ending.is_set())
+            self.assertIsNone(engine.priority)
+            self.assertFalse(engine.info["live_channel"])
+            self.assertEqual(self.peers[1].recv(1), b"")
+            self.peers[0].send(b"OK")
+            with self.note.open("rb") as data:
+                self.assertIsNone(engine.scan(data.fileno()))
+
 
 class QueueOwnership(unittest.TestCase):
     def setUp(self):
@@ -264,3 +422,16 @@ class QueueOwnership(unittest.TestCase):
         q.submit(0, True, 6)
         self.assertEqual(q.claim_live(self.done), 0)
         self.assertEqual(q.take_drops(), 0)
+        q.submit("new", True, 6)
+        self.assertEqual(q.take_drops(), 1)
+        q.release_live(defer=True)
+        self.assertEqual(len(q.live), 25000)
+        self.assertEqual(q.next(), 0)
+
+    def test_newer_live_edit_replaces_deferred_hint(self):
+        q = self.queue
+        q.submit("note", True, 10)
+        self.assertEqual(q.claim_live(self.done), "note")
+        q.submit("note", True, 12)
+        q.release_live(defer=True)
+        self.assertEqual(q.claim_live(self.done), "note")

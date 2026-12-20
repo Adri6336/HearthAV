@@ -31,13 +31,14 @@ import preferences
 import response
 import events
 from scanner import (DESKTOP_INSTALL, STATE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs,
-                     ScanInterrupted, inspect_file, incomplete, current_definitions, pinned, response_root, safe, stamp,
+                     RequeueLarge, ScanInterrupted, inspect_file, incomplete, current_definitions, pinned, response_root, safe, stamp,
                      walk, xdg_dirs)
 
 # Sample fixed database metadata between files, using the queue's existing
 # wakeups. Do not open a second signature worker while the first is running.
 DEFINITION_POLL_SECONDS = 15
 LIVE_WAIT_SECONDS = .25
+LIVE_HEADROOM = 1024**3
 
 
 def literal_downloads():
@@ -185,7 +186,9 @@ class Queue:
                     self.swept = tag
                 else:
                     self.assist_swept = tag
-            if live and len(self.live) >= 25000 and path not in self.live:
+            # A claimed live file may need its slot back if it grew.
+            reserved = self.assisting is not None and self.assisting not in self.live
+            if live and len(self.live) + reserved >= 25000 and path not in self.live and path != self.assisting:
                 # Report the lost event, but keep any existing scheduled
                 # check in its original lane until promotion is possible.
                 self.dropped += 1
@@ -260,10 +263,22 @@ class Queue:
             self.assisting = path
             return path
 
-    def release_live(self):
+    def release_live(self, *, defer=False):
         with self.cv:
+            if defer and self.assisting not in self.live:
+                # No newer event. Restore this job to the primary queue
+                # without a size hint, even at the live admission limit.
+                self.backlog.pop(self.assisting, None)
+                self.large.pop(self.assisting, None)
+                self.live[self.assisting] = None
+                self.live.move_to_end(self.assisting, last=False)
             self.assisting = self.assist_swept = None
             self.cv.notify()
+
+    def release_main(self):
+        with self.cv:
+            self.busy = False
+            self.current = self.swept = None
 
     def complete_sweep(self, path, tag):
         # Equivalent to the sweep observing this result in the cache.
@@ -662,6 +677,71 @@ class Scans(threading.Thread):
         else:
             self.emit("error", path, f"Scan incomplete. Reloading worker. {exc}")
 
+    def assist(self, engine, done):
+        poll_at = time.monotonic() + DEFINITION_POLL_SECONDS
+        while self.tasks.wait_live(done):
+            now = time.monotonic()
+            if now >= poll_at:
+                if database_stamp() != engine.db:
+                    return
+                poll_at = now + DEFINITION_POLL_SECONDS
+            if response.headroom() < LIVE_HEADROOM:
+                # The primary remains free to take this job in the meantime.
+                done.wait(1)
+                continue
+            path = self.tasks.claim_live(done)
+            if path is None:
+                continue
+            defer = False
+            try:
+                self.check(path, engine.priority)
+            except RequeueLarge:
+                defer = True
+            except RuntimeError as exc:
+                self.scan_failed(path, exc)
+                return
+            finally:
+                self.tasks.release_live(defer=defer)
+
+    @contextmanager
+    def live_checks(self, engine):
+        """One optional helper, always joined before closing or replacing its engine."""
+        done = threading.Event()
+        if engine.info.get("live_channel") is not True:
+            yield done
+            return
+        failures = []
+
+        def run():
+            try:
+                self.assist(engine, done)
+            except BaseException as exc:
+                failures.append(exc)
+            finally:
+                if not done.is_set() and not self.tasks.stop:
+                    self.phase = notify.LOADING
+                done.set()
+
+        helper = threading.Thread(target=run, daemon=True, name="hearth-live")
+        try:
+            helper.start()
+        except RuntimeError:
+            # No job was claimed. Continue on the already confined primary.
+            engine.priority.sock.close()
+            engine.priority = None
+            engine.info["live_channel"] = False
+            yield done
+            return
+        try:
+            yield done
+        finally:
+            with self.tasks.live_ready:
+                done.set()
+                self.tasks.live_ready.notify_all()
+            helper.join()
+        if failures:
+            raise RuntimeError(f"Live scan worker stopped. {failures[0]}") from failures[0]
+
     def run(self):
         try:
             previous_db = None
@@ -671,8 +751,9 @@ class Scans(threading.Thread):
                 if self.profile is not None:
                     # Do not train on process samples while a new worker starts.
                     self.profile.pause(True)
-                context = OnDemand() if use_fast_background() else Engine(startup_check=self.check_startup)
-                with context as engine, self.tasks.serving(engine):
+                context = OnDemand() if use_fast_background() else Engine(
+                    startup_check=self.check_startup, live=response.headroom() >= 2 * LIVE_HEADROOM)
+                with context as engine, self.tasks.serving(engine), self.live_checks(engine) as ending:
                     with self.lock:
                         self.info = dict(engine.info)
                         if engine.db != previous_db:
@@ -681,7 +762,7 @@ class Scans(threading.Thread):
                             previous_db = engine.db
                     self.phase = "Monitoring"
                     db_check = time.monotonic() + DEFINITION_POLL_SECONDS
-                    while not self.tasks.stop:
+                    while not self.tasks.stop and not ending.is_set():
                         self.last_progress = time.monotonic()
                         if self.last_progress >= db_check:
                             if database_stamp() != engine.db:
@@ -708,6 +789,8 @@ class Scans(threading.Thread):
                             except RuntimeError as exc:
                                 self.scan_failed(path, exc)
                                 break
+                            finally:
+                                self.tasks.release_main()
         except StartupCancelled:
             return
         except Exception as exc:

@@ -72,7 +72,7 @@ assert probe is sys.modules["hearthprobe"] and callable(probe.inspect_fd)
         tasks = monitor.Queue()
         emit = Mock()
         worker = monitor.Scans(tasks, emit)
-        def loading(*, startup_check):
+        def loading(*, startup_check, live=False):
             startup_check()
             tasks.finish()
             startup_check()
@@ -123,7 +123,7 @@ class DefinitionPolling(unittest.TestCase):
         def stamp():
             return next((stamp for at, stamp in reversed(changes) if clock.now >= at), "initial")
 
-        def load(*, startup_check):
+        def load(*, startup_check, live=False):
             startup_check()
             db = stamp()
             opened.append((clock.now, db))

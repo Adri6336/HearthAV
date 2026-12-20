@@ -276,6 +276,8 @@ def _load_probe():
 class _ScanChannel:
     """One socket, one reader, at most one outstanding descriptor."""
 
+    small_only = False
+
     def __init__(self, sock, db, info):
         self.sock = sock
         self.db = db
@@ -349,6 +351,7 @@ class Engine(_ScanChannel):
                     else:
                         stack.enter_context(extra)
                         self.priority = _ScanChannel(parent, self.db, self.info)
+                        self.priority.small_only = True
                         shared = (extra.fileno(),)
                         command.extend(("--monitor", str(extra.fileno())))
                 self.proc = subprocess.Popen(
@@ -1077,10 +1080,16 @@ class ScanInterrupted(RuntimeError):
         self.findings = tuple(findings)
 
 
+class RequeueLarge(Exception):
+    """The live size hint changed. Hand this file back to the main scanner."""
+
+
 def inspect_file(path, engine, observer=None, *, deep=True, triage=None):
     """Return all findings, a hash for actionable files, and a stable metadata stamp."""
     with regular(path) as fd:
         initial = os.fstat(fd)
+        if initial.st_size > SAMPLE and getattr(engine, "small_only", False) is True:
+            raise RequeueLarge
         try:
             findings, data = _static(path, fd, initial)
         except OSError:
