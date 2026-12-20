@@ -46,6 +46,18 @@ def startup(home, stage):
     import scanner
     from decisions import fingerprint
 
+    from unittest.mock import patch
+
+    # Only string metadata is needed to exercise saved link targets.
+    utf8 = "Café"
+    escaped = utf8.encode().decode("ascii", "surrogateescape")
+    for original in (utf8, escaped):
+        with patch.object(behavior, "load", return_value={"reference": ["link", original]}):
+            assert behavior._startup_snapshot()["reference"] == ["link", os.fsdecode(utf8.encode())]
+    with patch.object(behavior, "load", return_value={utf8: ["file"], escaped: ["file"]}):
+        with unittest.TestCase().assertRaisesRegex(ValueError, "Ambiguous"):
+            behavior._startup_snapshot()
+
     folder = home / "library"
     names = [s.encode() for s in ("Summer", "Café", "Cafe\u0301", "東京", "الطاولة", "🌲")] + [b"Caf\xe9"]
     files = [folder / os.fsdecode(name + b".txt") for name in names]
