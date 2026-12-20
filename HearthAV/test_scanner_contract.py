@@ -98,13 +98,24 @@ class IndependentEvidence(LocalScan):
         self.assertIn(("limit", inspection.BINARY_GAP), findings)
         self.assertNotIn(self.PRIVATE, str(findings))
 
+    def test_allocation_faults_do_not_discard_a_match(self):
+        self.engine.scan.return_value = self.MATCH
+        for target in ("scanner._samples", "scanner.digest"):
+            with self.subTest(target=target), patch(target, side_effect=MemoryError):
+                findings = self.scan()
+                self.assertIn(self.MATCH, findings)
+                self.assertTrue(scanner.incomplete(findings))
+        with patch("scanner._samples", side_effect=MemoryError):
+            self.assertTrue(scanner.incomplete(self.offline()))
+
     def test_cancellation_is_not_a_parser_failure(self):
         with patch("scanner.rules", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
             self.scan()
         self.engine.scan.assert_not_called()
 
     def test_known_coverage_reasons_are_identifiable(self):
-        for reason in (inspection.ARCHIVE_LOCKED, "Static inspection read failed"):
+        for reason in (inspection.ARCHIVE_LOCKED, inspection.STATIC_READ_FAILED,
+                       inspection.RULES_FAILED, inspection.OBSERVER_FAILED):
             with self.subTest(reason=reason):
                 kind, rule, _, _ = alert_rules.classify("limit", reason)
                 self.assertEqual(kind, "coverage")

@@ -846,23 +846,34 @@ def _samples(path, fd, st):
     return head, separator.join(chunks), gap
 
 
+def _rule_hits(path, content, mode):
+    """A parser exception must not bypass other checks or disclose the input."""
+    try:
+        return [("review", reason) for reason in rules(path, content, mode)]
+    except Exception:
+        return [("error", inspection.RULES_FAILED)]
+
+
 def _probe(path, fd, st, head, content, gap):
     """Translate optional parser output without exposing untrusted member names."""
     limits = []
     try:
         reasons = hearthprobe.inspect_fd(path, fd, st, head, content, gap=gap, limits=limits)
+        hits = [("review", reason) for reason in reasons]
     except Exception:
         # A parser failure belongs to this file. Keep the independent signature pass.
         return [("error", inspection.PROBE_FAILED)]
-    hits = [("review", reason) for reason in reasons]
     if limits:
         hits.append(("limit", inspection.PROBE_PARTIAL))
     return hits
 
 
 def _static(path, fd, st, *, offline=False):
-    head, content, gap = _samples(path, fd, st)
-    findings = [("review", reason) for reason in rules(path, content, st.st_mode)]
+    try:
+        head, content, gap = _samples(path, fd, st)
+    except MemoryError:
+        return [("error", inspection.STATIC_READ_FAILED)], None
+    findings = _rule_hits(path, content, st.st_mode)
     seen = {reason for _, reason in findings}
     archive_incomplete = False
     if st.st_size <= LIMIT and (head.startswith(b"PK\x03\x04") or path.suffix.lower() == ".zip"):
@@ -877,10 +888,12 @@ def _static(path, fd, st, *, offline=False):
                 if inspection.ARCHIVE_STORES not in seen:
                     findings.append(("review", inspection.ARCHIVE_STORES))
                     seen.add(inspection.ARCHIVE_STORES)
-        except OSError:
-            # Preserve the normal signature scan even on a short metadata read.
+        except Exception as exc:
+            # A short read or an unsupported layout is a known coverage limit.
+            # An unexpected parser failure must not be cached as an ordinary limit.
             archive_incomplete = True
-            findings.append(("limit", inspection.ARCHIVE_PARTIAL))
+            level = "limit" if isinstance(exc, OSError) else "error"
+            findings.append((level, inspection.ARCHIVE_PARTIAL))
     # Run HearthProbe deep multi-stage investigation by default whenever legacy rules
     # did not already flag the file, preventing duplicate review alerts on the same input.
     probe_hits = []
@@ -894,15 +907,15 @@ def _static(path, fd, st, *, offline=False):
                             or (gap == inspection.SCRIPT_GAP and st.st_size <= 8 * 1024**2)):
         try:
             full = _read_at(fd, st.st_size, 0)
-            extra = rules(path, full, st.st_mode)
+            extra = _rule_hits(path, full, st.st_mode)
             full_probe = _probe(path, fd, st, head, full, None)
         except (OSError, MemoryError):
             pass  # Keep sample evidence and gap. The signature pass must still run.
         else:
-            for reason in extra:
-                if ("review", reason) not in findings:
-                    findings.append(("review", reason))
-            if not any(level == "error" for level, _ in full_probe):
+            for hit in extra:
+                if hit not in findings:
+                    findings.append(hit)
+            if not any(level == "error" for level, _ in (*extra, *full_probe)):
                 # A complete retry supersedes sample-only limits, never evidence.
                 probe_hits = [hit for hit in probe_hits if hit[0] == "review"]
                 gap = None
@@ -977,7 +990,7 @@ def inspect_file(path, engine, observer=None, *, deep=True, triage=None):
         try:
             findings, data = _static(path, fd, initial)
         except OSError:
-            findings, data = [("error", "Static inspection read failed")], None
+            findings, data = [("error", inspection.STATIC_READ_FAILED)], None
         if 0 < initial.st_size <= LIMIT:
             try:
                 if triage is not None:
@@ -996,24 +1009,29 @@ def inspect_file(path, engine, observer=None, *, deep=True, triage=None):
         if observer is not None and data is not None and 0 < initial.st_size <= LIMIT:
             if problem := _identity_error(path, fd, first):
                 return findings + [("error", problem)], "", None
-            extra = observer(path, data, initial, not findings)
+            try:
+                extra = observer(path, data, initial, not findings)
+            except Exception:
+                # Preserve earlier evidence even when local profiling fails.
+                findings.append(("error", inspection.OBSERVER_FAILED))
+                extra = None
             if extra:
                 findings.append(("review", extra))
                 if deep:
                     try:
                         extra_data = _extra_sample(path, fd, initial, data)
-                    except OSError:
+                    except (OSError, MemoryError):
                         return findings + [("error", inspection.EXTRA_UNAVAILABLE)], "", None
                     if extra_data:
-                        for reason in rules(path, extra_data, initial.st_mode):
-                            if ("review", reason) not in findings:
-                                findings.append(("review", reason))
+                        for hit in _rule_hits(path, extra_data, initial.st_mode):
+                            if hit not in findings:
+                                findings.append(hit)
         sha = ""
         failed = False
         if initial.st_size <= LIMIT and any(f[0] in ("review", "match") for f in findings):
             try:
                 sha = digest(fd, initial.st_size)
-            except OSError:
+            except (OSError, MemoryError):
                 # Retain any alerts already observed, without binding an action
                 # to unverified bytes. Ordinary I/O failures are reported below.
                 failed = True

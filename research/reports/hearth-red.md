@@ -22,3 +22,9 @@ The focused suite passed 72 tests on the baseline. The existing [package sampler
 | R06 | A simulated profile scorer exception after an independent signature match produced only one error containing the raw exception. An exception in secondary review also lost the earlier results. The encrypted ZIP and static read messages mapped to generic event IDs. | Keep the match and the explicit failure, redact internal diagnostics, give known coverage messages stable IDs, and prevent an automated response or cache entry on errors. |
 
 Five of the first six new test methods failed in the unmodified tree, with seven failing subcases or errors. Control-C propagated as expected. Separate tests reproduce the baseline findings above.
+
+**R01 and R06 follow-up.** Simulated allocation failures in the initial offline read and the desktop digest raised MemoryError. Exercise these operations without inducing real memory pressure. A recoverable allocation failure must keep the worker eligible to scan and invalidate the digest. A killed process or system-wide out-of-memory condition is outside this test.
+
+## Corrections and retests
+
+**R01 and R06.** The desktop and offline callers now isolate the rule and inventory calls, preserve the independent signature check, and keep the original gap if the offline retry fails. Profile and digest failures retain earlier evidence. Diagnostic strings stay out of alerts. All seven component-failure tests passed. The first broader run had one local IPC permission error in the restricted environment. With local Unix sockets available the 118-test run passed before the added allocation case.
