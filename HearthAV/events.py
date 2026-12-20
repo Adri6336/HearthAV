@@ -290,19 +290,26 @@ class Log:
         self.trust_approvals = True
         self._matches_history = history_checker(STATE)
         self.db = sqlite3.connect(STATE / "history.sqlite", timeout=5, check_same_thread=False)
-        self.db.execute("PRAGMA foreign_keys=ON")
-        self.db.execute("PRAGMA trusted_schema=OFF")
-        self.db.execute("PRAGMA journal_mode=WAL")
-        with self.db:
-            self.db.execute("BEGIN IMMEDIATE")
-            self.db.execute("""CREATE TABLE IF NOT EXISTS events (
-                id INTEGER PRIMARY KEY, at INTEGER, level TEXT, path BLOB, reason TEXT, sha TEXT)""")
-            self.db.execute("CREATE INDEX IF NOT EXISTS by_time ON events(at)")
-            # Resolve the exact path before examining a day of repeat candidates.
-            self.db.execute("CREATE INDEX IF NOT EXISTS by_path_time ON events(path,at)")
-            decisions.initialize(self.db)
-            ledger.initialize(self.db)
-        self.integrity()
+        try:
+            self.db.execute("PRAGMA foreign_keys=ON")
+            self.db.execute("PRAGMA trusted_schema=OFF")
+            self.db.execute("PRAGMA journal_mode=WAL")
+            with self.db:
+                self.db.execute("BEGIN IMMEDIATE")
+                self.db.execute("""CREATE TABLE IF NOT EXISTS events (
+                    id INTEGER PRIMARY KEY, at INTEGER, level TEXT, path BLOB, reason TEXT, sha TEXT)""")
+                self.db.execute("CREATE INDEX IF NOT EXISTS by_time ON events(at)")
+                # Resolve the exact path before examining a day of repeat candidates.
+                self.db.execute("CREATE INDEX IF NOT EXISTS by_path_time ON events(path,at)")
+                decisions.initialize(self.db)
+                ledger.initialize(self.db)
+            self.integrity()
+        except BaseException:
+            # The constructor cannot hand a partially opened connection to
+            # its caller. Release it even if the exception is retained.
+            with suppress(sqlite3.Error):
+                self.db.close()
+            raise
 
     def record(self, action, actor, **fields):
         with self.lock, self.db:
