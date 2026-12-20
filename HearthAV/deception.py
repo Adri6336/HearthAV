@@ -159,97 +159,104 @@ PILLAR_ACTIVE_TRAP = "active_trap"
 
 
 # ---------------------------------------------------------------------------
-# Exact Statistical Primitives (Pure stdlib math, zero third-party deps)
+# Distribution formulas for scoring features, evaluated as floating point.
+# Their input assumptions are separate from the alert policy below.
 # ---------------------------------------------------------------------------
-def _log_comb(n: int, k: int) -> float:
-    if k < 0 or k > n:
-        return -math.inf
-    return math.lgamma(n + 1) - math.lgamma(k + 1) - math.lgamma(n - k + 1)
-
-
 def hypergeometric_tail_p(total_cold: int, armed_cold: int, touched_total: int, armed_hits: int) -> float:
-    """Exact upper-tail P(X >= armed_hits) for X ~ Hypergeometric(N, K, n).
+    """Upper tail for a uniform sample without replacement from a fixed pool."""
+    n, k, draws = total_cold, armed_cold, touched_total
+    if not 0 <= k <= n or not 0 <= draws <= n:
+        raise ValueError("Invalid population or sample size")
+    lower, upper = max(0, k + draws - n), min(k, draws)
+    if armed_hits <= lower:
+        return 1.0
+    if armed_hits > upper:
+        return 0.0
 
-    Measures the probability that an adversary touching `touched_total` cold
-    files at random (or a benign process) hits at least `armed_hits` of the
-    secretly armed `armed_cold` subset out of `total_cold` candidates.
-    """
-    if armed_hits <= 0:
-        return 1.0
-    if total_cold <= 0 or armed_cold <= 0 or touched_total <= 0:
-        return 1.0
-    n_tot = max(total_cold, armed_cold)
-    k_arm = min(armed_cold, n_tot)
-    m_draws = min(max(touched_total, armed_hits), n_tot)
-    if armed_hits > min(k_arm, m_draws):
-        return 1e-15
-    denom = _log_comb(n_tot, m_draws)
-    upper = min(k_arm, m_draws)
-    prob = 0.0
-    for x in range(armed_hits, upper + 1):
-        rem = m_draws - x
-        if 0 <= rem <= n_tot - k_arm:
-            log_p = _log_comb(k_arm, x) + _log_comb(n_tot - k_arm, rem) - denom
-            prob += math.exp(log_p)
-    return max(1e-15, min(1.0, prob))
+    # Count placements of the smaller set, usually at most 48 selected files.
+    # The shorter tail can be subtracted *before* division without cancellation.
+    k, draws = min(k, draws), max(k, draws)
+    denominator = math.comb(n, k)
+    complement = armed_hits - lower <= upper - armed_hits
+    start, end = (lower, armed_hits) if complement else (armed_hits, upper + 1)
+    term = numerator = math.comb(draws, start) * math.comb(n - draws, k - start)
+    # The next placement count follows from the ratio of adjacent binomial
+    # coefficients. Divide only after both factors have been multiplied in.
+    for x in range(start, end - 1):
+        term = term * (draws - x) * (k - x) // ((x + 1) * (n - draws - k + x + 1))
+        numerator += term
+    if complement:
+        numerator = denominator - numerator
+    return numerator / denominator
 
 
 def poisson_upper_tail_p(rate_lambda: float, hits: int) -> float:
-    """Exact upper-tail P(X >= hits) for X ~ Poisson(rate_lambda)."""
+    """Upper tail under a Poisson count model with the given nonnegative mean."""
+    lam = float(rate_lambda)
+    if not math.isfinite(lam) or lam < 0:
+        raise ValueError("Invalid Poisson mean")
     if hits <= 0:
         return 1.0
-    lam = max(1e-9, float(rate_lambda))
-    # Compute 1 - CDF(hits - 1) in log-stable form; for very small tails use series directly.
-    if hits > lam + 5.0 * math.sqrt(lam) + 10.0:
-        # Upper-tail series converges rapidly when hits >> lam
-        log_term = hits * math.log(lam) - lam - math.lgamma(hits + 1)
-        term = math.exp(max(-700.0, log_term))
-        total = term
-        for k in range(hits + 1, hits + 64):
+    if hits == 1:
+        return -math.expm1(-lam)
+    if not lam:
+        return 0.0
+
+    # Start at the requested boundary and sum towards the nearer tail. Never
+    # subtract a CDF near one to recover a small positive upper tail.
+    upper = hits > lam
+    k = hits if upper else hits - 1
+    term = total = math.exp(k * math.log(lam) - lam - math.lgamma(k + 1))
+    while term:
+        if upper:
+            k += 1
             term *= lam / k
-            total += term
-            if term < total * 1e-12:
-                break
-        return max(1e-15, min(1.0, total))
-    cdf = 0.0
-    log_e = -lam
-    for k in range(hits):
-        log_p = k * math.log(lam) + log_e - math.lgamma(k + 1)
-        cdf += math.exp(max(-700.0, log_p))
-    return max(1e-15, min(1.0, 1.0 - cdf))
+        else:
+            term *= k / lam
+            k -= 1
+        if total + term == total:
+            break
+        total += term
+    return total if upper else 1.0 - total
 
 
 def fisher_combined_p(p_values) -> float:
-    """Exact Fisher combined probability test across independent pillars.
-
-    Under H0, X = -2 * sum(ln(p_i)) ~ chi^2_{2d}. The upper tail P(chi^2_{2d} >= x)
-    has the exact closed-form Erlang survival function:
-        exp(-x/2) * sum_{j=0}^{d-1} (x/2)^j / j!
+    """Fisher survival formula. Its test interpretation requires independent
+    uniform null p-values, which the alert engine does not establish.
     """
-    ps = [max(1e-15, min(1.0, float(p))) for p in p_values]
-    d = len(ps)
-    if d == 0:
+    ps = [float(value) for value in p_values]
+    if any(not 0.0 <= p <= 1.0 for p in ps):
+        raise ValueError("Invalid probability")
+    if not ps:
         return 1.0
-    if d == 1:
+    if len(ps) == 1:
         return ps[0]
-    half_x = sum(-math.log(p) for p in ps)  # x / 2
-    # Evaluate in log-space for numerical stability even when half_x is large
-    log_terms = [j * math.log(max(half_x, 1e-300)) - math.lgamma(j + 1) - half_x for j in range(d)]
-    max_lt = max(log_terms)
-    if max_lt < -700.0:
-        return 1e-15
-    prob = math.exp(max_lt) * sum(math.exp(lt - max_lt) for lt in log_terms)
-    return max(1e-15, min(1.0, prob))
+    if 0.0 in ps:
+        return 0.0
+    half_x = -math.fsum(math.log(p) for p in ps)
+    if not half_x:
+        return 1.0
+    # Erlang survival exp(-t) * sum(t**j / j!). Combine in log space so
+    # an underflowing exp(-t) does not prematurely discard a nonzero tail.
+    log_t = math.log(half_x)
+    terms = [j * log_t - math.lgamma(j + 1) - half_x for j in range(len(ps))]
+    peak = max(terms)
+    log_tail = peak + math.log(math.fsum(math.exp(t - peak) for t in terms))
+    return math.exp(min(0.0, log_tail))
 
 
 def bayesian_posterior(llr_nats: float, prior: float = PRIOR_INTRUSION) -> float:
-    """Posterior P(H1 | Evidence) from log-likelihood ratio and conservative prior."""
-    p0 = max(1e-9, min(1.0 - 1e-9, prior))
-    logit_prior = math.log(p0 / (1.0 - p0))
-    log_odds = max(-60.0, min(60.0, logit_prior + llr_nats))
+    """Log-odds update for a supplied prior and finite log likelihood ratio.
+
+    Applying this formula to heuristic points yields a display score only.
+    """
+    if not 0.0 <= prior <= 1.0 or not math.isfinite(llr_nats):
+        raise ValueError("Invalid prior or log likelihood ratio")
+    if prior in (0.0, 1.0) or llr_nats == 0.0:
+        return float(prior)
+    log_odds = math.log(prior) - math.log1p(-prior) + llr_nats
     if log_odds >= 0.0:
-        z = math.exp(-log_odds)
-        return 1.0 / (1.0 + z)
+        return 1.0 / (1.0 + math.exp(-log_odds))
     z = math.exp(log_odds)
     return z / (1.0 + z)
 
@@ -363,14 +370,12 @@ class EvidenceEngine:
             return llr, p0, False
 
         if pillar == PILLAR_COLD_REAL:
-            # Combine exact Poisson count surprise & Hypergeometric selection surprise
+            # The denominator and draw count are proxies. Keep them inside the
+            # model's domain even if the monitored set rotated during the window.
+            pool = max(1, total_cold, armed_cold)
+            draws = min(pool, max(distinct_targets, distinct_dirs * 2))
             p_pois = poisson_upper_tail_p(BACKGROUND_COLD_RATE_PER_HR * max(0.05, window_hours), distinct_targets)
-            p_hyp = hypergeometric_tail_p(
-                max(total_cold, armed_cold),
-                max(1, armed_cold),
-                max(distinct_targets, distinct_dirs * 2),
-                distinct_targets,
-            )
+            p_hyp = hypergeometric_tail_p(pool, max(1, armed_cold), draws, distinct_targets)
             if interactive_human and not tainted and (distinct_targets <= 1 or (distinct_targets <= 2 and distinct_dirs <= 1)):
                 # Normal human looking up 1-2 old documents in one folder while actively at desk:
                 # p0 = 0.50 guarantees negative martingale drift (zero FP creep).
