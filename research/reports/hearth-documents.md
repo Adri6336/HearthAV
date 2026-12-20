@@ -93,3 +93,36 @@ at the intended sizes. This verifies interoperability of these fixtures.
 It does not establish full standards conformance or visual equivalence.
 Only structural validation has run on holdout. No policy results have
 been collected yet. Freeze the benchmark in this commit.
+
+## Discovery before opening holdout
+
+At `aeb7056` the initial pass and reverse pass each delivered 36 files to
+the descriptor adapter and 36 observer callbacks. **35 of 36** had no
+finding or declared coverage gap. There were no reviews, matches or
+errors and one file with a limit. The two orders agreed on all outcomes.
+A second process using the repository root as `--source` instead of the
+application directory reproduced all counts, outcomes and digests.
+These measurements used the stub, with zero actual signature calls.
+
+The 22-slide presentation in PPTX format produced
+`limit/coverage.archive_directory`. Its 53 standard ZIP entries occupy
+22,432 bytes in total. The [desktop inventory](../../HearthAV/ARCHIVE-STORES.md)
+documents a 32-entry budget. The same file opened in LibreOffice and
+produced 22 PDF pages with readable text. As a follow-up diagnostic,
+I passed the four unmodified PPTX documents to the existing normal and
+extended inventory readers. Only the 22-slide example returned unavailable
+inventory in normal mode. All four returned complete metadata results
+with no flagged names or locked members in extended mode. The extended
+static file policy also returned no findings. This is a correctly
+reported limit on a specific check of an ordinary format. There is
+no evidence of corruption or a threat. Keep the limit visible.
+
+Initial setup took 238.85 ms, followed by 363.90 and 369.31 ms summed
+wall time around the 36 policy calls in forward and reverse order. The
+repeat run took 259.11, 464.16 and 497.57 ms respectively. Timing includes
+the adapter's byte verification. Generation, structural validation and
+post-call identity checks are outside the timing. Setup includes the
+probe import. No throughput or production signature-cost claim follows.
+
+Freeze the same generator, policy and study endpoints for holdout.
+No candidate changes or tuning have occurred.
