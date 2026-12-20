@@ -121,3 +121,9 @@ The [installer build guide](HearthAV/README.md#for-administrators-and-developers
 - [Master Research Report (Rounds 0–5 Red-Team vs Blue-Team R&D)](research/RESEARCH_REPORT.md) — Complete scientific methodology, benchmarks, ablation study, and hypothesis scorecard (`H1–H18`)
 - [Future Tests & Validation Roadmap](research/FUTURE_TESTS.md) — Recommended QEMU kernel/BPF, 50k-file multi-distro, malware-zoo, differential fuzzing, and field-pilot tests
 - [Research Directory & Reproducible Benchmarks](research/README.md) — Reproducible corpus generators, evaluation harness, per-round lab reports, and standalone prototypes
+
+## Ways to give
+
+You can support **HearthAV development** through [GitHub Sponsors](https://github.com/sponsors/Adri6336), [Buy Me a Coffee](https://buymeacoffee.com/spacecowgoesmoo), or [Cash App ($TechPriest49)](https://cash.app/$TechPriest49).
+
+To support **victims of abuse and violation**, you can [donate directly to RAINN](https://give.rainn.org/donate).
