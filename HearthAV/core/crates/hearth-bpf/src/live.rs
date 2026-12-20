@@ -36,7 +36,7 @@ const ZERO: [u8; 4] = [0; 4];
 
 fn map<'a>(obj: &'a Object, name: &str) -> Result<Map<'a>> {
     obj.maps()
-        .find(|m| m.name() == name)
+        .find(|m| m.autocreate() && m.name() == name)
         .ok_or_else(|| bad("missing kernel map"))
 }
 fn put(obj: &Object, name: &str, key: &[u8], value: &[u8]) -> Result<()> {
@@ -469,8 +469,13 @@ impl Plane {
                 key[4..].copy_from_slice(&id.to_ne_bytes());
                 put(&obj, "protected_bpf_objs", &key, &1u32.to_ne_bytes())
             };
-            for m in obj.maps() {
-                protect(1, m.info().map_err(Error::other)?.info.id)?;
+            // libbpf can keep a non-BPF placeholder FD for a map
+            // disabled before load. Only actual maps have kernel IDs.
+            for m in obj.maps().filter(|m| m.autocreate()) {
+                let info = m
+                    .info()
+                    .map_err(|e| Error::other(format!("inspect map {:?}: {e}", m.name())))?;
+                protect(1, info.info.id)?;
             }
             for link in &links {
                 let info = link.info().map_err(Error::other)?;
