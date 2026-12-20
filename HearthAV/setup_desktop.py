@@ -491,13 +491,19 @@ def can_offer_icon():
         return False
 
 
-def option_identity(path, expected):
+def option_snapshot(path, expected):
     check_folder(path.parent)
     info = path.lstat()
-    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
-            or guard.read_file(path, 16384) not in {item.encode() for item in expected}):
-        raise ValueError(f"The file at {path} changed. Review it before continuing.")
-    return identity(info)
+    if stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1:
+        data = guard.read_file(path, 16384)
+        for item in expected:
+            if data == item.encode():
+                return identity(info), item
+    raise ValueError(f"The file at {path} changed. Review it before continuing.")
+
+
+def option_identity(path, expected):
+    return option_snapshot(path, expected)[0]
 
 
 def current_options(installed):
@@ -539,15 +545,17 @@ def admin_core(guide, enable):
         raise ValueError("Linux couldn’t remove the unified core. Check administrator approval and try again.")
 
 
-def watch(enable):
+def watch(enable, *, version=None):
     unit = unit_path()
     problem = "Couldn’t change background checks. Sign in to your desktop and run setup again."
+    if version is not None and version not in WATCH_VERSIONS:
+        raise ValueError("Unknown background service version.")
     if enable:
         from scanner import current_definitions
         check_folder(unit.parent)
         unit.parent.mkdir(parents=True, exist_ok=True)
         with unit.open("x") as out:
-            out.write(WATCH)
+            out.write(WATCH if version is None else version)
         run([SYSTEMCTL, "--user", "daemon-reload"], problem)
         run([SYSTEMCTL, "--user", "enable", "--now", UNIT], problem)
         # Wait for the actual scanner, not just a successful service start.
@@ -568,9 +576,10 @@ def watch(enable):
             time.sleep(1)
         raise ValueError("Background checks didn’t start. Close any running copy of HearthAV and try again.")
     elif os.path.lexists(unit):
-        original = option_identity(unit, WATCH_VERSIONS)
+        expected = WATCH_VERSIONS if version is None else (version,)
+        original = option_identity(unit, expected)
         run([SYSTEMCTL, "--user", "disable", "--now", UNIT], problem)
-        if option_identity(unit, WATCH_VERSIONS) != original:
+        if option_identity(unit, expected) != original:
             raise ValueError("The background service changed. Review it before continuing.")
         unit.unlink()
         run([SYSTEMCTL, "--user", "daemon-reload"], problem)
@@ -590,15 +599,17 @@ def icon_is_steam():
 
 
 def suspend_watch():
-    """Stop the previous monitor without losing its unit on a failed reload."""
+    """Remember the exact supported unit so the old installer can still manage it."""
     if not os.path.lexists(unit_path()):
         raise ValueError("The background service changed. Review it before continuing.")
+    _, previous = option_snapshot(unit_path(), WATCH_VERSIONS)
     try:
-        watch(False)
+        watch(False, version=previous)
     except BaseException:
         if not os.path.lexists(unit_path()):
-            watch(True)
+            watch(True, version=previous)
         raise
+    return previous
 
 
 def check_monitor_idle():
@@ -654,8 +665,7 @@ def publish(guide, work, app, steam_os, before, after):
                 entry.write_bytes(previous)
                 entry.replace(SHORTCUT)
 
-    if before.watch:
-        suspend_watch()
+    previous_watch = suspend_watch() if before.watch else None
     try:
         check_monitor_idle()
         if before.watch and installed_files() != installed:
@@ -695,8 +705,8 @@ def publish(guide, work, app, steam_os, before, after):
             try:
                 rollback()
             finally:
-                if before.watch and not os.path.lexists(unit_path()):
-                    watch(True)
+                if previous_watch is not None and not os.path.lexists(unit_path()):
+                    watch(True, version=previous_watch)
         raise
 
 
@@ -747,19 +757,18 @@ def remove(guide, before):
     startup = Path.home()/".config/autostart/hearthav-bash-inspector.desktop"
     had_startup = os.path.lexists(startup)
     bash_inspector.preview_startup(APP, False)
-    suspended = False
+    previous_watch = None
     try:
         if before.watch:
-            suspend_watch()
-            suspended = True
+            previous_watch = suspend_watch()
         check_monitor_idle()
         if before.unified:
             admin_core(guide, False)
         recheck()
     except BaseException:
         try:
-            if suspended:
-                watch(True)
+            if previous_watch is not None:
+                watch(True, version=previous_watch)
         finally:
             if had_startup:
                 bash_inspector.preview_startup(APP, True)

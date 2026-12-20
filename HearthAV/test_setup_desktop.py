@@ -584,6 +584,46 @@ class Install(unittest.TestCase):
             self.assertEqual(unit.read_text(), setup.WATCH)
             self.assertEqual(actions, ["disable", "daemon-reload", "daemon-reload", "enable"])
 
+    def test_failed_changes_restore_exact_service_for_the_previous_installer(self):
+        with patch.object(setup, "run"):
+            setup.main(self.guide, self.args)
+        unit = setup.unit_path()
+        unit.parent.mkdir(parents=True)
+        setup.supported.return_value = True
+        setup.current_options.return_value = setup.Options(unified=True, watch=True)
+        health = self.home/".local/state/hearthav-desktop/status.json"
+        health.write_text(json.dumps(dict(pid=11, phase="Monitoring", updated=time.time(),
+                                         engine="test", signatures=23, database=5, db_time=time.time())))
+        legacy = setup.WATCH.replace("KillMode=mixed\nTimeoutStopSec=15s\n", "")
+        for original in (legacy, setup.WATCH):
+            for remove in (False, True):
+                for stage in ("reload", "core"):
+                    with self.subTest(legacy=original == legacy, remove=remove, stage=stage):
+                        unit.write_text(original)
+                        self.args.remove = remove
+                        self.args.unified = not remove
+                        actions = []
+                        started = []
+
+                        def run(command, problem):
+                            if command[0] == setup.SYSTEMCTL:
+                                actions.append(command[2])
+                                if stage == "reload" and actions == ["disable", "daemon-reload"]:
+                                    raise ValueError("reload failed")
+                                if command[2] == "enable":
+                                    started.append(unit.read_text())
+
+                        with patch.object(setup, "run", side_effect=run), \
+                                patch.object(setup, "admin_core", side_effect=ValueError("core failed")), \
+                                patch.object(setup.subprocess, "check_output", return_value=b"11"), \
+                                patch.object(setup.time, "sleep", side_effect=AssertionError("Unexpected wait")), \
+                                self.assertRaisesRegex(ValueError, stage + " failed"):
+                            setup.main(self.guide, self.args)
+                        self.assertTrue(setup.existing())
+                        self.assertEqual(unit.read_bytes(), original.encode())
+                        self.assertEqual(started, [setup.WATCH, original] if stage == "core" and not remove
+                                         else [original])
+
     def test_exact_legacy_unit_only_and_bounded_group_cleanup(self):
         path = setup.unit_path()
         path.parent.mkdir(parents=True)
@@ -602,6 +642,14 @@ class Install(unittest.TestCase):
                 self.assertFalse(path.exists())
                 self.assertEqual([c.args[0][2] for c in run.call_args_list], ["disable", "daemon-reload"])
                 run.reset_mock()
+            with self.assertRaisesRegex(ValueError, "version"):
+                setup.watch(True, version=legacy.replace("Nice=10", "Nice=15"))
+            self.assertFalse(path.exists())
+            path.write_text(setup.WATCH)
+            with self.assertRaisesRegex(ValueError, "changed"):
+                setup.watch(False, version=legacy)
+            self.assertEqual(path.read_text(), setup.WATCH)
+            run.assert_not_called()
 
     def test_stopped_or_loading_monitor_is_not_ready(self):
         health = self.home/".local/state/hearthav-desktop/status.json"
@@ -873,9 +921,9 @@ class Install(unittest.TestCase):
             self.entry.write_text("local edits")
             raise ValueError("declined")
 
-        def toggle(enabled):
+        def toggle(enabled, *, version=None):
             if enabled:
-                unit.write_text(setup.WATCH)
+                unit.write_text(setup.WATCH if version is None else version)
             else:
                 unit.unlink()
 
