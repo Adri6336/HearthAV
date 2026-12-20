@@ -204,11 +204,13 @@ def _history(operation, *args, **kwargs):
 def scan(paths):
     import ledger
     counts = Counter()
-    scope = ledger.digest([str(Path(p).expanduser().absolute()) for p in paths or s.desktop_dirs()])
+    # Quick scan must inspect the same selection that the journal records.
+    roots = tuple(paths or s.desktop_dirs())
+    scope = ledger.digest([str(Path(p).expanduser().absolute()) for p in roots])
     with closing(_history(events.Log)) as log:
         _history(log.record, "scan_started", "manual", scope=scope)
         try:
-            code = scan_paths(paths, log, counts, summary=False)
+            code = scan_paths(roots, log, counts, summary=False, quick=not paths)
             _history(log.record, "scan_completed", "manual", scope=scope, exit_code=code, **counts)
         except BaseException:
             try:
@@ -222,7 +224,7 @@ def scan(paths):
     return code
 
 
-def scan_paths(paths, log, counts, *, summary=True):
+def scan_paths(paths, log, counts, *, summary=True, quick=False):
 
     def report(path, findings, sha=""):
         failure = None
@@ -245,7 +247,10 @@ def scan_paths(paths, log, counts, *, summary=True):
     def notice(path, reason):
         report(path, [("error", reason)])
 
-    if paths and s.covers_home(paths):
+    if not paths and not quick:
+        paths = s.desktop_dirs()
+        quick = True
+    if not quick and s.covers_home(paths):
         from deception import HOME_SCAN_NOTICE
         print(HOME_SCAN_NOTICE, flush=True)
     s.check_manual_memory()
@@ -253,8 +258,8 @@ def scan_paths(paths, log, counts, *, summary=True):
     with s.Engine() as engine:
         if not s.current_definitions(engine.info["db_time"]):
             notice("FreshClam", s.inspection.DEFINITIONS_INVALID)
-        for root in paths or s.desktop_dirs():
-            for path, st in s.walk(Path(root).expanduser(), notice, optional=not paths):
+        for root in paths:
+            for path, st in s.walk(Path(root).expanduser(), notice, optional=quick):
                 counts["checked"] += 1
                 try:
                     results, sha, _ = s.inspect_file(path, engine)
