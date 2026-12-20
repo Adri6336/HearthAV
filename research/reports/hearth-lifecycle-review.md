@@ -34,3 +34,20 @@ L2 completion. Two mocked close cases reached the same descriptor twice before `
 ## L3 pre-fix measurements
 
 Deny only creation of the optional audio thread. A runtime error interrupted delivery of a synthetic file warning before the visual sender was invoked. An operating system error immediately after a simulated desktop review acknowledgment made the relay treat that successful review as failed. A failed preview thread also escaped its UI handler. The audio helper already returns no handle when playback is unavailable. Use that same result if a thread cannot start, leaving the existing preview caller responsible for completing its fallback once. Include successful, disabled and failed visual controls. Preserve consent, notification cooldowns, and delivery authority.
+
+L3 result in `09b2cd5`. All 24 focused relay, delivery and audio controls passed. A simulated unavailable visual sender left the notice pending. Its successful retry advanced the cursor and no further popup was attempted. The fake review acknowledgment remained successful. A missing preview player produced one negative completion, while both available and disabled cue cases retained the existing interface.
+
+## L4 pre-fix measurements and controls
+
+Replay the manual CLI in a private directory with one inert document, synthetic engine results and a private SQLite history. Join stdout and stderr as the desktop does. For the cancellation control truncate output at the last finding and supply a simulated negative exit code. No process receives a signal. Pass the same output to the baseline desktop reader and to the parallel review's `read` and `done` methods from `9da023b` in memory.
+
+| Case | Exit | Baseline status | Parallel reader |
+| --- | --- | --- | --- |
+| Benign | 0 | Checked, no new warning | Same |
+| Simulated full history at detection | 2 | Incomplete, warning and Activity absent | Incomplete, warning and Activity present |
+| Stop after first observation | −15 | Stopped, warning and Activity absent | Stopped, warning and Activity present |
+| Loading monitor, 1,536 MiB headroom | 2 | Deferred with memory guidance, no engine | Same |
+
+The existing reader correction belongs to the parallel work. Keep its interface untouched on this branch.
+
+A separate ordinary startup control denied the Python results thread. That left one simulated scanner launch, the job reference and the cancel button active without a reader to complete the UI. The ordinary scanner launch error already reported failure without leaving a job. Require an available reader before launching either a manual scan or its test. On a denied reader, issue clear retry guidance with no child, no busy UI and no start cue. On a failed scanner launch, wake the waiting reader without forwarding a job. A delayed reader from that failed attempt must not take a later successful job. Keep the existing launch arguments, UI controls, result callback and child ownership in the successful case.
