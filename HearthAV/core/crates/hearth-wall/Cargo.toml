@@ -1,0 +1,13 @@
+[package]
+name = "hearth-wall"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-only"
+publish = false
+description = "Bounded HearthWall network observations and response policy for HearthAV"
+
+[dependencies]
+hearth-abi = { path = "../hearth-abi" }
+hearth-netlink = { path = "../hearth-netlink" }
+sha2 = "0.10"
+zeroize = "1"

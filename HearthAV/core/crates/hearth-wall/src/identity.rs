@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! Join process events to sockets by the full process incarnation. Preserve
+//! evidence across fork/exec, but never promote a process based on its name.
+use crate::{recent, scope::Role, slots::Slots, Stats};
+use hearth_abi::{Class, Event, Kind, Reason, WallSample, DOWNLOAD, INTERPRETER, MEMFD, SECOND};
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) struct Task {
+    pub uid: u32,
+    pub pid: u32,
+    pub start: u64,
+}
+
+impl Task {
+    pub fn from_event(e: &Event) -> Self {
+        Self {
+            uid: e.uid,
+            pid: e.pid,
+            start: e.start,
+        }
+    }
+
+    fn lineage(self) -> u64 {
+        self.start ^ (u64::from(self.pid) << 32)
+    }
+}
+
+/// A lineage alone is neither a trusted isolation boundary nor a globally
+/// unique identifier. Always include the account and cgroup in the key.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) struct Family {
+    pub uid: u32,
+    pub lineage: u64,
+    pub cgroup: u64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Image {
+    dev: u32,
+    ino: u64,
+    generation: u32,
+}
+
+impl Image {
+    fn from_event(e: &Event) -> Self {
+        Self {
+            dev: e.dev,
+            ino: e.ino,
+            generation: e.generation,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Actor {
+    pub task: Task,
+    pub family: Family,
+    pub role: Role,
+    pub flags: u32,
+    pub zone: u32,
+    pub credential: bool,
+    pub persisted: bool,
+    pub injection: bool,
+    /// Require a confirmed exec and a matching current image before acting
+    /// on an alert derived from a packet. Missing history is advisory.
+    pub attributed: bool,
+}
+
+impl Actor {
+    pub fn risky(self) -> bool {
+        self.flags & (DOWNLOAD | MEMFD) != 0 || self.injection
+    }
+
+    pub fn effective_role(self) -> Role {
+        if self.risky() && !matches!(self.role, Role::Offline | Role::Loopback | Role::LanService) {
+            Role::Unknown
+        } else {
+            self.role
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct Process {
+    seen: u64,
+    lineage: u64,
+    image: Option<Image>,
+    role: Role,
+    flags: u32,
+    credential: u64,
+    persisted: u64,
+    injection: u64,
+}
+
+impl Process {
+    fn actor(self, task: Task, cgroup: u64, zone: u32, flags: u32, ts: u64) -> Actor {
+        Actor {
+            task,
+            family: Family {
+                uid: task.uid,
+                cgroup,
+                lineage: self.lineage,
+            },
+            role: self.role,
+            zone,
+            flags: self.flags | flags,
+            credential: recent(ts, self.credential, 10 * 60 * SECOND),
+            persisted: recent(ts, self.persisted, 30 * 60 * SECOND),
+            injection: recent(ts, self.injection, 5 * 60 * SECOND),
+            attributed: false,
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Identity {
+    tasks: Slots<Task, Process, 16_384>,
+    /// A positive inventory match applies to exactly the next exec event.
+    verified: Option<(Task, u64, Image, Role)>,
+}
+
+impl Identity {
+    pub fn verify(&mut self, e: &Event, path: &str) {
+        self.verified =
+            (e.kind == Kind::Exec && e.reason == Reason::None && e.ino != 0).then(|| {
+                (
+                    Task::from_event(e),
+                    e.ts,
+                    Image::from_event(e),
+                    Role::verified(path),
+                )
+            });
+    }
+
+    pub fn event(&mut self, e: &Event, stats: &mut Stats) -> Option<Actor> {
+        let verified = self.verified.take();
+        let task = Task::from_event(e);
+        if e.kind == Kind::Exit && e.reason == Reason::None {
+            self.tasks.remove(&task);
+            return None;
+        }
+        // Denial and packet supplements can arrive before the related
+        // telemetry. A denied exec must never replace the active image.
+        if !matches!(e.reason, Reason::None | Reason::Shadow) {
+            return None;
+        }
+        let parent = if matches!(e.kind, Kind::Fork | Kind::Exec) && e.ppid > 0 && e.pstart > 0 {
+            self.tasks
+                .get(&Task {
+                    uid: e.uid,
+                    pid: e.ppid,
+                    start: e.pstart,
+                })
+                .copied()
+                .filter(|p| recent(e.ts, p.seen, 7200 * SECOND))
+        } else {
+            None
+        };
+
+        let p = self.tasks.entry(task, &mut stats.state_evictions, || {
+            parent.unwrap_or(Process {
+                lineage: task.lineage(),
+                ..Process::default()
+            })
+        })?;
+        if e.ts < p.seen {
+            return None;
+        }
+        p.seen = e.ts;
+        p.flags |= e.taint_flags;
+        match (e.kind, e.class) {
+            (Kind::Exec, class) => {
+                let image = Image::from_event(e);
+                p.role = verified
+                    .filter(|(key, ts, exe, _)| *key == task && *ts == e.ts && *exe == image)
+                    .map_or(Role::Unknown, |(_, _, _, role)| role);
+                p.image = (image.ino != 0).then_some(image);
+                p.flags &= !INTERPRETER;
+                p.flags |= match class {
+                    Class::MemfdExec => MEMFD,
+                    Class::Download => DOWNLOAD,
+                    Class::Interpreter => INTERPRETER,
+                    _ => e.taint_flags & INTERPRETER,
+                };
+            }
+            (Kind::Open, Class::Credential) => p.credential = e.ts,
+            (
+                Kind::Write | Kind::Rename | Kind::Truncate,
+                Class::Persistence | Class::SensitivePersistence,
+            ) => p.persisted = e.ts,
+            (Kind::Ptrace | Kind::VmWritev | Kind::Rwx | Kind::AnonExec, _) => p.injection = e.ts,
+            (Kind::Connect | Kind::Sendmsg, _) => {
+                return Some(p.actor(task, e.cgroup, e.zone_id, e.taint_flags, e.ts))
+            }
+            _ => {}
+        }
+        None
+    }
+
+    pub fn sample(&self, s: &WallSample) -> Actor {
+        let task = Task {
+            uid: s.uid,
+            pid: s.pid,
+            start: s.start,
+        };
+        let image = Image {
+            dev: s.dev,
+            ino: s.ino,
+            generation: s.generation,
+        };
+        let process = self
+            .tasks
+            .get(&task)
+            .copied()
+            .filter(|p| recent(s.ts, p.seen, 7200 * SECOND) && p.image == Some(image));
+        let mut actor =
+            process
+                .unwrap_or_default()
+                .actor(task, s.cgroup, s.zone_id, s.taint_flags, s.ts);
+        actor.family.lineage = if s.lineage == 0 {
+            task.lineage()
+        } else {
+            s.lineage
+        };
+        actor.attributed = process.is_some() && s.cgroup != 0 && s.pid > 1 && s.ino != 0;
+        actor
+    }
+
+    #[cfg(test)]
+    pub fn bytes(&self) -> usize {
+        self.tasks.bytes()
+    }
+}
