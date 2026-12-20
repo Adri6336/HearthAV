@@ -373,7 +373,7 @@ class SimulatedResponses(Relay):
         self.launch.assert_not_called()
         self.assertIn((True, "Possible threat"), self.messages())
 
-    def test_previous_worker_acknowledgement_cannot_consume_new_request(self):
+    def warm_session(self):
         self.stack.enter_context(patch.object(notify, "MANAGED", True))
         read_fd, writer = os.pipe()
         reader, ack_fd = os.pipe()
@@ -391,6 +391,10 @@ class SimulatedResponses(Relay):
         self.queue(first)
         notify.tick()
         self.assertEqual(os.read(read_fd, 1), b"R")
+        return first, worker, ack_fd
+
+    def test_previous_worker_acknowledgement_cannot_consume_new_request(self):
+        first, worker, ack_fd = self.warm_session()
         first.close()
         self.history.rename(self.state / "first.sqlite")
         self.queue(self.log())
@@ -404,3 +408,67 @@ class SimulatedResponses(Relay):
         self.assertEqual(self.launch.call_count, 2)
         self.launch.assert_called_with()
         self.assertEqual(notify.load(notify.CURSOR)["response_id"], 1)
+
+
+    def test_no_start_or_creation_without_history_on_first_poll(self):
+        events.save("status.json", dict(self.status, request_id=1))
+        notify.tick()
+        self.launch.assert_not_called()
+        self.assertFalse(self.history.exists())
+        self.assertIn((True, "Detection history unavailable"), self.messages())
+        self.queue(self.log())
+        notify.tick()
+        self.launch.assert_called_once_with()
+
+    def test_new_request_without_a_queue_or_consent_does_not_launch(self):
+        log = self.log()
+        events.save("status.json", dict(self.status, request_id=1))
+        notify.tick()
+        self.launch.assert_not_called()
+        self.status["protections"]["auto_quarantine"] = False
+        self.queue(log)
+        notify.tick()
+        self.launch.assert_not_called()
+        self.status["protections"]["pause_process"] = True
+        events.save("status.json", dict(self.status, request_id=1))
+        notify.tick()
+        self.launch.assert_called_once_with()
+
+    def test_legacy_cursor_allows_a_newer_queued_request(self):
+        log = self.log()
+        log.emit("review", "earlier", "Earlier review")
+        log.emit("match", "new", "New match")
+        with log.db:
+            log.db.execute("CREATE TABLE responses(event_id INTEGER PRIMARY KEY, created INTEGER, claimed INTEGER)")
+            log.db.execute("INSERT INTO responses VALUES(2,?,0)", (NOW,))
+        events.save("relay.json", dict(event_id=1, response_id=1))
+        events.save("status.json", dict(self.status, request_id=2))
+        notify.tick()
+        self.launch.assert_called_once_with()
+        self.assertEqual(notify.load(notify.CURSOR)["response_id"], 2)
+
+    def test_missing_history_retires_active_worker_with_delayed_ack(self):
+        log, worker, ack_fd = self.warm_session()
+        log.close()
+        self.history.rename(self.state / "previous.sqlite")
+        os.write(ack_fd, b"1")
+        notify.tick()
+        self.assertTrue(worker.stdin.closed)
+        self.assertFalse(notify.load(notify.CURSOR).get("response_id"))
+        self.assertIn((True, "Detection history unavailable"), self.messages())
+        self.launch.assert_called_once_with(warm=True)
+
+    def test_expired_status_retires_worker_and_waits_for_fresh_request(self):
+        _, worker, _ = self.warm_session()
+        events.save("status.json", dict(self.status, request_id=1, updated=NOW-45))
+        notify.tick()
+        self.assertTrue(worker.stdin.closed)
+        worker.poll.return_value = 1
+        notify.tick()
+        self.launch.assert_called_once_with(warm=True)
+        self.assertFalse(notify.load(notify.CURSOR).get("response_id"))
+        self.assertIn((True, "Scanner heartbeat missing"), self.messages())
+        events.save("status.json", dict(self.status, request_id=1))
+        notify.tick()
+        self.assertEqual(self.launch.call_count, 2)
+        self.launch.assert_called_with()

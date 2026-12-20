@@ -382,7 +382,7 @@ class WarmRelay:
         if worker is not None:
             # The warm verifier keeps its original SQLite connection open.
             # Retire it before issuing a wakeup for another history.
-            same_history = self.worker_history == cursor.get("response_history")
+            same_history = bool(status) and self.worker_history == cursor.get("response_history")
             if self.waiting:
                 try:
                     ack = os.read(worker.stdout.fileno(), 1)
@@ -471,20 +471,16 @@ def response_status(cursor, health, status, now):
     previous = cursor.get("response_history", cursor.get("event_history"))
     try:
         identity = history_identity()
-    except FileNotFoundError:
-        # No prior progress or connection to migrate on first startup.
-        if previous is None and not legacy and warm_relay.worker is None:
-            return status
-        return dict(status, request_id=0, protections={})
     except (OSError, ValueError):
-        return dict(status, request_id=0, protections={})
+        # Never open a missing database by launching a verifier. A running
+        # worker must retire without advancing an unverifiable queue.
+        return {}
     # An unbound numeric offset is ambiguous. Keep it on upgrade. A known
     # replacement must independently demonstrate a current pending request.
     if previous is not None and previous != identity and not legacy:
         cursor.pop("response_id", None)
-        cursor["response_recheck"] = True
     cursor["response_history"] = identity
-    if not request or not cursor.get("response_recheck"):
+    if request <= number(cursor, "response_id"):
         return status
     if ((auto or protections.get("pause_process") is True) and status.get("engine")
             and not status.get("xdg_changed") and not issues(health, status, now)
@@ -494,7 +490,8 @@ def response_status(cursor, health, status, now):
                 # An indexed hint only. The verifier still checks freshness,
                 # consent, journal, scan evidence and the claim itself.
                 if current == identity and db.execute(
-                        "SELECT 1 FROM responses WHERE event_id=? AND claimed=0", (request,)).fetchone():
+                        """SELECT 1 FROM responses r JOIN events e ON e.id=r.event_id
+                           WHERE r.event_id=? AND r.claimed=0 AND e.level='match'""", (request,)).fetchone():
                     return status
         except (sqlite3.Error, OSError, TypeError, ValueError):
             pass
@@ -535,8 +532,6 @@ def tick():
     cursor = dict(saved)
     health, status = guard.health(), load(STATE/"status.json")
     respond(cursor, health, response_status(cursor, health, status, now), now)
-    if number(cursor, "response_id"):
-        cursor.pop("response_recheck", None)
     alarms(cursor, health, status, now)
     try:
         findings(cursor, verified=not issues(health, status, now))
@@ -676,6 +671,8 @@ def login_grace():
             break
         status = load(STATE / "status.json")
         cursor = dict(load(CURSOR))
+        if number(status, "request_id") > number(cursor, "response_id"):
+            break
         now = int(time.time())
         health = guard.health()
         status = response_status(cursor, health, status, now)
