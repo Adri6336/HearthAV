@@ -3,7 +3,7 @@
 //! Zero unsafe code, zero disk writes, zero panics on malformed inputs.
 //! Enforces strict anti-DoS budgets: 8 max depth, 4 MiB global extracted cap,
 //! 512 KiB per member, 100:1 compression ratio abort, 512 CD entries scanned,
-//! 128 members decompressed, and 32 failed carved-GZIP probe cap.
+//! 128 members decompressed, and 4 failed carved-GZIP probes per root.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -106,7 +106,8 @@ struct ScanState {
     failed_gzip_probes: usize,
     seen_signals: HashSet<(String, String)>,
     seen_limits: HashSet<String>,
-    seen_hashes: HashSet<u64>,
+    // Retained view index and shallowest depth used for nested inspection.
+    seen_hashes: HashMap<u64, (usize, usize)>,
 }
 
 impl ScanState {
@@ -121,7 +122,7 @@ impl ScanState {
             failed_gzip_probes: 0,
             seen_signals: HashSet::new(),
             seen_limits: HashSet::new(),
-            seen_hashes: HashSet::new(),
+            seen_hashes: HashMap::new(),
         }
     }
 
@@ -143,6 +144,23 @@ impl ScanState {
     }
 
     fn add_view(&mut self, virtual_name: String, content: &[u8]) -> bool {
+        self.record_view(virtual_name, content, usize::MAX)
+    }
+
+    fn add_member(&mut self, name: String, content: &[u8], hint: &str, depth: usize) {
+        if !looks_like_container(content, hint) {
+            self.add_view(name, content);
+            return;
+        }
+        let take = content.len().min(MAX_MEMBER_BYTES).min(self.remaining_bytes());
+        if self.record_view(name.clone(), content, depth) {
+            if let Some(bytes) = content.get(..take) {
+                inspect_recursive(bytes, &name, depth, self);
+            }
+        }
+    }
+
+    fn record_view(&mut self, virtual_name: String, content: &[u8], depth: usize) -> bool {
         if content.is_empty() {
             return false;
         }
@@ -158,11 +176,19 @@ impl ScanState {
         let Some(clipped) = content.get(..take) else {
             return false;
         };
+        // Even discarded duplicates have already consumed extraction work.
+        self.total_extracted += clipped.len();
         let digest = fnv1a_64(clipped) ^ ((clipped.len() as u64).rotate_left(17));
-        if !self.seen_hashes.insert(digest) {
-            return false;
+        if let Some((index, best)) = self.seen_hashes.get_mut(&digest) {
+            if self.extracted_views.get(*index).is_some_and(|(_, prior)| prior == clipped) {
+                if depth < *best {
+                    *best = depth;
+                    return true;
+                }
+                return false;
+            }
         }
-        self.total_extracted = self.total_extracted.saturating_add(clipped.len());
+        self.seen_hashes.insert(digest, (self.extracted_views.len(), depth));
         self.extracted_views.push((virtual_name, clipped.to_vec()));
         true
     }
@@ -1100,10 +1126,7 @@ fn inspect_zip_bytes(
                     state.add_view(format!("{vprefix}!zip_eocd_comment_elf@{c_start}"), comment);
                 } else {
                     let c_tag = format!("{vprefix}!zip_eocd_comment@{c_start}");
-                    state.add_view(c_tag.clone(), comment);
-                    if looks_like_container(comment, "") {
-                        inspect_recursive(comment, &c_tag, depth + 1, state);
-                    }
+                    state.add_member(c_tag, comment, "", depth + 1);
                 }
             }
         }
@@ -1194,10 +1217,7 @@ fn inspect_zip_bytes(
                 continue;
             };
             let sub_vname = format!("{vprefix}!zip:{safe_name}");
-            state.add_view(sub_vname.clone(), &content);
-            if looks_like_container(&content, safe_name) {
-                inspect_recursive(&content, &sub_vname, depth + 1, state);
-            }
+            state.add_member(sub_vname, &content, safe_name, depth + 1);
         }
     }
 
@@ -1246,10 +1266,7 @@ fn inspect_plain_members(
             continue;
         };
         let sub_vname = format!("{vprefix}!{format}:{safe_name}");
-        state.add_view(sub_vname.clone(), slice);
-        if looks_like_container(slice, &safe_name) {
-            inspect_recursive(slice, &sub_vname, depth + 1, state);
-        }
+        state.add_member(sub_vname, slice, &safe_name, depth + 1);
     }
 }
 
@@ -1623,6 +1640,23 @@ fn inspect_cpio_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut Scan
     parsed_any
 }
 
+fn inspect_decoded(data: &[u8], name: String, depth: usize, state: &mut ScanState) {
+    if is_valid_tar_header(data) {
+        // The TAR buffer is parsed directly, without adding a second analysis
+        // view. Charge the decoded buffer as well as its retained members.
+        let take = data.len().min(state.remaining_bytes());
+        if take < data.len() {
+            state.add_limit(format!("budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}"));
+        }
+        state.total_extracted += take;
+        if let Some(tar) = data.get(..take) {
+            inspect_tar_bytes(tar, &name, depth, state);
+        }
+    } else {
+        state.add_member(name, data, "", depth);
+    }
+}
+
 fn inspect_xz_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanState) -> bool {
     if depth >= MAX_RECURSION_DEPTH {
         state.add_limit(format!("archive:max_depth_reached:{MAX_RECURSION_DEPTH}"));
@@ -1633,6 +1667,7 @@ fn inspect_xz_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanSt
     }
     let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
     if cap == 0 {
+        state.add_limit(format!("budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}"));
         return false;
     }
     let (out, lim) = decode_xz_bounded(data, cap);
@@ -1643,14 +1678,7 @@ fn inspect_xz_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanSt
     }
     if let Some(decompressed) = out {
         let sub_vname = format!("{vprefix}!xz");
-        if is_valid_tar_header(&decompressed) {
-            inspect_tar_bytes(&decompressed, &sub_vname, depth + 1, state);
-        } else {
-            state.add_view(sub_vname.clone(), &decompressed);
-            if looks_like_container(&decompressed, "") {
-                inspect_recursive(&decompressed, &sub_vname, depth + 1, state);
-            }
-        }
+        inspect_decoded(&decompressed, sub_vname, depth + 1, state);
         return true;
     }
     false
@@ -1666,6 +1694,7 @@ fn inspect_bz2_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
     }
     let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
     if cap == 0 {
+        state.add_limit(format!("budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}"));
         return false;
     }
     let (out, lim) = decode_bz2_bounded(data, cap);
@@ -1676,14 +1705,7 @@ fn inspect_bz2_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
     }
     if let Some(decompressed) = out {
         let sub_vname = format!("{vprefix}!bz2");
-        if is_valid_tar_header(&decompressed) {
-            inspect_tar_bytes(&decompressed, &sub_vname, depth + 1, state);
-        } else {
-            state.add_view(sub_vname.clone(), &decompressed);
-            if looks_like_container(&decompressed, "") {
-                inspect_recursive(&decompressed, &sub_vname, depth + 1, state);
-            }
-        }
+        inspect_decoded(&decompressed, sub_vname, depth + 1, state);
         return true;
     }
     false
@@ -1699,6 +1721,7 @@ fn inspect_zstd_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut Scan
     }
     let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
     if cap == 0 {
+        state.add_limit(format!("budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}"));
         return false;
     }
     let (out, lim) = decode_zstd_bounded(data, cap);
@@ -1709,14 +1732,7 @@ fn inspect_zstd_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut Scan
     }
     if let Some(decompressed) = out {
         let sub_vname = format!("{vprefix}!zstd");
-        if is_valid_tar_header(&decompressed) {
-            inspect_tar_bytes(&decompressed, &sub_vname, depth + 1, state);
-        } else {
-            state.add_view(sub_vname.clone(), &decompressed);
-            if looks_like_container(&decompressed, "") {
-                inspect_recursive(&decompressed, &sub_vname, depth + 1, state);
-            }
-        }
+        inspect_decoded(&decompressed, sub_vname, depth + 1, state);
         return true;
     }
     false
@@ -2798,10 +2814,7 @@ fn carve_non_zero_magics(
                         already_carved.insert(idx);
                         state.carved_objects += 1;
                         let sub_vname = format!("{vprefix}!carved_gzip@{idx}");
-                        state.add_view(sub_vname.clone(), &decompressed);
-                        if is_valid_tar_header(&decompressed) || looks_like_container(&decompressed, "") {
-                            inspect_recursive(&decompressed, &sub_vname, depth + 1, state);
-                        }
+                        state.add_member(sub_vname, &decompressed, "", depth + 1);
                         continue;
                     }
                 }
@@ -2902,14 +2915,7 @@ fn inspect_recursive(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
         }
         if let Some(decompressed) = out {
             let sub_vname = format!("{vprefix}!gzip");
-            if is_valid_tar_header(&decompressed) {
-                inspect_tar_bytes(&decompressed, &sub_vname, depth + 1, state);
-            } else {
-                state.add_view(sub_vname.clone(), &decompressed);
-                if looks_like_container(&decompressed, "") {
-                    inspect_recursive(&decompressed, &sub_vname, depth + 1, state);
-                }
-            }
+            inspect_decoded(&decompressed, sub_vname, depth + 1, state);
         }
         return;
     }
@@ -2975,14 +2981,7 @@ pub fn inspect_containers_and_carve(path: &Path, data: &[u8]) -> Stage0Result {
             }
             if let Some(decompressed) = out {
                 let sub_vname = format!("{root_name}!gzip");
-                if is_valid_tar_header(&decompressed) {
-                    inspect_tar_bytes(&decompressed, &sub_vname, 1, &mut state);
-                } else {
-                    state.add_view(sub_vname.clone(), &decompressed);
-                    if looks_like_container(&decompressed, "") {
-                        inspect_recursive(&decompressed, &sub_vname, 1, &mut state);
-                    }
-                }
+                inspect_decoded(&decompressed, sub_vname, 1, &mut state);
             }
             root_container_parsed = true;
         } else if is_valid_xz_at(data, 0) {
