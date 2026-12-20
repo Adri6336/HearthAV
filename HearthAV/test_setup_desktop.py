@@ -87,7 +87,7 @@ class Plans(unittest.TestCase):
 
     def test_preflight_matrix_with_simulated_managers_and_kernel(self):
         with patch.object(setup.platform, "freedesktop_os_release") as release, patch.object(
-                setup.platform, "machine", return_value="x86_64"), patch.object(setup.ctypes, "CDLL") as libc, \
+                setup.platform, "machine", return_value="x86_64"), patch("ctypes.CDLL") as libc, \
                 patch.object(setup.guard, "managed_generation", return_value=None), patch.object(
                 setup.os.path, "lexists", return_value=False), patch.object(Path, "exists", return_value=False), \
                 patch.object(Path, "is_dir", return_value=True), patch.object(Path, "is_file", return_value=False), \

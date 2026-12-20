@@ -17,19 +17,85 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT))
 import guard
 
+UNCONFIRMED_ABI = ("Couldn’t confirm Landlock ABI 3 or later. Check the running kernel and its security policy. "
+                   "Keep security features enabled.")
+
+
+def scanner_platform():
+    """Observe the caller only. The worker still has to install and test its sandbox."""
+    machine = platform.machine()
+    architecture = (sys.platform == "linux" and sys.byteorder == "little" and sys.maxsize > 2**32
+                    and machine in ("x86_64", "aarch64", "ppc64le", "riscv64"))
+    abi = None
+    if architecture:
+        try:
+            import ctypes
+
+            # landlock_create_ruleset(NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)
+            version = ctypes.CDLL(None).syscall(444, 0, 0, 1)
+            if version > 0:
+                abi = version
+        except (ImportError, AttributeError, OSError):
+            pass
+    try:
+        import sqlite3
+
+        sqlite = sqlite3.sqlite_version_info
+    except ImportError:
+        sqlite = None
+    return dict(machine=machine, architecture=architecture, python=platform.python_version(),
+                python_compatible=sys.version_info >= (3, 10),
+                sqlite=".".join(map(str, sqlite)) if sqlite else None,
+                sqlite_compatible=bool(sqlite and sqlite >= (3, 35)), landlock_abi=abi)
+
+
+def platform_problem(info, *, require_probe=True):
+    if not info["architecture"]:
+        return "The scanner needs 64-bit Linux on x86-64, arm64, ppc64le or riscv64."
+    if not info["python_compatible"]:
+        return "The scanner needs Python 3.10 or newer."
+    if not info["sqlite_compatible"]:
+        return "The scanner needs Python with SQLite 3.35 or newer. Check your Linux Python packages."
+    abi = info["landlock_abi"]
+    if abi is None:
+        return UNCONFIRMED_ABI if require_probe else None
+    if abi < 3:
+        return (f"The running kernel reports Landlock ABI {abi}. The scanner needs ABI 3 or later. "
+                "Choose a supported kernel update from your Linux distributor and restart.")
+    return None
+
+
+def seccomp_mode():
+    """A process status hint only. Even mode 2 cannot prove that more filters are allowed."""
+    try:
+        fields = [line.split() for line in Path("/proc/self/status").read_text().splitlines()
+                  if line.startswith("Seccomp:")]
+        if len(fields) == 1 and len(fields[0]) == 2 and fields[0][1] in ("0", "1", "2"):
+            return int(fields[0][1])
+    except (OSError, ValueError):
+        pass
+    return None
+
 
 def report():
-    info = dict(
-        machine=platform.machine(),
+    info = scanner_platform()
+    guidance = []
+    if problem := platform_problem(info):
+        guidance.append(problem)
+    info.update(
         kernel=platform.release(),
-        python=platform.python_version(),
-        architecture=platform.machine() in ("x86_64", "aarch64", "ppc64le", "riscv64"),
         compiler=shutil.which("cc"),
         systemd=Path("/run/systemd/system").is_dir(),
+        proc_self_fd=Path("/proc/self/fd").is_dir(),
+        seccomp_mode=seccomp_mode(),
         gtk=False,
         svg_icon=False,
         signature_directory=None,
+        guidance=guidance,
     )
+    if not info["proc_self_fd"] or info["seccomp_mode"] is None:
+        guidance.append("Couldn’t confirm procfs or read the process seccomp mode. Check Linux sandbox support.")
+    guidance.append("Run ./hearthav self-test after building to check the actual worker sandbox and signatures.")
     try:
         import gi
 

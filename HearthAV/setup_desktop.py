@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Install, update or remove HearthAV for your desktop account."""
 import argparse
-import ctypes
 import grp
 import json
 import pwd
@@ -13,7 +12,6 @@ from pathlib import Path
 import platform
 import re
 import shutil
-import sqlite3
 import stat
 import subprocess
 import sys
@@ -151,11 +149,8 @@ def preflight():
             ("/usr/lib/hearthav", "/usr/bin/hearthav", Path.home()/".local/lib/hearthav")):
         raise ValueError(f"Another HearthAV installation is already on {name}. "
                          "Keep using that copy or ask its administrator.")
-    if platform.machine() not in DEBIAN_ARCHES or sqlite3.sqlite_version_info < (3, 35):
-        raise ValueError("This computer needs a supported 64-bit processor and SQLite 3.35 or later.")
-    # landlock_create_ruleset(NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)
-    if ctypes.CDLL(None).syscall(444, 0, 0, 1) < 3:
-        raise ValueError("The scanner needs a newer Linux security feature (Landlock 3). Update Linux and restart.")
+    if problem := portable.platform_problem(portable.scanner_platform()):
+        raise ValueError(problem)
     shortcut(kind == "steam")
     if kind == "steam":
         check_folder(steam.DATABASE)
