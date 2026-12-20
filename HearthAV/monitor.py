@@ -506,6 +506,9 @@ class Scans(threading.Thread):
             while not self.tasks.stop:
                 self.last_progress = time.monotonic()
                 self.phase = "Loading signatures"
+                if self.profile is not None:
+                    # Do not train on process samples while a new worker starts.
+                    self.profile.pause(True)
                 with (OnDemand() if use_fast_background() else Engine()) as engine:
                     with self.lock:
                         self.info = dict(engine.info)
@@ -665,8 +668,8 @@ class Monitor:
                       or self.browser.status.get("gaps") or self.browser.status.get("state") == "partial"
                       or self.kernel_alerts.state == "unavailable" or self.kernel_denials.state == "unavailable"
                       or data.get("mode") in ("unavailable", "safe") or data.get("partial")
-                      or not info.get("engine") or info.get("on_demand")
-                      or not -3600 <= time.time() - info.get("db_time", 0) < STALE)
+                      or info.get("on_demand") or not self.engine_running(info)
+                      or not current_definitions(info.get("db_time")))
         with self.learning_lock:
             recovering = self.resume_after and (time.monotonic() < self.resume_after
                                                 or self.sweeps or self.tasks.load()[1])
@@ -877,6 +880,12 @@ class Monitor:
     def stalled(self):
         return time.monotonic() - self.worker.last_progress > 180
 
+    def engine_running(self, info):
+        """An earlier engine report can still be visible during a reload."""
+        return bool(not self.stop and self.worker.phase == "Monitoring" and not self.worker.fatal
+                    and self.worker.is_alive() and self.quick.is_alive() and not self.stalled()
+                    and info.get("engine") and info.get("signatures") and info.get("database"))
+
     def roots_watched(self):
         home = Path.home()
         required = {home/"Downloads", home/"Desktop", home/"Documents"}
@@ -888,11 +897,9 @@ class Monitor:
         """Report live coverage without requiring the lease that this report gates."""
         if info.get("on_demand"):
             return "on_demand"
-        if (self.stop or self.worker.phase != "Monitoring" or self.worker.fatal
-                or not self.worker.is_alive() or not self.quick.is_alive() or not info.get("engine")
-                or not info.get("signatures") or not info.get("database") or self.stalled()):
+        if not self.engine_running(info):
             return "engine"
-        if not -3600 <= time.time()-info.get("db_time", 0) < STALE:
+        if not current_definitions(info.get("db_time")):
             return "definitions"
         if self.config_error or self.profile_error or self.integrity.get("valid") is not True:
             return "settings"

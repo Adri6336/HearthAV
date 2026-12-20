@@ -3,6 +3,7 @@
 import hashlib
 from pathlib import Path
 import tempfile
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -51,3 +52,41 @@ class Preview(unittest.TestCase):
         self.emit.assert_any_call("review", self.path, "preview", self.sha)
         self.emit.assert_any_call("review", self.path, monitor.core_alerts.UNIFIED["fusion.yara"], self.sha)
         self.emit.assert_any_call("error", "HearthAV", monitor.core_alerts.UNIFIED["coverage.fast_scan"])
+
+
+class Learning(unittest.TestCase):
+    def test_only_monitoring_workers_can_train_on_a_recent_report(self):
+        session = monitor.Monitor(Mock(), roots=[], bulk=[], startup=(), processes=False)
+        self.addCleanup(session.watches.close)
+        session.integrity = {"valid": True}
+        session.unified.status = {}
+        session.worker.phase = "Monitoring"
+        session.worker.is_alive = Mock(return_value=True)
+        session.quick.is_alive = Mock(return_value=True)
+        report = dict(engine="test", signatures=3, database=42, db_time=int(time.time()))
+
+        def refresh(changes=None):
+            session.refresh_learning(report | (changes or {}), periodic=False)
+            return session.profile.paused
+
+        self.assertFalse(refresh())
+        for obj, field, value in (
+                (session.worker, "phase", "Loading signatures"),
+                (session.worker, "phase", "Scanner stopped"),
+                (session.worker, "fatal", "stopped"),
+                (session.worker, "is_alive", lambda: False),
+                (session.quick, "is_alive", lambda: False),
+                (session.worker, "last_progress", time.monotonic() - 181),
+                (session, "stop", True)):
+            with self.subTest(field=field, value=value), patch.object(obj, field, value):
+                self.assertTrue(refresh())
+                session.profile.score("file", field, [0.] * 12, True, "balanced")
+                self.assertEqual(session.profile.models["file"].samples, 0)
+            self.assertFalse(refresh())
+        for metadata in (dict(signatures=0), dict(database=0), dict(db_time=None),
+                         dict(db_time=time.time()+3700), dict(on_demand=True)):
+            with self.subTest(metadata=metadata):
+                self.assertTrue(refresh(metadata))
+        self.assertFalse(refresh())
+        session.profile.score("file", "recovered", [0.] * 12, True, "balanced")
+        self.assertEqual(session.profile.models["file"].samples, 1)

@@ -283,6 +283,9 @@ class HeldFiles(unittest.TestCase):
         m = monitor.Monitor(self.log, roots=[], bulk=[], startup=(), processes=False)
         self.addCleanup(m.watches.close)
         m.integrity = dict(valid=True)
+        m.worker.phase = "Monitoring"
+        self.replace(m.worker, "is_alive", return_value=True)
+        self.replace(m.quick, "is_alive", return_value=True)
         m.problem("inotify", "loss")
         for kind in ("file", "process"):
             m.profile.score(kind, 0, [0.]*12, True, "balanced")
