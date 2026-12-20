@@ -71,3 +71,56 @@ class DirectDelivery(unittest.TestCase):
         command = self.send.call_args.args[0]
         self.assertEqual(command[command.index("-t") + 1], "0")
         self.assertNotIn("private-note", str(command))
+
+    def test_unavailable_sender_thread_preserves_a_bounded_direct_attempt(self):
+        self.logger(background=True)
+        with patch.object(threading.Thread, "start", side_effect=RuntimeError("No threads")):
+            self.emit()
+            self.emit()
+        self.log.drain_notices()
+        self.send.assert_called_once()
+        self.assertEqual(self.send.call_args.kwargs["timeout"], 3)
+        self.assertFalse(self.log.delivering)
+
+    def test_direct_background_sender_does_not_block_independent_notices(self):
+        self.logger(background=True)
+        started = {key: threading.Event() for key in ("review", "match", "major")}
+        release = threading.Event()
+        timeouts = []
+
+        def slow(argv, **kw):
+            title = argv[-2]
+            kind = "review" if "review" in title else "major" if "intrusion" in title else "match"
+            started[kind].set()
+            if not release.wait(4):
+                timeouts.append(kind)
+
+        self.send.side_effect = slow
+        try:
+            self.log.emit("review", self.home, "Synthetic")
+            self.assertTrue(started["review"].wait(1))
+            for _ in range(12):
+                self.log.emit("review", self.home, "Synthetic")
+                self.emit()
+                self.emit(name="trap", rule_id="deception.major")
+            self.assertTrue(started["major"].wait(1))
+            self.assertTrue(started["match"].wait(1))
+            self.assertEqual(self.send.call_count, 3)
+            self.assertEqual(len(self.log.delivering), 3)
+            self.assertEqual(len(self.log.recent()), 3)
+            self.assertTrue(self.log.integrity()["valid"])
+        finally:
+            release.set()
+            self.log.drain_notices()
+        self.assertFalse(timeouts)
+        self.assertFalse(self.log.delivering)
+
+    def test_failed_background_delivery_reopens_only_after_cooldown(self):
+        self.logger(background=True)
+        self.send.side_effect = [OSError("display busy"), None]
+        for delay, calls in ((0, 1), (4, 1), (5, 2), (3604, 2)):
+            self.now.monotonic.return_value = delay
+            self.emit()
+            self.log.drain_notices()
+            self.assertEqual(self.send.call_count, calls)
+        self.assertFalse(self.log.failed or self.log.delivering)

@@ -171,6 +171,13 @@ def examine(app, home, receiver):
             print(json.dumps(dict(unexpected=receiver.calls)), file=sys.stderr)
         require(sorted(c["kind"] for c in slow) == ["major", "match", "review"]
                 and all("reply_ms" in c for c in slow) and receiver.valid, "Unexpected notices")
+        if async_available:
+            require([c["phase"] for c in receiver.calls if c["phase"] != "slow"] ==
+                    ["reject", "recovery", "repeat"] and sound.call_count == 5, "Unexpected cooldown")
+            require(all(c["urgent"] == c["persistent"] for c in receiver.calls), "Expiry mismatch")
+            end = next(c["reply_ms"] for c in slow if c["kind"] == "review")
+            require(logged_ms < 250 and all(c["at_ms"] < end for c in slow if c["urgent"]),
+                    "Desktop delayed urgent work")
         return dict(background=async_available, review_return_ms=round(returned_ms, 3),
                     all_logged_ms=round(logged_ms, 3), audio_calls=sound.call_count,
                     evidence=events_by_level, verified=True, notices=receiver.calls)

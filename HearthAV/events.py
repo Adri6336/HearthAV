@@ -282,14 +282,15 @@ def append_event(db, now, level, name, reason, sha, value, *, rule_id=None):
 
 
 class Log:
-    def __init__(self, desktop=False):
+    def __init__(self, desktop=False, *, background=False):
         prepare()
         self.desktop = desktop
+        self.background = background
         self.lock = threading.Lock()
         self.last = {}
         self.failed = {}
         self.voiced = {}
-        self.delivering = set()
+        self.delivering = {}
         self.trust_approvals = True
         self._matches_history = history_checker(STATE)
         self.db = sqlite3.connect(STATE / "history.sqlite", timeout=5, check_same_thread=False)
@@ -401,9 +402,29 @@ class Log:
             audio = notice not in self.voiced or clock - self.voiced[notice] >= interval
             if audio:
                 self.voiced[notice] = clock
-            self.delivering.add(notice)
+            if self.background:
+                # At most one short-lived sender per fixed notice class.
+                # A slow review must not hold up the observer or a match.
+                sender = threading.Thread(target=self._deliver, args=(notice, audio), daemon=True,
+                                          name="hearth-notice")
+                self.delivering[notice] = sender
+                try:
+                    sender.start()
+                except RuntimeError:
+                    pass  # Try once on the calling thread, outside the log lock.
+                else:
+                    return True
+            self.delivering[notice] = None
         self._deliver(notice, audio)
         return True
+
+    def drain_notices(self):
+        # Producers stop first. Every child has its own three-second timeout.
+        with self.lock:
+            senders = tuple(self.delivering.values())
+        for sender in senders:
+            if sender is not None:
+                sender.join()
 
     def _deliver(self, notice, audio):
         sent = False
@@ -414,7 +435,7 @@ class Log:
             pass
         finally:
             with self.lock:
-                self.delivering.discard(notice)
+                self.delivering.pop(notice, None)
                 if sent:
                     self.last[notice] = time.monotonic()
                     self.failed.pop(notice, None)
@@ -490,4 +511,5 @@ class Log:
             return decisions.change(self.db, ident, token, mark, "gui", history_current=self.history_current)
 
     def close(self):
+        self.drain_notices()
         self.db.close()

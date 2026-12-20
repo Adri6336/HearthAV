@@ -1407,8 +1407,11 @@ def serve():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeError("A HearthAV monitor is already active")
-        log = events.Log(desktop=os.getenv("HEARTHAV_BOOT") != "1")
-        monitor = Monitor(log)
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            signal.signal(sig, lambda *_: setattr(monitor, "stop", True))
-        monitor.run()
+        log = events.Log(desktop=os.getenv("HEARTHAV_BOOT") != "1", background=True)
+        try:
+            monitor = Monitor(log)
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                signal.signal(sig, lambda *_: setattr(monitor, "stop", True))
+            monitor.run()
+        finally:
+            log.drain_notices()
