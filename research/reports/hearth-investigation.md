@@ -70,3 +70,20 @@ the chain, but action decoding also prevented access to the intact major
 alert and a following response expiration. Preserve the failed integrity
 status, keep readable observations, flag incomplete actions explicitly
 and never infer an outcome from a request.
+
+### I4 retest and I8 additional pagination observations before changes
+
+The delayed-retention control now found the early response. Two rows
+crossed from SQLite into Python in the linkage step, one containing the
+bounds and one containing the linked response. The full chain verification
+remains a separate operation. Damaged context preserves the readable
+expiration and an explicit warning about both integrity and omissions.
+
+For I8, three ordinary records represented an incomplete signature match,
+an incomplete review and a limit. Tracing returned three coverage gaps,
+as did the event flags. The summary showed each severity but had no
+way to count the two incomplete findings alongside the limit. Count gaps
+under the same filters and approval visibility as the summary, without
+double counting limits. A cursor beyond the available activity sequence
+was reported as unavailable history. Report a cursor error when the
+sequence proves that the requested starting point is ahead.
