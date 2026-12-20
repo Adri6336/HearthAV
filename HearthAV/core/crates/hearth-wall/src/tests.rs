@@ -431,3 +431,35 @@ fn root_cgroup_cannot_be_a_supervised_job() {
     let d = wall.pop().unwrap();
     assert_eq!((d.level, d.proposed), (Level::Sever, Level::Sever));
 }
+
+#[test]
+fn sensitive_addresses_only_elevate_matching_tcp_services() {
+    let mut wall = Engine::new(Mode::Autonomous);
+    wall.event(&event(Kind::Exec, Class::MemfdExec));
+    let mut s = sample();
+    let cloud = s.remote;
+    let lan = Ipv4Addr::new(10, 0, 1, 20).into();
+    s.taint_flags = MEMFD;
+    for (endpoint, protocol, port, expected) in [
+        (cloud, 17, 53, Level::Observe),
+        (cloud, 17, 123, Level::Observe),
+        (cloud, 17, 80, Level::Observe),
+        (cloud, 6, 53, Level::Observe),
+        (lan, 17, 2375, Level::Observe),
+        (lan, 17, 6443, Level::Observe),
+        (cloud, 6, 443, Level::Sever),
+        (cloud, 6, 8080, Level::Sever),
+        (lan, 6, 2375, Level::Sever),
+    ] {
+        s.ts += 61 * SECOND;
+        s.cookie += 1;
+        s.remote = endpoint;
+        s.port = port;
+        s.protocol = protocol;
+        s.tcp_flags = if protocol == 6 { 2 } else { 0 };
+        wall.sample(&s);
+        let d = wall.pop().unwrap();
+        assert_eq!(d.level, expected);
+        assert_eq!(d.target.is_some(), expected == Level::Sever);
+    }
+}
