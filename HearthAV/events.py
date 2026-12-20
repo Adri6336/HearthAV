@@ -287,6 +287,9 @@ class Log:
         self.desktop = desktop
         self.lock = threading.Lock()
         self.last = {}
+        self.failed = {}
+        self.voiced = {}
+        self.delivering = set()
         self.trust_approvals = True
         self._matches_history = history_checker(STATE)
         self.db = sqlite3.connect(STATE / "history.sqlite", timeout=5, check_same_thread=False)
@@ -380,35 +383,66 @@ class Log:
                     append_event(self.db, now, level, name, reason, sha, value, rule_id=rule_id)
             # Major traps and file matches have distinct safety instructions.
             notice = "deception.major" if rule_id == "deception.major" else level
-            if (not self.desktop or level == "limit" or
-                    now-self.last.get(notice, 0) < 45 or not Path("/usr/bin/notify-send").exists()):
+            if (not self.desktop or level not in ("match", "review", "change", "error")
+                    or notice in self.delivering):
                 return True
+            clock = time.monotonic()
+            interval = 3600 if duplicate else 45
+            if notice in self.failed:
+                # Retry only on a new, unsuppressed observation. A failed
+                # attempt cannot stand in for a successful notification.
+                if clock - self.failed[notice] < 5:
+                    return True
             # Never let a previous manual scan silence the live scanner's first warning.
-            if duplicate and notice in self.last and now-self.last[notice] < 3600:
+            elif notice in self.last and clock - self.last[notice] < interval:
                 return True
-            self.last[notice] = now
-        if rule_id == "deception.major":
+            if not Path("/usr/bin/notify-send").exists():
+                return True
+            audio = notice not in self.voiced or clock - self.voiced[notice] >= interval
+            if audio:
+                self.voiced[notice] = clock
+            self.delivering.add(notice)
+        self._deliver(notice, audio)
+        return True
+
+    def _deliver(self, notice, audio):
+        sent = False
+        try:
+            self._send(notice, audio)
+            sent = True
+        except (OSError, subprocess.SubprocessError):
+            pass
+        finally:
+            with self.lock:
+                self.delivering.discard(notice)
+                if sent:
+                    self.last[notice] = time.monotonic()
+                    self.failed.pop(notice, None)
+                else:
+                    self.failed[notice] = time.monotonic()
+
+    @staticmethod
+    def _send(notice, audio):
+        if notice == "deception.major":
             from deception import MAJOR_NOTICE
             title = "Major intrusion alert"
             body = MAJOR_NOTICE
-            options = ["-u", "critical", "-t", "0", "-i", "dialog-error"]
+            cue = "intrusion"
         else:
             title = {"match": "Possible threat", "review": "Activity needs review",
-                     "change": "Startup settings changed", "error": "A check couldn’t finish"}[level]
-            body = ("Keep the file closed. Open Activity to check the warning." if level == "match" else
+                     "change": "Startup settings changed", "error": "A check couldn’t finish"}[notice]
+            body = ("Keep the file closed. Open Activity to check the warning." if notice == "match" else
                     "Open Activity in HearthAV to see what happened.")
-            options = ["-u", "critical" if level == "match" else "normal", "-i", "security-high"]
-        import voices
-        voices.play("intrusion" if rule_id == "deception.major" else
-                    {"match": "match", "review": "review", "error": "incomplete",
-                     "change": "advisory"}[level])
-        try:
-            subprocess.run(["/usr/bin/notify-send", "-a", "HearthAV", *options,
-                            "HearthAV — " + title, body],
-                           timeout=3, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-        return True
+            cue = {"match": "match", "review": "review", "error": "incomplete", "change": "advisory"}[notice]
+        critical = notice in ("match", "deception.major")
+        options = ["-u", "critical", "-t", "0"] if critical else ["-u", "normal"]
+        icon = "dialog-error" if notice == "deception.major" else "security-high"
+        if audio:
+            with suppress(ImportError, OSError, RuntimeError):
+                import voices
+                voices.play(cue)
+        subprocess.run(["/usr/bin/notify-send", "-a", "HearthAV", *options, "-i", icon, "HearthAV — " + title, body],
+                       check=True, timeout=3, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def recent(self, count=30, include_limits=True, raw_paths=False, *, safe_only=False, with_ids=False):
         query = "SELECT at,level,path,reason,sha,id,safety_key,rule_id FROM events WHERE "
