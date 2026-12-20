@@ -28,14 +28,14 @@ def require(ok, detail):
         raise ValueError(detail)
 
 
-def trials(lines, distro):
+def trials(lines, distro, *, arms=ARMS):
     """Fail on interrupted, duplicate, unordered or inconsistent observations."""
     start = None
     for line in lines:
         if not line.strip():
             continue
         row = json.loads(line)
-        require(row["distro"] == distro and row["arm"] in ARMS and 0 <= row["part"] < PARTS,
+        require(row["distro"] == distro and row["arm"] in arms and 0 <= row["part"] < PARTS,
                 "Unexpected study arm")
         kind = row["kind"]
         if kind == "start":
