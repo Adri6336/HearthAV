@@ -237,12 +237,16 @@ class Log:
         return self._check_identity(ledger.verify(self.db))
 
     def history_current(self):
-        """Recheck identity and privacy within the caller's verified transaction."""
+        """Recheck identity and privacy. The caller verifies journal contents separately."""
         original = self._matches_history()
         if not original:
             # Only another full verification may restore trust in approvals.
             self.trust_approvals = False
         return original
+
+    def require_current_history(self):
+        if not self.history_current():
+            raise ValueError("Activity integrity changed. Check the activity log.")
 
     def _check_identity(self, check):
         if not self.history_current():

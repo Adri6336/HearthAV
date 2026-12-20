@@ -310,6 +310,25 @@ class Policy(unittest.TestCase):
             p.read(self.log)
         self.assertEqual(self.monitor().settings, p.DEFAULTS)
 
+    def test_history_change_during_settings_read_rejects_legacy_migration(self):
+        self.legacy_save({"auto_quarantine": True})
+        events.save(p.NAME, p.DEFAULTS | {"auto_quarantine": True})
+        read = p.private_json
+
+        def interrupted(name):
+            result = read(name)
+            self.state.chmod(0o755)
+            return result
+
+        with patch.object(p, "private_json", side_effect=interrupted):
+            check, options = p.snapshot(self.log)
+        self.assertEqual(check, {"valid": False, "issue": "history_replaced"})
+        self.assertIsNone(options)
+        self.assertIsNone(self.db.execute("SELECT * FROM preference_binding").fetchone())
+        self.assertFalse(self.db.in_transaction)
+        self.state.chmod(0o700)
+        self.assertTrue(p.read(self.log)["auto_quarantine"])
+
     def test_changed_history_during_save_cannot_authorize_actions(self):
         previous = self.log.integrity()
         add = ledger.add
