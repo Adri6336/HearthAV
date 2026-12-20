@@ -88,3 +88,35 @@ and as the source. A no-change control succeeded in both directions.
 | B7 | High | Changing the metadata contents or replacing the record directory after the move returned success in both directions. Restore cleanup removed the new metadata. Isolation could report success for an empty replacement record. | Verify the same private metadata and directory before committing. Clean up only the metadata used by this operation. Leave contested files and replacement directories untouched. |
 | B8 | Medium | A simulated final SQLite failure after successful isolation raised only the storage exception. The file had left its original path. The reverse operation already warned about partial completion. | Tell the caller when the file moved before journal failure. Retain the prepared proof and test a manual restore after recovery. |
 | B9 | Validation | The historical managed guest control calls `response.timed_pause`, absent from this checkout. | Update the guest-only fixture to exercise the current rescue interface for its dedicated test child. Keep live process actions out of the host test run. |
+
+### Retest of file moves
+
+The B6 suite repeated each of the four changes after the last parent
+synchronization, in each direction. All eight originally returned success.
+The revised code rejected each and retained the proof. B7 also checks an
+identical copy with a new inode, a change during the final commit, a cancelled
+preparation and shared or non-private records. New contents remain untouched.
+The final isolation and failure records both failed in the B8 test. The user
+received a partial-move warning and the prepared proof allowed a later
+manual restore with the original bytes.
+
+The vault, response, mount policy, managed intake, metadata-change and ordinary
+quarantine groups passed 80 tests. The broader run initially caught two
+managed timer fixtures missing the monitoring phase. Their positive controls
+now report monitoring. A separate reload control left the file in place.
+
+The checks compare identity and file attributes without repeating another
+whole-file read in the journal writer transaction. They cannot detect every
+concurrent edit, especially one that preserves size and modification time.
+The no-overwrite rename, filesystem synchronization and database commit are
+separate operations. A failed check can leave a moved file, a retained proof
+or metadata needing manual review. No power-loss guarantee follows.
+
+## 3. Decisions and persistence
+
+### Observations before changes
+
+| ID | Priority | Observation | Acceptance test |
+| --- | --- | --- | --- |
+| B10 | High | Approve a synthetic match and either make the temporary history non-private or replace it with a copy. Before the next integrity poll, the old connection still hid the match, suppressed a repeat and reported success on undo. The next full poll reported `history_replaced`. | Check live history identity for each approval-dependent operation. Show the finding, allow repeated alerts and reject a desktop write when the identity check fails. Keep the established checkpoint and policy checks. |
+| B11 | Medium | In a separate WAL connection simulate an interrupted approval update immediately after the policy check. Both the activity list and open-match indicator hid the only match for one call. The next call showed the match and verification detected `approval_mismatch`. | Verify policy and query rows in one reader snapshot per call. Neither read may apply unverified approvals committed between the two steps. Normal committed decisions must be visible on a subsequent call. |
