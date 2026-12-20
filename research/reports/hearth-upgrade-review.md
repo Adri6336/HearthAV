@@ -1,0 +1,17 @@
+# Guided upgrade and recovery review
+
+Baseline `bb5197d79c5bd357423603a4b27f63e4edc94980` on the independent `codex/hearth-upgrade-review` branch. The original distro branch stays at `d8ce527`. This is a bounded component review of the [guided installer](../../HearthAV/setup_desktop.py). Use private temporary homes, harmless local files, scripted package and service replies and a simulated scanner check. No actual installation, system account, repository, desktop, privileged command, controller, guest or network.
+
+## Questions and acceptance criteria before corrections
+
+| ID | Observation to test | Required outcome |
+| --- | --- | --- |
+| U1 | The installer prepares dependencies before switching the app. APT can report half-configured packages on retry. RPM can report a mix of installed and missing records. Debian package scripts can leave overlapping updater jobs. | Fail at the right stage and preserve the previous app, unit, shortcut, choices and private files. On retry plan only outstanding work, preserve the EL10 exception, keep a working updater, and require scanner success before publication. Include independent SteamOS image and update failures. Do not claim package rollback. |
+| U2 | The optional icon and user service use exclusive file creation. A late write failure can happen after successful creation. | Failed setup must leave no partial managed entry that blocks the next run. Exercise fresh setup, update, exact current and earlier unit rollback and successful retry. Never replace or remove an unrelated or edited entry. |
+| U3 | Removal walks files in filesystem order and relies on a marker to recognize this installation on the next run. | A single interrupted deletion must leave recognizable ownership for a safe retry. Preserve independent files, review changed inventories, never recurse through additions and preserve settings, history and quarantine on removal and reinstall. |
+| U4 | The graphical fallback names three editions. The full wizard can represent both values of the sign-in choice for each edition. A proposed downgrade may describe sign-in checks as already off. | Verify an existing scanner with sign-in checks can keep that choice during repair. Distinguish requested changes from current state, especially if packages subsequently fail. Preserve explicit consent, cancellation, the icon choice and previous unit version. |
+| U5 | Setup checks scanner startup before the last administrator step. Its completion message describes the monitor in the present tense. The separate application launch shares the general setup error path. | Report verified scope and uncertainty. A prior successful start cannot establish current protection after a new interruption. A failed application launch after successful publication must leave the installation usable and give accurate recovery advice. |
+
+## Prior evidence and model limits
+
+The [integration journal](hearth-audit.md) records actual core storage failures and previous user-unit rollback (I71, I78), package and updater errors and the first-definition deadline (I72, I75), the Rocky EL10 plan, upgraded Debian and competition between FreshClam jobs (I91–I97). These motivate the cases here. The performance, scanner-content and display-specific findings in the same range do not establish transaction behavior. The fixtures cannot certify real package-manager script outcomes, current distribution compatibility, monitor liveness or recovery after power loss or multiple independent I/O failures.
