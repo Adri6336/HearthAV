@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -65,6 +66,74 @@ class Decisions(unittest.TestCase):
         self.assertEqual(audit.invoke("hearthav_summary", {"safe_only":True})["total"],1)
         self.assertEqual(self.get()["decision"]["suppressed_observations"],1)
         self.assertEqual(self.sample.read_bytes(), b"\x7fELFsample")
+
+    def check_changed_history(self, replace):
+        finding = ("match", self.sample, "inert", self.sha)
+        self.log.emit(*finding)
+        token = self.decide()["review_token"]
+        path = self.state / "history.sqlite"
+        if replace:
+            other = self.state / "substitute"
+            shutil.copy(path, other)
+            other.replace(path)
+        else:
+            path.chmod(0o640)
+        # No periodic full integrity pass between the change and these calls.
+        self.assertTrue(self.log.open_matches(0))
+        self.assertTrue(self.log.recent())
+        self.assertTrue(self.log.emit(*finding))
+        with self.assertRaisesRegex(ValueError, "integrity"):
+            self.log.decide(1, token, False)
+        self.assertEqual(self.log.db.execute("SELECT repeats FROM approvals").fetchone(), (0,))
+        self.assertEqual(self.log.integrity()["issue"], "history_replaced")
+
+    def test_replaced_history_cannot_apply_approvals(self):
+        self.check_changed_history(True)
+
+    def test_shared_history_cannot_apply_approvals(self):
+        self.check_changed_history(False)
+
+    def test_change_during_desktop_decision_rolls_back(self):
+        self.emit()
+        token = self.get()["decision"]["review_token"]
+        add = ledger.add
+
+        def interrupted(db, action, *args, **kwargs):
+            add(db, action, *args, **kwargs)
+            if action == "mark_safe":
+                (self.state / "history.sqlite").chmod(0o640)
+
+        with patch.object(ledger, "add", side_effect=interrupted), self.assertRaisesRegex(ValueError, "integrity"):
+            self.log.decide(1, token, True)
+        self.assertIsNone(self.log.db.execute("SELECT 1 FROM approvals").fetchone())
+        self.assertIsNone(self.log.db.execute("SELECT 1 FROM decision_history").fetchone())
+
+    def check_consistent_read(self, read):
+        self.log.emit("match", self.sample, "inert", self.sha)
+        other = sqlite3.connect(self.state / "history.sqlite")
+        self.addCleanup(other.close)
+        can_suppress = ledger.can_suppress
+
+        def interrupted(db):
+            valid = can_suppress(db)
+            # Simulate another component committing a row without a matching
+            # policy binding, between validation and use in the reader.
+            with other:
+                other.execute("""INSERT INTO approvals(key,event_id,marked,actor)
+                                  SELECT safety_key,id,0,'cli' FROM events WHERE id=1""")
+            return valid
+
+        with patch.object(ledger, "can_suppress", side_effect=interrupted):
+            self.assertTrue(read())
+        self.assertFalse(self.log.db.in_transaction)
+        self.assertTrue(read())
+        self.assertEqual(self.log.integrity()["issue"], "approval_mismatch")
+
+    def test_recent_uses_snapshot_with_verified_approvals(self):
+        self.check_consistent_read(self.log.recent)
+
+    def test_open_matches_uses_snapshot_with_verified_approvals(self):
+        self.check_consistent_read(lambda: self.log.open_matches(0))
 
     def test_restart_notification_and_undo(self):
         self.emit()
