@@ -36,6 +36,7 @@ fn main() {
             "-Wall",
             "-Wextra",
             "-Werror",
+            "-Wframe-larger-than=512",
             "-fdebug-compilation-dir=/src/hearthav/core/bpf",
             "-I/usr/include/x86_64-linux-gnu",
         ])

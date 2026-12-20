@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#pragma once
+// Private HearthWall data. Everything prefixed hw_ is omitted by the loader
+// unless the administrator selected the optional LSM wall plane. Never
+// publish these structures through a desktop/privileged-audit ring.
+#define HW_CAPTURE 1536
+#define HW_FLOWS 16384
+#define HW_RULES 4096
+enum hw_mode { HW_OFF, HW_SHADOW, HW_AUTONOMOUS, HW_STRICT };
+enum hw_action { HW_THROTTLE=2, HW_DENY=3 };
+
+// The owner is fixed at first use, not replaced on every send. Stop
+// attribution when the identity changes. A shared descriptor is not proof
+// that another process owns any of the traffic previously observed.
+struct hw_identity {
+    __u64 start, cgroup, lineage;
+    struct file_key exe;
+    __u32 uid, pid, taint_flags, zone;
+    __u64 cookie;
+    __u64 shared;
+};
+struct hw_rule {
+    __u64 expires_boot, start;
+    __u32 uid, revision;
+    __u8 remote[16];
+    __u16 port;
+    __u8 protocol, family;
+    __u32 action;
+};
+_Static_assert(sizeof(struct hw_rule) == 48, "HearthWall response ABI");
+struct hw_header {
+    __u64 ts, start, cgroup, cookie, lineage;
+    struct file_key exe;
+    __u32 uid, pid, taint_flags, zone_id;
+    __u8 remote[16], local[16];
+    __u16 port, local_port;
+    __u8 protocol, ingress, tcp_flags, family;
+    __u32 seq, payload_len;
+    __u16 captured, version;
+    __u32 reserved;
+};
+_Static_assert(sizeof(struct hw_header) == 128 &&
+               __builtin_offsetof(struct hw_header,remote) == 72 &&
+               __builtin_offsetof(struct hw_header,seq) == 112 &&
+               __builtin_offsetof(struct hw_header,captured) == 120, "HearthWall sample ABI");
+struct hw_record { struct hw_header h; __u8 payload[HW_CAPTURE]; };
+struct hw_counters {
+    __u64 sampled, dropped, denied, throttled, malformed, unattributed;
+    __u64 xdp_observed, xdp_anomalies, xdp_dropped;
+    __u64 shared, established, retransmits, refused_family;
+};
+struct hw_peer {
+    __u64 cookie;
+    __u8 remote[16];
+    __u16 port;
+    __u8 protocol, family;
+    __u32 reserved;
+};
+struct hw_dir {
+    __u64 packets, bytes, sampled_at;
+    __u32 captured, kind;
+};
+struct hw_flow {
+    struct hw_dir tx, rx;
+    __u64 next_send, owner_start;
+    __u32 revision, uid;
+};
+_Static_assert(sizeof(struct hw_peer) == 32 && sizeof(struct hw_flow) == 88 &&
+               __builtin_offsetof(struct hw_flow,owner_start) == 72, "HearthWall flow ABI");
+// The bottom two bits are the rollout, upper bits a revision. Old
+// restrictions can never reactivate on a subsequent change of rollout.
+STATE(hw_config,__u32);
+MAP(hw_counters,ARRAY,__u32,struct hw_counters,1,BPF_F_RDONLY);
+MAP(hw_identity,SK_STORAGE,int,struct hw_identity,0,BPF_F_NO_PREALLOC);
+CONFIG(hw_rules,__u64,struct hw_rule,HW_RULES);
+TRACK(hw_flows,struct hw_peer,struct hw_flow,HW_FLOWS);
+RING(hw_samples,4);
+MAP(hw_scratch,PERCPU_ARRAY,__u32,struct hw_record,1,BPF_F_WRONLY);
+
+static __always_inline __u32 hw_revision(void) {
+    __u32 key = 0;
+    __u32 *cfg = bpf_map_lookup_elem(&hw_config,&key);
+    return cfg ? *cfg : 0;
+}
+static __always_inline struct hw_counters *hw_stats(void) {
+    __u32 key = 0;
+    return bpf_map_lookup_elem(&hw_counters,&key);
+}
+#define HW_COUNT(field) do { struct hw_counters *s = hw_stats(); \
+    if (s) __sync_fetch_and_add(&s->field,1); } while (0)
+
+static __always_inline const struct hw_rule *hw_policy(const struct hw_identity *owner,
+                                                       __u32 revision, __u64 cookie) {
+    if (!cookie || (revision & 3) < HW_AUTONOMOUS) return 0;
+    const struct hw_rule *r = bpf_map_lookup_elem(&hw_rules,&cookie);
+    if (!r || r->revision != revision || owner->uid != r->uid ||
+        owner->start != r->start || r->expires_boot <= bpf_ktime_get_boot_ns()) return 0;
+    return r;
+}
+static __always_inline int hw_target(const struct hw_rule *r, __u8 family, __u8 protocol,
+                                     __u16 port, const __u8 ip[16]) {
+    if (r->family != family || r->protocol != protocol || r->port != port) return 0;
+    __u32 diff = 0;
+#pragma unroll
+    for (int i = 0; i < 16; i++) diff |= r->remote[i] ^ ip[i];
+    return !diff;
+}
