@@ -15,6 +15,7 @@ Use a trusted Linux installation, a normal local account, Python 3.10 or newer a
 | Pop!_OS, Ubuntu, Debian, Mint | build-essential, linux-libc-dev, libclamav-dev, clamav-freshclam, libssl-dev, python3-gi, gir1.2-gtk-3.0, librsvg2-common |
 | Fedora, Rocky Linux 10.3 | gcc, glibc-devel, kernel-headers, clamav-devel, clamav-freshclam, python3-gobject, gtk3, librsvg2. Let DNF select the matching OpenSSL headers. Rocky needed administrator-provided EPEL packages for ClamAV. |
 | Arch, EndeavourOS, Manjaro | base-devel, linux-api-headers, clamav, openssl, python-gobject, gtk3, librsvg |
+| Alpine Linux 3.25 | python3, gcc, musl-dev, linux-headers, clamav-dev, freshclam, openssl-dev, pkgconf. For the window add gtk+3.0, py3-gobject3, librsvg, adwaita-icon-theme and hicolor-icon-theme. |
 | openSUSE Tumbleweed | gcc, glibc-devel, linux-glibc-devel, clamav, clamav-devel, libopenssl-devel, python313-gobject (match the system Python), typelib-1_0-Gtk-3_0, librsvg-2-2 |
 
 Package availability and supported ClamAV versions differ by release. Use your distribution's signed repositories and official FreshClam service for definitions. Unsupported kernels or a missing sandbox stop the scanner. Do not disable security features to force it to run.
@@ -49,10 +50,16 @@ The native worker reports its ClamAV library’s database directory. The listed 
 
 The monitor loads one full signature database. For a second check alongside a slow scan, it needs at least 2 GiB of visible headroom before loading and 1 GiB before each additional check. These estimates include visible cgroup limits and can change. If the second check is unavailable, new files stay queued. This can delay a warning until a large file finishes. The extra channel serves new or changed files up to 512 KiB. Manual scans remain serial.
 
+A manual scan or self-test starts a separate worker. When the same profile has a recent, live monitor report, a second launch needs an estimated 2 GiB available during startup or 1 GiB once monitoring. If a known estimate is lower, the request stops with exit code 2. Wait for startup to finish or free memory and try again. A manual scan records the interruption. The self-test leaves the journal alone.
+
+This check uses available physical memory and visible cgroup v2 hard limits, allowing for potentially reclaimable file cache. Without cgroup v2 it can use physical memory alone. An unknown estimate, absent monitor or stale report does not block a request. These checks reserve no memory. Large files, hidden limits or simultaneous launches can still cause an interruption. Check the monitor status after an unexpected stop.
+
 Quick scan and the foreground monitor read folder locations from `~/.config/user-dirs.dirs`. A different `XDG_CONFIG_HOME` does not redirect this lookup. Use **Scan a folder…** or `./hearthav scan /path/to/folder` for other locations. Check **Advanced** or `./hearthav status` for the actual monitor targets. After a folder change, review the new locations and restart the foreground monitor to pick them up.
 
 Run `./hearthav monitor` in a terminal and `./hearthav gui` in another. The monitor can create decoy files in your home and listen locally on a Unix socket and IPv4 loopback. Use `./hearthav decoy status` to see the current coverage. Stop the monitor before provisioning decoys or registering an already retired credential file as a trap. Closing its terminal ends foreground protection. A read-only AI client can use the absolute path to this build's `hearthav` with the sole argument `mcp`. That interface uses standard input and output and needs no network listener.
 
 Portable builds on x86-64 Arch and openSUSE Tumbleweed guests passed the sandboxed self-test, icon check and foreground monitor controls. The other CPU targets have emulation results only. Some emulated workers were too slow for the ordinary startup deadline. Verify on physical hardware before relying on them.
+
+On Alpine 3.25.1 with OpenRC, use the portable build. The guided installer stops before making changes. The test guest passed the foreground monitor, GTK overview, manual scans and vault restore with ClamAV 1.4.7. Its monitor checked files serially because it could not confirm memory limits. GTK needs the icon themes even when the application SVG loads. Arrange regular FreshClam updates through your distribution.
 
 See [guided test results and kernel requirements](README.md#tested-linux-systems) for the other images. The separate managed Debian package assumes the libclamav12 1.5 family. Historical reports describe [Pop!_OS 4.0 testing](VM-4.md) and a [3.0 Debian user-space test](VM-3.md).

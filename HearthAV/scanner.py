@@ -1146,10 +1146,30 @@ def inspect_file(path, engine, observer=None, *, deep=True, triage=None):
         return findings, sha, first
 
 
+LOW_SCAN_MEMORY = ("Not enough memory for another scanner. This check didn’t start. "
+                   "Wait for background checks to finish loading or free some memory, then try again.")
+
+
+def check_manual_memory():
+    """Avoid displacing an active monitor with a second signature database."""
+    import events
+    status = events.monitor_status()
+    phase = status.get("phase")
+    if status["active"] and phase in ("Loading signatures", "Monitoring"):
+        import response
+        available = response.manual_headroom()
+        # At first publication most of the monitor's database may still
+        # be absent from both MemAvailable and cgroup accounting.
+        needed = (2 if phase == "Loading signatures" else 1) * 1024**3
+        if available is not None and available < needed:
+            raise RuntimeError(LOW_SCAN_MEMORY)
+
+
 def test_engine(*, require_current=False):
     """Use the industry-standard, non-executable EICAR test string, built in memory."""
     import io
     import zipfile
+    check_manual_memory()
     data = (b"X5O!P%@AP[4" + bytes([92]) + b"PZX54(P^)7CC)7}$" +
             b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
     archive = io.BytesIO()

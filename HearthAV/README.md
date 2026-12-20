@@ -27,7 +27,7 @@ These results cover particular x86-64 test images. The scanner needs Landlock AB
 
 On SteamOS the app can read and change files in your home folder so it can scan, quarantine and restore them. It runs without network access. A separate updater can go online and has access to the downloaded threat list. It checks on launch when the daily file is at least a day old. Reopen HearthAV while online to retry an update. Only scan files inside your home folder.
 
-For Arch and openSUSE Tumbleweed, see [portable builds](PORTABLE.md). A passing test in a virtual machine does not guarantee the same desktop, hardware or package availability on your computer.
+For Alpine, Arch and openSUSE Tumbleweed, see [portable builds](PORTABLE.md). A passing test in a virtual machine does not guarantee the same desktop, hardware or package availability on your computer.
 
 ## Choose what to check
 
@@ -43,6 +43,8 @@ Quick scan and the monitor read folder locations from `~/.config/user-dirs.dirs`
 Background checks watch the Quick scan folders for new or changed files. They also cover selected startup items, browser add-ons, running apps and local early-warning intrusion traps ([deception.py](deception.py)). HearthAV watches for many changes to documents in a short time. Use **Scan a folder…** to check the contents of your documents.
 
 When a background scan takes more than a quarter of a second, the full monitor can check a newly arrived file up to 512 KiB alongside it. Both checks share the same loaded signatures. If available memory is low or unknown, the file stays in the regular queue. A file can still open before checking finishes. Keep unexpected downloads closed while you review them.
+
+**Manual scans and scanner tests load another copy of the threat list.** To keep a running monitor available, HearthAV can decline a second scan when memory is low. No files were checked by that request. Let startup finish, close other applications or ask your administrator to check the memory limit, then retry. The [portable guide](PORTABLE.md#run-the-desktop-or-monitor) explains the estimates.
 
 Check **Activity** even if you missed a desktop alert. The sign-in monitor records findings before requesting a notification. If the desktop rejects a request, a new unsuppressed observation can try again after five seconds. A successful request cannot tell HearthAV whether you saw the warning.
 

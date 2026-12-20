@@ -21,7 +21,7 @@ import events
 import guard
 import preferences
 import vault
-from scanner import HERE, covers_home, current_definitions, response_root, safe
+from scanner import HERE, LOW_SCAN_MEMORY, covers_home, current_definitions, response_root, safe
 
 import alloy
 import bash_inspector
@@ -2217,6 +2217,8 @@ class Window(Gtk.Window):
         show_results = False
         if code < 0:
             message = "Test stopped." if self.testing else "Scan stopped. Some files may still need checking."
+        elif code == 2 and last == "HearthAV · " + LOW_SCAN_MEMORY:
+            message = LOW_SCAN_MEMORY
         elif self.testing:
             message = ("Test passed. The scanner recognized the harmless examples." if code == 0 else
                        "Scanner test failed. Check for updates and run setup again before relying on scans.")

@@ -1,0 +1,2346 @@
+{
+  "design": "Two QEMU/KVM guests. ABBA on Ubuntu, BAAB on Fedora. Each letter is a new service for each of 2688, 1536, 1536, 2688 MiB with no swap. Each service has an unprivileged portable monitor and starts a separate manual check. Three plain markers with three adjacent notes. Manual scan has its own marker and note. Timing includes polling and the second fixture. A refused manual request can finish before that arrival. Values of null in monitor_ms mean not observed by the 15-second cutoff. The final history was checked again after two seconds and shutdown. Single checks separately use the original guest_memory.py and only build B.",
+  "versions": {
+    "A": "5de0b9b24d08e85c89005d72f95d6adf1e77f561",
+    "B": "8d19ca6f49f58580cf3c4d44adac623c64131b10"
+  },
+  "worker_source": "911be1d3b15c62200e18d1fbd4349fbf48ee09efa9250f11ce6690742d0f684d",
+  "single_harness_sha256": "d776578ba694e6998f58c7006ee36f1108b4048b1c7de5a04977661c72e271ba",
+  "panels": [
+    {
+      "platform": "Ubuntu 24.04.5",
+      "kernel": "6.8.0-155-generic",
+      "python": "Python 3.12.3",
+      "order": "ABBA",
+      "worker_binary": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+      "client_commit": "4dec06c8f3a4207bbb56172ee92e873f0bcb46a6",
+      "client_sha256": "77efbe0a68f82b29e5f8f858f1d161c22fbc0701264ae89a7a4b8c1e988243a2",
+      "trials": [
+        {
+          "arm": "A",
+          "background_matches": 3,
+          "before_manual_mib": 1692,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 16.726,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 15.715,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            76.236,
+            50.768,
+            50.563
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2019308,
+          "second_arrival_s": 0.239,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "A",
+          "background_matches": 2,
+          "before_manual_mib": 541,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 16.717,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 15.204,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 45,
+            "oom": 2,
+            "oom_group_kill": 0,
+            "oom_kill": 1
+          },
+          "monitor_alive": false,
+          "monitor_exit": 2,
+          "monitor_ms": [
+            50.805,
+            52.742,
+            null
+          ],
+          "monitor_phase": "Stopped",
+          "ordinary_findings": 0,
+          "peak_kib": 1572864,
+          "second_arrival_s": 0.202,
+          "worker_unchanged": false
+        },
+        {
+          "arm": "A",
+          "background_matches": 2,
+          "before_manual_mib": 540,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 16.77,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 14.434,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 24,
+            "oom": 1,
+            "oom_group_kill": 0,
+            "oom_kill": 1
+          },
+          "monitor_alive": false,
+          "monitor_exit": 2,
+          "monitor_ms": [
+            50.803,
+            50.569,
+            null
+          ],
+          "monitor_phase": "Stopped",
+          "ordinary_findings": 0,
+          "peak_kib": 1572864,
+          "second_arrival_s": 0.203,
+          "worker_unchanged": false
+        },
+        {
+          "arm": "A",
+          "background_matches": 3,
+          "before_manual_mib": 1692,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 14.799,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 15.965,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            50.834,
+            50.464,
+            25.338
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2019428,
+          "second_arrival_s": 0.223,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 1692,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 16.822,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 17.091,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            50.942,
+            50.566,
+            50.528
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2020324,
+          "second_arrival_s": 0.278,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 541,
+          "concurrent_workers": false,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 18.854,
+          "manual": "incomplete",
+          "manual_actions": [
+            "scan_started",
+            "scan_interrupted"
+          ],
+          "manual_exit": 2,
+          "manual_interval_s": 0.316,
+          "manual_memory_message": true,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            51.053,
+            50.557,
+            50.53
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 1037564,
+          "second_arrival_s": 0.265,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 540,
+          "concurrent_workers": false,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 16.765,
+          "manual": "incomplete",
+          "manual_actions": [
+            "scan_started",
+            "scan_interrupted"
+          ],
+          "manual_exit": 2,
+          "manual_interval_s": 0.35,
+          "manual_memory_message": true,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            50.775,
+            50.841,
+            50.543
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 1037668,
+          "second_arrival_s": 0.299,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 1692,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 16.774,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 14.404,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            50.936,
+            50.53,
+            25.336
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2020544,
+          "second_arrival_s": 0.277,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 1692,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 14.754,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 14.966,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            50.688,
+            25.658,
+            50.717
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2020364,
+          "second_arrival_s": 0.256,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 541,
+          "concurrent_workers": false,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 14.701,
+          "manual": "incomplete",
+          "manual_actions": [
+            "scan_started",
+            "scan_interrupted"
+          ],
+          "manual_exit": 2,
+          "manual_interval_s": 0.303,
+          "manual_memory_message": true,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            50.828,
+            25.323,
+            50.535
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 1037560,
+          "second_arrival_s": 0.277,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 541,
+          "concurrent_workers": false,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 14.751,
+          "manual": "incomplete",
+          "manual_actions": [
+            "scan_started",
+            "scan_interrupted"
+          ],
+          "manual_exit": 2,
+          "manual_interval_s": 0.281,
+          "manual_memory_message": true,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            50.95,
+            25.365,
+            50.53
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 1037776,
+          "second_arrival_s": 0.255,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 1692,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 16.736,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 15.688,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            50.835,
+            50.652,
+            25.284
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2020400,
+          "second_arrival_s": 0.328,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "A",
+          "background_matches": 3,
+          "before_manual_mib": 1692,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 16.723,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 15.324,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            50.686,
+            50.562,
+            25.265
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2019292,
+          "second_arrival_s": 0.193,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "A",
+          "background_matches": 2,
+          "before_manual_mib": 541,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 16.774,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 15.16,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 80,
+            "oom": 4,
+            "oom_group_kill": 0,
+            "oom_kill": 1
+          },
+          "monitor_alive": false,
+          "monitor_exit": 2,
+          "monitor_ms": [
+            50.933,
+            27.193,
+            null
+          ],
+          "monitor_phase": "Stopped",
+          "ordinary_findings": 0,
+          "peak_kib": 1572864,
+          "second_arrival_s": 0.203,
+          "worker_unchanged": false
+        },
+        {
+          "arm": "A",
+          "background_matches": 2,
+          "before_manual_mib": 540,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 16.768,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 15.874,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 43,
+            "oom": 1,
+            "oom_group_kill": 0,
+            "oom_kill": 1
+          },
+          "monitor_alive": false,
+          "monitor_exit": 2,
+          "monitor_ms": [
+            51.017,
+            50.583,
+            null
+          ],
+          "monitor_phase": "Stopped",
+          "ordinary_findings": 0,
+          "peak_kib": 1572864,
+          "second_arrival_s": 0.246,
+          "worker_unchanged": false
+        },
+        {
+          "arm": "A",
+          "background_matches": 3,
+          "before_manual_mib": 1692,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 16.822,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 17.137,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            50.938,
+            50.562,
+            51.362
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2019316,
+          "second_arrival_s": 0.27,
+          "worker_unchanged": true
+        }
+      ],
+      "single": [
+        {
+          "controls_intact": true,
+          "exit": 1,
+          "limit_mib": 1536,
+          "memory_message": false,
+          "oom_kills": 0,
+          "outcome": "matched",
+          "peak_kib": 1007616,
+          "seconds": 15.438,
+          "worker_stopped": false
+        },
+        {
+          "controls_intact": true,
+          "exit": 1,
+          "limit_mib": 1024,
+          "memory_message": false,
+          "oom_kills": 0,
+          "outcome": "matched",
+          "peak_kib": 1007612,
+          "seconds": 16.957,
+          "worker_stopped": false
+        },
+        {
+          "controls_intact": true,
+          "exit": 2,
+          "limit_mib": 768,
+          "memory_message": true,
+          "oom_kills": 1,
+          "outcome": "incomplete",
+          "peak_kib": 786432,
+          "seconds": 7.534,
+          "worker_stopped": true
+        },
+        {
+          "controls_intact": true,
+          "exit": 1,
+          "limit_mib": 1536,
+          "memory_message": false,
+          "oom_kills": 0,
+          "outcome": "matched",
+          "peak_kib": 1007500,
+          "seconds": 16.911,
+          "worker_stopped": false
+        }
+      ]
+    },
+    {
+      "platform": "Fedora 45 Cloud",
+      "kernel": "7.2.11-300.fc45.x86_64",
+      "python": "Python 3.15.0",
+      "order": "BAAB",
+      "worker_binary": "7eefd38ddfee815a47cae9ce740b1a38f87c8a4fc365ace4974324551b91afce",
+      "client_commit": "82d94921c27df301e5e483f55a665d2446682bb4",
+      "client_sha256": "6f1ec1779608a3c55a3ea03c292cb6228ed9d192bb27c47bc5c309a6145f3b95",
+      "trials": [
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 1690,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "findings": [
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "manual"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "first"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "second"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "third"
+            }
+          ],
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 14.599,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 13.934,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            25.486,
+            25.338,
+            25.332
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2027944,
+          "second_arrival_s": 0.246,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 538,
+          "concurrent_workers": false,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "findings": [
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "first"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "second"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "third"
+            }
+          ],
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 16.75,
+          "manual": "incomplete",
+          "manual_actions": [
+            "scan_started",
+            "scan_interrupted"
+          ],
+          "manual_exit": 2,
+          "manual_interval_s": 0.29,
+          "manual_memory_message": true,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            25.627,
+            25.425,
+            25.318
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 1041040,
+          "second_arrival_s": 0.264,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 538,
+          "concurrent_workers": false,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "findings": [
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "first"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "second"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "third"
+            }
+          ],
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 14.601,
+          "manual": "incomplete",
+          "manual_actions": [
+            "scan_started",
+            "scan_interrupted"
+          ],
+          "manual_exit": 2,
+          "manual_interval_s": 0.321,
+          "manual_memory_message": true,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            50.92,
+            25.368,
+            25.342
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 1041272,
+          "second_arrival_s": 0.295,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 1689,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "findings": [
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "manual"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "first"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "second"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "third"
+            }
+          ],
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 14.803,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 14.925,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            25.583,
+            25.399,
+            25.257
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2027872,
+          "second_arrival_s": 0.244,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "A",
+          "background_matches": 3,
+          "before_manual_mib": 1689,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "findings": [
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "manual"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "first"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "second"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "third"
+            }
+          ],
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 14.61,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 14.428,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            25.603,
+            25.378,
+            25.359
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2026780,
+          "second_arrival_s": 0.191,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "A",
+          "background_matches": 3,
+          "before_manual_mib": 537,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "findings": [
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "first"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "second"
+            },
+            {
+              "digest_matches": false,
+              "level": "error",
+              "marker": false,
+              "rule": "coverage.worker",
+              "stage": "third"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "third"
+            }
+          ],
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 14.601,
+          "manual": "incomplete",
+          "manual_actions": [
+            "scan_started",
+            "scan_interrupted"
+          ],
+          "manual_exit": 2,
+          "manual_interval_s": 5.016,
+          "manual_memory_message": true,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 40,
+            "oom": 2,
+            "oom_group_kill": 0,
+            "oom_kill": 2,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            25.761,
+            25.35,
+            13947.738
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 1,
+          "peak_kib": 1572864,
+          "second_arrival_s": 0.212,
+          "worker_unchanged": false
+        },
+        {
+          "arm": "A",
+          "background_matches": 3,
+          "before_manual_mib": 537,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "findings": [
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "first"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "second"
+            },
+            {
+              "digest_matches": false,
+              "level": "error",
+              "marker": false,
+              "rule": "coverage.worker",
+              "stage": "third"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "third"
+            }
+          ],
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 14.611,
+          "manual": "incomplete",
+          "manual_actions": [
+            "scan_started",
+            "scan_interrupted"
+          ],
+          "manual_exit": 2,
+          "manual_interval_s": 5.087,
+          "manual_memory_message": true,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 41,
+            "oom": 2,
+            "oom_group_kill": 0,
+            "oom_kill": 2,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            25.53,
+            25.344,
+            null
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 1,
+          "peak_kib": 1572864,
+          "second_arrival_s": 0.204,
+          "worker_unchanged": false
+        },
+        {
+          "arm": "A",
+          "background_matches": 3,
+          "before_manual_mib": 1690,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "findings": [
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "manual"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "first"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "second"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "third"
+            }
+          ],
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 14.595,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 13.755,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            25.756,
+            25.319,
+            25.315
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2026392,
+          "second_arrival_s": 0.191,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "A",
+          "background_matches": 3,
+          "before_manual_mib": 1690,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "findings": [
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "manual"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "first"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "second"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "third"
+            }
+          ],
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 14.551,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 13.274,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            25.602,
+            25.369,
+            25.288
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2026900,
+          "second_arrival_s": 0.179,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "A",
+          "background_matches": 3,
+          "before_manual_mib": 538,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "findings": [
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "first"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "second"
+            },
+            {
+              "digest_matches": false,
+              "level": "error",
+              "marker": false,
+              "rule": "coverage.worker",
+              "stage": "third"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "third"
+            }
+          ],
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 14.648,
+          "manual": "incomplete",
+          "manual_actions": [
+            "scan_started",
+            "scan_interrupted"
+          ],
+          "manual_exit": 2,
+          "manual_interval_s": 4.156,
+          "manual_memory_message": true,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 38,
+            "oom": 2,
+            "oom_group_kill": 0,
+            "oom_kill": 2,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            25.623,
+            25.32,
+            12861.059
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 1,
+          "peak_kib": 1572864,
+          "second_arrival_s": 0.179,
+          "worker_unchanged": false
+        },
+        {
+          "arm": "A",
+          "background_matches": 3,
+          "before_manual_mib": 538,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "findings": [
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "first"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "second"
+            },
+            {
+              "digest_matches": false,
+              "level": "error",
+              "marker": false,
+              "rule": "coverage.worker",
+              "stage": "third"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "third"
+            }
+          ],
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 14.649,
+          "manual": "incomplete",
+          "manual_actions": [
+            "scan_started",
+            "scan_interrupted"
+          ],
+          "manual_exit": 2,
+          "manual_interval_s": 4.417,
+          "manual_memory_message": true,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 47,
+            "oom": 2,
+            "oom_group_kill": 0,
+            "oom_kill": 2,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            25.608,
+            25.284,
+            13699.245
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 1,
+          "peak_kib": 1572864,
+          "second_arrival_s": 0.223,
+          "worker_unchanged": false
+        },
+        {
+          "arm": "A",
+          "background_matches": 3,
+          "before_manual_mib": 1690,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "findings": [
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "manual"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "first"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "second"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "third"
+            }
+          ],
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 18.668,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 16.05,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            50.902,
+            26.127,
+            25.28
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2026600,
+          "second_arrival_s": 0.236,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 1690,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "findings": [
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "manual"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "first"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "second"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "third"
+            }
+          ],
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 14.605,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 14.335,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            25.705,
+            25.314,
+            25.253
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2027620,
+          "second_arrival_s": 0.244,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 538,
+          "concurrent_workers": false,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "findings": [
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "first"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "second"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "third"
+            }
+          ],
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 14.656,
+          "manual": "incomplete",
+          "manual_actions": [
+            "scan_started",
+            "scan_interrupted"
+          ],
+          "manual_exit": 2,
+          "manual_interval_s": 0.322,
+          "manual_memory_message": true,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            25.674,
+            25.344,
+            25.274
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 1041144,
+          "second_arrival_s": 0.296,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 538,
+          "concurrent_workers": false,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "findings": [
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "first"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "second"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "third"
+            }
+          ],
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 14.604,
+          "manual": "incomplete",
+          "manual_actions": [
+            "scan_started",
+            "scan_interrupted"
+          ],
+          "manual_exit": 2,
+          "manual_interval_s": 0.28,
+          "manual_memory_message": true,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            25.61,
+            25.266,
+            25.325
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 1040724,
+          "second_arrival_s": 0.254,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 1690,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "findings": [
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "manual"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "first"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "second"
+            },
+            {
+              "digest_matches": true,
+              "level": "match",
+              "marker": true,
+              "rule": "clamav.match",
+              "stage": "third"
+            }
+          ],
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 14.76,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 13.922,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            50.724,
+            25.365,
+            25.339
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2028044,
+          "second_arrival_s": 0.223,
+          "worker_unchanged": true
+        }
+      ],
+      "single": [
+        {
+          "controls_intact": true,
+          "exit": 1,
+          "limit_mib": 1536,
+          "memory_message": false,
+          "oom_kills": 0,
+          "outcome": "matched",
+          "peak_kib": 1013656,
+          "seconds": 13.78,
+          "worker_stopped": false
+        },
+        {
+          "controls_intact": true,
+          "exit": 1,
+          "limit_mib": 1024,
+          "memory_message": false,
+          "oom_kills": 0,
+          "outcome": "matched",
+          "peak_kib": 1013616,
+          "seconds": 13.816,
+          "worker_stopped": false
+        },
+        {
+          "controls_intact": true,
+          "exit": 2,
+          "limit_mib": 768,
+          "memory_message": true,
+          "oom_kills": 1,
+          "outcome": "incomplete",
+          "peak_kib": 786432,
+          "seconds": 7.368,
+          "worker_stopped": true
+        },
+        {
+          "controls_intact": true,
+          "exit": 1,
+          "limit_mib": 1536,
+          "memory_message": false,
+          "oom_kills": 0,
+          "outcome": "matched",
+          "peak_kib": 1013460,
+          "seconds": 14.026,
+          "worker_stopped": false
+        }
+      ]
+    }
+  ],
+  "preliminary": [
+    {
+      "platform": "Ubuntu 24.04.5",
+      "kernel": "6.8.0-155-generic",
+      "python": "Python 3.12.3",
+      "order": "A",
+      "worker_binary": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+      "client_commit": "6aedffe45634518c35df1fe6b69f3de7e474426f",
+      "client_sha256": "439e3e75ec323a6958b593a145df79b93f5aa3c6173a6e8adb3eea70e47f895d",
+      "trials": [
+        {
+          "arm": "A",
+          "background_matches": 3,
+          "before_manual_mib": 1692,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 18.8,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 15.993,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            50.915,
+            27.232,
+            50.53
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2019392,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "A",
+          "background_matches": 2,
+          "before_manual_mib": 540,
+          "concurrent_workers": false,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 16.714,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 15.066,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 42,
+            "oom": 2,
+            "oom_group_kill": 0,
+            "oom_kill": 1
+          },
+          "monitor_alive": false,
+          "monitor_exit": 2,
+          "monitor_ms": [
+            50.885,
+            51.249,
+            null
+          ],
+          "monitor_phase": "Stopped",
+          "ordinary_findings": 0,
+          "peak_kib": 1572864,
+          "worker_unchanged": false
+        },
+        {
+          "arm": "A",
+          "background_matches": 2,
+          "before_manual_mib": 541,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 16.765,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 13.895,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 20,
+            "oom": 1,
+            "oom_group_kill": 0,
+            "oom_kill": 1
+          },
+          "monitor_alive": false,
+          "monitor_exit": 2,
+          "monitor_ms": [
+            50.72,
+            50.581,
+            null
+          ],
+          "monitor_phase": "Stopped",
+          "ordinary_findings": 0,
+          "peak_kib": 1572864,
+          "worker_unchanged": false
+        },
+        {
+          "arm": "A",
+          "background_matches": 3,
+          "before_manual_mib": 1693,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.5.5",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 14.697,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 13.934,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            50.742,
+            50.457,
+            25.284
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2019356,
+          "worker_unchanged": true
+        }
+      ]
+    },
+    {
+      "platform": "Fedora 45 Cloud",
+      "kernel": "7.2.11-300.fc45.x86_64",
+      "python": "Python 3.15.0",
+      "order": "BAAB",
+      "worker_binary": "7eefd38ddfee815a47cae9ce740b1a38f87c8a4fc365ace4974324551b91afce",
+      "client_commit": "4dec06c8f3a4207bbb56172ee92e873f0bcb46a6",
+      "client_sha256": "77efbe0a68f82b29e5f8f858f1d161c22fbc0701264ae89a7a4b8c1e988243a2",
+      "trials": [
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 1690,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 16.598,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 17.615,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            25.689,
+            25.374,
+            25.339
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2033620,
+          "second_arrival_s": 0.298,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 538,
+          "concurrent_workers": false,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 14.652,
+          "manual": "incomplete",
+          "manual_actions": [
+            "scan_started",
+            "scan_interrupted"
+          ],
+          "manual_exit": 2,
+          "manual_interval_s": 0.29,
+          "manual_memory_message": true,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            25.494,
+            25.319,
+            25.263
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 1040680,
+          "second_arrival_s": 0.264,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 538,
+          "concurrent_workers": false,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 14.652,
+          "manual": "incomplete",
+          "manual_actions": [
+            "scan_started",
+            "scan_interrupted"
+          ],
+          "manual_exit": 2,
+          "manual_interval_s": 0.279,
+          "manual_memory_message": true,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            25.605,
+            25.269,
+            25.308
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 1040776,
+          "second_arrival_s": 0.253,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "B",
+          "background_matches": 3,
+          "before_manual_mib": 1689,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 14.651,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 13.817,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            25.662,
+            25.294,
+            25.391
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2027424,
+          "second_arrival_s": 0.221,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "A",
+          "background_matches": 3,
+          "before_manual_mib": 1690,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 2688,
+          "live_channel": true,
+          "load_s": 14.549,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 15.179,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "monitor_alive": true,
+          "monitor_exit": 0,
+          "monitor_ms": [
+            25.693,
+            26.391,
+            25.335
+          ],
+          "monitor_phase": "Monitoring",
+          "ordinary_findings": 0,
+          "peak_kib": 2026156,
+          "second_arrival_s": 0.194,
+          "worker_unchanged": true
+        },
+        {
+          "arm": "A",
+          "background_matches": 2,
+          "before_manual_mib": 538,
+          "concurrent_workers": true,
+          "database": 28217,
+          "engine": "1.4.7",
+          "files_unchanged": 8,
+          "ledger_valid": true,
+          "limit_mib": 1536,
+          "live_channel": false,
+          "load_s": 14.601,
+          "manual": "matched",
+          "manual_actions": [
+            "scan_started",
+            "scan_completed"
+          ],
+          "manual_exit": 1,
+          "manual_interval_s": 14.997,
+          "manual_memory_message": false,
+          "memory": {
+            "high": 0,
+            "low": 0,
+            "max": 56,
+            "oom": 2,
+            "oom_group_kill": 0,
+            "oom_kill": 1,
+            "sock_throttled": 0
+          },
+          "monitor_alive": false,
+          "monitor_exit": 2,
+          "monitor_ms": [
+            51.061,
+            25.343,
+            null
+          ],
+          "monitor_phase": "Stopped",
+          "ordinary_findings": 0,
+          "peak_kib": 1572864,
+          "second_arrival_s": 0.212,
+          "worker_unchanged": false
+        }
+      ]
+    }
+  ],
+  "failures": [
+    "The first Ubuntu rehearsal missed a worker in its four-second probe. The full panels allow 20 s and retain arrival timing.",
+    "The initial Fedora panel stopped on observation 7, an original 1536 MiB service with two logged engine kills. A finding on an ordinary note stopped the test before the type could be retained. This failure is separate from six complete preliminary observations.",
+    "In the full repeat, both original Fedora four-cell groups failed the ordinary-file assertion. All four low-memory original trials recorded coverage.worker errors on the last note. All records were retained. The two protected groups passed."
+  ]
+}

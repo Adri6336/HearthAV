@@ -636,39 +636,61 @@ def managed_run():
 
 def headroom():
     """Available physical RAM capped by each visible cgroup v2 ancestor."""
+    return _memory_headroom(manual=False) or 0
+
+
+def manual_headroom():
+    """Estimate room for a second full scan. Unknown is distinct from zero."""
+    return _memory_headroom(manual=True)
+
+
+def _memory_headroom(*, manual):
     try:
         fields = next(row.split() for row in Path("/proc/meminfo").read_text().splitlines()
                       if row.startswith("MemAvailable:"))
         if len(fields) != 3 or fields[2] != "kB":
-            return 0
+            return None
         free = int(fields[1]) * 1024
-        group = next(row[3:] for row in Path("/proc/self/cgroup").read_text().splitlines()
-                     if row.startswith("0::"))
+        if free < 0:
+            return None
+        group = next((row[3:] for row in Path("/proc/self/cgroup").read_text().splitlines()
+                      if row.startswith("0::")), None)
+        root = Path("/sys/fs/cgroup")
+        if group is None or not (root / "cgroup.controllers").is_file():
+            # OpenRC can run without a mounted controller. A known physical
+            # shortage still matters when the user requests another scanner.
+            return free if manual else None
         relative = Path(group).relative_to("/")
         if ".." in relative.parts or len(relative.parts) > 64:
-            return 0
-        root = Path("/sys/fs/cgroup")
-        if not (root / "cgroup.controllers").is_file():
-            return 0
+            return None
         level = root / relative
         while True:
             # A machine-wide v2 root has no memory.max. A namespace root can.
             if (level / "memory.max").is_file():
                 used = int((level / "memory.current").read_text())
-                for name in ("memory.high", "memory.max"):
+                if used < 0:
+                    return None
+                for name in (("memory.max",) if manual else ("memory.high", "memory.max")):
                     limit = (level / name).read_text().strip()
                     if limit != "max":
-                        free = min(free, int(limit) - used)
+                        remaining = int(limit) - used
+                        if manual and remaining < free:
+                            # A soft throttle or a large file cache alone should
+                            # not prevent a requested scan. Exclude tmpfs/shmem.
+                            stats = dict(line.split() for line in (level / "memory.stat").read_text().splitlines())
+                            cache = int(stats["file"]) - int(stats["shmem"])
+                            remaining += min(used, max(0, cache))
+                        free = min(free, remaining)
             elif level != root:
                 # A service below a slice without delegated accounting may
                 # only have limits at its ancestors. Reject unreadable limits.
                 if "memory" in (level.parent / "cgroup.subtree_control").read_text().split():
-                    return 0
+                    return None
             if level == root:
                 return max(0, free)
             level = level.parent
-    except (OSError, ValueError, StopIteration):
-        return 0
+    except (OSError, ValueError, KeyError, StopIteration):
+        return None
 
 
 def warm_status(ready):

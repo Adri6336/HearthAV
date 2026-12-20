@@ -143,8 +143,11 @@ static void scan_filter(void) {
     if (syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0, &filter) ||
         prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) != -1 || errno != EPERM)
         fail("scan filter self-check");
-    void *wx_probe = mmap(NULL, 4096, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (wx_probe != MAP_FAILED || errno != EPERM)
+    // musl maps EPERM to ENOMEM for this anonymous mmap. Check the
+    // kernel result directly so only the intended filter denial passes.
+    long wx_probe = syscall(SYS_mmap, NULL, 4096UL, PROT_READ | PROT_EXEC,
+                            MAP_PRIVATE | MAP_ANONYMOUS, -1L, 0L);
+    if (wx_probe != -1 || errno != EPERM)
         fail("W^X seccomp self-check");
 }
 
