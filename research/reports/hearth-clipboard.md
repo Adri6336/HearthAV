@@ -83,3 +83,11 @@ At `e4e9966`, 69 component checks and all 34 shuffled fresh-display controls pas
 | ID | Observation before follow-up | Acceptance criterion |
 | --- | --- | --- |
 | C12 | A separate private Xvfb session with XFIXES disabled reported no selection notification support. Two GTK display connections reproduced a stale manual skip after the second client replaced the oversized selection with an ordinary label. The virtual server also reported an assertion during shutdown after this measurement. | Gate the flag on actual X11 selection-notification support. In its absence, manual checks must read the current selection again. Retest normal notifications and the focus-only path. Keep this exceptional test separate from normal display results. |
+
+### C12 outcome and exact-boundary control
+
+After `fe01518`, the no-XFIXES check skipped the oversized text and inspected the new manual label. The separate virtual-server shutdown failure also occurred with two empty GTK connections without loading HearthAV. The default server exited normally. Treat the no-XFIXES test as a limited functional observation. All 70 focused component checks passed. The next normal shuffled display matrix passed 33/34, with one reduced-motion timeout at the second oversized selection after re-enable. Ten reduced-motion and eight controller repeats passed with more specific diagnostics. The exact cause of that single timeout is unknown.
+
+| ID | Observation before follow-up | Acceptance criterion |
+| --- | --- | --- |
+| C13 | C11 documented a real reply shortened to exactly 256 KiB. A separate simulated first reply of that length still caused one clear and started analysis before the longer original could be rechecked. Six paired controls with a genuine 256 KiB selection returned identical bytes on both requests. | For X11 selections at exactly 256 KiB, require matching replies before an automatic or manual review can change the clipboard. Keep the existing time limit and privacy check, cancel on new ownership and avoid a second transfer for smaller selections. |
