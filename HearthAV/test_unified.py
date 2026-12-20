@@ -42,12 +42,13 @@ class UnifiedAlerts(unittest.TestCase):
               patch.object(Path, "lstat", return_value=Mock(st_uid=980, st_mode=stat.S_IFDIR | 0o710)),
               patch.object(core_alerts.socket, "socket") as sock):
             peer = sock.return_value.__enter__.return_value
-            peer.connect.side_effect = [FileNotFoundError(), None, FileNotFoundError(), None]
+            peer.connect.side_effect = [FileNotFoundError(), FileNotFoundError(), None] * 2
             peer.getsockopt.return_value = struct.pack("3i", 11, 980, 980)
             peer.recv.return_value = json.dumps(self.packet).encode("ascii")
             self.assertEqual(core_alerts.unified_snapshot(1000), self.packet)
             self.assertEqual([c.args[0] for c in peer.connect.call_args_list],
-                             ["/run/hearthd/uid-1000/alerts-v2", "/run/hearthd/uid-1000/alerts"])
+                             ["/run/hearthd/uid-1000/alerts-v3", "/run/hearthd/uid-1000/alerts-v2",
+                              "/run/hearthd/uid-1000/alerts"])
             peer.sendall.assert_not_called()
             peer.getsockopt.return_value = struct.pack("3i", 12, 1000, 1000)
             with self.assertRaises(ValueError):
@@ -57,15 +58,15 @@ class UnifiedAlerts(unittest.TestCase):
     @patch.object(Path, "lstat", return_value=Mock(st_uid=980, st_mode=stat.S_IFDIR | 0o710))
     def test_no_silent_protocol_downgrade(self, folder, account):
         packet = self.packet + [0, None, False, True]
-        with patch.object(core_alerts, "_read_unified", return_value=json.dumps(packet).encode()) as read:
+        with patch.object(core_alerts, "_read_unified", side_effect=[FileNotFoundError(), json.dumps(packet).encode()]) as read:
             self.assertEqual(core_alerts.unified_snapshot(1000), packet)
-            read.assert_called_once_with(Path("/run/hearthd/uid-1000/alerts-v2"), 980)
+            read.assert_called_with(Path("/run/hearthd/uid-1000/alerts-v2"), 980)
             for failure in (PermissionError(), TimeoutError(), ValueError(), b"{}", json.dumps(self.packet).encode()):
                 read.reset_mock()
                 read.side_effect = [failure, json.dumps(self.packet).encode()]
                 self.assertEqual(core_alerts.current_status(), {"mode": "unavailable"})
                 read.assert_called_once()
-            read.side_effect = [FileNotFoundError(), json.dumps(packet).encode()]
+            read.side_effect = [FileNotFoundError(), FileNotFoundError(), json.dumps(packet).encode()]
             self.assertEqual(core_alerts.current_status(), {"mode": "unavailable"})
 
     def test_cached_enforcement_does_not_survive_a_failed_live_check(self):

@@ -656,7 +656,8 @@ class Window(Gtk.Window):
     def network_readout(self, data):
         """Keep the Overview and Advanced readouts consistent with Network."""
         net = data.get("unified") if data.get("active") else None
-        if self.network_mode in ("safe", "unavailable") or (isinstance(net, dict) and net.get("partial")):
+        if (self.network_mode in ("safe", "unavailable") or (isinstance(net, dict) and net.get("partial"))
+                or core_alerts.defense_gap(net, "wall")):
             return "Check", "caution"
         if isinstance(net, dict) and self.network_mode in ("lsm", "cgroup", "firewall"):
             if self.network_profile == "off":
@@ -1289,6 +1290,15 @@ class Window(Gtk.Window):
             detail += " Kernel file blocking and some checks on existing connections are unavailable."
         elif mode == "firewall":
             detail += " Kernel monitoring is off. File scans work independently."
+        if "wall" in net:
+            detail += " HearthWall · " + core_alerts.defense_summary(net, "wall") + "."
+            wall = net["wall"]
+            if isinstance(wall, dict) and wall.get("active") is True:
+                counts = [wall.get(k) for k in ("reviews", "throttled", "blocked", "isolated")]
+                if all(type(n) is int and 0 <= n < 1 << 64 for n in counts):
+                    reviews, throttled, blocked, isolated = counts
+                    detail += (f" Since service start for this account, {reviews:,} reviews, "
+                               f"{throttled:,} traffic limits, {blocked:,} blocks and {isolated:,} task isolations.")
         if net.get("partial") is True:
             detail += " Home folder monitoring is incomplete."
         factors = net.get("factors")
@@ -1885,6 +1895,8 @@ class Window(Gtk.Window):
             self.probes = tile("apps", "App monitoring")
             self.evidence = label(wrap=True, role="muted")
             self.kernel_summary = tile("network", "Network and policy", self.evidence)
+            self.defense_details = {"wall": tile("wall", "HearthWall connections"),
+                                    "gate": tile("gate", "HearthGate launches")}
             status = self.coverage = Gtk.Expander(label="Technical details and coverage")
             status.add(grid)
             put(page, status)
@@ -2271,7 +2283,7 @@ class Window(Gtk.Window):
             for tag in self.coverage_tags.values():
                 status_tag(tag, "No report")
             for field in (self.scope, self.engine_info, self.shield_info, self.traps_info, self.model_info,
-                          self.audit_info, self.probes):
+                          self.audit_info, self.probes, *self.defense_details.values()):
                 field.set_text("No current report.")
             self.title_line.set_text("Status unavailable")
             self.show_signal("attention")
@@ -2344,6 +2356,14 @@ class Window(Gtk.Window):
         elif barrier == "off":
             tag("kernel", "Barrier off")
         tag("network", *self.network_readout(data))
+        net = data.get("unified") if data.get("active") and not data.get("report_incomplete") else None
+        for key, detail in self.defense_details.items():
+            detail.set_text(core_alerts.defense_detail(net, key))
+            if isinstance(net, dict) and isinstance(net.get(key), dict):
+                if core_alerts.defense_gap(net, key):
+                    tag(key, "Check coverage", "caution")
+                else:
+                    tag(key, core_alerts.defense_summary(net, key))
 
     def apply_status(self, flags, rows, latest, d, boot, hit, shield=None, attention_only=False):
         self.loading = False
@@ -2448,6 +2468,11 @@ class Window(Gtk.Window):
             if net.get("mode") == "unavailable":
                 network_hint = "No service report for this account. " + (
                     "Ask your administrator to check enrollment." if self.managed else "Open Network for details.")
+        elif d["active"] and any(core_alerts.defense_gap(net, k) for k in ("wall", "gate")):
+            affected = [name for k, name in (("wall", "HearthWall"), ("gate", "HearthGate"))
+                        if core_alerts.defense_gap(net, k)]
+            title, quiet = "Some system checks are unavailable", False
+            network_hint = "Check " + " and ".join(affected) + " in Advanced under Technical details and coverage."
         elif quiet and self.zone_warning.get_visible():
             title, quiet = "An online task is on hold", False
             network_hint = "Monitoring continues. Check the task before starting it again."

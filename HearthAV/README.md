@@ -4,6 +4,8 @@
 
 [Verify the signed preview](VERIFY.md) before installing. It keeps the GTK startup fix identified in the [source audit](../research/reports/hearth-audit.md). If you [rebuild locally](VERIFY.md#build-the-release-files), keep the new installer’s SHA-256 alongside the Git revision.
 
+The **dev6.4.2 desktop source** supports [HearthWall and HearthGate](HEARTH-DEFENSES.md) to unified protection. Build the desktop and core together for these optional checks. The signed dev6.4.1 preview above uses the earlier engine.
+
 ## Set up the app
 
 Open the verified [**HearthAV-Setup.run**](../HearthAV-Setup.run) and follow the prompts. [See the illustrated starting screen and step-by-step instructions](../README.md#install-the-preview). From its `HearthAV/` subdirectory, `sh install.sh` starts the same setup. If the adjacent bundle lacks a matching source record the launcher stops. Build a current bundle before retrying.
@@ -348,7 +350,7 @@ cd "$work/HearthAV" || exit 1
 ./build-shield.sh
 python3 -I -B package.py
 ./hearthav --version
-dpkg-deb --info hearthav_4.1.0~rc2~dev6.4.1_amd64.deb
+dpkg-deb --info hearthav_4.1.0~rc2~dev6.4.2_amd64.deb
 ./test_security.py
 ~~~
 

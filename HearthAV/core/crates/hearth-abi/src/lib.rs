@@ -4,6 +4,9 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 
+mod wall;
+pub use wall::*;
+
 pub const V1_SIZE: usize = 88;
 pub const V2_SIZE: usize = 128;
 pub const SECOND: u64 = 1_000_000_000;

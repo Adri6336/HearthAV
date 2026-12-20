@@ -3,3 +3,17 @@ Nothing is enabled during installation.
 Use only in a disposable guest. See UNIFIED.md in the source tree.
 Keep legacy sensor and protect instances stopped before enabling hearthd.
 A static service account and an explicit numeric enrollment are required.
+
+HearthWall and HearthGate start off. Review HEARTH-DEFENSES.md in the
+matching source tree before enabling either. For observation, use a
+root-owned /etc/hearthd/wall containing "shadow" and a root-owned
+/etc/hearthd/gate with one entry per user-owned directory, for example
+
+1000 shadow /home/alex/Downloads
+
+Use the actual enrolled UID and directory. The companion needs the separate
+hearth-gate system account and the matching hearth-scan-worker. Restart
+hearthd.service after configuration. As root, check hearth-ctl wall-status
+and hearth-ctl gate-status for active, healthy coverage. A daemon can be
+running while a component is unavailable. See HEARTHGATE.md for coverage
+of direct executions and core/bpf/HEARTHWALL.md for network coverage.

@@ -162,6 +162,11 @@ impl Pipeline {
         self.packages = packages::PackageIndex::load(path)?;
         Ok(())
     }
+    /// Share the validated inventory with local network analysis. A missing
+    /// package or an inventory refresh means unknown provenance.
+    pub fn package_path(&mut self, ts: u64, dev: u32, ino: u64) -> Option<&str> {
+        self.packages.verified_path(ts, dev, ino)
+    }
     pub fn feed(&mut self, frame: &[u8]) -> Result<Vec<Card>, &'static str> {
         self.feed_with_context(frame, Context::default())
     }

@@ -479,6 +479,48 @@ class Install(unittest.TestCase):
         self.assertIn("No changes made", out.getvalue())
         self.assertEqual(list(self.home.iterdir()), [])
 
+    def test_unavailable_wall_mode_stops_before_package_or_service_work(self):
+        setup.supported.return_value = True
+        self.args.wall = "shadow"
+        self.args.check = True
+        with patch.object(setup, "wall_options", return_value=(("off",), "Inactive BPF LSM")):
+            with self.assertRaisesRegex(ValueError, "Inactive BPF LSM"):
+                setup.main(self.guide, self.args)
+        setup.native_plan.assert_not_called()
+        self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_update_keeps_both_core_modes_and_desktop_protection(self):
+        setup.supported.return_value = True
+        prior = setup.Options(True, True, False, "shadow", "enforce")
+        setup.current_options.return_value = prior
+        self.args.check = True
+        (self.home / "Downloads").mkdir()
+        with patch.object(setup, "existing", return_value=True), \
+                patch.object(setup, "wall_options", return_value=(core.WALL_MODES, None)), \
+                patch.object(setup.platform, "machine", return_value="x86_64"), \
+                redirect_stdout(io.StringIO()) as output:
+            setup.main(self.guide, self.args)
+        for phrase in ("Enhanced monitoring", "Active immune healing", "HearthWall · Observe",
+                       "HearthGate · Check direct launches", "No changes made"):
+            self.assertIn(phrase, output.getvalue())
+        self.assertIsNone(prior.protection)
+
+    def test_switching_to_scanner_clears_core_modes_without_discarding_profile(self):
+        setup.supported.return_value = True
+        prior = setup.Options(True, True, False, "shadow", "enforce")
+        setup.current_options.return_value = prior
+        self.guide.ui = "zenity"
+        self.guide.maintenance.return_value = "update"
+        self.guide.edition.return_value = setup.Options(False, False)
+        self.guide.message.side_effect = (True, False)
+        with patch.object(setup, "existing", return_value=True), patch.object(setup, "install") as install:
+            setup.main(self.guide, self.args)
+        after = install.call_args.args[-1]
+        self.assertEqual(after, setup.Options())
+        self.assertFalse(after.protection.immune_heal)
+        self.assertFalse(after.protection.enhanced)
+        self.assertEqual((prior.wall, prior.gate), ("shadow", "enforce"))
+
     def test_unified_recommended_and_existing_choices_preserved(self):
         setup.supported.return_value = True
         self.guide.wizard = True

@@ -5,12 +5,18 @@ use super::*;
 mod analysis;
 #[path = "applications.rs"]
 mod applications;
+#[path = "defenses.rs"]
+mod defenses;
 #[path = "delivery.rs"]
 mod delivery;
+#[path = "gate.rs"]
+mod gate;
 #[path = "managed.rs"]
 mod managed;
 #[path = "readiness.rs"]
 mod readiness;
+#[path = "wall.rs"]
+mod wall;
 #[path = "zones.rs"]
 mod zones;
 use applications::Applications;
@@ -238,17 +244,22 @@ impl BehaviorTracker {
         // Use the same validation as the fusion pipeline before mutating
         // any context shared with subsequent observations.
         let Ok(Event {
-            ts, start, pstart, pid, ppid, kind, uid, reason, ..
+            ts,
+            start,
+            pstart,
+            pid,
+            ppid,
+            kind,
+            uid,
+            reason,
+            ..
         }) = Event::decode(frame)
         else {
             return (false, false);
         };
         // Packet verdicts supplement a send already counted on the socket
         // path. The priority ring may deliver either record first.
-        if matches!(reason, Reason::PacketDenied | Reason::PacketShadow)
-            || ts == 0
-            || pid == 0
-        {
+        if matches!(reason, Reason::PacketDenied | Reason::PacketShadow) || ts == 0 || pid == 0 {
             return (false, false);
         }
 
@@ -419,6 +430,8 @@ struct Desktop {
     reports: delivery::Reports,
     listener: Listener,
     extended: Listener,
+    v3: Listener,
+    notices: defenses::Notices,
     apps: Listener,
     serial: u64,
     shadow_count: u64,
@@ -427,6 +440,10 @@ struct Desktop {
 }
 impl Desktop {
     fn push(&mut self, rule: &str, pid: u32) {
+        if defenses::separate(rule) {
+            self.notices.push(rule, pid, now());
+            return;
+        }
         if matches!(rule, "fw.shadow" | "fusion.suspicion") {
             return;
         }
@@ -442,6 +459,8 @@ impl Desktop {
     }
 }
 struct Host {
+    wall: wall::Wall,
+    gate: gate::Gate,
     delivery: delivery::Queue,
     managed: Option<String>,
     degraded: bool,
@@ -463,8 +482,14 @@ struct Host {
     coverage: &'static str,
 }
 impl Host {
-    fn degrade_ledger(&mut self) {
+    // Latch loss for this generation and notify the permission listener
+    // before another batch, maintenance action or potentially blocking poll.
+    fn mark_degraded(&mut self) {
         self.degraded = true;
+        self.signal_gate_health();
+    }
+    fn degrade_ledger(&mut self) {
+        self.mark_degraded();
         if !self.ledger_degraded {
             self.ledger_degraded = true;
             for d in self.clients.values_mut() {
@@ -512,7 +537,7 @@ impl Host {
                 | "coverage.ledger"
                 | "fw.tamper"
         ) {
-            self.degraded = true;
+            self.mark_degraded();
         }
         for d in self.clients.values_mut() {
             d.push(rule, 0)
@@ -543,6 +568,7 @@ impl Host {
         }
         self.apps
             .refresh(self.plane.as_mut(), self.firewall.as_ref(), true)?;
+        self.sync_wall()?;
         self.syncing = false;
         Ok(())
     }
@@ -599,6 +625,9 @@ impl Host {
     }
     fn admin(&mut self, data: &[u8]) -> Result<String> {
         let raw = std::str::from_utf8(data)?;
+        if raw == "gate-status" {
+            return self.gate.status();
+        }
         if raw == "delivery" {
             return self.delivery_summary();
         }
@@ -612,6 +641,14 @@ impl Host {
         }
         if self.managed.is_some() && !managed::allowed(raw) {
             return Err("managed policy requires a reviewed generation change".into());
+        }
+        if raw.starts_with("wall-") {
+            return self.wall_admin(raw);
+        }
+        if let Some(id) = raw.strip_prefix("gate-reverse ") {
+            let result = self.gate.reverse(id)?;
+            self.record_ledger("gate.reversal_queued", json!({"id":id}));
+            return Ok(result);
         }
         if let Some(args) = raw.strip_prefix("zone-ready ") {
             self.check_admission()?;
@@ -790,6 +827,7 @@ impl Host {
                     .then(|| Instant::now() + Duration::from_secs(86400));
                 self.apps
                     .refresh(self.plane.as_mut(), self.firewall.as_ref(), true)?;
+                self.sync_wall()?;
                 self.ledger.add("fw.confirmed", json!({"id":id}))?;
                 Ok("confirmed".into())
             }
@@ -851,7 +889,9 @@ impl Host {
     }
     fn serve_desktops(&mut self, ready: &readiness::Ready) -> Result<()> {
         let policy = self.firewall.as_ref().and_then(Firewall::current);
-        for ((&uid, d), (apps, legacy, extended)) in self.clients.iter_mut().zip(ready.clients()) {
+        for ((&uid, d), (apps, legacy, extended, defenses)) in
+            self.clients.iter_mut().zip(ready.clients())
+        {
             if apps {
                 if let Some(peer) = d.apps.accept(uid)? {
                     let _ = ipc::send(&peer, &self.apps.status(uid, policy)?, None);
@@ -859,13 +899,20 @@ impl Host {
             }
             // Older clients reject unexpected fields. Both endpoints check
             // the same peer credentials before disclosing per-account state.
-            for (ready, listener, v2) in
-                [(legacy, &d.listener, false), (extended, &d.extended, true)]
-            {
-                if !ready {
+            for (ready, listener, version) in [
+                (legacy, &mut d.listener, 1),
+                (extended, &mut d.extended, 2),
+                (defenses, &mut d.v3, 3),
+            ] {
+                if !(ready || version == 3 && listener.pending()) {
                     continue;
                 }
-                let Some(peer) = listener.accept(uid)? else {
+                let peer = if version == 3 {
+                    listener.request(|| Some(uid))?
+                } else {
+                    listener.accept(uid)?
+                };
+                let Some(peer) = peer else {
                     continue;
                 };
                 let profile = policy
@@ -883,13 +930,23 @@ impl Host {
                     d.latest,
                     self.zones.values().any(|z| z.paused() && z.uid() == uid)
                 ]);
-                if v2 {
+                if version >= 2 {
                     packet
                         .as_array_mut()
                         .ok_or("invalid status packet")?
                         .push(Value::Bool(self.file_policies.contains(&uid)));
                 }
-                let sent = ipc::send(&peer, &serde_json::to_vec(&packet)?, None).is_ok();
+                let sent = if version == 3 {
+                    d.notices.serve(
+                        peer,
+                        self.gen,
+                        packet,
+                        self.wall.status_for(uid),
+                        self.gate.status_for(uid),
+                    )?
+                } else {
+                    ipc::send(&peer, &serde_json::to_vec(&packet)?, None).is_ok()
+                };
                 d.reports.snapshot(sent, d.serial);
             }
         }
@@ -920,6 +977,9 @@ impl Host {
         Ok(())
     }
 }
+pub(super) fn run_gate() -> Result<()> {
+    gate::run()
+}
 pub(super) fn run() -> Result<()> {
     let mut handover = hearth_bpf::Handover::receive()?;
     let uid = ipc::account("hearthd")?;
@@ -944,6 +1004,8 @@ pub(super) fn run() -> Result<()> {
                 reports: delivery::Reports::default(),
                 listener: Listener::desktop(id)?,
                 extended: Listener::bind(&runtime.join(format!("uid-{id}/alerts-v2")), 0o622)?,
+                v3: Listener::bind(&runtime.join(format!("uid-{id}/alerts-v3")), 0o622)?,
+                notices: defenses::Notices::default(),
                 apps: Listener::bind(&runtime.join(format!("uid-{id}/apps")), 0o622)?,
                 serial: 0,
                 shadow_count: 0,
@@ -972,15 +1034,15 @@ pub(super) fn run() -> Result<()> {
         let _ = hearth_netlink::probe_firewall();
     }
     let mut ledger = Ledger::open(&state.join("activity.sqlite"))?;
+    let mut wall = wall::Wall::load();
     let (mut plane, coverage) = if safe {
         (None, "safe")
     } else {
         match mode.as_str() {
-            "lsm" | "guarded" if controlled => {
-                (Some(Plane::load_firewall(&ids, mode == "guarded")?), "lsm")
-            }
-            "lsm" => (Some(Plane::load(&ids, true)?), "lsm"),
-            "guarded" => (Some(Plane::load_guarded(&ids)?), "lsm"),
+            "lsm" | "guarded" => (
+                Some(wall.attach(&ids, mode == "guarded", controlled)?),
+                "lsm",
+            ),
             "cgroup" => (Some(Plane::load(&ids, false)?), "cgroup"),
             "firewall" => (None, "firewall"),
             _ => return Err("invalid kernel mode".into()),
@@ -1094,6 +1156,8 @@ pub(super) fn run() -> Result<()> {
         Applications::default()
     };
     let mut host = Host {
+        wall,
+        gate: gate::Gate::load(&ids, safe),
         delivery: delivery::Queue::default(),
         managed,
         degraded: false,
@@ -1181,6 +1245,7 @@ pub(super) fn run() -> Result<()> {
             return Err("managed operation requires retained kernel links".into());
         }
         host.retained = retained;
+        host.sync_wall()?;
         host.ledger
             .add("coverage.handover", json!({"retained":retained}))?;
         if host.zones.values().any(Zone::paused) {
@@ -1216,6 +1281,9 @@ pub(super) fn run() -> Result<()> {
             ready.poll(&host, &control, &feed, Duration::ZERO)?;
         }
         host.tick()?;
+        let (gate_dirty, gate_reviews) = host.drain_gate(&mut ledger_limiter);
+        dirty |= gate_dirty;
+        dirty |= host.wall_reviews(gate_reviews, &mut ledger_limiter);
         host.serve_desktops(&ready)?;
         let unavailable = host.zones.values().any(Zone::paused);
         if zone_warning && !unavailable {
@@ -1240,6 +1308,7 @@ pub(super) fn run() -> Result<()> {
             Err(_) => host.degrade_ledger(),
         }
         if checkpoint.elapsed() >= Duration::from_secs(2) {
+            host.checkpoint_wall()?;
             // Use the existing checkpoint instead of polling between events.
             // The counters are cumulative, so report at most once per generation.
             if check_udp
@@ -1333,15 +1402,18 @@ pub(super) fn run() -> Result<()> {
             active
                 || host.apps.managed()
                 || !host.zones.is_empty()
+                || host.clients.values().any(|d| d.v3.pending())
                 || control.pending()
                 || feed.pending(),
         );
+        host.signal_gate_health();
         ready.poll(&host, &control, &feed, timeout)?;
         let Some(p) = host.plane.as_mut() else {
             continue;
         };
         let frames = p.drain_service()?;
-        active = !frames.is_empty();
+        let samples = host.wall_samples()?;
+        active = !frames.is_empty() || !samples.is_empty();
         if !active {
             continue;
         }
@@ -1403,6 +1475,7 @@ pub(super) fn run() -> Result<()> {
                 pipeline.suspend_learning();
             }
             let (ephemeral_exec, network_burst) = behavior.observe(&frame);
+            let wall_hints = host.wall.frame(&frame, &host.clients, &mut pipeline);
             let context = hearth_fusion::Context {
                 hour_bucket: hour,
                 ephemeral_exec,
@@ -1421,7 +1494,7 @@ pub(super) fn run() -> Result<()> {
             };
             for c in cards {
                 if c.rule == "sensor.telemetry_loss" {
-                    host.degraded = true;
+                    host.mark_degraded();
                 }
                 let app_rule = host
                     .plane
@@ -1443,9 +1516,14 @@ pub(super) fn run() -> Result<()> {
                         c.rule,
                         "fw.uncategorized" | "fw.shadow" | "fusion.suspicion"
                     ) {
-                    host.record_ledger_limited(&mut ledger_limiter, c.uid, c.rule, record(&c))
+                    host.record_ledger_limited(
+                        &mut ledger_limiter,
+                        c.uid,
+                        c.rule,
+                        wall::evidence(&c, wall_hints),
+                    )
                 } else {
-                    host.record_ledger(c.rule, record(&c))
+                    host.record_ledger(c.rule, wall::evidence(&c, wall_hints))
                 };
                 let zone_alert = if let (Some(zone), Some(p)) =
                     (host.zones.get_mut(&c.zone_id), host.plane.as_mut())
@@ -1480,6 +1558,8 @@ pub(super) fn run() -> Result<()> {
                 }
             }
         }
+        dirty |= host.run_wall(samples, &mut ledger_limiter)?;
+        host.signal_gate_health();
     }
 }
 

@@ -201,6 +201,15 @@ impl PackageIndex {
         let (image, path, _) = self.entries.get(&(dev, ino))?;
         (executable(path) == Some(*image)).then_some(*image)
     }
+    /// Return the inventory name only for an unchanged image and index.
+    /// The sensor's comm field and /proc paths are never trust inputs.
+    pub fn verified_path(&mut self, ts: u64, dev: u32, ino: u64) -> Option<&str> {
+        self.refresh(ts)?;
+        let expected = self.stamp?;
+        let (image, path, _) = self.entries.get(&(dev, ino))?;
+        (executable(path) == Some(*image) && stamp(&self.path).ok() == Some(expected))
+            .then_some(path.as_str())
+    }
     pub fn in_grace(&self, ts: u64, image: Option<Image>) -> bool {
         image.is_some_and(|id| {
             self.entries
@@ -255,6 +264,7 @@ mod tests {
         cache
             .entries
             .insert((image.dev, image.ino), (image, file.into(), 500));
+        assert!(cache.verified_path(1, image.dev, image.ino).is_none());
         assert_eq!(
             cache.adjustment(1, Some(image)),
             0. // No trusted inventory to authorize any reduction.
@@ -296,6 +306,13 @@ mod tests {
             cache.stamp = Some(stamp(&cache.path).unwrap());
             assert_eq!(cache.adjustment(1, Some(image)), -2.);
             assert_eq!(cache.adjustment(501, Some(image)), -1.5);
+            assert_eq!(cache.verified_path(1, image.dev, image.ino), Some(file));
+            assert!(cache.verified_path(1, image.dev, image.ino ^ 1).is_none());
+            cache.stamp = Some(Image {
+                size: image.size + 1,
+                ..image
+            });
+            assert!(cache.verified_path(1, image.dev, image.ino).is_none());
         }
     }
 

@@ -92,6 +92,23 @@ class Audit(unittest.TestCase):
             events.save("status.json", dict(data, unified=net | invalid))
             self.assertIsNone(a.heartbeat()["kernel_file_policy"])
 
+    def test_only_current_typed_defense_counters_are_exported(self):
+        stamp = int(time.time())
+        data = dict(pid=17, updated=stamp, pending=0, coverage_errors=0)
+        net = dict(mode="lsm", wall=dict(configured=True, active=True, healthy=True, mode="shadow",
+                   reviews=2, throttled=0, blocked=0, isolated=0), gate=dict(configured=True, active=True,
+                   healthy=True, mode="enforce", scopes=1, checked=7, denied=1, reviews=2, incomplete=0, timeouts=0))
+        events.save("status.json", dict(data, unified=net))
+        self.assertEqual(a.heartbeat()["defenses"], {key: net[key] for key in ("wall", "gate")})
+        for change in (dict(updated=stamp-60), dict(pid=0)):
+            events.save("status.json", dict(data | change, unified=net))
+            self.assertIsNone(a.heartbeat()["defenses"])
+        for change in (dict(mode="safe"), dict(wall={"target": "private"}),
+                       dict(gate=dict(net["gate"], path="/private")),
+                       dict(wall=dict(net["wall"], blocked=True))):
+            events.save("status.json", dict(data, unified=net | change))
+            self.assertIsNone(a.heartbeat()["defenses"])
+
     def test_heartbeat_uses_complete_private_snapshot_and_typed_pid(self):
         data = dict(pid=17, updated=int(time.time()), pending=0, coverage_errors=0)
         for value in (None, "17", -1, 1, True, False, 3.5, 2**31):

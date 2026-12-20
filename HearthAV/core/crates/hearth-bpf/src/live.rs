@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 mod handover;
 mod udp;
+mod wall;
+mod wall_actor;
+mod wall_interfaces;
 use crate::{anchors::Anchors, labels::LABELS, safemode, wire::*};
 pub use handover::Handover;
 use libbpf_rs::{
@@ -24,6 +27,7 @@ use std::{
     sync::mpsc::{sync_channel, Receiver},
     time::Duration,
 };
+pub use wall::{WallAction, WallMode, WallStats};
 
 #[path = "apps.rs"]
 mod apps;
@@ -33,7 +37,7 @@ const ZERO: [u8; 4] = [0; 4];
 
 fn map<'a>(obj: &'a Object, name: &str) -> Result<Map<'a>> {
     obj.maps()
-        .find(|m| m.name() == name)
+        .find(|m| m.autocreate() && m.name() == name)
         .ok_or_else(|| bad("missing kernel map"))
 }
 fn put(obj: &Object, name: &str, key: &[u8], value: &[u8]) -> Result<()> {
@@ -48,7 +52,30 @@ fn read(obj: &Object, name: &str, key: &[u8]) -> Result<Vec<u8>> {
         .ok_or_else(|| bad("missing map value"))
 }
 
-fn prepare(lsm: bool, guard: bool, observe_udp: bool, direct: bool) -> Result<Object> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WallPrograms {
+    Off,
+    Socket,
+    Complete,
+}
+
+impl WallPrograms {
+    fn includes(self, name: &str) -> bool {
+        match self {
+            Self::Off => false,
+            Self::Socket => !matches!(name, "wall_xdp" | "hw_neighbors" | "hw_empty"),
+            Self::Complete => true,
+        }
+    }
+}
+
+fn prepare(
+    lsm: bool,
+    guard: bool,
+    observe_udp: bool,
+    direct: bool,
+    wall: WallPrograms,
+) -> Result<Object> {
     let btf = Btf::from_vmlinux().map_err(Error::other)?;
     let mut builder = ObjectBuilder::default();
     let _types = if observe_udp && btf.type_by_name::<Func>("nft_do_chain").is_none() {
@@ -79,8 +106,16 @@ fn prepare(lsm: bool, guard: bool, observe_udp: bool, direct: bool) -> Result<Ob
     if lsm && !matches!(bpf_arity, 3 | 4) {
         return Err(bad("unsupported bpf hook"));
     }
+    for mut map in open.maps_mut() {
+        let name = map.name().to_str().unwrap_or("");
+        if name.starts_with("hw_") && !wall.includes(name) {
+            map.set_autocreate(false).map_err(Error::other)?;
+        }
+    }
     for mut prog in open.progs_mut() {
         let enable = match prog.name().to_str().unwrap_or("") {
+            "hw_verify_task" => false, // Optional, loaded only for an explicit Strict check.
+            name if name.starts_with("wall_") => wall.includes(name),
             "guard_bpf4" => lsm && bpf_arity == 4,
             "guard_bpf3" => lsm && bpf_arity == 3,
             "udp_packet" | "udp_verdict" => lsm && observe_udp,
@@ -249,6 +284,7 @@ pub struct Plane {
     udp_session: bool,
     priority: Lane,
     telemetry: Lane,
+    wall: Option<wall::Wall>,
     _anchors: Vec<File>,
     obj: Object,
     users: BTreeMap<u32, Account>,
@@ -264,22 +300,28 @@ pub struct Plane {
 }
 impl Plane {
     pub fn load(uids: &[u32], lsm: bool) -> Result<Self> {
-        Self::start(uids, lsm, false, false)
+        Self::start(uids, lsm, false, false, None)
     }
 
     /// Experimental opt-in mode. Existing FDs, privileged administrators
     /// and PID 1 stay outside the guard. Handover is explicitly managed
     /// by the service manager and does not use persistent bpffs paths.
     pub fn load_guarded(uids: &[u32]) -> Result<Self> {
-        Self::start(uids, true, true, false)
+        Self::start(uids, true, true, false, None)
     }
 
     /// Enable optional UDP observation only for a managed LSM firewall.
     pub fn load_firewall(uids: &[u32], guarded: bool) -> Result<Self> {
-        Self::start(uids, true, guarded, true)
+        Self::start(uids, true, guarded, true, None)
     }
 
-    fn start(uids: &[u32], lsm: bool, guard: bool, firewall: bool) -> Result<Self> {
+    fn start(
+        uids: &[u32],
+        lsm: bool,
+        guard: bool,
+        firewall: bool,
+        wall_mode: Option<WallMode>,
+    ) -> Result<Self> {
         enroll(uids)?;
         if safemode(&fs::read_to_string("/proc/cmdline")?) {
             return Err(bad("kernel safe mode"));
@@ -292,12 +334,21 @@ impl Plane {
             && (Path::new("/sys/kernel/btf/nf_tables").exists()
                 || Btf::from_vmlinux()
                     .is_ok_and(|btf| btf.type_by_name::<Func>("nft_do_chain").is_some()));
-        let loaded = prepare(lsm, guard, observe_udp, observe_udp);
-        let obj = match loaded {
-            Err(_) if observe_udp => {
-                prepare(lsm, guard, true, false).or_else(|_| prepare(lsm, guard, false, false))?
+        let wall = wall_mode.is_some();
+        let load = |programs| {
+            let loaded = prepare(lsm, guard, observe_udp, observe_udp, programs);
+            match loaded {
+                Err(_) if observe_udp => prepare(lsm, guard, true, false, programs)
+                    .or_else(|_| prepare(lsm, guard, false, false, programs)),
+                other => other,
             }
-            other => other?,
+        };
+        let obj = if wall {
+            // A failed optional XDP verifier must not take down socket
+            // enforcement. These are fresh object loads, prior to attach.
+            load(WallPrograms::Complete).or_else(|_| load(WallPrograms::Socket))?
+        } else {
+            load(WallPrograms::Off)?
         };
         let mut anchors = Anchors::open()?;
         if guard {
@@ -340,6 +391,7 @@ impl Plane {
         put(&obj, "self_protect_cfg", &ZERO, &cfg)?;
         let priority = Lane::open(&obj, "rb_priority")?;
         let telemetry = Lane::open(&obj, "rb_telemetry")?;
+        let mut wall = wall.then(|| wall::Wall::open(&obj)).transpose()?;
         let cg = File::open("/sys/fs/cgroup")?;
         let mut links = Vec::new();
         // Never combine entry and return probes from different mechanisms.
@@ -373,12 +425,27 @@ impl Plane {
             ) {
                 continue;
             }
-            let link = if p.section().as_encoded_bytes().starts_with(b"cgroup/") {
+            let section = p.section().as_encoded_bytes();
+            if section == b"xdp" {
+                // Single-slot device links live with this daemon. Never
+                // displace an existing XDP owner on a service restart.
+                continue;
+            }
+            let link = if section.starts_with(b"cgroup/")
+                || section.starts_with(b"cgroup_skb/")
+                || section == b"sockops"
+            {
                 p.attach_cgroup(cg.as_raw_fd())
             } else {
                 p.attach()
             };
-            links.push(link.map_err(|e| Error::other(format!("attach {:?}: {e}", p.name())))?);
+            let link = link.map_err(|e| Error::other(format!("attach {:?}: {e}", p.name())))?;
+            if p.name().as_encoded_bytes().starts_with(b"wall_")
+                && !handover::native_link(link.as_fd())
+            {
+                return Err(bad("HearthWall requires native links"));
+            }
+            links.push(link);
         }
         let udp_reporting = !observers.is_empty() && udp::enable(&obj).is_ok();
         if udp_reporting {
@@ -404,8 +471,13 @@ impl Plane {
                 key[4..].copy_from_slice(&id.to_ne_bytes());
                 put(&obj, "protected_bpf_objs", &key, &1u32.to_ne_bytes())
             };
-            for m in obj.maps() {
-                protect(1, m.info().map_err(Error::other)?.info.id)?;
+            // libbpf can keep a non-BPF placeholder FD for a map
+            // disabled before load. Only actual maps have kernel IDs.
+            for m in obj.maps().filter(|m| m.autocreate()) {
+                let info = m
+                    .info()
+                    .map_err(|e| Error::other(format!("inspect map {:?}: {e}", m.name())))?;
+                protect(1, info.info.id)?;
             }
             for link in &links {
                 let info = link.info().map_err(Error::other)?;
@@ -424,8 +496,12 @@ impl Plane {
                 return Err(bad("daemon identity check failed"));
             }
         }
+        if let (Some(wall), Some(mode)) = (&mut wall, wall_mode) {
+            wall.set_mode(&obj, mode)?;
+        }
         Ok(Self {
             _links: links,
+            wall,
             udp_reporting,
             udp_session: udp_session && udp_reporting,
             priority,
@@ -1749,6 +1825,48 @@ mod tests {
             assert!(object.progs().any(|p| p.name() == program));
         }
     }
+    #[test]
+    fn private_wall_object_is_bounded_and_optional() {
+        let object = ObjectBuilder::default().open_memory(ELF).unwrap();
+        for (name, limit) in [
+            ("hw_samples", 4 * 1024 * 1024),
+            ("hw_scratch", 1),
+            ("hw_taints", 8192),
+            ("hw_rules", 4096),
+            ("hw_flows", 16384),
+            ("hw_outgoing", 8192),
+            ("hw_neighbors", 1),
+            ("hw_empty", 1024),
+        ] {
+            let map = object.maps().find(|m| m.name() == name).unwrap();
+            assert_eq!(map.max_entries(), limit, "{name}");
+            assert!(!WallPrograms::Off.includes(name));
+            assert_eq!(
+                WallPrograms::Socket.includes(name),
+                !matches!(name, "hw_neighbors" | "hw_empty")
+            );
+            assert!(WallPrograms::Complete.includes(name));
+        }
+        for name in [
+            "wall_mmap",
+            "wall_mprotect",
+            "wall_setuid",
+            "wall_receive",
+            "wall_create",
+            "wall_connect",
+            "wall_send",
+            "wall_ingress",
+            "wall_egress",
+            "wall_sockops",
+            "wall_xdp",
+        ] {
+            assert!(object.progs().any(|p| p.name() == name));
+            assert!(!WallPrograms::Off.includes(name));
+            assert_eq!(WallPrograms::Socket.includes(name), name != "wall_xdp");
+            assert!(WallPrograms::Complete.includes(name));
+        }
+    }
+
     #[test]
     fn only_reader_denials_can_cover_multiple_links() {
         for usage in [ImageUse::Grant, ImageUse::Reader] {

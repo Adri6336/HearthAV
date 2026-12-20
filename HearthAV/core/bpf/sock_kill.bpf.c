@@ -20,6 +20,30 @@ int audit_tasks(struct bpf_iter__task *it) {
     }
     return 0;
 }
+// This optional iterator is loaded on demand for a Strict escalation.
+// It has no maps or side effects. A targeted link requests a single
+// leader. Never round start_boottime to the ticks exported by procfs.
+struct hw_task_record { __u64 start, cgroup; __u32 uid, pid; };
+_Static_assert(sizeof(struct hw_task_record) == 24, "HearthWall task ABI");
+SEC("iter/task")
+int hw_verify_task(struct bpf_iter__task *it) {
+    struct task_struct *task = it->task;
+    if (!task || task->pid != task->tgid || task->tgid <= 1 || !task->mm ||
+        task->exit_state || (task->flags & 4)) return 0; // PF_EXITING
+    const struct cred *cred = task->real_cred;
+    if (!cred) return 0;
+    __u32 uid = cred->uid.val;
+    if (uid < 1000 || uid >= 60000 || uid != cred->euid.val ||
+        uid != cred->suid.val || uid != cred->fsuid.val) return 0;
+    struct hw_task_record row = {
+        .start=task->start_boottime,.uid=uid,.pid=task->tgid,
+        .cgroup=BPF_CORE_READ(task,cgroups,dfl_cgrp,kn,id)
+    };
+    if (row.cgroup > 1 && row.start)
+        bpf_seq_write(it->meta->seq,&row,sizeof(row));
+    return 0;
+}
+
 SEC("iter/bpf_prog")
 int audit_progs(struct bpf_iter__bpf_prog *it) {
     struct bpf_prog *prog = it->prog;

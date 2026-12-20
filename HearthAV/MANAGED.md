@@ -1,6 +1,6 @@
 # Managed protection in a disposable Linux guest
 
-**Release on hold.** This is the dev6.1 implementation of parts of the [defensive audit](DEFENSE-AUDIT.md). Keep the guest disconnected, take a snapshot and test a separate administrator console and bootable recovery media first. Enrolling a machine can prevent login and block network access. Use inert files and test accounts. The script-free development packages enable no units by themselves.
+**Release on hold.** The dev6.4.2 desktop and dev6.4 core sources extend the dev6.1 implementation of parts of the [defensive audit](DEFENSE-AUDIT.md) with optional [HearthWall and HearthGate policies](HEARTH-DEFENSES.md). Keep the guest disconnected, take a snapshot and test a separate administrator console and bootable recovery media first. Enrolling a machine can prevent login and block network access. Use inert files and test accounts. The script-free development packages enable no units by themselves.
 
 ## What counts as ready
 
@@ -40,7 +40,9 @@ Use canonical JSON for the policy, trust configuration and emergency approval. E
 | `listeners` | Unique reviewed non-loopback TCP and UDP ports such as `tcp/22`, or an empty list. This approves an inventory and grants no network access. It cannot identify a process or validate its login settings. |
 | `readers` | Up to eight objects with `path`, `package` and `sha256` for [supported native interpreters](core/bpf/README.md#managed-activation-checks). Include every canonical image reported by `inventory` in `required_readers`. The installer checks the system shell, system Python, login shells and supported runtimes in `/usr/bin`. |
 | `accounts` | One object per supported interactive local account containing numeric `uid`, `name` and `grants`. Each grant contains `path`, `package`, `sha256` and one `scope`. Supply 1 to 16 grants per user. |
-| `configuration` | An object, empty by default. Optional keys are `upgrade.pub`, `apps`, `zones`, `feed` and `journal`. Each value holds the reviewed ASCII file contents including final LF. See the [configuration formats](UNIFIED.md#configuration-in-a-disposable-guest). Use a separate maintenance key for planned upgrades. |
+| `configuration` | An object, empty by default. Optional keys are `upgrade.pub`, `apps`, `zones`, `feed`, `journal`, `wall`, `wall-neighbors` and `gate`. Each value holds at most 4 KiB of reviewed ASCII file contents including final LF. See the [configuration formats](UNIFIED.md#configuration-in-a-disposable-guest). Use a separate maintenance key for planned upgrades. |
+
+The dev6.4.2 desktop and dev6.4 core sources support [HearthWall and HearthGate](HEARTH-DEFENSES.md). Omit their configuration keys to leave them off. Supply Gate paths under the enrolled account’s own `/home/NAME/` directory. A configured defense must be active, healthy and match its policy for admission. A `strict` Wall request runs in shadow for the pre-enrollment trial. It requires retained coverage and a confirmed Strict or Lockdown firewall for managed operation. Verify every pinned interface after network changes. Managed policy disables runtime rollout, flow release and Gate exceptions.
 
 **Compatibility warning** — With a reader roster, the guarded trial restricts direct execution and file-backed executable mappings even before enrollment. Expect user-installed AppImages and native extensions in virtual environments to fail. Keep general interpreters out of grants. Test the packaged scanner, the login shell, accessibility software and every required application before enabling admission.
 

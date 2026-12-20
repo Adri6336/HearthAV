@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: GPL-2.0-only
+use super::*;
+
+// Exercise the production event decoder, private sample decoder, scorer and
+// daemon planner together. The records are synthetic and never open sockets.
+#[test]
+#[allow(clippy::indexing_slicing)]
+fn wire_evidence_to_response_respects_rollout_and_loss() -> Result<()> {
+    use hearth_abi::{Class, AGENT, DOWNLOAD, MEMFD, V2_SIZE, WALL_HEADER};
+    let mut frame = [0; V2_SIZE];
+    frame[..8].copy_from_slice(&SECOND.to_le_bytes());
+    for (pos, value) in [(8, 3), (24, 4), (32, 5), (48, 6), (56, 7)] {
+        frame[pos] = value;
+    }
+    frame[60] = Kind::Exec as u8;
+    frame[68..72].copy_from_slice(&1000u32.to_le_bytes());
+    let exec = Event::parse(&frame)?;
+    frame[60] = Kind::Open as u8;
+    frame[64] = Class::Credential as u8;
+    let opened = Event::parse(&frame)?;
+    let mut wire = [0; WALL_HEADER];
+    wire[..8].copy_from_slice(&(2 * SECOND).to_le_bytes());
+    wire[32..40].copy_from_slice(&(3u64 ^ (6 << 32)).to_le_bytes());
+    for (pos, value) in [
+        (8, 3),
+        (16, 4),
+        (24, 8),
+        (40, 5),
+        (48, 7),
+        (60, 6),
+        (68, 33),
+        (104, 80),
+        (106, 99),
+        (108, 6),
+        (110, 2),
+        (111, 2),
+        (122, 1),
+    ] {
+        wire[pos] = value;
+    }
+    wire[56..60].copy_from_slice(&1000u32.to_le_bytes());
+    wire[72..76].copy_from_slice(&[169, 254, 169, 254]);
+    wire[88..92].copy_from_slice(&[10, 0, 0, 4]);
+    for (mode, rollout, flags, level, ttl) in [
+        (Mode::Shadow, WallMode::Shadow, MEMFD, Level::Observe, 0),
+        (
+            Mode::Autonomous,
+            WallMode::Autonomous,
+            MEMFD,
+            Level::Sever,
+            120,
+        ),
+        (
+            Mode::Strict,
+            WallMode::Strict,
+            DOWNLOAD,
+            Level::Throttle,
+            30,
+        ),
+        (Mode::Strict, WallMode::Strict, MEMFD, Level::Freeze, 120),
+    ] {
+        wire[64..68].copy_from_slice(&(flags | AGENT).to_le_bytes());
+        let packet = WallSample::decode(&wire)?;
+        let mut engine = Engine::new(mode);
+        let registry = Responses::default();
+        let plan = |d: &Decision| registry.plan(d, rollout, packet.ts, Duration::ZERO);
+        for lost in [false, true] {
+            if lost {
+                engine.telemetry_lost();
+            }
+            engine.event(&exec);
+            engine.event(&opened);
+            engine.sample(&packet);
+            let d = engine.pop().ok_or("sample produced no decision")?;
+            if lost || level == Level::Observe {
+                assert_eq!(d.level, Level::Observe);
+                assert!(plan(&d).is_none());
+            } else {
+                assert_eq!(d.level, level);
+                let applied = plan(&d).ok_or("missing plan for attributed flow")?;
+                assert_eq!(applied.target, packet.target());
+                assert_eq!(applied.ttl, Duration::from_secs(ttl));
+                assert_eq!(
+                    applied.action == WallAction::Throttle,
+                    level == Level::Throttle
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn rollout_requires_confirmed_policy_and_strict_requires_retained_managed_coverage() {
+    let mut wall = Wall {
+        requested: WallMode::Autonomous,
+        loaded: true,
+        ..Default::default()
+    };
+    let mut state = Coverage::default();
+    assert_eq!(wall.selected(state), WallMode::Shadow);
+    state.confirmed = Some(Profile::Shadow);
+    assert_eq!(wall.selected(state), WallMode::Shadow);
+    state.confirmed = Some(Profile::Balanced);
+    assert_eq!(wall.selected(state), WallMode::Autonomous);
+    state.pending = true;
+    assert_eq!(wall.selected(state), WallMode::Shadow);
+    state.pending = false;
+    wall.requested = WallMode::Strict;
+    for managed in [false, true] {
+        for retained in [false, true] {
+            state.managed = managed;
+            state.retained = retained;
+            for p in [
+                Profile::Strict,
+                Profile::Lockdown,
+                Profile::Server,
+                Profile::Shadow,
+                Profile::Balanced,
+            ] {
+                state.confirmed = Some(p);
+                let expected =
+                    if managed && retained && matches!(p, Profile::Strict | Profile::Lockdown) {
+                        WallMode::Strict
+                    } else {
+                        WallMode::Shadow
+                    };
+                assert_eq!(wall.selected(state), expected);
+            }
+        }
+    }
+    state.confirmed = Some(Profile::Strict);
+    state.degraded = true;
+    assert_eq!(wall.selected(state), WallMode::Shadow);
+    state.degraded = false;
+    wall.effective = WallMode::Strict;
+    wall.lost();
+    assert_eq!(wall.selected(state), WallMode::Shadow);
+    wall.requested = WallMode::Autonomous;
+    assert_eq!(wall.selected(state), WallMode::Shadow);
+    wall.loaded = false;
+    assert_eq!(wall.selected(state), WallMode::Off);
+}
+
+#[test]
+fn status_is_account_scoped_and_combined_evidence_cannot_promote_a_card() -> Result<()> {
+    let mut wall = Wall {
+        requested: WallMode::Shadow,
+        effective: WallMode::Shadow,
+        loaded: true,
+        engine: Some(Engine::default()),
+        ..Default::default()
+    };
+    wall.accounts.entry(1000).or_default().reviews = 123;
+    assert_eq!(wall.status_for(1000).get("reviews"), Some(&json!(123)));
+    assert_eq!(wall.status_for(1001).get("reviews"), Some(&json!(0)));
+    let text = wall.summary(WallStats::default(), 0)?;
+    assert!(!text.contains("1000"));
+    assert!(!text.contains("123"));
+    let card = Card::default();
+    assert_eq!(evidence(&card, Hints::default()), record(&card));
+    let mut body = evidence(
+        &card,
+        Hints {
+            tls_mismatch: true,
+            network_burst: true,
+        },
+    );
+    assert_eq!(
+        body.as_object_mut().and_then(|m| m.remove("wall")),
+        Some(json!({"tls_mismatch":true,"network_burst":true}))
+    );
+    assert_eq!(body, record(&card));
+    Ok(())
+}
+
+#[test]
+fn broken_capture_disables_action_but_malformed_packets_do_not() {
+    let mut counters = WallStats {
+        malformed: 1,
+        ..Default::default()
+    };
+    assert!(complete_samples(counters));
+    counters.dropped = 1;
+    assert!(!complete_samples(counters));
+    counters.dropped = 0;
+    counters.rejected = 1;
+    assert!(!complete_samples(counters));
+}
+
+#[test]
+fn no_ambiguous_serial_or_rollout() {
+    for invalid in [
+        "",
+        "0",
+        "01",
+        "-1",
+        " 1",
+        "+1",
+        "1 ",
+        "18446744073709551616",
+    ] {
+        assert!(serial(invalid).is_err());
+    }
+    assert_eq!(serial(&u64::MAX.to_string()).ok(), Some(u64::MAX));
+    for invalid in ["", "enabled", "strict\n", "autonomous ", "--off"] {
+        assert!(parse_mode(invalid).is_err());
+    }
+    for mode in [
+        WallMode::Off,
+        WallMode::Shadow,
+        WallMode::Autonomous,
+        WallMode::Strict,
+    ] {
+        assert_eq!(parse_mode(name(mode)).ok(), Some(mode));
+    }
+}

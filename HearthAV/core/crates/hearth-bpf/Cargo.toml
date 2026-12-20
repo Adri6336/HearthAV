@@ -8,6 +8,7 @@ license = "GPL-2.0-only"
 live = ["dep:libbpf-rs", "dep:libc", "dep:libbpf-sys", "dep:nix", "dep:sha2"]
 
 [dependencies]
+hearth-abi = { path = "../hearth-abi" }
 hearth-policy = { path = "../hearth-policy" }
 libbpf-rs = { version = "0.26", optional = true }
 libbpf-sys = { version = "1.6", optional = true }
@@ -16,7 +17,7 @@ nix = { version = "0.30", features = ["socket", "uio", "fs"], optional = true }
 sha2 = { version = "0.10", optional = true }
 
 [dev-dependencies]
-hearth-abi = { path = "../hearth-abi" }
+hearth-wall = { path = "../hearth-wall" }
 
 [[example]]
 name = "plane-probe"
@@ -24,4 +25,8 @@ required-features = ["live"]
 
 [[example]]
 name = "loss-probe"
+required-features = ["live"]
+
+[[example]]
+name = "wall-probe"
 required-features = ["live"]

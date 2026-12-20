@@ -21,19 +21,20 @@ struct inode {
     unsigned int i_generation;
     struct { unsigned int val; } i_uid;
 };
-struct file { struct path f_path; struct inode *f_inode; unsigned int f_mode, f_flags; };
+struct file { struct path f_path; struct inode *f_inode; unsigned int f_mode, f_flags; void *private_data; };
 struct linux_binprm { struct file *file; };
 struct signal_struct { struct { int counter; } live; };
 struct mm_struct { struct file *exe_file; };
 struct vm_area_struct { struct file *vm_file; };
-struct cred { struct { unsigned int val; } uid; };
+struct cred { struct { unsigned int val; } uid, euid, fsuid, suid; };
 struct fs_struct { struct path root; };
 struct task_struct {
     struct fs_struct *fs;
-    unsigned int ptrace;
+    unsigned int ptrace, flags;
     const struct cred *real_cred;
     struct mm_struct *mm;
-    int pid, tgid;
+    int pid, tgid, exit_state;
+    struct css_set *cgroups;
     __u64 start_boottime;
     struct task_struct *real_parent, *group_leader;
     struct signal_struct *signal;
@@ -50,6 +51,7 @@ struct sock_common {
 };
 struct kernfs_node { __u64 id; };
 struct cgroup { struct kernfs_node *kn; };
+struct css_set { struct cgroup *dfl_cgrp; };
 struct sock_cgroup_data { struct cgroup *cgroup; };
 struct sock { struct sock_common __sk_common; struct sock_cgroup_data sk_cgrp_data; unsigned short sk_protocol; struct { unsigned int val; } sk_uid; };
 struct socket { short type; struct sock *sk; };

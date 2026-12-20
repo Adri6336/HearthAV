@@ -16,7 +16,7 @@ import sys
 import tempfile
 import time
 
-RELEASE = "4.1.0~rc2~dev6.4.1"
+RELEASE = "4.1.0~rc2~dev6.4.2"
 SYSUSERS = "usr/lib/sysusers.d/hearthav.conf"
 LIB = "usr/lib/hearthav"
 MANIFEST = "usr/share/hearthav/integrity.json"
@@ -35,8 +35,12 @@ UNIFIED_COMMANDS = {"usr/bin/hearth-sandbox", "usr/bin/hearth-ctl"} | {
     CORE_LIB+"/"+name for name in ("hearthd", "hearth-recovery", "hearth-feedd", "hearth-scan-worker", "hearth-desk")}
 UNIFIED_FILES = UNIFIED_COMMANDS | {CORE_DOC+"/README", CORE_DOC+"/copyright",
     "usr/lib/sysusers.d/hearthd.conf"} | {"usr/lib/systemd/system/"+name for name in (
-    "hearthav-job@.service", "hearthd.service", "hearth-recovery.service", "hearth-feedd.service",
+    "hearthav-job@.service", "hearthd.service", "hearth-recovery.service", "hearth-gate.service", "hearth-feedd.service",
     "hearth-feedd.timer", "hearth-agent.slice", "hearth-journal.socket", "hearth-journal@.service", "hearth-online@.service")}
+GATE_UNIT = "usr/lib/systemd/system/hearth-gate.service"
+# The signed dev6.1 unified package predates the optional companion. Only
+# its exact previous service may use the shorter inventory during upgrades.
+PRE_GATE_UNIT_SHA = "e9434c08e6e5dd18c24ecf22e9867123fe56c958501590854d3971faf0f457b8"
 CORE_ROLES = {"sensor": ("sensor", "all", "Kernel event stream connected"),
               "protect": ("guard", "main", "Core file and executable mapping policy active")}
 CORE_UID = re.compile(r"[1-9][0-9]{3}|[1-5][0-9]{4}")
@@ -337,6 +341,9 @@ def verify_core(root=Path("/"), owner=0):
                 raise ValueError("invalid inventory entry")
             expected[name] = digest
         inventory = UNIFIED_FILES if CORE_LIB+"/hearthd" in expected else CORE_FILES
+        if (inventory == UNIFIED_FILES and GATE_UNIT not in expected
+                and expected.get("usr/lib/systemd/system/hearthd.service") == PRE_GATE_UNIT_SHA):
+            inventory = UNIFIED_FILES - {GATE_UNIT}
         if expected.keys() != inventory:
             raise ValueError("incomplete inventory")
     except (ValueError, OSError):
@@ -361,7 +368,7 @@ def verify_core(root=Path("/"), owner=0):
             failures.append(dict(path=CORE_LIB, cause="unexpected_entries"))
     except (ValueError, OSError):
         failures.append(dict(path=CORE_LIB, cause="directory_access"))
-    return {"manifest": sha(raw), "failures": failures, "unified": inventory == UNIFIED_FILES}
+    return {"manifest": sha(raw), "failures": failures, "unified": CORE_LIB+"/hearthd" in inventory}
 
 
 def unified_proof(pin, raw):
@@ -705,6 +712,9 @@ def managed_status(status):
                 or status.get("browser", {}).get("gaps") or data.get("zones_unavailable")
                 or data.get("mode") != "lsm" or data.get("file_policy") is not True
                 or data.get("control") is not True or data.get("partial") is not False
+                or any(not isinstance(data[k], dict) or (data[k].get("configured") is not False and
+                       (data[k].get("active") is not True or data[k].get("healthy") is not True))
+                       for k in ("wall", "gate") if k in data)
                 or data.get("profile") not in ("strict", "lockdown") or data.get("pending") is not False
                 or readiness(health()) != "ready" or os.getuid() not in managed_roster()
                 or not managed_lease(generation)):

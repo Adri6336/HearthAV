@@ -2,6 +2,8 @@
 
 **Use a disposable x86-64 Linux guest with a local console.** Desktop `4.1.0~rc2~dev6.4.1` and unified core `0.2.0~dev6.1` are preview builds. [Verify the current installer and packages](VERIFY.md) before use. See the [managed evaluation guide](MANAGED.md) for the signed bundle format, account coverage, boot requirements, restrictions and outstanding tests. The measurements and release comparison below describe the previous dev5.2 evaluation. The original 4.0.0 files and their key remain in [Git history](https://github.com/Adri6336/HearthAV/tree/399deee849f44ef786690f7dece060fd33aab982).
 
+The [dev6.4.2 integration guide](HEARTH-DEFENSES.md) covers HearthWall and HearthGate in the updated sources. Build both components together. Existing signed installers and the historical measurements below predate the new checks. Use the individual reports to verify coverage.
+
 ### Checking file and network enforcement in the updated sources
 
 See the [defensive audit and rollout plan](DEFENSE-AUDIT.md) for changes since the dev5.2 package evaluation. Rebuild both components for these checks. As the enrolled account, use `hearth-ctl status` for a description or `hearth-ctl status --require-enforcement` for a read-only test. The latter exits successfully only when this account has a verified kernel file policy with an available home and the controller reports a blocking profile with no pending change. An older daemon, a missing account, Preview, safe mode and a pending trial cannot pass. Balanced passes the firewall check even though ordinary outbound traffic is allowed.
@@ -40,7 +42,7 @@ printf 'profile = "balanced"\n' | "$work/unified/usr/bin/hearth-ctl" diff -
 
 Omitting `--unified` builds the legacy core. Both variants own the same package name. Keep one variant per guest. The unified builder uses a fresh Cargo output directory and an offline, locked release build. The release profile uses overflow checks, thin LTO, abort-on-panic and stripped symbols. The core package contains the systemd units and a sysusers file. It has no maintainer scripts and enables no service.
 
-The following optional checks need PyGObject, GTK 3, Xvfb, D-Bus, binutils and a directory containing just one trusted local build of each package. The release test extracts the packages and executes their offline preview and scan worker. Run only on trusted binaries.
+The following optional checks need PyGObject, GTK 3, Xvfb, D-Bus, binutils and a directory containing just one trusted local build of each package. The release test extracts the packages and checks the offline policy compiler, redacted HearthWall replay, both worker protocols and a temporary signed policy with both defenses. Run only on trusted binaries.
 
 ```sh
 xvfb-run -a /usr/bin/python3 -IB core/tests/desktop.py
@@ -62,13 +64,16 @@ Use the following settings for an unmarked trial only. The [managed workflow](MA
 
 Start with a snapshot and keep the console available. Avoid remote-only testing. The examples below refer to the **guest**. The development packages have no production upgrade or removal procedure. Revert the guest snapshot after testing.
 
-The service runs as the static `hearthd` system account with CAP_BPF, CAP_PERFMON and CAP_NET_ADMIN. Provision both `hearthd` and `hearth-feedd` from the packaged sysusers file, reload the guest service manager and stop legacy per-user loaders before starting `hearthd.service`. The runtime directory needs POSIX ACLs. Use root-owned configuration files under a root-owned `/etc/hearthd` with no group or other write permissions. Ordinary files are limited to 4 KiB unless a component states otherwise.
+The service runs as the static `hearthd` system account with CAP_BPF, CAP_PERFMON and CAP_NET_ADMIN. Provision `hearthd`, `hearth-feedd` and `hearth-gate` from the packaged sysusers file, reload the guest service manager and stop legacy per-user loaders before starting `hearthd.service`. The runtime directory needs POSIX ACLs. Use root-owned configuration files under a root-owned `/etc/hearthd` with no group or other write permissions. Ordinary files are limited to 4 KiB unless a component states otherwise.
 
 | File | Meaning and default |
 | --- | --- |
 | `enroll` | Required. List 1 to 64 distinct desktop UIDs from 1000 through 59999 separated by whitespace. Verify account ownership first. |
 | `kernel` | Default `lsm` requires observed BPF LSM readiness. `cgroup` has reduced network coverage and no kernel file policy. `firewall` skips BPF and requires firewall control. `guarded` adds experimental self-protection to LSM. |
 | `firewall` | Only `enabled` opens the controller. With no confirmed revision there is no initial HearthAV firewall policy. |
+| `wall` | Off by default. Use `shadow` to observe, `autonomous` for verified flow responses or `strict` for [managed controls](HEARTH-DEFENSES.md#limit-or-reverse-a-response). Requires BPF LSM. |
+| `wall-neighbors` | Optional [reviewed Ethernet pins](HEARTH-DEFENSES.md#administrator-settings-and-reports) with Wall enabled. Up to 96 KiB unmanaged or 4 KiB managed. |
+| `gate` | Off by default. List the enrolled UID, `shadow` or `enforce`, and the full path of each [watched directory](HEARTHGATE.md). |
 | `grants-UID` | Omit to leave file enforcement off. Each line names a scope and a trusted absolute executable path. Supported scopes are `ssh`, `gnupg`, `cloud`, `browser`, `documents`, `developer` and `startup`. Missing grants can block normal programs once enforcement is enabled. |
 | `scan` | Only the exact line `on-demand` ending in a newline in a mode 0644 file selects YARA-X first for the managed background monitor. A negative fast check may skip signatures. Keep this off for full background checks. |
 | `package.index` | Optional, separately bounded [package ownership evidence](core/crates/hearth-fusion/README.md#optional-package-context). Regenerate after changes. Ownership cannot authorize execution. |
@@ -90,9 +95,9 @@ The firewall maintains separate IPv4 and IPv6 meters. Repeated abuse escalates f
 
 The [endpoint guide](core/crates/hearth-netlink/README.md#protecting-a-custom-ssh-or-vpn-connection) shows how to declare a fixed VPN peer and a nonstandard SSH port. Check both directions and new connections before confirming Strict or Lockdown. Update endpoints before a network change. A VPN with a roaming peer or private DNS may need different settings. The controller preserves recognized kernel ban and history sets across ordinary updates. Reboots, incompatible table layouts and repair of untrusted mutations can clear them.
 
-The [system service](core/bpf/README.md#service-restart-and-administrator-recovery) stores live BPF link descriptors and associated inode references with PID 1 during restart. The old generation remains attached while a replacement loads, probes its hooks and publishes policy. A successful handover releases the old generation. This implementation uses the systemd descriptor store instead of filesystem pins. It requires working manager support. A manual daemon process has no such retention.
+The [system service](core/bpf/README.md#service-restart-and-administrator-recovery) stores live BPF link descriptors and associated inode references with PID 1 during restart. The old generation remains attached while a replacement loads, probes its hooks and publishes policy. A successful handover releases the old generation. [HearthWall's Ethernet links](core/bpf/HEARTHWALL.md#ethernet-limits) and [HearthGate's permission checks](HEARTHGATE.md#interpret-a-decision) can have a coverage gap during a restart. Check both reports again after replacement. This implementation uses the systemd descriptor store instead of filesystem pins. It requires working manager support. A manual daemon process has no such retention.
 
-An intentional full stop releases the kernel links and leaves the last active nftables table in place. Three starts are allowed in twelve minutes, including manual restarts. Repeated startup failure releases the links and invokes recovery for the last confirmed firewall policy. An unconfirmed policy is discarded on restart. A normal boot reloads policy from disk after service startup. For guest recovery, `hearth.safemode=1` or `avfw.safemode=1` skips BPF. With HearthAV firewall control explicitly enabled, recovery installs a minimal input policy for loopback, established and related traffic, ICMP, DHCP and SSH on TCP 22. It can interrupt custom SSH ports and VPN access. Use the local console. The next normal boot rechecks the saved configuration.
+An intentional full stop releases the kernel links and leaves the last active nftables table in place. The current daemon unit allows five starts in twelve minutes, including manual restarts. The separate Gate unit allows five starts in two minutes. Repeated startup failure releases the links and invokes recovery for the last confirmed firewall policy. An unconfirmed policy is discarded on restart. A normal boot reloads policy from disk after service startup. For guest recovery, `hearth.safemode=1` or `avfw.safemode=1` skips BPF. With HearthAV firewall control explicitly enabled, recovery installs a minimal input policy for loopback, established and related traffic, ICMP, DHCP and SSH on TCP 22. It can interrupt custom SSH ports and VPN access. Use the local console. The next normal boot rechecks the saved configuration.
 
 ### Signed maintenance window
 
