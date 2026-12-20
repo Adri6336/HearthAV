@@ -19,7 +19,8 @@ AWS = "example/.aws/credentials"
 GIT = "example/.git-credentials"
 PAIR = ("example/profile/key4.db", "example/profile/logins.json")
 POSITIVE = [SSH, AWS, *PAIR]
-CONTROL = POSITIVE + [f"example/notes/item-{n}.txt" for n in range(16)]
+MIXED_POSITIVE = POSITIVE + [f"example/notes/item-{n}.txt" for n in range(16)]
+CONTROL = [*PAIR] + [f"example/notes/item-{n}.txt" for n in range(18)]
 LABEL = b"Inert HearthAV test label. No credentials.\n"
 
 
@@ -97,7 +98,7 @@ class ArchiveStores(unittest.TestCase):
             with self.subTest(names=names):
                 self.assertFalse(detects(archive(names)))
 
-    def test_backup_controls_and_concentration_threshold(self):
+    def test_backup_controls_and_mixed_collections(self):
         # Single-family or under-threshold backups stay quiet; dummy filler
         # files cannot dilute a >=3-family credential exfiltration bundle.
         for names in ([f"copy-{n}/" + SSH for n in range(12)] + [AWS],
@@ -108,7 +109,9 @@ class ArchiveStores(unittest.TestCase):
                 self.assertFalse(detects(archive(names)))
         # Multi-family credential bundles (SSH + AWS + browser/git) are caught
         # even when padded with unrelated dummy files (anti-dilution hardening).
-        self.assertTrue(detects(archive(CONTROL)))
+        self.assertTrue(detects(archive(MIXED_POSITIVE)))
+        self.assertFalse(detects(archive(CONTROL)))
+        self.assertEqual(len(MIXED_POSITIVE), len(CONTROL))
         boundary = [SSH, GIT, AWS, "one", "two", "three"]
         self.assertTrue(detects(archive(boundary)))
         self.assertTrue(detects(archive([*boundary, "four"])))
@@ -161,7 +164,7 @@ class ArchiveStores(unittest.TestCase):
         # With a complete sample, every access must stay inside that sample.
         rng = random.Random(19)
         with patch.object(os, "pread", side_effect=AssertionError("outside sample")):
-            for paths in (POSITIVE, CONTROL):
+            for paths in (POSITIVE, MIXED_POSITIVE, CONTROL):
                 raw = archive(paths, comment=b"metadata")
                 for _ in range(2048):
                     altered = bytearray(raw)
