@@ -1,11 +1,10 @@
 #!/usr/bin/python3 -IB
 # SPDX-License-Identifier: GPL-2.0-only
 """Inert lifecycle controls. Worker actions, services and delivery are simulated."""
-from contextlib import closing, contextmanager, ExitStack, redirect_stderr, redirect_stdout
+from contextlib import closing, contextmanager, ExitStack, redirect_stdout
 import io
 import os
 from pathlib import Path
-import runpy
 import sqlite3
 import sys
 import tempfile
@@ -428,3 +427,60 @@ class OptionalSound(Private):
         complete.assert_called_once_with(False)
         self.assertIsNone(scope.handle)
         window.result.set_text.assert_called_once_with(scanner.LOW_SCAN_MEMORY)
+
+
+class ManualStartup(Private):
+    def setUp(self):
+        super().setUp()
+        import desktop
+        self.start = desktop.Window.start
+        self.window = Mock(job=None, busy=False, offline_busy=False, actions=[Mock()])
+        self.cue = self.stack.enter_context(patch.object(voices, "play"))
+        self.activity = self.stack.enter_context(patch.object(desktop.alloy, "activity"))
+        self.launch = self.stack.enter_context(patch.object(desktop.subprocess, "Popen"))
+
+    def idle(self):
+        self.assertIsNone(self.window.job)
+        self.window.read.assert_not_called()
+        self.window.cancel.show.assert_not_called()
+        self.window.actions[0].set_sensitive.assert_not_called()
+        self.cue.assert_not_called()
+        self.activity.assert_not_called()
+
+    def test_no_child_without_a_reader(self):
+        for action, failure in (("scan", RuntimeError("Thread unavailable")), ("self-test", OSError("Busy"))):
+            with self.subTest(action=action), patch.object(threading.Thread, "start", side_effect=failure):
+                self.start(self.window, action)
+                self.launch.assert_not_called()
+                self.idle()
+                self.assertIn("try again", self.window.result.set_text.call_args[0][0])
+
+    def test_delayed_reader_from_a_failed_launch_cannot_claim_a_retry(self):
+        readers = []
+        child = Mock()
+        self.launch.side_effect = [OSError("Launch interrupted"), child]
+        path = str(self.home / "document")
+        with patch.object(threading.Thread, "start", autospec=True, side_effect=readers.append):
+            self.start(self.window, "self-test")
+            self.idle()
+            self.assertIn("Launch interrupted", self.window.result.set_text.call_args[0][0])
+            self.start(self.window, "scan", path)
+        self.assertIs(self.window.job, child)
+        self.assertEqual(self.launch.call_count, 2)
+        self.assertEqual(self.launch.call_args[0][0][1:], ["scan", path])
+        self.window.cancel.show.assert_called_once_with()
+        self.window.actions[0].set_sensitive.assert_called_once_with(False)
+        self.activity.assert_called_once_with(self.window.spinner, True)
+        self.cue.assert_called_once_with("scan-start")
+        self.assertEqual(len(readers), 2)
+        for index, reader in enumerate(readers):
+            reader.start()
+            reader.join(2)
+            self.assertFalse(reader.is_alive())
+            if not index:
+                self.window.read.assert_not_called()
+        self.window.read.assert_called_once_with(child)
+
+
+if __name__ == "__main__":
+    unittest.main()
