@@ -102,3 +102,31 @@ it before opening holdout and report any deviations.
   simulation average. It does not account for task choice, input delivery
   or device diversity. Avoid treating a fixed synthetic design as a
   population sample or propagating its uncertainty to real systems.
+
+## Discovery and freeze before holdout
+
+Protocol `d7566d5`, generator `afa9cdf` and runtime `e060d69`. On CPython
+3.10.12 the [discovery output](../benchmarks/hearth-specificity-discovery.jsonl)
+was byte-identical for hash seeds 0 and 137. The functional checks passed
+at all three settings. The initial major request on every affected task
+had the time-weighted score reason (`wald_sprt`). All three settings agreed
+on the binary outcome of all 1,536 tasks. Each gave the following totals.
+
+| Task context | All tasks | Exposed | With a major request | Total requests |
+| --- | ---: | ---: | ---: | ---: |
+| Interactive | 768 | 260 | 49 | 49 |
+| Background | 768 | 522 | 407 | 502 |
+| Total | 1,536 | 782 | 456 | 551 |
+
+Counting tasks before selection gave 29.69% with a request, versus 58.31%
+among exposed tasks. The Monte Carlo bound for the all-task fraction is
+±3.47 percentage points. The 10,452 delivered records include 9,216 for
+the full archive task alone. Treating records as independent trials would
+give that workflow disproportionate weight.
+
+All 24 exposure checks passed. The largest difference, for the organizer
+in the largest library, was 11 exposed tasks against 4.39 expected
+(3.28 conditional standard deviations). An independent calculation using
+the probability of drawing every visited document from the unmonitored
+set agreed with the expected counts to output rounding. Keep all draws.
+No changes to code, parameters or endpoints before opening holdout.
