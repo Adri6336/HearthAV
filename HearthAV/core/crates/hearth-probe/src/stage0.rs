@@ -621,7 +621,7 @@ struct ZipEntry {
     comp_size: u64,
     uncomp_size: u64,
     lfh_offset: u64,
-    from_cd: bool,
+    central_pos: Option<usize>,
     data_offset: Option<usize>,
 }
 
@@ -788,7 +788,7 @@ fn parse_zip_central_directory(
         let name_end = name_start.saturating_add(name_len);
         let extra_end = name_end.saturating_add(extra_len);
         let next_pos = extra_end.saturating_add(comment_len);
-        if name_end > cd_end {
+        if next_pos > cd_end {
             break;
         }
         let Some(name_bytes) = data.get(name_start..name_end) else {
@@ -812,7 +812,7 @@ fn parse_zip_central_directory(
             comp_size,
             uncomp_size,
             lfh_offset,
-            from_cd: true,
+            central_pos: Some(pos),
             data_offset: None,
         });
         if next_pos <= pos {
@@ -866,7 +866,7 @@ fn fallback_scan_zip_lfhs(data: &[u8], start_at: usize) -> Vec<ZipEntry> {
             comp_size,
             uncomp_size,
             lfh_offset: pos as u64,
-            from_cd: false,
+            central_pos: None,
             data_offset: Some(data_off),
         });
         if comp_size > 0 && (data_off as u64).saturating_add(comp_size) <= data.len() as u64 {
@@ -886,7 +886,8 @@ fn decompress_zip_entry(
         state.add_limit("archive:encrypted:zip".to_string());
         return None;
     }
-    let (data_off, comp_sz, uncomp_sz) = if entry.from_cd {
+    let central_crc = entry.central_pos.and_then(|pos| read_u32_le(data, pos + 16));
+    let (data_off, comp_sz, uncomp_sz) = if let Some(cd) = entry.central_pos {
         let lfh_pos_isize = (entry.lfh_offset as isize).saturating_add(prefix_delta);
         if lfh_pos_isize < 0 {
             state.add_limit("archive:zip_lfh_oob".to_string());
@@ -916,6 +917,20 @@ fn decompress_zip_entry(
                 parse_zip64_extra(extra_slice, &mut lfh_uncomp, &mut lfh_comp, None);
             }
         }
+        // Streaming writers can defer sizes and the CRC until after the payload.
+        // Always compare the flags, method and original filename bytes.
+        if read_u16_le(data, lfh_pos + 6) != Some(entry.flags)
+            || read_u16_le(data, lfh_pos + 8) != Some(entry.method)
+            || read_u16_le(data, cd + 28).map(usize::from) != Some(name_len)
+            || data.get(lfh_pos + 30..lfh_pos + 30 + name_len)
+                != data.get(cd + 46..cd + 46 + name_len)
+            || (entry.flags & 8 == 0
+                && (lfh_comp != entry.comp_size
+                    || lfh_uncomp != entry.uncomp_size
+                    || read_u32_le(data, lfh_pos + 14) != central_crc))
+        {
+            state.add_limit("archive:zip_header_mismatch".to_string());
+        }
         let c = if entry.comp_size > 0 { entry.comp_size } else { lfh_comp };
         let u = if entry.uncomp_size > 0 { entry.uncomp_size } else { lfh_uncomp };
         (d_off, c, u)
@@ -933,7 +948,10 @@ fn decompress_zip_entry(
     let comp_slice = if comp_sz == 0 {
         // A stored empty file has no payload. Never treat subsequent records
         // as its contents, even when a data descriptor cannot be resolved.
-        let descriptor = !entry.from_cd && entry.flags & 8 != 0;
+        let descriptor = entry.central_pos.is_none() && entry.flags & 8 != 0;
+        if central_crc.is_some_and(|crc| crc != 0) {
+            state.add_limit("archive:zip_crc_mismatch".to_string());
+        }
         if uncomp_sz != 0 || descriptor {
             state.add_limit("archive:zip_size_unknown".to_string());
         }
@@ -999,11 +1017,18 @@ fn decompress_zip_entry(
     };
     if decoded.is_none() && uncomp_sz != 0 {
         state.add_limit("archive:decode_failed:zip".to_string());
-    } else if entry.from_cd && decoded.as_ref().is_some_and(|out| out.len() as u64 != uncomp_sz) {
+    } else if entry.central_pos.is_some() && decoded.as_ref().is_some_and(|out| out.len() as u64 != uncomp_sz) {
         if uncomp_sz > cap as u64 {
             state.add_limit(format!("archive:member_size_capped:{cap}"));
         } else {
             state.add_limit("archive:zip_size_mismatch".to_string());
+        }
+    } else if let Some(expected) = central_crc {
+        // Consistency check on the already-bounded view. Keep partial evidence.
+        let mut crc = flate2::Crc::new();
+        crc.update(decoded.as_deref().unwrap_or_default());
+        if crc.sum() != expected {
+            state.add_limit("archive:zip_crc_mismatch".to_string());
         }
     }
     decoded
@@ -1056,6 +1081,9 @@ fn inspect_zip_bytes(
     // ZIP EOCD comment carving (comment_len > 0 after 22-byte EOCD header — closes BYP3-03c)
     if let Some((eocd_pos, _)) = eocd_info {
         let comment_len = read_u16_le(data, eocd_pos + 20).unwrap_or(0) as usize;
+        if eocd_pos.saturating_add(22 + comment_len) > data.len() {
+            state.add_limit("archive:zip_directory_incomplete".to_string());
+        }
         if comment_len >= 16 {
             let c_start = eocd_pos + 22;
             let c_end = c_start.saturating_add(comment_len).min(data.len());
@@ -1120,7 +1148,10 @@ fn inspect_zip_bytes(
         sanitized_names.push(safe_name);
     }
 
-    let cred_fams = classify_cred_families(entries.iter().map(|e| e.name.as_str()));
+    let cred_fams = classify_cred_families(
+        entries.iter().filter(|e| e.uncomp_size > 0 && !e.name.ends_with('/'))
+            .map(|e| e.name.as_str()),
+    );
     if cred_fams.len() >= 3 {
         let mut sorted: Vec<&str> = cred_fams.into_iter().collect();
         sorted.sort_unstable();
@@ -3032,7 +3063,7 @@ mod coverage_tests {
             comp_size: 0,
             uncomp_size: 0,
             lfh_offset: 0,
-            from_cd: false,
+            central_pos: None,
             data_offset: Some(0),
         };
         assert!(decompress_zip_entry(b"next", &entry, 0, &mut state).is_none());
