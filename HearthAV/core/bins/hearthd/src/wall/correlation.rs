@@ -41,7 +41,7 @@ impl<K: Copy + Ord, V: Default, const N: usize> Cache<K, V, N> {
 type Peer = (u32, u32, u64, IpAddr, u16, u8);
 #[derive(Default)]
 struct Seen {
-    request: u64,
+    requests: [u64; 8],
     packet: u64,
     waiting: bool,
 }
@@ -61,6 +61,7 @@ struct Activity {
     exec: u64,
     reviewed: bool,
     warning: u64,
+    exit: u64,
     published: bool,
 }
 
@@ -75,10 +76,31 @@ pub(super) struct Correlation {
     pub(super) joined: u64,
 }
 
-fn confirms(entry: &Seen) -> bool {
-    entry.request != 0
-        && entry.request <= entry.packet
-        && entry.packet - entry.request <= 5 * SECOND
+impl Seen {
+    fn confirms(&self, ts: u64) -> bool {
+        self.requests
+            .iter()
+            .any(|&at| at != 0 && at <= ts && ts - at <= 5 * SECOND)
+    }
+
+    fn observe(&mut self, ts: u64) -> bool {
+        self.requests.rotate_right(1);
+        if let Some(first) = self.requests.first_mut() {
+            *first = ts;
+        }
+        if self.waiting && self.confirms(self.packet) {
+            self.waiting = false;
+            return true;
+        }
+        false
+    }
+}
+
+// The supervisor timestamps the permission request before allowing it. An
+// observation newer than an exec belongs to a different launch, even if the
+// PID and inode happen to be reused by an exec of the very same image.
+fn reviewed_before(review: u64, exec: u64) -> bool {
+    review != 0 && review <= exec && exec - review <= SECOND
 }
 
 impl Correlation {
@@ -89,18 +111,15 @@ impl Correlation {
         match e.kind {
             Kind::Connect | Kind::Sendmsg if e.port > 0 && matches!(e.protocol, 6 | 17) => {
                 let Some(peer) = e.destination() else { return };
+                let peer = peer.to_canonical();
                 if peer.is_loopback() || peer.is_unspecified() {
                     return;
                 }
                 let key = (e.uid, e.pid, e.start, peer, e.port, e.protocol);
                 let record = self.peers.entry(key, &mut self.evicted);
-                let previous = record.request;
-                record.request = e.ts;
-                if record.waiting && confirms(record) {
+                if record.observe(e.ts) {
                     self.matched = self.matched.saturating_add(1);
-                    record.waiting = false;
                 }
-                record.request = previous.max(e.ts);
             }
             Kind::Exec if e.ino != 0 && e.reason == Reason::None => {
                 let entry = self
@@ -117,15 +136,20 @@ impl Correlation {
                 }
                 *state = Activity {
                     exec: e.ts,
-                    reviewed: entry.reviewed != 0 && entry.reviewed.abs_diff(e.ts) <= SECOND,
+                    reviewed: reviewed_before(entry.reviewed, e.ts),
                     ..Default::default()
                 };
-                entry.reviewed = 0;
+                if entry.reviewed <= e.ts {
+                    entry.reviewed = 0;
+                }
             }
             Kind::Exit => {
                 if let Some(task) = self.tasks.entries.get_mut(&(e.uid, e.pid, e.start)) {
-                    // Preserve a completed warning for a late gate observation.
-                    task.published |= task.warning == 0;
+                    // Queued decisions are popped after the process batch.
+                    // Accept events from before exit regardless of drain order.
+                    if e.ts >= task.exec {
+                        task.exit = e.ts;
+                    }
                 }
             }
             _ => {}
@@ -133,19 +157,24 @@ impl Correlation {
     }
 
     pub(super) fn packet(&mut self, p: &WallSample) {
-        if p.ingress || p.remote.is_loopback() || p.payload_len == 0 {
+        let remote = p.remote.to_canonical();
+        if p.ingress || remote.is_loopback() || remote.is_unspecified() || p.payload_len == 0 {
             return;
         }
-        let key = (p.uid, p.pid, p.start, p.remote, p.port, p.protocol);
+        let key = (p.uid, p.pid, p.start, remote, p.port, p.protocol);
         let record = self.peers.entry(key, &mut self.evicted);
         if record.packet != 0 && p.ts.saturating_sub(record.packet) <= 5 * SECOND {
+            if record.waiting && p.ts >= record.packet && record.confirms(p.ts) {
+                record.waiting = false;
+                self.matched = self.matched.saturating_add(1);
+            }
             return;
         }
         if record.waiting {
             self.unmatched = self.unmatched.saturating_add(1);
         }
         record.packet = p.ts;
-        record.waiting = !confirms(record);
+        record.waiting = !record.confirms(p.ts);
         if !record.waiting {
             self.matched = self.matched.saturating_add(1);
         }
@@ -171,6 +200,7 @@ impl Correlation {
         if task.published
             || !task.reviewed
             || task.warning < task.exec
+            || (task.exit != 0 && task.warning > task.exit)
             || task.warning - task.exec > 60 * SECOND
         {
             return false;
@@ -185,8 +215,10 @@ impl Correlation {
             return false;
         }
         let image = self.images.entry((uid, pid, dev, ino), &mut self.evicted);
-        if image.executed == 0 || image.executed.abs_diff(ts) > SECOND {
-            image.reviewed = ts;
+        if !reviewed_before(ts, image.executed) {
+            if ts > image.executed {
+                image.reviewed = image.reviewed.max(ts);
+            }
             return false;
         }
         let key = (uid, pid, image.start);
@@ -202,7 +234,10 @@ impl Correlation {
     pub(super) fn warning(&mut self, uid: u32, pid: u32, start: u64, ts: u64) -> bool {
         let key = (uid, pid, start);
         if let Some(task) = self.tasks.entries.get_mut(&key) {
-            if task.warning == 0 && ts >= task.exec {
+            if (task.warning == 0 || ts < task.warning)
+                && ts >= task.exec
+                && (task.exit == 0 || ts <= task.exit)
+            {
                 task.warning = ts;
             }
         }
@@ -268,6 +303,39 @@ mod tests {
         assert!(!c.review(e.uid, e.pid, e.dev, e.ino - 89, e.ts - 51));
         assert!(!c.warning(e.uid, e.pid, e.start, e.ts + 5));
         Ok(())
+    }
+
+    #[test]
+    fn a_later_review_cannot_be_attributed_to_an_earlier_launch() -> Result<(), &'static str> {
+        let mut e = fixture()?;
+        let mut c = Correlation::default();
+        c.event(&e);
+        assert!(!c.warning(e.uid, e.pid, e.start, e.ts + 1));
+        assert!(!c.review(e.uid, e.pid, e.dev, e.ino, e.ts + 2));
+        assert_eq!(c.joined, 0);
+        e.ts += 3;
+        c.event(&e);
+        e.kind = Kind::Exit;
+        e.ts += 3;
+        c.event(&e);
+        assert!(!c.warning(e.uid, e.pid, e.start, e.ts + 1));
+        assert!(c.warning(e.uid, e.pid, e.start, e.ts - 1));
+        assert_eq!(c.joined, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn nearby_sends_do_not_overwrite_an_earlier_confirmation() {
+        let mut peer = Seen::default();
+        assert!(!peer.observe(SECOND));
+        assert!(!peer.observe(2 * SECOND));
+        assert!(peer.confirms(SECOND + 1));
+        assert!(!peer.confirms(SECOND - 1));
+        peer.packet = 8 * SECOND;
+        peer.waiting = true;
+        assert!(!peer.observe(9 * SECOND));
+        assert!(peer.observe(8 * SECOND - 1));
+        assert!(!peer.observe(8 * SECOND - 2));
     }
 
     #[test]

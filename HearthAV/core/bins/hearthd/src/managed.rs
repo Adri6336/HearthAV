@@ -96,7 +96,7 @@ impl Host {
         if !self.retained || self.coverage != "lsm" || self.syncing || self.pending.is_some() {
             return Err("requires retained LSM and a confirmed firewall".into());
         }
-        if !self.wall.ready(self.managed.is_none()) {
+        if !self.wall.ready(self.managed.is_none(), self.plane.as_ref()) {
             return Err("HearthWall configuration or coverage changed".into());
         }
         if !self.gate.ready() {

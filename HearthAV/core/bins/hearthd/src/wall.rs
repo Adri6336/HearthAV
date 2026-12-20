@@ -66,6 +66,7 @@ pub(super) struct Wall {
     roster: Roster,
     roster_digest: String,
     pins: Vec<neighbors::Pin>,
+    missing_interface: bool,
     refreshed: Option<Instant>,
     since: u64,
     declined: u64,
@@ -80,6 +81,19 @@ fn settings() -> Result<(WallMode, String)> {
         return Err("neighbor pins require HearthWall".into());
     }
     Ok((mode, raw))
+}
+
+fn complete_samples(stats: WallStats) -> bool {
+    // Malformed network input is peer-controlled. Only a failed capture or
+    // an invalid private record breaks the trusted telemetry channel.
+    stats.dropped == 0 && stats.rejected == 0
+}
+
+fn telemetry_intact(plane: &Plane) -> bool {
+    plane.wall_stats().is_ok_and(complete_samples)
+        && plane
+            .delivery()
+            .is_ok_and(|d| d.drops == 0 && !d.udp_loss_recorded())
 }
 
 #[derive(Clone, Copy, Default)]
@@ -140,14 +154,19 @@ impl Wall {
 
     fn refresh(&mut self, plane: &mut Plane) {
         self.refreshed = Some(Instant::now());
-        let _ = plane.refresh_wall_interfaces();
+        let refreshed = plane.refresh_wall_interfaces().is_ok();
+        self.missing_interface = false;
         let pins = match self.roster.resolve() {
             Ok(pins) => pins,
             Err(_) => {
-                self.fault.get_or_insert("neighbors");
+                self.missing_interface = true;
                 Vec::new()
             }
         };
+        // An old XDP owner or a renamed interface can be transient during
+        // handover. Keep the socket path in shadow until all pins are bound.
+        self.missing_interface |= !pins.is_empty()
+            && (!refreshed || pins.iter().any(|p| !plane.wall_interface_covered(p.0)));
         if self.pins != pins {
             if plane.replace_wall_neighbors(&pins).is_ok() {
                 self.pins = pins;
@@ -157,11 +176,16 @@ impl Wall {
         }
     }
 
+    fn problem(&self) -> Option<&'static str> {
+        self.fault
+            .or((self.missing_interface && self.requested != WallMode::Off).then_some("neighbors"))
+    }
+
     fn selected(&self, state: Coverage) -> WallMode {
         if !self.loaded || self.requested == WallMode::Off {
             return WallMode::Off;
         }
-        if self.fault.is_some()
+        if self.problem().is_some()
             || state.pending
             || state.degraded
             || state.confirmed.is_none_or(Profile::log_only)
@@ -199,6 +223,7 @@ impl Wall {
         self.correlation = Correlation::default();
         if next == WallMode::Off {
             self.engine = None;
+            self.refreshed = None;
         } else {
             let mode = match next {
                 WallMode::Strict => Mode::Strict,
@@ -226,8 +251,13 @@ impl Wall {
         self.requested != WallMode::Off || self.fault.is_some()
     }
 
-    pub(super) fn ready(&self, trial: bool) -> bool {
-        self.fault.is_none()
+    pub(super) fn ready(&self, trial: bool, plane: Option<&Plane>) -> bool {
+        self.problem().is_none()
+            && (self.requested == WallMode::Off || plane.is_some_and(telemetry_intact))
+            && self
+                .pins
+                .iter()
+                .all(|p| plane.is_some_and(|net| net.wall_interface_covered(p.0)))
             && settings().is_ok_and(|(mode, text)| {
                 mode == self.requested
                     && digest(&text) == self.roster_digest
@@ -241,7 +271,7 @@ impl Wall {
         let a = self.accounts.get(&uid).unwrap_or(&default);
         json!({
             "mode":name(self.effective), "configured":self.configured(),
-            "active":self.engine.is_some(), "healthy":self.fault.is_none(),
+            "active":self.engine.is_some(), "healthy":self.problem().is_none(),
             "reviews":a.reviews, "throttled":a.throttled, "blocked":a.blocked, "isolated":a.isolated,
         })
     }
@@ -254,22 +284,24 @@ impl Wall {
             "throttled":s.throttled, "severed":s.severed, "frozen":s.frozen,
             "suppressed":s.suppressed, "evicted":s.evicted, "state_evictions":s.state_evictions,
             "invalid":s.invalid, "gaps":s.gaps, "malformed":s.malformed, "tls":s.tls,
+            "tls_profile_changes":s.tls_profile_changes, "ssh_profile_changes":s.ssh_profile_changes,
             "tls_server":s.tls_server, "ssh":s.ssh, "ssh_kex":s.ssh_kex, "quic":s.quic,
             "dns":s.dns, "unmatched_dns":s.unmatched_dns, "beacons":s.beacons,
             "fanout":s.fanout, "interactive":s.interactive, "asymmetric":s.asymmetric
         });
         let kernel = json!({
             "sampled":k.sampled, "dropped":k.dropped, "denied":k.denied, "throttled":k.throttled,
-            "malformed":k.malformed, "unattributed":k.unattributed, "shared":k.shared,
+            "malformed":k.malformed, "rejected":k.rejected, "unattributed":k.unattributed, "shared":k.shared,
             "established":k.established, "retransmits":k.retransmits, "refused_family":k.refused_family,
+            "xdp_available":k.xdp_available, "xdp_generic":k.xdp_generic,
             "xdp_interfaces":k.xdp_interfaces, "xdp_skipped":k.xdp_skipped,
             "xdp_observed":k.xdp_observed, "xdp_anomalies":k.xdp_anomalies,
             "xdp_dropped":k.xdp_dropped, "neighbor_conflicts":k.neighbor_conflicts, "xdp_replies":k.xdp_replies,
             "active":k.active
         });
         Ok(json!({
-            "configured":self.configured(), "active":self.engine.is_some(), "healthy":self.fault.is_none(),
-            "fault":self.fault.unwrap_or("none"), "mode":name(self.effective), "requested":name(self.requested),
+            "configured":self.configured(), "active":self.engine.is_some(), "healthy":self.problem().is_none(),
+            "fault":self.problem().unwrap_or("none"), "mode":name(self.effective), "requested":name(self.requested),
             "analysis":analysis, "kernel":kernel, "installed":self.installed, "released":self.released,
             "declined":self.declined, "restrictions":rows, "more":more,
         }).to_string())
@@ -282,12 +314,21 @@ impl Wall {
         .to_string()
     }
 
-    fn neighbors(&self) -> Result<String> {
+    fn neighbors(&self, plane: Option<&Plane>) -> Result<String> {
         let pins = self.roster.resolve()?;
         let check = neighbors::compare(&pins)?;
-        Ok(json!({"pins":pins.len(),"matches":check.matches,
+        let covered = if pins == self.pins {
+            pins.iter()
+                .filter(|p| plane.is_some_and(|net| net.wall_interface_covered(p.0)))
+                .count()
+        } else {
+            0
+        };
+        Ok(
+            json!({"pins":pins.len(),"covered":covered,"matches":check.matches,
             "conflicts":check.conflicts,"unresolved":check.unresolved})
-        .to_string())
+            .to_string(),
+        )
     }
 
     pub(super) fn frame(
@@ -353,7 +394,7 @@ impl Host {
             degraded: self.degraded,
         };
         self.wall.sync(self.plane.as_mut(), state)?;
-        if self.wall.fault.is_some() && !self.wall.warned {
+        if self.wall.problem().is_some() && !self.wall.warned {
             self.wall.warned = true;
             self.notice("coverage.wall")?;
         }
@@ -379,7 +420,7 @@ impl Host {
             return Ok(self.wall.crossview());
         }
         if request == "wall-neighbors" {
-            return self.wall.neighbors();
+            return self.wall.neighbors(self.plane.as_ref());
         }
         if let Some(value) = request.strip_prefix("wall-rollout ") {
             let mode = parse_mode(value)?;
@@ -392,10 +433,17 @@ impl Host {
             if mode == WallMode::Autonomous
                 && (self.pending.is_some()
                     || self.degraded
-                    || self.wall.fault.is_some()
+                    || self.wall.problem().is_some()
                     || self.policy().is_none_or(|p| p.profile().log_only()))
             {
                 return Err("requires healthy coverage and confirmed firewall policy".into());
+            }
+            if self.wall.effective == WallMode::Off && mode != WallMode::Off {
+                // Do not enable an old index from a previous runtime rollout.
+                // Arm observation before resolving current interface identities.
+                let plane = self.plane.as_mut().ok_or("missing kernel provider")?;
+                plane.configure_wall(WallMode::Shadow)?;
+                self.wall.refresh(plane);
             }
             let previous = self.wall.requested;
             self.wall.requested = mode;
@@ -431,13 +479,13 @@ impl Host {
                     self.wall.refresh(plane);
                 }
             }
-            self.wall.correlation.checkpoint(now());
+            let ts = now();
+            if let Some(engine) = self.wall.engine.as_mut() {
+                engine.expire(ts);
+            }
+            self.wall.correlation.checkpoint(ts);
             self.wall.responses.expire(zones::boot_time()?);
-            if !self
-                .plane
-                .as_ref()
-                .is_some_and(|p| p.wall_stats().is_ok_and(|s| s.dropped == 0))
-            {
+            if !self.plane.as_ref().is_some_and(telemetry_intact) {
                 self.wall.lost();
             }
             self.sync_wall()?;
@@ -498,7 +546,7 @@ impl Host {
 
     fn respond(&mut self, d: &Decision) -> Result<Level> {
         if d.level <= Level::Observe
-            || self.wall.fault.is_some()
+            || self.wall.problem().is_some()
             || self.degraded
             || self.syncing
             || self.pending.is_some()
@@ -515,6 +563,13 @@ impl Host {
             return Ok(Level::Observe);
         };
         let p = self.plane.as_mut().ok_or("missing kernel provider")?;
+        // A loss can occur after the regular checkpoint, including while we
+        // were waiting for the service queue. Fence the entire generation.
+        if !telemetry_intact(p) {
+            self.wall.lost();
+            self.sync_wall()?;
+            return Ok(Level::Observe);
+        }
         if p.wall_restrict(plan.target, plan.action, plan.ttl).is_err() {
             self.wall.declined = self.wall.declined.saturating_add(1);
             return Ok(Level::Observe);
@@ -579,7 +634,7 @@ impl Host {
         if self.wall.engine.is_none() {
             return Ok(false);
         }
-        if self.degraded || self.wall.fault.is_some() {
+        if self.degraded || self.wall.problem().is_some() {
             self.sync_wall()?;
         }
         if let Some(engine) = &mut self.wall.engine {

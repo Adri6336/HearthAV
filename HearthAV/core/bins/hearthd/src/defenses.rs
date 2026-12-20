@@ -6,7 +6,7 @@ use super::*;
 const LIMIT: usize = 256;
 
 fn review(rule: &str) -> bool {
-    matches!(rule, "gate.review" | "wall.review")
+    matches!(rule, "gate.review" | "wall.review" | "wall.gate_review")
 }
 
 pub(super) fn separate(rule: &str) -> bool {
@@ -148,6 +148,17 @@ mod tests {
             notices.summary(LIMIT as u64),
             json!({"missed":2, "rows":[[258,"gate.denied",3,4]]})
         );
+    }
+
+    #[test]
+    fn a_correlated_review_cannot_replace_unread_denials() {
+        let mut notices = Notices::default();
+        for _ in 0..LIMIT {
+            notices.push("gate.denied", 1, 2);
+        }
+        notices.push("wall.gate_review", 1, 3);
+        assert_eq!(notices.missed, 1);
+        assert!(notices.rows.iter().all(|r| r.1 == "gate.denied"));
     }
 
     #[test]

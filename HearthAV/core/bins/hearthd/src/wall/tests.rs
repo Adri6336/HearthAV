@@ -86,6 +86,20 @@ fn status_is_account_scoped_and_combined_evidence_cannot_promote_a_card() -> Res
 }
 
 #[test]
+fn broken_capture_disables_action_but_malformed_packets_do_not() {
+    let mut counters = WallStats {
+        malformed: 1,
+        ..Default::default()
+    };
+    assert!(complete_samples(counters));
+    counters.dropped = 1;
+    assert!(!complete_samples(counters));
+    counters.dropped = 0;
+    counters.rejected = 1;
+    assert!(!complete_samples(counters));
+}
+
+#[test]
 fn no_ambiguous_serial_or_rollout() {
     for invalid in [
         "",

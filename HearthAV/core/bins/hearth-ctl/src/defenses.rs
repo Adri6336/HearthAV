@@ -88,6 +88,8 @@ fn wall_status(v: &Value, after: u64) -> bool {
                 "malformed",
                 "tls",
                 "tls_server",
+                "tls_profile_changes",
+                "ssh_profile_changes",
                 "ssh",
                 "ssh_kex",
                 "quic",
@@ -99,12 +101,14 @@ fn wall_status(v: &Value, after: u64) -> bool {
                 "asymmetric",
             ],
         )
+        || !v["kernel"]["xdp_available"].is_boolean()
         || !fields(
             &v["kernel"],
-            &[],
+            &["xdp_available"],
             &[
                 "sampled",
                 "dropped",
+                "rejected",
                 "denied",
                 "throttled",
                 "malformed",
@@ -114,6 +118,7 @@ fn wall_status(v: &Value, after: u64) -> bool {
                 "retransmits",
                 "refused_family",
                 "xdp_interfaces",
+                "xdp_generic",
                 "xdp_skipped",
                 "xdp_observed",
                 "xdp_anomalies",
@@ -234,7 +239,11 @@ pub(super) fn validated(cmd: &str, text: &str) -> Result<String> {
             &[],
             &["matched", "unmatched", "waiting", "evicted", "gate_reviews"],
         ),
-        "wall-neighbors" => fields(&v, &[], &["pins", "conflicts", "unresolved", "matches"]),
+        "wall-neighbors" => fields(
+            &v,
+            &[],
+            &["pins", "covered", "conflicts", "unresolved", "matches"],
+        ),
         "gate-status" => gate_status(&v),
         "wall-status" => wall_status(&v, 0),
         _ => cmd
@@ -359,7 +368,7 @@ mod tests {
         assert!(validated("gate-status", &format!("{packet}\n")).is_err());
         status["paths"] = json!(["/home/alex"]);
         assert!(validated("gate-status", &status.to_string()).is_err());
-        let mut pins = json!({"pins":2,"matches":0,"unresolved":2,"conflicts":0});
+        let mut pins = json!({"pins":2,"covered":2,"matches":0,"unresolved":2,"conflicts":0});
         assert!(validated("wall-neighbors", &pins.to_string()).is_ok());
         pins["matches"] = json!(-1);
         assert!(validated("wall-neighbors", &pins.to_string()).is_err());
