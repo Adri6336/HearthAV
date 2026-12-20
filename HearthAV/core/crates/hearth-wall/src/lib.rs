@@ -235,12 +235,19 @@ impl Engine {
         }
     }
 
+    /// Release stalled prefixes while idle. Pass CLOCK_MONOTONIC nanoseconds.
+    /// Active packet traffic also performs this maintenance.
+    pub fn expire(&mut self, now: u64) {
+        self.protocol.expire(now);
+    }
+
     pub fn sample(&mut self, s: &WallSample) {
         if !valid(s) {
             self.stats.invalid = self.stats.invalid.saturating_add(1);
             return;
         }
         self.stats.samples = self.stats.samples.saturating_add(1);
+        self.expire(s.ts);
         let scope = Scope::of(s.remote);
         if scope == Scope::Local {
             return;
