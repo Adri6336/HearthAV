@@ -43,3 +43,48 @@ earlier simulated H17 result does not describe the revised responder.
 | B3 | High | With a recent heartbeat, both warm and cold managed-desktop verifiers moved temporary bytes during the loading phase and with an absent phase. The same fixture moved during monitoring and stayed put after stop. | Require `Monitoring` before relying on the engine and again before authorization. Reject missing, unknown, stopped and loading phases. Keep positive warm and cold controls. |
 | B4 | High | Setting the verifier definition timestamp to zero just after the initial age check still allowed a move. A simulated independent response containing both the expected match and a review with the documented incomplete suffix also moved the file. The current scanner usually emits a separate error with that suffix. The responder should apply the same completeness test independently. | Recheck definition freshness at authorization using the common predicate. Refuse all incomplete independent findings, including suffix-only uncertainty. Retain narrow-to-full fallback when eligible. |
 | B5 | Validation | The [response benchmark](../../benchmarks/response_timing.py) omits the HearthShell build inputs, assumes a group-writable download is always refused, produces a heartbeat with no phase and omits `quarantine_prepared` from both ledger assertions. The temporary-file probe emitted five automatic records including preparation. | Stage all required sources, use the documented world-writable refusal control, produce a realistic phase and require both preparation and final commit. Test in an ordinary user's disposable home. |
+
+### Verification and timing
+
+For B2 and B4, 91 tests in the response, cold response, warm response, daily
+hash and daily pattern groups passed. The two narrow verifier families remain
+eligible when only automatic quarantine is enabled. With pausing enabled both
+now used the full worker. Injected expiry during either authorization left
+the file in place and no payload in the vault. A partial narrow result needed
+a full second opinion. A partial full scan prevented both automatic actions.
+
+For B3, only the monitoring control moved the file in a paired experiment with
+an absent phase, loading, monitoring and stopped states, repeated for both
+warm and cold responders. Transitions during the scan also prevented a move.
+The response, cold, warm, verifier status and relay wakeup groups passed
+93 tests. These totals overlap.
+
+For B5 the original benchmark stopped before measurement because its builder
+could not find `build-hearthshell.sh`. The corrected benchmark built against
+local ClamAV 1.5.5, daily 28216, 3,628,218 signatures and Landlock ABI 10.
+With an inert EICAR marker in a private home and pausing disabled, one
+sequential full-engine confirmation took 12,482.07 ms from confirmed finding
+to completion. The initial full load occurred before that interval. The warm
+job became ready in 14,344.16 ms and took 149.19, 147.95, 160.05, 153.42 and
+194.09 ms for five confirmations. Both modes confirmed separate worker
+processes, matching bytes and inode, private permissions, two authorizations
+per file and all five automatic journal entries. The guard and monitor
+heartbeat are fixtures. These are direct responder timings on a shared host,
+before the storage changes below. They exclude discovery and desktop
+scheduling.
+
+## 2. Quarantine and data preservation
+
+### Observations before changes
+
+After the rename, inject one local change immediately after applying the
+permissions, in a temporary home containing a single file with the bytes
+`inert`. Perform each experiment separately with the vault as the destination
+and as the source. A no-change control succeeded in both directions.
+
+| ID | Priority | Observation | Acceptance test |
+| --- | --- | --- | --- |
+| B6 | High | A competing save that replaced the moved file, a content edit, a second hard link or an unexpected mode change all returned success in both directions. The restore retired the proof in each case. | Confirm the moved object at its recorded location and check stable attributes including permissions, size, modification time, owner and links after synchronization. Retain the existing proof on uncertainty. Never undo a move by overwriting a new file. |
+| B7 | High | Changing the metadata contents or replacing the record directory after the move returned success in both directions. Restore cleanup removed the new metadata. Isolation could report success for an empty replacement record. | Verify the same private metadata and directory before committing. Clean up only the metadata used by this operation. Leave contested files and replacement directories untouched. |
+| B8 | Medium | A simulated final SQLite failure after successful isolation raised only the storage exception. The file had left its original path. The reverse operation already warned about partial completion. | Tell the caller when the file moved before journal failure. Retain the prepared proof and test a manual restore after recovery. |
+| B9 | Validation | The historical managed guest control calls `response.timed_pause`, absent from this checkout. | Update the guest-only fixture to exercise the current rescue interface for its dedicated test child. Keep live process actions out of the host test run. |
