@@ -391,3 +391,28 @@ class RecordedAlerts(LocalHistory):
             self.assertNotIn("signature", value.lower())
         self.assertNotIn("future wording", json.dumps([detail, traced]))
         self.assertFalse(detail["decision"]["mcp_mark_eligible"])
+
+
+class BoundedSummaries(LocalHistory):
+    def test_representatives_get_guidance_only_when_requested(self):
+        records = [(dict(id=i, at="2026-12-20T00:00:00Z", subject="S" + str(i), content=None,
+                         rule_id="other.review", level="review", kind="other", approval_id=None,
+                         coverage_gap=False), i, None) for i in range(1, 6001)]
+        with patch.object(review, "advice", wraps=review.advice) as advice:
+            result = review.triage(records, True, 5)
+        self.assertEqual(result["group_count"], 6000)
+        self.assertEqual(advice.call_count, 5)
+        self.assertEqual([r["focus"]["id"] for r in result["groups"]], [6000, 5999, 5998, 5997, 5996])
+        self.assertTrue(result["truncated"])
+
+    def test_bounded_rankings_match_larger_group_and_timeline_views(self):
+        for i in range(35):
+            self.log.emit("review" if i % 3 else "match", f"document-{i}", f"note-{i}", f"{i % 28:064x}")
+        complete = self.call("triage", limit=50)
+        for n in (1, 3, 10):
+            result = self.call("triage", limit=n)
+            self.assertEqual(result["groups"], complete["groups"][:n])
+            self.assertEqual(result["group_count"], 28)
+        timeline = self.call("investigate", id=1, limit=2)
+        self.assertEqual([row["id"] for row in timeline["timeline"]], [1, 29])
+        self.assertTrue(timeline["results_truncated"])

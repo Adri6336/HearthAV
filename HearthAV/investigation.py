@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 import contextlib
 import hashlib
+import heapq
 import json
 import os
 from pathlib import Path
@@ -177,9 +178,13 @@ def triage(records, valid, limit):
             rank = min(1, rank)
         return approved, rank, -item["id"]
 
+    # Rank the representatives first. A small page needs no advice strings,
+    # time ranges or per-group sets for the thousands of omitted groups.
+    leads = (group[0] if len(group) == 1 else min(group, key=priority) for group in groups.values())
     choices = []
-    for key, group in groups.items():
-        lead = min(group, key=priority)
+    for lead in heapq.nsmallest(limit, leads, key=priority):
+        key = lead["content"] or lead["subject"]
+        group = groups[key]
         choices.append({
             "focus": lead,
             "basis": "same_sha256" if key.startswith("F") else "same_subject_only",
@@ -192,8 +197,7 @@ def triage(records, valid, limit):
             "last_seen": max(r["at"] for r in group),
             "guidance": advice(lead),
         })
-    choices.sort(key=lambda c: priority(c["focus"]))
-    return {"groups": choices[:limit], "group_count": len(choices), "truncated": len(choices) > limit}
+    return {"groups": choices, "group_count": len(groups), "truncated": len(groups) > limit}
 
 
 def contextualize(records, ident, seconds, limit):
@@ -212,8 +216,8 @@ def contextualize(records, ident, seconds, limit):
         else:
             continue
         contacts.append((basis, age, item))
-    contacts.sort(key=lambda c: (c[0], c[1], -c[2]["id"]))
-    timeline = [dict(item, link=LINKS[basis]) for basis, _, item in contacts[:limit]]
+    selected = heapq.nsmallest(limit, contacts, key=lambda c: (c[0], c[1], -c[2]["id"]))
+    timeline = [dict(item, link=LINKS[basis]) for basis, _, item in selected]
     timeline.sort(key=lambda r: (r["at"], r["id"]))
     return {
         "focus_id": ident, "guidance": advice(target), "seconds": seconds,
