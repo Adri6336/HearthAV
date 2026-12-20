@@ -9,7 +9,7 @@ import alloy
 OPEN_MS, CLOSE_MS = 225, 150
 
 VERDICTS = {
-    "T0": ("Low risk", "No suspicious behavior detected.", "good", "emblem-ok-symbolic"),
+    "T0": ("Low risk", "No suspicious actions found in the steps checked.", "good", "emblem-ok-symbolic"),
     "T1": ("Review changes", "Check that you intended these actions.", "info", "dialog-information-symbolic"),
     "T2": ("Use caution", "Check the targets and permissions first.", "warn", "dialog-warning-symbolic"),
     "T3": ("Dangerous", "Discard this unless you can verify every step.", "danger", "dialog-warning-symbolic"),

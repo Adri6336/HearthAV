@@ -343,6 +343,55 @@ class Watcher(unittest.TestCase):
                 stopped.assert_called_once_with()
 
 
+class Report(unittest.TestCase):
+    def setUp(self):
+        self.bridge = dict(budget_capped=False, rust_worker_verdict="no-match",
+                           views=[dict(kind="raw_paste", truncated=False)])
+        self.report = dict(tier="T0", plain_english_steps=["1. Lists files."], effects=["listing"],
+                           limited=False, truncated_over_256kib=False, probe_bridge=self.bridge)
+
+    def test_explanation_limits_are_visible_and_bound_work(self):
+        for steps in ([], [None], ["1. "], ["a" * 1025], ["Lists files."] * 65):
+            with self.subTest(length=len(steps)):
+                self.report["plain_english_steps"] = steps
+                tier, shown = inspector.display_report(self.report)
+                self.assertEqual(tier, "unknown")
+                self.assertIn("shown in full", shown[0])
+                self.assertLessEqual(len(shown), 65)
+                self.assertTrue(all(s and len(s) <= 1024 for s in shown))
+        self.report["plain_english_steps"] = ["a" * 1024] * 64
+        self.assertEqual(inspector.display_report(self.report)[0], "T0")
+
+    def test_partial_checks_disclose_limits_without_losing_high_warning(self):
+        self.report["limited"] = True
+        for tier in ("T0", "T1", "T2", "T3", "T4"):
+            self.report["tier"] = tier
+            shown, steps = inspector.display_report(self.report)
+            self.assertEqual(shown, tier if tier in ("T3", "T4") else "unknown")
+            self.assertIn("couldn’t complete", steps[0])
+            self.assertEqual(steps[-1], "Lists files.")
+        self.report["plain_english_steps"] = []
+        self.assertEqual(inspector.display_report(self.report)[0], "T4")
+
+    def test_optional_scanner_coverage_depends_on_embedded_content(self):
+        self.bridge["rust_worker_verdict"] = "disabled"
+        self.assertEqual(inspector.display_report(self.report), ("T0", ["Lists files."]))
+        self.bridge["views"].append(dict(kind="extracted_artifact"))
+        shown, steps = inspector.display_report(self.report)
+        self.assertEqual(shown, "unknown")
+        self.assertIn("optional scanner", steps[0])
+        self.bridge["rust_worker_verdict"] = "no-match"
+        self.assertEqual(inspector.display_report(self.report), ("T0", ["Lists files."]))
+
+    def test_partial_view_results_and_unknown_status_cannot_say_low_risk(self):
+        for metadata in (dict(views=[dict(truncated=True)]), dict(views=[dict(rust_verdict="error")]),
+                         dict(views=None), dict(rust_worker_verdict="unavailable"), dict(rust_worker_verdict="review"),
+                         dict(rust_worker_incomplete_count=1), dict(budget_capped=True)):
+            with self.subTest(metadata=metadata):
+                self.report["probe_bridge"] = {**self.bridge, **metadata}
+                self.assertEqual(inspector.display_report(self.report)[0], "unknown")
+
+
 @unittest.skipUnless(inspector.available(), "Build HearthShell on x86-64 first")
 class Sandbox(unittest.TestCase):
     def test_ordered_effects_and_verdict(self):

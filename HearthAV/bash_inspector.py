@@ -54,6 +54,7 @@ SHELL_CHAIN = re.compile(r"(?:&&|\|\||[;|])\s*(?:[./\w-]+/)?([\w+-]+)(?=\s|$|[;|
 COMMAND = re.compile(r"([\w.+-]+)(?=\s|[<>;|&]|$)")
 PRIVATE_TARGETS = {"x-kde-passwordmanagerhint", "application/x-kde-passwordmanagerhint",
                    "x-gnome-privacy-scope", "application/x-keepassxc", "application/x-copyq-ignore"}
+MAX_STEPS, MAX_STEP_CHARS = 64, 1024
 
 
 def looks_like_bash(text):
@@ -88,7 +89,7 @@ def looks_like_bash(text):
 
 def plain_step(step):
     # The worker escapes XML. GTK receives literal text only, never markup.
-    text = html.unescape(re.sub(r"^\d+\.\s*", "", step[:1024]))
+    text = html.unescape(re.sub(r"^\d+\.\s*", "", step[:MAX_STEP_CHARS]))
     text = "".join(c if unicodedata.category(c) not in ("Cc", "Cf", "Cs", "Zl", "Zp")
                    else " " for c in text)
     return re.sub(r"`([^`]+)`", r"“\1”", text).strip()
@@ -100,20 +101,51 @@ def inspect(text):
     with HearthShellSandboxBroker(python_bin="/usr/bin/python3",
                                   enable_rust_worker=optional.is_file() and os.access(optional, os.X_OK)) as broker:
         result = broker.inspect(text, compact=True)
+    return display_report(result)
+
+
+def display_report(result):
+    """Keep stronger findings visible even when the explanation is partial."""
     tier = result["tier"]
-    steps = result["plain_english_steps"]
-    if tier not in ("T0", "T1", "T2", "T3", "T4") or not isinstance(steps, list) or not steps:
+    if tier not in ("T0", "T1", "T2", "T3", "T4"):
         raise ValueError("Incomplete inspection")
-    visible = [plain_step(s) for s in steps[:64]]
-    if len(steps) > len(visible):
-        visible.append("More steps were found than can be displayed. Review the full script before use.")
-    if (not result["effects"] or result["truncated_over_256kib"] or result.get("limited")
-            or result["probe_bridge"]["budget_capped"]
-            or result["probe_bridge"]["rust_worker_verdict"] in ("incomplete", "error")
-            or len(steps) > 64):
-        if tier in ("T0", "T1", "T2"):
-            tier = "unknown"
-    return tier, visible
+    steps = result.get("plain_english_steps")
+    if not isinstance(steps, list):
+        steps = []
+    visible = []
+    shortened = len(steps) > MAX_STEPS
+    for raw in steps[:MAX_STEPS]:
+        if not isinstance(raw, str):
+            shortened = True
+            continue
+        step = plain_step(raw)
+        if not step or len(raw) > MAX_STEP_CHARS:
+            shortened = True
+        if step:
+            visible.append(step)
+    limits = []
+    if not visible or shortened:
+        limits.append("Some steps couldn’t be shown in full. Review the original command.")
+
+    bridge = result.get("probe_bridge")
+    if not isinstance(bridge, dict):
+        bridge = {}
+    views = bridge.get("views", [])
+    malformed = not isinstance(views, list) or not all(isinstance(v, dict) for v in views)
+    if malformed:
+        views = []
+    verdict = bridge.get("rust_worker_verdict")
+    if (malformed or not result.get("effects") or result.get("truncated_over_256kib", True)
+            or result.get("limited") or bridge.get("budget_capped", True)
+            or verdict not in ("no-match", "disabled", "review") or bridge.get("rust_worker_incomplete_count")
+            or (verdict == "review" and tier not in ("T3", "T4"))
+            or any(v.get("truncated") or v.get("rust_verdict") in ("incomplete", "error") for v in views)):
+        limits.append("HearthAV couldn’t complete all checks. Treat this review as incomplete.")
+    if verdict == "disabled" and any(v.get("kind") in ("extracted_artifact", "deobf_layer") for v in views):
+        limits.append("The optional scanner didn’t check the embedded content.")
+    if limits and tier in ("T0", "T1", "T2"):
+        tier = "unknown"
+    return tier, limits + visible
 
 
 class Inspector:
