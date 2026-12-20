@@ -1,6 +1,9 @@
 #!/usr/bin/python3 -IBS
 # SPDX-License-Identifier: GPL-2.0-only
 """Pure guard controls. No mounts, system queries, Landlock calls or allocation."""
+from contextlib import redirect_stderr
+import errno
+import io
 import os
 from pathlib import Path
 import sys
@@ -50,6 +53,39 @@ class Guards(unittest.TestCase):
                     self.assertRaises(bench.Invalid):
                 with bench.Volume.full(volume, stage):
                     self.fail("Unexpected reservation")
+
+    def test_no_implicit_or_abbreviated_opt_in(self):
+        for option in ([], ["--disposable"]):
+            with patch.object(sys, "argv", ["control", "--source", "/example", *option]), \
+                    patch.object(bench, "trial", side_effect=AssertionError), redirect_stderr(io.StringIO()), \
+                    self.assertRaises(SystemExit) as error:
+                bench.main()
+            self.assertEqual(error.exception.code, 2)
+
+    def test_no_external_actions_or_other_sqlite_paths(self):
+        path = bench.STATE / "history.sqlite"
+        for name in (path, str(path), os.fsencode(path)):
+            bench.restrict_external("sqlite3.connect", (name,))
+        for event in ("socket.connect", "subprocess.Popen", "os.kill", "os.exec", "sqlite3.connect"):
+            with self.assertRaises(bench.Invalid):
+                bench.restrict_external(event, ("/other",))
+
+    def test_simulated_reservation_closes_on_an_inner_failure(self):
+        root, anonymous = object(), object()
+        free = SimpleNamespace(f_blocks=4096, f_frsize=4096, f_flag=bench.FLAGS, f_bfree=4000, f_bavail=4000)
+        volume = SimpleNamespace(fd=root, limit=bench.CAPACITIES[1], used=[], tree=lambda: None,
+                                 private=lambda fd, unnamed: SimpleNamespace(st_size=0))
+        with patch.object(os, "open", return_value=anonymous), patch.object(os, "close") as close, \
+                patch.object(os, "fstatvfs", side_effect=[free, SimpleNamespace(f_bfree=0), free]), \
+                patch.object(os, "posix_fallocate") as reserve, \
+                patch.object(os, "pwrite", side_effect=OSError(errno.ENOSPC, "simulated")) as probe, \
+                self.assertRaisesRegex(RuntimeError, "fixture"):
+            with bench.Volume.full(volume, "detection"):
+                raise RuntimeError("fixture")
+        reserve.assert_called_once_with(anonymous, 0, 4000 * 4096)
+        probe.assert_called_once_with(anonymous, b"x", 4000 * 4096)
+        close.assert_called_once_with(anonymous)
+        self.assertEqual(volume.used, [4000 * 4096])
 
 
 if __name__ == "__main__":

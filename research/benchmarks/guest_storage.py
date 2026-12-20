@@ -382,7 +382,17 @@ class Trial:
                restored=True, intact_inputs=2, history_valid=True)
 
 
+def restrict_external(event, args):
+    """After VM identification, the Python workload needs only local files."""
+    if event.startswith(("socket.", "subprocess.")) or event in ("os.system", "os.exec", "os.posix_spawn", "os.kill"):
+        raise Invalid("unexpected_external_operation")
+    if event == "sqlite3.connect":
+        require(args and os.fsencode(args[0]) == os.fsencode(STATE / "history.sqlite"), "unexpected_history_path")
+
+
 def trial(source):
+    guest(source)
+    sys.addaudithook(restrict_external)
     fd = os.open(ROOT, DIRECTORY)
     try:
         volume = Volume(fd)
@@ -419,7 +429,6 @@ def main():
     parser.add_argument("--source", type=Path, required=True)
     args = parser.parse_args()
     try:
-        guest(args.source)
         trial(args.source)
     except Invalid as exc:
         report("incomplete", reason=str(exc))
