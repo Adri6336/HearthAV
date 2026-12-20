@@ -347,6 +347,7 @@ class WarmRelay:
     """Own one independent process. No request data crosses either private pipe."""
     def __init__(self):
         self.worker = None
+        self.worker_history = None
         self.opted_in = False
         self.waiting = self.retry_at = 0
         self.deadline = self.stopping = None
@@ -379,6 +380,9 @@ class WarmRelay:
         worker = self.worker
         clock = time.monotonic()
         if worker is not None:
+            # The warm verifier keeps its original SQLite connection open.
+            # Retire it before issuing a wakeup for another history.
+            same_history = self.worker_history == cursor.get("response_history")
             if self.waiting:
                 try:
                     ack = os.read(worker.stdout.fileno(), 1)
@@ -387,11 +391,12 @@ class WarmRelay:
                 except OSError:
                     ack = b""
                 if ack in (b"0", b"1"):
-                    cursor["response_id"] = self.waiting
+                    if same_history:
+                        cursor["response_id"] = self.waiting
+                        finished = ack == b"1"
                     self.waiting = 0
                     self.deadline = None
                     self.idle_check = clock + 30
-                    finished = ack == b"1"
                 elif ack is not None or clock >= self.deadline:
                     worker.stdin.close()
             exited = worker.poll()
@@ -407,7 +412,7 @@ class WarmRelay:
                     finished = False
                 # An unacknowledged ID remains eligible for a cold check.
                 worker = None
-            elif not enabled or worker.stdin.closed:
+            elif not enabled or not same_history or worker.stdin.closed:
                 self.retire(worker, clock)
             elif not self.waiting and clock >= self.idle_check:
                 report = load(STATE / "responder.json")
@@ -429,6 +434,7 @@ class WarmRelay:
             if guard.verify()["ok"]:
                 try:
                     self.worker = launch(warm=True)
+                    self.worker_history = cursor.get("response_history")
                     self.idle_check = clock + 130  # Full engine startup timeout plus one relay poll.
                     os.set_blocking(self.worker.stdin.fileno(), False)
                     os.set_blocking(self.worker.stdout.fileno(), False)
@@ -450,6 +456,49 @@ class WarmRelay:
 
 
 warm_relay = WarmRelay()
+
+
+def response_status(cursor, health, status, now):
+    """Scope queue progress separately from the success of desktop delivery."""
+    request = number(status, "request_id")
+    protections = status.get("protections")
+    if not isinstance(protections, dict):
+        protections = {}
+    auto = protections.get("auto_quarantine") is True
+    legacy = number(cursor, "response_id") and "response_history" not in cursor
+    if not request and not legacy and warm_relay.worker is None and not (MANAGED and auto):
+        return status
+    previous = cursor.get("response_history", cursor.get("event_history"))
+    try:
+        identity = history_identity()
+    except FileNotFoundError:
+        # No prior progress or connection to migrate on first startup.
+        if previous is None and not legacy and warm_relay.worker is None:
+            return status
+        return dict(status, request_id=0, protections={})
+    except (OSError, ValueError):
+        return dict(status, request_id=0, protections={})
+    # An unbound numeric offset is ambiguous. Keep it on upgrade. A known
+    # replacement must independently demonstrate a current pending request.
+    if previous is not None and previous != identity and not legacy:
+        cursor.pop("response_id", None)
+        cursor["response_recheck"] = True
+    cursor["response_history"] = identity
+    if not request or not cursor.get("response_recheck"):
+        return status
+    if ((auto or protections.get("pause_process") is True) and status.get("engine")
+            and not status.get("xdg_changed") and not issues(health, status, now)
+            and guard.readiness(health) == "ready"):
+        try:
+            with history_snapshot() as (db, current):
+                # An indexed hint only. The verifier still checks freshness,
+                # consent, journal, scan evidence and the claim itself.
+                if current == identity and db.execute(
+                        "SELECT 1 FROM responses WHERE event_id=? AND claimed=0", (request,)).fetchone():
+                    return status
+        except (sqlite3.Error, OSError, TypeError, ValueError):
+            pass
+    return dict(status, request_id=0)
 
 
 def respond(cursor, health, status, now):
@@ -485,7 +534,9 @@ def tick():
     saved = load(CURSOR)
     cursor = dict(saved)
     health, status = guard.health(), load(STATE/"status.json")
-    respond(cursor,health,status,now)
+    respond(cursor, health, response_status(cursor, health, status, now), now)
+    if number(cursor, "response_id"):
+        cursor.pop("response_recheck", None)
     alarms(cursor, health, status, now)
     try:
         findings(cursor, verified=not issues(health, status, now))
@@ -624,11 +675,13 @@ def login_grace():
         if warm_relay.worker is not None or job is not None:
             break
         status = load(STATE / "status.json")
-        cursor = load(CURSOR)
+        cursor = dict(load(CURSOR))
+        now = int(time.time())
+        health = guard.health()
+        status = response_status(cursor, health, status, now)
         if number(status, "request_id") > number(cursor, "response_id"):
             break
-        now = int(time.time())
-        warm_relay.check(cursor, guard.health(), status, now)
+        warm_relay.check(cursor, health, status, now)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return

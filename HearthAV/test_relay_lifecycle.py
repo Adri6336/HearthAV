@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Independent desktop relay with private histories and no real notifications or actions."""
 from contextlib import closing, ExitStack
+import os
 from pathlib import Path
 import sqlite3
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -313,3 +314,93 @@ class Histories(Relay):
             self.state.chmod(0o700)
         notify.tick()
         self.assertEqual(self.messages()[1:], [(True, "Detection history unavailable"), (True, "Possible threat")])
+
+
+class SimulatedResponses(Relay):
+    """Only a synthetic queue marker and mocked workers. No response code executes."""
+    def setUp(self):
+        super().setUp()
+        self.status["protections"] = {"auto_quarantine": True}
+        self.stack = ExitStack()
+        self.addCleanup(self.stack.close)
+        self.stack.enter_context(patch.object(notify.guard, "verify", return_value={"ok": True}))
+        self.launch = self.stack.enter_context(patch.object(notify, "launch"))
+        self.launch.return_value.poll.return_value = None
+
+    def queue(self, log, claimed=0):
+        log.emit("match", "document", "Synthetic match")
+        with log.db:
+            log.db.execute("CREATE TABLE responses(event_id INTEGER PRIMARY KEY, created INTEGER, claimed INTEGER)")
+            log.db.execute("INSERT INTO responses VALUES(1,?,?)", (NOW, claimed))
+        events.save("status.json", dict(self.status, request_id=1))
+
+    def first_session(self):
+        log = self.log()
+        self.queue(log)
+        notify.tick()
+        self.launch.assert_called_once_with()
+        notify.job = None  # A new relay session has no in-memory job handle.
+        self.launch.reset_mock()
+        notify.tick()
+        self.launch.assert_not_called()
+        log.close()
+        self.history.rename(self.state / "first.sqlite")
+
+    def test_reused_request_needs_current_opt_in_and_readiness(self):
+        self.first_session()
+        self.status["protections"]["auto_quarantine"] = False
+        self.queue(self.log())
+        notify.tick()
+        self.launch.assert_not_called()
+        self.status["protections"]["auto_quarantine"] = True
+        events.save("status.json", dict(self.status, request_id=1))
+        self.health["unit_checks_pending"] = True
+        notify.tick()
+        self.launch.assert_not_called()
+        self.health["unit_checks_pending"] = False
+        notify.tick()
+        self.launch.assert_called_once_with()
+        self.assertEqual(notify.load(notify.CURSOR)["response_id"], 1)
+
+    def test_missing_or_claimed_request_never_reconsiders_a_reused_number(self):
+        self.first_session()
+        notify.tick()
+        second = self.log()
+        notify.tick()
+        self.queue(second, claimed=1)
+        notify.tick()
+        notify.tick()
+        self.launch.assert_not_called()
+        self.assertIn((True, "Possible threat"), self.messages())
+
+    def test_previous_worker_acknowledgement_cannot_consume_new_request(self):
+        self.stack.enter_context(patch.object(notify, "MANAGED", True))
+        read_fd, writer = os.pipe()
+        reader, ack_fd = os.pipe()
+        self.addCleanup(os.close, read_fd)
+        self.addCleanup(os.close, ack_fd)
+        os.set_blocking(read_fd, False)
+        worker = Mock(stdin=self.stack.enter_context(os.fdopen(writer, "wb", buffering=0)),
+                      stdout=self.stack.enter_context(os.fdopen(reader, "rb", buffering=0)))
+        worker.poll.return_value = None
+        self.launch.side_effect = [worker, self.launch.return_value]
+        first = self.log()
+        events.save("status.json", self.status)
+        notify.tick()
+        self.launch.assert_called_once_with(warm=True)
+        self.queue(first)
+        notify.tick()
+        self.assertEqual(os.read(read_fd, 1), b"R")
+        first.close()
+        self.history.rename(self.state / "first.sqlite")
+        self.queue(self.log())
+        os.write(ack_fd, b"1")
+        notify.tick()
+        self.assertFalse(notify.load(notify.CURSOR).get("response_id"))
+        self.assertTrue(worker.stdin.closed)
+        self.assertNotIn((False, "Response review finished"), self.messages())
+        worker.poll.return_value = 0
+        notify.tick()
+        self.assertEqual(self.launch.call_count, 2)
+        self.launch.assert_called_with()
+        self.assertEqual(notify.load(notify.CURSOR)["response_id"], 1)
