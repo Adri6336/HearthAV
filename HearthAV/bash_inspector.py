@@ -426,6 +426,26 @@ def watch_consent(inspector, stopped, log=None):
     changed()
 
 
+def watch_source(loop, inspector, stopped):
+    """End a background listener when its installed source goes away or changes."""
+    source = Path(__file__)
+    original = source.stat()
+
+    def check():
+        try:
+            current = source.stat()
+            if (os.path.samestat(original, current) and original.st_size == current.st_size
+                    and original.st_ctime_ns == current.st_ctime_ns):
+                return True
+        except OSError:
+            pass
+        inspector.disable()
+        stopped()
+        return False
+
+    loop.timeout_add_seconds(2, check)
+
+
 def run():
     import preferences
     import scanner
@@ -469,20 +489,7 @@ def run():
             background = bash_wayland.Clipboard()
         inspector = create(background=background, lost=Gtk.main_quit)
         watch_consent(inspector, Gtk.main_quit)
-        source = Path(__file__)
-        identity = source.stat().st_ino
-
-        def check():
-            try:
-                if source.stat().st_ino == identity:
-                    return True
-            except OSError:
-                pass
-            inspector.disable()
-            Gtk.main_quit()
-            return False
-
-        GLib.timeout_add_seconds(2, check)
+        watch_source(GLib, inspector, Gtk.main_quit)
         Gtk.main()
 
 
