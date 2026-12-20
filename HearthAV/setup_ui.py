@@ -60,8 +60,9 @@ class Wizard:
         stage.pack_start(panel, True, True, 0)
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_overlay_scrolling(False)
         scroll.set_propagate_natural_height(True)
-        scroll.set_max_content_height(540)
+        scroll.set_max_content_height(680)
         self.body = column(12)
         self.body.set_border_width(16)
         scroll.add(self.body)
@@ -87,6 +88,11 @@ class Wizard:
     def show_page(self):
         self.window.show_all()
         self.buttons.set_visible(self.progress is None)
+        self.fit_page()
+
+    def fit_page(self):
+        if not self.window.get_realized():
+            return
         display = self.window.get_display()
         monitor = display.get_monitor_at_window(self.window.get_window())
         height = self.window.get_child().get_preferred_height_for_width(720).natural_height
@@ -192,6 +198,7 @@ class Wizard:
                 (full if options.unified else simple).set_active(True)
                 advanced = Gtk.Expander(label="HearthWall and HearthGate")
                 advanced.set_expanded(options.wall != "off" or options.gate != "off")
+                advanced.connect("notify::expanded", lambda *_: GLib.idle_add(self.fit_page))
                 advanced.set_sensitive(options.unified)
                 full.connect("toggled", lambda choice: advanced.set_sensitive(choice.get_active()))
                 choices = column(8)
