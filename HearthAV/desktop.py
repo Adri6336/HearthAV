@@ -1650,7 +1650,7 @@ class Window(Gtk.Window):
         def work():
             try:
                 import web_reputation
-                d = events.status()
+                d = events.display_status()
                 d["web_summary"] = web_reputation.summary()
                 d["managed"] = guard.managed_status(d)
                 history = self.log.recent(
@@ -1722,7 +1722,11 @@ class Window(Gtk.Window):
             scope = "HearthAV is checking common folders for changes."
             advice = ("Closing this window stops background checks." if self.watcher else
                       "The background service runs separately from this window.")
-            if d.get("phase") in ("Scanner stopped", "Stopped"):
+            if d.get("report_incomplete"):
+                title = "Monitor report incomplete"
+                scope = "HearthAV can’t confirm which checks are running."
+                advice = "Check Activity before relying on background checks."
+            elif d.get("phase") in ("Scanner stopped", "Stopped"):
                 title = "Background checks have stopped"
                 scope = "New and changed files are not being checked."
                 advice = "Check Activity and restart background checks."
@@ -1749,7 +1753,7 @@ class Window(Gtk.Window):
             else:
                 title = (
                     "Checking files in the background"
-                    if d["pending"] or d["enumerating"]
+                    if d.get("pending") or d.get("enumerating")
                     else "Background checks are on"
                 )
                 quiet = True
@@ -1843,7 +1847,9 @@ class Window(Gtk.Window):
             response = policy if response == "Alerts only" else policy + "\nAuto response"
         self.sidebar.set_text((response + "\n" + mode) if d["active"] else
                               "Background checks off" if SYSTEM_APP else "Manual scans")
-        self.metrics.set_visible(bool(d["active"]))
+        if d.get("report_incomplete"):
+            self.sidebar.set_text("Status unavailable")
+        self.metrics.set_visible(bool(d["active"] and not d.get("report_incomplete")))
         self.metrics.set_text(f"{counts.get('checked', 0):,} files checked"
                               f"  ·  {d.get('pending', 0):,} waiting")
         if latest:

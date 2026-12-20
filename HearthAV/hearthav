@@ -42,7 +42,7 @@ def managed_entry():
 def show_status():
     import audit
     import web_reputation
-    d = events.status()
+    d = events.display_status()
     boot_ready = True
     print(web_reputation.summary())
     managed = guard.managed_status(d)
@@ -104,6 +104,16 @@ def show_status():
             if last:
                 print("Last critical system change ·", events.format_time(last["time"]), ", ".join(last["reasons"]))
     print("HearthAV ·", d.get("phase") if d["active"] else "Monitor inactive or heartbeat missing")
+    decoy = d.get("deception", {})
+    if d["active"] and decoy.get("major_alert") is True:
+        print("CRITICAL  Intrusion trap threshold reached. Disconnect from the network, "
+              "run a full scan, and run an offline scan from trusted recovery media.")
+        boot_ready = False
+    if d.get("audit", {}).get("valid") is False:
+        print("CRITICAL  Activity journal verification failed.")
+        boot_ready = False
+    if d.get("report_incomplete") and d.get("counts", {}).get("match"):
+        print("Signature matches reported · Check Activity before opening these files.")
     if d["active"] and d.get("on_demand"):
         print("Limited background scanning · Run a manual scan for full signature checks.")
         boot_ready = False
@@ -150,14 +160,13 @@ def show_status():
           f" · {d['coverage_errors']} watch errors")
     if d.get("protections"):
         print("Power mode", "economy" if d["power"]["economy"] else "normal")
-        print("Baseline", {k: v["samples"] for k,v in d["baseline"].items()})
+        print("Baseline", {k: v["samples"] for k, v in d.get("baseline", {}).items()})
         if d.get("config_error") or d.get("profile_error"):
             print("Review preferences or baseline integrity.")
             return 2
-    if d["last_drained"]:
+    if d.get("last_drained"):
         print("Last queue completion", events.format_time(d["last_drained"]))
-    decoy = d.get("deception")
-    if d["active"] and isinstance(decoy, dict):
+    if d["active"]:
         if decoy.get("active") is True:
             print(f"Intrusion traps · {decoy.get('managed_decoys', 0)} decoys · "
                   f"{decoy.get('armed_cold_files', 0)} dormant files · "
@@ -166,13 +175,6 @@ def show_status():
         if guard.intrusion_trap_gap(d):
             print("Intrusion trap coverage incomplete · Check Activity and hearthav decoy status.")
             boot_ready = False
-        if decoy.get("major_alert") is True:
-            print("CRITICAL  Intrusion trap threshold reached. Disconnect from the network, "
-                  "run a full scan, and run an offline scan from trusted recovery media.")
-            return 2
-    if d.get("audit",{}).get("valid") is False:
-        print("CRITICAL  Activity journal verification failed.")
-        return 2
     if not boot_ready:
         return 2
     if d.get("engine") and not s.current_definitions(d.get("db_time")):

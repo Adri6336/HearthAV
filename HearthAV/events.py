@@ -181,6 +181,78 @@ def status():
     return state
 
 
+def _count(value):
+    return type(value) is int and 0 <= value < 2**63
+
+
+def _display_fields(data):
+    """Check only values consumed by the status views. No authority for file actions."""
+    phase = data.get("phase")
+    if phase not in ("Monitoring", "Loading signatures", "Scanner stopped", "Stopped"):
+        return False
+    for key in ("counts", "audit", "browser", "mappings", "protections", "power", "baseline", "deception"):
+        if not isinstance(data.get(key, {}), dict):
+            return False
+    required = ("watches", "pending", "startup", "checked_processes", "coverage_errors")
+    if any(not _count(data.get(k, 0)) for k in required):
+        return False
+    if phase == "Monitoring":
+        if (not all(key in data for key in required) or "counts" not in data
+                or type(data.get("audit", {}).get("valid")) is not bool
+                or (not data.get("engine") and data.get("on_demand") is not True)):
+            return False
+    if data.get("engine"):
+        if (not isinstance(data["engine"], str) or not data["engine"].isprintable()
+                or not all(_count(data.get(k)) and data[k] > 0 for k in ("database", "signatures"))
+                or not _count(data.get("landlock")) or "db_time" not in data):
+            return False
+    if data.get("protections") and type(data.get("power", {}).get("economy")) is not bool:
+        return False
+    if "started" in data and (type(data["started"]) not in (int, float) or not 0 <= data["started"] < 2**63):
+        return False
+    if not all(_count(n) for n in data.get("counts", {}).values()):
+        return False
+    if not all(_count(data.get("browser", {}).get(k, 0)) for k in ("files", "gaps")):
+        return False
+    if not all(_count(data.get("deception", {}).get(k, 0)) for k in (
+            "managed_decoys", "armed_cold_files", "zombie_credentials", "active_listeners")):
+        return False
+    for key in ("folders", "bulk"):
+        paths = data.get(key, [])
+        if not isinstance(paths, list) or not all(isinstance(path, str) for path in paths):
+            return False
+    for kind, item in data.get("baseline", {}).items():
+        if (kind not in ("file", "process") or not isinstance(item, dict)
+                or type(item.get("ready")) is not bool or not _count(item.get("samples"))):
+            return False
+        last = item.get("last") or {}
+        factors = last.get("factors", []) if isinstance(last, dict) else None
+        if not isinstance(factors, list) or not all(isinstance(text, str) and text.isprintable() for text in factors):
+            return False
+    return True
+
+
+def display_status():
+    data = status()
+    active = data.get("active") is True
+    if active and _display_fields(data):
+        return data
+    # Retain explicit warnings without inferring current coverage from a
+    # stopped, partial or inconsistent snapshot.
+    view = {"active": active}
+    if isinstance(data.get("audit"), dict) and data["audit"].get("valid") is False:
+        view["audit"] = {"valid": False}
+    if active:
+        view.update(phase="Monitor report incomplete", report_incomplete=True)
+        traps = data.get("deception")
+        if isinstance(traps, dict):
+            view["deception"] = {k: True for k in ("major_alert", "coverage_incomplete") if traps.get(k) is True}
+        counts = data.get("counts")
+        if isinstance(counts, dict) and _count(counts.get("match")) and counts["match"]:
+            view["counts"] = {"match": counts["match"]}
+    return view
+
+
 def _recorded_rule(level, reason, rule_id):
     if rule_id is not None:
         return rule_id

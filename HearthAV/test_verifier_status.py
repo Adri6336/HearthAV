@@ -78,7 +78,7 @@ class VerifierStatus(unittest.TestCase):
         cli = runpy.run_path(str(Path(__file__).with_name("hearthav")))
         status = dict(active=True, phase="Monitoring", engine="1.5.5", database=1, signatures=1,
                       db_time=int(time.time()), landlock=4, watches=1, startup=1, checked_processes=1,
-                      counts={}, pending=0, coverage_errors=0, last_drained=None)
+                      counts={}, pending=0, coverage_errors=0, last_drained=None, audit={"valid": True})
         shield = dict(state="off", directories=0, blocked=0, system_changes=0)
         with patch.object(scanner, "HERE", Path("/usr/lib/hearthav")), \
              patch.object(events, "status", return_value=status), \
@@ -95,6 +95,64 @@ class VerifierStatus(unittest.TestCase):
             status["phase"] = "Monitoring"
             status["browser"] = dict(state="partial", files=1, gaps=1)
             self.assertEqual(cli["show_status"](), 2)
+
+    def test_incomplete_display_does_not_claim_coverage_or_hide_existing_alerts(self):
+        cli = runpy.run_path(str(Path(__file__).with_name("hearthav")))
+        data = self.monitor | dict(active=True, database=1, signatures=1, landlock=4,
+                                   watches=3, startup=2, checked_processes=1, counts={},
+                                   power=dict(economy=False), baseline={}, pending=0,
+                                   enumerating=False, coverage_errors=0, last_drained=None)
+        with patch.object(events, "status", return_value=data), \
+             patch.object(guard, "managed_status", return_value=None), \
+             patch.object(audit, "downloads_policy", return_value="ready"), patch("builtins.print") as output:
+            self.assertEqual(cli["show_status"](), 0)
+            for key in ("db_time", "signatures", "landlock", "database", "watches", "counts",
+                        "pending", "coverage_errors", "audit", "power"):
+                with self.subTest(missing=key), patch.dict(data):
+                    data.pop(key)
+                    self.assertEqual(cli["show_status"](), 2)
+            for change in (dict(counts={"checked": [1]}), dict(database=True), dict(signatures=0),
+                           dict(engine="\x1b[2J"), dict(folders=[17]), dict(browser={"files": "many"}),
+                           dict(mappings=[]), dict(power=None), dict(audit=[]), dict(started=10**400),
+                           dict(phase="Loading signatures", pending=[]), dict(deception={"managed_decoys": "many"}),
+                           dict(baseline={"file": {"samples": "one", "ready": True}}),
+                           dict(baseline={"file": {"samples": 1, "ready": True, "last": {"factors": [None]}}})):
+                with self.subTest(field=next(iter(change))), patch.dict(data, change):
+                    self.assertEqual(cli["show_status"](), 2)
+                    self.assertTrue(events.display_status()["report_incomplete"])
+            data.update(counts={"match": 1}, pending=[], deception={"major_alert": True}, audit={"valid": False})
+            output.reset_mock()
+            self.assertEqual(cli["show_status"](), 2)
+            self.assertIn("Intrusion trap threshold", str(output.call_args_list))
+            self.assertIn("Activity journal verification failed", str(output.call_args_list))
+            self.assertEqual(events.display_status()["counts"]["match"], 1)
+            data["active"] = False
+            self.assertNotIn("deception", events.display_status())
+
+    def test_partial_snapshot_rendered_and_cold_scan_modes_preserved(self):
+        try:
+            import gi
+            gi.require_version("Gtk", "3.0")
+        except (ImportError, ValueError):
+            self.skipTest("GTK 3 bindings unavailable")
+        import desktop
+        window = Mock(closed=False, stopping=False, watch_ready=False)
+        window.watcher.pid = os.getpid()
+        window.safe_list.get_active.return_value = window.limits.get_active.return_value = False
+        window.zone_warning.get_visible.return_value = False
+        data = dict(pid=os.getpid(), active=True, phase="Monitoring", database=0, signatures=0,
+                    on_demand=True, watches=3, pending=0, counts={}, checked_processes=0,
+                    startup=1, coverage_errors=0, audit={"valid": True})
+        with patch.object(events, "status", return_value=data), patch.object(desktop.voices, "play") as play:
+            for change, headline in (({}, "Limited background scanning"),
+                                      (dict(phase="Loading signatures"), "Getting ready"),
+                                      (dict(on_demand=False), "incomplete")):
+                data["phase"] = "Monitoring"
+                data.update(change)
+                desktop.Window.apply_status(window, (False, False), None, [], events.display_status(),
+                                            "portable", False)
+                self.assertIn(headline, window.title_line.set_text.call_args.args[0])
+            play.assert_not_called()
 
     def test_intrusion_gap_is_visible_without_changing_response_authority(self):
         cli = runpy.run_path(str(Path(__file__).with_name("hearthav")))
