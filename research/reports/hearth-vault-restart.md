@@ -35,3 +35,20 @@ The table gives expected observations before running the trials. “Prepared” 
 1. A move can complete before the permission change or final history entry. A prepared payload may consequently retain the original permissions. The private directory still limits access. The user should know that file permissions and operation completion remain uncertain.
 2. An interrupted restore can leave a read-only file at its original path. A metadata record without a payload might also be a preparation, an operation still in progress or a committed restore awaiting cleanup. Keep such records out of the restore choices. Do not infer location, identity, safety or successful completion from an absent payload.
 3. A prior preparation or a retained record must not obstruct explicit recovery of another eligible item. Recheck the healthy, no-record case, mixed inventory, active operations and interrupted records without granting a new action or exposing filenames through status warnings. Treat any public-facing ambiguity as a finding before proposing changes. Keep diagnostics bounded.
+
+## Measurements before product changes
+
+The harness in `25c97d8` matched every predicted row on the local Linux filesystem. All 17 actors exited at the selected boundary with code 86. All 17 fresh interpreters found one expected note with unchanged bytes, identity, owner, group, link count and modification time. Every verified activity prefix and proof matched the table. The authority to restore was checked separately with the existing `held` implementation. Four explicit restore controls at Q5, Q8, Q9 and R2 returned the original note and permissions, committed the manual restore and retired its proof. No cleanup runs as a result of merely observing these states.
+
+Inventory reporting did miss two conditions. The checks below replayed actual interrupted states through the command's listing path and the desktop restore chooser with GTK objects replaced and confirmation disabled.
+
+| Case | Observation before correction |
+| --- | --- |
+| Q1 and R8 | Zero CLI rows and no stderr. Desktop reported empty. No records remained. |
+| Q4, R3 and R7 | The same empty status and no stderr despite a remaining private entry without a payload. The original at R3 was still 0400. Q4 and R7 had the ordinary original mode. |
+| Q5 | Same single ordinary listing and dialog as Q6 and Q9. No permission warning despite the observed 0750 payload inside its private 0700 directory. |
+| Q6, Q9 and R2 | One owner-read-only file available, no special warning required from the file mode. Inventory alone cannot confirm an activity outcome. |
+
+Keep ordinary rows, exit codes, selections and every restore guard. For the existing snapshots of payload absence or unexpected permission bits, emit two possible coalesced messages without filenames, IDs, ownership or declarations of success or failure. Keep command notices on stderr. Include guidance in the existing dialog for mixed inventory and in the status area when there is no selectable payload. Avoid another scan or database query. No replay, deletion or mode adjustment follows from a notice.
+
+A record without a payload is compatible with an active operation and with the completed R7 state. A permission difference alone does not establish its origin. Avoid attributing these observations to a particular cause. Keep diagnostic memory bounded independently of entry count.
