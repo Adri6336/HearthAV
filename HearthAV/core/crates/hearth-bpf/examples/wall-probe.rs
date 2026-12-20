@@ -372,7 +372,7 @@ fn loader() {
     if let Some(index) = index {
         assert_eq!(xdp_mode(index), 0);
     }
-    assert_eq!((stats.malformed, stats.dropped), (0, 0));
+    assert_eq!((stats.malformed, stats.dropped, stats.rejected), (0, 0, 0));
     assert!(stats.established >= 2);
     assert_eq!(
         fs::metadata("/bin/plane-probe").unwrap().ino(),
