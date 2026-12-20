@@ -132,3 +132,76 @@ class CachedInspection(unittest.TestCase):
             with self.subTest(invalidate=invalidate), patch.object(monitor, "inspect_file", side_effect=inspect):
                 self.worker.check(self.path, Mock())
                 self.assertFalse(self.worker.cached(self.path, self.tag))
+
+
+class FolderRecovery(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.base = Path(work.name)
+        self.content = self.base / "Downloads"
+        self.bulk = self.base / "Documents"
+        self.session = monitor.Monitor(Mock(), [self.content], [self.bulk], (), processes=False)
+        self.addCleanup(lambda: self.session.watches.close())
+
+    def walk(self):
+        session = self.session
+        list(session.sweep(session.roots, session.bulk))
+        session.watch_checked = not session.coverage_errors
+
+    def test_removed_root_schedules_prompt_reconciliation_and_pauses_learning(self):
+        self.content.mkdir()
+        self.walk()
+        session = self.session
+        self.assertIn(self.content, session.watches.paths.values())
+        session.profile.pause(False)
+        self.content.rmdir()
+        session.handle()
+        self.assertNotIn(self.content, session.watches.paths.values())
+        self.assertFalse(session.watch_checked)
+        self.assertTrue(session.profile.paused)
+        self.assertLessEqual(session.reset_at, time.monotonic()+5)
+        self.assertTrue(session.coverage_errors)
+
+    def test_moved_root_accelerates_an_existing_reset_without_delaying_an_earlier_one(self):
+        session = self.session
+        self.content.mkdir()
+        self.walk()
+        now = time.monotonic()
+        session.reset_at = now + 44
+        self.content.rename(self.base / "old")
+        session.handle()
+        self.assertLessEqual(session.reset_at, now+5)
+        session.reset_at = now
+        with patch.object(session.watches, "read", return_value=[(self.content, monitor.bh.MOVE_SELF)]):
+            session.handle()
+        self.assertEqual(session.reset_at, now)
+
+    def test_new_optional_roots_get_watches_with_distinct_scan_scopes(self):
+        session = self.session
+        self.walk()
+        self.assertFalse(session.watches.paths)
+        self.assertFalse(session.coverage_errors)
+        self.content.mkdir()
+        self.bulk.mkdir()
+        for root in (self.content, self.bulk):
+            (root / "note.txt").write_text("test")
+        session.recheck_roots(15.)
+        session.recheck_roots(16.)
+        self.assertEqual(len(session.sweeps), 1)
+        while session.sweeps:
+            list(session.sweeps.popleft())
+        self.assertEqual(set(session.watches.paths.values()), {self.bulk, self.content})
+        self.assertEqual(session.tasks.load(), (1, 1))
+        self.assertEqual(session.tasks.next(), self.content / "note.txt")
+        session.recheck_roots(60.)
+        self.assertFalse(session.sweeps)
+
+    def test_absent_and_linked_roots_do_not_force_repeat_tree_walks(self):
+        self.walk()
+        self.content.symlink_to(self.base, target_is_directory=True)
+        for at in range(35):
+            self.session.recheck_roots(float(at))
+        self.assertFalse(self.session.sweeps)
+        self.assertFalse(self.session.watches.paths)
+        self.assertEqual(self.session.tasks.load(), (0, 0))

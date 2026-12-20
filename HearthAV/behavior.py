@@ -759,6 +759,7 @@ class Watches:
         if wd < 0:
             raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()))
         self.paths[wd] = path
+        return wd
 
     def read(self):
         for _ in range(8):

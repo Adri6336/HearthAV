@@ -30,7 +30,8 @@ import preferences
 import response
 import events
 from scanner import (DESKTOP_INSTALL, STATE, STALE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs,
-                     ScanInterrupted, inspect_file, incomplete, current_definitions, response_root, safe, stamp, walk, xdg_dirs)
+                     ScanInterrupted, inspect_file, incomplete, current_definitions, pinned, response_root, safe, stamp,
+                     walk, xdg_dirs)
 
 
 def literal_downloads():
@@ -645,6 +646,9 @@ class Monitor:
         self.loss_marker = (0, 0)
         self.watch_checked = False
         self.required_watches = {}
+        self.root_paths = frozenset((*self.roots, *self.bulk))
+        self.root_watches = {}
+        self.root_check_at = 0.
 
     def lost_evidence(self):
         # Called by worker and main threads. Require a quiet interval and
@@ -839,9 +843,39 @@ class Monitor:
         if self.coverage_errors <= 20:
             self.log.emit("error", path, reason)
 
+    def watch_directory(self, path, ref):
+        wd = self.watches.add(path, ref)
+        if path in self.root_paths:
+            self.root_watches[path] = wd
+
+    def recheck_roots(self, now):
+        """Notice newly available folders without watching the entire home directory."""
+        if now < self.root_check_at or self.reset_at is not None or self.sweeps:
+            return
+        self.root_check_at = now + 15
+        available = set()
+        for path in self.root_paths:
+            if self.watches.paths.get(self.root_watches.get(path)) == path:
+                continue
+            try:
+                fd = pinned(path)
+                try:
+                    if stat.S_ISDIR(os.fstat(fd).st_mode):
+                        available.add(path)
+                finally:
+                    os.close(fd)
+            except OSError:
+                # Optional roots may be absent. The regular walk reports I/O errors.
+                continue
+        if available:
+            self.watch_checked = False
+            self.lost_evidence()
+            self.sweeps.append(self.sweep([p for p in self.roots if p in available],
+                                          [p for p in self.bulk if p in available]))
+
     def sweep(self, roots, bulk, live=False):
         for root in roots:
-            for path, info in walk(root, self.problem, self.watches.add, optional=True):
+            for path, info in walk(root, self.problem, self.watch_directory, optional=True):
                 if self.deception is not None:
                     self.deception.observe_candidate(path, info)
                 if live or not self.worker.cached(path, stamp(info)):
@@ -850,7 +884,7 @@ class Monitor:
                         self.quick.submit(path)
                 yield True
         for root in bulk:
-            for _ in walk(root, self.problem, self.watches.add, optional=True, dirs_only=True):
+            for _ in walk(root, self.problem, self.watch_directory, optional=True, dirs_only=True):
                 yield True
 
     def handle(self):
@@ -864,7 +898,11 @@ class Monitor:
             if mask & (bh.MOVE_SELF | bh.DELETE_SELF):
                 # Unlinked directories remove their own watch. A renamed directory
                 # may have left the tree. Coalesce rebuilds during bulk moves.
-                if mask & bh.MOVE_SELF and self.reset_at is None:
+                if path in self.root_paths:
+                    self.problem(path, "Watched folder moved or disappeared. Rechecking coverage.")
+                    if self.reset_at is None or self.reset_at > now + 3:
+                        self.reset_at = now + 3
+                elif mask & bh.MOVE_SELF and self.reset_at is None:
                     self.reset_at = now + 45
                 continue
             content = any(path.is_relative_to(root) for root in self.roots)
@@ -1001,6 +1039,7 @@ class Monitor:
                 if self.reset_at is not None and now >= self.reset_at:
                     self.watch_checked = False
                     self.required_watches.clear()
+                    self.root_watches.clear()
                     self.watches.close()
                     self.watches = bh.Watches()
                     self.sweeps.clear()
@@ -1042,6 +1081,7 @@ class Monitor:
                     sweep_at = now + self.power["sweep"]
                     drained = False
                 self.handle()
+                self.recheck_roots(now)
                 if self.deception is not None:
                     self.deception.poll(now)
                 self.browser.step(self.watch_profile and self.settings["browser_watch"], now, self.power["economy"])
