@@ -64,6 +64,12 @@ fn confined_worker_responds_to_exact_file_versions() -> Result<(), Box<dyn std::
     let finding = scan(&reader)?;
     assert!(matches!(finding, Evidence::High { dual: false, .. }));
     assert_eq!(scan(&reader)?, finding);
+    // The existing preload text fixture plus a YARA marker, in a
+    // never-executed anonymous file. Both engines must contribute.
+    let dual = b"# /dev/tcp/\n/usr/lib/x86_64-linux-gnu/libext_compat.so.1\n";
+    writable.set_len(dual.len() as u64)?;
+    writable.write_all_at(dual, 0)?;
+    assert!(matches!(scan(&reader)?, Evidence::High { dual: true, .. }));
     writable.set_len(4)?;
     writable.write_all_at(b"\x7fELF", 0)?;
     assert_eq!(scan(&reader)?, Evidence::Incomplete);

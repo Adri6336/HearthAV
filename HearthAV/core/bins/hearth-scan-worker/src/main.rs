@@ -408,6 +408,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sock = io::stdin();
     let mut cache = gate_mode.then(gate::Cache::default);
     if gate_mode {
+        gate::self_test(&mut scanner, &probe)?;
         hearth_ipc::send(&sock, hearth_ipc::gate::READY, None)?;
     }
     loop {

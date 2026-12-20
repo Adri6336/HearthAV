@@ -94,15 +94,38 @@ impl Worker {
 
     fn receive(&mut self) -> Result<Option<(u64, Evidence)>> {
         let (bytes, _) = ipc::receive(&self.fd, false)?;
-        if !self.warm && bytes == ipc::gate::READY {
-            self.warm = true;
+        if !self.warm && self.busy.is_none() && bytes == ipc::gate::READY {
+            // Validate the real descriptor path before announcing coverage.
+            // Use the installed, read-only unit as a startup control. Reserve
+            // sequence zero so this can never answer an execution request.
+            use std::os::unix::fs::OpenOptionsExt;
+            let control = fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                .open("/usr/lib/systemd/system/hearth-gate.service")?;
+            let meta = control.metadata()?;
+            if !meta.is_file()
+                || meta.uid() != 0
+                || meta.mode() & 0o022 != 0
+                || meta.len() == 0
+                || meta.len() > 32 * 1024
+            {
+                return Err("invalid gate unit".into());
+            }
+            ipc::send(&self.fd, &0u64.to_le_bytes(), Some(&OwnedFd::from(control)))?;
+            self.busy = Some((0, Instant::now()));
             return Ok(None);
         }
         let (seq, _) = self.busy.take().ok_or("unexpected gate response")?;
-        Ok(Some((
-            seq,
-            Evidence::decode(seq, &bytes).ok_or("wrong gate response")?,
-        )))
+        let result = Evidence::decode(seq, &bytes).ok_or("wrong gate response")?;
+        if seq == 0 {
+            if self.warm || result != Evidence::Clear {
+                return Err("gate descriptor control failed".into());
+            }
+            self.warm = true;
+            return Ok(None);
+        }
+        Ok(Some((seq, result)))
     }
 }
 
@@ -374,7 +397,7 @@ pub(super) fn run(parent: OwnedFd, cfg: Config, healthy: bool) -> Result<()> {
                 .map_err(|e| format!("HearthGate worker reply: {e}"))?
             {
                 state.complete(seq, evidence)?;
-            } else {
+            } else if worker.warm {
                 state.metrics.warm = true;
                 state.publish()?;
                 notify.send(b"READY=1\nSTATUS=HearthGate active")?;
