@@ -1,0 +1,21 @@
+# Python scanner audit journal
+
+Starting point `259828d`, 20 December 2026. All trials used an unprivileged process, a temporary home, local package files or disposable inert fixtures. Files submitted for scanning were never run. No service was enabled. Coverage means completion of the selected checks within their documented limits. A negative result does not certify the content.
+
+## Protocol
+
+Assume the design and limits are public. Measure invariants a defender needs when files are arriving, only part of a container fits, a parser raises an ordinary exception, or a process has limited resources. Observe signature, review and incomplete outcomes separately. Require identity rechecks and an explicit gap before treating a failed scan as useful evidence. Do not allow a missing review to imply that every component ran.
+
+Use a mocked independent signature result for failure isolation, with a successful follow-up on the same healthy worker. Use ordinary text, one small generated archive per format, and paired interrupted and intact inputs for parser checks. Run the existing EICAR and negative controls through the real worker. Repeat the local package sample with the same content, ordering and definitions. Use process CPU time on generated fixtures to isolate Python work from worker startup and scheduling. Keep new regression checks independent of timing noise.
+
+## Observations before changes
+
+The focused suite passed 72 tests on the baseline. The existing [package sampler](../benchmarks/audit_controls.py) with `--per-group 300` collected 300 executables, 300 Python modules and 300 compressed documents. All six marker and text controls passed with ClamAV 1.5.5, daily 28216 and 3,628,218 signatures. Four executables prompted reviews and four compressed documents had coverage limits. There were zero matches and zero errors. The ordered path and content fingerprint was `01b381b1c4e9255070303a519ee5c3d05e1df9949f8b27c7c9cc663d99e71248`. The files overlap a previous audit and have no independent clean labels. These counts describe review workload only.
+
+| ID | Observation on baseline | Acceptance criterion |
+| --- | --- | --- |
+| R01 | A simulated ValueError from the legacy static rules or the ZIP inventory escaped the scan, exposed its diagnostic and left the independent signature call count at zero. The corresponding HearthProbe exception was already handled. | Record a fixed coverage message, preserve evidence, call the signature worker once on eligible files, and withhold clean training and automated action. Exercise the offline and secondary review paths too. |
+| R02 | Incomplete input reached the public buffered API. Four bytes supplied with a declared length of twenty returned a clean verdict. A truncated inner ZIP directory and ten bytes of a gzip header inside otherwise valid outer ZIPs produced no coverage finding. | Mark missing bytes and incomplete recognized nested formats. Keep the read and extraction bounds, ordinary text and valid archives as controls. Preserve the desktop policy for intentional samples of unclassified files. |
+| R03 | A 600-byte prefix of an ordinary TAR file returned no limit, both raw and gzip-compressed. An archive extending beyond the 512 KiB desktop prefix also returned no limit at a member boundary. | Record incomplete recognized archive structure and sampled archive contents. Distinguish complete small archives from interrupted headers, records and clipped samples. |
+| R04 | A damaged stored ZIP member returned no gap. A valid 22-byte empty ZIP reported a failed metadata read. | Check the length and CRC of unpacked data within existing caps, preserve review evidence on mismatch, and accept a verified empty inventory only. |
+| R05 | A warm 512 KiB file of simple JavaScript declarations took 155 ms median process CPU across three calls to inspect_static. Profiling attributed 85 ms to regular expression searches and 30 ms to literal collection. The latter materializes the whole candidate list before enforcing the attempt count. | Stream bounded work and reduce redundant scans where results can be shown equivalent. Compare independent controls and paired CPU measurements, including controls unlikely to benefit. |
