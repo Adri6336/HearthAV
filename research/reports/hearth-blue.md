@@ -172,3 +172,14 @@ and migration checks passed as part of 84 tests.
 Reproduce from the repository root on two trusted source exports. Use the
 same benchmark script with `python3 -IB research/benchmarks/audit_history.py
 --source /path/to/export/HearthAV`.
+
+## 4. Backup and persistence follow-up
+
+### Observations before changes
+
+| ID | Priority | Observation | Acceptance test |
+| --- | --- | --- | --- |
+| B13 | High | During snapshot creation and recovery, simulated mode drift before readback or during the final sync still returned `verified=true`, `complete=true` for a public 0755 directory. Replacing the child during the parent sync also returned both flags for an empty directory. A fresh verification rejected all six results. Ordinary controls in both directions passed. | Recheck private mode, owner and directory identity after synchronizing both child and parent. Verify the returned path still names the checked snapshot. Retain old copies on failure. |
+| B14 | Low | A small boundary test reduced the manifest limit to 119 bytes. The writer accepted 120 bytes because only rows counted toward the limit. A subsequent reader would reject the excess. | Include the header in the byte budget and stop before writing an oversized manifest. Accept the exact limit. |
+| B15 | Medium | With a simulated ignored permission update, state initialization completed at 0755 although it promises 0700. | Check the private mode and identity of the state directory and the created history file before use. Fail closed on ignored permissions. |
+| B16 | Medium | The low-level writer accepted an oversized synthetic activity. Its next full verification reported `chain_break`. Current callers normally supply much smaller metadata. | Apply the reader's 8,192-character body limit before appending. Retain the previous verifiable journal on rejection and accept an exact-boundary record. |
