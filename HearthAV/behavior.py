@@ -298,6 +298,24 @@ MAPPING_THEN_TCP = "Unusual executable mapping followed by a non-loopback TCP co
 Previous = namedtuple("Previous", "read written code wx sample")
 
 
+def io_counters(base):
+    """Return complete byte counters or report this observation as unavailable."""
+    with open(base + "/io", "rb") as f:
+        data = f.read(2049)
+    if len(data) > 2048 or not data.endswith(b"\n"):
+        raise ValueError("Incomplete process I/O")
+    counters = {}
+    for row in data.splitlines():
+        name, _, value = row.partition(b": ")
+        if name in (b"rchar", b"wchar"):
+            if name in counters or not value.isdigit() or len(value) > 20 or int(value) >= 2**64:
+                raise ValueError("Invalid process I/O")
+            counters[name] = int(value)
+    if len(counters) != 2:
+        raise ValueError("Missing process I/O")
+    return counters[b"rchar"], counters[b"wchar"]
+
+
 def remote_tcp(data, uid):
     """Yield only socket inode numbers for live, non-loopback TCP peers of this UID."""
     for row in data.splitlines():
@@ -587,10 +605,17 @@ class Processes:
         wx = any(b"w" in f[1] for f in code)
         volatile = exe.startswith(TEMP_DIRS+("/memfd:",))
         downloaded = any(Path(exe).is_relative_to(d) for d in self.downloads)
-        with open(base+"/io","rb") as f:
-            counters = dict(x.split(b": ",1) for x in f.read(2048).splitlines() if b": " in x)
-        read, written = int(counters.get(b"rchar",0)), int(counters.get(b"wchar",0))
-        prev = self.previous_io.get(identity, Previous(read, written, len(code), False, 0))
+        maps_partial = partial
+        read = written = None
+        if self.baseline is not None:
+            try:
+                read, written = io_counters(base)
+            except (OSError, ValueError):
+                # Missing counters must not hide independent descriptor
+                # evidence, and zero is itself a valid counter value.
+                self.stats["unavailable"] += 1
+                partial = True
+        prev = self.previous_io.get(identity, Previous(read, written, None, False, 0))
         fd_gaps = self.stats["fd_partial"]
         fds, credential = fd_observations(base, self.stats, prev.sample)
         partial |= self.stats["fd_partial"] != fd_gaps
@@ -640,16 +665,28 @@ class Processes:
                     self.stats["credential_then_tcp"] += 1
                 elif connection == MAPPING_THEN_TCP:
                     self.stats["mapping_then_tcp"] += 1
-        self.previous_io[identity] = Previous(read, written, len(code), wx, prev.sample + 1)
+        # A cut list cannot establish that an earlier mapping disappeared.
+        self.previous_io[identity] = Previous(read, written, prev.code if maps_partial else len(code),
+                                              wx or (maps_partial and prev.wx), prev.sample + 1)
         risky = wx and (volatile or downloaded or hits)
         if risky and not prev.wx:
             self.emit("review", exe, f"New writable executable mapping and unusual executable origin (PID {pid})")
         if self.baseline is None or partial:
             return
+        if not status[17].isdigit() or not 0 < int(status[17]) < 2**31:
+            self.stats["unavailable"] += 1
+            return
+        if prev.read is None:
+            # Re-establish a reference after an I/O gap before measuring deltas.
+            return
+        if read < prev.read or written < prev.written:
+            self.stats["unavailable"] += 1
+            return
         vector = [float(downloaded), float(volatile), float(exe.endswith(" (deleted)")),
                   adaptive.scale(len(code), 9), float(wx), float(any(len(f)==5 for f in code)),
                   float(bool(hits)), adaptive.scale(read-prev.read), adaptive.scale(written-prev.written),
-                  adaptive.scale(sockets,6), adaptive.scale(int(status[17]),8), float(len(code)>prev.code)]
+                  adaptive.scale(sockets,6), adaptive.scale(int(status[17]),8),
+                  float(prev.code is not None and len(code) > prev.code)]
         if self.baseline.score("process", identity, vector, not (hits or volatile or downloaded or flagged or connection
                                or identity in self.pending or vector[2] or wx or vector[5] or vector[11] or piped), self.sensitivity):
             self.emit("review", exe, adaptive.LIVE + f" (PID {pid})")
@@ -657,6 +694,14 @@ class Processes:
             if self.rescan and now-self.last_rescan >= 60 and Path(exe).is_relative_to(HOME):
                 self.last_rescan = now
                 self.rescan(Path(exe), True)
+
+    def missing_observation(self, identity):
+        self.stats["unavailable"] += 1
+        if identity in self.previous_io:
+            # Retain descriptor rotation and prior positive observations,
+            # but a later byte delta must not span an unobserved pass.
+            prev = self.previous_io[identity]
+            self.previous_io[identity] = prev._replace(read=None, written=None)
 
     def inspect_mappings(self, current):
         self.tcp = None
@@ -700,9 +745,9 @@ class Processes:
                 if start != now or os.readlink(base+"/exe") != exe or os.stat(base).st_uid != os.getuid():
                     continue
             except (OSError, IndexError):
-                self.stats["unavailable"] += 1
+                self.missing_observation(identity)
                 continue
-            partial = len(chunk) > MAP_LIMIT
+            partial = len(chunk) > MAP_LIMIT or not chunk.endswith(b"\n")
             if partial:
                 self.stats["partial"] += 1
                 chunk = chunk[:MAP_LIMIT].rpartition(b"\n")[0]
@@ -711,10 +756,11 @@ class Processes:
             try:
                 self.dynamic(identity, chunk, hits, partial)
             except (IndexError,OSError,ValueError):
-                self.stats["unavailable"] += 1
-            for reason in sorted(hits - self.mapped.get(identity, set())):
+                self.missing_observation(identity)
+            previous = self.mapped.get(identity, set())
+            for reason in sorted(hits - previous):
                 self.emit("review", exe, reason + f" (PID {pid})")
-            self.mapped[identity] = hits
+            self.mapped[identity] = hits | previous if partial else hits
         self.tcp = None
 
     def check(self):

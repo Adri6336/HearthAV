@@ -29,10 +29,10 @@ class Correlation(unittest.TestCase):
     def probe(self, at, identity=PYTHON, *, secret=False, hits=False, socket=False,
               changed=False, uid=None, start=None, partial=False, fd_gap=False, tcp_gap=False):
         pid, started, exe = identity
-        data = b"(fixture) " + b"0 " * 19 + (start or started)
+        data = b"(fixture) " + b"0 " * 17 + b"1 0 " + (start or started)
 
         def reading(name, mode):
-            return io.BytesIO(data if name.endswith("/stat") else b"")
+            return io.BytesIO(data if name.endswith("/stat") else b"rchar: 0\nwchar: 0\n")
 
         def link(name):
             if name.endswith("/exe"):
@@ -226,13 +226,13 @@ class Correlation(unittest.TestCase):
         self.p.baseline = Mock()
         self.p.baseline.score.return_value = False
         pid, started, exe = NATIVE
-        stat_data = b"(fixture) " + b"0 " * 19 + started
+        stat_data = b"(fixture) " + b"0 " * 17 + b"1 0 " + started
         anon_map = b"7f000000-7f001000 r-xp 00000000 00:00 0\n"
         file_map = b"7f001000-7f002000 r-xp 00000000 08:01 123 /usr/bin/example\n"
         extra_map = file_map + b"7f002000-7f003000 r-xp 00000000 08:01 124 /usr/lib/libfoo.so\n"
 
         def reading(name, mode):
-            return io.BytesIO(stat_data if name.endswith("/stat") else b"")
+            return io.BytesIO(stat_data if name.endswith("/stat") else b"rchar: 0\nwchar: 0\n")
 
         with patch("builtins.open", side_effect=reading), \
              patch.object(b, "fd_observations", return_value=({}, False)), \
@@ -253,10 +253,10 @@ class Correlation(unittest.TestCase):
         self.p.baseline = Mock()
         self.p.baseline.score.return_value = False
         pid, started, exe = PYTHON
-        stat_data = b"(fixture) " + b"0 " * 19 + started
+        stat_data = b"(fixture) " + b"0 " * 17 + b"1 0 " + started
 
         def reading(name, mode):
-            return io.BytesIO(stat_data if name.endswith("/stat") else b"")
+            return io.BytesIO(stat_data if name.endswith("/stat") else b"rchar: 0\nwchar: 0\n")
 
         def link(name):
             if name.endswith("/exe"):

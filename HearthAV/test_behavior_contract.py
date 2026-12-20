@@ -1,12 +1,17 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """Benign path events and in-memory procfs fixtures. No live process reads."""
+import io
+import os
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 import unittest
+from unittest.mock import Mock, patch
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import adaptive
 import behavior as b
 import inspection
 import preferences
@@ -71,6 +76,119 @@ class DocumentWindows(unittest.TestCase):
         self.assertFalse(self.reviews)
         self.watch.record(Path("second.txt"), 3, b.MOVED_FROM)
         self.assertEqual(self.reviews[-1][-1], inspection.DESTRUCTIVE_RUSH)
+
+
+class ProcessTelemetry(unittest.TestCase):
+    ID = ("23", b"901", "/usr/bin/example")
+    MAP = b"7f001000-7f002000 r-xp 00000000 08:01 123 /usr/bin/example\n"
+    IO = b"rchar: 123\nwchar: 456\nsyscr: 2\n"
+
+    def setUp(self):
+        self.reviews = []
+        self.p = b.Processes(lambda *args: self.reviews.append(args), [])
+        self.p.baseline = adaptive.Baseline()
+
+    def probe(self, counters=IO, maps=MAP, threads=b"1", hits=None):
+        paths = []
+
+        def reading(path, mode):
+            name = path.split("/")[-1]
+            paths.append(name)
+            data = {"maps": maps, "io": counters,
+                    "stat": b"(fixture) " + b"0 " * 17 + threads + b" 0 " + self.ID[1]}[name]
+            if data is None:
+                raise PermissionError("fixture")
+            return io.BytesIO(data)
+
+        with patch("builtins.open", new=reading), \
+             patch.object(b, "fd_observations", return_value=({}, False)) as fds, \
+             patch.object(b.os, "readlink", return_value=self.ID[2]), \
+             patch.object(b.os, "stat", return_value=SimpleNamespace(st_uid=os.getuid())), \
+             patch.object(b, "mapping_rules", return_value=hits or set()):
+            self.p.inspect_mappings({self.ID})
+        return paths, fds.call_count
+
+    def test_complete_observation_can_train(self):
+        paths, calls = self.probe(b"rchar: 0\nwchar: 0\n")
+        self.assertEqual((paths.count("io"), calls), (1, 1))
+        self.assertEqual(self.p.baseline.models["process"].samples, 1)
+        self.assertFalse(self.p.stats["unavailable"] or self.p.stats["partial"] or self.reviews)
+
+    def test_missing_counters_do_not_train_or_stop_independent_checks(self):
+        for counters in (None, b"", b"rchar: 123\n", b"wchar: 456\n",
+                         b"rchar: -5\nwchar: 1\n", b"rchar: reading\nwchar: 1\n",
+                         self.IO + b"rchar: 4\n", self.IO + b" " * 2048,
+                         b"rchar: 18446744073709551616\nwchar: 1\n"):
+            with self.subTest(counters=counters and counters[:48]):
+                before = self.p.stats["unavailable"]
+                paths, calls = self.probe(counters)
+                self.assertEqual((paths.count("io"), calls), (1, 1))
+                self.assertEqual(self.p.stats["unavailable"], before + 1)
+                self.assertFalse(self.p.baseline.seen)
+                self.assertEqual(self.p.baseline.models["process"].samples, 0)
+
+    def test_disabled_learning_avoids_io_reads(self):
+        self.p.baseline = None
+        paths, calls = self.probe(None)
+        self.assertNotIn("io", paths)
+        self.assertEqual(calls, 1)
+        self.assertEqual(self.p.stats["unavailable"], 0)
+
+    def test_deltas_resume_only_from_complete_counters(self):
+        score = self.p.baseline = Mock()
+        score.score.return_value = False
+        self.probe()
+        self.probe(None)
+        self.probe(b"rchar: 222\nwchar: 600\n")
+        self.assertEqual(score.score.call_count, 1)
+        self.probe(b"rchar: 232\nwchar: 615\n")
+        self.assertEqual(score.score.call_count, 2)
+        self.assertEqual(score.score.call_args.args[2][7:9], [adaptive.scale(10), adaptive.scale(15)])
+        self.probe(b"rchar: 233\nwchar: 1\n")
+        self.assertEqual(score.score.call_count, 2)
+        self.assertEqual(self.p.stats["unavailable"], 2)
+
+    def test_missing_pass_does_not_inflate_next_delta(self):
+        self.p.baseline = Mock()
+        self.p.baseline.score.return_value = False
+        self.probe()
+        self.probe(maps=None)
+        self.probe(b"rchar: 7000\nwchar: 7100\n")
+        self.assertEqual(self.p.baseline.score.call_count, 1)
+        self.probe(b"rchar: 7000\nwchar: 7101\n")
+        self.assertEqual(self.p.baseline.score.call_args.args[2][7:9], [0., adaptive.scale(1)])
+
+    def test_first_complete_map_after_partial_does_not_imply_new_code(self):
+        self.p.baseline = Mock()
+        self.p.baseline.score.return_value = False
+        self.probe(maps=b"")
+        self.probe()
+        self.assertEqual(self.p.baseline.score.call_count, 1)
+        self.assertEqual(self.p.baseline.score.call_args.args[2][11], 0.)
+
+    def test_invalid_threads_exclude_observation(self):
+        for count in (b"-1", b"0", b"unknown"):
+            with self.subTest(count=count):
+                self.probe(threads=count)
+                self.assertFalse(self.p.baseline.seen)
+        self.assertEqual(self.p.stats["unavailable"], 3)
+
+    def test_missing_mapping_rows_are_partial_and_preserve_independent_checks(self):
+        for data in (b"", b"7f001000-7f002000 r-xp", self.MAP + b"x" * b.MAP_LIMIT):
+            with self.subTest(size=len(data)):
+                _, calls = self.probe(maps=data)
+                self.assertEqual(calls, 1)
+                self.assertFalse(self.p.baseline.seen)
+        self.assertEqual(self.p.stats["partial"], 3)
+
+    def test_partial_map_does_not_repeat_previous_observation(self):
+        self.probe(hits={"fixture review"})
+        self.probe(maps=b"")
+        self.probe(hits={"fixture review"})
+        self.assertEqual(len(self.reviews), 1)
+        self.probe()
+        self.probe(hits={"fixture review"})
+        self.assertEqual(len(self.reviews), 2)
 
 
 if __name__ == "__main__":
