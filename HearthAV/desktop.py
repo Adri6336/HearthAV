@@ -2197,14 +2197,21 @@ class Window(Gtk.Window):
 
     def read(self, job):
         last = ""
+        warning_seen = gap_seen = False
         with job.stdout:
             for line in job.stdout:
+                # A worker or history failure can leave a diagnostic instead
+                # of a summary. Keep evidence flags without collecting paths.
+                if line.startswith(("[MATCH] ", "[REVIEW] ")):
+                    warning_seen = True
+                elif line.startswith(("[ERROR] ", "[LIMIT] ")):
+                    gap_seen = True
                 last = safe(line.strip())[:240]
                 if last.startswith("Checked ") and last.endswith("…"):
                     GLib.idle_add(self.result.set_text, last)
-        GLib.idle_add(self.done, job.wait(), last)
+        GLib.idle_add(self.done, job.wait(), last, warning_seen, gap_seen)
 
-    def done(self, code, last):
+    def done(self, code, last, warning_seen=False, gap_seen=False):
         if self.closed:
             return False
         self.job = None
@@ -2238,12 +2245,19 @@ class Window(Gtk.Window):
             message = "No files checked. Choose a file or folder that contains files you can read."
         elif code == 2 and last.startswith("Checked "):
             show_results = True
-            if re.search(r"[1-9][0-9]* (signature hits|heuristic flags)", last):
+            if warning_seen or re.search(r"[1-9][0-9]* (signature hits|heuristic flags)", last):
                 message = "Warnings found and scan incomplete. Keep flagged files closed and check Activity."
+            elif last.startswith("Checked 0 files "):
+                message = "No files checked. Scan incomplete. Check Activity for details before trying again."
             else:
                 message = "Scan incomplete. Check Activity for files that couldn’t be fully checked."
         else:
             message = "Couldn’t finish the scan. " + last
+        if code and not self.testing and not show_results and (warning_seen or gap_seen):
+            show_results = True
+            if warning_seen:
+                message += " Warnings found. Keep flagged files closed."
+            message += " Check Activity for saved findings."
         if code < 0:
             cue = "scan-stopped"
         elif self.testing:
