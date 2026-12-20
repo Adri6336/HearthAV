@@ -1,0 +1,2456 @@
+{
+  "design": "One ABBA sequence, two replicates per arm. Each appearance of an arm has four fresh workers, 256 plain text checks per worker, two passes over each named sample, an immediate text check after each response taking at least 100 ms, two seconds of quiet, the optional idle request, a further 58 seconds of quiet and a first warm text check. The idle request is separate from application behavior. No confidence claim about other workloads.",
+  "instrument_sha256": "f3036ebd2f41fd245d42eb122290f657563159537268c8966410516d914d2f83",
+  "reference": "live-dual",
+  "trial": "trim-idle",
+  "source_sha256": {
+    "live-dual": "911be1d3b15c62200e18d1fbd4349fbf48ee09efa9250f11ce6690742d0f684d",
+    "trim-idle": "d8acefdb1ec871e4f36cb10ea707ed78a951165371d3742bc13f097dc421fda6"
+  },
+  "method": "One glibc release attempt, at idle only, after the two passes. Child CPU, process peak and control latencies. See the journal for criteria.",
+  "summary": {
+    "first": {
+      "cpu_percent_change": 8.485,
+      "peak_percent_change": 0.0,
+      "followup_percent_change": -2.084,
+      "arms": {
+        "live-dual": {
+          "cpu_s": 0.825,
+          "peak_kib": 1037560,
+          "retained_kib": 48658.0,
+          "idle_anon_kib": 1021350.0,
+          "after_slow_median_ms": 12.022,
+          "last_median_ms": 12.019
+        },
+        "trim-idle": {
+          "cpu_s": 0.895,
+          "peak_kib": 1037564,
+          "retained_kib": -12964.0,
+          "idle_anon_kib": 959730.0,
+          "after_slow_median_ms": 11.7715,
+          "last_median_ms": 12.0795
+        }
+      }
+    },
+    "last": {
+      "cpu_percent_change": 3.686,
+      "peak_percent_change": 0.01,
+      "followup_percent_change": 0.399,
+      "arms": {
+        "live-dual": {
+          "cpu_s": 4.205,
+          "peak_kib": 1344016,
+          "retained_kib": 50778.0,
+          "idle_anon_kib": 1023474.0,
+          "after_slow_median_ms": 12.1485,
+          "last_median_ms": 12.8975
+        },
+        "trim-idle": {
+          "cpu_s": 4.36,
+          "peak_kib": 1344144,
+          "retained_kib": -12936.0,
+          "idle_anon_kib": 959758.0,
+          "after_slow_median_ms": 12.197,
+          "last_median_ms": 12.038
+        }
+      }
+    },
+    "mixed": {
+      "cpu_percent_change": 0.079,
+      "peak_percent_change": 0.001,
+      "followup_percent_change": -4.634,
+      "arms": {
+        "live-dual": {
+          "cpu_s": 6.31,
+          "peak_kib": 1344256,
+          "retained_kib": 50780.0,
+          "idle_anon_kib": 1023474.0,
+          "after_slow_median_ms": 12.505,
+          "last_median_ms": 13.337
+        },
+        "trim-idle": {
+          "cpu_s": 6.315,
+          "peak_kib": 1344268,
+          "retained_kib": -12930.0,
+          "idle_anon_kib": 959762.0,
+          "after_slow_median_ms": 11.9255,
+          "last_median_ms": 13.453
+        }
+      }
+    },
+    "largest": {
+      "cpu_percent_change": 0.153,
+      "peak_percent_change": 0.013,
+      "followup_percent_change": -0.416,
+      "arms": {
+        "live-dual": {
+          "cpu_s": 124.29,
+          "peak_kib": 1028244,
+          "retained_kib": 98.0,
+          "idle_anon_kib": 972790.0,
+          "after_slow_median_ms": 11.548,
+          "last_median_ms": 11.938
+        },
+        "trim-idle": {
+          "cpu_s": 124.48,
+          "peak_kib": 1028376,
+          "retained_kib": -12824.0,
+          "idle_anon_kib": 959870.0,
+          "after_slow_median_ms": 11.5,
+          "last_median_ms": 12.069
+        }
+      }
+    },
+    "text": {
+      "cpu_percent_change": -9.002,
+      "peak_percent_change": 0.0,
+      "followup_percent_change": -4.957,
+      "arms": {
+        "live-dual": {
+          "cpu_s": 3.055,
+          "peak_kib": 985840,
+          "after_slow_median_ms": 11.872
+        },
+        "trim-idle": {
+          "cpu_s": 2.78,
+          "peak_kib": 985844,
+          "after_slow_median_ms": 11.2835
+        }
+      }
+    },
+    "idle": {
+      "first_after_idle": {
+        "first": {
+          "reference_ms": 11.504,
+          "trial_ms": 15.7525,
+          "delta_ms": 4.2485,
+          "above_budget": true
+        },
+        "last": {
+          "reference_ms": 12.0805,
+          "trial_ms": 14.621,
+          "delta_ms": 2.5405,
+          "above_budget": true
+        },
+        "mixed": {
+          "reference_ms": 11.793,
+          "trial_ms": 15.3075,
+          "delta_ms": 3.5145,
+          "above_budget": true
+        },
+        "largest": {
+          "reference_ms": 15.385,
+          "trial_ms": 15.782,
+          "delta_ms": 0.397,
+          "above_budget": false
+        },
+        "all": {
+          "reference_ms": 11.761,
+          "trial_ms": 15.2455,
+          "delta_ms": 3.4845,
+          "above_budget": true
+        }
+      },
+      "maximum_maintenance_ms": 5.368
+    }
+  },
+  "observations": [
+    {
+      "arm": "live-dual",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "group": "first",
+      "kind": "worker",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "ready": {
+        "RssAnon": 972692,
+        "VmHWM": 985608,
+        "VmRSS": 985608,
+        "cpu_s": 13.63
+      },
+      "seconds": 13.636,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269"
+    },
+    {
+      "after": {
+        "RssAnon": 972692,
+        "VmHWM": 985796,
+        "VmRSS": 985796,
+        "cpu_s": 16.68
+      },
+      "arm": "live-dual",
+      "count": 256,
+      "cpu_s": 3.03,
+      "group": "first",
+      "kind": "text",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_ms": 19.856,
+      "median_ms": 11.743,
+      "p95_ms": 18.988,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_ms": 3300.513
+    },
+    {
+      "after": {
+        "RssAnon": 1021352,
+        "VmHWM": 1037424,
+        "VmRSS": 1036920,
+        "cpu_s": 17.57
+      },
+      "arm": "live-dual",
+      "cpu_s": 0.89,
+      "files": 50,
+      "fingerprint": "95e8f617dd235bec380d2a2004b56a371ae6d47cf6d3c30243a86c88fc6e2917",
+      "followup_ms": [
+        18.857
+      ],
+      "group": "first",
+      "kind": "pass",
+      "last_ms": 11.69,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 50
+      },
+      "repeat": 1,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_s": 1.309
+    },
+    {
+      "after": {
+        "RssAnon": 1021352,
+        "VmHWM": 1037560,
+        "VmRSS": 1036920,
+        "cpu_s": 18.38
+      },
+      "arm": "live-dual",
+      "cpu_s": 0.81,
+      "files": 50,
+      "fingerprint": "95e8f617dd235bec380d2a2004b56a371ae6d47cf6d3c30243a86c88fc6e2917",
+      "followup_ms": [
+        11.547
+      ],
+      "group": "first",
+      "kind": "pass",
+      "last_ms": 12.259,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 50
+      },
+      "repeat": 2,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_s": 1.265
+    },
+    {
+      "arm": "live-dual",
+      "controls_passed": 9,
+      "first_after_idle_ms": 11.081,
+      "group": "first",
+      "idle": {
+        "RssAnon": 1021352,
+        "VmHWM": 1037560,
+        "VmRSS": 1036920,
+        "cpu_s": 18.39
+      },
+      "immediate": {
+        "RssAnon": 1021352,
+        "VmHWM": 1037560,
+        "VmRSS": 1036920,
+        "cpu_s": 18.39
+      },
+      "kind": "end",
+      "maintenance_ms": 0.006,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "retained_kib": 48660,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269"
+    },
+    {
+      "arm": "live-dual",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "group": "last",
+      "kind": "worker",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "ready": {
+        "RssAnon": 972696,
+        "VmHWM": 985624,
+        "VmRSS": 985624,
+        "cpu_s": 14.15
+      },
+      "seconds": 14.161,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269"
+    },
+    {
+      "after": {
+        "RssAnon": 972696,
+        "VmHWM": 985812,
+        "VmRSS": 985812,
+        "cpu_s": 17.2
+      },
+      "arm": "live-dual",
+      "count": 256,
+      "cpu_s": 3.03,
+      "group": "last",
+      "kind": "text",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_ms": 19.804,
+      "median_ms": 11.744,
+      "p95_ms": 18.24,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_ms": 3292.491
+    },
+    {
+      "after": {
+        "RssAnon": 1023472,
+        "VmHWM": 1344012,
+        "VmRSS": 1038924,
+        "cpu_s": 21.45
+      },
+      "arm": "live-dual",
+      "cpu_s": 4.25,
+      "files": 50,
+      "fingerprint": "7fc71fd8c77ed90acc716aff4e425cfbb39d53d58eed5fcce9ca1819d6ff2175",
+      "followup_ms": [
+        13.471,
+        13.777,
+        11.28,
+        11.823
+      ],
+      "group": "last",
+      "kind": "pass",
+      "last_ms": 11.4,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 50
+      },
+      "repeat": 1,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_s": 4.958
+    },
+    {
+      "after": {
+        "RssAnon": 1023472,
+        "VmHWM": 1344012,
+        "VmRSS": 1038924,
+        "cpu_s": 26.01
+      },
+      "arm": "live-dual",
+      "cpu_s": 4.56,
+      "files": 50,
+      "fingerprint": "7fc71fd8c77ed90acc716aff4e425cfbb39d53d58eed5fcce9ca1819d6ff2175",
+      "followup_ms": [
+        14.835,
+        15.894,
+        17.009,
+        15.101
+      ],
+      "group": "last",
+      "kind": "pass",
+      "last_ms": 14.395,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 50
+      },
+      "repeat": 2,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_s": 5.297
+    },
+    {
+      "arm": "live-dual",
+      "controls_passed": 9,
+      "first_after_idle_ms": 11.595,
+      "group": "last",
+      "idle": {
+        "RssAnon": 1023472,
+        "VmHWM": 1344012,
+        "VmRSS": 1038924,
+        "cpu_s": 26.03
+      },
+      "immediate": {
+        "RssAnon": 1023472,
+        "VmHWM": 1344012,
+        "VmRSS": 1038924,
+        "cpu_s": 26.03
+      },
+      "kind": "end",
+      "maintenance_ms": 0.008,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "retained_kib": 50776,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269"
+    },
+    {
+      "arm": "live-dual",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "group": "mixed",
+      "kind": "worker",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "ready": {
+        "RssAnon": 972692,
+        "VmHWM": 985556,
+        "VmRSS": 985556,
+        "cpu_s": 13.93
+      },
+      "seconds": 13.94,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269"
+    },
+    {
+      "after": {
+        "RssAnon": 972692,
+        "VmHWM": 985744,
+        "VmRSS": 985744,
+        "cpu_s": 17.03
+      },
+      "arm": "live-dual",
+      "count": 256,
+      "cpu_s": 3.09,
+      "group": "mixed",
+      "kind": "text",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_ms": 20.001,
+      "median_ms": 12.094,
+      "p95_ms": 19.059,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_ms": 3361.554
+    },
+    {
+      "after": {
+        "RssAnon": 1023472,
+        "VmHWM": 1344252,
+        "VmRSS": 1039168,
+        "cpu_s": 23.42
+      },
+      "arm": "live-dual",
+      "cpu_s": 6.39,
+      "files": 150,
+      "fingerprint": "75ef3621788fe0104f4ba7b57960ee357c9fd2045e528946fc9c9a54a16221e0",
+      "followup_ms": [
+        11.515,
+        19.245,
+        15.547,
+        11.991,
+        15.368,
+        12.555,
+        11.035,
+        11.592,
+        10.793
+      ],
+      "group": "mixed",
+      "kind": "pass",
+      "last_ms": 11.277,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 150
+      },
+      "repeat": 1,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_s": 8.033
+    },
+    {
+      "after": {
+        "RssAnon": 1023472,
+        "VmHWM": 1344252,
+        "VmRSS": 1039168,
+        "cpu_s": 29.62
+      },
+      "arm": "live-dual",
+      "cpu_s": 6.2,
+      "files": 150,
+      "fingerprint": "75ef3621788fe0104f4ba7b57960ee357c9fd2045e528946fc9c9a54a16221e0",
+      "followup_ms": [
+        11.139,
+        11.536,
+        12.911,
+        16.156,
+        10.854,
+        13.074,
+        18.647,
+        12.396
+      ],
+      "group": "mixed",
+      "kind": "pass",
+      "last_ms": 18.142,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 150
+      },
+      "repeat": 2,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_s": 7.761
+    },
+    {
+      "arm": "live-dual",
+      "controls_passed": 9,
+      "first_after_idle_ms": 12.052,
+      "group": "mixed",
+      "idle": {
+        "RssAnon": 1023472,
+        "VmHWM": 1344252,
+        "VmRSS": 1039168,
+        "cpu_s": 29.64
+      },
+      "immediate": {
+        "RssAnon": 1023472,
+        "VmHWM": 1344252,
+        "VmRSS": 1039168,
+        "cpu_s": 29.64
+      },
+      "kind": "end",
+      "maintenance_ms": 0.007,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "retained_kib": 50780,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269"
+    },
+    {
+      "arm": "live-dual",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "group": "largest",
+      "kind": "worker",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "ready": {
+        "RssAnon": 972692,
+        "VmHWM": 985652,
+        "VmRSS": 985652,
+        "cpu_s": 13.91
+      },
+      "seconds": 13.922,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269"
+    },
+    {
+      "after": {
+        "RssAnon": 972692,
+        "VmHWM": 985840,
+        "VmRSS": 985840,
+        "cpu_s": 17.0
+      },
+      "arm": "live-dual",
+      "count": 256,
+      "cpu_s": 3.08,
+      "group": "largest",
+      "kind": "text",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_ms": 20.721,
+      "median_ms": 12.0,
+      "p95_ms": 19.397,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_ms": 3354.891
+    },
+    {
+      "after": {
+        "RssAnon": 972788,
+        "VmHWM": 1027476,
+        "VmRSS": 988040,
+        "cpu_s": 142.24
+      },
+      "arm": "live-dual",
+      "cpu_s": 125.24,
+      "files": 48,
+      "fingerprint": "7ec956bb86501d476e4a2ea829c1d3fb3d369b337cae08cdbb889c29e77102da",
+      "followup_ms": [
+        18.789,
+        10.775,
+        11.245,
+        11.247,
+        11.684,
+        11.408,
+        11.287,
+        11.944,
+        11.875,
+        10.833,
+        11.441,
+        11.127,
+        11.754,
+        11.145,
+        10.942,
+        12.315,
+        12.484,
+        11.068,
+        12.564,
+        11.051,
+        11.092,
+        12.094,
+        11.216,
+        12.019,
+        10.98,
+        11.292,
+        12.767,
+        11.205,
+        11.467,
+        11.284,
+        10.967,
+        11.254,
+        23.879,
+        11.12,
+        12.471,
+        11.483,
+        12.042,
+        12.905,
+        10.841,
+        13.815,
+        10.542,
+        11.029,
+        12.222,
+        11.446,
+        11.403,
+        12.229,
+        11.663,
+        11.342
+      ],
+      "group": "largest",
+      "kind": "pass",
+      "last_ms": 12.367,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 23,
+        "limit": 23,
+        "review": 2
+      },
+      "repeat": 1,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_s": 133.557
+    },
+    {
+      "after": {
+        "RssAnon": 972788,
+        "VmHWM": 1028244,
+        "VmRSS": 988040,
+        "cpu_s": 265.72
+      },
+      "arm": "live-dual",
+      "cpu_s": 123.48,
+      "files": 48,
+      "fingerprint": "7ec956bb86501d476e4a2ea829c1d3fb3d369b337cae08cdbb889c29e77102da",
+      "followup_ms": [
+        13.291,
+        12.095,
+        12.377,
+        11.276,
+        11.603,
+        12.115,
+        11.828,
+        11.219,
+        11.374,
+        11.915,
+        11.626,
+        10.94,
+        12.171,
+        11.81,
+        11.861,
+        11.126,
+        11.339,
+        11.751,
+        11.739,
+        11.109,
+        12.352,
+        12.719,
+        11.203,
+        11.025,
+        12.034,
+        11.753,
+        15.216,
+        18.793,
+        10.88,
+        11.361,
+        11.519,
+        11.032,
+        11.483,
+        11.053,
+        10.714,
+        10.8,
+        11.628,
+        11.627,
+        11.36,
+        10.922,
+        11.288,
+        11.853,
+        11.082,
+        10.393,
+        11.121,
+        10.924,
+        11.486,
+        11.262
+      ],
+      "group": "largest",
+      "kind": "pass",
+      "last_ms": 11.509,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 23,
+        "limit": 23,
+        "review": 2
+      },
+      "repeat": 2,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_s": 131.718
+    },
+    {
+      "arm": "live-dual",
+      "controls_passed": 9,
+      "first_after_idle_ms": 10.649,
+      "group": "largest",
+      "idle": {
+        "RssAnon": 972788,
+        "VmHWM": 1028244,
+        "VmRSS": 988040,
+        "cpu_s": 265.74
+      },
+      "immediate": {
+        "RssAnon": 972788,
+        "VmHWM": 1028244,
+        "VmRSS": 988040,
+        "cpu_s": 265.74
+      },
+      "kind": "end",
+      "maintenance_ms": 0.005,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "retained_kib": 96,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269"
+    },
+    {
+      "arm": "trim-idle",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "group": "first",
+      "kind": "worker",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "ready": {
+        "RssAnon": 972696,
+        "VmHWM": 985564,
+        "VmRSS": 985564,
+        "cpu_s": 13.88
+      },
+      "seconds": 13.888,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821"
+    },
+    {
+      "after": {
+        "RssAnon": 972696,
+        "VmHWM": 985752,
+        "VmRSS": 985752,
+        "cpu_s": 17.36
+      },
+      "arm": "trim-idle",
+      "count": 256,
+      "cpu_s": 3.47,
+      "group": "first",
+      "kind": "text",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_ms": 26.26,
+      "median_ms": 13.404,
+      "p95_ms": 20.393,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_ms": 3749.16
+    },
+    {
+      "after": {
+        "RssAnon": 1021356,
+        "VmHWM": 1037428,
+        "VmRSS": 1036940,
+        "cpu_s": 18.36
+      },
+      "arm": "trim-idle",
+      "cpu_s": 1.0,
+      "files": 50,
+      "fingerprint": "95e8f617dd235bec380d2a2004b56a371ae6d47cf6d3c30243a86c88fc6e2917",
+      "followup_ms": [
+        12.775
+      ],
+      "group": "first",
+      "kind": "pass",
+      "last_ms": 13.411,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 50
+      },
+      "repeat": 1,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_s": 1.433
+    },
+    {
+      "after": {
+        "RssAnon": 1021356,
+        "VmHWM": 1037564,
+        "VmRSS": 1036940,
+        "cpu_s": 19.4
+      },
+      "arm": "trim-idle",
+      "cpu_s": 1.04,
+      "files": 50,
+      "fingerprint": "95e8f617dd235bec380d2a2004b56a371ae6d47cf6d3c30243a86c88fc6e2917",
+      "followup_ms": [
+        15.026
+      ],
+      "group": "first",
+      "kind": "pass",
+      "last_ms": 18.444,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 50
+      },
+      "repeat": 2,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_s": 1.522
+    },
+    {
+      "arm": "trim-idle",
+      "controls_passed": 9,
+      "first_after_idle_ms": 15.746,
+      "group": "first",
+      "idle": {
+        "RssAnon": 959732,
+        "VmHWM": 1037564,
+        "VmRSS": 975316,
+        "cpu_s": 19.42
+      },
+      "immediate": {
+        "RssAnon": 1021356,
+        "VmHWM": 1037564,
+        "VmRSS": 1036940,
+        "cpu_s": 19.42
+      },
+      "kind": "end",
+      "maintenance_ms": 3.749,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "retained_kib": -12964,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821"
+    },
+    {
+      "arm": "trim-idle",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "group": "last",
+      "kind": "worker",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "ready": {
+        "RssAnon": 972696,
+        "VmHWM": 985656,
+        "VmRSS": 985656,
+        "cpu_s": 14.23
+      },
+      "seconds": 14.236,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821"
+    },
+    {
+      "after": {
+        "RssAnon": 972696,
+        "VmHWM": 985844,
+        "VmRSS": 985844,
+        "cpu_s": 18.14
+      },
+      "arm": "trim-idle",
+      "count": 256,
+      "cpu_s": 3.89,
+      "group": "last",
+      "kind": "text",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_ms": 21.394,
+      "median_ms": 17.356,
+      "p95_ms": 20.414,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_ms": 4191.608
+    },
+    {
+      "after": {
+        "RssAnon": 1023476,
+        "VmHWM": 1344144,
+        "VmRSS": 1039024,
+        "cpu_s": 23.34
+      },
+      "arm": "trim-idle",
+      "cpu_s": 5.2,
+      "files": 50,
+      "fingerprint": "7fc71fd8c77ed90acc716aff4e425cfbb39d53d58eed5fcce9ca1819d6ff2175",
+      "followup_ms": [
+        13.067,
+        14.933,
+        18.347,
+        12.591
+      ],
+      "group": "last",
+      "kind": "pass",
+      "last_ms": 11.741,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 50
+      },
+      "repeat": 1,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_s": 6.004
+    },
+    {
+      "after": {
+        "RssAnon": 1023476,
+        "VmHWM": 1344144,
+        "VmRSS": 1039024,
+        "cpu_s": 28.12
+      },
+      "arm": "trim-idle",
+      "cpu_s": 4.78,
+      "files": 50,
+      "fingerprint": "7fc71fd8c77ed90acc716aff4e425cfbb39d53d58eed5fcce9ca1819d6ff2175",
+      "followup_ms": [
+        12.315,
+        12.272,
+        12.455,
+        15.258
+      ],
+      "group": "last",
+      "kind": "pass",
+      "last_ms": 18.368,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 50
+      },
+      "repeat": 2,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_s": 5.519
+    },
+    {
+      "arm": "trim-idle",
+      "controls_passed": 9,
+      "first_after_idle_ms": 14.745,
+      "group": "last",
+      "idle": {
+        "RssAnon": 959760,
+        "VmHWM": 1344144,
+        "VmRSS": 975308,
+        "cpu_s": 28.14
+      },
+      "immediate": {
+        "RssAnon": 1023476,
+        "VmHWM": 1344144,
+        "VmRSS": 1039024,
+        "cpu_s": 28.14
+      },
+      "kind": "end",
+      "maintenance_ms": 3.848,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "retained_kib": -12936,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821"
+    },
+    {
+      "arm": "trim-idle",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "group": "mixed",
+      "kind": "worker",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "ready": {
+        "RssAnon": 972692,
+        "VmHWM": 985608,
+        "VmRSS": 985608,
+        "cpu_s": 14.25
+      },
+      "seconds": 14.265,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821"
+    },
+    {
+      "after": {
+        "RssAnon": 972692,
+        "VmHWM": 985796,
+        "VmRSS": 985796,
+        "cpu_s": 18.05
+      },
+      "arm": "trim-idle",
+      "count": 256,
+      "cpu_s": 3.78,
+      "group": "mixed",
+      "kind": "text",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_ms": 21.024,
+      "median_ms": 15.361,
+      "p95_ms": 20.218,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_ms": 4092.79
+    },
+    {
+      "after": {
+        "RssAnon": 1023472,
+        "VmHWM": 1344268,
+        "VmRSS": 1039156,
+        "cpu_s": 24.96
+      },
+      "arm": "trim-idle",
+      "cpu_s": 6.91,
+      "files": 150,
+      "fingerprint": "75ef3621788fe0104f4ba7b57960ee357c9fd2045e528946fc9c9a54a16221e0",
+      "followup_ms": [
+        12.322,
+        17.64,
+        18.243,
+        11.712,
+        19.909,
+        13.435,
+        11.943,
+        19.836,
+        16.554
+      ],
+      "group": "mixed",
+      "kind": "pass",
+      "last_ms": 11.422,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 150
+      },
+      "repeat": 1,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_s": 8.644
+    },
+    {
+      "after": {
+        "RssAnon": 1023472,
+        "VmHWM": 1344268,
+        "VmRSS": 1039156,
+        "cpu_s": 31.58
+      },
+      "arm": "trim-idle",
+      "cpu_s": 6.62,
+      "files": 150,
+      "fingerprint": "75ef3621788fe0104f4ba7b57960ee357c9fd2045e528946fc9c9a54a16221e0",
+      "followup_ms": [
+        11.908,
+        18.501,
+        13.109,
+        13.395,
+        14.11,
+        11.385,
+        13.671,
+        17.859,
+        12.597
+      ],
+      "group": "mixed",
+      "kind": "pass",
+      "last_ms": 13.074,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 150
+      },
+      "repeat": 2,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_s": 8.437
+    },
+    {
+      "arm": "trim-idle",
+      "controls_passed": 9,
+      "first_after_idle_ms": 13.586,
+      "group": "mixed",
+      "idle": {
+        "RssAnon": 959768,
+        "VmHWM": 1344268,
+        "VmRSS": 975452,
+        "cpu_s": 31.61
+      },
+      "immediate": {
+        "RssAnon": 1023472,
+        "VmHWM": 1344268,
+        "VmRSS": 1039156,
+        "cpu_s": 31.6
+      },
+      "kind": "end",
+      "maintenance_ms": 5.256,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "retained_kib": -12924,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821"
+    },
+    {
+      "arm": "trim-idle",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "group": "largest",
+      "kind": "worker",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "ready": {
+        "RssAnon": 972696,
+        "VmHWM": 985596,
+        "VmRSS": 985596,
+        "cpu_s": 12.95
+      },
+      "seconds": 12.964,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821"
+    },
+    {
+      "after": {
+        "RssAnon": 972696,
+        "VmHWM": 985784,
+        "VmRSS": 985784,
+        "cpu_s": 15.62
+      },
+      "arm": "trim-idle",
+      "count": 256,
+      "cpu_s": 2.66,
+      "group": "largest",
+      "kind": "text",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_ms": 19.549,
+      "median_ms": 11.007,
+      "p95_ms": 13.632,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_ms": 2903.625
+    },
+    {
+      "after": {
+        "RssAnon": 972792,
+        "VmHWM": 1028376,
+        "VmRSS": 987984,
+        "cpu_s": 137.54
+      },
+      "arm": "trim-idle",
+      "cpu_s": 121.92,
+      "files": 48,
+      "fingerprint": "7ec956bb86501d476e4a2ea829c1d3fb3d369b337cae08cdbb889c29e77102da",
+      "followup_ms": [
+        10.989,
+        11.098,
+        11.301,
+        11.025,
+        14.299,
+        11.153,
+        10.656,
+        16.931,
+        10.917,
+        11.135,
+        12.662,
+        10.905,
+        11.08,
+        10.814,
+        10.43,
+        10.867,
+        10.652,
+        11.176,
+        11.194,
+        11.009,
+        10.519,
+        12.678,
+        11.402,
+        11.239,
+        11.487,
+        11.915,
+        13.562,
+        14.08,
+        12.935,
+        11.838,
+        11.547,
+        12.513,
+        11.29,
+        11.026,
+        10.406,
+        12.382,
+        11.165,
+        10.639,
+        13.315,
+        10.895,
+        11.909,
+        11.071,
+        10.978,
+        11.519,
+        11.796,
+        10.95,
+        11.43,
+        11.64
+      ],
+      "group": "largest",
+      "kind": "pass",
+      "last_ms": 11.578,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 23,
+        "limit": 23,
+        "review": 2
+      },
+      "repeat": 1,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_s": 130.164
+    },
+    {
+      "after": {
+        "RssAnon": 972792,
+        "VmHWM": 1028376,
+        "VmRSS": 987984,
+        "cpu_s": 261.16
+      },
+      "arm": "trim-idle",
+      "cpu_s": 123.62,
+      "files": 48,
+      "fingerprint": "7ec956bb86501d476e4a2ea829c1d3fb3d369b337cae08cdbb889c29e77102da",
+      "followup_ms": [
+        11.515,
+        11.779,
+        11.321,
+        12.307,
+        11.019,
+        11.163,
+        10.694,
+        12.02,
+        10.912,
+        10.785,
+        10.777,
+        10.976,
+        11.467,
+        11.027,
+        11.134,
+        11.175,
+        10.772,
+        11.165,
+        10.729,
+        12.392,
+        11.598,
+        10.827,
+        10.661,
+        10.861,
+        10.972,
+        10.77,
+        10.705,
+        10.857,
+        11.11,
+        11.105,
+        14.463,
+        14.029,
+        11.095,
+        12.417,
+        11.053,
+        11.292,
+        18.481,
+        11.397,
+        16.916,
+        19.582,
+        16.713,
+        13.01,
+        19.934,
+        20.612,
+        16.761,
+        19.598,
+        15.277,
+        11.709
+      ],
+      "group": "largest",
+      "kind": "pass",
+      "last_ms": 13.485,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 23,
+        "limit": 23,
+        "review": 2
+      },
+      "repeat": 2,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_s": 131.972
+    },
+    {
+      "arm": "trim-idle",
+      "controls_passed": 9,
+      "first_after_idle_ms": 14.02,
+      "group": "largest",
+      "idle": {
+        "RssAnon": 959876,
+        "VmHWM": 1028376,
+        "VmRSS": 975068,
+        "cpu_s": 261.18
+      },
+      "immediate": {
+        "RssAnon": 972792,
+        "VmHWM": 1028376,
+        "VmRSS": 987984,
+        "cpu_s": 261.18
+      },
+      "kind": "end",
+      "maintenance_ms": 1.428,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "retained_kib": -12820,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821"
+    },
+    {
+      "arm": "trim-idle",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "group": "first",
+      "kind": "worker",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "ready": {
+        "RssAnon": 972692,
+        "VmHWM": 985588,
+        "VmRSS": 985588,
+        "cpu_s": 12.7
+      },
+      "seconds": 12.717,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821"
+    },
+    {
+      "after": {
+        "RssAnon": 972692,
+        "VmHWM": 985776,
+        "VmRSS": 985776,
+        "cpu_s": 15.46
+      },
+      "arm": "trim-idle",
+      "count": 256,
+      "cpu_s": 2.74,
+      "group": "first",
+      "kind": "text",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_ms": 18.976,
+      "median_ms": 11.144,
+      "p95_ms": 16.363,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_ms": 3000.441
+    },
+    {
+      "after": {
+        "RssAnon": 1021352,
+        "VmHWM": 1037424,
+        "VmRSS": 1036900,
+        "cpu_s": 16.25
+      },
+      "arm": "trim-idle",
+      "cpu_s": 0.79,
+      "files": 50,
+      "fingerprint": "95e8f617dd235bec380d2a2004b56a371ae6d47cf6d3c30243a86c88fc6e2917",
+      "followup_ms": [
+        10.768
+      ],
+      "group": "first",
+      "kind": "pass",
+      "last_ms": 10.197,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 50
+      },
+      "repeat": 1,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_s": 1.195
+    },
+    {
+      "after": {
+        "RssAnon": 1021352,
+        "VmHWM": 1037528,
+        "VmRSS": 1036900,
+        "cpu_s": 16.99
+      },
+      "arm": "trim-idle",
+      "cpu_s": 0.74,
+      "files": 50,
+      "fingerprint": "95e8f617dd235bec380d2a2004b56a371ae6d47cf6d3c30243a86c88fc6e2917",
+      "followup_ms": [
+        10.633
+      ],
+      "group": "first",
+      "kind": "pass",
+      "last_ms": 10.748,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 50
+      },
+      "repeat": 2,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_s": 1.149
+    },
+    {
+      "arm": "trim-idle",
+      "controls_passed": 9,
+      "first_after_idle_ms": 15.759,
+      "group": "first",
+      "idle": {
+        "RssAnon": 959728,
+        "VmHWM": 1037528,
+        "VmRSS": 975276,
+        "cpu_s": 17.01
+      },
+      "immediate": {
+        "RssAnon": 1021352,
+        "VmHWM": 1037528,
+        "VmRSS": 1036900,
+        "cpu_s": 17.01
+      },
+      "kind": "end",
+      "maintenance_ms": 3.222,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "retained_kib": -12964,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821"
+    },
+    {
+      "arm": "trim-idle",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "group": "last",
+      "kind": "worker",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "ready": {
+        "RssAnon": 972692,
+        "VmHWM": 985612,
+        "VmRSS": 985612,
+        "cpu_s": 12.59
+      },
+      "seconds": 12.597,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821"
+    },
+    {
+      "after": {
+        "RssAnon": 972692,
+        "VmHWM": 985800,
+        "VmRSS": 985800,
+        "cpu_s": 15.25
+      },
+      "arm": "trim-idle",
+      "count": 256,
+      "cpu_s": 2.65,
+      "group": "last",
+      "kind": "text",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_ms": 20.18,
+      "median_ms": 10.962,
+      "p95_ms": 13.913,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_ms": 2899.688
+    },
+    {
+      "after": {
+        "RssAnon": 1023472,
+        "VmHWM": 1344012,
+        "VmRSS": 1038916,
+        "cpu_s": 19.19
+      },
+      "arm": "trim-idle",
+      "cpu_s": 3.94,
+      "files": 50,
+      "fingerprint": "7fc71fd8c77ed90acc716aff4e425cfbb39d53d58eed5fcce9ca1819d6ff2175",
+      "followup_ms": [
+        12.122,
+        12.065,
+        10.686,
+        10.97
+      ],
+      "group": "last",
+      "kind": "pass",
+      "last_ms": 11.153,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 50
+      },
+      "repeat": 1,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_s": 4.62
+    },
+    {
+      "after": {
+        "RssAnon": 1023472,
+        "VmHWM": 1344012,
+        "VmRSS": 1038916,
+        "cpu_s": 23.04
+      },
+      "arm": "trim-idle",
+      "cpu_s": 3.85,
+      "files": 50,
+      "fingerprint": "7fc71fd8c77ed90acc716aff4e425cfbb39d53d58eed5fcce9ca1819d6ff2175",
+      "followup_ms": [
+        11.278,
+        10.952,
+        11.113,
+        11.37
+      ],
+      "group": "last",
+      "kind": "pass",
+      "last_ms": 12.335,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 50
+      },
+      "repeat": 2,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_s": 4.512
+    },
+    {
+      "arm": "trim-idle",
+      "controls_passed": 9,
+      "first_after_idle_ms": 14.497,
+      "group": "last",
+      "idle": {
+        "RssAnon": 959756,
+        "VmHWM": 1344012,
+        "VmRSS": 975200,
+        "cpu_s": 23.06
+      },
+      "immediate": {
+        "RssAnon": 1023472,
+        "VmHWM": 1344012,
+        "VmRSS": 1038916,
+        "cpu_s": 23.05
+      },
+      "kind": "end",
+      "maintenance_ms": 3.428,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "retained_kib": -12936,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821"
+    },
+    {
+      "arm": "trim-idle",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "group": "mixed",
+      "kind": "worker",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "ready": {
+        "RssAnon": 972692,
+        "VmHWM": 985556,
+        "VmRSS": 985556,
+        "cpu_s": 12.97
+      },
+      "seconds": 12.98,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821"
+    },
+    {
+      "after": {
+        "RssAnon": 972692,
+        "VmHWM": 985744,
+        "VmRSS": 985744,
+        "cpu_s": 15.62
+      },
+      "arm": "trim-idle",
+      "count": 256,
+      "cpu_s": 2.64,
+      "group": "mixed",
+      "kind": "text",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_ms": 18.809,
+      "median_ms": 10.998,
+      "p95_ms": 12.662,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_ms": 2884.4
+    },
+    {
+      "after": {
+        "RssAnon": 1023468,
+        "VmHWM": 1344264,
+        "VmRSS": 1039100,
+        "cpu_s": 21.22
+      },
+      "arm": "trim-idle",
+      "cpu_s": 5.6,
+      "files": 150,
+      "fingerprint": "75ef3621788fe0104f4ba7b57960ee357c9fd2045e528946fc9c9a54a16221e0",
+      "followup_ms": [
+        11.142,
+        11.152,
+        11.308,
+        11.416,
+        11.158,
+        11.016,
+        10.537
+      ],
+      "group": "mixed",
+      "kind": "pass",
+      "last_ms": 14.74,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 150
+      },
+      "repeat": 1,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_s": 7.025
+    },
+    {
+      "after": {
+        "RssAnon": 1023468,
+        "VmHWM": 1344264,
+        "VmRSS": 1039100,
+        "cpu_s": 27.23
+      },
+      "arm": "trim-idle",
+      "cpu_s": 6.01,
+      "files": 150,
+      "fingerprint": "75ef3621788fe0104f4ba7b57960ee357c9fd2045e528946fc9c9a54a16221e0",
+      "followup_ms": [
+        11.52,
+        10.767,
+        10.58,
+        10.651,
+        14.437,
+        10.837,
+        11.509
+      ],
+      "group": "mixed",
+      "kind": "pass",
+      "last_ms": 13.832,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 150
+      },
+      "repeat": 2,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_s": 7.466
+    },
+    {
+      "arm": "trim-idle",
+      "controls_passed": 9,
+      "first_after_idle_ms": 17.029,
+      "group": "mixed",
+      "idle": {
+        "RssAnon": 959756,
+        "VmHWM": 1344264,
+        "VmRSS": 975388,
+        "cpu_s": 27.26
+      },
+      "immediate": {
+        "RssAnon": 1023468,
+        "VmHWM": 1344264,
+        "VmRSS": 1039100,
+        "cpu_s": 27.25
+      },
+      "kind": "end",
+      "maintenance_ms": 5.368,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "retained_kib": -12936,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821"
+    },
+    {
+      "arm": "trim-idle",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "group": "largest",
+      "kind": "worker",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "ready": {
+        "RssAnon": 972692,
+        "VmHWM": 985560,
+        "VmRSS": 985560,
+        "cpu_s": 14.29
+      },
+      "seconds": 14.299,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821"
+    },
+    {
+      "after": {
+        "RssAnon": 972692,
+        "VmHWM": 985748,
+        "VmRSS": 985748,
+        "cpu_s": 17.12
+      },
+      "arm": "trim-idle",
+      "count": 256,
+      "cpu_s": 2.82,
+      "group": "largest",
+      "kind": "text",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_ms": 19.991,
+      "median_ms": 11.423,
+      "p95_ms": 15.157,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_ms": 3079.174
+    },
+    {
+      "after": {
+        "RssAnon": 972792,
+        "VmHWM": 1027864,
+        "VmRSS": 988016,
+        "cpu_s": 142.46
+      },
+      "arm": "trim-idle",
+      "cpu_s": 125.34,
+      "files": 48,
+      "fingerprint": "7ec956bb86501d476e4a2ea829c1d3fb3d369b337cae08cdbb889c29e77102da",
+      "followup_ms": [
+        11.876,
+        11.606,
+        11.664,
+        11.488,
+        12.748,
+        11.27,
+        11.555,
+        11.159,
+        13.78,
+        12.169,
+        13.531,
+        11.501,
+        10.673,
+        11.332,
+        11.158,
+        11.083,
+        10.996,
+        12.095,
+        11.983,
+        11.785,
+        11.956,
+        12.127,
+        11.591,
+        11.572,
+        12.901,
+        16.884,
+        12.259,
+        10.443,
+        11.464,
+        13.605,
+        11.352,
+        11.084,
+        13.538,
+        11.636,
+        11.537,
+        13.729,
+        13.381,
+        11.984,
+        11.218,
+        11.289,
+        11.499,
+        11.217,
+        10.91,
+        11.992,
+        11.096,
+        11.436,
+        11.709,
+        11.522
+      ],
+      "group": "largest",
+      "kind": "pass",
+      "last_ms": 12.56,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 23,
+        "limit": 23,
+        "review": 2
+      },
+      "repeat": 1,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_s": 133.724
+    },
+    {
+      "after": {
+        "RssAnon": 972792,
+        "VmHWM": 1027864,
+        "VmRSS": 988016,
+        "cpu_s": 269.31
+      },
+      "arm": "trim-idle",
+      "cpu_s": 126.85,
+      "files": 48,
+      "fingerprint": "7ec956bb86501d476e4a2ea829c1d3fb3d369b337cae08cdbb889c29e77102da",
+      "followup_ms": [
+        11.27,
+        11.569,
+        11.791,
+        12.461,
+        11.881,
+        12.258,
+        11.453,
+        12.708,
+        13.452,
+        16.997,
+        12.415,
+        11.805,
+        11.37,
+        13.609,
+        11.191,
+        12.089,
+        11.523,
+        11.658,
+        15.328,
+        11.727,
+        11.409,
+        11.811,
+        12.669,
+        11.043,
+        11.038,
+        11.251,
+        11.189,
+        12.263,
+        18.071,
+        11.246,
+        11.384,
+        11.559,
+        11.359,
+        13.326,
+        11.272,
+        16.997,
+        11.352,
+        12.181,
+        15.323,
+        11.658,
+        13.21,
+        11.48,
+        11.689,
+        11.764,
+        11.067,
+        11.233,
+        11.796,
+        11.499
+      ],
+      "group": "largest",
+      "kind": "pass",
+      "last_ms": 10.94,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 23,
+        "limit": 23,
+        "review": 2
+      },
+      "repeat": 2,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821",
+      "wall_s": 135.425
+    },
+    {
+      "arm": "trim-idle",
+      "controls_passed": 9,
+      "first_after_idle_ms": 17.544,
+      "group": "largest",
+      "idle": {
+        "RssAnon": 959864,
+        "VmHWM": 1027864,
+        "VmRSS": 975088,
+        "cpu_s": 269.33
+      },
+      "immediate": {
+        "RssAnon": 972792,
+        "VmHWM": 1027864,
+        "VmRSS": 988016,
+        "cpu_s": 269.33
+      },
+      "kind": "end",
+      "maintenance_ms": 1.384,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "retained_kib": -12828,
+      "software": "900bafecb18ad003b790c60289d5fe5f566c066b12b646339a9421ac11346821"
+    },
+    {
+      "arm": "live-dual",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "group": "first",
+      "kind": "worker",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "ready": {
+        "RssAnon": 972692,
+        "VmHWM": 985552,
+        "VmRSS": 985552,
+        "cpu_s": 13.9
+      },
+      "seconds": 13.911,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269"
+    },
+    {
+      "after": {
+        "RssAnon": 972692,
+        "VmHWM": 985740,
+        "VmRSS": 985740,
+        "cpu_s": 17.14
+      },
+      "arm": "live-dual",
+      "count": 256,
+      "cpu_s": 3.23,
+      "group": "first",
+      "kind": "text",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_ms": 21.101,
+      "median_ms": 12.883,
+      "p95_ms": 20.116,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_ms": 3532.277
+    },
+    {
+      "after": {
+        "RssAnon": 1021348,
+        "VmHWM": 1037424,
+        "VmRSS": 1036924,
+        "cpu_s": 17.98
+      },
+      "arm": "live-dual",
+      "cpu_s": 0.84,
+      "files": 50,
+      "fingerprint": "95e8f617dd235bec380d2a2004b56a371ae6d47cf6d3c30243a86c88fc6e2917",
+      "followup_ms": [
+        12.497
+      ],
+      "group": "first",
+      "kind": "pass",
+      "last_ms": 17.058,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 50
+      },
+      "repeat": 1,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_s": 1.272
+    },
+    {
+      "after": {
+        "RssAnon": 1021348,
+        "VmHWM": 1037556,
+        "VmRSS": 1036924,
+        "cpu_s": 18.76
+      },
+      "arm": "live-dual",
+      "cpu_s": 0.78,
+      "files": 50,
+      "fingerprint": "95e8f617dd235bec380d2a2004b56a371ae6d47cf6d3c30243a86c88fc6e2917",
+      "followup_ms": [
+        11.128
+      ],
+      "group": "first",
+      "kind": "pass",
+      "last_ms": 11.779,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 50
+      },
+      "repeat": 2,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_s": 1.184
+    },
+    {
+      "arm": "live-dual",
+      "controls_passed": 9,
+      "first_after_idle_ms": 11.927,
+      "group": "first",
+      "idle": {
+        "RssAnon": 1021348,
+        "VmHWM": 1037556,
+        "VmRSS": 1036924,
+        "cpu_s": 18.77
+      },
+      "immediate": {
+        "RssAnon": 1021348,
+        "VmHWM": 1037556,
+        "VmRSS": 1036924,
+        "cpu_s": 18.77
+      },
+      "kind": "end",
+      "maintenance_ms": 0.005,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "retained_kib": 48656,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269"
+    },
+    {
+      "arm": "live-dual",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "group": "last",
+      "kind": "worker",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "ready": {
+        "RssAnon": 972696,
+        "VmHWM": 985612,
+        "VmRSS": 985612,
+        "cpu_s": 13.25
+      },
+      "seconds": 13.261,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269"
+    },
+    {
+      "after": {
+        "RssAnon": 972696,
+        "VmHWM": 985800,
+        "VmRSS": 985800,
+        "cpu_s": 16.15
+      },
+      "arm": "live-dual",
+      "count": 256,
+      "cpu_s": 2.89,
+      "group": "last",
+      "kind": "text",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_ms": 20.471,
+      "median_ms": 11.566,
+      "p95_ms": 18.868,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_ms": 3154.921
+    },
+    {
+      "after": {
+        "RssAnon": 1023476,
+        "VmHWM": 1344016,
+        "VmRSS": 1038916,
+        "cpu_s": 20.22
+      },
+      "arm": "live-dual",
+      "cpu_s": 4.07,
+      "files": 50,
+      "fingerprint": "7fc71fd8c77ed90acc716aff4e425cfbb39d53d58eed5fcce9ca1819d6ff2175",
+      "followup_ms": [
+        10.971,
+        12.161,
+        12.136,
+        11.991
+      ],
+      "group": "last",
+      "kind": "pass",
+      "last_ms": 19.194,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 50
+      },
+      "repeat": 1,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_s": 4.76
+    },
+    {
+      "after": {
+        "RssAnon": 1023476,
+        "VmHWM": 1344016,
+        "VmRSS": 1038916,
+        "cpu_s": 24.38
+      },
+      "arm": "live-dual",
+      "cpu_s": 4.16,
+      "files": 50,
+      "fingerprint": "7fc71fd8c77ed90acc716aff4e425cfbb39d53d58eed5fcce9ca1819d6ff2175",
+      "followup_ms": [
+        11.944,
+        11.21,
+        13.381,
+        11.239
+      ],
+      "group": "last",
+      "kind": "pass",
+      "last_ms": 11.137,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 50
+      },
+      "repeat": 2,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_s": 4.833
+    },
+    {
+      "arm": "live-dual",
+      "controls_passed": 9,
+      "first_after_idle_ms": 12.566,
+      "group": "last",
+      "idle": {
+        "RssAnon": 1023476,
+        "VmHWM": 1344016,
+        "VmRSS": 1038916,
+        "cpu_s": 24.39
+      },
+      "immediate": {
+        "RssAnon": 1023476,
+        "VmHWM": 1344016,
+        "VmRSS": 1038916,
+        "cpu_s": 24.39
+      },
+      "kind": "end",
+      "maintenance_ms": 0.005,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "retained_kib": 50780,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269"
+    },
+    {
+      "arm": "live-dual",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "group": "mixed",
+      "kind": "worker",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "ready": {
+        "RssAnon": 972696,
+        "VmHWM": 985560,
+        "VmRSS": 985560,
+        "cpu_s": 13.8
+      },
+      "seconds": 13.813,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269"
+    },
+    {
+      "after": {
+        "RssAnon": 972696,
+        "VmHWM": 985748,
+        "VmRSS": 985748,
+        "cpu_s": 16.98
+      },
+      "arm": "live-dual",
+      "count": 256,
+      "cpu_s": 3.15,
+      "group": "mixed",
+      "kind": "text",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_ms": 21.405,
+      "median_ms": 12.47,
+      "p95_ms": 20.125,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_ms": 3440.105
+    },
+    {
+      "after": {
+        "RssAnon": 1023476,
+        "VmHWM": 1344256,
+        "VmRSS": 1039172,
+        "cpu_s": 23.38
+      },
+      "arm": "live-dual",
+      "cpu_s": 6.4,
+      "files": 150,
+      "fingerprint": "75ef3621788fe0104f4ba7b57960ee357c9fd2045e528946fc9c9a54a16221e0",
+      "followup_ms": [
+        18.505,
+        13.483,
+        14.497,
+        12.062,
+        12.707,
+        11.081,
+        11.863,
+        12.344,
+        11.455
+      ],
+      "group": "mixed",
+      "kind": "pass",
+      "last_ms": 14.867,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 150
+      },
+      "repeat": 1,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_s": 8.009
+    },
+    {
+      "after": {
+        "RssAnon": 1023476,
+        "VmHWM": 1344256,
+        "VmRSS": 1039172,
+        "cpu_s": 29.61
+      },
+      "arm": "live-dual",
+      "cpu_s": 6.23,
+      "files": 150,
+      "fingerprint": "75ef3621788fe0104f4ba7b57960ee357c9fd2045e528946fc9c9a54a16221e0",
+      "followup_ms": [
+        16.912,
+        12.859,
+        12.0,
+        19.399,
+        12.691,
+        12.505,
+        10.721
+      ],
+      "group": "mixed",
+      "kind": "pass",
+      "last_ms": 11.807,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 150
+      },
+      "repeat": 2,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_s": 7.769
+    },
+    {
+      "arm": "live-dual",
+      "controls_passed": 9,
+      "first_after_idle_ms": 11.534,
+      "group": "mixed",
+      "idle": {
+        "RssAnon": 1023476,
+        "VmHWM": 1344256,
+        "VmRSS": 1039172,
+        "cpu_s": 29.62
+      },
+      "immediate": {
+        "RssAnon": 1023476,
+        "VmHWM": 1344256,
+        "VmRSS": 1039172,
+        "cpu_s": 29.62
+      },
+      "kind": "end",
+      "maintenance_ms": 0.006,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "retained_kib": 50780,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269"
+    },
+    {
+      "arm": "live-dual",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "group": "largest",
+      "kind": "worker",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "ready": {
+        "RssAnon": 972692,
+        "VmHWM": 985524,
+        "VmRSS": 985524,
+        "cpu_s": 13.99
+      },
+      "seconds": 13.994,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269"
+    },
+    {
+      "after": {
+        "RssAnon": 972692,
+        "VmHWM": 985712,
+        "VmRSS": 985712,
+        "cpu_s": 16.93
+      },
+      "arm": "live-dual",
+      "count": 256,
+      "cpu_s": 2.93,
+      "group": "largest",
+      "kind": "text",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_ms": 20.229,
+      "median_ms": 11.653,
+      "p95_ms": 17.393,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_ms": 3195.292
+    },
+    {
+      "after": {
+        "RssAnon": 972792,
+        "VmHWM": 1026840,
+        "VmRSS": 987916,
+        "cpu_s": 142.03
+      },
+      "arm": "live-dual",
+      "cpu_s": 125.1,
+      "files": 48,
+      "fingerprint": "7ec956bb86501d476e4a2ea829c1d3fb3d369b337cae08cdbb889c29e77102da",
+      "followup_ms": [
+        12.585,
+        15.192,
+        11.83,
+        18.565,
+        12.076,
+        12.12,
+        16.003,
+        12.757,
+        11.801,
+        15.194,
+        12.625,
+        12.97,
+        16.055,
+        15.821,
+        12.778,
+        15.04,
+        17.129,
+        11.712,
+        11.718,
+        11.958,
+        11.409,
+        12.713,
+        12.103,
+        11.205,
+        13.022,
+        11.556,
+        10.677,
+        10.929,
+        11.175,
+        14.145,
+        19.783,
+        13.008,
+        11.573,
+        11.637,
+        13.273,
+        12.872,
+        11.033,
+        10.533,
+        10.932,
+        11.356,
+        14.663,
+        12.683,
+        11.43,
+        12.426,
+        10.594,
+        11.69,
+        12.324,
+        12.175
+      ],
+      "group": "largest",
+      "kind": "pass",
+      "last_ms": 10.95,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 23,
+        "limit": 23,
+        "review": 2
+      },
+      "repeat": 1,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_s": 133.667
+    },
+    {
+      "after": {
+        "RssAnon": 972792,
+        "VmHWM": 1027864,
+        "VmRSS": 987916,
+        "cpu_s": 264.06
+      },
+      "arm": "live-dual",
+      "cpu_s": 122.03,
+      "files": 48,
+      "fingerprint": "7ec956bb86501d476e4a2ea829c1d3fb3d369b337cae08cdbb889c29e77102da",
+      "followup_ms": [
+        11.115,
+        11.461,
+        11.548,
+        10.773,
+        12.01,
+        10.929,
+        16.927,
+        11.267,
+        11.052,
+        10.845,
+        10.972,
+        11.048,
+        11.245,
+        12.157,
+        11.52,
+        10.573,
+        10.932,
+        11.774,
+        11.575,
+        11.886,
+        11.88,
+        12.541,
+        10.951,
+        10.963,
+        11.762,
+        12.168,
+        11.932,
+        11.955,
+        11.253,
+        10.787,
+        12.054,
+        12.122,
+        11.125,
+        10.938,
+        11.02,
+        11.548,
+        10.864,
+        11.103,
+        17.932,
+        11.122,
+        16.19,
+        12.82,
+        10.48,
+        11.171,
+        10.968,
+        11.008,
+        10.475,
+        10.866
+      ],
+      "group": "largest",
+      "kind": "pass",
+      "last_ms": 18.872,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "outcomes": {
+        "clear": 23,
+        "limit": 23,
+        "review": 2
+      },
+      "repeat": 2,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "wall_s": 130.211
+    },
+    {
+      "arm": "live-dual",
+      "controls_passed": 9,
+      "first_after_idle_ms": 20.121,
+      "group": "largest",
+      "idle": {
+        "RssAnon": 972792,
+        "VmHWM": 1027864,
+        "VmRSS": 987916,
+        "cpu_s": 264.08
+      },
+      "immediate": {
+        "RssAnon": 972792,
+        "VmHWM": 1027864,
+        "VmRSS": 987916,
+        "cpu_s": 264.08
+      },
+      "kind": "end",
+      "maintenance_ms": 0.005,
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "retained_kib": 100,
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269"
+    }
+  ]
+}
