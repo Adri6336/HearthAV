@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Private guided installations with inert files and modeled command replies."""
-from contextlib import ExitStack, contextmanager, redirect_stdout
+from contextlib import ExitStack, contextmanager, redirect_stderr, redirect_stdout
 import errno
 import io
 import json
@@ -100,7 +100,9 @@ class GuidedRecovery(unittest.TestCase):
 
     def monitor_report(self, **updates):
         report = dict(phase="Monitoring", pid=52, engine="test", signatures=17,
-                      database=6, db_time=time.time(), updated=time.time())
+                      database=6, db_time=time.time(), updated=time.time(), landlock=4,
+                      watches=4, pending=0, startup=1, checked_processes=0, coverage_errors=0,
+                      audit={"valid": True}, counts={})
         (self.state / "status.json").write_text(json.dumps(report | updates))
 
     def admin(self, guide, enable):
@@ -477,3 +479,77 @@ class GuidedRecovery(unittest.TestCase):
                         self.assertNotIn("enable", attempts)
                         self.assertEqual(self.running, case == "before")
                         self.assertNotIn("restarted", text)
+
+    def test_terminal_completion_checks_current_coverage_after_core_step(self):
+        for condition in ("ready", "stopped", "stale", "pid", "missing", "query", "malformed", "errors",
+                          "limited", "traps", "browser", "config", "locations", "partial-core", "no-core"):
+            with self.subTest(condition=condition), self.fixture():
+                def finish(guide, enable):
+                    self.admin(guide, enable)
+                    if condition == "missing":
+                        (self.state / "status.json").unlink()
+                    elif condition == "query":
+                        subprocess.check_output.side_effect = subprocess.TimeoutExpired("show", 10)
+                    elif condition == "partial-core":
+                        self.status["partial"] = True
+                    elif condition == "no-core":
+                        self.status["mode"] = "unavailable"
+                    else:
+                        updates = {"stopped": dict(phase="Stopped", pid=0), "pid": dict(pid=53),
+                                   "stale": dict(updated=time.time()-35), "errors": dict(coverage_errors=2),
+                                   "limited": dict(on_demand=True), "malformed": dict(counts=[]),
+                                   "traps": dict(deception={"coverage_incomplete": True}),
+                                   "browser": dict(browser={"gaps": 1}), "config": dict(config_error=True),
+                                   "locations": dict(xdg_changed=True)}
+                        self.monitor_report(**updates.get(condition, {}))
+
+                setup.admin_core.side_effect = finish
+                with patch.object(sys, "stdin", SimpleNamespace(isatty=lambda: True)), \
+                        patch("builtins.input", return_value="yes"), redirect_stdout(io.StringIO()) as out, \
+                        redirect_stderr(io.StringIO()) as err:
+                    code = setup.execute(setup.Guide(True), SimpleNamespace(check=False, remove=False))
+                text = out.getvalue() + err.getvalue()
+                self.assertEqual(code, 0)
+                self.assertTrue(setup.existing())
+                self.assertEqual((self.app / "hearthav").read_bytes(), b"replacement app")
+                self.assertIn("HearthAV was installed", text)
+                self.assertEqual("WARNING" in text, condition != "ready")
+                self.assertEqual("Background checks are running" in text,
+                                 condition in ("ready", "partial-core", "no-core"))
+                if condition != "ready":
+                    self.assertIn("Advanced", text)
+                if condition in ("partial-core", "no-core"):
+                    self.assertNotIn("Kernel monitoring is running", text)
+
+    def test_manual_only_and_network_only_completion_keep_their_scope(self):
+        with self.fixture(), patch.object(setup, "running_watch", side_effect=AssertionError("Watch is off")):
+            self.status.update(mode="cgroup", partial=False)
+            for options in (setup.Options(), setup.Options(unified=True)):
+                text, warning = setup.completion(options)
+                self.assertFalse(warning)
+                self.assertIn("Background checks are off", text)
+                self.assertEqual("limited network monitoring only" in text, options.unified)
+            self.status.update(partial=True)
+            text, warning = setup.completion(setup.Options(unified=True))
+            self.assertTrue(warning)
+            self.assertIn("coverage is incomplete", text)
+
+    def test_wizard_does_not_announce_ready_when_coverage_is_uncertain(self):
+        try:
+            import setup_ui
+        except (ImportError, ValueError):
+            self.skipTest("GTK bindings unavailable")
+        with self.fixture(), patch.object(setup_ui, "label"), patch.object(setup_ui.voices, "play") as play:
+            self.guide.wizard = self.guide.ui = True
+            wizard = Mock()
+            wizard.ask.side_effect = lambda draw: draw()
+            self.guide.message.side_effect = lambda *args, **kwargs: setup_ui.Wizard.message(wizard, *args, **kwargs)
+            self.status["partial"] = True
+            self.assertEqual(self.perform()[0], 0)
+            play.assert_called_once_with("incomplete")
+            self.assertEqual(wizard.page.call_args.args[0], "HearthAV is installed")
+            play.reset_mock()
+            self.status["partial"] = False
+            self.assertEqual(self.perform()[0], 0)
+            play.assert_called_once_with("setup-ready")
+            self.assertEqual(wizard.page.call_args.args[0], "HearthAV is ready")

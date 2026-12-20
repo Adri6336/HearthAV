@@ -226,7 +226,7 @@ class Guide:
         if not terminal and (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
             self.ui = shutil.which("zenity", path=PATH) or shutil.which("kdialog", path=PATH)
 
-    def message(self, text, *, action=None, error=False):
+    def message(self, text, *, action=None, error=False, attention=False):
         self.finish()
         print_status(text, error=error)
         if self.ui:
@@ -881,6 +881,57 @@ def remove(guide, before):
     guide.message("HearthAV was removed. Your history and quarantined files are still on this computer.")
 
 
+def background_warning():
+    """Refresh the startup observation after any final core transaction."""
+    import events
+    try:
+        data = running_watch()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        data = None
+    if not data or not events._display_fields(data):
+        return "Setup couldn’t confirm current background checks."
+    browser = data.get("browser", {})
+    if (data["coverage_errors"] or not data["audit"]["valid"] or guard.intrusion_trap_gap(data)
+            or browser.get("state") == "partial" or browser.get("gaps")
+            or any(data.get(key) for key in ("config_error", "profile_error", "xdg_changed", "on_demand"))):
+        return "The background scanner reported limited coverage."
+    return None
+
+
+def completion(options):
+    """Installation has committed. Separate that result from current service observations."""
+    text = "HearthAV was installed. The scanner passed its test."
+    warnings = []
+    if options.unified:
+        import core_alerts
+        status = core_alerts.current_status()
+        mode = status["mode"]
+        if mode in ("lsm", "cgroup") and status.get("partial") is not False:
+            warnings.append("Kernel monitoring has limited coverage." if mode == "lsm" else
+                            "Only network monitoring is supported, and its coverage is incomplete.")
+        elif mode == "lsm":
+            text += " Kernel monitoring is running."
+        elif mode == "cgroup":
+            text += " This Linux kernel supports limited network monitoring only."
+        else:
+            warnings.append("The unified core couldn’t confirm monitoring.")
+        if mode in ("lsm", "cgroup") and not status.get("control"):
+            text += " Linux is managing your firewall separately."
+    if options.watch:
+        text += " Setup enabled sign-in checks."
+        if warning := background_warning():
+            warnings.append(warning)
+        else:
+            text += " Background checks are running."
+    else:
+        text += " Background checks are off."
+    if warnings:
+        text += "\n\nWARNING\n" + " ".join(warnings) + " Check Advanced and Activity before relying on protection."
+    else:
+        text += " Try Quick scan or choose Scan a folder for a specific location."
+    return text, bool(warnings)
+
+
 def main(guide, args):
     if os.getuid() == 0 or os.getuid() != os.geteuid():
         raise ValueError("Open setup as your regular desktop user, without sudo.")
@@ -969,19 +1020,8 @@ def main(guide, args):
     if not graphical and not guide.message(text, action="Update HearthAV" if installed else "Install HearthAV"):
         return
     install(guide, kind, plans, before, options)
-    success = "The scanner passed its test. Try Quick scan or choose Scan a folder for a specific location."
-    if options.unified:
-        import core_alerts
-        status = core_alerts.current_status()
-        mode = status["mode"]
-        success += {"lsm": " Kernel monitoring is running.",
-                    "cgroup": " This Linux kernel supports limited network monitoring only."}.get(
-                        mode, " The unified core couldn’t confirm monitoring. Check Advanced before relying on it.")
-        if mode in ("lsm", "cgroup") and not status.get("control"):
-            success += " Linux is managing your firewall separately."
-    success += (" Background checks are running and will start when you sign in." if options.watch
-                else " Background checks are off.")
-    if guide.message(success, action="Open HearthAV" if guide.ui else None) and guide.ui:
+    success, attention = completion(options)
+    if guide.message(success, action="Open HearthAV" if guide.ui else None, attention=attention) and guide.ui:
         launch = (["/usr/bin/python3", "-IB", APP/"steam.py"] if steam_os else [APP/"hearthav", "gui"])
         subprocess.Popen(launch, cwd="/", start_new_session=True, stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
