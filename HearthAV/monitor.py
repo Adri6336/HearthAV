@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Unprivileged session monitor. Live file events take priority over scheduled scans."""
 from collections import Counter, OrderedDict, deque
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, ExitStack, suppress
 import fcntl
 import hashlib
 import os
@@ -666,8 +666,18 @@ class Scans(threading.Thread):
         if self.tasks.stop:
             raise StartupCancelled
 
+    def _retiring(self):
+        # A helper may finish a previous claim while the primary retires.
+        # Retain its evidence, but do not advertise a current engine meanwhile.
+        if not self.tasks.stop and self.phase == "Monitoring":
+            self.phase = notify.LOADING
+            if self.wake:
+                with suppress(OSError):
+                    self.wake()
+
     def scan_failed(self, path, exc):
         # A single file must not trap the service in a restart loop.
+        self._retiring()
         self.count("error")
         self.count("unknown")
         with self.lock:
@@ -707,9 +717,6 @@ class Scans(threading.Thread):
     def live_checks(self, engine):
         """One optional helper, always joined before closing or replacing its engine."""
         done = threading.Event()
-        if engine.info.get("live_channel") is not True:
-            yield done
-            return
         failures = []
 
         def run():
@@ -718,27 +725,30 @@ class Scans(threading.Thread):
             except BaseException as exc:
                 failures.append(exc)
             finally:
-                if not done.is_set() and not self.tasks.stop:
-                    self.phase = notify.LOADING
+                if not done.is_set():
+                    self._retiring()
                 done.set()
 
-        helper = threading.Thread(target=run, daemon=True, name="hearth-live")
-        try:
-            helper.start()
-        except RuntimeError:
-            # No job was claimed. Continue on the already confined primary.
-            engine.priority.sock.close()
-            engine.priority = None
-            engine.info["live_channel"] = False
-            yield done
-            return
+        helper = None
+        if engine.info.get("live_channel") is True:
+            helper = threading.Thread(target=run, daemon=True, name="hearth-live")
+            try:
+                helper.start()
+            except RuntimeError:
+                # No job was claimed. Continue on the already confined primary.
+                helper = None
+                engine.priority.sock.close()
+                engine.priority = None
+                engine.info["live_channel"] = False
         try:
             yield done
         finally:
-            with self.tasks.live_ready:
-                done.set()
-                self.tasks.live_ready.notify_all()
-            helper.join()
+            self._retiring()
+            if helper is not None:
+                with self.tasks.live_ready:
+                    done.set()
+                    self.tasks.live_ready.notify_all()
+                helper.join()
         if failures:
             raise RuntimeError(f"Live scan worker stopped. {failures[0]}") from failures[0]
 
@@ -824,7 +834,6 @@ class Monitor:
         self.log = log
         self.roots = desktop_dirs() if roots is None else roots
         self.bulk = xdg_dirs("Documents", "Pictures") if bulk is None else bulk
-        self.watches = bh.Watches()
         self.tasks = Queue()
         self.reviews = ReviewWake()
         self.worker = Scans(self.tasks, self.emit, self.reviews.set)
@@ -878,6 +887,8 @@ class Monitor:
         self.root_paths = frozenset((*self.roots, *self.bulk))
         self.root_watches = {}
         self.root_check_at = 0.
+        # Allocate the owned descriptor after reading the previous session.
+        self.watches = bh.Watches()
 
     def lost_evidence(self):
         # Called by worker and main threads. Require a quiet interval and
@@ -1248,29 +1259,38 @@ class Monitor:
                     profile_error=self.profile_error, xdg_changed=self.xdg_changed, lsm_scope=self.lsm_scope, **info)
         events.save("status.json", data)
 
-    def run(self):
-        self.log.record("monitor_started", "monitor", pid=os.getpid())
+    def run(self, *, install_stop_handlers=False):
+        recorded = initialized = False
         try:
-            self.profile = adaptive.Baseline.from_disk(preferences.private_json(adaptive.MODEL, 65536))
-            self.worker.profile = self.profile
-        except FileNotFoundError:
-            pass
-        except (ValueError, OSError, RecursionError, TypeError):
-            self.log.emit("error", "Baseline", "Invalid local baseline. Review or reset it.")
-            self.profile_error = True
-        self.refresh_preferences(time.monotonic())
-        self.profile.pause(True)
-        self.reviews.start()
-        self.worker.start()
-        self.quick.start()
-        startup_at = sweep_at = publish_at = freshness_at = 0
-        generation = published_request = 0
-        profile_at = time.monotonic()+60
-        previous_head = None
-        full_at = time.monotonic() + 86400
-        drained = False
-        try:
-            self.start_traps()
+            if install_stop_handlers:
+                for sig in (signal.SIGINT, signal.SIGTERM):
+                    signal.signal(sig, lambda *_: setattr(self, "stop", True))
+            self.log.record("monitor_started", "monitor", pid=os.getpid())
+            recorded = True
+            try:
+                self.profile = adaptive.Baseline.from_disk(preferences.private_json(adaptive.MODEL, 65536))
+                self.worker.profile = self.profile
+            except FileNotFoundError:
+                pass
+            except (ValueError, OSError, RecursionError, TypeError):
+                self.log.emit("error", "Baseline", "Invalid local baseline. Review or reset it.")
+                self.profile_error = True
+            self.refresh_preferences(time.monotonic())
+            self.profile.pause(True)
+            for start in (self.reviews.start, self.worker.start, self.quick.start):
+                if self.stop:
+                    break
+                start()
+            else:
+                initialized = True
+            startup_at = sweep_at = publish_at = freshness_at = 0
+            generation = published_request = 0
+            profile_at = time.monotonic()+60
+            previous_head = None
+            full_at = time.monotonic() + 86400
+            drained = False
+            if not self.stop:
+                self.start_traps()
             while not self.stop:
                 now = time.monotonic()
                 if not self.worker.is_alive() or not self.quick.is_alive():
@@ -1377,22 +1397,40 @@ class Monitor:
                     publish_at = now + 2
                 extra_fds = self.deception.select_fds() if self.deception is not None else ()
                 self.reviews.wait(self.watches.fd, self.power["idle"] if walking else .4, self.shield_wake, extra_fds)
-        finally:
-            self.stop = True
+        except BaseException as primary:
+            try:
+                self._finish(recorded, initialized)
+            except Exception as secondary:
+                raise primary from secondary
+            raise
+        self._finish(recorded, initialized)
+
+    def _finish(self, recorded, initialized):
+        self.stop = True
+        # Run in reverse order. Stop producers first. Even a failed journal
+        # write must leave a writable status channel reporting the stop.
+        with ExitStack() as cleanup:
+            cleanup.callback(self.publish)
+            if recorded:
+                cleanup.callback(self.log.record, "monitor_stopped", "monitor")
+            if initialized:
+                cleanup.callback(self.checkpoint_model)
+            if self.worker.ident is not None:
+                cleanup.callback(self.worker.join, timeout=3)
+            if self.quick.ident is not None:
+                cleanup.callback(self._join_early_review)
+            cleanup.callback(self.shield_wake.close)
+            cleanup.callback(self.reviews.close)
+            cleanup.callback(self.watches.close)
+            cleanup.callback(self.quick.finish)
+            cleanup.callback(self.tasks.finish)
             if self.deception is not None:
                 self.deception.close()
-            self.tasks.finish()
-            self.quick.finish()
-            self.watches.close()
-            self.reviews.close()
-            self.shield_wake.close()
-            self.quick.join(timeout=2.2)
-            if self.quick.fast and not self.quick.is_alive():
-                self.quick.fast.close()
-            self.worker.join(timeout=3)
-            self.checkpoint_model()
-            self.log.record("monitor_stopped", "monitor")
-            self.publish()
+
+    def _join_early_review(self):
+        self.quick.join(timeout=2.2)
+        if self.quick.fast and not self.quick.is_alive():
+            self.quick.fast.close()
 
 
 def serve():
@@ -1408,10 +1446,13 @@ def serve():
         except BlockingIOError:
             raise RuntimeError("A HearthAV monitor is already active")
         log = events.Log(desktop=os.getenv("HEARTHAV_BOOT") != "1", background=True)
+        monitor = None
         try:
             monitor = Monitor(log)
-            for sig in (signal.SIGINT, signal.SIGTERM):
-                signal.signal(sig, lambda *_: setattr(monitor, "stop", True))
-            monitor.run()
+            monitor.run(install_stop_handlers=True)
         finally:
-            log.drain_notices()
+            if monitor is not None and (monitor.worker.is_alive() or monitor.quick.is_alive()):
+                # A bounded join expired. An in-flight check may still log evidence.
+                log.drain_notices()
+            else:
+                log.close()

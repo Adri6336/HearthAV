@@ -2177,8 +2177,23 @@ class Window(Gtk.Window):
         if self.job or self.busy or self.offline_busy:
             self.result.set_text("Please wait for the current task to finish.")
             return
+        # Have a reader before launching the child. A delayed reader for
+        # a failed launch must never pick up a later job from self.job.
+        job = None
+
+        def read_started_job():
+            ready.wait()
+            if job is not None:
+                self.read(job)
+
         try:
-            self.job = subprocess.Popen(
+            ready = threading.Event()
+            threading.Thread(target=read_started_job, daemon=True).start()
+        except (OSError, RuntimeError):
+            self.result.set_text("Couldn’t prepare the scanner. Wait for other tasks to finish, then try again.")
+            return
+        try:
+            job = self.job = subprocess.Popen(
                 [str(HERE / "hearthav"), *args],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
                 cwd="/", env=_clean_env(include_home=True),
@@ -2186,6 +2201,8 @@ class Window(Gtk.Window):
         except OSError as exc:
             self.result.set_text("Couldn’t start the scanner. " + safe(exc))
             return
+        finally:
+            ready.set()
         self.testing = args[0] == "self-test"
         self.home_scan = args[0] == "scan" and covers_home(args[1:])
         if not self.testing:
@@ -2199,7 +2216,6 @@ class Window(Gtk.Window):
             action.set_sensitive(False)
         self.cancel.set_label("Stop test" if self.testing else "Stop scan")
         self.cancel.show()
-        threading.Thread(target=self.read, args=(self.job,), daemon=True).start()
 
     def read(self, job):
         last = ""
