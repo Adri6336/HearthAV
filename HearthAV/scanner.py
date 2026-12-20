@@ -284,8 +284,8 @@ class Engine:
             else:
                 self.sock.settimeout(startup_timeout)
             if startup_check is not None:
-                # A warm responder can lose consent, its parent or memory
-                # headroom while signatures load. Preserve the overall deadline.
+                # Observe monitor shutdown or a warm responder losing consent,
+                # its parent or memory headroom. Preserve the overall deadline.
                 import select
                 deadline = time.monotonic() + self.sock.gettimeout()
                 while True:
@@ -307,6 +307,11 @@ class Engine:
                              db_time=int(reply[4]), landlock=int(reply[5]))
             self.sock.settimeout(3 if self._daily else 80)
         except BaseException:
+            # A child loading definitions cannot yet observe a closed socket.
+            # Cancel only our unready child, then use the usual bounded reap.
+            if self.proc is not None and self.proc.poll() is None:
+                with contextlib.suppress(OSError):
+                    self.proc.terminate()
             self.close()
             raise
 

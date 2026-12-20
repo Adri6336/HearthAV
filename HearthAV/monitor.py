@@ -404,6 +404,10 @@ class OnDemand:
             self.heavy.close()
 
 
+class StartupCancelled(Exception):
+    """An orderly stop was requested before the signature engine was ready."""
+
+
 class Scans(threading.Thread):
     def __init__(self, tasks, emit, wake=None):
         super().__init__(daemon=True)
@@ -516,6 +520,10 @@ class Scans(threading.Thread):
                 if level == "match" and self.wake:
                     self.wake()
 
+    def check_startup(self):
+        if self.tasks.stop:
+            raise StartupCancelled
+
     def run(self):
         try:
             previous_db = None
@@ -525,7 +533,7 @@ class Scans(threading.Thread):
                 if self.profile is not None:
                     # Do not train on process samples while a new worker starts.
                     self.profile.pause(True)
-                with (OnDemand() if use_fast_background() else Engine()) as engine:
+                with (OnDemand() if use_fast_background() else Engine(startup_check=self.check_startup)) as engine:
                     with self.lock:
                         self.info = dict(engine.info)
                         if engine.db != previous_db:
@@ -566,6 +574,8 @@ class Scans(threading.Thread):
                                 with self.lock:
                                     self.cache.pop(path, None)
                                 break
+        except StartupCancelled:
+            return
         except Exception as exc:
             self.phase = "Scanner stopped"
             self.fatal = safe(exc)

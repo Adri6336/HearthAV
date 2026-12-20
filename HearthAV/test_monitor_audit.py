@@ -9,6 +9,47 @@ from unittest.mock import Mock, patch
 
 import inspection
 import monitor
+import scanner
+
+
+class SessionStop(unittest.TestCase):
+    def test_requested_shutdown_during_loading_is_separate_from_failure(self):
+        tasks = monitor.Queue()
+        emit = Mock()
+        worker = monitor.Scans(tasks, emit)
+        def loading(*, startup_check):
+            startup_check()
+            tasks.finish()
+            startup_check()
+            raise AssertionError("Requested shutdown was ignored")
+        with patch.object(monitor, "use_fast_background", return_value=False), \
+                patch.object(monitor, "Engine", side_effect=loading):
+            worker.run()
+        emit.assert_not_called()
+        self.assertFalse(worker.fatal)
+        self.assertTrue(tasks.stop)
+
+    def test_interrupted_native_startup_reaps_the_owned_child(self):
+        child = Mock()
+        child.poll.return_value = None
+        db = [(base+".cvd", ()) for base in ("main", "daily", "bytecode")]
+        with patch.object(scanner, "database_stamp", return_value=db), \
+                patch.object(scanner.subprocess, "Popen", return_value=child), \
+                patch("select.select", return_value=([], [], [])), \
+                self.assertRaises(InterruptedError):
+            scanner.Engine(startup_check=Mock(side_effect=InterruptedError))
+        child.terminate.assert_called_once()
+        child.wait.assert_called_once_with(timeout=2)
+
+    def test_unsolicited_worker_exit_remains_a_failure(self):
+        tasks = monitor.Queue()
+        emit = Mock()
+        worker = monitor.Scans(tasks, emit)
+        with patch.object(monitor, "use_fast_background", return_value=False), \
+                patch.object(monitor, "Engine", side_effect=RuntimeError("worker exited")):
+            worker.run()
+        emit.assert_called_once_with("error", "ClamAV", "worker exited")
+        self.assertTrue(worker.fatal)
 
 
 class Preview(unittest.TestCase):
