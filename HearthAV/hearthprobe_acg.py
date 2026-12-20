@@ -138,7 +138,23 @@ _ENV_SECRET_RE = re.compile(
 )
 _PRINTENV_PIPE_RE = re.compile(r"\bprintenv\b[^\n]{0,80}\|")
 
-# 2. REMOTE_FETCH
+# A manual page citation or a comma-delimited package name alone is
+# insufficient evidence of a transfer. Check each occurrence independently.
+def _fetch_reference(label: str, rx: re.Pattern[str], text: str) -> bool:
+    if label not in {"curl", "wget"}:
+        return rx.search(text) is not None
+    for match in rx.finditer(text):
+        end = match.end()
+        if re.match(r"\([1-9][a-z]?\)", text[end:end+4]):
+            continue
+        if text[end:end+1] == "," and re.search(
+                r"(?i)\b(?:depends|dependency|requires)(?: on|:)?[ \t]+$",
+                text[max(0, match.start()-32):match.start()]):
+            continue
+        return True
+    return False
+
+
 _REMOTE_FETCH_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("curl", "curl", re.compile(r"(?:(?<![A-Za-z0-9_./-])|/(?:usr/)?(?:local/)?bin/)curl(?![A-Za-z0-9_.-])")),
     ("wget", "wget", re.compile(r"(?:(?<![A-Za-z0-9_./-])|/(?:usr/)?(?:local/)?bin/)wget(?![A-Za-z0-9_.-])")),
@@ -1118,7 +1134,7 @@ def _extract_view_capabilities(
         # ----- 2. REMOTE_FETCH -----
         local_fetch_hit = False
         for label, anchor, rx in _REMOTE_FETCH_PATTERNS:
-            if anchor in txt_low and rx.search(txt):
+            if anchor in txt_low and _fetch_reference(label, rx, txt):
                 rec("REMOTE_FETCH", label)
                 local_fetch_hit = True
         if ("http://" in txt_low or "https://" in txt_low) and _URL_LITERAL_RE.search(txt):
@@ -1674,7 +1690,7 @@ def _synthesize_signals(
             "ACG_STAGED_REMOTE_EXEC",
             sev,
             "T1059+T1105",
-            f"Remote payload fetch chained to dynamic execution: fetch={non_url_fetch[:3]}, exec={caps['DYNAMIC_EXEC'][:3]}",
+            f"Remote fetch and dynamic execution indicators in the same file: fetch={non_url_fetch[:3]}, exec={caps['DYNAMIC_EXEC'][:3]}",
         ))
 
     # 4. Obfuscated Execution / Multi-Layer Loader (DECODE_TRANSFORM ∧ strong DYNAMIC_EXEC)
@@ -1686,7 +1702,7 @@ def _synthesize_signals(
                 "ACG_OBFUSCATED_EXEC",
                 sev,
                 "T1027+T1059",
-                f"Decoded/deobfuscated payload executed dynamically: decode={caps['DECODE_TRANSFORM'][:3]}, exec={caps['DYNAMIC_EXEC'][:3]}",
+                f"Decoding and dynamic execution indicators in the same file: decode={caps['DECODE_TRANSFORM'][:3]}, exec={caps['DYNAMIC_EXEC'][:3]}",
             ))
 
     # 5. Persistence Implant (write/install-gated PERSIST_SINK)

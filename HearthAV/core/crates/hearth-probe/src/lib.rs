@@ -175,10 +175,9 @@ impl ProbeEngine {
             views_analyzed += 1;
             let vpath = virtual_path_from_view(&vname, path);
             if stage3::is_binary_or_bytecode(&vpath, &vbytes) {
-                if stage3_runs >= MAX_STAGE3_VIEWS {
+                if !reserve_binary_view(&mut stage3_runs, &mut coverage_gaps) {
                     continue;
                 }
-                stage3_runs += 1;
                 run_binary_pipeline(
                     &vpath,
                     &vbytes,
@@ -186,44 +185,34 @@ impl ProbeEngine {
                     &mut coverage_gaps,
                     &vname,
                 );
-            } else {
-                if stage1_budget == 0 {
-                    continue;
-                }
-                let take = vbytes.len().min(stage1_budget);
-                stage1_budget = stage1_budget.saturating_sub(take);
-                if let Some(slice) = vbytes.get(..take) {
-                    run_text_pipeline(
-                        &vpath,
-                        slice,
-                        &mut collected_signals,
-                        &mut coverage_gaps,
-                        Some(&mut reentry_queue),
-                        &vname,
-                    );
-                }
+            } else if let Some(slice) =
+                bounded_text_view(&vbytes, &mut stage1_budget, &mut coverage_gaps)
+            {
+                run_text_pipeline(
+                    &vpath,
+                    slice,
+                    &mut collected_signals,
+                    &mut coverage_gaps,
+                    Some(&mut reentry_queue),
+                    &vname,
+                );
             }
         }
 
         // Strictly bounded Stage 1 -> Stage 0/3 Re-Entry Loop (1-hop, hash-deduped)
         let mut seen_reentry: HashSet<u64> = HashSet::new();
         seen_reentry.insert(hash_bytes_fnv1a(data));
-        let mut reentry_processed = 0usize;
         for (rname, rbytes) in reentry_queue {
-            if reentry_processed >= MAX_REENTRY_VIEWS {
-                break;
-            }
-            if rbytes.is_empty() || rbytes.len() > MAX_REENTRY_VIEW_BYTES {
+            if rbytes.len() > MAX_REENTRY_VIEW_BYTES {
+                push_unique_gap(&mut coverage_gaps, "engine:max_reentry_view_bytes".to_string());
                 continue;
             }
-            if !seen_reentry.insert(hash_bytes_fnv1a(&rbytes)) {
+            if rbytes.is_empty() || !seen_reentry.insert(hash_bytes_fnv1a(&rbytes)) {
                 continue;
             }
-            reentry_processed += 1;
             let rpath = virtual_path_from_view(&rname, path);
             if stage3::is_binary_or_bytecode(&rpath, &rbytes) {
-                if stage3_runs < MAX_STAGE3_VIEWS {
-                    stage3_runs += 1;
+                if reserve_binary_view(&mut stage3_runs, &mut coverage_gaps) {
                     run_binary_pipeline(
                         &rpath,
                         &rbytes,
@@ -248,15 +237,21 @@ impl ProbeEngine {
                     ));
                 }
                 for (ivname, ivbytes) in rs0.extracted_views {
-                    if ivbytes.is_empty() || views_analyzed >= MAX_EXTRACTED_VIEWS_ANALYZED {
+                    if ivbytes.is_empty() {
+                        continue;
+                    }
+                    if views_analyzed >= MAX_EXTRACTED_VIEWS_ANALYZED {
+                        push_unique_gap(
+                            &mut coverage_gaps,
+                            "engine:max_extracted_views_analyzed".to_string(),
+                        );
                         break;
                     }
                     views_analyzed += 1;
                     let combined_label = format!("{rname}!{ivname}");
                     let ivpath = virtual_path_from_view(&ivname, &rpath);
                     if stage3::is_binary_or_bytecode(&ivpath, &ivbytes) {
-                        if stage3_runs < MAX_STAGE3_VIEWS {
-                            stage3_runs += 1;
+                        if reserve_binary_view(&mut stage3_runs, &mut coverage_gaps) {
                             run_binary_pipeline(
                                 &ivpath,
                                 &ivbytes,
@@ -265,19 +260,17 @@ impl ProbeEngine {
                                 &combined_label,
                             );
                         }
-                    } else if stage1_budget > 0 {
-                        let take = ivbytes.len().min(stage1_budget);
-                        stage1_budget = stage1_budget.saturating_sub(take);
-                        if let Some(slice) = ivbytes.get(..take) {
-                            run_text_pipeline(
-                                &ivpath,
-                                slice,
-                                &mut collected_signals,
-                                &mut coverage_gaps,
-                                None,
-                                &combined_label,
-                            );
-                        }
+                    } else if let Some(slice) =
+                        bounded_text_view(&ivbytes, &mut stage1_budget, &mut coverage_gaps)
+                    {
+                        run_text_pipeline(
+                            &ivpath,
+                            slice,
+                            &mut collected_signals,
+                            &mut coverage_gaps,
+                            None,
+                            &combined_label,
+                        );
                     }
                 }
             }
@@ -367,6 +360,28 @@ fn push_unique_gap(gaps: &mut Vec<String>, gap: String) {
     }
 }
 
+fn reserve_binary_view(runs: &mut usize, gaps: &mut Vec<String>) -> bool {
+    if *runs >= MAX_STAGE3_VIEWS {
+        push_unique_gap(gaps, "engine:max_stage3_views".to_string());
+        return false;
+    }
+    *runs += 1;
+    true
+}
+
+fn bounded_text_view<'a>(
+    data: &'a [u8],
+    remaining: &mut usize,
+    gaps: &mut Vec<String>,
+) -> Option<&'a [u8]> {
+    let take = data.len().min(*remaining);
+    if take < data.len() {
+        push_unique_gap(gaps, "engine:max_stage1_budget_bytes".to_string());
+    }
+    *remaining -= take;
+    data.get(..take).filter(|s| !s.is_empty())
+}
+
 fn hash_bytes_fnv1a(bytes: &[u8]) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
     let take = bytes.len().min(65536);
@@ -395,6 +410,7 @@ fn run_text_pipeline(
     if let Some(q) = reentry_queue {
         for (rtag, rbytes) in s1.reentry_views {
             if q.len() >= MAX_REENTRY_VIEWS {
+                push_unique_gap(coverage_gaps, "engine:max_reentry_views".to_string());
                 break;
             }
             let label = if view_label.is_empty() {
@@ -485,6 +501,9 @@ fn run_binary_pipeline(
     }
 
     let mut combined_for_acg: Vec<(String, Vec<u8>)> = Vec::new();
+    if s3.recovered_views.len() > MAX_RECOVERED_VIEWS_PER_BIN {
+        push_unique_gap(coverage_gaps, "engine:max_recovered_views_per_bin".to_string());
+    }
     for (rtag, rbytes) in s3
         .recovered_views
         .into_iter()
@@ -494,6 +513,9 @@ fn run_binary_pipeline(
             continue;
         }
         let clipped_len = rbytes.len().min(MAX_RECOVERED_VIEW_BYTES);
+        if clipped_len < rbytes.len() {
+            push_unique_gap(coverage_gaps, "engine:max_recovered_view_bytes".to_string());
+        }
         let Some(clipped_slice) = rbytes.get(..clipped_len) else {
             continue;
         };
@@ -636,6 +658,47 @@ fn fuse_evidence_detailed(
 #[allow(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_budget_reports_clipping_and_omitted_views_once() {
+        let mut remaining = 5;
+        let mut gaps = Vec::new();
+        assert_eq!(
+            bounded_text_view(b"hello", &mut remaining, &mut gaps),
+            Some(b"hello".as_slice())
+        );
+        assert!(gaps.is_empty());
+        assert_eq!(bounded_text_view(b"!", &mut remaining, &mut gaps), None);
+        remaining = 2;
+        assert_eq!(
+            bounded_text_view(b"hello", &mut remaining, &mut gaps),
+            Some(b"he".as_slice())
+        );
+        assert_eq!(remaining, 0);
+        assert_eq!(gaps, ["engine:max_stage1_budget_bytes"]);
+    }
+
+    #[test]
+    fn binary_view_budget_reports_only_excess_members() {
+        let probe = ProbeEngine::new();
+        let mut archive = b"!<arch>\n".to_vec();
+        for i in 0..=MAX_STAGE3_VIEWS {
+            // A minimal WebAssembly module with an empty custom section.
+            let mut wasm = b"\0asm\x01\0\0\0\0\x02\x01".to_vec();
+            wasm.push(b'a' + i as u8);
+            let name = format!("{i}.wasm/");
+            let header = format!("{name:<16}{:<12}{:<6}{:<6}{:<8}{:<10}\x60\n", 0, 0, 0, 644, wasm.len());
+            archive.extend_from_slice(header.as_bytes());
+            archive.extend_from_slice(&wasm);
+            if i + 1 == MAX_STAGE3_VIEWS {
+                assert!(!probe.scan_bytes("", &archive).incomplete);
+            }
+        }
+        let verdict = probe.scan_bytes("", &archive);
+        assert!(!verdict.detected);
+        assert!(verdict.incomplete);
+        assert_eq!(verdict.coverage_gaps, ["engine:max_stage3_views"]);
+    }
 
     #[test]
     fn content_only_empty_hint_detects_supply_chain_and_agent_threats() {

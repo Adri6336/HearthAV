@@ -128,7 +128,7 @@ def show_status():
             print(label, "·", d[field])
         if d["active"] and d.get(field) == "unavailable":
             boot_ready = False
-    if not d.get("phase"):
+    if d.get("phase") != "Monitoring":
         return 2
     if d.get("engine"):
         print(f"ClamAV {d['engine']} · {d['signatures']:,} signatures · database {d['database']}"
@@ -171,8 +171,8 @@ def show_status():
         return 2
     if not boot_ready:
         return 2
-    if d.get("db_time") and time.time() - d["db_time"] > s.STALE:
-        print("WARNING  Definitions are more than 72 hours old.")
+    if d.get("engine") and not s.current_definitions(d.get("db_time")):
+        print("WARNING ", s.inspection.DEFINITIONS_INVALID)
         return 2
     return 0 if d["active"] and d.get("engine") and not d["coverage_errors"] else 2
 
@@ -207,8 +207,8 @@ def scan_paths(paths, log, counts):
 
     print("Loading the list of known threats…", flush=True)
     with s.Engine() as engine:
-        if time.time()-engine.info["db_time"] > s.STALE:
-            notice("FreshClam", "Definitions are over 72 hours old.")
+        if not s.current_definitions(engine.info["db_time"]):
+            notice("FreshClam", s.inspection.DEFINITIONS_INVALID)
         for root in paths or s.desktop_dirs():
             for path, st in s.walk(Path(root).expanduser(), notice, optional=not paths):
                 counts["checked"] += 1
@@ -216,6 +216,10 @@ def scan_paths(paths, log, counts):
                     results, sha, _ = s.inspect_file(path, engine)
                     for level, reason in results:
                         notice(path, reason, level, sha)
+                except s.ScanInterrupted as exc:
+                    for level, reason in exc.findings:
+                        notice(path, reason, level)
+                    raise
                 except (OSError, ValueError) as exc:
                     notice(path, str(exc))
                 if counts["checked"] % 500 == 0:

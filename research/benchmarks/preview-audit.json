@@ -1,0 +1,323 @@
+{
+  "baseline_commit": "25a79b02f1b4e19dbda3d37e6be8350ad3e52b2a",
+  "counting": "Missing group counters are zero. Each level counts files. A file can have multiple reasons. Single-run elapsed times include variable host load.",
+  "date_local": "2026-12-19",
+  "desktop_original": {
+    "A": {
+      "controls": {
+        "eicar/0": "match",
+        "eicar/1": "match",
+        "eicar/2": "match",
+        "text/0": "no findings",
+        "text/1": "no findings",
+        "text/2": "no findings"
+      },
+      "corpus_sha256": "90ff7d8d385d52e910b8014aed0a5187d7f4d495bdae0bb61a03f33481d16eeb",
+      "engine": {
+        "database": 28216,
+        "db_time": 1797661626,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "groups": {
+        "bin": {
+          "bytes": 7292965,
+          "files": 150,
+          "incomplete": 0,
+          "review": 1
+        },
+        "docs": {
+          "bytes": 862259,
+          "files": 150,
+          "incomplete": 0,
+          "review": 2
+        },
+        "python": {
+          "bytes": 1443628,
+          "files": 150,
+          "incomplete": 0
+        }
+      },
+      "latency_ms": {
+        "100": 835.178,
+        "50": 21.812,
+        "95": 104.359,
+        "99": 394.709
+      },
+      "reasons": {
+        "Abstract capability analysis detected a high-risk multi-stage behavior graph": 3,
+        "Deep deobfuscation or cryptanalysis recovered hidden high-risk indicators": 1
+      },
+      "scan_s": 17.841,
+      "startup_s": 11.797
+    },
+    "B": {
+      "controls": {
+        "eicar/0": "match",
+        "eicar/1": "match",
+        "eicar/2": "match",
+        "text/0": "no findings",
+        "text/1": "no findings",
+        "text/2": "no findings"
+      },
+      "corpus_sha256": "2798ef22ff62c53d386a0f305dee3a4dbb80b95a7d87086d817e138398f794df",
+      "engine": {
+        "database": 28216,
+        "db_time": 1797661626,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "groups": {
+        "bin": {
+          "bytes": 7497634,
+          "files": 150,
+          "incomplete": 0,
+          "review": 3
+        },
+        "docs": {
+          "bytes": 1061153,
+          "files": 150,
+          "incomplete": 0
+        },
+        "python": {
+          "bytes": 1140789,
+          "files": 150,
+          "incomplete": 0
+        }
+      },
+      "latency_ms": {
+        "100": 792.345,
+        "50": 16.651,
+        "95": 80.177,
+        "99": 438.546
+      },
+      "reasons": {
+        "Abstract capability analysis detected a high-risk multi-stage behavior graph": 1,
+        "Combines decoding with dynamic code execution": 1,
+        "Unusual code loading with temporary paths or remote content": 1
+      },
+      "scan_s": 14.023,
+      "startup_s": 11.69
+    }
+  },
+  "desktop_revised": {
+    "A": {
+      "controls": {
+        "eicar/0": "match",
+        "eicar/1": "match",
+        "eicar/2": "match",
+        "text/0": "no findings",
+        "text/1": "no findings",
+        "text/2": "no findings"
+      },
+      "corpus_sha256": "90ff7d8d385d52e910b8014aed0a5187d7f4d495bdae0bb61a03f33481d16eeb",
+      "engine": {
+        "database": 28216,
+        "db_time": 1797661626,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "groups": {
+        "bin": {
+          "bytes": 7292965,
+          "files": 150,
+          "incomplete": 0,
+          "review": 1
+        },
+        "docs": {
+          "bytes": 862259,
+          "files": 150,
+          "incomplete": 2,
+          "limit": 2
+        },
+        "python": {
+          "bytes": 1443628,
+          "files": 150,
+          "incomplete": 0
+        }
+      },
+      "latency_ms": {
+        "100": 716.958,
+        "50": 17.226,
+        "95": 86.581,
+        "99": 294.161
+      },
+      "reasons": {
+        "Contains both download and dynamic execution indicators. Check how the program uses them.": 1,
+        "HearthProbe could not inspect all content within its format or resource limits.": 2
+      },
+      "scan_s": 13.957,
+      "startup_s": 11.45
+    },
+    "B": {
+      "controls": {
+        "eicar/0": "match",
+        "eicar/1": "match",
+        "eicar/2": "match",
+        "text/0": "no findings",
+        "text/1": "no findings",
+        "text/2": "no findings"
+      },
+      "corpus_sha256": "2798ef22ff62c53d386a0f305dee3a4dbb80b95a7d87086d817e138398f794df",
+      "engine": {
+        "database": 28216,
+        "db_time": 1797661626,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "groups": {
+        "bin": {
+          "bytes": 7497634,
+          "files": 150,
+          "incomplete": 0,
+          "review": 3
+        },
+        "docs": {
+          "bytes": 1061153,
+          "files": 150,
+          "incomplete": 2,
+          "limit": 2
+        },
+        "python": {
+          "bytes": 1140789,
+          "files": 150,
+          "incomplete": 0
+        }
+      },
+      "latency_ms": {
+        "100": 792.575,
+        "50": 16.437,
+        "95": 80.838,
+        "99": 422.328
+      },
+      "reasons": {
+        "Combines decoding with dynamic code execution": 1,
+        "Contains both decoding and dynamic execution indicators. Check how the program uses them.": 1,
+        "HearthProbe could not inspect all content within its format or resource limits.": 2,
+        "Unusual code loading with temporary paths or remote content": 1
+      },
+      "scan_s": 13.947,
+      "startup_s": 11.303
+    }
+  },
+  "host": "Pop!_OS 22.04 x86_64",
+  "method": "../reports/preview-audit.md",
+  "offline": {
+    "boundaries": [
+      {
+        "actual": null,
+        "expected": null,
+        "members": 65,
+        "seconds": 1.129,
+        "size": 12
+      },
+      {
+        "actual": null,
+        "expected": null,
+        "members": 18,
+        "seconds": 0.412,
+        "size": 60000
+      },
+      {
+        "actual": null,
+        "expected": null,
+        "members": 1024,
+        "seconds": 22.859,
+        "size": 65536
+      },
+      {
+        "actual": [
+          "limit",
+          "Embedded content review reached a layer or byte limit or could not read a layer"
+        ],
+        "expected": [
+          "limit",
+          "Embedded content review reached a layer or byte limit or could not read a layer"
+        ],
+        "members": 1025,
+        "seconds": 23.595,
+        "size": 65536
+      },
+      {
+        "actual": null,
+        "expected": null,
+        "members": 8192,
+        "seconds": 104.751,
+        "size": 12
+      },
+      {
+        "actual": [
+          "limit",
+          "Embedded content review reached a layer or byte limit or could not read a layer"
+        ],
+        "expected": [
+          "limit",
+          "Embedded content review reached a layer or byte limit or could not read a layer"
+        ],
+        "members": 8193,
+        "seconds": 94.708,
+        "size": 12
+      }
+    ],
+    "controls": {
+      "eicar/0": "match",
+      "eicar/1": "match",
+      "eicar/2": "match",
+      "text/0": "no findings",
+      "text/1": "no findings",
+      "text/2": "no findings"
+    },
+    "engine": {
+      "database": 28216,
+      "db_time": 1797661626,
+      "engine": "1.5.5",
+      "landlock": 10,
+      "signatures": 3628218
+    }
+  },
+  "rust_worker_revised": {
+    "A": {
+      "corpus_sha256": "90ff7d8d385d52e910b8014aed0a5187d7f4d495bdae0bb61a03f33481d16eeb",
+      "groups": {
+        "bin": {
+          "no-match": 149,
+          "review": 1
+        },
+        "docs": {
+          "incomplete": 2,
+          "no-match": 148
+        },
+        "python": {
+          "no-match": 150
+        }
+      }
+    },
+    "B": {
+      "corpus_sha256": "2798ef22ff62c53d386a0f305dee3a4dbb80b95a7d87086d817e138398f794df",
+      "groups": {
+        "bin": {
+          "no-match": 148,
+          "review": 2
+        },
+        "docs": {
+          "incomplete": 2,
+          "no-match": 148
+        },
+        "python": {
+          "no-match": 150
+        }
+      }
+    }
+  },
+  "test_build_sha256": {
+    "hearthav-core_0.2.0~dev6.1_amd64.deb": "1a94b61ae0554910227f3634c411b1ad6123a1b257c8099edb2be2ff23668ce8",
+    "hearthav_4.1.0~rc2~dev6.1_amd64.deb": "4cd149075d329a150d15a87afab0b81fcc7343fbf5556bd3de2a9581961146ec",
+    "offline_deb": "3814e876ea53d42ff752a9ab1d9a81044ec5a1304f5d5169e7fb7c8df409f3a1",
+    "offline_helper": "994444ff489ea124f92fbd4844da2205761467e9545800a29304ea604cc30972",
+    "setup": "dc522124319adbf4dd6415eb2e5073814618edcc897d5e9e19410f45bbb261f1"
+  }
+}

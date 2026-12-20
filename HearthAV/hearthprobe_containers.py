@@ -24,6 +24,8 @@ from typing import Iterable
 # Hard Anti-DoS Resource Bounds (Per Root Scan)
 # ---------------------------------------------------------------------------
 MAX_RECURSION_DEPTH = 8
+MAX_CONSECUTIVE_STREAMS = 8
+MAX_LZMA_MEMORY = 96 * 1024 * 1024  # Includes room for the preset-9 dictionary.
 MAX_TOTAL_EXTRACTED = 4 * 1024 * 1024      # 4 MiB global extracted budget
 MAX_MEMBER_BYTES = 512 * 1024              # 512 KiB per member / stream
 MAX_COMPRESSION_RATIO = 100.0              # Abort immediately when ratio > 100:1
@@ -106,13 +108,19 @@ class _ScanState:
             self._seen_limits.add(limit)
             self.limits.append(limit)
 
+    def member_size(self, size: int) -> int:
+        take = min(size, MAX_MEMBER_BYTES, self.remaining_bytes)
+        if take < size:
+            self.add_limit(f"archive:member_size_capped:{take}")
+        return take
+
     def add_view(self, virtual_name: str, content: bytes) -> bool:
         if not content:
             return False
         if self.remaining_bytes <= 0:
             self.add_limit(f"budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}")
             return False
-        clipped = content[: min(len(content), MAX_MEMBER_BYTES, self.remaining_bytes)]
+        clipped = content[:self.member_size(len(content))]
         digest = hashlib.blake2b(clipped, digest_size=12).digest()
         if digest in self._seen_hashes:
             return False
@@ -295,13 +303,17 @@ def _member_priority(name: str) -> int:
 # Safe Streaming Decompressor (100:1 Ratio Guard + Strict Output Caps)
 # ---------------------------------------------------------------------------
 def safe_decompress_stream(
-    comp_data: bytes,
+    comp_data: bytes | memoryview,
     codec: str,
     max_output: int,
     state: _ScanState,
+    *,
+    streams_left: int = 0,
 ) -> tuple[bytes | None, bool]:
     """Incrementally decompress `comp_data` with strict 100:1 ratio & size caps.
 
+    Only a standalone compressed container supplies a stream count. A carved
+    slice may legitimately include unrelated bytes after its first stream.
     Returns (decompressed_bytes_or_None, aborted_due_to_ratio_or_cap).
     """
     cap = min(max_output, MAX_MEMBER_BYTES, state.remaining_bytes)
@@ -323,11 +335,12 @@ def safe_decompress_stream(
             decomp = bz2.BZ2Decompressor()
             mode = "bz2"
         elif codec == "lzma":
-            decomp = lzma.LZMADecompressor()
+            decomp = lzma.LZMADecompressor(memlimit=MAX_LZMA_MEMORY)
             mode = "lzma"
         else:
             return None, False
-    except Exception:
+    except (ValueError, lzma.LZMAError):
+        state.add_limit(f"archive:decoder_unavailable:{codec}")
         return None, False
 
     out_chunks: list[bytes] = []
@@ -374,11 +387,6 @@ def safe_decompress_stream(
                 if not piece and not pending and pos >= n:
                     break
 
-            if not aborted and total_out < cap:
-                tail = decomp.flush(cap - total_out)
-                if tail:
-                    total_out += len(tail)
-                    out_chunks.append(tail)
         else:
             # bz2 / lzma LZMADecompressor & BZ2Decompressor support needs_input + max_length
             while True:
@@ -416,8 +424,31 @@ def safe_decompress_stream(
                 if not piece and decomp.needs_input and pos >= n:
                     break
     except (zlib.error, EOFError, OSError, lzma.LZMAError, ValueError):
-        if not out_chunks:
-            return None, False
+        state.add_limit(f"archive:decode_error:{codec}")
+    else:
+        # flush(length) is not a hard bound. Require a completed stream instead.
+        if not aborted and not decomp.eof:
+            state.add_limit(f"archive:truncated_stream:{codec}")
+        elif not aborted and streams_left:
+            end = pos - len(decomp.unused_data)
+            if codec in ("gzip", "lzma") and end < n:
+                padded = re.compile(rb"\x00*").match(comp_data, end).end()
+                if codec == "gzip" or (padded - end) % 4 == 0:
+                    end = padded
+            if end < n:
+                # Release the decoder (in particular the XZ dictionary) before
+                # continuing. Share input storage and one output cap.
+                del decomp
+                tail = memoryview(comp_data)[end:]
+                if streams_left == 1 or total_out >= cap:
+                    state.add_limit(f"archive:additional_stream_data:{codec}")
+                    aborted = True
+                else:
+                    more, aborted = safe_decompress_stream(
+                        tail, codec, cap - total_out, state, streams_left=streams_left - 1
+                    )
+                    if more:
+                        out_chunks.append(more)
 
     if not out_chunks:
         return None, aborted
@@ -457,11 +488,25 @@ def _is_valid_zip_lfh_at(data: bytes, pos: int) -> bool:
     return all(b >= 0x20 for b in name_bytes)
 
 
+def _is_embedded_tar_header(header: bytes) -> bool:
+    """Distinguish source text mentioning GNU TAR from an embedded header."""
+    if not _is_valid_tar_header(header):
+        return False
+    # GNU magic also occurs literally in documentation and source. Reject
+    # only plain text with neither a usable size nor an octal checksum field.
+    # Keep binary and damaged standalone archives on the normal parser path.
+    size = header[124:136]
+    if not header.isascii() or b"\x00" in header or (size.strip() and _parse_tar_size(size) >= 0):
+        return True
+    checksum = header[148:156].strip()
+    return bool(checksum) and all(48 <= char <= 55 for char in checksum)
+
+
 def _find_tar_in_overlay(overlay: bytes, max_scan: int = 65536) -> int | None:
     """Locate a valid POSIX/GNU TAR header at offset 0 or via `ustar` carving inside `overlay`."""
     if len(overlay) < 512:
         return None
-    if _is_valid_tar_header(overlay):
+    if _is_embedded_tar_header(overlay[:512]):
         return 0
     limit = min(len(overlay), max_scan)
     pos = 257
@@ -473,7 +518,7 @@ def _find_tar_in_overlay(overlay: bytes, max_scan: int = 65536) -> int | None:
         pos = idx + 5
         probes += 1
         tar_off = idx - 257
-        if tar_off >= 0 and _is_valid_tar_header(overlay[tar_off:]):
+        if tar_off >= 0 and _is_embedded_tar_header(overlay[tar_off : tar_off + 512]):
             return tar_off
     return None
 
@@ -585,7 +630,7 @@ def _find_zip_eocd(
             )
             if idx + 22 + comment_len == n:
                 return idx, total_entries, cd_size, cd_offset
-            if fallback is None and cd_size > 0 and idx + 22 <= n:
+            if fallback is None and 0 < cd_size <= idx and idx + 22 <= n:
                 fallback = (idx, total_entries, cd_size, cd_offset)
         pos = idx - 1
     if fallback is not None or not allow_full_scan:
@@ -780,6 +825,7 @@ def _decompress_zip_entry(
         if not comp_slice:
             return None
     elif data_start + comp_size > len(data):
+        state.add_limit("archive:zip_member_truncated")
         # Allow bounded partial read if truncated
         comp_slice = data[data_start : min(len(data), data_start + MAX_MEMBER_BYTES)]
         if not comp_slice:
@@ -796,13 +842,14 @@ def _decompress_zip_entry(
         return None
 
     # Encrypted member (bit 0) -> cannot decrypt
-    if entry.flags & 0x1:
+    if (entry.flags | _lfh_flags) & 0x1:
         state.add_limit("archive:zip_encrypted_member")
         return None
 
     if method == 0:  # STORE
-        cap = min(len(comp_slice), MAX_MEMBER_BYTES, state.remaining_bytes)
-        return comp_slice[:cap]
+        if uncomp_size != len(comp_slice):
+            state.add_limit("archive:zip_size_mismatch")
+        return comp_slice[:state.member_size(len(comp_slice))]
     if method == 8:  # DEFLATE
         out, _ = safe_decompress_stream(comp_slice, "raw_deflate", MAX_MEMBER_BYTES, state)
         return out
@@ -823,7 +870,9 @@ def _decompress_zip_entry(
                 )
                 out, _ = safe_decompress_stream(lzma_stream, "lzma", MAX_MEMBER_BYTES, state)
                 return out
+        state.add_limit("archive:zip_invalid_lzma")
         return None
+    state.add_limit("archive:zip_unsupported_method")
     return None
 
 
@@ -1134,7 +1183,7 @@ def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) 
             continue
 
         state.members_inspected += 1
-        take = min(size, MAX_MEMBER_BYTES, state.remaining_bytes)
+        take = state.member_size(size)
         content = data[data_off : data_off + take]
         member_vname = f"{vprefix}!tar:{safe_name}"
         state.add_view(member_vname, content)
@@ -1262,7 +1311,7 @@ def inspect_ar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) -
             state.add_limit(f"budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}")
             break
         state.members_inspected += 1
-        take = min(size, MAX_MEMBER_BYTES, state.remaining_bytes)
+        take = state.member_size(size)
         content = data[data_off : data_off + take]
         member_vname = f"{vprefix}!ar:{safe_name}"
         state.add_view(member_vname, content)
@@ -1363,7 +1412,7 @@ def inspect_cpio_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState)
             state.add_limit(f"budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}")
             break
         state.members_inspected += 1
-        take = min(size, MAX_MEMBER_BYTES, state.remaining_bytes)
+        take = state.member_size(size)
         content = data[data_off : data_off + take]
         member_vname = f"{vprefix}!cpio:{safe_name}"
         state.add_view(member_vname, content)
@@ -2062,7 +2111,7 @@ def _carve_non_zero_magics(
         if tar_off < carve_start or tar_off in already_carved:
             continue
         tar_attempts += 1
-        if _is_valid_tar_header(data[tar_off:]):
+        if _is_embedded_tar_header(data[tar_off : tar_off + 512]):
             already_carved.add(tar_off)
             state.carved_objects += 1
             inspect_tar_bytes(data[tar_off:], f"{vprefix}!carved_tar@{tar_off}", depth + 1, state)
@@ -2136,44 +2185,31 @@ def _inspect_recursive(
             data, vprefix, depth, state, root_path=root_path, outer_polyglot_flagged=False
         )
 
-    # 2. GZIP at offset 0
-    if not zip_handled and _is_valid_gzip_at(data, 0):
-        out, _ = safe_decompress_stream(data, "gzip", MAX_MEMBER_BYTES, state)
-        if out:
-            gz_vname = f"{vprefix}!gzip"
-            if _is_valid_tar_header(out):
-                inspect_tar_bytes(out, gz_vname, depth + 1, state)
-            else:
-                state.add_view(gz_vname, out)
-                if _looks_like_container(out):
-                    _inspect_recursive(out, gz_vname, depth + 1, state)
-        return
-
-    # 3. BZ2 at offset 0
-    if not zip_handled and _is_valid_bz2_at(data, 0):
-        out, _ = safe_decompress_stream(data, "bz2", MAX_MEMBER_BYTES, state)
-        if out:
-            bz_vname = f"{vprefix}!bz2"
-            if _is_valid_tar_header(out):
-                inspect_tar_bytes(out, bz_vname, depth + 1, state)
-            else:
-                state.add_view(bz_vname, out)
-                if _looks_like_container(out):
-                    _inspect_recursive(out, bz_vname, depth + 1, state)
-        return
-
-    # 4. XZ / LZMA at offset 0
-    if not zip_handled and _is_valid_xz_at(data, 0):
-        out, _ = safe_decompress_stream(data, "lzma", MAX_MEMBER_BYTES, state)
-        if out:
-            xz_vname = f"{vprefix}!xz"
-            if _is_valid_tar_header(out):
-                inspect_tar_bytes(out, xz_vname, depth + 1, state)
-            else:
-                state.add_view(xz_vname, out)
-                if _looks_like_container(out):
-                    _inspect_recursive(out, xz_vname, depth + 1, state)
-        return
+    # 2–4. Standalone gzip / bzip2 / XZ. Keep carved-stream validation
+    # stricter than dispatch for a recognized but incomplete file header.
+    if not zip_handled:
+        for magic, codec, label, valid in (
+            (b"\x1f\x8b\x08", "gzip", "gzip", _is_valid_gzip_at),
+            (b"BZh", "bz2", "bz2", _is_valid_bz2_at),
+            (b"\xfd7zXZ\x00", "lzma", "xz", _is_valid_xz_at),
+        ):
+            if not data.startswith(magic):
+                continue
+            if not valid(data, 0):
+                state.add_limit(f"archive:invalid_header:{codec}")
+                break
+            out, _ = safe_decompress_stream(
+                data, codec, MAX_MEMBER_BYTES, state, streams_left=MAX_CONSECUTIVE_STREAMS
+            )
+            if out:
+                name = f"{vprefix}!{label}"
+                if _is_valid_tar_header(out):
+                    inspect_tar_bytes(out, name, depth + 1, state)
+                else:
+                    state.add_view(name, out)
+                    if _looks_like_container(out):
+                        _inspect_recursive(out, name, depth + 1, state)
+            return
 
     # 5. Raw TAR at offset 0
     if not zip_handled and _is_valid_tar_header(data):

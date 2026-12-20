@@ -30,7 +30,7 @@ import preferences
 import response
 import events
 from scanner import (DESKTOP_INSTALL, STATE, STALE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs,
-                     inspect_file, incomplete, response_root, safe, stamp, walk, xdg_dirs)
+                     ScanInterrupted, inspect_file, incomplete, current_definitions, response_root, safe, stamp, walk, xdg_dirs)
 
 
 def literal_downloads():
@@ -233,6 +233,9 @@ class FastWorker:
                 self.client.settimeout(2)
             self.client.sendmsg([b"scan"], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, struct.pack("i", fd))])
             verdict = self.client.recv(32)
+            if verdict == b"incomplete":
+                # Per-file fallback, independent of transport health.
+                return None
             if verdict not in (b"review", b"no-match"):
                 raise ValueError("Invalid worker reply")
             return verdict == b"review"
@@ -286,9 +289,11 @@ class EarlyReview(threading.Thread):
                 except (ValueError, OSError):
                     self.emit("error", "HearthAV", core_alerts.UNIFIED["coverage.fast_scan"])
             elif not flags and info.st_size <= SAMPLE:
-                for reason in hearthprobe.inspect_bytes(path, data, info.st_size):
-                    if reason not in flags:
-                        flags.append(reason)
+                try:
+                    flags.extend(hearthprobe.inspect_bytes(path, data, info.st_size))
+                except Exception:
+                    # The main queue still performs its own scan and records failures.
+                    self.emit("error", path, inspection.PROBE_FAILED)
             if info.st_size <= SAMPLE and inspection.archive_stores(fd, info.st_size, data):
                 if inspection.ARCHIVE_STORES not in flags:
                     flags.append(inspection.ARCHIVE_STORES)
@@ -443,6 +448,11 @@ class Scans(threading.Thread):
                 outcomes, sha, tag = inspect_file(path, engine)
             else:
                 outcomes, sha, tag = inspect_file(path, engine, self.observe, deep=self.settings["deep_review"])
+        except ScanInterrupted as exc:
+            for level, reason in exc.findings:
+                if self.emit(level, path, reason, "") is not False:
+                    self.count(level)
+            raise  # The scan loop drops the cache entry and reloads the worker.
         except FileNotFoundError:
             with self.lock:
                 self.cache.pop(path, None)
@@ -569,11 +579,7 @@ class Monitor:
         self.burst = bh.Changes(self.emit)
         self.watch_profile = roots is None and startup is bh.STARTUP
         self.deception = None
-        if self.watch_profile if deception_enabled is None else deception_enabled:
-            try:
-                self.deception = deception.DeceptionManager(self.emit)
-            except (OSError, ValueError):
-                self.deception = None
+        self.deception_enabled = self.watch_profile if deception_enabled is None else deception_enabled
         self.browser = browser.Browser(self.emit, self.tasks.submit)
         self.shield = {}
         self.shield_misses = 0
@@ -942,6 +948,13 @@ class Monitor:
         full_at = time.monotonic() + 86400
         drained = False
         try:
+            # Only a running monitor should provision files or own live sockets.
+            if self.deception_enabled:
+                try:
+                    self.deception = deception.DeceptionManager(self.emit)
+                    self.deception.set_sensitivity(self.settings["sensitivity"])
+                except (OSError, ValueError):
+                    self.log.emit("error", "HearthAV", "Intrusion trap monitoring unavailable.")
             while not self.stop:
                 now = time.monotonic()
                 if not self.worker.is_alive() or not self.quick.is_alive():
@@ -974,8 +987,8 @@ class Monitor:
                 self.sample_processes(now)
                 _, info, current_generation = self.worker.summary()
                 if now >= freshness_at and info.get("db_time"):
-                    if time.time()-info["db_time"] > STALE:
-                        self.log.emit("error", "FreshClam", "Definitions are over 72 hours old. Check clamav-freshclam.")
+                    if not current_definitions(info["db_time"]):
+                        self.log.emit("error", "FreshClam", inspection.DEFINITIONS_INVALID)
                     freshness_at = now + 1800
                 if current_generation != generation:
                     generation = current_generation

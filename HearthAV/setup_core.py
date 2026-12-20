@@ -113,15 +113,31 @@ def firewall_handle():
     return None
 
 
-def publish(files):
+def activate(enabled, active):
+    if enabled:
+        system("enable", SERVICE)
+    if active:
+        if system("is-failed", "--quiet", SERVICE, check=False).returncode == 0:
+            system("reset-failed", SERVICE)
+        system("start", SERVICE)
+        system("is-active", "--quiet", SERVICE)
+
+
+def publish(files, *, enabled=True, active=True):
     if files:
         for folder in (BIN, CONFIG):
             folder.mkdir(mode=0o755, exist_ok=True)
         for path, data in files.items():
-            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
-                tmp.write(data)
-                os.fchmod(tmp.fileno(), 0o755 if path in PROGRAMS else 0o644)
-            os.replace(tmp.name, path)
+            tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+            try:
+                with tmp:
+                    tmp.write(data)
+                    os.fchmod(tmp.fileno(), 0o755 if path in PROGRAMS else 0o644)
+                os.replace(tmp.name, path)
+            except BaseException:
+                # An unpublished file breaks rollback and the next inventory.
+                Path(tmp.name).unlink(missing_ok=True)
+                raise
         if Path("/usr/sbin/restorecon").is_file():
             command("/usr/sbin/restorecon", BIN, CONFIG, *files)
         command("/usr/bin/systemd-sysusers", USERS)
@@ -133,10 +149,7 @@ def publish(files):
                 folder.rmdir()
     system("daemon-reload")
     if files:
-        if system("is-failed", "--quiet", SERVICE, check=False).returncode == 0:
-            system("reset-failed", SERVICE)
-        system("enable", "--now", SERVICE)
-        system("is-active", "--quiet", SERVICE)
+        activate(enabled, active)
 
 
 def archive_state():
@@ -146,9 +159,18 @@ def archive_state():
         STATE.rename(backup/"hearthd")
 
 
+def desktop_account(uid):
+    if not 1000 <= uid <= 59999:
+        return False
+    try:
+        account = pwd.getpwuid(uid)
+    except KeyError:
+        return False
+    return account.pw_dir == f"/home/{account.pw_name}"
+
+
 def change(action, uid):
-    if (action not in ("install", "remove") or not 1000 <= uid <= 59999
-            or pwd.getpwuid(uid).pw_dir != f"/home/{pwd.getpwuid(uid).pw_name}"):
+    if action not in ("install", "remove") or not desktop_account(uid):
         raise ValueError("Unsupported desktop account")
     for unit in (SERVICE, "hearth-recovery.service"):
         for base in (Path("/etc/systemd/system"), Path("/run/systemd/system")):
@@ -184,9 +206,17 @@ def change(action, uid):
         if files == previous and not system("is-active", "--quiet", SERVICE, check=False).returncode:
             system("enable", SERVICE)
             return
+    enabled = active = False
     if previous:
-        system("disable", "--now", SERVICE)
-        system("stop", "hearth-recovery.service")
+        enabled = system("is-enabled", "--quiet", SERVICE, check=False).returncode == 0
+        active = system("is-active", "--quiet", SERVICE, check=False).returncode == 0
+        try:
+            system("disable", "--now", SERVICE)
+            system("stop", "hearth-recovery.service")
+        except BaseException:
+            # The previous files are still in place. Undo just the service changes.
+            activate(enabled, active)
+            raise
     try:
         handle = firewall_handle() if not files else None
         publish(files)
@@ -197,7 +227,7 @@ def change(action, uid):
     except BaseException:
         system("disable", "--now", SERVICE, check=False)
         system("stop", "hearth-recovery.service", check=False)
-        publish(previous)
+        publish(previous, enabled=enabled, active=active)
         if not previous:
             archive_state()
         raise

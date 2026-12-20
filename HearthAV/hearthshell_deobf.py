@@ -2261,7 +2261,7 @@ def _safe_b64decode(raw_text: str, ignore_garbage: bool = False) -> bytes | None
         return base64.b64decode(padded, validate=True)
     except Exception:
         try:
-            return base64.urlsafe_b64decode(padded)
+            return base64.b64decode(padded.replace("-", "+").replace("_", "/"))
         except Exception:
             try:
                 stripped = re.sub(r"[^A-Za-z0-9+/=]", "", cleaned)

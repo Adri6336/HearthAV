@@ -775,10 +775,11 @@ pub fn decode_xz_bounded(
         }
     }
 
-    if out.is_empty() {
-        (None, None)
-    } else {
+    if data.get(pos) == Some(&0) && data.len().saturating_sub(pos) >= 20 {
+        // An empty XZ stream starts with its index and has no data blocks.
         (Some(out), None)
+    } else {
+        ((!out.is_empty()).then_some(out), Some("archive:incomplete:xz".into()))
     }
 }
 // ---------------------------------------------------------------------------
@@ -961,7 +962,12 @@ pub fn decode_bz2_bounded(
         let Some(lo) = br.read_bits(24) else { break };
         let magic = ((hi as u64) << 24) | (lo as u64);
         if magic == 0x1772_4538_5090 {
-            break; // End of BZip2 stream
+            // Consume the trailer without claiming CRC verification. A
+            // second member is outside this decoder's coverage.
+            if br.read_bits(32).is_some() && br.byte_pos == body.len() {
+                return (Some(out), None);
+            }
+            break;
         }
         if magic != 0x3141_5926_5359 {
             return (None, None);
@@ -1241,11 +1247,7 @@ pub fn decode_bz2_bounded(
         }
     }
 
-    if out.is_empty() {
-        (None, None)
-    } else {
-        (Some(out), None)
-    }
+    ((!out.is_empty()).then_some(out), Some("archive:incomplete:bz2".into()))
 }
 
 // ---------------------------------------------------------------------------
@@ -2308,6 +2310,8 @@ pub fn decode_zstd_bounded(
 
         let mut fstate = ZstdFrameState::new();
         let mut blocks = 0usize;
+        let frame_start = out.len();
+        let mut finished = false;
 
         while blocks < 4096 {
             blocks += 1;
@@ -2403,21 +2407,25 @@ pub fn decode_zstd_bounded(
             }
 
             if last_block {
+                finished = true;
                 break;
             }
         }
 
+        if !finished || fcs_opt.is_some_and(|n| n != (out.len() - frame_start) as u64) {
+            return ((!out.is_empty()).then_some(out), Some("archive:incomplete:zstd".into()));
+        }
         if has_checksum {
             if pos + 4 > data.len() {
-                break;
+                return ((!out.is_empty()).then_some(out), Some("archive:incomplete:zstd".into()));
             }
             pos += 4;
         }
     }
 
-    if out.is_empty() {
-        (None, None)
-    } else {
+    if frames > 0 && pos == data.len() {
         (Some(out), None)
+    } else {
+        ((!out.is_empty()).then_some(out), Some("archive:incomplete:zstd".into()))
     }
 }

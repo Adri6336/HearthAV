@@ -26,8 +26,9 @@ def _same_mount(fd, ident):
         raise ValueError("Quarantine requires the original file and vault on the same mount")
 
 
+@contextmanager
 def move_once(source, destination, identity, ident, *, managed, destination_fd=None):
-    """Atomic rename, confined to open parent directories; never replace a destination."""
+    """Pin both parents through a no-overwrite rename, file update and directory sync."""
     left = pinned(source.parent)
     try:
         right = pinned(destination.parent) if destination_fd is None else os.dup(destination_fd)
@@ -45,21 +46,37 @@ def move_once(source, destination, identity, ident, *, managed, destination_fd=N
             rename = libc.renameat2
             rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
             src_name, dest_name = os.fsencode(source.name), os.fsencode(destination.name)
-            # Finish symbol lookup and encoding before the final check. Linux
-            # renameat2 cannot atomically require a particular source inode.
-            src = os.stat(src_name, dir_fd=left, follow_symlinks=False)
-            if stamp(src) != stamp(identity):
-                raise ValueError("source changed")
-            if rename(left, src_name, right, dest_name, 1):
-                err = ctypes.get_errno()
-                raise OSError(err, os.strerror(err))
-            dest = os.stat(destination.name, dir_fd=right, follow_symlinks=False)
-            if not os.path.samestat(dest, identity):
-                raise ValueError("file changed during move. Review both locations.")
+            # Acquire syncable descriptors before the rename. A parent that
+            # cannot be opened for reading must fail while the file is in place.
+            flags = os.O_RDONLY | os.O_DIRECTORY
+            with opened(".", flags, left) as origin, opened(".", flags, right) as target:
+                # Linux renameat2 cannot atomically require a particular source inode.
+                src = os.stat(src_name, dir_fd=left, follow_symlinks=False)
+                if stamp(src) != stamp(identity):
+                    raise ValueError("source changed")
+                if rename(left, src_name, right, dest_name, 1):
+                    err = ctypes.get_errno()
+                    raise OSError(err, os.strerror(err))
+                try:
+                    dest = os.stat(dest_name, dir_fd=right, follow_symlinks=False)
+                except OSError as exc:
+                    raise RuntimeError("File moved but could not be verified. Review both locations.") from exc
+                if not os.path.samestat(dest, identity):
+                    raise ValueError("file changed during move. Review both locations.")
+                yield dest, left
+                os.fsync(target)
+                os.fsync(origin)
         finally:
             os.close(right)
     finally:
         os.close(left)
+
+
+def _apply_mode(fd, mode):
+    os.fchmod(fd, mode)
+    if stat.S_IMODE(os.fstat(fd).st_mode) != mode:
+        raise PermissionError("The filesystem did not apply the requested permissions.")
+    os.fsync(fd)
 
 
 def home_path(path, *, restoring=False):
@@ -83,8 +100,12 @@ def audited(key, actor, operation):
         log.record(operation+"_requested", actor, item=item)
         try:
             yield log, item
-        except Exception:
-            log.record(operation+"_failed", actor, item=item)
+        except Exception as original:
+            try:
+                log.record(operation+"_failed", actor, item=item)
+            except Exception as logging_error:
+                # A second journal failure must not hide a partial-move warning.
+                raise original from logging_error
             raise
 
 
@@ -168,7 +189,7 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                 if (not stat.S_ISDIR(box_info.st_mode) or box_info.st_uid != os.getuid()
                         or stat.S_IMODE(box_info.st_mode) != 0o700):
                     raise ValueError("unsafe quarantine record directory")
-                prepared = False
+                prepared = moved = False
                 binding = ledger.digest([key, info])
                 pending = ledger.digest(["prepared", key, info, before.st_ino])
                 try:
@@ -178,6 +199,10 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                         os.fsync(f.fileno())
                     _sync_dir(node)
                     _sync_dir(root)
+                    if not managed:
+                        # This may be the first isolation, which created VAULT.
+                        with opened("..", os.O_RDONLY | os.O_DIRECTORY, root) as state:
+                            os.fsync(state)
                     if not os.path.samestat(box_info, box.lstat()):
                         raise ValueError("Quarantine directory changed")
                     # Commit a restore proof *before* any rename. A crash or a
@@ -198,17 +223,22 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                             raise ValueError("Managed policy changed before quarantine.")
                         if before_move is not None:
                             before_move()
-                        move_once(path, box / "payload", before, ident, managed=managed, destination_fd=node)
-                        os.fchmod(fd, 0o400)
-                        os.fsync(fd)
-                        _sync_dir(node)
+                        with move_once(path, box / "payload", before, ident,
+                                       managed=managed, destination_fd=node):
+                            moved = True
+                            _apply_mode(fd, 0o400)
                         db.execute("UPDATE vault_proofs SET binding=? WHERE item=?", (binding, item))
                         ledger.add(db, "quarantined", actor, item=item, binding=binding)
                         if origin is not None:
                             ledger.add(db, "intake_held", actor, item=item, origin=origin)
-                except Exception:
+                except Exception as exc:
                     # Never undo an isolation on a logging error or remove
                     # metadata for a payload that might already have moved.
+                    if moved:
+                        if isinstance(exc, OSError):
+                            raise OSError("File moved to quarantine but permissions or storage could "
+                                          "not be confirmed. Leave it closed and review the item.") from exc
+                        raise
                     with suppress(OSError):
                         if _discard_empty(root, key, node) and prepared:
                             with transaction(log) as db:
@@ -240,17 +270,37 @@ def restore(key, actor="gui"):
             decision = None
             if policy is not None or "generation" in info:
                 decision = intake.assess(key, info, fd, before, policy)
-            with transaction(log) as db:
-                row = db.execute("SELECT binding FROM vault_proofs WHERE item=?", (item,)).fetchone()
-                if (not row or row[0] != binding or _metadata(box, profile)[0] != info
-                        or guard.managed_generation() != policy):
-                    raise ValueError("Quarantine proof or policy changed. Restore cancelled.")
-                if decision:
-                    decision.authorize()
-                move_once(box / "payload", dest, before, ident, managed=profile is not None)
-                os.fchmod(fd, int(info["mode"]) & 0o777)
-                db.execute("DELETE FROM vault_proofs WHERE item=?", (item,))
-                ledger.add(db, "restored", actor, item=item, binding=binding)
+            moved = False
+            managed = profile is not None
+            payload = box / "payload"
+            try:
+                with transaction(log) as db:
+                    row = db.execute("SELECT binding FROM vault_proofs WHERE item=?", (item,)).fetchone()
+                    if (not row or row[0] != binding or _metadata(box, profile)[0] != info
+                            or guard.managed_generation() != policy):
+                        raise ValueError("Quarantine proof or policy changed. Restore cancelled.")
+                    if decision:
+                        decision.authorize()
+                    with move_once(payload, dest, before, ident, managed=managed) as (renamed, node):
+                        moved = True
+                        try:
+                            _apply_mode(fd, info["mode"])
+                        except OSError:
+                            # Retract only an unchanged, still read-only file.
+                            # Recheck both paths and never replace another file.
+                            if (stat.S_IMODE(renamed.st_mode) == 0o400
+                                    and stamp(renamed) == stamp(os.fstat(fd))):
+                                with move_once(dest, payload, renamed, ident, managed=managed, destination_fd=node):
+                                    os.fsync(fd)
+                                moved = False
+                            raise
+                    db.execute("DELETE FROM vault_proofs WHERE item=?", (item,))
+                    ledger.add(db, "restored", actor, item=item, binding=binding)
+            except Exception as exc:
+                if moved:
+                    raise RuntimeError("The file left quarantine but restore did not finish. "
+                                       "Leave it closed and check both locations and permissions.") from exc
+                raise
         # Retain metadata until the restore is committed. Never follow links.
         with suppress(OSError):
             root = pinned(box.parent)

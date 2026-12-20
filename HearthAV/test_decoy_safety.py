@@ -1,0 +1,226 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+"""Lifecycle regressions with disposable home/state directories and mock sockets."""
+import os
+from pathlib import Path
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import deception as d
+
+
+class DecoySafety(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name) / "home"
+        self.state = Path(tmp.name) / "state"
+        (self.home / "Documents").mkdir(parents=True)
+        self.manifest = d.provision(self.home, self.state)
+        self.config = Path(next(i["path"] for i in self.manifest["decoys"] if i["role"] == "config_cred"))
+        self.socket_path = Path(self.manifest["unix_socket"])
+        self.emit = Mock()
+
+    def manager(self, *sockets):
+        with patch.object(d.socket, "socket", side_effect=sockets):
+            mgr = d.DeceptionManager(self.emit, home=self.home, state_dir=self.state, active_sockets=bool(sockets))
+        self.addCleanup(mgr.close)
+        return mgr
+
+    def test_both_binds_denied_close_all_listeners(self):
+        tcp, unix = Mock(), Mock()
+        tcp.bind.side_effect = unix.bind.side_effect = PermissionError("denied")
+        mgr = self.manager(tcp, unix)
+        self.assertEqual(mgr.summary()["active_listeners"], 0)
+        mgr.close()
+        tcp.close.assert_called_once_with()
+        unix.close.assert_called_once_with()
+
+    def test_listen_failure_retires_only_own_socket(self):
+        tcp, unix = Mock(), Mock()
+        tcp.listen.side_effect = unix.listen.side_effect = OSError("simulated listen failure")
+        unix.bind.side_effect = lambda path: Path(path).touch(exist_ok=False)
+        with patch.object(d, "_socket_identity", return_value=(1, 2, 3)):
+            mgr = self.manager(tcp, unix)
+        self.assertFalse(self.socket_path.exists())
+        self.assertEqual(mgr.summary()["active_listeners"], 0)
+        tcp.close.assert_called_once_with()
+        unix.close.assert_called_once_with()
+
+    def test_socket_collision_and_later_replacement_survive_close_and_cleanup(self):
+        tcp, unix = Mock(), Mock()
+        tcp.getsockname.return_value = ("127.0.0.1", self.manifest["tcp_port"])
+        self.socket_path.write_bytes(b"existing")
+        unix.bind.side_effect = lambda path: Path(path).touch(exist_ok=False)
+        with patch.object(d, "_socket_identity", return_value=(1, 2, 3)):
+            mgr = self.manager(tcp, unix)
+        self.assertTrue(mgr.unix_path)
+        replacement = Path(mgr.unix_path)
+        self.assertNotEqual(replacement, self.socket_path)
+        replacement.write_bytes(b"replacement")
+        with patch.object(d, "_socket_identity", return_value=(1, 4, 5)):
+            mgr.close()
+            mgr.close()
+            d.cleanup(self.state)
+        self.assertEqual(self.socket_path.read_bytes(), b"existing")
+        self.assertEqual(replacement.read_bytes(), b"replacement")
+        unix.close.assert_called_once_with()
+
+    def test_fallback_keeps_identity_updates_both_credentials_and_watches_final_files(self):
+        ino = self.config.stat().st_ino
+        tcp, unix = Mock(), Mock()
+        tcp.bind.side_effect = [OSError("busy"), None]
+        tcp.getsockname.return_value = ("127.0.0.1", 30001)
+        unix.bind.side_effect = PermissionError("denied")
+        mgr = self.manager(tcp, unix)
+        self.assertEqual(mgr.summary()["active_listeners"], 1)
+        self.assertEqual(self.config.stat().st_ino, ino)
+        self.assertIn(self.config, [meta["path"] for meta in mgr.wd_map.values()])
+        mgr._poll_inotify(time.monotonic())
+        self.emit.assert_not_called()
+        with patch.object(d, "_attribute_open_path", return_value=(None, "", False)), \
+                patch.object(d, "_seat_recently_active", return_value=True):
+            self.assertIn(b"127.0.0.1:30001", self.config.read_bytes())
+            mgr._poll_inotify(time.monotonic())
+        self.assertIn("deception.credential_read", [call.kwargs["rule_id"] for call in self.emit.call_args_list])
+        mgr.close()
+        saved = d._load_manifest(self.state, mgr.key)
+        self.assertEqual(saved["tcp_port"], 30001)
+        for item in saved["decoys"]:
+            if item["role"] in {"ssh_cred", "config_cred"}:
+                self.assertIn(b"127.0.0.1:30001", Path(item["path"]).read_bytes())
+        self.assertEqual(d.cleanup(self.state), 3)
+
+    def test_update_and_uninstall_preserve_edited_configuration(self):
+        mgr = self.manager()
+        self.config.write_bytes(b"user-edited")
+        mgr.tcp_port = mgr.manifest["tcp_port"] = 30001
+        mgr._sync_endpoint_in_cred_decoy()
+        self.assertEqual(self.config.read_bytes(), b"user-edited")
+        mgr.close()
+        self.assertEqual(d.cleanup(self.state), 2)
+        self.assertEqual(self.config.read_bytes(), b"user-edited")
+
+    def test_cleanup_preserves_identical_copy_and_shared_files(self):
+        copy = self.config.with_name("saved")
+        copy.write_bytes(self.config.read_bytes())
+        copy.chmod(0o600)
+        copy.replace(self.config)
+        doc = Path(next(i["path"] for i in self.manifest["decoys"] if i["role"] == "doc_ransom"))
+        os.link(doc, doc.with_suffix(".copy"))
+        self.assertEqual(d.cleanup(self.state), 1)
+        self.assertTrue(doc.exists())
+        self.assertTrue(self.config.exists())
+
+    def test_provision_leaves_linked_folders_alone(self):
+        home = self.home / "alternate"
+        other = self.home / "other"
+        home.mkdir()
+        other.mkdir()
+        for name in (".ssh", ".cache", ".local", "Documents"):
+            (home / name).symlink_to(other)
+        manifest = d.provision(home, self.state / "alternate")
+        self.assertEqual(list(other.iterdir()), [])
+        self.assertEqual(manifest["decoys"], [])
+        self.assertEqual(manifest["unix_socket"], "")
+
+    def test_old_records_without_ctime_still_require_content_and_identity(self):
+        key = d._ensure_host_key(self.state)
+        for item in self.manifest["decoys"]:
+            item.pop("ctime_ns", None)
+        d._save_manifest(self.state, key, self.manifest)
+        self.config.write_bytes(b"personal")
+        mgr = self.manager()
+        self.assertNotIn(self.config, [meta["path"] for meta in mgr.wd_map.values()])
+        self.assertEqual(d.cleanup(self.state), 2)
+        self.assertEqual(self.config.read_bytes(), b"personal")
+
+    def test_upgrade_then_device_renumber_preserves_all_watches_and_cleanup(self):
+        key = d._ensure_host_key(self.state)
+        original = {Path(item["path"]) for item in self.manifest["decoys"]}
+        for item in self.manifest["decoys"]:
+            item.pop("fsid", None)
+            item.pop("ctime_ns")
+        d._save_manifest(self.state, key, self.manifest)
+        with patch.object(d.os, "fstatvfs", return_value=Mock(f_fsid=9876)):
+            d.provision(self.home, self.state)
+            upgraded = d._load_manifest(self.state, key)
+            for item in upgraded["decoys"]:
+                self.assertEqual(item["fsid"], 9876)
+                self.assertEqual(item["ctime_ns"], Path(item["path"]).stat().st_ctime_ns)
+                item["dev"] += 1  # Previous boot's device number for the same subvolume.
+            d._save_manifest(self.state, key, upgraded)
+            mgr = self.manager()
+            self.assertTrue(original <= {meta["path"] for meta in mgr.wd_map.values()})
+            mgr.close()
+            current = d._load_manifest(self.state, key)
+            self.assertEqual({Path(i["path"]) for i in current["decoys"]}, original)
+            for item in current["decoys"]:
+                self.assertEqual(item["dev"], Path(item["path"]).stat().st_dev)
+            self.assertEqual(len(list((self.home/"Documents").glob("*.pdf"))), 1)
+            self.assertEqual(d.cleanup(self.state), 3)
+        self.assertFalse(any(p.exists() for p in original))
+
+    def test_renumbered_records_require_complete_identity_and_digest(self):
+        original = dict(self.manifest["decoys"][0], fsid=9876)
+        previous = dict(original, dev=original["dev"] + 1)
+        with patch.object(d.os, "fstatvfs", return_value=Mock(f_fsid=9876)):
+            for changes in (dict(ctime_ns=previous["ctime_ns"] + 1), dict(ino=previous["ino"] + 1),
+                            dict(fsid=555), dict(sha256="0"*64), dict(managed=False)):
+                with self.subTest(changes=changes):
+                    item = previous | changes
+                    self.assertFalse(d._untouched(item))
+                    self.assertEqual(item["dev"], previous["dev"])
+            for field in ("ctime_ns", "fsid", "dev"):
+                item = previous.copy()
+                del item[field]
+                self.assertFalse(d._untouched(item))
+            self.assertFalse(d._untouched(dict(original, fsid=555)))
+        with patch.object(d.os, "fstatvfs", side_effect=OSError("unsupported")):
+            self.assertFalse(d._untouched(previous))
+            self.assertFalse(d._untouched(dict(previous, fsid=0)))
+        self.assertFalse(d._current_record(previous))
+
+    def test_direct_removal_after_device_renumber_leaves_edited_file(self):
+        with patch.object(d.os, "fstatvfs", return_value=Mock(f_fsid=9876)):
+            home = self.home/"other"
+            state = self.state/"other"
+            (home/"Documents").mkdir(parents=True)
+            manifest = d.provision(home, state)
+            for item in manifest["decoys"]:
+                self.assertEqual(item["fsid"], 9876)
+                item["dev"] += 1
+            edited = Path(manifest["decoys"][0]["path"])
+            edited.write_text("user edit")
+            d._save_manifest(state, d._ensure_host_key(state), manifest)
+            self.assertEqual(d.cleanup(state), 2)
+            self.assertEqual(edited.read_text(), "user edit")
+
+    def test_replacements_inherit_neither_retired_nor_cold_watches(self):
+        retired = self.home / "retired"
+        retired.write_bytes(b"inert")
+        d.retire_credential(retired, self.state)
+        replacement = self.home / "saved"
+        replacement.write_bytes(b"new")
+        replacement.replace(retired)
+        mgr = self.manager()
+        self.assertEqual(mgr.summary()["zombie_credentials"], 0)
+        self.assertNotIn(retired, [meta["path"] for meta in mgr.wd_map.values()])
+        cold = self.home / "document"
+        cold.write_bytes(b"ordinary " * 200)
+        old = time.time() - d.COLD_AGE_SECONDS - 3600
+        os.utime(cold, (old, old))
+        mgr.observe_candidate(cold, cold.stat())
+        self.assertIn(str(cold), mgr.cold_candidates)
+        replacement.write_bytes(b"new")
+        replacement.replace(cold)
+        self.assertEqual(mgr.refresh_cold_pool(time.monotonic(), force=True), 0)
+        self.assertNotIn(str(cold), mgr.cold_candidates)
+
+
+if __name__ == "__main__":
+    unittest.main()

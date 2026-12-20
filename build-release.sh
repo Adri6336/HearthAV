@@ -12,9 +12,20 @@ core=${2:+$(realpath -e -- "$2")}
 cd "$(dirname -- "$0")"
 mkdir -m 700 -- "$out"
 
+# Allow only the specific external modules needed by the shipped tests.
+test_modules=(research_offline_boot/blue/hearthboot_crossview.py)
+if git ls-files --error-unmatch -- HearthAV/core/tests/worker_controls.py >/dev/null 2>&1; then
+    test_modules+=(research/benchmarks/audit_controls.py)
+fi
 # Copy tracked working files only. No old packages, private state or Cargo targets.
-git ls-files -z -- README.md HearthAV research_offline_boot/blue/hearthboot_crossview.py \
+git ls-files -z -- README.md HearthAV "${test_modules[@]}" \
     ':!HearthAV/*.deb' ':!HearthAV/LICENSE' | tar -cf - --null -T - | tar -xf - -C "$out"
+for module in "${test_modules[@]}"; do
+    if [[ ! -f "$out/$module" || -L "$out/$module" ]]; then
+        echo "Missing tracked test module: $module" >&2
+        exit 1
+    fi
+done
 # Keep the extracted desktop directory self-contained when shipped on its own.
 install -m 0644 LICENSE "$out/HearthAV/LICENSE"
 cd "$out"
@@ -41,5 +52,5 @@ if [[ $(sh HearthAV/install.sh --version) != "HearthAV $version" ||
 fi
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@1700000000 --mode=go-w \
     -czf HearthAV-linux-x86_64.tar.gz README.md HearthAV HearthAV-Setup.run \
-    HearthAV-Offline-amd64.deb research_offline_boot/blue/hearthboot_crossview.py
+    HearthAV-Offline-amd64.deb "${test_modules[@]}"
 echo "Built HearthAV $version in $out. Review the files before signing as described in HearthAV/VERIFY.md."

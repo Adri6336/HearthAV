@@ -2,7 +2,12 @@
 [Unit]
 Description=HearthAV optional journal metadata stream
 ConditionPathExists=/etc/hearthd/journal
-Before=hearthd.service
+# The opted-in listener must be ready before the early network monitor.
+# Waiting for sysinit.target here would reintroduce its cloud-init cycle.
+DefaultDependencies=no
+After=local-fs.target systemd-sysusers.service
+Before=hearthd.service sockets.target shutdown.target
+Conflicts=shutdown.target
 
 [Socket]
 ListenStream=/run/hearth-journal.sock

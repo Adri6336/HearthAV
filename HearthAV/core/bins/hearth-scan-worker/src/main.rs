@@ -355,20 +355,24 @@ fn inspect(
     buf.resize(size, 0);
     file.read_exact_at(&mut buf, 0)?;
     let result = scanner.scan(&buf).map_err(io::Error::other)?;
-    let yara_hit = result.matching_rules().next().is_some();
-    let probe_hit = if yara_hit {
-        true
+    let reply: &[u8] = if result.matching_rules().next().is_some() {
+        b"review"
     } else {
-        probe.scan_bytes("", &buf).detected
+        let verdict = probe.scan_bytes("", &buf);
+        // A positive finding takes priority in this three-state protocol.
+        // A negative result requires complete coverage from both engines.
+        if verdict.detected {
+            b"review"
+        } else if verdict.incomplete {
+            b"incomplete"
+        } else {
+            b"no-match"
+        }
     };
     if stamp()? != before {
         return Ok(b"incomplete");
     }
-    if yara_hit || probe_hit {
-        Ok(b"review")
-    } else {
-        Ok(b"no-match")
-    }
+    Ok(reply)
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Only built-in rules are compiled. Warm both YARA-X WASM and hearth-probe DFAs before W^X/Landlock lockdown.

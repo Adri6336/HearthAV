@@ -11,7 +11,8 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
-use flate2::read::{DeflateDecoder, GzDecoder, ZlibDecoder};
+use flate2::bufread::GzDecoder;
+use flate2::read::{DeflateDecoder, ZlibDecoder};
 use memchr::memmem;
 
 use crate::codecs::{
@@ -151,6 +152,9 @@ impl ScanState {
             return false;
         }
         let take = content.len().min(MAX_MEMBER_BYTES).min(rem);
+        if take < content.len() {
+            self.add_limit(format!("archive:member_size_capped:{take}"));
+        }
         let Some(clipped) = content.get(..take) else {
             return false;
         };
@@ -506,7 +510,7 @@ pub fn safe_decompress_stream_bounded(
         return (None, None);
     }
     match codec {
-        Codec::Gzip => read_with_ratio_guard(GzDecoder::new(comp_data), comp_data.len(), max_output, "gzip"),
+        Codec::Gzip => decode_gzip_members(comp_data, max_output),
         Codec::Zlib => read_with_ratio_guard(ZlibDecoder::new(comp_data), comp_data.len(), max_output, "zlib"),
         Codec::RawDeflate => read_with_ratio_guard(
             DeflateDecoder::new(comp_data),
@@ -515,6 +519,41 @@ pub fn safe_decompress_stream_bounded(
             "raw_deflate",
         ),
     }
+}
+
+// A gzip file can concatenate streams. Bound their count independently of
+// the output cap, since a valid member can also have zero-length output.
+fn decode_gzip_members(mut input: &[u8], cap: usize) -> (Option<Vec<u8>>, Option<String>) {
+    let mut output = Vec::new();
+    let mut limit = None;
+    for index in 0..MAX_MEMBERS_INSPECTED {
+        // The buffered decoder leaves the first byte of any next member
+        // available for exact accounting, including embedded gzip data.
+        let mut decoder = GzDecoder::new(input);
+        let (part, gap) =
+            read_with_ratio_guard(&mut decoder, input.len(), cap - output.len(), "gzip");
+        let rest = decoder.into_inner();
+        let consumed = input.len().saturating_sub(rest.len());
+        if let Some(bytes) = part {
+            if bytes.len() >= RATIO_MIN_OUTPUT_BYTES
+                && bytes.len() as f64 / consumed.max(1) as f64 > MAX_COMPRESSION_RATIO
+            {
+                limit = Some("archive:ratio_exceeded:gzip".to_string());
+                break;
+            }
+            output.extend_from_slice(&bytes);
+        }
+        if gap.is_some() || !rest.starts_with(b"\x1f\x8b") {
+            limit = gap;
+            break;
+        }
+        if consumed == 0 || index + 1 == MAX_MEMBERS_INSPECTED {
+            limit = Some(format!("archive:max_members_inspected:{MAX_MEMBERS_INSPECTED}"));
+            break;
+        }
+        input = rest;
+    }
+    ((!output.is_empty()).then_some(output), limit)
 }
 
 fn read_with_ratio_guard<R: Read>(
@@ -556,30 +595,17 @@ fn read_with_ratio_guard<R: Read>(
                 {
                     return (None, Some(format!("archive:ratio_exceeded:{codec_name}")));
                 }
-                if out.len() >= max_output {
-                    // Probe 1 extra byte to see if stream continues (bomb / oversized)
-                    let mut extra = [0u8; 1];
-                    if matches!(reader.read(&mut extra), Ok(1)) {
-                        if out.len() >= RATIO_MIN_OUTPUT_BYTES
-                            && ((out.len() + 1) as f64 / denom) > MAX_COMPRESSION_RATIO
-                        {
-                            return (None, Some(format!("archive:ratio_exceeded:{codec_name}")));
-                        }
-                        return (
-                            Some(out),
-                            Some(format!("archive:member_size_capped:{max_output}")),
-                        );
-                    }
-                    break;
-                }
+                // At the exact limit, the next iteration requests one byte.
+                // This distinguishes EOF, oversized output and trailer errors.
             }
-            Err(_) => {
-                if out.is_empty() {
-                    return (None, None);
-                }
-                // Partial recovery only if stream was mostly valid? Better reject corrupt partial on gzip probe
-                return (None, None);
+            Err(_) if codec_name == "gzip" => {
+                return (
+                    (!out.is_empty()).then_some(out),
+                    Some("archive:decode_failed:gzip".to_string()),
+                );
             }
+            // Other codecs also run on speculative probes of untyped data.
+            Err(_) => return (None, None),
         }
     }
     if out.is_empty() {
@@ -595,6 +621,7 @@ fn read_with_ratio_guard<R: Read>(
 #[derive(Debug, Clone)]
 struct ZipEntry {
     name: String,
+    flags: u16,
     method: u16,
     comp_size: u64,
     uncomp_size: u64,
@@ -693,13 +720,15 @@ fn validate_eocd(data: &[u8], pos: usize) -> Option<(usize, usize, u64, u64)> {
     if pos >= 20 && data.get(pos - 20..pos - 16) == Some(b"PK\x06\x07".as_slice()) {
         if let Some(z64_off_u64) = read_u64_le(data, pos - 12) {
             let z64_off = z64_off_u64 as usize;
-            if z64_off + 56 <= data.len() && data.get(z64_off..z64_off + 4) == Some(b"PK\x06\x06".as_slice()) {
+            if z64_off.saturating_add(56) <= data.len() && data.get(z64_off..z64_off + 4) == Some(b"PK\x06\x06".as_slice()) {
                 if let (Some(e), Some(sz), Some(co)) = (
                     read_u64_le(data, z64_off + 32),
                     read_u64_le(data, z64_off + 40),
                     read_u64_le(data, z64_off + 48),
                 ) {
-                    final_entries = (e as usize).min(MAX_CD_ENTRIES_SCANNED);
+                    // Preserve the declared count for coverage reporting.
+                    // The central directory loop separately bounds the work.
+                    final_entries = usize::try_from(e).unwrap_or(usize::MAX);
                     final_cd_size = sz;
                     final_cd_offset = co;
                 }
@@ -741,7 +770,7 @@ fn parse_zip_central_directory(
             && data.get(eocd_pos - cd_sz..eocd_pos - cd_sz + 4) == Some(b"PK\x01\x02".as_slice())
         {
             let actual = eocd_pos - cd_sz;
-            (actual, actual as isize - cd_off as isize)
+            (actual, (actual as isize).saturating_sub(cd_off as isize))
         } else {
             return (entries, 0);
         };
@@ -783,6 +812,7 @@ fn parse_zip_central_directory(
         }
         entries.push(ZipEntry {
             name,
+            flags: read_u16_le(data, pos + 8).unwrap_or(0),
             method,
             comp_size,
             uncomp_size,
@@ -836,6 +866,7 @@ fn fallback_scan_zip_lfhs(data: &[u8], start_at: usize) -> Vec<ZipEntry> {
         }
         entries.push(ZipEntry {
             name,
+            flags: read_u16_le(data, pos + 6).unwrap_or(0),
             method,
             comp_size,
             uncomp_size,
@@ -856,6 +887,10 @@ fn decompress_zip_entry(
     prefix_delta: isize,
     state: &mut ScanState,
 ) -> Option<Vec<u8>> {
+    if entry.flags & 1 != 0 {
+        state.add_limit("archive:encrypted:zip".to_string());
+        return None;
+    }
     let (data_off, comp_sz, uncomp_sz) = if entry.from_cd {
         let lfh_pos_isize = (entry.lfh_offset as isize).saturating_add(prefix_delta);
         if lfh_pos_isize < 0 {
@@ -865,6 +900,10 @@ fn decompress_zip_entry(
         let lfh_pos = lfh_pos_isize as usize;
         if lfh_pos + 30 > data.len() || data.get(lfh_pos..lfh_pos + 4) != Some(b"PK\x03\x04".as_slice()) {
             state.add_limit("archive:zip_lfh_oob".to_string());
+            return None;
+        }
+        if read_u16_le(data, lfh_pos + 6).is_some_and(|flags| flags & 1 != 0) {
+            state.add_limit("archive:encrypted:zip".to_string());
             return None;
         }
         let name_len = read_u16_le(data, lfh_pos + 26).unwrap_or(0) as usize;
@@ -895,12 +934,25 @@ fn decompress_zip_entry(
         return None;
     }
 
-    let comp_slice = if comp_sz > 0 {
-        let end = data_off.saturating_add((comp_sz as usize).min(data.len().saturating_sub(data_off)));
-        data.get(data_off..end)?
+    let available = data.get(data_off..)?;
+    let comp_slice = if comp_sz == 0 {
+        // A stored empty file has no payload. Never treat subsequent records
+        // as its contents, even when a data descriptor cannot be resolved.
+        let descriptor = !entry.from_cd && entry.flags & 8 != 0;
+        if uncomp_sz != 0 || descriptor {
+            state.add_limit("archive:zip_size_unknown".to_string());
+        }
+        if !descriptor || entry.method == 0 {
+            return None;
+        }
+        // Retain a bounded decoder probe for a streaming ZIP whose
+        // compressed size would normally come from its missing directory.
+        available.get(..available.len().min(MAX_MEMBER_BYTES))?
+    } else if comp_sz > available.len() as u64 {
+        state.add_limit("archive:zip_member_oob".to_string());
+        return None;
     } else {
-        let end = data_off.saturating_add(MAX_MEMBER_BYTES).min(data.len());
-        data.get(data_off..end)?
+        available.get(..comp_sz as usize)?
     };
 
     if comp_sz > 0
@@ -911,9 +963,12 @@ fn decompress_zip_entry(
         return None;
     }
 
-    match entry.method {
+    let decoded = match entry.method {
         0 => {
             let take = comp_slice.len().min(cap);
+            if take < comp_slice.len() {
+                state.add_limit(format!("archive:member_size_capped:{cap}"));
+            }
             comp_slice.get(..take).map(|s| s.to_vec())
         }
         8 => {
@@ -942,8 +997,21 @@ fn decompress_zip_entry(
             }
             out
         }
-        _ => None,
+        _ => {
+            state.add_limit("archive:unsupported_method:zip".to_string());
+            return None;
+        }
+    };
+    if decoded.is_none() && uncomp_sz != 0 {
+        state.add_limit("archive:decode_failed:zip".to_string());
+    } else if entry.from_cd && decoded.as_ref().is_some_and(|out| out.len() as u64 != uncomp_sz) {
+        if uncomp_sz > cap as u64 {
+            state.add_limit(format!("archive:member_size_capped:{cap}"));
+        } else {
+            state.add_limit("archive:zip_size_mismatch".to_string());
+        }
     }
+    decoded
 }
 
 fn inspect_zip_bytes(
@@ -966,6 +1034,9 @@ fn inspect_zip_bytes(
             state.add_limit(format!("archive:max_cd_entries_scanned:{MAX_CD_ENTRIES_SCANNED}"));
         }
         let (cd_entries, delta) = parse_zip_central_directory(data, eocd_pos, cd_size, cd_offset);
+        if cd_entries.len() != total_entries.min(MAX_CD_ENTRIES_SCANNED) {
+            state.add_limit("archive:zip_directory_incomplete".to_string());
+        }
         if cd_entries.is_empty() {
             (fallback_scan_zip_lfhs(data, 0), 0)
         } else {
@@ -975,6 +1046,9 @@ fn inspect_zip_bytes(
         .get(..data.len().min(MAX_CARVE_SCAN_BYTES))
         .and_then(|s| memmem::find(s, b"PK\x03\x04"))
     {
+        if pk == 0 {
+            state.add_limit("archive:zip_directory_incomplete".to_string());
+        }
         (fallback_scan_zip_lfhs(data, pk), 0)
     } else {
         return false;
@@ -1130,6 +1204,41 @@ fn parse_tar_size(raw: &[u8]) -> usize {
     usize::from_str_radix(s, 8).unwrap_or(0)
 }
 
+// Share the byte and member accounting across uncompressed archive formats.
+fn inspect_plain_members(
+    data: &[u8],
+    vprefix: &str,
+    format: &str,
+    depth: usize,
+    state: &mut ScanState,
+    mut members: Vec<(String, usize, usize)>,
+) {
+    members.sort_by_key(|(name, _, _)| member_priority(name));
+    for (safe_name, dstart, dend) in members {
+        if state.members_inspected >= MAX_MEMBERS_INSPECTED {
+            state.add_limit(format!("archive:max_members_inspected:{MAX_MEMBERS_INSPECTED}"));
+            break;
+        }
+        let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
+        if cap == 0 {
+            state.add_limit(format!("budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}"));
+            break;
+        }
+        state.members_inspected += 1;
+        if dend.saturating_sub(dstart) > cap {
+            state.add_limit(format!("archive:member_size_capped:{cap}"));
+        }
+        let Some(slice) = data.get(dstart..dend.min(dstart.saturating_add(cap))) else {
+            continue;
+        };
+        let sub_vname = format!("{vprefix}!{format}:{safe_name}");
+        state.add_view(sub_vname.clone(), slice);
+        if looks_like_container(slice, &safe_name) {
+            inspect_recursive(slice, &sub_vname, depth + 1, state);
+        }
+    }
+}
+
 fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanState) -> bool {
     if depth >= MAX_RECURSION_DEPTH {
         state.add_limit(format!("archive:max_depth_reached:{MAX_RECURSION_DEPTH}"));
@@ -1174,6 +1283,9 @@ fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
         let typeflag = hdr.get(156).copied().unwrap_or(0);
         let data_start = pos + 512;
         let data_end = data_start.saturating_add(size).min(n);
+        if size > n.saturating_sub(data_start) {
+            state.add_limit("archive:tar_member_oob".to_string());
+        }
 
         let (safe_name, is_trav) = check_and_sanitize_member_name(&full_name);
         if is_trav {
@@ -1197,6 +1309,12 @@ fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
         pos = next;
     }
 
+    if member_names.len() == MAX_CD_ENTRIES_SCANNED
+        && data.get(pos..).is_some_and(is_valid_tar_header)
+    {
+        state.add_limit(format!("archive:max_cd_entries_scanned:{MAX_CD_ENTRIES_SCANNED}"));
+    }
+
     let cred_fams = classify_cred_families(member_names.iter().map(|s| s.as_str()));
     if cred_fams.len() >= 3 {
         let mut sorted: Vec<&str> = cred_fams.into_iter().collect();
@@ -1212,25 +1330,7 @@ fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
         );
     }
 
-    members.sort_by_key(|(name, _, _)| member_priority(name));
-    for (safe_name, dstart, dend) in members {
-        if state.members_inspected >= MAX_MEMBERS_INSPECTED {
-            state.add_limit(format!("archive:max_members_inspected:{MAX_MEMBERS_INSPECTED}"));
-            break;
-        }
-        if state.remaining_bytes() == 0 {
-            break;
-        }
-        state.members_inspected += 1;
-        let Some(slice) = data.get(dstart..dend.min(dstart.saturating_add(MAX_MEMBER_BYTES))) else {
-            continue;
-        };
-        let sub_vname = format!("{vprefix}!tar:{safe_name}");
-        state.add_view(sub_vname.clone(), slice);
-        if looks_like_container(slice, &safe_name) {
-            inspect_recursive(slice, &sub_vname, depth + 1, state);
-        }
-    }
+    inspect_plain_members(data, vprefix, "tar", depth, state, members);
 
     true
 }
@@ -1351,25 +1451,10 @@ fn inspect_ar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanSt
         );
     }
 
-    members.sort_by_key(|(name, _, _)| member_priority(name));
-    for (safe_name, dstart, dend) in members {
-        if state.members_inspected >= MAX_MEMBERS_INSPECTED {
-            state.add_limit(format!("archive:max_members_inspected:{MAX_MEMBERS_INSPECTED}"));
-            break;
-        }
-        if state.remaining_bytes() == 0 {
-            break;
-        }
-        state.members_inspected += 1;
-        let Some(slice) = data.get(dstart..dend.min(dstart.saturating_add(MAX_MEMBER_BYTES))) else {
-            continue;
-        };
-        let sub_vname = format!("{vprefix}!ar:{safe_name}");
-        state.add_view(sub_vname.clone(), slice);
-        if looks_like_container(slice, &safe_name) {
-            inspect_recursive(slice, &sub_vname, depth + 1, state);
-        }
+    if members_seen == MAX_MEMBERS_INSPECTED && pos < n {
+        state.add_limit(format!("archive:max_members_inspected:{MAX_MEMBERS_INSPECTED}"));
     }
+    inspect_plain_members(data, vprefix, "ar", depth, state, members);
 
     parsed_any
 }
@@ -1482,25 +1567,12 @@ fn inspect_cpio_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut Scan
         );
     }
 
-    members.sort_by_key(|(name, _, _)| member_priority(name));
-    for (safe_name, dstart, dend) in members {
-        if state.members_inspected >= MAX_MEMBERS_INSPECTED {
-            state.add_limit(format!("archive:max_members_inspected:{MAX_MEMBERS_INSPECTED}"));
-            break;
-        }
-        if state.remaining_bytes() == 0 {
-            break;
-        }
-        state.members_inspected += 1;
-        let Some(slice) = data.get(dstart..dend.min(dstart.saturating_add(MAX_MEMBER_BYTES))) else {
-            continue;
-        };
-        let sub_vname = format!("{vprefix}!cpio:{safe_name}");
-        state.add_view(sub_vname.clone(), slice);
-        if looks_like_container(slice, &safe_name) {
-            inspect_recursive(slice, &sub_vname, depth + 1, state);
-        }
+    if members_seen == MAX_MEMBERS_INSPECTED && is_cpio_newc_at(data, pos)
+        && data.get(pos + 110..).is_none_or(|s| !s.starts_with(b"TRAILER!!!\0"))
+    {
+        state.add_limit(format!("archive:max_members_inspected:{MAX_MEMBERS_INSPECTED}"));
     }
+    inspect_plain_members(data, vprefix, "cpio", depth, state, members);
 
     parsed_any
 }
@@ -1520,6 +1592,8 @@ fn inspect_xz_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanSt
     let (out, lim) = decode_xz_bounded(data, cap);
     if let Some(l) = lim {
         state.add_limit(l);
+    } else if out.is_none() {
+        state.add_limit("archive:decode_failed:xz".to_string());
     }
     if let Some(decompressed) = out {
         let sub_vname = format!("{vprefix}!xz");
@@ -1551,6 +1625,8 @@ fn inspect_bz2_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
     let (out, lim) = decode_bz2_bounded(data, cap);
     if let Some(l) = lim {
         state.add_limit(l);
+    } else if out.is_none() {
+        state.add_limit("archive:decode_failed:bz2".to_string());
     }
     if let Some(decompressed) = out {
         let sub_vname = format!("{vprefix}!bz2");
@@ -1582,6 +1658,8 @@ fn inspect_zstd_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut Scan
     let (out, lim) = decode_zstd_bounded(data, cap);
     if let Some(l) = lim {
         state.add_limit(l);
+    } else if out.is_none() {
+        state.add_limit("archive:decode_failed:zstd".to_string());
     }
     if let Some(decompressed) = out {
         let sub_vname = format!("{vprefix}!zstd");
@@ -1603,7 +1681,7 @@ pub fn looks_like_container(data: &[u8], name_hint: &str) -> bool {
         return false;
     }
     if data.starts_with(b"PK\x03\x04")
-        || is_valid_gzip_at(data, 0)
+        || data.starts_with(b"\x1f\x8b\x08")
         || is_valid_xz_at(data, 0)
         || is_valid_bz2_at(data, 0)
         || is_valid_zstd_at(data, 0)
@@ -2735,9 +2813,10 @@ fn inspect_recursive(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
         inspect_zip_bytes(data, vprefix, depth, state, None, true);
         return;
     }
-    if is_valid_gzip_at(data, 0) {
+    if data.starts_with(b"\x1f\x8b\x08") {
         let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
         if cap == 0 {
+            state.add_limit(format!("budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}"));
             return;
         }
         let (out, lim) = safe_decompress_stream_bounded(data, Codec::Gzip, cap);
@@ -2805,7 +2884,7 @@ pub fn inspect_containers_and_carve(path: &Path, data: &[u8]) -> Stage0Result {
         if data.starts_with(b"PK\x03\x04") {
             inspect_zip_bytes(data, root_name, 0, &mut state, Some(path), false);
             root_container_parsed = true;
-        } else if is_valid_gzip_at(data, 0) {
+        } else if data.starts_with(b"\x1f\x8b\x08") {
             let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
             let (out, lim) = safe_decompress_stream_bounded(data, Codec::Gzip, cap);
             if let Some(l) = lim {
@@ -2884,5 +2963,67 @@ pub fn inspect_containers_and_carve(path: &Path, data: &[u8]) -> Stage0Result {
         signals,
         extracted_views: state.extracted_views,
         limits: state.limits,
+    }
+}
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+
+    #[test]
+    fn empty_zip_member_does_not_absorb_the_next_record() {
+        let mut state = ScanState::new();
+        let mut entry = ZipEntry {
+            name: "empty".into(),
+            flags: 0,
+            method: 0,
+            comp_size: 0,
+            uncomp_size: 0,
+            lfh_offset: 0,
+            from_cd: false,
+            data_offset: Some(0),
+        };
+        assert!(decompress_zip_entry(b"next", &entry, 0, &mut state).is_none());
+        assert!(state.limits.is_empty());
+        entry.comp_size = 4;
+        entry.uncomp_size = 4;
+        assert!(decompress_zip_entry(b"cut", &entry, 0, &mut state).is_none());
+        assert_eq!(state.limits, ["archive:zip_member_oob"]);
+        entry.method = 8;
+        assert!(decompress_zip_entry(b"\xff\xff\xff\xff", &entry, 0, &mut state).is_none());
+        assert!(state.limits.iter().any(|s| s == "archive:decode_failed:zip"));
+    }
+
+    #[test]
+    fn plain_member_budget_counts_partial_and_omitted_data() {
+        let mut state = ScanState::new();
+        state.total_extracted = MAX_TOTAL_EXTRACTED - 4;
+        inspect_plain_members(
+            b"12345!",
+            "root",
+            "tar",
+            0,
+            &mut state,
+            vec![("hello.txt".into(), 0, 5), ("more.txt".into(), 5, 6)],
+        );
+        assert_eq!(state.remaining_bytes(), 0);
+        assert_eq!(state.extracted_views, [("root!tar:hello.txt".into(), b"1234".to_vec())]);
+        assert_eq!(state.limits, ["archive:member_size_capped:4", "budget:max_total_extracted:4194304"]);
+    }
+
+    #[test]
+    fn gzip_checks_the_trailer_at_the_exact_limit() -> std::io::Result<()> {
+        use std::io::Write;
+        let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        gzip.write_all(b"hello")?;
+        let mut encoded = gzip.finish()?;
+        let decode = |data: &[u8]| safe_decompress_stream_bounded(data, Codec::Gzip, 5);
+        assert_eq!(decode(&encoded), (Some(b"hello".to_vec()), None));
+        encoded.pop();
+        assert_eq!(
+            decode(&encoded),
+            (Some(b"hello".to_vec()), Some("archive:decode_failed:gzip".into()))
+        );
+        Ok(())
     }
 }

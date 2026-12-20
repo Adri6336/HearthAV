@@ -81,6 +81,8 @@ def issues(health, status, now):
         return "Activity verification failed"
     if status.get("config_error"):
         return "Preferences could not be verified"
+    if status.get("phase") in ("Scanner stopped", "Stopped"):
+        return "Scanning engine unavailable"
     if guard.LSM and health.get("downloads_gate", {}).get("state") == "active" and status.get("lsm_scope") is not True:
         return "Downloads folder outside the kernel policy"
     if not status.get("engine") and status.get("on_demand") is not True and uptime(status, now) > 150:

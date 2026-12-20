@@ -12,7 +12,7 @@ import sqlite3
 import stat
 import time
 
-from scanner import HOME, STATE, STALE, downloads_target, safe, stamp, xdg_dirs
+from scanner import HOME, STATE, current_definitions, downloads_target, safe, stamp, xdg_dirs
 import mountpolicy
 import preservation
 import decisions
@@ -96,7 +96,7 @@ def verifier_status(data, health):
             return "off"
         now = int(time.time())
         if (data["protections"].get("auto_quarantine") is not True
-                or data.get("xdg_changed") or not data.get("engine")
+                or data.get("xdg_changed") or data.get("phase") != "Monitoring" or not data.get("engine")
                 or guard.readiness(health) != "ready" or notify.issues(health, data, now)):
             return "unconfirmed"
         report = preferences.private_json("responder.json", limit=1024)
@@ -136,7 +136,7 @@ def heartbeat(*, health=None):
                 "quarantine_verifier": verifier_status(data, health) if health is not None else None,
                 "engine": engine if re.fullmatch(r"\d+(?:\.\d+){1,3}", engine) else None,
                 "database": int(data["database"]) if data.get("database") else None,
-                "definitions_stale": time.time()-data["db_time"] > STALE if data.get("db_time") else None,
+                "definitions_stale": not current_definitions(data.get("db_time")) if engine else None,
                 "pending": int(data["pending"]), "watch_errors": int(data["coverage_errors"]),
                 "folder_locations_changed": data.get("xdg_changed") is True,
                 "settings_unverified": data.get("config_error") is True,

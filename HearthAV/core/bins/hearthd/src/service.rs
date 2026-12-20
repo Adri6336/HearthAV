@@ -83,22 +83,6 @@ fn now() -> u64 {
         .saturating_add(ts.tv_nsec as u64)
 }
 
-fn frame_u64(frame: &[u8; 128], offset: usize) -> Option<u64> {
-    frame
-        .get(offset..)
-        .and_then(|tail| tail.first_chunk::<8>())
-        .copied()
-        .map(u64::from_le_bytes)
-}
-
-fn frame_u32(frame: &[u8; 128], offset: usize) -> Option<u32> {
-    frame
-        .get(offset..)
-        .and_then(|tail| tail.first_chunk::<4>())
-        .copied()
-        .map(u32::from_le_bytes)
-}
-
 struct PrivilegedAudit {
     uid: u32,
     pid: u32,
@@ -250,34 +234,18 @@ impl BehaviorTracker {
     }
 
     fn observe(&mut self, frame: &[u8; 128]) -> (bool, bool) {
-        let Some(ts) = frame_u64(frame, 0) else {
-            return (false, false);
-        };
-        let Some(start) = frame_u64(frame, 8) else {
-            return (false, false);
-        };
-        let Some(pstart) = frame_u64(frame, 16) else {
-            return (false, false);
-        };
-        let Some(pid) = frame_u32(frame, 48) else {
-            return (false, false);
-        };
-        let Some(ppid) = frame_u32(frame, 52) else {
-            return (false, false);
-        };
-        let Some(kind) = frame_u32(frame, 60) else {
-            return (false, false);
-        };
-        let Some(uid) = frame_u32(frame, 68) else {
-            return (false, false);
-        };
-        let Some(reason) = frame_u32(frame, 124) else {
+        use hearth_abi::{Event, Kind, Reason};
+        // Use the same validation as the fusion pipeline before mutating
+        // any context shared with subsequent observations.
+        let Ok(Event {
+            ts, start, pstart, pid, ppid, kind, uid, reason, ..
+        }) = Event::decode(frame)
+        else {
             return (false, false);
         };
         // Packet verdicts supplement a send already counted on the socket
         // path. The priority ring may deliver either record first.
-        if reason == hearth_abi::Reason::PacketDenied as u32
-            || reason == hearth_abi::Reason::PacketShadow as u32
+        if matches!(reason, Reason::PacketDenied | Reason::PacketShadow)
             || ts == 0
             || pid == 0
         {
@@ -288,8 +256,7 @@ impl BehaviorTracker {
         let mut network_burst = false;
 
         match kind {
-            // Kind::Fork == 0
-            0 if reason == 0 => {
+            Kind::Fork if reason == Reason::None => {
                 if !self.fork_ts.contains_key(&(pid, start))
                     && self.fork_ts.len() >= Self::MAX_ACTIVE_EXECS
                 {
@@ -297,8 +264,7 @@ impl BehaviorTracker {
                 }
                 self.fork_ts.insert((pid, start), ts);
             }
-            // Kind::Exec == 1
-            1 if reason == 0 => {
+            Kind::Exec if reason == Reason::None => {
                 let fast_fork_exec = self
                     .fork_ts
                     .remove(&(pid, start))
@@ -330,8 +296,7 @@ impl BehaviorTracker {
                     ephemeral_exec = true;
                 }
             }
-            // Kind::Exit == 2
-            2 if reason == 0 => {
+            Kind::Exit if reason == Reason::None => {
                 self.fork_ts.remove(&(pid, start));
                 if let Some((parent_pid, parent_start, exec_ts)) =
                     self.active_execs.remove(&(pid, start))
@@ -353,8 +318,7 @@ impl BehaviorTracker {
                 }
                 self.net_by_proc.remove(&(pid, start));
             }
-            // Kind::Connect == 5 | Kind::Sendmsg == 6
-            5 | 6 => {
+            Kind::Connect | Kind::Sendmsg => {
                 if !self.net_by_proc.contains_key(&(pid, start))
                     && self.net_by_proc.len() >= Self::MAX_TRACKED_PROCS
                 {
@@ -366,7 +330,7 @@ impl BehaviorTracker {
                 {
                     network_burst = true;
                 }
-                if kind == 5 {
+                if kind == Kind::Connect {
                     if !self.net_by_uid.contains_key(&uid)
                         && self.net_by_uid.len() >= Self::MAX_TRACKED_UIDS
                     {
@@ -1565,8 +1529,7 @@ fn make_test_frame(
     pstart: u64,
     pid: u32,
     ppid: u32,
-    kind: u32,
-    category: u32,
+    (kind, category): (u32, u32),
     uid: u32,
 ) -> [u8; 128] {
     let mut f = [0u8; 128];
@@ -1606,10 +1569,10 @@ fn privileged_audit_accepts_only_high_signal_system_uid_frames() {
         (1000, 1, 9, None),
         (1000, 12, 0, None),
     ] {
-        let frame = make_test_frame(100, 10, 1, 42, 1, kind, cat, uid);
+        let frame = make_test_frame(100, 10, 1, 42, 1, (kind, cat), uid);
         assert_eq!(privileged_audit_frame(&frame).map(|a| a.kind), expected);
     }
-    let bad_pid = make_test_frame(100, 10, 1, 0, 1, 12, 0, 0);
+    let bad_pid = make_test_frame(100, 10, 1, 0, 1, (12, 0), 0);
     assert!(privileged_audit_frame(&bad_pid).is_none());
 }
 
@@ -1645,6 +1608,16 @@ fn quiet_and_evicted_buckets_still_report_suppression() {
 }
 
 #[test]
+fn rejected_network_frame_does_not_prime_a_burst() {
+    let mut tracker = BehaviorTracker::default();
+    let invalid = make_test_frame(100, 10, 1, 42, 1, (5, 0), 1000);
+    assert!(hearth_abi::Event::decode(&invalid).is_err());
+    tracker.observe(&invalid);
+    assert!(tracker.net_by_proc.is_empty());
+    assert!(tracker.net_by_uid.is_empty());
+}
+
+#[test]
 #[allow(clippy::indexing_slicing)]
 fn packet_supplements_do_not_count_as_sends() {
     let mut tracker = BehaviorTracker::default();
@@ -1653,6 +1626,7 @@ fn packet_supplements_do_not_count_as_sends() {
     frame[8] = 20;
     frame[48] = 30;
     frame[60] = hearth_abi::Kind::Sendmsg as u8;
+    frame[64] = hearth_abi::Class::Udp as u8;
     frame[68..72].copy_from_slice(&1000u32.to_le_bytes());
     for n in 1..=BehaviorTracker::PROC_NET_BURST_THRESHOLD {
         for reason in [
@@ -1660,6 +1634,11 @@ fn packet_supplements_do_not_count_as_sends() {
             hearth_abi::Reason::PacketDenied,
         ] {
             frame[124] = reason as u8;
+            frame[104..108].copy_from_slice(&[198, 51, 100, 2]);
+            frame[120..122].copy_from_slice(&4321u16.to_le_bytes());
+            frame[122] = 2;
+            frame[123] = 17;
+            assert!(hearth_abi::Event::decode(&frame).is_ok());
             assert_eq!(tracker.observe(&frame), (false, false));
         }
         frame[124] = 0;
@@ -1694,8 +1673,7 @@ fn behavior_tracker_flags_ephemeral_exec_and_network_burst() {
             10,
             200 + i,
             50,
-            1,
-            0,
+            (1, 0),
             1000,
         );
         let exit = make_test_frame(
@@ -1704,19 +1682,18 @@ fn behavior_tracker_flags_ephemeral_exec_and_network_burst() {
             10,
             200 + i,
             50,
-            2,
-            0,
+            (2, 0),
             1000,
         );
         assert_eq!(tracker.observe(&exec), (false, false));
         assert_eq!(tracker.observe(&exit), (false, false));
     }
-    let fourth = make_test_frame(4 * sec, 104, 10, 204, 50, 1, 0, 1000);
+    let fourth = make_test_frame(4 * sec, 104, 10, 204, 50, (1, 0), 1000);
     assert_eq!(tracker.observe(&fourth), (true, false));
 
     let mut burst = false;
     for i in 0..12u64 {
-        let conn = make_test_frame(10 * sec + i * 100_000_000, 999, 10, 300, 50, 5, 5, 1000);
+        let conn = make_test_frame(10 * sec + i * 100_000_000, 999, 10, 300, 50, (5, 5), 1000);
         let (_, net) = tracker.observe(&conn);
         burst = net;
     }

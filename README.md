@@ -8,6 +8,8 @@ Already running the 4.0 or dev6.1 system package? Follow the [system upgrade ins
 
 The signed installer and desktop package include the [Ar Lorg Dóchais interface](HearthAV/DESIGN-AUDIT.md) shown below.
 
+**Source audit.** The [audit journal](research/reports/preview-audit.md) and [VM and release checks](research/reports/vm-lifecycle.md) cover locally built dev6.1 candidates. The fixes are now in source, and the signed dev6.2 downloads remain unchanged. The installer script prefers the bundled setup file when present. Test a fresh build to evaluate the fixes.
+
 ## Install the preview
 
 Use **[HearthAV-Setup.run](HearthAV-Setup.run)** for Ubuntu, Debian, Fedora Workstation and SteamOS. If you’re looking at the file on GitHub, choose **Download raw file**. You’ll need internet access during setup.
@@ -71,26 +73,22 @@ The installed inspector checks copies across apps, even with the main window clo
 
 ## What HearthAV inspects (`HearthProbe` default engine)
 
-HearthAV enables **`HearthProbe`** by default across both the Python scanner ([scanner.py](HearthAV/scanner.py) + `HearthAV/hearthprobe*.py`) and the sandboxed zero-unsafe Rust worker ([hearth-probe](HearthAV/core/crates/hearth-probe/src/lib.rs) inside Landlock+seccomp [hearth-scan-worker](HearthAV/core/bins/hearth-scan-worker/src/main.rs)), supplementing ClamAV signatures with signature-independent deep file and runtime analysis:
+[HearthProbe](HearthAV/hearthprobe.py) supplements ClamAV signatures in the [Python scanner](HearthAV/scanner.py). The optional [Rust scan worker](HearthAV/core/bins/hearth-scan-worker/src/main.rs) uses the [Rust probe library](HearthAV/core/crates/hearth-probe/src/lib.rs) and YARA-X. That library forbids unsafe Rust. The worker also calls native system interfaces. Each engine has its own limits and rules.
 
-| Defense Layer | What it inspects by default |
+| Component | What it checks |
 | --- | --- |
-| **Containers & polyglots (Stage 0)** | Multi-offset magic carving, triple polyglots (PNG/PDF/GIF/ELF + archive/script), and bounded in-memory unpacking for ZIP/ZIP64, TAR, GZIP, BZ2, XZ, `ar`/`.deb`, `cpio`, `.pyz`, and `.jar` (100:1 decompression-ratio and depth-8 caps). |
-| **Obfuscation & cryptanalysis (Stage 1)** | Gapless streaming scanning, 6-layer Base64/32/85/ASCII85/Hex/Octal/UTF-16/Unicode/ROT13/Caesar/char-array decoding, static shell/Python/JS variable folding, and single-byte, rolling/affine, and multi-byte XOR recovery. |
-| **Exotic languages & capability graphs (Stage 2)** | Language-agnostic Abstract Capability Graph across Bash, Python, JS/TS/ESM, Lua, Perl, Ruby, PHP, PowerShell, Awk, Tcl, Nix, PostScript, Guile, GNU m4, build/supply-chain files (`Makefile`, `CMakeLists.txt`, `meson.build`, `build.rs`, `setup.py`, `pyproject.toml`), desktop LOTL, and AI-agent configs. |
-| **Stripped binaries & bytecode (Stage 3)** | Zero-symbol ELF/eBPF parsing, x86-64/IA32/ARM64 static raw-syscall abstract slicing (including indirect registers, stack spills, and trampolines), localized 4 KiB entropy-dilution & RC4/import-starvation detection, `.rodata`/`.data` XOR recovery, and zero-execution `.pyc`/`.wasm`/`.class`/Lua bytecode parsers. |
-| **Unknown threats & runtime APT defense (Stages 4–5)** | Calibrated zero-IOC statistical obfuscation scoring, priority-pinned LRU + cross-lineage artifact taint + slow-and-low APT correlation in [hearth-fusion](HearthAV/core/crates/hearth-fusion/src/lib.rs), anti-poisoning bounded online learning in [adaptive.py](HearthAV/adaptive.py), IA32 compat telemetry in [sensor.bpf.c](HearthAV/core/bpf/sensor.bpf.c), and TCP Fast Open strict egress enforcement in [net_lsm.bpf.c](HearthAV/core/bpf/net_lsm.bpf.c). |
-| **Host deception & early-warning intrusion traps** | Included by default in the standard installation ([deception.py](HearthAV/deception.py), provisioned by [setup_desktop.py](HearthAV/setup_desktop.py) and [installer.py](HearthAV/installer.py), and monitored at 0% idle CPU via `select()` in [monitor.py](HearthAV/monitor.py)). Designed under Kerckhoffs’s Principle for white-box and AI APTs: zero-synthesis cold real-file dark-space traps (HMAC-selected, auto-disarming on active human opens), organic-aged non-colliding credential and mutation-only ransomware decoys (plus `hearthav decoy retire <path>` for retired real keys), per-host ephemeral local TCP/Unix canary sockets, and anti-reconnaissance meta-traps. Decisions combine an exponentially decayed Wald SPRT, Vovk conformal power martingale, exact hypergeometric/Poisson cold-file surprise, Fisher multi-pillar $\chi^2$ combination, ReAct cadence scoring, Bayesian posterior, and Tier-0 invariants. Crossing the threshold raises a critical **`deception.major`** alert (non-suppressible via MCP) advising you to **disconnect from the network, run a full scan, and run an offline scan from trusted recovery media**. |
+| Files and archives | Filenames, sampled content, embedded formats and bounded extraction of supported archives. A large or unsupported input can produce a coverage warning. |
+| Scripts and binaries | Encoded text, combinations of script operations, binary structure and bytecode. Two operations can occur in separate parts of a legitimate program. A review alone cannot establish intent or execution. |
+| Background monitoring | [File activity](HearthAV/monitor.py) and, when available, [process and network observations](HearthAV/core/crates/hearth-fusion/src/lib.rs). Visibility depends on the installation, kernel and policy. Scores help prioritize review. They have no established field probability of compromise. |
+| Early warnings | [Decoy files and local listeners](HearthAV/deception.py) where the account and service policy allow them. For example, the [system monitor unit](HearthAV/system/hearthav-monitor@.service) restricts socket families to Unix sockets. A TCP listener cannot be assumed. |
 
-### Measured evaluation summary (Rounds 0–5 R&D)
+See [inspection limits](HearthAV/INSPECTION.md) for how to interpret a review, match or incomplete scan.
 
-Evaluated on a reproducible **2,693-file (`501.32 MiB`)** suite (`129` inert synthetic evasion/APT fixtures across Waves 1–4, `40` benign lookalikes, **`2,500` real Linux OS files**, and `24` parser-DoS fuzz fixtures) — see full methodology, ablation studies, and limitations in the research reports below:
+### What has been measured
 
-- **Production Landlock+seccomp `hearth-scan-worker` (`hearth-probe` + YARA-X):** `128/129` (`99.22%`) content-only TPR (`100%` combined with `scanner.py` filename checks), **`0/2,500` (`0.00%`) real-OS FPR** (95% Clopper-Pearson UCB `0.120%`), `0/40` lookalike FPR, `24/24` fuzz pass (`8.60 ms` max), `~58 MiB` RSS vs. ClamAV's `980 MiB` (`0/71` synthetic TPR at `4.32 MB/s`).
-- **Standalone zero-unsafe Rust `hearth-probe-rs`:** `129/129` (`100%`) TPR, **`0/2,500` real-OS FPR**, **`304.9 MB/s`** (`71.4×` ClamAV), `0.20 / 2.11 ms` p50/p95 latency, `46.7 MiB` RSS, `75.0%` (`15/20`) blind zero-shot TPR (`0/6` FPR) on unseen Wave 4 payloads.
-- **Automated regression suite:** `806/806` tests passing (`646` Python — including `12` deception, live-socket, and statistical-threshold tests in [test_deception.py](HearthAV/test_deception.py) — plus `160` Rust workspace), `0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`, `#![forbid(unsafe_code)]` on `hearth-probe` and `hearth-fusion`.
+The [source audit](research/reports/preview-audit.md) reports controls, paired samples and remaining deployment checks. On this host, the revised Python scanner raised four reviews and reported four incomplete scans across 900 package files. No signatures matched those package files. This illustrates potential review workload on one installation.
 
-> **Honesty & scope note:** These measurements come from inert synthetic fixtures, offline telemetry replays, and 2,500 local Linux OS files — not live wild malware or a production field pilot. See [Future Tests & Validation Roadmap](research/FUTURE_TESTS.md) for planned QEMU live-kernel, 50k-file multi-distro, air-gapped malware-zoo, `cargo-fuzz`, and field-pilot validation.
+The [earlier research report](research/RESEARCH_REPORT.md) covers different builds and a separate 2,693-file suite with 129 inert synthetic examples, 40 lookalikes, 2,500 local system files and 24 parser stress cases. Its results cannot establish sensitivity to current threats, a field false-positive rate or a ranking against other products. See the [validation roadmap](research/FUTURE_TESTS.md).
 
 ## Updates and removal
 

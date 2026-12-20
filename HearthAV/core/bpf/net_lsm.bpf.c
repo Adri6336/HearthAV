@@ -220,7 +220,12 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
         s->type == 2 && sk->sk_protocol == 17 && epoch)
         remember_udp(&k,host,sk->__sk_common.skc_num,*epoch);
     network_event(&k,host,s->type,kind,reason);
-    return !reason || reason == SHADOW ? 0 : -EPERM;
+    if (!reason || reason == SHADOW) return 0;
+    // Keep the errno constant on the denial branch. Clang otherwise emits
+    // a negated boolean whose range Linux 6.12 loses at the LSM return.
+    int denied = -EPERM;
+    barrier_var(denied);
+    return denied;
 invalid:
     return blocked || k.zone ? refuse(kind,blocked ? ISOLATION : ZONE_DENY) : 0;
 }

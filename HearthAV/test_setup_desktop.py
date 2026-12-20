@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Offline installer checks. Never contact a service, package manager or registry."""
 import argparse
+import configparser
 from contextlib import redirect_stdout
 import io
+from itertools import product
+import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
@@ -21,6 +25,33 @@ IMAGE = "sha256:" + "e" * 64
 
 
 class Plans(unittest.TestCase):
+    def test_unified_monitor_can_start_before_cloud_network_setup(self):
+        # Network initialization can precede sysinit.target on cloud images.
+        # An implicit After=basic.target would make this ordering cyclic.
+        unit = configparser.ConfigParser(interpolation=None)
+        unit.read(ROOT / "core/system/hearthd.service")
+        order = unit["Unit"]
+        self.assertFalse(order.getboolean("DefaultDependencies", fallback=True))
+        after = set(order["After"].split())
+        self.assertTrue({"local-fs.target", "systemd-sysusers.service"} <= after)
+        self.assertFalse(after & {"basic.target", "sysinit.target", "network.target", "network-pre.target"})
+        self.assertIn("network-pre.target", order["Wants"].split())
+        self.assertTrue({"network-pre.target", "systemd-user-sessions.service", "shutdown.target"}
+                        <= set(order["Before"].split()))
+        self.assertIn("shutdown.target", order["Conflicts"].split())
+
+    def test_opt_in_journal_socket_does_not_wait_for_sysinit(self):
+        unit = configparser.ConfigParser(interpolation=None)
+        unit.read(ROOT / "core/system/hearth-journal.socket")
+        order = unit["Unit"]
+        self.assertFalse(order.getboolean("DefaultDependencies", fallback=True))
+        self.assertEqual(order["ConditionPathExists"], "/etc/hearthd/journal")
+        self.assertIn("systemd-sysusers.service", order["After"].split())
+        self.assertFalse(set(order["After"].split()) & {"basic.target", "sysinit.target"})
+        self.assertTrue({"hearthd.service", "sockets.target", "shutdown.target"}
+                        <= set(order["Before"].split()))
+        self.assertIn("shutdown.target", order["Conflicts"].split())
+
     def test_distribution_routing(self):
         for name, like, expected in (("steamos", "arch", "steam"), ("steamos", "debian", "steam"),
                                      ("ubuntu", "debian", "apt"), ("debian", "", "apt"),
@@ -32,6 +63,28 @@ class Plans(unittest.TestCase):
                              ({"ID": "fedora", "VARIANT_ID": "silverblue"}, False)):
             with self.assertRaises(ValueError):
                 setup.family(info, atomic)
+
+    def test_preflight_matrix_with_simulated_managers_and_kernel(self):
+        with patch.object(setup.platform, "freedesktop_os_release") as release, patch.object(
+                setup.platform, "machine", return_value="x86_64"), patch.object(setup.ctypes, "CDLL") as libc, \
+                patch.object(setup.guard, "managed_generation", return_value=None), patch.object(
+                setup.os.path, "lexists", return_value=False), patch.object(Path, "exists", return_value=False), \
+                patch.object(Path, "is_dir", return_value=True), patch.object(Path, "is_file", return_value=False), \
+                patch.object(setup.subprocess, "run", side_effect=AssertionError("No package manager calls")):
+            cases = (("ubuntu", "apt", "/usr/bin/apt-get"), ("debian", "apt", "/usr/bin/apt-get"),
+                     ("pop", "apt", "/usr/bin/apt-get"), ("linuxmint", "apt", "/usr/bin/apt-get"),
+                     ("fedora", "dnf", "/usr/bin/dnf"), ("steamos", "steam", steam.PODMAN))
+            for name, kind, manager in cases:
+                with self.subTest(name=name):
+                    release.return_value = {"ID": name}
+                    libc.return_value.syscall.return_value = 3
+                    with patch.object(Path, "is_file", new=lambda path: str(path) == manager):
+                        self.assertEqual(setup.preflight(), (kind, name))
+                    with self.assertRaises(ValueError):
+                        setup.preflight()
+                    libc.return_value.syscall.return_value = 2
+                    with self.assertRaisesRegex(ValueError, "Landlock"):
+                        setup.preflight()
 
     def test_manager_actions_are_fixed_and_only_for_missing_packages(self):
         with patch.object(setup, "service", return_value=False), patch.object(
@@ -49,13 +102,82 @@ class Plans(unittest.TestCase):
 
     def test_debian_package_enables_competing_boot_jobs(self):
         guide = Mock(ui=True)
-        with patch.object(setup, "service", return_value=True), patch.object(
-                setup.guard, "definitions", return_value=[]), patch.object(setup, "run") as run:
+        units = {setup.UPDATER, setup.TIMER, setup.ONCE}
+
+        def authorize(command, *args):
+            if "disable" in command:
+                units.difference_update(command[4:])
+
+        with patch.object(setup, "service", side_effect=lambda q, unit: unit in units), patch.object(
+                setup.guard, "definitions", return_value=[]), patch.object(setup, "run", side_effect=authorize) as run:
             setup.prepare_native(guide, [["/usr/bin/apt-get", "install", "clamav-freshclam"],
                                          [setup.SYSTEMCTL, "enable", "--now", setup.UPDATER]])
         self.assertEqual([call.args[0][1:] for call in run.call_args_list[1:]], [
             [setup.SYSTEMCTL, "disable", "--now", setup.TIMER, setup.ONCE],
             [setup.SYSTEMCTL, "start", setup.UPDATER]])
+
+    def test_daemon_and_one_competing_job(self):
+        for job in (setup.TIMER, setup.ONCE):
+            with self.subTest(job=job), patch.object(
+                    setup, "service", side_effect=lambda q, unit: unit in (setup.UPDATER, job)):
+                self.assertEqual(setup.update_plan(), [
+                    [setup.SYSTEMCTL, "disable", "--now", job],
+                    [setup.SYSTEMCTL, "start", setup.UPDATER]])
+                # Refuse to announce success if the units still compete afterwards.
+                with patch.object(setup, "run"), patch.object(setup.guard, "definitions", return_value=[]), \
+                        self.assertRaisesRegex(ValueError, "FreshClam"):
+                    setup.prepare_native(Mock(ui=True), setup.update_plan())
+
+    def test_freshclam_plans_converge_or_request_review(self):
+        for state in product((False, True), repeat=5):
+            daemon, running, timer, ticking, boot = state
+            enabled = {setup.UPDATER: daemon, setup.TIMER: timer, setup.ONCE: boot}
+            active = {setup.UPDATER: running, setup.TIMER: ticking}
+
+            def service(query, unit):
+                return (enabled if query == "is-enabled" else active)[unit]
+
+            with self.subTest(state=state), patch.object(setup, "service", side_effect=service), \
+                    patch.object(setup.guard, "definitions", return_value=[]):
+                if (ticking and not timer) or (not daemon and (timer or boot) and (running or not ticking)):
+                    with self.assertRaisesRegex(ValueError, "FreshClam"):
+                        setup.update_plan()
+                    continue
+                for tool, action, *args in setup.update_plan():
+                    self.assertEqual(tool, setup.SYSTEMCTL)
+                    self.assertIn(action, ("enable", "disable", "start"))
+                    for unit in args:
+                        if unit != "--now":
+                            if action != "start":
+                                enabled[unit] = action == "enable"
+                            active[unit] = action != "disable"
+                self.assertEqual(setup.update_plan(), [])
+                self.assertNotEqual(active[setup.UPDATER], active[setup.TIMER])
+                for unit in (setup.UPDATER, setup.TIMER):
+                    self.assertEqual(active[unit], enabled[unit])
+                self.assertFalse(enabled[setup.UPDATER] and enabled[setup.ONCE])
+
+    def test_static_timer_target_is_not_a_boot_job(self):
+        with patch.object(setup.subprocess, "run", return_value=Mock(returncode=0, stdout=b"static\n")):
+            self.assertFalse(setup.service("is-enabled", setup.ONCE))
+        with patch.object(setup.subprocess, "run", return_value=Mock(returncode=0, stdout=b"enabled\n")):
+            self.assertTrue(setup.service("is-enabled", setup.ONCE))
+
+    def test_unified_offer_matches_account_and_platform_requirements(self):
+        with patch.object(setup.os, "getuid", return_value=1000), patch.object(
+                setup.platform, "machine", return_value="x86_64"), patch.object(Path, "exists", return_value=True), \
+                patch.object(Path, "is_file", return_value=True), patch.object(setup.pwd, "getpwuid") as account:
+            account.return_value = Mock(pw_dir="/home/pat", pw_name="pat")
+            self.assertTrue(setup.supported("apt"))
+            self.assertFalse(setup.supported("steam"))
+            with patch.object(setup.platform, "machine", return_value="aarch64"):
+                self.assertFalse(setup.supported("apt"))
+            account.return_value.pw_dir = "/srv/users/pat"
+            self.assertFalse(setup.supported("dnf"))
+            with self.assertRaisesRegex(ValueError, "account"):
+                core.change("install", 1000)
+            account.side_effect = KeyError
+            self.assertFalse(setup.supported("apt"))
 
     def test_fedora_uses_clamav_dependency_for_openssl(self):
         self.assertIn("clamav-devel", setup.PACKAGES["dnf"])
@@ -86,6 +208,37 @@ class Plans(unittest.TestCase):
         with self.assertRaises(ValueError):
             steam.updater("--privileged")
 
+    def test_steam_refreshes_incomplete_definitions_before_launch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root/"image.id").write_text(IMAGE)
+            db = root/"db"
+            db.mkdir()
+            for name in ("main.cvd", "bytecode.cld", "daily.cld"):
+                (db/name).write_bytes(b"test")
+            with patch.multiple(steam, __file__=str(root/"steam.py"), DATABASE=db), patch.object(
+                    steam, "notify"), patch.dict(os.environ, HOME=temp, WAYLAND_DISPLAY="", DISPLAY=":1",
+                                                 XAUTHORITY="/missing"), patch.object(
+                    steam.subprocess, "run") as run:
+                steam.launch()
+                self.assertEqual(run.call_count, 1)
+                self.assertIn("--network=none", run.call_args.args[0])
+                for name in ("main.cvd", "bytecode.cld", "daily.cld"):
+                    with self.subTest(name=name):
+                        run.reset_mock()
+                        (db/name).unlink()
+                        (db/"daily.cid").write_bytes(b"unrelated")
+                        steam.launch()
+                        (db/name).write_bytes(b"test")
+                        self.assertIn("/usr/bin/freshclam", run.call_args_list[0].args[0])
+                        self.assertIn("--network=none", run.call_args.args[0])
+                for age in (86400, -3601):
+                    with self.subTest(age=age):
+                        run.reset_mock()
+                        os.utime(db/"daily.cld", (time.time()-age,)*2)
+                        steam.launch()
+                        self.assertIn("/usr/bin/freshclam", run.call_args_list[0].args[0])
+
 
 class Install(unittest.TestCase):
     def setUp(self):
@@ -105,7 +258,7 @@ class Install(unittest.TestCase):
                         patch.object(setup, "current_options", return_value=setup.Options()),
                         patch.object(setup, "supported", return_value=False),
                         patch.object(setup, "native_plan", return_value=([], [])),
-                        patch.object(setup, "service", return_value=True),
+                        patch.object(setup, "service", side_effect=lambda q, unit: unit == setup.UPDATER),
                         patch.object(setup.guard, "definitions", return_value=[]),
                         patch.object(setup.subprocess, "run", side_effect=AssertionError("Unexpected process"))):
             context.start()
@@ -155,6 +308,130 @@ class Install(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "declined"):
                 setup.main(self.guide, self.args)
         self.assertFalse(setup.unit_path().exists())
+        self.assertEqual((self.app/"desktop.py").read_text(), "old version")
+        self.assertTrue(setup.existing())
+
+    def test_declined_install_rolls_back_only_untouched_new_decoys(self):
+        docs = self.home/"Documents"
+        docs.mkdir()
+        note = docs/"note.txt"
+        note.write_text("personal file")
+        setup.supported.return_value = True
+        self.args.unified = True
+
+        def decline(*args):
+            key, = (self.home/".ssh").glob("id_*")
+            key.write_text("edited")
+            raise ValueError("declined")
+
+        with patch.object(setup, "run"), patch.object(setup, "watch"), \
+                patch.object(setup, "admin_core", side_effect=decline), self.assertRaisesRegex(ValueError, "declined"):
+            setup.main(self.guide, self.args)
+        self.assertFalse(self.app.exists() or self.entry.exists())
+        self.assertEqual(list(docs.iterdir()), [note])
+        self.assertEqual(note.read_text(), "personal file")
+        self.assertFalse(list(self.home.glob(".local/share/.sync-profile-*/credentials.conf")))
+        key, = (self.home/".ssh").glob("id_*")
+        self.assertEqual(key.read_text(), "edited")
+
+    def test_declined_upgrade_preserves_preexisting_decoys(self):
+        with patch.object(setup, "run"):
+            setup.main(self.guide, self.args)
+        key, = (self.home/".ssh").glob("id_*")
+        config, = self.home.glob(".local/share/.sync-profile-*/credentials.conf")
+        before = {p: (p.stat().st_ino, p.read_bytes()) for p in (key, config)}
+        docs = self.home/"Documents"
+        docs.mkdir()
+        setup.supported.return_value = True
+        self.args.unified = True
+        with patch.object(setup, "run"), patch.object(setup, "watch"), \
+                patch.object(setup, "admin_core", side_effect=ValueError("declined")), \
+                self.assertRaisesRegex(ValueError, "declined"):
+            setup.main(self.guide, self.args)
+        self.assertTrue(setup.existing())
+        self.assertEqual(list(docs.iterdir()), [])
+        self.assertEqual({p: (p.stat().st_ino, p.read_bytes()) for p in before}, before)
+
+    def test_declined_removal_restores_inspector_startup(self):
+        import bash_inspector
+        with patch.object(setup, "run"):
+            setup.main(self.guide, self.args)
+        bash_inspector.preview_startup(self.app, True)
+        startup = self.home/".config/autostart/hearthav-bash-inspector.desktop"
+        before = startup.read_bytes()
+        setup.current_options.return_value = setup.Options(unified=True)
+        self.args.remove = True
+        with patch.object(setup, "admin_core", side_effect=ValueError("declined")), \
+                self.assertRaisesRegex(ValueError, "declined"):
+            setup.main(self.guide, self.args)
+        self.assertTrue(setup.existing())
+        self.assertEqual(startup.read_bytes(), before)
+        with patch.object(setup, "admin_core"):
+            setup.main(self.guide, self.args)
+        self.assertFalse(startup.exists() or setup.existing())
+
+    def test_user_reload_failure_restores_old_monitor_on_update_and_removal(self):
+        with patch.object(setup, "run"):
+            setup.main(self.guide, self.args)
+        unit = setup.unit_path()
+        unit.parent.mkdir(parents=True)
+        unit.write_text(setup.WATCH)
+        setup.current_options.return_value = setup.Options(watch=True)
+        health = self.home/".local/state/hearthav-desktop/status.json"
+        health.write_text(json.dumps(dict(pid=11, phase="Monitoring", updated=time.time(),
+                                         engine="test", signatures=23, database=5, db_time=time.time())))
+        for remove in (False, True):
+            self.args.remove = remove
+            actions = []
+
+            def run(command, problem):
+                if command[0] == setup.SYSTEMCTL:
+                    actions.append(command[2])
+                    if actions == ["disable", "daemon-reload"]:
+                        raise ValueError("reload failed")
+
+            with self.subTest(remove=remove), patch.object(setup, "run", side_effect=run), \
+                    patch.object(setup.subprocess, "check_output", return_value=b"11"), \
+                    patch.object(setup.time, "sleep", side_effect=AssertionError("Unexpected wait")), \
+                    self.assertRaisesRegex(ValueError, "reload failed"):
+                setup.main(self.guide, self.args)
+            self.assertTrue(setup.existing())
+            self.assertEqual(unit.read_text(), setup.WATCH)
+            self.assertEqual(actions, ["disable", "daemon-reload", "daemon-reload", "enable"])
+
+    def test_stopped_or_loading_monitor_is_not_ready(self):
+        health = self.home/".local/state/hearthav-desktop/status.json"
+        health.parent.mkdir(parents=True)
+
+        def status(phase, age=0):
+            health.write_text(json.dumps(dict(pid=11, phase=phase, updated=time.time(), engine="test",
+                                              signatures=23, database=5, db_time=time.time()-age)))
+
+        status("Scanner stopped")
+        phases = iter((("Loading signatures",), ("Monitoring", 72*3600), ("Monitoring", -7200), ("Monitoring",)))
+        with patch.object(setup, "run"), patch.object(setup.subprocess, "check_output", return_value=b"11"), \
+                patch.object(setup.time, "sleep", side_effect=lambda _: status(*next(phases))) as pause:
+            setup.watch(True)
+            self.assertEqual(pause.call_count, 4)
+
+    def test_rollback_restores_app_even_if_new_unit_cannot_stop(self):
+        with patch.object(setup, "run"):
+            setup.main(self.guide, self.args)
+        (self.app/"desktop.py").write_text("old version")
+        self.args.unified = True
+        setup.supported.return_value = True
+
+        def toggle(enable):
+            if enable:
+                path = setup.unit_path()
+                path.parent.mkdir(parents=True)
+                path.write_text(setup.WATCH)
+                raise ValueError("activation failure")
+            raise ValueError("shutdown failure")
+
+        with patch.object(setup, "run"), patch.object(setup, "watch", side_effect=toggle), \
+                self.assertRaisesRegex(ValueError, "shutdown failure"):
+            setup.main(self.guide, self.args)
         self.assertEqual((self.app/"desktop.py").read_text(), "old version")
         self.assertTrue(setup.existing())
 
@@ -214,6 +491,41 @@ class Install(unittest.TestCase):
         self.assertIn("steam.py", self.entry.read_text())
         self.assertTrue(setup.existing())
 
+    def test_steam_does_not_reuse_native_services(self):
+        setup.preflight.return_value = ("steam", "SteamOS")
+        for before in (setup.Options(watch=True), setup.Options(unified=True)):
+            setup.current_options.return_value = before
+            with self.subTest(before=before), patch.object(setup, "existing", return_value=True), \
+                    patch.object(setup, "install") as install, self.assertRaisesRegex(ValueError, "native"):
+                setup.main(self.guide, self.args)
+            install.assert_not_called()
+        setup.service.assert_not_called()
+
+    def test_desktop_icon_switches_launchers_and_rolls_back(self):
+        self.app.mkdir(parents=True)
+        (self.app/setup.MARKER).write_text(setup.STAMP)
+        self.entry.parent.mkdir()
+        self.entry.write_text(setup.shortcut(True))
+        setup.desktop_path().parent.mkdir()
+        setup.change_icon(True, True)
+        setup.current_options.return_value = setup.Options(desktop=True)
+        setup.supported.return_value = True
+        self.args.unified = True
+        with patch.object(setup, "run"), patch.object(setup, "watch"), \
+                patch.object(setup, "admin_core", side_effect=ValueError("rollback")), \
+                self.assertRaisesRegex(ValueError, "rollback"):
+            setup.main(self.guide, self.args)
+        self.assertEqual(setup.desktop_path().read_text(), setup.shortcut(True))
+        self.args.scanner_only, self.args.unified = True, False
+        with patch.object(setup, "run"):
+            setup.main(self.guide, self.args)
+        self.assertEqual(setup.desktop_path().read_text(), setup.shortcut(False))
+        # The launcher changed independently after the initial inspection.
+        setup.desktop_path().write_text("local edit")
+        with self.assertRaisesRegex(ValueError, "shortcut changed"):
+            setup.change_icon(False, False)
+        self.assertEqual(setup.desktop_path().read_text(), "local edit")
+
     def test_never_replace_or_remove_unrecognized_files(self):
         self.app.mkdir(parents=True)
         self.args.remove = True
@@ -236,6 +548,50 @@ class Install(unittest.TestCase):
 
 
 class Bundle(unittest.TestCase):
+    def test_failed_core_publish_does_not_leave_an_unowned_temporary_file(self):
+        with tempfile.TemporaryDirectory() as work:
+            binary, config = Path(work)/"bin", Path(work)/"config"
+            target = binary/"worker"
+            with patch.multiple(core, BIN=binary, CONFIG=config, PROGRAMS=(target,),
+                                FILES=(target,), SETTINGS=(), RECEIPT=config/"receipt"), \
+                    patch.object(core, "system"), patch.object(core, "command"):
+                for operation in ("fchmod", "replace"):
+                    with self.subTest(operation=operation), patch.object(
+                            core.os, operation, side_effect=OSError("I/O error")), self.assertRaises(OSError):
+                        core.publish({target: b"test"})
+                    self.assertEqual(list(binary.iterdir()), [])
+                    core.publish({})
+                    self.assertFalse(binary.exists() or config.exists())
+                    core.publish({target: b"retry"})
+                    self.assertEqual(target.read_bytes(), b"retry")
+                    core.publish({})
+
+    def test_failed_recovery_stop_restores_previous_service_state(self):
+        previous = {"previous": b"fixture"}
+        for active, enabled in product((False, True), repeat=2):
+            def system(action, *args, **kwargs):
+                if action == "stop" and kwargs.get("check", True):
+                    raise ValueError("stop failed")
+                return Mock(returncode=int(not {"is-enabled": enabled, "is-active": active}.get(action, True)))
+
+            with self.subTest(active=active, enabled=enabled), patch.object(
+                    core.pwd, "getpwuid", return_value=Mock(pw_dir="/home/pat", pw_name="pat")), patch.object(
+                    core.pwd, "getpwnam", side_effect=KeyError), patch.object(os.path, "lexists", return_value=False), \
+                    patch.object(core, "inventory", return_value=previous), patch.object(
+                    core, "system", side_effect=system) as commands, patch.object(core, "publish") as publish:
+                with self.assertRaisesRegex(ValueError, "stop failed"):
+                    core.change("remove", 1000)
+                publish.assert_not_called()
+                self.assertEqual(call("enable", core.SERVICE) in commands.call_args_list, enabled)
+                self.assertEqual(call("start", core.SERVICE) in commands.call_args_list, active)
+                # Simulate a later failure after the stop succeeded.
+                commands.side_effect = lambda action, *args, **kw: system(action, check=False)
+                publish.side_effect = (ValueError("publish failed"), None)
+                with patch.object(core, "firewall_handle", return_value=None), self.assertRaisesRegex(
+                        ValueError, "publish failed"):
+                    core.change("remove", 1000)
+                publish.assert_called_with(previous, enabled=enabled, active=active)
+
     def test_core_is_pinned_to_fixed_paths_sizes_and_hashes(self):
         parts = [str(i).encode() for i in range(len(core.FILES))]
         pins = [(len(data), core.digest(data)) for data in parts]

@@ -231,8 +231,10 @@ def run(args, problem, *, timeout=1200, cwd="/"):
 
 
 def service(query, unit):
-    return subprocess.run([SYSTEMCTL, query, "--quiet", unit], cwd="/", timeout=15,
-                          stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    result = subprocess.run([SYSTEMCTL, query, unit], cwd="/", timeout=15,
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    # A static service may be triggered by a timer without being a boot job.
+    return result.returncode == 0 and (query != "is-enabled" or result.stdout.strip() == b"enabled")
 
 
 def missing(kind, unified=False):
@@ -262,16 +264,19 @@ def native_plan(kind, unified=False):
 def update_plan():
     # Debian 13 can enable BOTH the daemon and the boot/daily job on package
     # installation. They compete for the same log lock, including at reboot.
-    if (service("is-enabled", UPDATER) and service("is-enabled", TIMER)
-            and service("is-enabled", ONCE)):
-        return [[SYSTEMCTL, "disable", "--now", TIMER, ONCE],
+    enabled = service("is-enabled", UPDATER)
+    jobs = [unit for unit in (TIMER, ONCE) if service("is-enabled", unit)]
+    if TIMER not in jobs and service("is-active", TIMER):
+        raise ValueError("A temporary FreshClam timer is active. Check its schedule before trying again.")
+    if enabled and jobs:
+        return [[SYSTEMCTL, "disable", "--now", *jobs],
                 [SYSTEMCTL, "start", UPDATER]]
-    if not (service("is-enabled", UPDATER) and service("is-active", UPDATER)):
-        if service("is-active", TIMER) or service("is-enabled", TIMER):
-            if not scheduled_updates():
-                raise ValueError("The scheduled FreshClam updater isn’t ready. Check it before running setup again.")
-        else:
-            return [[SYSTEMCTL, "enable", "--now", UPDATER]]
+    active = service("is-active", UPDATER)
+    if jobs:
+        if enabled or active or not scheduled_updates():
+            raise ValueError("Check the scheduled FreshClam updater and any competing services before trying again.")
+    elif not (enabled and active):
+        return [[SYSTEMCTL, "enable", "--now", UPDATER]]
     return []
 
 
@@ -296,6 +301,8 @@ def prepare_native(guide, commands):
     # The package manager may have provisioned or started a different set of units.
     for command in update_plan() if packages else commands:
         authorize(command)
+    if update_plan():
+        raise ValueError("FreshClam still needs attention. Check its startup settings before trying again.")
     guide.step("Waiting for the first threat list. This can take up to ten minutes…")
     for _ in range(120):
         if not service("is-active", UPDATER) and not scheduled_updates():
@@ -379,7 +386,7 @@ def current_options(installed):
 
 def supported(kind):
     return (kind != "steam" and PAYLOAD.is_file() and platform.machine() == "x86_64"
-            and 1000 <= os.getuid() <= 59999 and Path("/sys/kernel/btf/vmlinux").exists()
+            and core.desktop_account(os.getuid()) and Path("/sys/kernel/btf/vmlinux").exists()
             and Path("/sys/fs/cgroup/cgroup.controllers").exists())
 
 
@@ -402,6 +409,7 @@ def watch(enable):
     unit = unit_path()
     problem = "Couldn’t change background checks. Sign in to your desktop and run setup again."
     if enable:
+        from scanner import current_definitions
         check_folder(unit.parent)
         unit.parent.mkdir(parents=True, exist_ok=True)
         with unit.open("x") as out:
@@ -411,19 +419,46 @@ def watch(enable):
         # Wait for the actual scanner, not just a successful service start.
         status = Path.home()/".local/state/hearthav-desktop/status.json"
         for _ in range(120):
-            if status.is_file():
-                data = json.loads(status.read_bytes())
-                if data.get("engine") and data.get("pid") and 0 <= time.time()-data["updated"] < 30:
-                    pid = subprocess.check_output([SYSTEMCTL, "--user", "show", "-p", "MainPID",
-                                                   "--value", UNIT], timeout=10)
-                    if int(pid) == data["pid"]:
-                        return
+            try:
+                data = json.loads(guard.read_file(status, 1024*1024, os.getuid(), 0o600))
+            except (FileNotFoundError, ValueError, RecursionError):
+                data = None  # An old status can be replaced by the first new report.
+            if (isinstance(data, dict) and data.get("phase") == "Monitoring" and data.get("engine")
+                    and all(type(data.get(key)) is int and data[key] > 0 for key in ("pid", "signatures", "database"))
+                    and current_definitions(data.get("db_time"))
+                    and guard.fresh(data, "updated", 30, time.time())):
+                pid = subprocess.check_output([SYSTEMCTL, "--user", "show", "-p", "MainPID",
+                                               "--value", UNIT], timeout=10)
+                if int(pid) == data["pid"]:
+                    return
             time.sleep(1)
         raise ValueError("Background checks didn’t start. Close any running copy of HearthAV and try again.")
     elif unit.exists() and unit.read_text() == WATCH:
         run([SYSTEMCTL, "--user", "disable", "--now", UNIT], problem)
         unit.unlink()
         run([SYSTEMCTL, "--user", "daemon-reload"], problem)
+
+
+def icon_is_steam():
+    # Downloads and compilation may take minutes after the initial folder check.
+    icon = desktop_path()
+    check_folder(icon.parent)
+    if icon.lstat().st_uid == os.getuid():
+        data = guard.read_file(icon, 16*1024)
+        for edition in (False, True):
+            if data == shortcut(edition).encode():
+                return edition
+    raise ValueError(f"The desktop shortcut changed during setup. Check {icon} before continuing.")
+
+
+def suspend_watch():
+    """Stop the previous monitor without losing its unit on a failed reload."""
+    try:
+        watch(False)
+    except BaseException:
+        if not os.path.lexists(unit_path()):
+            watch(True)
+        raise
 
 
 def change_icon(enable, steam_os):
@@ -434,6 +469,9 @@ def change_icon(enable, steam_os):
             out.write(shortcut(steam_os))
         icon.chmod(0o700)
     else:
+        current = icon_is_steam()
+        if steam_os is not None and current != steam_os:
+            raise ValueError("The desktop shortcut changed. Check it before continuing.")
         icon.unlink()
 
 
@@ -443,8 +481,12 @@ def publish(guide, work, app, steam_os, before, after):
     entry.write_text(shortcut(steam_os))
     installed = existing()
     previous = SHORTCUT.read_bytes() if SHORTCUT.exists() else None
+    old_steam = before.desktop and icon_is_steam()
+    icon_removed = icon_added = False
+    state = Path.home() / ".local/state/hearthav-desktop"
+    created = set()
     if before.watch:
-        watch(False)
+        suspend_watch()
     try:
         if installed:
             APP.rename(old)
@@ -453,11 +495,15 @@ def publish(guide, work, app, steam_os, before, after):
         if not steam_os:
             try:
                 import deception
-                deception.provision(Path.home(), Path.home() / ".local/state/hearthav-desktop")
+                deception.provision(Path.home(), state, created=created)
             except (OSError, ValueError):
                 pass
-        if before.desktop != after.desktop:
-            change_icon(after.desktop, steam_os)
+        if before.desktop and (not after.desktop or old_steam != steam_os):
+            change_icon(False, old_steam)
+            icon_removed = True
+        if after.desktop and (not before.desktop or old_steam != steam_os):
+            change_icon(True, steam_os)
+            icon_added = True
         if after.watch:
             guide.step("Starting background checks for your account…")
             watch(True)
@@ -465,18 +511,26 @@ def publish(guide, work, app, steam_os, before, after):
         if after.unified or before.unified:
             admin_core(guide, after.unified)
     except BaseException:
-        if after.watch and unit_path().exists():
-            watch(False)
-        if before.desktop != after.desktop and desktop_path().exists() == after.desktop:
-            change_icon(before.desktop, steam_os)
-        if not app.exists() and APP.exists():
-            APP.rename(app)
-        if old.exists():
-            old.rename(APP)
-        if previous is None:
-            SHORTCUT.unlink(missing_ok=True)
-        elif not entry.exists():
-            SHORTCUT.write_bytes(previous)
+        # Restore the app before the temporary staging directory disappears,
+        # even when systemd cannot stop the replacement monitor.
+        try:
+            if after.watch and unit_path().exists():
+                watch(False)
+        finally:
+            if not app.exists() and APP.exists():
+                APP.rename(app)
+            if old.exists():
+                old.rename(APP)
+            if created:
+                deception.cleanup(state, only=created)
+            if previous is None:
+                SHORTCUT.unlink(missing_ok=True)
+            elif not entry.exists():
+                SHORTCUT.write_bytes(previous)
+            if icon_added:
+                change_icon(False, steam_os)
+            if icon_removed:
+                change_icon(True, old_steam)
         if before.watch:
             watch(True)
         raise
@@ -517,19 +571,27 @@ def remove(guide, before):
     if not guide.message(note, action="Remove HearthAV"):
         return
     import bash_inspector
-    bash_inspector.preview_startup(APP, False)
     guide.step("Removing HearthAV…")
-    if before.watch:
-        watch(False)
+    startup = Path.home()/".config/autostart/hearthav-bash-inspector.desktop"
+    had_startup = os.path.lexists(startup)
+    bash_inspector.preview_startup(APP, False)
+    suspended = False
     try:
+        if before.watch:
+            suspend_watch()
+            suspended = True
         if before.unified:
             admin_core(guide, False)
     except BaseException:
-        if before.watch:
-            watch(True)
+        try:
+            if suspended:
+                watch(True)
+        finally:
+            if had_startup:
+                bash_inspector.preview_startup(APP, True)
         raise
     if before.desktop:
-        change_icon(False, False)
+        change_icon(False, None)
     SHORTCUT.unlink(missing_ok=True)
     try:
         import deception
@@ -553,6 +615,9 @@ def main(guide, args):
     if args.remove:
         return remove(guide, before)
     kind, name = preflight()
+    if kind == "steam" and (before.watch or before.unified):
+        raise ValueError("This account still has native HearthAV services. Remove those on the original "
+                         "Linux installation before setting up the SteamOS scanner.")
     available = supported(kind)
     options = Options(**vars(before)) if installed else Options(available, available)
     if getattr(args, "scanner_only", False):

@@ -23,6 +23,7 @@ Privacy boundary: Never store raw file contents or expose secret decoy paths
 in alerts, status.json, or redacted audit exports.
 """
 from collections import OrderedDict, deque
+from contextlib import ExitStack, contextmanager, suppress
 import ctypes
 import hashlib
 import hmac
@@ -694,41 +695,117 @@ def _load_manifest(state_dir: Path, key: bytes) -> dict | None:
         return None
 
 
-def _create_exclusive(path: Path, content: bytes, mode: int) -> tuple[int, int] | None:
+@contextmanager
+def _decoy_parent(home: Path, path: Path):
+    """Prepare only real directories beneath the selected home."""
+    import scanner as _sc
+    relative = path.parent.relative_to(home)
+    if ".." in relative.parts:
+        raise ValueError("Unexpected decoy directory")
+    with ExitStack() as stack:
+        parent = _sc.pinned(home)
+        stack.callback(os.close, parent)
+        for name in relative.parts:
+            with suppress(FileExistsError):
+                os.mkdir(name, 0o700, dir_fd=parent)
+            flags = os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+            parent = os.open(name, flags, dir_fd=parent)
+            stack.callback(os.close, parent)
+        yield parent
+
+
+def _filesystem_id(fd: int) -> int:
+    """Record the pinned filesystem when available. Zero never permits rebinding."""
+    try:
+        return os.fstatvfs(fd).f_fsid
+    except (OSError, AttributeError):
+        return 0
+
+
+def _create_exclusive(home: Path, path: Path, content: bytes, mode: int) -> tuple[int, int, int, int] | None:
     """Create a decoy file exclusively (O_CREAT|O_EXCL|O_NOFOLLOW). Never overwrite."""
     try:
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    except OSError:
-        return None
-    try:
-        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC, mode)
-    except FileExistsError:
-        return None
+        with _decoy_parent(home, path) as parent:
+            flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC
+            fd = os.open(path.name, flags, mode, dir_fd=parent)
     except OSError:
         return None
     try:
         os.fchmod(fd, mode)
-        os.write(fd, content)
+        if os.write(fd, content) != len(content):
+            raise OSError("Incomplete decoy write")
         st = os.fstat(fd)
-        return st.st_dev, st.st_ino
+        return st.st_dev, st.st_ino, st.st_ctime_ns, _filesystem_id(fd)
     finally:
         os.close(fd)
 
 
-def _file_identity(path: Path) -> tuple[int, int] | None:
+def _record_matches(item: dict, st: os.stat_result, *, fsid: int | None = None) -> bool:
+    # Btrfs can assign a different device number to a subvolume on reboot.
+    # Only the managed-file path supplies a pinned fsid and verifies the digest.
+    if fsid is not None and item.get("fsid") and item["fsid"] != fsid:
+        return False
+    if item.get("dev") != st.st_dev:
+        if (not fsid or item.get("fsid") != fsid or type(item.get("dev")) is not int
+                or type(item.get("ctime_ns")) is not int or item.get("managed") is not True):
+            return False
+    # Older manifests recorded only the device and inode. Also bind new
+    # entries to ctime so that inode reuse and permission changes retire them.
+    return (stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid() and st.st_nlink == 1
+            and st.st_ino == item.get("ino")
+            and item.get("ctime_ns", st.st_ctime_ns) == st.st_ctime_ns)
+
+
+def _current_record(item: dict) -> bool:
     try:
-        st = path.lstat()
-        if stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid():
-            return st.st_dev, st.st_ino
+        return _record_matches(item, Path(item["path"]).lstat())
     except OSError:
-        pass
-    return None
+        return False
+
+
+@contextmanager
+def _managed_file(item: dict, *, update: bool = False):
+    """Check one bounded, single-link file before any update or removal."""
+    import scanner as _sc
+    if item.get("managed") is not True or item.get("role") not in ("ssh_cred", "config_cred", "doc_ransom"):
+        raise ValueError("Not a managed decoy")
+    path = Path(item["path"])
+    with ExitStack() as stack:
+        parent = _sc.pinned(path.parent)
+        stack.callback(os.close, parent)
+        pin = os.open(path.name, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent)
+        stack.callback(os.close, pin)
+        st = os.fstat(pin)
+        fsid = _filesystem_id(pin)
+        if not _record_matches(item, st, fsid=fsid) or st.st_size > 65536:
+            raise ValueError("Decoy identity changed")
+        flags = os.O_RDWR if update else os.O_RDONLY
+        fd = os.open(f"/proc/self/fd/{pin}", flags | os.O_CLOEXEC | os.O_NONBLOCK)
+        stack.callback(os.close, fd)
+        raw = os.pread(fd, st.st_size + 1, 0)
+        if (len(raw) != st.st_size or hashlib.sha256(raw).hexdigest() != item.get("sha256")
+                or _sc.stamp(os.fstat(fd)) != _sc.stamp(st)
+                or _sc.stamp(path.lstat()) != _sc.stamp(st)
+                or _sc.stamp(os.stat(path.name, dir_fd=parent, follow_symlinks=False)) != _sc.stamp(st)):
+            raise ValueError("Decoy changed")
+        # Migrate legacy records and refresh the live device only after all
+        # checks succeed. Provisioning persists the authenticated manifest.
+        item.update(dev=st.st_dev, ctime_ns=st.st_ctime_ns, fsid=fsid)
+        yield fd, parent
+
+
+def _untouched(item: dict) -> bool:
+    try:
+        with _managed_file(item):
+            return True
+    except (OSError, ValueError):
+        return False
 
 
 # ---------------------------------------------------------------------------
 # Standard Installation Provisioner & Clean Uninstaller
 # ---------------------------------------------------------------------------
-def provision(home: Path | None = None, state_dir: Path | None = None) -> dict:
+def provision(home: Path | None = None, state_dir: Path | None = None, *, created: set | None = None) -> dict:
     """Idempotently provision per-host Kerckhoffs-secure traps for standard install.
 
     - Never overwrites existing user files.
@@ -752,18 +829,23 @@ def provision(home: Path | None = None, state_dir: Path | None = None) -> dict:
     # Per-host hidden Unix socket path (stored under private cache, unpredictable name)
     if not manifest.get("unix_socket"):
         sock_tag = _derive_hex(key, "unix-sock", 10)
-        sock_dir = home / ".cache"
-        sock_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        manifest["unix_socket"] = str(sock_dir / f".session-sync-{sock_tag}.sock")
+        sock_path = home / ".cache" / f".session-sync-{sock_tag}.sock"
+        try:
+            with _decoy_parent(home, sock_path):
+                manifest["unix_socket"] = str(sock_path)
+        except OSError:
+            manifest["unix_socket"] = ""
 
     # Reserve a random high loopback port hint (re-bound dynamically at monitor startup)
     if not manifest.get("tcp_port"):
         port_seed = int.from_bytes(_derive(key, "tcp-port", 2), "big")
         manifest["tcp_port"] = 35000 + (port_seed % 24000)
 
-    existing_roles = {item.get("role") for item in manifest.get("decoys", []) if _file_identity(Path(item["path"]))}
-    # Keep only still-valid entries or newly created ones
-    decoys = [item for item in manifest.get("decoys", []) if Path(item["path"]).exists()]
+    # Never adopt an unrelated replacement or an edited file as another trap.
+    decoys = [item for item in manifest.get("decoys", []) if _untouched(item)]
+    retained = len(decoys)
+    existing_roles = {item["role"] for item in decoys}
+    manifest["zombies"] = [item for item in manifest.get("zombies", []) if _current_record(item)]
 
     ssh_tag = _derive_hex(key, "ssh-key-name", 6)
     cfg_tag = _derive_hex(key, "cfg-dir", 6)
@@ -773,7 +855,8 @@ def provision(home: Path | None = None, state_dir: Path | None = None) -> dict:
     #    unused by default ssh client, swept by infostealers/LinPEAS/AI-APTs).
     if "ssh_cred" not in existing_roles:
         ssh_path = home / ".ssh" / f"id_ed25519_{ssh_tag}"
-        ident = _create_exclusive(ssh_path, _ssh_decoy_content(key, endpoint), 0o600)
+        content = _ssh_decoy_content(key, endpoint)
+        ident = _create_exclusive(home, ssh_path, content, 0o600)
         if ident is not None:
             decoys.append({
                 "role": "ssh_cred",
@@ -781,7 +864,9 @@ def provision(home: Path | None = None, state_dir: Path | None = None) -> dict:
                 "path": str(ssh_path),
                 "dev": ident[0],
                 "ino": ident[1],
-                "sha256": hashlib.sha256(ssh_path.read_bytes()).hexdigest(),
+                "ctime_ns": ident[2],
+                "fsid": ident[3],
+                "sha256": hashlib.sha256(content).hexdigest(),
                 "managed": True,
             })
 
@@ -789,7 +874,7 @@ def provision(home: Path | None = None, state_dir: Path | None = None) -> dict:
     if "config_cred" not in existing_roles:
         cfg_path = home / ".local/share" / f".sync-profile-{cfg_tag}" / "credentials.conf"
         content = _cred_config_content(key, manifest["tcp_port"], manifest["unix_socket"])
-        ident = _create_exclusive(cfg_path, content, 0o600)
+        ident = _create_exclusive(home, cfg_path, content, 0o600)
         if ident is not None:
             decoys.append({
                 "role": "config_cred",
@@ -797,6 +882,8 @@ def provision(home: Path | None = None, state_dir: Path | None = None) -> dict:
                 "path": str(cfg_path),
                 "dev": ident[0],
                 "ino": ident[1],
+                "ctime_ns": ident[2],
+                "fsid": ident[3],
                 "sha256": hashlib.sha256(content).hexdigest(),
                 "managed": True,
             })
@@ -807,7 +894,7 @@ def provision(home: Path | None = None, state_dir: Path | None = None) -> dict:
         doc_name = _sample_organic_doc_name(docs_dir, key)
         doc_path = docs_dir / doc_name
         content = _pdf_decoy_content(key)
-        ident = _create_exclusive(doc_path, content, 0o644)
+        ident = _create_exclusive(home, doc_path, content, 0o644)
         if ident is not None:
             decoys.append({
                 "role": "doc_ransom",
@@ -815,17 +902,21 @@ def provision(home: Path | None = None, state_dir: Path | None = None) -> dict:
                 "path": str(doc_path),
                 "dev": ident[0],
                 "ino": ident[1],
+                "ctime_ns": ident[2],
+                "fsid": ident[3],
                 "sha256": hashlib.sha256(content).hexdigest(),
                 "managed": True,
             })
 
     manifest["decoys"] = decoys
     _save_manifest(state_dir, key, manifest)
+    if created is not None:
+        created.update((item["path"], item["dev"], item["ino"]) for item in decoys[retained:])
     return manifest
 
 
-def cleanup(state_dir: Path | None = None) -> int:
-    """Remove only untouched HearthAV-created decoys and socket on uninstall."""
+def cleanup(state_dir: Path | None = None, *, only: set | None = None) -> int:
+    """Remove untouched decoys, optionally restricted to one install's creations."""
     import scanner as _sc
     state_dir = Path(state_dir) if state_dir is not None else _sc.STATE
     try:
@@ -837,31 +928,14 @@ def cleanup(state_dir: Path | None = None) -> int:
         return 0
     removed = 0
     for item in manifest.get("decoys", []):
-        if not item.get("managed"):
+        if only is not None and (item["path"], item["dev"], item["ino"]) not in only:
             continue
-        p = Path(item["path"])
         try:
-            st = p.lstat()
-            if stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid():
-                if hashlib.sha256(p.read_bytes()).hexdigest() == item.get("sha256"):
-                    p.unlink()
-                    removed += 1
-                    # Remove empty private parent dir if it was ours
-                    if item.get("role") == "config_cred":
-                        try:
-                            p.parent.rmdir()
-                        except OSError:
-                            pass
-        except OSError:
+            with _managed_file(item) as (_, parent):
+                os.unlink(Path(item["path"]).name, dir_fd=parent)
+                removed += 1
+        except (OSError, ValueError):
             continue
-    sock = manifest.get("unix_socket")
-    if sock:
-        try:
-            st = Path(sock).lstat()
-            if stat.S_ISSOCK(st.st_mode) and st.st_uid == os.getuid():
-                Path(sock).unlink()
-        except OSError:
-            pass
     return removed
 
 
@@ -871,10 +945,10 @@ def retire_credential(path: Path, state_dir: Path | None = None) -> dict:
     state_dir = Path(state_dir) if state_dir is not None else _sc.STATE
     target = Path(path).expanduser().resolve(strict=True)
     st = target.lstat()
-    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid():
-        raise ValueError("Retired credential trap must be a regular file owned by your account.")
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1:
+        raise ValueError("Retired credential trap must be one unshared regular file owned by your account.")
     key = _ensure_host_key(state_dir)
-    manifest = _load_manifest(state_dir, key) or provision(state_dir=state_dir)
+    manifest = _load_manifest(state_dir, key) or {"created_at": int(time.time()), "decoys": []}
     zombies = [z for z in manifest.get("zombies", []) if z.get("path") != str(target)]
     entry = {
         "role": "zombie_cred",
@@ -882,6 +956,7 @@ def retire_credential(path: Path, state_dir: Path | None = None) -> dict:
         "path": str(target),
         "dev": st.st_dev,
         "ino": st.st_ino,
+        "ctime_ns": st.st_ctime_ns,
         "managed": False,
     }
     zombies.append(entry)
@@ -1004,6 +1079,19 @@ def _attribute_loopback_peer(local_port: int, peer_port: int) -> tuple[int | Non
 # ---------------------------------------------------------------------------
 # Continuous Low-Overhead Deception Manager (Integrated Into monitor.py)
 # ---------------------------------------------------------------------------
+def _socket_identity(path: Path) -> tuple[int, int, int]:
+    st = path.lstat()
+    if not stat.S_ISSOCK(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1:
+        raise OSError("Unexpected local socket")
+    return st.st_dev, st.st_ino, st.st_ctime_ns
+
+
+def _remove_socket(path: Path, identity: tuple[int, int, int] | None) -> None:
+    with suppress(OSError):
+        if identity is not None and _socket_identity(path) == identity:
+            path.unlink()
+
+
 class DeceptionManager:
     """Manages all 5 Kerckhoffs-secure deception pillars inside monitor.py.
 
@@ -1039,17 +1127,19 @@ class DeceptionManager:
         self.last_cold_rearm = 0.0
         self.last_recon_check = 0.0
         self.recon_reported: dict[tuple[int, str], float] = {}
-        self.self_read_until = 0.0
 
         self.tcp_sock: socket.socket | None = None
         self.unix_sock: socket.socket | None = None
         self.tcp_port = 0
         self.unix_path = ""
+        self._unix_identity = None
 
-        self._arm_manifest_watches()
-        self._arm_meta_watches()
+        # Finish writing endpoints and metadata before installing watches.
+        # Monitor our final files without treating setup as a mutation.
         if active_sockets:
             self._start_active_listeners()
+        self._arm_manifest_watches()
+        self._arm_meta_watches()
 
     def set_sensitivity(self, sensitivity: str) -> None:
         self.engine.set_sensitivity(sensitivity)
@@ -1069,7 +1159,7 @@ class DeceptionManager:
     def _arm_manifest_watches(self) -> None:
         for item in self.manifest.get("decoys", []) + self.manifest.get("zombies", []):
             p = Path(item["path"])
-            if not p.exists():
+            if not _current_record(item):
                 continue
             pillar = item.get("pillar", PILLAR_CREDENTIAL)
             mask = RANSOM_WATCH_MASK if pillar == PILLAR_CANARY_MUTATION else CRED_WATCH_MASK
@@ -1095,6 +1185,8 @@ class DeceptionManager:
 
     def _start_active_listeners(self) -> None:
         # 1. Per-host loopback TCP canary socket (prefer manifest port, fallback ephemeral)
+        s = None
+        changed = False
         try:
             s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -1107,45 +1199,73 @@ class DeceptionManager:
             s.listen(8)
             self.tcp_port = s.getsockname()[1]
             self.tcp_sock = s
-            # Sync port back to credentials.conf decoy if ephemeral fallback changed it
             if self.tcp_port != preferred:
                 self.manifest["tcp_port"] = self.tcp_port
-                self._sync_endpoint_in_cred_decoy()
+                changed = True
         except OSError:
-            self.tcp_sock = None
+            if s is not None:
+                with suppress(OSError):
+                    s.close()
 
         # 2. Per-host hidden Unix domain canary socket
         sock_path = self.manifest.get("unix_socket")
         if sock_path:
             p = Path(sock_path)
+            u = identity = None
             try:
-                if p.exists():
-                    st = p.lstat()
-                    if stat.S_ISSOCK(st.st_mode) and st.st_uid == os.getuid():
-                        p.unlink()
-                p.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                u = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                u.setblocking(False)
-                u.bind(str(p))
-                os.chmod(p, 0o600)
+                # An existing endpoint might belong to another running process.
+                if os.path.lexists(p):
+                    p = p.with_name(f".session-sync-{secrets.token_hex(5)}.sock")
+                with _decoy_parent(self.home, p):
+                    u = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    u.setblocking(False)
+                    u.bind(str(p))
+                identity = _socket_identity(p)
+                os.chmod(p, 0o600, follow_symlinks=False)
+                secured = _socket_identity(p)
+                if secured[:2] != identity[:2]:
+                    raise OSError("Local socket changed")
+                identity = secured
                 u.listen(8)
                 self.unix_sock = u
                 self.unix_path = str(p)
-            except OSError:
-                self.unix_sock = None
+                self._unix_identity = identity
+                if self.unix_path != sock_path:
+                    self.manifest["unix_socket"] = self.unix_path
+                    changed = True
+            except (OSError, ValueError, NotImplementedError):
+                if u is not None:
+                    with suppress(OSError):
+                        u.close()
+                _remove_socket(p, identity)
+        if changed:
+            self._sync_endpoint_in_cred_decoy()
 
     def _sync_endpoint_in_cred_decoy(self) -> None:
-        self.self_read_until = time.monotonic() + 1.0
+        port = self.manifest["tcp_port"]
         for item in self.manifest.get("decoys", []):
-            if item.get("role") == "config_cred" and item.get("managed"):
-                p = Path(item["path"])
-                try:
-                    content = _cred_config_content(self.key, self.tcp_port, self.manifest.get("unix_socket", ""))
-                    _safe_write_private(p, content, 0o600)
-                    item["sha256"] = hashlib.sha256(content).hexdigest()
-                    _save_manifest(self.state_dir, self.key, self.manifest)
-                except OSError:
-                    pass
+            if item.get("role") == "config_cred":
+                content = _cred_config_content(self.key, port, self.manifest.get("unix_socket", ""))
+            elif item.get("role") == "ssh_cred":
+                content = _ssh_decoy_content(self.key, f"127.0.0.1:{port}")
+            else:
+                continue
+            digest = hashlib.sha256(content).hexdigest()
+            if item.get("sha256") == digest:
+                continue
+            try:
+                # Write only through the checked descriptor, never replace
+                # the current pathname with an unconditional rename.
+                with _managed_file(item, update=True) as (fd, _):
+                    if os.pwrite(fd, content, 0) != len(content):
+                        raise OSError("Incomplete endpoint update")
+                    os.ftruncate(fd, len(content))
+                    item["ctime_ns"] = os.fstat(fd).st_ctime_ns
+                    item["sha256"] = digest
+            except (OSError, ValueError):
+                continue
+        with suppress(OSError):
+            _save_manifest(self.state_dir, self.key, self.manifest)
 
     def select_fds(self) -> list[int]:
         """Return non-blocking kernel FDs to include in monitor.py's select() loop."""
@@ -1232,7 +1352,15 @@ class DeceptionManager:
         slots = MAX_COLD_REAL - len(self.armed_cold)
         for _rank, path_str in scored[:max(0, slots)]:
             p = Path(path_str)
-            if not p.exists():
+            dev, ino, mtime = self.cold_candidates[path_str]
+            try:
+                st = p.lstat()
+            except OSError:
+                self.cold_candidates.pop(path_str, None)
+                continue
+            if (not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid()
+                    or (st.st_dev, st.st_ino, st.st_mtime) != (dev, ino, mtime)
+                    or time.time() - max(st.st_mtime, st.st_atime) < COLD_AGE_SECONDS):
                 self.cold_candidates.pop(path_str, None)
                 continue
             meta = {
@@ -1260,13 +1388,12 @@ class DeceptionManager:
             return
         if mask & IN_IGNORED:
             self.wd_map.pop(wd, None)
+            if meta["pillar"] == PILLAR_COLD_REAL:
+                self.armed_cold.pop(str(meta["path"]), None)
+                self.cold_candidates.pop(str(meta["path"]), None)
             return
         pillar = meta["pillar"]
         path: Path = meta["path"]
-
-        # Suppress our own brief manifest writes
-        if pillar == PILLAR_META_RECON and now <= self.self_read_until:
-            return
 
         is_mutation = bool(mask & MUTATION_MASK)
         is_read = bool(mask & READ_MASK)
@@ -1572,12 +1699,9 @@ class DeceptionManager:
                     pass
                 setattr(self, attr, None)
         if self.unix_path:
-            try:
-                p = Path(self.unix_path)
-                if p.exists() and stat.S_ISSOCK(p.lstat().st_mode):
-                    p.unlink()
-            except OSError:
-                pass
+            _remove_socket(Path(self.unix_path), self._unix_identity)
+            self.unix_path = ""
+            self._unix_identity = None
 
 
 # ---------------------------------------------------------------------------

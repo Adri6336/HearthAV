@@ -679,7 +679,7 @@ def session(args):
     with contextlib.ExitStack() as workers:
         info, channel = workers.enter_context(analyzer())
         stats = Walk(lambda fd, key: inspect(channel, fd, key))
-        if not -3600 <= time.time() - info["db_time"] <= 72*3600:
+        if not -3600 <= time.time() - info["db_time"] < 72*3600:
             stats.record("gaps", "definitions", "Database age exceeds 72 hours or clock is incorrect")
         with contextlib.ExitStack() as scope:
             # Never recursively delete this directory. A failed unmount leaves it intact.

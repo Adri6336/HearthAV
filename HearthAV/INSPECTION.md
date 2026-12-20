@@ -2,6 +2,14 @@
 
 **These are review signals.** A heuristic can identify a concerning combination even when ClamAV has no signature for a file. A finding does not establish intent or prove that code ran, that credentials were transferred, or that a file was encrypted. No score or combination in these modules authorizes a quarantine, process pause or system change. The optional execution policy has its own rules.
 
+## Reading a scan result
+
+A signature match, a heuristic review and incomplete coverage can coexist. In the audited source, a parser limit or read failure keeps the result incomplete even when another component found evidence. Rescan after resolving the reported issue. Do not use an incomplete result to clear a file. The background scanner withholds automatic response on incomplete scans.
+
+The Python scanner checks filenames and bounded samples. It can skip additional heuristics after a review. Its standalone gzip, bzip2 and XZ reader can combine up to eight consecutive streams within a shared 512 KiB output cap. The native ClamAV helper has its own parsing and embedded review limits. The fast Rust worker returns only one result. It can prioritize a review even when a limit was reached. Its incomplete reply requests a full scan in the background client. A negative result means the checks performed found no indicator. It cannot certify every byte or every supported file type.
+
+The [audit journal](../research/reports/preview-audit.md) distinguishes the source changes from the signed preview and records which combinations were tested.
+
 ## Why these checks
 
 - [Microsoft’s December 2026 Linux investigation](https://www.microsoft.com/en-us/security/blog/2026/12/01/threat-actors-use-ai-assisted-framework-to-target-linux-systems-cyberstrike/) described rapid activity involving shells, application servers and credentials. HearthAV prioritizes newly observed, higher-risk launches for descriptor and mapping checks. It cannot identify AI authorship.

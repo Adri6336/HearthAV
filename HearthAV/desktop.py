@@ -21,7 +21,7 @@ import events
 import guard
 import preferences
 import vault
-from scanner import HERE, STALE, response_root, safe
+from scanner import HERE, current_definitions, response_root, safe
 
 import alloy
 import bash_inspector
@@ -1721,14 +1721,21 @@ class Window(Gtk.Window):
             scope = "HearthAV is checking common folders for changes."
             advice = ("Closing this window stops background checks." if self.watcher else
                       "The background service runs separately from this window.")
-            if d.get("on_demand") and not hit:
+            if d.get("phase") in ("Scanner stopped", "Stopped"):
+                title = "Background checks have stopped"
+                scope = "New and changed files are not being checked."
+                advice = "Check Activity and restart background checks."
+            elif d.get("phase") != "Monitoring":
+                title = "Getting ready to scan…"
+                scope = "Waiting for the background scanner to start."
+            elif d.get("on_demand") and not hit:
                 title = "Limited background scanning"
                 scope = "Only flagged or incomplete files get a full background scan."
                 advice = "Choose Quick scan to check your usual folders for known threats."
             elif not d.get("engine"):
                 title = "Getting ready to scan…"
                 scope = "Loading the list of known threats. This can take a moment."
-            elif not -3600 <= time.time() - d["db_time"] < STALE:
+            elif not current_definitions(d.get("db_time")):
                 title = "Threat list needs an update"
                 advice = "Check your internet connection and the FreshClam updater before relying on scans."
             elif (d.get("coverage_errors") or d.get("profile_error") or d.get("config_error")
@@ -1803,11 +1810,13 @@ class Window(Gtk.Window):
                                (not SYSTEM_APP and not HOME_ONLY and not d.get("managed")
                                 and not Path("/usr/lib/hearthav").exists() and not d["active"]
                                 and d.get("audit", {}).get("valid") is not False))
-        if (self.watcher and not self.stopping and not self.watch_ready and d.get("active")
-                and d.get("pid") == self.watcher.pid and d.get("engine")):
+        watching = (self.watcher and not self.stopping and d.get("active")
+                    and d.get("pid") == self.watcher.pid and d.get("phase") == "Monitoring")
+        if (watching and not self.watch_ready and d.get("engine")
+                and current_definitions(d.get("db_time"))):
             self.watch_ready = True
             voices.play("activate")
-        if self.watcher and d["active"] and self.result.get_text().startswith("Starting checks."):
+        if watching and self.result.get_text().startswith("Starting checks."):
             self.result.set_text("Keep this window open to watch for changes.")
         self.watch.set_sensitive(not self.stopping)
         self.watch.set_label("Stop watching" if self.watcher else "Start watching")

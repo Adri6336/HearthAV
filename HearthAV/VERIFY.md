@@ -43,7 +43,7 @@ The [original 4.0.0 release](https://github.com/Adri6336/HearthAV/tree/399deee84
 
 ## Build the release files
 
-Start at the root of a trusted Git checkout as an ordinary x86-64 Linux user. Prepare the [desktop](README.md#rebuild-from-source) and [Unified core](UNIFIED.md#build-and-check-without-installing) build dependencies, including the locked Cargo cache. Install `genisoimage` for the tools ISO. The builder copies tracked source files into a new directory, builds the native helpers and desktop package, and uses one Unified core stage for setup and the offline companion. It leaves the checkout and host services alone.
+Start at the root of a trusted Git checkout as an ordinary x86-64 Linux user. Prepare the [desktop](README.md#rebuild-from-source) and [Unified core](UNIFIED.md#build-and-check-without-installing) build dependencies, including the locked Cargo cache. Install `xorriso` for the tools ISO. The builder fixes the volume and file timestamps. Use the same tool versions when comparing rebuilds. The builder copies tracked source files into a new directory, builds the native helpers and desktop package, and uses one Unified core stage for setup and the offline companion. It leaves the checkout and host services alone.
 
 ~~~sh
 work=$(mktemp -d)
@@ -52,5 +52,7 @@ cd "$work/release" || exit 1
 sh HearthAV/install.sh --version
 sh HearthAV/install.sh --check
 ~~~
+
+In a source checkout, run the [offline media regression](core/tests/offline_release.py) on your trusted local build. It compares the extracted ISO to the companion and reader, checks permissions and rebuilds the two files under a different umask and timezone. With the default build command above, use `/usr/bin/python3 -IB HearthAV/core/tests/offline_release.py "$work/release" "$work/release/core-stage"`. If you reused a stage, supply that path instead of `"$work/release/core-stage"`.
 
 To reuse a freshly built and verified `build-core.py --unified` stage from the same sources, pass its directory as the second argument to `build-release.sh`. Review and test the staged artifacts before signing. A maintainer can use `/usr/bin/python3 -IB HearthAV/release-sign.py --sign /protected/location/ed25519.pem` in the new release directory. Keep private keys outside both the checkout and the release directory. For a one-time key generated in memory and discarded, use `--sign ephemeral`. Record the printed public PEM fingerprint with the build version and distribute it independently.

@@ -3,8 +3,11 @@
 """Offline checks for a trusted local build of the desktop and Unified core packages."""
 from pathlib import Path
 import array
+import bz2
+import gzip
 import io
 import json
+import lzma
 import os
 import shutil
 import socket
@@ -13,6 +16,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import generation
@@ -48,6 +52,26 @@ def test_bundle(packages, work):
 
 
 def worker_test(program, work):
+    def tarred(data):
+        with io.BytesIO() as buf:
+            with tarfile.open(fileobj=buf, mode="w") as archive:
+                info = tarfile.TarInfo("report.txt")
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+            return buf.getvalue()
+
+    def stored(data):
+        with io.BytesIO() as buf:
+            with zipfile.ZipFile(buf, "w") as archive:
+                archive.writestr("report.txt", data)
+            return buf.getvalue()
+
+    def with_zip_flag(data, offset, value):
+        # Change both headers in an inert local copy. No key or real data.
+        sample = bytearray(data)
+        sample[offset] = sample[sample.index(b"PK\x01\x02") + offset + 2] = value
+        return sample
+
     with tempfile.TemporaryFile() as file:
         client, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         with client, child, subprocess.Popen([program], stdin=child, env={"RAYON_NUM_THREADS": "1"}) as process:
@@ -56,12 +80,43 @@ def worker_test(program, work):
             def scan(handle, result):
                 fds = array.array("i", [handle.fileno()])
                 client.sendmsg([b"scan"], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, fds)])
-                assert client.recv(64) == result
+                actual = client.recv(64)
+                assert actual == result, (actual, result)
             try:
                 scan(file, b"incomplete")  # writable
                 sample = work/"sample"
+                ordinary = stored(b"hello")
+                compressed = gzip.compress(b"hello", mtime=0)
+                capped = b"0" * (512 * 1024 + 1)
+                xz = lzma.compress(b"hello")
+                bz = bz2.compress(b"hello")
                 for data, verdict in [(b"plain text", b"no-match"),
-                                      (b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE!", b"review")]:
+                                      (b"\x7fELF", b"incomplete"),
+                                      (ordinary, b"no-match"),
+                                      (stored(b""), b"no-match"),
+                                      (with_zip_flag(ordinary, 6, 1), b"incomplete"),
+                                      (with_zip_flag(ordinary, 8, 99), b"incomplete"),
+                                      (stored(capped), b"incomplete"),
+                                      (tarred(b"hello"), b"no-match"),
+                                      (tarred(capped), b"incomplete"),
+                                      (compressed, b"no-match"),
+                                      (compressed[:-4], b"incomplete"),
+                                      (compressed[:12], b"incomplete"),
+                                      (gzip.compress(b"", mtime=0), b"no-match"),
+                                      (compressed * 2, b"no-match"),
+                                      (compressed + compressed[:-3], b"incomplete"),
+                                      (bz, b"no-match"),
+                                      (bz2.compress(b""), b"no-match"),
+                                      (bz[:18], b"incomplete"),
+                                      (bz[:-1], b"incomplete"),
+                                      (xz, b"no-match"),
+                                      (lzma.compress(b""), b"no-match"),
+                                      (xz[:16], b"incomplete"),
+                                      (xz[:-1], b"incomplete"),
+                                      (b"\x28\xb5\x2f\xfd\x20\x00\x01\0\0", b"no-match"),
+                                      (b"\x28\xb5\x2f\xfd\x20\x01\x09\0\0", b"incomplete"),
+                                      (b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE!", b"review"),
+                                      (b"plain text", b"no-match")]:
                     sample.write_bytes(data)
                     with sample.open("rb") as inp:
                         scan(inp, verdict)
@@ -134,6 +189,11 @@ def check(directory, work):
     for verify in guard.verify, guard.verify_core:
         report = verify(tree, os.getuid())
         assert report["manifest"] and not report["failures"], report
+    units = tree/"usr/lib/systemd/system"
+    sources = Path(__file__).resolve().parents[1]/"system"
+    for source in sources.iterdir():
+        if source.suffix in {".service", ".socket", ".slice", ".timer"}:
+            assert (units/source.name).read_bytes() == source.read_bytes(), f"Outdated unit: {source.name}"
     for name in sorted(guard.UNIFIED_COMMANDS):
         text = subprocess.check_output(["readelf", "-hlWd", tree/name], text=True, env={"LC_ALL": "C", "PATH": "/usr/bin"})
         stack = next(row for row in text.splitlines() if "GNU_STACK" in row)

@@ -1,0 +1,631 @@
+{
+  "desktop_version": "4.1.0~rc2~dev6.1",
+  "guests": [
+    {
+      "activated_us": {
+        "hearthd.service": 14798049,
+        "network-pre.target": 14801534,
+        "systemd-user-sessions.service": 19526780
+      },
+      "background_alerts": 2,
+      "boot_ids": [
+        "6d2212c5-20dc-47e7-83b9-61ab08a8b8ef",
+        "a2b0221d-bd0d-43e2-867f-a5cb0b53696e",
+        "bc028616-69d6-48a1-969b-d448c65b96f0"
+      ],
+      "cloud_boot_checks": 2,
+      "definitions_checked_before_and_after_boot": {
+        "bytecode": 339,
+        "daily": 28216,
+        "main": 63
+      },
+      "distro": "ubuntu",
+      "gtk_overview": false,
+      "home_devices": [
+        64769,
+        64769
+      ],
+      "home_fsid": "9107147436976885415",
+      "manual_negative_controls": 2,
+      "manual_signature_hits": 6,
+      "path": "fresh",
+      "protection": [
+        {
+          "core": {
+            "control": true,
+            "file_policy": false,
+            "mode": "cgroup",
+            "partial": false,
+            "pending": false,
+            "preview_count": 0,
+            "profile": "off",
+            "zones_unavailable": false
+          },
+          "counts": {
+            "checked": 11
+          },
+          "coverage_errors": 0,
+          "database": 28216,
+          "engine": "1.5.5",
+          "event_losses": 0,
+          "landlock": 4,
+          "phase": "Monitoring",
+          "signatures": 3628218,
+          "watches": 3
+        },
+        {
+          "core": {
+            "control": true,
+            "factors": [
+              "transition",
+              "cadence",
+              "activity_time"
+            ],
+            "file_policy": false,
+            "mode": "cgroup",
+            "partial": false,
+            "pending": false,
+            "preview_count": 0,
+            "profile": "off",
+            "zones_unavailable": false
+          },
+          "counts": {
+            "checked": 11
+          },
+          "coverage_errors": 0,
+          "database": 28216,
+          "engine": "1.5.5",
+          "event_losses": 0,
+          "landlock": 4,
+          "phase": "Monitoring",
+          "signatures": 3628218,
+          "watches": 3
+        }
+      ],
+      "quarantine_round_trips": 2,
+      "removal_and_history_checks": 2
+    },
+    {
+      "activated_us": {
+        "hearthd.service": 13486852,
+        "network-pre.target": 13490085,
+        "systemd-user-sessions.service": 18392168
+      },
+      "background_alerts": 2,
+      "boot_ids": [
+        "5e2ae73f-3939-446d-b751-e0906a44445b",
+        "2e64cf05-e0a7-4aa3-99ad-8228d63c0eeb",
+        "fc0a6ac0-76f8-43d7-b5da-c5df870b43a9"
+      ],
+      "cloud_boot_checks": 2,
+      "definitions_checked_before_and_after_boot": {
+        "bytecode": 339,
+        "daily": 28216,
+        "main": 63
+      },
+      "distro": "ubuntu",
+      "gtk_overview": true,
+      "home_devices": [
+        64769,
+        64769
+      ],
+      "home_fsid": "9107147436976885415",
+      "manual_negative_controls": 2,
+      "manual_signature_hits": 6,
+      "path": "signed-unified-to-unified",
+      "protection": [
+        {
+          "core": {
+            "control": true,
+            "file_policy": false,
+            "mode": "cgroup",
+            "partial": false,
+            "pending": false,
+            "preview_count": 0,
+            "profile": "off",
+            "zones_unavailable": false
+          },
+          "counts": {
+            "checked": 11
+          },
+          "coverage_errors": 0,
+          "database": 28216,
+          "engine": "1.5.5",
+          "event_losses": 0,
+          "landlock": 4,
+          "phase": "Monitoring",
+          "signatures": 3628218,
+          "watches": 3
+        },
+        {
+          "core": {
+            "control": true,
+            "factors": [
+              "transition",
+              "cadence",
+              "activity_time"
+            ],
+            "file_policy": false,
+            "mode": "cgroup",
+            "partial": false,
+            "pending": false,
+            "preview_count": 0,
+            "profile": "off",
+            "zones_unavailable": false
+          },
+          "counts": {
+            "checked": 11
+          },
+          "coverage_errors": 0,
+          "database": 28216,
+          "engine": "1.5.5",
+          "event_losses": 0,
+          "landlock": 4,
+          "phase": "Monitoring",
+          "signatures": 3628218,
+          "watches": 3
+        }
+      ],
+      "quarantine_round_trips": 2,
+      "removal_and_history_checks": 2
+    },
+    {
+      "activated_us": {
+        "hearthd.service": 17013247,
+        "network-pre.target": 17015525,
+        "systemd-user-sessions.service": 21189086
+      },
+      "background_alerts": 2,
+      "boot_ids": [
+        "076e1d31-d066-4656-a3d5-a63a4567616e",
+        "4c12120d-1c04-40d5-917c-9823892a0238",
+        "b28b0542-069d-49a4-9532-a0a31e5d97e9"
+      ],
+      "cloud_boot_checks": 2,
+      "definitions_checked_before_and_after_boot": {
+        "bytecode": 339,
+        "daily": 28216,
+        "main": 63
+      },
+      "distro": "debian",
+      "gtk_overview": false,
+      "home_devices": [
+        65025,
+        65025
+      ],
+      "home_fsid": "3011742649864791799",
+      "manual_negative_controls": 2,
+      "manual_signature_hits": 6,
+      "path": "fresh",
+      "protection": [
+        {
+          "core": {
+            "control": true,
+            "file_policy": false,
+            "mode": "lsm",
+            "partial": false,
+            "pending": false,
+            "preview_count": 0,
+            "profile": "off",
+            "zones_unavailable": false
+          },
+          "counts": {
+            "checked": 6
+          },
+          "coverage_errors": 0,
+          "database": 28216,
+          "engine": "1.4.6",
+          "event_losses": 0,
+          "landlock": 6,
+          "phase": "Monitoring",
+          "signatures": 3628218,
+          "watches": 3
+        },
+        {
+          "core": {
+            "control": true,
+            "factors": [
+              "transition",
+              "cadence",
+              "activity_time"
+            ],
+            "file_policy": false,
+            "mode": "lsm",
+            "partial": false,
+            "pending": false,
+            "preview_count": 0,
+            "profile": "off",
+            "zones_unavailable": false
+          },
+          "counts": {
+            "checked": 2
+          },
+          "coverage_errors": 0,
+          "database": 28216,
+          "engine": "1.4.6",
+          "event_losses": 0,
+          "landlock": 6,
+          "phase": "Monitoring",
+          "signatures": 3628218,
+          "watches": 3
+        }
+      ],
+      "quarantine_round_trips": 2,
+      "removal_and_history_checks": 2
+    },
+    {
+      "activated_us": {
+        "hearthd.service": 14927485,
+        "network-pre.target": 14929523,
+        "systemd-user-sessions.service": 17975816
+      },
+      "background_alerts": 2,
+      "boot_ids": [
+        "c5df7822-6dd7-4445-b554-a063c93c2799",
+        "a0aec806-c908-4b08-93fe-e77e11fa397b",
+        "7236a123-a39a-41c2-be51-f5ce1fd7bad8"
+      ],
+      "cloud_boot_checks": 2,
+      "definitions_checked_before_and_after_boot": {
+        "bytecode": 339,
+        "daily": 28216,
+        "main": 63
+      },
+      "distro": "debian",
+      "gtk_overview": true,
+      "home_devices": [
+        65025,
+        65025
+      ],
+      "home_fsid": "3011742649864791799",
+      "manual_negative_controls": 2,
+      "manual_signature_hits": 6,
+      "path": "signed-scanner-to-unified",
+      "protection": [
+        {
+          "core": {
+            "control": true,
+            "file_policy": false,
+            "mode": "lsm",
+            "partial": false,
+            "pending": false,
+            "preview_count": 0,
+            "profile": "off",
+            "zones_unavailable": false
+          },
+          "counts": {
+            "checked": 6
+          },
+          "coverage_errors": 0,
+          "database": 28216,
+          "engine": "1.4.6",
+          "event_losses": 0,
+          "landlock": 6,
+          "phase": "Monitoring",
+          "signatures": 3628218,
+          "watches": 3
+        },
+        {
+          "core": {
+            "control": true,
+            "factors": [
+              "transition",
+              "cadence",
+              "activity_time"
+            ],
+            "file_policy": false,
+            "mode": "lsm",
+            "partial": false,
+            "pending": false,
+            "preview_count": 0,
+            "profile": "off",
+            "zones_unavailable": false
+          },
+          "counts": {
+            "checked": 6
+          },
+          "coverage_errors": 0,
+          "database": 28216,
+          "engine": "1.4.6",
+          "event_losses": 0,
+          "landlock": 6,
+          "phase": "Monitoring",
+          "signatures": 3628218,
+          "watches": 3
+        }
+      ],
+      "quarantine_round_trips": 2,
+      "removal_and_history_checks": 2
+    },
+    {
+      "activated_us": {
+        "hearthd.service": 21266287,
+        "network-pre.target": 21270275,
+        "systemd-user-sessions.service": 23299972
+      },
+      "background_alerts": 2,
+      "boot_ids": [
+        "c88dce5c-3ccd-4c67-aa21-fc32c17ffb2e",
+        "6d6934a4-cd15-4e53-94d8-2c10bfb57467",
+        "5173e599-3f18-4117-a346-ead1060f5e3f"
+      ],
+      "cloud_boot_checks": 2,
+      "definitions_checked_before_and_after_boot": {
+        "bytecode": 339,
+        "daily": 28216,
+        "main": 63
+      },
+      "distro": "fedora",
+      "gtk_overview": false,
+      "home_devices": [
+        51,
+        52
+      ],
+      "home_fsid": "2730322632896419352",
+      "manual_negative_controls": 2,
+      "manual_signature_hits": 6,
+      "path": "fresh",
+      "protection": [
+        {
+          "core": {
+            "control": false,
+            "file_policy": false,
+            "mode": "lsm",
+            "partial": false,
+            "pending": false,
+            "preview_count": 0,
+            "profile": "off",
+            "zones_unavailable": false
+          },
+          "counts": {
+            "checked": 7
+          },
+          "coverage_errors": 0,
+          "database": 28216,
+          "engine": "1.4.7",
+          "event_losses": 0,
+          "landlock": 10,
+          "phase": "Monitoring",
+          "signatures": 3628218,
+          "watches": 3
+        },
+        {
+          "core": {
+            "control": false,
+            "factors": [
+              "transition",
+              "cadence",
+              "activity_time"
+            ],
+            "file_policy": false,
+            "mode": "lsm",
+            "partial": false,
+            "pending": false,
+            "preview_count": 0,
+            "profile": "off",
+            "zones_unavailable": false
+          },
+          "counts": {
+            "checked": 7
+          },
+          "coverage_errors": 0,
+          "database": 28216,
+          "engine": "1.4.7",
+          "event_losses": 0,
+          "landlock": 10,
+          "phase": "Monitoring",
+          "signatures": 3628218,
+          "watches": 3
+        }
+      ],
+      "quarantine_round_trips": 2,
+      "removal_and_history_checks": 2
+    },
+    {
+      "activated_us": {
+        "hearthd.service": 18379453,
+        "network-pre.target": 18388731,
+        "systemd-user-sessions.service": 20325662
+      },
+      "background_alerts": 2,
+      "boot_ids": [
+        "a9d392f6-a315-4d73-9bc1-351adae5b88c",
+        "d6b4cae1-f7cf-4042-b7f5-e6cbe24b7721",
+        "48464c42-49e1-4b57-87f1-3785884bfac9"
+      ],
+      "cloud_boot_checks": 2,
+      "definitions_checked_before_and_after_boot": {
+        "bytecode": 339,
+        "daily": 28216,
+        "main": 63
+      },
+      "distro": "fedora",
+      "gtk_overview": false,
+      "home_devices": [
+        50,
+        51
+      ],
+      "home_fsid": "2730322632896419352",
+      "manual_negative_controls": 2,
+      "manual_signature_hits": 6,
+      "path": "signed-unified-to-unified",
+      "protection": [
+        {
+          "core": {
+            "control": false,
+            "file_policy": false,
+            "mode": "lsm",
+            "partial": false,
+            "pending": false,
+            "preview_count": 0,
+            "profile": "off",
+            "zones_unavailable": false
+          },
+          "counts": {
+            "checked": 7
+          },
+          "coverage_errors": 0,
+          "database": 28216,
+          "engine": "1.4.7",
+          "event_losses": 0,
+          "landlock": 10,
+          "phase": "Monitoring",
+          "signatures": 3628218,
+          "watches": 3
+        },
+        {
+          "core": {
+            "control": false,
+            "factors": [
+              "transition",
+              "cadence",
+              "activity_time"
+            ],
+            "file_policy": false,
+            "mode": "lsm",
+            "partial": false,
+            "pending": false,
+            "preview_count": 0,
+            "profile": "off",
+            "zones_unavailable": false
+          },
+          "counts": {
+            "checked": 2
+          },
+          "coverage_errors": 0,
+          "database": 28216,
+          "engine": "1.4.7",
+          "event_losses": 0,
+          "landlock": 10,
+          "phase": "Monitoring",
+          "signatures": 3628218,
+          "watches": 3
+        }
+      ],
+      "quarantine_round_trips": 2,
+      "removal_and_history_checks": 2
+    }
+  ],
+  "inputs": {
+    "debian": {
+      "image_sha256": "92a8719093c4412930e76414d0a45cda31015dad9a655654a7b30e5aa59ac745",
+      "kernel": "6.12.122+deb13-amd64",
+      "os": "Debian GNU/Linux 13 (trixie)"
+    },
+    "fedora": {
+      "image_sha256": "50bdc5e70f6a24f540932d15411c1c6ae9fcfa40fb990d876d83c5cc823b2ad0",
+      "kernel": "7.2.11-300.fc45.x86_64",
+      "os": "Fedora Linux 45 (Cloud Edition)"
+    },
+    "ubuntu": {
+      "image_sha256": "8b30889c4dd7210ebb9a875fb57ea0a678064afcbeea2c73fc921352dacf8757",
+      "kernel": "6.8.0-155-generic",
+      "os": "Ubuntu 24.04.5 LTS"
+    }
+  },
+  "installer_sha256": "c77c9437a52b6964a3d885c59284c987d7ddf363e1e4e6c3f9a9091fc9638bdf",
+  "protocol": "See ../reports/vm-lifecycle.md. Each path has three boot IDs, two monitor snapshots and two separate protection checks. Timing values are microseconds since boot.",
+  "run_date_utc": "2026-12-20",
+  "scanner_only_package_samples": {
+    "debian": {
+      "corpus_sha256": "756f37a99b75981cb652a41675f35f42edba7dd661e942eaa21b815f0841b9db",
+      "engine": {
+        "database": 28216,
+        "db_time": 1797661626,
+        "engine": "1.4.6",
+        "landlock": 6,
+        "signatures": 3628218
+      },
+      "groups": {
+        "bin": {
+          "bytes": 9985999,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 2
+        },
+        "python": {
+          "bytes": 2325079,
+          "error": 0,
+          "files": 150,
+          "incomplete": 1,
+          "limit": 1,
+          "match": 0,
+          "review": 3
+        }
+      },
+      "reasons": {
+        "Deep binary or bytecode analysis detected raw syscalls, packing, or implant morphology": 1,
+        "HearthProbe could not inspect all content within its format or resource limits.": 1,
+        "References cloud instance metadata service and credential or token endpoints": 3,
+        "Unusual code loading with temporary paths or remote content": 1
+      }
+    },
+    "fedora": {
+      "corpus_sha256": "60a7be6fc9527becd95a6c63650bbbf1690a77f0f11869b5ab183ae84aed8f6a",
+      "engine": {
+        "database": 28216,
+        "db_time": 1797661626,
+        "engine": "1.4.7",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "groups": {
+        "bin": {
+          "bytes": 8759781,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 0
+        },
+        "python": {
+          "bytes": 1545752,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 3
+        }
+      },
+      "reasons": {
+        "References cloud instance metadata service and credential or token endpoints": 3
+      }
+    },
+    "ubuntu": {
+      "corpus_sha256": "5b6a1c53d0a13f01f8da85145b93a633668eed98d73eceb6b588dc391877718e",
+      "engine": {
+        "database": 28216,
+        "db_time": 1797661626,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "signatures": 3628218
+      },
+      "groups": {
+        "bin": {
+          "bytes": 8398340,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 3
+        },
+        "python": {
+          "bytes": 1997610,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 0
+        }
+      },
+      "reasons": {
+        "Combines decoding with dynamic code execution": 1,
+        "Contains both decoding and dynamic execution indicators. Check how the program uses them.": 1,
+        "Unusual code loading with temporary paths or remote content": 1
+      }
+    }
+  },
+  "signed_input_sha256": "5b0d500bf827924b4d7673a24376d368f9b441740c92c0adb141a99a44d14f34"
+}

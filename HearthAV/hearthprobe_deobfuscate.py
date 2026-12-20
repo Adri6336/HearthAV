@@ -19,6 +19,8 @@ import zlib
 from collections import Counter, deque
 from pathlib import Path
 
+from hearthprobe_containers import MAX_LZMA_MEMORY
+
 # ---------------------------------------------------------------------------
 # Hard Resource & Anti-DoS Bounds
 # ---------------------------------------------------------------------------
@@ -972,7 +974,7 @@ def _try_bounded_decompress(raw: bytes) -> tuple[str, bytes] | None:
     # 3. XZ / LZMA-alone
     if raw.startswith(b"\xfd7zXZ\x00") or (len(raw) >= 13 and raw[0] == 0x5D and raw[1:3] == b"\x00\x00"):
         try:
-            out = lzma.LZMADecompressor().decompress(raw, max_length=MAX_ITEM_DECODED_BYTES)
+            out = lzma.LZMADecompressor(memlimit=MAX_LZMA_MEMORY).decompress(raw, max_length=MAX_ITEM_DECODED_BYTES)
             if out:
                 return "lzma", out
         except (lzma.LZMAError, EOFError, OSError):
@@ -1272,10 +1274,9 @@ def _decode_single_token(kind: str, tok: str) -> bytes | None:
                 return None
             pad = (-len(clean)) % 4
             padded = clean + ("=" * pad)
-            if "-" in padded or "_" in padded:
-                raw = base64.urlsafe_b64decode(padded)
-            else:
-                raw = base64.b64decode(padded, validate=True)
+            # Mixed standard and URL-safe tokens must keep all six-bit values
+            # even on Python versions that narrow the URL-safe alphabet.
+            raw = base64.b64decode(padded.replace("-", "+").replace("_", "/"), validate=True)
         elif kind == "b85":
             raw = base64.b85decode(tok.encode("ascii"))
         elif kind == "a85":

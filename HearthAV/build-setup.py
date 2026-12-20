@@ -38,6 +38,9 @@ def build(output, stage=None):
         if not report.get("unified") or report["failures"]:
             raise ValueError("Build a clean unified core with build-core.py --unified first")
         pieces = [(stage/path.relative_to("/")).read_bytes() for path in core.FILES]
+        for path, data in zip(core.FILES, pieces, strict=True):
+            if path.parent == core.SYSTEM and data != (portable.ROOT/"core/system"/path.name).read_bytes():
+                raise ValueError(f"Staged {path.name} differs from source. Rebuild the unified core.")
         # No feed endpoint or privileged feed account in this edition.
         pieces[-1] = next(line for line in pieces[-1].splitlines(True) if line.startswith(b"u hearthd "))
         pins = tuple((len(data), core.digest(data)) for data in pieces)

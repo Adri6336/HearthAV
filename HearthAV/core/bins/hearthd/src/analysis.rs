@@ -101,15 +101,16 @@ fn learning(state: &Path, trust: &str) -> Result<Store> {
     file.take(32).read_exact(key.as_mut())?;
     Ok(Store::open(state, key.as_ref(), trust)?)
 }
-fn report(host: &mut Host, uid: u32, rule: &str) -> Result<()> {
+fn report(host: &mut Host, uid: u32, rule: &str) {
     if matches!(rule, "coverage.learning" | "coverage.learning_integrity") {
         host.degraded = true;
     }
     if let Some(client) = host.clients.get_mut(&uid) {
-        host.ledger.add(rule, json!({"uid":uid}))?;
+        // Deliver first. A ledger failure degrades coverage independently
+        // and must not abort this account's remaining journal batch.
         client.push(rule, 0);
+        host.record_ledger(rule, json!({"uid":uid}));
     }
-    Ok(())
 }
 impl Analysis {
     pub(super) fn load(
@@ -148,9 +149,9 @@ impl Analysis {
             for (n, &uid) in ids.iter().enumerate() {
                 match time().and_then(|at| store.restore_or_archive(pipeline, uid, at)) {
                     Ok(Restore::Missing | Restore::Restored) => (),
-                    Ok(Restore::Expired) => report(host, uid, "coverage.learning_expired")?,
+                    Ok(Restore::Expired) => report(host, uid, "coverage.learning_expired"),
                     Err(err) => {
-                        report(host, uid, learning_failure(&err))?;
+                        report(host, uid, learning_failure(&err));
                         continue;
                     }
                 }
@@ -182,8 +183,7 @@ impl Analysis {
                     .collect(plane.take_audit_losses(), self.poll, false)
             {
                 host.degraded = true;
-                host.ledger
-                    .add("coverage.audit_loss", json!({"dropped": dropped}))?;
+                host.record_ledger("coverage.audit_loss", json!({"dropped": dropped}));
                 for client in host.clients.values_mut() {
                     client.push("coverage.audit_loss", 0);
                 }
@@ -197,8 +197,7 @@ impl Analysis {
             if let Some((dropped, notify)) =
                 self.journal_loss.collect(lost, self.poll, events.is_err())
             {
-                host.ledger
-                    .add("coverage.journal_loss", json!({"dropped": dropped}))?;
+                host.record_ledger("coverage.journal_loss", json!({"dropped": dropped}));
                 if notify {
                     for client in host.clients.values_mut() {
                         client.push("coverage.journal_loss", 0);
@@ -212,7 +211,7 @@ impl Analysis {
                         if (uid, rule) == (0, SSH_UNATTRIBUTED) {
                             host.notice(SSH_UNATTRIBUTED)?;
                         } else {
-                            report(host, uid, rule)?;
+                            report(host, uid, rule);
                         }
                         dirty = true;
                     }
@@ -236,13 +235,13 @@ impl Analysis {
                     Ok(Ok(outcome)) => {
                         match outcome {
                             Maintenance::Complete { drift: true } => {
-                                report(host, job.uid, "fusion.slow_drift")?;
+                                report(host, job.uid, "fusion.slow_drift");
                                 dirty = true;
                             }
                             Maintenance::Complete { drift: false } => (),
                             Maintenance::Expired => {
                                 pipeline.restart_learning(job.uid);
-                                report(host, job.uid, "coverage.learning_expired")?;
+                                report(host, job.uid, "coverage.learning_expired");
                                 dirty = true;
                             }
                         }
@@ -254,7 +253,7 @@ impl Analysis {
                             Ok(Err(err)) => learning_failure(&err),
                             _ => "coverage.learning",
                         };
-                        report(host, job.uid, rule)?;
+                        report(host, job.uid, rule);
                         dirty = true;
                     }
                 }
@@ -281,7 +280,7 @@ impl Analysis {
                         .schedule
                         .push_back((Instant::now() + Duration::from_secs(3600), uid)),
                     Err(_) => {
-                        report(host, uid, "coverage.learning")?;
+                        report(host, uid, "coverage.learning");
                         dirty = true;
                     }
                 }
@@ -294,6 +293,61 @@ impl Analysis {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ledger_rejection_does_not_interrupt_account_alerts() -> Result<()> {
+        use std::os::unix::fs::DirBuilderExt;
+        let dir = std::env::temp_dir().join(format!("hearthd-{}-{}", std::process::id(), now()));
+        fs::DirBuilder::new().mode(0o700).create(&dir)?;
+        let listener = |name: &str| -> io::Result<Listener> {
+            let path = dir.join(name);
+            let socket = Listener::bind(&path, 0o600)?;
+            fs::remove_file(path)?;
+            Ok(socket)
+        };
+        let client = Desktop {
+            reports: delivery::Reports::default(),
+            listener: listener("alerts")?,
+            extended: listener("extended")?,
+            apps: listener("apps")?,
+            serial: 0,
+            shadow_count: 0,
+            latest: None,
+            rows: VecDeque::new(),
+        };
+        fs::remove_dir(dir)?;
+        let mut host = Host {
+            clients: BTreeMap::from([(1000, client)]),
+            ledger: Ledger::open(Path::new(":memory:"))?,
+            delivery: delivery::Queue::default(),
+            managed: None,
+            degraded: false,
+            ledger_degraded: false,
+            file_policies: BTreeSet::new(),
+            apps: Applications::default(),
+            zones: BTreeMap::new(),
+            syncing: false,
+            plane: None,
+            firewall: None,
+            pending: None,
+            gen: now(),
+            retained: false,
+            apps_warned: false,
+            coverage: "test",
+            staged: None,
+            shadow_until: None,
+        };
+        // A dash causes deterministic Ledger::add rejection without filling a disk.
+        report(&mut host, 1000, "test.write-failed");
+        report(&mut host, 1001, "test.other");
+        report(&mut host, 1000, "test.next");
+        assert!(host.degraded && host.ledger_degraded);
+        let rows = &host.clients.get(&1000).ok_or("missing desktop")?.rows;
+        let rules: Vec<_> = rows.iter().map(|row| row.1.as_str()).collect();
+        assert_eq!(rules, ["test.write-failed", "coverage.ledger", "test.next"]);
+        host.ledger.verify()?;
+        Ok(())
+    }
 
     #[test]
     fn loss_counter_groups_without_losing_the_last_partial_interval() {

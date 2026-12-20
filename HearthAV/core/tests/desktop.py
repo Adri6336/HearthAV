@@ -473,6 +473,15 @@ def check(window, tmp, capture):
     flags = (window.safe_list.get_active(), window.limits.get_active())
     summary = dict(active=True, pending=0, enumerating=False, engine="fixture",
                    signatures=100, db_time=time.time(), unified=dict(mode="lsm", profile="shadow", control=True))
+    # A firewall preview should never mask scanner startup, failure or stale definitions.
+    for report, expected in (
+        (summary, "Getting ready to scan…"),
+        (dict(summary, phase="Scanner stopped"), "Background checks have stopped"),
+        (dict(summary, phase="Monitoring", db_time=1), "Threat list needs an update"),
+    ):
+        window.apply_status(flags, [], [], report, "verified", False)
+        assert window.title_line.get_text() == expected and not window.network_shortcut.get_visible()
+    summary["phase"] = "Monitoring"
     window.apply_status(flags, [], [], summary, "verified", False)
     assert window.network_shortcut.get_visible() and "preview" in window.title_line.get_text()
     summary["unified"].update(profile="balanced", zones_unavailable=True)

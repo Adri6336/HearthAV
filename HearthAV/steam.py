@@ -4,6 +4,7 @@
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 import time
@@ -59,13 +60,28 @@ def notify(text, error=False):
         print(text, file=sys.stderr)
 
 
+def needs_update():
+    # A current daily list cannot stand in for a missing main or bytecode list.
+    for base in ("main", "bytecode", "daily"):
+        stamps = []
+        for ext in ("cvd", "cld"):
+            try:
+                info = (DATABASE/f"{base}.{ext}").lstat()
+            except FileNotFoundError:
+                continue
+            if stat.S_ISREG(info.st_mode) and info.st_size > 0:
+                stamps.append(info.st_mtime)
+        if not stamps or (base == "daily" and not 0 <= time.time() - max(stamps) < 86400):
+            return True
+    return False
+
+
 def launch():
     app = Path(__file__).resolve().parent
     image = (app / "image.id").read_text().strip()
     if DATABASE.is_symlink() or not DATABASE.is_dir():
         raise ValueError("The threat list is missing. Run HearthAV setup again.")
-    latest = max((f.stat().st_mtime for f in DATABASE.glob("daily.c?d") if f.is_file()), default=0)
-    if not 0 <= time.time() - latest < 86400:
+    if needs_update():
         notify("Checking for updates before opening HearthAV…")
         try:
             subprocess.run(updater(image), check=True, timeout=600)

@@ -1,5 +1,5 @@
 //! Stage 2: Aho-Corasick-Accelerated Language-Agnostic Abstract Capability Graph (ACG)
-//! & Compositional Zero-FP Semantic Taint Algebra.
+//! and evidence correlation.
 //!
 //! Covers all 10 capability classes across 18+ languages, build/package manifests,
 //! systemd/cron/env drop-ins, and AI-agent instruction files (with defensive-doc
@@ -232,6 +232,8 @@ struct Stage2Compiled {
     re_frag_privkeys: Regex,
     re_env_secret: Regex,
     re_printenv_pipe: Regex,
+    re_manpage: Regex,
+    re_dependency_prefix: Regex,
     re_url_literal: Regex,
     re_curl_upload: Regex,
     re_wget_upload: Regex,
@@ -332,6 +334,8 @@ fn s2() -> &'static Stage2Compiled {
 
         Stage2Compiled {
             ac,
+            re_manpage: c(r"^\([1-9][a-z]?\)"),
+            re_dependency_prefix: c(r"(?i)\b(?:depends|dependency|requires)(?: on|:)?[ \t]+$"),
             re_path_join: c(r#"\b(?:pathlib|Path|joinpath|os\.path\.join|expanduser)\b|\)\s{0,4}/\s{0,4}['"]|['"]\s{0,4}/\s{0,4}['"]"#),
             re_frag_ssh: c(r#"['"]\.ssh['"]"#),
             re_frag_id_key: c(r#"['"]id_(?:rsa|ed25519|ecdsa|dsa)['"]"#),
@@ -498,12 +502,37 @@ fn contains_token_bounded(
     false
 }
 
-fn is_cli_forbid_before(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'/' | b'-')
+// Classify each reference independently, including in mixed documentation
+// and code. Restrict the prefix check to a bounded UTF-8 window.
+fn has_fetch_reference(text: &str, tool: &str) -> bool {
+    let word = |b: &u8| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-');
+    text.match_indices(tool).any(|(at, _)| {
+        let (before, rest) = text.split_at(at);
+        let after = &rest[tool.len()..];
+        if before.as_bytes().last().is_some_and(word)
+            || after.as_bytes().first().is_some_and(word)
+            || s2().re_manpage.is_match(after)
+        {
+            return false;
+        }
+        if before.ends_with('/') {
+            return ["/bin/", "/usr/bin/", "/local/bin/", "/usr/local/bin/"]
+                .iter()
+                .any(|prefix| before.ends_with(prefix));
+        }
+        let start = before.ceil_char_boundary(before.len().saturating_sub(32));
+        !(after.starts_with(',') && s2().re_dependency_prefix.is_match(&before[start..]))
+    })
 }
 
-fn is_cli_forbid_after(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-')
+#[test]
+fn documentation_references_do_not_count_as_transfer_commands() {
+    for tool in ["curl", "wget"] {
+        let prose = format!("See {tool}(1). Depends on {tool}, used for updates.");
+        assert!(!has_fetch_reference(&prose, tool));
+        assert!(has_fetch_reference(&format!("{prose}\n{tool} --version"), tool));
+        assert!(has_fetch_reference(&format!("/usr/bin/{tool} --help"), tool));
+    }
 }
 
 fn is_ident_or_lparen(b: u8) -> bool {
@@ -1025,11 +1054,11 @@ fn extract_view_capabilities(
 
     // ----- 2. REMOTE_FETCH -----
     let mut local_fetch = false;
-    if hits[21] && contains_token_bounded(txt, "curl", is_cli_forbid_before, is_cli_forbid_after) {
+    if hits[21] && has_fetch_reference(txt, "curl") {
         add_cap(caps, meta, "REMOTE_FETCH", "curl", is_derived);
         local_fetch = true;
     }
-    if hits[22] && contains_token_bounded(txt, "wget", is_cli_forbid_before, is_cli_forbid_after) {
+    if hits[22] && has_fetch_reference(txt, "wget") {
         add_cap(caps, meta, "REMOTE_FETCH", "wget", is_derived);
         local_fetch = true;
     }
@@ -2086,7 +2115,7 @@ fn extract_supply_chain_and_agent(
 }
 
 // ---------------------------------------------------------------------------
-// Compositional Zero-FP Semantic Taint Algebra
+// Correlate observed capabilities.
 // ---------------------------------------------------------------------------
 fn synthesize_signals(
     caps: &BTreeMap<String, Vec<String>>,
@@ -2169,7 +2198,7 @@ fn synthesize_signals(
             "ACG_STAGED_REMOTE_EXEC".to_string(),
             sev,
             "T1059+T1105".to_string(),
-            format!("Remote payload fetch chained to dynamic execution: fetch=[{}], exec=[{}]", sample("REMOTE_FETCH", 3), sample("DYNAMIC_EXEC", 3)),
+            format!("Remote fetch and dynamic execution indicators in the same file: fetch=[{}], exec=[{}]", sample("REMOTE_FETCH", 3), sample("DYNAMIC_EXEC", 3)),
         ));
     }
 
@@ -2186,7 +2215,7 @@ fn synthesize_signals(
                 "ACG_OBFUSCATED_EXEC".to_string(),
                 sev,
                 "T1027+T1059".to_string(),
-                format!("Decoded/deobfuscated payload executed dynamically: decode=[{}], exec=[{}]", sample("DECODE_TRANSFORM", 3), sample("DYNAMIC_EXEC", 3)),
+                format!("Decoding and dynamic execution indicators in the same file: decode=[{}], exec=[{}]", sample("DECODE_TRANSFORM", 3), sample("DYNAMIC_EXEC", 3)),
             ));
         }
     }

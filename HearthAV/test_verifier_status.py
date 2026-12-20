@@ -10,7 +10,7 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit
@@ -32,7 +32,7 @@ class VerifierStatus(unittest.TestCase):
         self.status = state/"responder.json"
         now = int(time.time())
         self.report = dict(updated=now, ready=True, pid=os.getpid())
-        self.monitor = dict(updated=now, pid=os.getpid(), protections=dict(auto_quarantine=True),
+        self.monitor = dict(updated=now, pid=os.getpid(), phase="Monitoring", protections=dict(auto_quarantine=True),
                             engine="1.5.5", db_time=now, audit=dict(valid=True))
         self.health = dict(healthy=True, checked_at=now, unit_checks_pending=False)
 
@@ -50,8 +50,43 @@ class VerifierStatus(unittest.TestCase):
              patch("builtins.print"):
             self.assertEqual(cli["show_status"](), 0)
             self.assertEqual(cli["show_status"](), 2)
+            with patch.object(audit, "downloads_policy", return_value="ready"):
+                for phase in ("Loading signatures", "Scanner stopped"):
+                    status["phase"] = phase
+                    self.assertEqual(cli["show_status"](), 2)
+            status["phase"] = "Monitoring"
             status["browser"] = dict(state="partial", files=1, gaps=1)
             self.assertEqual(cli["show_status"](), 2)
+
+    def test_stopped_worker_with_recent_heartbeat(self):
+        self.write()
+        status = self.monitor | dict(phase="Scanner stopped")
+        self.assertEqual(audit.verifier_status(status, self.health), "unconfirmed")
+        self.assertTrue(notify.issues(self.health, status, int(time.time())))
+        status["phase"] = "Loading signatures"
+        self.assertEqual(audit.verifier_status(status, self.health), "unconfirmed")
+
+    def test_desktop_waits_for_monitoring_before_announcing_activation(self):
+        try:
+            import gi
+            gi.require_version("Gtk", "3.0")
+        except (ImportError, ValueError):
+            self.skipTest("GTK 3 bindings unavailable")
+        import desktop
+        window = Mock(closed=False, stopping=False, watch_ready=False)
+        window.watcher.pid = os.getpid()
+        window.safe_list.get_active.return_value = window.limits.get_active.return_value = False
+        window.zone_warning.get_visible.return_value = False
+        status = self.monitor | dict(active=True, signatures=1, pending=0, enumerating=False)
+        with patch.object(desktop.voices, "play") as play:
+            for phase in ("Scanner stopped", "Loading signatures", "Monitoring"):
+                status["phase"] = phase
+                desktop.Window.apply_status(window, (False, False), None, [], status, "portable", False)
+                if phase != "Monitoring":
+                    self.assertNotIn("is checking", window.sub.set_text.call_args.args[0])
+                    play.assert_not_called()
+                else:
+                    play.assert_called_once_with("activate")
 
     def test_opted_in_relay_shortens_the_coalescing_window(self):
         for worker, opted, expected in ((None, False, 0.5), (None, True, 0.025),

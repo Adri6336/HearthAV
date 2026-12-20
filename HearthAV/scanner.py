@@ -239,6 +239,11 @@ def database_directory():
     return path
 
 
+def current_definitions(timestamp):
+    """Allow one hour of clock skew and strictly less than 72 hours of age."""
+    return type(timestamp) in (int, float) and timestamp > 0 and -3600 <= time.time() - timestamp < STALE
+
+
 def database_stamp():
     parts = []
     for base in ("main", "daily", "bytecode"):
@@ -841,6 +846,20 @@ def _samples(path, fd, st):
     return head, separator.join(chunks), gap
 
 
+def _probe(path, fd, st, head, content, gap):
+    """Translate optional parser output without exposing untrusted member names."""
+    limits = []
+    try:
+        reasons = hearthprobe.inspect_fd(path, fd, st, head, content, gap=gap, limits=limits)
+    except Exception:
+        # A parser failure belongs to this file. Keep the independent signature pass.
+        return [("error", inspection.PROBE_FAILED)]
+    hits = [("review", reason) for reason in reasons]
+    if limits:
+        hits.append(("limit", inspection.PROBE_PARTIAL))
+    return hits
+
+
 def _static(path, fd, st, *, offline=False):
     head, content, gap = _samples(path, fd, st)
     findings = [("review", reason) for reason in rules(path, content, st.st_mode)]
@@ -864,11 +883,9 @@ def _static(path, fd, st, *, offline=False):
             findings.append(("limit", inspection.ARCHIVE_PARTIAL))
     # Run HearthProbe deep multi-stage investigation by default whenever legacy rules
     # did not already flag the file, preventing duplicate review alerts on the same input.
+    probe_hits = []
     if not archive_incomplete and not any(level == "review" for level, _ in findings):
-        for reason in hearthprobe.inspect_fd(path, fd, st, head, content, gap=gap):
-            if reason not in seen:
-                findings.append(("review", reason))
-                seen.add(reason)
+        probe_hits = _probe(path, fd, st, head, content, gap)
     # Keep the exact original samples and their findings. In the offline
     # environment apply binary rules to all bytes up to the signature ceiling.
     # HearthProbe retains its separate bounded parser budget. Only retire a
@@ -878,14 +895,21 @@ def _static(path, fd, st, *, offline=False):
         try:
             full = _read_at(fd, st.st_size, 0)
             extra = rules(path, full, st.st_mode)
-            extra.extend(hearthprobe.inspect_fd(path, fd, st, head, full))
+            full_probe = _probe(path, fd, st, head, full, None)
         except (OSError, MemoryError):
             pass  # Keep sample evidence and gap. The signature pass must still run.
         else:
             for reason in extra:
                 if ("review", reason) not in findings:
                     findings.append(("review", reason))
-            gap = None
+            if not any(level == "error" for level, _ in full_probe):
+                # A complete retry supersedes sample-only limits, never evidence.
+                probe_hits = [hit for hit in probe_hits if hit[0] == "review"]
+                gap = None
+            probe_hits.extend(full_probe)
+    for hit in probe_hits:
+        if hit not in findings:
+            findings.append(hit)
     if gap:
         findings.append(("limit", gap))
     return findings, head
@@ -935,23 +959,41 @@ def _extra_sample(path, fd, initial, head):
 
 def incomplete(findings):
     """An unknown verdict can coexist with evidence worth showing."""
-    return any(level in ("error", "limit") for level, _ in findings)
+    return any(level in ("error", "limit") or " / incomplete: " in reason for level, reason in findings)
+
+
+class ScanInterrupted(RuntimeError):
+    """Earlier evidence without authority to act. The worker must still be replaced."""
+
+    def __init__(self, error, findings):
+        super().__init__(str(error))
+        self.findings = tuple(findings)
 
 
 def inspect_file(path, engine, observer=None, *, deep=True, triage=None):
     """Return all findings, a hash for actionable files, and a stable metadata stamp."""
     with regular(path) as fd:
         initial = os.fstat(fd)
-        findings, data = _static(path, fd, initial)
+        try:
+            findings, data = _static(path, fd, initial)
+        except OSError:
+            findings, data = [("error", "Static inspection read failed")], None
         if 0 < initial.st_size <= LIMIT:
-            if triage is not None:
-                triage(fd, initial.st_size, findings)
-            else:
-                outcome = engine.scan(fd)
-                if outcome:
-                    findings.append(outcome)
+            try:
+                if triage is not None:
+                    triage(fd, initial.st_size, findings)
+                else:
+                    outcome = engine.scan(fd)
+                    if outcome:
+                        findings.append(outcome)
+            except RuntimeError as exc:
+                if findings:
+                    raise ScanInterrupted(exc, findings) from exc
+                raise
+        if any(k == "review" and " / incomplete: " in reason for k, reason in findings):
+            findings.append(("error", inspection.ENGINE_PARTIAL))
         first = stamp(initial)
-        if observer is not None and initial.st_size and initial.st_size <= LIMIT:
+        if observer is not None and data is not None and 0 < initial.st_size <= LIMIT:
             if problem := _identity_error(path, fd, first):
                 return findings + [("error", problem)], "", None
             extra = observer(path, data, initial, not findings)
@@ -993,7 +1035,7 @@ def test_engine(*, require_current=False):
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("test.txt", data)
     with Engine() as engine:
-        if require_current and not -3600 <= time.time() - engine.info["db_time"] < STALE:
+        if require_current and not current_definitions(engine.info["db_time"]):
             raise RuntimeError("The loaded threat list is out of date. Check FreshClam and your clock.")
         print(f"ClamAV {engine.info['engine']} · {engine.info['signatures']:,} signatures · "
               f"daily {engine.info['database']} · Landlock ABI {engine.info['landlock']}", flush=True)
@@ -1033,5 +1075,5 @@ def test_engine(*, require_current=False):
                             continue
                         raise RuntimeError(f"Embedded check expected {expected}, got {actual}")
             print("PASS embedded reviews, limits and signature precedence")
-        if time.time() - engine.info["db_time"] > STALE:
-            raise RuntimeError("ClamAV definitions are over 72 hours old")
+        if not current_definitions(engine.info["db_time"]):
+            raise RuntimeError(inspection.DEFINITIONS_INVALID)

@@ -10,12 +10,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parent
 BOOT = ROOT/"offline_boot"
 sys.path.insert(0, str(ROOT))
 from recovery import RUNTIME
 UNIT = "hearthav-offline.service"
+EPOCH = 1700000000
 
 
 def source_index(core=None):
@@ -70,7 +72,12 @@ def tools_iso(dest, scanner):
         sums = "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n"
                        for p in sorted(folder.iterdir()))
         (folder/"checksums").write_text(sums, encoding="ascii")
-        subprocess.run(["genisoimage", "-quiet", "-r", "-V", "HEARTHAV", "-o", dest, folder], check=True)
+        # Use the same epoch for the volume, directory records and Rock Ridge
+        # timestamps. SOURCE_DATE_EPOCH alone still preserves source mtimes.
+        stamp = time.strftime("%Y%m%d%H%M%S00", time.gmtime(EPOCH))
+        subprocess.run(["xorriso", "-no_rc", "-as", "mkisofs", "-quiet", "-r",
+                        "--set_all_file_dates", stamp, "-V", "HEARTHAV", "-o", dest, folder],
+                       check=True, env={**os.environ, "SOURCE_DATE_EPOCH": str(EPOCH), "TZ": "UTC"})
 
 
 def build(dest, headers=None, core=None, iso=None):
@@ -118,13 +125,15 @@ Description: HearthAV one-time boot scan for systemd-boot
  Scans the resolved ext4 system volume before it is mounted by the
  normal OS. The desktop requests preparation and restart separately.
 """)
+        # rglob skips the package root, which dpkg also stores in data.tar.
+        stage.chmod(0o755)
         for path in stage.rglob("*"):
             if not path.is_symlink():
                 path.chmod(0o755 if path.is_dir() or path.name == "hearth-engine" else 0o644)
         if iso:
             tools_iso(iso, scanner)
         subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", str(stage), str(dest)],
-                       check=True, env={**os.environ, "SOURCE_DATE_EPOCH": "1700000000"})
+                       check=True, env={**os.environ, "SOURCE_DATE_EPOCH": str(EPOCH)})
 
 
 if __name__ == "__main__":

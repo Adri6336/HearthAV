@@ -26,11 +26,10 @@ Pure Python 3.10+ stdlib only. Zero code execution, zero disk writes.
 from __future__ import annotations
 
 import os
-import stat
 import struct
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from hearthprobe_containers import inspect_containers_and_carve
 from hearthprobe_deobfuscate import deobfuscate_views
@@ -118,47 +117,31 @@ def _map_mitre(code: str, existing: str = "") -> str:
 # Safe File I/O & Format Classification
 # ---------------------------------------------------------------------------
 def _safe_read_file(path: Path) -> tuple[bytes, int, list[str], str | None]:
-    """Read regular file safely via O_RDONLY | O_NOFOLLOW | O_CLOEXEC, capped at 32 MiB."""
+    """Use the same pinned-file and stability checks as the desktop scanner."""
+    from scanner import regular, stamp, _identity_error
+
     limits: list[str] = []
-    flags = os.O_RDONLY | os.O_CLOEXEC
-    if hasattr(os, "O_NOFOLLOW"):
-        flags |= os.O_NOFOLLOW
-
     try:
-        fd = os.open(path, flags)
+        with regular(path) as fd:
+            st = os.fstat(fd)
+            remaining = min(st.st_size, MAX_READ_BYTES)
+            if st.st_size > remaining:
+                limits.append(f"file:read_capped:{MAX_READ_BYTES}")
+            chunks: list[bytes] = []
+            while remaining:
+                chunk = os.read(fd, min(remaining, 1024 * 1024))
+                if not chunk:
+                    limits.append("file:short_read")
+                    break
+                chunks.append(chunk)
+                remaining -= len(chunk)
+            if _identity_error(path, fd, stamp(st)):
+                limits.append("file:unstable")
+            return b"".join(chunks), st.st_size, limits, None
+    except ValueError:
+        return b"", 0, ["file:not_regular"], None
     except OSError as exc:
-        return b"", 0, [f"file:open_error:{exc.errno}"], f"{type(exc).__name__}: {exc}"
-
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            return b"", 0, ["file:not_regular"], None
-
-        raw_size = int(st.st_size)
-        if raw_size == 0:
-            return b"", 0, limits, None
-
-        to_read = min(raw_size, MAX_READ_BYTES)
-        chunks: list[bytes] = []
-        remaining = to_read
-        while remaining > 0:
-            chunk = os.read(fd, min(remaining, 1024 * 1024))
-            if not chunk:
-                break
-            chunks.append(chunk)
-            remaining -= len(chunk)
-
-        if raw_size > MAX_READ_BYTES:
-            limits.append(f"file:read_capped:{MAX_READ_BYTES}")
-
-        return b"".join(chunks), raw_size, limits, None
-    except OSError as exc:
-        return b"", 0, [f"file:read_error:{exc.errno}"], f"{type(exc).__name__}: {exc}"
-    finally:
-        try:
-            os.close(fd)
-        except OSError:
-            pass
+        return b"", 0, [f"file:read_error:{exc.errno}"], str(exc)
 
 
 def _is_binary_or_bytecode(path: Path, data: bytes) -> bool:
@@ -307,6 +290,7 @@ def _run_binary_pipeline(
     data: bytes,
     collector: list[dict[str, Any]],
     *,
+    add_limit: Callable[[str], None],
     view_label: str = "",
 ) -> None:
     """Run Stage 3 (Binary/Bytecode) and feed any recovered_views into Stage 1 + Stage 2."""
@@ -329,9 +313,13 @@ def _run_binary_pipeline(
     # Feed recovered views (custom sections, decoded section payloads, bytecode constant pools,
     # XOR-recovered .rodata strings, Go/Rust indicators) into Stage 1 + Stage 2!
     combined_for_acg: list[tuple[str, bytes]] = []
+    if len(recovered) > MAX_RECOVERED_VIEWS_PER_BIN:
+        add_limit("engine:recovered_views_capped")
     for rtag, rbytes in recovered[:MAX_RECOVERED_VIEWS_PER_BIN]:
         if not rbytes:
             continue
+        if len(rbytes) > MAX_RECOVERED_VIEW_BYTES:
+            add_limit("engine:recovered_bytes_capped")
         clipped = rbytes[:MAX_RECOVERED_VIEW_BYTES]
         combined_for_acg.append((rtag, clipped))
 
@@ -416,7 +404,7 @@ def scan_bytes(
     stage3_runs = 0
     if _is_binary_or_bytecode(p, data):
         stage3_runs += 1
-        _run_binary_pipeline(p, data, collected_signals)
+        _run_binary_pipeline(p, data, collected_signals, add_limit=_add_limit)
     else:
         _run_text_pipeline(p, data, total_size, collected_signals)
 
@@ -439,12 +427,14 @@ def scan_bytes(
                 _add_limit(f"engine:max_stage3_views:{MAX_STAGE3_VIEWS}")
                 continue
             stage3_runs += 1
-            _run_binary_pipeline(vpath, vbytes, collected_signals, view_label=vname)
+            _run_binary_pipeline(vpath, vbytes, collected_signals, add_limit=_add_limit, view_label=vname)
         else:
             if stage1_budget <= 0:
                 _add_limit(f"engine:max_stage1_budget:{MAX_STAGE1_BUDGET_BYTES}")
                 continue
             take = min(len(vbytes), stage1_budget)
+            if take < len(vbytes):
+                _add_limit(f"engine:max_stage1_budget:{MAX_STAGE1_BUDGET_BYTES}")
             stage1_budget -= take
             _run_text_pipeline(
                 vpath,
@@ -494,7 +484,13 @@ def _map_review_reasons(result: dict[str, Any]) -> list[str]:
             reason = inspection.PROBE_UNKNOWN
         elif stage == "stage3" or code.startswith(("elf.", "ebpf.", "wasm.", "pyc.", "jvm.", "lua_bc.", "binary.")):
             reason = inspection.PROBE_BINARY
+        elif code == "ACG_OBFUSCATED_EXEC":
+            reason = inspection.PROBE_DECODE_EXEC
+        elif code == "ACG_STAGED_REMOTE_EXEC":
+            reason = inspection.PROBE_FETCH_EXEC
         elif stage == "stage1" or code.startswith("obf."):
+            if code not in _STAGE1_PRIMARY_CODES:
+                continue  # A corroborating syntax hint is not a separate warning.
             reason = inspection.PROBE_OBFUSCATION
         else:
             reason = inspection.PROBE_CAPABILITY
@@ -518,16 +514,23 @@ def inspect_fd(
     content: bytes,
     *,
     gap: str | None = None,
+    limits: list[str] | None = None,
 ) -> list[str]:
     """Inspect already-sampled bytes from a pinned regular file descriptor via HearthProbe.
 
     Never issues extra filesystem opens or reads beyond scanner.py's bounded sample.
     """
-    _ = (fd, head, gap)
     size = int(getattr(st, "st_size", len(content)))
     if size <= 1 or not content:
         return []
-    return _map_review_reasons(scan_bytes(path, content[:MAX_READ_BYTES], raw_size=size))
+    result = scan_bytes(path, content[:MAX_READ_BYTES], raw_size=size)
+    if limits is not None:
+        limits.extend(result["limits"])
+        if gap is None and size > len(content) and head.startswith(b"PK\x03\x04"):
+            limits.append("archive:zip_sampled")
+        if len(content) > MAX_READ_BYTES:
+            limits.append("file:read_capped")
+    return _map_review_reasons(result)
 
 
 __all__ = ["scan_file", "scan_bytes", "inspect_bytes", "inspect_fd"]

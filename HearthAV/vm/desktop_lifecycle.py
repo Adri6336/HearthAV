@@ -1,0 +1,230 @@
+#!/usr/bin/python3 -IB
+# SPDX-License-Identifier: GPL-2.0-only
+"""Post-install assertions for an isolated, disposable desktop preview guest.
+
+Run as the guest's regular user with empty Desktop, Downloads and Documents
+folders and no personal SSH keys. Creates temporary inert controls, including
+the non-executable EICAR string. Requires a systemd user session, enabled
+unified preview and the installer used to provision it.
+"""
+import argparse
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+
+HOME = Path.home()
+APP = HOME / ".local/share/hearthav-desktop"
+STATE = HOME / ".local/state/hearthav-desktop"
+MENU = HOME / ".local/share/applications/hearthav-desktop.desktop"
+SERVICE = "hearthav-desktop.service"
+BOOT = Path("/proc/sys/kernel/random/boot_id")
+CORE = [Path("/usr/lib/hearthav-core") / name for name in
+        ("hearthd", "hearth-recovery", "hearth-scan-worker")]
+CORE += [Path("/usr/bin/hearth-ctl"), Path("/usr/lib/systemd/system/hearthd.service"),
+         Path("/usr/lib/systemd/system/hearth-recovery.service"), Path("/usr/lib/sysusers.d/hearthd.conf")]
+MARKER = (b"X5O!P%@AP[4" + bytes([92]) + b"PZX54(P^)7CC)7}$" +
+          b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def run(*args, code=0):
+    result = subprocess.run(args, capture_output=True, text=True, timeout=240)
+    require(result.returncode == code, f"{args[0]} returned {result.returncode}: "
+            f"{result.stdout[-700:]} {result.stderr[-350:]}")
+    return result.stdout.strip()
+
+
+def zipped(name, data):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(name, data)
+    return buf.getvalue()
+
+
+def status():
+    for _ in range(150):
+        try:
+            record = json.loads((STATE / "status.json").read_text())
+        except (FileNotFoundError, json.JSONDecodeError):
+            record = {}
+        if (record.get("phase") == "Monitoring" and record.get("pid")
+                and str(record["pid"]) == run("systemctl", "--user", "show", "-p", "MainPID", "--value", SERVICE)
+                and -2 <= time.time() - record.get("updated", 0) <= 30
+                and -3600 <= time.time() - record.get("db_time", 0) < 72 * 3600
+                and record.get("signatures", 0) > 0 and record.get("database", 0) > 0):
+            return record
+        time.sleep(1)
+    raise RuntimeError("No fresh monitoring report for the current service PID")
+
+
+def watched_control():
+    # Use a fresh name. No manual scan runs until the live event is recorded.
+    with tempfile.NamedTemporaryFile(dir=HOME / "Downloads", prefix="hearth-check-",
+                                     suffix=".txt", delete=False) as target:
+        target.write(MARKER)
+    path = Path(target.name)
+    try:
+        with sqlite3.connect((STATE / "history.sqlite").as_uri() + "?mode=ro", uri=True) as db:
+            for _ in range(120):
+                row = db.execute("SELECT reason, sha FROM events WHERE path=? AND level='match'",
+                                 (os.fsencode(path),)).fetchone()
+                if row:
+                    require("eicar" in row[0].lower() and row[1] == hashlib.sha256(MARKER).hexdigest(),
+                            "The monitor recorded unexpected evidence")
+                    require(path.read_bytes() == MARKER, "The alert-only fixture changed")
+                    return row[0]
+                time.sleep(1)
+        raise RuntimeError("No matching background event for the fresh watched path")
+    finally:
+        if path.exists() and path.read_bytes() == MARKER:
+            path.unlink()
+
+
+def manual_controls():
+    with tempfile.TemporaryDirectory(dir=HOME) as folder:
+        root = Path(folder)
+        note = root / "ordinary.txt"
+        note.write_bytes(b"Ordinary meeting notes for Wednesday.\n")
+        note.chmod(0o640)
+        matched = {"test.txt": MARKER, "sample.zip": zipped("test.txt", MARKER),
+                   "nested.zip": zipped("plain.zip", zipped("test.txt", MARKER))}
+        for name, body in matched.items():
+            (root / name).write_bytes(body)
+        report = run(APP / "hearthav", "scan", root, code=1)
+        require("Checked 4 files" in report and "3 signature hits" in report and
+                "0 heuristic flags" in report and "0 limits" in report and "0 errors" in report and
+                all(str(root / name) in report for name in matched) and str(note) not in report,
+                f"Unexpected manual report {report}")
+        print(report.splitlines()[-1], flush=True)
+        digest = hashlib.sha256(note.read_bytes()).hexdigest()
+        output = run(APP / "hearthav", "quarantine", note, "--sha256", digest)
+        key = output.split()[-1]
+        require(not note.exists() and key in run(APP / "hearthav", "vault"), "Isolation failed")
+        run(APP / "hearthav", "restore", key)
+        require(hashlib.sha256(note.read_bytes()).hexdigest() == digest and note.stat().st_mode & 0o777 == 0o640,
+                "Restore changed bytes or permissions")
+        print("PASS manual quarantine and restore", flush=True)
+
+
+def absent():
+    unit = HOME / ".config/systemd/user" / SERVICE
+    paths = [APP, MENU, unit, unit.parent / "default.target.wants" / SERVICE,
+             HOME / "Desktop/HearthAV.desktop", HOME / ".config/autostart/hearthav-bash-inspector.desktop",
+             Path("/etc/hearthd"), Path("/usr/lib/hearthav-core"), *CORE]
+    leftovers = [str(path) for path in paths if os.path.lexists(path)]
+    require(not leftovers, f"Unexpected leftovers {leftovers}")
+    for scope, name in [([], "hearthd.service"), ([], "hearth-recovery.service"), (["--user"], SERVICE)]:
+        result = run("systemctl", *scope, "show", "-p", "LoadState", "--value", name)
+        require(result == "not-found", f"Still registered {name}: {result}")
+    require((STATE / "history.sqlite").is_file(), "History missing after removal")
+    require(not any(os.path.lexists(row["path"]) for row in decoys()), "Untouched guest decoys left behind")
+    # Check the initially empty test locations independently. An older build
+    # could drop a registration during reboot, leaving the file outside the log.
+    for mask in (".ssh/id_ed25519_*", ".local/share/.sync-profile-*/credentials.conf", "Documents/*.pdf"):
+        require(not any(HOME.glob(mask)), f"Residual synthetic file matching {mask}")
+    with sqlite3.connect((STATE / "history.sqlite").as_uri() + "?mode=ro", uri=True) as db:
+        require(db.execute("SELECT 1 FROM events WHERE level='match' AND reason LIKE '%Eicar%' LIMIT 1").fetchone(),
+                "Recorded test alerts missing after removal")
+    print("PASS removal and retained history", flush=True)
+
+
+def decoys():
+    # This guest creates a Documents folder and never edits managed decoys.
+    return json.loads((STATE / "deception.json").read_text())["data"]["decoys"]
+
+
+def check_cloud_boot(previous, installed):
+    """Check the new guest boot, including jobs outside the installer."""
+    require(BOOT.read_text().strip() != previous, "Expected a new guest boot")
+    run("timeout", "120", "cloud-init", "status", "--wait")
+    for name in ("sockets.target", "cloud-init.target", "clamav-freshclam.service"):
+        require(run("systemctl", "is-active", name) == "active", f"Inactive after boot: {name}")
+    log = run("sudo", "-n", "journalctl", "-b", "--no-pager", "_PID=1")
+    require(log and "ordering cycle" not in log.lower(), "Check PID 1 journal for skipped jobs")
+    if installed:
+        names = ("hearthd.service", "network-pre.target", "systemd-user-sessions.service")
+        start = {name: int(run("systemctl", "show", "--value", "-p", "ActiveEnterTimestampMonotonic", name))
+                 for name in names}
+        require(0 < start[names[0]] <= min(start[names[1]], start[names[2]]),
+                f"Unexpected activation order: {start}")
+        print(json.dumps({"activation_us": start}, sort_keys=True), flush=True)
+    print("PASS cloud boot order", flush=True)
+
+
+def window_check():
+    import desktop
+    window = desktop.Window()
+    window.show_all()
+    until = time.monotonic() + 40
+    while time.monotonic() < until:
+        while desktop.Gtk.events_pending():
+            desktop.Gtk.main_iteration_do(False)
+        title = window.title_line.get_text()
+        if window.get_mapped() and not window.loading and title != "Checking protection…":
+            break
+        time.sleep(0.05)
+    print("GTK overview", title, flush=True)
+    require(window.get_mapped() and not window.loading and title not in
+            ("Status unavailable", "Checking protection…", "Background checks have stopped", "Manual scans only"),
+            "Desktop did not render a live report")
+    window.destroy()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--installed", type=Path, metavar="SETUP")
+    mode.add_argument("--removed", action="store_true")
+    parser.add_argument("--after-cloud-boot", type=str, metavar="PREVIOUS_BOOT_ID",
+                        help="Check cloud-init, systemd and activation order after reboot (needs guest sudo)")
+    parser.add_argument("--gtk", action="store_true", help="Also open the installed app on the guest display")
+    args = parser.parse_args()
+    require(os.getuid() != 0 and os.getuid() == os.geteuid(), "Use the ordinary guest account")
+    require(run("systemd-detect-virt", "--vm") in ("kvm", "qemu"), "Requires a disposable QEMU guest")
+    print("Boot", BOOT.read_text().strip(), flush=True)
+    if args.after_cloud_boot:
+        check_cloud_boot(args.after_cloud_boot, bool(args.installed))
+    if args.removed:
+        return absent()
+    with zipfile.ZipFile(args.installed) as installer:
+        for name in ("scanner.py", "hearthav", "deception.py", "monitor.py", "desktop.py"):
+            require((APP / name).read_bytes() == installer.read(name), f"Installed file differs: {name}")
+        require(b"".join(path.read_bytes() for path in CORE) == installer.read("core.bin"),
+                "Installed system payload differs from the candidate")
+    items = decoys()
+    require(len(items) == 3 and all(Path(row["path"]).is_file() for row in items), "Missing guest decoys")
+    require(MENU.is_file(), "Menu entry missing")
+    for scope, name in [([], "hearthd"), (["--user"], SERVICE)]:
+        for query, required in (("is-active", "active"), ("is-enabled", "enabled")):
+            require(run("systemctl", *scope, query, name) == required, f"{name} is not {required}")
+    report = status()
+    sys.path.insert(0, str(APP))
+    import core_alerts
+    core = core_alerts.current_status()
+    print(json.dumps({"core": core, **{k: report.get(k) for k in (
+        "phase", "engine", "database", "signatures", "landlock", "coverage_errors", "event_losses",
+        "watches", "counts")}}, sort_keys=True), flush=True)
+    require(core.get("mode") in ("lsm", "cgroup"), "No confirmed unified monitoring")
+    require(report["watches"] and report["coverage_errors"] == report["event_losses"] == 0,
+            "Background coverage errors")
+    if args.gtk:
+        window_check()
+    print("PASS background", watched_control(), flush=True)
+    manual_controls()
+    print("PASS desktop lifecycle controls", flush=True)
+
+
+if __name__ == "__main__":
+    main()

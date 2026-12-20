@@ -20,6 +20,10 @@ REMOTE_CODE = "Script combines a remote data source with dynamic execution"
 SECRET_BUNDLE = "Script combines credential store references with collection and archiving"
 ARCHIVE_STORES = "ZIP lists several types of private credential files. Check that this collection is expected."
 FAST_ONLY = "Only the quick rules ran. File verdict unknown until a full signature scan."
+PROBE_PARTIAL = "HearthProbe could not inspect all content within its format or resource limits."
+PROBE_FAILED = "HearthProbe could not finish static analysis. Rescan required."
+ENGINE_PARTIAL = "ClamAV returned a warning but could not finish the scan."
+DEFINITIONS_INVALID = "Threat lists are too old or dated in the future. Check FreshClam and your clock."
 ARCHIVE_PARTIAL = "Could not finish reading ZIP directory metadata for the private-store check."
 ARCHIVE_LOCKED = "ZIP directory checked. Encrypted member contents could not be inspected."
 IDENTITY_UNAVAILABLE = "Could not verify the file at this location. Rescan required."
@@ -47,6 +51,8 @@ PIPED_INTERPRETER = "Interpreter reading from a pipe or memory file with network
 PIPED_TRANSFER = "Transfer utility reading piped input with upload options"
 PROBE_POLYGLOT = "File contains a polyglot, masqueraded format, or suspicious embedded container"
 PROBE_OBFUSCATION = "Deep deobfuscation or cryptanalysis recovered hidden high-risk indicators"
+PROBE_DECODE_EXEC = "Contains both decoding and dynamic execution indicators. Check how the program uses them."
+PROBE_FETCH_EXEC = "Contains both download and dynamic execution indicators. Check how the program uses them."
 PROBE_CAPABILITY = "Abstract capability analysis detected a high-risk multi-stage behavior graph"
 PROBE_BINARY = "Deep binary or bytecode analysis detected raw syscalls, packing, or implant morphology"
 PROBE_UNKNOWN = "Statistical anomaly analysis detected high-risk unknown obfuscation or cipher rewrite"
@@ -61,6 +67,10 @@ SIGNALS = {
     SECRET_BUNDLE: "script.credential_archive",
     ARCHIVE_STORES: "archive.private_stores",
     FAST_ONLY: "coverage.quick_only",
+    PROBE_PARTIAL: "coverage.probe",
+    PROBE_FAILED: "coverage.probe_error",
+    ENGINE_PARTIAL: "coverage.engine_partial",
+    DEFINITIONS_INVALID: "coverage.stale",
     ARCHIVE_PARTIAL: "coverage.archive_directory",
     SECRET_STORES: "file.secret_stores",
     WX_LOADER: "file.executable_segments",
@@ -88,6 +98,8 @@ SIGNALS = {
     PIPED_TRANSFER: "process.piped_transfer",
     PROBE_POLYGLOT: "probe.polyglot",
     PROBE_OBFUSCATION: "probe.obfuscation",
+    PROBE_DECODE_EXEC: "probe.decode_exec",
+    PROBE_FETCH_EXEC: "probe.fetch_exec",
     PROBE_CAPABILITY: "probe.capability",
     PROBE_BINARY: "probe.binary",
     PROBE_UNKNOWN: "probe.unknown",
