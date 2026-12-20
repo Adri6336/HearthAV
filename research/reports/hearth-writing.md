@@ -99,3 +99,26 @@ checks all 24 verdicts against the timed pass. The timer includes the
 adapter's byte comparison. File creation, post-call metadata checks
 and Activity operations remain outside. Freeze this reader before
 running either discovery or holdout through the policy.
+
+## Discovery recorded before holdout
+
+Run the frozen reader at `ee1718a` twice in separate processes with
+Python 3.10.12, each with a fresh private home. Keep both observations.
+These are technical repetitions for timing variation and repeatability.
+Each trial used the same four projects and 96 paths, including 16 per
+family. All 288 timed file checks per trial read the expected bytes
+through the descriptor adapter once, with stable metadata. Actual
+signature calls were disabled throughout.
+
+| Trial | Timed checks | CPU ms | Wall ms | Mean CPU ms per check | Warm peak Python bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 288 | 260.502 | 261.249 | 0.905 | 13,881 |
+| 2 | 288 | 234.841 | 241.198 | 0.815 | 13,551 |
+
+Each initial, unchanged and edited pass had zero affected files or
+projects, reviews, matches, errors, limits, incomplete checks, callbacks
+or Activity rows. All file verdicts agreed between passes. The 24
+untimed checks per trial agreed with the edited results. The separate
+history control added 1, 0 and 1 rows as expected in both trials.
+All non-performance fields agreed across the two trials. Keep the
+same reader and two-trial design for the holdout.
