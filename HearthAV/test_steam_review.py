@@ -88,3 +88,63 @@ class Launcher(unittest.TestCase):
                     self.assertIn("Open failed", call.args[0])
                     self.assertIsNone(call.kwargs.get("timeout"))
                 self.assertEqual(err.getvalue(), "" if 0 in codes else "Open failed\n")
+
+    def test_missing_display_or_image_never_starts_an_update(self):
+        self.files[0].unlink()
+        for display, image, expected in (("", IMAGE, "Desktop Mode"), (":2", "", "setup"),
+                                         (":2", None, "setup")):
+            with self.subTest(display=display, image=image), patch.dict(os.environ, DISPLAY=display):
+                self.run.reset_mock()
+                if image is None:
+                    self.image.unlink()
+                else:
+                    self.image.write_text(image)
+                with self.assertRaisesRegex(ValueError, expected):
+                    steam.launch()
+                self.run.assert_not_called()
+
+    def test_unavailable_podman_and_scanner_exit_have_clear_recovery(self):
+        errors = ((FileNotFoundError(2, "missing", steam.PODMAN), "Podman"),
+                  (PermissionError(13, "unavailable", steam.PODMAN), "Podman"),
+                  (subprocess.CalledProcessError(125, [steam.PODMAN]), "setup"))
+        for problem, expected in errors:
+            with self.subTest(problem=problem), patch.object(steam, "notify") as notify:
+                self.run.side_effect = problem
+                self.assertEqual(steam.main(), 1)
+                notify.assert_called_once()
+                self.assertIn(expected, notify.call_args.args[0])
+                self.assertNotIn("connection", notify.call_args.args[0])
+                self.assertTrue(notify.call_args.args[1])
+                self.run.side_effect = None
+                self.assertEqual(steam.main(), 0)
+                notify.assert_called_once()
+
+    def test_offline_display_selection_and_updater_have_separate_mounts(self):
+        auth = self.home / ".Xauthority"
+        auth.write_text("fixture")
+        for wayland in (True, False):
+            with self.subTest(wayland=wayland), patch.dict(os.environ, WAYLAND_DISPLAY="wayland-3"):
+                self.run.reset_mock()
+                self.socket.return_value = wayland
+                self.image.write_text("sha256:" + IMAGE + "\n")
+                steam.launch()
+                self.run.assert_called_once()
+                gui = self.run.call_args.args[0]
+                self.assertEqual(gui[-3:], ["sha256:" + IMAGE, steam.APP + "/hearthav", "gui"])
+                self.assertIn("--network=none", gui)
+                expected = [f"{self.app}:{steam.APP}:ro", f"{self.db}:/var/lib/clamav:ro",
+                            f"{self.home}:{self.home}:rw"]
+                if wayland:
+                    expected += [f"/run/user/{os.getuid()}/wayland-3:/tmp/wayland-3:ro"]
+                    self.assertIn("GDK_BACKEND=wayland", gui)
+                    self.assertNotIn("DISPLAY", gui)
+                else:
+                    expected += ["/tmp/.X11-unix/X2:/tmp/.X11-unix/X2:ro", f"{auth}:/tmp/hearth-auth:ro"]
+                    self.assertIn("GDK_BACKEND=x11", gui)
+                    self.assertNotIn("WAYLAND_DISPLAY", gui)
+                update = steam.updater(IMAGE)
+                self.assertNotIn("--network=none", update)
+                for command, mounts in ((gui, expected), (update, [f"{self.db}:/var/lib/clamav:rw"])):
+                    self.assertEqual(command[:7], [steam.PODMAN, "run", "--rm", "--pull=never",
+                                     "--userns=keep-id", "--cap-drop=all", "--security-opt=no-new-privileges"])
+                    self.assertEqual([command[i + 1] for i, arg in enumerate(command) if arg == "-v"], mounts)

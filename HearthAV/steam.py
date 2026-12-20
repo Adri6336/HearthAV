@@ -82,22 +82,36 @@ def needs_update():
 
 def launch():
     app = Path(__file__).resolve().parent
-    image = (app / "image.id").read_text().strip()
+    try:
+        image = (app / "image.id").read_text(encoding="ascii").strip()
+    except (OSError, UnicodeError) as exc:
+        raise ValueError("HearthAV needs repair. Run setup again.") from exc
     if DATABASE.is_symlink() or not DATABASE.is_dir():
         raise ValueError("The threat list is missing. Run HearthAV setup again.")
+    # Reject a missing image ID or unsupported display before any network request.
+    gui = run(image, APP + "/hearthav", "gui", app=app, database=DATABASE, display=True)
     if needs_update():
         notify("Updating the threat list before opening HearthAV…")
         try:
             subprocess.run(updater(image), check=True, timeout=600)
         except subprocess.SubprocessError:
             notify("The threat list couldn’t be updated. Check your connection and reopen HearthAV.", True)
-    subprocess.run(run(image, APP + "/hearthav", "gui", app=app, database=DATABASE, display=True), check=True)
+    subprocess.run(gui, check=True)
+
+
+def main():
+    try:
+        launch()
+        return 0
+    except ValueError as exc:
+        notify(str(exc), True)
+    except (OSError, subprocess.SubprocessError) as exc:
+        if getattr(exc, "filename", None) == PODMAN:
+            notify("HearthAV couldn’t start Podman. Update SteamOS, restart and switch to Desktop Mode.", True)
+        else:
+            notify("HearthAV couldn’t open. Check Desktop Mode and run setup again.", True)
+    return 1
 
 
 if __name__ == "__main__":
-    try:
-        launch()
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        notify(str(exc) if isinstance(exc, ValueError) else
-               "HearthAV couldn’t open. Check Desktop Mode and run setup again.", True)
-        sys.exit(1)
+    sys.exit(main())
