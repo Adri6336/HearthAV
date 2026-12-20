@@ -561,12 +561,12 @@ def write_new_entry(path, data, *, executable=False):
     with path.open("x+b", buffering=0) as out:
         fd = out.fileno()
 
-        def unchanged():
+        def unchanged(length):
             # The unbuffered descriptor pins this file and records our actual write offset.
             info = os.fstat(fd)
             return (info.st_uid == os.getuid() and info.st_nlink == 1
-                    and info.st_size == out.tell() <= len(data)
-                    and os.pread(fd, len(data) + 1, 0) == data[:info.st_size]
+                    and info.st_size == length <= len(data)
+                    and os.pread(fd, len(data) + 1, 0) == data[:length]
                     and identity(path.lstat()) == identity(info))
 
         try:
@@ -575,11 +575,11 @@ def write_new_entry(path, data, *, executable=False):
             if executable:
                 os.fchmod(fd, 0o700)
             os.fsync(fd)
-            if not unchanged():
+            if not unchanged(len(data)):
                 raise ValueError(f"The file at {path} changed during setup. Review it before continuing.")
         except BaseException:
             with suppress(OSError):
-                if unchanged():
+                if unchanged(out.tell()):
                     path.unlink()
             raise
 

@@ -250,8 +250,8 @@ class GuidedRecovery(unittest.TestCase):
         original = Path.open
         for upgrade in (False, True):
             for role in ("icon", "unit"):
-                for short in (False, True):
-                    with self.subTest(upgrade=upgrade, role=role, short=short), self.fixture(
+                for fault in ("space", "short", "miscount"):
+                    with self.subTest(upgrade=upgrade, role=role, fault=fault), self.fixture(
                             installed=upgrade, options=setup.Options(True, True, False)):
                         self.guide.ui = self.guide.wizard = True
 
@@ -271,9 +271,9 @@ class GuidedRecovery(unittest.TestCase):
                                 def full(data):
                                     writes.append(path)
                                     count = write(data[:3])
-                                    if short:
-                                        return count
-                                    raise OSError(errno.ENOSPC, "Full home")
+                                    if fault == "space":
+                                        raise OSError(errno.ENOSPC, "Full home")
+                                    return count if fault == "short" else len(data)
                                 out.write = full
                             return out
 
