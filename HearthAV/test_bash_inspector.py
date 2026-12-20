@@ -11,13 +11,24 @@ from unittest.mock import Mock, patch
 import bash_inspector as inspector
 
 
+class X11Display:
+    notifications = True
+
+    def supports_selection_notification(self):
+        return self.notifications
+
+
 class Clipboard:
     def __init__(self):
+        self.display = X11Display()
         self.callback = None
         self.text = None
         self.writes = []
         self.private = self.refused = self.delay = False
         self.reads = []
+
+    def get_display(self):
+        return self.display
 
     def connect(self, signal, callback):
         assert signal == "owner-change"
@@ -430,6 +441,20 @@ class Watcher(unittest.TestCase):
         self.watcher.refocus()
         self.complete()
         self.analyze.assert_called_once_with("pwd")
+
+    def test_x11_without_notifications_never_reuses_oversize_decision(self):
+        self.clip.display.notifications = False
+        too_large = Mock()
+        too_large.get_length.return_value = inspector.MAX_PASTE_BYTES + 1
+        self.clip.request_contents = Mock(side_effect=lambda _, cb: cb(self.clip, too_large))
+        self.watcher.request(manual=True)
+        self.assertEqual(self.watcher.pending, "")
+        self.watcher.finish(False)
+        del self.clip.request_contents
+        self.clip.text = "Blue label"
+        self.watcher.request(manual=True)
+        self.complete()
+        self.analyze.assert_called_once_with("Blue label")
 
     def test_gtk_direct_transfer_rejects_short_or_invalid_text(self):
         self.clip.request_text = Mock()

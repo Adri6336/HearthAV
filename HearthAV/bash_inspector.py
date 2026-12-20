@@ -381,9 +381,11 @@ class Inspector:
             # ends this read before any encoding fallback or Python copy.
             length = selection.get_length() if selection is not None else -1
             if length > MAX_PASTE_BYTES and self.window is None:
-                # The foreground-only GTK backend can miss owner changes.
-                # Only X11 may remember this fact between requests.
-                self.x11_oversize = True
+                # Foreground-only GTK and X11 without owner notifications
+                # must recheck the current selection on each manual request.
+                display = clipboard.get_display()
+                self.x11_oversize = ("x11" in type(display).__name__.lower()
+                                     and display.supports_selection_notification())
             if length < 0 or length > MAX_PASTE_BYTES:
                 return complete(clipboard, None, blocked=length > MAX_PASTE_BYTES)
             raw = selection.get_data() if length else b""
