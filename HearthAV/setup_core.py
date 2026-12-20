@@ -4,7 +4,8 @@
 The builder pins the binary payload here. The privileged process runs in / with
 Python -IBS, reads only those bytes from stdin and never imports the desktop.
 """
-from contextlib import suppress
+from contextlib import ExitStack, suppress
+import errno
 import fcntl
 import hashlib
 import json
@@ -27,6 +28,7 @@ PROGRAMS = (BIN/"hearthd", BIN/"hearth-recovery", BIN/"hearth-scan-worker", Path
 FILES = (*PROGRAMS, SYSTEM/SERVICE, SYSTEM/"hearth-recovery.service", USERS)
 SETTINGS = (CONFIG/"kernel", CONFIG/"enroll", CONFIG/"firewall")
 PINS = ()  # filled by build-setup.py
+SPACE_EXIT = os.EX_CANTCREAT
 
 
 def digest(data):
@@ -136,21 +138,37 @@ def activate(enabled, active):
         system("is-active", "--quiet", SERVICE)
 
 
-def publish(files, *, enabled=True, active=True):
+def discard_staged(ready):
+    """Clean only the temporary names not already consumed by a rename."""
+    with ExitStack() as pending:
+        for tmp in ready.values():
+            if tmp is not None:
+                pending.callback(tmp.unlink, missing_ok=True)
+
+
+def stage(files, cleanup):
+    """Reserve and check all bytes on the destination filesystems before switching."""
+    ready = {}
+    cleanup.callback(discard_staged, ready)
+    for path, data in files.items():
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+            ready[path] = Path(tmp.name)
+            if tmp.write(data) != len(data):
+                raise OSError(errno.EIO, "Incomplete core write")
+            tmp.flush()
+            os.fchmod(tmp.fileno(), 0o755 if path in PROGRAMS else 0o644)
+            os.fsync(tmp.fileno())
+            tmp.seek(0)
+            if tmp.read(len(data) + 1) != data:
+                raise OSError(errno.EIO, "Core staging check failed")
+    return ready
+
+
+def publish_ready(files, *, enabled=True, active=True):
     if files:
-        for folder in (BIN, CONFIG):
-            folder.mkdir(mode=0o755, exist_ok=True)
-        for path, data in files.items():
-            tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
-            try:
-                with tmp:
-                    tmp.write(data)
-                    os.fchmod(tmp.fileno(), 0o755 if path in PROGRAMS else 0o644)
-                os.replace(tmp.name, path)
-            except BaseException:
-                # An unpublished file breaks rollback and the next inventory.
-                Path(tmp.name).unlink(missing_ok=True)
-                raise
+        for path, tmp in files.items():
+            os.replace(tmp, path)
+            files[path] = None  # Published. Cleanup must no longer touch the temporary name.
         if Path("/usr/sbin/restorecon").is_file():
             command("/usr/sbin/restorecon", BIN, CONFIG, *files)
         command("/usr/bin/systemd-sysusers", USERS)
@@ -163,6 +181,15 @@ def publish(files, *, enabled=True, active=True):
     system("daemon-reload")
     if files:
         activate(enabled, active)
+
+
+def publish(files, *, enabled=True, active=True):
+    """Removal needs no spare allocation. Only its rollback may need to restage."""
+    with ExitStack() as cleanup:
+        if files:
+            for folder in (BIN, CONFIG):
+                folder.mkdir(mode=0o755, exist_ok=True)
+        publish_ready(stage(files, cleanup), enabled=enabled, active=active)
 
 
 def archive_state():
@@ -219,6 +246,30 @@ def change(action, uid):
         if files == previous and not system("is-active", "--quiet", SERVICE, check=False).returncode:
             system("enable", SERVICE)
             return
+    if not files:
+        return switch(files, previous, publish)
+
+    # Space can run out at any file or during writeback. Keep the service
+    # running and the previous paths intact until both sets are on disk.
+    created = []
+    try:
+        with ExitStack() as cleanup:
+            if not previous:
+                for folder in (BIN, CONFIG):
+                    folder.mkdir(mode=0o755)
+                    created.append(folder)
+            replacement = stage(files, cleanup)
+            rollback = stage(previous, cleanup)
+            switch(replacement, rollback, publish_ready)
+    except BaseException:
+        for folder in reversed(created):
+            # Never traverse the folder or remove an independent entry.
+            with suppress(OSError):
+                folder.rmdir()
+        raise
+
+
+def switch(files, previous, apply):
     enabled = active = False
     if previous:
         enabled = system("is-enabled", "--quiet", SERVICE, check=False).returncode == 0
@@ -232,7 +283,7 @@ def change(action, uid):
             raise
     try:
         handle = firewall_handle() if not files else None
-        publish(files)
+        apply(files)
         if not files:
             if handle:
                 command("/usr/sbin/nft", "delete", "table", "inet", "handle", handle)
@@ -243,8 +294,15 @@ def change(action, uid):
         for args in (("disable", "--now", SERVICE), ("stop", "hearth-recovery.service")):
             with suppress(OSError, subprocess.SubprocessError):
                 system(*args, check=False)
-        publish(previous, enabled=enabled, active=active)
-        if not previous:
+        if previous:
+            apply(previous, enabled=enabled, active=active)
+        else:
+            # Fresh install. Only undo the renames we actually completed.
+            # The outer context still owns the remaining files and directories.
+            for path, tmp in files.items():
+                if tmp is None:
+                    path.unlink(missing_ok=True)
+            system("daemon-reload")
             archive_state()
         raise
 
@@ -257,6 +315,11 @@ if __name__ == "__main__":
         sys.exit("Start HearthAV setup from the account to protect.")
     os.environ.clear()
     os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LANG="C")
-    lock = os.open("/run/hearthav-desktop.lock", os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600)
-    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    change(sys.argv[1], uid)
+    try:
+        lock = os.open("/run/hearthav-desktop.lock", os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600)
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        change(sys.argv[1], uid)
+    except OSError as exc:
+        if exc.errno not in (errno.ENOSPC, errno.EDQUOT):
+            raise
+        sys.exit(SPACE_EXIT)

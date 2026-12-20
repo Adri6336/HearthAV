@@ -486,6 +486,9 @@ def admin_core(guide, enable):
     args = auth + ["/usr/bin/python3", "-IBS", "-c", script, action, str(os.getuid())]
     with (PAYLOAD if enable else Path("/dev/null")).open("rb") as stream:
         result = subprocess.run(args, cwd="/", stdin=stream, timeout=600)
+    if result.returncode == core.SPACE_EXIT:
+        raise ValueError("The unified core couldn’t finish because the system disk ran out of space or reached "
+                         "its quota. Check available space, then run setup again.")
     if result.returncode:
         if enable:
             raise ValueError("Linux couldn’t start the unified core. Check administrator approval and system "
