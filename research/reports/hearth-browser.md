@@ -59,3 +59,46 @@ A fabricated four-file checkpoint with 64-character placeholders outside the loc
 ### BR5 restart follow-up
 
 Six alternating runs with the stricter digest validation found that the median longest restart step at 4,096 files rose from 5.16 to 10.83 ms. All 8,192 path and metadata digests were being checked before returning to the monitor. An isolated five-batch comparison over 4,096 deterministic hash pairs measured roughly 11.8 ms per regex scan and 3.4 ms for an exact lowercase hex round-trip with the same length and type checks. Keep strict validation and yield between bounded blocks of reference entries. Check that a partially validated checkpoint is never published or used for comparisons.
+
+## Verified behavior
+
+Revised through `6bd3b8d`. The transient 32-file outage now retains 32 opaque reference pairs, reports zero observed files during the gap, and requeues all 32 on the next complete walk with zero false changes. An independent change made during an outage still raises a change record. The two simulated failed writes and one successful retry now produce a single submission and a single addition. A healthy walk removes obsolete entries. The reference file still stores bounded path and metadata hashes only. No hash can establish the trustworthiness of a profile controlled by the same account.
+
+Explicit resets and resumes report pending until completion and requeue unchanged eligible files. A known access gap appears in the same step. A 120-entry error replay now processes exactly 32 metadata attempts in one economy step. Vanished temporary entries remain distinct from read denials. All eligible attempts, including failed opens, count toward the file cap. The original 30,000-entry, 4,096-file, depth-ten and 256 KiB manifest limits remain. A forced scan can re-read an ordinary cached loose manifest to recheck permission structure. Unchanged incomplete manifests retain the existing gap marker. Review and scan submissions still occur independently for usable permission fields in a partially understood manifest.
+
+The layout control visited all eight Chromium and three Firefox root patterns, including the configured Snap and Flatpak paths. Default, guest and numbered Chromium profiles, loose Firefox extensions, inert package placeholders and native registrations produced exactly 113 expected file opens and submissions. The recording wrapper saw none of the synthetic history, cookie or login files. This checks path selection on one filesystem. It does not establish actual browser deployment compatibility, profile access across sandboxes or extension contents.
+
+The host now distinguishes absent inputs from an unavailable verifier, retries failed verification, withholds entries when the list cannot be used and detects interrupted or short native delivery. Signed empty corrections still return a ready snapshot with zero entries so the packaged listener retires previous warnings. The summary explicitly says there are no available list checks. A nonempty verified list still leaves browser checks unconfirmed. An update without the previous list advises restoring a known-current checkpoint. Signature verification, authorized source, rollback checks and freshness limits are unchanged.
+
+### Final paired timing
+
+Each row reports medians of six fresh-process pairs, alternating revision order. The final browser fixture used one **2 KiB manifest** and 31 small inert code files per extension, a recording queue, a first observation, three ordinary cached passes, one economy cached pass and a fresh observer reading the saved reference. The ordinary cached value within each process is the median of its three passes. Values show original → revised. CPU measures process time in milliseconds per pass. Steps count calls into the observer. The replay does not sleep between calls.
+
+| Files | Ordinary cached CPU | Ordinary steps | Economy cached CPU | Economy steps | Restart CPU |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 128 | 11.53 → 11.80 | 3 → 3 | 11.99 → 12.05 | 9 → 5 | 11.50 → 12.66 |
+| 1,024 | 84.48 → 85.91 | 23 → 17 | 84.04 → 86.18 | 67 → 35 | 90.55 → 91.99 |
+| 4,096 | 347.25 → 354.25 | 89 → 70.5 | 355.64 → 357.17 | 265 → 137 | 384.34 → 374.08 |
+
+Fewer steps were needed in all six economy pairs at all sizes and in every ordinary pair at the two larger sizes. Total CPU stayed similar on cached passes. Individual steps do more work. At 4,096 files, the median longest economy step rose from 2.36 to 4.02 ms. The median longest restart step was 5.11 → 5.15 ms after validating the checkpoint in blocks. The first pass at the cap cost 370 → 414 ms of CPU. Its longest revised step reached 19.75 ms across these runs. The 557,056-byte checkpoint write and any individual filesystem operation can still exceed the soft target. The monitor can wait between calls, so step counts alone cannot predict real desktop latency.
+
+| List entries | First verified status, wall ms | Cached summary, CPU µs | Native snapshot, CPU ms | JSON bytes |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 5.99 → 5.70 | 82.24 → 83.09 | .114 → .111 | 353 |
+| 1,000 | 8.26 → 8.30 | 81.84 → 85.13 | .401 → .406 | 67,088 |
+| 12,000 | 32.68 → 30.26 | 87.91 → 91.68 | 5.244 → 5.393 | 804,089 |
+
+Each process timed one cold status after installing a new synthetic list, 250 cached summaries and 20 cached native snapshots. The native host normally starts separately. These cached timings exclude interpreter startup and fresh verification. The body sizes are below the existing 1 MiB fixture limit. Local verification and snapshot delivery provide no evidence of coverage on a real browser. This review came to no conclusion about the quality of a production address list, actual page handling or deployment-level precision.
+
+### Reproduction
+
+In a scratch export of `HearthAV` set HOME and TMPDIR to private temporary directories. The combined `74023e7` integration export plus the red-branch changes through `6bd3b8d` passed the following 50 tests, including the existing advisory wording, monitor readiness and simulated listener replay.
+
+```sh
+python3 -B -m unittest test_browser_coverage test_observers test_web_reputation \
+  test_watchdog.Coverage.test_lost_roots_browser_coverage_settings_and_policy \
+  test_investigation.Investigation.test_browser_and_kernel_classification
+python3 -IBS test_browser_coverage.py --measure
+```
+
+For timing only, copy `test_browser_coverage.py` unchanged into a separate `0646a20` export. Alternate that export and the revised one in six pairs. Each timing process prints one JSON line per size. Each browser timing array holds CPU milliseconds, step count and maximum step wall milliseconds. The replay creates and closes disposable fixtures. No guest activation, endpoint registration or network activity is required.
