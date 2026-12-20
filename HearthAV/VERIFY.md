@@ -1,10 +1,12 @@
 # Verify HearthAV 4.1 preview
 
-The default desktop build is `4.1.0~rc2~dev6.2`. Its detached Ed25519 signature covers [SHA256SUMS](../SHA256SUMS), including the guided installer, Linux archive, desktop package, optional offline companion and non-bootable tools ISO. Use a disposable test system. The separate Debian Live Rescue image is outside this release.
+**The signed installer with SHA-256 `fb896721e3063be0a009a3ee0e74d15f83075a9bf62e903b57a1a9967c1b36b3` fails its GTK self-test.** The historical signed downloads predate the [source fixes](../research/reports/hearth-audit.md). For testing, [build the current source](#build-the-release-files) in a separate directory on a disposable machine. Both report `4.1.0~rc2~dev6.2`. Keep a record of your exact Git revision and artifact digests.
+
+The historical detached Ed25519 signature covers [SHA256SUMS](../SHA256SUMS), including the guided installer, Linux archive, desktop package, optional offline companion and non-bootable tools ISO. A rebuilt candidate needs separate verification and release approval. The separate Debian Live Rescue image is outside this release.
 
 **Get the SHA-256 fingerprint of the public key through an independent trusted channel.** This build uses a new one-time key. Keys from 4.0 and dev6.1 cannot authenticate it. Anyone who replaces all the downloads could also replace the public key and signature. Without an independently trusted fingerprint you can check consistency only.
 
-## Before running the installer
+## Verify the historical installer
 
 Use a trusted computer with OpenSSL 3. Put [HearthAV-Setup.run](../HearthAV-Setup.run), [SHA256SUMS](../SHA256SUMS), [SHA256SUMS.sig](../SHA256SUMS.sig) and [HearthAV-release.pem](../HearthAV-release.pem) in the same directory. Replace `INDEPENDENT_PEM_SHA256` with the fingerprint you obtained separately. Stop on any error.
 
@@ -15,7 +17,7 @@ openssl pkeyutl -verify -rawin -pubin -inkey HearthAV-release.pem \
 grep -F '  HearthAV-Setup.run' SHA256SUMS | sha256sum --check -
 ~~~
 
-After verification, `sh HearthAV-Setup.run --version` should print `HearthAV 4.1.0~rc2~dev6.2`. Use `sh HearthAV-Setup.run --check` to see the setup plan without installing anything.
+Verification identifies the older installer. The version and setup plan alone cannot establish that its desktop probe works.
 
 ## Other downloads
 
@@ -46,12 +48,19 @@ The [original 4.0.0 release](https://github.com/Adri6336/HearthAV/tree/399deee84
 Start at the root of a trusted Git checkout as an ordinary x86-64 Linux user. Prepare the [desktop](README.md#rebuild-from-source) and [Unified core](UNIFIED.md#build-and-check-without-installing) build dependencies, including the locked Cargo cache. Install `xorriso` for the tools ISO. The builder fixes the volume and file timestamps. Use the same tool versions when comparing rebuilds. The builder copies tracked source files into a new directory, builds the native helpers and desktop package, and uses one Unified core stage for setup and the offline companion. It leaves the checkout and host services alone.
 
 ~~~sh
+set -e
 work=$(mktemp -d)
+git rev-parse HEAD > "$work/revision"
+git status --short > "$work/working-tree"
 bash build-release.sh "$work/release"
 cd "$work/release" || exit 1
+sha256sum HearthAV-Setup.run HearthAV-linux-x86_64.tar.gz HearthAV/*.deb \
+  HearthAV-Offline-amd64.deb HearthAV-offline-tools-x86_64.iso > "$work/local-digests"
 sh HearthAV/install.sh --version
 sh HearthAV/install.sh --check
 ~~~
+
+Review the recorded working tree for local changes. The builder uses tracked files as they are on disk. The source launcher checks the adjacent setup archive for matching desktop build inputs. This detects accidental reuse of an older bundle. It cannot authenticate a publisher or prove the origin of a supplied core stage. The separate `install.sh --sha256` system workflow requires the exact package digest and trusted native helpers from the same build.
 
 In a source checkout, run the [offline media regression](core/tests/offline_release.py) on your trusted local build. It compares the extracted ISO to the companion and reader, checks permissions and rebuilds the two files under a different umask and timezone. With the default build command above, use `/usr/bin/python3 -IB HearthAV/core/tests/offline_release.py "$work/release" "$work/release/core-stage"`. If you reused a stage, supply that path instead of `"$work/release/core-stage"`.
 

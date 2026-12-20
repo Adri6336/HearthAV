@@ -1,12 +1,12 @@
 # Getting started with HearthAV
 
-**HearthAV 4.1 preview (`4.1.0~rc2~dev6.2`)** is for a test computer or virtual machine you can reset. [Verify the download](VERIFY.md) first. If you're running the 4.0 or dev6.1 system package, use the [system upgrade instructions](#installation-and-rebuild).
+**HearthAV 4.1 preview (`4.1.0~rc2~dev6.2`)** is for a test computer or virtual machine you can reset. If you're running the 4.0 or dev6.1 system package, use the separate [system upgrade instructions](#installation-and-rebuild).
 
-**Source audit.** The [audit journal](../research/reports/preview-audit.md) describes fixes in this checkout. The existing signed downloads predate those changes. The installer script prefers the bundled setup file when present. Test a fresh build to evaluate the fixes.
+The [source audit](../research/reports/hearth-audit.md) found that the historical signed setup fails its GTK self-test. The signed downloads predate these fixes. [Build from a trusted checkout](VERIFY.md#build-the-release-files) and record the SHA-256 of the new installer. Local builds carry the same version label and are unsigned.
 
 ## Set up the app
 
-Open **[HearthAV-Setup.run](../HearthAV-Setup.run)** and follow the prompts. [See the illustrated starting screen and step-by-step instructions](../README.md#install-the-preview). If you’re already in the source folder containing this guide, opening a terminal here and running `sh install.sh` starts the same setup.
+Open **HearthAV-Setup.run** in the new build directory and follow the prompts. [See the illustrated starting screen and step-by-step instructions](../README.md#install-the-preview). From its `HearthAV/` subdirectory, `sh install.sh` starts the same setup. If the adjacent bundle lacks a matching source record the launcher stops. Build a current bundle before retrying.
 
 On supported Intel and AMD PCs, leave **Unified protection** selected for the extra checks. It installs a service that starts with Linux and watches for suspicious activity for your account. The file scanner starts when you sign in. Choose **File scanner** if you only need file checks. Tick **Check files in the background when I sign in** if you want those checks to run even when the window is closed.
 
@@ -30,6 +30,8 @@ You don’t have to change any settings before your first scan.
 - **Stop scan** ends the current scan. Files still waiting won’t be checked.
 
 Background checks cover common download locations, selected startup items, browser add-ons, running apps and local early-warning intrusion traps ([deception.py](deception.py)). HearthAV also watches for many changes to documents in a short time. Use **Scan a folder…** to check the contents of your documents.
+
+Native setup can create decoy files in your home even if sign-in checks are off. The monitor can also open a Unix socket and an IPv4 loopback listener. Check `hearthav decoy status` for coverage. Stop the monitor before using `hearthav decoy provision` to create missing traps or `hearthav decoy retire PATH` to register an already retired credential file as a trap. SteamOS skips these traps.
 
 If you turned off sign-in checks, **Start watching** checks for changes until you choose **Stop watching** or close the window. To change what starts automatically, reopen setup. The unified service runs separately. Switching to **File scanner** removes that service and any firewall rules you added through HearthAV.
 
@@ -82,7 +84,7 @@ Removal stops HearthAV’s services and removes the application, shortcuts and i
 
 ## For administrators and developers
 
-Use `sh install.sh --version` to identify the build. Run `sh install.sh --check` to preview setup without authorizing changes. For text prompts, use `--terminal`. Choose `--scanner-only` for manual scanning or `--unified` to enable both the core and sign-in checks. Add `--no-autostart` to leave sign-in checks off. No option skips confirmation.
+Use `sh install.sh --version` to see the version label. Run `sh install.sh --check` to preview setup without authorizing changes. For text prompts, use `--terminal`. Choose `--scanner-only` for manual scanning or `--unified` to enable both the core and sign-in checks. Add `--no-autostart` to leave sign-in checks off. No option skips confirmation.
 
 To create the full standalone installer from this directory, prepare the [unified build dependencies](UNIFIED.md#build-and-check-without-installing) on x86-64. Use new output paths.
 
