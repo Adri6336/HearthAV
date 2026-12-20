@@ -46,3 +46,5 @@ The integration team observed a scanner-test failure on a new Ubuntu 24.04.5 gue
 | P18 | Medium. A queue of 64 mocked, inert local connections was completely processed in a single monitor iteration. The loop had no bound. The file-event reader could perform eight 64 KiB drains before yielding. | Bound service per iteration, close accepted connections even when attribution is unavailable, and leave queued work for subsequent cycles. Report true kernel loss separately. |
 
 P15 follow-up found that an unchanged repeat provision replaced the manifest inode. With synchronized writes this would add unnecessary I/O at each restart. Require byte-identical rechecks to leave the state file and its inode unchanged.
+
+P16 follow-up found that `decoy retire` promises activation after a wait. The running monitor reads its trap inventory only during startup. The command must distinguish a saved configuration from active monitoring and explain when a restart is necessary.
