@@ -118,15 +118,17 @@ def directory(path, uid):
             "Expected a real owner-controlled directory without group or other write permission.")
 
 
-def state_folder(home, uid):
+def state_folder(home, uid, *, create=True):
     directory(home.parent, 0)
     directory(home, uid)
     path = home
     for part in (".local", "state", "hearthav"):
         path /= part
-        path.mkdir(mode=0o700, exist_ok=True)
+        if create:
+            path.mkdir(mode=0o700, exist_ok=True)
         directory(path, uid)
-    path.chmod(0o700)
+    if create:
+        path.chmod(0o700)
     return path
 
 
@@ -369,6 +371,11 @@ def remove(monitor, home):
     link = home/".local/bin/hearthav"
     if link.parent.resolve() == link.parent and link.is_symlink() and os.readlink(link) == COMMAND:
         link.unlink()
+    try:
+        import deception
+        deception.cleanup(state_folder(home, os.getuid(), create=False))
+    except (OSError, ValueError):
+        print("Could not check the generated decoys. Review them before removing any files.", file=sys.stderr)
     print("HearthAV removed. User history, quarantine, guard account and checkpoint, and FreshClam were preserved.")
 
 
@@ -402,12 +409,7 @@ def main():
                     "The optional profile must match the enrolled account.")
         dependencies()
         layout = legacy_layout(home)
-        state_path = state_folder(home, user.pw_uid)
-        try:
-            import deception
-            deception.provision(home, state_path)
-        except (OSError, ValueError):
-            pass
+        state_folder(home, user.pw_uid)
         receipt("install_verified", package_sha256=guard.sha(blob))
         print("Installing system files and enabling the boot scanner, guard, FreshClam and desktop relay.")
     else:
@@ -426,6 +428,13 @@ def main():
         subprocess.run(["/usr/bin/sudo", "-v"], check=True, cwd="/", env=ENV)
         staged_install(blob)
         receipt("package_installed", package_sha256=guard.sha(blob))
+        # The boot monitor has a read-only view of the home. Provision from
+        # this account only once the package is actually installed.
+        try:
+            import deception
+            deception.provision(home, state_folder(home, user.pw_uid, create=False))
+        except (OSError, ValueError):
+            receipt("decoys_incomplete")
         activate(monitor, layout)
     finally:
         subprocess.run(["/usr/bin/sudo", "-k"], cwd="/", env=ENV, check=False)
