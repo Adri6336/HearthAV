@@ -114,6 +114,15 @@ struct Counters {
 }
 
 impl Counters {
+    fn valid(self) -> bool {
+        self.denied <= self.checked
+            && self.reviews <= self.checked - self.denied
+            && self.hits <= self.checked - self.denied - self.reviews
+            && self.fast <= self.checked
+            && self.demoted <= self.reviews
+            && self.timeouts <= self.incomplete
+    }
+
     fn healthy(self) -> bool {
         self.incomplete == 0 && self.overflows == 0
     }
@@ -342,13 +351,24 @@ impl Gate {
             }
             match serde_json::from_slice::<Message>(&bytes)? {
                 Message::Status(stats) => {
+                    let mut ids = BTreeSet::new();
                     if !stats.counters.keys().eq(self.config.accounts.keys())
+                        || stats.counters.values().any(|row| !row.valid())
                         || stats.recent.len() > policy::MAX_RECENT
                         || stats.recent.iter().any(|r| {
-                            !self.config.accounts.contains_key(&r.uid)
-                                || !matches!(r.tier, 3 | 4)
+                            !stats.warm
+                                || !self
+                                    .config
+                                    .accounts
+                                    .get(&r.uid)
+                                    .is_some_and(|a| a.mode == Mode::Enforce)
+                                || !matches!(
+                                    (r.rule, r.tier),
+                                    (policy::Rule::Probe, 3) | (policy::Rule::Dual, 4)
+                                )
                                 || r.id == 0
                                 || r.pid <= 1
+                                || !ids.insert(r.id)
                         })
                     {
                         return Err("invalid gate status".into());
@@ -579,9 +599,14 @@ mod tests {
         assert!(!gate.status()?.contains("Private"));
         let alex = gate.status_for(1000);
         let sam = gate.status_for(1200);
-        assert_eq!(alex.get("mode"), Some(&json!("enforce")));
-        assert_eq!(alex.get("denied"), Some(&json!(2)));
-        assert_eq!(alex.get("healthy"), Some(&json!(true)));
+        assert_eq!(
+            alex,
+            json!({
+                "configured":true, "active":true, "healthy":true, "mode":"enforce",
+                "scopes":1, "checked":4, "denied":2, "reviews":0,
+                "incomplete":0, "timeouts":0,
+            })
+        );
         assert_eq!(sam.get("denied"), Some(&json!(0)));
         assert_eq!(sam.get("healthy"), Some(&json!(false)));
         assert_eq!(gate.status_for(2000), Gate::default().status_for(2000));
@@ -630,6 +655,42 @@ mod tests {
                 denied,
             };
             ipc::send(&other, &serde_json::to_vec(&packet)?, None)?;
+            assert!(gate.receive(true, &mut results).is_err());
+        }
+        let invalid = json!({"Finding":{
+            "tier":2, "denied":false,
+            "event":{"uid":1000,"pid":2,"ino":1,"dev":1,"ts_ns":1,"path":"private"}
+        }});
+        ipc::send(&other, &serde_json::to_vec(&invalid)?, None)?;
+        assert!(gate.receive(true, &mut results).is_err());
+        for counters in [
+            Counters {
+                checked: u64::MAX,
+                denied: u64::MAX,
+                reviews: 1,
+                ..Default::default()
+            },
+            Counters {
+                checked: 1,
+                fast: 2,
+                ..Default::default()
+            },
+            Counters {
+                checked: 1,
+                reviews: 1,
+                hits: 1,
+                ..Default::default()
+            },
+            Counters {
+                timeouts: 1,
+                ..Default::default()
+            },
+        ] {
+            let invalid = Message::Status(Snapshot {
+                counters: BTreeMap::from([(1000, counters)]),
+                ..Default::default()
+            });
+            ipc::send(&other, &serde_json::to_vec(&invalid)?, None)?;
             assert!(gate.receive(true, &mut results).is_err());
         }
         assert!(results.is_empty());
