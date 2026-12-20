@@ -13,6 +13,7 @@ import offline_report as reports
 from offline_boot import premount
 import recovery
 import scanner
+import test_alloy
 
 with patch.dict(sys.modules, premount=premount):
     from rescue import controller as rescue
@@ -358,3 +359,33 @@ class SignatureWorker(unittest.TestCase):
 
     def test_broken_transport_does_not_send_a_second_verdict(self):
         self.fake_worker(fail_write=True)
+
+
+class ReportValidation(unittest.TestCase):
+    def test_cannot_report_clean_with_missing_coverage_or_unsupported_scanner(self):
+        for change in (dict(regular=5), dict(empty=1),
+                       dict(scanner=INFO | {"engine": ""}), dict(scanner=INFO | {"engine": "bad\\nengine"}),
+                       dict(scanner=INFO | {"landlock": 1}), dict(scanner=INFO | {"db_time": 0})):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                reports.decode(test_alloy.result(**change))
+        valid = reports.decode(test_alloy.result(regular=5, empty=1))
+        self.assertIn("No warnings", reports.verdict(valid))
+
+    def test_unfinished_scan_can_record_pending_files_and_findings(self):
+        item = dict(path="root/fixture", reason="inert")
+        for status in ("failed", "cancelled"):
+            for group, word in (("matches", "threats"), ("reviews", "review")):
+                with self.subTest(status=status, group=group):
+                    change = {group: 1, "first_" + group: [item]}
+                    report = reports.decode(test_alloy.result(
+                        status=status, partial=True, incomplete=True, regular=6, submitted=2, **change))
+                    title = reports.verdict(report)
+                    self.assertIn(word, title)
+                    self.assertIn("partial", title)
+                    self.assertNotIn("No warnings", title)
+
+    def test_complete_walk_with_no_inspections_has_an_explicit_summary(self):
+        doc = reports.decode(test_alloy.result(
+            submitted=0, gaps=1, incomplete=True, first_gaps=[dict(path="root", reason="Inaccessible")]))
+        self.assertIn("No files checked", reports.verdict(doc))
+        self.assertIn("incomplete", reports.verdict(doc))
