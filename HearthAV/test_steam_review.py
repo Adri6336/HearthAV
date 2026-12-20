@@ -50,6 +50,7 @@ class Launcher(unittest.TestCase):
             return str(path) in self.dialogs
 
         enter(patch.object(Path, "is_file", is_file))
+        enter(patch.object(subprocess, "Popen", side_effect=FileNotFoundError))
         self.run = enter(patch.object(subprocess, "run", return_value=SimpleNamespace(returncode=0)))
 
     def test_failed_optional_progress_still_allows_update_and_open(self):
@@ -338,7 +339,8 @@ class SteamSetup(unittest.TestCase):
             self.assertEqual([(p.stat().st_ino, p.read_bytes()) for p in paths], prior)
             trial.failure = None
             trial.commands.clear()
-            self.assertEqual(steam.main(), 0)
+            with patch.object(subprocess, "Popen", side_effect=FileNotFoundError):
+                self.assertEqual(steam.main(), 0)
             self.assertIn("missing", notice.call_args.args[0])
             self.assertIn("/usr/bin/freshclam", trial.commands[0])
             self.assertIn("--network=none", trial.commands[-1])
@@ -346,7 +348,8 @@ class SteamSetup(unittest.TestCase):
             item.write_bytes(b"repaired")
             notice.reset_mock()
             trial.commands.clear()
-            self.assertEqual(steam.main(), 0)
+            with patch.object(subprocess, "Popen", side_effect=AssertionError("Unexpected progress")):
+                self.assertEqual(steam.main(), 0)
             self.assertEqual(len(trial.commands), 1)
             notice.assert_not_called()
             self.assertEqual(trial.perform()[0], 0)
