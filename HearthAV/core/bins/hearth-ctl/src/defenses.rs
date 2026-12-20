@@ -150,6 +150,24 @@ fn wall_status(v: &Value, after: u64) -> bool {
         })
 }
 
+// Both reports describe the same service-generation counters. A timeout is
+// one missing check, and a complete decision can be a denial or a review.
+fn gate_counts(v: &Value) -> bool {
+    let (Some(checked), Some(denied), Some(reviews), Some(incomplete), Some(timeouts)) = (
+        v["checked"].as_u64(),
+        v["denied"].as_u64(),
+        v["reviews"].as_u64(),
+        v["incomplete"].as_u64(),
+        v["timeouts"].as_u64(),
+    ) else {
+        return false;
+    };
+    denied <= checked
+        && reviews <= checked - denied
+        && timeouts <= incomplete
+        && (v["healthy"] != true || v["active"] == true && incomplete == 0)
+}
+
 fn gate_status(v: &Value) -> bool {
     let (Some(accounts), Some(recent)) = (v["accounts"].as_array(), v["recent"].as_array()) else {
         return false;
@@ -188,6 +206,8 @@ fn gate_status(v: &Value) -> bool {
             ],
         ) || !flags(a)
             || !uid(a)
+            || !gate_counts(a)
+            || (a["healthy"] == true && a["overflows"] != 0)
             || !users.insert(a["uid"].as_u64())
             || a["configured"] != true
             || a["active"] != v["active"]
@@ -199,6 +219,8 @@ fn gate_status(v: &Value) -> bool {
         scopes += a["scopes"].as_u64().unwrap_or(0);
     }
     scopes <= 64
+        && (v["healthy"] == true)
+            == (v["active"] == true && accounts.iter().all(|a| a["healthy"] == true))
         && recent.iter().all(|r| {
             fields(r, &["rule"], &["uid", "pid", "id", "tier"])
                 && uid(r)
@@ -293,7 +315,8 @@ pub(super) fn desktop(buf: &[u8]) -> Result<(String, bool)> {
         || !fields(w, header, &["reviews", "throttled", "blocked", "isolated"])
         || !flags(w)
         || !wall_mode(&w["mode"])
-        || w["active"] == true && (data[1] != "lsm" || w["mode"] == "off")
+        || (w["active"] == true) != (w["mode"] != "off")
+        || w["active"] == true && data[1] != "lsm"
         || !fields(
             g,
             header,
@@ -308,7 +331,10 @@ pub(super) fn desktop(buf: &[u8]) -> Result<(String, bool)> {
         )
         || !flags(g)
         || !matches!(g["mode"].as_str(), Some("off" | "shadow" | "enforce"))
-        || g["active"] == true && (data[1] == "safe" || g["mode"] == "off" || g["scopes"] == 0)
+        || !gate_counts(g)
+        || (g["scopes"] == 0) != (g["mode"] == "off")
+        || g["scopes"] != 0 && g["configured"] != true
+        || g["active"] == true && (data[1] == "safe" || g["scopes"] == 0)
         || g["scopes"].as_u64().is_none_or(|s| s > 64)
         || !fields(n, &["rows"], &["missed"])
         || n["rows"].as_array().is_none_or(|rows| rows.len() > 256)
@@ -393,6 +419,15 @@ mod tests {
         );
         status[3] = json!(true);
         assert!(!summary(&status)?.1);
+        status[11]["gate"]["timeouts"] = json!(1);
+        assert!(summary(&status).is_err());
+        status[11]["gate"]["incomplete"] = json!(1);
+        assert!(summary(&status).is_err());
+        status[11]["gate"]["healthy"] = json!(false);
+        assert!(summary(&status)?.0.contains("HearthGate incomplete"));
+        status[11]["gate"]["denied"] = json!(u64::MAX);
+        assert!(summary(&status).is_err());
+        status[11]["gate"]["denied"] = json!(0);
         status[11]["gate"]["mode"] = json!("unexpected");
         assert!(summary(&status).is_err());
         Ok(())

@@ -425,8 +425,14 @@ def _defenses(report, epoch, now, mode):
                 or any(type(data[k]) is not bool for k in flags)
                 or any(not _counter(data[k]) for k in counters)
                 or data["active"] and (not data["configured"] or data["mode"] == "off" or mode == "safe")
-                or key == "wall" and data["active"] and mode != "lsm"
-                or key == "gate" and (data["scopes"] > 64 or data["active"] and not data["scopes"])):
+                or key == "wall" and (data["active"] != (data["mode"] != "off")
+                                      or data["active"] and mode != "lsm")
+                or key == "gate" and (data["scopes"] > 64
+                                      or bool(data["scopes"]) != (data["mode"] != "off")
+                                      or data["scopes"] and not data["configured"]
+                                      or data["denied"] + data["reviews"] > data["checked"]
+                                      or data["timeouts"] > data["incomplete"]
+                                      or data["healthy"] and (not data["active"] or data["incomplete"]))):
             raise ValueError("Invalid defense coverage")
     notices = report["notices"]
     if (type(notices) is not dict or notices.keys() != {"rows", "missed"}

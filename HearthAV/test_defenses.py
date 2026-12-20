@@ -17,7 +17,7 @@ import core_alerts as alerts
 def report():
     return [1, "lsm", "balanced", False, False, True, [], 0, None, False, False, {
         "gate": dict(configured=True, healthy=True, active=True, mode="enforce",
-                     scopes=1, checked=7, denied=1, reviews=2, incomplete=1, timeouts=0),
+                     scopes=1, checked=7, denied=1, reviews=2, incomplete=0, timeouts=0),
         "wall": dict(configured=True, healthy=True, active=True, mode="shadow",
                      reviews=2, throttled=0, blocked=0, isolated=0),
         "notices": dict(missed=0, rows=[[1, "gate.denied", 42, 3], [2, "wall.review", 99, 4]]),
@@ -46,10 +46,19 @@ class DefenseTests(unittest.TestCase):
             self.assertEqual(alerts.defense_summary(data, key), "Off")
             self.assertFalse(alerts.defense_gap(data, key))
 
+    def test_gate_retains_valid_timeout_and_degraded_status(self):
+        packet = report()
+        packet[11]["gate"].update(healthy=False, incomplete=1, timeouts=1)
+        status = alerts._status(alerts.validate_unified(packet, 5))
+        self.assertTrue(alerts.defense_gap(status, "gate"))
+        self.assertEqual(alerts.defense_snapshot(status)["gate"]["timeouts"], 1)
+
     def test_invalid_or_inconsistent_defense_status_is_rejected(self):
         for key, changes in (
             ("gate", {"healthy": 1}), ("gate", {"mode": ["off"]}), ("gate", {"mode": "off"}),
             ("gate", {"scopes": 65}), ("gate", {"scopes": 0}), ("gate", {"timeouts": True}),
+            ("gate", {"incomplete": 1}), ("gate", {"timeouts": 1}), ("gate", {"active": False}),
+            ("gate", {"reviews": 7}), ("gate", {"denied": (1<<64)-1}), ("wall", {"active": False}),
             ("gate", {"path": "/tmp"}), ("wall", {"active": 0}), ("wall", {"blocked": -1}),
             ("wall", {"mode": "enforce"}), ("wall", {"reviews": 1<<64}), ("wall", {"configured": False}),
             ("notices", {"missed": -1}), ("notices", {"rows": [[0, "wall.review", 1, 1]]}),
