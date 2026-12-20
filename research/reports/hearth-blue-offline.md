@@ -192,3 +192,7 @@ Acceptance requires a fatal exit even with earlier positives, an unambiguous fai
 ### O16. Output delivery under interruption
 
 **High.** The CLI issues one unchecked binary write, flushes it and reports the SHA-256 of the intended byte string. Simulate short writes, zero progress and failed flushes, including after a partial scan. Announce the existing independent digest only when every byte is delivered and flushed. Retry successful short writes without quadratic copies or a stalled loop. Never append a second JSON document or retry from the first byte after failure. Preserve existing redirection and the operator's responsibility to save to a new private destination. A standalone digest checks consistency. It cannot authenticate a recovery system.
+
+### O15–O16 baseline
+
+The report-emission lines from `recovery.main` were exercised separately from the privileged setup in a temporary two-file fixture. The normal control returned the internal findings code 3, wrote 1,019 bytes and announced one digest. An ordinary failure on reply two, cancellation after the first reply, and a teardown failure after both replies each raised `ValueError`, wrote zero bytes and announced no digest. In the short-write control the receiver accepted nine bytes, and in the stalled control it accepted zero bytes. Both returned the same internal result as the healthy two-finding control and announced a digest despite incomplete delivery. The outer launcher maps code 3 to 1, and other failures to 2. This test calls neither launcher nor a privileged command.
