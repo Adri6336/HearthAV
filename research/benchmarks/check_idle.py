@@ -20,6 +20,8 @@ def require(condition, detail):
 def scores(study):
     reference, candidate = study["reference"], study["candidate"]
     require(reference != candidate, "Same arm")
+    seconds = study.get("window_s", 120)
+    require(seconds in (120, 128), "Unknown timing design")
     rows = study["trials"]
     require(len(rows) == 32, "Incomplete trial table")
     results = []
@@ -37,7 +39,7 @@ def scores(study):
         for i, (row, cell) in enumerate(zip(data, expected), 1):
             load = row["helpers"]
             require(row["order"] == i and (load, row["arm"]) == cell, "Wrong order")
-            require(row["energy"] == "adaptive" and row["verified"] and row["elapsed_s"] >= 120,
+            require(row["energy"] == "adaptive" and row["verified"] and row["elapsed_s"] >= seconds,
                     "Wrong timing or incomplete ledger")
             require(row["controls_passed"] == 2 and row["events"] == {"match": 1}
                     and min(row["control_checks"][name] for name in ("marker", "note")) >= 1,
@@ -74,7 +76,8 @@ def check(study):
               cell["observations"][study["reference"]]["median"] * (.90 if cell["helpers"] else 1.05)
               for cell in results)
     require(cpu == study["cpu_gate_met"], "Incorrect CPU decision")
-    equal_work = all(counts == [684 if cell["helpers"] else 76, 300, 61] for cell in results
+    passes, rapid, publications = (40, 320, 65) if study.get("window_s") == 128 else (38, 300, 61)
+    equal_work = all(counts == [passes * (18 if cell["helpers"] else 2), rapid, publications] for cell in results
                      for data in cell["observations"].values() for counts in data["observed_counts"])
     return cpu, equal_work
 

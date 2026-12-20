@@ -221,7 +221,7 @@ def main():
     parser.add_argument("--disposable-guest", action="store_true", required=True)
     parser.add_argument("--helpers", type=int, choices=(0, 36), required=True)
     parser.add_argument("--energy", choices=("adaptive", "economy"), required=True)
-    parser.add_argument("--seconds", type=int, choices=(30, 65, 120, 180, 300), default=120)
+    parser.add_argument("--seconds", type=int, choices=(30, 65, 120, 128, 180, 300), default=120)
     parser.add_argument("--profile", action="store_true")
     parser.add_argument("app", type=Path)
     args = parser.parse_args()
