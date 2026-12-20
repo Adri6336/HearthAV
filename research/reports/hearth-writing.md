@@ -122,3 +122,96 @@ untimed checks per trial agreed with the edited results. The separate
 history control added 1, 0 and 1 rows as expected in both trials.
 All non-performance fields agreed across the two trials. Keep the
 same reader and two-trial design for the holdout.
+
+## Held-out observations
+
+The six reserved projects contained 144 paths and 288 byte-distinct
+versions. Each trial checked 24 paths per family three times. Both
+trials agreed on all fields except cost measurements.
+
+| Pass in each trial | Checked | Affected projects | Reviews requested | Matches | Errors / limits / gaps | New rows |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Initial | 144 | 0 of 6 | 0 | 0 | 0 / 0 / 0 | 0 |
+| Unchanged, reverse order | 144 | 0 of 6 | 0 | 0 | 0 / 0 / 0 | 0 |
+| Edited | 144 | 0 of 6 | 0 | 0 | 0 / 0 / 0 | 0 |
+
+No file had a finding. All 432 descriptor checks in each trial passed.
+All initial, unchanged, edited and memory-sample verdicts agreed.
+No Activity rows arose from the fixtures. The separate proofreading
+control added 1, 0 and 1 rows in each trial. We checked the unapproved
+Activity view with its default filters and an explicit 250-row bound.
+The production history integrity check passed.
+
+| Trial | Timed checks | CPU ms | Wall ms | Mean CPU ms per check | Warm peak Python bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 432 | 357.546 | 358.494 | 0.828 | 14,016 |
+| 2 | 432 | 341.908 | 342.782 | 0.791 | 13,906 |
+
+The following means use 72 timed visits per family in each trial.
+File sizes differ by family, so the cost comparisons describe this
+mix and cannot isolate parser cost.
+
+| Family | Initial size in bytes | Trial 1 CPU ms per visit | Trial 2 CPU ms per visit |
+| --- | ---: | ---: | ---: |
+| Office notes | 276–3,533 | 1.292 | 1.235 |
+| Editorial | 177–1,768 | 0.772 | 0.725 |
+| Source | 245–1,730 | 1.019 | 0.963 |
+| Localization | 158–384 | 0.553 | 0.558 |
+| Build metadata | 108–178 | 0.470 | 0.447 |
+| Reference | 215–1,924 | 0.861 | 0.822 |
+
+## Interpretation and limits
+
+All preregistered functional checks passed. There was no static
+review burden on these fixtures. The study supports keeping the current
+file policy for this workload. It gives no reason to adjust thresholds.
+
+Across the two partitions there were **240 paths across ten projects**,
+480 distinct versions, 720 timed visits per trial and 1,440 timed
+visits in total. Another 96 checks were for memory measurement.
+The holdout tests distinct topics, language selections, counts and
+edits with related templates. In the preregistration, names and
+prose are disjoint at the project and whole-document level. Standard
+basenames and instructional sentences recur. Initial dates can fall
+on any day of the first full week, including the weekend. Repeated calls and files from the same
+templates are dependent. A population false-positive rate or confidence
+interval would require a representative independent sample.
+
+Each warm peak is the additional Python allocation peak observed by
+`tracemalloc` during the first project's 24-file replay, including
+the measurement wrapper. Process residency, native allocations and
+startup fall outside that metric. Imports, corpus generation, fixture
+writes and Activity storage fall outside the reported timings.
+The adapter reads each small file once more than the policy alone.
+The fixed `signature_calls` field declares zero actual worker calls
+by design. Each completed check independently asserts one adapter call.
+No conclusion follows about signature accuracy, attack detection,
+live monitoring, adaptive reviews, popup delivery, larger documents,
+bulk application performance or other machines.
+
+After both scoring trials, three isolated tests passed. They validate
+the corpus identifiers, reject skipped or duplicate adapter calls and
+mismatched bytes, and simulate a file with two review callbacks plus
+a coverage limit. The simulated file counted as one reviewed file
+and one incomplete file. Its callback count stayed at three per pass
+while the in-memory history added 3, 0 and 3 rows. Output excluded
+the synthetic path, content and event text. This test checks the
+measurement code independently of the product and corpus results.
+
+## Reproduction
+
+Run from a trusted checkout as an ordinary unprivileged user.
+The benchmark creates and removes a private temporary home. Repeat
+the two scoring commands in fresh processes for the second trial.
+
+```sh
+python3 -IBS -W error::ResourceWarning research/benchmarks/test_hearth_writing.py -v
+python3 -IBS -W error::ResourceWarning research/benchmarks/hearth_writing.py --partition discovery
+python3 -IBS -W error::ResourceWarning research/benchmarks/hearth_writing.py --partition holdout
+```
+
+The [aggregate rows](../benchmarks/hearth-writing.jsonl) add the
+trial number to each process's single JSON result. No document
+content, paths or personal data are stored in the rows. The
+[generator and reader](../benchmarks/hearth_writing.py) accept
+`--validate-only` to check the corpus without importing HearthAV.
