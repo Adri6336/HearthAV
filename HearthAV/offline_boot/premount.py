@@ -12,7 +12,6 @@ import socket
 import stat
 import subprocess
 import sys
-import tempfile
 import termios
 import time
 import tty
@@ -71,13 +70,15 @@ class OfflineWalk(scan.Walk):
         while not self.idle:
             self.receive()
         scan.checkpoint()
-        channel = self.idle.pop()
+        # A local pin failure belongs to this file, not the idle worker.
         pinned = os.dup(fd)
+        channel = self.idle.pop()
         try:
             socket.send_fds(channel, [os.fsencode(key)], [pinned])
             self.active[channel] = (time.monotonic() + channel.gettimeout(), pinned, key, st)
         except OSError:
             os.close(pinned)
+            self.record("gaps", key, "Could not dispatch offline file")
             raise ValueError("Could not dispatch offline file") from None
 
     def receive(self):
@@ -97,8 +98,11 @@ class OfflineWalk(scan.Walk):
                     self.complete(fd, key, st, digest, findings)
                 except OSError as exc:
                     self.record("gaps", key, f"Entry access failed (errno {exc.errno})")
-            except OSError:
-                raise ValueError("Offline worker failed") from None
+            except (OSError, ValueError, RecursionError) as exc:
+                self.record("gaps", key, "Offline worker could not complete the inspection")
+                if isinstance(exc, ValueError):
+                    raise
+                raise ValueError("Offline worker failed") from exc
             finally:
                 os.close(fd)
             self.idle.append(channel)
@@ -144,21 +148,38 @@ class OfflineWalk(scan.Walk):
                 self.d[group] += 1
                 self.d["first_" + group].append(dict(path=key, reason=reason, sha256=digest))
 
+    def _release_unfinished(self, *, expired_only=False):
+        now = time.monotonic()
+        for channel, (deadline, fd, key, _) in list(self.active.items()):
+            if expired_only and now < deadline:
+                continue
+            self.active.pop(channel)
+            os.close(fd)
+            self.record("gaps", key, "Offline worker timed out" if expired_only else "Offline reply unavailable")
+
     def run(self, root):
+        failure = None
         try:
             try:
                 self.walk(root, "root", os.fstat(root).st_dev)
             except ValueError as exc:
                 if not scan.CANCELLED or str(exc) != "Cancelled":
-                    raise
-            # Q prevents new requests. Finish the bounded in-flight set and
-            # retain the results, including any matches, before releasing it.
+                    failure = exc
+            # Stop new submissions on cancellation or failure. Keep healthy
+            # in-flight replies under their original absolute deadlines.
             while self.active:
-                self.receive()
+                pending = len(self.active)
+                try:
+                    self.receive()
+                except ValueError as exc:
+                    failure = failure or exc
+                    self._release_unfinished(expired_only=True)
+                    if len(self.active) == pending:
+                        break  # No channel retired, e.g. selector unavailable.
+            if failure is not None:
+                raise failure
         finally:
-            for _, fd, _, _ in self.active.values():
-                os.close(fd)
-            self.active.clear()
+            self._release_unfinished()
 
 
 class Console:
@@ -324,13 +345,11 @@ def inspect(root, ui):
         info, channels = start_workers(workers, ui.workers, ui.starting)
         ui.info = info
         stats = OfflineWalk(channels, ui, *indexes)
-        if not -3600 <= time.time() - info["db_time"] <= 72*3600:
-            stats.record("gaps", "definitions", "Database age exceeds 72 hours or clock is incorrect")
+        stats.track_definitions(info, workers)
         ui.progress(stats.d)
         scan.require((path, dev) == verify_root(root), "Root device changed during startup")
         with contextlib.ExitStack() as scope:
-            folder = Path(tempfile.mkdtemp(dir=RUN))
-            scope.callback(folder.rmdir)
+            folder = scan.scan_folder(scope, RUN)
             mapped, number = scan.new_mapping(scope, dev)
             fd = scan.mount(scope, "root", mapped, number, folder)
             scope.enter_context(workers.pop_all())

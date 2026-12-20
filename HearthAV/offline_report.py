@@ -36,6 +36,10 @@ def account_pin(request, home, uid, gid):
     return hashlib.sha256(f"{request}:{home}:{uid}:{gid}".encode("ascii")).hexdigest()
 
 
+class ReportChanged(ValueError):
+    """An interrupted read does not establish that the saved report is invalid."""
+
+
 def read(path, limit, owner):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     with os.fdopen(fd, "rb") as src:
@@ -44,8 +48,15 @@ def read(path, limit, owner):
                 or st.st_mode & 0o077 or st.st_size > limit):
             raise ValueError("Unsafe or oversized offline record")
         data = src.read(limit + 1)
-        if len(data) != st.st_size:
-            raise ValueError("Offline record changed during reading")
+        try:
+            named = os.lstat(path)
+        except FileNotFoundError as exc:
+            raise ReportChanged("Offline record disappeared during reading") from exc
+        if (len(data) != st.st_size or not os.path.samestat(st, named)
+                or named.st_size != st.st_size or named.st_ctime_ns != st.st_ctime_ns
+                or named.st_mtime_ns != st.st_mtime_ns or named.st_uid != owner
+                or named.st_mode != st.st_mode or named.st_nlink != 1):
+            raise ReportChanged("Offline record changed during reading")
         return data
 
 
@@ -73,13 +84,16 @@ def decode(raw, expected=None):
         check(type(doc.get(key)) is int and 0 <= doc[key] < 2**63)
     if "workers" in doc:
         check(type(doc["workers"]) is int and 1 <= doc["workers"] <= 6)
-    check(doc["submitted"] <= doc["regular"] and doc.get("incomplete") is (partial or bool(doc["gaps"])))
-    check(partial or doc["submitted"] > 0 or doc["gaps"] > 0)
+    accounted = doc["submitted"] + doc["empty"]
+    check(accounted <= doc["regular"] and doc.get("incomplete") is (partial or bool(doc["gaps"])))
+    if not doc["incomplete"]:
+        check(doc["submitted"] > 0 and accounted == doc["regular"])
     scanner = doc.get("scanner")
     check(isinstance(scanner, dict) and isinstance(scanner.get("engine"), str)
-          and len(scanner["engine"]) <= 64)
+          and re.fullmatch(r"[A-Za-z0-9.+_~-]{1,64}", scanner["engine"]))
     for key in ("db_time", "signatures", "database", "landlock"):
         check(type(scanner.get(key)) is int and 0 < scanner[key] < 2**63)
+    check(scanner["landlock"] >= 3)
     groups = GROUPS
     if "reference" in doc or "first_reference" in doc:
         check(type(doc.get("reference")) is int and 0 <= doc["reference"] <= REFERENCE_LIMIT)
@@ -111,10 +125,12 @@ def verdict(doc):
         title = {"cancelled": "Scan stopped", "skipped": "Offline scan did not run",
                  "failed": "Offline scan failed"}[doc["status"]]
         if doc.get("partial"):
-            title += " · possible threats found" if doc["matches"] else " · partial results"
+            title += (" · possible threats found · partial" if doc["matches"] else
+                      " · review recommended · partial" if doc["reviews"] else " · partial results")
         return title
     title = ("Possible threats found" if doc["matches"] else
              "Review recommended" if doc["reviews"] else
+             "No files checked · incomplete coverage" if not doc["submitted"] else
              "Incomplete coverage" if doc["gaps"] else
              "Indicators in recognized files" if doc.get("sources") else
              "Only indicators also found in Pop!_OS" if doc.get("reference") else
