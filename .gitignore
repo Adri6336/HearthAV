@@ -29,6 +29,7 @@ quarantine/
 # The system installer compares these release helpers to the Debian payload.
 !/HearthAV/libhs_lex_core.so
 !/HearthAV/libhs_confinement.so
+!/HearthAV/libhi_core.so
 /research_immune/STOP
 /research_immune/blue/*.so
 /research_immune/blue/asan_smoke

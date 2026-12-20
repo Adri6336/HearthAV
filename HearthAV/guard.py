@@ -107,6 +107,15 @@ if os.uname().machine == "x86_64":
     for helper in SHELL_NATIVE:
         SOURCES[LIB+"/"+helper] = helper
         EXEC.add(LIB+"/"+helper)
+IMMUNE_MODULES = ("hi_bindings", "hearth_immune_reflex", "hearth_immune_shadow",
+                  "hearth_immune_persist", "hearth_immune_verify", "hearth_immune")
+IMMUNE_NATIVE = ("libhi_core.so",)
+for module in IMMUNE_MODULES:
+    SOURCES[f"{LIB}/{module}.py"] = module+".py"
+if os.uname().machine in ("x86_64", "aarch64", "ppc64le", "riscv64"):
+    for helper in IMMUNE_NATIVE:
+        SOURCES[LIB+"/"+helper] = helper
+        EXEC.add(LIB+"/"+helper)
 BYTECODE = {}
 if SYSTEM:
     SOURCES[EXEC_UNIT] = "exec-gate/"+EXEC_GATE
@@ -124,7 +133,8 @@ if LSM or SESSION or SYSTEM_PYTHON:
     # Only the version-pinned editions ship checked-hash bytecode. Each
     # entry is independently authenticated along with the source file.
     for module in ("scanner", "inspection", "mountpolicy", "events", "decisions",
-                   "ledger", "preservation", "vault", "notify", "preferences", *SHELL_MODULES):
+                   "ledger", "preservation", "vault", "notify", "preferences",
+                   *SHELL_MODULES, *IMMUNE_MODULES):
         BYTECODE[f"{LIB}/__pycache__/{module}.cpython-310.pyc"] = f"{LIB}/{module}.py"
     SOURCES.update({cache: SOURCES[src] for cache, src in BYTECODE.items()})
 if LSM:

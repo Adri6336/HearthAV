@@ -26,6 +26,7 @@ from scanner import HERE, DESKTOP_INSTALL, LOW_SCAN_MEMORY, covers_home, current
 
 import alloy
 import bash_inspector
+import hearth_immune
 import voices
 import offline_ui
 
@@ -163,6 +164,8 @@ PROTECTION = [
     ("inspect_maps", "Check code loaded by apps", "Look for unusual files in the memory of running apps."),
     ("pause_process", "Briefly pause matching apps", "Pause up to 16 matching programs for about five seconds after two scans confirm a signature in Downloads."),
     ("auto_quarantine", "Move matching downloads to quarantine", "Keep a download separate after two scans find the same threat."),
+    ("immune_heal", "Active immune healing (HearthImmune)",
+     "Freeze confirmed threats, roll back tainted files and persistence safely, and escalate kernel anomalies to offline recovery."),
 ]
 ADVANCED = [
     ("sensitivity", "How often to flag unusual activity", "More warnings can mean more false alarms."),
@@ -2065,11 +2068,12 @@ class Window(Gtk.Window):
         if parent is not None:
             enabled = parent.get_active()
             self.process_hint.set_visible(not enabled)
-            for key in ("inspect_maps", "pause_process"):
+            for key in ("inspect_maps", "pause_process", "immune_heal"):
                 child = self.options.get(key)
                 if child is None:
                     continue
-                child.set_sensitive(enabled and self.saved_settings is not None)
+                avail = hearth_immune.available() if key == "immune_heal" else True
+                child.set_sensitive(enabled and avail and self.saved_settings is not None)
                 child.set_tooltip_text(None if enabled else self.process_hint.get_text())
                 if source is parent:
                     # A round trip before Save should leave the original choices intact.
@@ -2109,7 +2113,8 @@ class Window(Gtk.Window):
         if GUIDED_APP:
             eligible = response_root() is not None
             values = values | preferences.ENHANCED | dict(bash_inspector=bash_inspector.available(),
-                                                         auto_quarantine=eligible, pause_process=eligible)
+                                                         auto_quarantine=eligible, pause_process=eligible,
+                                                         immune_heal=hearth_immune.available())
         self.set_draft(values)
         self.result.set_text("Review the defaults before saving. Sound is unchanged." if self.dirty else
                              "These settings already use the defaults.")
@@ -2141,6 +2146,9 @@ class Window(Gtk.Window):
         folder = None
         if changes.get("pause_process") and not changes["watch_processes"]:
             self.result.set_text("Turn on Watch running apps before you allow HearthAV to pause them.")
+            return
+        if changes.get("immune_heal") and not changes["watch_processes"]:
+            self.result.set_text("Turn on Watch running apps before enabling active immune healing.")
             return
         if changes.get("pause_process") or changes.get("auto_quarantine"):
             folder = response_root()

@@ -66,3 +66,11 @@
   - **G7 (`H25`):** PASS — **`7/7` (`100.0%`)** Wave 2 anti-healer defense, `0` symlink escapes, `0` shadow-eviction losses, `0` $\mathcal{E}_{\text{sys}}$ lockouts.
   - **G8 (`H26`):** PASS — `0` lockouts / 10k device-days (Poisson 95% UCB `0.2996 < 1.0`), `100.00%` one-click Undo fidelity.
 - **Decision:** **`GO — INTEGRATION GATE PASSED (8/8)`**. Proceeding to Phase 4 (`immune/hearthav-integration`) to incorporate `HearthImmune` into `HearthAV/` as a preselected default during guided desktop installation.
+
+---
+
+## Entry 4 — Phase 4 Production Integration & Program Completion (`2026-12-20`)
+- **Branch:** `immune/hearthav-integration` merged cleanly into `immune/program` and `main`.
+- **Production Integration:** Copied verified Round 3 `HearthImmune` C11 + Python modules into `HearthAV/`, compiled `HearthAV/libhi_core.so` (`0` warnings), registered in `guard.py`/`portable.py`/`build.sh`/`check-source.py`, integrated fail-closed `immune_heal` preference + guided setup default preselection (`setup_desktop.py`, `setup_ui.py`, `desktop.py`, `audit.py`, `hearthav` CLI).
+- **Verification:** `1,474 / 1,474` HearthAV unit tests PASS (`0` regressions), `69/69` `test_setup*.py` PASS, `5/5` `test_hearth_immune.py` PASS, and production `HearthAV/` copy verified directly against `run_suite.py` (`8/8` gates PASS).
+- **Final Report:** [reports/FINAL_MASTER_REPORT.md](reports/FINAL_MASTER_REPORT.md).

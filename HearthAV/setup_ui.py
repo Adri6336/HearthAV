@@ -227,12 +227,23 @@ class Wizard:
                 pause = toggle("Pause matching apps for about five seconds", profile.pause)
                 if profile.root:
                     self.body.add(label("False positives are possible. Restore quarantined files in Activity.", "sub"))
+                immune = toggle("Active immune healing (HearthImmune)", profile.immune_heal)
+                immune.set_sensitive(profile.can_immune)
+                self.body.add(label(
+                    "Freezes confirmed threats, rolls back tainted files and persistence safely, "
+                    "and escalates kernel anomalies to offline recovery."
+                    if profile.can_immune else "Requires 64-bit Linux.", "sub"))
 
                 previous = {}
                 def change_watch(widget):
                     active = widget.get_active()
-                    for button in (enhanced, quarantine, pause):
-                        allowed = active and (button == enhanced or bool(profile.root))
+                    for button in (enhanced, quarantine, pause, immune):
+                        if button == enhanced:
+                            allowed = active
+                        elif button == immune:
+                            allowed = active and profile.can_immune
+                        else:
+                            allowed = active and bool(profile.root)
                         if not allowed:
                             previous[button] = button.get_active()
                             button.set_active(False)
@@ -271,6 +282,7 @@ class Wizard:
                     profile.enhanced = options.watch and enhanced.get_active()
                     profile.quarantine = bool(options.watch and profile.root and quarantine.get_active())
                     profile.pause = bool(options.watch and profile.root and pause.get_active())
+                    profile.immune_heal = bool(options.watch and profile.can_immune and immune.get_active())
                 return True
             self.button("Update HearthAV" if installed else "Install HearthAV", choose, "primary")
             self.button("Cancel", None)
