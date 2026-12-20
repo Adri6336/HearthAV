@@ -118,7 +118,8 @@ def trial(q, log, relay, monitor, primary, path, mode, count, *, data, rule, exp
     with ThreadPoolExecutor(max_workers=1) as pool:
         seen = pool.submit(job, q, relay, stop)
         try:
-            original, seq, timing = q.observe(log.db, path, mode, data=data, rule=rule)
+            original, seq, timing = q.observe(log.db, path, mode, data=data, rule=rule,
+                                              expect_skipped_pause=expected == FULL_MODE)
         finally:
             stop.set()
         (responder, engine, actual), started, native = seen.result()
