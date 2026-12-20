@@ -88,6 +88,48 @@ class VaultSafety(unittest.TestCase):
         self.assertTrue(self.log.integrity()["valid"])
         self.assertFalse(self.log.db.execute("SELECT 1 FROM activity WHERE action='restored'").fetchone())
 
+    def interrupt_history(self, stage):
+        add = ledger.add
+
+        def interrupt(db, action, *args, **kwargs):
+            add(db, action, *args, **kwargs)
+            if action == stage:
+                events.STATE.chmod(0o755)
+
+        return patch.object(ledger, "add", side_effect=interrupt)
+
+    def test_history_change_rolls_back_preparation_before_move(self):
+        with self.interrupt_history("quarantine_prepared"), self.assertRaisesRegex(ValueError, "integrity"):
+            vault.isolate(self.path, self.sha)
+        self.assertEqual(self.path.read_bytes(), b"inert")
+        self.assertFalse(list(vault.VAULT.iterdir()))
+        self.assertIsNone(self.log.db.execute("SELECT 1 FROM vault_proofs").fetchone())
+        events.STATE.chmod(0o700)
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_history_change_after_move_preserves_prepared_record(self):
+        with self.interrupt_history("quarantined"), self.assertRaisesRegex(RuntimeError, "File moved"):
+            vault.isolate(self.path, self.sha)
+        self.assertFalse(self.path.exists())
+        self.assertIsNotNone(self.log.db.execute("SELECT 1 FROM vault_proofs").fetchone())
+        self.assertIsNone(self.log.db.execute("SELECT 1 FROM activity WHERE action='quarantined'").fetchone())
+        events.STATE.chmod(0o700)
+        [(key, _)] = vault.items()
+        self.check_restored(key)
+
+    def test_history_change_before_restore_commit_retains_metadata(self):
+        key = vault.isolate(self.path, self.sha)
+        record = vault.VAULT / key / "info.json"
+        previous = record.read_bytes()
+        with self.interrupt_history("restored"), self.assertRaisesRegex(RuntimeError, "left quarantine"):
+            vault.restore(key)
+        self.assertEqual(self.path.read_bytes(), b"inert")
+        self.assertEqual(record.read_bytes(), previous)
+        self.assertIsNotNone(self.log.db.execute("SELECT 1 FROM vault_proofs").fetchone())
+        self.assertIsNone(self.log.db.execute("SELECT 1 FROM activity WHERE action='restored'").fetchone())
+        events.STATE.chmod(0o700)
+        self.assertTrue(self.log.integrity()["valid"])
+
     def test_failed_restore_cannot_retract_a_replacement(self):
         key = vault.isolate(self.path, self.sha)
         moved = self.path.with_suffix(".moved")

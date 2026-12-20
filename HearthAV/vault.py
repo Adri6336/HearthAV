@@ -140,6 +140,8 @@ def transaction(log):
         if not log.begin_verified()["valid"]:
             raise ValueError("Audit integrity failed. Check the activity log.")
         yield db
+        if not log.history_current():
+            raise ValueError("Audit integrity changed. Check the activity log.")
 
 
 def _sync_dir(fd):
