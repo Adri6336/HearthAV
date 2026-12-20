@@ -146,9 +146,13 @@ def trial(build, limit, home):
             job = subprocess.Popen([cli, "scan", manual], **options, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, text=True, errors="replace")
             try:
-                while job.poll() is None and not workers(folder, job) and time.monotonic() - start < 4:
+                overlap = False
+                while job.poll() is None and time.monotonic() - start < 20:
+                    if workers(folder, job):
+                        overlap = workers(folder, watcher) == original
+                        break
                     time.sleep(.01)
-                overlap = bool(workers(folder, job))
+                arrival_at = time.monotonic() - start
                 second = arrival(db, watcher, inbox, "second", files)
                 output, errors = job.communicate(timeout=160)
             finally:
@@ -187,6 +191,7 @@ def trial(build, limit, home):
                 live_channel=bool(report.get("live_channel")), before_manual_mib=available,
                 load_s=elapsed, peak_kib=int((folder / "memory.peak").read_text()) >> 10,
                 memory={k: v - before[k] for k, v in after.items()}, concurrent_workers=overlap,
+                second_arrival_s=round(arrival_at, 3),
                 monitor_alive=alive, worker_unchanged=unchanged, monitor_exit=watcher.returncode,
                 monitor_phase=phase, monitor_ms=[first, second, third], background_matches=background_matches,
                 manual=result, manual_exit=job.returncode, manual_actions=manual_actions,
@@ -197,6 +202,7 @@ def trial(build, limit, home):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--disposable-guest", action="store_true", required=True)
+    parser.add_argument("--require-continuity", action="store_true", help="Check I96 intervention criteria")
     parser.add_argument("build", type=Path)
     parser.add_argument("--limit", type=int, choices=(1536, 2688), help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -229,6 +235,12 @@ def main():
             require(row["monitor_alive"] and row["worker_unchanged"] and row["monitor_exit"] == 0 and
                     row["manual"] == "matched" and row["concurrent_workers"] and
                     row["background_matches"] == 3 and not row["memory"]["oom_kill"], "Ample control failed")
+        elif args.require_continuity:
+            require(row["monitor_alive"] and row["worker_unchanged"] and row["monitor_exit"] == 0 and
+                    row["monitor_phase"] == "Monitoring" and row["background_matches"] == 3 and
+                    all(x is not None for x in row["monitor_ms"]) and not row["memory"]["oom_kill"] and
+                    row["manual"] == "incomplete" and row["manual_memory_message"] and
+                    not row["concurrent_workers"], "Intervention failed")
 
 
 if __name__ == "__main__":
