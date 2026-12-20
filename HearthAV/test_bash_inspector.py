@@ -391,6 +391,46 @@ class Watcher(unittest.TestCase):
         self.assertFalse(self.clip.writes)
         self.analyze.assert_not_called()
 
+    def test_x11_repeated_oversize_checks_end_on_owner_change_or_disable(self):
+        def transfer(_, callback):
+            raw = self.clip.text.encode()
+            callback(self.clip, SimpleNamespace(get_length=lambda: len(raw), get_data=lambda: raw))
+
+        self.clip.request_contents = Mock(side_effect=transfer)
+        large = "x" * (inspector.MAX_PASTE_BYTES + 1)
+        self.clip.put(large)
+        for _ in range(4):
+            self.watcher.request(manual=True)
+            self.assertEqual(self.watcher.pending, "")
+            self.watcher.finish(False)
+        self.clip.request_contents.assert_called_once()
+        self.assertFalse(self.clip.writes)
+        self.assertEqual(self.drawer.unavailable.call_count, 4)
+        self.clip.put("pwd")  # same application, new selection
+        self.complete()
+        self.assertEqual(self.watcher.pending, "pwd")
+        self.clip.put(large)
+        self.watcher.disable()
+        self.clip.put("Blue label")
+        self.watcher.enable()
+        self.watcher.request(manual=True)
+        self.complete()
+        self.analyze.assert_called_with("Blue label")
+
+    def test_focus_only_backend_rereads_after_oversize_without_owner_notification(self):
+        self.watcher.window = Mock()
+        self.watcher.window.is_active.return_value = True
+        too_large = Mock()
+        too_large.get_length.return_value = inspector.MAX_PASTE_BYTES + 1
+        self.clip.request_contents = Mock(side_effect=lambda _, cb: cb(self.clip, too_large))
+        self.clip.put("Blue label")
+        too_large.get_data.assert_not_called()
+        del self.clip.request_contents
+        self.clip.text = "pwd"
+        self.watcher.refocus()
+        self.complete()
+        self.analyze.assert_called_once_with("pwd")
+
     def test_gtk_direct_transfer_rejects_short_or_invalid_text(self):
         self.clip.request_text = Mock()
         self.clip.request_contents = Mock()

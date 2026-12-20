@@ -180,6 +180,7 @@ class Inspector:
         self.restoring = False
         self.writing = False
         self.own_write = None
+        self.x11_oversize = False
         self.monitor = None
         self.drawer.on_close = self.finish
 
@@ -221,6 +222,7 @@ class Inspector:
             self.focus_handler = None
         self.restored = None
         self.own_write = None
+        self.x11_oversize = False
         self.dismiss()
 
     def advance(self):
@@ -238,6 +240,7 @@ class Inspector:
     def changed(self, clipboard, event):
         if self.handler is None or self.writing:
             return
+        self.x11_oversize = False
         active = self.window is None or self.window.is_active()
         # X11 identifies our own writes by owner. Some compositors omit
         # that field. Match one prompt echo by value on those displays.
@@ -329,6 +332,11 @@ class Inspector:
         if self.owner is None:
             self.clipboard.read(PRIVATE_TARGETS, lambda text: received(self.clipboard, text))
             return
+        if self.x11_oversize:
+            # Repeated X11 transfers of one over-budget selection can return
+            # only its prefix. Do not request it again until ownership changes.
+            received(self.clipboard, None, True)
+            return
         seq = self.serial
         timer = None
 
@@ -372,6 +380,10 @@ class Inspector:
             # Request one advertised format. A failed or oversized transfer
             # ends this read before any encoding fallback or Python copy.
             length = selection.get_length() if selection is not None else -1
+            if length > MAX_PASTE_BYTES and self.window is None:
+                # The foreground-only GTK backend can miss owner changes.
+                # Only X11 may remember this fact between requests.
+                self.x11_oversize = True
             if length < 0 or length > MAX_PASTE_BYTES:
                 return complete(clipboard, None, blocked=length > MAX_PASTE_BYTES)
             raw = selection.get_data() if length else b""
