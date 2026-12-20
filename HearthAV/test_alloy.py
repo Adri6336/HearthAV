@@ -21,7 +21,7 @@ import voices
 class Audio(unittest.TestCase):
     def test_recovery_tones_only_follow_confirmed_transitions(self):
         health = dict(healthy=True, checked_at=150, unit_checks_pending=False)
-        status = dict(pid=1100, engine="1.5", db_time=140, updated=149, audit={"valid": True})
+        status = dict(pid=1100, phase="Monitoring", engine="1.5", db_time=140, updated=149, audit={"valid": True})
         cursor = dict(title="Scanner heartbeat missing")
         with patch.object(voices, "play") as play:
             notify.alarms(cursor, health, status, 150)

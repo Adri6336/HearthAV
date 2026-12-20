@@ -411,7 +411,7 @@ class Scans(threading.Thread):
         self.counts = Counter()
         self.cache = OrderedDict()
         self.info = {}
-        self.phase = "Loading signatures"
+        self.phase = notify.LOADING
         self.last_progress = time.monotonic()
         self.generation = 0
         self.fatal = ""
@@ -505,7 +505,7 @@ class Scans(threading.Thread):
             previous_db = None
             while not self.tasks.stop:
                 self.last_progress = time.monotonic()
-                self.phase = "Loading signatures"
+                self.phase = notify.LOADING
                 if self.profile is not None:
                     # Do not train on process samples while a new worker starts.
                     self.profile.pause(True)
@@ -927,6 +927,7 @@ class Monitor:
         data = dict(pid=os.getpid() if not self.stop else 0, started=self.started,
                     updated=time.time(), started_monotonic=self.started_monotonic, **guard.heartbeat(),
                     phase=self.worker.phase if not self.stop else "Stopped",
+                    loading_since=self.worker.last_progress if self.worker.phase == notify.LOADING else None,
                     folders=[str(p) for p in self.roots], bulk=[str(p) for p in self.bulk],
                     audit=self.integrity, watches=len(self.watches.paths), pending=remaining, enumerating=bool(self.sweeps),
                     checked_processes=self.process_count, startup=len(self.startup.checked),

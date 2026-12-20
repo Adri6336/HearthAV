@@ -130,7 +130,8 @@ class Resilience(unittest.TestCase):
     def test_monotonic_freshness_across_clock_changes_and_reboots(self):
         clock = dict(boot_id="fixture", monotonic=100.)
         health = dict(clock, checked_at=1, healthy=True)
-        status = dict(clock, updated=1, pid=1, started=10000, audit={"valid": True})
+        status = dict(clock, updated=1, pid=1, started=10000, audit={"valid": True},
+                      phase="Monitoring", on_demand=True)
         with patch.object(guard, "heartbeat", return_value=clock):
             for now in (-100, 5000):
                 self.assertEqual(notify.issues(health, status, now), "")
@@ -287,7 +288,7 @@ class Resilience(unittest.TestCase):
 
     def test_sensitive_alert_retries_without_a_second_normal_notification(self):
         health = dict(healthy=True,checked_at=999,last_sensitive_change=998,last_change=998)
-        status = dict(pid=1,updated=999,started=999,audit={"valid":True})
+        status = dict(pid=1,updated=999,started=999,phase="Loading signatures",audit={"valid":True})
         cursor = {}
         with patch.object(notify,"send",side_effect=[False,True]) as send:
             for i in range(3):

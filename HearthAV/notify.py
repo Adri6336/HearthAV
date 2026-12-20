@@ -25,6 +25,7 @@ CURSOR = STATE/"relay.json"
 INTERVAL = 900
 FALLBACK = 10
 MIN_INTERVAL = 0.5
+LOADING = "Loading signatures"
 MOVED_TO, DELETE_SELF, MOVE_SELF = 0x80, 0x400, 0x800
 ONLYDIR, DONT_FOLLOW = 0x01000000, 0x02000000
 EVENT = struct.Struct("iIII")
@@ -81,19 +82,29 @@ def issues(health, status, now):
         return "Activity verification failed"
     if status.get("config_error"):
         return "Preferences could not be verified"
-    if status.get("phase") in ("Scanner stopped", "Stopped"):
-        return "Scanning engine unavailable"
     if guard.LSM and health.get("downloads_gate", {}).get("state") == "active" and status.get("lsm_scope") is not True:
         return "Downloads folder outside the kernel policy"
-    if not status.get("engine") and status.get("on_demand") is not True and uptime(status, now) > 150:
+    if status.get("phase") == LOADING:
+        # A reload can retain the previous engine's metadata. It cannot
+        # authorize responses, approvals, or a recovery notification.
+        since = status.get("loading_since")
+        age = (time.monotonic() - since if type(since) in (int, float) and 0 <= since < 2**63
+               else uptime(status, now))
+        if 0 <= age < 150:
+            return LOADING
+    if status.get("phase") != "Monitoring" or (not status.get("engine") and status.get("on_demand") is not True):
         return "Scanning engine unavailable"
-    if status.get("engine") and not -3600 <= now-number(status,"db_time") < 72*3600:
+    db_time = number(status, "db_time")
+    if status.get("engine") and (not db_time or not -3600 <= now-db_time < 72*3600):
         return "Check signature updates"
     return ""
 
 
 def alarms(cursor, health, status, now):
     current = issues(health, status, now)
+    loading = current == LOADING
+    if loading:
+        current = ""
     # The first monitor poll may precede the guard's first checkpoint.
     # Only defer this one specific startup condition, never trust approvals for it.
     if (current == "Activity verification failed" and health.get("unit_checks_pending") is True
@@ -112,7 +123,7 @@ def alarms(cursor, health, status, now):
                        "Verify the installation before trusting the scanner.")
             if send(True, title, message):
                 cursor.update(incident=incident, title=title, alert=now)
-    else:
+    elif not loading:
         previous = cursor.pop("title", None)
         if previous and status.get("engine") and guard.readiness(health) == "ready":
             if previous == "Check signature updates":

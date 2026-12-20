@@ -138,7 +138,8 @@ class Wakeup(unittest.TestCase):
 
     def test_status_hint_cannot_authorize_a_response(self):
         now = int(time.time())
-        self.publish(request_id=7, audit={"valid": True}, pid=9, updated=now, started=now)
+        self.publish(request_id=7, audit={"valid": True}, pid=9, updated=now, started=now,
+                     phase="Monitoring", engine="test", db_time=now)
         ready = dict(healthy=True, checked_at=now, unit_checks_pending=False)
         health = [dict(ready, unit_checks_pending=True), ready, ready, ready]
         with patch.object(notify.guard, "health", side_effect=health) as check, \

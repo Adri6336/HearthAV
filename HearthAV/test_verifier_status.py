@@ -66,6 +66,38 @@ class VerifierStatus(unittest.TestCase):
         status["phase"] = "Loading signatures"
         self.assertEqual(audit.verifier_status(status, self.health), "unconfirmed")
 
+    def test_reloading_holds_requests_and_recovery_tones_but_not_incidents(self):
+        now = self.monitor["updated"]
+        status = self.monitor | dict(phase="Loading signatures", request_id=10,
+                                     started=now-600, loading_since=350.)
+        cursor = dict(title="Scanner heartbeat missing")
+        with patch.object(notify.time, "monotonic", return_value=400.), \
+             patch.object(notify, "job", None), patch.object(notify, "MANAGED", True), \
+             patch.object(notify, "warm_relay", notify.WarmRelay()), \
+             patch.object(notify, "send", return_value=True) as send, \
+             patch.object(notify.voices, "play") as play, patch.object(notify, "launch") as launch, \
+             patch.object(guard, "verify", return_value={"ok": True}):
+            self.assertTrue(notify.issues(self.health, status, now))
+            notify.respond(cursor, self.health, status, now)
+            self.assertNotIn("response_id", cursor)
+            launch.assert_not_called()
+            notify.alarms(cursor, self.health, status, now)
+            self.assertEqual(cursor["title"], "Scanner heartbeat missing")
+            send.assert_not_called()
+            play.assert_not_called()
+            notify.alarms({}, self.health | dict(last_incident={"time": now-1}), status, now)
+            self.assertEqual(send.call_args.args[1], "Earlier protection failure")
+            notify.alarms(cursor, self.health, self.monitor, now)
+            play.assert_called_once_with("resumed")
+            status.update(loading_since=250.)
+            notify.alarms({}, self.health, status, now)
+            self.assertEqual(send.call_args.args[1], "Scanning engine unavailable")
+
+    def test_relay_rejects_absent_or_unknown_phase_and_missing_definition_date(self):
+        for change in (dict(phase=None), dict(phase="other"), dict(db_time=None)):
+            with self.subTest(change=change):
+                self.assertTrue(notify.issues(self.health, self.monitor | change, self.monitor["updated"]))
+
     def test_desktop_waits_for_monitoring_before_announcing_activation(self):
         try:
             import gi
