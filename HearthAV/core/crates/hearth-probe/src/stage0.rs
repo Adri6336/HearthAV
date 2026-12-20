@@ -3095,6 +3095,48 @@ mod coverage_tests {
     }
 
     #[test]
+    fn duplicate_views_are_charged_once_per_read() {
+        let mut state = ScanState::new();
+        state.total_extracted = MAX_TOTAL_EXTRACTED - 8;
+        assert!(state.add_view("first".into(), b"note"));
+        assert!(!state.add_view("second".into(), b"note"));
+        assert_eq!(state.remaining_bytes(), 0);
+        assert_eq!(state.extracted_views.len(), 1);
+        assert!(state.limits.is_empty());
+        assert!(!state.add_view("last".into(), b"more"));
+        assert_eq!(state.limits, ["budget:max_total_extracted:4194304"]);
+    }
+
+    #[test]
+    fn revisit_nested_members_only_with_more_depth() -> std::io::Result<()> {
+        use std::io::Write;
+        let gzip = |data: &[u8]| -> std::io::Result<Vec<u8>> {
+            let mut writer = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+            writer.write_all(data)?;
+            writer.finish()
+        };
+        let inner = gzip(b"note")?;
+        let outer = gzip(&inner)?;
+        let mut state = ScanState::new();
+        for depth in [MAX_RECURSION_DEPTH - 2, 0, 1] {
+            inspect_plain_members(
+                &outer,
+                "root",
+                "tar",
+                depth,
+                &mut state,
+                vec![("example.gz".into(), 0, outer.len())],
+            );
+        }
+        assert!(state.extracted_views.iter().any(|(_, data)| data == b"note"));
+        assert_eq!(state.extracted_views.len(), 3);
+        // Each outer member was read, two visits expanded it. Only the
+        // shallower second visit could reach the note in the inner gzip.
+        assert_eq!(state.total_extracted, 3 * outer.len() + 2 * inner.len() + 4);
+        Ok(())
+    }
+
+    #[test]
     fn gzip_checks_the_trailer_at_the_exact_limit() -> std::io::Result<()> {
         use std::io::Write;
         let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());

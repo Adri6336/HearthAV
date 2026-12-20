@@ -213,6 +213,23 @@ class Reporting(unittest.TestCase):
             if count > 8:
                 self.assertIn("budget:max_total_extracted:4194304", row["coverage_gaps"])
 
+    def test_wrapped_tar_shares_budget_and_repeated_gzip_reuses_work(self):
+        data = random.Random(52).randbytes(8192) * 58
+        body = tar([("notes.dat", data)])
+        for count in (4, 5):
+            entries = [(f"day-{i}.tar.gz", gzip.compress(body, mtime=i)) for i in range(count)]
+            work = sum(len(gz) + len(body) + len(data) for _, gz in entries)
+            self.assertEqual(work > 4 * 1024**2, count == 5)
+            path = self.root / f"days-{count}.zip"
+            path.write_bytes(zipped(entries))
+            row, = self.query("--content-only", path.name)
+            self.assertEqual(row["incomplete"], count == 5)
+        member = gzip.compress(data, mtime=0)
+        repeated = self.root / "same.zip"
+        repeated.write_bytes(zipped([(f"part-{i}.gz", member) for i in range(12)]))
+        row, = self.query("--content-only", repeated.name)
+        self.assertFalse(row["incomplete"], row["coverage_gaps"])
+
     def test_on_demand_worker_fallback_and_recovery(self):
         if WORKER is None:
             self.skipTest("Optional worker binary not supplied")
