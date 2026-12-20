@@ -93,6 +93,8 @@ python3 -I bpf/tests/guest.py --kernel "$KERNEL" --daemon target/release/hearthd
 
 Expect `HEARTH_DEFENSES_PASS` and `HEARTH_DAEMON_PASS`. Repeat with `--no-bpf-lsm` for the fallback. Use `--handover` and `--reboots` in separate runs for process failure and recovery boots. The instruction clock makes functional guest checks repeatable. Use normal timing for the separate [Gate lifecycle](HEARTHGATE.md#developer-checks) and [Ethernet and socket](core/bpf/HEARTHWALL.md#disconnected-guest-verification) probes. These tests do not establish physical-machine latency, detection rates or performance under sustained load.
 
+For a faster, offline check of account attribution and redaction, run `python3 -IB tests/wall_stream.py target/release/hearthd`. This streams a day of synthetic timestamps for 64 accounts, including DNS exchanges, split TLS handshakes, SSH greetings, public QUIC headers and known review events. It checks each account's observations against the input times and enforces a 128 MiB process memory limit for this test. It never opens a network connection. Expect `HEARTH_WALL_STREAM_PASS`.
+
 ### Check repeated activity and restarts
 
 Use a separate LSM guest with both components in shadow. The command below covers one hourly restart. The harness accepts 1 to 1,440 minutes and excludes restart time from the observation window. Allow additional time for the kernel verifier.
