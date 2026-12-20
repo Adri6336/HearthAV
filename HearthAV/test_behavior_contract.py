@@ -191,5 +191,90 @@ class ProcessTelemetry(unittest.TestCase):
         self.assertEqual(len(self.reviews), 2)
 
 
+def measure():
+    """One opt-in CPU replay. Use fresh processes in alternating order for pairs."""
+    import json
+    import tempfile
+    import time
+    import events
+    from test_adaptive_restart import process, routine
+
+    def timed(count, callback):
+        start = time.process_time_ns()
+        callback(count)
+        return round((time.process_time_ns() - start) / count / 1000, 3)
+
+    result = {}
+    for name, distinct, mask in (("repeat", 12, b.CLOSE_WRITE), ("bulk", 4000, b.CLOSE_WRITE),
+                                 ("cleanup", 4000, b.DELETE)):
+        def changes(count):
+            watch = b.Changes(lambda *args: None)
+            paths = [Path(f"note{i}.txt" if i % 2 == 0 else f"note{i}.md") for i in range(distinct)]
+            for i in range(count):
+                watch.record(paths[i % distinct], i * .0001, mask)
+
+        result[name] = timed(4000, changes)
+
+    vectors = [routine(i) for i in range(32)]
+    for name, train in (("inference", False), ("learn", True)):
+        def score(count):
+            now = [1.]
+            with patch.object(adaptive.time, "monotonic", lambda: now[0]):
+                profile = adaptive.Baseline()
+                for i in range(count):
+                    if i % 16 == 0:
+                        now[0] += 60
+                    profile.score("file", i, vectors[i % 32], train or i < 192, "balanced")
+
+        result[name] = timed(2400, score)
+
+    def reading(path, mode):
+        return io.BytesIO(ProcessTelemetry.IO if path.endswith("/io") else b"(fixture) " + b"0 " * 17 + b"1 0 901")
+
+    user = SimpleNamespace(st_uid=os.getuid())
+    with patch("builtins.open", new=reading), \
+         patch.object(b, "fd_observations", new=lambda *args: ({}, False)), \
+         patch.object(b.os, "readlink", new=lambda name: ProcessTelemetry.ID[2]), \
+         patch.object(b.os, "stat", new=lambda *args: user):
+        for name, enabled in (("process_on", True), ("process_off", False)):
+            def dynamic(count):
+                p = b.Processes(lambda *args: None, [])
+                p.baseline = adaptive.Baseline() if enabled else None
+                for _ in range(count):
+                    p.dynamic(ProcessTelemetry.ID, ProcessTelemetry.MAP, set())
+
+            result[name] = timed(2000, dynamic)
+
+    now = [1.]
+    with tempfile.TemporaryDirectory() as tmp, patch.object(events, "STATE", Path(tmp)), \
+         patch.object(adaptive.time, "monotonic", lambda: now[0]):
+        profile = adaptive.Baseline()
+        for i in range(200):
+            profile.models["file"].observe(vectors[i % 32], True, "balanced")
+            profile.models["process"].observe(process(i), True, "balanced")
+        for model in profile.models.values():
+            model.age = 1800.
+        profile.checkpoint(True)
+
+        def save(count):
+            for _ in range(count):
+                now[0] += 60
+                profile.checkpoint(True)
+
+        result["save"] = timed(80, save)
+        raw = (Path(tmp) / adaptive.MODEL).read_bytes()
+        result["bytes"] = len(raw)
+
+        def reload(count):
+            for _ in range(count):
+                adaptive.Baseline.from_disk(json.loads(raw))
+
+        result["reload"] = timed(80, reload)
+    print(json.dumps(result, sort_keys=True))
+
+
 if __name__ == "__main__":
-    unittest.main()
+    if sys.argv[1:] == ["--measure"]:
+        measure()
+    else:
+        unittest.main()
