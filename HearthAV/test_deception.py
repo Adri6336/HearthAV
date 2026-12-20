@@ -190,6 +190,8 @@ class LiveTrapAndPackagingTests(unittest.TestCase):
         for phrase in ("disconnect", "full", "offline scan"):
             self.assertIn(phrase, guidance.lower())
             self.assertIn(phrase, deception.MAJOR_ALERT.lower())
+        for phrase in ("clean device", "can trigger", "identify the reader", "confirm compromise"):
+            self.assertIn(phrase, guidance.lower())
 
     def test_provision_anti_fingerprinting_and_cleanup(self):
         # Create an existing user document to test organic naming + non-overwrite

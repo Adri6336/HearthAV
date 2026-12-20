@@ -381,9 +381,9 @@ class Log:
                 return True
             self.last[notice] = now
         if rule_id == "deception.major":
+            from deception import MAJOR_NOTICE
             title = "Major intrusion alert"
-            body = ("Intrusion traps reached the major alert threshold. Disconnect from the network, "
-                    "run a full scan, and run an offline scan from trusted recovery media.")
+            body = MAJOR_NOTICE
             options = ["-u", "critical", "-t", "0", "-i", "dialog-error"]
         else:
             title = {"match": "Possible threat", "review": "Activity needs review",
@@ -421,17 +421,28 @@ class Log:
                 path = os.fsdecode(name) if raw_paths else safe(os.fsdecode(name))
                 item = (at, level, path, reason, sha)
                 if with_ids:
-                    item += (ident, decisions.state(self.db, ident, key, level, rule_id))
+                    details = decisions.state(self.db, ident, key, level, rule_id)
+                    # Text-only rows may have a display rule. Their decision
+                    # tokens and eligibility must still use the stored ID.
+                    details["rule_id"] = _recorded_rule(level, reason, rule_id)
+                    item += (ident, details)
                 rows.append(item)
             return rows
 
     def open_matches(self, since):
+        return self.open_match_rule(since) is not None
+
+    def open_match_rule(self, since):
+        """Return the newest open urgent rule, including non-file alerts."""
         with self.lock, self.db:
             self.db.execute("BEGIN")
             ignore = not self._can_suppress()
-            return self.db.execute("""SELECT 1 FROM events WHERE level='match' AND at>=?
-                AND (? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=events.safety_key)) LIMIT 1""",
-                (int(since), ignore)).fetchone() is not None
+            row = self.db.execute("""SELECT reason,rule_id FROM events WHERE level='match' AND at>=?
+                AND (? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=events.safety_key))
+                ORDER BY at DESC,id DESC LIMIT 1""", (int(since), ignore)).fetchone()
+            if row is None:
+                return None
+            return _recorded_rule("match", *row) or "other.match"
 
     def decide(self, ident, token, mark):
         with self.lock:

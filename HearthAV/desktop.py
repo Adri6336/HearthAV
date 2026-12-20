@@ -21,7 +21,7 @@ import events
 import guard
 import preferences
 import vault
-from scanner import HERE, current_definitions, response_root, safe
+from scanner import HERE, covers_home, current_definitions, response_root, safe
 
 import alloy
 import bash_inspector
@@ -138,7 +138,7 @@ CHOICE_LABELS = {
     "process_seconds": tuple(f"{v} sec" for v in preferences.CHOICES["process_seconds"]),
 }
 FINDINGS = {
-    "match": ("Possible threat", "Keep the file closed. If it’s yours, quarantine it while you check where it came from."),
+    "match": ("Urgent alert", "Review the evidence immediately. Keep any flagged files closed."),
     "review": ("Needs review", "Check whether you expected this activity. If you’re unsure, keep the file closed and ask for help."),
     "change": ("Change", "Check whether a recent install or update explains this change."),
     "error": ("Check failed", "HearthAV couldn’t complete this check. Read the reason below before trying again."),
@@ -146,7 +146,13 @@ FINDINGS = {
 }
 
 
-def finding(kind):
+def finding(kind, rule=None):
+    if rule == "deception.major":
+        return "Major intrusion alert", audit.kernel_guidance(rule)
+    if isinstance(rule, str) and rule.startswith("deception."):
+        return "Intrusion trap", audit.kernel_guidance(rule)
+    if kind == "match" and rule == "clamav.match":
+        return "Signature match", "Keep the file closed. If it’s yours, quarantine it while you check where it came from."
     return FINDINGS.get(kind, ("Check details", "Review this entry before taking action."))
 
 
@@ -166,6 +172,7 @@ class Window(Gtk.Window):
         )
         self.log = events.Log()
         self.records = self.job = self.watcher = None
+        self.home_scan = False
         self.record_filter = None
         self.stopping = False
         self.connect("delete-event", self.before_close)
@@ -263,7 +270,7 @@ class Window(Gtk.Window):
         footer.pack_start(self.result, True, True, 0)
         self.cancel = button("Cancel scan", self.cancel_scan)
         self.cancel.set_no_show_all(True)
-        self.review_scan = button("See results", self.show_results)
+        self.review_scan = button("Review Activity", self.show_results)
         self.review_scan.set_no_show_all(True)
         put(footer, self.cancel, self.review_scan)
         put(chrome, footer)
@@ -397,7 +404,8 @@ class Window(Gtk.Window):
         put(page, label("Quick guide", role="heading"))
         for title, advice, action, handler in (
             ("Where do I start?", "Choose Quick scan to check common download locations and local programs. "
-             "Use Scan a folder for Documents or another location. Large or locked files can be checked only in part.",
+             "Use Scan a folder for Documents or another location. Large or locked files can be checked only in part. "
+             "A home scan can trigger file traps. Review monitor alerts even if no files are flagged.",
              "Choose a scan", lambda *_: self.show_page("Overview")),
             ("I got a warning. What now?", "Leave unfamiliar files closed. Select the warning in Activity to see why it appeared. "
              "Quarantine moves an eligible file aside. Restore… puts it back. Only mark a warning safe if you’ve verified it.",
@@ -437,6 +445,7 @@ class Window(Gtk.Window):
             b.connect("toggled", self.refresh)
         put(top, self.limits, self.safe_list)
         put(page, top)
+        put(page, label("Includes earlier scans and separate monitor alerts.", role="muted", wrap=True))
         self.rows = Gtk.ListStore(str, str, str)
         self.table = Gtk.TreeView(model=self.rows)
         self.table.set_headers_visible(True)
@@ -1656,14 +1665,14 @@ class Window(Gtk.Window):
                 history = self.log.recent(
                     250, flags[1], raw_paths=True, safe_only=flags[0], with_ids=True
                 ) if load_rows else None
-                latest = self.log.recent(1, True)
+                latest = self.log.recent(1, True, with_ids=True)
                 health = guard.health() if HERE == Path("/usr/lib/hearthav") else None
                 state = guard.readiness(health) if health is not None else "portable"
                 d["verifier_status"] = audit.verifier_status(d, health) if health is not None else None
                 d["volume_policy"] = audit.downloads_policy()
                 d["input_gate"] = (health or {}).get("interpreter_gate", {})
                 hit = (
-                    self.log.open_matches(d.get("started", 0))
+                    self.log.open_match_rule(d.get("started", 0))
                     if d.get("counts", {}).get("match")
                     else False
                 )
@@ -1783,15 +1792,20 @@ class Window(Gtk.Window):
             title, quiet = "Managed protection unavailable", False
             network_hint = "Keep unfamiliar files closed. Ask your administrator to check protection and recovery."
         if d["active"] and hit:
-            title, quiet = "Review a signature match", False
-            scope = "A file matched a known threat. Keep it closed."
-            advice = "Open Activity to review the warning and quarantine the file if needed."
+            title, quiet = "Review an urgent alert", False
+            scope = "Check the warning in Activity immediately."
+            advice = "Review all related activity and keep flagged files closed."
+            if hit == "clamav.match":
+                title = "Review a signature match"
+                scope = "A file matched a signature. Keep it closed."
+                advice = "Open Activity to review all warnings and quarantine the file if needed."
             network_hint = None
         decoy = d.get("deception")
-        major = d["active"] and isinstance(decoy, dict) and decoy.get("major_alert") is True
+        major = d["active"] and (hit == "deception.major" or
+                                 isinstance(decoy, dict) and decoy.get("major_alert") is True)
         if major:
             title, quiet = "Critical · Intrusion traps triggered", False
-            scope = "Intrusion traps reached the major alert threshold."
+            scope = "Review all warnings in Activity. Scans can trigger file traps."
             advice = ("Disconnect from the network immediately, run a full scan, and run an "
                       "offline scan from trusted recovery media.")
             network_hint = None
@@ -1853,10 +1867,12 @@ class Window(Gtk.Window):
         self.metrics.set_text(f"{counts.get('checked', 0):,} files checked"
                               f"  ·  {d.get('pending', 0):,} waiting")
         if latest:
-            at, kind, path, reason, _ = latest[0]
-            self.attention.set_text("Latest activity   ·   " + finding(kind)[0])
+            at, kind, path, reason, _ = latest[0][:5]
+            rule = latest[0][6].get("rule_id") if len(latest[0]) == 7 else None
+            title, hint = finding(kind, rule)
+            self.attention.set_text("Latest activity   ·   " + title)
             self.summary.set_text(f"{events.format_time(at)}   ·   {safe(Path(path).name)[:64]}\n"
-                                  + finding(kind)[1])
+                                  + hint)
             self.summary.set_tooltip_text(safe(reason))
         else:
             self.attention.set_text("No recent warnings")
@@ -1946,7 +1962,8 @@ class Window(Gtk.Window):
                 if previous and previous[5] == ident:
                     index = n
                 self.rows.append(
-                    [events.format_time(at)[5:], finding(kind)[0], safe(Path(path).name or path) + "   ·   " + safe(reason)]
+                    [events.format_time(at)[5:], finding(kind, decision.get("rule_id"))[0],
+                     safe(Path(path).name or path) + "   ·   " + safe(reason)]
                 )
             if rows:
                 self.table.get_selection().select_path(index)
@@ -1982,7 +1999,8 @@ class Window(Gtk.Window):
                     f"Marked via {decision['actor'].upper()} on {events.format_time(decision['marked_at'])}"
                     f"   ·   Silenced repeats  {decision['suppressed_observations']}\n" + info
                 )
-            self.advice.set_text("Choose Undo safe to get warnings again." if marked else finding(kind)[1])
+            self.advice.set_text("Choose Undo safe to get warnings again." if marked else
+                                 finding(kind, decision.get("rule_id"))[1])
             self.detail.set_text(f"{safe(path)}\n{safe(reason)}")
             self.detail.set_tooltip_text(self.detail.get_text())
             self.technical.set_text(f"#{ident}   " + ("SHA-256  " + sha + "\n" if sha else "") + info)
@@ -2001,7 +2019,12 @@ class Window(Gtk.Window):
             decision["effect"] if mark else "This finding will return to activity and can alert again."
         )
         if mark and kind == "match":
-            effect += " ClamAV matched a signature. Verify the file independently before proceeding."
+            if decision.get("rule_id") == "clamav.match":
+                effect += " ClamAV matched a signature. Verify the file independently before proceeding."
+            elif decision.get("rule_id") == "deception.major":
+                effect += " Verify what triggered the intrusion traps. A clean file scan cannot explain this alert."
+            else:
+                effect += " Verify the cause of this urgent alert independently before proceeding."
         msg = f"{effect}   •   {safe(path)}   •   {reason}" + (f"   •   SHA-256  {sha}" if sha else "")
         if not self.confirm(title, msg, "Mark safe" if mark else "Undo safe"):
             return
@@ -2145,11 +2168,13 @@ class Window(Gtk.Window):
             self.result.set_text("Couldn’t start the scanner. " + safe(exc))
             return
         self.testing = args[0] == "self-test"
+        self.home_scan = args[0] == "scan" and covers_home(args[1:])
         if not self.testing:
             voices.play("scan-start")
         alloy.activity(self.spinner, True)
         self.review_scan.hide()
         self.result.set_text("Testing the scanner with harmless files…" if self.testing else
+                             "Scanning your home can trigger file traps. Check Activity for separate alerts." if self.home_scan else
                              "Getting the scanner ready. The first scan may take a minute…")
         for action in self.actions:
             action.set_sensitive(False)
@@ -2186,7 +2211,11 @@ class Window(Gtk.Window):
             count = re.match(r"Checked ([0-9,]+) files? ", last)
             checked = count[1] if count else ""
             message = ("Checked " + checked + (" file. " if checked == "1" else " files. ") if checked else "")
-            message += "No new warnings for the files checked."
+            if self.home_scan:
+                show_results = True
+                message += "No new file warnings. Home scans can trigger traps. Check separate alerts."
+            else:
+                message += "No new warnings for the files checked."
         elif code == 1:
             show_results = True
             message = "Something needs review. Keep flagged files closed and check Activity."

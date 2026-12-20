@@ -274,9 +274,8 @@ def findings(cursor, *, verified=True):
         count, major_trap, match, review = finding_summary(db, after, verified)
     critical = bool(match or major_trap)
     if major_trap:
-        if send(True, "Major intrusion alert",
-                "Intrusion traps reached the major alert threshold. Disconnect from the network, "
-                "run a full scan, and run an offline scan from trusted recovery media."):
+        from deception import MAJOR_NOTICE
+        if send(True, "Major intrusion alert", MAJOR_NOTICE):
             cursor["event_id"] = last
     elif MANAGED and verified and not critical and review and review_notice():
         cursor["event_id"] = last
