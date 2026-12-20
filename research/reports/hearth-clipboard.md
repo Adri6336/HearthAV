@@ -28,6 +28,7 @@ On `fe4f227` the 36 selected cases passed. Additional isolated controls produced
 | C08 | Explicit Ctrl+K requests on an empty or private selection produced no feedback. An injected GTK target request error escaped the callback. | Give manual checks a dismissible explanation without echoing the selection or writing to it. Keep automatic skips quiet. Bound unresponsive GTK callbacks and recover on the next request. |
 | C06b | On `c58d1ba`, ten rejected Wayland send attempts retained ten unsent source values. A failed pipe allocation raised an error without completing the read. | Retain text only after submitting a source. Report a failed read, keep the connection available and check a later transfer. |
 | C06c | After correcting allocation, a separate injected failure in nonblocking setup left the read descriptor open and the callback incomplete. | Release either end of a partially initialized transfer, including an installed watch if its deadline cannot be registered. Verify closure with descriptor checks. |
+| C07a | On `eac2214`, injected failure of either the preference monitor or the verification thread left an enabled controller without a functioning consent check. | Stop the listener when consent monitoring cannot start. Exercise both failure paths without reading real settings or starting a desktop session. |
 
 ## Limits
 
