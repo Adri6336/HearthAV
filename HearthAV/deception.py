@@ -1,26 +1,15 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Kerckhoffs-secure host deception and statistical intrusion-threshold engine.
+"""Local file and endpoint monitoring with heuristic alerts.
 
-Implements five orthogonal deception pillars designed to survive a white-box
-adversary or autonomous AI APT with full access to HearthAV's source code:
-  1. Zero-synthesis dark-space real-asset tripwires (cold real files selected
-     by per-host HMAC key, gated on interactive human seat activity).
-  2. Organic-aged non-colliding credential & ransomware canaries (no static
-     wordlist filenames, no btime > mtime tampering, plus retired zombie keys).
-  3. Per-host ephemeral local active canary sockets (loopback TCP + private
-     Unix domain socket, 0% idle CPU via select(), zero payload parsing).
-  4. Anti-reconnaissance meta-traps (HearthAV state inspection, BPF/forensic
-     probing, multi-PID /proc environ/maps scraping, multi-store cred sweeps).
-  5. Multi-method statistical decision engine combining:
-       - Exponentially decayed Wald Sequential Probability Ratio Test (SPRT)
-       - Vovk Conformal Power Test Martingale (Ville's inequality FPR bound)
-       - Exact Hypergeometric & Poisson upper-tail cold-file surprise
-       - Exact Fisher chi-square combination across independent pillars
-       - Non-interactive AI-APT ReAct cadence analysis
-       - Conservative Bayesian posterior intrusion probability
+The monitor can observe selected dormant documents, protected decoys,
+local listener connections and some activity involving monitoring data.
+Available sources depend on the host, permissions and service policy.
 
-Privacy boundary: Never store raw file contents or expose secret decoy paths
-in alerts, status.json, or redacted audit exports.
+Signals can share causes. A backup or search may touch several monitored
+files. The thresholds prioritize review, with immediate alerts for some
+events. Neither scores nor timing establish compromise, actor identity or
+a false alarm rate. Keep raw contents and private watch paths out of
+alerts, status output and redacted audit exports.
 """
 from collections import OrderedDict, deque
 from contextlib import ExitStack, contextmanager, suppress
@@ -44,19 +33,26 @@ import time
 # mark-safe so an AI/MCP agent cannot suppress its own trap alerts).
 # ---------------------------------------------------------------------------
 MAJOR_ALERT = (
-    "High-confidence intrusion trap threshold reached. Disconnect from the "
-    "network immediately, run a full scan, and run an offline scan from "
-    "trusted recovery media."
+    "Major intrusion trap alert. Disconnect from the network immediately, "
+    "run a full scan, and run an offline scan from trusted recovery media."
 )
-CANARY_MUTATION = "A protected decoy file was modified, renamed, or deleted."
-CREDENTIAL_READ = "A decoy credential or retired key was read."
-COLD_SWEEP = "Multiple dormant files were accessed outside normal interactive activity."
+CANARY_MUTATION = "A monitored file was opened for writing, changed, moved, or deleted."
+CREDENTIAL_READ = "Activity involved a monitored credential file or multiple credential stores."
+COLD_SWEEP = "A monitored dormant file was accessed."
 ACTIVE_TRAP = "A process connected to an internal decoy endpoint."
-META_RECON = "Anti-monitoring or trap-discovery reconnaissance was detected."
+META_RECON = "Activity involving monitoring data or inspection tools needs review."
 WATCH_GAP = "Some intrusion trap files are no longer monitored. Check the monitor and restart it."
 EVENT_LOSS = "The intrusion trap event queue overflowed. File activity may have been missed."
 
 SIGNALS = {
+    # Register historical messages first so the current descriptions below
+    # remain canonical in alert_rules while earlier journal records still resolve.
+    "High-confidence intrusion trap threshold reached. Disconnect from the network immediately, "
+    "run a full scan, and run an offline scan from trusted recovery media.": "deception.major",
+    "A protected decoy file was modified, renamed, or deleted.": "deception.canary_mutation",
+    "A decoy credential or retired key was read.": "deception.credential_read",
+    "Multiple dormant files were accessed outside normal interactive activity.": "deception.cold_sweep",
+    "Anti-monitoring or trap-discovery reconnaissance was detected.": "deception.meta_recon",
     MAJOR_ALERT: "deception.major",
     CANARY_MUTATION: "deception.canary_mutation",
     CREDENTIAL_READ: "deception.credential_read",
@@ -104,7 +100,7 @@ _libc.inotify_init1.argtypes = (ctypes.c_int,)
 _libc.inotify_add_watch.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32)
 _libc.inotify_rm_watch.argtypes = (ctypes.c_int, ctypes.c_int)
 
-# Timing, capacity & statistical constants
+# Timing, capacity and scoring constants
 STATE_FILE = "deception.json"
 KEY_FILE = "deception.key"
 MAX_STATE_BYTES = 262144
@@ -115,18 +111,28 @@ ATTRIBUTION_SECONDS = 0.025
 COLD_AGE_SECONDS = 30 * 86400
 MAX_COLD_REAL = 48
 MAX_CANDIDATES = 4096
-DECAY_TAU_SECONDS = 86400.0        # 24-hour exponential horizon for slow APTs
+DECAY_TAU_SECONDS = 86400.0        # Time constant for weighted event points
 FAST_WINDOW_SECONDS = 900.0        # 15-minute burst window
 MAJOR_COOLDOWN_SECONDS = 300.0     # Re-alert cooldown unless a new pillar fires
-VOVK_EPSILON = 0.7                 # Optimal power betting martingale exponent
-PRIOR_INTRUSION = 0.005            # Conservative 0.5% prior P(H1)
-BACKGROUND_COLD_RATE_PER_HR = 0.05 # Conservative benign cold-file rate / hr
+VOVK_EPSILON = 0.7                 # Fixed exponent for the running score
+PRIOR_INTRUSION = 0.005            # Legacy display transform parameter
+BACKGROUND_COLD_RATE_PER_HR = 0.05 # Assumed rate for a count feature
 
-# Wald SPRT upper boundaries A = ln((1 - beta) / alpha) per sensitivity level
+# Policy thresholds in heuristic points. No statistical error bound is implied.
 THRESHOLDS = {
-    "sensitive": 8.5,   # alpha ~= 2.0e-4, posterior > 96.0% from 0.5% prior
-    "balanced": 10.0,   # alpha ~= 4.5e-5, posterior > 99.1% from 0.5% prior
-    "cautious": 11.5,   # alpha ~= 1.0e-5, posterior > 99.8% from 0.5% prior
+    "sensitive": 8.5,
+    "balanced": 10.0,
+    "cautious": 11.5,
+}
+
+# Keep legacy field names in status output for existing clients.
+SCORE_LABELS = {
+    "score_model": "heuristic",
+    "score_calibrated": False,
+    "score_scope": "monitor_session",
+    "score_note": ("Scores describe the last event, if any, in this monitor session. "
+                   "The legacy posterior field is a transformed score. "
+                   "No intrusion probability or false alarm rate is estimated."),
 }
 
 # Benign desktop indexers / thumbnailers / HearthAV workers ignored on read-only hits
@@ -159,110 +165,126 @@ PILLAR_ACTIVE_TRAP = "active_trap"
 
 
 # ---------------------------------------------------------------------------
-# Exact Statistical Primitives (Pure stdlib math, zero third-party deps)
+# Distribution formulas for scoring features, evaluated as floating point.
+# Their input assumptions are separate from the alert policy below.
 # ---------------------------------------------------------------------------
-def _log_comb(n: int, k: int) -> float:
-    if k < 0 or k > n:
-        return -math.inf
-    return math.lgamma(n + 1) - math.lgamma(k + 1) - math.lgamma(n - k + 1)
-
-
 def hypergeometric_tail_p(total_cold: int, armed_cold: int, touched_total: int, armed_hits: int) -> float:
-    """Exact upper-tail P(X >= armed_hits) for X ~ Hypergeometric(N, K, n).
+    """Upper tail for a uniform sample without replacement from a fixed pool."""
+    n, k, draws = total_cold, armed_cold, touched_total
+    if not 0 <= k <= n or not 0 <= draws <= n:
+        raise ValueError("Invalid population or sample size")
+    lower, upper = max(0, k + draws - n), min(k, draws)
+    if armed_hits <= lower:
+        return 1.0
+    if armed_hits > upper:
+        return 0.0
 
-    Measures the probability that an adversary touching `touched_total` cold
-    files at random (or a benign process) hits at least `armed_hits` of the
-    secretly armed `armed_cold` subset out of `total_cold` candidates.
-    """
-    if armed_hits <= 0:
-        return 1.0
-    if total_cold <= 0 or armed_cold <= 0 or touched_total <= 0:
-        return 1.0
-    n_tot = max(total_cold, armed_cold)
-    k_arm = min(armed_cold, n_tot)
-    m_draws = min(max(touched_total, armed_hits), n_tot)
-    if armed_hits > min(k_arm, m_draws):
-        return 1e-15
-    denom = _log_comb(n_tot, m_draws)
-    upper = min(k_arm, m_draws)
-    prob = 0.0
-    for x in range(armed_hits, upper + 1):
-        rem = m_draws - x
-        if 0 <= rem <= n_tot - k_arm:
-            log_p = _log_comb(k_arm, x) + _log_comb(n_tot - k_arm, rem) - denom
-            prob += math.exp(log_p)
-    return max(1e-15, min(1.0, prob))
+    # Count placements of the smaller set, usually at most 48 selected files.
+    # The shorter tail can be subtracted *before* division without cancellation.
+    k, draws = min(k, draws), max(k, draws)
+    denominator = math.comb(n, k)
+    complement = armed_hits - lower <= upper - armed_hits
+    start, end = (lower, armed_hits) if complement else (armed_hits, upper + 1)
+    term = numerator = math.comb(draws, start) * math.comb(n - draws, k - start)
+    # The next placement count follows from the ratio of adjacent binomial
+    # coefficients. Divide only after both factors have been multiplied in.
+    for x in range(start, end - 1):
+        term = term * (draws - x) * (k - x) // ((x + 1) * (n - draws - k + x + 1))
+        numerator += term
+    if complement:
+        numerator = denominator - numerator
+    return numerator / denominator
 
 
 def poisson_upper_tail_p(rate_lambda: float, hits: int) -> float:
-    """Exact upper-tail P(X >= hits) for X ~ Poisson(rate_lambda)."""
+    """Upper tail under a Poisson count model with the given nonnegative mean."""
+    lam = float(rate_lambda)
+    if not math.isfinite(lam) or lam < 0:
+        raise ValueError("Invalid Poisson mean")
     if hits <= 0:
         return 1.0
-    lam = max(1e-9, float(rate_lambda))
-    # Compute 1 - CDF(hits - 1) in log-stable form; for very small tails use series directly.
-    if hits > lam + 5.0 * math.sqrt(lam) + 10.0:
-        # Upper-tail series converges rapidly when hits >> lam
-        log_term = hits * math.log(lam) - lam - math.lgamma(hits + 1)
-        term = math.exp(max(-700.0, log_term))
-        total = term
-        for k in range(hits + 1, hits + 64):
+    if hits == 1:
+        return -math.expm1(-lam)
+    if not lam:
+        return 0.0
+
+    # Start at the requested boundary and sum towards the nearer tail. Never
+    # subtract a CDF near one to recover a small positive upper tail.
+    upper = hits > lam
+    k = hits if upper else hits - 1
+    term = total = math.exp(k * math.log(lam) - lam - math.lgamma(k + 1))
+    while term:
+        if upper:
+            k += 1
             term *= lam / k
-            total += term
-            if term < total * 1e-12:
-                break
-        return max(1e-15, min(1.0, total))
-    cdf = 0.0
-    log_e = -lam
-    for k in range(hits):
-        log_p = k * math.log(lam) + log_e - math.lgamma(k + 1)
-        cdf += math.exp(max(-700.0, log_p))
-    return max(1e-15, min(1.0, 1.0 - cdf))
+        else:
+            term *= k / lam
+            k -= 1
+        if total + term == total:
+            break
+        total += term
+    return total if upper else 1.0 - total
 
 
 def fisher_combined_p(p_values) -> float:
-    """Exact Fisher combined probability test across independent pillars.
-
-    Under H0, X = -2 * sum(ln(p_i)) ~ chi^2_{2d}. The upper tail P(chi^2_{2d} >= x)
-    has the exact closed-form Erlang survival function:
-        exp(-x/2) * sum_{j=0}^{d-1} (x/2)^j / j!
+    """Fisher survival formula. Its test interpretation requires independent
+    uniform null p-values, which the alert engine does not establish.
     """
-    ps = [max(1e-15, min(1.0, float(p))) for p in p_values]
-    d = len(ps)
-    if d == 0:
+    ps = [float(value) for value in p_values]
+    if any(not 0.0 <= p <= 1.0 for p in ps):
+        raise ValueError("Invalid probability")
+    if not ps:
         return 1.0
-    if d == 1:
+    if len(ps) == 1:
         return ps[0]
-    half_x = sum(-math.log(p) for p in ps)  # x / 2
-    # Evaluate in log-space for numerical stability even when half_x is large
-    log_terms = [j * math.log(max(half_x, 1e-300)) - math.lgamma(j + 1) - half_x for j in range(d)]
-    max_lt = max(log_terms)
-    if max_lt < -700.0:
-        return 1e-15
-    prob = math.exp(max_lt) * sum(math.exp(lt - max_lt) for lt in log_terms)
-    return max(1e-15, min(1.0, prob))
+    if 0.0 in ps:
+        return 0.0
+    half_x = -math.fsum(math.log(p) for p in ps)
+    if not half_x:
+        return 1.0
+    # Erlang survival exp(-t) * sum(t**j / j!). Combine in log space so
+    # an underflowing exp(-t) does not prematurely discard a nonzero tail.
+    log_t = math.log(half_x)
+    terms = [j * log_t - math.lgamma(j + 1) - half_x for j in range(len(ps))]
+    peak = max(terms)
+    log_tail = peak + math.log(math.fsum(math.exp(t - peak) for t in terms))
+    return math.exp(min(0.0, log_tail))
 
 
 def bayesian_posterior(llr_nats: float, prior: float = PRIOR_INTRUSION) -> float:
-    """Posterior P(H1 | Evidence) from log-likelihood ratio and conservative prior."""
-    p0 = max(1e-9, min(1.0 - 1e-9, prior))
-    logit_prior = math.log(p0 / (1.0 - p0))
-    log_odds = max(-60.0, min(60.0, logit_prior + llr_nats))
+    """Log-odds update for a supplied prior and finite log likelihood ratio.
+
+    Applying this formula to heuristic points yields a display score only.
+    """
+    if not 0.0 <= prior <= 1.0 or not math.isfinite(llr_nats):
+        raise ValueError("Invalid prior or log likelihood ratio")
+    if prior in (0.0, 1.0) or llr_nats == 0.0:
+        return float(prior)
+    log_odds = math.log(prior) - math.log1p(-prior) + llr_nats
     if log_odds >= 0.0:
-        z = math.exp(-log_odds)
-        return 1.0 / (1.0 + z)
+        return 1.0 / (1.0 + math.exp(-log_odds))
     z = math.exp(log_odds)
     return z / (1.0 + z)
 
 
 def react_cadence_llr(timestamps) -> tuple[float, float]:
-    """Score automated/AI-APT ReAct loop timing regularity across >=3 events.
+    """Return a timing bonus and its heuristic weight for a burst or regular job.
 
-    Returns (llr_bonus_nats, p_value). Distinguishes tight automated bursts or
-    periodic LLM tool-call loops (low CV) from sporadic human interaction.
+    Ordinary scheduled backups and indexing can exhibit the same pattern.
+    Timestamps alone do not identify the actor or its intent.
     """
     if len(timestamps) < 3:
         return 0.0, 1.0
-    deltas = [b - a for a, b in zip(timestamps, timestamps[1:]) if 0.02 <= (b - a) <= 60.0]
+    deltas = []
+    for a, b in zip(timestamps, timestamps[1:]):
+        delta = b - a
+        if 0.0 < delta < 0.02:
+            # Each monotonic timestamp is rounded to the nearest representable
+            # float. At long uptimes an inclusive 20 ms interval can look short.
+            if 0.02 - delta <= (math.ulp(a) + math.ulp(b)) / 2:
+                delta = 0.02
+        if 0.02 <= delta <= 60.0:
+            deltas.append(delta)
     if len(deltas) < 2:
         return 0.0, 1.0
     mean = sum(deltas) / len(deltas)
@@ -270,7 +292,7 @@ def react_cadence_llr(timestamps) -> tuple[float, float]:
         return 0.0, 1.0
     var = sum((d - mean) ** 2 for d in deltas) / len(deltas)
     cv = math.sqrt(var) / mean
-    # Tight machine sweep (< 1.0s mean) OR steady ReAct loop (1.5..20s, low CV < 0.35)
+    # Score bursts and regular intervals separately.
     if mean < 1.0 and len(deltas) >= 2:
         p = max(1e-4, 0.02 / (1.0 + len(deltas)))
         return min(3.5, -math.log(p) * 0.55), p
@@ -281,11 +303,15 @@ def react_cadence_llr(timestamps) -> tuple[float, float]:
 
 
 # ---------------------------------------------------------------------------
-# Multi-Method Statistical Evidence Engine
+# Alert scoring
 # ---------------------------------------------------------------------------
 class EvidenceEngine:
-    """Combines Wald SPRT, Vovk Power Martingale, Fisher multi-pillar test,
-    and deterministic security invariants to decide when to raise a major alert.
+    """Session-local alert scores and immediate action rules.
+
+    Legacy names are retained in status and reason codes. Component scores
+    use configured weights, a limited event window and overlapping inputs.
+    Taking the maximum of these scores does not produce a likelihood ratio,
+    a test with a known error rate or a calibrated probability.
     """
 
     def __init__(self, sensitivity: str = "balanced"):
@@ -298,6 +324,9 @@ class EvidenceEngine:
         self.total_signals = 0
         self.last_decision = {
             "major": False,
+            "emit_major": False,
+            "score": 0.0,
+            "sensitivity": self.sensitivity,
             "sprt_llr": 0.0,
             "martingale_log": 0.0,
             "fisher_neg_log_p": 0.0,
@@ -327,16 +356,15 @@ class EvidenceEngine:
         armed_cold: int = MAX_COLD_REAL,
         window_hours: float = 1.0,
     ) -> tuple[float, float, bool]:
-        """Return (llr_nats, null_p_value, tier_zero_invariant)."""
+        """Return log-scale points, a heuristic weight and the immediate alert flag."""
         if pillar == PILLAR_CANARY_MUTATION:
-            # Destructive write/rename/delete of a protected decoy file has
-            # vanishingly small benign probability under H0.
+            # Policy requests an immediate alert for a monitored write or change.
             p0 = 1e-5
             llr = math.log(0.92 / p0)  # ~11.43 nats
             return llr, p0, True
 
         if pillar == PILLAR_ACTIVE_TRAP:
-            # Connection to a per-host secret ephemeral canary socket/port.
+            # Connection to a local trap listener.
             p0 = 5e-6
             llr = math.log(0.95 / p0)  # ~12.15 nats
             return llr, p0, True
@@ -347,8 +375,7 @@ class EvidenceEngine:
                 p0 = 2e-4 if distinct_targets == 1 else 2e-5
                 llr = math.log(0.85 / p0)  # ~8.35 nats (1 hit), ~10.66 nats (2+ hits)
                 return llr, p0, distinct_targets >= 2
-            # Untainted interactive shell/editor reading 1 decoy credential:
-            # noteworthy advisory, below major threshold alone to avoid single-click FPs.
+            # A single interactive access alone remains below all major thresholds.
             p0 = 0.012 if distinct_targets == 1 else 3e-4
             llr = math.log(0.80 / p0)  # ~4.20 nats (1 hit), ~7.89 nats (2+ hits)
             return llr, p0, False
@@ -363,18 +390,16 @@ class EvidenceEngine:
             return llr, p0, False
 
         if pillar == PILLAR_COLD_REAL:
-            # Combine exact Poisson count surprise & Hypergeometric selection surprise
-            p_pois = poisson_upper_tail_p(BACKGROUND_COLD_RATE_PER_HR * max(0.05, window_hours), distinct_targets)
-            p_hyp = hypergeometric_tail_p(
-                max(total_cold, armed_cold),
-                max(1, armed_cold),
-                max(distinct_targets, distinct_dirs * 2),
-                distinct_targets,
-            )
-            if interactive_human and not tainted and (distinct_targets <= 1 or (distinct_targets <= 2 and distinct_dirs <= 1)):
-                # Normal human looking up 1-2 old documents in one folder while actively at desk:
-                # p0 = 0.50 guarantees negative martingale drift (zero FP creep).
+            if (interactive_human and not tainted and
+                    (distinct_targets <= 1 or (distinct_targets <= 2 and distinct_dirs <= 1))):
+                # These lookups have fixed points and do not need the distribution formulas.
                 return 0.6, 0.50, False
+            # The denominator and draw count are proxies. Keep them inside the
+            # model's domain even if the monitored set rotated during the window.
+            pool = max(1, total_cold, armed_cold)
+            draws = min(pool, max(distinct_targets, distinct_dirs * 2))
+            p_pois = poisson_upper_tail_p(BACKGROUND_COLD_RATE_PER_HR * max(0.05, window_hours), distinct_targets)
+            p_hyp = hypergeometric_tail_p(pool, max(1, armed_cold), draws, distinct_targets)
             # Non-interactive / idle / multi-directory cold sweep
             context_factor = 0.12 if (not interactive_human or tainted) else 0.5
             dir_factor = 0.35 ** max(0, distinct_dirs - 1)
@@ -396,7 +421,7 @@ class EvidenceEngine:
         total_cold: int = 500,
         armed_cold: int = MAX_COLD_REAL,
     ) -> dict:
-        """Ingest one deception observation and evaluate statistical thresholds."""
+        """Apply the current alert policy to one observed event."""
         self.total_signals += 1
 
         # Prune stale events beyond 3 * DECAY_TAU (72h)
@@ -405,8 +430,7 @@ class EvidenceEngine:
             self.events.popleft()
 
         # Count distinct targets/dirs for this pillar within the correlation horizon.
-        # Interactive human cold-file lookups use the 15m burst window (so opening 1 old file
-        # per day never accumulates); headless/tainted/APT activity uses the full 24h horizon.
+        # Use 15 minutes for interactive dormant-file lookups and 24 hours otherwise.
         horizon = FAST_WINDOW_SECONDS if (pillar == PILLAR_COLD_REAL and interactive_human and not tainted) else DECAY_TAU_SECONDS
         recent_same = [e for e in self.events if e["pillar"] == pillar and (now - e["ts"]) < horizon]
         targets = {e["target_id"] for e in recent_same if e["target_id"]}
@@ -433,9 +457,7 @@ class EvidenceEngine:
             window_hours=span_hours,
         )
 
-        # Deduplicate rapid repeats on the exact same (pillar, target_id) within 30s
-        # so one noisy program opening the same file 10 times does not artificially
-        # inflate independent evidence counts.
+        # Rapid repeats remain in the raw event count but add no points.
         duplicate_burst = any(
             e["pillar"] == pillar and target_id and e["target_id"] == target_id and (now - e["ts"]) < 30.0
             for e in self.events
@@ -455,7 +477,7 @@ class EvidenceEngine:
             "tainted": tainted,
         })
 
-        # 1. Exponentially decayed Wald SPRT cumulative LLR
+        # Time-weighted event score.
         sprt_llr = 0.0
         pillar_min_p: dict[str, float] = {}
         non_interactive_ts = []
@@ -472,28 +494,27 @@ class EvidenceEngine:
             if (not ev["interactive"] or ev["tainted"]) and age <= FAST_WINDOW_SECONDS and ev["llr"] > 0:
                 non_interactive_ts.append(ev["ts"])
 
-        # Add AI-APT ReAct cadence bonus if >=3 non-interactive trap/recon steps occurred
+        # Include regular or clustered non-interactive observations.
         cadence_bonus, _ = react_cadence_llr(non_interactive_ts)
         sprt_llr += cadence_bonus
 
-        # 2. Vovk Conformal Power Test Martingale (Ville's inequality)
-        # Apply gentle exponential decay on inactivity (>6h) so old benign noise clears,
-        # while strictly preserving Ville's inequality on active sequences.
+        # Clipped running score. It changes on distinct observations, persists
+        # during idle time and starts at zero when the monitor restarts.
         if not duplicate_burst:
             step = math.log(VOVK_EPSILON) + (VOVK_EPSILON - 1.0) * math.log(max(1e-15, effective_p))
             self.martingale_log = max(0.0, min(50.0, self.martingale_log + step))
 
-        # 3. Exact Fisher multi-pillar combined test across independent pillars
+        # Fisher formula applied to per-category minima as a combination score.
         active_pillars = sorted(pillar_min_p.keys())
         p_fisher = fisher_combined_p(pillar_min_p.values())
         fisher_neg_log_p = -math.log(max(1e-15, p_fisher))
 
-        # Combined effective evidence for posterior reporting
+        # Legacy display transform. The decision uses the original component scores.
         combined_evidence = max(sprt_llr, self.martingale_log, fisher_neg_log_p if len(active_pillars) >= 2 else 0.0)
         posterior = bayesian_posterior(combined_evidence)
         threshold = self.threshold
 
-        # Decision rule: statistically significant OR deterministic Tier-0 security invariant
+        # Preserve legacy reason codes for the immediate and threshold rules.
         reason_code = "below_threshold"
         crossed = False
         if tier_zero:
@@ -525,6 +546,8 @@ class EvidenceEngine:
         self.last_decision = {
             "major": crossed,
             "emit_major": emit_major,
+            "score": round(combined_evidence, 3),
+            "sensitivity": self.sensitivity,
             "sprt_llr": round(sprt_llr, 3),
             "martingale_log": round(self.martingale_log, 3),
             "fisher_neg_log_p": round(fisher_neg_log_p, 3),
@@ -906,12 +929,7 @@ def inventory_busy(state_dir: Path) -> bool:
 
 def provision(home: Path | None = None, state_dir: Path | None = None, *, created: set | None = None,
               boot_service: bool = False) -> dict:
-    """Idempotently provision per-host Kerckhoffs-secure traps for standard install.
-
-    - Never overwrites existing user files.
-    - Never backdates mtime < btime (eliminating statx btime forensic tells).
-    - Uses per-host CSPRNG secret key for filenames, tokens, and socket paths.
-    """
+    """Provision per-host traps without overwriting existing user files."""
     import scanner as _sc
     home = Path(home) if home is not None else _sc.HOME
     state_dir = Path(state_dir) if state_dir is not None else _sc.STATE
@@ -1218,10 +1236,10 @@ def _remove_socket(path: Path, identity: tuple[int, int, int] | None) -> None:
 
 
 class DeceptionManager:
-    """Manages all 5 Kerckhoffs-secure deception pillars inside monitor.py.
+    """Integrate trap watches and available listeners into the monitor loop.
 
-    Zero polling threads: exposes its inotify FD and active canary socket FDs
-    directly to monitor.py's select() loop for 0.00% idle CPU.
+    The monitor selects on these descriptors without a dedicated polling
+    thread. It also performs periodic work when no trap events arrive.
     """
 
     def __init__(
@@ -1495,7 +1513,7 @@ class DeceptionManager:
         if not self.cold_candidates:
             return len(self.armed_cold)
 
-        # Rank candidates by secret HMAC(key, dev:ino) -> unpredictable to white-box APT!
+        # Rank the candidate files using the per-host key.
         scored = []
         for path_str, (dev, ino, _mtime) in list(self.cold_candidates.items()):
             if path_str in self.disarmed_cold or path_str in self.armed_cold:
@@ -1607,7 +1625,8 @@ class DeceptionManager:
                 interactive_human=False,
                 tainted=tainted,
             )
-            self._emit_signal("deception.canary_mutation", CANARY_MUTATION, "Decoy file trap", decision, pid)
+            subject = "Dormant file trap" if pillar == PILLAR_COLD_REAL else "Decoy file trap"
+            self._emit_signal("deception.canary_mutation", CANARY_MUTATION, subject, decision, pid)
             return
 
         # Pillar 2: Credential decoy / zombie key read or tamper
@@ -1718,7 +1737,7 @@ class DeceptionManager:
     def inspect_process_recon(self, now: float) -> None:
         """Detect anti-AV/forensic recon and multi-store credential sweeping in /proc.
 
-        Rate-limited and zero extra threads; piggybacks on monitor.py's periodic tick.
+        Runs periodically on the monitor thread.
         """
         if (now - self.last_recon_check) < 10.0:
             return
@@ -1861,8 +1880,13 @@ class DeceptionManager:
             "zombie_credentials": roles.count("zombie_cred"),
             "armed_cold_files": len(self.armed_cold),
             "active_listeners": listeners,
+            **SCORE_LABELS,
             "sensitivity": self.engine.sensitivity,
-            "threshold": dec["threshold"],
+            "threshold": self.engine.threshold,
+            "last_decision_threshold": dec["threshold"] if self.engine.total_signals else None,
+            "last_decision_sensitivity": dec["sensitivity"] if self.engine.total_signals else None,
+            "last_decision_score": dec["score"] if self.engine.total_signals else None,
+            "last_decision_emitted_major": dec["emit_major"] if self.engine.total_signals else None,
             "sprt_llr": dec["sprt_llr"],
             "martingale_log": dec["martingale_log"],
             "fisher_neg_log_p": dec["fisher_neg_log_p"],
@@ -1908,7 +1932,7 @@ def cli(argv: list[str]) -> int:
     import events as _events
     parser = argparse.ArgumentParser(prog="hearthav decoy", description="Inspect or manage local intrusion traps")
     sub = parser.add_subparsers(dest="action", required=True)
-    sub.add_parser("status", help="show deception trap counts and statistical risk state")
+    sub.add_parser("status", help="show trap coverage and uncalibrated alert scores")
     sub.add_parser("provision", help="ensure standard per-host traps are initialized")
     retire = sub.add_parser("retire", help="register an existing retired credential file as a zombie trap")
     retire.add_argument("path", help="path to a retired credential file owned by your account")
@@ -1931,6 +1955,9 @@ def cli(argv: list[str]) -> int:
         status = report.get("deception")
         if not isinstance(status, dict) or not status:
             status = {"active": False, "note": "The running monitor has no intrusion trap report."}
+        elif "posterior" in status and "score_model" not in status:
+            # Older monitor still running after an update.
+            status = {**status, **SCORE_LABELS}
     else:
         try:
             with _maintenance(_events.STATE, create=False, readonly=True):
