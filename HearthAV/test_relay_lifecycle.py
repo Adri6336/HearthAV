@@ -511,3 +511,61 @@ class SimulatedResponses(Relay):
         self.assertEqual(self.messages().count((False, "Response review finished")), 1)
         self.assertNotIn((False, "Earlier response review finished"), self.messages())
         self.launch.assert_called_once_with()
+
+
+class CategoryModel(unittest.TestCase):
+    def test_every_subset_across_legacy_and_current_tables(self):
+        # Keep an independent oracle for the SQL projection. A NULL rule
+        # permits an exact legacy label, while an explicit rule takes precedence.
+        records = [
+            ("limit", None, "Limit"),
+            ("change", "fixture.change", "Change"),
+            ("error", None, "Error"),
+            ("review", "fixture.advisory", "Advisory"),
+            ("match", "fixture.match", "Match"),
+            ("match", "deception.major", "Updated wording"),
+            ("match", None, OLD_MAJOR),
+            ("match", "future.fixture", OLD_MAJOR),
+            ("match", None, OLD_MAJOR + " sample"),
+            ("match", None, deception.MAJOR_ALERT),
+        ]
+        for rule, key, approvals in ((False, False, False), (False, True, True),
+                                     (True, True, False), (True, True, True)):
+            with closing(sqlite3.connect(":memory:")) as db:
+                columns = ["id INTEGER PRIMARY KEY", "level TEXT", "reason TEXT"]
+                if rule:
+                    columns.append("rule_id TEXT")
+                if key:
+                    columns.append("safety_key TEXT")
+                db.execute("CREATE TABLE events(" + ",".join(columns) + ")")
+                if approvals:
+                    db.execute("CREATE TABLE approvals(key TEXT PRIMARY KEY, event_id INTEGER UNIQUE)")
+                    db.executemany("INSERT INTO approvals VALUES(?,?)", ((str(i), i) for i in range(2, 11, 2)))
+                insert = "INSERT INTO events VALUES(" + ",".join("?" for _ in columns) + ")"
+                for mask in range(1 << len(records)):
+                    db.execute("DELETE FROM events")
+                    batch = []
+                    for i, (level, ident, reason) in enumerate(records, 1):
+                        if not mask & (1 << (i-1)):
+                            continue
+                        row = [i, level, reason]
+                        if rule:
+                            row.append(ident)
+                        if key:
+                            row.append(str(i))
+                        db.execute(insert, row)
+                        if level != "limit":
+                            major = ident == "deception.major" if rule and ident else (
+                                level == "match" and reason in (OLD_MAJOR, deception.MAJOR_ALERT))
+                            category = level if level in ("match", "review") else "other"
+                            batch.append((i, "major" if major else category))
+                    for after in (0, 5):
+                        for verified in (False, True):
+                            expected = {kind for i, kind in batch if i > after
+                                        and not (verified and approvals and i % 2 == 0)}
+                            self.assertEqual(notify.finding_categories(db, after, verified), expected,
+                                             (rule, key, approvals, mask, after, verified))
+
+
+if __name__ == "__main__":
+    unittest.main()

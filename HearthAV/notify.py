@@ -227,7 +227,7 @@ def review_action():
     return True
 
 
-def finding_summary(db, after, verified):
+def finding_categories(db, after, verified):
     """Summarize one unread range in SQLite. Never copy paths or arbitrary labels to the desktop."""
     from deception import SIGNALS
     cols = {r[1] for r in db.execute("PRAGMA table_info(events)")}
@@ -246,9 +246,14 @@ def finding_summary(db, after, verified):
         legacy = f" OR ({rule} IS NULL AND level='match' AND e.reason IN ({marks}))"
     else:
         labels = ()
-    return db.execute(f"""SELECT count(*), max({rule}='deception.major'{legacy}),
-                      max(level='match'), max(level='review')
-                  FROM events e WHERE id>? AND level!='limit'{approved}""", (*labels, after)).fetchone()
+    # At most four fixed strings can reach Python, even for a long backlog.
+    rows = db.execute(f"""SELECT DISTINCT CASE
+                       WHEN {rule}='deception.major'{legacy} THEN 'major'
+                       WHEN level='match' THEN 'match'
+                       WHEN level='review' THEN 'review'
+                       ELSE 'other' END
+                   FROM events e WHERE id>? AND level!='limit'{approved}""", (*labels, after))
+    return {row[0] for row in rows}
 
 
 def private_file(path):
@@ -295,21 +300,21 @@ def findings(cursor, *, verified=True):
             raise ValueError()
         if last == after and previous == after:
             return
-        count, major_trap, match, review = finding_summary(db, after, verified)
-    critical = bool(match or major_trap)
+        categories = finding_categories(db, after, verified)
+    critical = "match" in categories or "major" in categories
     # An old numeric cursor cannot identify its database. Coalesce retained
     # unresolved records into one labeled notice at the highest severity.
     prefix = "Review retained and new activity after updating HearthAV. " if migrating else ""
-    if major_trap:
+    if "major" in categories:
         from deception import MAJOR_NOTICE
         delivered = send(True, "Major intrusion alert", prefix + MAJOR_NOTICE)
-    elif MANAGED and verified and not migrating and not critical and review and review_notice():
+    elif MANAGED and verified and not migrating and not critical and "review" in categories and review_notice():
         delivered = True
     else:
         body = ("Keep the file closed. Open Activity to review the warning." if critical else
                 "Open Activity in HearthAV to see what happened.")
-        delivered = not count or send(critical, "Possible threat" if critical else "New security activity",
-                                      prefix + body)
+        delivered = not categories or send(
+            critical, "Possible threat" if critical else "New security activity", prefix + body)
     if delivered:
         cursor.update(event_id=last, event_history=identity)
 
