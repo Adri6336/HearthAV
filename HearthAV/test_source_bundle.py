@@ -5,12 +5,44 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 import portable
+
+
+class PortableReport(unittest.TestCase):
+    def probe(self, loader=None):
+        repository = SimpleNamespace(
+            Gtk=SimpleNamespace(get_major_version=lambda: 3),
+            GdkPixbuf=SimpleNamespace(Pixbuf=SimpleNamespace(new_from_file_at_scale=loader)),
+            GLib=SimpleNamespace(Error=OSError),
+        )
+        gi = SimpleNamespace(require_version=Mock(), repository=repository) if loader else None
+        with patch.dict(sys.modules, {"gi": gi, "gi.repository": repository}), \
+                patch.object(portable.shutil, "which", return_value=None):
+            return portable.report()
+
+    def test_gtk_and_actual_application_icon_are_distinct(self):
+        loader = Mock()
+        info = self.probe(loader)
+        self.assertTrue(info["gtk"])
+        self.assertTrue(info["svg_icon"])
+        loader.assert_called_once_with(str(ROOT / "system/hearthav.svg"), 32, -1, True)
+        loader.side_effect = OSError("no SVG loader")
+        info = self.probe(loader)
+        self.assertTrue(info["gtk"])
+        self.assertFalse(info["svg_icon"])
+
+    def test_no_gi_still_reports_command_line_prerequisites(self):
+        info = self.probe()
+        self.assertFalse(info["gtk"])
+        self.assertFalse(info["svg_icon"])
+        self.assertIn("compiler", info)
 
 
 class SourceBundle(unittest.TestCase):

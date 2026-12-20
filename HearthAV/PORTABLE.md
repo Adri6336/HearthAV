@@ -1,6 +1,6 @@
 # HearthAV portable Linux build
 
-For guided installation, start with the [desktop preview](README.md#set-up-the-app). It builds the same scanner and uses a separate history folder. The instructions below are for a manual build.
+For guided installation, see the [desktop preview](README.md#set-up-the-app) and build a current installer from a trusted checkout. It builds the same scanner and uses a separate history folder. The instructions below are for a manual build.
 
 **Desktop 4.1 development source.** Test on a disposable account with its own home. Reading or saving settings may migrate a 4.0.0 journal to the new preference binding. Earlier versions cannot validate that binding. Keep the development profile separate from any existing installation. The self-test uses temporary fixture files and leaves the journal alone.
 
@@ -12,10 +12,10 @@ Use a trusted Linux installation, a normal local account, Python 3.10 or newer a
 
 | Distribution family | Suggested development packages to look for |
 | --- | --- |
-| Pop!_OS, Ubuntu, Debian, Mint | build-essential, linux-libc-dev, libclamav-dev, libssl-dev, python3-gi, gir1.2-gtk-3.0 |
-| Fedora, RHEL derivatives | gcc, glibc-devel, kernel-headers, clamav-devel, python3-gobject, gtk3. Let DNF select the matching OpenSSL headers. |
-| Arch, EndeavourOS, Manjaro | base-devel, linux-api-headers, clamav, openssl, python-gobject, gtk3 |
-| openSUSE | gcc, glibc-devel, linux-glibc-devel, libclamav-devel, libopenssl-devel, python3-gobject, typelib-1_0-Gtk-3_0 |
+| Pop!_OS, Ubuntu, Debian, Mint | build-essential, linux-libc-dev, libclamav-dev, clamav-freshclam, libssl-dev, python3-gi, gir1.2-gtk-3.0, librsvg2-common |
+| Fedora, RHEL derivatives | gcc, glibc-devel, kernel-headers, clamav-devel, clamav-freshclam, python3-gobject, gtk3, librsvg2. Let DNF select the matching OpenSSL headers. |
+| Arch, EndeavourOS, Manjaro | base-devel, linux-api-headers, clamav, openssl, python-gobject, gtk3, librsvg |
+| openSUSE Tumbleweed | gcc, glibc-devel, linux-glibc-devel, clamav, clamav-devel, libopenssl-devel, python313-gobject (match the system Python), typelib-1_0-Gtk-3_0, librsvg-2-2 |
 
 Package availability and supported ClamAV versions differ by release. Use your distribution's signed repositories and official FreshClam service for definitions. Unsupported kernels or a missing sandbox stop the scanner. Do not disable security features to force it to run.
 
@@ -34,8 +34,8 @@ sha256sum -c SHA256SUMS
 ./hearthav scan /path/to/review
 ~~~
 
-The native worker uses the compiled-in database directory reported by the distribution's ClamAV library. The self-test exercises the actual sandbox, clean data and the harmless EICAR test in plain and compressed form. If it fails, review the library version, signature permissions and kernel support. The generated checksums detect later drift. They do not certify the build host.
+`gtk` reports whether GTK 3 imports. `svg_icon` reports whether GdkPixbuf can decode HearthAV’s icon without opening a display. If either is false, check the optional desktop packages. You can still try the CLI. The native worker uses the compiled-in database directory reported by the distribution's ClamAV library. The self-test exercises the actual sandbox, clean data and the harmless EICAR test in plain and compressed form. If it fails, review the library version, signature permissions and kernel support. The generated checksums detect later drift. They do not certify the build host.
 
-Run `./hearthav monitor` in a terminal and `./hearthav gui` in another. Closing the monitor terminal ends this foreground protection. To connect a read-only AI client, use the absolute path to this build's `hearthav` with the sole argument `mcp`. No network listener is needed.
+Run `./hearthav monitor` in a terminal and `./hearthav gui` in another. The monitor can create decoy files in your home and listen locally on a Unix socket and IPv4 loopback. Use `./hearthav decoy status` to see the current coverage. Stop the monitor before provisioning or retiring decoys. Closing its terminal ends foreground protection. A read-only AI client can use the absolute path to this build's `hearthav` with the sole argument `mcp`. That interface uses standard input and output and needs no network listener.
 
-Full desktop installation and reboot testing on Pop!_OS covered [4.0](VM-4.md). The [3.0 report](VM-3.md) describes a narrower Debian user-space test. The candidate still needs full desktop validation. RPM, Arch, openSUSE and other CPU targets need their own integration tests. The native Debian builder targets systems matching the managed service assumptions, including the libclamav12 1.5 family.
+Full desktop installation and reboot testing on Pop!_OS covered [4.0](VM-4.md). The [3.0 report](VM-3.md) describes a narrower Debian user-space test. Portable builds on x86-64 Arch and openSUSE Tumbleweed guests passed the sandboxed self-test and icon check. This covers the tested snapshots only. Other CPU targets and full desktop sessions still need validation. The native Debian builder targets systems matching the managed service assumptions, including the libclamav12 1.5 family.

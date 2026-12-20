@@ -27,6 +27,7 @@ def report():
         compiler=shutil.which("cc"),
         systemd=Path("/run/systemd/system").is_dir(),
         gtk=False,
+        svg_icon=False,
         signature_directory=None,
     )
     try:
@@ -36,6 +37,14 @@ def report():
         from gi.repository import Gtk
 
         info["gtk"] = Gtk.get_major_version() == 3
+        gi.require_version("GdkPixbuf", "2.0")
+        from gi.repository import GdkPixbuf, GLib
+
+        try:
+            GdkPixbuf.Pixbuf.new_from_file_at_scale(str(ROOT / "system/hearthav.svg"), 32, -1, True)
+            info["svg_icon"] = True
+        except GLib.Error:
+            pass
     except (ImportError, ValueError):
         pass
     if shutil.which("pkg-config"):
