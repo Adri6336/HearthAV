@@ -104,3 +104,58 @@ the revised implementation selected the same five IDs and generated
 five guidance strings. The median CPU time of nine calls was 11.56 ms.
 This compares the in-memory grouping alone. It excludes reads, full
 integrity verification, serialization and any system services.
+
+## Verification and remaining uncertainty
+
+At `467ef8d` the partial match, partial review and limit produced
+three coverage gaps in both triage and the filtered summary. The
+list returned corresponding flags on all three rows. A limit with
+an incomplete suffix counts once. The cursor past the latest activity
+returned `cursor_ahead`, and a missing intermediate sequence showed
+both the gap and the failed integrity check.
+
+All 94 selected controls passed on Python 3.10.12. The 27 new tests
+also passed eight deterministic shuffles in one process, seeds zero
+through seven. The descriptor count including the directory listing
+itself was four before and after every round of garbage collection.
+Those 216 repeated executions check isolation between tests.
+
+From the checkout root, reproduce the combined selection with a private
+temporary home and an unprivileged account.
+
+```sh
+cd HearthAV
+HOME="$(mktemp -d)" PYTHONHASHSEED=0 python3 -B -W error::ResourceWarning - <<'PY'
+import os, unittest
+from unittest.mock import patch
+os.umask(0o077)
+import test_decisions
+names = ["test_audit", "test_investigation", "test_investigation_compat",
+         "test_downloads_mount.DownloadsMount.test_heartbeat_reports_rapid_counters_without_raw_fields",
+         "test_deception.LiveTrapAndPackagingTests.test_events_and_notify_send_critical_major_intrusion_alert"]
+names += ["test_decisions.Decisions." + name for name in unittest.defaultTestLoader.getTestCaseNames(test_decisions.Decisions)
+          if name != "test_real_manual_safe_round_trip"]
+names += ["test_security.Activity.test_"+name for name in ("security_and_activity_read_only","approval_edit_cannot_silence",
+        "evidence_changed_or_deleted","chain_break_prevents_decisions","retention")]
+with patch("guard.local_anchor", return_value=None), patch("voices.play"), patch("audit._downloads_snapshot",return_value=({},{})):
+    tests=unittest.defaultTestLoader.loadTestsFromNames(names)
+    result=unittest.TextTestRunner().run(tests)
+    raise SystemExit(not result.wasSuccessful())
+PY
+```
+
+**Interpretation.** The monitor report is a bounded self-report.
+A current heartbeat does not establish uninterrupted detection. The
+last major flag describes a decision, while the major count can retain
+earlier emissions. Unknown counters use null. A response linked to an
+event says what the journal recorded. It cannot establish current file
+or process state. An activity chain may be internally consistent while
+earlier records have expired. The ID window, output limit and missing
+tables are now indicated separately.
+
+The ordinary histories and simulated outages do not measure live-system
+uptime, deployment coverage or resistance to deliberate tampering.
+The focused tests do not run a scanner, access the network or use
+privileged services. Desktop notifications, independent guard data and
+installed health checks are simulated. Packaging and guest checks are
+tracked by the integration team.
