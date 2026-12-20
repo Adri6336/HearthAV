@@ -149,6 +149,94 @@ class Watcher(unittest.TestCase):
         self.assertIsNone(self.watcher.pending)
         self.assertEqual(self.clip.text, "Blue label")
 
+    def test_manual_unavailable_is_dismissible_without_copy_or_analysis(self):
+        for text, private in (("", False), ("Blue label", True), ("é" * 131073, False)):
+            with self.subTest(length=len(text), private=private):
+                self.drawer.reset_mock()
+                self.clip.private = private
+                self.clip.put(text)
+                self.drawer.unavailable.assert_not_called()
+                self.watcher.request(manual=True)
+                self.drawer.unavailable.assert_called_once_with()
+                self.assertEqual(self.watcher.pending, "")
+                self.watcher.finish(True)  # no copy path for a message
+                self.assertIsNone(self.watcher.pending)
+                self.assertEqual(self.clip.text, text)
+                self.assertEqual(self.clip.writes, [])
+        self.analyze.assert_not_called()
+
+    def test_manual_request_errors_and_next_ordinary_check(self):
+        for method in ("request_targets", "request_text"):
+            with self.subTest(method=method), patch.object(self.clip, method, side_effect=OSError("Blue label")):
+                self.drawer.reset_mock()
+                self.watcher.request(manual=True)
+                self.drawer.unavailable.assert_called_once_with()
+                self.assertNotIn("Blue label", str(self.drawer.mock_calls))
+                self.assertFalse(self.watcher.reads)
+        self.clip.text = "ls"
+        self.watcher.request(manual=True)
+        self.complete()
+        self.assertEqual(self.clip.writes, [""])
+        self.assertEqual(self.watcher.pending, "ls")
+
+    def test_gtk_deadline_rejects_late_text_and_target_callbacks(self):
+        self.watcher.loop = loop = Mock()
+        self.clip.text = "pwd"
+        with patch.object(self.clip, "request_targets") as targets, \
+                patch.object(self.clip, "request_text") as text:
+            self.watcher.request(manual=True)
+            delay, expire = loop.timeout_add.call_args.args
+            self.assertEqual(delay, 2500)
+            self.assertFalse(expire())
+            self.drawer.unavailable.assert_called_once_with()
+            targets.call_args.args[0](self.clip, [SimpleNamespace(name=lambda: "UTF8_STRING")])
+            text.assert_not_called()
+        self.clip.delay = True
+        self.watcher.request(manual=True)
+        callback, value = self.clip.reads.pop()
+        self.assertFalse(loop.timeout_add.call_args.args[1]())
+        callback(self.clip, value)
+        self.assertEqual(self.clip.writes, [])
+        self.analyze.assert_not_called()
+        self.assertFalse(self.watcher.reads)
+        loop.source_remove.assert_not_called()
+
+    def test_gtk_stalled_restore_can_retry_and_disable_cancels_timer(self):
+        self.watcher.loop = loop = Mock()
+        self.clip.put("pwd")
+        self.complete()
+        self.clip.delay = True
+        self.watcher.finish(True)
+        late, previous = self.clip.reads.pop()
+        self.assertFalse(loop.timeout_add.call_args.args[1]())
+        self.drawer.copy_failed.assert_called_once_with()
+        self.assertFalse(self.watcher.restoring)
+        self.clip.delay = False
+        self.watcher.finish(True)
+        late(self.clip, previous)
+        self.assertEqual(self.clip.writes, ["", "pwd"])
+        self.clip.delay = True
+        loop.timeout_add.return_value = 57
+        self.clip.put("ls")
+        self.watcher.disable()
+        loop.source_remove.assert_called_with(57)
+        self.assertFalse(self.watcher.reads)
+        callback, value = self.clip.reads.pop()
+        callback(self.clip, value)
+        self.assertEqual(self.clip.writes, ["", "pwd"])
+
+    def test_private_selection_on_refocus_revokes_earlier_review(self):
+        self.watcher.window = Mock()
+        self.clip.put("pwd")
+        self.complete()
+        self.clip.private = True
+        self.clip.text = "Blue label"
+        with patch.object(self.clip, "request_text") as text:
+            self.watcher.refocus()
+            text.assert_not_called()
+        self.assertIsNone(self.watcher.pending)
+        self.assertEqual(self.clip.text, "Blue label")
+
     def test_missing_targets_skip_text_and_private_restore_can_retry(self):
         with patch.object(self.clip, "request_targets", side_effect=lambda cb: cb(self.clip, None)), \
                 patch.object(self.clip, "request_text") as text:

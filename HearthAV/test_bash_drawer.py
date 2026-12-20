@@ -100,3 +100,17 @@ class DrawerMotion(unittest.TestCase):
         self.assertIn("Try again", panel.set_status.call_args.args[1])
         panel.close_window()
         panel.on_close.assert_called_with(False)
+
+    def test_manual_notice_has_no_copy_button_and_resets_for_next_review(self):
+        panel = self.panel
+        for name in ("overlay", "on_close", "set_status", "note", "copy", "discard", "present_review"):
+            setattr(panel, name, Mock())
+        panel.unavailable()
+        panel.copy.hide.assert_called_once_with()
+        panel.discard.set_label.assert_called_once_with("Close")
+        self.assertIn("Private", panel.set_status.call_args.args[1])
+        panel.close_window()
+        panel.on_close.assert_called_once_with(False)
+        panel.loading()
+        panel.copy.show.assert_called_once_with()
+        panel.discard.set_label.assert_called_with("Close and Discard")

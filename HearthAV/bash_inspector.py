@@ -57,8 +57,17 @@ PRIVATE_TARGETS = {"x-kde-passwordmanagerhint", "application/x-kde-passwordmanag
 MAX_STEPS, MAX_STEP_CHARS = 64, 1024
 
 
+def reviewable(text):
+    if not isinstance(text, str) or not text or len(text) > MAX_PASTE_BYTES or "\0" in text:
+        return False
+    try:
+        return len(text.encode("utf-8")) <= MAX_PASTE_BYTES
+    except UnicodeError:
+        return False
+
+
 def looks_like_bash(text):
-    if not text or len(text) > MAX_PASTE_BYTES or len(text.encode("utf-8")) > MAX_PASTE_BYTES:
+    if not reviewable(text):
         return False
     for line in text.split("\n"):
         line = line.lstrip()[:2048]
@@ -151,13 +160,15 @@ def display_report(result):
 class Inspector:
     """GTK callbacks are serialized. A new copy revokes every older decision."""
 
-    def __init__(self, clipboard, drawer, dispatch, owner=None, analyze=inspect, window=None):
+    def __init__(self, clipboard, drawer, dispatch, owner=None, analyze=inspect, window=None, loop=None):
         self.clipboard = clipboard
         self.drawer = drawer
         self.dispatch = dispatch
         self.analyze = analyze
         self.owner = owner
         self.window = window
+        self.loop = loop
+        self.reads = set()
         self.focus_handler = None
         self.restored = None
         self.handler = None
@@ -204,8 +215,13 @@ class Inspector:
         self.own_write = None
         self.dismiss()
 
-    def dismiss(self):
+    def advance(self):
         self.serial += 1
+        for cancel in tuple(self.reads):
+            cancel()
+
+    def dismiss(self):
+        self.advance()
         self.restoring = False
         self.pending = self.queued = None
         self.drawer.hide()
@@ -227,8 +243,8 @@ class Inspector:
                     return
                 seq = self.serial
 
-                def echo(clip, text, *args):
-                    if seq == self.serial and hash(text) != fingerprint:
+                def echo(clip, text, private=False):
+                    if seq == self.serial and (private or (text is not None and hash(text) != fingerprint)):
                         self.restored = None
                         self.dismiss()
                         if text is not None:
@@ -242,25 +258,32 @@ class Inspector:
             self.request()
 
     def request(self, manual=False, recheck=False):
-        if self.handler is None or (self.pending is not None and not recheck):
+        if self.handler is None or (self.pending and not recheck):
             return
+        if self.pending == "":
+            self.dismiss()
         seq = self.serial
 
-        def received(clipboard, text, *args):
-            if seq != self.serial or not text:
+        def received(clipboard, text, private=False):
+            if seq != self.serial or (self.window is not None and not self.window.is_active()):
                 return
             if self.window is not None:
-                if not self.window.is_active() or (not manual and hash(text) == self.restored):
+                if not manual and hash(text) == self.restored:
                     return
                 self.restored = None
                 if self.pending is not None:
-                    if text == self.pending:
+                    if not private and (not text or text == self.pending):
                         return
                     self.dismiss()
-            if not looks_like_bash(text) and not (
-                    manual and len(text) <= MAX_PASTE_BYTES and len(text.encode("utf-8")) <= MAX_PASTE_BYTES):
+            if manual and not reviewable(text):
+                self.advance()
+                # A dismissible message for Ctrl+K. Never a copyable selection.
+                self.pending = ""
+                self.drawer.unavailable()
                 return
-            self.serial += 1
+            if not manual and not looks_like_bash(text):
+                return
+            self.advance()
             self.pending = text
             self.drawer.loading()
             self.write("", self.cleared)
@@ -272,16 +295,49 @@ class Inspector:
             self.clipboard.read(PRIVATE_TARGETS, lambda text: received(self.clipboard, text))
             return
         seq = self.serial
+        timer = None
+
+        def cancel():
+            nonlocal received, timer
+            self.reads.discard(cancel)
+            received = None
+            if timer is not None:
+                self.loop.source_remove(timer)
+                timer = None
+
+        def complete(clipboard, text, *_, private=False):
+            callback = received
+            cancel()
+            if callback and seq == self.serial:
+                callback(clipboard, text, private)
+
+        def expired():
+            nonlocal timer
+            timer = None
+            complete(self.clipboard, None)
+            return False
+
+        def ask(request, callback):
+            try:
+                request(callback)
+            except (OSError, RuntimeError):
+                if received is None:
+                    raise  # An error inside an already completed callback.
+                complete(self.clipboard, None)
 
         def targets(clipboard, atoms, *args):
-            if seq != self.serial:
+            if received is None or seq != self.serial:
                 return
-            if (not atoms or (self.window is not None and not self.window.is_active())
-                    or any(not name or name.lower() in PRIVATE_TARGETS for name in (a.name() for a in atoms))):
-                return received(clipboard, None)
-            clipboard.request_text(received)
+            if not atoms or (self.window is not None and not self.window.is_active()):
+                return complete(clipboard, None)
+            if any(not name or name.lower() in PRIVATE_TARGETS for name in (a.name() for a in atoms)):
+                return complete(clipboard, None, private=True)
+            ask(clipboard.request_text, complete)
 
-        self.clipboard.request_targets(targets)
+        if self.loop is not None:
+            timer = self.loop.timeout_add(2500, expired)
+        self.reads.add(cancel)
+        ask(self.clipboard.request_targets, targets)
 
     def write(self, text, done):
         seq = self.serial
@@ -344,7 +400,7 @@ class Inspector:
     def finish(self, copy):
         if self.pending is None:
             return
-        if not copy:
+        if not copy or not self.pending:
             self.dismiss()
             return
         if self.restoring:
@@ -352,7 +408,7 @@ class Inspector:
         self.restoring = True
         # Recheck before restoring, including if the command was dismissed
         # during analysis. Never put an older command over a newer copy.
-        self.serial += 1
+        self.advance()
         self.queued = None
         seq = self.serial
 
@@ -402,7 +458,7 @@ def create(overlay=None, background=None, lost=None):
     else:
         inspector = Inspector(Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD), Drawer(overlay), GLib.idle_add,
                               lambda: Gdk.selection_owner_get(Gdk.SELECTION_CLIPBOARD),
-                              window=overlay.get_toplevel() if overlay else None)
+                              window=overlay.get_toplevel() if overlay else None, loop=GLib)
     try:
         inspector.enable(lost)
     except OSError:

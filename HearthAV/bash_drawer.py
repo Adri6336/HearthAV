@@ -191,8 +191,24 @@ class Drawer:
                         "info", "dialog-information-symbolic")
         self.note.set_text("Clearing the clipboard…")
         self.note.get_style_context().remove_class("badge")
+        self.copy.show()
         self.copy.set_tooltip_text("Stop reviewing and restore the original command.")
+        self.discard.set_label("Close and Discard")
         self.discard.set_tooltip_text("Dismiss without restoring. A failed clear may leave the command in place.")
+        self.present_review()
+
+    def unavailable(self):
+        self.busy = False
+        self.set_status("No review available", "Copy up to 256 KiB of plain text and try again. "
+                        "Private clipboard formats are skipped.", "warn", "dialog-information-symbolic")
+        self.note.set_text("HearthAV didn’t change the clipboard. Escape closes this message.")
+        self.note.get_style_context().remove_class("badge")
+        self.copy.hide()
+        self.discard.set_label("Close")
+        self.discard.set_tooltip_text("Dismiss this message.")
+        self.present_review()
+
+    def present_review(self):
         self.report.hide()
         self.view.set_size_request(-1, -1)
         self.discard.show()
