@@ -5,10 +5,12 @@ import os
 from pathlib import Path
 import socket
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
 import scanner
+import monitor
 
 
 class Channels(unittest.TestCase):
@@ -107,3 +109,103 @@ class Channels(unittest.TestCase):
         self.proc.terminate.assert_called_once()
         self.assertEqual(self.launch.call_count, 1)
         self.assertEqual([p.recv(1) for p in self.peers], [b"", b""])
+
+
+class QueueOwnership(unittest.TestCase):
+    def setUp(self):
+        self.queue = q = monitor.Queue()
+        self.done = threading.Event()
+        q.submit("archive", size=32 << 20)
+        self.assertEqual(q.next(), "archive")
+        q.ready_at = 0.
+
+    def test_deadline_and_eligibility_keep_the_primary_order(self):
+        q = self.queue
+        q.submit("scheduled", size=4)
+        q.submit("download", True, scanner.SAMPLE + 1)
+        q.submit("unknown", True)
+        q.submit("new", True, scanner.SAMPLE)
+        q.ready_at = 3
+        with patch.object(monitor.time, "monotonic", return_value=2):
+            self.assertIsNone(q.claim_live(self.done))
+        with patch.object(monitor.time, "monotonic", return_value=3):
+            self.assertEqual(q.claim_live(self.done), "new")
+        self.assertEqual(q.load(), (1, 5))
+        self.assertFalse(q.small)
+        self.assertEqual([q.next() for _ in range(3)], ["download", "unknown", "scheduled"])
+        q.release_live()
+        self.assertEqual(q.load(), (0, 1))
+
+    def test_same_path_never_runs_in_both_channels_and_change_is_rechecked(self):
+        q = self.queue
+        q.submit("archive", True, 90)
+        self.assertIsNone(q.claim_live(self.done))
+        q.submit("note", True, 40)
+        self.assertEqual(q.claim_live(self.done), "note")
+        q.submit("note", True, 46)
+        q.complete_sweep("note", ("first",))
+        self.assertEqual(q.next(), "archive")
+        self.assertIsNone(q._next_queue())
+        q.submit("another", True, 12)
+        self.assertEqual(q.next(), "another")
+        q.release_live()
+        self.assertEqual(q.next(), "note")
+        self.assertFalse(q.live or q.small)
+
+    def test_two_sweeps_retire_only_the_matching_stamps(self):
+        for changed in (False, True):
+            q = monitor.Queue()
+            q.submit("archive")
+            self.assertEqual(q.next(), "archive")
+            q.ready_at = 0.
+            q.submit("note", True, 42)
+            self.assertEqual(q.claim_live(self.done), "note")
+            q.submit("archive", size=32 << 20, sweep_tag=(1,))
+            q.submit("note", size=42, sweep_tag=(2,))
+            q.complete_sweep("archive", (1,))
+            q.complete_sweep("note", (3 if changed else 2,))
+            self.assertNotIn("archive", q.large)
+            self.assertEqual("note" in q.backlog, changed)
+            q.release_live()
+            self.assertEqual(q.load(), (int(changed), 1 + int(changed)))
+
+    def test_earlier_retry_survives_sweep_and_later_live_arrival(self):
+        q = self.queue
+        q.submit("note", True, 32)
+        self.assertEqual(q.claim_live(self.done), "note")
+        q.submit("note")
+        q.submit("note", sweep_tag=(1,))
+        q.complete_sweep("note", (1,))
+        self.assertIn("note", q.backlog)
+        q.submit("note", True, 38)
+        self.assertFalse(q.backlog)
+        self.assertIn("note", q.live)
+        q.release_live()
+        self.assertEqual(q.next(), "note")
+
+    def test_recheck_size_stop_and_generation_before_ownership(self):
+        q = self.queue
+        q.submit("note", True, 20)
+        self.assertTrue(q.wait_live(self.done))
+        q.submit("note", True, scanner.SAMPLE+1)
+        self.assertIsNone(q.claim_live(self.done))
+        q.submit("note", True, 25)
+        self.done.set()
+        self.assertIsNone(q.claim_live(self.done))
+        self.assertFalse(q.wait_live(self.done))
+        q.finish()
+        self.done.clear()
+        self.assertIsNone(q.claim_live(self.done))
+        self.assertFalse(q.wait_live(self.done))
+        self.assertEqual(list(q.live), ["note"])
+
+    def test_overflow_never_turns_a_rejected_path_into_a_claim(self):
+        q = self.queue
+        for i in range(25000):
+            q.submit(i, True, scanner.SAMPLE+1)
+        q.submit("new", True, 6)
+        self.assertEqual(q.take_drops(), 1)
+        self.assertIsNone(q.claim_live(self.done))
+        q.submit(0, True, 6)
+        self.assertEqual(q.claim_live(self.done), 0)
+        self.assertEqual(q.take_drops(), 0)

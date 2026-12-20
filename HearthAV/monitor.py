@@ -36,6 +36,7 @@ from scanner import (DESKTOP_INSTALL, STATE, SAMPLE, LIMIT, Engine, rules, regul
 # Sample fixed database metadata between files, using the queue's existing
 # wakeups. Do not open a second signature worker while the first is running.
 DEFINITION_POLL_SECONDS = 15
+LIVE_WAIT_SECONDS = .25
 
 
 def literal_downloads():
@@ -156,24 +157,32 @@ class ShieldWake:
 
 class Queue:
     def __init__(self):
-        self.cv = threading.Condition()
+        lock = threading.RLock()
+        self.cv = threading.Condition(lock)
+        self.live_ready = threading.Condition(lock)
         self.live = OrderedDict()
+        self.small = OrderedDict()
         self.backlog = OrderedDict()
         self.large = OrderedDict()
         self.stop = False
         self.busy = False
         self.current = self.swept = None
+        self.assisting = self.assist_swept = None
+        self.ready_at = 0.
         self.dropped = 0
 
     def submit(self, path, live=False, size=0, *, sweep_tag=None):
         with self.cv:
             if not live and path in self.live:
                 return
-            if path == self.current:
+            if path == self.current or path == self.assisting:
                 # Remember at most one overlap. An explicit request, live
                 # event or earlier queued retry must keep its own check.
-                self.swept = (sweep_tag if not live and path not in self.backlog
-                              and path not in self.large else None)
+                tag = sweep_tag if not live and path not in self.backlog and path not in self.large else None
+                if path == self.current:
+                    self.swept = tag
+                else:
+                    self.assist_swept = tag
             if live and len(self.live) >= 25000 and path not in self.live:
                 # Report the lost event, but keep any existing scheduled
                 # check in its original lane until promotion is possible.
@@ -183,33 +192,91 @@ class Queue:
             self.large.pop(path, None)
             if live:
                 self.live[path] = None
+                # An index into the bounded live queue, never a second job.
+                if 0 < size <= SAMPLE:
+                    self.small[path] = None
+                    self.live_ready.notify()
+                else:
+                    self.small.pop(path, None)
             elif 1024 * 1024 <= size <= LIMIT:
                 self.large[path] = None
             else:
                 self.backlog[path] = None
             self.cv.notify()
 
+    @staticmethod
+    def _first(queue, exclude):
+        # Only one path can be owned by the other worker.
+        return next((p for p in queue if p != exclude), None)
+
+    def _next_queue(self):
+        for queue in (self.live, self.backlog, self.large):
+            if queue and (self.assisting is None or len(queue) > 1 or self.assisting not in queue):
+                return queue
+        return None
+
     def next(self):
         with self.cv:
             self.busy = False
             self.current = self.swept = None
-            self.cv.wait_for(lambda: self.stop or self.live or self.backlog or self.large, timeout=2)
-            if self.stop or not (self.live or self.backlog or self.large):
+            self.cv.wait_for(lambda: self.stop or self._next_queue() is not None, timeout=2)
+            queue = self._next_queue()
+            if self.stop or queue is None:
                 return None
             self.busy = True
-            self.current = (self.live or self.backlog or self.large).popitem(last=False)[0]
+            self.current = self._first(queue, self.assisting)
+            del queue[self.current]
+            self.small.pop(self.current, None)
+            self.ready_at = time.monotonic() + LIVE_WAIT_SECONDS
+            if self.small:
+                self.live_ready.notify()
             return self.current
+
+    def _candidate(self):
+        if self.busy and self.assisting is None:
+            return self._first(self.small, self.current)
+
+    def wait_live(self, done):
+        with self.live_ready:
+            while not self.stop and not done.is_set():
+                timeout = None
+                if self._candidate() is not None:
+                    timeout = self.ready_at - time.monotonic()
+                    if timeout <= 0:
+                        return True
+                self.live_ready.wait(timeout)
+        return False
+
+    def claim_live(self, done):
+        # Recheck after reading memory pressure outside the queue lock.
+        with self.cv:
+            path = self._candidate()
+            if path is None or self.stop or done.is_set() or time.monotonic() < self.ready_at:
+                return None
+            del self.small[path]
+            del self.live[path]
+            self.assisting = path
+            return path
+
+    def release_live(self):
+        with self.cv:
+            self.assisting = self.assist_swept = None
+            self.cv.notify()
 
     def complete_sweep(self, path, tag):
         # Equivalent to the sweep observing this result in the cache.
         # Missing an overlap is safe. Recheck under the queue lock before
         # retiring work and never remove a live event.
-        if self.swept is not None:
+        if self.swept is not None or self.assist_swept is not None:
             with self.cv:
-                if path == self.current and tag == self.swept:
-                    self.backlog.pop(path, None)
-                    self.large.pop(path, None)
+                if tag is not None and path == self.current and tag == self.swept:
                     self.swept = None
+                elif tag is not None and path == self.assisting and tag == self.assist_swept:
+                    self.assist_swept = None
+                else:
+                    return
+                self.backlog.pop(path, None)
+                self.large.pop(path, None)
 
     def take_drops(self):
         with self.cv:
@@ -219,12 +286,13 @@ class Queue:
     def load(self):
         with self.cv:
             backlog = len(self.backlog) + len(self.large)
-            return backlog, backlog + len(self.live) + int(self.busy)
+            return backlog, backlog + len(self.live) + int(self.busy) + int(self.assisting is not None)
 
     def finish(self):
         with self.cv:
             self.stop = True
             self.cv.notify_all()
+            self.live_ready.notify_all()
 
 
 class FastWorker:
@@ -983,7 +1051,7 @@ class Monitor:
                 try:
                     st = path.lstat()
                     if stat.S_ISREG(st.st_mode) and (not mask & bh.CREATE or st.st_size):
-                        self.tasks.submit(path, True)
+                        self.tasks.submit(path, True, st.st_size)
                         self.quick.submit(path)
                 except FileNotFoundError:
                     pass
