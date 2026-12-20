@@ -904,12 +904,13 @@ def _static(path, fd, st, *, offline=False):
     findings = _rule_hits(path, content, st.st_mode)
     seen = {reason for _, reason in findings}
     archive_incomplete = False
+    wider_inventory = False
     if st.st_size <= LIMIT and (head.startswith(b"PK\x03\x04") or path.suffix.lower() == ".zip"):
         try:
-            directory = inspection.archive_inventory(fd, st.st_size, head, extended=offline)
+            directory = inspection.archive_inventory(fd, st.st_size, head, extended=offline, with_span=True)
             if directory is None:
                 raise OSError(inspection.ARCHIVE_PARTIAL)
-            stores, locked = directory
+            stores, locked, wider_inventory = directory
             if locked:
                 findings.append(("limit", inspection.ARCHIVE_LOCKED))
             if stores:
@@ -927,8 +928,11 @@ def _static(path, fd, st, *, offline=False):
     # container reader. Retain its gap when a separate parser can still
     # examine the complete buffer.
     complete_buffer = not gap and st.st_size == len(content)
-    if ((not archive_incomplete or complete_buffer)
-            and not any(level == "review" for level, _ in findings)):
+    # A wider in-memory inventory can add a corroborated name review.
+    # Keep independent content observations for these complete buffers.
+    reviewed = any(level == "review" for level, _ in findings)
+    if ((wider_inventory and complete_buffer)
+            or (not reviewed and (not archive_incomplete or complete_buffer))):
         probe_hits = _probe(path, fd, st, head, content, gap)
     elif not gap and not incomplete(findings):
         # A metadata review cannot establish coverage. Check the bounded

@@ -436,6 +436,25 @@ class ConditionalWork(unittest.TestCase):
 
 
 class ArchiveMessages(LocalScan):
+    def test_larger_inventory_preserves_separate_review_limit_and_signature(self):
+        def independent(*args, limits, **kwargs):
+            limits.append("fixture limit")
+            return [inspection.ARCHIVE_NAMES, inspection.PROBE_CAPABILITY]
+
+        for count in (33, 64):
+            with self.subTest(count=count):
+                names = archives.POSITIVE + [f"note-{i}" for i in range(count - len(archives.POSITIVE))]
+                self.path.write_bytes(archives.archive(names))
+                self.engine.scan.reset_mock()
+                self.engine.scan.return_value = IndependentEvidence.MATCH
+                with patch.object(probe, "inspect_fd", side_effect=independent):
+                    findings = self.scan()
+                self.engine.scan.assert_called_once()
+                self.assertEqual(findings, [("review", inspection.ARCHIVE_STORES),
+                                            ("review", inspection.PROBE_CAPABILITY),
+                                            ("limit", inspection.PROBE_PARTIAL),
+                                            IndependentEvidence.MATCH])
+
     @staticmethod
     def tar_labels(label):
         buf = io.BytesIO()

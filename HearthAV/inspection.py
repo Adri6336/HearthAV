@@ -360,11 +360,13 @@ def archive_stores(fd, size, head, *, require_complete=False, extended=False):
     return bool(result and result[0])
 
 
-def archive_inventory(fd, size, head, *, extended=False):
+def archive_inventory(fd, size, head, *, extended=False, with_span=False):
     """Return (private-store signal, encrypted members) or None for an unverified directory.
 
     The scanner already holds a regular read-only descriptor and head sample.
-    An unsupported layout supplies no evidence. A short read is a coverage gap.
+    If with_span is true, append whether the inventory exceeds the normal disk
+    header budget. An unsupported layout supplies no evidence. A short
+    read is a coverage gap.
     """
     if size < _ZIP_END.size:
         return None
@@ -373,7 +375,7 @@ def archive_inventory(fd, size, head, *, extended=False):
         _, disk, start, here, count, length, offset, comment = _ZIP_END.unpack_from(head)
         if (not (disk or start or here or count or length or offset)
                 and comment <= 4096 and _ZIP_END.size + comment == size):
-            return False, False
+            return (False, False, False) if with_span else (False, False)
     if not head.startswith(b"PK\x03\x04"):
         return None
 
@@ -469,7 +471,10 @@ def archive_inventory(fd, size, head, *, extended=False):
             expected += _ZIP_DESCRIPTOR.size
         elif local[6:9] != fields[5:8]:
             return None
-    return (bool(_private_collection(files)), encrypted) if expected == offset else None
+    if expected != offset:
+        return None
+    result = bool(_private_collection(files)), encrypted
+    return (*result, count > _ZIP_ENTRIES) if with_span else result
 
 
 _IMDS_HOSTS = (b"169.254.169.254", b"168.63.129.16", b"metadata.google.internal", b"100.100.100.200")
