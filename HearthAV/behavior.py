@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Defensive observations only. No process intervention or collection of raw arguments."""
-from collections import OrderedDict, deque, namedtuple
+from collections import Counter, OrderedDict, namedtuple
 import ctypes
 import adaptive
 import inspection
@@ -30,9 +30,11 @@ class Changes:
     def __init__(self, emit):
         self.emit = emit
         self.threshold = 30
-        self.recent = deque(maxlen=300)
+        self.recent = OrderedDict()
         self.last = -100
         self.fast = OrderedDict()
+        self.added_suffixes = Counter()
+        self.removed_suffixes = Counter()
         self.last_fast = {}
         self.slow_window = 120
         self.slow_threshold = 45
@@ -44,48 +46,58 @@ class Changes:
             self.emit("review", path.parent, reason)
             self.last_fast[reason] = now
 
-    def remember(self, path, now, extension):
-        self.fast[path] = (now, extension)
+    def expire_fast(self):
+        _, (_, suffix, counts) = self.fast.popitem(last=False)
+        counts[suffix] -= 1
+        if not counts[suffix]:
+            del counts[suffix]
+
+    def remember(self, path, now, suffix, counts):
+        # Added suffixes exclude document types. A given path can only
+        # belong to one of these counters during its lifetime.
+        if path not in self.fast:
+            counts[suffix] += 1
+        self.fast[path] = (now, suffix, counts)
         self.fast.move_to_end(path)
         if len(self.fast) > 128:
-            self.fast.popitem(last=False)
+            self.expire_fast()
+
+    @staticmethod
+    def remember_document(history, path, now, window, capacity):
+        # Retain the latest timestamp for each distinct path. Repeated saves
+        # must not evict other documents from the same time window.
+        while history and not 0 <= now - next(iter(history.values())) <= window:
+            history.popitem(last=False)
+        history[path] = now
+        history.move_to_end(path)
+        if len(history) > capacity:
+            history.popitem(last=False)
 
     def record(self, path, now, mask=0):
         suffix = path.suffix.lower()
         if mask & (MOVED_TO | CLOSE_WRITE | MOVED_FROM | DELETE):
             while self.fast and now - next(iter(self.fast.values()))[0] > 2:
-                self.fast.popitem(last=False)
-            if (mask & (MOVED_TO | CLOSE_WRITE) and suffix and suffix not in DOCUMENTS | ROUTINE
+                self.expire_fast()
+            if (mask & (MOVED_TO | CLOSE_WRITE) and suffix
+                    and suffix not in DOCUMENTS and suffix not in ROUTINE
                     and path.with_suffix("").suffix.lower() in DOCUMENTS):
-                self.remember(path, now, suffix)
-                if sum(ext == suffix for _, ext in self.fast.values()) >= 4:
+                self.remember(path, now, suffix, self.added_suffixes)
+                if self.added_suffixes[suffix] >= 4:
                     self.warn(inspection.EXTENSION_RUSH, path, now)
             elif mask & (MOVED_FROM | DELETE) and suffix in DOCUMENTS:
-                self.remember(path, now, None)
-                removed = [p for p, (_, ext) in self.fast.items() if ext is None]
-                if len(removed) >= 8 and len({p.suffix.lower() for p in removed}) >= 2:
+                self.remember(path, now, suffix, self.removed_suffixes)
+                if len(self.removed_suffixes) >= 2 and sum(self.removed_suffixes.values()) >= 8:
                     self.warn(inspection.DESTRUCTIVE_RUSH, path, now)
         if suffix not in DOCUMENTS:
             return
-        self.recent.append((now, path))
-        while self.recent and now-self.recent[0][0] > 10:
-            self.recent.popleft()
-        if now-self.last > 60 and len({p for _, p in self.recent}) >= self.threshold:
+        self.remember_document(self.recent, path, now, 10, 300)
+        if now-self.last > 60 and len(self.recent) >= self.threshold:
             self.emit("review", path.parent,
                       f"At least {self.threshold} documents changed, moved or disappeared in 10 seconds. "
                       "Check for unexpected bulk changes.")
             self.last = now
         if not mask or mask & (MOVED_TO | CLOSE_WRITE | MOVED_FROM | DELETE):
-            while self.slow:
-                oldest = next(iter(self.slow.values()))
-                if now - oldest > self.slow_window or now < oldest:
-                    self.slow.popitem(last=False)
-                else:
-                    break
-            self.slow[path] = now
-            self.slow.move_to_end(path)
-            if len(self.slow) > 512:
-                self.slow.popitem(last=False)
+            self.remember_document(self.slow, path, now, self.slow_window, 512)
             if now - self.last_slow > self.slow_window and len(self.slow) >= self.slow_threshold:
                 self.emit("review", path.parent, inspection.SLOW_RANSOMWARE)
                 self.last_slow = now
@@ -284,6 +296,24 @@ CONTEXT_SECONDS = 30
 CREDENTIAL_THEN_TCP = "Credential-related descriptor followed by a non-loopback TCP connection within 30 seconds"
 MAPPING_THEN_TCP = "Unusual executable mapping followed by a non-loopback TCP connection within 30 seconds"
 Previous = namedtuple("Previous", "read written code wx sample")
+
+
+def io_counters(base):
+    """Return complete byte counters or report this observation as unavailable."""
+    with open(base + "/io", "rb") as f:
+        data = f.read(2049)
+    if len(data) > 2048 or not data.endswith(b"\n"):
+        raise ValueError("Incomplete process I/O")
+    counters = {}
+    for row in data.splitlines():
+        name, _, value = row.partition(b": ")
+        if name in (b"rchar", b"wchar"):
+            if name in counters or not value.isdigit() or len(value) > 20 or int(value) >= 2**64:
+                raise ValueError("Invalid process I/O")
+            counters[name] = int(value)
+    if len(counters) != 2:
+        raise ValueError("Missing process I/O")
+    return counters[b"rchar"], counters[b"wchar"]
 
 
 def remote_tcp(data, uid):
@@ -575,10 +605,17 @@ class Processes:
         wx = any(b"w" in f[1] for f in code)
         volatile = exe.startswith(TEMP_DIRS+("/memfd:",))
         downloaded = any(Path(exe).is_relative_to(d) for d in self.downloads)
-        with open(base+"/io","rb") as f:
-            counters = dict(x.split(b": ",1) for x in f.read(2048).splitlines() if b": " in x)
-        read, written = int(counters.get(b"rchar",0)), int(counters.get(b"wchar",0))
-        prev = self.previous_io.get(identity, Previous(read, written, len(code), False, 0))
+        maps_partial = partial
+        read = written = None
+        if self.baseline is not None:
+            try:
+                read, written = io_counters(base)
+            except (OSError, ValueError):
+                # Missing counters must not hide independent descriptor
+                # evidence, and zero is itself a valid counter value.
+                self.stats["unavailable"] += 1
+                partial = True
+        prev = self.previous_io.get(identity, Previous(read, written, None, False, 0))
         fd_gaps = self.stats["fd_partial"]
         fds, credential = fd_observations(base, self.stats, prev.sample)
         partial |= self.stats["fd_partial"] != fd_gaps
@@ -628,16 +665,28 @@ class Processes:
                     self.stats["credential_then_tcp"] += 1
                 elif connection == MAPPING_THEN_TCP:
                     self.stats["mapping_then_tcp"] += 1
-        self.previous_io[identity] = Previous(read, written, len(code), wx, prev.sample + 1)
+        # A cut list cannot establish that an earlier mapping disappeared.
+        self.previous_io[identity] = Previous(read, written, prev.code if maps_partial else len(code),
+                                              wx or (maps_partial and prev.wx), prev.sample + 1)
         risky = wx and (volatile or downloaded or hits)
         if risky and not prev.wx:
             self.emit("review", exe, f"New writable executable mapping and unusual executable origin (PID {pid})")
         if self.baseline is None or partial:
             return
+        if not status[17].isdigit() or not 0 < int(status[17]) < 2**31:
+            self.stats["unavailable"] += 1
+            return
+        if prev.read is None:
+            # Re-establish a reference after an I/O gap before measuring deltas.
+            return
+        if read < prev.read or written < prev.written:
+            self.stats["unavailable"] += 1
+            return
         vector = [float(downloaded), float(volatile), float(exe.endswith(" (deleted)")),
                   adaptive.scale(len(code), 9), float(wx), float(any(len(f)==5 for f in code)),
                   float(bool(hits)), adaptive.scale(read-prev.read), adaptive.scale(written-prev.written),
-                  adaptive.scale(sockets,6), adaptive.scale(int(status[17]),8), float(len(code)>prev.code)]
+                  adaptive.scale(sockets,6), adaptive.scale(int(status[17]),8),
+                  float(prev.code is not None and len(code) > prev.code)]
         if self.baseline.score("process", identity, vector, not (hits or volatile or downloaded or flagged or connection
                                or identity in self.pending or vector[2] or wx or vector[5] or vector[11] or piped), self.sensitivity):
             self.emit("review", exe, adaptive.LIVE + f" (PID {pid})")
@@ -645,6 +694,14 @@ class Processes:
             if self.rescan and now-self.last_rescan >= 60 and Path(exe).is_relative_to(HOME):
                 self.last_rescan = now
                 self.rescan(Path(exe), True)
+
+    def missing_observation(self, identity):
+        self.stats["unavailable"] += 1
+        if identity in self.previous_io:
+            # Retain descriptor rotation and prior positive observations,
+            # but a later byte delta must not span an unobserved pass.
+            prev = self.previous_io[identity]
+            self.previous_io[identity] = prev._replace(read=None, written=None)
 
     def inspect_mappings(self, current):
         self.tcp = None
@@ -688,9 +745,9 @@ class Processes:
                 if start != now or os.readlink(base+"/exe") != exe or os.stat(base).st_uid != os.getuid():
                     continue
             except (OSError, IndexError):
-                self.stats["unavailable"] += 1
+                self.missing_observation(identity)
                 continue
-            partial = len(chunk) > MAP_LIMIT
+            partial = len(chunk) > MAP_LIMIT or not chunk.endswith(b"\n")
             if partial:
                 self.stats["partial"] += 1
                 chunk = chunk[:MAP_LIMIT].rpartition(b"\n")[0]
@@ -699,10 +756,11 @@ class Processes:
             try:
                 self.dynamic(identity, chunk, hits, partial)
             except (IndexError,OSError,ValueError):
-                self.stats["unavailable"] += 1
-            for reason in sorted(hits - self.mapped.get(identity, set())):
+                self.missing_observation(identity)
+            previous = self.mapped.get(identity, set())
+            for reason in sorted(hits - previous):
                 self.emit("review", exe, reason + f" (PID {pid})")
-            self.mapped[identity] = hits
+            self.mapped[identity] = hits | previous if partial else hits
         self.tcp = None
 
     def check(self):

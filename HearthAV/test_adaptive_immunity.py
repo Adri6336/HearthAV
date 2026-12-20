@@ -193,12 +193,14 @@ class Training(unittest.TestCase):
         state = envelope["state"]
         self.assertTrue(a.verify_state(state, envelope["mac"], b"k"*32))
         self.assertEqual(name, "baseline-v1.json")
-        self.assertEqual(set(state), {"file", "process"})
-        self.assertEqual(set(state["file"]),
+        self.assertEqual(set(state), {"models", "guards"})
+        self.assertEqual(set(state["models"]), {"file", "process"})
+        self.assertEqual(set(state["guards"]), {"file", "process"})
+        self.assertEqual(set(state["models"]["file"]),
                          {"encoder", "decoder", "age", "alerts", "samples", "mean", "variance"})
         raw = json.dumps(state)
         self.assertNotIn("private path", raw)
-        self.assertEqual(a.Baseline(json.loads(raw)).summary(), p.summary())
+        self.assertEqual(a.Baseline(json.loads(raw)["models"]).summary(), p.summary())
 
 
 if __name__ == "__main__":

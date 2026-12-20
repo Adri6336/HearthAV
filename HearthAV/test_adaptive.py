@@ -71,7 +71,9 @@ class Profiles(unittest.TestCase):
                 self.assertFalse((state_dir / a.MODEL_MAC).exists())
                 saved = json.loads((state_dir / a.MODEL).read_text())
                 self.assertEqual(a.Baseline.from_disk(saved).summary(), b.summary())
-                for invalid in (saved["state"], {**saved, "mac": None}, {**saved, "version": 3}):
+                models = saved["state"]["models"]
+                for invalid in (saved["state"], models, {**saved, "mac": None},
+                                {**saved, "version": 2}, {**saved, "version": 4}):
                     with self.assertRaises(ValueError):
                         a.Baseline.from_disk(invalid)
                 # An interrupted write leaves the last authenticated state intact.
@@ -82,20 +84,20 @@ class Profiles(unittest.TestCase):
                 self.assertEqual(json.loads((state_dir / a.MODEL).read_text()), saved)
                 # Migrate a verified legacy sidecar, and reject a changed body.
                 tag = state_dir / a.MODEL_MAC
-                tag.write_text(saved["mac"])
+                tag.write_text(a.sign_state(models, (state_dir / a.KEY_FILE).read_bytes()))
                 tag.chmod(0o600)
-                old = a.Baseline.from_disk(saved["state"])
+                old = a.Baseline.from_disk(models)
                 self.assertTrue(old.dirty)
                 self.assertEqual(old.summary(), b.summary())
-                saved["state"]["file"]["mean"] = 0.24
-                for invalid in (saved, saved["state"]):
+                models["file"]["mean"] = 0.24
+                for invalid in (saved, models):
                     with self.assertRaises(ValueError):
                         a.Baseline.from_disk(invalid)
                 (state_dir / a.KEY_FILE).unlink()
                 with self.assertRaises(ValueError):
                     a.Baseline.from_disk(saved)
                 tag.unlink()
-                self.assertEqual(a.Baseline.from_disk(saved["state"]).models["file"].samples, 0)
+                self.assertEqual(a.Baseline.from_disk(models).models["file"].samples, 0)
 
     def test_preferences(self):
         self.assertFalse(p.DEFAULTS["pause_process"] or p.DEFAULTS["auto_quarantine"])
