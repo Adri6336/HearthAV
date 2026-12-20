@@ -147,3 +147,26 @@ and six alternating rounds rose from 94.8 to 231.9 microseconds per call.
 The smaller discovery inputs tested were faster. Check a recurrence
 between adjacent integer counts, preserve the accuracy checks and repeat
 the same timing. This diagnostic only measures the calculation.
+
+### Precision retest and C6 wording check before editing messages
+
+Using the adjacent integer count recurrence, 13,947 additional finite
+population checks matched the independent rational reference exactly.
+The repeated timing for the larger input had a median near 90.0
+microseconds on the baseline and 47.9 on the recurrence. Smaller controls
+(500, 48, 2, 1) and (500, 48, 12, 6) took 10.6 versus 3.3 and 28.4
+versus 11.8 microseconds respectively. These are local microbenchmarks,
+not an application performance guarantee. The 20 ms discovery control
+now earned the same bonus at all three origins. All 168 paired decisions
+in the discovery workloads were unchanged.
+
+C6 extends the status review. With one inert synthetic document event
+and fake attribution, one open generated a review saying multiple files
+were accessed. A close after opening for writing on a real-document
+watch was labeled a modified decoy. The accompanying major alert claimed
+high confidence, although the immediate rule requires no probability
+estimate. Other code paths describe an open as a confirmed credential
+read and a potentially ordinary inspection as confirmed reconnaissance.
+Use descriptions consistent with the observed operation. Retain historical
+messages as aliases, keep the alert IDs, levels and actions, and expose
+no target identifiers.
