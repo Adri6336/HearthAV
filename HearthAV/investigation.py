@@ -111,7 +111,7 @@ def advice(item):
                             "script.credential_archive", "file.secret_stores", "embedded.credential_transfer"):
         return ("Verify the publisher and inspect recent account sessions from a trusted device. "
                 "A text pattern alone cannot prove that credentials were transmitted. " + audit.ACCOUNT_RECOVERY)
-    return audit.GUIDE[item["level"]]
+    return audit.level_guidance(item)
 
 
 def linked_actions(db, ids):
@@ -170,7 +170,11 @@ def triage(records, valid, limit):
             "process.remote_credentials", "process.credential_then_tcp", "script.recursive_encryption",
             "embedded.recursive_encryption", "coverage.shield", "coverage.preferences"
         )
-        rank = 1 if urgent else RANK[item["level"]]
+        rank = RANK[item["level"]]
+        if item["rule_id"] == "deception.major":
+            rank = -1
+        elif urgent:
+            rank = min(1, rank)
         return approved, rank, -item["id"]
 
     choices = []
@@ -383,7 +387,8 @@ def render(view, status):
         "",
         "3. " + title,
         "S labels group recorded subjects. F labels group equal file hashes. A dash means no hash. Labels apply only here.",
-        "A match is a signature hit. A review needs context. Limits and errors leave gaps. An approval can be mistaken.",
+        "A match may be a signature hit or a major alert. Check the rule and observation before drawing conclusions.",
+        "A review needs context. Limits and errors leave gaps. An approval can be mistaken.",
         "Rule names describe observations. A pattern in a file cannot establish execution or data theft.",
     ]
     if focused:

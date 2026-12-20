@@ -18,7 +18,7 @@ import preservation
 import decisions
 import ledger
 import guard
-from alert_rules import SIGNALS, classify
+from alert_rules import DESCRIPTIONS, SIGNALS, classify
 import core_alerts
 
 VERSION = "1.5"
@@ -359,6 +359,10 @@ def record(row, details):
         raise ValueError("invalid event")
     rule_id = row["rule_id"] if "rule_id" in row.keys() else None
     kind, rule, reason, pid = classify(level, row["reason"], details=details, rule_id=rule_id)
+    # Legacy trap labels remain recognized. Expose their original wording
+    # only in the explicitly requested local detail fields.
+    if rule.startswith("deception.") and rule in DESCRIPTIONS:
+        reason = DESCRIPTIONS[rule]
     raw = row["path"]
     sha = row["sha"] or ""
     item = {"id": int(row["id"]), "at": utc(row["at"]), "level": level, "kind": kind,
@@ -370,6 +374,13 @@ def record(row, details):
         item["local_details"] = {"subject": safe(os.fsdecode(raw))[:4096],
                                  "original_reason": safe(row["reason"])[:1000]}
     return item
+
+
+def level_guidance(item):
+    if item["level"] == "match" and item["kind"] != "signature":
+        return ("Review the high-priority alert and related activity locally. "
+                "Keep any associated files closed until the trigger is understood.")
+    return GUIDE[item["level"]]
 
 
 def columns(db, table):
@@ -552,7 +563,7 @@ def query(db, tool, args, details):
         if row is None:
             raise AuditError("not_found", "Event not found. It may have expired.")
         event = record(row, details)
-        guidance = GUIDE[event["level"]]
+        guidance = level_guidance(event)
         if event["kind"] == "process":
             guidance = ("Check expected activity at this timestamp. Multiple rules may describe the same "
                         "process. Its command line was not retained and PIDs can be reused.")

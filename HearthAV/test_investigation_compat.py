@@ -355,3 +355,39 @@ class ActionWindows(LocalHistory):
         current = self.call("triage", limit=1)
         self.assertTrue(current["results_truncated"])
         self.assertFalse(current["window_truncated"])
+
+
+class RecordedAlerts(LocalHistory):
+    def test_legacy_and_forward_wording_use_current_descriptions_for_recorded_ids(self):
+        self.log.emit("match", "first", OLD_MAJOR, rule_id="deception.major")
+        self.log.emit("match", "second", "changed wording", rule_id="deception.major")
+        self.log.emit("match", "third", "ClamAV · Synthetic")
+        report = self.call("list_events")
+        for event in report["events"][:2]:
+            self.assertEqual((event["rule_id"], event["reason"]), ("deception.major", deception.MAJOR_ALERT))
+        detail = audit.invoke("hearthav_get_event", {"id": 1}, details=True)["event"]
+        self.assertEqual(detail["local_details"]["original_reason"], OLD_MAJOR)
+        self.assertEqual(detail["reason"], deception.MAJOR_ALERT)
+        self.assertNotIn("changed wording", json.dumps(report))
+        self.assertNotIn("High-confidence", json.dumps(report))
+
+    def test_immediate_major_alert_is_visible_ahead_of_a_later_signature(self):
+        self.log.emit("match", "trap", deception.MAJOR_ALERT, rule_id="deception.major")
+        self.log.emit("match", "file", "ClamAV · Synthetic")
+        view = self.call("triage", limit=1)
+        first = view["groups"][0]
+        self.assertEqual(first["focus"]["rule_id"], "deception.major")
+        self.assertIn("offline scan", first["guidance"])
+        text = review.render(view, {"heartbeat": "unavailable"})
+        self.assertNotIn("A match is a signature hit", text)
+        self.assertIn("major alert", text.lower())
+
+    def test_unrecognized_future_match_does_not_claim_a_signature_or_repeat_raw_text(self):
+        self.log.emit("match", "document", "future wording", rule_id="other.future")
+        detail = self.call("get_event", id=1)
+        traced = self.call("investigate", id=1)
+        self.assertEqual(detail["event"]["rule_id"], "other.match")
+        for value in (detail["review_guidance"], traced["guidance"]):
+            self.assertNotIn("signature", value.lower())
+        self.assertNotIn("future wording", json.dumps([detail, traced]))
+        self.assertFalse(detail["decision"]["mcp_mark_eligible"])
