@@ -1,0 +1,104 @@
+# How often does an ordinary synthetic task request a major trap alert?
+
+## Journal and preregistration
+
+20 December 2026. Freeze the runtime at `e060d69`. This entry precedes
+the benchmark and its results. No runtime changes, tuning, monitoring,
+file accesses by simulated users or external programs are part of this test.
+
+**Prior finding.** The [blue-team study](hearth-calibration.md) saw major
+requests on six of nine selected traces at each sensitivity. Three of those
+six were versions of one backup. The traces usually began after monitored
+documents had already been selected. They establish a possible alarm on
+ordinary activity. Using 6/9 as a frequency for ordinary users or scans
+would count related scenarios as independent and overlook unexposed tasks.
+
+**Question S1.** How much does counting tasks before sampling monitored
+documents change the denominator? Report every task, exposed tasks with
+one or more score inputs, tasks with any major request and total requests.
+Count repeated requests separately. Include zero-exposure sessions in
+the first denominator, even though they never reach the engine.
+
+**Question S2.** How often do existing settings disagree on the *same*
+task? Compare sessions with any request at sensitive, balanced and cautious.
+Count disagreement directly on each paired task. Attribute the first
+request to the decision's reported reason, which has precedence rules
+when several conditions hold. Do not infer that removing a component
+would change the decision. Keep current thresholds and rule IDs.
+
+**Question S3.** Does a different mix of ordinary work reproduce the
+concern outside the original fixtures? A major request on a held-out
+interactive and a held-out background task establishes that the concern
+extends to both modeled contexts. Any result warrants reporting, including
+zeroes. A passing functional control checks the configured rule only.
+There are no incident labels, so no detection rate, real-world precision
+or operational false alarm frequency can be estimated.
+
+### Sampling plan
+
+Use only `deception.EvidenceEngine.record` on invented identifiers. Exclude
+the trap manager, the Rust fusion engine, the adaptive model, the activity
+log, notifications and all real operating system inputs. Model eligible
+older documents only. Start each task with an empty engine. Choose 48
+monitored positions uniformly without replacement within each synthetic
+library, independently of task size, timing and folder layout. Each task
+visits a prefix of a synthetic ordering without repeats. Only the selected
+positions in that prefix become observations. This models one read per
+document with perfect delivery in a fixed pool. Keep the engine's pool
+arguments at the opening snapshot using the manager's population floor.
+No rearming, filtering, attribution, missing telemetry or service restarts
+are simulated. Background and interactive are assigned task contexts.
+
+Use different synthetic libraries and task parameters in discovery and
+holdout. Each cell has 64 independently seeded libraries in discovery
+(sizes 256, 1,024 and 3,072) and 160 in holdout (384, 1,600 and 3,840).
+These fit the current limit of 4,096. A library hosts one task. Uniform
+inclusive integer choices vary document counts within each range. Select
+one interval uniformly from the range in seconds for each library, with
+independent jitter from 0.8 to 1.2 times that interval on each gap.
+Group consecutive documents in folders of the given width. A single
+folder means all documents. These are design choices to span routine
+local and scheduled work, without assuming an observed usage distribution.
+
+| Task | Context | Discovery documents | Holdout documents | Seconds per gap | Folder width |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Reference lookup | Interactive | 1 | 1 | No gap | Single |
+| Album browsing | Interactive | 8–15 | 16–25 | 5–20 | Single |
+| Project comparison | Interactive | 4–8 | 9–13 | 30–120 | 2 |
+| Workday lookups | Interactive | 6–10 | 11–14 | 900–1,800 | 1 |
+| Sync inventory | Background | 5–12 | 13–20 | 1–5 | 4 |
+| Scheduled catalog | Background | One sixteenth | One eighth | 0.3–1 | 16 |
+| Archive verification | Background | All | All | 0.1–0.3 | 32 |
+| Periodic organizer | Background | 3–6 | 7–10 | 1,200–2,400 | 1 |
+
+The single lookup and complete archive are endpoints to anchor the
+comparison. The design represents eight task types, offering **24 cells**
+per split, with fixed equal weight. Each draw represents a synthetic
+library under one template, never an independent real user. The primary
+unit is the entire task. Keep partitions, settings, requests and repeated
+records separate. Templates shared across splits limit generalization.
+Use independent random streams labeled by split, task, library size,
+replicate and purpose. Commit the generator before discovery. Freeze
+it before opening holdout and report any deviations.
+
+### Checks and reporting
+
+* Verify expected exposure independently with the exact probability of
+  at least one selected position from combinations. For the observed
+  task sizes, compare each cell's sum of these probabilities with observed
+  exposure. Require agreement within five conditional standard deviations,
+  exact for deterministic cases. Keep every cell and report any failure.
+* Use the existing public scoring controls in
+  [test_deception.py](../../HearthAV/test_deception.py) separately at all
+  three settings. Check both immediate-rule examples and the two-category
+  positive control, plus a single interactive record and an empty engine.
+  No control contributes to the task counts.
+* Check major and emission consistency, configured thresholds and reported
+  reason codes. Compare the same partition under two Python hash seeds.
+  Report the proportion of tasks with any request and the conditional
+  proportion among exposed tasks. For all-task estimates, report a
+  conservative two-sided 95% bound on Monte Carlo error under independent
+  draws using `sqrt(log(40)/(2*n))`. It applies to a single stated
+  simulation average. It does not account for task choice, input delivery
+  or device diversity. Avoid treating a fixed synthetic design as a
+  population sample or propagating its uncertainty to real systems.
