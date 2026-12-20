@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import Mock, patch
 import zipfile
 
+import hearthprobe
 import inspection
 import offline_report
 from offline_boot import host, premount
@@ -173,7 +174,7 @@ class ExtraInspection(unittest.TestCase):
             source.flush()
             fd = source.fileno()
             st = os.fstat(fd)
-            with patch.object(scanner.hearthprobe, "inspect_fd", return_value=[]):
+            with patch.object(hearthprobe, "inspect_fd", return_value=[]):
                 original = scanner.inspect_static(Path("sample.bin"), fd, st)
                 extended = scanner.inspect_static(Path("sample.bin"), fd, st, offline=True)
             self.assertIn(("limit", inspection.BINARY_GAP), original)
@@ -183,7 +184,7 @@ class ExtraInspection(unittest.TestCase):
     def test_oversize_is_never_treated_as_a_full_read(self):
         st = SimpleNamespace(st_mode=0o100644, st_size=scanner.LIMIT + 1)
         with patch.object(scanner, "_samples", return_value=(b"MZ", b"MZ", inspection.OVERSIZE)), \
-                patch.object(scanner.hearthprobe, "inspect_fd", return_value=[]), \
+                patch.object(hearthprobe, "inspect_fd", return_value=[]), \
                 patch.object(scanner, "_read_at") as read:
             findings = scanner.inspect_static(Path("large"), -1, st, offline=True)
         read.assert_not_called()
@@ -244,7 +245,7 @@ class ExtraInspection(unittest.TestCase):
         st = SimpleNamespace(st_mode=0o100600, st_size=scanner.BINARY_BUDGET + 1)
         with patch.object(scanner, "_samples", return_value=(b"MZ", b"sample", inspection.BINARY_GAP)), \
                 patch.object(scanner, "rules", side_effect=lambda p, data, m: [data.decode()]), \
-                patch.object(scanner.hearthprobe, "inspect_fd", return_value=[]), \
+                patch.object(hearthprobe, "inspect_fd", return_value=[]), \
                 patch.object(scanner, "_read_at", return_value=b"more") as read:
             old = scanner.inspect_static(Path("example"), -1, st)
             self.assertIn(("limit", inspection.BINARY_GAP), old)

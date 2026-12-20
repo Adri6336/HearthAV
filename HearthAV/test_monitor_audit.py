@@ -2,6 +2,8 @@
 """Monitor safety and recovery with inert temporary files and simulated workers."""
 import hashlib
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -13,6 +15,41 @@ import scanner
 
 
 class SessionStop(unittest.TestCase):
+    def test_non_scanning_response_import_defers_probe_until_worker_start(self):
+        source = Path(scanner.__file__).resolve().parent
+        code = """import sys
+sys.path.insert(0, sys.argv[1])
+import response, scanner
+assert "hearthprobe" not in sys.modules
+probe = scanner._load_probe()
+assert probe is sys.modules["hearthprobe"] and callable(probe.inspect_fd)
+"""
+        result = subprocess.run([sys.executable, "-IBS", "-c", code, source],
+                                capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_probe_load_overlaps_worker_and_stays_inside_deadline(self):
+        db = [(base+".cvd", ()) for base in ("main", "daily", "bytecode")]
+        for failure in (ImportError, TimeoutError):
+            with self.subTest(failure=failure):
+                child = Mock()
+                child.poll.return_value = None
+                clock = [500]
+                def load():
+                    spawn.assert_called_once()
+                    if failure is ImportError:
+                        raise ImportError("inspection module unavailable")
+                    clock[0] += 31
+                with patch.object(scanner, "database_stamp", return_value=db), \
+                        patch.object(scanner.subprocess, "Popen", return_value=child) as spawn, \
+                        patch.object(scanner.time, "monotonic", side_effect=lambda: clock[0]), \
+                        patch.object(scanner, "_load_probe", side_effect=load), \
+                        patch.object(scanner.Engine, "receive", side_effect=AssertionError("premature readiness")), \
+                        self.assertRaises(RuntimeError if failure is ImportError else TimeoutError):
+                    scanner.Engine(startup_timeout=30)
+                child.terminate.assert_called_once()
+                child.wait.assert_called_once_with(timeout=2)
+
     def test_requested_shutdown_during_loading_is_separate_from_failure(self):
         tasks = monitor.Queue()
         emit = Mock()

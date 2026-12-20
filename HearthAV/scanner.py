@@ -4,7 +4,6 @@ import contextlib
 import gzip
 import hashlib
 import zlib
-import hearthprobe
 import inspection
 import mountpolicy
 import functools
@@ -257,6 +256,12 @@ def database_stamp():
     return tuple(parts)
 
 
+def _load_probe():
+    """Keep read-only status and maintenance clients independent of parser startup."""
+    import hearthprobe
+    return hearthprobe
+
+
 class Engine:
     _daily = False
     _pattern = False
@@ -279,15 +284,17 @@ class Engine:
                     command, stdin=child, stderr=subprocess.DEVNULL if self._daily else None,
                     stdout=subprocess.DEVNULL, cwd=self.tmp.name,
                     env={"PATH": "/usr/bin:/bin", "LANG": "C", "TMPDIR": self.tmp.name})
-            if self._daily:
-                self.sock.settimeout(3)
-            else:
-                self.sock.settimeout(startup_timeout)
+            # The native child can load signatures while we initialize the
+            # Python parsers. Require both within the original startup budget.
+            deadline = time.monotonic() + (3 if self._daily else startup_timeout)
+            try:
+                _load_probe()
+            except (ImportError, SyntaxError) as exc:
+                raise RuntimeError("Could not load the inspection modules.") from exc
             if startup_check is not None:
                 # Observe monitor shutdown or a warm responder losing consent,
                 # its parent or memory headroom. Preserve the overall deadline.
                 import select
-                deadline = time.monotonic() + self.sock.gettimeout()
                 while True:
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
@@ -295,6 +302,10 @@ class Engine:
                     if select.select([self.sock], [], [], min(remaining, 1))[0]:
                         break
                     startup_check()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("ClamAV startup timed out")
+            self.sock.settimeout(remaining)
             reply = self.receive().split()
             if self._daily:
                 protocol = "READY-NDB" if self._pattern else "READY-HSB"
@@ -864,7 +875,7 @@ def _probe(path, fd, st, head, content, gap):
     """Translate optional parser output without exposing untrusted member names."""
     limits = []
     try:
-        reasons = hearthprobe.inspect_fd(path, fd, st, head, content, gap=gap, limits=limits)
+        reasons = _load_probe().inspect_fd(path, fd, st, head, content, gap=gap, limits=limits)
         hits = [("review", reason) for reason in reasons]
     except Exception:
         # A parser failure belongs to this file. Keep the independent signature pass.
@@ -908,12 +919,13 @@ def _static(path, fd, st, *, offline=False):
     if ((not archive_incomplete or complete_buffer)
             and not any(level == "review" for level, _ in findings)):
         probe_hits = _probe(path, fd, st, head, content, gap)
-    elif not gap and not incomplete(findings) and hearthprobe.has_archive_header(head):
+    elif not gap and not incomplete(findings):
         # A metadata review cannot establish coverage. Check the bounded
         # container parser without rerunning deeper heuristics on every view.
         try:
-            if (st.st_size > len(content)
-                    or hearthprobe.inspect_containers_and_carve(path, content)["limits"]):
+            probe = _load_probe()
+            if probe.has_archive_header(head) and (
+                    st.st_size > len(content) or probe.inspect_containers_and_carve(path, content)["limits"]):
                 findings.append(("limit", inspection.PROBE_PARTIAL))
         except Exception:
             findings.append(("error", inspection.PROBE_FAILED))
