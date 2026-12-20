@@ -43,3 +43,60 @@ journal per case and compare only like quantities.
   folders agree when a normal folder preference changes during setup.
   Keep the documented optional folder behavior. Explicit paths are
   the caller's choices.
+
+## First observations at bb5197d
+
+The initial matrix used 19 scenarios twice, once with explicit paths
+and once as the Quick scan selection. Each run invoked the CLI entry
+point in-process, used the real traversal of generated paths with a
+fixed directory failure where applicable, captured the merged output,
+and passed it to the desktop reader and completion handler with inert
+widgets. Read back the local Activity ledger, audit summary, triage and
+written report. All 38 exits matched the expected 0, 1 or 2. Audit
+and triage retained the same levels and gap counts. The history was
+consistent and the exported report excluded all fixture path, digest
+and raw scanner markers. A missing optional root was skipped as
+documented. Limits, errors and mixed findings on a returned inspection
+correctly selected an incomplete result.
+
+* **R1a.** A single read denial reported one file checked even though
+  inspection never opened it. One success plus a denial reported two.
+  The counters were updated before inspection. An interrupted worker
+  also advanced the checked counter before returning any result.
+  Separate returned inspections, partial results and unsuccessful
+  attempts in the final counts. An error or limit returned by a real
+  inspection can carry useful evidence and is a partial result.
+* **R1b.** Worker failure on the first file, following a review, or
+  following a signature yielded exit 2 and a recorded interruption.
+  The affected file had no failure row. With an earlier review on the
+  same file the export showed one review and zero gaps. Record a fixed
+  manual inspection failure for the stopped file alongside prior
+  observations. Preserve the original exception, exit and interruption
+  record. Report the storage failure as well if persistence fails.
+* **R2.** Both inaccessible-directory cases and the explicit missing
+  target hid the Activity button despite a saved error. Their last
+  line was the same as an empty folder's. All eight worker-interruption
+  runs lost the Activity shortcut. Six also had a warning the desktop
+  never mentioned. Keep the terminal diagnostic and the warning, even
+  if only some evidence was saved. Leave genuinely empty scans distinct.
+* **R3.** One partial ClamAV review and its accompanying error were
+  correctly represented by two gap-bearing rows. The export described
+  them as two incomplete checks. The Activity selection, direct event
+  advice and group advice gave ordinary review guidance without saying
+  that this check was incomplete. In a second fixture a review and
+  independent limit shared one file. Its representative had no gap
+  flag and its group advice omitted the separate gap. Keep all row
+  counts and individual classifications intact, label their units,
+  and distinguish a group's gaps from its representative's.
+* **R4.** A deterministic folder selection update between setup and
+  scanning returned a first list with a clean note and a second list
+  with a review note. The ledger bound the first selection, but the
+  actual inspection used only the second and returned 1. Resolve Quick
+  scan roots once and reuse that selection for both records and work.
+  Do not change explicit targets, optional absent roots or the rules
+  about which folders are eligible.
+
+Keep complete scans, actionable evidence, exact decisions, low-memory
+messages and ordinary cancellation behavior as comparison controls.
+The study deliberately excludes the engine's own policy, desktop
+rendering and installation behavior.
