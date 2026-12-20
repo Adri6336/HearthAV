@@ -266,3 +266,44 @@ class SteamSetup(unittest.TestCase):
                 self.assertEqual(prior.read_text(), IMAGE)
                 self.assertTrue(steam.DATABASE.is_dir())
                 self.assertFalse(trial.unit.exists())
+
+    def test_steam_preview_and_terminal_confirmation_disclose_home_access(self):
+        from contextlib import redirect_stdout
+        import setup_desktop as setup
+        import test_guided_recovery as guided
+        trial = guided.GuidedRecovery()
+        preflight, supported = setup.preflight, setup.supported
+        with trial.fixture("steam", installed=False), ExitStack() as stack:
+            enter = stack.enter_context
+            enter(patch.multiple(setup, preflight=preflight, supported=supported))
+            info = dict(ID="steamos", ID_LIKE="arch", PRETTY_NAME="SteamOS fixture")
+            enter(patch.object(setup.platform, "freedesktop_os_release", return_value=info))
+            enter(patch.object(setup.portable, "scanner_platform", return_value=dict(
+                architecture=True, python_compatible=True, sqlite_compatible=True, landlock_abi=7)))
+            enter(patch.object(setup.guard, "managed_generation", return_value=None))
+            exists, lexists = Path.exists, os.path.lexists
+            enter(patch.object(Path, "exists", lambda p: str(p) != "/run/ostree-booted" and exists(p)))
+            enter(patch.object(os.path, "lexists", lambda p: str(p) not in (
+                "/usr/lib/hearthav", "/usr/bin/hearthav") and lexists(p)))
+            trial.guide.message.side_effect = None
+            trial.guide.message.return_value = False  # Decline the install after reading the plan.
+            preview = SimpleNamespace(check=True, remove=False)
+            setup.executable.return_value = False
+            self.assertEqual(setup.execute(trial.guide, preview), 1)
+            self.assertIn("SteamOS needs Podman", trial.guide.message.call_args.args[0])
+            setup.executable.side_effect = lambda path: path == steam.PODMAN
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(setup.execute(trial.guide, preview), 0)
+            self.assertIn("No changes made", out.getvalue())
+            self.assertEqual(trial.perform(unified=True)[0], 1)
+            code, plan = trial.perform()
+            self.assertEqual(code, 0)
+            for text in (out.getvalue(), plan):
+                for detail in ("SteamOS fixture", "Podman", "home folder", "read and change",
+                               "quarantine", "offline", "online", "System monitoring is unavailable"):
+                    self.assertIn(detail, text)
+            subprocess.run.assert_not_called()
+            subprocess.check_output.assert_not_called()
+            trial.launch.assert_not_called()
+            setup.admin_core.assert_not_called()
+            self.assertFalse(any(p.exists() for p in (trial.app, trial.menu, trial.unit, steam.DATABASE)))
