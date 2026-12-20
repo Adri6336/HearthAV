@@ -291,6 +291,16 @@ impl Evidence {
             return Level::Observe;
         }
 
+        // Cloud infrastructure may also offer ordinary DNS and time
+        // services. A sensitive address by itself cannot identify a metadata
+        // transaction. The private control-plane roster covers TCP only.
+        if (self.endpoint == Some(METADATA)
+            && (s.protocol != 6 || !matches!(s.port, 80 | 443 | 8080)))
+            || (self.endpoint == Some(CONTROL) && s.protocol != 6)
+        {
+            return Level::Observe;
+        }
+
         // Every elevated level has a separate, current local corroborator.
         // A statistical pattern, parser error, remote reply, name or package
         // classification by itself can never authorize a response.

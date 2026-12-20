@@ -70,7 +70,9 @@ These are ceilings. Higher levels require a matching exec image and cgroup,
 an outbound socket cookie, and a current enrolled desktop identity. Verified
 management, remote access, resolver, VPN and cloud service roles, changes in
 effective credentials, worker senders and received descriptors are limited
-to observation. Single heuristics and historical matches cannot authorize an
+to observation. Metadata address findings qualify for action only on TCP
+ports 80, 443 and 8080. Private control-plane services qualify only over
+TCP. Single heuristics and historical matches cannot authorize an
 action. The four delivery lanes each hold 64 records. They protect higher
 levels under pressure and coalesce repeated actions.
 
