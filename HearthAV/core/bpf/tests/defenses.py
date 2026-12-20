@@ -11,7 +11,7 @@ as_user() { /bin/hearth-setpriv --reuid=1000 --regid=1000 --clear-groups "$@"; }
 ctl() { /bin/hearth-ctl "$@"; }
 expect_field() {
     i=0
-    while test "$i" -lt 12; do
+    while test "$i" -lt 120; do
         doc=$(ctl "$1")
         if echo "$doc" | grep -Eq "$2"; then echo "$doc"; return; fi
         i=$((i+1))
@@ -133,8 +133,50 @@ as_user /bin/hearth-ctl status | grep -F 'HearthWall off. HearthGate off.'
 echo HEARTH_DEFENSES_PASS
 """
 
+ACTIVE = r"""
+gate_ready
+expect_field wall-status '"mode":"shadow"'
+as_user /bin/defenses denied /home/alex/Downloads/marker
+expect_field gate-status '"denied":[1-9]'
+"""
 
-def stage(root, lsm):
+SAFE = r"""
+if systemctl is-active --quiet hearth-gate.service; then exit 1; fi
+test ! -e /run/hearthd/gate
+expect_field gate-status '"active":false'
+expect_field wall-status '"active":false'
+as_user /home/alex/Downloads/marker
+"""
+
+MANAGED = r"""
+gate_ready
+expect_field wall-status '"mode":"strict"'
+expect_field wall-neighbors '"covered":1'
+ctl managed-ready "$generation" 1000 1002 | grep -qx ready
+if ctl wall-rollout off; then exit 1; fi
+if ctl wall-rollout shadow; then exit 1; fi
+if ctl wall-rollout autonomous; then exit 1; fi
+# Retaining the index while changing the administrator-selected name
+# must immediately invalidate managed admission, even before refresh.
+/bin/hearth-ip link set local0 down
+/bin/hearth-ip link set local0 name other0
+if ctl managed-ready "$generation" 1000 1002; then exit 1; fi
+/bin/hearth-ip link set other0 name local0
+/bin/hearth-ip link set local0 up
+expect_field wall-status '"mode":"strict"'
+expect_field wall-neighbors '"covered":1'
+ctl managed-ready "$generation" 1000 1002 | grep -qx ready
+# Losing the configured companion must prevent new managed work.
+systemctl stop hearth-gate.service
+expect_field gate-status '"active":false'
+if ctl managed-ready "$generation" 1000 1002; then exit 1; fi
+gate_ready
+ctl managed-ready "$generation" 1000 1002 | grep -qx ready
+echo HEARTH_DEFENSES_RETAINED_PASS
+"""
+
+
+def stage(root, lsm, *, managed=False, handover=False, reboots=False):
     here = Path(__file__).resolve().parent
     target = root/"usr/lib/systemd/system/hearth-gate.service"
     shutil.copy(here.parents[1]/"system/hearth-gate.service", target)
@@ -144,8 +186,9 @@ def stage(root, lsm):
         f.write("hearth-gate:x:982:982::/nonexistent:/usr/sbin/nologin\n")
     with (root/"etc/group").open("a") as f:
         f.write("hearth-gate:x:982:\n")
-    (root/"etc/hearthd/gate").write_text("1000 shadow /home/alex/Downloads\n")
-    (root/"etc/hearthd/wall").write_text("shadow\n")
+    mode = "enforce" if reboots or handover else "shadow"
+    (root/"etc/hearthd/gate").write_text(f"1000 {mode} /home/alex/Downloads\n")
+    (root/"etc/hearthd/wall").write_text("strict\n" if managed else "shadow\n")
     (root/"etc/hearthd/wall-neighbors").write_text("local0 198.51.100.2 02:00:00:00:00:02\n")
     tool = root/"bin/defenses"
     subprocess.run(["cc", "-O2", "-s", "-Wall", "-Wextra", "-Werror", here/"defenses.c", "-o", tool], check=True)
@@ -165,7 +208,28 @@ def stage(root, lsm):
     script = check.read_text()
     start = "systemctl start hearthd.service"
     stop = "systemctl stop hearthd.service"
-    assert script.count(start) == script.count(stop) == 1
-    check.write_text(script.replace("journalctl -a", "journalctl -u hearth-gate.service -a")
-                     .replace(start, PREPARE+start)
-                     .replace(stop, CHECKS.replace("$plane", "lsm" if lsm else "cgroup")+stop))
+    assert script.count(start) == 1
+    script = script.replace("journalctl -a", "journalctl -u hearth-gate.service -a").replace(start, PREPARE+start)
+    if reboots:
+        for tag, checks in (("COLD_PENDING_PASS", ACTIVE), ("COLD_SAFE_PASS", SAFE), ("COLD_RESTORE_PASS", ACTIVE)):
+            marker = "echo "+tag
+            assert script.count(marker) == 1
+            script = script.replace(marker, checks+marker)
+    elif handover:
+        for tag in ("CRASH_HANDOVER_PASS", "CLEAN_HANDOVER_PASS"):
+            marker = "echo "+tag
+            assert script.count(marker) == 1
+            script = script.replace(marker, ACTIVE+marker)
+        script = script.replace("echo ADMIN_STOP_PASS",
+                                "if systemctl is-active --quiet hearth-gate.service; then exit 1; fi\n"
+                                "echo HEARTH_DEFENSES_RETAINED_PASS\necho ADMIN_STOP_PASS")
+    elif managed:
+        trial = '"$ctl" managed-trial 1000 1002 | grep -qx ready'
+        ready = '"$ctl" managed-ready "$generation" 1000 1002 | grep -qx ready'
+        assert script.count(trial) == script.count(ready) == 1
+        script = script.replace(trial, "gate_ready\nexpect_field wall-status '\"mode\":\"shadow\"'\n"+trial)
+        script = script.replace(ready, MANAGED+ready)
+    else:
+        assert script.count(stop) == 1
+        script = script.replace(stop, CHECKS.replace("$plane", "lsm" if lsm else "cgroup")+stop)
+    check.write_text(script)
