@@ -609,7 +609,13 @@ mod tests {
         );
         assert_eq!(sam.get("denied"), Some(&json!(0)));
         assert_eq!(sam.get("healthy"), Some(&json!(false)));
-        assert_eq!(gate.status_for(2000), Gate::default().status_for(2000));
+        let off = json!({
+            "configured":false, "active":false, "healthy":false, "mode":"off",
+            "scopes":0, "checked":0, "denied":0, "reviews":0,
+            "incomplete":0, "timeouts":0,
+        });
+        assert_eq!(gate.status_for(2000), off);
+        assert_eq!(Gate::default().status_for(2000), off);
         assert!(gate.reverse("09").is_err());
         assert!(gate.reverse("10").is_err());
         assert_eq!(gate.reverse("9")?, "queued");
