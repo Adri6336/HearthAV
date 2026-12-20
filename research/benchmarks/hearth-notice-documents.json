@@ -1,0 +1,1508 @@
+{
+  "design": "Fedora 45 headless KVM. Synthetic fixtures from the guest document study with a receiver on the dedicated guest user bus. No actual screen, audio, socket traps or user data. Delay in ms applies only to review acknowledgements. Urgent times start at the ready signal, before the parent reads its first generated note. Observed time includes a 150 ms quiet interval. Both build orders, 40 sessions. Accepted calls do not establish delivery to a human. No comparisons of actual incident frequency.",
+  "original": "4e7fe92",
+  "candidate": "5d10b31",
+  "harness": {
+    "guest_documents.py": "dcfc2e2aeec43b6e8a57cea14d700b00285a762bc6ebf63dedf8ecdbb1ace4d8",
+    "guest_notice_documents.py": "ad0ae75a7ca49e2ab738a15417c3da193d891bd86e35eb635792342ef008e8e6",
+    "guest_notice.py": "49e029d672cc82d40247daa604f4001ef4cf4a5b2946804bee1922336abb9b71"
+  },
+  "sessions": [
+    {
+      "activity": {
+        "reviews": 0,
+        "rows": 0,
+        "urgent": 0
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 0,
+      "background": false,
+      "counter_major": 0,
+      "delay": 0,
+      "document_reviews": 0,
+      "issues": [],
+      "library": 96,
+      "major_requests": 0,
+      "notifications_observed": {},
+      "observed_ms": 151.018,
+      "overlap": [
+        0,
+        0
+      ],
+      "partition": "discovery",
+      "reads": 0,
+      "session_ms": 368.4,
+      "signals": 0,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "metadata",
+      "unique_document": 0,
+      "unique_major": 0,
+      "urgent_at_ms": [],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 0.45
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 1,
+        "urgent": 0
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 1,
+      "background": false,
+      "counter_major": 0,
+      "delay": 0,
+      "document_reviews": 2,
+      "issues": [],
+      "library": 12,
+      "major_requests": 0,
+      "notifications_observed": {
+        "review": 1
+      },
+      "observed_ms": 164.132,
+      "overlap": [
+        1,
+        1
+      ],
+      "partition": "discovery",
+      "reads": 1,
+      "session_ms": 372.55,
+      "signals": 2,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "lookup",
+      "unique_document": 1,
+      "unique_major": 0,
+      "urgent_at_ms": [],
+      "verified": true,
+      "watched": 12,
+      "work_ms": 0.23
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 2,
+      "background": false,
+      "counter_major": 1,
+      "delay": 0,
+      "document_reviews": 12,
+      "issues": [],
+      "library": 96,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 182.328,
+      "overlap": [
+        0,
+        12
+      ],
+      "partition": "discovery",
+      "reads": 12,
+      "session_ms": 400.14,
+      "signals": 12,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "catalog",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        21.389
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 1.46
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 47,
+      "audio_calls": 2,
+      "background": false,
+      "counter_major": 1,
+      "delay": 0,
+      "document_reviews": 96,
+      "issues": [],
+      "library": 96,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 251.714,
+      "overlap": [
+        48,
+        48
+      ],
+      "partition": "discovery",
+      "reads": 96,
+      "session_ms": 479.75,
+      "signals": 96,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "index",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        26.524
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 11.23
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 38,
+      "audio_calls": 2,
+      "background": false,
+      "counter_major": 1,
+      "delay": 0,
+      "document_reviews": 96,
+      "issues": [],
+      "library": 96,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 242.793,
+      "overlap": [
+        48,
+        48
+      ],
+      "partition": "discovery",
+      "reads": 96,
+      "session_ms": 462.88,
+      "signals": 96,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "archive",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        21.876
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 12.2
+    },
+    {
+      "activity": {
+        "reviews": 0,
+        "rows": 0,
+        "urgent": 0
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 0,
+      "background": true,
+      "counter_major": 0,
+      "delay": 0,
+      "document_reviews": 0,
+      "issues": [],
+      "library": 96,
+      "major_requests": 0,
+      "notifications_observed": {},
+      "observed_ms": 151.326,
+      "overlap": [
+        0,
+        0
+      ],
+      "partition": "discovery",
+      "reads": 0,
+      "session_ms": 370.18,
+      "signals": 0,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "metadata",
+      "unique_document": 0,
+      "unique_major": 0,
+      "urgent_at_ms": [],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 0.76
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 1,
+        "urgent": 0
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 1,
+      "background": true,
+      "counter_major": 0,
+      "delay": 0,
+      "document_reviews": 2,
+      "issues": [],
+      "library": 12,
+      "major_requests": 0,
+      "notifications_observed": {
+        "review": 1
+      },
+      "observed_ms": 154.594,
+      "overlap": [
+        1,
+        1
+      ],
+      "partition": "discovery",
+      "reads": 1,
+      "session_ms": 365.71,
+      "signals": 2,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "lookup",
+      "unique_document": 1,
+      "unique_major": 0,
+      "urgent_at_ms": [],
+      "verified": true,
+      "watched": 12,
+      "work_ms": 0.26
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 3,
+      "audio_calls": 2,
+      "background": true,
+      "counter_major": 1,
+      "delay": 0,
+      "document_reviews": 14,
+      "issues": [],
+      "library": 96,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 180.484,
+      "overlap": [
+        0,
+        12
+      ],
+      "partition": "discovery",
+      "reads": 12,
+      "session_ms": 394.86,
+      "signals": 14,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "catalog",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        19.336
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 2.45
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 36,
+      "audio_calls": 2,
+      "background": true,
+      "counter_major": 1,
+      "delay": 0,
+      "document_reviews": 96,
+      "issues": [],
+      "library": 96,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 233.799,
+      "overlap": [
+        48,
+        48
+      ],
+      "partition": "discovery",
+      "reads": 96,
+      "session_ms": 455.31,
+      "signals": 96,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "index",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        16.215
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 6.15
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 36,
+      "audio_calls": 2,
+      "background": true,
+      "counter_major": 1,
+      "delay": 0,
+      "document_reviews": 96,
+      "issues": [],
+      "library": 96,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 236.798,
+      "overlap": [
+        48,
+        48
+      ],
+      "partition": "discovery",
+      "reads": 96,
+      "session_ms": 457.48,
+      "signals": 96,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "archive",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        21.129
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 13.86
+    },
+    {
+      "activity": {
+        "reviews": 0,
+        "rows": 0,
+        "urgent": 0
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 0,
+      "background": true,
+      "counter_major": 0,
+      "delay": 0,
+      "document_reviews": 0,
+      "issues": [],
+      "library": 144,
+      "major_requests": 0,
+      "notifications_observed": {},
+      "observed_ms": 151.317,
+      "overlap": [
+        0,
+        0
+      ],
+      "partition": "validation",
+      "reads": 0,
+      "session_ms": 383.96,
+      "signals": 0,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "metadata",
+      "unique_document": 0,
+      "unique_major": 0,
+      "urgent_at_ms": [],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 0.69
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 1,
+        "urgent": 0
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 1,
+      "background": true,
+      "counter_major": 0,
+      "delay": 0,
+      "document_reviews": 2,
+      "issues": [],
+      "library": 20,
+      "major_requests": 0,
+      "notifications_observed": {
+        "review": 1
+      },
+      "observed_ms": 154.732,
+      "overlap": [
+        1,
+        1
+      ],
+      "partition": "validation",
+      "reads": 1,
+      "session_ms": 369.24,
+      "signals": 2,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "lookup",
+      "unique_document": 1,
+      "unique_major": 0,
+      "urgent_at_ms": [],
+      "verified": true,
+      "watched": 20,
+      "work_ms": 0.23
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 2,
+      "background": true,
+      "counter_major": 1,
+      "delay": 0,
+      "document_reviews": 14,
+      "issues": [],
+      "library": 144,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 175.129,
+      "overlap": [
+        0,
+        20
+      ],
+      "partition": "validation",
+      "reads": 20,
+      "session_ms": 412.1,
+      "signals": 14,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "catalog",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        14.528
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 2.1
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 40,
+      "audio_calls": 2,
+      "background": true,
+      "counter_major": 1,
+      "delay": 0,
+      "document_reviews": 96,
+      "issues": [],
+      "library": 144,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 237.036,
+      "overlap": [
+        48,
+        48
+      ],
+      "partition": "validation",
+      "reads": 144,
+      "session_ms": 462.21,
+      "signals": 96,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "index",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        20.115
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 12.85
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 27,
+      "audio_calls": 2,
+      "background": true,
+      "counter_major": 1,
+      "delay": 0,
+      "document_reviews": 96,
+      "issues": [],
+      "library": 144,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 245.653,
+      "overlap": [
+        48,
+        48
+      ],
+      "partition": "validation",
+      "reads": 144,
+      "session_ms": 476.09,
+      "signals": 96,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "archive",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        21.609
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 18.19
+    },
+    {
+      "activity": {
+        "reviews": 0,
+        "rows": 0,
+        "urgent": 0
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 0,
+      "background": false,
+      "counter_major": 0,
+      "delay": 0,
+      "document_reviews": 0,
+      "issues": [],
+      "library": 144,
+      "major_requests": 0,
+      "notifications_observed": {},
+      "observed_ms": 151.361,
+      "overlap": [
+        0,
+        0
+      ],
+      "partition": "validation",
+      "reads": 0,
+      "session_ms": 369.89,
+      "signals": 0,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "metadata",
+      "unique_document": 0,
+      "unique_major": 0,
+      "urgent_at_ms": [],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 0.71
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 1,
+        "urgent": 0
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 1,
+      "background": false,
+      "counter_major": 0,
+      "delay": 0,
+      "document_reviews": 2,
+      "issues": [],
+      "library": 20,
+      "major_requests": 0,
+      "notifications_observed": {
+        "review": 1
+      },
+      "observed_ms": 163.179,
+      "overlap": [
+        1,
+        1
+      ],
+      "partition": "validation",
+      "reads": 1,
+      "session_ms": 389.3,
+      "signals": 2,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "lookup",
+      "unique_document": 1,
+      "unique_major": 0,
+      "urgent_at_ms": [],
+      "verified": true,
+      "watched": 20,
+      "work_ms": 0.25
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 2,
+      "background": false,
+      "counter_major": 1,
+      "delay": 0,
+      "document_reviews": 14,
+      "issues": [],
+      "library": 144,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 190.533,
+      "overlap": [
+        0,
+        20
+      ],
+      "partition": "validation",
+      "reads": 20,
+      "session_ms": 408.64,
+      "signals": 14,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "catalog",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        24.595
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 2.24
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 50,
+      "audio_calls": 2,
+      "background": false,
+      "counter_major": 1,
+      "delay": 0,
+      "document_reviews": 96,
+      "issues": [],
+      "library": 144,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 249.096,
+      "overlap": [
+        48,
+        48
+      ],
+      "partition": "validation",
+      "reads": 144,
+      "session_ms": 479.9,
+      "signals": 96,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "index",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        23.656
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 9.84
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 36,
+      "audio_calls": 2,
+      "background": false,
+      "counter_major": 1,
+      "delay": 0,
+      "document_reviews": 96,
+      "issues": [],
+      "library": 144,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 245.904,
+      "overlap": [
+        48,
+        48
+      ],
+      "partition": "validation",
+      "reads": 144,
+      "session_ms": 501.18,
+      "signals": 96,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "archive",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        22.174
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 15.82
+    },
+    {
+      "activity": {
+        "reviews": 0,
+        "rows": 0,
+        "urgent": 0
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 0,
+      "background": true,
+      "counter_major": 0,
+      "delay": 1400,
+      "document_reviews": 0,
+      "issues": [],
+      "library": 96,
+      "major_requests": 0,
+      "notifications_observed": {},
+      "observed_ms": 151.053,
+      "overlap": [
+        0,
+        0
+      ],
+      "partition": "discovery",
+      "reads": 0,
+      "session_ms": 373.19,
+      "signals": 0,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "metadata",
+      "unique_document": 0,
+      "unique_major": 0,
+      "urgent_at_ms": [],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 0.48
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 1,
+        "urgent": 0
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 1,
+      "background": true,
+      "counter_major": 0,
+      "delay": 1400,
+      "document_reviews": 2,
+      "issues": [],
+      "library": 12,
+      "major_requests": 0,
+      "notifications_observed": {
+        "review": 1
+      },
+      "observed_ms": 155.736,
+      "overlap": [
+        1,
+        1
+      ],
+      "partition": "discovery",
+      "reads": 1,
+      "session_ms": 1624.92,
+      "signals": 2,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "lookup",
+      "unique_document": 1,
+      "unique_major": 0,
+      "urgent_at_ms": [],
+      "verified": true,
+      "watched": 12,
+      "work_ms": 0.29
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 2,
+      "background": true,
+      "counter_major": 1,
+      "delay": 1400,
+      "document_reviews": 10,
+      "issues": [],
+      "library": 96,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 170.012,
+      "overlap": [
+        0,
+        12
+      ],
+      "partition": "discovery",
+      "reads": 12,
+      "session_ms": 1648.04,
+      "signals": 10,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "catalog",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        15.573
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 2.2
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 39,
+      "audio_calls": 2,
+      "background": true,
+      "counter_major": 1,
+      "delay": 1400,
+      "document_reviews": 96,
+      "issues": [],
+      "library": 96,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 237.781,
+      "overlap": [
+        48,
+        48
+      ],
+      "partition": "discovery",
+      "reads": 96,
+      "session_ms": 1645.63,
+      "signals": 96,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "index",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        19.113
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 11.31
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 40,
+      "audio_calls": 2,
+      "background": true,
+      "counter_major": 1,
+      "delay": 1400,
+      "document_reviews": 96,
+      "issues": [],
+      "library": 96,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 243.696,
+      "overlap": [
+        48,
+        48
+      ],
+      "partition": "discovery",
+      "reads": 96,
+      "session_ms": 1637.32,
+      "signals": 96,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "archive",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        22.002
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 14.95
+    },
+    {
+      "activity": {
+        "reviews": 0,
+        "rows": 0,
+        "urgent": 0
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 0,
+      "background": false,
+      "counter_major": 0,
+      "delay": 1400,
+      "document_reviews": 0,
+      "issues": [],
+      "library": 96,
+      "major_requests": 0,
+      "notifications_observed": {},
+      "observed_ms": 151.102,
+      "overlap": [
+        0,
+        0
+      ],
+      "partition": "discovery",
+      "reads": 0,
+      "session_ms": 370.8,
+      "signals": 0,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "metadata",
+      "unique_document": 0,
+      "unique_major": 0,
+      "urgent_at_ms": [],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 0.55
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 1,
+        "urgent": 0
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 1,
+      "background": false,
+      "counter_major": 0,
+      "delay": 1400,
+      "document_reviews": 2,
+      "issues": [],
+      "library": 12,
+      "major_requests": 0,
+      "notifications_observed": {
+        "review": 1
+      },
+      "observed_ms": 1563.853,
+      "overlap": [
+        1,
+        1
+      ],
+      "partition": "discovery",
+      "reads": 1,
+      "session_ms": 1783.6,
+      "signals": 2,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "lookup",
+      "unique_document": 1,
+      "unique_major": 0,
+      "urgent_at_ms": [],
+      "verified": true,
+      "watched": 12,
+      "work_ms": 0.2
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 1,
+      "audio_calls": 2,
+      "background": false,
+      "counter_major": 1,
+      "delay": 1400,
+      "document_reviews": 8,
+      "issues": [],
+      "library": 96,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 1579.405,
+      "overlap": [
+        0,
+        12
+      ],
+      "partition": "discovery",
+      "reads": 12,
+      "session_ms": 1797.2,
+      "signals": 8,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "catalog",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        1422.514
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 1.34
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 41,
+      "audio_calls": 2,
+      "background": false,
+      "counter_major": 1,
+      "delay": 1400,
+      "document_reviews": 96,
+      "issues": [],
+      "library": 96,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 1645.806,
+      "overlap": [
+        48,
+        48
+      ],
+      "partition": "discovery",
+      "reads": 96,
+      "session_ms": 1861.89,
+      "signals": 96,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "index",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        1423.129
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 6.61
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 41,
+      "audio_calls": 2,
+      "background": false,
+      "counter_major": 1,
+      "delay": 1400,
+      "document_reviews": 96,
+      "issues": [],
+      "library": 96,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 1645.888,
+      "overlap": [
+        48,
+        48
+      ],
+      "partition": "discovery",
+      "reads": 96,
+      "session_ms": 1871.15,
+      "signals": 96,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "archive",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        1424.048
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 12.81
+    },
+    {
+      "activity": {
+        "reviews": 0,
+        "rows": 0,
+        "urgent": 0
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 0,
+      "background": false,
+      "counter_major": 0,
+      "delay": 1400,
+      "document_reviews": 0,
+      "issues": [],
+      "library": 144,
+      "major_requests": 0,
+      "notifications_observed": {},
+      "observed_ms": 151.281,
+      "overlap": [
+        0,
+        0
+      ],
+      "partition": "validation",
+      "reads": 0,
+      "session_ms": 371.48,
+      "signals": 0,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "metadata",
+      "unique_document": 0,
+      "unique_major": 0,
+      "urgent_at_ms": [],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 0.69
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 1,
+        "urgent": 0
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 1,
+      "background": false,
+      "counter_major": 0,
+      "delay": 1400,
+      "document_reviews": 2,
+      "issues": [],
+      "library": 20,
+      "major_requests": 0,
+      "notifications_observed": {
+        "review": 1
+      },
+      "observed_ms": 1565.917,
+      "overlap": [
+        1,
+        1
+      ],
+      "partition": "validation",
+      "reads": 1,
+      "session_ms": 1777.57,
+      "signals": 2,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "lookup",
+      "unique_document": 1,
+      "unique_major": 0,
+      "urgent_at_ms": [],
+      "verified": true,
+      "watched": 20,
+      "work_ms": 0.24
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 1,
+      "audio_calls": 2,
+      "background": false,
+      "counter_major": 1,
+      "delay": 1400,
+      "document_reviews": 16,
+      "issues": [],
+      "library": 144,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 1590.517,
+      "overlap": [
+        0,
+        20
+      ],
+      "partition": "validation",
+      "reads": 20,
+      "session_ms": 1816.18,
+      "signals": 16,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "catalog",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        1425.152
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 3.15
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 44,
+      "audio_calls": 2,
+      "background": false,
+      "counter_major": 1,
+      "delay": 1400,
+      "document_reviews": 96,
+      "issues": [],
+      "library": 144,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 1646.983,
+      "overlap": [
+        48,
+        48
+      ],
+      "partition": "validation",
+      "reads": 144,
+      "session_ms": 1870.93,
+      "signals": 96,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "index",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        1421.956
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 9.89
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 44,
+      "audio_calls": 2,
+      "background": false,
+      "counter_major": 1,
+      "delay": 1400,
+      "document_reviews": 96,
+      "issues": [],
+      "library": 144,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 1646.651,
+      "overlap": [
+        48,
+        48
+      ],
+      "partition": "validation",
+      "reads": 144,
+      "session_ms": 1874.47,
+      "signals": 96,
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "task": "archive",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        1423.052
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 16.26
+    },
+    {
+      "activity": {
+        "reviews": 0,
+        "rows": 0,
+        "urgent": 0
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 0,
+      "background": true,
+      "counter_major": 0,
+      "delay": 1400,
+      "document_reviews": 0,
+      "issues": [],
+      "library": 144,
+      "major_requests": 0,
+      "notifications_observed": {},
+      "observed_ms": 151.228,
+      "overlap": [
+        0,
+        0
+      ],
+      "partition": "validation",
+      "reads": 0,
+      "session_ms": 390.24,
+      "signals": 0,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "metadata",
+      "unique_document": 0,
+      "unique_major": 0,
+      "urgent_at_ms": [],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 0.69
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 1,
+        "urgent": 0
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 1,
+      "background": true,
+      "counter_major": 0,
+      "delay": 1400,
+      "document_reviews": 2,
+      "issues": [],
+      "library": 20,
+      "major_requests": 0,
+      "notifications_observed": {
+        "review": 1
+      },
+      "observed_ms": 154.632,
+      "overlap": [
+        1,
+        1
+      ],
+      "partition": "validation",
+      "reads": 1,
+      "session_ms": 1640.08,
+      "signals": 2,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "lookup",
+      "unique_document": 1,
+      "unique_major": 0,
+      "urgent_at_ms": [],
+      "verified": true,
+      "watched": 20,
+      "work_ms": 0.33
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 0,
+      "audio_calls": 2,
+      "background": true,
+      "counter_major": 1,
+      "delay": 1400,
+      "document_reviews": 16,
+      "issues": [],
+      "library": 144,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 176.806,
+      "overlap": [
+        0,
+        20
+      ],
+      "partition": "validation",
+      "reads": 20,
+      "session_ms": 1642.77,
+      "signals": 16,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "catalog",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        15.692
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 2.1
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 39,
+      "audio_calls": 2,
+      "background": true,
+      "counter_major": 1,
+      "delay": 1400,
+      "document_reviews": 96,
+      "issues": [],
+      "library": 144,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 235.036,
+      "overlap": [
+        48,
+        48
+      ],
+      "partition": "validation",
+      "reads": 144,
+      "session_ms": 1634.69,
+      "signals": 96,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "index",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        17.316
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 11.63
+    },
+    {
+      "activity": {
+        "reviews": 1,
+        "rows": 2,
+        "urgent": 1
+      },
+      "attribution_timeouts": 36,
+      "audio_calls": 2,
+      "background": true,
+      "counter_major": 1,
+      "delay": 1400,
+      "document_reviews": 96,
+      "issues": [],
+      "library": 144,
+      "major_requests": 1,
+      "notifications_observed": {
+        "major": 1,
+        "review": 1
+      },
+      "observed_ms": 248.69,
+      "overlap": [
+        48,
+        48
+      ],
+      "partition": "validation",
+      "reads": 144,
+      "session_ms": 1641.86,
+      "signals": 96,
+      "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+      "task": "archive",
+      "unique_document": 1,
+      "unique_major": 1,
+      "urgent_at_ms": [
+        21.921
+      ],
+      "verified": true,
+      "watched": 48,
+      "work_ms": 24.86
+    }
+  ]
+}
