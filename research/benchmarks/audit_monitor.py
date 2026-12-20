@@ -1,0 +1,170 @@
+#!/usr/bin/python3 -IB
+# SPDX-License-Identifier: GPL-2.0-only
+"""One local live-scanner trial using only a private synthetic inbox."""
+import argparse
+from collections import Counter
+from contextlib import closing, redirect_stdout
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import resource
+import sys
+import tempfile
+import threading
+import time
+
+
+def distribution(seconds):
+    ordered = sorted(seconds)
+    return {str(p): round(1000 * ordered[math.ceil(len(ordered) * p / 100) - 1], 3)
+            for p in (50, 95, 100)}
+
+
+def fixture(stage, count):
+    from audit_controls import zipped
+    eicar = (b"X5O!P%@AP[4" + bytes([92]) + b"PZX54(P^)7CC)7}$" +
+             b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
+    controls = (eicar, zipped("control.txt", eicar), zipped("test.zip", zipped("control.txt", eicar)))
+    expected, fingerprint = {}, hashlib.sha256()
+    files = []
+    for i in range(count):
+        block, position = divmod(i, 16)
+        text = f"Meeting note {i}. Please remember the library books.\n".encode()
+        data = text * (1 + i % 17)
+        suffix = ".txt"
+        if position == 7:
+            depth = block % 3
+            data = controls[depth]
+            if depth:
+                suffix = ".zip"
+        path = stage / f"sample-{i:05d}{suffix}"
+        path.write_bytes(data)
+        files.append(path)
+        digest = hashlib.sha256(data).digest()
+        fingerprint.update(path.name.encode() + b"\0" + digest)
+        if position == 7:
+            expected[path.name] = digest.hex()
+    return files, expected, fingerprint.hexdigest()
+
+
+def trial(home, args):
+    # Bind HOME before importing any application module. Never attach to
+    # the logged-in user's settings, desktop, inbox, processes or services.
+    os.environ.clear()
+    os.environ.update(HOME=str(home), PATH="/usr/bin:/bin", LANG="C.UTF-8")
+    sys.path[:0] = [str(Path(__file__).resolve().parent), str(args.source.resolve(strict=True))]
+    import events
+    import monitor
+    import scanner
+    if scanner.HOME != home or scanner.DESKTOP_INSTALL or not scanner.STATE.is_relative_to(home):
+        raise RuntimeError("Use a source checkout and a fresh private home")
+    inbox, stage = home / "inbox", home / "new"
+    inbox.mkdir()
+    stage.mkdir()
+    files, expected, fingerprint = fixture(stage, args.files)
+    arrivals, matches, completed = {}, {}, {}
+    errors = []
+    db = scanner.database_stamp()
+
+    class TimedLog(events.Log):
+        def emit(self, level, path, reason, sha="", **kw):
+            saved = super().emit(level, path, reason, sha, **kw)
+            if level == "match" and saved is not False:
+                matches.setdefault(Path(path).name, time.monotonic())
+            return saved
+
+    with closing(TimedLog()) as log:
+        session = monitor.Monitor(log, [inbox], [], startup=(), processes=False, deception_enabled=False)
+        check = session.worker.check
+
+        def timed(path, engine):
+            check(path, engine)
+            completed.setdefault(path.name, time.monotonic())
+
+        session.worker.check = timed
+
+        def run():
+            try:
+                session.run()
+            except BaseException as exc:
+                errors.append(exc)
+
+        def wait_for(condition):
+            until = time.monotonic() + 180
+            while not condition():
+                if errors:
+                    raise errors[0]
+                if not thread.is_alive() or time.monotonic() > until:
+                    raise RuntimeError(f"Monitor exited or stalled after {len(completed)} files")
+                time.sleep(.005)
+
+        thread = threading.Thread(target=run, daemon=True)
+        start = time.monotonic()
+        thread.start()
+        try:
+            wait_for(lambda: session.watch_checked and session.worker.phase == "Monitoring"
+                     and session.worker.summary()[2] == 1 and not session.sweeps)
+            ready = time.monotonic()
+            for path in files:
+                target = inbox / path.name
+                arrivals[path.name] = time.monotonic()
+                path.rename(target)
+                if args.interval_ms:
+                    time.sleep(args.interval_ms / 1000)
+            wait_for(lambda: len(completed) == len(files) and not session.tasks.load()[1]
+                     and not session.quick.pending)
+        finally:
+            session.stop = True
+            session.reviews.set()
+            thread.join(timeout=12)
+        if errors:
+            raise errors[0]
+        if thread.is_alive() or session.worker.is_alive() or session.quick.is_alive():
+            raise RuntimeError("Monitor did not stop cleanly")
+        counts, engine, generations = session.worker.summary()
+        rows = list(log.db.execute("SELECT level,path,sha,reason FROM events ORDER BY id"))
+        ledger = log.integrity()
+    recorded = {Path(os.fsdecode(p)).name: sha for level, p, sha, _ in rows if level == "match"}
+    if (not ledger["valid"] or session.worker.request_id or session.worker.responder is not None
+            or scanner.database_stamp() != db or generations != 1 or engine.get("on_demand")
+            or session.event_losses or session.quick.dropped or session.coverage_errors
+            or completed.keys() != arrivals.keys() or matches.keys() != expected.keys()
+            or recorded != expected or counts.get("checked") != len(files)
+            or len(recorded) != sum(level == "match" for level, *_ in rows)
+            or any(level in ("error", "limit") for level, *_ in rows) or counts.get("unknown")
+            or any(not (inbox / name).is_file() for name in arrivals)):
+        raise RuntimeError(f"One or more controls failed. {counts=} {len(matches)=} {len(recorded)=}")
+    span = max(completed.values()) - min(arrivals.values())
+    report = dict(files=len(files), corpus_sha256=fingerprint, interval_ms=args.interval_ms,
+                  engine=engine, ready_s=round(ready - start, 3), elapsed_s=round(span, 3),
+                  files_per_s=round(len(files) / span, 2), scan=counts,
+                  ledger=Counter(level for level, *_ in rows),
+                  directory_reviews=sum(level == "review" and os.fsdecode(p) == str(inbox)
+                                        for level, p, *_ in rows),
+                  ledger_match_ms=distribution(t - arrivals[n] for n, t in matches.items()),
+                  full_check_ms=distribution(t - arrivals[n] for n, t in completed.items()))
+    for name, who in (("driver", resource.RUSAGE_SELF), ("children", resource.RUSAGE_CHILDREN)):
+        usage = resource.getrusage(who)
+        report[name] = dict(cpu_s=round(usage.ru_utime + usage.ru_stime, 3),
+                            peak_rss_kib=usage.ru_maxrss)
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--files", type=int, default=192, help="48 to 2048")
+    parser.add_argument("--interval-ms", type=int, default=0, help="0 to 100 ms between renames")
+    parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[2] / "HearthAV")
+    args = parser.parse_args()
+    if (not os.geteuid() or os.getuid() != os.geteuid() or not 48 <= args.files <= 2048
+            or not 0 <= args.interval_ms <= 100):
+        parser.error("Use an ordinary user and bounded workload parameters")
+    with tempfile.TemporaryDirectory() as private, open(os.devnull, "w") as quiet, redirect_stdout(quiet):
+        report = trial(Path(private).resolve(), args)
+    print(json.dumps(report, indent=2, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

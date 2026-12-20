@@ -1,0 +1,463 @@
+{
+  "description": "Same three disjoint 900-file groups within and across scanner builds, plus separate inert controls.",
+  "full_scan": {
+    "259828d058734bf44a7abdc4a25718d23d794c19": {
+      "discovery": {
+        "controls": {
+          "eicar/0": "match",
+          "eicar/1": "match",
+          "eicar/2": "match",
+          "text/0": "no findings",
+          "text/1": "no findings",
+          "text/2": "no findings"
+        },
+        "corpus_sha256": "01b381b1c4e9255070303a519ee5c3d05e1df9949f8b27c7c9cc663d99e71248",
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 10,
+          "signatures": 3628218
+        },
+        "groups": {
+          "bin": {
+            "bytes": 14790599,
+            "files": 300,
+            "incomplete": 0,
+            "review": 4
+          },
+          "docs": {
+            "bytes": 1923412,
+            "files": 300,
+            "incomplete": 4,
+            "limit": 4
+          },
+          "python": {
+            "bytes": 2584417,
+            "files": 300,
+            "incomplete": 0
+          }
+        },
+        "latency_ms": {
+          "100": 958.441,
+          "50": 24.051,
+          "95": 110.096,
+          "99": 409.95
+        },
+        "reasons": {
+          "Combines decoding with dynamic code execution": 1,
+          "Contains both decoding and dynamic execution indicators. Check how the program uses them.": 1,
+          "Contains both download and dynamic execution indicators. Check how the program uses them.": 1,
+          "HearthProbe could not inspect all content within its format or resource limits.": 4,
+          "Unusual code loading with temporary paths or remote content": 1
+        },
+        "scan_s": 39.254,
+        "startup_s": 16.146
+      },
+      "holdout": {
+        "controls": {
+          "eicar/0": "match",
+          "eicar/1": "match",
+          "eicar/2": "match",
+          "text/0": "no findings",
+          "text/1": "no findings",
+          "text/2": "no findings"
+        },
+        "corpus_sha256": "7076ea8256488a7dccf1a60c8a6436db157eebc2bb595d0efd57b86333982b5c",
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 10,
+          "signatures": 3628218
+        },
+        "groups": {
+          "bin": {
+            "bytes": 15076401,
+            "files": 300,
+            "incomplete": 0,
+            "review": 4
+          },
+          "docs": {
+            "bytes": 1640850,
+            "files": 300,
+            "incomplete": 0
+          },
+          "python": {
+            "bytes": 1625851,
+            "files": 300,
+            "incomplete": 0
+          }
+        },
+        "latency_ms": {
+          "100": 816.914,
+          "50": 19.431,
+          "95": 91.969,
+          "99": 251.45
+        },
+        "reasons": {
+          "Abstract capability analysis detected a high-risk multi-stage behavior graph": 1,
+          "Deep binary or bytecode analysis detected raw syscalls, packing, or implant morphology": 2,
+          "Unusual code loading with temporary paths or remote content": 1
+        },
+        "scan_s": 28.796,
+        "startup_s": 15.513
+      },
+      "replication": {
+        "controls": {
+          "eicar/0": "match",
+          "eicar/1": "match",
+          "eicar/2": "match",
+          "text/0": "no findings",
+          "text/1": "no findings",
+          "text/2": "no findings"
+        },
+        "corpus_sha256": "a076330e1b19a5a50329942715fabf29e807563e0ce6cbb83689731427cc4ff8",
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 10,
+          "signatures": 3628218
+        },
+        "groups": {
+          "bin": {
+            "bytes": 12241011,
+            "files": 300,
+            "incomplete": 0,
+            "review": 1
+          },
+          "docs": {
+            "bytes": 1607474,
+            "files": 300,
+            "incomplete": 0,
+            "review": 3
+          },
+          "python": {
+            "bytes": 2174374,
+            "files": 300,
+            "incomplete": 0
+          }
+        },
+        "latency_ms": {
+          "100": 761.534,
+          "50": 19.003,
+          "95": 89.642,
+          "99": 244.527
+        },
+        "reasons": {
+          "Abstract capability analysis detected a high-risk multi-stage behavior graph": 2,
+          "Contains both download and dynamic execution indicators. Check how the program uses them.": 2
+        },
+        "scan_s": 28.393,
+        "startup_s": 16.111
+      }
+    },
+    "9b829d3d2bd4ffbf3c39dc0db34d57fc9016cd6e": {
+      "discovery": {
+        "controls": {
+          "eicar/0": "match",
+          "eicar/1": "match",
+          "eicar/2": "match",
+          "text/0": "no findings",
+          "text/1": "no findings",
+          "text/2": "no findings"
+        },
+        "corpus_sha256": "01b381b1c4e9255070303a519ee5c3d05e1df9949f8b27c7c9cc663d99e71248",
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 10,
+          "signatures": 3628218
+        },
+        "groups": {
+          "bin": {
+            "bytes": 14790599,
+            "files": 300,
+            "incomplete": 0,
+            "review": 4
+          },
+          "docs": {
+            "bytes": 1923412,
+            "files": 300,
+            "incomplete": 4,
+            "limit": 4
+          },
+          "python": {
+            "bytes": 2584417,
+            "files": 300,
+            "incomplete": 0
+          }
+        },
+        "latency_ms": {
+          "100": 1004.646,
+          "50": 23.098,
+          "95": 106.107,
+          "99": 387.328
+        },
+        "reasons": {
+          "Combines decoding with dynamic code execution": 1,
+          "Contains both decoding and dynamic execution indicators. Check how the program uses them.": 1,
+          "Contains both download and dynamic execution indicators. Check how the program uses them.": 1,
+          "HearthProbe could not inspect all content within its format or resource limits.": 4,
+          "Unusual code loading with temporary paths or remote content": 1
+        },
+        "scan_s": 36.595,
+        "startup_s": 16.204
+      },
+      "holdout": {
+        "controls": {
+          "eicar/0": "match",
+          "eicar/1": "match",
+          "eicar/2": "match",
+          "text/0": "no findings",
+          "text/1": "no findings",
+          "text/2": "no findings"
+        },
+        "corpus_sha256": "7076ea8256488a7dccf1a60c8a6436db157eebc2bb595d0efd57b86333982b5c",
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 10,
+          "signatures": 3628218
+        },
+        "groups": {
+          "bin": {
+            "bytes": 15076401,
+            "files": 300,
+            "incomplete": 0,
+            "review": 4
+          },
+          "docs": {
+            "bytes": 1640850,
+            "files": 300,
+            "incomplete": 0
+          },
+          "python": {
+            "bytes": 1625851,
+            "files": 300,
+            "incomplete": 0
+          }
+        },
+        "latency_ms": {
+          "100": 944.149,
+          "50": 22.158,
+          "95": 99.692,
+          "99": 244.485
+        },
+        "reasons": {
+          "Abstract capability analysis detected a high-risk multi-stage behavior graph": 1,
+          "Deep binary or bytecode analysis detected raw syscalls, packing, or implant morphology": 2,
+          "Unusual code loading with temporary paths or remote content": 1
+        },
+        "scan_s": 31.943,
+        "startup_s": 16.546
+      },
+      "replication": {
+        "controls": {
+          "eicar/0": "match",
+          "eicar/1": "match",
+          "eicar/2": "match",
+          "text/0": "no findings",
+          "text/1": "no findings",
+          "text/2": "no findings"
+        },
+        "corpus_sha256": "a076330e1b19a5a50329942715fabf29e807563e0ce6cbb83689731427cc4ff8",
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 10,
+          "signatures": 3628218
+        },
+        "groups": {
+          "bin": {
+            "bytes": 12241011,
+            "files": 300,
+            "incomplete": 0,
+            "review": 1
+          },
+          "docs": {
+            "bytes": 1607474,
+            "files": 300,
+            "incomplete": 0,
+            "review": 3
+          },
+          "python": {
+            "bytes": 2174374,
+            "files": 300,
+            "incomplete": 0
+          }
+        },
+        "latency_ms": {
+          "100": 580.51,
+          "50": 15.71,
+          "95": 75.59,
+          "99": 214.97
+        },
+        "reasons": {
+          "Abstract capability analysis detected a high-risk multi-stage behavior graph": 2,
+          "Contains both download and dynamic execution indicators. Check how the program uses them.": 2
+        },
+        "scan_s": 24.315,
+        "startup_s": 12.221
+      }
+    }
+  },
+  "triage": {
+    "259828d058734bf44a7abdc4a25718d23d794c19": {
+      "first": {
+        "corpus_sha256": "01b381b1c4e9255070303a519ee5c3d05e1df9949f8b27c7c9cc663d99e71248",
+        "groups": {
+          "bin": {
+            "no-match": 297,
+            "review": 3
+          },
+          "docs": {
+            "incomplete": 4,
+            "no-match": 296
+          },
+          "python": {
+            "no-match": 300
+          }
+        },
+        "outcomes": {
+          "/usr/bin/apt-key": "review",
+          "/usr/bin/ckbcomp": "review",
+          "/usr/bin/neofetch": "review",
+          "/usr/share/doc/gcc-11-base/changelog.gz": "incomplete",
+          "/usr/share/doc/gcc-12-base/gomp/changelog.gz": "incomplete",
+          "/usr/share/doc/nvidia-driver-595/README.txt.gz": "incomplete",
+          "/usr/share/doc/systemd-timesyncd/changelog.Debian.gz": "incomplete"
+        }
+      },
+      "holdout": {
+        "corpus_sha256": "7076ea8256488a7dccf1a60c8a6436db157eebc2bb595d0efd57b86333982b5c",
+        "groups": {
+          "bin": {
+            "no-match": 299,
+            "review": 1
+          },
+          "docs": {
+            "no-match": 297,
+            "review": 3
+          },
+          "python": {
+            "no-match": 299,
+            "review": 1
+          }
+        },
+        "outcomes": {
+          "/usr/bin/sotruss": "review",
+          "/usr/lib/python3/dist-packages/PIL/PdfParser.py": "review",
+          "/usr/share/doc/libapt-pkg6.0/changelog.gz": "review",
+          "/usr/share/doc/libc6/NEWS.gz": "review",
+          "/usr/share/doc/sudo/TROUBLESHOOTING.md.gz": "review"
+        }
+      },
+      "replication": {
+        "corpus_sha256": "a076330e1b19a5a50329942715fabf29e807563e0ce6cbb83689731427cc4ff8",
+        "groups": {
+          "bin": {
+            "no-match": 299,
+            "review": 1
+          },
+          "docs": {
+            "no-match": 294,
+            "review": 6
+          },
+          "python": {
+            "no-match": 300
+          }
+        },
+        "outcomes": {
+          "/usr/bin/exiftool": "review",
+          "/usr/share/doc/dirmngr/NEWS.Debian.gz": "review",
+          "/usr/share/doc/libfinance-quote-perl/Hackers-Guide.gz": "review",
+          "/usr/share/doc/node-he/README.md.gz": "review",
+          "/usr/share/doc/nodejs/api/repl.json.gz": "review",
+          "/usr/share/doc/python3-launchpadlib/docs/introduction.rst.gz": "review",
+          "/usr/share/doc/python3-pip/html/user_guide.rst.gz": "review"
+        }
+      }
+    },
+    "76556524d3f050bb6bdd4a2189fdb8de5287f154": {
+      "first": {
+        "corpus_sha256": "01b381b1c4e9255070303a519ee5c3d05e1df9949f8b27c7c9cc663d99e71248",
+        "groups": {
+          "bin": {
+            "no-match": 297,
+            "review": 3
+          },
+          "docs": {
+            "incomplete": 4,
+            "no-match": 296
+          },
+          "python": {
+            "no-match": 300
+          }
+        },
+        "outcomes": {
+          "/usr/bin/apt-key": "review",
+          "/usr/bin/ckbcomp": "review",
+          "/usr/bin/neofetch": "review",
+          "/usr/share/doc/gcc-11-base/changelog.gz": "incomplete",
+          "/usr/share/doc/gcc-12-base/gomp/changelog.gz": "incomplete",
+          "/usr/share/doc/nvidia-driver-595/README.txt.gz": "incomplete",
+          "/usr/share/doc/systemd-timesyncd/changelog.Debian.gz": "incomplete"
+        }
+      },
+      "holdout": {
+        "corpus_sha256": "7076ea8256488a7dccf1a60c8a6436db157eebc2bb595d0efd57b86333982b5c",
+        "groups": {
+          "bin": {
+            "no-match": 299,
+            "review": 1
+          },
+          "docs": {
+            "no-match": 297,
+            "review": 3
+          },
+          "python": {
+            "no-match": 299,
+            "review": 1
+          }
+        },
+        "outcomes": {
+          "/usr/bin/sotruss": "review",
+          "/usr/lib/python3/dist-packages/PIL/PdfParser.py": "review",
+          "/usr/share/doc/libapt-pkg6.0/changelog.gz": "review",
+          "/usr/share/doc/libc6/NEWS.gz": "review",
+          "/usr/share/doc/sudo/TROUBLESHOOTING.md.gz": "review"
+        }
+      },
+      "replication": {
+        "corpus_sha256": "a076330e1b19a5a50329942715fabf29e807563e0ce6cbb83689731427cc4ff8",
+        "groups": {
+          "bin": {
+            "no-match": 299,
+            "review": 1
+          },
+          "docs": {
+            "no-match": 294,
+            "review": 6
+          },
+          "python": {
+            "no-match": 300
+          }
+        },
+        "outcomes": {
+          "/usr/bin/exiftool": "review",
+          "/usr/share/doc/dirmngr/NEWS.Debian.gz": "review",
+          "/usr/share/doc/libfinance-quote-perl/Hackers-Guide.gz": "review",
+          "/usr/share/doc/node-he/README.md.gz": "review",
+          "/usr/share/doc/nodejs/api/repl.json.gz": "review",
+          "/usr/share/doc/python3-launchpadlib/docs/introduction.rst.gz": "review",
+          "/usr/share/doc/python3-pip/html/user_guide.rst.gz": "review"
+        }
+      }
+    }
+  }
+}
