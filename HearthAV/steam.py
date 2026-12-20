@@ -50,14 +50,18 @@ def updater(image):
 
 
 def notify(text, error=False):
-    if Path("/usr/bin/kdialog").is_file():
-        subprocess.run(["/usr/bin/kdialog", "--title", "HearthAV",
-                        "--error" if error else "--passivepopup", text], check=False)
-    elif Path("/usr/bin/zenity").is_file():
-        subprocess.run(["/usr/bin/zenity", "--title=HearthAV",
-                        "--error" if error else "--notification", "--text", text], check=False)
-    else:
-        print(text, file=sys.stderr)
+    # A passive progress popup must not hold up a refresh. Errors await dismissal.
+    dialogs = (["/usr/bin/kdialog", "--title", "HearthAV", "--error" if error else "--passivepopup", text],
+               ["/usr/bin/zenity", "--title=HearthAV", "--error" if error else "--notification", "--text", text])
+    for command in dialogs:
+        try:
+            if not Path(command[0]).is_file():
+                continue
+            if subprocess.run(command, check=False, timeout=None if error else 10).returncode == 0:
+                return
+        except (OSError, subprocess.SubprocessError):
+            continue
+    print(text, file=sys.stderr)
 
 
 def needs_update():
