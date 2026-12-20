@@ -758,10 +758,14 @@ def _decoy_parent(home: Path, path: Path):
         parent = _sc.pinned(home)
         stack.callback(os.close, parent)
         for name in relative.parts:
-            with suppress(FileExistsError):
-                os.mkdir(name, 0o700, dir_fd=parent)
             flags = os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
-            parent = os.open(name, flags, dir_fd=parent)
+            try:
+                child = os.open(name, flags, dir_fd=parent)
+            except FileNotFoundError:
+                with suppress(FileExistsError):
+                    os.mkdir(name, 0o700, dir_fd=parent)
+                child = os.open(name, flags, dir_fd=parent)
+            parent = child
             stack.callback(os.close, parent)
         yield parent
 
@@ -852,7 +856,8 @@ def _untouched(item: dict) -> bool:
 # ---------------------------------------------------------------------------
 # Standard Installation Provisioner & Clean Uninstaller
 # ---------------------------------------------------------------------------
-def provision(home: Path | None = None, state_dir: Path | None = None, *, created: set | None = None) -> dict:
+def provision(home: Path | None = None, state_dir: Path | None = None, *, created: set | None = None,
+              boot_service: bool = False) -> dict:
     """Idempotently provision per-host Kerckhoffs-secure traps for standard install.
 
     - Never overwrites existing user files.
@@ -873,15 +878,18 @@ def provision(home: Path | None = None, state_dir: Path | None = None, *, create
         "tcp_port": 0,
     }
 
-    # Per-host hidden Unix socket path (stored under private cache, unpredictable name)
-    if not manifest.get("unix_socket"):
+    # The packaged boot unit permits writes only inside its private state.
+    # Keep existing desktop and portable listener locations unchanged.
+    original = manifest.get("unix_socket", "")
+    socket_dir = state_dir if boot_service else home/".cache"
+    if not original or (boot_service and Path(original).parent == home/".cache"):
         sock_tag = _derive_hex(key, "unix-sock", 10)
-        sock_path = home / ".cache" / f".session-sync-{sock_tag}.sock"
+        sock_path = socket_dir / f".session-sync-{sock_tag}.sock"
         try:
             with _decoy_parent(home, sock_path):
                 manifest["unix_socket"] = str(sock_path)
         except OSError:
-            manifest["unix_socket"] = ""
+            manifest["unix_socket"] = original
 
     # Reserve a random high loopback port hint (re-bound dynamically at monitor startup)
     if not manifest.get("tcp_port"):
@@ -898,11 +906,12 @@ def provision(home: Path | None = None, state_dir: Path | None = None, *, create
     cfg_tag = _derive_hex(key, "cfg-dir", 6)
     endpoint = f"127.0.0.1:{manifest['tcp_port']}"
 
+    replaced = None
     with ExitStack() as rollback:
         def add(role, pillar, path, content, mode):
             ident = _create_exclusive(home, path, content, mode)
             if ident is None:
-                return
+                return False
             dev, ino, ctime_ns, fsid = ident
             item = {
                 "role": role, "pillar": pillar, "path": str(path), "managed": True,
@@ -911,6 +920,7 @@ def provision(home: Path | None = None, state_dir: Path | None = None, *, create
             }
             rollback.callback(_remove_untouched, item)
             decoys.append(item)
+            return True
 
         if "ssh_cred" not in existing_roles:
             add("ssh_cred", PILLAR_CREDENTIAL, home/".ssh"/f"id_ed25519_{ssh_tag}",
@@ -918,6 +928,18 @@ def provision(home: Path | None = None, state_dir: Path | None = None, *, create
         if "config_cred" not in existing_roles:
             add("config_cred", PILLAR_CREDENTIAL, home/".local/share"/f".sync-profile-{cfg_tag}"/"credentials.conf",
                 _cred_config_content(key, manifest["tcp_port"], manifest["unix_socket"]), 0o600)
+        elif boot_service and original != manifest["unix_socket"]:
+            # Migrate an untouched legacy config through a separate file. Keep
+            # the old one until the new inventory has been published.
+            old = next(item for item in decoys if item["role"] == "config_cred")
+            tag = _derive_hex(key, "cfg-dir-state", 6)
+            if add("config_cred", PILLAR_CREDENTIAL, home/".local/share"/f".sync-profile-{tag}"/"credentials.conf",
+                   _cred_config_content(key, manifest["tcp_port"], manifest["unix_socket"]), 0o600):
+                decoys.remove(old)
+                retained -= 1
+                replaced = old
+            else:
+                manifest["unix_socket"] = original
         docs = home/"Documents"
         if "doc_ransom" not in existing_roles and docs.is_dir() and not docs.is_symlink():
             add("doc_ransom", PILLAR_CANARY_MUTATION, docs/_sample_organic_doc_name(docs, key),
@@ -926,6 +948,8 @@ def provision(home: Path | None = None, state_dir: Path | None = None, *, create
         manifest["decoys"] = decoys
         _save_manifest(state_dir, key, manifest)
         rollback.pop_all()
+    if replaced is not None:
+        _remove_untouched(replaced)
     if created is not None:
         created.update((item["path"], item["dev"], item["ino"]) for item in decoys[retained:])
     return manifest
