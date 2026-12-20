@@ -2,6 +2,7 @@
 """Unprivileged Rescue tests. All partitions, mounts and firmware variables are fixtures."""
 from contextlib import ExitStack
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -126,7 +127,7 @@ class Entry(unittest.TestCase):
                 session.scan(*args)
 
     def test_failed_or_stopped_is_not_complete(self):
-        session = live.Session(Mock(), (REQUEST, PART, CERT))
+        session = live.Session(SimpleNamespace(stdin=io.BytesIO()), (REQUEST, PART, CERT))
         session.inputs = {"/dev/vda2": ((1,2,3), "crypto_LUKS", 10)}
         for reason, status in (("Cancelled", "cancelled"), ("Missing device", "failed")):
             with patch.object(session, "inspect", side_effect=ValueError(reason)):

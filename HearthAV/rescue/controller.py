@@ -130,7 +130,13 @@ class Session:
         self.inputs = {}
 
     def send(self, event, **data):
-        self.ui.stdin.write(scan.encode(dict(event=event, **data))+b"\n")
+        # The UI pipe is unbuffered. A short write can split even one report.
+        pending = memoryview(scan.encode(dict(event=event, **data)) + b"\n")
+        while pending:
+            count = self.ui.stdin.write(pending)
+            if type(count) is not int or not 0 < count <= len(pending):
+                raise BrokenPipeError("Offline report delivery interrupted")
+            pending = pending[count:]
         self.ui.stdin.flush()
 
     def read(self):
@@ -209,8 +215,9 @@ class Session:
                    request=self.destination[0] if self.destination else secrets.token_hex(16),
                    scope="One selected ext4 volume. Paths and indicators are untrusted.",
                    started_utc=started, finished_utc=scan.timestamp(), **result)
-        self.doc = scan.encode(doc) + b"\n"
-        self.send("result", doc=reports.decode(self.doc, doc["request"]))
+        raw = scan.encode(doc) + b"\n"
+        self.send("result", doc=reports.decode(raw, doc["request"]))
+        self.doc = raw
 
     def run(self):
         self.refresh()

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Routine offline errors using disposable files and simulated device operations only."""
 from contextlib import contextmanager, ExitStack, nullcontext
+import io
 import json
 import os
 from pathlib import Path
@@ -389,3 +390,38 @@ class ReportValidation(unittest.TestCase):
             submitted=0, gaps=1, incomplete=True, first_gaps=[dict(path="root", reason="Inaccessible")]))
         self.assertIn("No files checked", reports.verdict(doc))
         self.assertIn("incomplete", reports.verdict(doc))
+
+
+class RescueTransport(unittest.TestCase):
+    def test_short_writes_complete_the_single_message(self):
+        class ShortPipe(io.BytesIO):
+            def write(self, data):
+                return super().write(data[:9])
+
+        ui = Mock(stdin=ShortPipe())
+        session = rescue.Session(ui, None)
+        expected = json.loads(test_alloy.result())
+        session.send("result", doc=expected)
+        contents = ui.stdin.getvalue()
+        self.assertTrue(contents.endswith(b"\n"))
+        self.assertEqual(contents.count(b"\n"), 1)
+        self.assertEqual(json.loads(contents), dict(event="result", doc=expected))
+
+    def test_stalled_delivery_does_not_spin_or_claim_completion(self):
+        for progress in (None, 0):
+            ui = Mock()
+            ui.stdin.write.return_value = progress
+            with self.subTest(progress=progress), self.assertRaises(BrokenPipeError):
+                rescue.Session(ui, None).send("progress")
+            ui.stdin.write.assert_called_once()
+            ui.stdin.flush.assert_not_called()
+
+    def test_bad_replacement_never_displaces_the_last_valid_scan(self):
+        session = rescue.Session(Mock(stdin=io.BytesIO()), None)
+        session.inputs = {"fixture": ((1, 2, 3), "ext4", 0)}
+        session.doc = previous = test_alloy.result()
+        invalid = dict(status="complete", message="", scanner=INFO)
+        with patch.object(session, "inspect", return_value=invalid), self.assertRaises(ValueError):
+            session.scan("fixture", "demo/example")
+        self.assertEqual(session.doc, previous)
+        self.assertFalse(session.ui.stdin.getvalue())
