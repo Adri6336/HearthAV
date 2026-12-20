@@ -53,3 +53,17 @@ After four warm-up cycles, a separate 256-cycle exercise alternated both Wayland
 ## Limits
 
 These are controller and transport simulations. They cannot prove real display placement, clipboard ownership, GNOME compatibility across versions, desktop service availability, detection rates or prompt delivery under load. The GTK check and write are separate desktop operations. A new selection can still arrive between them. Dismissing a review cannot recall a write already submitted to the desktop. History managers can retain earlier text and a paste can precede a notification. See the [integrated audit](hearth-audit.md) for separate system-level evidence.
+
+## Follow-up with an isolated X server
+
+The next phase starts at integrated revision `e060d69`. Unlike the earlier controller fixtures, this phase uses real X11 selection transfer, two independent GTK clients, the actual review drawer, and GLib event loops. Analysis remains simulated. The server is a fresh authenticated Xvfb display with TCP disabled, an empty temporary home, no inherited display or session bus and synthetic selections only.
+
+| ID | Observation before follow-up | Acceptance criterion |
+| --- | --- | --- |
+| C10 | The checks in `1724d72` passed once, including exact restoration of a 256 KiB UTF-8 selection and refusal of one extra byte. A repeat with new later cases exited with signal 11 after the paired privacy checks, before printing the boundary result. The phase and cause require isolation. | Supervise the clients outside GTK, collect a location without exposing clipboard text, compare against ordinary GTK transfers, repeat both boundary cases, and distinguish a harness fault from a product issue. No runtime edits pending attribution. |
+
+### C10 control comparisons before the runtime correction
+
+The GTK-only transfer control passed 10/10 fresh displays. The full drawer passed 2/5. Two inspector clients exited with signal 11 and one opened a review showing the previous sample or its identical prefix. With animations disabled, 4/8 passed. Three clients exited with signal 11 and one opened an unexpected review. With a simulated drawer, real ownership and text transfers, 7/8 passed and one manual skip timed out. Moving the initial read to an idle callback did not eliminate failures. The observations do not establish the underlying library cause.
+
+The original extra-byte sample shared the previous prefix, so the revised control changes an early multibyte character while preserving the respective byte counts. A temporary comparison that explicitly requested the advertised UTF-8 target passed 6/6 default and 3/3 reduced-motion trials. The successful automatic read reported 262,145 bytes. The subsequent manual request reported an unavailable selection with a negative length. Require the inspector to check lengths before decoding, decline unavailable or oversized transfers without retrying another encoding, keep existing private-format checks, and retain support for older plain-text selections. Recheck the complete scenario without instrumentation.
