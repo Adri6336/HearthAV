@@ -26,3 +26,16 @@ Trial 1 had 24 alternating pairs per configuration followed by eight identical-o
 The 25, 50 and 100 ms scenarios gave the same paired medians as zero. The 400 ms wait fully covered both parser loads in 24 of 24 pairs for each configuration, while 200 ms covered just four pairs with system bytecode and none without. A/A variability is large relative to the apparent gain. Repeat with reversed order before deciding.
 
 A deferred module import also changes failure timing. `drain` consumes some runtime and I/O errors as failed requests. Any accepted change must prevent a quarantine dependency failure from becoming a consumed or partially executed request. No check can move past the first possible action.
+
+## C1 independent repeat and deployment threshold
+
+A second 24-pair comparison with eight same-code controls reversed the starting order. The totals are wall times. The candidate met the original screening criteria for modeled overlap. Results for 25, 50 and 100 ms again matched zero at the median.
+
+| Setup | Original pre-worker / parser / final | Proposed pre-worker / parser / final | Zero-wait total before / after | Gain at 200 ms | Gain at 400 ms | A/A gain at 400 ms |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| System bytecode | 140.6 / 170.3 / 0.01 | 122.0 / 180.0 / 9.7 | 310.5 / 309.1 | 12.4 | 10.9 | 3.2 |
+| Empty bytecode prefix | 400.6 / 187.0 / 0.01 | 301.7 / 242.5 / 27.9 | 583.3 / 574.7 | 32.4 | 64.7 | −11.2 |
+
+At 400 ms, 19/24 system-bytecode and 23/24 empty-prefix pairs favored the candidate. System-bytecode savings are borderline for a stricter 15 ms deployment threshold proposed during review. The integration team's independent observation of process creation through worker readiness on `db03ae2` was 350–421 ms for the exact-hash engine and 332–359 ms for the pattern engine, including overlapped Python startup. These are context for selecting waits only.
+
+Before adoption, use elapsed wall-clock waits of 350 and 400 ms substituting only for native loading. Start the synthetic timer when the parser starts and sleep for any remaining interval before completing the quarantine import. Randomize 12 active and four identical-code pairs for each setup and wait, balancing order. Include the delayed import cost. The no-overlap control remains relevant if these timers overstate actual independent overlap. Report each bytecode configuration separately and never infer guest timing from synthetic values.
