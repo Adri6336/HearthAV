@@ -666,8 +666,18 @@ class Scans(threading.Thread):
         if self.tasks.stop:
             raise StartupCancelled
 
+    def _retiring(self):
+        # A helper may finish a previous claim while the primary retires.
+        # Retain its evidence, but do not advertise a current engine meanwhile.
+        if not self.tasks.stop and self.phase == "Monitoring":
+            self.phase = notify.LOADING
+            if self.wake:
+                with suppress(OSError):
+                    self.wake()
+
     def scan_failed(self, path, exc):
         # A single file must not trap the service in a restart loop.
+        self._retiring()
         self.count("error")
         self.count("unknown")
         with self.lock:
@@ -707,9 +717,6 @@ class Scans(threading.Thread):
     def live_checks(self, engine):
         """One optional helper, always joined before closing or replacing its engine."""
         done = threading.Event()
-        if engine.info.get("live_channel") is not True:
-            yield done
-            return
         failures = []
 
         def run():
@@ -718,27 +725,30 @@ class Scans(threading.Thread):
             except BaseException as exc:
                 failures.append(exc)
             finally:
-                if not done.is_set() and not self.tasks.stop:
-                    self.phase = notify.LOADING
+                if not done.is_set():
+                    self._retiring()
                 done.set()
 
-        helper = threading.Thread(target=run, daemon=True, name="hearth-live")
-        try:
-            helper.start()
-        except RuntimeError:
-            # No job was claimed. Continue on the already confined primary.
-            engine.priority.sock.close()
-            engine.priority = None
-            engine.info["live_channel"] = False
-            yield done
-            return
+        helper = None
+        if engine.info.get("live_channel") is True:
+            helper = threading.Thread(target=run, daemon=True, name="hearth-live")
+            try:
+                helper.start()
+            except RuntimeError:
+                # No job was claimed. Continue on the already confined primary.
+                helper = None
+                engine.priority.sock.close()
+                engine.priority = None
+                engine.info["live_channel"] = False
         try:
             yield done
         finally:
-            with self.tasks.live_ready:
-                done.set()
-                self.tasks.live_ready.notify_all()
-            helper.join()
+            self._retiring()
+            if helper is not None:
+                with self.tasks.live_ready:
+                    done.set()
+                    self.tasks.live_ready.notify_all()
+                helper.join()
         if failures:
             raise RuntimeError(f"Live scan worker stopped. {failures[0]}") from failures[0]
 
