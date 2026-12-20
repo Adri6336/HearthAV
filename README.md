@@ -55,7 +55,7 @@ HearthAV clears the active clipboard while it checks a recognized command locall
 
 ![HearthAV flags a command that would download and run code with administrator privileges](HearthAV/HearthAV-Bash.png)
 
-The installed X11 inspector works across apps and starts at sign-in. On Wayland, return to the HearthAV window after copying or press **Ctrl+K** there to check the clipboard. A fast paste can get ahead of the check, and clipboard managers may retain a copy. See [coverage and limits](HearthAV/PROTECTION.md#bash-inspector).
+The installed inspector checks copies across apps, even with the main window closed, on X11 and Wayland desktops with clipboard-manager support. If **Protection** offers **Install GNOME extension**, use it, sign out and back in, then enable **HearthAV Bash inspector** in GNOME Extensions. A fast paste can get ahead of the check, and clipboard managers may retain a copy. See [setup and limits](HearthAV/PROTECTION.md#bash-inspector).
 
 ## Sounds and offline scanning
 

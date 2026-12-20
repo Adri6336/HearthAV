@@ -47,10 +47,28 @@ def column(gap=0):
     return Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=gap)
 
 
+def anchor(window):
+    """Use a non-interactive keyboard layer where the desktop supports it."""
+    try:
+        gi.require_version("GtkLayerShell", "0.1")
+        from gi.repository import GtkLayerShell as layer
+    except (ImportError, ValueError):
+        return
+    if not layer.is_supported():
+        return
+    layer.init_for_window(window)
+    layer.set_layer(window, layer.Layer.OVERLAY)
+    layer.set_keyboard_mode(window, layer.KeyboardMode.NONE)
+    for edge, margin in ((layer.Edge.TOP, 42), (layer.Edge.RIGHT, 16)):
+        layer.set_anchor(window, edge, True)
+        layer.set_margin(window, edge, margin)
+
+
 class Drawer:
     """Do not focus or grab keys from the application where the user copied."""
-    def __init__(self, overlay=None):
+    def __init__(self, overlay=None, wayland=False):
         self.overlay = overlay
+        self.wayland = wayland
         self.frame = alloy.style(column(), "drawer")
         self.frame.set_size_request(418, -1)
         self.frame.set_direction(Gtk.TextDirection.LTR)
@@ -61,15 +79,14 @@ class Drawer:
         self.css.load_from_data(STYLE if overlay else alloy.STYLE + STYLE)
         Gtk.StyleContext.add_provider_for_screen(self.frame.get_screen(), self.css,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        if overlay:
-            # Native Wayland clients cannot position a top-level at the edge
-            # of the screen. Slide from the console's right edge instead.
+        if overlay or wayland:
             self.revealer = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_LEFT,
                                          transition_duration=225, halign=Gtk.Align.END,
-                                         valign=Gtk.Align.START, margin_top=24)
+                                         valign=Gtk.Align.START, margin_top=24 if overlay else 0)
             self.revealer.add(self.frame)
-            overlay.add_overlay(self.revealer)
             self.revealer.show()
+        if overlay:
+            overlay.add_overlay(self.revealer)
         else:
             self.window = Gtk.Window(title="HearthAV · Bash inspector", decorated=False,
                                      resizable=False, skip_taskbar_hint=True, skip_pager_hint=True,
@@ -78,7 +95,12 @@ class Drawer:
             self.window.set_keep_above(True)
             self.window.set_type_hint(Gdk.WindowTypeHint.UTILITY)
             self.window.set_icon_from_file(str(alloy.ICON))
-            self.window.add(self.frame)
+            if wayland:
+                anchor(self.window)
+                self.window.add(self.revealer)
+                self.revealer.connect("notify::child-revealed", self.revealed)
+            else:
+                self.window.add(self.frame)
             self.window.connect("delete-event", self.close_window)
             self.window.connect("key-press-event", self.key)
         header = alloy.style(Gtk.Box(spacing=8), "chrome")
@@ -127,6 +149,10 @@ class Drawer:
         self.on_close(self.busy)
         return True
 
+    def revealed(self, widget, *_):
+        if not widget.get_reveal_child() and not widget.get_child_revealed():
+            self.window.hide()
+
     def key(self, _, event):
         return event.keyval == Gdk.KEY_Escape and self.close_window()
 
@@ -146,6 +172,12 @@ class Drawer:
             self.revealer.set_reveal_child(True)
             return
         display = self.window.get_display()
+        if self.wayland:
+            area = display.get_monitor(0).get_workarea()
+            self.view.set_max_content_height(min(385, max(110, area.height - 385)))
+            self.window.show()
+            self.revealer.set_reveal_child(True)
+            return
         _, x, y = display.get_default_seat().get_pointer().get_position()
         area = display.get_monitor_at_point(x, y).get_workarea()
         self.view.set_max_content_height(min(385, max(110, area.height - 385)))
@@ -224,8 +256,10 @@ class Drawer:
 
     def hide(self):
         self.spinner.stop()
-        if self.overlay:
+        if self.overlay or self.wayland:
             self.revealer.set_reveal_child(False)
+            if self.wayland and not self.revealer.get_child_revealed():
+                self.window.hide()
         elif self.window.get_visible():
             self.slide(False)
         for child in self.steps.get_children():

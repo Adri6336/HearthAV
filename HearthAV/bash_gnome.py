@@ -1,0 +1,149 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""User-installed GNOME Shell bridge for sessions without data control."""
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import tempfile
+import zipfile
+
+from gi.repository import Gio, GLib
+
+from hearthshell_sandbox import MAX_PASTE_BYTES
+
+UUID = "bash-inspector@hearthav.local"
+BUS = "org.hearthav.BashInspector.Gnome"
+HERE = Path(__file__).resolve().parent
+
+
+def installed():
+    return (Path(GLib.get_user_data_dir()) / "gnome-shell/extensions" / UUID / "metadata.json").is_file()
+
+
+def bundle(target, version, preview):
+    """GNOME 45 switched extensions from legacy imports to ES modules."""
+    source = HERE / "bash-extension.js"
+    if not source.exists():
+        source = HERE / "system" / source.name
+    script = source.read_text()
+    if version >= 45:
+        imports = "".join(f"import {name} from 'gi://{name}';\n" for name in ("Gio", "GLib", "Meta", "St"))
+        imports += "import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';\n"
+        script = imports + script.replace("class InspectorExtension",
+                                          "export default class InspectorExtension extends Extension")
+    else:
+        script = ("const {Gio, GLib, Meta, St} = imports.gi;\n" + script +
+                  "\nfunction init() { return new InspectorExtension(); }\n")
+    script = script.replace("const PREVIEW = false;", f"const PREVIEW = {json.dumps(preview)};")
+    metadata = {"uuid": UUID, "name": "HearthAV Bash inspector",
+                "description": "Review copied commands while the Bash inspector is enabled in HearthAV.",
+                "shell-version": [str(version)], "version": 1}
+    with zipfile.ZipFile(target, "w") as archive:
+        archive.writestr("metadata.json", json.dumps(metadata))
+        archive.writestr("extension.js", script)
+
+
+def install():
+    """A separate, explicit user action is required for GNOME integration."""
+    preview = HERE == Path.home() / ".local/share/hearthav-desktop"
+    if not preview and HERE != Path("/usr/lib/hearthav"):
+        raise ValueError("Install the desktop app before setting up the GNOME extension.")
+    version = subprocess.check_output(["/usr/bin/gnome-shell", "--version"], timeout=5, text=True)
+    major = int(re.search(r"\b\d+\b", version).group())
+    if major < 42:
+        raise ValueError("The extension needs GNOME Shell 42 or later.")
+    with tempfile.TemporaryDirectory() as folder:
+        archive = Path(folder) / (UUID + ".shell-extension.zip")
+        bundle(archive, major, preview)
+        result = subprocess.run(["/usr/bin/gnome-extensions", "install", str(archive)],
+                                capture_output=True, timeout=15)
+    if result.returncode:
+        return "Check Extensions for HearthAV Bash inspector. Remove any older copy before reinstalling."
+    return "Sign out and back in, then turn on HearthAV Bash inspector in the GNOME Extensions app."
+
+
+class Clipboard:
+    """A child of the extension. Only private pipes carry clipboard data."""
+    def __init__(self):
+        if not all(stat.S_ISFIFO(os.fstat(fd).st_mode) for fd in (0, 1)):
+            raise ValueError("Start the GNOME bridge from the extension.")
+        self.input = Gio.DataInputStream.new(Gio.UnixInputStream.new(0, False))
+        self.output = Gio.UnixOutputStream.new(1, False)
+        self.cancel = Gio.Cancellable()
+        self.serial = 0
+        self.value = self.pending = None
+        self.bus = None
+
+    def subscribe(self, changed, lost):
+        from bash_inspector import PRIVATE_TARGETS
+        self.changed, self.lost = changed, lost
+        self.receive()
+        self.send(["ready", sorted(PRIVATE_TARGETS), MAX_PASTE_BYTES])
+
+    def send(self, message):
+        data = (json.dumps(message, ensure_ascii=False) + "\n").encode()
+        self.output.write_all_async(data, GLib.PRIORITY_DEFAULT, self.cancel, self.sent)
+
+    def sent(self, stream, result):
+        try:
+            stream.write_all_finish(result)
+        except GLib.Error:
+            if not self.cancel.is_cancelled():
+                self.lost()
+
+    def receive(self):
+        self.input.read_line_async(GLib.PRIORITY_DEFAULT, self.cancel, self.received)
+
+    def received(self, stream, result):
+        try:
+            line, _ = stream.read_line_finish_utf8(result)
+            if line is None:
+                raise EOFError
+            self.event(*json.loads(line))
+        except (GLib.Error, EOFError, TypeError, ValueError):
+            if not self.cancel.is_cancelled():
+                self.lost()
+            return
+        self.receive()
+
+    def event(self, serial, value, ack=False):
+        if serial == 0:
+            # A presence flag for the console. No bus methods or clipboard data.
+            if not self.bus:
+                self.bus = Gio.bus_own_name(Gio.BusType.SESSION, BUS, Gio.BusNameOwnerFlags.NONE,
+                                            None, None, None)
+            return
+        if serial < self.serial:
+            return
+        self.serial = serial
+        self.value = value
+        pending, self.pending = self.pending, None
+        if ack and pending:
+            text, done, waiting = pending
+            done(value == text)
+            for callback in waiting:
+                callback(value)
+        else:
+            self.changed()
+        # Do not retain ordinary text after the synchronous detection callback.
+        if value:
+            self.value = None
+
+    def read(self, private, done):
+        if self.pending:
+            self.pending[2].append(done)
+        else:
+            done(self.value)
+
+    def write(self, text, done):
+        self.pending = text, done, []
+        self.send(["write", self.serial, text])
+
+    def close(self):
+        self.cancel.cancel()
+        self.pending = self.value = None
+        if self.bus:
+            Gio.bus_unown_name(self.bus)
+            self.bus = None

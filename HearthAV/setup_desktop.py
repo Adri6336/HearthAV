@@ -31,9 +31,10 @@ import setup_core as core
 
 PACKAGES = {
     "apt": ("gcc", "libc6-dev", "linux-libc-dev", "libclamav-dev", "libssl-dev",
-            "clamav-freshclam", "python3-gi", "gir1.2-gtk-3.0", "librsvg2-common", "libnotify-bin"),
+            "clamav-freshclam", "python3-gi", "gir1.2-gtk-3.0", "gir1.2-gtklayershell-0.1",
+            "librsvg2-common", "libnotify-bin"),
     "dnf": ("gcc", "glibc-devel", "kernel-headers", "clamav-devel",
-            "clamav-freshclam", "python3-gobject", "gtk3", "librsvg2", "libnotify"),
+            "clamav-freshclam", "python3-gobject", "gtk3", "gtk-layer-shell", "librsvg2", "libnotify"),
 }
 SYSTEMCTL = "/usr/bin/systemctl"
 UPDATER = "clamav-freshclam.service"

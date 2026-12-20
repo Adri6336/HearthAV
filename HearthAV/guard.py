@@ -49,6 +49,7 @@ SOURCES = {f"{LIB}/{name}": name for name in (
     "hearthprobe_deobfuscate.py", "hearthprobe_acg.py", "hearthprobe_binary.py", "hearthprobe_ml.py")}
 SOURCES[LIB+"/alloy.svg"] = "system/alloy.svg"
 SOURCES[LIB+"/voices.zip"] = "system/voices.zip"
+SOURCES[LIB+"/bash-extension.js"] = "system/bash-extension.js"
 FIREFOX = "usr/share/hearthav/firefox"
 for asset in ("manifest.json", "background.js", "blocked.html", "hearth-web", "hearthav.web.json"):
     SOURCES[FIREFOX+"/"+asset] = "system/firefox/"+asset
@@ -94,7 +95,8 @@ LINKS = {"usr/bin/hearthav": "../lib/hearthav/hearthav",
          "usr/lib/systemd/user/graphical-session.target.wants/hearthav-notify.service":
              "../hearthav-notify.service"}
 EXEC = {LIB+"/hearthav", LIB+"/hearth-engine", LIB+"/hearth-shield"}
-SHELL_MODULES = ("bash_inspector", "bash_drawer", "hearthshell_lex", "hearthshell_parser", "hearthshell_deobf",
+SHELL_MODULES = ("bash_inspector", "bash_drawer", "bash_wayland", "bash_gnome",
+                 "hearthshell_lex", "hearthshell_parser", "hearthshell_deobf",
                  "hearthshell_translate", "hearthshell_probe_bridge", "hearthshell_sandbox",
                  "hearthshell_sandbox_worker")
 SHELL_NATIVE = ("libhs_lex_core.so", "libhs_confinement.so", "hs_sandbox_launcher")

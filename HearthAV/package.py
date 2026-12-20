@@ -42,6 +42,7 @@ Section: utils
 Priority: optional
 Maintainer: HearthAV maintainers <noreply@users.noreply.github.com>
 Depends: {DEPS}
+Recommends: gir1.2-gtklayershell-0.1
 Homepage: https://github.com/Adri6336/HearthAV
 Description: User-level ClamAV scanner with a boot integrity guard
  Local desktop monitoring and auditing. Enable with the reviewed installer.

@@ -13,7 +13,7 @@ from pathlib import Path
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, GLib, Pango, GdkPixbuf, Gdk
+from gi.repository import Gtk, GLib, Pango, GdkPixbuf, Gdk, Gio
 import audit
 import core_alerts
 import investigation
@@ -170,6 +170,10 @@ class Window(Gtk.Window):
         self.overlay.add(chrome)
         self.add(self.overlay)
         self.inspector = None
+        self.gnome_watch = None
+        self.gnome_active = False
+        self.gnome_setup = False
+        self.data_control = False
         header = box(gap=11, role="chrome")
         brand = box(gap=9, pad=10)
         put(brand, self.mark(31), label("HEARTHAV", role="brand"))
@@ -1392,15 +1396,28 @@ class Window(Gtk.Window):
                     info = ("Build the HearthShell helpers to enable inspection."
                             if os.uname().machine == "x86_64" else "Requires a 64-bit Intel or AMD computer.")
                     w.set_sensitive(bool(self.saved_settings and values[key]))
-                elif bash_inspector.wayland():
-                    info = ("Wayland limits background access. Return to HearthAV after copying "
-                            "or press Ctrl+K here to check the clipboard.")
-                elif bash_inspector.session_watcher():
-                    info = "Starts at sign-in and stays on when you close the window."
                 else:
-                    info = "Active while HearthAV is open. Press Ctrl+K to check the clipboard."
-                put(copy, label(info, role="muted", wrap=True))
+                    if bash_inspector.wayland():
+                        import bash_wayland
+                        self.data_control = bash_wayland.available()
+                        desktops = os.environ.get("XDG_CURRENT_DESKTOP", "").lower().split(":")
+                        self.gnome_setup = (not self.data_control and "gnome" in desktops
+                                            and bash_inspector.session_watcher())
+                    info = self.inspector_info()
+                self.inspector_status = label(info, role="muted", wrap=True)
+                put(copy, self.inspector_status)
                 w.get_accessible().set_description(desc + " " + info)
+                if self.gnome_setup:
+                    import bash_gnome
+                    self.gnome_active = None  # Wait for the initial presence check.
+                    self.gnome_install = button("Install GNOME extension", self.install_extension)
+                    self.gnome_install.set_halign(Gtk.Align.START)
+                    self.gnome_install.set_no_show_all(True)
+                    self.gnome_install.set_visible(not bash_gnome.installed())
+                    put(copy, self.gnome_install)
+                    self.gnome_watch = Gio.bus_watch_name(
+                        Gio.BusType.SESSION, bash_gnome.BUS, Gio.BusNameWatcherFlags.NONE,
+                        lambda *_: self.gnome_changed(True), lambda *_: self.gnome_changed(False))
             self.options[key] = w
             put(row, w)
             put(page, tile)
@@ -1411,23 +1428,88 @@ class Window(Gtk.Window):
                                     if not SYSTEM_APP else "File check settings apply within about ten seconds.",
                                     wrap=True))
 
+    def inspector_info(self):
+        if self.gnome_active:
+            return "GNOME background checks are active. You can close this window."
+        if bash_inspector.wayland() and not self.data_control:
+            fallback = "For now, return here after copying or press Ctrl+K."
+            if self.gnome_setup:
+                import bash_gnome
+                if bash_gnome.installed():
+                    return ("GNOME extension installed. After signing back in, enable HearthAV Bash "
+                            "inspector in GNOME Extensions and turn on this switch. " + fallback)
+                return ("For background checks, install the extension, sign out and back in, "
+                        "then enable HearthAV Bash inspector in GNOME Extensions. " + fallback)
+            return "This Wayland session doesn’t offer background clipboard access. " + fallback
+        if bash_inspector.session_watcher():
+            return "Checks copies across apps from sign-in, even with this window closed."
+        return "Checks copies across apps while HearthAV is open. Press Ctrl+K for a manual check."
+
+    def install_extension(self, *_):
+        import bash_gnome
+
+        def install():
+            result = bash_gnome.install()
+            GLib.idle_add(self.update_extension)
+            return result
+
+        self.background(install)
+
+    def update_extension(self):
+        import bash_gnome
+        if not self.closed:
+            self.gnome_install.set_visible(not self.gnome_active and not bash_gnome.installed())
+            info = self.inspector_info()
+            self.inspector_status.set_text(info)
+            self.options["bash_inspector"].get_accessible().set_description(BASH_INSPECTOR[2] + " " + info)
+        return False
+
+    def gnome_changed(self, active):
+        if self.closed or active == self.gnome_active:
+            return
+        self.gnome_active = active
+        self.update_extension()
+        if active and self.inspector:
+            self.inspector.disable()
+            self.inspector.drawer.destroy()
+            self.inspector = None
+        self.sync_inspector()
+
     def sync_inspector(self):
         if self.closed:
             return False
         enabled = self.saved_settings and self.saved_settings["bash_inspector"] and bash_inspector.available()
-        if enabled and not self.inspector:
-            if bash_inspector.session_watcher() and not bash_inspector.wayland():
+        if enabled and not self.inspector and self.gnome_active is False:
+            if bash_inspector.session_watcher() and (not bash_inspector.wayland() or self.data_control):
                 try:
                     bash_inspector.launch()
                 except GLib.Error:
                     self.result.set_text("Couldn’t start the Bash inspector. Reopen HearthAV to retry.")
             else:
-                self.inspector = bash_inspector.create(self.overlay if bash_inspector.wayland() else None)
-                bash_inspector.watch_consent(self.inspector, self.inspector_stopped)
+                if self.data_control:
+                    import bash_wayland
+                    try:
+                        self.inspector = bash_inspector.create(background=bash_wayland.Clipboard(),
+                                                               lost=self.background_lost)
+                    except OSError:
+                        self.background_lost()
+                        return False
+                else:
+                    self.inspector = bash_inspector.create(self.overlay if bash_inspector.wayland() else None)
+                bash_inspector.watch_consent(self.inspector, self.inspector_stopped, self.log)
         elif not enabled and self.inspector:
             self.inspector.disable()
             self.inspector_stopped()
         return False
+
+    def background_lost(self):
+        if self.inspector:
+            self.inspector.disable()
+            self.inspector.drawer.destroy()
+            self.inspector = None
+        self.data_control = False
+        self.inspector_status.set_text(self.inspector_info())
+        self.sync_inspector()
 
     def inspector_stopped(self):
         self.inspector.drawer.destroy()
@@ -2078,6 +2160,8 @@ class Window(Gtk.Window):
         return False
 
     def shutdown(self, *_):
+        if self.gnome_watch:
+            Gio.bus_unwatch_name(self.gnome_watch)
         if self.inspector:
             self.inspector.disable()
             self.inspector.drawer.destroy()
@@ -2087,7 +2171,8 @@ class Window(Gtk.Window):
         GLib.source_remove(self.timer)
         self.closed = True
         if not (self.busy or self.loading):
-            self.log.close()
+            with self.log.lock:
+                self.log.close()
         if Gtk.main_level():
             Gtk.main_quit()
 

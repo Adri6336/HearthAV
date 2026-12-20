@@ -1,0 +1,206 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Wayland and GNOME protocol tests with no connection to the user's desktop."""
+import io
+import json
+import os
+import time
+import unittest
+from unittest.mock import Mock, patch
+import zipfile
+
+from gi.repository import GLib
+
+import bash_gnome
+import bash_inspector
+import bash_wayland as wl
+from bash_wayland import uint, string
+
+
+def packet(obj, op, data):
+    return uint(obj, ((len(data) + 8) << 16) | op) + data
+
+
+class DataControl(unittest.TestCase):
+    def setUp(self):
+        self.socket = Mock()
+        self.outbound = []
+        self.content = b"ls -la\n"
+
+        def send(packets, ancillary):
+            data, = packets
+            self.outbound.append(data)
+            if ancillary:
+                os.write(ancillary[0][2][0], self.content)
+            return len(data)
+
+        self.socket.sendmsg.side_effect = send
+        r, w = os.pipe()
+        self.socket.fileno.return_value = r
+        self.addCleanup(os.close, r)
+        self.addCleanup(os.close, w)
+        self.changed, self.lost = Mock(), Mock()
+
+    def connection(self, manager):
+        events = packet(wl.REGISTRY, 0, uint(12) + string("wl_seat") + uint(8))
+        if manager:
+            events += packet(wl.REGISTRY, 0, uint(35) + string(manager) + uint(1))
+        events += packet(wl.SYNC, 0, uint(20))
+        self.socket.recvmsg.return_value = (events, [], 0, None)
+        with patch.dict(os.environ, WAYLAND_DISPLAY="/fake/display"), patch.object(
+                wl.socket, "socket", return_value=self.socket):
+            clip = wl.Clipboard()
+        self.addCleanup(clip.close)
+        return clip
+
+    def offer(self, clip, oid=100, types=("text/plain",), selection=1):
+        clip.event(wl.DEVICE, 0, uint(oid))
+        for mime in types:
+            clip.event(oid, 0, string(mime))
+        clip.event(wl.DEVICE, selection, uint(oid))
+
+    def drain(self, clip):
+        limit = time.monotonic() + 1
+        while clip.transfers and time.monotonic() < limit:
+            GLib.MainContext.default().iteration(False)
+        self.assertFalse(clip.transfers)
+
+    def start(self, manager=wl.MANAGERS[0]):
+        clip = self.connection(manager)
+        clip.subscribe(self.changed, self.lost)
+        self.assertIn(packet(wl.REGISTRY, 0, uint(35) + string(manager) + uint(1, wl.MANAGER)),
+                      self.outbound)
+        self.offer(clip, 98)
+        clip.event(clip.initial, 0, uint(1000))
+        self.offer(clip, 99, selection=3)
+        self.assertNotIn(99, clip.offers)
+        self.changed.assert_not_called()
+        return clip
+
+    def test_ext_startup_primary_and_regular_copy(self):
+        clip = self.start()
+        self.offer(clip)
+        self.changed.assert_called_once()
+        done = Mock()
+        clip.read(bash_inspector.PRIVATE_TARGETS, done)
+        self.drain(clip)
+        done.assert_called_once_with("ls -la\n")
+        self.assertNotIn(98, clip.offers)
+
+    def test_wlr_private_and_non_text_never_requested(self):
+        clip = self.start(wl.MANAGERS[1])
+        for types in [("text/plain", "x-kde-passwordManagerHint"), ("image/png",)]:
+            self.offer(clip, 102, types)
+            count = len(self.outbound)
+            done = Mock()
+            clip.read(bash_inspector.PRIVATE_TARGETS, done)
+            done.assert_called_once_with(None)
+            self.assertEqual(count, len(self.outbound))
+
+    def test_writes_require_confirmation_and_skip_echo(self):
+        clip = self.start()
+        done = Mock()
+        clip.write("ls -la\n", done)
+        done.assert_not_called()
+        sync, marker, *_ = clip.pending
+        self.offer(clip, 102, ("text/plain", marker))
+        clip.event(sync, 0, uint(2))
+        done.assert_called_once_with(True)
+        self.changed.assert_not_called()
+        source, = clip.sources
+        r, w = os.pipe()
+        with os.fdopen(r, "rb") as reader:
+            clip.fds.append(w)
+            clip.event(source, 0, string("text/plain"))
+            self.drain(clip)
+            self.assertEqual(reader.read(), self.content)
+        clip.event(source, 1, b"")
+        self.assertFalse(clip.sources)
+
+    def test_failed_clear_or_new_copy(self):
+        clip = self.start()
+        failed, stale = Mock(), Mock()
+        clip.write("", failed)
+        clip.event(clip.pending[0], 0, uint(1))
+        failed.assert_called_once_with(False)
+        clip.write("", stale)
+        self.offer(clip)
+        self.changed.assert_called_once()
+        stale.assert_not_called()
+        self.assertIsNone(clip.pending)
+
+    def test_disable_revokes_read_and_closes_pipe(self):
+        clip = self.start()
+        self.offer(clip)
+        done = Mock()
+        clip.read(bash_inspector.PRIVATE_TARGETS, done)
+        clip.close()
+        done.assert_not_called()
+        self.assertFalse(clip.transfers)
+        self.assertFalse(clip.sources)
+
+    def test_missing_protocol_does_not_subscribe(self):
+        clip = self.connection(None)
+        self.assertIsNone(clip.manager())
+        with self.assertRaises(OSError):
+            clip.subscribe(self.changed, self.lost)
+        self.assertEqual(len(self.outbound), 2)
+
+
+class Gnome(unittest.TestCase):
+    def test_console_reuses_log_for_opt_out_check(self):
+        import preferences
+        controller, stopped, log = Mock(), Mock(), Mock()
+        with patch("gi.repository.Gio.File.new_for_path"), \
+                patch.object(preferences, "read", return_value={"bash_inspector": False}) as read, \
+                patch("bash_inspector.threading.Thread", side_effect=lambda target, **kw: Mock(start=target)), \
+                patch.object(GLib, "idle_add", side_effect=lambda fn, value: fn(value)):
+            bash_inspector.watch_consent(controller, stopped, log)
+        read.assert_called_once_with(log)
+        controller.disable.assert_called_once()
+        stopped.assert_called_once()
+
+    def test_bundle_pins_shell_version_and_install_location(self):
+        for version, preview in [(42, True), (45, False), (49, True)]:
+            data = io.BytesIO()
+            bash_gnome.bundle(data, version, preview)
+            with zipfile.ZipFile(data) as bundle:
+                metadata = json.loads(bundle.read("metadata.json"))
+                script = bundle.read("extension.js").decode()
+            self.assertEqual(metadata["shell-version"], [str(version)])
+            self.assertEqual("export default" in script, version >= 45)
+            self.assertEqual("imports.gi" in script, version < 45)
+            self.assertEqual("const PREVIEW = true;" in script, preview)
+
+    def test_only_latest_owner_can_authorize_write(self):
+        with patch.object(bash_gnome.Clipboard, "__init__", return_value=None):
+            clip = bash_gnome.Clipboard()
+        clip.serial, clip.pending = 0, None
+        clip.changed, clip.send = Mock(), Mock()
+        clip.event(2, "ls -la")
+        self.assertIsNone(clip.value)
+        done = Mock()
+        clip.write("", done)
+        clip.send.assert_called_once_with(["write", 2, ""])
+        clip.event(3, "another copy")
+        clip.event(2, "", True)
+        done.assert_not_called()
+        self.assertEqual(clip.serial, 3)
+        self.assertEqual(clip.changed.call_count, 2)
+
+    def test_close_during_clear_waits_for_ack(self):
+        with patch.object(bash_gnome.Clipboard, "__init__", return_value=None):
+            clip = bash_gnome.Clipboard()
+        clip.serial, clip.pending = 2, None
+        clip.changed, clip.send = Mock(), Mock()
+        done, read = Mock(), Mock()
+        clip.write("", done)
+        clip.read(set(), read)
+        read.assert_not_called()
+        clip.event(3, "", True)
+        done.assert_called_once_with(True)
+        read.assert_called_once_with("")
+        clip.changed.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

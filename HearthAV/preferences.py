@@ -237,7 +237,7 @@ def cli(changes):
             enabled = result["bash_inspector"]
             if scanner.HERE == Path.home()/".local/share/hearthav-desktop":
                 bash_inspector.preview_startup(scanner.HERE, enabled)
-            if enabled and os.environ.get("DISPLAY") and bash_inspector.session_watcher():
+            if enabled and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and bash_inspector.session_watcher():
                 bash_inspector.launch()
     else:
         result = read()

@@ -118,7 +118,7 @@ def inspect(text):
 class Inspector:
     """GTK callbacks are serialized. A new copy revokes every older decision."""
 
-    def __init__(self, clipboard, drawer, dispatch, owner, analyze=inspect, window=None):
+    def __init__(self, clipboard, drawer, dispatch, owner=None, analyze=inspect, window=None):
         self.clipboard = clipboard
         self.drawer = drawer
         self.dispatch = dispatch
@@ -137,8 +137,12 @@ class Inspector:
         self.monitor = None
         self.drawer.on_close = self.finish
 
-    def enable(self):
+    def enable(self, lost=None):
         if self.handler is None:
+            if self.owner is None:
+                self.clipboard.subscribe(lambda: self.changed(self.clipboard, None), lost)
+                self.handler = True
+                return
             self.handler = self.clipboard.connect("owner-change", self.changed)
             if self.window is not None:
                 self.focus_handler = self.window.connect("focus-in-event", self.refocus)
@@ -152,7 +156,10 @@ class Inspector:
             self.monitor.cancel()
             self.monitor = None
         if self.handler is not None:
-            self.clipboard.disconnect(self.handler)
+            if self.owner is None:
+                self.clipboard.close()
+            else:
+                self.clipboard.disconnect(self.handler)
             self.handler = None
         if self.focus_handler is not None:
             self.window.disconnect(self.focus_handler)
@@ -197,13 +204,6 @@ class Inspector:
             return
         seq = self.serial
 
-        def targets(clipboard, atoms, *args):
-            if seq != self.serial:
-                return
-            if any(a.name().lower() in PRIVATE_TARGETS for a in atoms or ()):
-                return
-            clipboard.request_text(received)
-
         def received(clipboard, text, *args):
             if seq != self.serial or not text:
                 return
@@ -219,10 +219,28 @@ class Inspector:
             self.drawer.loading()
             self.write("", self.cleared)
 
+        self.read(received)
+
+    def read(self, received):
+        if self.owner is None:
+            self.clipboard.read(PRIVATE_TARGETS, lambda text: received(self.clipboard, text))
+            return
+        seq = self.serial
+
+        def targets(clipboard, atoms, *args):
+            if seq != self.serial:
+                return
+            if any(a.name().lower() in PRIVATE_TARGETS for a in atoms or ()):
+                return
+            clipboard.request_text(received)
+
         self.clipboard.request_targets(targets)
 
     def write(self, text, done):
         seq = self.serial
+        if self.owner is None:
+            self.clipboard.write(text, lambda ok: done(ok) if self.serial == seq else None)
+            return
 
         def verified(clipboard, current, *args):
             if seq == self.serial:
@@ -304,7 +322,7 @@ class Inspector:
             else:
                 self.dismiss()
 
-        self.clipboard.request_text(current)
+        self.read(current)
 
 
 def available():
@@ -318,13 +336,16 @@ def wayland():
     return "wayland" in type(Gdk.Display.get_default()).__name__.lower()
 
 
-def create(overlay=None):
+def create(overlay=None, background=None, lost=None):
     from bash_drawer import Drawer
     from gi.repository import Gtk, Gdk, GLib
-    inspector = Inspector(Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD), Drawer(overlay), GLib.idle_add,
-                          lambda: Gdk.selection_owner_get(Gdk.SELECTION_CLIPBOARD),
-                          window=overlay.get_toplevel() if overlay else None)
-    inspector.enable()
+    if background is not None:
+        inspector = Inspector(background, Drawer(wayland=True), GLib.idle_add)
+    else:
+        inspector = Inspector(Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD), Drawer(overlay), GLib.idle_add,
+                              lambda: Gdk.selection_owner_get(Gdk.SELECTION_CLIPBOARD),
+                              window=overlay.get_toplevel() if overlay else None)
+    inspector.enable(lost)
     return inspector
 
 
@@ -354,7 +375,7 @@ def preview_startup(app, enabled):
 
 
 def session_watcher():
-    """Installed X11 editions keep one unprivileged listener after the console exits."""
+    """Installed editions keep one unprivileged listener after the console exits."""
     import scanner
     return scanner.HERE in (Path("/usr/lib/hearthav"), Path.home()/".local/share/hearthav-desktop")
 
@@ -364,7 +385,7 @@ def launch():
     GLib.spawn_async(["/usr/bin/python3", "-IB", str(Path(__file__).resolve())])
 
 
-def watch_consent(inspector, stopped):
+def watch_consent(inspector, stopped, log=None):
     """An opt-out from another window or the CLI also stops this listener."""
     import preferences
     from gi.repository import Gio, GLib
@@ -387,7 +408,9 @@ def watch_consent(inspector, stopped):
 
     def verify():
         try:
-            enabled = preferences.read()["bash_inspector"]
+            # In the console, reuse its serialized SQLite connection. Opening
+            # a second activity log here can release its process-wide locks.
+            enabled = preferences.read(log)["bash_inspector"]
         except Exception:
             enabled = False
         GLib.idle_add(done, enabled)
@@ -410,7 +433,17 @@ def run():
     gi.require_version("Gtk", "3.0")
     from gi.repository import Gtk, GLib
     settings = scanner.STATE / preferences.NAME
-    if not settings.is_file() or not available() or not Gtk.init_check()[0] or wayland():
+    if not settings.is_file() or not available() or not Gtk.init_check()[0]:
+        return
+    gnome = sys.argv[1:] == ["--gnome"]
+    if wayland():
+        import bash_wayland
+        # Without data control only the user-enabled Shell extension can
+        # supply events. Never let both processes race for the session lock.
+        use_extension = not bash_wayland.available()
+        if use_extension != gnome:
+            return
+    elif gnome:
         return
     import events
     events.prepare()
@@ -422,9 +455,19 @@ def run():
             return
         # Recheck the opt-in after acquiring the session lock. Reads and
         # writes are serialized by the existing preferences transaction.
-        if not preferences.read()["bash_inspector"]:
+        try:
+            enabled = preferences.read()["bash_inspector"]
+        except (OSError, ValueError):
             return
-        inspector = create()
+        if not enabled:
+            return
+        background = None
+        if gnome:
+            import bash_gnome
+            background = bash_gnome.Clipboard()
+        elif wayland():
+            background = bash_wayland.Clipboard()
+        inspector = create(background=background, lost=Gtk.main_quit)
         watch_consent(inspector, Gtk.main_quit)
         source = Path(__file__)
         identity = source.stat().st_ino
