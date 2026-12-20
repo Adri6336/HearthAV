@@ -12,7 +12,11 @@ The [in-home Downloads execution barrier](SHIELD.md) and the [dedicated noexec v
 
 Enable **Protection → Bash inspector → Save settings** to let HearthAV read newly copied text and look for shell commands. The switch starts off, including after an upgrade. Turn it off and save to disconnect the listener and dismiss any pending review.
 
-The drawer confirms whether HearthAV cleared the clipboard, then shows a verdict and the steps it could identify. **Close and Copy** returns the original text to the clipboard. During inspection, this skips the verdict. **Close and Discard** dismisses the review without restoring the command. A newer copy takes precedence. If clearing fails, the drawer warns you that the command may still be on the clipboard.
+The drawer reports whether HearthAV cleared the clipboard, then shows a verdict and the steps it could identify. If clearing fails, the original command may still be on the clipboard. A newer copy takes precedence.
+
+- **Close and Copy** requests the original text, including hidden characters. You can skip the verdict this way. If the drawer says **Copy unconfirmed**, retry before dismissing it.
+- **Close and Discard** dismisses the review without copying.
+- **Escape** or closing the window requests the original back while the spinner runs. After the verdict or an unconfirmed copy, it dismisses the review without another copy attempt.
 
 - The installed listener runs as your desktop user, starts at sign-in and works with the main window closed. The preview uses a per-user autostart entry and the Debian package ships a graphical-session user service. Portable and source builds watch while the app is open.
 - On X11 and Wayland desktops offering `ext-data-control-v1` or `wlr-data-control`, copy a command in another app to trigger the drawer. Wayland monitoring skips the clipboard contents present when it starts. Where available, GTK Layer Shell places the drawer at the screen edge. Other compositors can choose its position.

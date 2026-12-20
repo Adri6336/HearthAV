@@ -57,7 +57,7 @@ Choose **Quick scan** to check Downloads, Desktop and local programs. To check a
 
 On 64-bit Intel and AMD computers, turn on **Protection → Bash inspector** and choose **Save settings**. It’s off by default. Try copying `ls -la` to see the drawer slide in from the right.
 
-HearthAV clears the active clipboard while it checks a recognized command locally. It never runs the command. **Close and Copy** restores the original text, including any hidden characters or line breaks. You can use it while the spinner is running to skip the review. **Close and Discard** leaves the clipboard empty. Copying something else replaces the pending review.
+HearthAV tries to clear the active clipboard while it checks a recognized command locally. It never runs the command. **Close and Copy** requests the original text, including hidden characters and line breaks. Using it while the spinner runs skips the review. **Close and Discard** dismisses the review without copying. Check the drawer for a failed clear or an unconfirmed copy. A newer selection takes precedence.
 
 ![HearthAV flags a command that would download and run code with administrator privileges](HearthAV/HearthAV-Bash.png)
 
