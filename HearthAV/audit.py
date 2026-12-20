@@ -122,6 +122,33 @@ def _counter(value):
     return value if type(value) is int and 0 <= value <= MAX_ID else None
 
 
+SHIELD_COUNTERS = ("blocked", "system_changes", "overflows", "directories", "watches", "gaps")
+
+
+def service_checks():
+    """Collect optional system observations independently of the findings journal."""
+    def observe(probe):
+        try:
+            return _object(probe())
+        except (OSError, TypeError, ValueError, KeyError, AttributeError, OverflowError, RecursionError):
+            return {}
+
+    health = observe(guard.health)
+    package = observe(guard.verify)
+    shield = observe(guard.shield_status)
+    state = shield.get("state")
+    if state in ("off", "stale"):
+        # The service supplies placeholder zeros in the absence of observations.
+        shield = dict.fromkeys(SHIELD_COUNTERS) | {"state": state}
+    elif (state not in ("active", "degraded")
+          or any(_counter(shield.get(k)) is None for k in SHIELD_COUNTERS)):
+        shield = None
+    else:
+        shield = {"state": state, **{k: shield[k] for k in SHIELD_COUNTERS}}
+    return (health if type(health.get("healthy")) is bool else None,
+            package if type(package.get("ok")) is bool else None, shield)
+
+
 def heartbeat(*, health=None):
     """Separate the last reported findings from current scanner observations."""
     path = STATE / "status.json"
@@ -591,12 +618,11 @@ def invoke(tool, arguments, details=False, *, writer=None):
         except (OSError, ValueError, sqlite3.Error, AuditError):
             check = {"valid": False, "issue": "history_unavailable"}
         location, policy = _downloads_snapshot()
-        health = guard.health() if installed else None
+        health, package, shield = service_checks() if installed else (None, None, None)
         public = {k: v for k, v in health.items() if k not in ("boot_id", "monotonic")} if health else health
         return dict(api_version=VERSION, as_of=utc(time.time()), handling=NOTICE,
                     installation="system" if installed else "source", monitor=heartbeat(health=health),
-                    guard=public, package=guard.verify() if installed else None,
-                    shield=guard.shield_status() if installed else None, activity=check,
+                    guard=public, package=package, shield=shield, activity=check,
                     downloads_mount=location, downloads_policy=policy)
     try:
         if tool in WRITES:

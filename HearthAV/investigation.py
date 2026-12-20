@@ -262,6 +262,12 @@ def snapshot(db, args):
     return view
 
 
+def _incident(value):
+    if value is None:
+        return False
+    return True if isinstance(value, dict) and value else None
+
+
 def coverage():
     """Capture only a small typed subset of monitor and guard health outside the transaction."""
     monitor = audit.heartbeat()
@@ -286,22 +292,24 @@ def coverage():
         if monitor["definitions_stale"] is not None:
             result["definitions"] = "stale" if monitor["definitions_stale"] else "within_age_limit"
     if Path(__file__).resolve().parent == Path("/usr/lib/hearthav"):
-        health = guard.health()
-        shield = guard.shield_status()
-        state = shield["state"]
-        if state not in ("off", "active", "stale", "degraded"):
-            raise ValueError("Invalid kernel service state")
-        result["shield"] = state
-        for key in ("blocked", "system_changes", "overflows", "directories", "watches", "gaps"):
-            result["shield_" + key] = count(shield[key])
-        result["guard"] = guard.readiness(health)
-        result["inventory"] = "passed" if guard.verify()["ok"] else "failed"
-        result["prior_incident"] = bool(health.get("last_incident"))
-        platform = health.get("platform")
-        if isinstance(platform, dict):
-            result.update(platform_indicators=len(platform["indicators"]), platform_gaps=len(platform["gaps"]),
-                          incomplete_files=count(platform["incomplete_files"]),
-                          prior_critical_change=bool(platform["last_critical"]))
+        health, package, shield = audit.service_checks()
+        result["shield"] = shield["state"] if shield else "unavailable"
+        if shield and shield["state"] in ("active", "degraded"):
+            result.update({"shield_" + key: shield[key] for key in audit.SHIELD_COUNTERS})
+        if package:
+            result["inventory"] = "passed" if package["ok"] else "failed"
+        if health:
+            result["guard"] = guard.readiness(health)
+            if "last_incident" in health:
+                result["prior_incident"] = _incident(health["last_incident"])
+            platform = health.get("platform")
+            if isinstance(platform, dict):
+                for key in ("indicators", "gaps"):
+                    values = platform.get(key)
+                    result["platform_" + key] = len(values) if isinstance(values, list) else None
+                result["incomplete_files"] = audit._counter(platform.get("incomplete_files"))
+                if "last_critical" in platform:
+                    result["prior_critical_change"] = _incident(platform["last_critical"])
     return result
 
 
@@ -327,13 +335,14 @@ def render(view, status):
         if check["valid"] else
         f"WARNING  History verification failed ({check['issue']}). Treat every row and approval as unverified."
     )
-    fields = list(status.items())
+    fields = [(k, "unknown" if v is None else v) for k, v in status.items()]
     lines = [
         "HearthAV  |  " + title, "Generated " + view["as_of"] + "  |  UTC", "",
         "1. Check coverage", integrity,
         *["  ".join(f"{k.replace('_', ' ')}={v}" for k, v in fields[i:i+3])
           for i in range(0, len(status), 3)],
         "An unavailable, pending or stale check leaves uncertainty. Live checks can be misleading on a compromised host.",
+        "Recorded counts reflect the last report. The major alert flag refers to its latest trap decision.",
         "",
         "2. Scope of this snapshot",
         f"Examined {view['examined']} of {view['retained']} retained findings, including "

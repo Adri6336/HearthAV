@@ -176,3 +176,58 @@ class MonitorCoverage(unittest.TestCase):
         self.assertEqual(coverage["recorded_major_count"], 2)
         self.assertIsNone(coverage["browser_pass_completed"])
         self.assertIsNone(coverage["tcp_checks"])
+
+
+class OptionalHealth(LocalHistory):
+    def setUp(self):
+        super().setUp()
+        context = ExitStack()
+        self.addCleanup(context.close)
+        for module in (audit, review):
+            context.enter_context(patch.object(module, "__file__", f"/usr/lib/hearthav/{module.__name__}.py"))
+        context.enter_context(patch.object(audit, "_downloads_snapshot", return_value=({}, {})))
+        self.guard = context.enter_context(patch.object(audit.guard, "health", return_value={
+            "healthy": True, "unit_checks_pending": False, "last_incident": {"time": 1}}))
+        self.inventory = context.enter_context(patch.object(audit.guard, "verify", return_value={"ok": True}))
+        self.shield = context.enter_context(patch.object(audit.guard, "shield_status", return_value={
+            "state": "degraded", "watches": 10, "directories": 2, "blocked": 1, "overflows": 0,
+            "system_changes": 0, "gaps": 1}))
+        self.log.emit("match", "document", deception.MAJOR_ALERT, rule_id="deception.major")
+
+    def test_each_missing_backend_preserves_history_and_other_health_observations(self):
+        expected = {"guard": "ready", "inventory": "passed", "shield": "degraded"}
+        for key, service in (("guard", self.guard), ("inventory", self.inventory), ("shield", self.shield)):
+            with self.subTest(key=key):
+                service.side_effect = OSError("unavailable-fixture")
+                try:
+                    status = review.coverage()
+                    self.assertEqual({k: status[k] for k in expected}, expected | {key: "unavailable"})
+                    self.assertNotIn("unavailable-fixture", json.dumps(status))
+                    public = self.call("security")
+                    self.assertTrue(public["activity"]["valid"])
+                    self.assertIsNone(public["package" if key == "inventory" else key])
+                    text = Path(review.export()["report"]).read_text()
+                    self.assertIn(key + "=unavailable", text)
+                    self.assertIn("deception.major", text)
+                    self.assertNotIn("unavailable-fixture", text)
+                finally:
+                    service.side_effect = None
+
+    def test_partial_platform_or_shield_does_not_invent_passes_or_erase_incidents(self):
+        self.inventory.return_value = {"ok": "pending"}
+        self.shield.return_value = {"state": "active", "watches": "unknown"}
+        self.guard.return_value["platform"] = {"indicators": ["private"], "last_critical": {"time": 2}}
+        status = review.coverage()
+        self.assertEqual(status["shield"], "unavailable")
+        self.assertEqual(status["inventory"], "unavailable")
+        self.assertTrue(status["prior_incident"])
+        self.assertTrue(status["prior_critical_change"])
+        self.assertEqual(status["platform_indicators"], 1)
+        self.assertIsNone(status["platform_gaps"])
+        self.assertNotIn("private", json.dumps(status))
+
+    def test_stale_shield_does_not_appear_to_have_zero_gaps(self):
+        self.shield.return_value.update(state="stale", gaps=0)
+        result = review.coverage()
+        self.assertEqual(result["shield"], "stale")
+        self.assertIsNone(result.get("shield_gaps"))
