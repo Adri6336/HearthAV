@@ -15,3 +15,25 @@ Predeclared against the integrated snapshot `1354478`. [The private storage test
 3. Any unexpected result, missing guard, absent ENOSPC witness or ambiguous fixture is an invalid or failed trial. Never report an unrun trial as a pass. Preserve ambiguous state for operator inspection in the disposable guest. Test only guard logic and non-pressure fixture paths while authoring.
 
 A tmpfs limit measures constrained guest storage. It does not reproduce physical device faults, a full system volume, reboot durability, desktop behavior under pressure or actual scanner detection efficacy. No administrator actions are implemented by this helper.
+
+## Operator instructions
+
+Use one disposable x86-64 Ubuntu KVM boot named `hearth-rescueqa` with Landlock ABI 3 or newer. As a separate setup step, provision an empty 16 MiB or 12 MiB tmpfs at exactly `/mnt/hearth-space`. The guest's ordinary account must own the mount root, with its primary group and mode `0700`. Require `rw,nosuid,nodev,noexec`. The existing `/mnt` parent must be root-owned without group or other write permission. Do not use a bind mount, nested mount, alias, shared folder, existing volume or a filesystem with other writers.
+
+Provide a trusted checkout of the matching HearthAV source in an absolute canonical directory outside the mount. The argument points directly to the directory containing `hearthav`, `scanner.py`, `events.py`, `vault.py`, `hearthprobe.py` and the remaining Python modules. Use the portable source without a desktop-install marker. Pass the script's own path separately. Capture stdout through the guest console or a pipe. Under the ordinary account, use the following command with the two source paths substituted.
+
+```sh
+/usr/bin/python3 -IBS /absolute/path/to/guest_storage.py --disposable-guest --source /absolute/path/to/HearthAV
+```
+
+In `10e92dd` the helper's SHA-256 is `a67978262e04813dd64abcd73c5367dafc3d144510a8649a0b8d137eb8f75d7b`. Supply the guest's kernel, product revision and trial identifier alongside the output when recording results. A successful run requires exit 0 and four JSON lines, ending with `stage=complete` and `accepted=true`. The earlier stages are `ready`, `manual` and `quarantine`. Treat an incomplete row, signal, timeout, missing output or any other exit as a failed or invalid trial. Preserve the partial result and investigate before repeating. The private test home remains for inspection. Start any repetition on a newly provisioned, empty dedicated tmpfs.
+
+The helper mounts nothing. It pins the existing mount, verifies the filesystem and account, and applies process-local Landlock restrictions before creating a private home. It permits one unnamed-file reservation per stage, at most two reservations in sequence. Each uses exactly the remaining reported free bytes on that mount and one additional one-byte write attempt to witness ENOSPC. The maximum simultaneous reservation is 16 MiB. Each descriptor closes in a finally block. Releasing the reservation before the interruption or failure record deliberately tests a short outage followed by recovery.
+
+For the scanner control, checkpoint and truncate the private SQLite WAL after the scan start so an existing frame cannot hide an allocation failure. Require SQLite error 13 and no outstanding transaction. Compare committed events, activity order and chain entries before failure, after reopening and after retry. The final exits in order must be 0 for the benign control, 2 for incomplete history and 1 for the recovered synthetic positive. The quarantine control holds the reservation only across the new metadata descriptor's lifetime and requires an independent ENOSPC from the application. Verify the same original inode, permissions and content on both notes, the read-only private payload during healthy isolation and a verified journal after restore.
+
+## Authoring checks
+
+Seven pure controls in [test_guest_storage.py](../benchmarks/test_guest_storage.py) passed via `python3 -IBS research/benchmarks/test_guest_storage.py`. They cover explicit opt-in, account and VM refusals, mount identity, flags and capacity, order and credit, path and activity restrictions, and release on error with inert descriptor sentinels. A separate mock-only rehearsal used a temporary private home, a synthetic signature result, simulated SQLite-full and simulated metadata ENOSPC. Real reservation APIs, Landlock installation, external launches, signals and connections were blocked during the rehearsal. Python 3.10 delivered the SQLite audit path as bytes. The gate now compares the exact filesystem encoding for path objects, strings and bytes. The rehearsal then passed with the external-operation and SQLite path checks active before loading application modules.
+
+The authoring checks did not mount a filesystem, allocate pressure or run the guest. Only an independently recorded VM result can establish this acceptance control.
