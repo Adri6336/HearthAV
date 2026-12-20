@@ -294,6 +294,32 @@ def defense_summary(data, key):
     return mode if defense.get("healthy") is True else mode + " (incomplete)"
 
 
+def defense_gap(data, key):
+    """An older server omits both optional reports, so it cannot claim a mode."""
+    report = data.get(key) if isinstance(data, dict) else None
+    return (isinstance(report, dict) and report.get("configured") is True
+            and (report.get("active") is not True or report.get("healthy") is not True))
+
+
+def defense_detail(data, key):
+    """Per-account activity only. Suppress stale counters after service loss."""
+    row = data.get(key) if isinstance(data, dict) else None
+    if not isinstance(row, dict):
+        return "No current report."
+    if row.get("configured") is False:
+        return "Optional. Use unified setup or ask your administrator to enable it."
+    if row.get("active") is not True:
+        return UNIFIED["coverage."+key]
+    counters = (("reviews", "Reviewed"), ("throttled", "Limited"), ("blocked", "Blocked"),
+                ("isolated", "Jobs isolated")) if key == "wall" else (
+                ("scopes", "Folders"), ("checked", "Checked"), ("denied", "Blocked"),
+                ("reviews", "Flagged"), ("incomplete", "Incomplete"), ("timeouts", "Timed out"))
+    if not all(_counter(row.get(k)) for k, _ in counters):
+        return "No current activity report."
+    totals = " · ".join(f"{label} {row[k]:,}" for k, label in counters)
+    return "This account since service start\n" + totals
+
+
 def coverage_summary(status):
     """Display a monitor observation only. This cannot authorize any action."""
     data = status.get("unified")

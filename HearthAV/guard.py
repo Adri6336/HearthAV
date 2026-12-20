@@ -675,6 +675,9 @@ def managed_status(status):
                 or status.get("browser", {}).get("gaps") or data.get("zones_unavailable")
                 or data.get("mode") != "lsm" or data.get("file_policy") is not True
                 or data.get("control") is not True or data.get("partial") is not False
+                or any(not isinstance(data[k], dict) or (data[k].get("configured") is not False and
+                       (data[k].get("active") is not True or data[k].get("healthy") is not True))
+                       for k in ("wall", "gate") if k in data)
                 or data.get("profile") not in ("strict", "lockdown") or data.get("pending") is not False
                 or readiness(health()) != "ready" or os.getuid() not in managed_roster()
                 or not managed_lease(generation)):

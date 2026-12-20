@@ -34,11 +34,17 @@ class DefenseTests(unittest.TestCase):
         self.assertIn("HearthWall · Observe only", text)
         self.assertIn("HearthGate · Check and block", text)
         self.assertNotIn("42", text)
+        self.assertIn("Checked 7", alerts.defense_detail(data, "gate"))
+        self.assertIn("Reviewed 2", alerts.defense_detail(data, "wall"))
         for key in ("wall", "gate"):
+            self.assertFalse(alerts.defense_gap(data, key))
             data[key].update(active=False, healthy=False)
+            self.assertTrue(alerts.defense_gap(data, key))
+            self.assertIn("Hearth", alerts.defense_detail(data, key))
             self.assertEqual(alerts.defense_summary(data, key), "Unavailable")
             data[key].update(configured=False, mode="off")
             self.assertEqual(alerts.defense_summary(data, key), "Off")
+            self.assertFalse(alerts.defense_gap(data, key))
 
     def test_invalid_or_inconsistent_defense_status_is_rejected(self):
         for key, changes in (

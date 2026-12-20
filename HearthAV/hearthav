@@ -136,6 +136,9 @@ def show_status():
             if network.get("partial") or mode == "safe":
                 print("Kernel coverage is incomplete.")
                 boot_ready = False
+            if any(core_alerts.defense_gap(network, key) for key in ("wall", "gate")):
+                print("Check the configured network or launch protection in Advanced.")
+                boot_ready = False
         else:
             print("Unified protection status unavailable.")
             boot_ready = False

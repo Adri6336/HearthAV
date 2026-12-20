@@ -326,8 +326,13 @@ class Rosters(unittest.TestCase):
                            dict(browser={"state": "partial"}), dict(xdg_changed=True), dict(scanner_state="queue")):
                 self.assertEqual(guard.managed_status(state | change), "unavailable")
             for change in (dict(mode="cgroup"), dict(partial=True), dict(file_policy=False), dict(pending=True),
-                           dict(profile="balanced"), dict(control=False), dict(zones_unavailable=True)):
+                           dict(profile="balanced"), dict(control=False), dict(zones_unavailable=True),
+                           dict(gate={"configured": True, "healthy": True, "active": False}),
+                           dict(wall={"configured": True, "healthy": False, "active": True})):
                 self.assertEqual(guard.managed_status(dict(state, unified=net | change)), "unavailable")
+            both = dict(net, gate=dict(configured=False, active=False, healthy=False),
+                        wall=dict(configured=True, active=True, healthy=True))
+            self.assertEqual(guard.managed_status(dict(state, unified=both)), "ready")
             lease.return_value = False
             self.assertEqual(guard.managed_status(state), "unavailable")
             lease.return_value = True
