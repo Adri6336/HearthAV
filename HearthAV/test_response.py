@@ -173,9 +173,9 @@ class Responses(unittest.TestCase):
         add = r.ledger.add
         def fail(db, action, *args, **kwargs):
             add(db, action, *args, **kwargs)
-            if action == "quarantined":
+            if action in ("quarantined", "quarantine_failed"):
                 raise sqlite3.OperationalError("simulated failure")
-        with patch.object(r.ledger, "add", side_effect=fail), self.assertRaises(sqlite3.OperationalError):
+        with patch.object(r.ledger, "add", side_effect=fail), self.assertRaisesRegex(RuntimeError, "moved to quarantine"):
             vault.isolate(self.path, self.sha)
         self.assertFalse(self.path.exists())
         key, _ = next(vault.items())

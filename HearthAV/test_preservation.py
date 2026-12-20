@@ -97,6 +97,67 @@ class Copies(unittest.TestCase):
         self.assertEqual(self.sample.read_bytes(), b"version two")
         self.assertTrue(p.verify(snap, digest)["complete"])
 
+    def test_final_directory_must_still_be_private_and_at_its_recorded_path(self):
+        _, source, digest = self.create()
+        sync, write = os.fsync, p.write_manifest
+        for recover in (False, True):
+            for change in ("before_check", "during_sync", "replacement"):
+                with self.subTest(recover=recover, change=change):
+                    out = self.base / f"copy-{recover}-{change}"
+                    out.mkdir(mode=0o700)
+
+                    def write_manifest(fd, inventory):
+                        result = write(fd, inventory)
+                        if change == "before_check":
+                            os.fchmod(fd, 0o755)
+                        return result
+
+                    def changed(fd):
+                        sync(fd)
+                        target = Path(os.readlink(f"/proc/self/fd/{fd}"))
+                        if change == "during_sync" and target.parent == out and (target / p.MANIFEST).exists():
+                            os.fchmod(fd, 0o755)
+                        if change == "replacement" and target == out:
+                            old, = out.iterdir()
+                            old.rename(out / "moved")
+                            old.mkdir(mode=0o700)
+
+                    with patch.object(p, "write_manifest", side_effect=write_manifest), \
+                         patch.object(os, "fsync", side_effect=changed), self.assertRaises(ValueError):
+                        if recover:
+                            p.recover_copy(source, digest, out)
+                        else:
+                            p.create(out)
+                    self.assertTrue(p.verify(source, digest)["complete"])
+                    self.assertEqual(self.sample.read_bytes(), b"version one")
+
+    def test_verify_rejects_replaced_snapshot_path(self):
+        _, path, digest = self.create()
+        check = p.check
+
+        def replaced(fd, expected):
+            result = check(fd, expected)
+            self.out.rename(self.base / "moved")
+            self.out.mkdir(mode=0o700)
+            path.mkdir(mode=0o700)
+            return result
+
+        with patch.object(p, "check", side_effect=replaced), self.assertRaises(ValueError):
+            p.verify(path, digest)
+        self.assertTrue(p.verify(self.base / "moved" / path.name, digest)["complete"])
+
+    def test_manifest_budget_includes_header_before_creating_file(self):
+        inv = p.Inventory()
+        inv.record("directory", type="directory")
+        size = sum(len(row) for row in inv.lines(inv.header()))
+        with p.directory(self.out, destination=True) as target:
+            with patch.object(p, "MAX_MANIFEST", size - 1), self.assertRaises(ValueError):
+                p.write_manifest(target, inv)
+            self.assertFalse((self.out / p.MANIFEST).exists())
+            with patch.object(p, "MAX_MANIFEST", size):
+                p.write_manifest(target, inv)
+            self.assertEqual((self.out / p.MANIFEST).stat().st_size, size)
+
     def test_recover_copy_refuses_partial_changed_or_same_device_source(self):
         _, snap, digest = self.create()
         with patch.object(p, "separate", self.real_separate), self.assertRaises(ValueError):

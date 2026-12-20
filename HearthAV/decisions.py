@@ -132,11 +132,11 @@ def state(db, ident, value, level, rule_id):
     return result
 
 
-def change(db, ident, token, mark, actor):
+def change(db, ident, token, mark, actor, *, history_current=None):
     if actor not in ("gui", "cli", "mcp") or type(ident) is not int or type(mark) is not bool:
         raise ValueError("Invalid decision.")
     with db:
-        if not ledger.begin_verified(db)["valid"]:
+        if not ledger.begin_verified(db)["valid"] or (history_current and not history_current()):
             raise ValueError("Audit integrity check failed. Review activity before changing approvals.")
         rule = "rule_id" if ledger.has_rule_ids(db) else "NULL"
         row = db.execute(f"SELECT safety_key,level,{rule} FROM events WHERE id=?", (ident,)).fetchone()
@@ -166,7 +166,10 @@ def change(db, ident, token, mark, actor):
                         current.get("suppressed_observations", 0)))
             ledger.add(db, "mark_safe" if mark else "undo_safe", actor, event_id=ident,
                        finding=ledger.digest(value))
-        return state(db, ident, value, level, rule_id)
+        result = state(db, ident, value, level, rule_id)
+        if history_current and not history_current():
+            raise ValueError("Activity integrity changed. Reopen the history before changing approvals.")
+        return result
 
 
 def trail(db, value):

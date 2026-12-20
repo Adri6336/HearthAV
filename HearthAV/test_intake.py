@@ -202,7 +202,7 @@ class HeldFiles(unittest.TestCase):
         self.replace(notify, "MANAGED", True)
         self.replace(guard, "LSM", False)
         self.replace(guard, "reader_launcher", return_value=os.readlink("/proc/self/exe"))
-        self.replace(notify, "load", return_value=dict(pid=7, updated=time.time(),
+        self.replace(notify, "load", return_value=dict(pid=7, updated=time.time(), phase="Monitoring",
                      audit=dict(valid=True), **self.engine.info))
         options = dict(preferences.DEFAULTS, auto_quarantine=True)
         preferences.save(options, self.log)
@@ -220,6 +220,14 @@ class HeldFiles(unittest.TestCase):
         self.assertFalse(self.path.exists())
         self.assertEqual(len(list(vault.items())), 1)
         self.assertEqual(self.engine.scan.call_count, 2)
+
+    def test_timer_rejects_monitor_reload_despite_fresh_engine_fields(self):
+        self.request()
+        notify.load.return_value["phase"] = "Loading signatures"
+        self.assertEqual(response.managed_run(), 2)
+        self.assertTrue(self.path.exists())
+        self.assertEqual(list(vault.items()), [])
+        self.assertEqual(self.log.recent()[0][1], "limit")
 
     def test_boot_defers_pending_verification_without_consuming_it(self):
         self.request()

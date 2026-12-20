@@ -46,24 +46,45 @@ def safe_state_path(path, home=None):
     return True
 
 
+def _private_file(st):
+    return (stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid()
+            and st.st_nlink == 1 and not st.st_mode & 0o077)
+
+
 def prepare():
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not safe_state_path(STATE) or not stat.S_ISDIR(STATE.lstat().st_mode):
         raise RuntimeError("unsafe state directory")
-    STATE.chmod(0o700)
-    for name in ("history.sqlite", "history.sqlite-wal", "history.sqlite-shm",
-                 "history.sqlite-journal", "monitor.lock", "startup.json", "status.json",
-                 "deception.json", "deception.key"):
+    folder = os.open(STATE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        initial = os.fstat(folder)
+        if initial.st_uid != os.getuid():
+            raise RuntimeError("unsafe state directory")
+        if stat.S_IMODE(initial.st_mode) != 0o700:
+            os.fchmod(folder, 0o700)
+        current = os.fstat(folder)
+        if (stat.S_IMODE(current.st_mode) != 0o700 or current.st_uid != os.getuid()
+                or not os.path.samestat(current, STATE.lstat())):
+            raise RuntimeError("unsafe state directory")
+        for name in ("history.sqlite", "history.sqlite-wal", "history.sqlite-shm",
+                     "history.sqlite-journal", "monitor.lock", "startup.json", "status.json",
+                     "deception.json", "deception.key"):
+            try:
+                st = os.stat(name, dir_fd=folder, follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            if not _private_file(st):
+                raise RuntimeError("unsafe state file")
+        # Check actual permissions even on a newly created history.
+        fd = os.open("history.sqlite", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600, dir_fd=folder)
         try:
-            st = (STATE / name).lstat()
-        except FileNotFoundError:
-            continue
-        if (st.st_uid != os.getuid() or not stat.S_ISREG(st.st_mode) or st.st_nlink != 1
-                or st.st_mode & 0o077):
-            raise RuntimeError("unsafe state file")
-    # Ensure private mode even when opened as a library outside the CLI.
-    fd = os.open(STATE / "history.sqlite", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    os.close(fd)
+            history = os.fstat(fd)
+            if not _private_file(history) or not os.path.samestat(history, (STATE / "history.sqlite").lstat()):
+                raise RuntimeError("unsafe state file")
+        finally:
+            os.close(fd)
+    finally:
+        os.close(folder)
 
 
 def save(name, obj):
@@ -143,6 +164,8 @@ class Log:
             self.db.execute("""CREATE TABLE IF NOT EXISTS events (
                 id INTEGER PRIMARY KEY, at INTEGER, level TEXT, path BLOB, reason TEXT, sha TEXT)""")
             self.db.execute("CREATE INDEX IF NOT EXISTS by_time ON events(at)")
+            # Resolve the exact path before examining a day of repeat candidates.
+            self.db.execute("CREATE INDEX IF NOT EXISTS by_path_time ON events(path,at)")
             decisions.initialize(self.db)
             ledger.initialize(self.db)
         self.integrity()
@@ -166,17 +189,25 @@ class Log:
             raise RuntimeError("Activity verification outside transaction")
         return self._check_identity(ledger.verify(self.db))
 
-    def _check_identity(self, check):
+    def _history_current(self):
         try:
             info = (STATE / "history.sqlite").lstat()
-            original = (os.path.samestat(info, self.identity) and info.st_nlink == 1 and
-                        info.st_uid == os.getuid() and not info.st_mode & 0o077)
+            original = os.path.samestat(info, self.identity) and _private_file(info)
         except OSError:
             original = False
         if not original:
-            check = {"valid": False, "issue": "history_replaced"}
+            # Only another full verification may restore trust in approvals.
+            self.trust_approvals = False
+        return original
+
+    def _check_identity(self, check):
+        if not self._history_current():
+            return {"valid": False, "issue": "history_replaced"}
         self.trust_approvals = check["valid"]
         return check
+
+    def _can_suppress(self):
+        return self.trust_approvals and self._history_current() and ledger.can_suppress(self.db)
 
     def emit(self, level, path, reason, sha="", *, context="", rule_id=None):
         """Return False only for a recorded, exact suppression. Keep repeat counts privately."""
@@ -189,7 +220,7 @@ class Log:
             with self.db:
                 self.db.execute("BEGIN IMMEDIATE")
                 if (value and self.trust_approvals and self.db.execute(
-                        "SELECT 1 FROM approvals WHERE key=?", (value,)).fetchone() and ledger.can_suppress(self.db)):
+                        "SELECT 1 FROM approvals WHERE key=?", (value,)).fetchone() and self._can_suppress()):
                     matched = self.db.execute("""UPDATE approvals SET repeats=repeats+1,last_seen=?
                                                 WHERE key=?""", (now, value))
                     if matched.rowcount:
@@ -242,8 +273,10 @@ class Log:
         if not include_limits:
             query += " AND level != 'limit'"
         query += " ORDER BY id DESC LIMIT ?"
-        with self.lock:
-            params = (count,) if safe_only else (not self.trust_approvals or not ledger.can_suppress(self.db), count)
+        # The policy check and the rows it can hide must share a reader snapshot.
+        with self.lock, self.db:
+            self.db.execute("BEGIN")
+            params = (count,) if safe_only else (not self._can_suppress(), count)
             rows = []
             for at, level, name, reason, sha, ident, key, rule_id in self.db.execute(query, params):
                 path = os.fsdecode(name) if raw_paths else safe(os.fsdecode(name))
@@ -254,15 +287,16 @@ class Log:
             return rows
 
     def open_matches(self, since):
-        with self.lock:
-            ignore = not self.trust_approvals or not ledger.can_suppress(self.db)
+        with self.lock, self.db:
+            self.db.execute("BEGIN")
+            ignore = not self._can_suppress()
             return self.db.execute("""SELECT 1 FROM events WHERE level='match' AND at>=?
                 AND (? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=events.safety_key)) LIMIT 1""",
                 (int(since), ignore)).fetchone() is not None
 
     def decide(self, ident, token, mark):
         with self.lock:
-            return decisions.change(self.db, ident, token, mark, "gui")
+            return decisions.change(self.db, ident, token, mark, "gui", history_current=self._history_current)
 
     def close(self):
         self.db.close()
