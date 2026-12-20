@@ -110,5 +110,101 @@ of information and avoid implying every finding reached disk. The
 seven methods include 40 completed-path and eight interrupted-path
 comparisons plus the focused checks. Running the new assertions on
 the baseline produced 41 failed subcases, including assertions about
-separate file counters to add. Those are repeated observations of the
-same issues, not 41 distinct defects.
+separate file counters to add. Several subcases exercise the
+same underlying issues.
+
+## Corrections on the review branch
+
+* `58558c4` freezes the selected Quick scan roots once. The same paths
+  enter the recorded scope and the walk. Optional roots remain optional.
+  Explicit requests keep their own selection and home-scan notice.
+* `c23a321` counts a file as checked when the inspection returns. The
+  `partial` count is a subset of `checked`. It increments once per file
+  returning an incomplete result, even with multiple gap-bearing
+  findings. `unchecked` counts enumerated files whose inspection raised
+  an access or validation error. Folder errors are separate error
+  findings. Their unenumerated contents have no known file count.
+  `interrupted` counts the file active when the worker stopped.
+  Preserve the terminal error and `scan_interrupted` record. Add one
+  fixed `coverage.engine` error to local Activity for that file and
+  retain any preceding evidence without attaching an actionable digest
+  to the interrupted inspection.
+* `9da023b` retains two flags while the desktop reads CLI output. These
+  identify earlier warnings and gaps without buffering paths or raw
+  reports. Keep the actual diagnostic, direct users to saved findings
+  after an interruption and distinguish empty selections from known
+  access failures. An unrecorded warning remains visible in the completion
+  message even if Activity could not save it.
+* `3cde487` explains incomplete warnings in Activity, the event lookup,
+  the timeline and redacted export. If a separate row in the same group
+  has a gap, the group guidance identifies it without changing the
+  representative's own coverage flag. Summaries distinguish retained
+  findings from unique file checks. Alert identity, approval scope,
+  severity and scan policy are unchanged.
+
+## Validation at ac230d1
+
+The ten standard methods in
+[test_evidence_review.py](../../HearthAV/test_evidence_review.py)
+passed. They exercised 56 scan commands including 40 completed-path
+comparisons, eight interruption comparisons and focused selection,
+repeat, guidance and storage controls. Four additional desktop-only
+inputs covered low memory and cancellation. In a worker interruption
+on the third of four requested notes, only two results returned. The
+third file had a failure row and the fourth was never inspected. A
+completion record was never fabricated. When recording the warning
+itself failed, the desktop retained the warning and the storage
+diagnostic. The event journal correctly had zero saved findings.
+
+The optional crossed comparison used all ordered pairs from eight
+fixed outcomes. The outcomes were clean, read denied, inaccessible
+folder, review, signature, scanner error, limit, and partial review
+with an accompanying scanner error. Each pair used a fresh history
+for each of two modes. The 64 pairs yielded 128 CLI executions,
+desktop completions and redacted reports. These are deterministic
+contract checks. They share fixtures and do not estimate a rate.
+
+| Crossed comparison | Observed |
+| --- | ---: |
+| Requested input positions | 256 |
+| Returned file results | 192 |
+| Partial file results, included above | 96 |
+| Enumerated files denied on open | 32 |
+| Inaccessible directory inputs | 32 |
+| Retained findings | 256 |
+| Findings carrying incomplete coverage | 192 |
+| Exit 0, complete with no warnings | 2 |
+| Exit 1, complete with warnings | 16 |
+| Exit 2, incomplete | 110 |
+| Warnings alongside gaps, included in exit 2 | 62 |
+
+All 64 pairs agreed between modes on file counts, finding counts, exit
+codes, guidance and the Activity shortcut. All 62 mixed outcomes kept
+the warning, incomplete status and Activity access. History verification
+passed. The report retained event IDs for local follow-up and did not
+expose fixture paths, raw scanner markers or content IDs. Duplicate
+merging was checked separately on the same two files in the same
+history. A second scan still counted its own findings while the stored
+row count stayed at two.
+
+Ten existing focused checks also passed. These covered three scanner
+adapter cases, six manual history failure cases and one audit summary
+case. Service, memory, anchor and host status inputs were replaced
+with inert values. No GUI was displayed, no native engine was loaded
+and actual threat detection was outside this study.
+
+To replay the new controls, use an ordinary unprivileged account
+in the checkout. The second command selects the longer comparison.
+
+```sh
+python3 -IBS -W error::ResourceWarning HearthAV/test_evidence_review.py -v
+python3 -IBS -W error::ResourceWarning HearthAV/test_evidence_review.py Evidence.ordered_pairs -v
+```
+
+These fixtures check the desktop's actual result methods with in-memory
+widgets. They do not verify GTK layout, the timing of a real process
+exit, desktop notifications or persistence during a power loss.
+A saved report covers available history across sessions. It cannot
+reconstruct unvisited paths or recover observations that failed to
+reach storage. Quick scan fixes its root selection at the start. Folder
+contents may still change during a scan.
