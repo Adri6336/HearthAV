@@ -2,9 +2,11 @@
 //! Run with bpf/tests/guest.py --probe. All traffic stays inside the guest
 //! on a documentation address assigned to its loopback interface.
 use hearth_abi::{
-    WallSample, WallTarget, WALL_ANON_EXEC, WALL_CAPTURE, WALL_FD_RECEIVED, WALL_RAW_SOCKET,
+    Event, Kind, WallSample, WallTarget, MEMFD, QUARANTINED, WALL_ANON_EXEC, WALL_CAPTURE,
+    WALL_FD_RECEIVED, WALL_RAW_SOCKET,
 };
 use hearth_bpf::{Plane, WallAction, WallMode};
+use hearth_wall::{Engine, Level, Mode};
 use std::{
     fs,
     io::{ErrorKind, Read, Write},
@@ -23,6 +25,7 @@ const TCP: u16 = 24443;
 const UDP: u16 = 24453;
 const OTHER: u16 = UDP + 1;
 const LARGE: u16 = TCP + 1;
+const RESPONSE: u16 = TCP + 2;
 
 fn signal(tag: &str) {
     fs::create_dir(format!("/run/{tag}")).unwrap();
@@ -110,6 +113,31 @@ fn actor(address: &str) {
             .unwrap();
         return;
     }
+    // Only local, one-byte exchanges. Do this before descriptor receipt
+    // and anonymous mapping checks, which deliberately limit attribution.
+    {
+        wait("response-ready");
+        let local = TcpListener::bind((address, RESPONSE)).unwrap();
+        let mut writer = TcpStream::connect((address, RESPONSE)).unwrap();
+        let (mut reader, _) = local.accept().unwrap();
+        writer.write_all(b"a").unwrap();
+        let mut byte = [0];
+        reader.read_exact(&mut byte).unwrap();
+        assert_eq!(byte, *b"a");
+        signal("response-sample");
+        wait("response-block");
+        assert_eq!(
+            writer.write_all(b"b").unwrap_err().kind(),
+            ErrorKind::PermissionDenied
+        );
+        signal("response-refused");
+        wait("response-release");
+        writer.write_all(b"c").unwrap();
+        reader.read_exact(&mut byte).unwrap();
+        assert_eq!(byte, *b"c");
+    }
+    signal("response-end");
+    wait("shadow-checks");
     let listener = TcpListener::bind((address, TCP)).unwrap();
     let mut stream = TcpStream::connect((address, TCP)).unwrap();
     let (mut server, _) = listener.accept().unwrap();
@@ -197,6 +225,79 @@ fn drain(plane: &mut Plane) -> Vec<WallSample> {
     panic!("guest generated too many wall records");
 }
 
+// Live event, process identity, socket and destination. Only two risk
+// signals are synthetic, added to a local copy in this test binary.
+// No untrusted image, fileless program or real quarantine is needed.
+fn response(plane: &mut Plane) {
+    plane.configure_wall(WallMode::Autonomous).unwrap();
+    signal("response-ready");
+    wait("response-sample");
+    let packets = drain(plane);
+    let mut sample = packets
+        .into_iter()
+        .find(|s| !s.ingress && s.port == RESPONSE && s.payload_len == 1)
+        .expect("missing local client sample");
+    let exec = plane
+        .drain()
+        .unwrap()
+        .iter()
+        // The harness deliberately emits a system-account BPF audit before
+        // spawning the user client. Keep those frames out of desktop analysis.
+        .filter(|v| {
+            Event::program_load(*v).unwrap().is_none() && Event::parse_privileged(*v).is_err()
+        })
+        .map(|v| Event::parse(v).unwrap())
+        .find(|e| {
+            e.kind == Kind::Exec
+                && e.uid == sample.uid
+                && e.pid == sample.pid
+                && e.start == sample.start
+                && e.cgroup == sample.cgroup
+                && e.ino == sample.ino
+                && e.dev == sample.dev
+                && e.generation == sample.generation
+        })
+        .expect("packet identity disagrees with live exec");
+    let mut clean = Engine::new(Mode::Autonomous);
+    clean.event(&exec);
+    clean.sample(&sample);
+    assert!(clean
+        .pop()
+        .is_none_or(|d| d.level <= Level::Observe && d.target.is_none()));
+    drop(clean);
+    sample.taint_flags |= MEMFD | QUARANTINED;
+    for mode in [Mode::Shadow, Mode::Autonomous] {
+        let mut engine = Engine::new(mode);
+        engine.event(&exec);
+        engine.sample(&sample);
+        let d = engine
+            .pop()
+            .expect("missing decision for isolated test flow");
+        assert_eq!(d.proposed, Level::Sever);
+        if mode == Mode::Shadow {
+            assert_eq!(d.level, Level::Observe);
+            assert!(d.target.is_none());
+        } else {
+            assert_eq!(d.level, Level::Sever);
+            assert_eq!(d.target, Some(sample.target()));
+            let target = d.target.unwrap();
+            plane
+                .wall_restrict(target, WallAction::Deny, Duration::from_secs(10))
+                .unwrap();
+            signal("response-block");
+            wait("response-refused");
+            plane.wall_release(target.cookie).unwrap();
+            signal("response-release");
+        }
+    }
+    wait("response-end");
+    assert_eq!(plane.wall_stats().unwrap().active, 0);
+    let _ = drain(plane);
+    plane.configure_wall(WallMode::Shadow).unwrap();
+    println!("HEARTH_WALL_RESPONSE_PASS");
+    signal("shadow-checks");
+}
+
 fn loader(address: &str) {
     let index = fs::read_to_string("/sys/class/net/eth0/ifindex")
         .ok()
@@ -240,6 +341,7 @@ fn loader(address: &str) {
     assert!(p.replace_wall_neighbors(&[pin, pin]).is_err());
     p.replace_wall_neighbors(&[]).unwrap();
     signal("ready");
+    response(&mut p);
     wait("shadow-traffic");
     let local: u16 = fs::read_to_string("/run/client").unwrap().parse().unwrap();
     let samples = drain(&mut p);
