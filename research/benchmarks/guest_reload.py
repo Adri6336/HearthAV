@@ -25,7 +25,7 @@ import zipfile
 DATABASE = Path("/var/lib/clamav")
 MARKER = (b"X5O!P%@AP[4" + bytes([92]) + b"PZX54(P^)7CC)7}$" +
           b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
-BUILDS = {"original": "reload-old", "candidate": "reload-bin"}
+BUILDS = {"original": "reload-old", "candidate": "reload-bin", "shorter-poll": "reload-rapid"}
 
 
 def require(ok, message):
