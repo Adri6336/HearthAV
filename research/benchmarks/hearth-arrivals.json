@@ -1,0 +1,441 @@
+{
+  "format_version": 1,
+  "application_checkout": "48042ce",
+  "platform": "Fedora 45 Cloud x86-64, KVM, SELinux enforcing, no external connectivity",
+  "scripts": {
+    "guest_reload.py": "c644bbf12d3fa006d3f11d2c06886e0b6d1eb272b0866b8c644898cb7996ed60",
+    "guest_arrivals.py": "2bf21dd638feb1ac2381f0edbb5283d56d0d7eccfc55b41fe733a44330c463e3",
+    "vm_arrivals.sh": "86fd87bfa1483be881fbc5d1437ba817a1a887b7ad96959e665071e23f0a04be"
+  },
+  "raw_log_sha256": "6c9aa44deb5fba9a814ad1b522cc6c4ab02b478a0afc88641ce7e505c289c1d8",
+  "notes": [
+    "One cold SIGTERM child and a second fresh monitor in each new private home.",
+    "Each app used an ordinary user, a real inotify root and full scanner. No boot policy, desktop alerts, startup, process sampling or traps.",
+    "Both definition views read-only inside the guest. Same signed bytes, new inodes.",
+    "Each series used twelve in-place saves. Settled waits for the last stable stamp in the inspection cache and an idle queue between saves.",
+    "A checked file can have multiple results. Unknown counts are historical attempts. Duplicate diagnostics can share one Activity row.",
+    "Reload detection is relative to observing the changed stamp. Through-checkpoint includes observer polling and status publication.",
+    "No claims about exact event counts for intermediate revisions."
+  ],
+  "runs": [
+    {
+      "style": "burst",
+      "warnings": 0,
+      "start": {
+        "at_s": 0.0,
+        "driver": "2bf21dd638feb1ac2381f0edbb5283d56d0d7eccfc55b41fe733a44330c463e3",
+        "kernel": "7.2.11-300.fc45.x86_64",
+        "manifest": "03bd98a9e24258c96fb830f15b6390d7088c8b5d7f8a1f23381f5e39781b6291",
+        "selinux": "Enforcing",
+        "style": "burst"
+      },
+      "early_stop": {
+        "at_s": 2.041,
+        "observed_pending": 300,
+        "snapshot": {
+          "checked": 0,
+          "enumerating": 1,
+          "pending": 600,
+          "watch_errors": 0
+        }
+      },
+      "restarted": {
+        "at_s": 52.522,
+        "checked_paths": 2400,
+        "counts": {
+          "checked": 2399,
+          "error": 1,
+          "unchecked": 1,
+          "unknown": 1
+        },
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.4.7",
+          "landlock": 10,
+          "live_channel": true,
+          "signatures": 3628218
+        }
+      },
+      "edits": {
+        "at_s": 54.582,
+        "checkpoint_unchanged": true,
+        "checks": 3,
+        "counts": {
+          "checked": 2404,
+          "error": 3,
+          "match": 1,
+          "unchecked": 1,
+          "unknown": 3
+        },
+        "saves": 12
+      },
+      "gap": {
+        "at_s": 54.592,
+        "watch_errors": 1
+      },
+      "swap_ready": {
+        "at_s": 58.601,
+        "restored": true
+      },
+      "reloaded": {
+        "at_s": 75.018,
+        "checks": 4,
+        "detected_s": 2.031,
+        "distinct": 4,
+        "through_checkpoint_s": 16.406
+      },
+      "final": {
+        "at_s": 75.314,
+        "checks": 2413,
+        "counts": {
+          "checked": 2412,
+          "enumerating": 0,
+          "error": 5,
+          "match": 2,
+          "pending": 0,
+          "unchecked": 1,
+          "unknown": 5,
+          "watch_errors": 0
+        },
+        "diagnostics": {
+          "denied_note": 1,
+          "rapid_edits_before_swap": 1,
+          "root_move": 1,
+          "rapid_edits_after_swap": 1
+        },
+        "ledger": {
+          "error": 4,
+          "match": 2
+        },
+        "stable_revisions": true
+      },
+      "end": {
+        "at_s": 75.511,
+        "databases": {
+          "bytecode": "6d4aa01f219e988060fc419f495d07f27e0cdf1a2cccc065971da922c76f7ffb",
+          "daily": "77eed751ded8380530d8ae5a09c3e366947153d87dc761a34d93e6e0124388d0",
+          "main": "0b2182d229f46981ec8f535382222f7c9dfdd656b250ad47988b910a8d302365"
+        },
+        "files": 2406,
+        "intact": true,
+        "valid": true
+      },
+      "verified": true,
+      "observed_gap_to_ready_s": 4.009
+    },
+    {
+      "style": "settled",
+      "warnings": 0,
+      "start": {
+        "at_s": 0.0,
+        "driver": "2bf21dd638feb1ac2381f0edbb5283d56d0d7eccfc55b41fe733a44330c463e3",
+        "kernel": "7.2.11-300.fc45.x86_64",
+        "manifest": "03bd98a9e24258c96fb830f15b6390d7088c8b5d7f8a1f23381f5e39781b6291",
+        "selinux": "Enforcing",
+        "style": "settled"
+      },
+      "early_stop": {
+        "at_s": 2.026,
+        "observed_pending": 300,
+        "snapshot": {
+          "checked": 0,
+          "enumerating": 1,
+          "pending": 600,
+          "watch_errors": 0
+        }
+      },
+      "restarted": {
+        "at_s": 52.5,
+        "checked_paths": 2400,
+        "counts": {
+          "checked": 2399,
+          "error": 1,
+          "unchecked": 1,
+          "unknown": 1
+        },
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.4.7",
+          "landlock": 10,
+          "live_channel": true,
+          "signatures": 3628218
+        }
+      },
+      "edits": {
+        "at_s": 54.827,
+        "checkpoint_unchanged": true,
+        "checks": 13,
+        "counts": {
+          "checked": 2414,
+          "error": 1,
+          "match": 1,
+          "unchecked": 1,
+          "unknown": 1
+        },
+        "saves": 12
+      },
+      "gap": {
+        "at_s": 54.838,
+        "watch_errors": 1
+      },
+      "swap_ready": {
+        "at_s": 58.848,
+        "restored": true
+      },
+      "reloaded": {
+        "at_s": 75.497,
+        "checks": 4,
+        "detected_s": 2.251,
+        "distinct": 4,
+        "through_checkpoint_s": 16.577
+      },
+      "final": {
+        "at_s": 75.814,
+        "checks": 2432,
+        "counts": {
+          "checked": 2431,
+          "enumerating": 0,
+          "error": 1,
+          "match": 2,
+          "pending": 0,
+          "unchecked": 1,
+          "unknown": 1,
+          "watch_errors": 0
+        },
+        "diagnostics": {
+          "denied_note": 1,
+          "root_move": 1
+        },
+        "ledger": {
+          "error": 2,
+          "match": 2
+        },
+        "stable_revisions": true
+      },
+      "end": {
+        "at_s": 76.013,
+        "databases": {
+          "bytecode": "6d4aa01f219e988060fc419f495d07f27e0cdf1a2cccc065971da922c76f7ffb",
+          "daily": "77eed751ded8380530d8ae5a09c3e366947153d87dc761a34d93e6e0124388d0",
+          "main": "0b2182d229f46981ec8f535382222f7c9dfdd656b250ad47988b910a8d302365"
+        },
+        "files": 2406,
+        "intact": true,
+        "valid": true
+      },
+      "verified": true,
+      "observed_gap_to_ready_s": 4.01
+    },
+    {
+      "style": "settled",
+      "warnings": 0,
+      "start": {
+        "at_s": 0.0,
+        "driver": "2bf21dd638feb1ac2381f0edbb5283d56d0d7eccfc55b41fe733a44330c463e3",
+        "kernel": "7.2.11-300.fc45.x86_64",
+        "manifest": "03bd98a9e24258c96fb830f15b6390d7088c8b5d7f8a1f23381f5e39781b6291",
+        "selinux": "Enforcing",
+        "style": "settled"
+      },
+      "early_stop": {
+        "at_s": 2.016,
+        "observed_pending": 300,
+        "snapshot": {
+          "checked": 0,
+          "enumerating": 1,
+          "pending": 600,
+          "watch_errors": 0
+        }
+      },
+      "restarted": {
+        "at_s": 58.464,
+        "checked_paths": 2400,
+        "counts": {
+          "checked": 2399,
+          "error": 1,
+          "unchecked": 1,
+          "unknown": 1
+        },
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.4.7",
+          "landlock": 10,
+          "live_channel": true,
+          "signatures": 3628218
+        }
+      },
+      "edits": {
+        "at_s": 60.763,
+        "checkpoint_unchanged": true,
+        "checks": 12,
+        "counts": {
+          "checked": 2413,
+          "error": 1,
+          "match": 1,
+          "unchecked": 1,
+          "unknown": 1
+        },
+        "saves": 12
+      },
+      "gap": {
+        "at_s": 60.773,
+        "watch_errors": 1
+      },
+      "swap_ready": {
+        "at_s": 64.781,
+        "restored": true
+      },
+      "reloaded": {
+        "at_s": 91.501,
+        "checks": 4,
+        "detected_s": 12.281,
+        "distinct": 4,
+        "through_checkpoint_s": 26.637
+      },
+      "final": {
+        "at_s": 91.8,
+        "checks": 2432,
+        "counts": {
+          "checked": 2431,
+          "enumerating": 0,
+          "error": 1,
+          "match": 2,
+          "pending": 0,
+          "unchecked": 1,
+          "unknown": 1,
+          "watch_errors": 0
+        },
+        "diagnostics": {
+          "denied_note": 1,
+          "root_move": 1
+        },
+        "ledger": {
+          "error": 2,
+          "match": 2
+        },
+        "stable_revisions": true
+      },
+      "end": {
+        "at_s": 91.983,
+        "databases": {
+          "bytecode": "6d4aa01f219e988060fc419f495d07f27e0cdf1a2cccc065971da922c76f7ffb",
+          "daily": "77eed751ded8380530d8ae5a09c3e366947153d87dc761a34d93e6e0124388d0",
+          "main": "0b2182d229f46981ec8f535382222f7c9dfdd656b250ad47988b910a8d302365"
+        },
+        "files": 2406,
+        "intact": true,
+        "valid": true
+      },
+      "verified": true,
+      "observed_gap_to_ready_s": 4.008
+    },
+    {
+      "style": "burst",
+      "warnings": 1,
+      "start": {
+        "at_s": 0.0,
+        "driver": "2bf21dd638feb1ac2381f0edbb5283d56d0d7eccfc55b41fe733a44330c463e3",
+        "kernel": "7.2.11-300.fc45.x86_64",
+        "manifest": "03bd98a9e24258c96fb830f15b6390d7088c8b5d7f8a1f23381f5e39781b6291",
+        "selinux": "Enforcing",
+        "style": "burst"
+      },
+      "early_stop": {
+        "at_s": 2.075,
+        "observed_pending": 300,
+        "snapshot": {
+          "checked": 0,
+          "enumerating": 1,
+          "pending": 600,
+          "watch_errors": 0
+        }
+      },
+      "restarted": {
+        "at_s": 52.517,
+        "checked_paths": 2400,
+        "counts": {
+          "checked": 2399,
+          "error": 1,
+          "unchecked": 1,
+          "unknown": 1
+        },
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.4.7",
+          "landlock": 10,
+          "live_channel": true,
+          "signatures": 3628218
+        }
+      },
+      "edits": {
+        "at_s": 54.574,
+        "checkpoint_unchanged": true,
+        "checks": 3,
+        "counts": {
+          "checked": 2404,
+          "error": 2,
+          "match": 1,
+          "unchecked": 1,
+          "unknown": 2
+        },
+        "saves": 12
+      },
+      "gap": {
+        "at_s": 54.575,
+        "watch_errors": 1
+      },
+      "swap_ready": {
+        "at_s": 58.593,
+        "restored": true
+      },
+      "reloaded": {
+        "at_s": 74.891,
+        "checks": 4,
+        "detected_s": 2.018,
+        "distinct": 4,
+        "through_checkpoint_s": 16.153
+      },
+      "final": {
+        "at_s": 75.19,
+        "checks": 2411,
+        "counts": {
+          "checked": 2410,
+          "enumerating": 0,
+          "error": 2,
+          "match": 2,
+          "pending": 0,
+          "unchecked": 1,
+          "unknown": 2,
+          "watch_errors": 0
+        },
+        "diagnostics": {
+          "denied_note": 1,
+          "rapid_edits_before_swap": 1,
+          "root_move": 1
+        },
+        "ledger": {
+          "error": 3,
+          "match": 2
+        },
+        "stable_revisions": true
+      },
+      "end": {
+        "at_s": 75.376,
+        "databases": {
+          "bytecode": "6d4aa01f219e988060fc419f495d07f27e0cdf1a2cccc065971da922c76f7ffb",
+          "daily": "77eed751ded8380530d8ae5a09c3e366947153d87dc761a34d93e6e0124388d0",
+          "main": "0b2182d229f46981ec8f535382222f7c9dfdd656b250ad47988b910a8d302365"
+        },
+        "files": 2406,
+        "intact": true,
+        "valid": true
+      },
+      "verified": true,
+      "observed_gap_to_ready_s": 4.018
+    }
+  ]
+}
