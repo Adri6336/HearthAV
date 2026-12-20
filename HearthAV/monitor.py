@@ -521,7 +521,7 @@ class Scans(threading.Thread):
                 self.cache[path] = tag
                 if len(self.cache) > 150000:
                     self.cache.popitem(last=False)
-                if not unknown and not (self.responder and outcomes):
+                if self.tasks is not None and not unknown and not (self.responder and outcomes):
                     self.tasks.complete_sweep(path, tag)
             else:
                 self.cache.pop(path, None)

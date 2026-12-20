@@ -197,6 +197,13 @@ class CachedInspection(unittest.TestCase):
              patch.object(monitor.preferences, "battery", return_value=False):
             self.session.configure()
 
+    def test_standalone_clean_check_does_not_need_a_queue(self):
+        worker = monitor.Scans(None, Mock())
+        with patch.object(monitor, "inspect_file", return_value=([], "", self.tag)):
+            worker.check(self.path, Mock())
+        self.assertTrue(worker.cached(self.path, self.tag))
+        self.assertEqual(worker.summary()[0], {"checked": 1})
+
     def test_failed_live_promotion_preserves_both_queues_and_the_retry(self):
         tasks = monitor.Queue()
         pending = (Path("small"), Path("large"))
