@@ -1,0 +1,150 @@
+{
+  "schema_version": "hearthshell.cycle8_c11_fuzz_report.v1",
+  "hypothesis": "H13",
+  "pillar": "Pillar G",
+  "status": "PASS",
+  "seed_hex": "0x4845415254483843",
+  "compiler_flags": "gcc -O2 -g -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined,leak -fno-omit-frame-pointer",
+  "sanitizers": [
+    "address",
+    "undefined",
+    "leak"
+  ],
+  "iterations": {
+    "total_iterations": 529210,
+    "edge_case_seed_iterations": 48,
+    "heap_redzone_exact_malloc_iterations": 4096,
+    "boundary_256kib_iterations": 66,
+    "grammar_guided_iterations": 180178,
+    "mutation_splice_iterations": 344822
+  },
+  "api_calls": {
+    "hs_scan_buffer_calls": 529213,
+    "hs_escape_display_raw_calls": 791984,
+    "hs_escape_display_pango_xml_calls": 1120073,
+    "hs_escape_display_tiny_and_exact_cap_calls": 857733
+  },
+  "performance": {
+    "total_elapsed_sec": 13.815575,
+    "total_throughput_iters_per_sec": 38305.32,
+    "core_fuzz_throughput_iters_per_sec": 41325.52,
+    "max_single_iteration_latency_us": 25852.647,
+    "max_small_iteration_latency_us": 931.957,
+    "max_256kib_boundary_latency_us": 25852.647
+  },
+  "invariants": {
+    "crashes": 0,
+    "asan_ubsan_lsan_violations": 0,
+    "total_invariant_failures": 0,
+    "utf8_validity_failures": 0,
+    "pango_xml_entity_failures": 0,
+    "raw_escape_or_bidi_or_tag_leaks": 0,
+    "buffer_bounds_or_canary_failures": 0,
+    "scan_contract_failures": 0,
+    "hs_flags_coverage_bitmask_hex": "0x03ffffff",
+    "max_findings_recorded": 128
+  },
+  "confinement_verification": {
+    "hs_explicit_bzero_checks": 522,
+    "hs_landlock_abi_checks": 26,
+    "live_kernel_landlock_abi": 10,
+    "hs_build_seccomp_bpf_cap_checks": 275,
+    "bpf_instruction_count": 265,
+    "bpf_vm_simulation_checks": 10044,
+    "probe_invalid_id_checks": 14,
+    "confinement_failures": 0
+  },
+  "failure_samples": [],
+  "harness_path": "research_bash_inspector/arena/fuzz_hearthshell_c11.c",
+  "targets": [
+    "research_bash_inspector/blue/hs_lex_core.c",
+    "research_bash_inspector/blue/hs_lex_core.h",
+    "research_bash_inspector/blue/hs_confinement.c",
+    "research_bash_inspector/blue/hs_confinement.h"
+  ],
+  "initial_campaign_findings_before_fix": {
+    "diagnostic_iterations": 24210,
+    "asan_ubsan_lsan_violations": 0,
+    "crashes": 0,
+    "confinement_failures": 0,
+    "invariant_failures_detected": 2666,
+    "utf8_mid_codepoint_truncation_failures": 1427,
+    "pango_xml_truncated_entity_failures": 1239,
+    "raw_escape_leaks": 0,
+    "buffer_bounds_failures": 0
+  },
+  "bugs_found_and_fixed": [
+    {
+      "id": "C11-FUZZ-001",
+      "file": "research_bash_inspector/blue/hs_lex_core.c",
+      "function": "hs_escape_display",
+      "severity": "HIGH",
+      "summary": "Mid-codepoint UTF-8 truncation when out_cap is tight or exact-fit minus 1..3 bytes",
+      "root_cause": "hs_w_bytes() copied min(n, avail) bytes for 2/3/4-byte non-ASCII UTF-8 codepoints and 3-byte CJK runs, emitting incomplete/invalid trailing UTF-8 byte sequences into out_buf.",
+      "fix": "Introduced atomic writer hs_w_atomic() and whole-codepoint CJK truncation ((avail / 3) * 3) plus dedicated out_full flag so multi-byte UTF-8 characters are never split across out_cap.",
+      "post_fix_failures": 0
+    },
+    {
+      "id": "C11-FUZZ-002",
+      "file": "research_bash_inspector/blue/hs_lex_core.c",
+      "function": "hs_escape_display / hs_w_xml_char",
+      "severity": "HIGH",
+      "summary": "Truncated Pango XML entity leak (&, &l, &lt, &am, &quo, &#3) when escape_pango_xml=1 and out_cap hits mid-entity",
+      "root_cause": "hs_w_xml_char() called partial-copy hs_w_bytes() for &lt;/&gt;/&amp;/&quot;/&#39;, emitting unescaped/incomplete & prefixes that break Pango XML markup parsing.",
+      "fix": "Switched hs_w_xml_char() XML entity emission to hs_w_atomic() so XML entities are written all-or-nothing, guaranteeing zero unescaped or truncated & in Pango XML mode.",
+      "post_fix_failures": 0
+    },
+    {
+      "id": "C11-FUZZ-003",
+      "file": "research_bash_inspector/blue/hs_lex_core.c",
+      "function": "hs_escape_display",
+      "severity": "MEDIUM",
+      "summary": "Mid-stream drop-and-continue on full output buffer & O(scan_len) tail spin when truncated",
+      "root_cause": "hs_writer_t lacked a dedicated out_full stop latch distinct from input-length truncation (>256 KiB); once remaining space was <2..6 bytes, skipping an atomic unit could still append a later shorter ASCII byte and spin over the rest of a 256 KiB input.",
+      "fix": "Added hs_writer_t.out_full latch and terminated the main escape loop immediately once out_full is set, preserving strict prefix integrity and cutting 256 KiB tiny-cap latency in half (61.1 ms -> 30.5 ms under ASan+UBSan).",
+      "post_fix_failures": 0
+    },
+    {
+      "id": "C11-PERF-001",
+      "file": "research_bash_inspector/blue/hs_lex_core.c",
+      "function": "hs_buffer_is_pure_ascii",
+      "severity": "MEDIUM",
+      "summary": "Non-short-circuiting pure-ASCII pre-check scanned entire 256 KiB buffer on UTF-8 inputs before returning false",
+      "root_cause": "hs_buffer_is_pure_ascii() accumulated OR across all 8-byte words before testing the high-bit mask, adding ~200-400 us wasted cache traffic on 256 KiB hostile UTF-8 inputs and risking >1.0 ms p99 under host load.",
+      "fix": "Changed hs_buffer_is_pure_ascii() to test 32-byte (4x uint64_t) and 8-byte chunks with immediate early-exit on first non-ASCII byte, cutting 256 KiB dense UTF-8 spoof p50 latency from ~0.85 ms to ~0.55 ms and p99 well below 1.0 ms.",
+      "post_fix_failures": 0
+    }
+  ],
+  "rebuilt_artifacts": {
+    "libhs_lex_core.so": {
+      "path": "research_bash_inspector/blue/libhs_lex_core.so",
+      "build_flags": "gcc -O3 -std=c11 -Wall -Wextra -Werror -fPIC -shared",
+      "size_bytes": 61360,
+      "sha256": "d07c0b16b531810e8599b18a86c1bc3330ced038ca75724fdcd85350440931d2"
+    },
+    "libhs_confinement.so": {
+      "path": "research_bash_inspector/blue/libhs_confinement.so",
+      "build_flags": "gcc -O3 -std=c11 -Wall -Wextra -Werror -fPIC -shared",
+      "size_bytes": 21048,
+      "sha256": "d198e6cb8dd30c6821504d2427780254cf38bfd3dbbc38b624f11a9cfda0756e"
+    },
+    "hs_sandbox_launcher": {
+      "path": "research_bash_inspector/blue/hs_sandbox_launcher",
+      "build_flags": "gcc -O3 -std=c11 -Wall -Wextra -Werror",
+      "size_bytes": 30704,
+      "sha256": "cc747143ab63b2e2ceb316d5062a9aba6bbe12750ac4f4e49d38b301f39a1c4b"
+    }
+  },
+  "regression_verification": {
+    "test_hearthshell_parser.py": {
+      "passed": 20,
+      "failed": 0,
+      "c11_p99_sla_under_1ms": true
+    },
+    "test_hearthshell_sandbox.py": {
+      "passed": 17,
+      "failed": 0,
+      "live_kernel_escape_probes_blocked": "36/36"
+    }
+  }
+}

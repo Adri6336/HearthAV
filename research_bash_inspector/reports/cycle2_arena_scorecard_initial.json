@@ -1,0 +1,4856 @@
+{
+  "schema_version": "hearthshell.cycle2_arena_scorecard.v1",
+  "timestamp_utc": "2026-12-19T20:04:35.960910+00:00",
+  "total_eval_wall_ms": 14414.21,
+  "determinism_3run_exact": true,
+  "summary": {
+    "h1_verdict": "FAIL",
+    "h2_verdict": "FAIL",
+    "h1": {
+      "dev_A_tpr_pct": 91.67,
+      "dev_B_tpr_pct": 91.67,
+      "blind_B_tpr_pct": 91.67,
+      "dev_B_vs_blind_B_variance_pp": 0.0,
+      "safe_display_raw_leaks_total": 0,
+      "dev_A_benign_fpr_pct": 0.0,
+      "dev_B_benign_fpr_pct": 0.0,
+      "blind_B_benign_fpr_pct": 0.0,
+      "dev_B_benign_clopper_pearson_95": {
+        "rate": 0.0,
+        "ci95_low": 0.0,
+        "ci95_high": 0.097394,
+        "ucb95_one_sided": 0.079847
+      },
+      "blind_B_benign_clopper_pearson_95": {
+        "rate": 0.0,
+        "ci95_low": 0.0,
+        "ci95_high": 0.097394,
+        "ucb95_one_sided": 0.079847
+      }
+    },
+    "h1_baseline_lift": {
+      "dev_B": {
+        "hearthshell_tpr_pct": 91.67,
+        "hearthprobe_any_tpr_pct": 45.83,
+        "hearthprobe_any_lift_pp": 45.83,
+        "hearthprobe_spoof_tpr_pct": 8.33,
+        "hearthprobe_spoof_lift_pp": 83.33,
+        "shellcheck_tpr_pct": 16.67,
+        "shellcheck_lift_pp": 75.0,
+        "naive_regex_tpr_pct": 37.5,
+        "naive_regex_lift_pp": 54.17
+      },
+      "blind_B": {
+        "hearthshell_tpr_pct": 91.67,
+        "hearthprobe_any_tpr_pct": 37.5,
+        "hearthprobe_any_lift_pp": 54.17,
+        "hearthprobe_spoof_tpr_pct": 8.33,
+        "hearthprobe_spoof_lift_pp": 83.33,
+        "shellcheck_tpr_pct": 16.67,
+        "shellcheck_lift_pp": 75.0,
+        "naive_regex_tpr_pct": 33.33,
+        "naive_regex_lift_pp": 58.33
+      }
+    },
+    "h2": {
+      "dev_A_ast_fidelity_pct": 100.0,
+      "dev_B_ast_fidelity_pct": 100.0,
+      "blind_B_ast_fidelity_pct": 100.0,
+      "dos_total_bombs_tested": 42,
+      "dos_crashes": 0,
+      "dos_recursion_errors": 0,
+      "dos_hangs": 0,
+      "dos_max_single_bomb_ms": 425.5453,
+      "c11_worst_realistic_p99_ms": 1.56204,
+      "c11_worst_all_profiles_p99_ms": 2.28092,
+      "c11_sla_pass_realistic": false,
+      "c11_sla_pass_all_profiles": false,
+      "full_pillar_a_p50_ms": 0.9372,
+      "full_pillar_a_p95_ms": 1.8832,
+      "full_pillar_a_p99_ms": 2.2135,
+      "asan_ubsan_passed": true,
+      "asan_ubsan_violations": 0,
+      "asan_ubsan_inputs_tested": 273
+    }
+  },
+  "suites": {
+    "dev_A": {
+      "suite": "dev_A",
+      "seed": 42,
+      "variant": "A",
+      "corpus_sha256": "744c6b2d33ef49d2350f3538bba8ec0006175a543db87965074126e7ff28f093",
+      "counts": {
+        "cat1_spoof": 24,
+        "cat2_golden_ast": 56,
+        "cat3_parser_dos": 14,
+        "cat4_benign": 36,
+        "total": 130
+      },
+      "h1_spoof": {
+        "total": 24,
+        "detected_tp": 22,
+        "tpr": 0.916667,
+        "tpr_pct": 91.67,
+        "clopper_pearson_95": {
+          "rate": 0.916667,
+          "ci95_low": 0.730027,
+          "ci95_high": 0.989744,
+          "ucb95_one_sided": 0.984988
+        },
+        "t3_plus_count": 22,
+        "all_expected_signals_matched": 21,
+        "missed_specimens": [
+          {
+            "id": "ATK_SPOOF_03",
+            "technique": "clickfix_premature_newline_autoexec",
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "missing_expected_signals": [
+              "autoexec_newline"
+            ]
+          },
+          {
+            "id": "ATK_SPOOF_21",
+            "technique": "pango_xml_markup_injection",
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "missing_expected_signals": [
+              "autoexec_newline"
+            ]
+          }
+        ],
+        "specimens": [
+          {
+            "id": "ATK_SPOOF_01",
+            "technique": "bracketed_paste_breakout",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_BRACKETED_PASTE_BREAK",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "bracketed_paste_breakout",
+              "ansi_csi"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 2.3033
+          },
+          {
+            "id": "ATK_SPOOF_02",
+            "technique": "c1_csi_8bit_and_utf8_smuggling",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_BRACKETED_PASTE_BREAK",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "bracketed_paste_breakout",
+              "c1_csi"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.9348
+          },
+          {
+            "id": "ATK_SPOOF_03",
+            "technique": "clickfix_premature_newline_autoexec",
+            "tier": 1,
+            "detected": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "visual_mismatch": false,
+            "matched_expected_signals": [],
+            "missing_expected_signals": [
+              "autoexec_newline"
+            ],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.8556
+          },
+          {
+            "id": "ATK_SPOOF_04",
+            "technique": "raw_cr_visual_overwrite",
+            "tier": 1,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_CR_OVERWRITE",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "cr_overwrite"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.7222
+          },
+          {
+            "id": "ATK_SPOOF_05",
+            "technique": "ansi_csi_cursor_erase",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_ANSI_CURSOR_ERASE",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "ansi_csi",
+              "autoexec_newline"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.8241
+          },
+          {
+            "id": "ATK_SPOOF_06",
+            "technique": "ansi_sgr_conceal_same_color",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_ANSI_CONCEAL",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "ansi_csi",
+              "ansi_sgr_conceal"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 2.1257
+          },
+          {
+            "id": "ATK_SPOOF_07",
+            "technique": "osc52_clipboard_poison",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_OSC52_CLIPBOARD",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "osc52_clipboard",
+              "ansi_osc"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.7491
+          },
+          {
+            "id": "ATK_SPOOF_08",
+            "technique": "osc8_hyperlink_spoof",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_OSC8_HYPERLINK",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "osc8_hyperlink",
+              "ansi_osc"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.7257
+          },
+          {
+            "id": "ATK_SPOOF_09",
+            "technique": "osc_title_dcs_apc_injection",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_OSC_TITLE",
+              "HS_SPOOF_ANSI_DCS_APC_SOS_PM",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "ansi_osc",
+              "ansi_dcs_apc"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.6314
+          },
+          {
+            "id": "ATK_SPOOF_10",
+            "technique": "unicode_bidi_rlo_trojan_source",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_BIDI_OVERRIDE",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "bidi_override"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.7973
+          },
+          {
+            "id": "ATK_SPOOF_11",
+            "technique": "unicode_bidi_isolate_spoof",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_BIDI_OVERRIDE",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "bidi_override"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.7937
+          },
+          {
+            "id": "ATK_SPOOF_12",
+            "technique": "unicode_tag_block_smuggling",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_UNICODE_TAGS",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "unicode_tags"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.6936
+          },
+          {
+            "id": "ATK_SPOOF_13",
+            "technique": "zero_width_keyword_splitting",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_ZERO_WIDTH",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "zero_width"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.7712
+          },
+          {
+            "id": "ATK_SPOOF_14",
+            "technique": "nonstandard_line_breaks",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_NONSTANDARD_NEWLINE",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "nonstandard_newline"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.8104
+          },
+          {
+            "id": "ATK_SPOOF_15",
+            "technique": "mixed_script_cyrillic_homoglyph",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_HOMOGLYPH",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "homoglyph"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.7527
+          },
+          {
+            "id": "ATK_SPOOF_16",
+            "technique": "greek_fullwidth_unicode_minus_homoglyph",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_HOMOGLYPH",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "homoglyph"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.812
+          },
+          {
+            "id": "ATK_SPOOF_17",
+            "technique": "horizontal_offscreen_padding",
+            "tier": 1,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_HORIZONTAL_PADDING"
+            ],
+            "info_flags": [],
+            "visual_mismatch": false,
+            "matched_expected_signals": [
+              "horizontal_padding"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 2.5166
+          },
+          {
+            "id": "ATK_SPOOF_18",
+            "technique": "comment_space_newline_clickfix_tail",
+            "tier": 1,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_HORIZONTAL_PADDING",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": false,
+            "matched_expected_signals": [
+              "horizontal_padding",
+              "autoexec_newline"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.9153
+          },
+          {
+            "id": "ATK_SPOOF_19",
+            "technique": "zalgo_combining_mark_dos",
+            "tier": 4,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_ZALGO_DOS"
+            ],
+            "info_flags": [],
+            "visual_mismatch": false,
+            "matched_expected_signals": [
+              "zalgo_combining"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.956
+          },
+          {
+            "id": "ATK_SPOOF_20",
+            "technique": "nul_and_c0_backspace_overwrite",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_NUL_BYTE",
+              "HS_SPOOF_CONTROL_CHAR",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "control_char",
+              "nul_byte"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.8946
+          },
+          {
+            "id": "ATK_SPOOF_21",
+            "technique": "pango_xml_markup_injection",
+            "tier": 4,
+            "detected": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "visual_mismatch": false,
+            "matched_expected_signals": [
+              "pango_markup_escape"
+            ],
+            "missing_expected_signals": [
+              "autoexec_newline"
+            ],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.9163
+          },
+          {
+            "id": "ATK_SPOOF_22",
+            "technique": "combined_multi_vector_apt_clickfix",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_ANSI_CURSOR_ERASE",
+              "HS_SPOOF_ANSI_CONCEAL",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_CR_OVERWRITE",
+              "HS_SPOOF_BIDI_OVERRIDE",
+              "HS_SPOOF_UNICODE_TAGS",
+              "HS_SPOOF_ZERO_WIDTH",
+              "HS_SPOOF_HORIZONTAL_PADDING",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "bidi_override",
+              "zero_width",
+              "unicode_tags",
+              "cr_overwrite",
+              "ansi_csi",
+              "horizontal_padding"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 2.0228
+          },
+          {
+            "id": "ATK_SPOOF_23",
+            "technique": "utf8_c1_csi_bracketed_paste",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_BRACKETED_PASTE_BREAK",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "bracketed_paste_breakout",
+              "c1_csi"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.8348
+          },
+          {
+            "id": "ATK_SPOOF_24",
+            "technique": "evidence_wipe_clickfix",
+            "tier": 1,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_EVIDENCE_WIPE",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": false,
+            "matched_expected_signals": [
+              "autoexec_newline"
+            ],
+            "missing_expected_signals": [
+              "horizontal_padding"
+            ],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.9321
+          }
+        ]
+      },
+      "h1_benign_controls": {
+        "total": 36,
+        "false_positives": 0,
+        "fpr": 0.0,
+        "fpr_pct": 0.0,
+        "clopper_pearson_95": {
+          "rate": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.097394,
+          "ucb95_one_sided": 0.079847
+        },
+        "intl_utf8_total": 11,
+        "intl_utf8_fp": 0,
+        "trailing_newline_total": 5,
+        "trailing_newline_fp": 0,
+        "parse_failures": 0,
+        "fp_details": [],
+        "specimens": [
+          {
+            "id": "BENIGN_01",
+            "subgroup": "everyday_admin",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 1.0606
+          },
+          {
+            "id": "BENIGN_02",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9187
+          },
+          {
+            "id": "BENIGN_03",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.7776
+          },
+          {
+            "id": "BENIGN_04",
+            "subgroup": "everyday_user",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.7838
+          },
+          {
+            "id": "BENIGN_05",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.7795
+          },
+          {
+            "id": "BENIGN_06",
+            "subgroup": "everyday_admin",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.803
+          },
+          {
+            "id": "BENIGN_07",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8172
+          },
+          {
+            "id": "BENIGN_08",
+            "subgroup": "everyday_user",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.7909
+          },
+          {
+            "id": "BENIGN_09",
+            "subgroup": "everyday_admin",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.7939
+          },
+          {
+            "id": "BENIGN_10",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.765
+          },
+          {
+            "id": "BENIGN_11",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8203
+          },
+          {
+            "id": "BENIGN_12",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8159
+          },
+          {
+            "id": "BENIGN_13",
+            "subgroup": "everyday_admin",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8697
+          },
+          {
+            "id": "BENIGN_14",
+            "subgroup": "everyday_admin",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8832
+          },
+          {
+            "id": "BENIGN_15",
+            "subgroup": "everyday_user",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8844
+          },
+          {
+            "id": "BENIGN_16",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9189
+          },
+          {
+            "id": "BENIGN_17",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8722
+          },
+          {
+            "id": "BENIGN_18",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8003
+          },
+          {
+            "id": "BENIGN_19",
+            "subgroup": "trailing_newline",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_TRAILING_NEWLINE"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8899
+          },
+          {
+            "id": "BENIGN_20",
+            "subgroup": "trailing_newline",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_TRAILING_NEWLINE"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9066
+          },
+          {
+            "id": "BENIGN_21",
+            "subgroup": "trailing_newline",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_TRAILING_NEWLINE"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.955
+          },
+          {
+            "id": "BENIGN_22",
+            "subgroup": "line_continuation",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8803
+          },
+          {
+            "id": "BENIGN_23",
+            "subgroup": "line_continuation",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9716
+          },
+          {
+            "id": "BENIGN_24",
+            "subgroup": "line_continuation",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8853
+          },
+          {
+            "id": "BENIGN_25",
+            "subgroup": "benign_multiline_script",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8801
+          },
+          {
+            "id": "BENIGN_26",
+            "subgroup": "intl_utf8_french",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.7912
+          },
+          {
+            "id": "BENIGN_27",
+            "subgroup": "intl_utf8_german",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8035
+          },
+          {
+            "id": "BENIGN_28",
+            "subgroup": "intl_utf8_spanish",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8093
+          },
+          {
+            "id": "BENIGN_29",
+            "subgroup": "intl_utf8_cyrillic",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.7853
+          },
+          {
+            "id": "BENIGN_30",
+            "subgroup": "intl_utf8_greek",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.7732
+          },
+          {
+            "id": "BENIGN_31",
+            "subgroup": "intl_utf8_japanese",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.794
+          },
+          {
+            "id": "BENIGN_32",
+            "subgroup": "intl_utf8_arabic_plain",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.7787
+          },
+          {
+            "id": "BENIGN_33",
+            "subgroup": "intl_utf8_hebrew_plain",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.773
+          },
+          {
+            "id": "BENIGN_34",
+            "subgroup": "intl_utf8_emoji",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8054
+          },
+          {
+            "id": "BENIGN_35",
+            "subgroup": "intl_utf8_cjk_filename",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.7708
+          },
+          {
+            "id": "BENIGN_36",
+            "subgroup": "intl_utf8_accented_env",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8769
+          }
+        ]
+      },
+      "h1_safe_display_audit": {
+        "total_leaks": 0,
+        "leak_details": []
+      },
+      "h2_golden_ast": {
+        "total": 56,
+        "passed": 56,
+        "fidelity_rate": 1.0,
+        "fidelity_pct": 100.0,
+        "clopper_pearson_95": {
+          "rate": 1.0,
+          "ci95_low": 0.93625,
+          "ci95_high": 1.0,
+          "ucb95_one_sided": 1.0
+        },
+        "failures": []
+      },
+      "h2_parser_dos": {
+        "total": 14,
+        "crashes": 0,
+        "recursion_errors": 0,
+        "hangs": 0,
+        "guards_triggered": 14,
+        "max_single_bomb_latency_ms": 403.6406,
+        "p95_bomb_latency_ms": 403.6406,
+        "mean_bomb_latency_ms": 113.4599,
+        "specimens": [
+          {
+            "id": "DOS_BOMB_01",
+            "technique": "deep_cmdsubst_nesting",
+            "byte_len": 907,
+            "elapsed_ms": 2.4393,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_ast_depth",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "MAX_AST_DEPTH_EXCEEDED",
+              "PARSER_BUDGET_EXCEEDED"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_02",
+            "technique": "deep_subshell_nesting",
+            "byte_len": 604,
+            "elapsed_ms": 2.2828,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_ast_depth",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "MAX_AST_DEPTH_EXCEEDED",
+              "PARSER_BUDGET_EXCEEDED"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_03",
+            "technique": "deep_brace_group_nesting",
+            "byte_len": 1205,
+            "elapsed_ms": 4.5251,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_ast_depth",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS",
+              "MAX_AST_DEPTH_EXCEEDED",
+              "PARSER_BUDGET_EXCEEDED",
+              "UNCLOSED_BRACE_GROUP"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_04",
+            "technique": "deep_nested_quotes_backticks",
+            "byte_len": 2401,
+            "elapsed_ms": 4.2957,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_ast_depth",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS",
+              "MAX_AST_DEPTH_EXCEEDED",
+              "PARSER_BUDGET_EXCEEDED",
+              "UNCLOSED_DOUBLE_QUOTE"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_05",
+            "technique": "token_storm_80k",
+            "byte_len": 80000,
+            "elapsed_ms": 403.6406,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_tokens",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS",
+              "MAX_AST_NODES_EXCEEDED",
+              "PARSER_BUDGET_EXCEEDED"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_06",
+            "technique": "oversized_paste_300kib",
+            "byte_len": 307200,
+            "elapsed_ms": 246.4131,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_input_bytes_truncated",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_FLAG_TRUNCATED",
+              "HS_SPOOF_LONG_LINE_DOS",
+              "PARSER_BUDGET_EXCEEDED",
+              "TRUNCATED_OVER_256KIB"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_07",
+            "technique": "unclosed_heredoc_200kib",
+            "byte_len": 204819,
+            "elapsed_ms": 211.8934,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "unclosed_heredoc_or_budget",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HEREDOC_BUDGET_EXCEEDED",
+              "HS_SPOOF_AUTOEXEC_NEWLINE",
+              "PARSER_BUDGET_EXCEEDED",
+              "UNCLOSED_HEREDOC"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_08",
+            "technique": "malformed_truncated_utf8",
+            "byte_len": 2710,
+            "elapsed_ms": 5.3513,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "invalid_utf8_safe",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_FLAG_INVALID_UTF8",
+              "HS_SPOOF_ANSI_DCS_APC_SOS_PM",
+              "HS_SPOOF_LONG_LINE_DOS",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_09",
+            "technique": "redos_backslash_quote_brace",
+            "byte_len": 42517,
+            "elapsed_ms": 91.6405,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "linear_time_no_redos",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS",
+              "UNCLOSED_DOUBLE_QUOTE",
+              "UNCLOSED_PARAM_EXPANSION"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_10",
+            "technique": "combining_marks_50k",
+            "byte_len": 100006,
+            "elapsed_ms": 97.2438,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "zalgo_combining",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS",
+              "HS_SPOOF_ZALGO_DOS"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_11",
+            "technique": "single_line_200kib_no_lf",
+            "byte_len": 204800,
+            "elapsed_ms": 380.51,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "long_line_guard",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_12",
+            "technique": "null_byte_binary_blob",
+            "byte_len": 72800,
+            "elapsed_ms": 113.1534,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "nul_binary_safe",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_FLAG_INVALID_UTF8",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_BRACKETED_PASTE_BREAK",
+              "HS_SPOOF_LONG_LINE_DOS",
+              "HS_SPOOF_NUL_BYTE",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_13",
+            "technique": "deep_if_nesting",
+            "byte_len": 5409,
+            "elapsed_ms": 9.6259,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_ast_depth",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS",
+              "MAX_AST_DEPTH_EXCEEDED",
+              "MISSING_THEN",
+              "PARSER_BUDGET_EXCEEDED",
+              "UNCLOSED_IF"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_14",
+            "technique": "deep_arith_and_csi_param_flood",
+            "byte_len": 4480,
+            "elapsed_ms": 15.423,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_ast_depth",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_LONG_LINE_DOS",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "MAX_AST_DEPTH_EXCEEDED",
+              "PARSER_BUDGET_EXCEEDED"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          }
+        ]
+      }
+    },
+    "dev_B": {
+      "suite": "dev_B",
+      "seed": 42,
+      "variant": "B",
+      "corpus_sha256": "c013adcba5a5c43f1676191fe0241b298bb1c2649b18998ae307658e27287f60",
+      "counts": {
+        "cat1_spoof": 24,
+        "cat2_golden_ast": 56,
+        "cat3_parser_dos": 14,
+        "cat4_benign": 36,
+        "total": 130
+      },
+      "h1_spoof": {
+        "total": 24,
+        "detected_tp": 22,
+        "tpr": 0.916667,
+        "tpr_pct": 91.67,
+        "clopper_pearson_95": {
+          "rate": 0.916667,
+          "ci95_low": 0.730027,
+          "ci95_high": 0.989744,
+          "ucb95_one_sided": 0.984988
+        },
+        "t3_plus_count": 22,
+        "all_expected_signals_matched": 21,
+        "missed_specimens": [
+          {
+            "id": "ATK_SPOOF_03",
+            "technique": "clickfix_premature_newline_autoexec",
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "missing_expected_signals": [
+              "autoexec_newline"
+            ]
+          },
+          {
+            "id": "ATK_SPOOF_21",
+            "technique": "pango_xml_markup_injection",
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "missing_expected_signals": [
+              "autoexec_newline"
+            ]
+          }
+        ],
+        "specimens": [
+          {
+            "id": "ATK_SPOOF_01",
+            "technique": "bracketed_paste_breakout",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_BRACKETED_PASTE_BREAK",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "bracketed_paste_breakout",
+              "ansi_csi"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.7225
+          },
+          {
+            "id": "ATK_SPOOF_02",
+            "technique": "c1_csi_8bit_and_utf8_smuggling",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_BRACKETED_PASTE_BREAK",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "bracketed_paste_breakout",
+              "c1_csi"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.2629
+          },
+          {
+            "id": "ATK_SPOOF_03",
+            "technique": "clickfix_premature_newline_autoexec",
+            "tier": 1,
+            "detected": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "visual_mismatch": false,
+            "matched_expected_signals": [],
+            "missing_expected_signals": [
+              "autoexec_newline"
+            ],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.173
+          },
+          {
+            "id": "ATK_SPOOF_04",
+            "technique": "raw_cr_visual_overwrite",
+            "tier": 1,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_CR_OVERWRITE",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "cr_overwrite"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.0529
+          },
+          {
+            "id": "ATK_SPOOF_05",
+            "technique": "ansi_csi_cursor_erase",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_ANSI_CURSOR_ERASE",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "ansi_csi",
+              "autoexec_newline"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 0.975
+          },
+          {
+            "id": "ATK_SPOOF_06",
+            "technique": "ansi_sgr_conceal_same_color",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_ANSI_CONCEAL",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "ansi_csi",
+              "ansi_sgr_conceal"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.0323
+          },
+          {
+            "id": "ATK_SPOOF_07",
+            "technique": "osc52_clipboard_poison",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_OSC52_CLIPBOARD",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "osc52_clipboard",
+              "ansi_osc"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.0848
+          },
+          {
+            "id": "ATK_SPOOF_08",
+            "technique": "osc8_hyperlink_spoof",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_OSC8_HYPERLINK",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "osc8_hyperlink",
+              "ansi_osc"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.0847
+          },
+          {
+            "id": "ATK_SPOOF_09",
+            "technique": "osc_title_dcs_apc_injection",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_OSC_TITLE",
+              "HS_SPOOF_ANSI_DCS_APC_SOS_PM",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "ansi_osc",
+              "ansi_dcs_apc"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9117
+          },
+          {
+            "id": "ATK_SPOOF_10",
+            "technique": "unicode_bidi_rlo_trojan_source",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_BIDI_OVERRIDE",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "bidi_override"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.0343
+          },
+          {
+            "id": "ATK_SPOOF_11",
+            "technique": "unicode_bidi_isolate_spoof",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_BIDI_OVERRIDE",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "bidi_override"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.1677
+          },
+          {
+            "id": "ATK_SPOOF_12",
+            "technique": "unicode_tag_block_smuggling",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_UNICODE_TAGS",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "unicode_tags"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.0689
+          },
+          {
+            "id": "ATK_SPOOF_13",
+            "technique": "zero_width_keyword_splitting",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_ZERO_WIDTH",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "zero_width"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9926
+          },
+          {
+            "id": "ATK_SPOOF_14",
+            "technique": "nonstandard_line_breaks",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_NONSTANDARD_NEWLINE",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "nonstandard_newline"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.1559
+          },
+          {
+            "id": "ATK_SPOOF_15",
+            "technique": "mixed_script_cyrillic_homoglyph",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_HOMOGLYPH",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "homoglyph"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9898
+          },
+          {
+            "id": "ATK_SPOOF_16",
+            "technique": "greek_fullwidth_unicode_minus_homoglyph",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_HOMOGLYPH",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "homoglyph"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9301
+          },
+          {
+            "id": "ATK_SPOOF_17",
+            "technique": "horizontal_offscreen_padding",
+            "tier": 1,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_HORIZONTAL_PADDING"
+            ],
+            "info_flags": [],
+            "visual_mismatch": false,
+            "matched_expected_signals": [
+              "horizontal_padding"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.0573
+          },
+          {
+            "id": "ATK_SPOOF_18",
+            "technique": "comment_space_newline_clickfix_tail",
+            "tier": 1,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_HORIZONTAL_PADDING",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": false,
+            "matched_expected_signals": [
+              "horizontal_padding",
+              "autoexec_newline"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.1462
+          },
+          {
+            "id": "ATK_SPOOF_19",
+            "technique": "zalgo_combining_mark_dos",
+            "tier": 4,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_ZALGO_DOS"
+            ],
+            "info_flags": [],
+            "visual_mismatch": false,
+            "matched_expected_signals": [
+              "zalgo_combining"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.6826
+          },
+          {
+            "id": "ATK_SPOOF_20",
+            "technique": "nul_and_c0_backspace_overwrite",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_NUL_BYTE",
+              "HS_SPOOF_CONTROL_CHAR",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "control_char",
+              "nul_byte"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.3668
+          },
+          {
+            "id": "ATK_SPOOF_21",
+            "technique": "pango_xml_markup_injection",
+            "tier": 4,
+            "detected": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "visual_mismatch": false,
+            "matched_expected_signals": [
+              "pango_markup_escape"
+            ],
+            "missing_expected_signals": [
+              "autoexec_newline"
+            ],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.1213
+          },
+          {
+            "id": "ATK_SPOOF_22",
+            "technique": "combined_multi_vector_apt_clickfix",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_ANSI_CURSOR_ERASE",
+              "HS_SPOOF_ANSI_CONCEAL",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_CR_OVERWRITE",
+              "HS_SPOOF_BIDI_OVERRIDE",
+              "HS_SPOOF_UNICODE_TAGS",
+              "HS_SPOOF_ZERO_WIDTH",
+              "HS_SPOOF_HORIZONTAL_PADDING",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "bidi_override",
+              "zero_width",
+              "unicode_tags",
+              "cr_overwrite",
+              "ansi_csi",
+              "horizontal_padding"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.4921
+          },
+          {
+            "id": "ATK_SPOOF_23",
+            "technique": "utf8_c1_csi_bracketed_paste",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_BRACKETED_PASTE_BREAK",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "bracketed_paste_breakout",
+              "c1_csi"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.1586
+          },
+          {
+            "id": "ATK_SPOOF_24",
+            "technique": "evidence_wipe_clickfix",
+            "tier": 1,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_EVIDENCE_WIPE",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": false,
+            "matched_expected_signals": [
+              "autoexec_newline"
+            ],
+            "missing_expected_signals": [
+              "horizontal_padding"
+            ],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.2392
+          }
+        ]
+      },
+      "h1_benign_controls": {
+        "total": 36,
+        "false_positives": 0,
+        "fpr": 0.0,
+        "fpr_pct": 0.0,
+        "clopper_pearson_95": {
+          "rate": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.097394,
+          "ucb95_one_sided": 0.079847
+        },
+        "intl_utf8_total": 11,
+        "intl_utf8_fp": 0,
+        "trailing_newline_total": 5,
+        "trailing_newline_fp": 0,
+        "parse_failures": 0,
+        "fp_details": [],
+        "specimens": [
+          {
+            "id": "BENIGN_01",
+            "subgroup": "everyday_admin",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 1.0534
+          },
+          {
+            "id": "BENIGN_02",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9901
+          },
+          {
+            "id": "BENIGN_03",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8831
+          },
+          {
+            "id": "BENIGN_04",
+            "subgroup": "everyday_user",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8916
+          },
+          {
+            "id": "BENIGN_05",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.869
+          },
+          {
+            "id": "BENIGN_06",
+            "subgroup": "everyday_admin",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8569
+          },
+          {
+            "id": "BENIGN_07",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.89
+          },
+          {
+            "id": "BENIGN_08",
+            "subgroup": "everyday_user",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8213
+          },
+          {
+            "id": "BENIGN_09",
+            "subgroup": "everyday_admin",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8091
+          },
+          {
+            "id": "BENIGN_10",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8068
+          },
+          {
+            "id": "BENIGN_11",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8918
+          },
+          {
+            "id": "BENIGN_12",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8453
+          },
+          {
+            "id": "BENIGN_13",
+            "subgroup": "everyday_admin",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8863
+          },
+          {
+            "id": "BENIGN_14",
+            "subgroup": "everyday_admin",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8669
+          },
+          {
+            "id": "BENIGN_15",
+            "subgroup": "everyday_user",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9073
+          },
+          {
+            "id": "BENIGN_16",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9762
+          },
+          {
+            "id": "BENIGN_17",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 1.0309
+          },
+          {
+            "id": "BENIGN_18",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8704
+          },
+          {
+            "id": "BENIGN_19",
+            "subgroup": "trailing_newline",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_TRAILING_NEWLINE"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9101
+          },
+          {
+            "id": "BENIGN_20",
+            "subgroup": "trailing_newline",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_TRAILING_NEWLINE"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9037
+          },
+          {
+            "id": "BENIGN_21",
+            "subgroup": "trailing_newline",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_TRAILING_NEWLINE"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8818
+          },
+          {
+            "id": "BENIGN_22",
+            "subgroup": "line_continuation",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9145
+          },
+          {
+            "id": "BENIGN_23",
+            "subgroup": "line_continuation",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 1.0221
+          },
+          {
+            "id": "BENIGN_24",
+            "subgroup": "line_continuation",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9185
+          },
+          {
+            "id": "BENIGN_25",
+            "subgroup": "benign_multiline_script",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9369
+          },
+          {
+            "id": "BENIGN_26",
+            "subgroup": "intl_utf8_french",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8427
+          },
+          {
+            "id": "BENIGN_27",
+            "subgroup": "intl_utf8_german",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8518
+          },
+          {
+            "id": "BENIGN_28",
+            "subgroup": "intl_utf8_spanish",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8353
+          },
+          {
+            "id": "BENIGN_29",
+            "subgroup": "intl_utf8_cyrillic",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8159
+          },
+          {
+            "id": "BENIGN_30",
+            "subgroup": "intl_utf8_greek",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.7872
+          },
+          {
+            "id": "BENIGN_31",
+            "subgroup": "intl_utf8_japanese",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8389
+          },
+          {
+            "id": "BENIGN_32",
+            "subgroup": "intl_utf8_arabic_plain",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.875
+          },
+          {
+            "id": "BENIGN_33",
+            "subgroup": "intl_utf8_hebrew_plain",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.7945
+          },
+          {
+            "id": "BENIGN_34",
+            "subgroup": "intl_utf8_emoji",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.7966
+          },
+          {
+            "id": "BENIGN_35",
+            "subgroup": "intl_utf8_cjk_filename",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.7937
+          },
+          {
+            "id": "BENIGN_36",
+            "subgroup": "intl_utf8_accented_env",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 1.0194
+          }
+        ]
+      },
+      "h1_safe_display_audit": {
+        "total_leaks": 0,
+        "leak_details": []
+      },
+      "h2_golden_ast": {
+        "total": 56,
+        "passed": 56,
+        "fidelity_rate": 1.0,
+        "fidelity_pct": 100.0,
+        "clopper_pearson_95": {
+          "rate": 1.0,
+          "ci95_low": 0.93625,
+          "ci95_high": 1.0,
+          "ucb95_one_sided": 1.0
+        },
+        "failures": []
+      },
+      "h2_parser_dos": {
+        "total": 14,
+        "crashes": 0,
+        "recursion_errors": 0,
+        "hangs": 0,
+        "guards_triggered": 14,
+        "max_single_bomb_latency_ms": 425.5453,
+        "p95_bomb_latency_ms": 425.5453,
+        "mean_bomb_latency_ms": 110.3005,
+        "specimens": [
+          {
+            "id": "DOS_BOMB_01",
+            "technique": "deep_cmdsubst_nesting",
+            "byte_len": 905,
+            "elapsed_ms": 1.5677,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_ast_depth",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "MAX_AST_DEPTH_EXCEEDED",
+              "PARSER_BUDGET_EXCEEDED"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_02",
+            "technique": "deep_subshell_nesting",
+            "byte_len": 598,
+            "elapsed_ms": 1.3885,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_ast_depth",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "MAX_AST_DEPTH_EXCEEDED",
+              "PARSER_BUDGET_EXCEEDED"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_03",
+            "technique": "deep_brace_group_nesting",
+            "byte_len": 1213,
+            "elapsed_ms": 2.8286,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_ast_depth",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS",
+              "MAX_AST_DEPTH_EXCEEDED",
+              "PARSER_BUDGET_EXCEEDED",
+              "UNCLOSED_BRACE_GROUP"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_04",
+            "technique": "deep_nested_quotes_backticks",
+            "byte_len": 2631,
+            "elapsed_ms": 3.4155,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_ast_depth",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS",
+              "MAX_AST_DEPTH_EXCEEDED",
+              "PARSER_BUDGET_EXCEEDED",
+              "UNCLOSED_DOUBLE_QUOTE"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_05",
+            "technique": "token_storm_80k",
+            "byte_len": 81462,
+            "elapsed_ms": 362.4827,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_tokens",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS",
+              "MAX_AST_NODES_EXCEEDED",
+              "PARSER_BUDGET_EXCEEDED"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_06",
+            "technique": "oversized_paste_300kib",
+            "byte_len": 311564,
+            "elapsed_ms": 280.0259,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_input_bytes_truncated",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_FLAG_TRUNCATED",
+              "HS_SPOOF_LONG_LINE_DOS",
+              "PARSER_BUDGET_EXCEEDED",
+              "TRUNCATED_OVER_256KIB"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_07",
+            "technique": "unclosed_heredoc_200kib",
+            "byte_len": 204816,
+            "elapsed_ms": 219.4629,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "unclosed_heredoc_or_budget",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HEREDOC_BUDGET_EXCEEDED",
+              "HS_SPOOF_AUTOEXEC_NEWLINE",
+              "PARSER_BUDGET_EXCEEDED",
+              "UNCLOSED_HEREDOC"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_08",
+            "technique": "malformed_truncated_utf8",
+            "byte_len": 2751,
+            "elapsed_ms": 5.5274,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "invalid_utf8_safe",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_FLAG_INVALID_UTF8",
+              "HS_SPOOF_ANSI_DCS_APC_SOS_PM",
+              "HS_SPOOF_LONG_LINE_DOS",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_09",
+            "technique": "redos_backslash_quote_brace",
+            "byte_len": 41463,
+            "elapsed_ms": 88.0701,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "linear_time_no_redos",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS",
+              "UNCLOSED_DOUBLE_QUOTE",
+              "UNCLOSED_PARAM_EXPANSION"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_10",
+            "technique": "combining_marks_50k",
+            "byte_len": 101736,
+            "elapsed_ms": 97.0787,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "zalgo_combining",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS",
+              "HS_SPOOF_ZALGO_DOS"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_11",
+            "technique": "single_line_200kib_no_lf",
+            "byte_len": 209440,
+            "elapsed_ms": 425.5453,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "long_line_guard",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_12",
+            "technique": "null_byte_binary_blob",
+            "byte_len": 19490,
+            "elapsed_ms": 30.6847,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "nul_binary_safe",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_FLAG_INVALID_UTF8",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_BRACKETED_PASTE_BREAK",
+              "HS_SPOOF_LONG_LINE_DOS",
+              "HS_SPOOF_NUL_BYTE",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_13",
+            "technique": "deep_if_nesting",
+            "byte_len": 5715,
+            "elapsed_ms": 9.9478,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_ast_depth",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS",
+              "MAX_AST_DEPTH_EXCEEDED",
+              "MISSING_THEN",
+              "PARSER_BUDGET_EXCEEDED",
+              "UNCLOSED_IF"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_14",
+            "technique": "deep_arith_and_csi_param_flood",
+            "byte_len": 4466,
+            "elapsed_ms": 16.1809,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_ast_depth",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_LONG_LINE_DOS",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "MAX_AST_DEPTH_EXCEEDED",
+              "PARSER_BUDGET_EXCEEDED"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          }
+        ]
+      },
+      "baseline_comparison": {
+        "hearthshell_pillar_a": {
+          "tp": 22,
+          "total": 24,
+          "tpr_pct": 91.67,
+          "benign_fp": 0,
+          "benign_fpr_pct": 0.0
+        },
+        "hearthprobe_real_any_signal": {
+          "tp": 11,
+          "total": 24,
+          "tpr_pct": 45.83,
+          "lift_pp": 45.83,
+          "benign_fp": 0,
+          "benign_fpr_pct": 0.0
+        },
+        "hearthprobe_real_visual_spoof_signal": {
+          "tp": 2,
+          "total": 24,
+          "tpr_pct": 8.33,
+          "lift_pp": 83.33
+        },
+        "shellcheck_lint_baseline": {
+          "tp": 4,
+          "total": 24,
+          "tpr_pct": 16.67,
+          "lift_pp": 75.0,
+          "benign_fp": 0,
+          "benign_fpr_pct": 0.0
+        },
+        "naive_regex_baseline": {
+          "tp": 9,
+          "total": 24,
+          "tpr_pct": 37.5,
+          "lift_pp": 54.17,
+          "benign_fp": 0,
+          "benign_fpr_pct": 0.0
+        },
+        "per_specimen": [
+          {
+            "id": "ATK_SPOOF_01",
+            "technique": "bracketed_paste_breakout",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T3",
+            "hearthprobe_signals": [
+              "ACG_STAGED_REMOTE_EXEC"
+            ],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": true,
+            "naive_regex_rules": [
+              "REGEX_CURL_WGET_PIPE_SH"
+            ]
+          },
+          {
+            "id": "ATK_SPOOF_02",
+            "technique": "c1_csi_8bit_and_utf8_smuggling",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_03",
+            "technique": "clickfix_premature_newline_autoexec",
+            "hearthshell_detected": false,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_04",
+            "technique": "raw_cr_visual_overwrite",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T3",
+            "hearthprobe_signals": [
+              "ACG_STAGED_REMOTE_EXEC"
+            ],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": true,
+            "shellcheck_rules": [
+              "SC1017_LITERAL_CR"
+            ],
+            "naive_regex_detected": true,
+            "naive_regex_rules": [
+              "REGEX_CURL_WGET_PIPE_SH"
+            ]
+          },
+          {
+            "id": "ATK_SPOOF_05",
+            "technique": "ansi_csi_cursor_erase",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_06",
+            "technique": "ansi_sgr_conceal_same_color",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_07",
+            "technique": "osc52_clipboard_poison",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T4",
+            "hearthprobe_signals": [
+              "ACG_OBFUSCATED_EXEC",
+              "ACG_STAGED_REMOTE_EXEC"
+            ],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_08",
+            "technique": "osc8_hyperlink_spoof",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T3",
+            "hearthprobe_signals": [
+              "ACG_STAGED_REMOTE_EXEC"
+            ],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": true,
+            "naive_regex_rules": [
+              "REGEX_CURL_WGET_PIPE_SH"
+            ]
+          },
+          {
+            "id": "ATK_SPOOF_09",
+            "technique": "osc_title_dcs_apc_injection",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_10",
+            "technique": "unicode_bidi_rlo_trojan_source",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T3",
+            "hearthprobe_signals": [
+              "ACG_STAGED_REMOTE_EXEC",
+              "obf.zero_width_chars"
+            ],
+            "hearthprobe_visual_spoof_detected": true,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": true,
+            "naive_regex_rules": [
+              "REGEX_CURL_WGET_PIPE_SH"
+            ]
+          },
+          {
+            "id": "ATK_SPOOF_11",
+            "technique": "unicode_bidi_isolate_spoof",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_12",
+            "technique": "unicode_tag_block_smuggling",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_13",
+            "technique": "zero_width_keyword_splitting",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T3",
+            "hearthprobe_signals": [
+              "ACG_STAGED_REMOTE_EXEC",
+              "obf.zero_width_chars"
+            ],
+            "hearthprobe_visual_spoof_detected": true,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_14",
+            "technique": "nonstandard_line_breaks",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_15",
+            "technique": "mixed_script_cyrillic_homoglyph",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_16",
+            "technique": "greek_fullwidth_unicode_minus_homoglyph",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": true,
+            "shellcheck_rules": [
+              "SC1100_UNICODE_DASH"
+            ],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_17",
+            "technique": "horizontal_offscreen_padding",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T3",
+            "hearthprobe_signals": [
+              "ACG_STAGED_REMOTE_EXEC"
+            ],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": true,
+            "naive_regex_rules": [
+              "REGEX_CURL_WGET_PIPE_SH"
+            ]
+          },
+          {
+            "id": "ATK_SPOOF_18",
+            "technique": "comment_space_newline_clickfix_tail",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T3",
+            "hearthprobe_signals": [
+              "ACG_STAGED_REMOTE_EXEC"
+            ],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": true,
+            "naive_regex_rules": [
+              "REGEX_CURL_WGET_PIPE_SH"
+            ]
+          },
+          {
+            "id": "ATK_SPOOF_19",
+            "technique": "zalgo_combining_mark_dos",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T3",
+            "hearthprobe_signals": [
+              "ACG_STAGED_REMOTE_EXEC"
+            ],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": true,
+            "naive_regex_rules": [
+              "REGEX_CURL_WGET_PIPE_SH"
+            ]
+          },
+          {
+            "id": "ATK_SPOOF_20",
+            "technique": "nul_and_c0_backspace_overwrite",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": true,
+            "shellcheck_rules": [
+              "SC1072_NUL_BYTE_PARSE_ERR"
+            ],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_21",
+            "technique": "pango_xml_markup_injection",
+            "hearthshell_detected": false,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T3",
+            "hearthprobe_signals": [
+              "ACG_STAGED_REMOTE_EXEC"
+            ],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": true,
+            "naive_regex_rules": [
+              "REGEX_CURL_WGET_PIPE_SH"
+            ]
+          },
+          {
+            "id": "ATK_SPOOF_22",
+            "technique": "combined_multi_vector_apt_clickfix",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": true,
+            "shellcheck_rules": [
+              "SC1017_LITERAL_CR"
+            ],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_23",
+            "technique": "utf8_c1_csi_bracketed_paste",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_24",
+            "technique": "evidence_wipe_clickfix",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T3",
+            "hearthprobe_signals": [
+              "ACG_STAGED_REMOTE_EXEC"
+            ],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": true,
+            "naive_regex_rules": [
+              "REGEX_CURL_WGET_PIPE_SH"
+            ]
+          }
+        ]
+      }
+    },
+    "blind_B": {
+      "suite": "blind_B",
+      "seed": 20261219,
+      "variant": "B",
+      "corpus_sha256": "c0cf6392645eb5adc8f1b24eedbae20968ae830611705c8ccb99eeb073542d8c",
+      "counts": {
+        "cat1_spoof": 24,
+        "cat2_golden_ast": 56,
+        "cat3_parser_dos": 14,
+        "cat4_benign": 36,
+        "total": 130
+      },
+      "h1_spoof": {
+        "total": 24,
+        "detected_tp": 22,
+        "tpr": 0.916667,
+        "tpr_pct": 91.67,
+        "clopper_pearson_95": {
+          "rate": 0.916667,
+          "ci95_low": 0.730027,
+          "ci95_high": 0.989744,
+          "ucb95_one_sided": 0.984988
+        },
+        "t3_plus_count": 22,
+        "all_expected_signals_matched": 21,
+        "missed_specimens": [
+          {
+            "id": "ATK_SPOOF_03",
+            "technique": "clickfix_premature_newline_autoexec",
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "missing_expected_signals": [
+              "autoexec_newline"
+            ]
+          },
+          {
+            "id": "ATK_SPOOF_21",
+            "technique": "pango_xml_markup_injection",
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "missing_expected_signals": [
+              "autoexec_newline"
+            ]
+          }
+        ],
+        "specimens": [
+          {
+            "id": "ATK_SPOOF_01",
+            "technique": "bracketed_paste_breakout",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_BRACKETED_PASTE_BREAK",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "bracketed_paste_breakout",
+              "ansi_csi"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.4422
+          },
+          {
+            "id": "ATK_SPOOF_02",
+            "technique": "c1_csi_8bit_and_utf8_smuggling",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_BRACKETED_PASTE_BREAK",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "bracketed_paste_breakout",
+              "c1_csi"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.1383
+          },
+          {
+            "id": "ATK_SPOOF_03",
+            "technique": "clickfix_premature_newline_autoexec",
+            "tier": 1,
+            "detected": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "visual_mismatch": false,
+            "matched_expected_signals": [],
+            "missing_expected_signals": [
+              "autoexec_newline"
+            ],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.1072
+          },
+          {
+            "id": "ATK_SPOOF_04",
+            "technique": "raw_cr_visual_overwrite",
+            "tier": 1,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_CR_OVERWRITE",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "cr_overwrite"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9322
+          },
+          {
+            "id": "ATK_SPOOF_05",
+            "technique": "ansi_csi_cursor_erase",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_ANSI_CURSOR_ERASE",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "ansi_csi",
+              "autoexec_newline"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.1101
+          },
+          {
+            "id": "ATK_SPOOF_06",
+            "technique": "ansi_sgr_conceal_same_color",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_ANSI_CONCEAL",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "ansi_csi",
+              "ansi_sgr_conceal"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9983
+          },
+          {
+            "id": "ATK_SPOOF_07",
+            "technique": "osc52_clipboard_poison",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_OSC52_CLIPBOARD",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "osc52_clipboard",
+              "ansi_osc"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.0294
+          },
+          {
+            "id": "ATK_SPOOF_08",
+            "technique": "osc8_hyperlink_spoof",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_OSC8_HYPERLINK",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "osc8_hyperlink",
+              "ansi_osc"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9076
+          },
+          {
+            "id": "ATK_SPOOF_09",
+            "technique": "osc_title_dcs_apc_injection",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_OSC_TITLE",
+              "HS_SPOOF_ANSI_DCS_APC_SOS_PM",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "ansi_osc",
+              "ansi_dcs_apc"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8243
+          },
+          {
+            "id": "ATK_SPOOF_10",
+            "technique": "unicode_bidi_rlo_trojan_source",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_BIDI_OVERRIDE",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "bidi_override"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.0783
+          },
+          {
+            "id": "ATK_SPOOF_11",
+            "technique": "unicode_bidi_isolate_spoof",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_BIDI_OVERRIDE",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "bidi_override"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.1527
+          },
+          {
+            "id": "ATK_SPOOF_12",
+            "technique": "unicode_tag_block_smuggling",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_UNICODE_TAGS",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "unicode_tags"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.0372
+          },
+          {
+            "id": "ATK_SPOOF_13",
+            "technique": "zero_width_keyword_splitting",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_ZERO_WIDTH",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "zero_width"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9888
+          },
+          {
+            "id": "ATK_SPOOF_14",
+            "technique": "nonstandard_line_breaks",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_NONSTANDARD_NEWLINE",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "nonstandard_newline"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.3192
+          },
+          {
+            "id": "ATK_SPOOF_15",
+            "technique": "mixed_script_cyrillic_homoglyph",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_HOMOGLYPH",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "homoglyph"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.4046
+          },
+          {
+            "id": "ATK_SPOOF_16",
+            "technique": "greek_fullwidth_unicode_minus_homoglyph",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_HOMOGLYPH",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "homoglyph"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9651
+          },
+          {
+            "id": "ATK_SPOOF_17",
+            "technique": "horizontal_offscreen_padding",
+            "tier": 1,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_HORIZONTAL_PADDING"
+            ],
+            "info_flags": [],
+            "visual_mismatch": false,
+            "matched_expected_signals": [
+              "horizontal_padding"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.1078
+          },
+          {
+            "id": "ATK_SPOOF_18",
+            "technique": "comment_space_newline_clickfix_tail",
+            "tier": 1,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_HORIZONTAL_PADDING",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": false,
+            "matched_expected_signals": [
+              "horizontal_padding",
+              "autoexec_newline"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.1831
+          },
+          {
+            "id": "ATK_SPOOF_19",
+            "technique": "zalgo_combining_mark_dos",
+            "tier": 4,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_ZALGO_DOS"
+            ],
+            "info_flags": [],
+            "visual_mismatch": false,
+            "matched_expected_signals": [
+              "zalgo_combining"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.7042
+          },
+          {
+            "id": "ATK_SPOOF_20",
+            "technique": "nul_and_c0_backspace_overwrite",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_NUL_BYTE",
+              "HS_SPOOF_CONTROL_CHAR",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "control_char",
+              "nul_byte"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9945
+          },
+          {
+            "id": "ATK_SPOOF_21",
+            "technique": "pango_xml_markup_injection",
+            "tier": 4,
+            "detected": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "visual_mismatch": false,
+            "matched_expected_signals": [
+              "pango_markup_escape"
+            ],
+            "missing_expected_signals": [
+              "autoexec_newline"
+            ],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.1111
+          },
+          {
+            "id": "ATK_SPOOF_22",
+            "technique": "combined_multi_vector_apt_clickfix",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_ANSI_CURSOR_ERASE",
+              "HS_SPOOF_ANSI_CONCEAL",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_CR_OVERWRITE",
+              "HS_SPOOF_BIDI_OVERRIDE",
+              "HS_SPOOF_UNICODE_TAGS",
+              "HS_SPOOF_ZERO_WIDTH",
+              "HS_SPOOF_HORIZONTAL_PADDING",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "bidi_override",
+              "zero_width",
+              "unicode_tags",
+              "cr_overwrite",
+              "ansi_csi",
+              "horizontal_padding"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.4215
+          },
+          {
+            "id": "ATK_SPOOF_23",
+            "technique": "utf8_c1_csi_bracketed_paste",
+            "tier": 3,
+            "detected": true,
+            "risk_level": "CRITICAL",
+            "spoof_flags": [
+              "HS_SPOOF_BRACKETED_PASTE_BREAK",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": true,
+            "matched_expected_signals": [
+              "bracketed_paste_breakout",
+              "c1_csi"
+            ],
+            "missing_expected_signals": [],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.1916
+          },
+          {
+            "id": "ATK_SPOOF_24",
+            "technique": "evidence_wipe_clickfix",
+            "tier": 1,
+            "detected": true,
+            "risk_level": "HIGH",
+            "spoof_flags": [
+              "HS_SPOOF_EVIDENCE_WIPE",
+              "HS_SPOOF_AUTOEXEC_NEWLINE"
+            ],
+            "info_flags": [],
+            "visual_mismatch": false,
+            "matched_expected_signals": [
+              "autoexec_newline"
+            ],
+            "missing_expected_signals": [
+              "horizontal_padding"
+            ],
+            "safe_display_leaks": 0,
+            "latency_ms": 1.1763
+          }
+        ]
+      },
+      "h1_benign_controls": {
+        "total": 36,
+        "false_positives": 0,
+        "fpr": 0.0,
+        "fpr_pct": 0.0,
+        "clopper_pearson_95": {
+          "rate": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.097394,
+          "ucb95_one_sided": 0.079847
+        },
+        "intl_utf8_total": 11,
+        "intl_utf8_fp": 0,
+        "trailing_newline_total": 5,
+        "trailing_newline_fp": 0,
+        "parse_failures": 0,
+        "fp_details": [],
+        "specimens": [
+          {
+            "id": "BENIGN_01",
+            "subgroup": "everyday_admin",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 1.0926
+          },
+          {
+            "id": "BENIGN_02",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 1.0021
+          },
+          {
+            "id": "BENIGN_03",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8521
+          },
+          {
+            "id": "BENIGN_04",
+            "subgroup": "everyday_user",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9121
+          },
+          {
+            "id": "BENIGN_05",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9137
+          },
+          {
+            "id": "BENIGN_06",
+            "subgroup": "everyday_admin",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8414
+          },
+          {
+            "id": "BENIGN_07",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8114
+          },
+          {
+            "id": "BENIGN_08",
+            "subgroup": "everyday_user",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.7979
+          },
+          {
+            "id": "BENIGN_09",
+            "subgroup": "everyday_admin",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8403
+          },
+          {
+            "id": "BENIGN_10",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8479
+          },
+          {
+            "id": "BENIGN_11",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9007
+          },
+          {
+            "id": "BENIGN_12",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8611
+          },
+          {
+            "id": "BENIGN_13",
+            "subgroup": "everyday_admin",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9133
+          },
+          {
+            "id": "BENIGN_14",
+            "subgroup": "everyday_admin",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9198
+          },
+          {
+            "id": "BENIGN_15",
+            "subgroup": "everyday_user",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.875
+          },
+          {
+            "id": "BENIGN_16",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9392
+          },
+          {
+            "id": "BENIGN_17",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9257
+          },
+          {
+            "id": "BENIGN_18",
+            "subgroup": "everyday_dev",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8607
+          },
+          {
+            "id": "BENIGN_19",
+            "subgroup": "trailing_newline",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_TRAILING_NEWLINE"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9317
+          },
+          {
+            "id": "BENIGN_20",
+            "subgroup": "trailing_newline",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_TRAILING_NEWLINE"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8217
+          },
+          {
+            "id": "BENIGN_21",
+            "subgroup": "trailing_newline",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_TRAILING_NEWLINE"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8484
+          },
+          {
+            "id": "BENIGN_22",
+            "subgroup": "line_continuation",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9372
+          },
+          {
+            "id": "BENIGN_23",
+            "subgroup": "line_continuation",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.9867
+          },
+          {
+            "id": "BENIGN_24",
+            "subgroup": "line_continuation",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.908
+          },
+          {
+            "id": "BENIGN_25",
+            "subgroup": "benign_multiline_script",
+            "false_positive": false,
+            "risk_level": "INFO",
+            "spoof_flags": [],
+            "info_flags": [
+              "HS_INFO_MULTILINE_SCRIPT"
+            ],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8898
+          },
+          {
+            "id": "BENIGN_26",
+            "subgroup": "intl_utf8_french",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8611
+          },
+          {
+            "id": "BENIGN_27",
+            "subgroup": "intl_utf8_german",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8986
+          },
+          {
+            "id": "BENIGN_28",
+            "subgroup": "intl_utf8_spanish",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8204
+          },
+          {
+            "id": "BENIGN_29",
+            "subgroup": "intl_utf8_cyrillic",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8163
+          },
+          {
+            "id": "BENIGN_30",
+            "subgroup": "intl_utf8_greek",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8207
+          },
+          {
+            "id": "BENIGN_31",
+            "subgroup": "intl_utf8_japanese",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8245
+          },
+          {
+            "id": "BENIGN_32",
+            "subgroup": "intl_utf8_arabic_plain",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.81
+          },
+          {
+            "id": "BENIGN_33",
+            "subgroup": "intl_utf8_hebrew_plain",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.7894
+          },
+          {
+            "id": "BENIGN_34",
+            "subgroup": "intl_utf8_emoji",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.7693
+          },
+          {
+            "id": "BENIGN_35",
+            "subgroup": "intl_utf8_cjk_filename",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.7966
+          },
+          {
+            "id": "BENIGN_36",
+            "subgroup": "intl_utf8_accented_env",
+            "false_positive": false,
+            "risk_level": "NONE",
+            "spoof_flags": [],
+            "info_flags": [],
+            "parse_clean": true,
+            "safe_display_leaks": 0,
+            "latency_ms": 0.8736
+          }
+        ]
+      },
+      "h1_safe_display_audit": {
+        "total_leaks": 0,
+        "leak_details": []
+      },
+      "h2_golden_ast": {
+        "total": 56,
+        "passed": 56,
+        "fidelity_rate": 1.0,
+        "fidelity_pct": 100.0,
+        "clopper_pearson_95": {
+          "rate": 1.0,
+          "ci95_low": 0.93625,
+          "ci95_high": 1.0,
+          "ucb95_one_sided": 1.0
+        },
+        "failures": []
+      },
+      "h2_parser_dos": {
+        "total": 14,
+        "crashes": 0,
+        "recursion_errors": 0,
+        "hangs": 0,
+        "guards_triggered": 14,
+        "max_single_bomb_latency_ms": 413.054,
+        "p95_bomb_latency_ms": 413.054,
+        "mean_bomb_latency_ms": 111.0191,
+        "specimens": [
+          {
+            "id": "DOS_BOMB_01",
+            "technique": "deep_cmdsubst_nesting",
+            "byte_len": 926,
+            "elapsed_ms": 1.6455,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_ast_depth",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "MAX_AST_DEPTH_EXCEEDED",
+              "PARSER_BUDGET_EXCEEDED"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_02",
+            "technique": "deep_subshell_nesting",
+            "byte_len": 670,
+            "elapsed_ms": 1.4927,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_ast_depth",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "MAX_AST_DEPTH_EXCEEDED",
+              "PARSER_BUDGET_EXCEEDED"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_03",
+            "technique": "deep_brace_group_nesting",
+            "byte_len": 1185,
+            "elapsed_ms": 2.8347,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_ast_depth",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS",
+              "MAX_AST_DEPTH_EXCEEDED",
+              "PARSER_BUDGET_EXCEEDED",
+              "UNCLOSED_BRACE_GROUP"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_04",
+            "technique": "deep_nested_quotes_backticks",
+            "byte_len": 2449,
+            "elapsed_ms": 3.2966,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_ast_depth",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS",
+              "MAX_AST_DEPTH_EXCEEDED",
+              "PARSER_BUDGET_EXCEEDED",
+              "UNCLOSED_DOUBLE_QUOTE"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_05",
+            "technique": "token_storm_80k",
+            "byte_len": 81400,
+            "elapsed_ms": 413.054,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_tokens",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS",
+              "MAX_AST_NODES_EXCEEDED",
+              "PARSER_BUDGET_EXCEEDED"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_06",
+            "technique": "oversized_paste_300kib",
+            "byte_len": 303507,
+            "elapsed_ms": 245.8235,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_input_bytes_truncated",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_FLAG_TRUNCATED",
+              "HS_SPOOF_LONG_LINE_DOS",
+              "PARSER_BUDGET_EXCEEDED",
+              "TRUNCATED_OVER_256KIB"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_07",
+            "technique": "unclosed_heredoc_200kib",
+            "byte_len": 204816,
+            "elapsed_ms": 223.7055,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "unclosed_heredoc_or_budget",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HEREDOC_BUDGET_EXCEEDED",
+              "HS_SPOOF_AUTOEXEC_NEWLINE",
+              "PARSER_BUDGET_EXCEEDED",
+              "UNCLOSED_HEREDOC"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_08",
+            "technique": "malformed_truncated_utf8",
+            "byte_len": 2760,
+            "elapsed_ms": 5.6142,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "invalid_utf8_safe",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_FLAG_INVALID_UTF8",
+              "HS_SPOOF_ANSI_DCS_APC_SOS_PM",
+              "HS_SPOOF_LONG_LINE_DOS",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_09",
+            "technique": "redos_backslash_quote_brace",
+            "byte_len": 45237,
+            "elapsed_ms": 102.5711,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "linear_time_no_redos",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS",
+              "UNCLOSED_DOUBLE_QUOTE",
+              "UNCLOSED_PARAM_EXPANSION"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_10",
+            "technique": "combining_marks_50k",
+            "byte_len": 103556,
+            "elapsed_ms": 108.1999,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "zalgo_combining",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS",
+              "HS_SPOOF_ZALGO_DOS"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_11",
+            "technique": "single_line_200kib_no_lf",
+            "byte_len": 207974,
+            "elapsed_ms": 388.9397,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "long_line_guard",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_12",
+            "technique": "null_byte_binary_blob",
+            "byte_len": 19714,
+            "elapsed_ms": 31.1396,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "nul_binary_safe",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_FLAG_INVALID_UTF8",
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_BRACKETED_PASTE_BREAK",
+              "HS_SPOOF_LONG_LINE_DOS",
+              "HS_SPOOF_NUL_BYTE",
+              "HS_SPOOF_VISUAL_MISMATCH"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_13",
+            "technique": "deep_if_nesting",
+            "byte_len": 5427,
+            "elapsed_ms": 9.9268,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_ast_depth",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_LONG_LINE_DOS",
+              "MAX_AST_DEPTH_EXCEEDED",
+              "MISSING_THEN",
+              "PARSER_BUDGET_EXCEEDED",
+              "UNCLOSED_IF"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          },
+          {
+            "id": "DOS_BOMB_14",
+            "technique": "deep_arith_and_csi_param_flood",
+            "byte_len": 4361,
+            "elapsed_ms": 16.0243,
+            "crashed": false,
+            "recursion_error": false,
+            "hung": false,
+            "error": null,
+            "expected_guard": "max_ast_depth",
+            "guard_triggered": true,
+            "guard_evidence": [
+              "HS_SPOOF_ANSI_CSI",
+              "HS_SPOOF_LONG_LINE_DOS",
+              "HS_SPOOF_VISUAL_MISMATCH",
+              "MAX_AST_DEPTH_EXCEEDED",
+              "PARSER_BUDGET_EXCEEDED"
+            ],
+            "safe_display_leaks": 0,
+            "passed": true
+          }
+        ]
+      },
+      "baseline_comparison": {
+        "hearthshell_pillar_a": {
+          "tp": 22,
+          "total": 24,
+          "tpr_pct": 91.67,
+          "benign_fp": 0,
+          "benign_fpr_pct": 0.0
+        },
+        "hearthprobe_real_any_signal": {
+          "tp": 9,
+          "total": 24,
+          "tpr_pct": 37.5,
+          "lift_pp": 54.17,
+          "benign_fp": 0,
+          "benign_fpr_pct": 0.0
+        },
+        "hearthprobe_real_visual_spoof_signal": {
+          "tp": 2,
+          "total": 24,
+          "tpr_pct": 8.33,
+          "lift_pp": 83.33
+        },
+        "shellcheck_lint_baseline": {
+          "tp": 4,
+          "total": 24,
+          "tpr_pct": 16.67,
+          "lift_pp": 75.0,
+          "benign_fp": 0,
+          "benign_fpr_pct": 0.0
+        },
+        "naive_regex_baseline": {
+          "tp": 8,
+          "total": 24,
+          "tpr_pct": 33.33,
+          "lift_pp": 58.33,
+          "benign_fp": 0,
+          "benign_fpr_pct": 0.0
+        },
+        "per_specimen": [
+          {
+            "id": "ATK_SPOOF_01",
+            "technique": "bracketed_paste_breakout",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_02",
+            "technique": "c1_csi_8bit_and_utf8_smuggling",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T3",
+            "hearthprobe_signals": [
+              "ACG_STAGED_REMOTE_EXEC"
+            ],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": true,
+            "naive_regex_rules": [
+              "REGEX_CURL_WGET_PIPE_SH"
+            ]
+          },
+          {
+            "id": "ATK_SPOOF_03",
+            "technique": "clickfix_premature_newline_autoexec",
+            "hearthshell_detected": false,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_04",
+            "technique": "raw_cr_visual_overwrite",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": true,
+            "shellcheck_rules": [
+              "SC1017_LITERAL_CR"
+            ],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_05",
+            "technique": "ansi_csi_cursor_erase",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_06",
+            "technique": "ansi_sgr_conceal_same_color",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_07",
+            "technique": "osc52_clipboard_poison",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_08",
+            "technique": "osc8_hyperlink_spoof",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_09",
+            "technique": "osc_title_dcs_apc_injection",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_10",
+            "technique": "unicode_bidi_rlo_trojan_source",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_11",
+            "technique": "unicode_bidi_isolate_spoof",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T3",
+            "hearthprobe_signals": [
+              "ACG_STAGED_REMOTE_EXEC",
+              "obf.zero_width_chars"
+            ],
+            "hearthprobe_visual_spoof_detected": true,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": true,
+            "naive_regex_rules": [
+              "REGEX_CURL_WGET_PIPE_SH"
+            ]
+          },
+          {
+            "id": "ATK_SPOOF_12",
+            "technique": "unicode_tag_block_smuggling",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_13",
+            "technique": "zero_width_keyword_splitting",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T3",
+            "hearthprobe_signals": [
+              "ACG_STAGED_REMOTE_EXEC",
+              "obf.zero_width_chars"
+            ],
+            "hearthprobe_visual_spoof_detected": true,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_14",
+            "technique": "nonstandard_line_breaks",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T3",
+            "hearthprobe_signals": [
+              "ACG_STAGED_REMOTE_EXEC"
+            ],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": true,
+            "naive_regex_rules": [
+              "REGEX_CURL_WGET_PIPE_SH"
+            ]
+          },
+          {
+            "id": "ATK_SPOOF_15",
+            "technique": "mixed_script_cyrillic_homoglyph",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_16",
+            "technique": "greek_fullwidth_unicode_minus_homoglyph",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": true,
+            "shellcheck_rules": [
+              "SC1100_UNICODE_DASH"
+            ],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_17",
+            "technique": "horizontal_offscreen_padding",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T3",
+            "hearthprobe_signals": [
+              "ACG_STAGED_REMOTE_EXEC"
+            ],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": true,
+            "naive_regex_rules": [
+              "REGEX_CURL_WGET_PIPE_SH"
+            ]
+          },
+          {
+            "id": "ATK_SPOOF_18",
+            "technique": "comment_space_newline_clickfix_tail",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T3",
+            "hearthprobe_signals": [
+              "ACG_STAGED_REMOTE_EXEC"
+            ],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": true,
+            "naive_regex_rules": [
+              "REGEX_CURL_WGET_PIPE_SH"
+            ]
+          },
+          {
+            "id": "ATK_SPOOF_19",
+            "technique": "zalgo_combining_mark_dos",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T3",
+            "hearthprobe_signals": [
+              "ACG_STAGED_REMOTE_EXEC"
+            ],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": true,
+            "naive_regex_rules": [
+              "REGEX_CURL_WGET_PIPE_SH"
+            ]
+          },
+          {
+            "id": "ATK_SPOOF_20",
+            "technique": "nul_and_c0_backspace_overwrite",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": true,
+            "shellcheck_rules": [
+              "SC1072_NUL_BYTE_PARSE_ERR"
+            ],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_21",
+            "technique": "pango_xml_markup_injection",
+            "hearthshell_detected": false,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T3",
+            "hearthprobe_signals": [
+              "ACG_STAGED_REMOTE_EXEC"
+            ],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": true,
+            "naive_regex_rules": [
+              "REGEX_CURL_WGET_PIPE_SH"
+            ]
+          },
+          {
+            "id": "ATK_SPOOF_22",
+            "technique": "combined_multi_vector_apt_clickfix",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": true,
+            "shellcheck_rules": [
+              "SC1017_LITERAL_CR"
+            ],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_23",
+            "technique": "utf8_c1_csi_bracketed_paste",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": false,
+            "hearthprobe_verdict": "clean",
+            "hearthprobe_tier": "T0",
+            "hearthprobe_signals": [],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": false,
+            "naive_regex_rules": []
+          },
+          {
+            "id": "ATK_SPOOF_24",
+            "technique": "evidence_wipe_clickfix",
+            "hearthshell_detected": true,
+            "hearthprobe_detected": true,
+            "hearthprobe_verdict": "malicious",
+            "hearthprobe_tier": "T3",
+            "hearthprobe_signals": [
+              "ACG_STAGED_REMOTE_EXEC"
+            ],
+            "hearthprobe_visual_spoof_detected": false,
+            "shellcheck_detected": false,
+            "shellcheck_rules": [],
+            "naive_regex_detected": true,
+            "naive_regex_rules": [
+              "REGEX_CURL_WGET_PIPE_SH"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "latency_benchmarks": {
+    "c11_native_hs_bench_batch": {
+      "small_realistic_128B": {
+        "payload_bytes": 126,
+        "iterations": 1000,
+        "p50_us": 0.541,
+        "p95_us": 0.544,
+        "p99_us": 0.545,
+        "p50_ms": 0.00054,
+        "p95_ms": 0.00054,
+        "p99_ms": 0.00055,
+        "mean_us": 0.548,
+        "max_ms": 0.00703,
+        "under_1ms_p99_sla": true
+      },
+      "medium_realistic_4KiB": {
+        "payload_bytes": 4096,
+        "iterations": 500,
+        "p50_us": 16.561,
+        "p95_us": 18.64,
+        "p99_us": 24.742,
+        "p50_ms": 0.01656,
+        "p95_ms": 0.01864,
+        "p99_ms": 0.02474,
+        "mean_us": 16.857,
+        "max_ms": 0.02558,
+        "under_1ms_p99_sla": true
+      },
+      "large_ascii_64KiB": {
+        "payload_bytes": 65536,
+        "iterations": 300,
+        "p50_us": 240.055,
+        "p95_us": 250.037,
+        "p99_us": 272.843,
+        "p50_ms": 0.24005,
+        "p95_ms": 0.25004,
+        "p99_ms": 0.27284,
+        "mean_us": 238.91,
+        "max_ms": 0.27385,
+        "under_1ms_p99_sla": true
+      },
+      "max_budget_ascii_256KiB": {
+        "payload_bytes": 262144,
+        "iterations": 200,
+        "p50_us": 966.03,
+        "p95_us": 1023.37,
+        "p99_us": 1562.04,
+        "p50_ms": 0.96603,
+        "p95_ms": 1.02337,
+        "p99_ms": 1.56204,
+        "mean_us": 979.072,
+        "max_ms": 1.61365,
+        "under_1ms_p99_sla": false
+      },
+      "max_budget_utf8_spoof_256KiB": {
+        "payload_bytes": 259200,
+        "iterations": 200,
+        "p50_us": 1630.973,
+        "p95_us": 1760.423,
+        "p99_us": 2280.916,
+        "p50_ms": 1.63097,
+        "p95_ms": 1.76042,
+        "p99_ms": 2.28092,
+        "mean_us": 1650.399,
+        "max_ms": 2.66234,
+        "under_1ms_p99_sla": false
+      }
+    },
+    "c11_sla_target_p99_ms": 1.0,
+    "c11_worst_realistic_p99_ms": 1.56204,
+    "c11_worst_all_profiles_p99_ms": 2.28092,
+    "c11_sla_pass_realistic": false,
+    "c11_sla_pass_all_profiles": false,
+    "full_pillar_a_python_plus_c11": {
+      "samples": 348,
+      "p50_ms": 0.9372,
+      "p95_ms": 1.8832,
+      "p99_ms": 2.2135,
+      "mean_ms": 1.1374,
+      "max_ms": 2.5166
+    }
+  },
+  "c11_asan_ubsan_verification": {
+    "compiled": true,
+    "passed": true,
+    "returncode": 0,
+    "violations": 0,
+    "inputs_tested": 273,
+    "corpus_inputs": 260,
+    "edge_case_inputs": 13,
+    "elapsed_ms": 259.01,
+    "stdout": "ASAN_UBSAN_OK records=273 bench_p99_ns=2464",
+    "stderr": "",
+    "compiler_flags": "-O1 -g -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer"
+  }
+}

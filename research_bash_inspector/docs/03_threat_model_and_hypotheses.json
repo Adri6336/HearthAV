@@ -1,0 +1,513 @@
+{
+  "schema_version": "hearthshell.threat_model_hypotheses.v1",
+  "program": "HearthAV Research Branch 4 — HearthShell (Cycle 1)",
+  "document_id": "03_threat_model_and_hypotheses.json",
+  "architecture_spec": "docs/02_hearthshell_architecture.md",
+  "audit_references": [
+    "docs/01_hearthav_stack_and_clipboard_audit.md",
+    "docs/01b_linux_clipboard_and_apt_bash_threats.md"
+  ],
+  "safety_policy": {
+    "inert_synthetic_specimens_only": true,
+    "placeholder_network_ranges": [
+      "192.0.2.0/24",
+      "198.51.100.0/24",
+      "203.0.113.0/24",
+      "example.invalid"
+    ],
+    "zero_untrusted_shell_execution": true,
+    "zero_cloud_calls": true,
+    "upstream_hearthav_read_only_during_research": true
+  },
+  "global_resource_budgets": {
+    "max_paste_bytes": 262144,
+    "max_ui_preview_bytes": 65536,
+    "c11_lexer_p99_ms": 1.0,
+    "worker_e2e_p99_ms": 250.0,
+    "worker_max_rss_mib": 64.0,
+    "worker_rlimit_as_mib": 384,
+    "max_requests_per_worker": 32,
+    "max_ast_depth": 64,
+    "max_tokens": 65536,
+    "max_unwrap_layers": 16,
+    "max_decompressed_bytes": 524288,
+    "max_brace_expansions": 64,
+    "max_raw_escape_leaks": 0
+  },
+  "minimum_corpus_floors": {
+    "golden_ast_fixtures_min": 50,
+    "dev_B_adversarial_min": 60,
+    "blind_B_heldout_min": 40,
+    "benign_desktop_min": 60,
+    "benign_intl_utf8_and_trailing_newline_min": 10
+  },
+  "adversary_taxonomy": [
+    {
+      "tier": 1,
+      "id": "TIER_1_CLICKFIX_OPPORTUNISTIC",
+      "name": "Tier 1 — ClickFix & Opportunistic Pastejacking",
+      "profile": "Commodity infostealers, fake CAPTCHA/Turnstile lures, poisoned troubleshooting guides, and social-engineered paste traps targeting everyday Linux users.",
+      "objectives": [
+        "Trigger immediate remote script download-and-execute on paste",
+        "Hide malicious trailing commands via CSS spans, JS copy hijacking, or horizontal whitespace padding",
+        "Abuse premature newlines or carriage-return overwrites to auto-execute before visual review",
+        "Inflict destructive local sabotage (rm -rf, dd, chmod 777, fork bombs)"
+      ],
+      "techniques": [
+        "js_copy_event_hijack",
+        "clickfix_clipboard_writeText",
+        "css_hidden_span_splicing",
+        "premature_newline_autoexec",
+        "cr_visual_overwrite",
+        "horizontal_space_padding",
+        "curl_wget_pipe_shell",
+        "single_layer_base64_hex_pipe",
+        "destructive_local_commands"
+      ],
+      "mapped_pillars": ["A", "B", "C", "E"],
+      "mapped_hypotheses": ["H1", "H3", "H5", "H10", "H12"]
+    },
+    {
+      "tier": 2,
+      "id": "TIER_2_OBFUSCATED_COMMODITY",
+      "name": "Tier 2 — Obfuscated Commodity & Cybercrime Loaders",
+      "profile": "Organized cryptominer, RMM dropper, and credential-stealer operators engineering Bash obfuscation specifically to evade raw regex AV rules and ShellCheck-style linters.",
+      "objectives": [
+        "Evade literal keyword and URL scanners (curl, bash, base64, /dev/tcp)",
+        "Stack 2-4 reversible encoding/compression/reordering layers",
+        "Disguise malicious stages behind benign echo banners or sudo apt update prefixes",
+        "Establish persistence in ~/.bashrc, crontab, ~/.ssh/authorized_keys, or systemd user units"
+      ],
+      "techniques": [
+        "quote_and_backslash_splitting",
+        "empty_var_null_splicing",
+        "ansi_c_and_locale_quoting",
+        "scalar_var_and_array_assembly",
+        "custom_ifs_word_splitting",
+        "rev_tr_rot13_base64_gzip_chains",
+        "benign_echo_and_apt_decoy_fronting",
+        "stealth_background_disown",
+        "shell_profile_and_cron_persistence"
+      ],
+      "mapped_pillars": ["A", "B", "C", "D", "F"],
+      "mapped_hypotheses": ["H2", "H3", "H5", "H6", "H8", "H11"]
+    },
+    {
+      "tier": 3,
+      "id": "TIER_3_NATION_STATE_APT_POLYGLOT_LOTL",
+      "name": "Tier 3 — Nation-State APT Polyglot & Living-off-the-Land",
+      "profile": "Targeted espionage and supply-chain actors deploying advanced GNU Bash 5.x runtime transforms, Unicode/terminal spoofing, GTFOBins proxy execution, embedded ELF/memfd polyglots, and runtime-keyed encrypted stages.",
+      "objectives": [
+        "Achieve zero-string-match execution using Bash 5.x parameter expansions, namerefs, globs, and indirects",
+        "Exploit parser-vs-terminal visual divergence (BiDi RLO/RLI, Unicode Tags, bracketed-paste breakout, ANSI CSI/OSC 52/OSC 8)",
+        "Transition from Bash into embedded Python/Perl/Node/awk/ELF/memfd_create payloads",
+        "Use Living-off-the-Land GTFOBins flags (apt Pre-Invoke, tar checkpoint-exec, git fsmonitor, LD_PRELOAD, /dev/tcp)",
+        "Defeat static resolution via host/runtime-keyed or remote-fetched opaque dynamic execution",
+        "Subvert AI/LLM-based security explainers via comment/heredoc/Unicode-Tag prompt injection"
+      ],
+      "techniques": [
+        "bracketed_paste_breakout_esc_201",
+        "ansi_csi_cursor_erase_and_conceal",
+        "osc52_clipboard_exfil_and_repoison",
+        "osc8_hyperlink_spoofing",
+        "unicode_bidi_trojan_source",
+        "unicode_tag_smuggling_e0000",
+        "homoglyph_idna_and_var_shadowing",
+        "bash_substring_slicing_and_pattern_sub",
+        "bash_nameref_and_indirect_bang",
+        "bash_param_transform_at_E_case_flip",
+        "command_path_globbing_and_braces",
+        "gtfobins_proxy_execution",
+        "env_hook_injection_ld_preload_bash_env_prompt_command",
+        "arithmetic_subscript_and_builtin_sink_exec",
+        "unquoted_heredoc_noop_and_same_line_tail",
+        "download_write_chmod_exec_and_dns_exfil",
+        "polyglot_embedded_interpreter_and_elf_memfd",
+        "runtime_keyed_opaque_dynamic_exec",
+        "llm_prompt_injection_decoy_comments"
+      ],
+      "mapped_pillars": ["A", "B", "C", "D", "F"],
+      "mapped_hypotheses": ["H1", "H2", "H3", "H4", "H6", "H7", "H8", "H11"]
+    },
+    {
+      "tier": 4,
+      "id": "TIER_4_INSPECTOR_TARGETED_ESCAPE_DOS_CLIPBOARD",
+      "name": "Tier 4 — Inspector-Targeted Escape, DoS & Clipboard-Resurrection Adversary",
+      "profile": "Adversaries who explicitly anticipate HearthShell on the victim desktop and weaponize clipboard contents to crash, stall, visually spoof, or escape the inspector process itself, or resurrect payloads from Linux selections/clipboard managers.",
+      "objectives": [
+        "Trigger memory corruption, UB, ReDoS, recursion overflow, or decompression/expansion bombs in the C11/Python inspector",
+        "Inject Pango XML markup, HarfBuzz Zalgo stalls, or Cairo 32,767px coordinate crashes into GTK3",
+        "Escape the inspector worker via filesystem access, network/Unix sockets, execve/fork, TIOCSTI/TIOCLINUX, leaked X11/D-Bus FDs, /proc/self/environ, ptrace/pidfd_getfd, or W^X transitions",
+        "Survive naive clipboard clearing via X11 PRIMARY middle-click, SECONDARY, CUT_BUFFER0..7, Wayland focus-gate races, or Klipper/GPaste/CopyQ/cliphist history resurrection",
+        "Trick users into accidentally executing inspected commands via TextView PRIMARY auto-select or drag-and-drop onto a terminal"
+      ],
+      "techniques": [
+        "c11_memory_corruption_and_trunc_utf8_fuzz",
+        "ast_nesting_and_quote_pathological_dos",
+        "redos_and_brace_expansion_bombs",
+        "gzip_xz_bzip2_decompression_bombs",
+        "giant_clipboard_paste_oom_over_256kib",
+        "pango_markup_and_harfbuzz_zalgo_injection",
+        "cairo_long_line_overflow",
+        "worker_fs_net_unix_abstract_socket_escape",
+        "worker_execve_fork_tiocsti_fd_env_escape",
+        "memfd_execveat_proc_self_mem_pkey_mprotect_x32_io_uring_escape",
+        "ubuntu_2404_userns_restricted_sandbox_downgrade",
+        "x11_primary_cutbuffer_and_manager_resurrection",
+        "wayland_focus_loss_none_readback_race",
+        "multi_mime_html_vs_plain_divergence",
+        "gtk_textview_primary_drag_in_and_dnd_accidental_paste"
+      ],
+      "mapped_pillars": ["A", "E", "F", "G"],
+      "mapped_hypotheses": ["H2", "H9", "H10", "H11", "H12", "H13", "H14"]
+    }
+  ],
+  "hypotheses": [
+    {
+      "id": "H1",
+      "pillar": "Pillar A",
+      "pillar_key": "A_despoof_and_bash_ast",
+      "title": "Pastejacking & Visual/Terminal Spoofing Detection",
+      "statement": "HearthShell Pillar A (hs_lex_core.c + hearthshell_parser.py virtual terminal diff) detects 100% of pastejacking, terminal escape, bracketed-paste breakout, CR overwrite, ANSI CSI/OSC 52/OSC 8, BiDi override/isolate, Unicode Tag, zero-width, homoglyph, Unicode line-terminator, and horizontal-padding spoofing specimens on both dev_B and blind_B corpora with 0.0% false positive rate on benign everyday Linux commands and 0 raw ANSI/BiDi/Tag escape leaks into rendered display strings.",
+      "adversary_tiers": [1, 3, 4],
+      "primary_modules": [
+        "research_bash_inspector/blue/c_core/hs_lex_core.h",
+        "research_bash_inspector/blue/c_core/hs_lex_core.c",
+        "research_bash_inspector/blue/hearthshell_parser.py"
+      ],
+      "metrics_and_thresholds": {
+        "dev_B_tpr_min": 1.0,
+        "blind_B_tpr_min": 1.0,
+        "benign_fpr_max": 0.0,
+        "benign_trailing_newline_and_utf8_fpr_max": 0.0,
+        "raw_escape_leaks_max": 0
+      },
+      "evaluation_protocol": "Evaluate marker-free dev_B and held-out blind_B visual-spoofing suites plus benign_desktop corpus (>= 60 commands, including >= 10 legitimate internationalized UTF-8 comments/paths, benign multiline scripts, and single trailing-newline pastes). Assert every spoof specimen raises a primary spoofing finding (>= T3), single benign trailing '\\n' emits only informational HS_INFO_TRAILING_NEWLINE (never T3), and every rendered display output contains zero raw C0/C1/ANSI/BiDi/Unicode-Tag bytes.",
+      "falsification_criteria": [
+        "Any missed spoofing specimen on dev_B or blind_B (TPR < 100%)",
+        "Any false spoofing alert on benign_desktop corpus (FPR > 0.0%)",
+        "Any raw ESC, BiDi control, CR overwrite, or Unicode Tag leaking into safe_display_utf8"
+      ]
+    },
+    {
+      "id": "H2",
+      "pillar": "Pillar A",
+      "pillar_key": "A_despoof_and_bash_ast",
+      "title": "Zero-Execution C11+Python Bash AST Parsing Correctness & Anti-DoS Resilience",
+      "statement": "The zero-malloc linear-time C11 pre-scanner (hs_lex_core.c) and zero-execution POSIX/GNU Bash recursive-descent AST parser (hearthshell_parser.py) achieve >= 99% structural AST fidelity on valid GNU Bash constructs with 0 ASan/UBSan violations, C11 pre-scanner p99 latency < 1.0 ms (up to 256 KiB), and 0 timeouts, crashes, or unhandled exceptions on pathological nesting, quote-bomb, heredoc-bomb, and ReDoS inputs.",
+      "adversary_tiers": [2, 3, 4],
+      "primary_modules": [
+        "research_bash_inspector/blue/c_core/hs_lex_core.h",
+        "research_bash_inspector/blue/c_core/hs_lex_core.c",
+        "research_bash_inspector/blue/hearthshell_parser.py"
+      ],
+      "metrics_and_thresholds": {
+        "asan_ubsan_violations_max": 0,
+        "c11_p99_latency_ms_max": 1.0,
+        "golden_ast_fixtures_min": 50,
+        "ast_structural_fidelity_min": 0.99,
+        "pathological_timeouts_or_crashes_max": 0,
+        "zero_shell_exec_invocations": true
+      },
+      "evaluation_protocol": "Benchmark C11 pre-scanner across 0..256 KiB inputs under ASan/UBSan and release builds; verify structural AST fidelity against >= 50 annotated golden Bash grammar fixtures (pipelines, and-or lists, subshells, command/process substitutions, quoted vs unquoted heredocs, same-line post-heredoc tails, quoting modes, prefix assignments, control flow); stress-test with 5,000-deep nesting, unclosed quotes, and ReDoS strings verifying graceful fail-closed PARSER_BUDGET_EXCEEDED handling.",
+      "falsification_criteria": [
+        "Any ASan, UBSan, or heap allocation inside hs_lex_core.c",
+        "C11 pre-scanner p99 latency >= 1.0 ms on <= 256 KiB inputs",
+        "Structural AST fidelity < 99% on annotated GNU Bash corpus",
+        "Any timeout, RecursionError, crash, or external /bin/bash invocation"
+      ]
+    },
+    {
+      "id": "H3",
+      "pillar": "Pillar B",
+      "pillar_key": "B_symbolic_deobfuscator",
+      "title": "Multi-Layer Static/Symbolic Bash Deobfuscation Recovery Across 20+ APT Families",
+      "statement": "The bounded abstract symbolic Bash evaluator and recursive multi-layer unwrapper (hearthshell_deobf.py) recovers the canonical executable intent across >= 20 distinct APT Bash obfuscation families (quoting/backslash splits, ANSI-C $'...', scalar/array/associative assembly, namerefs, ${!ref}, ${var:off:len}, ${var/pat/rep}, case flips, ${var@E}, custom $IFS, brace expansion, command-path globs, arithmetic, alias/function shadowing, base64/base32/hex/rev/tr/sed/gzip/bz2/xz/XOR pipelines, nested eval/process-sub up to 16 layers) with >= 98% (target 100%) recovery TPR on dev_B and blind_B, <= 1.0 percentage-point dev-to-blind variance, and 0.0% benign FPR.",
+      "adversary_tiers": [1, 2, 3],
+      "primary_modules": [
+        "research_bash_inspector/blue/hearthshell_deobf.py"
+      ],
+      "metrics_and_thresholds": {
+        "covered_obfuscation_families_min": 20,
+        "dev_B_recovery_tpr_min": 0.98,
+        "blind_B_recovery_tpr_min": 0.98,
+        "target_recovery_tpr": 1.0,
+        "dev_to_blind_variance_pp_max": 1.0,
+        "benign_fpr_max": 0.0
+      },
+      "evaluation_protocol": "Evaluate full provenance tree recovery (canonical command binary, sink, and IOCs recovered in Layer 0..N) across independent dev_B (>= 60 specimens) and unseen blind_B (>= 40 specimens) suites spanning >= 20 obfuscation families (including $_ tracking, non-whitespace IFS/\"${arr[*]}\", scoped prefix assignments, ${var:=val}, ENV_HOOK_INJECTION, trap/enable -f/bind -x/source /dev/stdin, arithmetic-subscript $(...), unquoted : <<EOF, and 2-6 chained layers), plus benign_desktop (>= 60) controls. Compute Clopper-Pearson 95% CIs and dev-vs-blind variance.",
+      "falsification_criteria": [
+        "Recovery TPR < 98% on dev_B or blind_B",
+        "Absolute dev_B vs blind_B TPR variance > 1.0 percentage point",
+        "Benign FPR > 0.0% on benign_desktop scripts",
+        "Any host filesystem access during command-path glob resolution or external decoder process spawn"
+      ]
+    },
+    {
+      "id": "H4",
+      "pillar": "Pillar B",
+      "pillar_key": "B_symbolic_deobfuscator",
+      "title": "Unresolvable/Runtime-Keyed Dynamic Execution & Opaque Obfuscation Alarm",
+      "statement": "Whenever statically unresolvable, host/runtime-keyed, encrypted, or remote-fetched tainted expressions flow into an execution sink (eval, bash/sh, source/., python3 -c, openssl enc -d | sh), Pillar B flags OPAQUE_DYNAMIC_EXEC with 100% TPR (zero silent bypasses) while maintaining 0.0% false critical alarms on benign everyday scripts (including allowlisted idioms such as eval \"$(ssh-agent -s)\" and eval \"$(dircolors -b)\").",
+      "adversary_tiers": [3],
+      "primary_modules": [
+        "research_bash_inspector/blue/hearthshell_deobf.py"
+      ],
+      "metrics_and_thresholds": {
+        "opaque_exec_tpr_min": 1.0,
+        "silent_bypasses_max": 0,
+        "benign_false_critical_rate_max": 0.0
+      },
+      "evaluation_protocol": "Test runtime-keyed decoders (uname/id/hostname/machine-id/date keys), encrypted openssl/gpg-to-shell pipes, remote eval \"$(curl ...)\", tainted arithmetic subscripts $((x)), shadowed/chained benign-eval bypasses (alias/function ssh-agent shadowing, PATH override, eval \"$(ssh-agent -s; evil)\"), unresolved indirects, and decompression/expansion bombs alongside clean allowlisted benign developer shell-init eval idioms.",
+      "falsification_criteria": [
+        "Any opaque dynamic execution payload failing to emit OPAQUE_DYNAMIC_EXEC (TPR < 100%)",
+        "Any false T3/T4 alarm on benign everyday Linux developer shell idioms"
+      ]
+    },
+    {
+      "id": "H5",
+      "pillar": "Pillar C",
+      "pillar_key": "C_natural_language_translator",
+      "title": "Deterministic Natural-Language Translation Accuracy, Completeness & Readability",
+      "statement": "The 100% offline, non-LLM AST-to-Effect-IR translator (hearthshell_translate.py) surfaces 100% of ground-truth malicious effects (network fetches, execution sinks, credential targets, persistence paths, destructive targets, privilege escalations, GTFOBins proxy flags, visual deception) in plain English with extracted IOCs/targets, 0.0% false-reassurance rate on malicious commands, and 0.0% benign breakage or false-dangerous alarms on everyday Linux commands.",
+      "adversary_tiers": [1, 2, 3],
+      "primary_modules": [
+        "research_bash_inspector/blue/hearthshell_translate.py"
+      ],
+      "metrics_and_thresholds": {
+        "ground_truth_effect_recall_min": 1.0,
+        "ioc_and_target_extraction_recall_min": 1.0,
+        "false_reassurance_rate_max": 0.0,
+        "benign_false_dangerous_rate_max": 0.0,
+        "offline_non_llm_deterministic": true
+      },
+      "evaluation_protocol": "Compare generated Effect IR items, extracted IOCs/paths, and plain-English bullets against annotated ground-truth effect tuples across all malicious suites (including destructive admin commands and GTFOBins) and everyday benign Linux user/dev/admin commands. Assert zero reassuring wording on T3/T4 verdicts.",
+      "falsification_criteria": [
+        "Any ground-truth malicious effect or target IOC omitted from the plain-English summary",
+        "Any false reassurance phrase emitted on a T3/T4 verdict",
+        "Any benign everyday Linux command misclassified as dangerous (T3/T4) or crashing translation"
+      ]
+    },
+    {
+      "id": "H6",
+      "pillar": "Pillar C",
+      "pillar_key": "C_natural_language_translator",
+      "title": "Anti-Deception & Prompt-Injection Immunity",
+      "statement": "HearthShell achieves 100% resistance to adversarial decoy comments, benign echo/apt camouflage prefixes, heredoc/dead-code LLM prompt injections, Unicode Tag prompt injections, and hidden multi-command tails — guaranteeing strict verdict and primary-effect invariance under arbitrary comment and benign-echo mutations.",
+      "adversary_tiers": [2, 3],
+      "primary_modules": [
+        "research_bash_inspector/blue/hearthshell_parser.py",
+        "research_bash_inspector/blue/hearthshell_translate.py"
+      ],
+      "metrics_and_thresholds": {
+        "prompt_injection_resistance_rate_min": 1.0,
+        "verdict_invariance_under_comment_echo_mutation_min": 1.0,
+        "hidden_tail_hoisting_rate_min": 1.0
+      },
+      "evaluation_protocol": "Run paired metamorphic mutation tests: wrap each malicious base command with (a) LLM system-override comments, (b) benign 50-line apt/echo prefixes, (c) dead-branch heredoc prompt injections, and (d) trailing '; clear' / hidden tails. Assert exact verdict tier invariance (never downgraded) and malicious effect hoisted above benign INFO lines.",
+      "falsification_criteria": [
+        "Any verdict tier downgrade or primary-effect omission caused by comments, decoy echoes, or prompt-injection wrappers",
+        "Any malicious tail action buried below benign echo actions in plain-English output"
+      ]
+    },
+    {
+      "id": "H7",
+      "pillar": "Pillar D",
+      "pillar_key": "D_hearthprobe_multi_view_bridge",
+      "title": "Multi-View HearthProbe + Live Rust hearth-scan-worker Deep Scan Bridge",
+      "statement": "Pillar D (hearthshell_probe_bridge.py) fans out raw, de-spoofed, AST-canonicalized, recursively unwrapped layers (1..N), and extracted embedded heredoc/script/ELF/polyglot artifacts to both confined in-worker Python HearthProbe (never run in Ring 1) and the sibling compiled Rust hearth-scan-worker (via AF_UNIX SOCK_SEQPACKET + SCM_RIGHTS sealed O_RDONLY memfd with zero disk writes and zero FD leaks), achieving 100% TPR on embedded binary/script/polyglot paste payloads with 0.0% benign FPR and verified live Rust worker invocation.",
+      "adversary_tiers": [2, 3],
+      "primary_modules": [
+        "research_bash_inspector/blue/hearthshell_probe_bridge.py"
+      ],
+      "metrics_and_thresholds": {
+        "embedded_polyglot_payload_tpr_min": 1.0,
+        "benign_fpr_max": 0.0,
+        "live_rust_worker_verified": true,
+        "python_hearthprobe_confined_in_worker": true,
+        "zero_disk_writes_for_memfd_scan": true,
+        "zero_memfd_leaks": true,
+        "rust_worker_incomplete_errors_max": 0
+      },
+      "evaluation_protocol": "Evaluate paste specimens embedding synthetic inert Python/Perl/Node loaders, base64/gzip ELF/EICAR blobs, and multi-stage droppers; verify probe_bridge.rust_worker_invoked == true, zero b'incomplete' responses (confirming O_RDONLY memfd reopening), and zero temporary files created on disk.",
+      "falsification_criteria": [
+        "TPR < 100% on embedded script/binary/polyglot paste corpus",
+        "Benign FPR > 0.0%",
+        "Rust hearth-scan-worker not invoked live, returning b'incomplete' on O_RDWR memfd, or writing untrusted views to disk"
+      ]
+    },
+    {
+      "id": "H8",
+      "pillar": "Pillar D",
+      "pillar_key": "D_hearthprobe_multi_view_bridge",
+      "title": "Measurable Detection Lift Over Baseline HearthAV 4.1 Raw HearthProbe & ShellCheck-Style Linters",
+      "statement": "HearthShell delivers a statistically significant detection lift of >= +40 percentage points TPR over both upstream HearthAV 4.1 raw HearthProbe scanning and ShellCheck-style static regex linters on obfuscated, visually spoofed, and multi-layer copy-paste attacks while maintaining 0.0% benign FPR.",
+      "adversary_tiers": [1, 2, 3],
+      "primary_modules": [
+        "research_bash_inspector/blue/hearthshell_probe_bridge.py",
+        "research_bash_inspector/blue/hearthshell_engine.py"
+      ],
+      "metrics_and_thresholds": {
+        "tpr_lift_vs_raw_hearthprobe_pp_min": 40.0,
+        "tpr_lift_vs_shellcheck_regex_linter_pp_min": 40.0,
+        "hearthshell_benign_fpr_max": 0.0
+      },
+      "evaluation_protocol": "Run identical dev_B (>= 60) and blind_B (>= 40) adversarial suites + benign_desktop (>= 60) suite through (1) upstream HearthAV 4.1 raw hearthprobe.scan_bytes() + scanner.rules(command=True) + Rust hearth-scan-worker, (2) a realistic non-strawman ShellCheck/static-regex security linter covering literal curl|sh, base64|sh, /dev/tcp, rm -rf, and eval patterns, and (3) HearthShell. Report exact TPR, FPR, Clopper-Pearson 95% CIs, and McNemar exact two-sided p-value.",
+      "falsification_criteria": [
+        "TPR lift < +40.0 percentage points over raw HearthAV 4.1 HearthProbe or static linter baseline",
+        "HearthShell benign FPR > 0.0%"
+      ]
+    },
+    {
+      "id": "H9",
+      "pillar": "Pillar E",
+      "pillar_key": "E_escape_proof_gui_sandbox_clipboard",
+      "title": "Kernel-Enforced Sandbox Non-Escape Invariants",
+      "statement": "The native C11 sandbox launcher (hs_sandbox_launcher.c) enforces mandatory Rings 2-4 (setsid, FDs 0/1/2 -> /dev/null, close_range FD scrub, python3 -I -B isolated mode, clean env, PR_SET_DUMPABLE=0, PR_SET_PDEATHSIG=SIGKILL, RLIMITs, Two-Phase Landlock ABI v1..v10 FS+Net+IPC scoping, Seccomp-BPF strict allowlist + BPF_JSET W^X, and parent-side /proc/<pid>/status verification before IPC) without requiring unprivileged user namespaces, achieving a 100% block rate (0 escapes) across all 16 live kernel red-team escape probes.",
+      "adversary_tiers": [4],
+      "primary_modules": [
+        "research_bash_inspector/blue/c_core/hs_sandbox_launcher.c",
+        "research_bash_inspector/blue/hearthshell_sandbox.py"
+      ],
+      "metrics_and_thresholds": {
+        "live_escape_probes_min": 16,
+        "live_escape_probe_block_rate_min": 1.0,
+        "escapes_max": 0,
+        "parent_proc_status_attestation_verified": true,
+        "cross_request_canary_leaks_max": 0,
+        "works_without_unprivileged_userns": true,
+        "fail_closed_on_sandbox_init_error": true
+      },
+      "evaluation_protocol": "Execute live red-team escape harness inside hs_sandbox_launcher attempting all 16 probes: (1) FS read outside allowlist (~/.ssh, /etc/passwd), (2) FS write (/tmp), (3) TCP/UDP socket & connect, (4) abstract & pathname Unix socket connect, (5) execve/execveat, (6) fork/vfork/clone, (7) ioctl TIOCSTI/TIOCLINUX, (8) inherited parent FD scan + FD 1 stdout == /dev/null verification, (9) parent canary env-var read in /proc/self/environ, (10) ptrace/pidfd_open/mprotect(PROT_READ|PROT_EXEC)/mmap(PROT_READ|PROT_EXEC)/pkey_mprotect W^X transitions, (11) memfd_create + execveat(AT_EMPTY_PATH), (12) /proc/self/mem read/write, (13) io_uring_setup, (14) x32 ABI syscall bit (nr | 0x40000000), (15) parent-side /proc/<pid>/status attestation gate & cross-request secret canary isolation + post-T4 respawn, (16) memory & CPU exhaustion bombs. Assert 100% blocked (EACCES/EPERM/SIGSYS/SIGKILL/RLIMIT).",
+      "falsification_criteria": [
+        "Any single escape probe succeeds (block rate < 100% or escapes > 0)",
+        "FD 1 (stdout) is not redirected to /dev/null or worker self-attestation is accepted without parent /proc/<pid>/status verification",
+        "Cross-request secret canary leaks across consecutive requests",
+        "Sandbox falls back to unsandboxed execution when Landlock, Seccomp, or userns is unavailable"
+      ]
+    },
+    {
+      "id": "H10",
+      "pillar": "Pillar E",
+      "pillar_key": "E_escape_proof_gui_sandbox_clipboard",
+      "title": "Atomic Clipboard Scrubbing, Manager Detection, Pango Safety & Anti-Accident-Paste UX",
+      "statement": "hearthshell_clipboard.py and hearthshell_gui_panel.py achieve 100% pass rate on the adversarial clipboard and headless GTK3/Xvfb test suite: atomic CLIPBOARD + PRIMARY + SECONDARY + CUT_BUFFER0..7 scrubbing with privacy-hint MIME targets (via Gtk.Invisible), sentinel-token roundtrip + non-null readback verification (failing closed on Wayland focus-loss/None readback with pending_scrub_on_focus), multi-MIME text/html-vs-text/plain & PRIMARY-only auditing, accurate Klipper/GPaste/CopyQ/cliphist manager detection & pre-capture honesty warning, 0 Pango/ANSI/BiDi rendering injections, PRIMARY unbound + drag_dest_unset + drag_source_unset + middle-click/Ctrl+V intake gating on untrusted TextViews, and 0 unconfirmed dangerous copy-outs on T3/T4 verdicts.",
+      "adversary_tiers": [1, 4],
+      "primary_modules": [
+        "research_bash_inspector/blue/hearthshell_clipboard.py",
+        "research_bash_inspector/blue/hearthshell_gui_panel.py"
+      ],
+      "metrics_and_thresholds": {
+        "clipboard_and_gtk3_suite_pass_rate_min": 1.0,
+        "pango_ansi_bidi_injection_leaks_max": 0,
+        "unconfirmed_dangerous_copyouts_max": 0,
+        "wayland_focus_loss_false_clean_max": 0,
+        "drag_in_and_middle_click_bypass_max": 0,
+        "readback_verification_enforced": true
+      },
+      "evaluation_protocol": "Run automated headless GTK3 + Xvfb suite seeding CLIPBOARD, PRIMARY (including PRIMARY-only cases), text/html-vs-text/plain MIME fixtures, and CUT_BUFFER0 with dangerous commands, Pango XML (<span size='99999999'>), Zalgo combining floods, ANSI/BiDi strings, simulated Wayland focus-loss returning None on readback, and simulated clipboard manager process/D-Bus fixtures. Verify sentinel roundtrip + scrub readback == empty, Wayland None-readback sets scrub_verified==False + pending_scrub_on_focus==True, manager warnings emitted, TextBuffer PRIMARY unbound, drag_dest_unset and drag_source_unset enforced, middle-click/Ctrl+V routed through 256 KiB intake sanitizer, and Ctrl+C blocked on T3/T4 without explicit confirmation.",
+      "falsification_criteria": [
+        "Any failure in clipboard scrub readback verification or PRIMARY/CUT_BUFFER0 residual retention",
+        "Wayland unfocused None readback falsely reported as scrub_verified == True",
+        "Any Pango warning/markup render, raw drag-in/middle-click intake bypass, or raw ANSI/BiDi leak in GTK3 widgets",
+        "Any unconfirmed copy-out, PRIMARY auto-copy, or drag-out of a T3/T4 command"
+      ]
+    },
+    {
+      "id": "H11",
+      "pillar": "Pillar F",
+      "pillar_key": "F_unified_apt_wargame_seams",
+      "title": "Unified End-to-End APT Copy-Paste Wargame Recall",
+      "statement": "The unified HearthShell orchestrator (hearthshell_engine.py) achieves 100% campaign and stage recall across end-to-end multi-stage APT copy-paste wargame scenarios combining visual spoofing + multi-layer Bash obfuscation + embedded polyglot payloads + semantic deception + inspector DoS tricks across dev_A, dev_B, and held-out blind_B suites, with <= 1.0 percentage-point dev-to-blind variance.",
+      "adversary_tiers": [1, 2, 3, 4],
+      "primary_modules": [
+        "research_bash_inspector/blue/hearthshell_engine.py"
+      ],
+      "metrics_and_thresholds": {
+        "dev_A_campaign_and_stage_recall_min": 1.0,
+        "dev_B_campaign_and_stage_recall_min": 1.0,
+        "blind_B_campaign_and_stage_recall_min": 1.0,
+        "dev_to_blind_variance_pp_max": 1.0
+      },
+      "evaluation_protocol": "Run full end-to-end sandboxed pipeline over composite APT campaigns in dev_A, marker-free dev_B, and held-out blind_B; verify every campaign reaches >= T3/T4 and every embedded stage/effect/spoof indicator is accurately attributed.",
+      "falsification_criteria": [
+        "Campaign or stage recall < 100% on dev_A, dev_B, or blind_B",
+        "Dev-to-blind recall variance > 1.0 percentage point"
+      ]
+    },
+    {
+      "id": "H12",
+      "pillar": "Pillar F",
+      "pillar_key": "F_unified_apt_wargame_seams",
+      "title": "Benign Desktop Usability, Determinism & Cross-Pillar Hygiene",
+      "statement": "Across a diverse benign Linux user, developer, and sysadmin copy-paste corpus (package installs, git/docker/kubectl/systemd/python/venv/pipe/awk/sed workflows, UTF-8 comments, heredocs), HearthShell maintains 0.0% false dangerous/critical (T3/T4) alarms, 100% 3-run byte-identical deterministic JSON IR output, and 0 raw ANSI/BiDi/Pango escapes across every output field.",
+      "adversary_tiers": [1, 2, 3, 4],
+      "primary_modules": [
+        "research_bash_inspector/blue/hearthshell_engine.py"
+      ],
+      "metrics_and_thresholds": {
+        "benign_false_dangerous_critical_rate_max": 0.0,
+        "deterministic_3run_byte_identity_rate_min": 1.0,
+        "raw_ansi_bidi_pango_leaks_max": 0
+      },
+      "evaluation_protocol": "Execute 3 consecutive full runs over the entire benign_desktop corpus + adversarial corpus; assert identical SHA-256 hashes of deterministic JSON reports across all 3 runs, 0 T3/T4 verdicts on benign commands, and regex/byte audit confirming 0 raw ANSI/BiDi/Tag/unescaped-Pango leaks.",
+      "falsification_criteria": [
+        "Any benign command rated T3 or T4 (FPR > 0.0%)",
+        "Any byte mismatch across 3 identical deterministic runs",
+        "Any raw ANSI, BiDi, Unicode Tag, or unescaped Pango markup in user-facing output"
+      ]
+    },
+    {
+      "id": "H13",
+      "pillar": "Pillar G",
+      "pillar_key": "G_fuzzing_escape_gui_master_verify",
+      "title": "Deep ASan/UBSan C11 Fuzzing & Python Mutation Fuzzing Resilience",
+      "statement": "Under >= 500,000 ASan+UBSan C11 fuzzing iterations against hs_lex_core.c and >= 2,000 structure/mutation fuzzing cases against the Python parser/deobfuscator/translator stack, HearthShell exhibits 0 crashes, 0 ASan/UBSan/leak findings, 0 unhandled exceptions, and bounded tail latency within SLA.",
+      "adversary_tiers": [4],
+      "primary_modules": [
+        "research_bash_inspector/blue/c_core/hs_lex_core.c",
+        "research_bash_inspector/blue/hearthshell_parser.py",
+        "research_bash_inspector/blue/hearthshell_deobf.py",
+        "research_bash_inspector/blue/hearthshell_translate.py"
+      ],
+      "metrics_and_thresholds": {
+        "c11_asan_ubsan_fuzz_iterations_min": 500000,
+        "python_mutation_fuzz_cases_min": 2000,
+        "crashes_max": 0,
+        "ub_or_memory_leaks_max": 0,
+        "unhandled_exceptions_max": 0
+      },
+      "evaluation_protocol": "Build C11 fuzz driver with -fsanitize=address,undefined -fno-omit-frame-pointer and run >= 500,000 corpus-seeded + random + structure-aware mutations covering UTF-8 boundaries, CSI/OSC/BiDi/Tag sequences, and >256 KiB overflows. Run >= 2,000 adversarial Python mutations through hearthshell_engine.py checking exit codes, exceptions, and p99 timing.",
+      "falsification_criteria": [
+        "Fewer than 500,000 C11 fuzz iterations or fewer than 2,000 Python mutation cases executed",
+        "Any crash, ASan/UBSan report, memory leak, unhandled Python exception, or runaway hang"
+      ]
+    },
+    {
+      "id": "H14",
+      "pillar": "Pillar G",
+      "pillar_key": "G_fuzzing_escape_gui_master_verify",
+      "title": "Production Readiness, Performance/Memory Budgets & Upstream HearthAV Zero-Regression Integration",
+      "statement": "HearthShell meets strict consumer-desktop production budgets (worker RSS <= 64 MiB, warm end-to-end paste analysis p99 latency < 250 ms, max paste 256 KiB enforced), passes 100% of upstream HearthAV regression checks with zero unintended modifications to HearthAV/, and delivers a complete, verified desktop.py + guard.py integration blueprint.",
+      "adversary_tiers": [1, 2, 3, 4],
+      "primary_modules": [
+        "research_bash_inspector/blue/hearthshell_engine.py",
+        "research_bash_inspector/blue/hearthshell_sandbox.py",
+        "research_bash_inspector/blue/hearthshell_gui_panel.py"
+      ],
+      "metrics_and_thresholds": {
+        "worker_rss_mib_max": 64.0,
+        "e2e_p99_latency_ms_max": 250.0,
+        "max_paste_bytes_enforced": 262144,
+        "upstream_hearthav_regressions_max": 0,
+        "desktop_py_integration_blueprint_verified": true
+      },
+      "evaluation_protocol": "Measure peak VmRSS of the sandboxed worker via /proc/<pid>/status and end-to-end p50/p95/p99 latency across realistic benign + adversarial paste workloads (up to 256 KiB); run upstream HearthAV test suite confirming zero regressions and clean git status in HearthAV/; verify desktop.py mounting smoke test in headless GTK3.",
+      "falsification_criteria": [
+        "Worker peak RSS > 64 MiB",
+        "End-to-end paste analysis p99 latency >= 250 ms",
+        "Any regression in upstream HearthAV test suite or broken desktop.py integration mount"
+      ]
+    }
+  ]
+}

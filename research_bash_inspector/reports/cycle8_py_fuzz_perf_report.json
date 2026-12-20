@@ -1,0 +1,318 @@
+{
+  "bugs_caught_and_fixed": [
+    {
+      "component": "_ArithEvaluator",
+      "fix": "Added MAX_PARSE_DEPTH=32 guard, iterative unary prefix parsing, token count cap, and forced self.pos = len(self.tokens) upon step exhaustion.",
+      "id": "BUG-PY-01",
+      "module": "blue/hearthshell_deobf.py",
+      "regression_test": "test_hearthshell_deobf.py::test_cycle8_fuzz_regressions_arith_redos_null_int",
+      "root_cause": "_ArithEvaluator lacked a recursive parse_depth cap, and _next() failed to advance self.pos to EOF when self.steps > 512, causing _peek() to loop infinitely.",
+      "severity": "HIGH",
+      "symptom": "RecursionError on deeply nested parentheses ((((...)))) and unary operator storms (+-+-+-...) both in-process and inside confined sandbox worker"
+    },
+    {
+      "component": "_parse_bash_int_literal / AbsEnv / _expand_brace_items / mapfile",
+      "fix": "Added bounded _safe_int_token() helper (capping untrusted digit length and catching ValueError) across arithmetic literals, array subscripts, positional parameters, brace ranges, and mapfile flags.",
+      "id": "BUG-PY-02",
+      "module": "blue/hearthshell_deobf.py",
+      "regression_test": "test_hearthshell_deobf.py::test_cycle8_fuzz_regressions_arith_redos_null_int",
+      "root_cause": "Direct int(tok, 10) calls on unbounded untrusted digit tokens tripped Python CVE-2020-10735 int_max_str_digits limit.",
+      "severity": "HIGH",
+      "symptom": "ValueError: Exceeds the limit (4300) for integer string conversion on 5000-digit integer literals inside $((...))"
+    },
+    {
+      "component": "_BashParser._parse_for",
+      "fix": "Checked isinstance(arith_cmd, ArithCmd); on Subshell fallback, recorded MALFORMED_ARITH_FOR anomaly and continued parsing cleanly.",
+      "id": "BUG-PY-03",
+      "module": "blue/hearthshell_parser.py",
+      "regression_test": "test_hearthshell_parser.py::test_cycle8_fuzz_regression_malformed_arith_for_subshell",
+      "root_cause": "_parse_arith_cmd() returns Union[ArithCmd, Subshell] when `((...` fails arithmetic validation, but _parse_for() assumed ArithCmd unconditionally.",
+      "severity": "MEDIUM",
+      "symptom": "AttributeError: 'Subshell' object has no attribute 'expr' on mutated malformed arithmetic for loops (e.g. `for ((i=0;i<10;i++)&<>); do ...`)"
+    },
+    {
+      "component": "_SafePythonStaticEval.run",
+      "fix": "Pre-checked length and NUL bytes and widened py_ast.parse() guard to catch (SyntaxError, ValueError, TypeError, RecursionError).",
+      "id": "BUG-PY-04",
+      "module": "blue/hearthshell_deobf.py",
+      "regression_test": "test_hearthshell_deobf.py::test_cycle8_fuzz_regressions_arith_redos_null_int",
+      "root_cause": "py_ast.parse(code) raises ValueError (not SyntaxError) when source contains NUL bytes, which escaped the narrow `except SyntaxError:` handler.",
+      "severity": "HIGH",
+      "symptom": "ValueError: source code string cannot contain null bytes across 30 fuzz cases (raw NUL in python3 -c or binary ELF/gzip/PNG blobs decoded into exec())"
+    },
+    {
+      "component": "bash_pattern_subst / bash_strip_affix / _case_pattern_match / resolve_static_command_glob",
+      "fix": "Replaced regex glob evaluation (including case arm pattern matching) with an exact polynomial-time O(n*m) bit-parallel Thompson-NFA Bash glob matcher with zero regex backtracking, reducing 4,000+ ms timeouts to < 1 ms.",
+      "id": "BUG-PY-05",
+      "module": "blue/hearthshell_deobf.py",
+      "regression_test": "test_hearthshell_deobf.py::test_cycle8_fuzz_regressions_arith_redos_null_int",
+      "root_cause": "Translating Bash `*` wildcards into Python backtracking NFA regex `.*` caused exponential O(2^k) backtracking.",
+      "severity": "CRITICAL",
+      "symptom": "Catastrophic ReDoS timeout (>3.0s in-process, >4.0s SandboxTimeoutError killing confined worker) on 120-byte Bash glob expansions `${a//*a*a*a*a*a*a*a*a*a*a*b/X}`, `${a##...}`, `${a%%...}`"
+    },
+    {
+      "component": "_scan_arith_embedded_substs",
+      "fix": "Replaced regex scan with a linear O(N) backward-from-'[' scanner, cutting 10 KiB arithmetic parsing latency from 2,311 ms to 17 ms (133x speedup).",
+      "id": "BUG-PY-06",
+      "module": "blue/hearthshell_parser.py",
+      "regression_test": "test_hearthshell_parser.py::test_cycle8_fuzz_regression_arith_subscript_linear_time",
+      "root_cause": "_ARITH_SUBSCRIPT_RE = re.compile(r'([A-Za-z_][A-Za-z0-9_]*)\\s*\\[') backtracked quadratically across long identifier/hex runs lacking '['.",
+      "severity": "HIGH",
+      "symptom": "Quadratic O(N^2) regex backtracking slowdown (2,311 ms in Pillar A / 4,661 ms full pipeline) on 10 KiB hex literal inside arithmetic expansion `echo $((0xffff...))`"
+    }
+  ],
+  "cycle": 8,
+  "hypotheses": [
+    "H13",
+    "H14"
+  ],
+  "overall_passed": true,
+  "pango_version": "1.50.6",
+  "pillar": "G_fuzzing_escape_gui_master_verify",
+  "production_perf_and_memory": {
+    "c11_lexer_benchmark": {
+      "max_256kib_p50_ms": 0.3466,
+      "max_256kib_p95_ms": 0.4169,
+      "max_256kib_p99_ms": 0.5559,
+      "profiles": {
+        "hostile_ansi_bidi_64kib": {
+          "iterations": 400,
+          "max_ns": 700624,
+          "mean_ns": 417734,
+          "min_ns": 392064,
+          "p50_ms": 0.4059,
+          "p50_ns": 405935,
+          "p95_ms": 0.487,
+          "p95_ns": 487004,
+          "p99_ms": 0.6192,
+          "p99_ns": 619244,
+          "payload_bytes": 60000
+        },
+        "large_64kib": {
+          "iterations": 400,
+          "max_ns": 130209,
+          "mean_ns": 75772,
+          "min_ns": 71489,
+          "p50_ms": 0.0729,
+          "p50_ns": 72868,
+          "p95_ms": 0.0882,
+          "p95_ns": 88178,
+          "p99_ms": 0.1249,
+          "p99_ns": 124907,
+          "payload_bytes": 65536
+        },
+        "max_256kib": {
+          "iterations": 400,
+          "max_ns": 582843,
+          "mean_ns": 356764,
+          "min_ns": 334197,
+          "p50_ms": 0.3466,
+          "p50_ns": 346586,
+          "p95_ms": 0.4169,
+          "p95_ns": 416916,
+          "p99_ms": 0.5559,
+          "p99_ns": 555923,
+          "payload_bytes": 262144
+        },
+        "medium_4kib": {
+          "iterations": 400,
+          "max_ns": 13832,
+          "mean_ns": 6377,
+          "min_ns": 5995,
+          "p50_ms": 0.0061,
+          "p50_ns": 6102,
+          "p95_ms": 0.0087,
+          "p95_ns": 8731,
+          "p99_ms": 0.0124,
+          "p99_ns": 12386,
+          "payload_bytes": 4096
+        },
+        "small_64b": {
+          "iterations": 400,
+          "max_ns": 327,
+          "mean_ns": 116,
+          "min_ns": 114,
+          "p50_ms": 0.0001,
+          "p50_ns": 116,
+          "p95_ms": 0.0001,
+          "p95_ns": 118,
+          "p99_ms": 0.0001,
+          "p99_ns": 125,
+          "payload_bytes": 64
+        }
+      },
+      "sla_p99_ms_max": 1.0,
+      "worst_profile_p99_ms": 0.6192
+    },
+    "cold_worker_spawn_and_attestation": {
+      "attestations_passed": 8,
+      "initial_rss_mib_mean": 22.84,
+      "latency_stats_ms": {
+        "count": 8,
+        "max_ms": 208.7534,
+        "mean_ms": 186.994,
+        "min_ms": 181.7086,
+        "p50_ms": 183.843,
+        "p95_ms": 201.1676,
+        "p99_ms": 207.2362
+      },
+      "trials": 8
+    },
+    "memory_rss_benchmark": {
+      "rust_scan_worker_confined": true,
+      "rust_scan_worker_peak_vm_hwm_kib": 26024,
+      "rust_scan_worker_peak_vm_hwm_mib": 25.41,
+      "rust_scan_worker_peak_vm_rss_kib": 26024,
+      "rust_scan_worker_peak_vm_rss_mib": 25.41,
+      "sandbox_worker_256kib_rss_mib": 22.88,
+      "sandbox_worker_peak_vm_hwm_kib": 27464,
+      "sandbox_worker_peak_vm_hwm_mib": 26.82,
+      "sandbox_worker_peak_vm_rss_kib": 27464,
+      "sandbox_worker_peak_vm_rss_mib": 26.82,
+      "sla_worker_rss_mib_max": 64.0
+    },
+    "passed": true,
+    "sla_checks": {
+      "c11_lexer_p99_under_1ms": true,
+      "cold_attestation_100pct": true,
+      "rust_worker_confined": true,
+      "rust_worker_invoked_100pct": true,
+      "rust_worker_zero_incomplete": true,
+      "warm_e2e_p99_under_250ms": true,
+      "warm_sandbox_attested_100pct": true,
+      "worker_peak_hwm_lte_64mib": true,
+      "worker_peak_rss_lte_64mib": true
+    },
+    "warm_e2e_sandboxed_engine": {
+      "adversarial_warm_t4_latency_ms": {
+        "count": 4,
+        "max_ms": 55.8464,
+        "mean_ms": 40.6042,
+        "min_ms": 27.5759,
+        "p50_ms": 39.4973,
+        "p95_ms": 54.4003,
+        "p99_ms": 55.5572
+      },
+      "latency_stats_ms": {
+        "count": 56,
+        "max_ms": 162.8118,
+        "mean_ms": 30.2728,
+        "min_ms": 11.0512,
+        "p50_ms": 17.3998,
+        "p95_ms": 154.1812,
+        "p99_ms": 159.7656
+      },
+      "max_256kib_paste_e2e_ms": 2511.2785,
+      "rust_incomplete_total": 0,
+      "rust_worker_invoked_samples": 56,
+      "samples": 56,
+      "sandbox_attested_samples": 56,
+      "sla_p99_ms_max": 250.0
+    }
+  },
+  "python_mutation_fuzzing": {
+    "case_timeout_budget_s": 3.0,
+    "clipboard_gui_errors": 0,
+    "latency_stats_ms": {
+      "count": 2600,
+      "max_ms": 1434.5457,
+      "mean_ms": 32.236,
+      "min_ms": 2.8213,
+      "p50_ms": 17.3475,
+      "p95_ms": 77.9093,
+      "p99_ms": 209.6158
+    },
+    "live_sandbox_pathological_stress": {
+      "cases": 40,
+      "failure_details": [],
+      "failures": 0,
+      "latency_stats_ms": {
+        "count": 40,
+        "max_ms": 2030.9524,
+        "mean_ms": 323.1641,
+        "min_ms": 12.9163,
+        "p50_ms": 223.9927,
+        "p95_ms": 1871.423,
+        "p99_ms": 2011.5211
+      }
+    },
+    "max_single_case": {
+      "category": "cat2_bash_grammar_pathological",
+      "id": "F0626",
+      "latency_ms": 1434.5457,
+      "name": "token_flood_70000"
+    },
+    "pango_parse_markup_errors": 0,
+    "passed": true,
+    "per_category": {
+      "cat1_bytes_utf8_nul_newlines": {
+        "cases": 500,
+        "clipboard_gui_failures": 0,
+        "exceptions": 0,
+        "json_failures": 0,
+        "leak_failures": 0,
+        "max_latency_ms": 1184.9194,
+        "pango_failures": 0,
+        "timeouts": 0
+      },
+      "cat2_bash_grammar_pathological": {
+        "cases": 700,
+        "clipboard_gui_failures": 0,
+        "exceptions": 0,
+        "json_failures": 0,
+        "leak_failures": 0,
+        "max_latency_ms": 1434.5457,
+        "pango_failures": 0,
+        "timeouts": 0
+      },
+      "cat3_encodings_containers_bombs": {
+        "cases": 500,
+        "clipboard_gui_failures": 0,
+        "exceptions": 0,
+        "json_failures": 0,
+        "leak_failures": 0,
+        "max_latency_ms": 189.7664,
+        "pango_failures": 0,
+        "timeouts": 0
+      },
+      "cat4_html_clipboard_pango_gui": {
+        "cases": 500,
+        "clipboard_gui_failures": 0,
+        "exceptions": 0,
+        "json_failures": 0,
+        "leak_failures": 0,
+        "max_latency_ms": 1076.732,
+        "pango_failures": 0,
+        "timeouts": 0
+      },
+      "cat5_composite_havoc": {
+        "cases": 400,
+        "clipboard_gui_failures": 0,
+        "exceptions": 0,
+        "json_failures": 0,
+        "leak_failures": 0,
+        "max_latency_ms": 63.9747,
+        "pango_failures": 0,
+        "timeouts": 0
+      }
+    },
+    "raw_escape_or_pango_leaks": 0,
+    "rfc8259_json_failures": 0,
+    "sample_failures": {
+      "clipboard_gui_failures": [],
+      "json_failures": [],
+      "leak_failures": [],
+      "pango_failures": [],
+      "timeouts": [],
+      "unhandled_exceptions": []
+    },
+    "seed": "0xC8F02201",
+    "throughput_cases_per_s": 31.01,
+    "timeouts": 0,
+    "total_cases": 2600,
+    "total_elapsed_s": 83.84,
+    "unhandled_exceptions": 0
+  },
+  "python_version": "3.10.12",
+  "schema_version": "hearthshell.cycle8_py_fuzz_perf.v1"
+}

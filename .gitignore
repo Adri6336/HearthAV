@@ -21,3 +21,7 @@ quarantine/
 /research_firewall/arena/fuzz_hearthwall_c11
 /research_firewall/blue/ebpf_blueprints/hw_ebpf_abi_check
 /research_firewall/blue/ebpf_blueprints/*.su
+/research_bash_inspector/STOP
+/research_bash_inspector/blue/*.so
+/research_bash_inspector/blue/hs_sandbox_launcher
+/research_bash_inspector/arena/fuzz_hearthshell_c11
