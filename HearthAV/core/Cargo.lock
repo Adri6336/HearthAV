@@ -851,6 +851,7 @@ version = "0.1.0"
 name = "hearth-bpf"
 version = "0.1.0"
 dependencies = [
+ "hearth-abi",
  "hearth-policy",
  "libbpf-rs",
  "libbpf-sys",
