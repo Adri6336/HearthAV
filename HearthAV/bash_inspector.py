@@ -244,20 +244,39 @@ class Inspector:
         expected = self.own_write
         self.own_write = None
         if expected:
-            owner, fingerprint, when = expected
+            owner, fingerprint, when, clearing = expected
             if owner is not None and owner == event.owner:
                 return
             if event.owner is None and time.monotonic() - when < 1:
                 if not active:
                     return
+                # The earlier selection might already have been replaced.
+                # Stop decisions based on its reply before comparing the echo.
+                retry_copy = self.restoring and clearing
+                retry_check = self.manual_request
+                if retry_copy:
+                    self.advance()
+                elif self.cancel_selection is not None:
+                    self.cancel_selection()
+                    self.manual_request = None
                 seq = self.serial
 
                 def echo(clip, text, private=False):
-                    if seq == self.serial and (private or (text is not None and hash(text) != fingerprint)):
+                    if seq != self.serial:
+                        return
+                    if private or (text is not None and hash(text) != fingerprint):
                         self.restored = None
                         self.dismiss()
                         if text is not None:
                             self.request()
+                    elif retry_copy:
+                        self.restoring = False
+                        if text is None:
+                            self.drawer.copy_failed()
+                        else:
+                            self.finish(True)
+                    elif retry_check and text is not None:
+                        self.request(manual=True)
 
                 self.read(echo)
                 return
@@ -374,7 +393,7 @@ class Inspector:
         self.writing = True
         try:
             self.clipboard.set_text(text, -1)
-            self.own_write = self.owner(), hash(text), time.monotonic()
+            self.own_write = self.owner(), hash(text), time.monotonic(), not text
         except Exception:
             done(False)
             return

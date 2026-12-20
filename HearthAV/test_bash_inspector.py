@@ -139,6 +139,54 @@ class Watcher(unittest.TestCase):
         self.assertIsNone(self.watcher.pending)
         self.assertEqual(self.clip.text, "pwd")
 
+    def test_ownerless_replacement_preempts_old_manual_and_restore_reads_in_either_order(self):
+        for manual in (False, True):
+            for reverse in (False, True):
+                with self.subTest(manual=manual, reverse=reverse):
+                    self.clip.put("pwd")
+                    self.complete()
+                    if manual:
+                        self.watcher.finish(True)
+                    previous = list(self.clip.writes)
+                    self.clip.delay = True
+                    if manual:
+                        self.watcher.request(manual=True)
+                    else:
+                        self.watcher.finish(True)
+                    self.clip.put("Blue label", None)
+                    old, echo = self.clip.reads
+                    self.clip.reads.clear()
+                    self.clip.delay = False
+                    for callback, value in ((echo, old) if reverse else (old, echo)):
+                        callback(self.clip, value)
+                    self.assertEqual(self.clip.text, "Blue label")
+                    self.assertEqual(self.clip.writes, previous)
+                    self.assertIsNone(self.watcher.pending)
+                    self.assertFalse(self.watcher.reads)
+
+    def test_confirmed_ownerless_echo_preserves_explicit_restore_and_manual_review(self):
+        self.clip.put("pwd")
+        self.complete()
+        for manual in (False, True):
+            self.clip.delay = True
+            if manual:
+                self.watcher.request(manual=True)
+            else:
+                self.watcher.finish(True)
+            self.clip.put(self.clip.text, None)
+            old, echo = self.clip.reads
+            self.clip.reads.clear()
+            self.clip.delay = False
+            for callback, value in old, echo:
+                callback(self.clip, value)
+            if manual:
+                self.complete()
+                self.assertEqual(self.watcher.pending, "pwd")
+            else:
+                self.assertEqual(self.clip.text, "pwd")
+                self.assertIsNone(self.watcher.pending)
+        self.assertEqual(self.clip.writes, ["", "pwd", ""])
+
     def test_ownerless_private_replacement_never_requests_text(self):
         self.clip.put("pwd")
         self.complete()
