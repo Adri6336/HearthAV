@@ -316,3 +316,86 @@ The managed tests substitute every service invocation, probe and privileged
 path. Only empty or synthetic files under temporary directories participate.
 These are capability and error-handling probes on one machine. They do not
 imply that a particular distribution lacks the native API.
+
+### B23 and B24 results
+
+An unavailable symbol now causes a controlled refusal in isolation,
+restore and managed policy publication. The interrupted queue produced
+one skip record. A combined action made no simulated process calls, left
+the file in place and reported a skipped pause. Manual restore succeeded
+after native support returned. Simulated errors from the native call
+(`ENOSYS`, `EOPNOTSUPP`, `EINVAL`) did not cause a replacing fallback.
+
+Four of the original six new policy controls failed before correction.
+All six then passed, as did a seventh case for a filesystem refusing
+the required flags. A directory created during staging retained its inode
+and contents on both initial setup and repair. Exchange of a replaced
+directory was refused. The ordinary exchange control preserved the old
+tree. The focused groups passed 91 vault and related tests and 30 managed
+tests. Existence of a library function cannot guarantee kernel or
+filesystem support for its flags.
+
+## 6. Reproduction and limits
+
+The combined run at `ea05a23` passed **382 tests** in 60.795 seconds.
+The baseline selection was the first eleven groups through
+`test_mountpolicy`. Run from a trusted checkout as an ordinary user in
+a disposable environment with the project dependencies. The wrapper
+below also uses a fresh temporary home.
+
+```sh
+python3 -IB - <<'PY'
+import os
+import subprocess
+import sys
+import tempfile
+
+groups = """
+test_response test_vault_safety test_warm_response test_cold_response
+test_intake test_preservation test_decisions test_policy
+test_security.Activity test_investigation test_mountpolicy
+test_daily_hash test_daily_pattern test_platform test_verifier_status
+test_relay_wakeup test_adaptive test_adaptive_immunity test_behavior_immunity
+test_audit test_hardening
+test_resilience.Resilience.test_live_history_replacement
+test_resilience.Resilience.test_concurrent_change_during_reader_verification_rechecked
+test_resilience.Resilience.test_untrusted_checkpoint_never_hides_approved_evidence
+tests.Case.test_quarantine test_managed
+""".split()
+with tempfile.TemporaryDirectory() as home:
+    subprocess.run([sys.executable, "-B", "-W", "error::ResourceWarning",
+                    "-m", "unittest", *groups], cwd="HearthAV", check=True,
+                   env={**os.environ, "HOME": home})
+PY
+```
+
+The following two response runs build native workers in a temporary
+directory and write the harmless EICAR test marker there. Use a disposable
+host where this control is appropriate. The optional `--headers` argument
+accepts the path to the trusted unpacked development headers matching the
+installed ClamAV. The history run is independent of the native scanner.
+
+```sh
+python3 -IB research/benchmarks/audit_history.py
+python3 -IB benchmarks/response_timing.py --run
+python3 -IB benchmarks/response_timing.py --run --warm
+```
+
+A fresh history run on the final source gave seven-sample medians of
+4.311 ms CPU per 128 duplicates, 29.433 ms per 100 new findings and
+246.078 ms for full verification. The database still used 7,471,104 bytes.
+The final isolated response tests again passed using daily 28217. The cold
+confirmation took 12,766.43 ms, including 12,341.10 ms for the independent
+load. Warm readiness took 12,678.34 ms. Five warm confirmations took
+206.88, 219.13, 196.33, 161.32 and 162.63 ms, for a median of 196.33 ms.
+The combined unit run overlapped part of this benchmark. The guarded
+response begins only after a finding, so none of these times are a bound
+on detection or prevention.
+
+These checks reduce specific, repeatable failures. A user with continued
+control of the same account can still change local state. Rechecking a
+path and acting on it are separate operations. Contested moves can require
+manual reconciliation of the file, metadata and journal. No simulated
+control demonstrates protection against an advanced adversary, real
+distribution coverage, live guest recovery or durability under abrupt
+power loss. No installed service or signed release artifact was modified.
