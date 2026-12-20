@@ -13,15 +13,18 @@ from bisect import bisect_right
 import codecs
 from collections import Counter
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 import tarfile
 import tempfile
 import time
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from audit_worker_memory import snapshot
@@ -132,6 +135,81 @@ def diagnostics(scanner, entries, wanted, fields):
     require(len(observed) == len(wanted), "Missing requested paths")
     write(**fields, kind="limits", repeated=len(observed), categories=categories, overlaps=overlaps,
           outer=outer, header_control=controls, content=content)
+
+
+def remaining_marker(data, trial):
+    """Classify retained uncertainty, without logging content or locations."""
+    for match in re.finditer(rb"ustar[\x00 ]", data):
+        off = match.start() - 257
+        if off < 0 or off + 512 > len(data) or not trial._is_embedded_tar_header(data, off):
+            continue
+        header = data[off:off+512]
+        if header[257:263] != b"ustar " or header[263:265] == b" \0" or trial._tar_checksum_valid(header):
+            return "format"
+        if trial._parse_tar_size(header[124:136]) >= 0:
+            return "numeric_size"
+        if b"\0" in header and not trial._in_translation(data, match.start()):
+            return "binary"
+        try:
+            value = header.replace(b"\0", b" ").decode("utf-8")
+        except UnicodeDecodeError as exc:
+            return "split" if exc.start < 3 or exc.end == len(header) else "encoding"
+        if any(not ch.isprintable() and ch not in "\t\r\n\f" for ch in value):
+            return "space" if all(ch.isprintable() or ch.isspace() for ch in value) else "control"
+        return "numeric_field"
+    return "other"
+
+
+def compare(scanner, entries, wanted, fields, trial):
+    """Isolate the container change on the same pinned samples in the same build."""
+    import hearthprobe
+    import inspection
+    partial = ("limit", inspection.PROBE_PARTIAL)
+    totals, changed, kept, retired = Counter(), Counter(), Counter(), Counter()
+    evidence = Counter()
+    marker_limits = {"archive:tar_member_truncated"}
+    if fields["arm"] == "candidate":
+        marker_limits.update({"archive:tar_header_checksum", "archive:tar_end_unverified"})
+    for path, st, key in entries:
+        if key.hex() not in wanted:
+            continue
+        with scanner.regular(path) as fd:
+            require(scanner.stamp(os.fstat(fd)) == scanner.stamp(st), "Changed input")
+            head, data, _ = scanner._samples(path, fd, st)
+            old, old_data = scanner._static(path, fd, st)
+            first = hearthprobe.inspect_containers_and_carve(path, data)
+            with patch.object(hearthprobe, "inspect_containers_and_carve", trial.inspect_containers_and_carve):
+                new, new_data = scanner._static(path, fd, st)
+                second = hearthprobe.inspect_containers_and_carve(path, data)
+            require(scanner.stamp(os.fstat(fd)) == scanner.stamp(st), "Changed file")
+        require(partial in old and old_data == new_data, "Discovery control changed")
+        require([x for x in old if x != partial] == [x for x in new if x != partial],
+                "Independent observation changed")
+        require(first["signals"] == second["signals"], "Signal changed")
+        require(first["extracted_views"] == second["extracted_views"], "Member inventory changed")
+        before, after = Counter(first["limits"]), Counter(second["limits"])
+        removed = before - after
+        require(not (after - before) and (not removed or removed == Counter(marker_limits)),
+                "Unrelated parser limit changed")
+        totals["files"] += 1
+        totals["views"] += len(first["extracted_views"])
+        totals["signals"] += len(first["signals"])
+        totals["other_findings"] += sum(x != partial for x in old)
+        totals["partial_after"] += int(partial in new)
+        if partial not in new:
+            require(removed and not after, "Missing independent limit")
+        if "archive:tar_member_truncated" in before:
+            require(tar_control(head) == "unconfirmed_marker", "Recognized TAR in discovery cohort")
+            label = next((name for magic, name in FORMATS if head.startswith(magic)), content_class(path, head))
+            if removed:
+                changed[label] += 1
+            else:
+                kept[label] += 1
+                evidence[remaining_marker(data, trial)] += 1
+        retired.update(removed)
+    require(totals["files"] == len(wanted), "Missing discovery cases")
+    write(**fields, kind="comparison", totals=totals, changed=changed, kept=kept,
+          retained_evidence=evidence, retired=retired)
 
 
 def measure(scanner, home, entries, order, fields):
@@ -333,6 +411,8 @@ def main():
     task.add_argument("--survey", action="store_true")
     task.add_argument("--windows", action="store_true")
     task.add_argument("--latency", action="store_true")
+    p.add_argument("--compare", metavar="SHA256",
+                   help="For --limits only. Digest of trusted trial_containers.py in the guest home")
     args = p.parse_args()
     if (args.survey or args.windows or args.latency) and args.arm != "candidate":
         p.error("The reference survey applies to the frozen candidate only")
@@ -350,6 +430,14 @@ def main():
         data = json.loads(args.limits.read_bytes())
         require(isinstance(data, list) and len(set(data)) == len(data) and 1 <= len(data) <= 30633
                 and all(re.fullmatch("[a-f0-9]{64}", x) for x in data), "Invalid panel")
+    if args.compare:
+        require(args.limits and re.fullmatch("[a-f0-9]{64}", args.compare), "Expected panel and digest")
+        candidate = Path.home() / "trial_containers.py"
+        st = candidate.lstat()
+        require(stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid() and st.st_nlink == 1
+                and not st.st_mode & 0o022 and st.st_size <= 256 * 1024, "Invalid guest trial module")
+        source = candidate.read_bytes()
+        require(hashlib.sha256(source).hexdigest() == args.compare, "Module digest mismatch")
     with tempfile.TemporaryDirectory() as home:
         os.environ.clear()
         os.environ.update(HOME=home, PATH="/usr/bin:/bin", LANG="C.UTF-8")
@@ -359,7 +447,13 @@ def main():
         entries, counts, manifest = inventory(ROOT, 0)
         require(manifest == MINT_0 and counts["regular"] == 248541, "Wrong Mint inventory")
         fields = dict(arm=args.arm, manifest=manifest)
-        if args.limits:
+        if args.compare:
+            spec = importlib.util.spec_from_file_location("trial_containers", candidate)
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[spec.name] = module
+            exec(compile(source, str(candidate), "exec"), module.__dict__)
+            compare(scanner, entries, set(data), dict(fields, trial_sha256=args.compare), module)
+        elif args.limits:
             diagnostics(scanner, entries, set(data), fields)
         elif args.survey:
             survey(scanner, home, entries, fields)
