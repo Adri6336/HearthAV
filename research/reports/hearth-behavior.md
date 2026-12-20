@@ -35,3 +35,7 @@ Exploratory medians of five runs, process CPU in microseconds per operation. The
 ### B2 follow-up · Missing maps
 
 Keeping the valid I/O counters and synthetic identity fixed, replacing the complete mapping row with an empty read or short unterminated row yielded a full, accepted process update in both cases, with no gap recorded. Treat these as incomplete maps in the production mapping pass and omit a cut final row. A partial mapping read supplies positive observations only. Previously observed mapping warnings must survive a partial read so a complete follow-up does not repeat the same alert. Disable adaptive I/O reads when learning is off. On missing counters, continue descriptor correlation, mark the gap, and use the first complete follow-up as a reference for future byte deltas. Use existing unavailable and partial status counters. Include the unmodified public descriptor correlation checks and provide the complete counter fixtures they require when scoring is enabled.
+
+### B2 recovery control
+
+The first correction suppressed scoring for missing byte counters. A separate valid → unavailable maps → valid sequence still passed a cumulative delta across the unavailable observation. A partial first map followed by an ordinary one-row map set the new-code feature to one. Mark the counter reference unknown across missing process passes. A cut map cannot establish an initial executable mapping count. Require a new complete reference before inferring change and preserve independent positive reviews.
