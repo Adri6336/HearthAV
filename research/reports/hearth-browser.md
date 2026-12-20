@@ -47,3 +47,7 @@ A declared broad site grant plus cookie access was independently readable in a f
 ### BR4 delivery and recovery controls
 
 A disconnected synthetic native sink raised an uncaught broken-pipe exception. A sink accepting only the first eight bytes returned success for a truncated reply. A local update attempt with the previous list absent failed safely but its generic error did not mention restoring the generation checkpoint. Keep the fixed request and response schema. Return failure for incomplete delivery, omit internal error paths and direct administrators to restore a known-current checkpoint when the existing one is missing or corrupt. No change to signature validation, accepted authorities, generation or freshness policy.
+
+### BR5 progress controls
+
+An economy step with a simulated directory of 120 already-removed entries completed all 120 metadata attempts, exceeding the intended 32-unit step bound. The same occurred for 120 permission errors. These branches skipped the generator’s progress point entirely. A separate combination of 48 code files and 12 native registrations exceeded a 96-unit ordinary step with the time guard held constant because each eligible file consumed two yields. Require one unit per encountered entry, including metadata errors and ignored items. Preserve the policy of skipping vanished entries without inventing a coverage error. Retain the existing five-millisecond soft target and 32/96 limits.
