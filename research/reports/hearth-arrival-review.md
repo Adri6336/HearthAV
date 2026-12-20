@@ -119,3 +119,68 @@ Activity rows again had no numeric fields. Retain these independent
 facts as an aggregate after the existing bounded joins. A stop is a
 snapshot. A producer still retiring after its join deadline can record
 later evidence. The final snapshot cannot count files never enumerated.
+
+## Changes, retest and interpretation
+
+The controls in `d3daaaf` pin down ordinary reload, edits, watch
+recovery and the existing scheduled checkpoint behavior. In
+`1ffa626` the monitor separates inspections returning a result
+(including a partial one) from failed opens and worker interruptions.
+An interruption increments its three related counters together. The
+existing unknown counter spans both failed work and incomplete returned
+results. Do not add unknowns to checked or infer successful verdicts by
+subtracting the two. One path may have several actual inspections.
+
+Commit `596f872` keeps a numeric snapshot in the existing
+`monitor_stopped` entry after bounded joins. Every new stop records
+`checked` including zero, `pending` for regular queued or active work,
+`enumerating` as a 0 or 1 flag, and `watch_errors` for the current
+pass. Other inspection counters remain sparse. Earlier stop entries
+lacking the snapshot have unknown totals. No file names, contents,
+scope expansion or per-arrival ledger writes were added. The new
+fields do not include an early-review queue count. That secondary
+queue can overlap regular work.
+
+The new suite passed 10/10. From the repository root, run
+`python3 -IBS -W error::ResourceWarning HearthAV/test_arrival_review.py -v`.
+The five-path orderly stop now has two returned results, one failed
+open, one interrupted check, one pending item and three unknowns. Both
+review observations, one limit and both errors remain in the private
+history. A fresh run returned five results with zero pending and left
+the previous stop totals intact. The separate scheduled pass returned
+two, failed to open two, recorded one disappeared file and kept the
+three unknowns. Three stop snapshot comparisons failed before
+`596f872` and passed after it. A fourth control records an interruption
+during a simulated join before sampling counts.
+
+An isolated repeat also passed 34 related checks covering queue
+ownership, worker retirement, session failures and startup, definition
+polling, learning and cached inspections. Those checks additionally
+substituted private watches, headroom, status delivery and startup
+sources. No actual services, network, worker binary, desktop, process
+sampling or notification delivery were involved.
+
+As an interoperability check, the `events.load` and `ledger.page`
+reader functions from `259828d` were loaded beside the current code
+in private fixtures. All five stopped snapshots from the four stop
+controls yielded identical status objects and identical verified
+Activity pages with both readers. Stop JSON body sizes were 134, 134,
+135, 172 and 207 bytes versus 77 for the earlier policy-only body,
+well within the existing 8192-byte bound. This comparison covers local
+reader formats. It cannot establish full installation downgrade
+behavior, thread ordering on a real kernel, delivery latency, recovery
+from an ungraceful process termination, or effective malware coverage.
+
+### Disposable guest follow-up
+
+1. In a fresh private watched folder, save ordinary notes during a
+   controlled local definition replacement. Check that the new
+   generation and a later scheduled checkpoint appear.
+2. Repeat ordinary edits, then recreate an empty monitored folder and
+   add an inert note. Check the transient watch error and the later
+   completed pass. Verify counters rather than requiring one check for
+   every write signal.
+3. Stop gracefully during an ordinary queued walk. Compare final
+   status with the retained Activity counters, restart, and confirm
+   that the fresh walk and earlier snapshot coexist. Treat a producer
+   exceeding the bounded join as a possible source of later evidence.
