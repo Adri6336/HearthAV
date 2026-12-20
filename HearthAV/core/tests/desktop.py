@@ -12,12 +12,136 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 
+def descendants(widget):
+    from desktop import Gtk
+    yield widget
+    if isinstance(widget, Gtk.Container):
+        for child in widget.get_children():
+            yield from descendants(child)
+
+
+def check_brand(window):
+    from desktop import Gtk
+    labels = [w.get_text() for w in descendants(window) if isinstance(w, Gtk.Label)]
+    assert "Ar Lorg Dóchais" in labels
+    assert not any("alloy hearth" in value.lower() for value in labels)
+
+
+def check_companions():
+    """Render the wizard and live session without an installer or controller."""
+    from types import SimpleNamespace
+    from desktop import Gtk
+    from rescue import app
+    import setup_ui
+
+    wizard = setup_ui.Wizard()
+    try:
+        check_brand(wizard.window)
+        progress = wizard.progress
+        options = SimpleNamespace(unified=True, desktop=True, watch=True)
+        with patch.object(wizard, "ask", side_effect=lambda draw: draw()):
+            wizard.configure("Test Linux", False, True, options, True, False, False)
+        wizard.show_page()
+        assert not progress._pulse_id
+        full, simple = (w for w in descendants(wizard.body) if isinstance(w, Gtk.RadioButton))
+        assert full.get_active()
+        simple.clicked()
+        assert simple.get_active() and simple.get_style_context().has_class("selected")
+        assert not full.get_active() and not full.get_style_context().has_class("selected")
+    finally:
+        wizard.window.destroy()
+    with patch.object(app.Rescue, "listen"), patch.object(Gtk.Window, "fullscreen"), \
+            patch.object(app, "send", side_effect=AssertionError("Unexpected Rescue request")):
+        rescue = app.Rescue()
+        try:
+            check_brand(rescue.win)
+            assert rescue.stack.get_transition_type() == Gtk.StackTransitionType.NONE
+            report = dict.fromkeys(app.reports.COUNTS, 0)
+            report.update(status="complete", device="demo", submitted=1, regular=1, reference=1,
+                          first_reference=[dict(path="root/test", reason="Example")],
+                          message="", finished_utc="2026-01-01")
+            rescue.event(dict(event="result", doc=report))
+            assert rescue.groups.get_active_id() == "reference"
+            assert rescue.bar.get_fraction() == 1
+        finally:
+            rescue.win.destroy()
+
+
+def check_motion(window):
+    """Exercise real controls with a disposable sound preference and simulated player."""
+    from desktop import Gtk, alloy, voices
+
+    def labels():
+        return [w.get_text() for w in descendants(window) if isinstance(w, Gtk.Label)]
+
+    def wait_for(condition):
+        deadline = time.monotonic() + 3
+        while not condition():
+            assert time.monotonic() < deadline, labels()
+            Gtk.main_iteration_do(False)
+            time.sleep(.005)
+
+    check_brand(window)
+    assert window.stack.get_transition_type() == Gtk.StackTransitionType.NONE
+    window.show_page("Protection")
+    wait_for(lambda: "■  READY" in labels())
+    fields = {widget.get_accessible().get_name(): widget for widget in descendants(window)
+              if isinstance(widget, Gtk.Button)}
+    play = fields["Play sound preview"]
+    choices = {widget.get_accessible().get_name(): widget for widget in descendants(window)
+               if isinstance(widget, Gtk.ComboBoxText)}
+    banks, cues = choices["Notification sounds"], choices["Event to preview"]
+    settings = window.get_settings()
+    animations = alloy.motion_enabled(window)
+
+    def player(*args, **kwargs):
+        handle = voices.Preview()
+        handle.started = time.monotonic()
+        calls.append((handle, kwargs["callback"]))
+        return handle
+
+    calls = []
+    try:
+        settings.set_property("gtk-enable-animations", True)
+        alloy.activity(window.spinner, True)
+        assert window.spinner.props.active
+        with patch.object(voices, "play", side_effect=player):
+            play.clicked()
+            wait_for(lambda: any(" / 1.37 s" in t and not t.startswith("0.00") for t in labels()))
+            old, complete = calls[-1]
+            cues.set_active_id("review")
+            assert old.cancelled
+            play.clicked()
+            complete(False)
+            wait_for(lambda: any(t.endswith("/ 0.92 s") for t in labels()))
+            assert "■  PLAYING" in labels()
+            play.clicked()
+            assert calls[-1][0].cancelled and "Preview stopped." in labels()
+            settings.set_property("gtk-enable-animations", False)
+            assert not window.spinner.props.active
+            play.clicked()
+            assert "■  PLAYING" in labels()
+            banks.set_active_id("off")
+            assert calls[-1][0].cancelled and "■  MUTED" in labels()
+            assert not play.is_sensitive() and not cues.is_sensitive()
+            banks.set_active_id("alloy")
+            wait_for(lambda: "■  READY" in labels())
+            assert play.is_sensitive() and "POLISHED ALLOY" in labels()
+            play.clicked()
+            window.show_page("Overview")
+            assert calls[-1][0].cancelled
+    finally:
+        alloy.activity(window.spinner, False)
+        settings.set_property("gtk-enable-animations", animations)
+
+
 def check(window, tmp, capture):
     from desktop import Gtk, GLib
     import desktop, setup_ui, offline_ui
     from gi.repository import Pango
     window.show_all()
     assert window.get_title() == "HearthAV"
+    check_motion(window)
     for item in (desktop.label("", wrap=True, role="heading"),
                  setup_ui.label("", "title"), offline_ui.label(""), desktop.label("", wrap=True)):
         for name in ("HearthAV", "HEARTHAV"):
@@ -89,7 +213,7 @@ def check(window, tmp, capture):
     report.update(sources=1, first_sources=[dict(path="root/usr/lib/example", reason="Sample")])
     offline.display("", "", report, b"{}", "")
     sections = [item for item in offline.body.get_children() if isinstance(item, Gtk.Expander)]
-    assert len(sections) == 2 and "HearthAV source" in sections[1].get_label()
+    assert len(sections) == 2 and "HearthAV build files" in sections[1].get_label()
     target = tmp/"offline-copy.json"
     offline.raw = b'{"status":"cancelled"}\n'
     with patch.object(Gtk, "FileChooserDialog") as chooser:
@@ -399,4 +523,5 @@ if __name__ == "__main__":
                 check(win, Path(home), sys.argv[1] if len(sys.argv) > 1 else None)
             finally:
                 win.destroy()
-    print("PASS offline GTK Overview, Activity, settings, Quick guide and Network")
+            check_companions()
+    print("PASS offline GTK desktop, motion, Setup and Rescue")

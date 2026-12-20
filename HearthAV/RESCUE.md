@@ -1,8 +1,8 @@
 # HearthAV Rescue
 
-**Unsigned x86-64 UEFI preview for disposable test systems.** Rescue boots Debian Live into the Alloy Hearth interface and checks one selected ext4 volume. The installed OS stays shut down. You choose when to scan, stop, save and leave. Rescue performs no quarantine or repair.
+**Unsigned x86-64 UEFI preview for disposable test systems.** Rescue boots Debian Live into the Ar Lorg Dóchais interface and checks one selected ext4 volume. The installed OS stays shut down. You choose when to scan, stop, save and leave. Rescue performs no quarantine or repair.
 
-![Rescue drive selection](qa/rescue/preview2-selection.png)
+![Rescue drive selection with an example volume](HearthAV-Rescue.png)
 
 ## Choose how to start
 
@@ -34,7 +34,7 @@ Use a test computer with Secure Boot already off, an explicit normal Linux defau
 5. Scan, review the findings and select **Save for HearthAV**. Wait for the saved confirmation. Only the latest report is available. Saving closes the session to further scans.
 6. Choose **Restart…**, unlock the system disk as usual, then open **HearthAV → Offline scan**. Check the origin, device, time, outcome and gaps. Select **Save a private copy…** to export JSON.
 
-![Prepared desktop launch](qa/rescue/prepared.png)
+[Earlier VM captures of drive selection](qa/rescue/preview2-selection.png) and [desktop preparation](qa/rescue/prepared.png) show the previous interface.
 
 ## Start from USB
 
@@ -48,7 +48,7 @@ The USB route requires no HearthAV installation, boot-loader modification or net
 - **Unlock and scan** switches to the native [cryptsetup console](https://manpages.debian.org/trixie/cryptsetup-bin/cryptsetup-open.8.en.html). Input is hidden and uses the US keyboard layout. The GTK process and scanner never receive the passphrase. Return to graphics follows disk unlock or failure. Only enter a passphrase on a system you trust.
 - **Scan activity** displays actual files submitted, bytes seen, elapsed time and findings. The moving bar indicates activity. There is no estimate of the total. **Stop scan** stops new submissions and lets active file checks finish. Large archives can take time.
 - **Report** separates matches, heuristic reviews, coverage gaps and recognized files. Review the retained examples. An indicator alone does not establish infection. A cancelled or failed scan may still contain significant findings.
-- **Sound** previews the First Light vocal synth cues and offers a session-only mute. The live system uses the default ALSA device. Visual status works without audio. **F1** opens help, **F2** focuses drive selection or activity, and **F3** opens the report.
+- **Sound** previews the First Light vocal synth cues and offers a session-only mute. Select the playing cue again to stop it. The live system uses the default ALSA device. Visual status works without audio. **F1** opens help, **F2** focuses drive selection or activity, and **F3** opens the report.
 
 The inspected filesystem is mounted with `ro,noload,nosuid,nodev,noexec` on read-only device mappings. Skipping ext4 journal replay may hide recent changes on a dirty volume. The walker skips links, special files and other mounts. A separate home, EFI, boot or data volume is outside the selected filesystem. This preview does not inspect running memory or firmware. It does not support Btrfs, NTFS/BitLocker, ZFS, RAID or thin LVM.
 

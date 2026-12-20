@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Drawer timing with a synthetic frame clock, no display or clipboard."""
+import unittest
+from unittest.mock import Mock, patch
+
+import bash_drawer as drawer
+
+
+class DrawerMotion(unittest.TestCase):
+    def setUp(self):
+        self.panel = drawer.Drawer.__new__(drawer.Drawer)
+        self.panel.animation = None
+        self.panel.position = 0
+        self.panel.right, self.panel.top = 1024, 42
+        self.panel.frame = Mock()
+        self.panel.frame.get_preferred_width.return_value.natural_width = 418
+        self.panel.window = self.window = Mock()
+        self.window.get_settings.return_value.get_property.return_value = True
+        self.window.add_tick_callback.side_effect = [1, 2, 3]
+        self.panel.revealer = Mock()
+
+    def tick(self, ms):
+        callback, = self.window.add_tick_callback.call_args.args
+        clock = Mock()
+        clock.get_frame_time.return_value = ms * 1000
+        return callback(self.window, clock)
+
+    @patch.object(drawer.GLib, "get_monotonic_time", return_value=0)
+    def test_reversal_does_not_jump_or_leave_old_ticks(self, _):
+        self.panel.slide(True)
+        self.assertTrue(self.tick(drawer.OPEN_MS // 2))
+        halfway = self.window.move.call_args
+        self.panel.slide(False)
+        self.window.remove_tick_callback.assert_called_once_with(1)
+        self.assertEqual(self.window.move.call_args, halfway)
+        self.assertTrue(self.tick(drawer.CLOSE_MS // 2))
+        closing = self.window.move.call_args
+        self.assertGreater(closing.args[0], halfway.args[0])
+        self.panel.slide(True)
+        self.window.remove_tick_callback.assert_called_with(2)
+        self.assertEqual(self.window.move.call_args, closing)
+        self.assertFalse(self.tick(drawer.OPEN_MS))
+        self.assertIsNone(self.panel.animation)
+        self.window.move.assert_called_with(590, 42)
+        self.window.hide.assert_not_called()
+
+    def test_reduced_motion_does_not_wait_for_a_frame(self):
+        with patch.object(drawer.alloy, "motion_enabled", return_value=False):
+            self.panel.slide(True)
+            self.window.move.assert_called_once_with(590, 42)
+            self.panel.slide(False)
+            self.window.hide.assert_called_once()
+            self.window.add_tick_callback.assert_not_called()
+            for opening in (True, False):
+                self.panel.reveal(opening)
+                self.panel.revealer.set_transition_duration.assert_called_with(0)
+                self.panel.revealer.set_reveal_child.assert_called_with(opening)
+
+    def test_preference_changed_during_slide(self):
+        self.panel.slide(True)
+        with patch.object(drawer.alloy, "motion_enabled", return_value=False):
+            self.assertFalse(self.tick(0))
+        self.window.move.assert_called_with(590, 42)
+        self.assertIsNone(self.panel.animation)

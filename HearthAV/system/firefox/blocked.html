@@ -7,24 +7,93 @@
 <meta name="referrer" content="no-referrer">
 <title>Page blocked by HearthAV</title>
 <style>
-  :root {color-scheme: light dark}
-  body {max-width: 36em; margin: 12vh auto; padding: 0 1.5em; font: 1.125rem/1.55 system-ui, sans-serif}
-  h1 {line-height: 1.2; font-size: 1.8em}
-  h2 {font-size: 1.2em; margin-top: 1.8em}
+  * {box-sizing: border-box}
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    font: 1.05rem/1.5 Arial, "Liberation Sans", sans-serif;
+    color: #2f2b37;
+    background: radial-gradient(ellipse at 45% 37%, #77727b, #494751 62%, #2e2c35);
+  }
+  main {
+    width: min(44rem, 96vw);
+    margin: 1.5rem auto;
+    border: 1px solid #100d16;
+    box-shadow: 0 2px #b3b0b7, 0 19px 52px #1c161f99;
+    background:
+      repeating-linear-gradient(0deg, #4c394125 0 1px, #fff4 1px 2px, transparent 2px 4px),
+      repeating-linear-gradient(128deg, transparent 0 38px, #8369794a 39px 42px, #fff9 43px 45px, #ffe2ce52 45px, transparent 78px),
+      radial-gradient(ellipse at 45% 50%, #fff8df 5%, #fae0c7 48%, #baa29e 86%, #897885);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: .7rem;
+    padding: .9rem 1.25rem;
+    background: linear-gradient(#fff 2%, #f5f2ef 45%, #e1ddda 82%, #cac6c7);
+    border-bottom: 1px solid white;
+  }
+  header b {font: 900 1.5rem/1 "Arial Black", Arial, sans-serif; letter-spacing: .04em}
+  header small {display: block; margin-top: .4rem; font: .7rem "Liberation Mono", monospace; letter-spacing: .15em}
+  .band {height: 20px; padding: 6px 20px; background: linear-gradient(#453f4b, #302e39)}
+  .band::after {
+    content: ""; display: block; width: 66px; height: 8px; margin-left: auto; transform: skew(-32deg);
+    background: repeating-linear-gradient(90deg, #ff9952 0 4px, transparent 4px 7px);
+  }
+  article {
+    margin: clamp(.65rem, 3vw, 1.5rem);
+    border: 2px solid #302738;
+    clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+    background:
+      linear-gradient(135deg, #302738 6px, transparent 6px),
+      linear-gradient(-45deg, #302738 6px, transparent 6px), #fffaf4;
+    padding: 0 clamp(1rem, 4vw, 2rem) .75rem;
+  }
+  h1 {color: #9e281a; line-height: 1.15; font-size: clamp(1.55rem, 5vw, 2rem)}
+  h2 {font-size: 1.12em; margin: 1.25em 0 0; border-top: 1px solid #d0c3c2; padding-top: 1em}
+  h2 + p {margin-top: .35em}
+  kbd {padding: .08em .3em; background: #eee8e5; border: 1px solid #7a7375; border-radius: 3px}
+  @media (max-width: 32rem) {
+    main {margin: 0; width: 100%; border: 0}
+    body {font-size: 1rem; align-items: start}
+  }
 </style>
 </head>
 <body>
 <main>
-  <h1>HearthAV blocked this page</h1>
-  <p>Its address appears on the local warning list. It could steal your sign-in.</p>
-  <p><strong>Go back</strong> with the browser’s Back button or press <kbd>Alt</kbd> + <kbd>←</kbd>.
-     If you followed an unfamiliar link, close this tab.</p>
-  <h2>Already signed in?</h2>
-  <p>Earlier pages may have loaded. From a trusted device, open the service directly, sign out
-     other sessions, secure your account and check recent sign-ins. Set up a passkey if available.</p>
-  <h2>Think this was a mistake?</h2>
-  <p>Ask your administrator to review the site name and the time of the warning.
-     Keep passwords, sign-in codes and private links to yourself.</p>
+  <header>
+    <svg xmlns="http://www.w3.org/2000/svg" width="41" height="48" aria-hidden="true" viewBox="0 0 128 144">
+      <defs><linearGradient id="steel" x2=".14" y2="1">
+      <stop stop-color="#fffbfa"/><stop offset=".28" stop-color="#fff"/><stop offset=".49" stop-color="#958e9c"/><stop offset=".57" stop-color="#444055"/><stop offset=".76" stop-color="#9793a4"/><stop offset=".93" stop-color="#fff"/><stop offset="1" stop-color="#c7bfcc"/>
+      </linearGradient>
+      <linearGradient id="coal" x2=".2" y2="1"><stop stop-color="#61394a"/><stop offset=".6" stop-color="#24142a"/><stop offset="1" stop-color="#56172a"/></linearGradient>
+      <linearGradient id="fire" x2=".15" y2="1"><stop stop-color="#ffeb92"/><stop offset=".27" stop-color="#ffad37"/><stop offset=".66" stop-color="#ff3b0b"/><stop offset="1" stop-color="#c40824"/></linearGradient>
+      </defs>
+      <path d="M64 2 122 23v37q0 53-58 82Q6 113 6 60V23Z" fill="url(#steel)" stroke="#271529" stroke-width="2"/>
+      <path d="M64 12 113 30v30q0 46-49 71-49-25-49-71V30Z" fill="url(#coal)" stroke="#170e20" stroke-width="1.8"/>
+      <path d="M64 13 112 31v28Q90 78 18 87q-3-9-2-55Z" fill="white" opacity=".16"/>
+      <path d="M65 113C40 113 31 95 34 78Q36 68 46 58Q45 71 52 75C53 61 71 54 60 28Q94 44 84 74Q92 72 95 59C107 92 87 113 65 113Z" fill="url(#fire)" stroke="#ffce71" stroke-width=".9"/>
+      <path d="M65 113C52 112 47 98 55 85Q55 92 60 94C61 85 72 81 68 69C82 81 85 111 65 113Z" fill="#ffec95"/>
+      <path d="M65 112Q55 110 66 94Q77 111 65 112Z" fill="#fffde3"/>
+      <path d="M9 27L64 5 117 24M17 101Q36 126 63 139" stroke="white" fill="none" opacity=".84"/>
+      </svg>
+    <b>HEARTHAV<small>Ar Lorg Dóchais</small></b>
+  </header>
+  <div class="band" aria-hidden="true"></div>
+  <article>
+    <h1>HearthAV blocked this page</h1>
+    <p>Its address appears on the local warning list. It could steal your sign-in.</p>
+    <p><strong>Go back</strong> with the browser’s Back button or press <kbd>Alt</kbd> + <kbd>←</kbd>.
+       If you followed an unfamiliar link, close this tab.</p>
+    <h2>Already signed in?</h2>
+    <p>Earlier pages may have loaded. From a trusted device, open the service directly, sign out
+       other sessions, secure your account and check recent sign-ins. Set up a passkey if available.</p>
+    <h2>Think this was a mistake?</h2>
+    <p>Ask your administrator to review the site name and the time of the warning.
+       Keep passwords, sign-in codes and private links to yourself.</p>
+  </article>
 </main>
 </body>
 </html>

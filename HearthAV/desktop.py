@@ -13,7 +13,7 @@ from pathlib import Path
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, GLib, Pango, GdkPixbuf, Gdk, Gio
+from gi.repository import Gtk, GLib, Pango, Gdk, Gio
 import audit
 import core_alerts
 import investigation
@@ -60,6 +60,13 @@ def label(text="", *, wrap=False, role=None):
     if role:
         style(w, role)
     return w
+
+
+def themed_dialog(dialog):
+    dialog.set_name("hearth")
+    if dialog.get_title() and not dialog.get_titlebar():
+        dialog.set_titlebar(Gtk.HeaderBar(title=dialog.get_title(), show_close_button=True))
+    return style(dialog, "dialog")
 
 
 def button(title, fn, primary=False):
@@ -147,7 +154,9 @@ class Window(Gtk.Window):
     def __init__(self):
         super().__init__(title="HearthAV")
         self.set_name("hearth")
-        self.set_default_size(980, 680)
+        monitor = self.get_display().get_primary_monitor() or self.get_display().get_monitor(0)
+        area = monitor.get_workarea()
+        self.set_default_size(min(980, area.width or 980), min(680, max(440, (area.height or 740) - 60)))
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_icon_from_file(str(ICON))
         sheet = Gtk.CssProvider()
@@ -174,27 +183,23 @@ class Window(Gtk.Window):
         self.gnome_active = False
         self.gnome_setup = False
         self.data_control = False
-        header = box(gap=11, role="chrome")
-        brand = box(gap=9, pad=10)
-        put(brand, self.mark(31), label("HEARTHAV", role="brand"))
-        put(header, brand)
-        edition = label("ALLOY HEARTH    /    LINUX", role="edition")
-        edition.set_margin_end(20)
-        header.pack_end(edition, False, False, 0)
-        put(chrome, header, alloy.rail())
-        root = box(gap=18, pad=18)
-        chrome.pack_start(root, True, True, 0)
-        outer, side = card(True, 2, 0, "side")
-        outer.set_size_request(182, -1)
-        outer.set_valign(Gtk.Align.START)
-        put(root, outer)
-        put(side, label("/ NAVIGATION", role="section"))
-        main = box(True, 12)
-        root.pack_start(main, True, True, 0)
-        self.stack = Gtk.Stack(
-            transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=155
-        )
-        main.pack_start(self.stack, True, True, 0)
+        edition = label("LINUX   /   " + guard.RELEASE, role="edition")
+        put(chrome, alloy.header("Security center", edition), alloy.rail())
+        root = box(gap=12, pad=18)
+        # Keep every action reachable on small displays and at high text scaling.
+        viewport = Gtk.ScrolledWindow()
+        viewport.add(root)
+        chrome.pack_start(viewport, True, True, 0)
+        navigation = box(True, gap=12)
+        navigation.set_size_request(186, -1)
+        put(root, scroll(navigation))
+        outer, side = card(True, 0, 0, "side")
+        put(navigation, outer)
+        put(side, alloy.caption("NAVIGATION"))
+        self.stack = Gtk.Stack()
+        self.workspace = box(gap=0)
+        self.workspace.pack_start(self.stack, True, True, 0)
+        root.pack_start(self.workspace, True, True, 0)
         self.nav = {}
         for name, icon in (
             ("Overview", "go-home-symbolic"),
@@ -207,12 +212,16 @@ class Window(Gtk.Window):
             ("Quick guide", "help-browser-symbolic"),
         ):
             if name == "Investigate":
-                put(side, label("/ TOOLS", role="section"))
+                self.nav["Offline scan"].set_margin_bottom(5)
+                outer, side = card(True, 0, 0, "side")
+                put(navigation, outer)
+                put(side, alloy.caption("TOOLS"))
             nav = Gtk.Button()
             nav.set_margin_start(5)
             nav.set_margin_end(5)
-            line = box(gap=12)
+            line = box(gap=11)
             glyph = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON)
+            glyph.set_pixel_size(21)
             put(line, glyph, label(name))
             nav.add(line)
             nav.get_accessible().set_name(name)
@@ -225,7 +234,6 @@ class Window(Gtk.Window):
             put(side, nav)
             self.nav[name] = nav
         self.sidebar = label("Local protection", wrap=True, role="muted")
-        side.pack_end(label("Version " + guard.RELEASE, wrap=True, role="muted"), False, False, 4)
         side.pack_end(self.sidebar, False, False, 4)
         self.actions = []
         self.overview()
@@ -247,10 +255,11 @@ class Window(Gtk.Window):
         self.stack.add_named(scroll(self.offline.view), "Offline scan")
         footer = box(role="footer")
         self.spinner = Gtk.Spinner()
+        self.spinner.set_no_show_all(True)
         self.result = label("Scans stay on this computer. HearthAV won’t upload your files.", wrap=True, role="muted")
         self.result.set_lines(2)
         self.result.set_ellipsize(Pango.EllipsizeMode.END)
-        put(footer, self.spinner)
+        put(footer, style(Gtk.Box(valign=Gtk.Align.CENTER), "lamp"), self.spinner)
         footer.pack_start(self.result, True, True, 0)
         self.cancel = button("Cancel scan", self.cancel_scan)
         self.cancel.set_no_show_all(True)
@@ -264,11 +273,6 @@ class Window(Gtk.Window):
             self.offline.refresh()
         self.refresh()
         self.timer = GLib.timeout_add_seconds(3, self.refresh)
-
-    def mark(self, width):
-        return Gtk.Image.new_from_pixbuf(
-            GdkPixbuf.Pixbuf.new_from_file_at_scale(str(ICON), width, -1, True)
-        )
 
     def shortcut(self, _, event):
         if (self.inspector and event.keyval == Gdk.KEY_k and
@@ -289,8 +293,8 @@ class Window(Gtk.Window):
     def show_page(self, name, ident=None):
         self.stack.set_visible_child_name(name)
         framed = name not in ("Overview", "Offline scan")
-        getattr(self.stack.get_style_context(), "add_class" if framed else "remove_class")("paper")
-        self.stack.set_border_width(10 if framed else 0)
+        getattr(self.workspace.get_style_context(), "add_class" if framed else "remove_class")("paper")
+        self.stack.set_border_width(14 if framed else 0)
         for key, b in self.nav.items():
             getattr(b.get_style_context(), "add_class" if key == name else "remove_class")("current")
             b.get_accessible().set_description("Current page" if key == name else "")
@@ -306,30 +310,47 @@ class Window(Gtk.Window):
             self.load_review(ident)
 
     def overview(self):
-        page = box(True, 15)
+        page = box(True, 12)
         self.stack.add_named(scroll(page), "Overview")
-        stage = box(gap=10)
+        stage = box(gap=12)
         put(page, stage)
-        emblem = alloy.shield(222)
-        emblem.set_valign(Gtk.Align.CENTER)
-        stage.pack_start(emblem, True, True, 0)
         self.hero, frame = card(True, 0, 0, "hero")
         stage.pack_start(self.hero, True, True, 0)
-        put(frame, label("/ OVERVIEW", role="caption"))
-        details = box(True, 6, pad=16)
-        put(frame, details)
+        put(frame, alloy.caption("PROTECTION"))
+        details = box(True, 12, pad=16)
+        frame.pack_start(details, True, True, 0)
+
         self.title_line = label("Checking protection…", wrap=True, role="heading")
+        bezel = box(gap=0, role="bezel")
+        screen = box(gap=10, role="screen")
+        bezel.pack_start(screen, True, True, 0)
+        emblem = alloy.shield(148)
+        emblem.set_margin_start(6)
+        put(screen, emblem)
+        readout = box(True, 9)
+        readout.set_valign(Gtk.Align.CENTER)
+        readout.set_margin_end(14)
+        screen.pack_start(readout, True, True, 0)
         self.sub = label(wrap=True)
+        self.metrics = label(wrap=True, role="measure")
+        self.metrics.set_no_show_all(True)
+        put(readout, style(label("■  FILE CHECKS", role="measure"), "glow"), self.sub, self.metrics)
         self.hero_hint = label(wrap=True, role="muted")
+        put(details, self.title_line)
+        details.pack_start(bezel, True, True, 0)
+        put(details, self.hero_hint)
         self.network_shortcut = button("Open Network", lambda *_: self.show_page("Network"), True)
         self.watch = button("Start watching", self.toggle_watch)
         for control in (self.network_shortcut, self.watch):
             control.set_halign(Gtk.Align.START)
             control.set_no_show_all(True)
-            control.set_margin_top(4)
-        put(details, self.title_line, self.sub, self.hero_hint, self.network_shortcut, self.watch)
-        actions = box(True, 7)
-        actions.set_margin_top(6)
+            put(details, control)
+
+        panel, frame = card(True, 0, 0)
+        put(stage, panel)
+        put(frame, alloy.caption("SCAN OPTIONS"))
+        actions = box(True, 8, pad=13)
+        frame.pack_start(actions, True, True, 0)
         for title, description, icon, callback in (
             ("Quick scan", "Downloads, Desktop and local programs", "system-search", lambda *_: self.start("scan")),
             ("Scan a file…", "Choose one file to check before opening", "text-x-generic", lambda *_: self.pick(False)),
@@ -340,35 +361,35 @@ class Window(Gtk.Window):
                 style(action, "primary")
             heading = box(gap=8)
             put(heading, Gtk.Image.new_from_icon_name(icon+"-symbolic", Gtk.IconSize.BUTTON),
-                label(title, role="smallhead", wrap=True))
+                label(title, role="smallhead"))
             action.add(heading)
             action.set_tooltip_text(description)
             action.get_accessible().set_name(title)
             action.get_accessible().set_description(description)
             action.connect("clicked", callback)
             self.actions.append(action)
-            actions.pack_start(action, True, True, 0)
-        put(details, actions)
+            hint = label(description, role="muted", wrap=True)
+            hint.set_max_width_chars(30)
+            put(actions, action, hint)
         offline = button("Offline scan…", lambda *_: self.show_page("Offline scan"))
         offline.set_tooltip_text("Restart into a read-only scan before Linux mounts your system drive.")
-        put(details, offline)
+        actions.pack_end(offline, False, False, 0)
 
-        panel, summary = card(False, 12)
+        panel, frame = card(True, 0, 0)
+        summary = box(gap=12, pad=15)
+        put(frame, alloy.caption("ACTIVITY"), summary)
         copy = box(True, 5)
         self.attention = label("Recent activity", role="smallhead", wrap=True)
         self.summary = label(wrap=True, role="muted")
         put(copy, self.attention, self.summary)
         summary.pack_start(copy, True, True, 0)
+        self.offline_link = button("Offline report", lambda *_: self.show_page("Offline scan"))
+        self.offline_link.set_no_show_all(True)
+        self.offline_link.get_child().set_line_wrap(True)
         review = button("View activity", self.show_results)
         review.set_valign(Gtk.Align.CENTER)
         put(summary, review)
-        put(page, panel)
-        self.offline_link = button("Offline report", lambda *_: self.show_page("Offline scan"))
-        self.offline_link.set_no_show_all(True)
-        put(page, self.offline_link)
-        self.metrics = label(wrap=True, role="muted")
-        self.metrics.set_no_show_all(True)
-        put(page, self.metrics)
+        put(page, panel, self.offline_link)
 
     def guide(self):
         page = box(True, 14)
@@ -672,7 +693,7 @@ class Window(Gtk.Window):
         voices.play("report-saved")
         folder = str(Path(paths["report"]).parent)
         self.result.set_text("Saved a local report and AI instructions. Review them before sharing.")
-        dialog = Gtk.Dialog(title="Reports saved", transient_for=self, modal=True)
+        dialog = themed_dialog(Gtk.Dialog(title="Reports saved", transient_for=self, modal=True))
         dialog.add_button("Close", Gtk.ResponseType.CLOSE)
         body = box(True, 12, pad=20)
         path = Gtk.Entry(text=folder, editable=False)
@@ -886,8 +907,8 @@ class Window(Gtk.Window):
         threading.Thread(target=worker, daemon=True).start()
 
     def network_question(self, title, explanation, action):
-        dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
-                                   text=title)
+        dialog = themed_dialog(Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
+                                   text=title))
         dialog.format_secondary_text(explanation)
         dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
         dialog.add_button(action, Gtk.ResponseType.OK)
@@ -918,7 +939,7 @@ class Window(Gtk.Window):
             self.network_note.set_text("No managed apps. An administrator can assign a separate group and destination to an app.")
             return
         self.network_note.set_text("Each permission applies only to the assigned destination.")
-        dialog = Gtk.Dialog(title="Managed apps", transient_for=self, modal=True)
+        dialog = themed_dialog(Gtk.Dialog(title="Managed apps", transient_for=self, modal=True))
         dialog.set_default_size(575, 310)
         dialog.add_button("Close", Gtk.ResponseType.CLOSE)
         pane = box(True, 12, pad=18)
@@ -999,7 +1020,7 @@ class Window(Gtk.Window):
         if len(before.encode()) > 60000:
             self.policy_result.set_text("This draft is too large. Keep it under 60 KB.")
             return
-        dialog = Gtk.Dialog(title="Add VPN rule", transient_for=self, modal=True, destroy_with_parent=True)
+        dialog = themed_dialog(Gtk.Dialog(title="Add VPN rule", transient_for=self, modal=True, destroy_with_parent=True))
         dialog.set_default_size(470, -1)
         dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
         dialog.add_button("Add to draft", Gtk.ResponseType.OK)
@@ -1104,7 +1125,7 @@ class Window(Gtk.Window):
             except (ValueError, TypeError, RecursionError):
                 self.policy_result.set_text("Check the draft syntax before opening the rule table.")
                 return
-            dialog = Gtk.Dialog(title="Edit service rules", transient_for=self, modal=True)
+            dialog = themed_dialog(Gtk.Dialog(title="Edit service rules", transient_for=self, modal=True))
             dialog.set_default_size(680, 390)
             dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
             dialog.add_button("Update draft", Gtk.ResponseType.OK)
@@ -1197,8 +1218,8 @@ class Window(Gtk.Window):
             self.network_note.set_text("Preview needs full kernel monitoring. Your current settings are unchanged.")
             return
         title, detail = self.network_choices[profile]
-        prompt = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
-                                   text=f"Try {title} on this computer?")
+        prompt = themed_dialog(Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
+                                   text=f"Try {title} on this computer?"))
         advice = ("If you use a VPN, connect it and check its server and DNS rules first."
                   if profile in ("strict", "lockdown") else "Test your connection before keeping the change.")
         prompt.format_secondary_text(detail + "\n\nThis affects everyone using the computer. " + advice)
@@ -1238,8 +1259,8 @@ class Window(Gtk.Window):
         self.network_busy = False
         prefix, _, token = reply.partition(" ")
         if prefix == "pending" and len(token) == 64 and all(c in "0123456789abcdef" for c in token):
-            dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
-                                       text="Can you still connect?")
+            dialog = themed_dialog(Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
+                                       text="Can you still connect?"))
             dialog.add_button("Undo changes", Gtk.ResponseType.CANCEL)
             dialog.add_button("Keep settings", Gtk.ResponseType.OK)
             dialog.set_default_response(Gtk.ResponseType.CANCEL)
@@ -1280,34 +1301,59 @@ class Window(Gtk.Window):
         return False
 
     def audio_controls(self):
-        panel, body = card(True)
-        put(body, label("Notification sounds", role="smallhead"))
+        panel, body = card(True, 10, 14)
         line = box()
-        banks = Gtk.ComboBoxText()
+        choices = box(gap=8)
+        banks, cues = Gtk.ComboBoxText(), Gtk.ComboBoxText()
         for key, name in voices.BANKS.items():
             banks.append(key, name)
         banks.set_active_id(voices.selected())
         banks.get_accessible().set_name("Notification sounds")
-        cues = Gtk.ComboBoxText()
         for key, name in voices.CUES.items():
             cues.append(key, name)
         cues.set_active(0)
         cues.get_accessible().set_name("Event to preview")
-        detail = label("Sound changes apply immediately. Alerts always stay visible.", wrap=True, role="muted")
+        for selector in (banks, cues):
+            cell = selector.get_cells()[0]
+            cell.set_property("ellipsize", Pango.EllipsizeMode.END)
+            cell.set_property("width-chars", 14)
+            choices.pack_start(selector, True, True, 0)
+        instructions = "Sound changes apply immediately. Alerts always stay visible."
+        detail = label(instructions, wrap=True, role="muted")
+        index = style(label(role="edition"), "badge")
+        line.pack_start(label("Notification sounds", role="smallhead"), True, True, 0)
+        put(line, index)
+        scope = alloy.Scope()
+
+        def reset():
+            scope.stop()
+            test.set_label("▶  Play")
+            test.get_accessible().set_name("Play sound preview")
 
         def preview(*_):
-            name = cues.get_active_text()
-            def feedback(ok):
-                if self.closed:
-                    return
-                detail.set_text("Played " + name + "." if ok else
-                                "No audio output. Check your sound service or install paplay, pw-play or aplay.")
-            voices.play(cues.get_active_id(), preview=True, callback=lambda ok: GLib.idle_add(feedback, ok))
+            if scope.handle:
+                reset()
+                detail.set_text("Preview stopped.")
+                return
 
-        test = button("Listen", preview)
+            def feedback(ok):
+                reset()
+                detail.set_text("Played " + cues.get_active_text() + "." if ok else
+                                "No audio output. Check your sound service or install paplay, pw-play or aplay.")
+
+            detail.set_text("Playing " + cues.get_active_text() + "…")
+            test.set_label("■  Stop")
+            test.get_accessible().set_name("Stop sound preview")
+            scope.play(feedback)
+
+        test = button("▶  Play", preview, True)
+        test.set_size_request(92, -1)
+        put(choices, test)
 
         def update(widget=None):
-            if widget:
+            detail.set_text("Preview stopped." if scope.handle else instructions)
+            reset()
+            if widget is banks:
                 try:
                     voices.choose(banks.get_active_id())
                     detail.set_text("Sound preference saved. Alerts stay visible.")
@@ -1315,13 +1361,19 @@ class Window(Gtk.Window):
                     detail.set_text("Sound preference could not be saved. " + safe(exc))
                     with banks.handler_block(changed):
                         banks.set_active_id(voices.selected())
-            test.set_sensitive(banks.get_active_id() != "off")
-            cues.set_sensitive(test.get_sensitive())
+            enabled = banks.get_active_id() != "off"
+            test.set_sensitive(enabled)
+            cues.set_sensitive(enabled)
+            cues.set_tooltip_text(cues.get_active_text())
+            banks.set_tooltip_text(banks.get_active_text())
+            index.set_text(f"{cues.get_active()+1:02d} / {len(voices.CUES)}")
+            scope.load(banks.get_active_id(), cues.get_active_id())
 
         changed = banks.connect("changed", update)
-        update()
-        put(line, banks, cues, test)
-        put(body, line, detail)
+        cues.connect("changed", update)
+        scope.view.connect("unmap", lambda *_: reset())
+        scope.view.connect("map", lambda *_: update())
+        put(body, line, scope.view, choices, detail)
         return panel
 
     def settings_page(self, name, settings):
@@ -1566,14 +1618,14 @@ class Window(Gtk.Window):
         if self.busy:
             return
         self.busy = True
-        self.spinner.start()
+        alloy.activity(self.spinner, True)
 
         def finish(msg):
             self.busy = False
             if not self.closed:
                 self.result.set_text(msg)
                 if not self.job:
-                    self.spinner.stop()
+                    alloy.activity(self.spinner, False)
                 self.refresh()
             return False
 
@@ -1634,6 +1686,7 @@ class Window(Gtk.Window):
             self.hero_hint.set_text("Check Activity for errors before relying on the scanner.")
             self.sidebar.set_text("Status unavailable")
             self.kernel_summary.set_text(core_alerts.coverage_summary({}))
+            style(self.hero, "warning")
             self.title_line.set_text("Status unavailable")
             self.result.set_text(msg)
         return False
@@ -1656,13 +1709,13 @@ class Window(Gtk.Window):
         title = "Background checks are off" if SYSTEM_APP else "Manual scans only"
         advice = ("Ask your administrator to check the background service." if SYSTEM_APP else
                   "Start watching to check for changes while this window stays open.")
-        scope = "Choose a scan below to check your files now."
+        scope = "Choose a scan to check your files now."
         if HOME_ONLY:
             scope = "Choose a file or folder in your home folder. This checks files only."
             advice = "System folders, games on other drives and background checks are outside this scan."
         if self.watcher:
             title = "Stopping background checks…" if self.stopping else "Starting background checks…"
-            advice = "You can still run a scan below."
+            advice = "You can still run a scan."
         quiet = False
         if d["active"]:
             scope = "HearthAV is checking common folders for changes."
@@ -1777,8 +1830,8 @@ class Window(Gtk.Window):
         self.sidebar.set_text((response + "\n" + mode) if d["active"] else
                               "Background checks off" if SYSTEM_APP else "Manual scans")
         self.metrics.set_visible(bool(d["active"]))
-        self.metrics.set_text(f"Background checks    ·    {counts.get('checked', 0):,} files checked"
-                              f"    ·    {d.get('pending', 0):,} waiting")
+        self.metrics.set_text(f"{counts.get('checked', 0):,} files checked"
+                              f"  ·  {d.get('pending', 0):,} waiting")
         if latest:
             at, kind, path, reason, _ = latest[0]
             self.attention.set_text("Latest activity   ·   " + finding(kind)[0])
@@ -1941,13 +1994,13 @@ class Window(Gtk.Window):
         self.background(change)
 
     def confirm(self, title, message, action):
-        dialog = Gtk.MessageDialog(
+        dialog = themed_dialog(Gtk.MessageDialog(
             transient_for=self,
             modal=True,
             message_type=Gtk.MessageType.WARNING,
             buttons=Gtk.ButtonsType.NONE,
             text=title,
-        )
+        ))
         dialog.format_secondary_text(safe(message))
         for child in dialog.get_message_area().get_children():
             if isinstance(child, Gtk.Label):
@@ -1983,7 +2036,7 @@ class Window(Gtk.Window):
             if not entries:
                 self.result.set_text("Quarantine is empty.")
                 return
-            dialog = Gtk.Dialog(title="Quarantined files", transient_for=self, modal=True)
+            dialog = themed_dialog(Gtk.Dialog(title="Quarantined files", transient_for=self, modal=True))
             dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Review", Gtk.ResponseType.OK)
             box = dialog.get_content_area()
             box.set_border_width(18)
@@ -2075,7 +2128,7 @@ class Window(Gtk.Window):
         self.testing = args[0] == "self-test"
         if not self.testing:
             voices.play("scan-start")
-        self.spinner.start()
+        alloy.activity(self.spinner, True)
         self.review_scan.hide()
         self.result.set_text("Testing the scanner with harmless files…" if self.testing else
                              "Getting the scanner ready. The first scan may take a minute…")
@@ -2100,7 +2153,7 @@ class Window(Gtk.Window):
         self.job = None
         self.cancel.hide()
         if not self.busy:
-            self.spinner.stop()
+            alloy.activity(self.spinner, False)
         for action in self.actions:
             action.set_sensitive(True)
         self.result.set_tooltip_text(last)

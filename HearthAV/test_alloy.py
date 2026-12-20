@@ -69,6 +69,52 @@ class Audio(unittest.TestCase):
             result = Mock()
             voices._emit("match", False, result)
             result.assert_called_once_with(False)
+            self.assertIsNone(voices.waveform("light", "match"))
+
+    def test_preview_matches_kit_activation_traces(self):
+        # The rendered heights are normalized independently of the stereo peak.
+        for bank, seconds, peak, digest in (
+            ("light", 1.3676, -16.6, "7cc998f1419ad64f7ee2186f9a635f4739e0819809d7d568594664190bd3fd47"),
+            ("alloy", 1.1450, -15.8, "b7278ce45e10361d4468103053e47144d07af11dd6e33cebaf38f3c1a22f134c"),
+        ):
+            bars, duration, level = voices.waveform(bank, "activate")
+            self.assertEqual(len(bars), 240)
+            self.assertEqual(hashlib.sha256(bytes(bars)).hexdigest(), digest)
+            self.assertEqual(round(duration, 4), seconds)
+            self.assertEqual(round(level, 1), peak)
+        self.assertIsNone(voices.waveform("off", "activate"))
+        with patch.object(voices, "audio", return_value=b"bad"):
+            self.assertIsNone(voices.waveform("light", "activate"))
+
+    def test_stopping_a_preview_only_cancels_its_player(self):
+        preview = voices.Preview()
+        player = Mock()
+        with patch.object(voices, "_playing", (1, player, preview)):
+            voices.Preview().stop()
+            player.terminate.assert_not_called()
+            preview.stop()
+            player.terminate.assert_called_once()
+        with patch.object(voices, "selected", return_value="light"), patch.object(os, "access", return_value=True), \
+                patch.object(subprocess, "Popen") as spawn:
+            voices._emit("activate", preview, None)
+            spawn.assert_not_called()
+
+    def test_real_alert_takes_precedence_over_a_preview(self):
+        preview = voices.Preview()
+        player = Mock()
+        player.poll.return_value = None
+        with patch.object(voices, "selected", return_value="light"), patch.object(os, "access", return_value=True), \
+                patch.object(subprocess, "Popen") as spawn, patch.object(voices, "_playing", (2, player, None)):
+            voices._emit("intrusion", preview, None)
+            spawn.assert_not_called()
+            player.terminate.assert_not_called()
+            voices._playing = (6, player, preview)
+            spawn.return_value.returncode = 0
+            voices._emit("review", None, None)
+            player.terminate.assert_called_once()
+            spawn.assert_called_once()
+            preview.stop()
+            spawn.return_value.terminate.assert_not_called()
 
 
 def result(**overrides):
@@ -123,6 +169,7 @@ class Reports(unittest.TestCase):
         text = "\n".join(console.frame("Scanning", {"submitted": 7201, "matches": 4}, "Press Q"))
         self.assertIn("7,201", text)
         self.assertIn("Read-only", text)
+        self.assertIn("Ar Lorg Dóchais", text)
         with patch.object(console, "key", return_value=b"q"), patch.object(premount.scan, "CANCELLED", False):
             with self.assertRaisesRegex(ValueError, "Cancelled"):
                 console.progress({})

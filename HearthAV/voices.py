@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Desktop audio only. No audio dependencies in the scanner or the boot image."""
+import io
+import math
 import os
 from pathlib import Path
 import stat
+import struct
 import subprocess
 import tempfile
 import threading
+import time
+import wave
 import zipfile
 
 HERE = Path(__file__).resolve().parent
@@ -72,6 +77,47 @@ def audio(bank, cue):
         return archive.read(item)
 
 
+def waveform(bank, cue):
+    """Return the kit's 240 mono peak windows, duration and stereo peak for a desktop cue."""
+    try:
+        with wave.open(io.BytesIO(audio(bank, cue))) as stream:
+            if stream.getparams()[:3] != (2, 2, 22050):
+                return None
+            count = stream.getnframes()
+            if not 240 <= count <= 75000:
+                return None
+            raw = stream.readframes(count)
+            if len(raw) != count * 4:
+                return None
+    except (OSError, EOFError, ValueError, KeyError, wave.Error, zipfile.BadZipFile):
+        return None
+    peak = max(abs(sample) for sample, in struct.iter_unpack("<h", raw))
+    mono = [abs(left + right) for left, right in struct.iter_unpack("<hh", raw)]
+    scale = 255 / (max(mono) or 1)
+    # As in the player build, distribute extra samples to the first windows.
+    width, extra = divmod(count, 240)
+    start = 0
+    bars = []
+    for i in range(240):
+        end = start + width + (i < extra)
+        amplitude = int(max(mono[start:end]) * scale + .5)
+        bars.append(max(1, round(52 * (amplitude / 255) ** .8)))
+        start = end
+    return bars, count / 22050, 20 * math.log10(peak / 32768) if peak else -math.inf
+
+
+class Preview:
+    """A preview may be cancelled before the player starts, or after another cue takes over."""
+    started = None
+    cancelled = False
+
+    def stop(self):
+        with _lock:
+            self.cancelled = True
+            if _playing and _playing[2] is self:
+                _playing[1].terminate()
+
+
 def _emit(cue, preview, callback):
     global _playing
     ok = False
@@ -89,13 +135,18 @@ def _emit(cue, preview, callback):
             if not os.access(cmd[0], os.X_OK):
                 continue
             with _lock:
+                if preview and preview.cancelled:
+                    return
                 if _playing and _playing[1].poll() is None:
-                    if not preview and level <= _playing[0]:
+                    # A preview never interrupts a live alert or suppresses the next one.
+                    if not _playing[2] and (preview or level <= _playing[0]):
                         return
                     _playing[1].terminate()
                 proc = subprocess.Popen(cmd, cwd="/", env=env, stdin=subprocess.PIPE,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                _playing = (level, proc)
+                _playing = (level, proc, preview)
+                if preview:
+                    preview.started = time.monotonic()
             try:
                 proc.communicate(data, timeout=6)
                 if proc.returncode == 0:
@@ -119,4 +170,6 @@ def _emit(cue, preview, callback):
 
 def play(cue, *, preview=False, callback=None):
     if cue in CUES and os.geteuid() != 0:
-        threading.Thread(target=_emit, args=(cue, preview, callback), daemon=True).start()
+        handle = Preview() if preview else None
+        threading.Thread(target=_emit, args=(cue, handle, callback), daemon=True).start()
+        return handle

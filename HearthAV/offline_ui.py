@@ -122,19 +122,23 @@ class Offline:
         self.raw = None
         self.reading = False
         panel = row(self.view, True, 0, style="panel")
-        panel.add(label("/ OFFLINE SCAN", "caption"))
-        top = row(panel, pad=14, space=16)
-        top.add(alloy.shield(124))
-        body = row(top, True)
+        panel.add(alloy.caption("OFFLINE SCAN"))
+        content = row(panel, True, pad=16, space=14)
+        bezel = row(content, True, style="bezel")
+        top = row(bezel, space=14, style="screen")
+        top.add(alloy.shield(132))
+        body = row(top, True, pad=12)
+        body.set_valign(Gtk.Align.CENTER)
         top.set_child_packing(body, True, True, 0, Gtk.PackType.START)
         body.add(label("Check before Linux starts", "heading"))
-        self.volume = label("", "smallhead")
+        self.volume = alloy.style(label("", "measure"), "glow")
         body.add(self.volume)
-        body.add(label("After a restart, HearthAV checks regular files on the ext4 system volume "
-                       "before Linux mounts it. The scan is read-only. Unlock an encrypted disk as usual."))
-        body.add(label("Separate home, boot and EFI partitions are outside this scan. If you suspect "
-                       "boot tampering, use independently trusted recovery media.", "muted"))
-        state = row(panel, True, pad=14)
+        state = row(content, True)
+        state.add(label("After a restart, HearthAV checks regular files on the ext4 system volume "
+                        "before Linux mounts it. The scan is read-only. Unlock an encrypted disk as usual."))
+        state.add(label("Separate home, boot and EFI partitions are outside this scan. If you suspect "
+                        "boot tampering, use independently trusted recovery media.", "muted"))
+        state.add(Gtk.Separator())
         self.status = label("", "smallhead")
         self.message = label("", "muted")
         state.add(self.status)
@@ -149,8 +153,8 @@ class Offline:
         self.spinner = Gtk.Spinner()
         controls.add(self.spinner)
         self.recent = row(self.view, True, 0, style="panel")
-        self.recent.add(label("/ LAST OFFLINE REPORT", "caption"))
-        self.body = row(self.recent, True, pad=14)
+        self.recent.add(alloy.caption("LAST OFFLINE REPORT"))
+        self.body = row(self.recent, True, pad=16)
         self.body.add(label("Checking for a saved report…", "muted"))
 
     def refresh(self, *_):
@@ -162,7 +166,7 @@ class Offline:
         self.primary.set_sensitive(False)
         self.reload.set_sensitive(False)
         self.status.set_text("Checking startup and saved reports…")
-        self.spinner.start()
+        alloy.activity(self.spinner, True)
 
         def read():
             issue = platform_issue(self.home_only)
@@ -205,7 +209,7 @@ class Offline:
             return
         self.reading = False
         self.cancel.set_sensitive(True)
-        self.spinner.stop()
+        alloy.activity(self.spinner, False)
         self.reload.set_sensitive(True)
         self.request = pending
         self.rescue_ready = rescue
@@ -247,7 +251,10 @@ class Offline:
     def results(self, doc):
         if doc.get("origin") == "rescue":
             self.body.add(label("HearthAV Rescue    /    Debian Live", "badge"))
-        self.body.add(label(reports.verdict(doc), "smallhead"))
+        title = label(reports.verdict(doc), "heading")
+        if doc["status"] != "complete" or doc["matches"] or doc["reviews"] or doc["gaps"]:
+            alloy.style(title, "badge")
+        self.body.add(title)
         self.body.add(label(reports.text(doc["finished_utc"]) + "    /    " + reports.text(doc["device"]), "muted"))
         if doc["status"] != "complete":
             self.body.add(label(reports.text(doc["message"]), "muted"))
@@ -292,6 +299,9 @@ class Offline:
                 details = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR)
                 details.set_left_margin(9)
                 details.set_right_margin(9)
+                details.set_top_margin(8)
+                details.set_bottom_margin(8)
+                details.get_accessible().set_name(name)
                 details.get_buffer().set_text("\n\n".join(detail(item) for item in items))
                 area.add(details)
                 expander.add(area)
@@ -366,7 +376,7 @@ class Offline:
         self.window.offline_busy = True
         for widget in (self.primary, self.rescue, self.cancel, self.reload):
             widget.set_sensitive(False)
-        self.spinner.start()
+        alloy.activity(self.spinner, True)
         self.status.set_text({"prepare": "Preparing the scan…", "rescue": "Preparing Debian Live…",
                               "restart": "Requesting a restart…",
                               "cancel": "Removing startup files…"}[action])
@@ -390,7 +400,7 @@ class Offline:
 
     def finished(self, action, ok, message):
         self.window.offline_busy = False
-        self.spinner.stop()
+        alloy.activity(self.spinner, False)
         self.cancel.set_sensitive(True)
         if not ok:
             self.status.set_text("Offline request did not finish")

@@ -1,6 +1,6 @@
 # Getting started with HearthAV
 
-**HearthAV 4.1 preview (`4.1.0~rc2~dev6.1`)** is for a test computer or virtual machine you can reset. [Verify the download](VERIFY.md) first. If you're running the 4.0 system package, use the [system upgrade instructions](#installation-and-rebuild).
+**HearthAV 4.1 preview (`4.1.0~rc2~dev6.2`)** is for a test computer or virtual machine you can reset. [Verify the download](VERIFY.md) first. If you're running the 4.0 or dev6.1 system package, use the [system upgrade instructions](#installation-and-rebuild).
 
 ## Set up the app
 
@@ -35,7 +35,9 @@ Use **Protection** to adjust power use or decide which background checks to run.
 
 Turn on **Protection → Bash inspector** and choose **Save settings** to review copied shell commands. The drawer shows a safety verdict and numbered explanations. **Close and Copy** restores the original command, even during inspection. **Close and Discard** leaves it off the clipboard. See [Bash inspector coverage and limits](PROTECTION.md#bash-inspector). For an x86-64 source checkout, run `./build-hearthshell.sh` in this folder before opening the app. The regular build and preview installer compile the helpers automatically.
 
-In the Alloy Hearth desktop, **Protection → Notification sounds** saves your choice immediately. Choose **First Light**, **Polished Alloy** or **Silent**. Select an event and click **Listen** to hear its cue. Playback needs a working desktop sound service with `paplay`, `pw-play` or `aplay`. Visual status and alerts remain available without sound.
+In the Ar Lorg Dóchais desktop, **Protection → Notification sounds** saves your choice immediately. Choose **First Light**, **Polished Alloy** or **Silent**. Select an event and click **Play** to hear its cue. **Stop** ends the preview. Changing events, muting sounds or leaving Protection also stops playback. Playback needs a working desktop sound service with `paplay`, `pw-play` or `aplay`. Visual status and alerts remain available without sound. Turning off animations in the desktop settings keeps the waveform still.
+
+![The First Light waveform and preview controls in Protection](HearthAV-Sounds.png)
 
 For a one-time startup check on a compatible systemd-boot test machine, see [Scan before the system volume mounts](OFFLINE-STARTUP.md). The desktop and its optional administrator companion install separately.
 
@@ -224,9 +226,9 @@ systemctl --user status hearthav-notify.service
 ## Installation and rebuild
 
 <details>
-<summary>4.1 preview system package and upgrades from 4.0 on Pop!_OS</summary>
+<summary>4.1 preview system package and upgrades from 4.0 or dev6.1 on Pop!_OS</summary>
 
-These steps are for the **single-account system package**. For a new desktop installation, use [guided setup](#set-up-the-app). To upgrade an existing 4.0 system package, use the checksum-based installer below in the `HearthAV/` directory of a freshly extracted [verified archive](VERIFY.md). Keep the supplied native helpers beside the installer. It checks them against the package before asking for administrator access.
+These steps are for the **single-account system package**. For a new desktop installation, use [guided setup](#set-up-the-app). To upgrade an existing 4.0 or dev6.1 system package, use the checksum-based installer below in the `HearthAV/` directory of a freshly extracted [verified archive](VERIFY.md). Keep the supplied native helpers beside the installer. It checks them against the package before asking for administrator access.
 
 **Test the upgrade on a disposable clone first.** Check the monitor, saved settings and quarantine after reboot on your own configuration. Back up your private state and review [settings migration](PROTECTION.md#if-hearthav-cannot-verify-settings) before starting.
 
@@ -243,9 +245,9 @@ sudo apt install clamav clamav-freshclam libclamav12 python3 python3-gi gir1.2-g
 For configurations beyond the tested VM, trial installation on a disposable clone first. Obtain a trusted copy of the entire release, verify its provenance and compare the archive and package hashes to the release checksums through a trusted channel. A checksum included alongside a download cannot authenticate the publisher. From the extracted HearthAV directory inspect the package and run the unprivileged checks.
 
 ~~~sh
-sha256sum hearthav_4.1.0~rc2~dev6.1_amd64.deb
-dpkg-deb --info hearthav_4.1.0~rc2~dev6.1_amd64.deb
-dpkg-deb --contents hearthav_4.1.0~rc2~dev6.1_amd64.deb
+sha256sum hearthav_4.1.0~rc2~dev6.2_amd64.deb
+dpkg-deb --info hearthav_4.1.0~rc2~dev6.2_amd64.deb
+dpkg-deb --contents hearthav_4.1.0~rc2~dev6.2_amd64.deb
 ./tests.py
 ./test_audit.py
 ./test_decisions.py
@@ -274,7 +276,7 @@ Close any old HearthAV windows and pause client connections. Preserve a private 
 /usr/bin/hearthav audit security
 ~~~
 
-The installer provisions locked accounts named hearthav-verify and hearthav-shield. The optional shield stays off until administrator activation. The installer recognizes configured 2.0.0, 2.0.1, 2.1.0, 2.1.1, 2.2.0, 2.2.1, 3.0.0 and 4.0.0 packages as well as the dev5.2 and dev6.0 candidates. An earlier incident may remain visible after recovery. Check the current guard result and journal. The status command reports pending checks and returns 2 during the initial service check window, typically 30 seconds.
+The installer provisions locked accounts named hearthav-verify and hearthav-shield. The optional shield stays off until administrator activation. The installer recognizes configured 2.0.0, 2.0.1, 2.1.0, 2.1.1, 2.2.0, 2.2.1, 3.0.0 and 4.0.0 packages as well as the dev5.2, dev6.0 and dev6.1 candidates. An earlier incident may remain visible after recovery. Check the current guard result and journal. The status command reports pending checks and returns 2 during the initial service check window, typically 30 seconds.
 
 A recognized v1 user service is disabled and stopped. The old service and desktop files get a .v1-disabled suffix. The existing command link is redirected to the root-owned launcher. The old application directory remains dormant. Update clients to use /usr/bin/hearthav directly. Unrecognized or conflicting files stop migration. The installer checks service status and waits up to three additional minutes for a healthy monitor. Check the journal and coverage after the first reboot. A failed install can leave a partial state.
 
@@ -299,7 +301,7 @@ cd "$work/HearthAV" || exit 1
 ./build-shield.sh
 python3 -I -B package.py
 ./hearthav --version
-dpkg-deb --info hearthav_4.1.0~rc2~dev6.1_amd64.deb
+dpkg-deb --info hearthav_4.1.0~rc2~dev6.2_amd64.deb
 ./test_security.py
 ~~~
 

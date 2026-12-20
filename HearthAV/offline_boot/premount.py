@@ -203,7 +203,7 @@ class Console:
         engine = ("Loading the local signature database" if not self.info else
                   "ClamAV {engine}   /   Database {database}   /   {signatures:,} signatures".format(**self.info))
         return (
-            "\033[1;37;40m  HEARTHAV    /    ALLOY HEARTH                         OFFLINE SCAN  \033[0m",
+            "\033[1;37;40m  HEARTHAV    /    Ar Lorg Dóchais                      OFFLINE SCAN  \033[0m",
             "\033[1;31m  ===================================================================\033[0m",
             "",
             "       .---.       \033[1;37m" + title[:55] + "\033[0m",

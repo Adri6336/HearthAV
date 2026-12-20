@@ -1,100 +1,216 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Alloy Hearth shared chrome for GTK 3 and the unprivileged installer."""
+"""Shared chrome for GTK 3 and the unprivileged installer."""
 from pathlib import Path
+from string import Template
 import re
+import threading
+import time
 
 import gi
 gi.require_version("Gtk", "3.0")
-from gi.repository import GdkPixbuf, Gtk, Pango
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf, GLib, Gtk, Pango
+
+import voices
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT if ROOT == Path("/usr/lib/hearthav") else ROOT/"system"
 ICON = (Path("/usr/share/icons/hicolor/scalable/apps/hearthav.svg")
         if ASSETS == ROOT else ASSETS/"hearthav.svg")
 
-STYLE = """
-#hearth, #setup {
- background-color: #e6cebf;
- background-image: url("TILE"), linear-gradient(110deg,#b99d9b,#ffe4c9 38%,#f8dcc8 72%,#ad9497);
- color: #2c2632;
+EDITION = "Ar Lorg Dóchais"
+
+# GTK 3 has no clip-path. Four edge strokes and two overlapping fills leave
+# the ten-pixel corner cuts transparent, including at fractional text scales.
+PANEL = """
+ background-image:
+  linear-gradient(to right,transparent 9px,#302738 9px),
+  linear-gradient(to left,transparent 9px,#302738 9px),
+  linear-gradient(to bottom,transparent 9px,#302738 9px),
+  linear-gradient(to top,transparent 9px,#302738 9px),
+  linear-gradient(135deg,transparent 7px,#302738 7px,#302738 8.5px,#fffaf4 8.5px),
+  linear-gradient(-45deg,transparent 7px,#302738 7px,#302738 8.5px,#fffaf4 8.5px);
+"""
+STYLE = Template("""
+#hearth, #setup, #hearth .drawer {
+ background-color:#e6cebf;
+ background-image:url("$tile"), radial-gradient(ellipse at 45% 50%,#fff8df 5%,#fae0c7 48%,#baa29e 86%,#897885);
+ color:#2f2b37;
 }
-#hearth label, #setup label { color:#302b37; font-family: Cantarell, Sans; }
-#hearth .paper { background:rgba(255,249,242,.93); border:1px solid #463a41; }
-#hearth .muted, #setup .sub { color:#645965; font-size:10pt; }
-#hearth .heading { font-size:18pt; font-weight:800; }
+#hearth label, #setup label {
+ color:#2f2b37; font:10.5pt Arial, "Liberation Sans", Sans; text-shadow:none;
+}
+#hearth.dialog {background:#fffaf4; border:1px solid #302738;}
+#hearth.dialog headerbar {background:#383541; color:white; box-shadow:none; min-height:32px;}
+#hearth.dialog headerbar .title {color:white; font-weight:bold;}
+#hearth.dialog .dialog-action-area {padding:10px; background:#dfdad6;}
+#hearth .muted, #setup .sub { color:#665962; font-size:10pt; }
+#hearth .heading, #setup .title { font-size:18pt; font-weight:bold; letter-spacing:-.6px; }
 #hearth .smallhead { font-size:11pt; font-weight:bold; }
-#hearth .panel, #hearth .side, #hearth .hero, #hearth .review, #setup .card {
- background:#fffaf4; border:1px solid #453942; border-radius: 0 0 7px 0;
- box-shadow:inset 0 1px white, 0 2px 2px alpha(#473340,.2);
+#hearth .panel, #hearth .side, #hearth .hero, #hearth .review, #hearth .paper, #setup .paper {
+ border:1px solid transparent;
+ $panel
+ background-size:100% 1px,100% 1px,1px 100%,1px 100%,52% 100%,52% 100%;
+ background-origin:border-box; background-repeat:no-repeat;
+ background-position:left top,right bottom,left top,right bottom,left top,right bottom;
+ box-shadow:0 2px 2px rgba(56,43,60,.2);
 }
-#hearth .hero { border-bottom: 3px solid #746570; }
-#hearth .hero.warning, #hearth .review {background:#fff0de; border-color:#963225; }
-#hearth .hero.warning .heading, #hearth .badge {color:#9a291a;}
-#hearth .number { font-size:17pt; font-weight:800; color:#372d41; }
-#hearth .side .section, #hearth .caption, #setup .caption {
- font: bold 9pt Monospace; color:white; background:#393541;
- padding:6px 11px; letter-spacing:1px; border-bottom:1px solid #28222a;
+#hearth .hero.warning, #hearth .review { $warning }
+#hearth .hero.warning .heading, #hearth .badge {color:#9e281a;}
+#hearth .number {font-size:17pt; font-weight:800; color:#372d41;}
+#hearth .caption, #setup .caption {
+ background-image:linear-gradient(45deg,transparent 4px,#fffaf4 4px),
+  linear-gradient(135deg,transparent 7px,#383541 7px);
+ background-size:54% 5px, 100% 100%; background-position:right top, center;
+ background-repeat:no-repeat; min-height:25px; padding:5px 12px 0;
 }
-#hearth button, #setup button, #hearth combobox button {
- background-image:linear-gradient(to bottom,#fff,#faf5ef 42%,#e6dfdd 65%,#f9f5ee);
- background-color:#f3efec; border:1px solid #897f80; border-bottom-color:#595059;
- border-radius:4px; padding:6px 11px; color:#332c39;
- box-shadow:inset 0 1px white, inset 0 -2px #c5bcbb; text-shadow:none;
+#hearth .caption label, #setup .caption label {
+ color:white; font:8.5pt "Liberation Mono", Monospace; letter-spacing:1.3px;
+}
+#hearth .caption .slash, #setup .caption .slash {color:#ffad70; font-weight:bold;}
+#hearth button, #setup button {
+ background-image:linear-gradient(#fff,#fdfaf7 17%,#eee8e5 53%,#e3ddda 63%,#f5f2ee);
+ background-color:#f3efec; border:1px solid #7a7375; min-height:24px;
+ border-radius:4px; padding:5px 12px; color:#2f2b37; transition:none;
+ box-shadow:inset 1px 1px white, inset 0 -2px #aaa2a0, 0 1px 1px rgba(51,40,56,.09);
+ text-shadow:none; -gtk-icon-shadow:none;
+}
+#hearth button label, #setup button label, #hearth combobox button, #setup combobox button {
+ font-size:10pt; font-weight:bold; color:#2f2b37;
 }
 #hearth button:hover, #setup button:hover {
- background-image:linear-gradient(#fff,#ffe0c6);border-color:#8d4835;
+ background-image:linear-gradient(#fff,#fff8f0 50%,#f6dac5); border-color:#5e3633;
 }
 #hearth button.primary, #setup button.primary {
- background-image:linear-gradient(#d66b56,#b43928 40%,#922218 60%,#ad3426);
- border-color:#6a211b; color:white; font-weight:bold; box-shadow: inset 0 1px #ffbba1, inset 0 -2px #762015;
+ background-image:linear-gradient(#d56151,#ad3527 43%,#922419 57%,#ad3425);
+ border-color:#691b14; color:white;
+ box-shadow:inset 0 1px #ffbaa3, inset 0 -2px #631d12, 0 1px 1px rgba(51,40,56,.19);
 }
 #hearth button.primary:hover, #setup button.primary:hover {
- background-image:linear-gradient(#ea7258,#bd3421 45%,#982216);
+ background-image:linear-gradient(#ef6d5b,#c23b2c 43%,#a4281c 57%,#c23a29);
 }
-#hearth button.primary label, #setup button.primary label { color:white; }
-#hearth button:disabled, #setup button:disabled { opacity:.62; }
-#hearth .side button {background:none; border:1px solid transparent; padding:8px 9px; box-shadow:none;}
-#hearth .side button:hover { background:#f4e4d7; }
-#hearth .side button.current { background:#e2d9d5; border-left:3px solid #9d2f22; }
-#hearth .side button.current label { font-weight:bold; }
-#hearth .side .muted {font-size:9pt; padding:4px 10px;}
-#hearth .scan { padding:9px 13px; }
-#hearth .scan image {color:#592e2e;}
+#hearth button.primary label, #setup button.primary label {
+ color:white; text-shadow:0 1px #68231b;
+}
+#hearth button:checked, #setup button:checked {
+ background:#ffe6d3; box-shadow:inset 4px 0 #9e281a; border-color:#973329;
+}
+#hearth button:disabled, #setup button:disabled {
+ background:#e8e3df; border:1px solid #b4aaac; box-shadow:inset 1px 1px 3px rgba(51,40,56,.1);
+}
+#hearth button:disabled label, #setup button:disabled label, #hearth button:disabled image {
+ color:#665e67; text-shadow:none;
+}
+#hearth .side button {
+ background:none; border:1px solid transparent; border-bottom-color:#dfd9d6;
+ border-radius:0; padding:8px 9px; box-shadow:none; color:#524856;
+}
+#hearth .side button label {font-size:10.5pt;}
+#hearth .side .caption {margin-bottom:5px;}
+#hearth .side button:hover {background:#ece6e3;}
+#hearth .side button.current {
+ background:linear-gradient(#5b5260,#393541 54%,#433d48); color:#ff9858;
+ border:1px solid #28252c; box-shadow:inset 0 1px #7a6f81; border-radius:3px;
+}
+#hearth .side button.current label {color:white;}
+#hearth .side .muted {font-size:9pt; padding:5px 10px;}
+#hearth .scan {padding:9px 12px;}
+#hearth .scan image {color:#92291e;}
 #hearth .scan.primary image {color:white;}
-#hearth .chrome, #setup .brand, #hearth headerbar {
- background-image:linear-gradient(to bottom,#fff,#f5f1ed 50%,#cdc7c7);
- color:#373340; border-bottom:1px solid #524c56; text-shadow:none; box-shadow:none;
+#hearth button:active:not(:disabled), #setup button:active:not(:disabled) {
+ padding-top:6px; padding-bottom:4px; box-shadow:inset 0 1px 3px rgba(51,40,56,.4);
 }
-#hearth .brand, #setup .brand label { font: 900 16pt Sans; letter-spacing:1px; color:#35313d; }
-#hearth .edition, #setup .brand label.version { font: 9pt Monospace; letter-spacing:1px; }
-#hearth .rail, #setup .rail { background:#37333e; padding:0 15px; }
-#hearth .rail label, #setup .rail label { color:#847b87; font: bold 9pt Monospace; }
-#hearth .rail label.hot, #setup .rail label.hot {color:#ff9a58;}
-#hearth .footer { background:#373440; padding:7px 14px; }
-#hearth .footer label {color:#fffaf5;}
-#hearth .footer button label {color:#342e39;}
-#hearth treeview, #hearth textview text { background-color:#fffcf8; color:#2f2834; }
-#hearth treeview:selected {background:#ffdfc7; color:#372938;}
-#hearth treeview header button {background:#e8e3e0; border-radius:0;}
-#hearth switch { background:#aaa0a3; border-color:#72656c; }
-#hearth switch slider { background:white; }
-#hearth switch:checked {background:#a63222;}
-#hearth button:focus, #hearth treeview:focus, #hearth switch:focus, #setup button:focus {
- outline:2px solid #a8542b; outline-offset:-3px;
+#hearth .side button:active {padding-top:9px; padding-bottom:7px;}
+#hearth button.scan:active {padding-top:10px; padding-bottom:8px;}
+#hearth .chrome, #setup .chrome {
+ background-image:linear-gradient(#fff 2%,#f5f2ef 45%,#e1ddda 82%,#cac6c7);
+ padding:6px 20px; min-height:55px; box-shadow:inset 0 -1px white;
 }
-#hearth button.primary:focus, #setup button.primary:focus {outline-color:#ffe5a9;}
-#setup .brand {padding:9px 20px;}
-#setup .paper {background:#fffaf4;border:1px solid #4c4349;}
-#setup .title {font-size:17pt; font-weight:800;}
-#setup .hint {background:#f5eadd; padding:8px 11px; border-left:3px solid #a62e20;}
-#setup .card {padding:10px;}
-#setup .selected {background:#ffeedf; border-color:#aa3021;}
+#hearth .brand, #setup .brand {
+ font:900 18.75pt "Arial Black", "DejaVu Sans", Sans; letter-spacing:.6px; color:#383441;
+}
+#hearth .edition, #setup .edition {
+ font:8.5pt "Liberation Mono", Monospace; letter-spacing:1px; color:#544a54;
+}
+#hearth .edition.badge {font-weight:bold; color:#9e281a;}
+#hearth .signature, #setup .signature {
+ font:8pt "Liberation Mono", Monospace; letter-spacing:2.2px; color:#383441;
+}
+#hearth .product, #setup .product {
+ font-size:15pt; font-weight:bold; letter-spacing:-.6px;
+ border-left:1px solid #afa9a9; padding:4px 0 4px 19px;
+}
+#hearth .rail, #setup .rail {
+ background:linear-gradient(#453f4b,#302e39); padding:0 20px; min-height:18px;
+ border-top:1px solid #1d1822; border-bottom:1px solid #2d2731;
+}
+#hearth .bezel, #setup .bezel {
+ padding:5px; border:1px solid #2c232d; border-radius:6px;
+ background:linear-gradient(155deg,#635762,#e3dddd 21%,#514752 59%,#ac9e9f);
+ box-shadow:0 1px white;
+}
+#hearth .screen, #setup .screen {
+ border-radius:3px; border:1px solid #0e0913; color:#fff0df;
+ background-image:linear-gradient(173deg,rgba(255,255,255,.06) 19%,transparent 19.4%),
+  repeating-linear-gradient(0deg,rgba(239,202,179,.05),rgba(239,202,179,.05) 1px,transparent 1px,transparent 18px),
+  repeating-linear-gradient(90deg,rgba(239,202,179,.05),rgba(239,202,179,.05) 1px,transparent 1px,transparent 18px),
+  radial-gradient(ellipse 35% 90% at 19% 50%,#9a4634,#5a3031 43%,transparent),
+  linear-gradient(120deg,#251e29,#17161e 60%,#28232b);
+ box-shadow:inset 0 0 14px #0e060e;
+}
+#hearth .screen label, #setup .screen label {color:#fff0df;}
+#hearth .screen .measure, #setup .screen .measure {
+ color:#f2e6de; font:8.5pt "Liberation Mono", Monospace; letter-spacing:.5px;
+}
+#hearth .screen .glow, #setup .screen .glow {color:#ff9858;}
+#hearth .screen .rose {color:#ffacaa;}
+#hearth .footer {background:#383541; padding:6px 20px; min-height:28px; border-top:1px solid #27232f;}
+#hearth .footer label {color:#f4e5df; font-size:9.5pt;}
+#hearth .footer button label {color:#2f2b37;}
+#hearth .footer button:disabled label {color:#665e67;}
+#hearth .footer spinner {color:#ff9858;}
+#hearth .lamp {min-height:6px; min-width:6px; background:#ff965a; box-shadow:0 0 5px #ff8458;}
+#hearth treeview, #hearth textview text, #hearth entry, #setup entry {
+ background-color:#fffcf8; color:#2f2b37;
+}
+#hearth treeview:hover {background:#ece6e3;}
+#hearth treeview:selected {
+ background:#ffe6d3; color:#92251c;
+}
+#hearth treeview header button {
+ background:#ded8d6; border-radius:0; border-color:white #bcb1b0 #bcb1b0 transparent;
+ box-shadow:none; min-height:18px;
+}
+#hearth treeview header button label {
+ font:bold 9pt "Liberation Mono", Monospace; color:#544a54; letter-spacing:1px;
+}
+#hearth switch {background:#aaa0a3; border-color:#72656c;}
+#hearth switch slider {background:white; border-color:#72656c;}
+#hearth switch:checked, #hearth check:checked, #setup check:checked, #setup radio:checked {
+ background:#9e281a; border-color:#691b14; color:white; -gtk-icon-shadow:none;
+}
+#hearth button:focus, #hearth treeview:focus, #hearth switch:focus, #setup button:focus,
+#hearth checkbutton:focus, #setup checkbutton:focus, #setup radiobutton:focus,
+#hearth entry:focus, #hearth textview:focus, #hearth expander:focus, #hearth combobox:focus {
+ outline:3px solid #1391c9; outline-offset:-3px;
+}
+#hearth button.primary:focus, #setup button.primary:focus, #hearth .side button.current:focus {
+ outline-color:#fff6d9;
+}
+#setup .hint {background:#f5eadd; padding:8px 11px; border-left:3px solid #9e281a;}
+#setup .card {padding:10px; border:1px solid #302738; border-radius:4px; background:#fffaf4;}
+#setup .card:hover {background:#ece6e3;}
+#setup .card.selected {background:#ffe6d3; border-color:#973329; box-shadow:inset 4px 0 #9e281a;}
 #setup .card label {font-weight:bold;}
 #setup .card label.sub {font-weight:normal;}
-#setup .buttons {background:#e6deda; border-top:1px solid #987f7d;}
-#setup button.remove label {color:#9e2416;}
-#setup progressbar progress, #hearth progressbar progress {background:#af3321;}
-""".replace("TILE", (ASSETS/"alloy.svg").as_uri()).encode()
+#setup .buttons {background:#dfdad6; border-top:1px solid #987f7d; padding:12px 16px;}
+#setup button.remove label {color:#9e281a;}
+#setup progressbar progress, #hearth progressbar progress {background:#9e281a; border-color:#691b14;}
+""").substitute(
+    panel=PANEL,
+    warning=PANEL.replace("#302738", "#963225").replace("#fffaf4", "#fff0de"),
+    tile=(ASSETS/"alloy.svg").as_uri(),
+).encode()
 
 
 def style(widget, name):
@@ -117,28 +233,255 @@ def keep_name(label):
     return label
 
 
+def motion_enabled(widget):
+    return widget.get_settings().get_property("gtk-enable-animations")
+
+
+def activity(widget, active):
+    """Drive a spinner or indeterminate bar only while visible, busy and allowed to move."""
+    def refresh(item, *_):
+        animate = item._busy and item.get_mapped() and motion_enabled(item)
+        if isinstance(item, Gtk.Spinner):
+            item.set_property("active", animate)
+        elif animate and not item._pulse_id:
+            def pulse():
+                item.pulse()
+                return GLib.SOURCE_CONTINUE
+
+            item.pulse()
+            item._pulse_id = GLib.timeout_add(100, pulse)
+        elif not animate and item._pulse_id:
+            GLib.source_remove(item._pulse_id)
+            item._pulse_id = 0
+            item.set_fraction(0)
+
+    def mapped(item):
+        item._settings_id = item.get_settings().connect(
+            "notify::gtk-enable-animations", lambda *_: refresh(item))
+        refresh(item)
+
+    def unmapped(item):
+        item.get_settings().disconnect(item._settings_id)
+        refresh(item)
+
+    if widget.get_no_show_all():
+        widget.set_visible(active)
+    widget._busy = active
+    if not hasattr(widget, "_pulse_id"):
+        widget._pulse_id = 0
+        widget.connect("map", mapped)
+        widget.connect("unmap", unmapped)
+        if widget.get_mapped():
+            mapped(widget)
+            return
+    refresh(widget)
+
+
+def header(title, extra=None):
+    chrome = style(Gtk.Box(spacing=11), "chrome")
+    mark = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(ICON), 41, 48, True)
+    chrome.add(Gtk.Image.new_from_pixbuf(mark))
+    brand = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.CENTER)
+    brand.add(style(Gtk.Label(label="HEARTHAV", xalign=0), "brand"))
+    brand.add(style(Gtk.Label(label=EDITION, xalign=0), "signature"))
+    chrome.add(brand)
+    chrome.add(style(Gtk.Label(label=title, valign=Gtk.Align.CENTER), "product"))
+    if extra:
+        chrome.pack_end(extra, False, False, 0)
+    return chrome
+
+
+def svg_pixbuf(body, width, height, view=None):
+    """Use the same SVG loader as the app icon, including on GTK builds without pycairo."""
+    view = view or f"{width} {height}"
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {view}">{body}</svg>'
+    loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
+    loader.set_size(width, height)
+    loader.write(svg.encode())
+    loader.close()
+    return loader.get_pixbuf()
+
+
+def dots(width):
+    pattern = """<defs><pattern id="dots" width="4" height="4" patternUnits="userSpaceOnUse">
+    <circle cx="2" cy="2" r="1" fill="#a7a0a7"/></pattern></defs>
+    <rect width="100%" height="100%" fill="url(#dots)"/>"""
+    return Gtk.Image.new_from_pixbuf(svg_pixbuf(pattern, width, 8))
+
+
+def caption(title):
+    bar = style(Gtk.Box(spacing=8), "caption")
+    bar.add(style(Gtk.Label(label="/"), "slash"))
+    bar.add(Gtk.Label(label=title, xalign=0))
+    bar.pack_end(dots(52), False, False, 0)
+    return bar
+
+
 def rail():
     strip = style(Gtk.Box(), "rail")
-    for text in ("::::::::::::::", "/////", "/////", "/////", "/////"):
-        strip.pack_start(Gtk.Label(label=text, xalign=0), True, True, 0)
-    strip.pack_end(style(Gtk.Label(label="/////////"), "hot"), False, False, 0)
+    strip.add(dots(88))
+    for index in range(6):
+        count, color = (9, "#ff9952") if index == 5 else (5, "#77727e")
+        path = "".join(f"M{7*i+5} 0h4l-5 8H{7*i}Z" for i in range(count))
+        marks = svg_pixbuf(f'<path d="{path}" fill="{color}"/>', count*7+2, 8)
+        strip.pack_start(Gtk.Box(), True, True, 0)
+        strip.add(Gtk.Image.new_from_pixbuf(marks))
     return strip
 
 
 def shield(size):
-    """Metal shield and two fine orbital rings. Same mark as the application icon."""
+    """The application's shield, framed by the three orbits of the kit display."""
     src = ICON.read_text()
     inner = src[src.index(">")+1:src.index("</svg>")]
-    data = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 230 180">
-    <g fill="none" transform="rotate(-26,115,90)">
-    <ellipse cx="115" cy="90" rx="118" ry="30" stroke="#583748"/>
-    <ellipse cx="115" cy="90" rx="116" ry="26" stroke="#a16b5a"/>
-    <ellipse cx="115" cy="90" rx="120" ry="34" stroke="white"/>
-    </g><g transform="translate(51 18)">{inner}</g>
-    <path d="M41 28q0 13-10 13 10 0 10 13 0-13 10-13-10 0-10-13M196 84l3 9 7 3-7 2-3 8-2-8-7-2 7-3z" fill="white"/>
-    </svg>"""
-    loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
-    loader.set_size(size, int(size * 180 / 230))
-    loader.write(data.encode())
-    loader.close()
-    return Gtk.Image.new_from_pixbuf(loader.get_pixbuf())
+    body = f"""<defs><path id="star" d="M0-13Q1 0 9 0Q1 0 0 13Q-1 0-9 0Q-1 0 0-13Z"
+        fill="#fff9d9"/></defs>
+    <g transform="rotate(-26,90,76)" fill="none">
+        <ellipse cx="90" cy="76" rx="96" ry="26" stroke="#ebc7ba" stroke-width="1.2"/>
+        <ellipse cx="90" cy="76" rx="93" ry="22" stroke="#f89b73" stroke-width=".7"/>
+        <ellipse cx="90" cy="76" rx="98" ry="31" stroke="#ffccb3" stroke-width=".7"/>
+    </g>
+    <g transform="translate(31 10) scale(.922)">{inner}</g>
+    <g xmlns:xlink="http://www.w3.org/1999/xlink">
+        <use xlink:href="#star" transform="translate(43 29)"/>
+        <use xlink:href="#star" transform="translate(157 65) scale(.65)"/>
+        <use xlink:href="#star" transform="translate(30 123) scale(.45)"/>
+    </g>"""
+    return Gtk.Image.new_from_pixbuf(svg_pixbuf(body, size, round(size*152/180), "180 152"))
+
+
+class Scope:
+    """An on-demand waveform display shared by the desktop and Rescue."""
+
+    def __init__(self):
+        self.view = style(Gtk.Box(), "bezel")
+        screen = style(Gtk.Box(spacing=12), "screen")
+        self.view.pack_start(screen, True, True, 0)
+        screen.add(shield(128))
+        readout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, border_width=10)
+        screen.pack_start(readout, True, True, 0)
+
+        def row():
+            line = Gtk.Box(spacing=6)
+            left, right = (style(Gtk.Label(), "measure") for _ in range(2))
+            line.add(left)
+            line.pack_end(right, False, False, 0)
+            readout.add(line)
+            return left, right
+
+        self.status, self.clock = row()
+        self.plot = Gtk.Overlay()
+        self.plot.add(Gtk.Box(height_request=68))
+        self.trace = Gtk.Image()
+        self.plot.add_overlay(self.trace)
+        self.plot.connect("size-allocate", self.resize)
+        readout.pack_start(self.plot, True, True, 0)
+        self.bank_name, self.peak = row()
+        self.handle = self.signal = self.request = self.selection = None
+        self.tick = None
+        self.view.connect("unmap", lambda *_: self.stop())
+        self.view.connect("destroy", self.destroy)
+
+    def destroy(self, *_):
+        self.request = None
+        self.stop()
+
+    def load(self, bank, cue):
+        """Decode only on selection. Ignore results for choices that were replaced."""
+        self.stop()
+        if self.signal and self.selection == (bank, cue):
+            return
+        self.selection = (bank, cue)
+        self.request = request = object()
+        self.signal = None
+        self.size = None
+        self.trace.clear()
+        self.clock.set_text("")
+        self.peak.set_text("")
+        self.bank_name.set_text(voices.BANKS[bank].partition("·")[0].strip().upper())
+        self.status.get_style_context().remove_class("rose" if bank != "light" else "glow")
+        style(self.status, "rose" if bank == "light" else "glow")
+        if bank == "off":
+            self.status.set_text("■  MUTED")
+            return
+        self.status.set_text("■  LOADING")
+
+        def ready(data):
+            if self.request is not request:
+                return
+            if not data:
+                self.status.set_text("■  UNAVAILABLE")
+                return
+            bars, self.duration, peak = data
+            self.peak.set_text(f"PEAK {peak:.1f} dBFS")
+            self.status.set_text("■  PLAYING" if self.handle else "■  READY")
+            path = "".join(f"M{2*i} {60-h}h1.55v{2*h}h-1.55Z" for i, h in enumerate(bars))
+            self.signal = tuple(svg_pixbuf(f'<path d="{path}" fill="{color}"/>', 480, 120)
+                                for color in ("#ffacaa" if bank == "light" else "#ff9154", "#fff6d9"))
+            self.resize(self.plot, self.plot.get_allocation())
+
+        def read():
+            GLib.idle_add(ready, voices.waveform(bank, cue))
+
+        threading.Thread(target=read, daemon=True).start()
+
+    def resize(self, _, allocation):
+        size = allocation.width, allocation.height
+        if self.signal and size != self.size and min(size) > 0:
+            self.size = size
+            self.base, self.played = (p.scale_simple(*size, GdkPixbuf.InterpType.BILINEAR)
+                                      for p in self.signal)
+            self.draw(0)
+
+    def draw(self, elapsed):
+        self.clock.set_text(f"{elapsed:.2f} / {self.duration:.2f} s")
+        if elapsed == 0:
+            self.trace.set_from_pixbuf(self.base)
+            return
+        width, height = self.size
+        x = round(width * elapsed / self.duration)
+        frame = self.base.copy()
+        if x:
+            self.played.copy_area(0, 0, x, height, frame, 0, 0)
+        if 0 < x < width:
+            frame.new_subpixbuf(x, 0, 1, height).fill(0xffffffff)
+        self.trace.set_from_pixbuf(frame)
+
+    def advance(self, *_):
+        if self.handle is None or not motion_enabled(self.view):
+            self.tick = None
+            return GLib.SOURCE_REMOVE
+        if self.signal and self.size and self.handle.started is not None:
+            elapsed = min(time.monotonic() - self.handle.started, self.duration)
+            self.draw(elapsed)
+            if elapsed == self.duration:
+                self.tick = None
+                return GLib.SOURCE_REMOVE
+        return GLib.SOURCE_CONTINUE
+
+    def play(self, callback):
+        self.stop()
+
+        def finished(ok):
+            if handle is self.handle:
+                self.stop()
+                callback(ok)
+
+        handle = voices.play(self.selection[1], preview=True, callback=lambda ok: GLib.idle_add(finished, ok))
+        if not handle:
+            callback(False)
+            return
+        self.handle = handle
+        self.status.set_text("■  PLAYING")
+        if motion_enabled(self.view):
+            self.tick = self.view.add_tick_callback(self.advance)
+
+    def stop(self):
+        if self.handle:
+            self.handle.stop()
+            self.handle = None
+            self.status.set_text("■  READY" if self.signal else "■  UNAVAILABLE")
+            if self.signal and self.size:
+                self.draw(0)
+        if self.tick is not None:
+            self.view.remove_tick_callback(self.tick)
+            self.tick = None

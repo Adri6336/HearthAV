@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
-"""Alloy Hearth kiosk. This user owns neither the drives nor the scan workers."""
+"""HearthAV Rescue kiosk. This user owns neither the drives nor the scan workers."""
 import json
 import os
 from pathlib import Path
@@ -18,17 +18,10 @@ import voices
 from gi.repository import Gtk, Gdk, GLib, Pango
 
 EXTRA = b"""
-#hearth .mast {background-image:linear-gradient(to right,#fff6eb,#ffe7cc 65%,#f7b894);border-bottom:2px solid #ae3925;}
-#hearth .mast .heading {color:#562936;font-size:21pt;}
-#hearth .instrument {background:linear-gradient(#423a47,#2b2734);border:1px solid #17131e;}
-#hearth .instrument label {font:bold 10pt Monospace;color:#ffdfb9;}
-#hearth .instrument .hot {font:bold 17pt Monospace;color:#ffa272;}
-#hearth .side button {padding:11px 14px;border-bottom:1px solid #e8dbd2;}
-#hearth .side button.current {background:linear-gradient(#fff0d8,#ffcca2);border-left:4px solid #b03320;}
-#hearth .side button.current label {color:#812018;}
+#hearth .screen .meter {font:bold 17pt Monospace;}
 #hearth progressbar trough, #hearth progressbar progress {min-height:12px;}
-#hearth entry {color:#3d333b;background:#fff;}
-#hearth .badge {font:bold 10pt Monospace;letter-spacing:1px;}
+#hearth .session {font:bold 10pt Monospace;letter-spacing:1px;}
+#hearth button.playing {background:#ffdebd;border-color:#973329;}
 """
 
 
@@ -81,44 +74,47 @@ class Rescue:
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         layout = box(vertical=True, gap=0)
         self.win.add(layout)
-        top = box(layout, pad=12, role="chrome", gap=16)
-        top.add(alloy.shield(66))
-        brand = box(top, True, gap=1, grow=True)
-        label(brand, "HearthAV  /  RESCUE", "brand")
-        label(brand, "ALLOY HEARTH    +    DEBIAN LIVE    /    AMD64", "edition")
-        self.mode = label(top, "INITIALIZING", "badge")
+        session = box(vertical=True, gap=3)
+        self.mode = label(session, "INITIALIZING", "badge")
+        alloy.style(self.mode, "session")
+        self.mode.set_xalign(1)
         self.mode.set_line_wrap(False)
-        self.mode.set_margin_end(22)
+        label(session, "DEBIAN LIVE    /    AMD64", "edition").set_xalign(1)
+        layout.add(alloy.header("Rescue", session))
         layout.add(alloy.rail())
-        mid = box(layout, gap=16, pad=18, grow=True)
-        mid.set_halign(Gtk.Align.CENTER)
         width = self.win.get_display().get_monitor(0).get_geometry().width
-        mid.set_size_request(min(1110, max(680, width - 60)), -1)
+        compact = width < 975
+        mid = box(layout, gap=10 if compact else 18, pad=12 if compact else 18, grow=True)
+        if width > 1150:
+            mid.set_halign(Gtk.Align.CENTER)
+            mid.set_size_request(1110, -1)
         rail = box(mid, True, gap=0, role="side")
-        rail.set_size_request(185, -1)
-        label(rail, "/ CONTROL", "section")
+        rail.set_size_request(156 if compact else 185, -1)
+        rail.add(alloy.caption("CONTROL"))
         self.nav = []
         for i, name in enumerate(("Select drive", "Scan activity", "Report", "Sound", "Help")):
             b = button(rail, f"0{i+1}    {name}", lambda n=i: self.show(n))
             b.get_child().set_xalign(0)
+            b.get_accessible().set_name(name)
             self.nav.append(b)
         box(rail, grow=True)
-        label(rail, "SCAN POLICY", "section")
+        rail.add(alloy.caption("POLICY" if compact else "SCAN POLICY"))
         label(rail, "Read-only target\nNetwork isolated\nTemporary session", "muted")
-        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=140)
+        self.stack = Gtk.Stack()
         self.stack.set_hhomogeneous(False)
         self.stack.set_vhomogeneous(False)
         mid.pack_start(self.stack, True, True, 0)
-        self.choose()
+        self.choose(compact)
         self.activity()
         self.results()
-        self.sound()
+        self.sound(compact)
         self.help()
         layout.add(alloy.rail())
         bottom = box(layout, role="footer")
         self.footer = label(bottom, "Starting Debian Live…", grow=True)
-        shortcuts = label(bottom, "F1 Help   /   F2 Scan   /   F3 Report", "edition")
-        shortcuts.set_line_wrap(False)
+        if not compact:
+            shortcuts = label(bottom, "F1 Help   /   F2 Scan   /   F3 Report", "edition")
+            shortcuts.set_line_wrap(False)
         self.restart = button(bottom, "Restart…", lambda: self.leave("reboot"))
         self.power = button(bottom, "Shut down…", lambda: self.leave("poweroff"))
         self.win.fullscreen()
@@ -126,7 +122,6 @@ class Rescue:
         self.show(0)
         self.controls()
         threading.Thread(target=self.listen, daemon=True).start()
-        GLib.timeout_add(100, self.tick)
 
     def shortcut(self, _, event):
         if event.keyval == Gdk.KEY_F1:
@@ -147,7 +142,7 @@ class Rescue:
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         outer = box(vertical=True, gap=0, role="panel")
-        label(outer, "/ "+title, "caption")
+        outer.add(alloy.caption(title))
         scroll.add(outer)
         self.stack.add_named(scroll, str(len(self.stack.get_children())))
         return outer
@@ -158,18 +153,20 @@ class Rescue:
             context = b.get_style_context()
             (context.add_class if i == index else context.remove_class)("current")
 
-    def choose(self):
+    def choose(self, compact):
         page = self.page("01   VOLUME SELECTION")
-        hero = box(page, pad=16, gap=18, role="mast")
-        hero.add(alloy.shield(155))
-        text = box(hero, True, grow=True)
+        body = box(page, True, pad=10 if compact else 18, gap=8 if compact else 14)
+        hero = box(box(body, role="bezel"), gap=14, role="screen", grow=True)
+        hero.add(alloy.shield(108 if compact else 132))
+        text = box(hero, True, pad=8 if compact else 12, gap=6 if compact else 10, grow=True)
+        text.set_valign(Gtk.Align.CENTER)
         label(text, "Scan outside your OS", "heading")
         label(text, "Open one Linux volume read-only. Inspect files, review warnings and decide when to restart.")
-        self.return_hint = label(text, "", "badge")
-        body = box(page, True, pad=20, gap=14)
+        self.return_hint = alloy.style(label(text, "", "measure"), "glow")
         label(body, "Choose a partition", "smallhead")
         pick = box(body)
         self.combo = Gtk.ComboBoxText()
+        self.combo.get_accessible().set_name("Choose a partition")
         pick.pack_start(self.combo, True, True, 0)
         self.combo.connect("changed", lambda *_: self.controls())
         self.refresh = button(pick, "Refresh", lambda: send("refresh"))
@@ -177,6 +174,7 @@ class Rescue:
         line = box(body)
         label(line, "Logical volume if using LVM", grow=True)
         self.lv = Gtk.Entry(text="data/root", max_length=127)
+        self.lv.get_accessible().set_name("Logical volume if using LVM")
         line.add(self.lv)
         label(body, "Use the group/volume name for linear LVM. Pop!_OS normally uses data/root. "
                     "A plain ext4 volume ignores this field.", "muted")
@@ -192,13 +190,15 @@ class Rescue:
         self.note = label(body, "Choose a drive to begin.")
         self.bar = Gtk.ProgressBar()
         body.add(self.bar)
-        led = box(body, role="instrument", pad=16, gap=18)
+        led = box(box(body, role="bezel"), role="screen", grow=True)
+        led.set_homogeneous(True)
         self.meters = {}
         for key, name in (("submitted","FILES CHECKED"), ("bytes","GiB SEEN"), ("time","ELAPSED")):
-            cell = box(led, True, gap=5, grow=True)
-            label(cell, name)
-            self.meters[key] = label(cell, "—", "hot")
+            cell = box(led, True, gap=5, pad=12, grow=True)
+            label(cell, name, "measure")
+            self.meters[key] = alloy.style(label(cell, "—", "glow"), "meter")
         counts = box(body, gap=18)
+        counts.set_homogeneous(True)
         for key, name in (("matches","Matches"), ("reviews","For review"), ("gaps","Gaps")):
             cell = box(counts, True, gap=3, grow=True)
             label(cell, name, "smallhead")
@@ -218,33 +218,87 @@ class Rescue:
         self.save = button(actions, "Save for HearthAV", self.deliver, True)
         self.saved_text = label(actions, "", "muted", True)
         self.groups = Gtk.ComboBoxText()
+        self.groups.get_accessible().set_name("Report category")
         self.groups.connect("changed", self.details)
         body.add(self.groups)
         self.findings = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR,
                                      left_margin=10, right_margin=10, top_margin=8, bottom_margin=8)
+        self.findings.get_accessible().set_name("Findings in the selected category")
         scroll = Gtk.ScrolledWindow()
         scroll.set_min_content_height(195)
         scroll.add(self.findings)
         body.add(scroll)
 
-    def sound(self):
-        body = box(self.page("04   NOTIFICATIONS"), True, pad=20, gap=16)
-        label(body, "First Light  /  Vocal synth", "heading")
-        label(body, "Original cues for this session. Alerts also appear on screen.")
+    def sound(self, compact):
+        body = box(self.page("04   NOTIFICATIONS"), True, pad=10 if compact else 18, gap=8 if compact else 12)
+        controls = box(body)
+        label(controls, "First Light", "heading", grow=True)
         self.mute = Gtk.CheckButton(label="Silence all sounds")
-        self.mute.connect("toggled", lambda b: voices.choose("off" if b.get_active() else "light"))
-        body.add(self.mute)
+        self.mute.set_active(voices.selected() == "off")
+        controls.add(self.mute)
+        self.scope = alloy.Scope()
+        self.cue = "offline-ready"
+        self.scope.view.connect("map", lambda *_: self.load_sample())
+        self.scope.view.connect("unmap", lambda *_: self.playing(None))
+        body.add(self.scope.view)
+        self.samples = box(body, True, gap=8)
+        self.sample_buttons = {}
+        self.playing_cue = None
         for row in (("offline-ready", "scan-start"), ("match", "review"), ("scan-finished", "report-saved")):
-            buttons = box(body)
+            buttons = box(self.samples, gap=8)
+            buttons.set_homogeneous(True)
             for name in row:
-                button(buttons, "▶  "+voices.CUES[name], lambda n=name: self.preview(n))
-        self.audio = label(body, "Select a cue to test playback.", "muted")
+                cue = button(buttons, "▶  "+voices.CUES[name], lambda n=name: self.preview(n))
+                cue.get_accessible().set_name("Preview " + voices.CUES[name])
+                self.sample_buttons[name] = cue
+        self.audio = label(body, "", "muted")
+        label(body, "Original vocal synth cues for this session. Alerts also appear on screen.", "muted")
+        self.mute_handler = self.mute.connect("toggled", self.toggle_mute)
+
+    def load_sample(self):
+        muted = self.mute.get_active()
+        self.samples.set_sensitive(not muted)
+        self.scope.load("off" if muted else "light", self.cue)
+        self.audio.set_text("Sounds muted." if muted else "Selected  ·  " + voices.CUES[self.cue])
+
+    def toggle_mute(self, toggle):
+        self.playing(None)
+        try:
+            voices.choose("off" if toggle.get_active() else "light")
+        except (OSError, ValueError):
+            with toggle.handler_block(self.mute_handler):
+                toggle.set_active(voices.selected() == "off")
+            self.load_sample()
+            self.audio.set_text("Could not save the sound setting for this session.")
+            return
+        self.load_sample()
+
+    def playing(self, name):
+        self.playing_cue = name
+        for key, cue in self.sample_buttons.items():
+            context = cue.get_style_context()
+            active = key == name
+            (context.add_class if active else context.remove_class)("playing")
+            cue.set_label(("■  " if active else "▶  ") + voices.CUES[key])
+            cue.get_accessible().set_name(("Stop " if active else "Preview ") + voices.CUES[key])
 
     def preview(self, name):
+        if self.playing_cue == name:
+            self.scope.stop()
+            self.playing(None)
+            self.audio.set_text("Stopped  ·  " + voices.CUES[name])
+            return
+        if self.cue != name:
+            self.cue = name
+            self.load_sample()
+        self.playing(name)
+        self.audio.set_text("Playing  ·  " + voices.CUES[name])
+
         def done(ok):
-            GLib.idle_add(self.audio.set_text, "Played  ·  "+voices.CUES[name] if ok else
-                          "Playback unavailable. Check mute and the default audio device.")
-        voices.play(name, preview=True, callback=done)
+            self.playing(None)
+            self.audio.set_text("Played  ·  "+voices.CUES[name] if ok else
+                                "Playback unavailable. Check mute and the default audio device.")
+        self.scope.play(done)
 
     def help(self):
         body = box(self.page("05   FIELD GUIDE"), True, pad=20, gap=12)
@@ -286,6 +340,8 @@ class Rescue:
 
     def confirm(self, title, prompt, action):
         d = Gtk.MessageDialog(transient_for=self.win, modal=True, text=title, secondary_text=prompt)
+        d.set_name("hearth")
+        alloy.style(d, "dialog")
         d.add_buttons("Cancel", Gtk.ResponseType.CANCEL, action, Gtk.ResponseType.OK)
         d.set_default_response(Gtk.ResponseType.CANCEL)
         answer = d.run()
@@ -315,6 +371,10 @@ class Rescue:
             return
         self.doc = None
         self.busy = True
+        self.bar.set_fraction(0)
+        alloy.activity(self.bar, True)
+        for heading in (self.title, self.stage):
+            heading.get_style_context().remove_class("badge")
         self.title.set_text("Scan in progress")
         self.summary.set_text("Return to Scan activity for live counts.")
         self.facts.set_text("")
@@ -335,11 +395,6 @@ class Rescue:
         self.stage.set_text("Stopping safely")
         self.stop.set_sensitive(False)
 
-    def tick(self):
-        if self.busy:
-            self.bar.pulse()
-        return True
-
     def listen(self):
         for line in sys.stdin.buffer:
             GLib.idle_add(self.event, json.loads(line))
@@ -356,7 +411,7 @@ class Rescue:
             kinds = {"ext4":"Linux ext4", "crypto_LUKS":"Encrypted LUKS", "LVM2_member":"LVM"}
             for path, kind, size in data["disks"]:
                 self.disks[path] = kind
-                self.combo.append(path, f"{path}     /     {kinds[kind]}     /     {size:g} GiB")
+                self.combo.append(path, f"{path}  /  {kinds[kind]}  /  {size:g} GiB")
             self.combo.set_active(0)
             self.footer.set_text("Ready   /   First Light   ·   Read-only scanning")
             self.controls()
@@ -379,6 +434,7 @@ class Rescue:
         elif event == "result":
             self.doc = data["doc"]
             self.busy = False
+            alloy.activity(self.bar, False)
             self.bar.set_fraction(float(self.doc["status"] == "complete"))
             self.update_counts(self.doc)
             self.report()
@@ -393,6 +449,7 @@ class Rescue:
             voices.play("report-saved")
         elif event == "error":
             self.busy = self.saving = False
+            alloy.activity(self.bar, False)
             self.footer.set_text(data["message"])
             self.saved_text.set_text(data["message"])
             self.controls()
@@ -413,7 +470,11 @@ class Rescue:
         self.note.set_text("The scan has ended. Open the report to review details.")
         self.footer.set_text(verdict)
         matches, gaps = d.get("matches", 0), d.get("gaps", 0)
-        self.summary.set_text(f"{d['device']}    /    {d.get('submitted', 0):,} files checked    /    "
+        if d["status"] != "complete" or matches or gaps or d.get("reviews"):
+            for heading in (self.title, self.stage):
+                alloy.style(heading, "badge")
+        submitted = d.get("submitted", 0)
+        self.summary.set_text(f"{d['device']}    /    {submitted:,} {'file' if submitted == 1 else 'files'} checked    /    "
                               f"{matches:,} {'match' if matches == 1 else 'matches'}    /    "
                               f"{d.get('reviews', 0):,} for review    /    {gaps:,} {'gap' if gaps == 1 else 'gaps'}")
         self.facts.set_text(reports.text(d["message"], 400) or
@@ -422,10 +483,11 @@ class Rescue:
         self.saved_text.set_text("Send this report to your account before restarting." if self.desktop else
                                  "USB session only. Results disappear at shutdown.")
         self.groups.remove_all()
-        for key, name in (("matches","Possible threats"), ("reviews","Review"), ("gaps","Coverage gaps"),
-                          ("reference","Recognized Pop!_OS files"), ("sources","Recognized HearthAV build files")):
+        categories = (("matches","Possible threats"), ("reviews","Review"), ("gaps","Coverage gaps"),
+                      ("reference","Recognized Pop!_OS files"), ("sources","Recognized HearthAV build files"))
+        for key, name in categories:
             self.groups.append(key, f"{name}   /   {d.get(key, 0):,}")
-        self.groups.set_active(next((i for i, k in enumerate(reports.GROUPS) if d.get(k)), 0))
+        self.groups.set_active_id(next((key for key, _ in categories if d.get(key)), "matches"))
         voices.play("match" if d.get("matches") else "scan-stopped" if d["status"] == "cancelled" else
                     "incomplete" if d.get("gaps") or d["status"] != "complete" else
                     "review" if d.get("reviews") else "scan-finished")

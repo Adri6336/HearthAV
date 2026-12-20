@@ -1,23 +1,18 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Desktop setup. GTK stays on the main thread, including during downloads."""
-from pathlib import Path
 import threading
 
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
+from gi.repository import Gdk, GLib, Gtk, Pango
 
 import alloy
 import guard
 import voices
 
 CSS = alloy.STYLE
-
-
-def style(widget, name):
-    widget.get_style_context().add_class(name)
-    return widget
+style = alloy.style
 
 
 def label(text, css="", width=50):
@@ -42,28 +37,24 @@ class Wizard:
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.window = Gtk.Window(title="HearthAV setup")
         self.window.set_name("setup")
-        self.window.set_default_size(720, 410)
+        self.window.set_default_size(720, 360)
         self.window.set_position(Gtk.WindowPosition.CENTER_ALWAYS)
         self.window.connect("delete-event", self.close)
         root = column(0)
         self.window.add(root)
-        brand = style(Gtk.Box(spacing=12), "brand")
         try:
-            icon = GdkPixbuf.Pixbuf.new_from_file_at_scale(
-                str(Path(__file__).parent/"system/hearthav.svg"), 36, 40, True)
-            self.window.set_icon(icon)
-            brand.add(Gtk.Image.new_from_pixbuf(icon))
+            self.window.set_icon_from_file(str(alloy.ICON))
         except GLib.Error:
             pass
-        brand.add(alloy.keep_name(Gtk.Label(label="HEARTHAV")))
-        brand.pack_end(style(Gtk.Label(label=f"ALLOY HEARTH   /   {guard.RELEASE} PREVIEW"), "version"), False, False, 0)
-        root.add(brand)
+        version = style(Gtk.Label(label=f"{guard.RELEASE} PREVIEW"), "edition")
+        root.add(alloy.header("Setup", version))
         root.add(alloy.rail())
-        stage = Gtk.Box(spacing=8)
-        stage.set_border_width(15)
-        stage.pack_start(alloy.shield(132), False, False, 0)
+        stage = Gtk.Box(spacing=12)
+        stage.set_border_width(16)
+        stage.pack_start(alloy.shield(124), False, False, 0)
         panel = style(column(0), "paper")
-        panel.add(label("/ SETUP", "caption"))
+        self.banner = column(0)
+        panel.add(self.banner)
         stage.pack_start(panel, True, True, 0)
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -75,7 +66,6 @@ class Wizard:
         panel.pack_start(scroll, True, True, 0)
         root.pack_start(stage, True, True, 0)
         self.buttons = style(Gtk.Box(spacing=10), "buttons")
-        self.buttons.set_border_width(16)
         root.add(self.buttons)
         self.waiting = threading.Event()
         self.answer = None
@@ -83,30 +73,37 @@ class Wizard:
         self.progress = None
         self.code = 1
         self.busy("Checking your computer…")
-        GLib.timeout_add(100, self.pulse)
 
-    def pulse(self):
-        if self.progress:
-            self.progress.pulse()
-        return True
-
-    def page(self, title):
+    def page(self, title, section):
         self.progress = None
-        self.height = 350
-        for box in (self.body, self.buttons):
+        for box in (self.banner, self.body, self.buttons):
             for child in box.get_children():
                 box.remove(child)
+        self.banner.add(alloy.caption(section))
         self.body.add(label(title, "title", 35))
+
+    def show_page(self):
+        self.window.show_all()
+        self.buttons.set_visible(self.progress is None)
+        display = self.window.get_display()
+        monitor = display.get_monitor_at_window(self.window.get_window())
+        height = self.window.get_child().get_preferred_height_for_width(720).natural_height
+        height = max(height, 360)
+        available = monitor.get_workarea().height if monitor else 0
+        if available > 50:
+            height = min(height, available - 50)
+        self.window.resize(720, height)
 
     def busy(self, text):
         if not self.progress:
-            self.page("Setting up HearthAV")
+            self.page("Setting up HearthAV", "PROGRESS")
             self.detail = label(text)
             self.body.add(self.detail)
             self.progress = Gtk.ProgressBar()
             self.body.add(self.progress)
+            alloy.activity(self.progress, True)
             self.body.add(label("Keep this window open. Downloads can take several minutes.", "sub"))
-            self.window.show_all()
+            self.show_page()
         self.detail.set_text(text)
 
     def close(self, *_):
@@ -136,11 +133,7 @@ class Wizard:
             draw()
             self.pending = True
             self.buttons.set_sensitive(True)
-            self.window.show_all()
-            display = self.window.get_display()
-            monitor = display.get_monitor_at_window(self.window.get_window())
-            limit = monitor.get_workarea().height - 50 if monitor else self.height
-            self.window.resize(720, min(self.height + 90, limit))
+            self.show_page()
 
         GLib.idle_add(show)
         self.waiting.wait()
@@ -152,7 +145,7 @@ class Wizard:
 
     def maintenance(self):
         def draw():
-            self.page("HearthAV is already installed")
+            self.page("HearthAV is already installed", "MAINTENANCE")
             self.body.add(label("Close the app first. Update it, change what runs at sign-in, or remove it. "
                                 "Your history and quarantined files will stay on this computer."))
             self.button("Update or change", "update", "primary")
@@ -162,23 +155,23 @@ class Wizard:
 
     def configure(self, name, steam, available, options, can_pin, installed, had_core):
         def draw():
-            self.page("Choose your protection")
-            self.height = (600 if available else 465) + (35 if can_pin else 0)
+            self.page("Choose your protection", "OPTIONS")
             self.body.add(label(name + "   •   " + ("Close HearthAV before updating." if installed
                                                      else "Find HearthAV in your applications menu."), "sub"))
             full = None
 
             def card(group, title, description):
-                box = style(column(4), "card")
-                choice = Gtk.RadioButton.new_with_label_from_widget(group, title)
-                box.add(choice)
-                detail = label(description, "sub")
-                detail.set_margin_start(24)
-                box.add(detail)
-                self.body.add(box)
+                choice = style(Gtk.RadioButton.new_from_widget(group), "card")
+                choice.get_accessible().set_name(title)
+                choice.get_accessible().set_description(description)
+                text = column(4)
+                text.add(label(title))
+                text.add(label(description, "sub"))
+                choice.add(text)
+                self.body.add(choice)
 
                 def mark(widget):
-                    context = box.get_style_context()
+                    context = widget.get_style_context()
                     (context.add_class if widget.get_active() else context.remove_class)("selected")
                 choice.connect("toggled", mark)
                 mark(choice)
@@ -236,7 +229,8 @@ class Wizard:
             elif error:
                 voices.play("test-failed" if "scanner test failed" in text.lower() else "incomplete")
             self.page("Remove HearthAV?" if remove else "Setup couldn’t finish" if error else
-                      "HearthAV is ready" if action else "HearthAV was removed")
+                      "HearthAV is ready" if action else "HearthAV was removed",
+                      "CONFIRM REMOVAL" if remove else "ERROR" if error else "COMPLETE")
             self.body.add(label(text.removeprefix("Setup stopped. ")))
             if action:
                 self.button(action, True, "remove" if remove else "primary")
