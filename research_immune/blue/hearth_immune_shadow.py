@@ -602,7 +602,7 @@ class ShadowJournal:
                 failed[norm_path] = "shadow_missing"
                 continue
             try:
-                sfd = self._core.open_nosymlink(entry.shadow_path, os.O_RDONLY)
+                sfd = self._core.open_nosymlink(entry.shadow_path, os.O_RDONLY | os.O_NONBLOCK)
                 try:
                     with os.fdopen(sfd, "rb") as sf:
                         clean_bytes = sf.read(HI_MAX_FILE_BYTES + 1)
@@ -702,7 +702,7 @@ class ShadowJournal:
             return False
 
         try:
-            ufd = self._core.open_nosymlink(proof.undo_vault_path, os.O_RDONLY)
+            ufd = self._core.open_nosymlink(proof.undo_vault_path, os.O_RDONLY | os.O_NONBLOCK)
             with os.fdopen(ufd, "rb") as uf:
                 prev_bytes = uf.read(HI_MAX_FILE_BYTES + 1)
         except (HIError, OSError):

@@ -41,6 +41,55 @@ _DEFAULT_BPF_ALLOWLIST: frozenset[str] = frozenset(
     {"systemd", "hearthd", "hearth_lsm", "hearth_probe", "cgroup_skb", "sd_devices"}
 )
 
+_CLEAN_PKG_STATUSES: frozenset[str] = frozenset(
+    {"ok", "clean", "verified", "unchanged", ""}
+)
+
+_CRITICAL_CORE_BINARY_PATTERNS: tuple[str, ...] = (
+    "/usr/bin/sudo",
+    "/bin/login",
+    "/usr/bin/login",
+    "/usr/sbin/sshd",
+    "/usr/bin/pkexec",
+    "/usr/lib/polkit-1/polkitd",
+    "/lib/x86_64-linux-gnu/ld-linux",
+    "/lib64/ld-linux",
+    "/usr/lib/x86_64-linux-gnu/ld-linux",
+    "/lib/x86_64-linux-gnu/libc.so",
+    "/usr/lib/x86_64-linux-gnu/libc.so",
+)
+
+_CANONICAL_PERSIST_MOUNT_SUFFIXES: tuple[str, ...] = (
+    "/.config/autostart",
+    "/.config/systemd/user",
+    "/.local/share/dbus-1/services",
+    "/.ssh",
+    "/.mozilla/native-messaging-hosts",
+    "/.config/google-chrome/NativeMessagingHosts",
+    "/.config/chromium/NativeMessagingHosts",
+    "/etc/cron.d",
+    "/etc/cron.hourly",
+    "/etc/cron.daily",
+    "/etc/cron.weekly",
+    "/etc/cron.monthly",
+    "/var/spool/cron/crontabs",
+    "/etc/systemd/system",
+    "/etc/systemd/system-generators",
+    "/etc/ld.so.preload",
+    "/etc/pam.d",
+    "/etc/udev/rules.d",
+    "/etc/apt/apt.conf.d",
+    "/etc/dnf/plugins",
+    "/etc/polkit-1/rules.d",
+)
+
+
+def _is_critical_core_binary(bin_path: str) -> bool:
+    for pat in _CRITICAL_CORE_BINARY_PATTERNS:
+        if bin_path == pat or bin_path.startswith(pat):
+            return True
+    return False
+
 
 class PostHealVerifier:
     """Runs 6 independent verification checks and enforces 0.0% False Clean Rate."""
@@ -76,6 +125,7 @@ class PostHealVerifier:
         self._boot_hashes: dict[str, str] = {}
         self._baseline_bpf_pinned: set[str] = set()
         self._baseline_lkms: set[str] = set()
+        self._baseline_host_mounts: set[str] = set()
         self._attestation_captured = False
 
     def _hash_file_safe(self, path: Path) -> str | None:
@@ -134,6 +184,68 @@ class PostHealVerifier:
         except OSError:
             return None
 
+    def _scan_direct_bind_mounts(self) -> list[str]:
+        """Audit self.mountinfo_path directly for bind-mount cloaks over persistence vectors."""
+        if not self.mountinfo_path.exists():
+            return []
+
+        if self.persist_healer is not None:
+            if self.mountinfo_path == self.persist_healer.mountinfo_path:
+                return self.persist_healer._scan_bind_mounts()
+            # Verifier has a distinct mountinfo_path from persist_healer: check it too
+            orig_mi = self.persist_healer.mountinfo_path
+            try:
+                self.persist_healer.mountinfo_path = self.mountinfo_path
+                return self.persist_healer._scan_bind_mounts()
+            finally:
+                self.persist_healer.mountinfo_path = orig_mi
+
+        flagged: list[str] = []
+        is_custom_mi = self.mountinfo_path != Path("/proc/self/mountinfo")
+        # When running in a sandboxed verifier (proc_root != /proc) without a
+        # persist_healer or injected mountinfo_path, do not scan unrelated host mounts.
+        if not is_custom_mi and self.proc_root != Path("/proc"):
+            return flagged
+
+        try:
+            lines = self.mountinfo_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            return flagged
+
+        for line in lines:
+            stripped = line.strip()
+            if not stripped:
+                continue
+            left_part, sep, right_part = stripped.partition(" - ")
+            parts = left_part.split()
+            if len(parts) < 5:
+                continue
+            mount_root = parts[3].replace("\\040", " ")
+            mount_point = parts[4].replace("\\040", " ").rstrip("/") or "/"
+            if mount_point == "/":
+                continue
+            if not is_custom_mi and mount_point in self._baseline_host_mounts:
+                continue
+            fs_parts = right_part.split() if sep else []
+            fstype = fs_parts[0] if len(fs_parts) >= 1 else ""
+            mount_source = fs_parts[1] if len(fs_parts) >= 2 else ""
+
+            matched = any(
+                mount_point.endswith(sfx) or (sfx + "/") in mount_point
+                for sfx in _CANONICAL_PERSIST_MOUNT_SUFFIXES
+            )
+            if not matched and is_custom_mi and mount_point.endswith("/.config"):
+                if (
+                    fstype in ("tmpfs", "ramfs", "overlay")
+                    or mount_root.startswith(("/tmp", "/dev/shm", "/var/tmp"))
+                    or mount_source.startswith(("/tmp", "/dev/shm", "/var/tmp"))
+                ):
+                    matched = True
+
+            if matched and mount_point not in flagged:
+                flagged.append(mount_point)
+        return flagged
+
     def capture_clean_attestation(self) -> dict[str, Any]:
         """Records reference /boot hashes, loaded LKM set, BPF set, and package hashes."""
         self._boot_hashes = self._scan_boot_hashes()
@@ -143,6 +255,15 @@ class PostHealVerifier:
             self._baseline_lkms = set(proc_mods)
             if self.lkm_allowlist is None:
                 self.lkm_allowlist = set(proc_mods)
+        if self.mountinfo_path == Path("/proc/self/mountinfo") and self.mountinfo_path.exists():
+            try:
+                self._baseline_host_mounts = {
+                    line.split()[4].replace("\\040", " ").rstrip("/") or "/"
+                    for line in self.mountinfo_path.read_text(encoding="utf-8", errors="replace").splitlines()
+                    if len(line.split()) >= 5
+                }
+            except OSError:
+                pass
         self._attestation_captured = True
         return {
             "boot_hashes": dict(self._boot_hashes),
@@ -329,8 +450,12 @@ class PostHealVerifier:
         # ------------------------------------------------------------------
         # Check 4: 16-Vector Persistence Zero-Diff & Baseline Integrity Check
         # ------------------------------------------------------------------
+        flagged_mounts_seen: set[str] = set()
         if self.persist_healer is not None:
-            if self.persist_healer._baseline_files and not self.persist_healer.verify_baseline_integrity():
+            if (
+                self.persist_healer._baseline_files
+                or self.persist_healer._expected_raw_digest is not None
+            ) and not self.persist_healer.verify_baseline_integrity():
                 findings.append(
                     VerifyFinding(
                         code="BASELINE_POISONED",
@@ -344,6 +469,7 @@ class PostHealVerifier:
                 dpath = str(d.get("path", ""))
                 kind = str(d.get("kind", ""))
                 if kind == "bind_mount_cloak":
+                    flagged_mounts_seen.add(dpath)
                     persistence_residuals.append(dpath)
                     findings.append(
                         VerifyFinding(
@@ -368,6 +494,21 @@ class PostHealVerifier:
                             artifact=dpath,
                         )
                     )
+
+        # Direct mountinfo bind-mount cloak audit (covers injected mountinfo_path
+        # even if persist_healer is None or points at a different mountinfo)
+        for cloak_mp in self._scan_direct_bind_mounts():
+            if cloak_mp not in flagged_mounts_seen:
+                flagged_mounts_seen.add(cloak_mp)
+                persistence_residuals.append(cloak_mp)
+                findings.append(
+                    VerifyFinding(
+                        code="BIND_MOUNT_CLOAK",
+                        severity=TrustLevel.L3,
+                        detail=f"Suspicious bind-mount cloaking persistence path: {cloak_mp}",
+                        artifact=cloak_mp,
+                    )
+                )
 
         # ------------------------------------------------------------------
         # Check 5: Kernel / eBPF / LKM / Boot L3 & L4 Trust-Boundary Audit
@@ -474,12 +615,18 @@ class PostHealVerifier:
             for bin_path, status_or_hash in sorted(pkg_integrity_results.items()):
                 norm_val = str(status_or_hash).strip().lower()
                 exp_hash = self.trusted_manifest.get(bin_path)
-                is_bad = (
-                    norm_val in ("tampered", "mismatch", "corrupt", "failed", "modified", "missing")
-                    or (exp_hash is not None and norm_val != exp_hash.lower() and norm_val != "ok")
-                )
-                if is_bad:
-                    sev = TrustLevel.L3 if not verifier_db_ok else TrustLevel.L2
+                if exp_hash is not None:
+                    is_clean = (norm_val == exp_hash.lower()) or (
+                        norm_val in _CLEAN_PKG_STATUSES
+                    )
+                else:
+                    is_clean = norm_val in _CLEAN_PKG_STATUSES
+                if not is_clean:
+                    sev = (
+                        TrustLevel.L3
+                        if (not verifier_db_ok or _is_critical_core_binary(bin_path))
+                        else TrustLevel.L2
+                    )
                     findings.append(
                         VerifyFinding(
                             code="PKG_BINARY_TAMPER",
