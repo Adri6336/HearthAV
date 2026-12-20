@@ -22,7 +22,7 @@ const FAST: Duration = Duration::from_millis(5);
 // Leave a scheduling and reply margin inside the 50 ms target.
 const LIMIT: Duration = Duration::from_millis(45);
 
-fn nonblocking(fd: &OwnedFd) -> io::Result<()> {
+pub(super) fn nonblocking(fd: &OwnedFd) -> io::Result<()> {
     // SAFETY: these are newly created sockets, with no other status flags.
     if unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) } != 0 {
         return Err(io::Error::last_os_error());
@@ -160,6 +160,7 @@ struct Watch {
     parent: OwnedFd,
     groups: Vec<Group>,
     policy: policy::Policy,
+    lost_findings: BTreeSet<u32>,
     metrics: Snapshot,
     queue: VecDeque<Pending>,
     serial: u64,
@@ -216,6 +217,28 @@ impl Watch {
         Ok(())
     }
 
+    fn telemetry_for(&self, uid: u32) -> bool {
+        self.metrics.telemetry && !self.lost_findings.contains(&uid)
+    }
+
+    fn report(&mut self, event: Review, tier: u8, denied: bool) -> Result<()> {
+        let finding = Message::Finding {
+            event,
+            tier,
+            denied,
+        };
+        if let Err(error) = ipc::send(&self.parent, &serde_json::to_vec(&finding)?, None) {
+            if error.kind() != io::ErrorKind::WouldBlock {
+                return Err(error.into());
+            }
+            // A fresh daemon heartbeat cannot restore a lost local audit.
+            // Demote subsequent heuristics for this account and generation.
+            self.lost_findings.insert(event.uid);
+            self.count(event.uid).overflows += 1;
+        }
+        Ok(())
+    }
+
     fn finish(&mut self, item: Pending, result: Option<Evidence>) -> Result<u64> {
         let Pending {
             seq,
@@ -240,12 +263,11 @@ impl Watch {
         // the kernel has accepted this exact permission reply.
         let mut trial = (group.mode == Mode::Enforce && matches!(evidence, Evidence::High { .. }))
             .then(|| self.policy.clone());
-        let decision = trial.as_mut().unwrap_or(&mut self.policy).decide(
-            event,
-            group.mode,
-            self.metrics.telemetry,
-            evidence,
-        );
+        let healthy = self.telemetry_for(uid);
+        let decision = trial
+            .as_mut()
+            .unwrap_or(&mut self.policy)
+            .decide(event, group.mode, healthy, evidence);
         let elapsed = request.opened.elapsed();
         let delivered = request.answer(group, decision.deny && elapsed < LIMIT)?;
         if !delivered || elapsed >= LIMIT || evidence == Evidence::Incomplete {
@@ -265,17 +287,7 @@ impl Watch {
         if decision.tier >= 2 {
             m.denied += u64::from(decision.deny);
             m.reviews += u64::from(!decision.deny);
-            let finding = Message::Finding {
-                event,
-                tier: decision.tier,
-                denied: decision.deny,
-            };
-            if let Err(error) = ipc::send(&self.parent, &serde_json::to_vec(&finding)?, None) {
-                if error.kind() != io::ErrorKind::WouldBlock {
-                    return Err(error.into());
-                }
-                self.count(uid).overflows += 1;
-            }
+            self.report(event, decision.tier, decision.deny)?;
         }
         Ok(if evidence == Evidence::Clear { seq } else { 0 })
     }
@@ -338,6 +350,7 @@ pub(super) fn run(parent: OwnedFd, cfg: Config, healthy: bool) -> Result<()> {
         parent,
         groups,
         policy: policy::Policy::default(),
+        lost_findings: BTreeSet::new(),
         metrics: Snapshot {
             counters,
             telemetry: healthy,
@@ -403,8 +416,11 @@ pub(super) fn run(parent: OwnedFd, cfg: Config, healthy: bool) -> Result<()> {
             let (bytes, _) = ipc::receive(&state.parent, false)?;
             match serde_json::from_slice(&bytes)? {
                 Command::Pulse(healthy) => {
-                    state.metrics.telemetry = healthy;
                     last_pulse = Instant::now();
+                    if state.metrics.telemetry != healthy {
+                        state.metrics.telemetry = healthy;
+                        state.publish()?;
+                    }
                 }
                 Command::Reverse(id) => {
                     state.policy.reverse(id, now());
@@ -468,23 +484,75 @@ mod tests {
         })
     }
 
-    #[test]
-    fn hung_scanner_releases_every_waiter_and_late_results_do_not_transfer() -> Result<()> {
-        let (parent, _other) = ipc::gate::channel()?;
+    fn fixture() -> Result<(Watch, OwnedFd, OwnedFd)> {
+        let (parent, other) = ipc::gate::channel()?;
+        nonblocking(&parent)?;
         let (fd, replies) = ipc::gate::channel()?;
         let group = Group {
             uid: 1200,
             mode: Mode::Enforce,
             fd,
         };
-        let mut state = Watch {
+        let state = Watch {
             parent,
             groups: vec![group],
             policy: policy::Policy::default(),
-            metrics: Snapshot::default(),
+            lost_findings: BTreeSet::new(),
+            metrics: Snapshot {
+                telemetry: true,
+                ..Default::default()
+            },
             queue: VecDeque::new(),
             serial: 0,
         };
+        Ok((state, other, replies))
+    }
+
+    #[test]
+    fn dropped_findings_demote_heuristics_for_one_account_until_restart() -> Result<()> {
+        let (mut state, _unread, _replies) = fixture()?;
+        let event = pending(1, Instant::now())?.event;
+        // Leave the peer unread and fill the real nonblocking socket.
+        // Stop as soon as the first report would block.
+        assert!(state.telemetry_for(event.uid));
+        for _ in 0..8192 {
+            state.report(event, 2, false)?;
+            if !state.telemetry_for(event.uid) {
+                break;
+            }
+        }
+        assert_eq!(state.count(event.uid).overflows, 1);
+        state.metrics.telemetry = false;
+        assert!(!state.telemetry_for(1201));
+        state.metrics.telemetry = true;
+        assert!(state.telemetry_for(1201));
+        let healthy = state.telemetry_for(event.uid);
+        assert!(!healthy);
+        for dual in [false, true] {
+            let high = Evidence::High {
+                rule: [1; 32],
+                content: [2; 32],
+                dual,
+            };
+            assert!(
+                state
+                    .policy
+                    .decide(event, Mode::Enforce, healthy, high)
+                    .demoted
+            );
+        }
+        assert!(
+            state
+                .policy
+                .decide(event, Mode::Enforce, healthy, Evidence::TestSignature)
+                .deny
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn hung_scanner_releases_every_waiter_and_late_results_do_not_transfer() -> Result<()> {
+        let (mut state, _other, replies) = fixture()?;
         for seq in 1..=MAX_PENDING {
             state
                 .queue

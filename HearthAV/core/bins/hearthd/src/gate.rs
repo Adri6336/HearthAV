@@ -158,7 +158,60 @@ struct Link {
     fd: OwnedFd,
     authenticated: bool,
     seen: Instant,
-    sent: Instant,
+    sent: Option<(Instant, bool)>,
+}
+
+impl Link {
+    /// Health changes must not wait for the next watchdog heartbeat.
+    fn pulse(&mut self, healthy: bool) -> Result<()> {
+        if self.authenticated
+            && self
+                .sent
+                .is_none_or(|(at, old)| old != healthy || at.elapsed() >= PERIOD)
+        {
+            ipc::send(
+                &self.fd,
+                &serde_json::to_vec(&Command::Pulse(healthy))?,
+                None,
+            )?;
+            self.sent = Some((Instant::now(), healthy));
+        }
+        Ok(())
+    }
+}
+
+/// Reviews share the daemon advisory budget. Keep denials separately
+/// bounded so a stream of advisories cannot suppress their audit records.
+#[derive(Default)]
+struct Audit {
+    denials: Option<LedgerLimiter>,
+    flushed: Option<Instant>,
+}
+
+impl Audit {
+    fn budget<'a>(
+        &'a mut self,
+        reviews: &'a mut LedgerLimiter,
+        denied: bool,
+    ) -> &'a mut LedgerLimiter {
+        if denied {
+            self.denials.get_or_insert_with(LedgerLimiter::new)
+        } else {
+            reviews
+        }
+    }
+
+    fn flush(&mut self, at: Instant, record: impl FnMut(Option<u32>, u64)) {
+        if let Some(denials) = &mut self.denials {
+            if self
+                .flushed
+                .is_none_or(|last| at.saturating_duration_since(last) >= PERIOD * 2)
+            {
+                denials.flush(record);
+                self.flushed = Some(at);
+            }
+        }
+    }
 }
 
 /// Sequence packets are sent only after checking SO_PEERCRED. Neither
@@ -173,6 +226,7 @@ pub(super) struct Gate {
     stats: Snapshot,
     warned: BTreeSet<u32>,
     started: Option<Instant>,
+    audit: Audit,
 }
 
 impl Gate {
@@ -224,11 +278,14 @@ impl Gate {
     fn healthy(&self, uid: u32) -> bool {
         self.active()
             && self.stats.counters.get(&uid).is_some_and(|m| m.healthy())
-            && self
-                .config
-                .accounts
-                .get(&uid)
-                .is_some_and(|a| a.mode == Mode::Shadow || self.stats.telemetry)
+            && self.config.accounts.get(&uid).is_some_and(|a| {
+                a.mode == Mode::Shadow
+                    || (self.stats.telemetry
+                        && self
+                            .peer
+                            .as_ref()
+                            .is_some_and(|p| matches!(p.sent, Some((_, true)))))
+            })
     }
 
     /// Managed readiness also checks the current root-owned policy. A
@@ -306,6 +363,21 @@ impl Gate {
         Ok("queued".to_owned())
     }
 
+    fn disconnect(&mut self) {
+        self.peer = None;
+        self.stats.warm = false;
+    }
+
+    fn signal(&mut self, healthy: bool) {
+        if let Some(peer) = self.peer.as_mut() {
+            if peer.seen.elapsed() >= STALE || peer.pulse(healthy).is_err() {
+                // A companion that cannot receive loss information must
+                // release its permission groups and reconnect.
+                self.disconnect();
+            }
+        }
+    }
+
     fn receive(&mut self, healthy: bool, out: &mut Vec<(Review, u8, bool)>) -> Result<()> {
         if self.peer.is_none() {
             let Some(listener) = &self.listener else {
@@ -318,13 +390,14 @@ impl Gate {
                 fd,
                 authenticated: false,
                 seen: Instant::now(),
-                sent: Instant::now(),
+                sent: None,
             });
         }
         let peer = self.peer.as_mut().ok_or("lost gate peer")?;
         if peer.seen.elapsed() >= STALE {
             return Err("stale gate connection".into());
         }
+        peer.pulse(healthy)?;
         for _ in 0..16 {
             let mut p = libc::pollfd {
                 fd: peer.fd.as_raw_fd(),
@@ -341,12 +414,7 @@ impl Gate {
                     return Err("gate generation mismatch".into());
                 }
                 peer.authenticated = true;
-                ipc::send(
-                    &peer.fd,
-                    &serde_json::to_vec(&Command::Pulse(healthy))?,
-                    None,
-                )?;
-                peer.sent = Instant::now();
+                peer.pulse(healthy)?;
                 continue;
             }
             match serde_json::from_slice::<Message>(&bytes)? {
@@ -398,27 +466,23 @@ impl Gate {
                 }
             }
         }
-        if peer.authenticated && peer.sent.elapsed() >= PERIOD {
-            ipc::send(
-                &peer.fd,
-                &serde_json::to_vec(&Command::Pulse(healthy))?,
-                None,
-            )?;
-            peer.sent = Instant::now();
-        }
         Ok(())
     }
 }
 
 impl Host {
+    pub(super) fn signal_gate_health(&mut self) {
+        self.gate.signal(!self.degraded);
+    }
+
     pub(super) fn drain_gate(&mut self, limiter: &mut LedgerLimiter) -> (bool, Vec<Review>) {
         let mut notices = Vec::new();
         if self.gate.receive(!self.degraded, &mut notices).is_err() {
-            self.gate.peer = None;
-            self.gate.stats.warm = false;
+            self.gate.disconnect();
         }
         let mut dirty = false;
         let mut reviews = Vec::new();
+        let mut audit = std::mem::take(&mut self.gate.audit);
         for (event, tier, denied) in notices {
             let rule = if denied { "gate.denied" } else { "gate.review" };
             if !denied {
@@ -428,7 +492,7 @@ impl Host {
                 client.push(rule, event.pid);
             }
             dirty |= self.record_ledger_limited(
-                limiter,
+                audit.budget(limiter, denied),
                 event.uid,
                 rule,
                 json!({
@@ -436,6 +500,16 @@ impl Host {
                 }),
             );
         }
+        if audit.denials.is_some() {
+            audit.flush(Instant::now(), |uid, suppressed| {
+                dirty |= self.record_ledger(
+                    "coverage.rate_limited",
+                    json!({"uid":uid,"suppressed":suppressed}),
+                );
+            });
+        }
+        self.gate.audit = audit;
+        self.signal_gate_health();
         if self.gate.configured && self.coverage != "safe" {
             let active = self.gate.active();
             let warn = self
@@ -549,7 +623,7 @@ mod tests {
         gate.peer = Some(Link {
             fd,
             authenticated: false,
-            sent: Instant::now(),
+            sent: None,
             seen: Instant::now(),
         });
         let mut results = Vec::new();
@@ -630,6 +704,86 @@ mod tests {
     }
 
     #[test]
+    fn health_changes_reach_the_companion_before_the_next_heartbeat() -> Result<()> {
+        let (fd, other) = ipc::gate::channel()?;
+        watch::nonblocking(&other)?;
+        let mut gate = Gate {
+            configured: true,
+            config: Config::parse("1000 enforce /home/alex/Downloads", &[1000])?,
+            peer: Some(Link {
+                fd,
+                authenticated: true,
+                sent: Some((Instant::now(), true)),
+                seen: Instant::now(),
+            }),
+            stats: Snapshot {
+                warm: true,
+                telemetry: true,
+                counters: BTreeMap::from([(1000, Counters::default())]),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert!(gate.healthy(1000));
+        gate.signal(false);
+        let (bytes, _) = ipc::receive(&other, false)?;
+        assert!(matches!(
+            serde_json::from_slice(&bytes)?,
+            Command::Pulse(false)
+        ));
+        assert!(gate.active() && !gate.healthy(1000));
+        // A status already queued by the watcher cannot override a
+        // newly signalled loss, or trigger duplicate heartbeat traffic.
+        ipc::send(
+            &other,
+            &serde_json::to_vec(&Message::Status(gate.stats.clone()))?,
+            None,
+        )?;
+        gate.receive(false, &mut Vec::new())?;
+        assert!(!gate.healthy(1000));
+        assert!(
+            matches!(ipc::receive(&other, false), Err(e) if e.kind() == io::ErrorKind::WouldBlock)
+        );
+        gate.signal(true);
+        let (bytes, _) = ipc::receive(&other, false)?;
+        assert!(matches!(
+            serde_json::from_slice(&bytes)?,
+            Command::Pulse(true)
+        ));
+        drop(other);
+        gate.signal(false);
+        assert!(!gate.active());
+        assert!(gate.peer.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn advisory_saturation_cannot_consume_the_bounded_denial_audit() {
+        let at = Instant::now();
+        let mut reviews = LedgerLimiter::new();
+        let mut audit = Audit::default();
+        for _ in 0..LedgerLimiter::BURST {
+            assert!(audit.budget(&mut reviews, false).allow(1000, at).0);
+        }
+        assert!(!audit.budget(&mut reviews, false).allow(1000, at).0);
+        for _ in 0..LedgerLimiter::BURST {
+            assert!(audit.budget(&mut reviews, true).allow(1000, at).0);
+        }
+        assert!(!audit.budget(&mut reviews, true).allow(1000, at).0);
+        assert!(audit.budget(&mut reviews, true).allow(1200, at).0);
+        let mut summary = Vec::new();
+        audit.flush(at, |uid, n| summary.push((uid, n)));
+        assert_eq!(summary, [(Some(1000), 1)]);
+        assert!(!audit.budget(&mut reviews, true).allow(1000, at).0);
+        audit.flush(at + PERIOD, |uid, n| summary.push((uid, n)));
+        assert_eq!(summary.len(), 1);
+        audit.flush(at + PERIOD * 2, |uid, n| summary.push((uid, n)));
+        assert_eq!(summary.len(), 2);
+        reviews.flush(|uid, n| summary.push((uid, n)));
+        assert_eq!(summary, [(Some(1000), 1); 3]);
+    }
+
+    #[test]
     fn reject_wrong_generation_unknown_uids_and_shadow_denials() -> Result<()> {
         let mut gate = Gate {
             configured: true,
@@ -640,7 +794,7 @@ mod tests {
         gate.peer = Some(Link {
             fd,
             authenticated: false,
-            sent: Instant::now(),
+            sent: None,
             seen: Instant::now(),
         });
         let mut results = Vec::new();
