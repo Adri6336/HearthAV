@@ -40,14 +40,53 @@ def run(*args, timeout=10, **kwargs):
                           stderr=subprocess.DEVNULL, timeout=timeout, check=True, **kwargs).stdout
 
 
+def defense_policies(extra, accounts):
+    """Validate the same bounded, static rosters used by the live daemon."""
+    wall = extra.get("wall", "off\n")
+    require(wall in ("off\n", "shadow\n", "autonomous\n", "strict\n"), "Invalid HearthWall mode")
+    if "wall-neighbors" in extra:
+        require(wall != "off\n", "Neighbor pins require HearthWall")
+        seen = set()
+        for line in extra["wall-neighbors"].splitlines():
+            parts = line.split(" ")
+            require(len(parts) == 3, "Expected a neighbor interface, address and MAC")
+            name, ip, mac = parts
+            require(re.fullmatch(r"[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,14}", name) and name != "lo"
+                    and "%" not in ip, "Invalid neighbor interface")
+            addr = ipaddress.ip_address(ip)
+            require(not (addr.is_loopback or addr.is_unspecified or addr.is_multicast
+                         or getattr(addr, "ipv4_mapped", None) or str(addr) == "255.255.255.255")
+                    and (name, addr) not in seen, "Invalid or duplicate neighbor address")
+            require(re.fullmatch(r"(?:[a-fA-F0-9]{2}:){5}[a-fA-F0-9]{2}", mac)
+                    and not int(mac[:2], 16) & 1 and mac != "00:00:00:00:00:00", "Invalid neighbor MAC")
+            seen.add((name, addr))
+    if "gate" in extra:
+        scopes, modes = set(), {}
+        for line in extra["gate"].splitlines():
+            parts = line.split(" ", 2)
+            require(len(parts) == 3 and guard.CORE_UID.fullmatch(parts[0]), "Invalid HearthGate account")
+            token, mode, path = parts
+            uid = int(token)
+            require(uid in accounts and path.startswith(f"/home/{accounts[uid]}/")
+                    and mode in ("shadow", "enforce") and modes.setdefault(uid, mode) == mode,
+                    "Use one HearthGate mode per enrolled account and only that account’s home")
+            directories = path.split("/")[3:]
+            require(1 <= len(directories) <= 12 and path == path.strip()
+                    and all(p not in ("", ".", "..") and len(p) <= 255 for p in directories)
+                    and path not in scopes and len(scopes) < 64, "Invalid or duplicate HearthGate directory")
+            scopes.add(path)
+
+
 def policy(raw, accounts):
     doc = gen.decode(raw, ("format", "kernel", "distribution", "firewall", "listeners", "readers",
                            "accounts", "configuration"))
     extra = doc["configuration"]
-    require(type(extra) is dict and extra.keys() <= {"upgrade.pub", "zones", "apps", "journal", "feed"}
+    require(type(extra) is dict and extra.keys() <= {"upgrade.pub", "zones", "apps", "journal", "feed",
+                                                  "wall", "wall-neighbors", "gate"}
             and all(type(data) is str and data.endswith("\n") and data.isascii() and 1 < len(data) <= 4096
                     and all(ch == "\n" or 32 <= ord(ch) <= 126 for ch in data) for data in extra.values()),
             "Include only reviewed, bounded configuration files in the signed policy")
+    defense_policies(extra, accounts)
     if "upgrade.pub" in extra:
         require(gen.digest(extra["upgrade.pub"][:-1]), "Invalid upgrade approval key")
     if "journal" in extra:
@@ -423,6 +462,9 @@ def live(identity, accounts, doc, info, *, probes):
     require(guard.managed_roster() == accounts, "Enrollment changed")
     issues = guard.managed_service_issues(accounts, identity)
     require(not issues, "Check scanner and verifier health: "+", ".join(issues))
+    if "gate" in doc["configuration"]:
+        require(run(SYSTEMCTL, "is-active", "hearth-gate.service") == b"active\n",
+                "Check the enrolled execution scanner")
     timers = [u for u in unit_names(accounts) if u.endswith(".timer")]
     timer_states = run(SYSTEMCTL, "is-active", *timers).splitlines()
     require(timer_states == [b"active"]*len(timers), "Start the independent verification timer for every account")
