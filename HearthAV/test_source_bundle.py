@@ -25,6 +25,8 @@ class PortableReport(unittest.TestCase):
         gi = SimpleNamespace(require_version=Mock(), repository=repository) if loader else None
         with patch.dict(sys.modules, {"gi": gi, "gi.repository": repository}), \
                 patch("ctypes.CDLL") as libc, patch.object(portable, "seccomp_mode", return_value=0), \
+                patch.object(portable, "memory_snapshot",
+                             return_value={"available_mib": 4096, "visible_cgroup_max_mib": None}), \
                 patch.object(Path, "is_dir", return_value=True), \
                 patch.object(portable.shutil, "which", return_value=None):
             libc.return_value.syscall.return_value = 3

@@ -105,6 +105,8 @@ def dependencies():
     # own startup checks when only the ABI query was inconclusive.
     if info["landlock_abi"] is None:
         print(portable.UNCONFIRMED_ABI, file=sys.stderr)
+    for advice in portable.runtime_advice(portable.runtime_snapshot()):
+        print(advice, file=sys.stderr)
     require(run("/usr/bin/dpkg", "--print-architecture") == package.ARCH, "Requires a matching native package.")
     missing = []
     for name, version in package.DEPENDENCIES.items():

@@ -153,11 +153,13 @@ class Wizard:
             self.button("Cancel", None)
         return self.ask(draw)
 
-    def configure(self, name, steam, available, options, can_pin, installed, had_core):
+    def configure(self, name, steam, available, options, can_pin, installed, had_core, *, advice=None):
         def draw():
             self.page("Choose your protection", "OPTIONS")
             self.body.add(label(name + "   •   " + ("Close HearthAV before updating." if installed
                                                      else "Find HearthAV in your applications menu."), "sub"))
+            if advice:
+                self.body.add(label(advice, "hint"))
             full = None
 
             def card(group, title, description):

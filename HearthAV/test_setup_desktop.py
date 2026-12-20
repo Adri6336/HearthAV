@@ -359,6 +359,9 @@ class Install(unittest.TestCase):
                         patch.multiple(setup, APP=self.app, SHORTCUT=self.entry),
                         patch.object(steam, "DATABASE", self.app.parent/"hearthav-definitions"),
                         patch.object(setup, "preflight", return_value=("apt", "Test Linux")),
+                        patch.object(setup.portable, "runtime_snapshot",
+                                     return_value=dict(proc_self_fd=True, seccomp_mode=2, memory={
+                                         "available_mib": 4096, "visible_cgroup_max_mib": None})),
                         patch.object(setup, "executable", return_value=True),
                         patch.object(setup, "current_options", return_value=setup.Options()),
                         patch.object(setup, "supported", return_value=False),

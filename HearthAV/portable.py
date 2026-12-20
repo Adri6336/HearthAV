@@ -78,6 +78,68 @@ def seccomp_mode():
     return None
 
 
+def memory_snapshot():
+    """Observe available RAM and visible v2 ceilings separately. Neither reserves memory."""
+    available = ceiling = None
+    try:
+        rows = [row.split() for row in Path("/proc/meminfo").read_text().splitlines()
+                if row.startswith("MemAvailable:")]
+        if (len(rows) == 1 and len(rows[0]) == 3 and rows[0][2] == "kB"
+                and re.fullmatch("[0-9]{1,20}", rows[0][1])):
+            available = int(rows[0][1]) // 1024
+    except (OSError, ValueError):
+        pass
+    try:
+        groups = [line[3:] for line in Path("/proc/self/cgroup").read_text().splitlines()
+                  if line.startswith("0::/")]
+        if len(groups) == 1:
+            relative = Path(groups[0]).relative_to("/")
+            if ".." not in relative.parts and len(relative.parts) <= 64:
+                # The root may itself be inside a namespace. Missing or
+                # unreadable levels cannot establish an unlimited allowance.
+                for part in (relative, *relative.parents):
+                    try:
+                        value = (Path("/sys/fs/cgroup") / part / "memory.max").read_text().strip()
+                    except (OSError, ValueError):
+                        continue
+                    if re.fullmatch("[0-9]{1,20}", value):
+                        mib = int(value) // 1024**2
+                        ceiling = mib if ceiling is None else min(ceiling, mib)
+    except (OSError, ValueError):
+        pass
+    return {"available_mib": available, "visible_cgroup_max_mib": ceiling}
+
+
+def memory_advice(snapshot):
+    # An advisory threshold for small systems. Neither a minimum nor a promise
+    # that the worker, desktop or service will have the caller's allowance.
+    ceiling = snapshot["visible_cgroup_max_mib"]
+    available = snapshot["available_mib"]
+    if ceiling is not None and ceiling <= 1024:
+        observed = f"This process shares a memory limit of about {ceiling} MiB."
+    elif available is None:
+        return "Available RAM is unknown. Check memory and process limits before loading signatures."
+    elif available <= 1024:
+        observed = f"Linux reports about {available} MiB of RAM available."
+    else:
+        return None
+    return observed + " Loading signatures may run out of memory. Close other apps or test with more RAM."
+
+
+def runtime_snapshot():
+    return dict(proc_self_fd=Path("/proc/self/fd").is_dir(), seccomp_mode=seccomp_mode(),
+                memory=memory_snapshot())
+
+
+def runtime_advice(info):
+    notes = []
+    if not info["proc_self_fd"] or info["seccomp_mode"] is None:
+        notes.append("Couldn’t confirm procfs or read the process seccomp mode. Check Linux sandbox support.")
+    if advice := memory_advice(info["memory"]):
+        notes.append(advice)
+    return notes
+
+
 def clamav_metadata():
     tool = shutil.which("pkg-config")
     if tool:
@@ -103,15 +165,13 @@ def report():
         compiler=shutil.which("cc"),
         clamav_pkg_config=clamav_metadata(),
         systemd=Path("/run/systemd/system").is_dir(),
-        proc_self_fd=Path("/proc/self/fd").is_dir(),
-        seccomp_mode=seccomp_mode(),
         gtk=False,
         svg_icon=False,
         signature_directory=None,
         guidance=guidance,
     )
-    if not info["proc_self_fd"] or info["seccomp_mode"] is None:
-        guidance.append("Couldn’t confirm procfs or read the process seccomp mode. Check Linux sandbox support.")
+    info.update(runtime_snapshot())
+    guidance.extend(runtime_advice(info))
     if not info["compiler"]:
         guidance.append("Building locally requires a C compiler available as cc.")
     version = info["clamav_pkg_config"]

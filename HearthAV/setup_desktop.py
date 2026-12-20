@@ -766,8 +766,10 @@ def main(guide, args):
     steam_os = kind == "steam"
     can_pin = desktop_path().parent.is_dir()
     graphical = getattr(guide, "wizard", False) is True
+    advice = "\n".join(portable.runtime_advice(portable.runtime_snapshot())) or None
     if graphical:
-        if not guide.configure(name, steam_os, available, options, can_pin, installed, before.unified):
+        if not guide.configure(name, steam_os, available, options, can_pin, installed, before.unified,
+                               advice=advice):
             return
     elif guide.ui and available:
         selected = guide.edition(options)
@@ -781,8 +783,8 @@ def main(guide, args):
     else:
         packages, plans = native_plan(kind, options.unified)
         details = ("Unified core and file scanner." if options.unified else "File scanner only.")
-        details += (" Background checks start at sign-in." if options.watch else " Background checks are off.")
-        details += " FreshClam automatically updates the list of known threats."
+        details += (" Setup will request background checks at sign-in." if options.watch else " Background checks are off.")
+        details += " Setup will check FreshClam for automatic threat updates."
         if before.unified and not options.unified:
             details += " Setup will remove the unified core and any HearthAV firewall rules."
         if plans or before.unified or options.unified:
@@ -791,8 +793,10 @@ def main(guide, args):
             details += "\nSoftware to install, plus any required extras\n" + ", ".join(packages) + "."
     text = (f"HearthAV {guard.RELEASE} preview for {name}\n\nUse this preview only on a test computer you can reset. "
             "It adds HearthAV to your applications menu for this account.\n\n" + details)
+    if advice:
+        text += "\n\n" + advice
     if args.check:
-        print(text + "\n\nPreview only. No changes made.")
+        print(text + "\n\nPreview only. No changes made. Package availability and the scanner still need testing.")
         return
     if installed:
         text += "\n\nClose HearthAV first. Setup keeps your history and quarantine."

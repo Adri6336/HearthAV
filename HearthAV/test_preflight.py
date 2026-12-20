@@ -2,6 +2,7 @@
 """Read-only installer and portable observations with synthetic machine snapshots."""
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
 import io
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -23,7 +24,7 @@ class Preflight(unittest.TestCase):
         self.addCleanup(stack.close)
         enter = stack.enter_context
         self.files = {"/proc/self/status": "Name:\ttest\nSeccomp:\t2\n"}
-        self.tools = {"/usr/bin/apt-get", "/usr/bin/sudo"}
+        self.tools = {"/usr/bin/apt-get", "/usr/bin/sudo", "/usr/bin/pkexec"}
 
         def read(path):
             if str(path) not in self.files:
@@ -93,6 +94,7 @@ class Preflight(unittest.TestCase):
                 self.assertEqual(report["seccomp_mode"], mode)
                 self.assertIn("self-test", " ".join(report["guidance"]))
         self.files.clear()
+        self.assertIn("procfs", self.guided()[1])
         with patch.object(Path, "is_dir", return_value=False):
             report = portable.report()
             self.assertFalse(report["proc_self_fd"])
@@ -172,6 +174,92 @@ class Preflight(unittest.TestCase):
                 self.assertEqual(status, 0)
                 # Model the wizard agreeing and the terminal prompt declining.
                 self.assertEqual(install.called, wizard)
+        self.tools.add("/usr/bin/pkexec")
+        for wizard in (True, False):
+            self.assertEqual(self.guided(check=False, wizard=wizard)[0], 0)
+        self.assertIn("request administrator approval", self.guided()[1])
+
+    def test_memory_warnings_reach_plans_without_blocking_installation(self):
+        for available, threshold in ((0, True), (566, True), (768, True), (1024, True), (1025, False), (4096, False)):
+            with self.subTest(available=available):
+                self.files["/proc/meminfo"] = f"MemAvailable: {available * 1024} kB\nSwapFree: 0 kB\n"
+                report = portable.report()
+                self.assertEqual(report["memory"]["available_mib"], available)
+                note = portable.memory_advice(report["memory"])
+                self.assertEqual(bool(note), threshold)
+                status, out, _, install = self.guided()
+                self.assertEqual(status, 0)
+                self.assertIn("still need testing", out)
+                install.assert_not_called()
+                status, _, guide, install = self.guided(check=False)
+                self.assertEqual(status, 0)
+                install.assert_not_called()
+                status, _, wizard, install = self.guided(check=False, wizard=True)
+                self.assertEqual(status, 0)
+                self.assertEqual(wizard.configure.call_args.kwargs["advice"], note)
+                install.assert_called_once()
+                if note:
+                    self.assertIn(f"{available} MiB", note)
+                    self.assertIn(note, out)
+                    self.assertIn(note, report["guidance"])
+                    self.assertIn(note, guide.message.call_args.args[0])
+                    with patch.object(installer, "run", return_value=installer.package.ARCH), \
+                            patch.object(installer, "version_of", return_value="present"), \
+                            redirect_stderr(io.StringIO()) as package:
+                        installer.dependencies()
+                    self.assertIn(note, package.getvalue())
+
+    def test_visible_cgroup_limits_remain_distinct_from_available_ram(self):
+        self.files.update({"/proc/meminfo": "MemAvailable: 4194304 kB\n", "/proc/self/cgroup": "0::/user/session",
+                           "/sys/fs/cgroup/memory.max": "max", "/sys/fs/cgroup/user/memory.max": str(768 * 1024**2),
+                           "/sys/fs/cgroup/user/session/memory.max": str(2048 * 1024**2)})
+        self.assertEqual(portable.memory_snapshot(), {"available_mib": 4096, "visible_cgroup_max_mib": 768})
+        self.assertIn("limit of about 768 MiB", self.guided()[1])
+        del self.files["/sys/fs/cgroup/user/session/memory.max"]
+        self.assertIn("768 MiB", self.guided()[1])
+        self.files["/proc/self/cgroup"] = "0::/"
+        self.files["/sys/fs/cgroup/memory.max"] = str(512 * 1024**2)
+        self.assertIn("limit of about 512 MiB", self.guided()[1])
+        for invalid in ("0::/../other", "0::/user\n0::/other", "0::/" + "level/" * 65, "1:memory:/v1"):
+            with self.subTest(group=invalid):
+                self.files["/proc/self/cgroup"] = invalid
+                self.assertIsNone(portable.memory_snapshot()["visible_cgroup_max_mib"])
+
+    def test_missing_or_ambiguous_memory_never_becomes_a_capacity_claim(self):
+        self.files["/proc/self/cgroup"] = "0::/"
+        for row in ("", "2 bytes", "-1 kB", "5", "0 kB\nMemAvailable: 2048 kB", "x kB", "1"*24 + " kB"):
+            self.files["/proc/meminfo"] = "MemAvailable: " + row
+            for limit in ("max", "-1", "unknown"):
+                with self.subTest(row=row, limit=limit):
+                    self.files["/sys/fs/cgroup/memory.max"] = limit
+                    self.assertEqual(portable.memory_snapshot(), {"available_mib": None, "visible_cgroup_max_mib": None})
+        self.files.clear()
+        status, out, _, _ = self.guided()
+        self.assertEqual(status, 0)
+        self.assertIn("RAM is unknown", out)
+        self.assertIn("RAM is unknown", " ".join(portable.report()["guidance"]))
+        self.guided(check=False, wizard=True)[-1].assert_called_once()
+
+    def test_wizard_displays_the_advisory_before_the_install_button(self):
+        self.files["/proc/meminfo"] = "MemAvailable: 512000 kB\n"
+        _, _, guide, _ = self.guided(check=False, wizard=True)
+        choice = guide.configure.call_args
+        note = choice.kwargs["advice"]
+        self.assertIn("500 MiB", note)
+        # Run the actual wizard page builder with inert widgets and no display.
+        libs = {"gi": Mock(), "gi.repository": Mock(), "alloy": Mock(), "voices": Mock()}
+        spec = importlib.util.spec_from_file_location("wizard_fixture", portable.ROOT / "setup_ui.py")
+        ui = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, libs):
+            spec.loader.exec_module(ui)
+            wizard = Mock()
+            wizard.ask.side_effect = lambda draw: draw()
+            with patch.object(ui, "label", side_effect=lambda text, *_: text):
+                ui.Wizard.configure(wizard, *choice.args, **choice.kwargs)
+        calls = wizard.mock_calls
+        advisory = next(i for i, call in enumerate(calls) if call[0] == "body.add" and call.args[0] == note)
+        install = next(i for i, call in enumerate(calls) if call[0] == "button" and call.args[0] == "Install HearthAV")
+        self.assertLess(advisory, install)
 
     def test_development_metadata_is_optional(self):
         self.which.return_value = "/usr/bin/pkg-config"
