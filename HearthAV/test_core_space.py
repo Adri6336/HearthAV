@@ -244,6 +244,30 @@ class GuidedCoreSpace(unittest.TestCase):
                             self.assertRaisesRegex(ValueError, phrase):
                         setup.admin_core(Mock(ui=gui), enable)
 
+    def test_package_and_scheduler_failures_describe_the_right_recovery_step(self):
+        for gui in (False, True):
+            for tool in ("/usr/bin/dnf", "/usr/bin/apt-get", setup.SYSTEMCTL):
+                package = tool != setup.SYSTEMCTL
+                commands = [[tool, "install" if package else "start", "clamav-freshclam"]]
+                with self.subTest(gui=gui, tool=tool):
+                    with patch.object(
+                            setup, "update_plan", return_value=commands) as plan, patch.object(
+                            setup.subprocess, "run", side_effect=OSError(errno.EIO, "Interrupted")) as run, \
+                            self.assertRaises(ValueError) as failure:
+                        setup.prepare_native(Mock(ui=gui), commands)
+                    message = str(failure.exception)
+                    self.assertIn("approval", message)
+                    if package:
+                        self.assertIn("software manager", message)
+                        self.assertIn("space", message)
+                        plan.assert_not_called()
+                    else:
+                        self.assertIn("FreshClam", message)
+                        self.assertNotIn("connection", message)
+                        plan.assert_called_once_with()
+                    self.assertEqual(run.call_count, 1)
+                    self.assertEqual(run.call_args.args[0][-3:], commands[0])
+
 
 if __name__ == "__main__":
     unittest.main()

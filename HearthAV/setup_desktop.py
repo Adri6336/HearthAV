@@ -387,11 +387,14 @@ def prepare_native(guide, commands):
     def authorize(command):
         if command[0] == SYSTEMCTL:
             guide.step("Starting automatic updates for the list of known threats…")
+            problem = ("Linux couldn’t configure automatic threat list updates. Check administrator approval "
+                       "and the FreshClam services before trying again.")
         else:
             guide.step("Getting the software HearthAV needs from your Linux software manager…")
+            problem = ("Your Linux software manager couldn’t finish. Check disk space, your connection and "
+                       "administrator approval. Check for incomplete updates before trying again.")
         auth = ["/usr/bin/pkexec"] if guide.ui else ["/usr/bin/sudo", "--"]
-        run(auth + command, "Linux couldn’t finish that step. Check your connection and administrator approval, "
-                            "then update your system and try setup again.")
+        run(auth + command, problem)
     for command in packages:
         authorize(command)
     # Recheck even without a package transaction. Settings can change while
