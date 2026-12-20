@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Install, update or remove HearthAV for your desktop account."""
 import argparse
+from contextlib import suppress
+import errno
 import grp
 import io
 import json
@@ -551,6 +553,34 @@ def admin_core(guide, enable):
         raise ValueError("Linux couldn’t remove the unified core. Check administrator approval and try again.")
 
 
+def write_new_entry(path, data, *, executable=False):
+    """Keep an incomplete shortcut or service file from blocking the next setup."""
+    with path.open("x+b", buffering=0) as out:
+        fd = out.fileno()
+
+        def unchanged():
+            # The unbuffered descriptor pins this file and records our actual write offset.
+            info = os.fstat(fd)
+            return (info.st_uid == os.getuid() and info.st_nlink == 1
+                    and info.st_size == out.tell() <= len(data)
+                    and os.pread(fd, len(data) + 1, 0) == data[:info.st_size]
+                    and identity(path.lstat()) == identity(info))
+
+        try:
+            if out.write(data) != len(data):
+                raise OSError(errno.EIO, "Incomplete setup entry. Check free space and retry.")
+            if executable:
+                os.fchmod(fd, 0o700)
+            os.fsync(fd)
+            if not unchanged():
+                raise ValueError(f"The file at {path} changed during setup. Review it before continuing.")
+        except BaseException:
+            with suppress(OSError):
+                if unchanged():
+                    path.unlink()
+            raise
+
+
 def watch(enable, *, version=None):
     unit = unit_path()
     problem = "Couldn’t change background checks. Sign in to your desktop and run setup again."
@@ -560,8 +590,7 @@ def watch(enable, *, version=None):
         from scanner import current_definitions
         check_folder(unit.parent)
         unit.parent.mkdir(parents=True, exist_ok=True)
-        with unit.open("x") as out:
-            out.write(WATCH if version is None else version)
+        write_new_entry(unit, (WATCH if version is None else version).encode())
         run([SYSTEMCTL, "--user", "daemon-reload"], problem)
         run([SYSTEMCTL, "--user", "enable", "--now", UNIT], problem)
         # Wait for the actual scanner, not just a successful service start.
@@ -628,10 +657,7 @@ def change_icon(enable, steam_os):
     icon = desktop_path()
     if enable:
         check_folder(icon.parent)
-        contents = shortcut(steam_os).encode("utf-8")
-        with icon.open("xb") as out:
-            out.write(contents)
-        icon.chmod(0o700)
+        write_new_entry(icon, shortcut(steam_os).encode("utf-8"), executable=True)
     else:
         current = icon_is_steam()
         if steam_os is not None and current != steam_os:

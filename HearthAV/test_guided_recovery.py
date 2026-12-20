@@ -242,3 +242,70 @@ class GuidedRecovery(unittest.TestCase):
             self.assertTrue(setup.steam.DATABASE.is_dir())
             self.assertEqual(self.perform()[0], 0)
             self.assertEqual(setup.current_options(setup.existing()), setup.Options())
+
+    def test_short_entry_writes_restore_previous_choice_and_allow_retry(self):
+        original = Path.open
+        for upgrade in (False, True):
+            for role in ("icon", "unit"):
+                for short in (False, True):
+                    with self.subTest(upgrade=upgrade, role=role, short=short), self.fixture(
+                            installed=upgrade, options=setup.Options(True, True, False)):
+                        self.guide.ui = self.guide.wizard = True
+
+                        def choose(name, steam, available, options, *args, **kwargs):
+                            options.desktop = True
+                            return True
+
+                        self.guide.configure.side_effect = choose
+                        target = self.icon if role == "icon" else self.unit
+                        writes = []
+
+                        def opened(path, mode="r", *args, **kwargs):
+                            out = original(path, mode, *args, **kwargs)
+                            if path == target and "x" in mode and not writes:
+                                write = out.write
+
+                                def full(data):
+                                    writes.append(path)
+                                    count = write(data[:3])
+                                    if short:
+                                        return count
+                                    raise OSError(errno.ENOSPC, "Full home")
+                                out.write = full
+                            return out
+
+                        with patch.object(Path, "open", new=opened):
+                            code, text = self.perform()
+                        self.assertEqual(writes, [target])
+                        self.assertEqual(code, 1)
+                        self.assertNotIn("passed its test", text)
+                        self.assertFalse(self.icon.exists())
+                        if upgrade:
+                            self.previous_intact()
+                        else:
+                            self.assertFalse(setup.existing() or self.unit.exists())
+                        self.assertEqual(self.perform()[0], 0)
+                        self.assertEqual(setup.current_options(setup.existing()), setup.Options(True, True, True))
+                        self.assertEqual(self.unit.read_bytes(), setup.WATCH.encode())
+                        self.assertEqual(self.icon.stat().st_mode & 0o777, 0o700)
+
+    def test_failed_icon_write_preserves_an_independent_edit_or_replacement(self):
+        for change in ("none", "edit", "replace"):
+            with self.subTest(change=change), self.fixture(installed=False):
+                def interrupt(*args, **kwargs):
+                    if change == "replace":
+                        self.icon.unlink()
+                    if change != "none":
+                        self.icon.write_bytes(b"personal entry")
+                    raise OSError(errno.EDQUOT, "No quota")
+
+                with patch.object(os, "fchmod", side_effect=interrupt), \
+                        patch.object(Path, "chmod", side_effect=interrupt), self.assertRaises(OSError):
+                    setup.change_icon(True, False)
+                if change == "none":
+                    self.assertFalse(self.icon.exists())
+                    setup.change_icon(True, False)
+                else:
+                    self.assertEqual(self.icon.read_bytes(), b"personal entry")
+                    with self.assertRaises(FileExistsError):
+                        setup.change_icon(True, False)
