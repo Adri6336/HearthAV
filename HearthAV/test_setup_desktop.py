@@ -191,6 +191,50 @@ class Plans(unittest.TestCase):
             setup.prepare_native(Mock(ui=True), [])
         run.assert_not_called()
 
+    def test_initial_definitions_wait_checks_the_deadline_and_counts_service_time(self):
+        for ready, query_cost, changed in ((0, 0, False), (600, 0, False), (None, 0, False),
+                                            (None, 3, False), (None, 3, True)):
+            now = 0
+            observed = []
+            plans = 0
+
+            def advance(seconds):
+                nonlocal now
+                self.assertGreater(seconds, 0)
+                self.assertLessEqual(seconds, 5)
+                now += seconds
+
+            def plan():
+                nonlocal plans
+                plans += 1
+                if plans > 1 and query_cost:
+                    advance(query_cost)
+                if changed and now >= 60:
+                    return [[setup.SYSTEMCTL, "start", setup.UPDATER]]
+                return []
+
+            def definitions():
+                observed.append(now)
+                return [] if ready is not None and now >= ready else ["main_database_missing"]
+
+            with self.subTest(ready=ready, cost=query_cost, changed=changed), patch.object(
+                    setup, "time", Mock(monotonic=lambda: now, sleep=advance)), patch.object(
+                    setup, "update_plan", side_effect=plan), patch.object(setup, "run") as run, patch.object(
+                    setup.guard, "definitions", side_effect=definitions):
+                if ready is not None:
+                    setup.prepare_native(Mock(ui=True), [])
+                    self.assertEqual(observed[-1], ready)
+                else:
+                    with self.assertRaisesRegex(ValueError, "FreshClam") as error:
+                        setup.prepare_native(Mock(ui=False), [])
+                    if not changed:
+                        self.assertIn("space", str(error.exception))
+                        self.assertGreaterEqual(observed[-1], 600)
+                self.assertLessEqual(now, (65 if changed else 600) + query_cost)
+                self.assertLessEqual(len(observed), 121)
+                self.assertEqual(plans, len(observed) + 1 + int(changed))
+                run.assert_not_called()
+
     def test_daemon_and_one_competing_job(self):
         for job in (setup.TIMER, setup.ONCE):
             with self.subTest(job=job), patch.object(

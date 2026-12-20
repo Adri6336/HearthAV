@@ -404,14 +404,22 @@ def prepare_native(guide, commands):
         raise ValueError("The FreshClam schedule changed. Review the updated setup plan and try again.")
     for command in changes:
         authorize(command)
-    guide.step("Waiting for the first threat list. This can take up to ten minutes…")
-    for _ in range(120):
+    guide.step("Waiting for the first threat list. Allow about ten minutes…")
+    deadline = time.monotonic() + 600
+    # Count service-query time and check once more after the final sleep.
+    for attempt in range(121):
+        if attempt:
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(5, remaining))
         if update_plan():
             raise ValueError("FreshClam still needs attention. Check its startup settings before trying again.")
         if not guard.definitions():
             return
-        time.sleep(5)
-    raise ValueError("The threat list is still missing or out of date. Leave the computer online and try setup later.")
+        if time.monotonic() >= deadline:
+            break
+    raise ValueError("The threat list is still missing or out of date. Check free disk space, your connection "
+                     "and the FreshClam update service, then try setup again.")
 
 
 def prepare_steam(guide, work, app):
