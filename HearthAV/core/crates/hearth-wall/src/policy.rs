@@ -31,6 +31,38 @@ pub(super) struct Signal {
 }
 
 impl Signal {
+    // Keep each weight and static label in one place. Authority checks
+    // compare these constants, never an untrusted string or a raw score.
+    pub const ASYMMETRIC_EGRESS: Self = Signal::new("wall.asymmetric_egress", 34);
+    pub const DNS_NAME_BURST: Self = Signal::new("wall.dns_name_burst", 29);
+    pub const DNS_NAME_MISMATCH: Self = Signal::new("wall.dns_name_mismatch", 23);
+    pub const DNS_TUNNEL: Self = Signal::new("wall.dns_tunnel", 38);
+    pub const ENCRYPTED_RESOLVER: Self = Signal::new("wall.encrypted_resolver", 22);
+    pub const INTERACTIVE_CADENCE: Self = Signal::new("wall.interactive_cadence", 39);
+    pub const MULTI_DESTINATION_CADENCE: Self = Signal::new("wall.multi_destination_cadence", 35);
+    pub const OUTER_HELLO: Self = Signal::new("wall.outer_hello", 12);
+    pub const PERIODIC_EGRESS: Self = Signal::new("wall.periodic_egress", 33);
+    pub const PRIVATE_NETWORK_FANOUT: Self = Signal::new("wall.private_network_fanout", 37);
+    pub const SSH_ON_WEB: Self = Signal::new("wall.ssh_on_web", 36);
+    pub const SSH_STACK_MISMATCH: Self = Signal::new("wall.ssh_stack_mismatch", 34);
+    pub const SUSTAINED_EGRESS: Self = Signal::new("wall.sustained_egress", 36);
+    pub const TLS_ON_SSH: Self = Signal::new("wall.tls_on_ssh", 26);
+    pub const TLS_STACK_MISMATCH: Self = Signal::new("wall.tls_stack_mismatch", 29);
+
+    fn direct_behavior(self) -> bool {
+        matches!(
+            self,
+            Self::ASYMMETRIC_EGRESS | Self::SUSTAINED_EGRESS | Self::INTERACTIVE_CADENCE
+        )
+    }
+
+    fn direct_protocol(self) -> bool {
+        matches!(
+            self,
+            Self::SSH_ON_WEB | Self::SSH_STACK_MISMATCH | Self::TLS_ON_SSH | Self::DNS_TUNNEL
+        )
+    }
+
     pub const fn new(label: &'static str, weight: u8) -> Self {
         Self { label, weight }
     }
@@ -44,12 +76,6 @@ impl Signal {
 
 const PRIVILEGE: Signal = Signal::new("wall.privilege_attempt", 33);
 const TRACED: Signal = Signal::new("wall.traced_process", 24);
-const DIRECT_BEHAVIOR: [&str; 3] = [
-    "wall.asymmetric_egress",
-    "wall.sustained_egress",
-    "wall.interactive_cadence",
-];
-
 const MEMFD_EGRESS: Signal = Signal::new("wall.memfd_egress", 41);
 const DOWNLOADED: Signal = Signal::new("wall.download_egress", 12);
 const INJECTION: Signal = Signal::new("wall.memory_activity", 15);
@@ -178,13 +204,11 @@ impl Evidence {
     pub fn hints(self) -> Hints {
         Hints {
             tls_mismatch: matches!(
-                self.protocol.map(|s| s.label),
-                Some("wall.tls_on_ssh" | "wall.tls_stack_mismatch" | "wall.dns_name_mismatch")
+                self.protocol,
+                Some(Signal::TLS_ON_SSH | Signal::TLS_STACK_MISMATCH | Signal::DNS_NAME_MISMATCH)
             ),
-            network_burst: self
-                .behavior
-                .is_some_and(|s| DIRECT_BEHAVIOR.contains(&s.label))
-                || self.protocol.is_some_and(|s| s.label == "wall.dns_tunnel"),
+            network_burst: self.behavior.is_some_and(Signal::direct_behavior)
+                || self.protocol == Some(Signal::DNS_TUNNEL),
         }
     }
 
@@ -217,7 +241,10 @@ impl Evidence {
         let strongest = signals.iter().flatten().max_by_key(|s| s.weight)?;
         let mut factors: Vec<_> = signals.iter().flatten().map(|s| s.label).collect();
         let (mut score, count) = rank(signals.iter().flatten().copied());
-        let supervised = actor.zone != 0 && actor.flags & AGENT != 0 && !actor.role.protected();
+        let supervised = actor.family.cgroup > 1
+            && actor.zone != 0
+            && actor.flags & AGENT != 0
+            && !actor.role.protected();
         // Check the current facts and the trusted actuator scope first.
         // Historical correlation can prioritize a review, never a response.
         let mut proposed = propose(score, count, supervised);
@@ -269,21 +296,16 @@ impl Evidence {
         // classification by itself can never authorize a response.
         let memfd = s.taint_flags & MEMFD != 0;
         let sensitive = actor.direct_sensitive && self.sensitive.is_some();
-        let behavior = self
-            .behavior
-            .is_some_and(|s| DIRECT_BEHAVIOR.contains(&s.label));
-        let protocol = self.protocol.is_some_and(|s| {
-            matches!(
-                s.label,
-                "wall.ssh_on_web"
-                    | "wall.ssh_stack_mismatch"
-                    | "wall.tls_on_ssh"
-                    | "wall.dns_tunnel"
-            )
-        });
+        let behavior = self.behavior.is_some_and(Signal::direct_behavior);
+        let protocol = self.protocol.is_some_and(Signal::direct_protocol);
         let topology = matches!(self.endpoint, Some(METADATA | CONTROL | ISOLATED));
         if memfd && topology {
-            if mode == Mode::Strict && sensitive && s.zone_id != 0 && s.taint_flags & AGENT != 0 {
+            if mode == Mode::Strict
+                && sensitive
+                && s.cgroup > 1
+                && s.zone_id != 0
+                && s.taint_flags & AGENT != 0
+            {
                 return Level::Freeze;
             }
             return Level::Sever;

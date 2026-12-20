@@ -129,6 +129,8 @@ struct Process {
 
 impl Process {
     fn actor(self, task: Task, cgroup: u64, zone: u32, flags: u32, ts: u64) -> Actor {
+        let credential = recent(ts, self.credential, 10 * 60 * SECOND);
+        let persisted = recent(ts, self.persisted, 30 * 60 * SECOND);
         Actor {
             task,
             family: Family {
@@ -140,15 +142,13 @@ impl Process {
             role: self.role,
             zone,
             flags: self.flags | flags,
-            credential: recent(ts, self.credential, 10 * 60 * SECOND),
-            persisted: recent(ts, self.persisted, 30 * 60 * SECOND),
+            credential,
+            persisted,
             injection: recent(ts, self.injection, 5 * 60 * SECOND),
             attributed: false,
             direct_sensitive: self.image_since != 0
-                && ((self.credential >= self.image_since
-                    && recent(ts, self.credential, 10 * 60 * SECOND))
-                    || (self.persisted >= self.image_since
-                        && recent(ts, self.persisted, 30 * 60 * SECOND))),
+                && ((credential && self.credential >= self.image_since)
+                    || (persisted && self.persisted >= self.image_since)),
             image_since: self.image_since,
         }
     }

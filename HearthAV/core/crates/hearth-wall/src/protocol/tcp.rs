@@ -116,7 +116,7 @@ fn tls(mut hello: ClientHello, a: Actor, s: &WallSample, dns: &dns::Cache) -> Op
     let host = hello.sni.as_deref();
     let mut signal = encrypted_resolver(a, s.port, host);
     if s.port == 22 {
-        Signal::new("wall.tls_on_ssh", 26).offer(&mut signal);
+        Signal::TLS_ON_SSH.offer(&mut signal);
     }
     // An obsolete protocol version and very small extension set are weak
     // stack evidence only when the executable was independently verified.
@@ -127,13 +127,13 @@ fn tls(mut hello: ClientHello, a: Actor, s: &WallSample, dns: &dns::Cache) -> Op
             .get(6..8)
             .is_some_and(|count| count < b"04".as_slice())
     {
-        Signal::new("wall.tls_stack_mismatch", 29).offer(&mut signal);
+        Signal::TLS_STACK_MISMATCH.offer(&mut signal);
     }
     if s.port == 443 && a.risky() && hello.ech {
-        Signal::new("wall.outer_hello", 12).offer(&mut signal);
+        Signal::OUTER_HELLO.offer(&mut signal);
     }
     if !hello.ech && host.is_some_and(|name| dns.mismatch(a, s, name)) {
-        Signal::new("wall.dns_name_mismatch", 23).offer(&mut signal);
+        Signal::DNS_NAME_MISMATCH.offer(&mut signal);
     }
     if let Some(name) = &mut hello.sni {
         name.zeroize()
@@ -283,7 +283,7 @@ fn ssh(
         *offset = Some(end + 1);
         stats.ssh = stats.ssh.saturating_add(1);
         if !s.ingress && matches!(s.port, 80 | 443 | 853) && a.effective_role() != Role::Ssh {
-            signal = Some(Signal::new("wall.ssh_on_web", 36));
+            signal = Some(Signal::SSH_ON_WEB);
         }
     }
     let body = bytes.get(offset.unwrap_or_default()..).unwrap_or_default();
@@ -300,7 +300,7 @@ fn ssh(
     if kexinit(packet).is_some() {
         stats.ssh_kex = stats.ssh_kex.saturating_add(1);
         if !s.ingress && matches!(a.role, Role::Browser | Role::Updater | Role::Offline) {
-            Signal::new("wall.ssh_stack_mismatch", 34).offer(&mut signal);
+            Signal::SSH_STACK_MISMATCH.offer(&mut signal);
         }
     }
     (true, signal)

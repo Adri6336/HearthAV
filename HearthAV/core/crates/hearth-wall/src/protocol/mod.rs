@@ -99,7 +99,7 @@ fn encrypted_resolver(a: Actor, port: u16, host: Option<&str>) -> Option<Signal>
             )
         })
     {
-        Some(Signal::new("wall.encrypted_resolver", 22))
+        Some(Signal::ENCRYPTED_RESOLVER)
     } else {
         None
     }

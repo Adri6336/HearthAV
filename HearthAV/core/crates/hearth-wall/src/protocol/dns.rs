@@ -156,7 +156,7 @@ impl Cache {
                     Activity::default,
                 )?;
                 if group.add(s.ts, name, encoded) {
-                    signal = Some(Signal::new("wall.dns_tunnel", 38));
+                    signal = Some(Signal::DNS_TUNNEL);
                 }
             }
             *self
@@ -179,7 +179,7 @@ impl Cache {
                     .entry(subject, &mut stats.state_evictions, Activity::default)?;
             return entry
                 .add(s.ts, query.apex, query.suspicious)
-                .then_some(Signal::new("wall.dns_name_burst", 29));
+                .then_some(Signal::DNS_NAME_BURST);
         }
         if msg.rcode != 0 {
             return None;

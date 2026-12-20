@@ -101,7 +101,7 @@ impl Behavior {
             )?;
             if state.add(s) {
                 stats.interactive = stats.interactive.saturating_add(1);
-                Signal::new("wall.interactive_cadence", 39).offer(&mut signal);
+                Signal::INTERACTIVE_CADENCE.offer(&mut signal);
             }
         }
         signal
@@ -123,7 +123,7 @@ impl Behavior {
         let host = self.hash.hash_one(peer.ip) as u32;
         if state.record(ts, host, peer.port) {
             stats.fanout = stats.fanout.saturating_add(1);
-            return Some(Signal::new("wall.private_network_fanout", 37));
+            return Some(Signal::PRIVATE_NETWORK_FANOUT);
         }
         None
     }
@@ -208,9 +208,9 @@ impl Transfer {
                 || (ratio >= 0.55 && window.up >= 4.0 * threshold)
             {
                 alert = Some(if half_life > 60.0 {
-                    Signal::new("wall.sustained_egress", 36)
+                    Signal::SUSTAINED_EGRESS
                 } else {
-                    Signal::new("wall.asymmetric_egress", 34)
+                    Signal::ASYMMETRIC_EGRESS
                 });
             }
         }
