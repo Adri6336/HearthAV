@@ -2,6 +2,7 @@
 """Explicit, hash-bound isolation of a single file on the same filesystem."""
 from contextlib import closing, contextmanager, suppress
 import ctypes
+import errno
 import json
 import os
 from pathlib import Path
@@ -51,6 +52,17 @@ def _verify_move(path, fd, before, mode, ident):
         os.close(node)
 
 
+def _renameat2():
+    """A replacing rename is never a fallback for an unavailable no-overwrite move."""
+    try:
+        rename = ctypes.CDLL(None, use_errno=True).renameat2
+    except AttributeError:
+        raise OSError(errno.ENOSYS, "Quarantine and restore require renameat2 support.") from None
+    rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    rename.restype = ctypes.c_int
+    return rename
+
+
 @contextmanager
 def move_once(source, destination, identity, ident, *, managed, destination_fd=None):
     """Pin both parents through a no-overwrite rename, file update and directory sync."""
@@ -67,9 +79,7 @@ def move_once(source, destination, identity, ident, *, managed, destination_fd=N
             if (os.readlink(f"/proc/self/fd/{left}") != str(source.parent)
                     or os.readlink(f"/proc/self/fd/{right}") != str(destination.parent)):
                 raise ValueError("quarantine directory changed")
-            libc = ctypes.CDLL(None, use_errno=True)
-            rename = libc.renameat2
-            rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+            rename = _renameat2()
             src_name, dest_name = os.fsencode(source.name), os.fsencode(destination.name)
             # Acquire syncable descriptors before the rename. A parent that
             # cannot be opened for reading must fail while the file is in place.
@@ -214,6 +224,9 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
             raise ValueError("requires one ordinary, unshared file you own, up to 256 MiB")
         if digest(fd, before.st_size) != expected or stamp(before) != stamp(os.fstat(fd)):
             raise ValueError("hash mismatch or file changed. Rescan first.")
+        if before_move is not None:
+            # Refuse before requesting a pause if this runtime lacks the API.
+            _renameat2()
         box = folder / key
         if not managed:
             folder.mkdir(mode=0o700, exist_ok=True)
