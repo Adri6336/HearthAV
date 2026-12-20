@@ -7,7 +7,11 @@ use crate::{
     scope::{admin, control, Role, Scope},
     Decision, Hints, Level, Mode,
 };
-use hearth_abi::{WallSample, AGENT, DOWNLOAD, MEMFD, QUARANTINED};
+use hearth_abi::{
+    WallSample, AGENT, DOWNLOAD, MEMFD, QUARANTINED, WALL_ANON_EXEC, WALL_CREDENTIALS,
+    WALL_DELETED_IMAGE, WALL_FD_RECEIVED, WALL_IO_WORKER, WALL_PRIVILEGE, WALL_RAW_SOCKET,
+    WALL_TRACED, WALL_USER_IMAGE,
+};
 
 /// Keep one strongest signal per class. Correlated evidence (e.g. two names
 /// for the same process taint) cannot count as independent corroboration.
@@ -37,6 +41,14 @@ impl Signal {
         }
     }
 }
+
+const PRIVILEGE: Signal = Signal::new("wall.privilege_attempt", 33);
+const TRACED: Signal = Signal::new("wall.traced_process", 24);
+const DIRECT_BEHAVIOR: [&str; 3] = [
+    "wall.asymmetric_egress",
+    "wall.sustained_egress",
+    "wall.interactive_cadence",
+];
 
 const MEMFD_EGRESS: Signal = Signal::new("wall.memfd_egress", 41);
 const DOWNLOADED: Signal = Signal::new("wall.download_egress", 12);
@@ -90,6 +102,28 @@ impl Evidence {
     pub fn new(a: Actor, scope: Scope, port: u16, proto: u8) -> Self {
         let role = a.effective_role();
         let mut result = Self::default();
+        // Additional private signal bits describe observations, often
+        // attempts. Only privilege and tracing observations by an untrusted
+        // subject merit review by themselves. Common JIT, upgrade, worker
+        // and descriptor activity is useful as context on a separate alert.
+        for (bit, signal) in [
+            (WALL_PRIVILEGE, PRIVILEGE),
+            (WALL_TRACED, TRACED),
+            (
+                WALL_CREDENTIALS,
+                Signal::new("wall.effective_uid_change", 23),
+            ),
+            (WALL_RAW_SOCKET, Signal::new("wall.raw_socket_attempt", 21)),
+            (WALL_DELETED_IMAGE, Signal::new("wall.deleted_image", 18)),
+            (WALL_ANON_EXEC, Signal::new("wall.anonymous_mapping", 10)),
+            (WALL_USER_IMAGE, Signal::new("wall.user_owned_image", 9)),
+            (WALL_FD_RECEIVED, Signal::new("wall.descriptor_receipt", 8)),
+            (WALL_IO_WORKER, Signal::new("wall.io_worker", 7)),
+        ] {
+            if a.flags & bit != 0 {
+                signal.offer(&mut result.identity);
+            }
+        }
         if a.flags & MEMFD != 0 {
             MEMFD_EGRESS.offer(&mut result.identity);
         }
@@ -147,12 +181,10 @@ impl Evidence {
                 self.protocol.map(|s| s.label),
                 Some("wall.tls_on_ssh" | "wall.tls_stack_mismatch" | "wall.dns_name_mismatch")
             ),
-            network_burst: matches!(
-                self.behavior.map(|s| s.label),
-                Some(
-                    "wall.asymmetric_egress" | "wall.sustained_egress" | "wall.interactive_cadence"
-                )
-            ) || self.protocol.is_some_and(|s| s.label == "wall.dns_tunnel"),
+            network_burst: self
+                .behavior
+                .is_some_and(|s| DIRECT_BEHAVIOR.contains(&s.label))
+                || self.protocol.is_some_and(|s| s.label == "wall.dns_tunnel"),
         }
     }
 
@@ -170,7 +202,8 @@ impl Evidence {
             && self.protocol.is_none()
             && self.behavior.is_none()
             && self.identity != Some(MEMFD_EGRESS)
-            && (self.sensitive.is_none() || self.identity.is_none())
+            && !(actor.role == Role::Unknown && matches!(self.identity, Some(PRIVILEGE | TRACED)))
+            && (self.sensitive.is_none() || !actor.risky())
         {
             return None;
         }
@@ -235,7 +268,19 @@ impl Evidence {
         // A statistical pattern, parser error, remote reply, name or package
         // classification by itself can never authorize a response.
         let memfd = s.taint_flags & MEMFD != 0;
-        let sensitive = self.sensitive.is_some();
+        let sensitive = actor.direct_sensitive && self.sensitive.is_some();
+        let behavior = self
+            .behavior
+            .is_some_and(|s| DIRECT_BEHAVIOR.contains(&s.label));
+        let protocol = self.protocol.is_some_and(|s| {
+            matches!(
+                s.label,
+                "wall.ssh_on_web"
+                    | "wall.ssh_stack_mismatch"
+                    | "wall.tls_on_ssh"
+                    | "wall.dns_tunnel"
+            )
+        });
         let topology = matches!(self.endpoint, Some(METADATA | CONTROL | ISOLATED));
         if memfd && topology {
             if mode == Mode::Strict && sensitive && s.zone_id != 0 && s.taint_flags & AGENT != 0 {
@@ -243,10 +288,10 @@ impl Evidence {
             }
             return Level::Sever;
         }
-        if memfd && sensitive && self.protocol.is_some() && self.behavior.is_some() {
+        if memfd && sensitive && protocol && behavior {
             return Level::Sever;
         }
-        if memfd && sensitive && (self.protocol.is_some() || self.behavior.is_some())
+        if memfd && sensitive && (protocol || behavior)
             || (mode == Mode::Strict && topology && sensitive && s.taint_flags & DOWNLOAD != 0)
         {
             return Level::Throttle;
