@@ -219,6 +219,8 @@ impl Anchors {
             "/usr/lib/systemd/system/hearthd.service",
             "/usr/lib/systemd/system/hearth-recovery.service",
             "/usr/lib/systemd/system/hearth-online@.service",
+            "/usr/lib/systemd/system/hearth-gate.service",
+            "/usr/lib/sysusers.d/hearthd.conf",
             "/usr/bin/hearth-ctl",
         ] {
             let (parent, leaf) = path
