@@ -119,3 +119,33 @@ class ScanModes(unittest.TestCase):
                 with self.subTest(mode=mode, stamp=stamp), self.assertRaisesRegex(ValueError, "startup"):
                     self.run_mode(mode)
         self.mount.assert_not_called()
+
+    def test_no_completed_nonempty_file_is_always_a_gap(self):
+        self.sample.write_bytes(b"")
+        for mode in self.MODES:
+            with self.subTest(mode=mode):
+                report = self.run_mode(mode)
+                self.assertEqual((report["submitted"], report["empty"], report["gaps"]), (0, 1, 1))
+                self.assertEqual(report["first_gaps"][0]["path"], "root")
+                self.assertTrue(report["incomplete"])
+
+    def test_warn_separately_for_an_empty_second_volume(self):
+        (self.home / "boot").mkdir()
+        (self.home / "boot" / "item").touch()
+        args = recovery.parse(["--device", "/dev/loop7", "--boot", "/dev/loop8"])
+        with patch.object(recovery, "source", side_effect=lambda path: (int(path[-1]), 0, 0)):
+            report = recovery.session(args)
+        self.assertEqual((report["submitted"], report["empty"], report["gaps"]), (1, 1, 1))
+        self.assertEqual(report["first_gaps"][0]["path"], "boot")
+        self.assertTrue(report["incomplete"])
+
+    def test_incomplete_findings_are_visible_with_their_coverage_gap(self):
+        for mode in self.MODES:
+            for kind in ("match", "review", "limit", "error"):
+                with self.subTest(mode=mode, kind=kind):
+                    self.findings = [(kind, "Inert indicator / incomplete: read")]
+                    report = self.run_mode(mode)
+                    self.assertEqual(report["matches"], int(kind == "match"))
+                    self.assertEqual(report["reviews"], int(kind == "review"))
+                    self.assertEqual(report["gaps"], 1)
+                    self.assertTrue(report["incomplete"])

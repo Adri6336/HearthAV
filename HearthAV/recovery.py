@@ -55,7 +55,7 @@ NOISY_MARKERS = (
 )
 CRITICAL_GAPS = (
     "Unexpected submount", "Empty protected file", "Missing protected digest",
-    "No regular files seen", "Database age exceeds",
+    "No regular files seen", "No non-empty regular files", "Database age exceeds",
 )
 CANCELLED = False
 
@@ -623,7 +623,7 @@ class Walk:
         for kind, reason in findings:
             group = {"match": "matches", "review": "reviews"}.get(kind, "gaps")
             self.record(group, key, reason, digest, st)
-            if kind == "review" and " / incomplete: " in reason:
+            if kind in ("match", "review") and " / incomplete: " in reason:
                 self.record("gaps", key, "Incomplete scanner verdict", digest, st)
 
     def walk(self, parent, prefix, dev, depth=0):
@@ -714,10 +714,10 @@ def session(args):
             for key, fd in volumes.items():
                 checkpoint()
                 notify("Scanning " + key + " read-only")
-                before = stats.d["regular"]
+                before = stats.d["submitted"]
                 stats.walk(fd, key, os.fstat(fd).st_dev)
-                if before == stats.d["regular"]:
-                    stats.record("gaps", key, "No regular files seen on this volume")
+                if before == stats.d["submitted"]:
+                    stats.record("gaps", key, "No non-empty regular files inspected")
     checkpoint()
     return dict(format="hearthav-recovery-v1", started_utc=started, finished_utc=timestamp(),
                 devices=devices, luks=bool(args.luks), logical_volume=args.lv, scanner=info,
