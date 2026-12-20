@@ -80,6 +80,9 @@ if as_user /home/alex/Downloads/marker; then exit 1; fi
 sleep 1
 hearth-ctl gate-status | grep -Eq '"denied":[1-9]'
 echo HEARTH_SETUP_ENFORCE_PASS
+if as_user hearth-ctl firewall-handle; then exit 1; fi
+hearth-ctl firewall-handle | grep -Eq '^[1-9][0-9]*$'
+cp /usr/bin/hearth-ctl /bin/query-fixture
 SUDO_UID=1000 /usr/bin/python3 -IBS /setup_core.py remove 1000 </dev/null
 for path in /etc/hearthd /var/lib/hearthd /run/hearthd /usr/lib/hearthav-core /usr/bin/hearth-ctl \
     /usr/lib/systemd/system/hearthd.service /usr/lib/systemd/system/hearth-gate.service \
@@ -91,6 +94,11 @@ if /usr/sbin/nft list tables | grep -F 'table inet avfw'; then exit 1; fi
 test -s /var/lib/hearthav-removed-*/hearthd/activity.sqlite
 as_user /home/alex/Downloads/marker
 echo HEARTH_SETUP_REMOVAL_PASS
+/bin/query-fixture firewall-handle | grep -qx absent
+/usr/sbin/nft add table inet avfw
+if /bin/query-fixture firewall-handle; then exit 1; fi
+/usr/sbin/nft list tables | grep -F 'table inet avfw'
+echo HEARTH_SETUP_OWNERSHIP_PASS
 echo HEARTH_DAEMON_PASS
 """
 

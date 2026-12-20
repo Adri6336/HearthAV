@@ -119,6 +119,17 @@ class Upgrade(unittest.TestCase):
             self.assertIn(call("stop", core.GATE), ctl.call_args_list)
             self.assertFalse(any(p.exists() for p in old))
 
+    def test_disputed_table_keeps_the_core_and_receipt_during_removal(self):
+        with installation() as (old, ctl), patch.object(
+                core, "firewall_handle", side_effect=ValueError("foreign table")) as verify:
+            with self.assertRaisesRegex(ValueError, "foreign table"):
+                core.change("remove", 1000)
+            verify.assert_called_once_with(old)
+            self.assertEqual(core.inventory(1000), old)
+            self.assertNotIn("delete", [arg for request in core.command.call_args_list for arg in request.args])
+            self.assertIn(call("start", core.SERVICE), ctl.call_args_list)
+            self.assertIn(call("start", core.GATE), ctl.call_args_list)
+
     def test_invalid_or_unavailable_mode_never_stops_a_working_install(self):
         for wall, gate in (("strict", "off"), ("shadow", "allow"), ("shadow", "off")):
             with installation() as (old, ctl):

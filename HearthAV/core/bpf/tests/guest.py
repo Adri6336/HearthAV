@@ -533,7 +533,8 @@ def main():
             raise SystemExit("Combined policy verification failed")
         if args.setup_bundle:
             required = {"HEARTH_SETUP_ROLLBACK_PASS", "HEARTH_SETUP_SHADOW_PASS",
-                        "HEARTH_SETUP_ENFORCE_PASS", "HEARTH_SETUP_REMOVAL_PASS"}
+                        "HEARTH_SETUP_ENFORCE_PASS", "HEARTH_SETUP_REMOVAL_PASS",
+                        "HEARTH_SETUP_OWNERSHIP_PASS"}
             if args.upgrade_from:
                 required.add("HEARTH_SETUP_PREVIOUS_PASS")
             if not required.issubset(text.splitlines()):
@@ -552,6 +553,8 @@ def main():
             raise SystemExit("HearthWall device or packet checks failed")
         if args.wall_ethernet and "HEARTH_WALL_ACTOR_PASS" not in text.splitlines():
             raise SystemExit("HearthWall task verification failed")
+        if args.wall_ethernet and "HEARTH_WALL_RESPONSE_PASS" not in text.splitlines():
+            raise SystemExit("HearthWall decision or release verification failed")
         if args.wall_ipv6 and "HEARTH_WALL_IPV6_PASS" not in text.splitlines():
             raise SystemExit("HearthWall IPv6 checks failed")
         if args.feed_scale and "HEARTH_FEED_MAPS_PASS" not in text.splitlines():

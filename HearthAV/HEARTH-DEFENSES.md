@@ -90,3 +90,15 @@ python3 -I bpf/tests/guest.py --kernel "$KERNEL" --daemon target/release/hearthd
 ```
 
 Expect `HEARTH_DEFENSES_PASS` and `HEARTH_DAEMON_PASS`. Repeat with `--no-bpf-lsm` for the fallback. Use `--handover` and `--reboots` in separate runs for process failure and recovery boots. The instruction clock makes functional guest checks repeatable. Use normal timing for the separate [Gate lifecycle](HEARTHGATE.md#developer-checks) and [Ethernet and socket](core/bpf/HEARTHWALL.md#disconnected-guest-verification) probes. These tests do not establish physical-machine latency, detection rates or performance under sustained load.
+
+### Verify the packaged installer
+
+For a locally built core stage and its matching installer, set `STAGE`, `BUNDLE` and `NFT` to absolute paths. Use a trusted x86-64 nft executable with its runtime libraries available to the harness. Optionally add `--upgrade-from "$PRIOR"` for an independently verified previous installer.
+
+```sh
+python3 -I bpf/tests/guest.py --kernel "$KERNEL" --systemd --firewall "$MODULES" \
+    --daemon "$STAGE/usr/lib/hearthav-core/hearthd" --setup-bundle "$BUNDLE" \
+    --nft "$NFT" --instruction-clock
+```
+
+The guest runs the packaged privileged core transaction. It checks default-off setup, rollback after a missing directory, repeated setup, activation, refusal of a harmless test marker and removal. It also checks the root-only `hearth-ctl firewall-handle` query. This queries table metadata directly when the daemon is stopped. The engine must recognize its own marker, distinguish an absent table and reject a same-name foreign table. Look for `HEARTH_SETUP_REMOVAL_PASS` and `HEARTH_SETUP_OWNERSHIP_PASS`. This test does not download scanner databases or automate a distribution’s package manager.
