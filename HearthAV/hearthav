@@ -203,7 +203,7 @@ def _history(operation, *args, **kwargs):
 
 def scan(paths):
     import ledger
-    counts = Counter()
+    counts = Counter(checked=0)
     # Quick scan must inspect the same selection that the journal records.
     roots = tuple(paths or s.desktop_dirs())
     scope = ledger.digest([str(Path(p).expanduser().absolute()) for p in roots])
@@ -260,34 +260,48 @@ def scan_paths(paths, log, counts, *, summary=True, quick=False):
             notice("FreshClam", s.inspection.DEFINITIONS_INVALID)
         for root in paths:
             for path, st in s.walk(Path(root).expanduser(), notice, optional=quick):
-                counts["checked"] += 1
                 try:
                     results, sha, _ = s.inspect_file(path, engine)
-                except s.ScanInterrupted as exc:
+                except RuntimeError as exc:
+                    # Preserve prior findings and the gap without authorizing
+                    # action on a file that never returned a stable result.
+                    counts["interrupted"] += 1
+                    prior = exc.findings if isinstance(exc, s.ScanInterrupted) else ()
+                    reason = ("ClamAV could not finish scanning. Manual scan interrupted. "
+                              "Rescan this file and any remaining selections.")
                     try:
-                        report(path, exc.findings)
+                        report(path, (*prior, ("error", reason)))
                     except ScanHistoryError as failure:
                         with suppress(OSError):
                             print(failure, file=sys.stderr)
                     raise
                 except (OSError, ValueError) as exc:
+                    counts["unchecked"] += 1
                     notice(path, str(exc))
                 else:
+                    counts["checked"] += 1
+                    if s.incomplete(results):
+                        counts["partial"] += 1
                     report(path, results, sha)
-                if counts["checked"] % 500 == 0:
-                    print(f"Checked {counts['checked']:,} files…", flush=True)
+                    if counts["checked"] % 500 == 0:
+                        print(f"Checked {counts['checked']:,} files…", flush=True)
     if summary:
         _scan_summary(counts)
-    if not counts["checked"] or counts["limit"] or counts["error"]:
+    if not counts["checked"] or counts["partial"] or counts["limit"] or counts["error"]:
         return 2
     return int(bool(counts["match"] or counts["review"]))
 
 
 def _scan_summary(counts):
     unit = "file" if counts["checked"] == 1 else "files"
+    detail = ""
+    if counts["partial"]:
+        detail += f" · {counts['partial']:,} partially checked"
+    if counts["unchecked"]:
+        detail += f" · {counts['unchecked']:,} not checked"
     print(f"Checked {counts['checked']:,} {unit} · {counts['match']} signature hits · "
-          f"{counts['review']} heuristic flags · {counts['limit']} limits · {counts['error']} errors")
-    if not counts["checked"]:
+          f"{counts['review']} heuristic flags · {counts['limit']} limits · {counts['error']} errors{detail}")
+    if not counts["checked"] and not counts["error"] and not counts["limit"]:
         print("No regular files inspected.")
 
 
