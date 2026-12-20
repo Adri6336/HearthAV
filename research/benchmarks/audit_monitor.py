@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """One local live-scanner trial using only a private synthetic inbox."""
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import closing, redirect_stdout
 import hashlib
 import json
@@ -56,6 +56,14 @@ def fixture(stage, count):
     return files, expected, fingerprint.hexdigest()
 
 
+def final_fingerprint(inbox, files):
+    fingerprint = hashlib.sha256()
+    for path in files:
+        digest = hashlib.sha256((inbox / path.name).read_bytes()).digest()
+        fingerprint.update(path.name.encode() + b"\0" + digest)
+    return fingerprint.hexdigest()
+
+
 def trial(home, args):
     # Bind HOME before importing any application module. Never attach to
     # the logged-in user's settings, desktop, inbox, processes or services.
@@ -76,6 +84,18 @@ def trial(home, args):
     db = scanner.database_stamp()
     snapshots = []
     engines = []
+    checks = Counter()
+    trace = defaultdict(list)
+
+    if args.sweep_seconds:
+        # Change only the interval in this single-use test process. All
+        # watchers, file reads, queue decisions and verdicts remain real.
+        schedule = monitor.preferences.schedule
+
+        def faster_sweeps(*a, **kw):
+            return dict(schedule(*a, **kw), sweep=args.sweep_seconds)
+
+        monitor.preferences.schedule = faster_sweeps
 
     if args.timeline:
         class MeasuredEngine(scanner.Engine):
@@ -94,10 +114,24 @@ def trial(home, args):
     with closing(TimedLog()) as log:
         session = monitor.Monitor(log, [inbox], [], startup=(), processes=False, deception_enabled=False)
         check = session.worker.check
+        if args.trace:
+            submit = session.tasks.submit
+
+            def traced_submit(path, live=False, size=0):
+                trace[path.name].append(("live" if live else "sweep", time.monotonic()))
+                return submit(path, live, size)
+
+            session.tasks.submit = traced_submit
 
         def timed(path, engine):
+            if args.trace:
+                trace[path.name].append(("start", time.monotonic()))
             check(path, engine)
-            completed.setdefault(path.name, time.monotonic())
+            end = time.monotonic()
+            completed.setdefault(path.name, end)
+            checks[path.name] += 1
+            if args.trace:
+                trace[path.name].append(("end", end))
 
         session.worker.check = timed
 
@@ -173,11 +207,12 @@ def trial(home, args):
             or scanner.database_stamp() != db or generations != 1 or engine.get("on_demand")
             or session.event_losses or session.quick.dropped or session.coverage_errors
             or completed.keys() != arrivals.keys() or matches.keys() != expected.keys()
-            or recorded != expected or counts.get("checked") != len(files)
+            or recorded != expected or counts.get("checked") != sum(checks.values())
             or any(s["watch_errors"] or s["drops"] or s["lost"] for s in snapshots)
             or len(recorded) != sum(level == "match" for level, *_ in rows)
             or any(level in ("error", "limit") for level, *_ in rows) or counts.get("unknown")
-            or any(not (inbox / name).is_file() for name in arrivals)):
+            or any(not (inbox / name).is_file() for name in arrivals)
+            or final_fingerprint(inbox, files) != fingerprint):
         raise RuntimeError(f"One or more controls failed. {counts=} {len(matches)=} {len(recorded)=}")
     span = max(completed.values()) - min(arrivals.values())
     report = dict(files=len(files), corpus_sha256=fingerprint, interval_ms=args.interval_ms,
@@ -194,6 +229,16 @@ def trial(home, args):
                             peak_rss_kib=usage.ru_maxrss)
     if snapshots:
         report["timeline"] = snapshots
+    report["extra_checks"] = sum(checks.values()) - len(files)
+    report["distinct_checked"] = len(checks)
+    if args.trace:
+        report["sweep_seconds"] = session.power["sweep"]
+        report["submissions"] = Counter(label for seq in trace.values() for label, _ in seq
+                                        if label in {"live", "sweep"})
+        report["rechecked"] = {
+            name: [(label, round((t - arrivals[name]) * 1000, 3)) for label, t in trace[name]]
+            for name, n in checks.items() if n > 1
+        }
     return report
 
 
@@ -203,14 +248,23 @@ def main():
     parser.add_argument("--interval-ms", type=int, default=0, help="0 to 1000 ms between renames")
     parser.add_argument("--idle-seconds", type=int, default=0, help="Up to 3600 seconds before publishing files")
     parser.add_argument("--timeline", action="store_true", help="Sample owned processes at minute intervals")
+    parser.add_argument("--trace", action="store_true", help="Record queue activity for rechecked files")
+    parser.add_argument("--sweep-seconds", type=float, default=0,
+                        help="Diagnostic only. Override sweep period (0.25 to 60 s) and enable tracing")
     parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[2] / "HearthAV")
     args = parser.parse_args()
+    if args.sweep_seconds:
+        if not 0.25 <= args.sweep_seconds <= 60:
+            parser.error("Expected a sweep interval between 0.25 and 60 seconds")
+        args.trace = True
     if (not os.geteuid() or os.getuid() != os.geteuid() or not 48 <= args.files <= 4096
             or not 0 <= args.interval_ms <= 1000 or not 0 <= args.idle_seconds <= 3600):
         parser.error("Use an ordinary user and bounded workload parameters")
     with tempfile.TemporaryDirectory() as private, open(os.devnull, "w") as quiet, redirect_stdout(quiet):
         report = trial(Path(private).resolve(), args)
     print(json.dumps(report, indent=2, sort_keys=True))
+    if report["extra_checks"]:
+        raise SystemExit("Unexpected repeat checks. See extra_checks in the report.")
 
 
 if __name__ == "__main__":
