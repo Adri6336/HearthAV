@@ -47,6 +47,31 @@ class Decisions(unittest.TestCase):
     def emit(self):
         return self.log.emit("review", self.sample, REASON, self.sha)
 
+    def test_display_rule_preserves_unresolved_evidence_and_legacy_tokens(self):
+        import deception
+        self.assertIsNone(self.log.open_match_rule(0))
+        self.log.emit("match", self.sample, "ClamAV · Example", self.sha)
+        self.log.emit("match", "file trap", "ClamAV · Example", rule_id="deception.major")
+        self.assertEqual(self.log.open_match_rule(0), "deception.major")
+        trap, file = self.log.recent(with_ids=True)
+        self.assertEqual([trap[6]["rule_id"], file[6]["rule_id"]], ["deception.major", "clamav.match"])
+        self.log.decide(file[5], file[6]["review_token"], True)
+        self.assertEqual(self.log.open_match_rule(0), "deception.major")
+        self.log.decide(trap[5], trap[6]["review_token"], True)
+        self.assertFalse(self.log.open_matches(0))
+        self.log.emit("match", "legacy", deception.MAJOR_ALERT)
+        # Model an old text-only row, retaining its original v1 decision token.
+        with self.log.db as db:
+            db.execute("UPDATE events SET rule_id=NULL WHERE id=3")
+            key = db.execute("SELECT safety_key FROM events WHERE id=3").fetchone()[0]
+            token = decisions.state(db, 3, key, "match", None)["review_token"]
+        latest = self.log.recent(1, with_ids=True)[0][6]
+        self.assertEqual(latest["rule_id"], "deception.major")
+        self.assertEqual(latest["review_token"], token)
+        self.assertEqual(self.log.open_match_rule(0), "deception.major")
+        self.log.emit("match", "other", "Example")
+        self.assertEqual(self.log.open_match_rule(0), "other.match")
+
     def get(self, ident=1):
         return audit.invoke("hearthav_get_event", {"id": ident})
 
