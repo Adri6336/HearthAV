@@ -132,6 +132,59 @@ class Coverage(unittest.TestCase):
         self.assertEqual(len(self.scans), 48)
         self.assertFalse(self.changes())
 
+    def test_packaged_and_sandboxed_profile_layouts_and_scope(self):
+        selected = set()
+        for relative in b.CHROMIUM:
+            base = self.home / relative
+            selected.add(base / "NativeMessagingHosts" / "helper.json")
+            for profile in ("Default", "Guest Profile", "Profile 1"):
+                directory = base / profile
+                directory.mkdir(parents=True, exist_ok=True)
+                for name in ("History", "Cookies", "Login Data", "Preferences"):
+                    (directory / name).write_text("excluded fixture")
+                extension = directory / "Extensions" / "sample" / "1"
+                selected.update(extension / name for name in ("manifest.json", "sample.js", "example.mjs", "math.wasm"))
+        for relative in b.FIREFOX:
+            base = self.home / relative
+            selected.add(base / "native-messaging-hosts" / "helper.json")
+            profile = base / "firefox" / "fixture.default"
+            profile.mkdir(parents=True)
+            (profile / "places.sqlite").write_text("excluded fixture")
+            (profile / "logins.json").write_text("excluded fixture")
+            selected.add(profile / "extensions" / "example.xpi")
+            selected.add(profile / "extensions" / "sample" / "manifest.json")
+        for path in selected:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("{}")
+        with patch.object(b, "regular", wraps=b.regular) as read:
+            report = self.collect()
+        self.assertEqual((report["state"], report["files"]), ("observed", len(selected)))
+        self.assertCountEqual([item.args[0] for item in read.call_args_list], selected)
+        self.assertCountEqual([row[0] for row in self.scans], selected)
+        self.assertFalse(self.messages)
+
+    def test_exact_manifest_budget_and_oversize_do_not_expand_reads(self):
+        path = self.ext / "manifest.json"
+        path.write_bytes(b"{}".ljust(b.MAX_MANIFEST))
+        with patch.object(b.os, "pread", wraps=b.os.pread) as read:
+            self.assertEqual(self.collect()["state"], "observed")
+            path.write_bytes(b"{}".ljust(b.MAX_MANIFEST + 1))
+            self.assertEqual(self.collect()["state"], "partial")
+            self.watch.reset()
+            self.assertEqual(self.collect()["state"], "partial")
+        self.assertEqual(read.call_count, 1)
+        self.assertEqual(read.call_args.args[1], b.MAX_MANIFEST)
+        self.assertEqual([row[2] for row in self.scans], [b.MAX_MANIFEST, b.MAX_MANIFEST + 1, b.MAX_MANIFEST + 1])
+
+    def test_depth_limit_reports_only_in_scope_files(self):
+        folder = self.ext.joinpath(*["level"] * 8)
+        (folder / "extra").mkdir(parents=True)
+        allowed = folder / "outer.js"
+        allowed.write_text("// at depth ten")
+        (folder / "extra" / "inner.js").write_text("// beyond depth ten")
+        self.assertEqual(self.collect()["state"], "partial")
+        self.assertEqual([row[0] for row in self.scans], [allowed])
+
     def test_count_one_unit_per_entry_for_ordinary_code_and_bridges(self):
         self.populate(48)
         bridge = self.home / ".config/chromium/NativeMessagingHosts"
@@ -344,5 +397,76 @@ class Coverage(unittest.TestCase):
         self.assertEqual(self.changes(), [added])
 
 
+def measure():
+    """One optional local replay. Time excludes creating the synthetic files."""
+    import statistics
+    import time
+    import web_reputation as web
+    from test_web_reputation import SiteList
+
+    def cycle(watch, economy, now):
+        elapsed = []
+        start = time.process_time_ns()
+        while True:
+            step = time.perf_counter_ns()
+            watch.step(True, now, economy)
+            elapsed.append((time.perf_counter_ns() - step) / 1e6)
+            if watch.iterator is None:
+                break
+            if len(elapsed) > 50000:
+                raise RuntimeError("Stalled fixture")
+        cpu = (time.process_time_ns() - start) / 1e6
+        return [round(cpu, 3), len(elapsed), round(max(elapsed), 3)]
+
+    for size in (128, 1024, 4096):
+        case = Coverage("test_reset_and_reenable_invalidate_previous_state")
+        try:
+            case.setUp()
+            for i in range(size // 32):
+                folder = case.ext.parents[1] / str(i) / "1"
+                folder.mkdir(parents=True)
+                (folder / "manifest.json").write_bytes(b'{"permissions":["activeTab"]}'.ljust(2048))
+                for j in range(31):
+                    (folder / f"{j}.js").write_text("// local fixture")
+            initial = cycle(case.watch, False, 0)
+            case.assertEqual(len(case.scans), size)
+            case.scans.clear()
+            trials = [cycle(case.watch, False, (i+1)*400) for i in range(3)]
+            cached = [statistics.median(x) for x in zip(*trials)]
+            eco = cycle(case.watch, True, 1600)
+            case.assertFalse(case.scans)
+            restart = cycle(case.observer(), False, 2000)
+            case.assertEqual(len(case.scans), size)
+            case.assertFalse(case.messages)
+            print(json.dumps(dict(files=size, initial=initial, cached=cached, eco=eco, restart=restart,
+                                  bytes=(case.state / b.CHECKPOINT).stat().st_size)), flush=True)
+        finally:
+            case.doCleanups()
+
+    for size in (4, 1000, 12000):
+        site = SiteList("test_age_and_cache_revalidation")
+        try:
+            site.setUp()
+            web.install(site.sign(entries=[f"{j:064x}" for j in range(size)]), enroll=True)
+            start = time.perf_counter_ns()
+            site.assertEqual(web.status()["count"], size)
+            elapsed = (time.perf_counter_ns() - start) / 1e6
+            start = time.process_time_ns()
+            for _ in range(250):
+                web.summary()
+            cached = (time.process_time_ns() - start) / 250 / 1000
+            start = time.process_time_ns()
+            for _ in range(20):
+                raw = site.snapshot()
+            packet = (time.process_time_ns() - start) / 20 / 1e6
+            print(json.dumps(dict(entries=size, first_ms=round(elapsed, 3), cached_us=round(cached, 3),
+                                  packet_ms=round(packet, 3), bytes=len(raw))), flush=True)
+        finally:
+            site.doCleanups()
+
+
 if __name__ == "__main__":
-    unittest.main()
+    if sys.argv[1:] == ["--measure"]:
+        measure()
+    else:
+        unittest.main()
