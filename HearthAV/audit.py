@@ -536,10 +536,14 @@ def invoke(tool, arguments, details=False, *, writer=None):
         if tool in WRITES:
             if writer not in ("mcp", "cli"):
                 raise AuditError("read_only", "Decision tools must be enabled by the host.")
+            import events
+            private(STATE, True)
+            history_current = events.history_checker(STATE)
             with history(writable=True) as db:
                 try:
                     state = decisions.change(db, arguments["id"], arguments["review_token"],
-                                             tool == "hearthav_mark_safe", writer)
+                                             tool == "hearthav_mark_safe", writer,
+                                             history_current=history_current)
                 except ValueError as exc:
                     raise AuditError("decision_rejected", str(exc)) from None
             return {"api_version": VERSION, "id": arguments["id"], "decision": state}

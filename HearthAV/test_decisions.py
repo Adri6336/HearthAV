@@ -93,20 +93,56 @@ class Decisions(unittest.TestCase):
     def test_shared_history_cannot_apply_approvals(self):
         self.check_changed_history(False)
 
-    def test_change_during_desktop_decision_rolls_back(self):
+    def test_open_history_cannot_suppress_after_state_directory_privacy_loss(self):
+        match = ("match", self.sample, "inert", self.sha)
+        self.log.emit(*match)
+        self.decide()
+        self.state.chmod(0o755)
+        self.assertTrue(self.log.open_matches(0))
+        self.assertTrue(self.log.emit(*match))
+        self.assertTrue(self.log.recent())
+        self.assertEqual(self.log.integrity()["issue"], "history_replaced")
+        self.state.chmod(0o700)
+        self.assertTrue(self.log.recent())  # Still waiting for verification.
+        self.assertTrue(self.log.integrity()["valid"])
+        self.assertFalse(self.log.recent())
+
+    def check_interrupted_approval(self, actor, path):
         self.emit()
         token = self.get()["decision"]["review_token"]
         add = ledger.add
 
-        def interrupted(db, action, *args, **kwargs):
+        def interrupt(db, action, *args, **kwargs):
             add(db, action, *args, **kwargs)
             if action == "mark_safe":
-                (self.state / "history.sqlite").chmod(0o640)
+                path.chmod(0o755 if path == self.state else 0o640)
 
-        with patch.object(ledger, "add", side_effect=interrupted), self.assertRaisesRegex(ValueError, "integrity"):
-            self.log.decide(1, token, True)
+        with patch.object(ledger, "add", side_effect=interrupt):
+            if actor == "gui":
+                with self.assertRaisesRegex(ValueError, "integrity"):
+                    self.log.decide(1, token, True)
+            else:
+                with self.assertRaises(audit.AuditError) as result:
+                    audit.invoke("hearthav_mark_safe", dict(id=1, review_token=token), writer=actor)
+                self.assertEqual(result.exception.code, "decision_rejected")
         self.assertIsNone(self.log.db.execute("SELECT 1 FROM approvals").fetchone())
         self.assertIsNone(self.log.db.execute("SELECT 1 FROM decision_history").fetchone())
+        self.assertTrue(self.log.recent())
+
+    def test_interrupted_gui_approval(self):
+        self.check_interrupted_approval("gui", self.state)
+
+    def test_interrupted_cli_approval(self):
+        self.check_interrupted_approval("cli", self.state)
+
+    def test_interrupted_mcp_approval(self):
+        self.check_interrupted_approval("mcp", self.state)
+
+    def test_mcp_rechecks_the_file_as_well_as_the_parent(self):
+        self.check_interrupted_approval("mcp", self.state / "history.sqlite")
+
+    def test_change_during_desktop_decision_rolls_back(self):
+        self.check_interrupted_approval("gui", self.state / "history.sqlite")
 
     def check_consistent_read(self, read):
         self.log.emit("match", self.sample, "inert", self.sha)

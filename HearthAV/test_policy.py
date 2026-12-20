@@ -266,6 +266,67 @@ class Policy(unittest.TestCase):
             self.log.record("scan_started", "manual", note=note + "x")
         self.assertEqual(self.log.integrity(), before)
 
+    def test_preferences_synced_before_commit_but_not_heartbeats(self):
+        fsync, record = os.fsync, ledger.add
+        trace = []
+
+        def sync(fd):
+            path = Path(os.readlink(f"/proc/self/fd/{fd}"))
+            if path == self.state:
+                self.assertTrue(self.file.exists())
+                trace.append("directory")
+            else:
+                self.assertEqual(path.parent, self.state)
+                self.assertFalse(self.file.exists())
+                trace.append("file")
+            fsync(fd)
+
+        def add(db, action, *args, **kwargs):
+            record(db, action, *args, **kwargs)
+            if action == "preferences_saved":
+                trace.append("commit")
+
+        with patch.object(os, "fsync", side_effect=sync), patch.object(ledger, "add", side_effect=add):
+            p.save({"learn": False}, self.log)
+            events.save("status.json", {"pid": 1})
+            events.save("responder.json", {"ready": False})
+        self.assertEqual(trace, ["file", "directory", "commit"])
+        self.assertFalse(p.read(self.log)["learn"])
+
+    def test_failed_settings_sync_cannot_authorize_an_action(self):
+        before = self.log.integrity()
+        existing = set(self.state.iterdir())
+        with patch.object(os, "fsync", side_effect=OSError("file sync")), self.assertRaisesRegex(OSError, "file sync"):
+            p.save({"pause_process": True}, self.log)
+        self.assertEqual(set(self.state.iterdir()), existing)
+        self.assertEqual(self.log.integrity(), before)
+        self.assertEqual(p.read(self.log), p.DEFAULTS)
+        with patch.object(os, "fsync", side_effect=[None, OSError("directory sync")]), \
+             self.assertRaisesRegex(OSError, "directory sync"):
+            p.save({"pause_process": True}, self.log)
+        self.assertTrue(json.loads(self.file.read_bytes())["pause_process"])
+        self.assertEqual(self.log.integrity(), before)
+        with self.assertRaises(ValueError):
+            p.read(self.log)
+        self.assertEqual(self.monitor().settings, p.DEFAULTS)
+
+    def test_unpublished_state_cleanup_preserves_competing_file(self):
+        existing = set(self.state.iterdir())
+        with self.assertRaises(TypeError):
+            events.save("status.json", {"invalid": object()})
+        self.assertEqual(set(self.state.iterdir()), existing)
+
+        def changed(value, stream, **kwargs):
+            other = self.state / "other"
+            other.write_bytes(b"independent")
+            other.replace(stream.name)
+            raise OSError("changed")
+
+        with patch.object(json, "dump", side_effect=changed), self.assertRaisesRegex(OSError, "changed"):
+            events.save("status.json", {})
+        replacement, = set(self.state.iterdir()) - existing
+        self.assertEqual(replacement.read_bytes(), b"independent")
+
     def test_torn_commit_cannot_authorize_a_file(self):
         original = ledger.add
 
@@ -288,8 +349,8 @@ class Policy(unittest.TestCase):
         reader.db.set_trace_callback(lambda sql: started.set() if sql == "BEGIN IMMEDIATE" else None)
         original = events.save
 
-        def pause(name, values):
-            original(name, values)
+        def pause(name, values, **kwargs):
+            original(name, values, **kwargs)
             published.set()
             self.assertTrue(release.wait(5))
 

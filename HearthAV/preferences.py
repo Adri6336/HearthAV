@@ -185,7 +185,7 @@ def save(changes, log, *, reset=False, expected=None, approved_root=None):
             binding = _digest(updated, root)
             actions = {k: v for k, v in updated.items() if current.get(k) != v}
             ledger.add(db, "preferences_requested", "user", changes=actions)
-            events.save(NAME, updated)
+            events.save(NAME, updated, durable=True)
             # File replacement and SQLite commit cannot form one atomic operation.
             # A failed commit leaves a mismatch. Only an explicit reset can rebind it.
             ledger.add(db, "preferences_saved", "user", preferences=binding,
