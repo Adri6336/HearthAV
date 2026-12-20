@@ -22,6 +22,13 @@ def distribution(seconds):
             for p in (50, 95, 100)}
 
 
+def resources(pid):
+    # Only the test driver and its own unreaped signature worker are sampled.
+    fields = Path(f"/proc/{pid}/stat").read_bytes().rsplit(b") ", 1)[1].split()
+    return dict(cpu_s=round((int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK"), 3),
+                rss_kib=int(fields[21]) * os.sysconf("SC_PAGE_SIZE") // 1024)
+
+
 def fixture(stage, count):
     from audit_controls import zipped
     eicar = (b"X5O!P%@AP[4" + bytes([92]) + b"PZX54(P^)7CC)7}$" +
@@ -67,6 +74,15 @@ def trial(home, args):
     arrivals, matches, completed = {}, {}, {}
     errors = []
     db = scanner.database_stamp()
+    snapshots = []
+    engines = []
+
+    if args.timeline:
+        class MeasuredEngine(scanner.Engine):
+            def __enter__(self):
+                engines.append(self)
+                return super().__enter__()
+        monitor.Engine = MeasuredEngine
 
     class TimedLog(events.Log):
         def emit(self, level, path, reason, sha="", **kw):
@@ -84,6 +100,20 @@ def trial(home, args):
             completed.setdefault(path.name, time.monotonic())
 
         session.worker.check = timed
+
+        def sample(phase):
+            if not args.timeline:
+                return
+            if len(engines) != 1 or engines[0].proc.poll() is not None:
+                raise RuntimeError("The engine changed during this trial")
+            counts, _, generation = session.worker.summary()
+            item = dict(phase=phase, since_ready_s=round(time.monotonic() - ready, 3),
+                        driver=resources(os.getpid()), worker=resources(engines[0].proc.pid),
+                        generation=generation, arrivals=len(arrivals), checked=counts.get("checked", 0),
+                        matches=len(matches), drops=session.quick.dropped, lost=session.event_losses,
+                        watch_errors=session.coverage_errors, pending=session.tasks.load()[1])
+            snapshots.append(item)
+            print(json.dumps(item), file=sys.stderr, flush=True)
 
         def run():
             try:
@@ -107,7 +137,18 @@ def trial(home, args):
             wait_for(lambda: session.watch_checked and session.worker.phase == "Monitoring"
                      and session.worker.summary()[2] == 1 and not session.sweeps)
             ready = time.monotonic()
+            sample("ready")
+            idle_end = ready + args.idle_seconds
+            while time.monotonic() < idle_end:
+                time.sleep(max(0, min(60, idle_end - time.monotonic())))
+                sample("idle")
+            next_sample = time.monotonic() + 60
             for path in files:
+                if args.timeline and time.monotonic() >= next_sample:
+                    sample("arrivals")
+                    next_sample += 60
+                if errors:
+                    raise errors[0]
                 target = inbox / path.name
                 arrivals[path.name] = time.monotonic()
                 path.rename(target)
@@ -115,6 +156,7 @@ def trial(home, args):
                     time.sleep(args.interval_ms / 1000)
             wait_for(lambda: len(completed) == len(files) and not session.tasks.load()[1]
                      and not session.quick.pending)
+            sample("drained")
         finally:
             session.stop = True
             session.reviews.set()
@@ -132,6 +174,7 @@ def trial(home, args):
             or session.event_losses or session.quick.dropped or session.coverage_errors
             or completed.keys() != arrivals.keys() or matches.keys() != expected.keys()
             or recorded != expected or counts.get("checked") != len(files)
+            or any(s["watch_errors"] or s["drops"] or s["lost"] for s in snapshots)
             or len(recorded) != sum(level == "match" for level, *_ in rows)
             or any(level in ("error", "limit") for level, *_ in rows) or counts.get("unknown")
             or any(not (inbox / name).is_file() for name in arrivals)):
@@ -149,17 +192,21 @@ def trial(home, args):
         usage = resource.getrusage(who)
         report[name] = dict(cpu_s=round(usage.ru_utime + usage.ru_stime, 3),
                             peak_rss_kib=usage.ru_maxrss)
+    if snapshots:
+        report["timeline"] = snapshots
     return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--files", type=int, default=192, help="48 to 2048")
-    parser.add_argument("--interval-ms", type=int, default=0, help="0 to 100 ms between renames")
+    parser.add_argument("--files", type=int, default=192, help="48 to 4096")
+    parser.add_argument("--interval-ms", type=int, default=0, help="0 to 1000 ms between renames")
+    parser.add_argument("--idle-seconds", type=int, default=0, help="Up to 3600 seconds before publishing files")
+    parser.add_argument("--timeline", action="store_true", help="Sample owned processes at minute intervals")
     parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[2] / "HearthAV")
     args = parser.parse_args()
-    if (not os.geteuid() or os.getuid() != os.geteuid() or not 48 <= args.files <= 2048
-            or not 0 <= args.interval_ms <= 100):
+    if (not os.geteuid() or os.getuid() != os.geteuid() or not 48 <= args.files <= 4096
+            or not 0 <= args.interval_ms <= 1000 or not 0 <= args.idle_seconds <= 3600):
         parser.error("Use an ordinary user and bounded workload parameters")
     with tempfile.TemporaryDirectory() as private, open(os.devnull, "w") as quiet, redirect_stdout(quiet):
         report = trial(Path(private).resolve(), args)
