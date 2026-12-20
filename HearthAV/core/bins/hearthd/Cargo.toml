@@ -21,6 +21,7 @@ hearth-netlink={path="../../crates/hearth-netlink"}
 hearth-policy={path="../../crates/hearth-policy"}
 hearth-bpf={path="../../crates/hearth-bpf"}
 hearth-fusion={path="../../crates/hearth-fusion"}
+hearth-wall = { path = "../../crates/hearth-wall" }
 
 [features]
 live=["hearth-bpf/live"]

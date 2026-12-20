@@ -1109,6 +1109,7 @@ dependencies = [
  "hearth-netlink",
  "hearth-policy",
  "hearth-trust",
+ "hearth-wall",
  "libc",
  "serde_json",
  "sha2 0.10.9",
