@@ -120,6 +120,36 @@ class History(Storage):
         self.assert_verified()
         self.assert_unchanged()
 
+    def test_sqlite_page_limit_trigger_and_retry_on_the_same_private_connection(self):
+        with closing(events.Log()) as log:
+            saved = ["Earlier observation"]
+            log.emit("review", self.path, saved[0])
+            db = log.db
+            previous, = db.execute("PRAGMA max_page_count").fetchone()
+            pages, = db.execute("PRAGMA page_count").fetchone()
+            try:
+                self.assertEqual(db.execute(f"PRAGMA max_page_count={pages}").fetchone(), (pages,))
+                # Bound the intended record volume even if the page cap is ignored.
+                # At 900 bytes per row this covers a 64 KiB SQLite page.
+                with self.assertRaisesRegex(sqlite3.OperationalError, "database or disk is full") as error:
+                    for n in range(128):
+                        reason = f"Temporary {n} " + "a" * 900
+                        log.emit("review", self.path, reason, self.sha)
+                        saved.append(reason)
+                if hasattr(error.exception, "sqlite_errorcode"):
+                    self.assertEqual(error.exception.sqlite_errorcode, sqlite3.SQLITE_FULL)
+                self.assertFalse(db.in_transaction)
+                self.assertEqual([row[3] for row in log.recent(130)], saved[::-1])
+                self.assertTrue(log.integrity()["valid"])
+            finally:
+                self.assertEqual(db.execute(f"PRAGMA max_page_count={previous}").fetchone(), (previous,))
+            log.emit("review", self.path, reason, self.sha)
+            self.assertEqual([row[3] for row in log.recent(130)], [reason, *saved[::-1]])
+            self.assertTrue(log.integrity()["valid"])
+        self.assert_closed()
+        self.assert_verified()
+        self.assert_unchanged()
+
 
 class ManualScan(Storage):
     def setUp(self):
