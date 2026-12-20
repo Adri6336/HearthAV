@@ -1,0 +1,210 @@
+{
+  "method": "Single and dual native scanner. ABBA, 96 batches per run, with two simultaneous read-only descriptors per batch on the dual runs. Alternate clean and marker files over plain, ZIP and nested ZIP content. Vary send and receive order. Finish with one extra control per dual run, closing each peer first in turn. This measures overlap under deliberately saturated load. One logical scan channel remains normally idle under the proposed background policy.",
+  "engine_source_sha256": "911be1d3b15c62200e18d1fbd4349fbf48ee09efa9250f11ce6690742d0f684d",
+  "trials": [
+    {
+      "after": {
+        "RssAnon": 972652,
+        "VmHWM": 985072,
+        "VmRSS": 985072,
+        "cpu_s": 13.26
+      },
+      "batches": 96,
+      "counts": {
+        "0/0/0": 32,
+        "0/0/1": 32,
+        "0/0/2": 32,
+        "0/1/0": 32,
+        "0/1/1": 32,
+        "0/1/2": 32
+      },
+      "cpu_s": 1.32,
+      "exit": 0,
+      "live": false,
+      "ready": {
+        "RssAnon": 972652,
+        "VmHWM": 984880,
+        "VmRSS": 984880,
+        "cpu_s": 11.94
+      },
+      "remaining_channel": null,
+      "restrictions": [
+        {
+          "NoNewPrivs": 1,
+          "Seccomp": 2,
+          "Seccomp_filters": 2,
+          "Threads": 1
+        }
+      ],
+      "scan_s": 1.3379,
+      "startup_s": 11.9501,
+      "worker": [
+        "READY",
+        "1.5.5",
+        "3628218",
+        "28217",
+        "1797748022",
+        "10"
+      ]
+    },
+    {
+      "after": {
+        "RssAnon": 979168,
+        "VmHWM": 991592,
+        "VmRSS": 991592,
+        "cpu_s": 13.19
+      },
+      "batches": 96,
+      "counts": {
+        "0/0/0": 16,
+        "0/0/1": 16,
+        "0/0/2": 16,
+        "0/1/0": 16,
+        "0/1/1": 16,
+        "0/1/2": 17,
+        "1/0/0": 16,
+        "1/0/1": 16,
+        "1/0/2": 16,
+        "1/1/0": 16,
+        "1/1/1": 16,
+        "1/1/2": 16
+      },
+      "cpu_s": 1.44,
+      "exit": 0,
+      "live": true,
+      "ready": {
+        "RssAnon": 972656,
+        "VmHWM": 984852,
+        "VmRSS": 984852,
+        "cpu_s": 11.75
+      },
+      "remaining_channel": 0,
+      "restrictions": [
+        {
+          "NoNewPrivs": 1,
+          "Seccomp": 2,
+          "Seccomp_filters": 2,
+          "Threads": 2
+        },
+        {
+          "NoNewPrivs": 1,
+          "Seccomp": 2,
+          "Seccomp_filters": 2,
+          "Threads": 2
+        }
+      ],
+      "scan_s": 1.2655,
+      "startup_s": 11.7595,
+      "worker": [
+        "READY-LIVE",
+        "1.5.5",
+        "3628218",
+        "28217",
+        "1797748022",
+        "10"
+      ]
+    },
+    {
+      "after": {
+        "RssAnon": 979176,
+        "VmHWM": 991652,
+        "VmRSS": 991652,
+        "cpu_s": 13.65
+      },
+      "batches": 96,
+      "counts": {
+        "0/0/0": 16,
+        "0/0/1": 16,
+        "0/0/2": 16,
+        "0/1/0": 16,
+        "0/1/1": 16,
+        "0/1/2": 16,
+        "1/0/0": 16,
+        "1/0/1": 16,
+        "1/0/2": 16,
+        "1/1/0": 16,
+        "1/1/1": 16,
+        "1/1/2": 17
+      },
+      "cpu_s": 1.5,
+      "exit": 0,
+      "live": true,
+      "ready": {
+        "RssAnon": 972664,
+        "VmHWM": 984952,
+        "VmRSS": 984952,
+        "cpu_s": 12.15
+      },
+      "remaining_channel": 1,
+      "restrictions": [
+        {
+          "NoNewPrivs": 1,
+          "Seccomp": 2,
+          "Seccomp_filters": 2,
+          "Threads": 2
+        },
+        {
+          "NoNewPrivs": 1,
+          "Seccomp": 2,
+          "Seccomp_filters": 2,
+          "Threads": 2
+        }
+      ],
+      "scan_s": 1.3124,
+      "startup_s": 12.1568,
+      "worker": [
+        "READY-LIVE",
+        "1.5.5",
+        "3628218",
+        "28217",
+        "1797748022",
+        "10"
+      ]
+    },
+    {
+      "after": {
+        "RssAnon": 972652,
+        "VmHWM": 985100,
+        "VmRSS": 985100,
+        "cpu_s": 13.3
+      },
+      "batches": 96,
+      "counts": {
+        "0/0/0": 32,
+        "0/0/1": 32,
+        "0/0/2": 32,
+        "0/1/0": 32,
+        "0/1/1": 32,
+        "0/1/2": 32
+      },
+      "cpu_s": 1.37,
+      "exit": 0,
+      "live": false,
+      "ready": {
+        "RssAnon": 972652,
+        "VmHWM": 984912,
+        "VmRSS": 984912,
+        "cpu_s": 11.93
+      },
+      "remaining_channel": null,
+      "restrictions": [
+        {
+          "NoNewPrivs": 1,
+          "Seccomp": 2,
+          "Seccomp_filters": 2,
+          "Threads": 1
+        }
+      ],
+      "scan_s": 1.397,
+      "startup_s": 11.9362,
+      "worker": [
+        "READY",
+        "1.5.5",
+        "3628218",
+        "28217",
+        "1797748022",
+        "10"
+      ]
+    }
+  ]
+}
