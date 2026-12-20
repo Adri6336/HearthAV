@@ -69,7 +69,7 @@ the earlier static review with an explicit signature gap and then returned
 nonzero. A broken transport did not retry with a contradictory verdict.
 All 43 selected tests passed.
 
-**Standalone limitation.** The standalone CLI treats worker protocol,
+**Standalone limitation at O8, revisited in O15–O16 below.** The standalone CLI treats worker protocol,
 transport and teardown failures as fatal. It cannot guarantee a usable
 partial JSON document on these paths. The startup and Rescue interfaces
 have a partial-result format. A worker can now return its earlier
@@ -180,3 +180,31 @@ directory integrity between successive observations or detection rates
 against new threats. Commands involving actual boots, mounts, encryption
 or installed services were outside this run. Image and distribution
 testing are tracked separately.
+
+## 5. Standalone interruption follow-up at 7b547e1
+
+### O15. Retain valid earlier work after a fatal stop
+
+**High.** The standalone `recovery.session` builds its report only after traversal, worker teardown, volume release and the final cancellation check all succeed. The CLI currently treats any later error as grounds to discard all output. The worker already checks packet shape and bounds before handing its reply to `Walk.complete`, which rechecks the pinned file before accepting it. Test whether a subsequent ordinary worker interruption, invalid reply, cancellation, budget stop or failed cleanup can lose an earlier accepted match, review, count or protected record.
+
+Acceptance requires a fatal exit even with earlier positives, an unambiguous failed or cancelled status, an incomplete flag and a coverage note, a bounded summary of accepted evidence, and a digest of the exact emitted JSON after teardown. Never present a stopped scan as complete, trust a rejected or unfinished reply, disclose arbitrary exception text in the report, or promote device-selection data to a coverage claim. A startup failure or no accepted file should still have no success report. Preserve the successful CLI schema, indicator and coverage exit codes, original exception for direct callers, worker teardown ordering, reference limits and the distinction from startup and Rescue records. Use inert temporary files, mocked device and worker interfaces and memory streams only. No actual mount, elevated launch, host device, installed service or user report is involved.
+
+### O16. Output delivery under interruption
+
+**High.** The CLI issues one unchecked binary write, flushes it and reports the SHA-256 of the intended byte string. Simulate short writes, zero progress and failed flushes, including after a partial scan. Announce the existing independent digest only when every byte is delivered and flushed. Retry successful short writes without quadratic copies or a stalled loop. Never append a second JSON document or retry from the first byte after failure. Preserve existing redirection and the operator's responsibility to save to a new private destination. A standalone digest checks consistency. It cannot authenticate a recovery system.
+
+### O15–O16 baseline
+
+The report-emission lines from `recovery.main` were exercised separately from the privileged setup in a temporary two-file fixture. The normal control returned the internal findings code 3, wrote 1,019 bytes and announced one digest. An ordinary failure on reply two, cancellation after the first reply, and a teardown failure after both replies each raised `ValueError`, wrote zero bytes and announced no digest. In the short-write control the receiver accepted nine bytes, and in the stalled control it accepted zero bytes. Both returned the same internal result as the healthy two-finding control and announced a digest despite incomplete delivery. The outer launcher maps code 3 to 1, and other failures to 2. This test calls neither launcher nor a privileged command.
+
+### O15–O16 outcome
+
+\`363c375\` checks every binary write count, advances a view of one encoded record and flushes the output before announcing a digest. Short writes finish the same bytes, with no suffix retry after an error. A stalled or invalid write, interrupted delivery or failed flush cannot produce a delivery claim. A stop during ordinary output suppresses a success announcement.
+
+\`0c78aec\` opts the standalone CLI into retaining earlier results on ordinary fatal failures. Direct calls to \`session(args)\` continue to raise the original exception. Worker teardown, the final age check, descriptor closure and simulated release run before publication. If a validated file reply was accepted and the summary counts remain consistent, the output retains the earlier accepted records with \`partial\` and \`incomplete\` set to true, status \`failed\` or \`cancelled\`, a fixed explanation and a gap. A cleanup failure can supersede a cancellation. The helper returns 2 even with a positive match. A fatal stop with no accepted reply, an invalid greeting or inconsistent detail counts yields no usable report. A successful traversal keeps its original fields, return codes and one-document transport.
+
+The two-volume controls used five inert bytes in each ordinary file and simulated every device call, worker startup and packet transfer. A rejected second packet never contributed an indicator or digest. Earlier matches, reviews and the synthetic protected record survived the transport and cleanup failures. A test with 257 accepted replies and three indicator types per reply retained all counts and at most 256 entries per category. A stale definition warning during teardown survived alongside the fatal note. The original files remained unchanged. The request-bound decoder rejected the standalone document as expected. Rescue and desktop readers and their request checks are unchanged. \`220b3f6\` explains the separate formats and exit codes in the recovery guide.
+
+Python 3.10.12 passed 21 new cases and all 87 selected checks together. To repeat the selection, add \`test_recovery_partial\` to the earlier 66-case command. The local socket-pair test again required an unprivileged run outside the sandbox because its local send was blocked. The 21 new cases and 39 prior safety tests also passed 20 shuffled orders with seeds 0–19 in one process. All 1,200 executions left the descriptor count at four before and after each round, including the descriptor used to list the process's own descriptors.
+
+**Remaining limits.** External redirection is still the operator's responsibility. Use a new private destination with no-clobber enabled. A valid JSON document and matching separately recorded digest protect against accidental truncation or later alteration. They do not authenticate the host or prove completion. A hard stop, power loss, inaccessible output or an interruption before any accepted reply may yield no usable report. No real device, mount, privileged launcher or installed recovery image was exercised in this follow-up.

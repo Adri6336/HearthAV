@@ -58,6 +58,7 @@ CRITICAL_GAPS = (
     "No regular files seen", "No non-empty regular files", "Database age exceeds",
 )
 CANCELLED = False
+SESSION_ERRORS = (ValueError, OSError, subprocess.SubprocessError, RecursionError, KeyboardInterrupt)
 
 
 def timestamp():
@@ -707,7 +708,18 @@ def inputs(args):
     return devices
 
 
-def session(args):
+def _can_retain(stats):
+    """A fatal stop cannot turn an unfinished first reply into scan evidence."""
+    if stats is None:
+        return False
+    d = stats.d
+    return (d["submitted"] > 0 and d["submitted"] + d["empty"] <= d["regular"]
+            and all(len(d["first_" + group]) == min(d[group], MAX_DETAILS)
+                    for group in ("matches", "reviews", "gaps")))
+
+
+def session(args, *, retain_partial=False):
+    """Preserve direct callers' failure semantics. Only the CLI requests partial results."""
     devices = inputs(args)
     policy = isolated_lvm()
     request = {key: source(path) for key, path in devices.items()}
@@ -719,37 +731,51 @@ def session(args):
         tool("lvm")
     started = timestamp()
     notify("Checking the offline scanner and loading the recovery OS signature database.")
-    with contextlib.ExitStack() as workers:
-        info, channel = workers.enter_context(analyzer())
-        stats = Walk(lambda fd, key: inspect(channel, fd, key))
-        stats.track_definitions(info, workers)
-        with contextlib.ExitStack() as scope:
-            folder = scan_folder(scope, "/run")
-            volumes = {}
-            require(isolated_lvm() == policy, "Recovery policy changed during startup")
-            for key, raw in request.items():
-                require(source(devices[key]) == raw, "Device changed after scanner startup")
-                path, dev = new_mapping(scope, raw[0])
-                if key == "root" and args.luks:
-                    path, dev = new_mapping(scope, dev, encrypted=path)
-                    if args.lv:
-                        path, dev = lvm(scope, path, dev, args.lv)
-                volumes[key] = mount(scope, key, path, dev, folder)
-            # Release worker-held descriptors before unmount even on timeout or cancellation.
-            scope.enter_context(workers.pop_all())
-            for key, fd in volumes.items():
-                checkpoint()
-                notify("Scanning " + key + " read-only")
-                before = stats.d["submitted"]
-                stats.walk(fd, key, os.fstat(fd).st_dev)
-                if before == stats.d["submitted"]:
-                    stats.record("gaps", key, "No non-empty regular files inspected")
-    checkpoint()
+    stats = None
+    interruption = {}
+    try:
+        with contextlib.ExitStack() as workers:
+            info, channel = workers.enter_context(analyzer())
+            stats = Walk(lambda fd, key: inspect(channel, fd, key))
+            stats.track_definitions(info, workers)
+            with contextlib.ExitStack() as scope:
+                folder = scan_folder(scope, "/run")
+                volumes = {}
+                require(isolated_lvm() == policy, "Recovery policy changed during startup")
+                for key, raw in request.items():
+                    require(source(devices[key]) == raw, "Device changed after scanner startup")
+                    path, dev = new_mapping(scope, raw[0])
+                    if key == "root" and args.luks:
+                        path, dev = new_mapping(scope, dev, encrypted=path)
+                        if args.lv:
+                            path, dev = lvm(scope, path, dev, args.lv)
+                    volumes[key] = mount(scope, key, path, dev, folder)
+                # Release worker-held descriptors before unmount even on timeout or cancellation.
+                scope.enter_context(workers.pop_all())
+                for key, fd in volumes.items():
+                    checkpoint()
+                    notify("Scanning " + key + " read-only")
+                    before = stats.d["submitted"]
+                    stats.walk(fd, key, os.fstat(fd).st_dev)
+                    if before == stats.d["submitted"]:
+                        stats.record("gaps", key, "No non-empty regular files inspected")
+        checkpoint()
+    except SESSION_ERRORS as exc:
+        # Only the CLI requests a partial document. Run every teardown
+        # callback first, including the final definition age check.
+        if not retain_partial or not _can_retain(stats):
+            raise
+        stopped = isinstance(exc, KeyboardInterrupt) or (isinstance(exc, ValueError) and str(exc) == "Cancelled")
+        message = "Offline scan cancelled." if stopped else "Offline scan failed."
+        notify(message if stopped else message + " " + ascii(str(exc))[:300])
+        stats.record("gaps", "scan", message)
+        interruption = dict(status="cancelled" if stopped else "failed", partial=True,
+                            message=message + " Only earlier inspection results are available.")
     return dict(format="hearthav-recovery-v1", started_utc=started, finished_utc=timestamp(),
                 devices=devices, luks=bool(args.luks), logical_volume=args.lv, scanner=info,
                 lvm_policy=policy,
                 scope="Regular files on listed volumes only. Paths and content indicators are untrusted.",
-                incomplete=bool(stats.d["gaps"]), **stats.d)
+                incomplete=bool(interruption or stats.d["gaps"]), **interruption, **stats.d)
 
 
 def parse(argv):
@@ -798,13 +824,27 @@ def main(argv):
     os.umask(0o077)
     for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
         signal.signal(sig, cancel)
-    report = session(args)
+    return write_report(session(args, retain_partial=True), sys.stdout.buffer)
+
+
+def write_report(report, output):
+    """Only announce a digest after delivering one entire document."""
     raw = encode(report) + b"\n"
-    sys.stdout.buffer.write(raw)
-    sys.stdout.buffer.flush()
-    notify(f"Scanned {report['submitted']} non-empty files. Matches {report['matches']}, "
+    pending = memoryview(raw)
+    while pending:
+        sent = output.write(pending)
+        require(type(sent) is int and 0 < sent <= len(pending), "Recovery report write failed")
+        pending = pending[sent:]
+    output.flush()
+    partial = report.get("partial") is True
+    if not partial:
+        checkpoint()  # Do not announce success after a stop during output.
+    title = "Partial offline report." if partial else "Scanned"
+    notify(f"{title} {report['submitted']} non-empty files. Matches {report['matches']}, "
            f"reviews {report['reviews']}, coverage notes {report['gaps']}.")
     notify("Report SHA-256 " + hashlib.sha256(raw).hexdigest())
+    if partial:
+        return 2
     # Distinguish detections from sudo or unshare returning 1 on administrative failure.
     return 3 if report["matches"] or report["reviews"] else 2 if report["incomplete"] else 0
 
@@ -812,6 +852,6 @@ def main(argv):
 if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
-    except (ValueError, OSError, subprocess.SubprocessError, RecursionError, KeyboardInterrupt) as exc:
+    except SESSION_ERRORS as exc:
         notify("Offline scan failed. Discard partial output. " + ascii(str(exc))[:300])
         sys.exit(2)

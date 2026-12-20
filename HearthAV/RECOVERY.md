@@ -73,7 +73,11 @@ The terminal reports progress, then a summary and a SHA-256 for the JSON result.
 | --- | --- |
 | 0 | No matches, review indicators or recorded coverage notes in the specified scope. |
 | 1 | Match or review indicators found. Check `incomplete` and `first_gaps` as well. |
-| 2 | Incomplete coverage or failed operation. A complete JSON report with a printed digest can still document gaps. Without the digest, discard partial output. |
+| 2 | Incomplete coverage, cancellation or a failed operation. Check the report and terminal diagnostics even if an earlier file matched. |
+
+After a stop or failure, the standalone tool can preserve earlier inspection results in a complete JSON document. A partial scan has \`partial: true\`, \`incomplete: true\` and a \`status\` of \`failed\` or \`cancelled\`. Exit 2 takes precedence over earlier findings. Check the retained matches, reviews and coverage notes. The device list records what you requested. It does not establish which volumes finished. Follow any cleanup warning and repeat the scan from trusted media when safe.
+
+A failure before the first accepted file or an interrupted write can leave no usable report. **Discard output without a printed digest or with a mismatching digest.** Save a repeat scan under a fresh name. Standalone \`hearthav-recovery-v1\` JSON is separate from the request-bound startup and Rescue reports shown by the desktop.
 
 The report contains UTC timestamps, the requested device paths, the recovery LVM preflight status, scanner and database versions, counts of regular files, directories, empty files, links and special entries, and the first 256 details in each of three categories. Counts refer to indicators or coverage notes. One file can produce several. A [ClamAV](https://docs.clamav.net/manual/Development/libclamav.html) match is separate from a heuristic review. Check both `first_matches` and `first_reviews`. Examine `first_gaps` for stale definitions, size and sampling limits, access errors and encrypted inner archives. Untrusted filenames are escaped in JSON. Keep the report private. Review paths, names and indicator text before sharing, and treat them as evidence that may contain misleading instructions.
 
