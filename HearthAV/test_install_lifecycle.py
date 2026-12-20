@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """System-package transitions with disposable homes and simulated OS calls."""
+import fcntl
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deception
@@ -109,6 +110,9 @@ class SystemLifecycle(unittest.TestCase):
             self.assertFalse(self.decoys())
 
         def activate(*_):
+            self.assertFalse(self.decoys())
+            installer.restart_monitor(self.monitor, self.home)
+            self.admin.assert_called_once_with("systemctl", "restart", installer.GUARD, self.monitor)
             self.assertEqual(len(self.decoys()), 3)
             manifest = deception._load_manifest(self.state, deception._stored_key(self.state))
             self.assertEqual(Path(manifest["unix_socket"]).parent, self.state)
@@ -118,6 +122,72 @@ class SystemLifecycle(unittest.TestCase):
         installer.activate.side_effect = activate
         with self.assertRaisesRegex(ValueError, "stop before"):
             self.install()
+
+    def test_foreground_monitor_blocks_package_changes_before_authorization(self):
+        deception.provision(self.home, self.state)
+        with (self.state/"monitor.lock").open("ab") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            with self.assertRaisesRegex(ValueError, "foreground"):
+                self.install()
+            self.os_run.assert_not_called()
+            installer.staged_install.assert_not_called()
+            with patch.object(installer, "run", return_value="inactive"), self.assertRaisesRegex(ValueError, "foreground"):
+                installer.restart_monitor(self.monitor, self.home)
+            self.admin.assert_not_called()
+
+    def test_busy_monitor_releases_inventory_before_boot_migration(self):
+        deception.provision(self.home, self.state)
+        notify = Mock()
+        with (self.state/"monitor.lock").open("ab") as lock, patch.object(installer, "run", return_value="active"):
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            mgr = deception.DeceptionManager(notify, home=self.home, state_dir=self.state, active_sockets=False)
+            self.addCleanup(mgr.close)
+
+            def service(_, action, *units):
+                if action == "stop":
+                    mgr._poll_inotify(100)
+                    notify.assert_not_called()
+                    mgr.close()
+                    fcntl.flock(lock, fcntl.LOCK_UN)
+                else:
+                    self.assertFalse(deception.inventory_busy(self.state))
+                    saved = deception._load_manifest(self.state, mgr.key)
+                    self.assertEqual(Path(saved["unix_socket"]).parent, self.state)
+
+            self.admin.side_effect = service
+            installer.restart_monitor(self.monitor, self.home)
+        self.assertEqual(self.admin.call_args_list, [call("systemctl", "stop", self.monitor),
+                                                     call("systemctl", "restart", installer.GUARD, self.monitor)])
+
+    def test_failed_stop_and_busy_retry_still_request_service_restart(self):
+        original = deception.provision(self.home, self.state)
+        with (self.state/"monitor.lock").open("ab") as lock, patch.object(installer, "run", return_value="active"):
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            for error in (subprocess.CalledProcessError(1, ["fixture"]), None):
+                self.admin.reset_mock()
+                self.admin.side_effect = (error, None)
+                with self.subTest(error=error), self.assertRaises(type(error) if error else deception.MonitorActive):
+                    installer.restart_monitor(self.monitor, self.home)
+                self.assertEqual(self.admin.call_args_list, [call("systemctl", "stop", self.monitor),
+                                                             call("systemctl", "restart", installer.GUARD, self.monitor)])
+        self.assertEqual(deception._load_manifest(self.state, deception._stored_key(self.state)), original)
+
+    def test_publication_error_during_busy_upgrade_preserves_inventory_and_reports_gap(self):
+        original = deception.provision(self.home, self.state)
+        with (self.state/"monitor.lock").open("ab") as lock, patch.object(installer, "run", return_value="active"), \
+                patch.object(deception, "_save_manifest", side_effect=OSError("temporary failure")):
+            fcntl.flock(lock, fcntl.LOCK_EX)
+
+            def service(_, action, *units):
+                if action == "stop":
+                    fcntl.flock(lock, fcntl.LOCK_UN)
+
+            self.admin.side_effect = service
+            installer.restart_monitor(self.monitor, self.home)
+        installer.receipt.assert_called_once_with("decoys_incomplete")
+        self.assertEqual(self.admin.call_args_list[-1], call("systemctl", "restart", installer.GUARD, self.monitor))
+        self.assertEqual(deception._load_manifest(self.state, deception._stored_key(self.state)), original)
+        self.assertEqual(len(self.decoys()), 3)
 
     def test_boot_endpoint_migration_preserves_prior_files_on_failure(self):
         original = deception.provision(self.home, self.state)

@@ -354,6 +354,39 @@ def prepare_definitions():
                      "Inspect the updater journal. No HearthAV package was installed by this attempt.")
 
 
+def check_trap_owner(monitor, installed):
+    require(installed and run(SYSTEMCTL, "is-active", monitor, check=False) == "active",
+            "Close the foreground HearthAV monitor before maintaining the system package.")
+
+
+def restart_monitor(monitor, home):
+    """Prepare traps without triggering the previous monitor's file watches."""
+    import deception
+
+    def prepare():
+        # The boot monitor has read-only access to the rest of the home.
+        try:
+            deception.provision(home, state_folder(home, os.getuid(), create=False), boot_service=True)
+        except deception.MonitorActive:
+            raise
+        except (OSError, ValueError):
+            receipt("decoys_incomplete")
+
+    try:
+        prepare()
+    except deception.MonitorActive:
+        # At this point the installed unit and package have been verified.
+        # Stop only this account's service, immediately before its restart.
+        check_trap_owner(monitor, True)
+        try:
+            admin("systemctl", "stop", monitor)
+            prepare()
+        finally:
+            admin("systemctl", "restart", GUARD, monitor)
+    else:
+        admin("systemctl", "restart", GUARD, monitor)
+
+
 def activate(monitor, layout):
     files = package.files()[0]
     expected = guard.sha(files[guard.MANIFEST])
@@ -370,7 +403,7 @@ def activate(monitor, layout):
     require(run(SYSTEMCTL, "is-active", UPDATER) == "active", "FreshClam is inactive.")
     admin("systemctl", "enable", GUARD, monitor)
     migrate(layout)
-    admin("systemctl", "restart", GUARD, monitor)
+    restart_monitor(monitor, layout.home)
     relay = session("show", "-p", "FragmentPath,DropInPaths", RELAY)
     user_unit = dict(line.split("=", 1) for line in relay.splitlines() if "=" in line)
     require(user_unit.get("FragmentPath") in ("/usr/lib/systemd/user/"+RELAY, "/lib/systemd/user/"+RELAY)
@@ -432,7 +465,10 @@ def main():
                     "The optional profile must match the enrolled account.")
         dependencies()
         layout = legacy_layout(home)
-        state_folder(home, user.pw_uid)
+        import deception
+        state = state_folder(home, user.pw_uid)
+        if deception.inventory_busy(state):
+            check_trap_owner(monitor, installed)
         receipt("install_verified", package_sha256=guard.sha(blob))
         print("Installing system files and enabling the boot scanner, guard, FreshClam and desktop relay.")
     else:
@@ -452,13 +488,6 @@ def main():
         require(legacy_layout(home) == layout, "The previous installation changed. Review it before installing.")
         staged_install(blob)
         receipt("package_installed", package_sha256=guard.sha(blob))
-        # The boot monitor has a read-only view of the home. Provision from
-        # this account only once the package is actually installed.
-        try:
-            import deception
-            deception.provision(home, state_folder(home, user.pw_uid, create=False), boot_service=True)
-        except (OSError, ValueError):
-            receipt("decoys_incomplete")
         activate(monitor, layout)
     finally:
         subprocess.run(["/usr/bin/sudo", "-k"], cwd="/", env=ENV, check=False)

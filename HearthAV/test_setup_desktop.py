@@ -3,6 +3,7 @@
 import argparse
 import configparser
 from contextlib import redirect_stdout
+import fcntl
 import io
 from itertools import product
 import json
@@ -452,6 +453,36 @@ class Install(unittest.TestCase):
         self.assertTrue(setup.existing())
         self.assertEqual(list(docs.iterdir()), [])
         self.assertEqual({p: (p.stat().st_ino, p.read_bytes()) for p in before}, before)
+
+    def test_foreground_monitor_prevents_update_and_removal_without_blocking_preview(self):
+        with patch.object(setup, "run"):
+            setup.main(self.guide, self.args)
+        before = setup.installed_files()
+        with (self.home/".local/state/hearthav-desktop/monitor.lock").open("ab") as lock, \
+                patch.object(setup, "install") as install, patch.object(setup, "remove") as remove:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.args.check = True
+            with redirect_stdout(io.StringIO()) as out:
+                setup.main(self.guide, self.args)
+            self.assertIn("No changes made", out.getvalue())
+            self.args.check = False
+            for removing in (False, True):
+                self.args.remove = removing
+                with self.assertRaisesRegex(ValueError, "foreground"):
+                    setup.main(self.guide, self.args)
+            install.assert_not_called()
+            remove.assert_not_called()
+        self.assertEqual(setup.installed_files(), before)
+
+    def test_late_start_of_foreground_monitor_preserves_previous_app(self):
+        with patch.object(setup, "run"):
+            setup.main(self.guide, self.args)
+        before = setup.installed_files()
+        with (self.home/".local/state/hearthav-desktop/monitor.lock").open("ab") as lock, \
+                patch.object(setup, "run", side_effect=lambda *_: fcntl.flock(lock, fcntl.LOCK_EX)), \
+                self.assertRaisesRegex(ValueError, "foreground"):
+            setup.main(self.guide, self.args)
+        self.assertEqual(setup.installed_files(), before)
 
     def test_declined_removal_restores_inspector_startup(self):
         import bash_inspector

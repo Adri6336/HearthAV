@@ -115,3 +115,7 @@ For P20, warm both implementations once, then alternate which runs first in 11 s
 | Batched | 1 | 38.3 ms | 32.9–47.1 ms |
 
 This measures local package discovery only. It excludes downloading, compiling and scanning. Two temporary builds of the scanner-only setup bundle matched SHA-256 `363e13ed1874f5846de80660620e797638f2c016eb7bad2d4c4b7dbc78ee6784`, and both temporary Debian test packages matched `a0bef8b94d03b054208090fbb43d092d01c4dd463905bc5a78e7ed3118b90405`. The setup bundle included the new FreshClam helper byte-for-byte. The system installer imported it under isolated Python with site packages off. The [release builder](../../build-release.sh) includes tracked installer sources. No signed file or native release binary was replaced.
+
+### Follow-up maintenance control
+
+**P25, high.** Running ordinary trap provisioning while a manager watched the same temporary state generated ten signals and a major alert from real inotify events with simulated unavailable PID attribution and an idle seat. Repeating with the package endpoint migration yielded sixteen signals and a major alert. The guided service is suspended during normal upgrades, but a manual monitor, CLI configuration or an already-running package service can overlap. Coordinate maintenance using the existing monitor lock. Avoid opening watched data while another monitor owns that lock and preserve ordinary alerting on genuine file changes.

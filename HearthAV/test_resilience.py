@@ -94,7 +94,7 @@ class Resilience(unittest.TestCase):
              patch.object(Path, "is_dir", return_value=True), patch.object(guard, "SESSION", False), \
              patch.multiple(installer, session=lambda *a: None, version_of=lambda *a: None,
                             inventory=lambda *a: None, trusted_package=lambda _: b"fixture",
-                            dependencies=lambda: None, legacy_layout=lambda *_: None, state_folder=lambda *a: None,
+                            dependencies=lambda: None, legacy_layout=lambda *_: None, state_folder=lambda *a: self.state,
                             receipt=lambda *a, **kw: None, prepare_definitions=lambda: actions.append("wait"),
                             staged_install=stage), patch.object(installer.subprocess, "run", side_effect=run), \
              patch("builtins.print"), self.assertRaisesRegex(ValueError, "test complete"):
