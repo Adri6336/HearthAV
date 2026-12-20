@@ -271,7 +271,7 @@ Halt expansion on a lost recovery route, unauthorized access in any mandatory pr
 
 The original 4.0.0 Ed25519 signature verified with its bundled public key. All ten signed SHA-256 entries matched using original release contents. The mixed checkout differs in `scanner.py` and `inspection.py` as [documented](VERIFY.md). This verifies consistency. Obtain the key fingerprint independently before relying on publisher identity.
 
-The [offline dependency check](core/tests/advisories.py) compared 267 registry packages and 171 version checks with RustSec snapshot `79da0be5562ad9d0ef2455b2ec0144c376375db4`. It flagged chrono 0.4.46 as unmaintained, RUSTSEC-2026-0543. Refresh the database, review native dependencies and assign a maintainer before signing.
+The historical [offline dependency check](core/tests/advisories.py) compared 267 registry packages and 171 version checks with RustSec snapshot `79da0be5562ad9d0ef2455b2ec0144c376375db4`. It flagged chrono 0.4.46 as unmaintained, RUSTSEC-2026-0543. The [subsequent dependency audit](../research/reports/hearth-audit.md#dependency-maintenance) used a newer snapshot, updated Wasmtime and removed this build dependency in source. Repeat the check, review native dependencies and assign a maintainer before signing.
 
 The clean sample used Pop!_OS 22.04 package-manifest matches. We selected 171 top-level Python modules from libpython3.10 minimal and standard library packages (3.10.12-1~22.04.19), 104 coreutils (8.32-4.1ubuntu1.4), four grep (3.7-1build1) and two findutils files (4.8.0-1ubuntu3). The scanner ran without learning or fast triage. MD5 served only to reproduce selection.
 
