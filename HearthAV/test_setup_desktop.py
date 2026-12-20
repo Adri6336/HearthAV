@@ -64,6 +64,19 @@ class Plans(unittest.TestCase):
             with self.assertRaises(ValueError):
                 setup.family(info, atomic)
 
+    def test_primary_family_precedes_fallback_and_ambiguous_derivatives_stop(self):
+        self.assertEqual(setup.family({"ID": "fedora", "ID_LIKE": "debian"}), "dnf")
+        self.assertEqual(setup.family({"ID": "ubuntu", "ID_LIKE": "fedora"}), "apt")
+        self.assertEqual(setup.family({"ID": "derived", "ID_LIKE": "ubuntu debian"}), "apt")
+        for likes in ("debian fedora", "fedora ubuntu"):
+            with self.subTest(likes=likes), self.assertRaises(ValueError):
+                setup.family({"ID": "derived", "ID_LIKE": likes})
+        for variant in ("silverblue", "kinoite", "sericea", "onyx", "coreos",
+                        "sway-atomic", "budgie-atomic", "cosmic-atomic"):
+            with self.subTest(variant=variant), self.assertRaisesRegex(ValueError, "read-only"):
+                setup.family({"ID": "fedora", "VARIANT_ID": variant})
+        self.assertEqual(setup.family({"ID": "steamos"}, atomic=True), "steam")
+
     def test_preflight_matrix_with_simulated_managers_and_kernel(self):
         with patch.object(setup.platform, "freedesktop_os_release") as release, patch.object(
                 setup.platform, "machine", return_value="x86_64"), patch.object(setup.ctypes, "CDLL") as libc, \

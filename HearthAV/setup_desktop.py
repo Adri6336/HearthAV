@@ -58,13 +58,17 @@ def family(info, atomic=False):
     name = info.get("ID", "").lower()
     if name == "steamos":
         return "steam"
-    if atomic or info.get("VARIANT_ID") in {"silverblue", "kinoite", "sericea", "onyx", "coreos"}:
+    variant = info.get("VARIANT_ID", "").lower()
+    if atomic or variant.endswith("-atomic") or variant in {"silverblue", "kinoite", "sericea", "onyx", "coreos"}:
         raise ValueError("This read-only Linux edition needs a separate package. No system changes were made.")
-    likes = set(info.get("ID_LIKE", "").lower().split())
-    if name in {"ubuntu", "debian", "pop", "linuxmint"} or likes & {"ubuntu", "debian"}:
-        return "apt"
-    if name == "fedora" or "fedora" in likes:
-        return "dnf"
+    # ID_LIKE is a fallback. Do not guess which manager to authorize on a
+    # derivative that advertises two incompatible package families.
+    managers = {"ubuntu": "apt", "debian": "apt", "pop": "apt", "linuxmint": "apt", "fedora": "dnf"}
+    if name in managers:
+        return managers[name]
+    matches = {managers[key] for key in info.get("ID_LIKE", "").lower().split() if key in managers}
+    if len(matches) == 1:
+        return matches.pop()
     raise ValueError("Automatic setup supports Ubuntu, Debian, Fedora Workstation and SteamOS. "
                      "See PORTABLE.md for other systems.")
 
@@ -121,7 +125,7 @@ def existing():
 def preflight():
     info = platform.freedesktop_os_release()
     kind = family(info, Path("/run/ostree-booted").exists())
-    name = info.get("PRETTY_NAME", info["ID"])
+    name = info.get("PRETTY_NAME", info.get("ID", "Linux"))
     if guard.managed_generation() or any(os.path.lexists(p) for p in
             ("/usr/lib/hearthav", "/usr/bin/hearthav", Path.home()/".local/lib/hearthav")):
         raise ValueError(f"Another HearthAV installation is already on {name}. "
