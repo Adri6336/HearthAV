@@ -1691,7 +1691,30 @@ fn inspect_zstd_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut Scan
     false
 }
 
+// Some complete headers are required before dispatching a codec. Do not
+// confuse a recognizable interrupted input with an unrelated plain file.
+fn interrupted_header(data: &[u8]) -> bool {
+    if data.starts_with(b"PK\x05\x06") {
+        // An empty ZIP consists only of the end record and its comment.
+        return data.get(4..20) != Some(&[0; 16])
+            || read_u16_le(data, 20).is_none_or(|n| 22 + usize::from(n) != data.len());
+    }
+    if data.len() < 14 && data.starts_with(b"BZh") && matches!(data.get(3), Some(b'1'..=b'9')) {
+        let block = data.get(4..).unwrap_or_default();
+        return [b"1AY&SY", b"\x17\x72\x45\x38\x50\x90"]
+            .iter()
+            .any(|magic| magic.starts_with(block) || block.starts_with(*magic));
+    }
+    (data.len() < 8 && (data.starts_with(b"PK\x03\x04") || data.starts_with(b"\x1f\x8b\x08")))
+        || (data.starts_with(b"\xfd7zXZ\0") && !is_valid_xz_at(data, 0))
+        || (data.starts_with(b"\x28\xb5\x2f\xfd") && !is_valid_zstd_at(data, 0))
+        || (data.len() < 512 && matches!(data.get(257..263), Some(b"ustar\0" | b"ustar ")))
+}
+
 pub fn looks_like_container(data: &[u8], name_hint: &str) -> bool {
+    if interrupted_header(data) {
+        return true;
+    }
     if data.len() < 8 {
         return false;
     }
@@ -2825,6 +2848,10 @@ fn inspect_recursive(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
         state.add_limit(format!("archive:max_depth_reached:{MAX_RECURSION_DEPTH}"));
         return;
     }
+    if interrupted_header(data) {
+        state.add_limit("archive:header_unverified".to_string());
+        return;
+    }
     if data.len() < 4 {
         return;
     }
@@ -2883,8 +2910,14 @@ fn inspect_recursive(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
 /// Public entry point for Stage 0.
 pub fn inspect_containers_and_carve(path: &Path, data: &[u8]) -> Stage0Result {
     let mut state = ScanState::new();
+    if interrupted_header(data) {
+        state.add_limit("archive:header_unverified".to_string());
+    }
     if data.len() < 4 {
-        return Stage0Result::default();
+        return Stage0Result {
+            limits: state.limits,
+            ..Stage0Result::default()
+        };
     }
 
     let root_name = path
