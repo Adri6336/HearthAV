@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
-"""Run the compiled probe inside a fresh TCG guest with no network card."""
+"""Run the compiled probe inside a fresh TCG guest without host or Internet networking."""
 import argparse
 import os
 from pathlib import Path
@@ -298,6 +298,8 @@ def main():
                         help="test daemon policy changes with matching guest modules")
     parser.add_argument("--systemd", action="store_true", help="test the actual daemon unit in the dev3 guest")
     persistence = parser.add_mutually_exclusive_group()
+    persistence.add_argument("--wall-ethernet", action="store_true",
+                             help="give wall-probe a virtio Ethernet interface without a network backend")
     persistence.add_argument("--feed-scale", action="store_true", help="exercise both 250,000-entry BPF publication slots")
     persistence.add_argument("--authorization", type=Path, metavar="CTL",
                              help="exercise desktop approval using real Polkit and a guest-only PAM account")
@@ -320,6 +322,8 @@ def main():
     parser.add_argument("--firmware")
     parser.add_argument("--no-bpf-lsm", action="store_true")
     args = parser.parse_args()
+    if args.wall_ethernet and (not args.probe or args.no_bpf_lsm):
+        parser.error("--wall-ethernet requires the standalone LSM wall-probe")
     if args.feed_scale and not args.probe:
         parser.error("--feed-scale requires a standalone probe")
     if args.authorization and (not args.systemd or not args.firewall or args.controls or args.jobs
@@ -392,6 +396,9 @@ def main():
                 init = INIT.split("/bin/hearth-setpriv", 1)[0] + config.replace("$plane", "cgroup" if args.no_bpf_lsm else "lsm")
             else:
                 init = INIT.replace("$mode", "fallback" if args.no_bpf_lsm else "")
+                if args.wall_ethernet:
+                    (root/"wall-ethernet").touch()
+                    init = init.replace("mkdir /run", "ip link set eth0 up\nmkdir /run")
                 if args.feed_scale:
                     (root/"feed-scale").touch()
                     init = init.replace("mkdir /run", "ip -6 addr add 2001:db8::9/128 dev lo\nmkdir /run")
@@ -444,6 +451,9 @@ def main():
                "-no-reboot", "-kernel", args.kernel, "-append",
                f"console=ttyS0 root=/dev/vda rw init=/init panic=-1 loglevel=3 hearth_vm_fixture lsm={lsm}",
                "-drive", f"file={image},if=virtio,format=raw,snapshot=on"]
+        if args.wall_ethernet:
+            # Keep -nodefaults and -nic none. No netdev, bridge or host socket.
+            cmd.extend(["-device", "virtio-net-pci,romfile=,mac=02:00:00:00:02:01"])
         if args.bios:
             cmd.extend(["-bios", args.bios])
         if args.firmware:
@@ -462,6 +472,8 @@ def main():
         marker = "HEARTH_DAEMON_PASS" if args.daemon else "HEARTH_PLANE_PASS"
         if args.firewall and "BPF_NFTABLES_APPLY_CONFIRM_ROLLBACK_PASS" not in text.splitlines():
             raise SystemExit("Combined policy verification failed")
+        if args.wall_ethernet and not {"HEARTH_WALL_XDP_PASS", "HEARTH_WALL_ETHERNET_PASS"}.issubset(text.splitlines()):
+            raise SystemExit("HearthWall device or packet checks failed")
         if args.feed_scale and "HEARTH_FEED_MAPS_PASS" not in text.splitlines():
             raise SystemExit("Feed map verification failed")
         if args.controls and "DEDICATED_APP_CONTROLS_PASS" not in text.splitlines():

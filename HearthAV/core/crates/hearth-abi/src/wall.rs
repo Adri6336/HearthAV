@@ -6,7 +6,25 @@ use std::{fmt, net::IpAddr};
 
 /// The header is versioned independently from the V1/V2 desktop ABI.
 pub const WALL_HEADER: usize = 128;
-pub const WALL_CAPTURE: usize = 1536;
+pub const WALL_CAPTURE: usize = 4096;
+
+// The lower six bits retain the V2 Event vocabulary. Additional bits are
+// observations, never proof of abuse or permission to take action alone.
+// "Attempt" bits are observed at LSM entry, before the final syscall result.
+pub const WALL_TRACED: u32 = 1 << 6;
+pub const WALL_DELETED_IMAGE: u32 = 1 << 7;
+pub const WALL_USER_IMAGE: u32 = 1 << 8;
+pub const WALL_CREDENTIALS: u32 = 1 << 9;
+pub const WALL_IO_WORKER: u32 = 1 << 10;
+/// Attempt to open a raw, encapsulation or system networking socket.
+pub const WALL_RAW_SOCKET: u32 = 1 << 11;
+/// Socket descriptor receipt attempt.
+pub const WALL_FD_RECEIVED: u32 = 1 << 12;
+/// Anonymous executable mapping attempt (including legitimate JIT use).
+pub const WALL_ANON_EXEC: u32 = 1 << 13;
+/// Attempted non-exec promotion to effective UID 0.
+pub const WALL_PRIVILEGE: u32 = 1 << 14;
+pub const WALL_TAINT_MASK: u32 = (1 << 15) - 1;
 
 /// Match the socket cookie *and* the sender and remote endpoint. In
 /// particular, one unconnected UDP socket can serve unrelated destinations.
@@ -138,7 +156,7 @@ impl WallSample {
             || sample.cookie == 0
             || !(1000..60000).contains(&sample.uid)
             || !(1..=i32::MAX as u32).contains(&sample.pid)
-            || sample.taint_flags & !63 != 0
+            || sample.taint_flags & !WALL_TAINT_MASK != 0
             || !matches!(sample.protocol, 6 | 17)
             || (sample.protocol == 17 && (sample.seq != 0 || sample.tcp_flags != 0))
             || sample.port == 0
@@ -217,6 +235,32 @@ mod tests {
     }
 
     #[test]
+    fn wall_taints_do_not_expand_desktop_abi() {
+        let mut b = packet(&[]);
+        let extended = WALL_TRACED
+            | WALL_DELETED_IMAGE
+            | WALL_USER_IMAGE
+            | WALL_CREDENTIALS
+            | WALL_IO_WORKER
+            | WALL_RAW_SOCKET
+            | WALL_FD_RECEIVED
+            | WALL_ANON_EXEC
+            | WALL_PRIVILEGE;
+        assert_eq!(extended | 63, WALL_TAINT_MASK);
+        b[64..68].copy_from_slice(&WALL_TAINT_MASK.to_le_bytes());
+        assert_eq!(WallSample::decode(&b).unwrap().taint_flags, WALL_TAINT_MASK);
+
+        let mut event = [0u8; crate::V2_SIZE];
+        event[0] = 1;
+        event[8] = 1;
+        event[48] = 4;
+        event[68..72].copy_from_slice(&1000u32.to_le_bytes());
+        assert!(crate::Event::decode(&event).is_ok());
+        event[96..100].copy_from_slice(&WALL_TRACED.to_le_bytes());
+        assert!(crate::Event::decode(&event).is_err());
+    }
+
+    #[test]
     fn rejects_trailing_or_unscoped_records() {
         let b = packet(&[1, 2, 3]);
         for n in 0..b.len() {
@@ -229,7 +273,7 @@ mod tests {
             (56, 0),
             (60, 0),
             (63, 128),
-            (64, 64),
+            (65, 128),
             (76, 1),
             (101, 1),
             (108, 17),

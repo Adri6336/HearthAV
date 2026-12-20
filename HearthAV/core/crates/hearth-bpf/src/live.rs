@@ -2,6 +2,7 @@
 mod handover;
 mod udp;
 mod wall;
+mod wall_interfaces;
 use crate::{anchors::Anchors, labels::LABELS, safemode, wire::*};
 pub use handover::Handover;
 use libbpf_rs::{
@@ -393,6 +394,11 @@ impl Plane {
                 continue;
             }
             let section = p.section().as_encoded_bytes();
+            if section == b"xdp" {
+                // Single-slot device links live with this daemon. Never
+                // displace an existing XDP owner on a service restart.
+                continue;
+            }
             let link = if section.starts_with(b"cgroup/")
                 || section.starts_with(b"cgroup_skb/")
                 || section == b"sockops"
