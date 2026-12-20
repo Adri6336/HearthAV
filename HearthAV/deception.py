@@ -52,6 +52,8 @@ CREDENTIAL_READ = "A decoy credential or retired key was read."
 COLD_SWEEP = "Multiple dormant files were accessed outside normal interactive activity."
 ACTIVE_TRAP = "A process connected to an internal decoy endpoint."
 META_RECON = "Anti-monitoring or trap-discovery reconnaissance was detected."
+WATCH_GAP = "Some intrusion trap files are no longer monitored. Check the monitor and restart it."
+EVENT_LOSS = "The intrusion trap event queue overflowed. File activity may have been missed."
 
 SIGNALS = {
     MAJOR_ALERT: "deception.major",
@@ -60,6 +62,8 @@ SIGNALS = {
     COLD_SWEEP: "deception.cold_sweep",
     ACTIVE_TRAP: "deception.active_trap",
     META_RECON: "deception.meta_recon",
+    WATCH_GAP: "coverage.trap_watches",
+    EVENT_LOSS: "coverage.trap_events",
 }
 
 MAJOR_GUIDANCE = (
@@ -1134,6 +1138,8 @@ class DeceptionManager:
             self.inotify_fd = None
 
         self.wd_map: dict[int, dict] = {}
+        self.watch_gap = False
+        self.event_overflows = 0
         self.cold_candidates: OrderedDict[str, tuple[int, int, float]] = OrderedDict()
         self.armed_cold: dict[str, dict] = {}
         self.disarmed_cold: set[str] = set()
@@ -1149,10 +1155,22 @@ class DeceptionManager:
 
         # Finish writing endpoints and metadata before installing watches.
         # Monitor our final files without treating setup as a mutation.
-        if active_sockets:
-            self._start_active_listeners()
-        self._arm_manifest_watches()
-        self._arm_meta_watches()
+        self.configured_listeners = int(active_sockets) * (1 + int(bool(self.manifest.get("unix_socket"))))
+        try:
+            if active_sockets:
+                self._start_active_listeners()
+            self._arm_manifest_watches()
+            self._arm_meta_watches()
+            if len(self.wd_map) < len(self.manifest["decoys"]) + len(self.manifest["zombies"]) + 2:
+                self._report_watch_gap()
+        except BaseException:
+            self.close()
+            raise
+
+    def _report_watch_gap(self) -> None:
+        if not self.watch_gap:
+            self.watch_gap = True
+            self.emit("error", "Intrusion traps", WATCH_GAP, rule_id=SIGNALS[WATCH_GAP])
 
     def set_sensitivity(self, sensitivity: str) -> None:
         self.engine.set_sensitivity(sensitivity)
@@ -1404,6 +1422,8 @@ class DeceptionManager:
             if meta["pillar"] == PILLAR_COLD_REAL:
                 self.armed_cold.pop(str(meta["path"]), None)
                 self.cold_candidates.pop(str(meta["path"]), None)
+            else:
+                self._report_watch_gap()
             return
         pillar = meta["pillar"]
         path: Path = meta["path"]
@@ -1496,17 +1516,22 @@ class DeceptionManager:
         for _ in range(8):
             try:
                 buf = os.read(self.inotify_fd, 65536)
-            except BlockingIOError:
+            except (BlockingIOError, InterruptedError):
                 return
             except OSError:
-                return
+                buf = b""
             if not buf:
+                self._close_watches()
+                self._report_watch_gap()
                 return
             pos = 0
             while pos + _INOTIFY_HDR.size <= len(buf):
                 wd, mask, _cookie, length = _INOTIFY_HDR.unpack_from(buf, pos)
                 pos += _INOTIFY_HDR.size + length
                 if mask & IN_Q_OVERFLOW:
+                    self.event_overflows += 1
+                    if self.event_overflows == 1:
+                        self.emit("error", "Intrusion traps", EVENT_LOSS, rule_id=SIGNALS[EVENT_LOSS])
                     continue
                 self._handle_inotify_event(wd, mask, now)
 
@@ -1678,12 +1703,19 @@ class DeceptionManager:
     def summary(self) -> dict:
         """Privacy-safe status summary for status.json, CLI, and GUI (zero paths/secrets)."""
         dec = self.engine.last_decision
+        listeners = int(self.tcp_sock is not None) + int(self.unix_sock is not None)
+        roles = [meta["role"] for meta in self.wd_map.values()]
         return {
-            "active": self.inotify_fd is not None or self.tcp_sock is not None or self.unix_sock is not None,
-            "managed_decoys": len(self.manifest.get("decoys", [])),
-            "zombie_credentials": len(self.manifest.get("zombies", [])),
+            "active": bool(self.wd_map or listeners),
+            "coverage_incomplete": self.watch_gap or bool(self.event_overflows) or listeners < self.configured_listeners,
+            "event_overflows": self.event_overflows,
+            "configured_decoys": len(self.manifest["decoys"]),
+            "configured_zombie_credentials": len(self.manifest["zombies"]),
+            "configured_listeners": self.configured_listeners,
+            "managed_decoys": sum(role in ("ssh_cred", "config_cred", "doc_ransom") for role in roles),
+            "zombie_credentials": roles.count("zombie_cred"),
             "armed_cold_files": len(self.armed_cold),
-            "active_listeners": int(self.tcp_sock is not None) + int(self.unix_sock is not None),
+            "active_listeners": listeners,
             "sensitivity": self.engine.sensitivity,
             "threshold": dec["threshold"],
             "sprt_llr": dec["sprt_llr"],
@@ -1696,13 +1728,18 @@ class DeceptionManager:
             "total_signals": self.engine.total_signals,
         }
 
-    def close(self) -> None:
+    def _close_watches(self) -> None:
         if self.inotify_fd is not None:
             try:
                 os.close(self.inotify_fd)
             except OSError:
                 pass
             self.inotify_fd = None
+        self.wd_map.clear()
+        self.armed_cold.clear()
+
+    def close(self) -> None:
+        self._close_watches()
         for attr in ("tcp_sock", "unix_sock"):
             sock = getattr(self, attr, None)
             if sock is not None:

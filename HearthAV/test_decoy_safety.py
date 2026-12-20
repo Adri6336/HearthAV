@@ -212,6 +212,63 @@ class DecoySafety(unittest.TestCase):
         self.assertEqual(saved["zombie_credentials"], 0)
         self.assertEqual(self.manager().summary()["zombie_credentials"], 1)
 
+    def test_unavailable_watches_do_not_report_live_file_protection(self):
+        for operation in ("inotify_init1", "inotify_add_watch"):
+            self.emit.reset_mock()
+            with self.subTest(operation=operation), patch.object(d._libc, operation, return_value=-1):
+                mgr = self.manager()
+                status = mgr.summary()
+                self.assertFalse(status["active"])
+                self.assertTrue(status["coverage_incomplete"])
+                self.assertEqual(status["managed_decoys"], 0)
+                self.assertEqual(status["configured_decoys"], 3)
+                self.assertFalse(status["major_alert"])
+                self.emit.assert_called_once_with("error", "Intrusion traps", d.WATCH_GAP,
+                                                  rule_id="coverage.trap_watches")
+                mgr.close()
+
+    def test_lost_watch_and_read_failure_update_live_counts(self):
+        mgr = self.manager()
+        self.assertFalse(mgr.summary()["coverage_incomplete"])
+        wd = next(wd for wd, meta in mgr.wd_map.items() if meta["path"] == self.config)
+        mgr._handle_inotify_event(wd, d.IN_IGNORED, 100)
+        status = mgr.summary()
+        self.assertTrue(status["active"])
+        self.assertTrue(status["coverage_incomplete"])
+        self.assertEqual(status["managed_decoys"], 2)
+        with patch.object(os, "read", side_effect=OSError("simulated failure")):
+            mgr._poll_inotify(101)
+        self.assertEqual(mgr.select_fds(), [])
+        self.assertFalse(mgr.summary()["active"])
+        self.assertEqual(mgr.summary()["managed_decoys"], 0)
+        self.assertEqual(self.emit.call_count, 1)
+        mgr.close()
+        replacement = self.manager()
+        self.assertFalse(replacement.summary()["coverage_incomplete"])
+        self.assertEqual(replacement.summary()["managed_decoys"], 3)
+        replacement.close()
+        self.assertFalse(replacement.summary()["active"])
+        self.assertEqual(replacement.summary()["managed_decoys"], 0)
+
+    def test_queue_overflow_reports_coverage_once_without_triggering_alarm(self):
+        import alert_rules
+        mgr = self.manager()
+        overflow = d._INOTIFY_HDR.pack(-1, d.IN_Q_OVERFLOW, 0, 0)
+        ordinary = d._INOTIFY_HDR.pack(1, d.IN_ACCESS, 0, 0)
+        with patch.object(os, "read", side_effect=[overflow+ordinary+overflow, BlockingIOError]), \
+                patch.object(mgr, "_handle_inotify_event") as handle:
+            mgr._poll_inotify(100)
+        handle.assert_called_once_with(1, d.IN_ACCESS, 100)
+        status = mgr.summary()
+        self.assertTrue(status["coverage_incomplete"])
+        self.assertEqual(status["event_overflows"], 2)
+        self.assertEqual(status["total_signals"], 0)
+        self.assertFalse(status["major_alert"])
+        self.emit.assert_called_once_with("error", "Intrusion traps", d.EVENT_LOSS,
+                                          rule_id="coverage.trap_events")
+        for reason in (d.EVENT_LOSS, d.WATCH_GAP):
+            self.assertEqual(alert_rules.classify("error", reason)[:3], ("coverage", d.SIGNALS[reason], reason))
+
     def test_listen_failure_retires_only_own_socket(self):
         tcp, unix = Mock(), Mock()
         tcp.listen.side_effect = unix.listen.side_effect = OSError("simulated listen failure")
