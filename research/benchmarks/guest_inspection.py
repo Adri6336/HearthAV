@@ -15,6 +15,7 @@ import json
 import os
 from pathlib import Path
 import pstats
+import re
 import resource
 import subprocess
 import sys
@@ -82,10 +83,59 @@ def hotspots(profile):
     return {field: sorted(rows, key=lambda r: -r[field])[:25] for field in ("own_s", "inclusive_s")}
 
 
+def text_timers():
+    """Measure time inside two public text scorers and their pattern searches.
+
+    For a single diagnostic pass in its own interpreter. Never log inputs,
+    match objects, pattern contents or filenames.
+    """
+    import hearthprobe
+    import hearthprobe_acg
+    import hearthprobe_ml
+    counts, elapsed = collections.Counter(), collections.Counter()
+
+    def timed(name, function):
+        def invoke(*args, **kwargs):
+            start = time.process_time_ns()
+            try:
+                return function(*args, **kwargs)
+            finally:
+                elapsed[name] += time.process_time_ns() - start
+                counts[name] += 1
+        return invoke
+
+    class Pattern:
+        def __init__(self, name, original):
+            self.original = original
+            self.search = timed(name + ".search", original.search)
+            self.sub = timed(name + ".sub", original.sub)
+
+        def __getattr__(self, attr):
+            return getattr(self.original, attr)
+
+    def wrap(name, item):
+        if isinstance(item, re.Pattern):
+            return Pattern(name, item)
+        if isinstance(item, tuple):
+            return tuple(wrap(name, part) for part in item)
+        if isinstance(item, list):
+            return [wrap(name, part) for part in item]
+        return item
+
+    for module in (hearthprobe_acg, hearthprobe_ml):
+        for name, item in vars(module).items():
+            if name.startswith("_") and name.isupper():
+                setattr(module, name, wrap(module.__name__ + name, item))
+    for name in ("analyze_script_acg", "score_unknown_script_obfuscation"):
+        setattr(hearthprobe, name, timed(name, getattr(hearthprobe, name)))
+    return lambda: [(key, counts[key], round(ns / 1e9, 6)) for key, ns in elapsed.most_common(25)]
+
+
 def measure(scanner, engine, entries, mode):
     output = {}
     tally = collections.Counter()
     prof = cProfile.Profile(time.process_time) if mode == "profile" else None
+    report = text_timers() if mode == "text" else None
     before = snapshot(engine.proc)
     start, cpu = time.monotonic(), time.process_time()
     if prof:
@@ -110,12 +160,15 @@ def measure(scanner, engine, entries, mode):
                   process_peak_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
     if prof:
         result["profile"] = hotspots(prof)
+    if report:
+        result["timings"] = report()
     return result, output
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--disposable-guest", action="store_true", required=True)
+    p.add_argument("--time-text", action="store_true", help="Instrument partition 0 for diagnosis only")
     p.add_argument("app", type=Path)
     p.add_argument("digest")
     p.add_argument("part", choices=tuple(MANIFEST), type=int)
@@ -132,6 +185,9 @@ def main():
         fields = dict(part=args.part, build=args.digest, engine_sha256=worker, panel=key,
                       bytes=sum(st.st_size for _, st, _ in entries))
         modes = ("forward", "profile", "reverse") if args.part == 0 else ("forward",)
+        if args.time_text:
+            require(args.part == 0, "Never profile confirmation partitions")
+            modes = ("text",)
         start = time.monotonic()
         with scanner.Engine() as engine:
             elapsed = time.monotonic() - start
