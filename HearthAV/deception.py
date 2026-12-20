@@ -399,16 +399,16 @@ class EvidenceEngine:
             return llr, p0, False
 
         if pillar == PILLAR_COLD_REAL:
+            if (interactive_human and not tainted and
+                    (distinct_targets <= 1 or (distinct_targets <= 2 and distinct_dirs <= 1))):
+                # These lookups have fixed points and do not need the distribution formulas.
+                return 0.6, 0.50, False
             # The denominator and draw count are proxies. Keep them inside the
             # model's domain even if the monitored set rotated during the window.
             pool = max(1, total_cold, armed_cold)
             draws = min(pool, max(distinct_targets, distinct_dirs * 2))
             p_pois = poisson_upper_tail_p(BACKGROUND_COLD_RATE_PER_HR * max(0.05, window_hours), distinct_targets)
             p_hyp = hypergeometric_tail_p(pool, max(1, armed_cold), draws, distinct_targets)
-            if interactive_human and not tainted and (distinct_targets <= 1 or (distinct_targets <= 2 and distinct_dirs <= 1)):
-                # Normal human looking up 1-2 old documents in one folder while actively at desk:
-                # p0 = 0.50 guarantees negative martingale drift (zero FP creep).
-                return 0.6, 0.50, False
             # Non-interactive / idle / multi-directory cold sweep
             context_factor = 0.12 if (not interactive_human or tainted) else 0.5
             dir_factor = 0.35 ** max(0, distinct_dirs - 1)

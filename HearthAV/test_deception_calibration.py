@@ -75,6 +75,20 @@ class NumericalHelpers(unittest.TestCase):
             with self.subTest(routine=routine.__name__, args=args), self.assertRaises(ValueError):
                 routine(*args)
 
+    def test_fixed_interactive_weights_skip_unused_model_calculations(self):
+        engine = d.EvidenceEngine()
+        with patch.object(d, "hypergeometric_tail_p", wraps=d.hypergeometric_tail_p) as hyper, \
+             patch.object(d, "poisson_upper_tail_p", wraps=d.poisson_upper_tail_p) as poisson:
+            for documents, folders in ((1, 1), (1, 2), (2, 1)):
+                value = engine._calibrate(d.PILLAR_COLD_REAL, interactive_human=True,
+                                          distinct_targets=documents, distinct_dirs=folders)
+                self.assertEqual(value, (0.6, 0.5, False))
+            hyper.assert_not_called()
+            poisson.assert_not_called()
+            engine._calibrate(d.PILLAR_COLD_REAL, interactive_human=True, distinct_targets=2, distinct_dirs=2)
+            hyper.assert_called_once()
+            poisson.assert_called_once()
+
     def test_scoring_proxy_keeps_finite_weight_when_document_pool_rotates(self):
         # A window may span multiple groups of monitored files.
         score, weight, immediate = d.EvidenceEngine()._calibrate(
