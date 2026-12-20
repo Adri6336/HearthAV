@@ -1,0 +1,54 @@
+[Unit]
+Description=HearthGate scoped execution scanner
+BindsTo=hearthd.service
+PartOf=hearthd.service
+After=hearthd.service
+ConditionFileNotEmpty=/etc/hearthd/gate
+ConditionKernelCommandLine=!hearth.safemode=1
+ConditionKernelCommandLine=!avfw.safemode=1
+StartLimitIntervalSec=120s
+StartLimitBurst=5
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=hearth-gate
+Group=hearth-gate
+ExecStart=/usr/lib/hearthav-core/hearthd gate-watch
+WorkingDirectory=/
+TimeoutStartSec=90s
+TimeoutStopSec=3s
+WatchdogSec=4s
+Restart=on-failure
+RestartSec=2s
+KillMode=control-group
+OOMPolicy=kill
+LimitNOFILE=1024
+LimitCORE=0
+TasksMax=32
+MemoryMax=384M
+UMask=0077
+# Only for permission-group creation and marking enrolled directories.
+# The helper drops both before launching a scanner or reading an event.
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_READ_SEARCH
+AmbientCapabilities=CAP_SYS_ADMIN CAP_DAC_READ_SEARCH
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=read-only
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+# YARA-X warms its built-in rules before the worker seals executable memory
+# with the same Landlock and seccomp controls as standalone scanning.
+RestrictRealtime=yes
+# systemd 249 denies openat2 under RestrictSUIDSGID. Enrollment opens
+# directories only and this service never creates or changes executables.
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=~@mount @module @swap @reboot @raw-io @obsolete @debug bpf io_uring_setup io_uring_enter io_uring_register pidfd_getfd
+SystemCallErrorNumber=EPERM

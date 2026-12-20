@@ -317,6 +317,7 @@ mod tests {
         };
         fs::remove_dir(dir)?;
         let mut host = Host {
+            gate: gate::Gate::default(),
             clients: BTreeMap::from([(1000, client)]),
             ledger: Ledger::open(Path::new(":memory:"))?,
             delivery: delivery::Queue::default(),

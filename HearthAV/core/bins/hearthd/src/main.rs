@@ -84,6 +84,8 @@ fn main() -> Result<()> {
         #[cfg(feature = "live")]
         [cmd] if cmd == "serve" => service::run(),
         #[cfg(feature = "live")]
+        [cmd] if cmd == "gate-watch" => service::run_gate(),
+        #[cfg(feature = "live")]
         [cmd] if cmd == "dns-worker" => Ok(dns_worker()?),
         _ => Err("use hearthd replay v1|v2, hearthd replay wall v2|stream, or start the packaged service".into()),
     }

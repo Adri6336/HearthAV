@@ -1,0 +1,638 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! The optional HearthGate companion owns fanotify permission waits. The
+//! main process never acquires CAP_SYS_ADMIN and never waits on a scan.
+use super::*;
+use serde::{Deserialize, Serialize};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
+
+#[path = "gate/policy.rs"]
+mod policy;
+#[path = "gate/scope.rs"]
+mod scope;
+#[path = "gate/watch.rs"]
+mod watch;
+
+const SOCKET: &str = "gate";
+const SERVICE: &str = "hearth-gate";
+const PERIOD: Duration = Duration::from_secs(1);
+const STALE: Duration = Duration::from_secs(5);
+
+/// An absent or exactly zero-length root-owned file disables the gate.
+/// Preserve all other bytes, including any trailing whitespace in paths.
+fn policy_text() -> Result<Option<String>> {
+    Ok(root_text(Path::new("/etc/hearthd/gate"), 4096, false)?.filter(|raw| !raw.is_empty()))
+}
+
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+enum Mode {
+    Shadow,
+    Enforce,
+}
+
+struct Account {
+    mode: Mode,
+    paths: BTreeSet<String>,
+}
+
+#[derive(Default)]
+struct Config {
+    accounts: BTreeMap<u32, Account>,
+    digest: String,
+}
+
+impl Config {
+    fn parse(raw: &str, enrolled: &[u32]) -> Result<Self> {
+        let mut accounts = BTreeMap::new();
+        let mut all = BTreeSet::new();
+        for line in raw.lines() {
+            let (token, rest) = line.split_once(' ').ok_or("expected gate account")?;
+            let uid: u32 = token.parse()?;
+            if token != uid.to_string() || !(1000..60000).contains(&uid) || !enrolled.contains(&uid)
+            {
+                return Err("gate requires an explicitly enrolled desktop account".into());
+            }
+            let (mode, dir) = rest.split_once(' ').ok_or("expected gate mode")?;
+            let mode = match mode {
+                "shadow" => Mode::Shadow,
+                "enforce" => Mode::Enforce,
+                _ => return Err("expected shadow or enforce".into()),
+            };
+            let parts = dir.strip_prefix("/home/").ok_or("expected in-home scope")?;
+            if !(2..=13).contains(&parts.split('/').count())
+                || parts
+                    .split('/')
+                    .any(|s| matches!(s, "" | "." | "..") || s.len() > 255)
+                || dir.trim() != dir
+                || dir.chars().any(char::is_control)
+                || !all.insert(dir)
+                || all.len() > 64
+            {
+                return Err("invalid or duplicate gate scope".into());
+            }
+            let account = accounts.entry(uid).or_insert_with(|| Account {
+                mode,
+                paths: BTreeSet::new(),
+            });
+            if account.mode != mode {
+                return Err("use one gate mode per account".into());
+            }
+            account.paths.insert(dir.to_owned());
+        }
+        if accounts.is_empty() {
+            return Err("gate has no configured scopes".into());
+        }
+        Ok(Self {
+            accounts,
+            digest: digest(raw),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Review {
+    pub(super) uid: u32,
+    pub(super) pid: u32,
+    pub(super) dev: u32,
+    pub(super) ino: u64,
+    pub(super) ts_ns: u64,
+}
+
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Counters {
+    checked: u64,
+    denied: u64,
+    reviews: u64,
+    incomplete: u64,
+    timeouts: u64,
+    hits: u64,
+    fast: u64,
+    excluded: u64,
+    demoted: u64,
+    overflows: u64,
+}
+
+impl Counters {
+    fn healthy(self) -> bool {
+        self.incomplete == 0 && self.overflows == 0
+    }
+}
+
+#[derive(Serialize, Deserialize, Default, Clone)]
+#[serde(deny_unknown_fields)]
+struct Snapshot {
+    warm: bool,
+    telemetry: bool,
+    counters: BTreeMap<u32, Counters>,
+    recent: Vec<policy::Recent>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+enum Message {
+    Status(Snapshot),
+    Finding {
+        event: Review,
+        tier: u8,
+        denied: bool,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+enum Command {
+    Pulse(bool),
+    Reverse(u64),
+}
+
+struct Link {
+    fd: OwnedFd,
+    authenticated: bool,
+    seen: Instant,
+    sent: Instant,
+}
+
+/// Sequence packets are sent only after checking SO_PEERCRED. Neither
+/// direction accepts file descriptors, names, paths or worker digests.
+#[derive(Default)]
+pub(super) struct Gate {
+    configured: bool,
+    config: Config,
+    listener: Option<Listener>,
+    expected_uid: u32,
+    peer: Option<Link>,
+    stats: Snapshot,
+    warned: BTreeSet<u32>,
+    started: Option<Instant>,
+}
+
+impl Gate {
+    pub(super) fn load(ids: &[u32], safe: bool) -> Self {
+        let mut gate = Self::default();
+        let raw = match policy_text() {
+            Ok(None) => return gate,
+            other => other,
+        };
+        gate.configured = true;
+        gate.started = Some(Instant::now());
+        let result = (|| -> Result<()> {
+            gate.config = Config::parse(&raw?.ok_or("missing gate configuration")?, ids)?;
+            if !safe {
+                gate.expected_uid = ipc::account(SERVICE)?;
+                if ids.contains(&gate.expected_uid) || gate.expected_uid == ipc::account("hearthd")?
+                {
+                    return Err("separate gate identity required".into());
+                }
+                gate.listener = Some(Listener::feed(
+                    &Path::new(ROOT).join(SOCKET),
+                    Some(gate.expected_uid),
+                )?);
+            }
+            Ok(())
+        })();
+        if let Err(err) = result {
+            // Optional setup must not disable existing in-kernel controls.
+            eprintln!("HearthGate unavailable: {err}");
+        }
+        gate
+    }
+
+    pub(super) fn wait_fd(&self) -> Option<BorrowedFd<'_>> {
+        self.peer
+            .as_ref()
+            .map(|peer| peer.fd.as_fd())
+            .or_else(|| self.listener.as_ref().map(Listener::wait_fd))
+    }
+
+    fn active(&self) -> bool {
+        self.stats.warm
+            && self
+                .peer
+                .as_ref()
+                .is_some_and(|p| p.authenticated && p.seen.elapsed() < STALE)
+    }
+
+    fn healthy(&self, uid: u32) -> bool {
+        self.active()
+            && self.stats.counters.get(&uid).is_some_and(|m| m.healthy())
+            && self
+                .config
+                .accounts
+                .get(&uid)
+                .is_some_and(|a| a.mode == Mode::Shadow || self.stats.telemetry)
+    }
+
+    /// Managed readiness also checks the current root-owned policy. A
+    /// stale generation may not authorize new managed work.
+    pub(super) fn ready(&self) -> bool {
+        match policy_text() {
+            Ok(None) => !self.configured,
+            Ok(Some(raw)) => {
+                self.active()
+                    && self.config.digest == digest(&raw)
+                    && self.config.accounts.keys().all(|&uid| self.healthy(uid))
+            }
+            Err(_) => false,
+        }
+    }
+
+    pub(super) fn status_for(&self, uid: u32) -> Value {
+        let account = self.config.accounts.get(&uid);
+        let configured = account.is_some() || (self.configured && self.config.accounts.is_empty());
+        let active = account.is_some() && self.active();
+        let mode = match account.map(|a| a.mode) {
+            None => "off",
+            Some(Mode::Shadow) => "shadow",
+            Some(Mode::Enforce) => "enforce",
+        };
+        let m = self.stats.counters.get(&uid).copied().unwrap_or_default();
+        json!({
+            "configured":configured, "active":active, "healthy":self.healthy(uid),
+            "mode":mode, "scopes":account.map_or(0,|a|a.paths.len()),
+            "checked":m.checked, "denied":m.denied, "reviews":m.reviews,
+            "incomplete":m.incomplete, "timeouts":m.timeouts,
+        })
+    }
+
+    pub(super) fn status(&self) -> Result<String> {
+        let mut accounts = Vec::new();
+        for &uid in self.config.accounts.keys() {
+            let mut value = self.status_for(uid);
+            let m = self.stats.counters.get(&uid).copied().unwrap_or_default();
+            let row = value.as_object_mut().ok_or("invalid gate status")?;
+            row.insert("uid".into(), json!(uid));
+            row.insert("hits".into(), json!(m.hits));
+            row.insert("fast".into(), json!(m.fast));
+            row.insert("excluded".into(), json!(m.excluded));
+            row.insert("demoted".into(), json!(m.demoted));
+            row.insert("overflows".into(), json!(m.overflows));
+            accounts.push(value);
+        }
+        let active = self.active();
+        let recent = if active {
+            self.stats.recent.as_slice()
+        } else {
+            &[]
+        };
+        Ok(json!({
+            "configured":self.configured, "active":active,
+            "healthy":active && self.config.accounts.keys().all(|&uid| self.healthy(uid)),
+            "accounts":accounts, "recent":recent,
+        })
+        .to_string())
+    }
+
+    pub(super) fn reverse(&mut self, token: &str) -> Result<String> {
+        let id: u64 = token.parse()?;
+        if !self.active()
+            || token != id.to_string()
+            || id == 0
+            || !self.stats.recent.iter().any(|row| row.id == id)
+        {
+            return Err("no such live heuristic denial".into());
+        }
+        let link = self.peer.as_ref().ok_or("gate unavailable")?;
+        ipc::send(&link.fd, &serde_json::to_vec(&Command::Reverse(id))?, None)?;
+        self.stats.recent.retain(|row| row.id != id);
+        Ok("queued".to_owned())
+    }
+
+    fn receive(&mut self, healthy: bool, out: &mut Vec<(Review, u8, bool)>) -> Result<()> {
+        if self.peer.is_none() {
+            let Some(listener) = &self.listener else {
+                return Ok(());
+            };
+            let Some(fd) = listener.accept(self.expected_uid)? else {
+                return Ok(());
+            };
+            self.peer = Some(Link {
+                fd,
+                authenticated: false,
+                seen: Instant::now(),
+                sent: Instant::now(),
+            });
+        }
+        let peer = self.peer.as_mut().ok_or("lost gate peer")?;
+        if peer.seen.elapsed() >= STALE {
+            return Err("stale gate connection".into());
+        }
+        for _ in 0..16 {
+            let mut p = libc::pollfd {
+                fd: peer.fd.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            // SAFETY: one live pollfd, no blocking on a companion.
+            if unsafe { libc::poll(&mut p, 1, 0) } <= 0 {
+                break;
+            }
+            let (bytes, _) = ipc::receive(&peer.fd, false)?;
+            if !peer.authenticated {
+                if bytes != self.config.digest.as_bytes() {
+                    return Err("gate generation mismatch".into());
+                }
+                peer.authenticated = true;
+                ipc::send(
+                    &peer.fd,
+                    &serde_json::to_vec(&Command::Pulse(healthy))?,
+                    None,
+                )?;
+                peer.sent = Instant::now();
+                continue;
+            }
+            match serde_json::from_slice::<Message>(&bytes)? {
+                Message::Status(stats) => {
+                    if !stats.counters.keys().eq(self.config.accounts.keys())
+                        || stats.recent.len() > policy::MAX_RECENT
+                        || stats.recent.iter().any(|r| {
+                            !self.config.accounts.contains_key(&r.uid)
+                                || !matches!(r.tier, 3 | 4)
+                                || r.id == 0
+                                || r.pid <= 1
+                        })
+                    {
+                        return Err("invalid gate status".into());
+                    }
+                    self.stats = stats;
+                    peer.seen = Instant::now();
+                }
+                Message::Finding {
+                    event,
+                    tier,
+                    denied,
+                } => {
+                    let account = self
+                        .config
+                        .accounts
+                        .get(&event.uid)
+                        .ok_or("unconfigured gate uid")?;
+                    if event.pid <= 1
+                        || event.ino == 0
+                        || event.ts_ns == 0
+                        || !(2..=4).contains(&tier)
+                        || (denied && (account.mode != Mode::Enforce || tier < 3))
+                    {
+                        return Err("invalid gate finding".into());
+                    }
+                    out.push((event, tier, denied));
+                }
+            }
+        }
+        if peer.authenticated && peer.sent.elapsed() >= PERIOD {
+            ipc::send(
+                &peer.fd,
+                &serde_json::to_vec(&Command::Pulse(healthy))?,
+                None,
+            )?;
+            peer.sent = Instant::now();
+        }
+        Ok(())
+    }
+}
+
+impl Host {
+    pub(super) fn drain_gate(&mut self, limiter: &mut LedgerLimiter) -> (bool, Vec<Review>) {
+        let mut notices = Vec::new();
+        if self.gate.receive(!self.degraded, &mut notices).is_err() {
+            self.gate.peer = None;
+            self.gate.stats.warm = false;
+        }
+        let mut dirty = false;
+        let mut reviews = Vec::new();
+        for (event, tier, denied) in notices {
+            let rule = if denied { "gate.denied" } else { "gate.review" };
+            if !denied {
+                reviews.push(event);
+            }
+            if let Some(client) = self.clients.get_mut(&event.uid) {
+                client.push(rule, event.pid);
+            }
+            dirty |= self.record_ledger_limited(
+                limiter,
+                event.uid,
+                rule,
+                json!({
+                    "uid": event.uid, "pid":event.pid, "tier":tier,
+                }),
+            );
+        }
+        if self.gate.configured && self.coverage != "safe" {
+            let active = self.gate.active();
+            let warn = self
+                .gate
+                .started
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(30));
+            let mut gaps = Vec::new();
+            for (&uid, client) in &mut self.clients {
+                if !self.gate.config.accounts.is_empty()
+                    && !self.gate.config.accounts.contains_key(&uid)
+                {
+                    continue;
+                }
+                let gap = !self.gate.healthy(uid);
+                if !gap {
+                    self.gate.warned.remove(&uid);
+                    self.gate.started = None;
+                } else if (warn || active || self.gate.listener.is_none())
+                    && self.gate.warned.insert(uid)
+                {
+                    client.push("coverage.gate", 0);
+                    gaps.push(uid);
+                }
+            }
+            for uid in gaps {
+                dirty |= self.record_ledger("coverage.gate", json!({"uid":uid}));
+            }
+        }
+        (dirty, reviews)
+    }
+}
+
+pub(super) fn run() -> Result<()> {
+    let uid = ipc::account(SERVICE)?;
+    // SAFETY: Linux UID queries have no preconditions.
+    if unsafe { libc::getuid() != uid || libc::geteuid() != uid } || uid == ipc::account("hearthd")?
+    {
+        return Err("use the separate gate service account".into());
+    }
+    if hearth_bpf::safemode(&fs::read_to_string("/proc/cmdline")?) {
+        return Ok(());
+    }
+    let ids = enroll(&config("enroll")?.ok_or("missing enrollment")?)?;
+    if ids.contains(&uid) {
+        return Err("gate service account cannot be enrolled".into());
+    }
+    let cfg = Config::parse(&policy_text()?.ok_or("no gate scopes")?, &ids)?;
+    let parent = ipc::connect(&Path::new(ROOT).join(SOCKET), ipc::account("hearthd")?)
+        .map_err(|e| format!("HearthGate peer: {e}"))?;
+    ipc::send(&parent, cfg.digest.as_bytes(), None)
+        .map_err(|e| format!("HearthGate greeting: {e}"))?;
+    let (reply, _) =
+        ipc::receive(&parent, false).map_err(|e| format!("HearthGate generation reply: {e}"))?;
+    let Command::Pulse(healthy) = serde_json::from_slice(&reply)? else {
+        return Err("expected gate generation approval".into());
+    };
+    watch::run(parent, cfg, healthy)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scopes_are_explicit_canonical_and_bounded() -> Result<()> {
+        let valid = "1000 shadow /home/alex/Téléchargements\n1000 shadow /home/alex/Incoming files\n1200 enforce /home/sam/.local/bin";
+        let cfg = Config::parse(valid, &[1000, 1200])?;
+        assert_eq!(cfg.accounts.len(), 2);
+        assert_eq!(cfg.accounts.get(&1000).ok_or("uid")?.paths.len(), 2);
+        for raw in [
+            "",
+            "0 enforce /home/root/Downloads",
+            "0001000 enforce /home/alex/Downloads",
+            "1200 enforce /home/sam/Files",
+            "1000 allow /home/alex/Files",
+            "1000 enforce /home/alex",
+            "1000 enforce /usr/bin",
+            "1000 enforce /home/alex/../sam/Files",
+            "1000 enforce /home/./Files",
+            "1000 enforce /home/alex//Files",
+            "1000 enforce /home/alex/Files/",
+            "1000 enforce /home/alex/\u{0}Files",
+            "1000 enforce /home/alex/Files\n1000 shadow /home/alex/Bin",
+            "1000 enforce /home/alex/Files\n1000 enforce /home/alex/Files",
+        ] {
+            assert!(
+                Config::parse(raw, &[1000]).is_err(),
+                "unexpected scope {raw:?}"
+            );
+        }
+        for count in [64, 65] {
+            let scopes = (0..count)
+                .map(|n| format!("1000 shadow /home/alex/{n}\n"))
+                .collect::<String>();
+            assert_eq!(Config::parse(&scopes, &[1000]).is_ok(), count == 64);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn status_is_per_account_and_never_exposes_paths_or_stale_enforcement() -> Result<()> {
+        let mut gate = Gate {
+            configured: true,
+            config: Config::parse(
+                "1000 enforce /home/alex/Private\n1200 shadow /home/sam/Incoming",
+                &[1000, 1200],
+            )?,
+            ..Default::default()
+        };
+        let (fd, other) = ipc::gate::channel()?;
+        gate.peer = Some(Link {
+            fd,
+            authenticated: false,
+            sent: Instant::now(),
+            seen: Instant::now(),
+        });
+        let mut results = Vec::new();
+        ipc::send(&other, gate.config.digest.as_bytes(), None)?;
+        gate.receive(true, &mut results)?;
+        let (approval, _) = ipc::receive(&other, false)?;
+        assert!(matches!(
+            serde_json::from_slice(&approval)?,
+            Command::Pulse(true)
+        ));
+        assert!(!gate.active());
+        let snapshot = Snapshot {
+            warm: true,
+            telemetry: true,
+            counters: BTreeMap::from([
+                (
+                    1000,
+                    Counters {
+                        checked: 4,
+                        denied: 2,
+                        ..Default::default()
+                    },
+                ),
+                (
+                    1200,
+                    Counters {
+                        incomplete: 1,
+                        ..Default::default()
+                    },
+                ),
+            ]),
+            recent: vec![policy::Recent {
+                id: 9,
+                uid: 1000,
+                pid: 7,
+                rule: policy::Rule::Probe,
+                tier: 3,
+            }],
+        };
+        ipc::send(
+            &other,
+            &serde_json::to_vec(&Message::Status(snapshot))?,
+            None,
+        )?;
+        gate.receive(true, &mut results)?;
+        assert!(gate.active());
+        assert!(!gate.status()?.contains("Private"));
+        let alex = gate.status_for(1000);
+        let sam = gate.status_for(1200);
+        assert_eq!(alex.get("mode"), Some(&json!("enforce")));
+        assert_eq!(alex.get("denied"), Some(&json!(2)));
+        assert_eq!(alex.get("healthy"), Some(&json!(true)));
+        assert_eq!(sam.get("denied"), Some(&json!(0)));
+        assert_eq!(sam.get("healthy"), Some(&json!(false)));
+        assert_eq!(gate.status_for(2000), Gate::default().status_for(2000));
+        assert!(gate.reverse("09").is_err());
+        assert!(gate.reverse("10").is_err());
+        assert_eq!(gate.reverse("9")?, "queued");
+        assert!(gate.reverse("9").is_err());
+        let (cmd, _) = ipc::receive(&other, false)?;
+        assert!(matches!(serde_json::from_slice(&cmd)?, Command::Reverse(9)));
+        gate.peer.as_mut().ok_or("gate peer")?.seen = Instant::now() - STALE;
+        assert!(!gate.active());
+        assert_eq!(gate.status_for(1000).get("healthy"), Some(&json!(false)));
+        assert!(gate.receive(true, &mut results).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn reject_wrong_generation_unknown_uids_and_shadow_denials() -> Result<()> {
+        let mut gate = Gate {
+            configured: true,
+            config: Config::parse("1000 shadow /home/alex/Downloads", &[1000])?,
+            ..Default::default()
+        };
+        let (fd, other) = ipc::gate::channel()?;
+        gate.peer = Some(Link {
+            fd,
+            authenticated: false,
+            sent: Instant::now(),
+            seen: Instant::now(),
+        });
+        let mut results = Vec::new();
+        ipc::send(&other, b"wrong configuration", None)?;
+        assert!(gate.receive(true, &mut results).is_err());
+        gate.peer.as_mut().ok_or("gate peer")?.authenticated = true;
+        for (uid, tier, denied) in [(1200, 4, false), (1000, 3, true), (1000, 5, false)] {
+            let event = Review {
+                uid,
+                pid: 7,
+                dev: 8,
+                ino: 9,
+                ts_ns: 10,
+            };
+            let packet = Message::Finding {
+                event,
+                tier,
+                denied,
+            };
+            ipc::send(&other, &serde_json::to_vec(&packet)?, None)?;
+            assert!(gate.receive(true, &mut results).is_err());
+        }
+        assert!(results.is_empty());
+        Ok(())
+    }
+}
