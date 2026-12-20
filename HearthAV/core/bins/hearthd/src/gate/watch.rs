@@ -336,6 +336,15 @@ fn ready(p: &libc::pollfd) -> bool {
     p.revents != 0
 }
 
+fn check_control(control: &libc::pollfd) -> Result<()> {
+    // Linux may report POLLIN and POLLHUP together. Even a well-formed
+    // heartbeat still in the queue cannot vouch for a disconnected peer.
+    if control.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0 {
+        return Err("gate supervisor disconnected".into());
+    }
+    Ok(())
+}
+
 pub(super) fn run(parent: OwnedFd, cfg: Config, healthy: bool) -> Result<()> {
     nonblocking(&parent).map_err(|e| format!("HearthGate control socket: {e}"))?;
     let notify = notify_socket().map_err(|e| format!("HearthGate watchdog: {e}"))?;
@@ -409,6 +418,7 @@ pub(super) fn run(parent: OwnedFd, cfg: Config, healthy: bool) -> Result<()> {
         let [scope_ready, control, scan, events @ ..] = fds.as_slice() else {
             return Err("invalid poll roster".into());
         };
+        check_control(control)?;
         if ready(scope_ready) {
             scope::stable(&monitor)?;
         }
@@ -506,6 +516,19 @@ mod tests {
             serial: 0,
         };
         Ok((state, other, replies))
+    }
+
+    #[test]
+    fn a_queued_healthy_pulse_cannot_outlive_its_sender() -> Result<()> {
+        let (host, gate) = ipc::gate::channel()?;
+        ipc::send(&host, &serde_json::to_vec(&Command::Pulse(true))?, None)?;
+        drop(host);
+        let mut control = watch(&gate);
+        // SAFETY: poll updates one initialized descriptor.
+        assert_eq!(unsafe { libc::poll(&mut control, 1, 0) }, 1);
+        assert_ne!(control.revents & libc::POLLIN, 0);
+        assert!(check_control(&control).is_err());
+        Ok(())
     }
 
     #[test]
