@@ -1285,6 +1285,15 @@ class Window(Gtk.Window):
             detail += " Kernel file blocking and some checks on existing connections are unavailable."
         elif mode == "firewall":
             detail += " Kernel monitoring is off. File scans work independently."
+        if "wall" in net:
+            detail += " HearthWall · " + core_alerts.defense_summary(net, "wall") + "."
+            wall = net["wall"]
+            if isinstance(wall, dict) and wall.get("active") is True:
+                counts = [wall.get(k) for k in ("reviews", "throttled", "blocked", "isolated")]
+                if all(type(n) is int and 0 <= n < 1 << 64 for n in counts):
+                    reviews, throttled, blocked, isolated = counts
+                    detail += (f" Since service start for this account, {reviews:,} reviews, "
+                               f"{throttled:,} traffic limits, {blocked:,} blocks and {isolated:,} task isolations.")
         if net.get("partial") is True:
             detail += " Home folder monitoring is incomplete."
         factors = net.get("factors")

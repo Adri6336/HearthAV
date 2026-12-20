@@ -208,6 +208,15 @@ class Denials:
 # Never render a string supplied by the daemon as a description or instruction.
 EARLIER_FAST_REVIEW = "A fast file check found a pattern worth reviewing. Run a signature scan."
 UNIFIED = {
+    "gate.denied": "HearthGate stopped a program before it started. Leave the file closed and run a full scan.",
+    "gate.review": "HearthGate flagged a launch for review. The launch check did not stop the program.",
+    "wall.review": "HearthWall noticed unusual network activity. Check which program was running.",
+    "wall.throttled": "HearthWall temporarily limited traffic on one connection.",
+    "wall.blocked": "HearthWall temporarily blocked traffic on one connection.",
+    "wall.isolated": "HearthWall isolated an enrolled task after several related warnings.",
+    "wall.gate_review": "A program flagged by HearthGate then made an unusual connection. Review both events.",
+    "coverage.gate": "Some HearthGate launch checks were unavailable. Scan new programs before opening them.",
+    "coverage.wall": "HearthWall could not check all network activity or apply a response. Check protection status.",
     "app.paused": "HearthAV paused a managed app after a serious alert. Open Network to review it.",
     "coverage.ledger": "HearthAV could not save or publish its protection history. Ask an administrator to check the service.",
     "protect.privileged_activity": "A system process performed a sensitive operation. Ask an administrator to review the service history.",
@@ -265,6 +274,25 @@ UNIFIED = {
 PROFILES = ("off", "balanced", "public", "server", "lockdown", "strict", "shadow")
 MODES = ("lsm", "cgroup", "firewall", "safe")
 
+DEFENSE_RULES = frozenset(rule for rule in UNIFIED if rule.startswith(("wall.", "gate."))
+                          or rule in ("coverage.gate", "coverage.wall"))
+WALL_MODES = {"off": "Off", "shadow": "Observe only", "autonomous": "Automatic", "strict": "Strict"}
+GATE_MODES = {"off": "Off", "shadow": "Observe only", "enforce": "Check and block"}
+
+
+def defense_summary(data, key):
+    """Describe only a validated per-account observation. Never authorize actions here."""
+    defense = data.get(key)
+    if not isinstance(defense, dict):
+        return "Unconfirmed"
+    if defense.get("configured") is False:
+        return "Off"
+    if defense.get("active") is not True:
+        return "Unavailable"
+    modes = WALL_MODES if key == "wall" else GATE_MODES
+    mode = modes.get(defense.get("mode"), "Unconfirmed")
+    return mode if defense.get("healthy") is True else mode + " (incomplete)"
+
 
 def coverage_summary(status):
     """Display a monitor observation only. This cannot authorize any action."""
@@ -289,10 +317,13 @@ def coverage_summary(status):
         firewall = profile.capitalize() + (" (temporary)" if data["pending"] else "")
     else:
         firewall = "Unconfirmed"
-    return f"Kernel file rules · {files}\nHearthAV firewall · {firewall}"
+    text = f"Kernel file rules · {files}\nHearthAV firewall · {firewall}"
+    if "wall" in data or "gate" in data:
+        text += f"\nHearthWall · {defense_summary(data, 'wall')}\nHearthGate · {defense_summary(data, 'gate')}"
+    return text
 
 
-def unified_snapshot(uid):
+def unified_snapshot(uid, cursor=(0, 0)):
     import pwd
     base = Path("/run/hearthd")
     folder = base/f"uid-{uid}"
@@ -307,30 +338,40 @@ def unified_snapshot(uid):
             or stat.S_IMODE(info.st_mode) != 0o710):
         raise ValueError("Untrusted service directory")
 
-    # Only a missing v2 endpoint permits an older daemon. A failed peer check,
+    # Only a missing endpoint permits an older daemon. A failed peer check,
     # timeout or malformed packet must never turn into a successful downgrade.
     try:
-        raw = _read_unified(folder/"alerts-v2", owner)
-        v2 = True
+        raw = _read_unified(folder/"alerts-v3", owner, cursor)
+        lengths = (12,)
     except FileNotFoundError:
-        raw = _read_unified(folder/"alerts", owner)
-        v2 = False
-    packet = json.loads(raw.decode("ascii"))
+        try:
+            raw = _read_unified(folder/"alerts-v2", owner)
+            lengths = (11,)
+        except FileNotFoundError:
+            raw = _read_unified(folder/"alerts", owner)
+            lengths = (7, 9, 10)
+    packet = json.loads(raw.decode("ascii"), object_pairs_hook=unique_fields)
     validate_unified(packet, time.monotonic_ns())
-    if (len(packet) == 11) != v2:
+    if len(packet) not in lengths:
         raise ValueError("Wrong status protocol")
     return packet
 
 
-def _read_unified(path, owner):
+def _read_unified(path, owner, cursor=None):
     with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
         client.settimeout(.2)
         client.connect(str(path))
         creds = client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
         if struct.unpack("3i", creds)[1] != owner:
             raise ValueError("Unexpected peer")
-        raw = client.recv(4097)
-        if len(raw) > 4096:
+        limit = 4096
+        if cursor is not None:
+            # Only the monitor advances this cursor, after processing a batch.
+            if client.send(struct.pack("<QQ", *cursor)) != 16:
+                raise OSError("Incomplete protection request")
+            limit = 32768
+        raw = client.recv(limit+1)
+        if len(raw) > limit:
             raise ValueError("Oversized packet")
         return raw
 
@@ -340,14 +381,51 @@ FACTORS = {"target": "what the program accessed", "transition": "the order of ac
            "cadence": "the timing between actions"}
 
 
+def _counter(value):
+    return type(value) is int and 0 <= value < 1 << 64
+
+
+def _defenses(report, epoch, now, mode):
+    if type(report) is not dict or report.keys() != {"wall", "gate", "notices"}:
+        raise ValueError("Invalid defense report")
+    flags = {"configured", "healthy", "active"}
+    for key, modes, counters in (
+        ("wall", WALL_MODES, {"reviews", "throttled", "blocked", "isolated"}),
+        ("gate", GATE_MODES, {"scopes", "checked", "denied", "reviews", "incomplete", "timeouts"}),
+    ):
+        data = report[key]
+        if (type(data) is not dict or data.keys() != flags | counters | {"mode"}
+                or type(data["mode"]) is not str or data["mode"] not in modes
+                or any(type(data[k]) is not bool for k in flags)
+                or any(not _counter(data[k]) for k in counters)
+                or data["active"] and (not data["configured"] or data["mode"] == "off" or mode == "safe")
+                or key == "wall" and data["active"] and mode != "lsm"
+                or key == "gate" and (data["scopes"] > 64 or data["active"] and not data["scopes"])):
+            raise ValueError("Invalid defense coverage")
+    notices = report["notices"]
+    if (type(notices) is not dict or notices.keys() != {"rows", "missed"}
+            or not _counter(notices["missed"]) or type(notices["rows"]) is not list
+            or len(notices["rows"]) > 256):
+        raise ValueError("Invalid defense notices")
+    previous, stamp = 0, epoch
+    for row in notices["rows"]:
+        if type(row) is not list or len(row) != 4:
+            raise ValueError("Invalid defense notice")
+        seq, rule, pid, ts = row
+        if (not _counter(seq) or seq <= previous or type(rule) is not str or rule not in DEFENSE_RULES
+                or type(pid) is not int or not 0 <= pid < 1 << 31 or type(ts) is not int or not stamp <= ts <= now):
+            raise ValueError("Invalid defense notice fields")
+        previous, stamp = seq, ts
+
+
 def validate_unified(packet, now):
-    if type(packet) is not list or len(packet) not in (7, 9, 10, 11):
+    if type(packet) is not list or len(packet) not in (7, 9, 10, 11, 12):
         raise ValueError("Invalid packet")
     epoch, mode, profile, pending, partial, control, alerts = packet[:7]
     count, latest = packet[7:9] or (0, None)
     if len(packet) >= 10 and type(packet[9]) is not bool:
         raise ValueError("Invalid task status")
-    if len(packet) == 11 and (type(packet[10]) is not bool or packet[10] and (mode != "lsm" or partial)):
+    if len(packet) >= 11 and (type(packet[10]) is not bool or packet[10] and (mode != "lsm" or partial)):
         raise ValueError("Invalid file policy status")
     if type(count) is not int or not 0 <= count < 1 << 64:
         raise ValueError("Invalid observation count")
@@ -375,6 +453,8 @@ def validate_unified(packet, now):
                 or type(ts) is not int or not epoch <= ts <= now or ts < stamp):
             raise ValueError("Invalid alert fields")
         last, stamp = seq, ts
+    if len(packet) == 12:
+        _defenses(packet[11], epoch, now, mode)
     return packet
 
 
@@ -383,8 +463,10 @@ def _status(packet):
     status = dict(mode=mode, profile=profile, pending=pending, partial=partial, control=control)
     count, latest = packet[7:9] or (0, None)
     status["zones_unavailable"] = len(packet) >= 10 and packet[9]
-    if len(packet) == 11:
+    if len(packet) >= 11:
         status["file_policy"] = packet[10]
+    if len(packet) == 12:
+        status.update(wall=packet[11]["wall"], gate=packet[11]["gate"])
     status["preview_count"] = count
     if latest and any(row[0] == latest[0] and row[1] == "fusion.major" for row in rows):
         status["factors"] = [key for key, value in latest[1]]
@@ -405,6 +487,7 @@ def current_status():
 class Unified:
     def __init__(self):
         self.generation = self.number = 0
+        self.defense_cursor = self.missed = 0
         self.status = {}
         self.waiting_since = None
         self.warned = False
@@ -413,7 +496,7 @@ class Unified:
         """Report every outage immediately. Only defer a missing first endpoint's log entry."""
 
         try:
-            packet = unified_snapshot(os.getuid())
+            packet = unified_snapshot(os.getuid(), (self.generation, self.defense_cursor))
             if packet is None:
                 if not expected and not self.generation:
                     return
@@ -424,6 +507,8 @@ class Unified:
             if generation < self.generation or (generation == self.generation and self.number
                     and (not rows or rows[-1][0] < self.number)):
                 raise ValueError("Stale protection status")
+            if generation == self.generation and len(packet) == 12 and packet[11]["notices"]["missed"] < self.missed:
+                raise ValueError("Stale defense counters")
         except (ValueError, KeyError, OSError, RecursionError) as exc:
             self.status = {"mode": "unavailable"}
             if self.warned:
@@ -448,10 +533,27 @@ class Unified:
         first = generation != self.generation
         if first:
             self.generation, self.number = generation, 0
+            self.defense_cursor = self.missed = 0
         if rows and rows[0][0] > self.number+1:
             code = "unified_backlog" if first else "unified_gap"
             emit("error", "HearthAV", NOTICES[code], rule_id="coverage." + code)
         history = False
+        if len(packet) == 12:
+            notices = packet[11]["notices"]
+            if notices["missed"] > self.missed:
+                emit("error", "HearthAV", NOTICES["unified_gap"], rule_id="coverage.unified_gap")
+                self.missed = notices["missed"]
+            for seq, rule, pid, ts in notices["rows"]:
+                if seq <= self.defense_cursor:
+                    continue
+                if now-ts > 60_000_000_000:
+                    history = True
+                elif rule.startswith("coverage."):
+                    emit("error", "HearthAV", UNIFIED[rule], rule_id=rule)
+                else:
+                    subject = "HearthWall" if rule.startswith("wall.") else "HearthGate"
+                    emit("review", subject, UNIFIED[rule] + (f" (PID {pid})" if pid else ""), rule_id=rule)
+                self.defense_cursor = seq
         for number, rule, pid, ts in rows:
             if number <= self.number:
                 continue
