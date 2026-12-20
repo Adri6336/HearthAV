@@ -1,0 +1,23 @@
+# Clipboard review and recovery journal
+
+## Baseline and method
+
+The controls below ran on `0646a20` before changes. The scope is desktop compatibility and recovery in the optional Bash inspector. The existing 23 selected tests passed. They cover drawer motion, data-control and GNOME fixtures and ten watcher cases. New fault controls then exercised missing capabilities, delayed callbacks and ordinary labels such as “Blue label”, `pwd` and `ls`. Workers and clipboard owners were doubles. The tests used temporary homes, empty desktop session variables, synthetic selection events, pipes and simulated GTK widgets. No desktop clipboard, user files, compositor, extension or real analyzer was involved.
+
+The user contract in [Protection](../../HearthAV/PROTECTION.md#bash-inspector) and the [desktop guide](../../HearthAV/README.md) preserves exact text on **Close and Copy**, permits this during inspection and gives newer copies precedence. Discarding a review does not guarantee removal if the desktop refused to clear the clipboard. The existing loading test calls `finish(True)` and expects the original back. The guides do not specify Escape. Keep its existing mapping and explain it.
+
+## Observations and acceptance criteria
+
+| ID | Baseline observation | Required control |
+| --- | --- | --- |
+| C01 | The simulated Wayland handshake raised an attribute error while handling a socket error. The socket remained open. A partial optional GTK Layer Shell interface changed the window before failing on missing keyboard support. | Preserve the connection error for the foreground fallback, release the socket on startup failure, and use the ordinary window when required layer functions are missing. Cover both manager names. |
+| C02 | A non-executable launcher still passed the availability check. An unidentified GNOME version produced an attribute error. | Check readable, runnable mandatory helpers independently from the optional scanner. Give actionable GNOME setup failures and do not try installation with an unknown version. |
+| C03 | In the GTK ownerless notification path a private replacement received one text request before format checks. A missing target list also triggered one request. A private replacement during restoration produced neither a result nor an error. | Apply format checks before each text request, including echo and verification. Decline private or unavailable formats and finish outstanding restoration with a recoverable message. Keep newer data untouched. |
+| C04 | A foreground-only watch retained the old review after a newer copy arrived while the window was inactive. | Invalidate stale work and check the new selection on return. Do not read while inactive. Keep a pending review when only our own confirmed clear occurred. |
+| C05 | The loading drawer hid discard. Escape and window close requested restoration during loading, then discard after completion. Copy failure could claim failure even when the only evidence was missing confirmation. | Make both actions explicit throughout. Explain the close behavior and uncertainty, preserve early copy, and keep a retry available. Repeated clicks must not queue duplicate writes or override a newer copy. |
+| C06 | Eight reads while a write awaited acknowledgment queued eight callbacks indefinitely on each bridge. A synthetic GNOME success delivered after cancellation invoked the change handler and requested another read. | Bound waiting for write confirmation, report uncertainty on expiry, and release pending work on replacement, timeout or shutdown. Ignore late cancellation callbacks and do not re-inspect a late echo as a fresh command. |
+| C07 | A refused thread start left the inspector busy without a result. A long step was silently cut off with a low-risk verdict. A high-tier partial response omitted the limitation. | Show an incomplete review, release the busy state and permit later checks. Clearly signal incomplete or shortened results while preserving stronger warnings and complete ordinary results. Describe optional scanner coverage accurately. |
+
+## Limits
+
+These are controller and transport simulations. They cannot prove real display placement, clipboard ownership, GNOME compatibility across versions, desktop service availability, detection rates or prompt delivery under load. Host-level and native scanner testing belongs to the [integrated audit](hearth-audit.md).
