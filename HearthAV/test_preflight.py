@@ -112,3 +112,52 @@ class Preflight(unittest.TestCase):
                     installer.dependencies()
                 self.assertEqual("confirm Landlock" in output.getvalue(), abi < 0)
         self.run.assert_not_called()
+
+    def test_development_metadata_is_optional(self):
+        self.which.return_value = "/usr/bin/pkg-config"
+        for reply in (FileNotFoundError(), subprocess.TimeoutExpired("pkg-config", 5),
+                      UnicodeError(), Mock(returncode=1, stdout="1.4.6\n"), Mock(returncode=0, stdout=""),
+                      Mock(returncode=0, stdout="1.4\nunexpected"), Mock(returncode=0, stdout="1.4." + "0"*80)):
+            with self.subTest(reply=reply):
+                self.run.side_effect = [reply]
+                report = portable.report()
+                self.assertIsNone(report["clamav_pkg_config"])
+                self.assertEqual(report["landlock_abi"], 4)
+                self.assertIn("optional pkg-config", " ".join(report["guidance"]))
+        for value, targeted in (("1.4.6", True), ("1.5.5-1", True), ("1.2.0", False), ("1.40.0", False)):
+            with self.subTest(value=value):
+                self.run.side_effect = [Mock(returncode=0, stdout=value + "\n")]
+                report = portable.report()
+                self.assertEqual(report["clamav_pkg_config"], value)
+                self.assertEqual("differs" in " ".join(report["guidance"]), not targeted)
+                self.assertEqual(self.run.call_args.args[0], ["/usr/bin/pkg-config", "--modversion", "libclamav"])
+                self.assertEqual(self.run.call_args.kwargs["timeout"], 5)
+        self.which.return_value = None
+        self.assertIn("C compiler", " ".join(portable.report()["guidance"]))
+
+    def test_public_report_distinguishes_worker_and_signature_errors(self):
+        self.tools.add(str(portable.ROOT / "hearth-engine"))
+        directory = Path("/db")
+
+        def report(worker, stamps):
+            scanner = SimpleNamespace(database_directory=Mock(side_effect=[worker]),
+                                      database_stamp=Mock(side_effect=[stamps]))
+            with patch.dict(sys.modules, {"scanner": scanner}), patch.object(sys, "argv", ["portable"]), \
+                    redirect_stdout(io.StringIO()) as output:
+                portable.main()
+            return json.loads(output.getvalue())
+
+        failed = report(FileNotFoundError(), ())
+        self.assertIsNone(failed["signature_directory"])
+        self.assertIn("worker", failed["worker"])
+        denied = report(directory, PermissionError())
+        self.assertNotIn("worker", denied)
+        self.assertEqual(denied["signature_directory"], "/db")
+        self.assertIn("permissions", " ".join(denied["guidance"]))
+        for names in ([], ["main.cvd", "bytecode.cvd"], ["main.cld", "daily.cvd", "bytecode.cld"]):
+            with self.subTest(names=names):
+                result = report(directory, [(name, ()) for name in names])
+                self.assertEqual(result["databases"], names)
+                self.assertEqual("FreshClam" in " ".join(result["guidance"]), len(names) < 3)
+                self.assertIn("self-test", " ".join(result["guidance"]))
+        self.run.assert_not_called()

@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -77,6 +78,21 @@ def seccomp_mode():
     return None
 
 
+def clamav_metadata():
+    tool = shutil.which("pkg-config")
+    if tool:
+        try:
+            result = subprocess.run([tool, "--modversion", "libclamav"], stdin=subprocess.DEVNULL,
+                                    timeout=5, capture_output=True, text=True)
+            version = result.stdout.strip()
+            if (result.returncode == 0 and len(version) <= 80
+                    and re.fullmatch(r"[0-9]+\.[0-9]+(?:\.[0-9]+)*(?:[-+~][\w.+~-]+)?", version, re.ASCII)):
+                return version
+        except (OSError, subprocess.SubprocessError, UnicodeError):
+            pass
+    return None
+
+
 def report():
     info = scanner_platform()
     guidance = []
@@ -85,6 +101,7 @@ def report():
     info.update(
         kernel=platform.release(),
         compiler=shutil.which("cc"),
+        clamav_pkg_config=clamav_metadata(),
         systemd=Path("/run/systemd/system").is_dir(),
         proc_self_fd=Path("/proc/self/fd").is_dir(),
         seccomp_mode=seccomp_mode(),
@@ -95,6 +112,15 @@ def report():
     )
     if not info["proc_self_fd"] or info["seccomp_mode"] is None:
         guidance.append("Couldn’t confirm procfs or read the process seccomp mode. Check Linux sandbox support.")
+    if not info["compiler"]:
+        guidance.append("Building locally requires a C compiler available as cc.")
+    version = info["clamav_pkg_config"]
+    if not version:
+        guidance.append("No usable libclamav metadata from the optional pkg-config tool. "
+                        "Check for ClamAV 1.4 or 1.5 development headers and library.")
+    elif not re.match(r"1\.[45](?:\D|$)", version):
+        guidance.append("Reported libclamav version differs from the 1.4 and 1.5 release families targeted here. "
+                        "Check your distribution’s development packages.")
     guidance.append("Run ./hearthav self-test after building to check the actual worker sandbox and signatures.")
     try:
         import gi
@@ -113,13 +139,28 @@ def report():
             pass
     except (ImportError, ValueError):
         pass
-    if shutil.which("pkg-config"):
-        p = subprocess.run(
-            ["pkg-config", "--modversion", "libclamav"], timeout=5, capture_output=True, text=True
-        )
-        if p.returncode == 0:
-            info["clamav_pkg_config"] = p.stdout.strip()
     return info
+
+
+def database_report(info):
+    """Keep worker launch errors separate from errors inspecting the signature directory."""
+    try:
+        import scanner
+
+        info["signature_directory"] = str(scanner.database_directory())
+    except (ImportError, OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        info["worker"] = "Couldn’t query the local worker. Check its runtime libraries and rebuild for this system."
+        return
+    try:
+        names = [name for name, _ in scanner.database_stamp()]
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        info["guidance"].append("Couldn’t read signature file information. Check directory and file permissions.")
+        return
+    info["databases"] = names
+    missing = [base for base in ("main", "daily", "bytecode")
+               if not any(f"{base}.{ext}" in names for ext in ("cvd", "cld"))]
+    if missing:
+        info["guidance"].append("Check FreshClam for missing signature files (" + ", ".join(missing) + ").")
 
 
 def sources():
@@ -174,13 +215,7 @@ def main():
     else:
         info = report()
         if (ROOT / "hearth-engine").is_file():
-            try:
-                import scanner
-
-                info["signature_directory"] = str(scanner.database_directory())
-                info["databases"] = [name for name, _ in scanner.database_stamp()]
-            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
-                info["worker"] = "Rebuild locally for the native ABI"
+            database_report(info)
         print(json.dumps(info, indent=2))
 
 
