@@ -21,6 +21,7 @@ import audit_mcp
 import behavior
 import decisions
 import events
+import inspection
 import ledger
 import monitor
 import scanner
@@ -61,6 +62,44 @@ class Decisions(unittest.TestCase):
         self.assertTrue(self.log.emit("review", self.sample, current, self.sha, rule_id="fusion.sigma"))
         self.assertTrue(self.log.emit("match", self.sample, "ClamAV · Example", self.sha))
         self.assertEqual(self.log.open_match_rule(0), "clamav.match")
+
+    def test_static_file_reviews_keep_exact_decisions_and_original_evidence(self):
+        cases = (
+            ("probe.capability", inspection.PROBE_CAPABILITY,
+             "Abstract capability analysis detected a high-risk multi-stage behavior graph"),
+            ("probe.binary", inspection.PROBE_BINARY,
+             "Deep binary or bytecode analysis detected raw syscalls, packing, or implant morphology"),
+            ("probe.obfuscation", inspection.PROBE_OBFUSCATION,
+             "Deep deobfuscation or cryptanalysis recovered hidden high-risk indicators"),
+            ("probe.unknown", inspection.PROBE_UNKNOWN,
+             "Statistical anomaly analysis detected high-risk unknown obfuscation or cipher rewrite"),
+            ("probe.polyglot", inspection.PROBE_POLYGLOT,
+             "File contains a polyglot, masqueraded format, or suspicious embedded container"),
+        )
+        for rule, current, old in cases:
+            for recorded in (None, rule):
+                with self.subTest(rule=rule, recorded=recorded):
+                    self.assertNotEqual(current, old)
+                    self.assertEqual(inspection.SIGNALS[current], rule)
+                    self.assertTrue(decisions.mcp_restricted("review", rule))
+                    for phrase in (old, current):
+                        self.assertEqual(audit.classify("review", phrase, rule_id=recorded),
+                                         ("file_heuristic", rule, current, None))
+                    self.log.emit("review", self.sample, old, self.sha, rule_id=recorded)
+                    row = self.log.recent(1, with_ids=True)[0]
+                    self.assertEqual(row[6]["rule_id"], rule)
+                    event = self.get(row[5])["event"]
+                    self.assertEqual(event["reason"], current)
+                    self.assertNotIn(old, json.dumps(event))
+                    self.assertEqual(row[3], old)
+                    self.log.decide(row[5], row[6]["review_token"], True)
+                    self.assertFalse(self.log.emit("review", self.sample, current, self.sha, rule_id=recorded))
+                    self.assertTrue(self.log.emit("review", self.sample, current, "b"*64, rule_id=recorded))
+                    self.assertTrue(self.log.emit("review", self.home/"other", current, self.sha, rule_id=recorded))
+                    self.assertTrue(self.log.emit("review", self.sample, current, self.sha, rule_id="other.review"))
+        self.assertTrue(self.log.emit("match", self.sample, "ClamAV · Example", self.sha))
+        self.assertEqual(self.log.open_match_rule(0), "clamav.match")
+        self.assertTrue(self.log.integrity()["valid"])
 
     def test_display_rule_preserves_unresolved_evidence_and_legacy_tokens(self):
         import deception

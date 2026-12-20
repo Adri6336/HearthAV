@@ -62,6 +62,8 @@ SIGNALS = {
     "or writable executable memory after a download signal.": "sensor.memory_execution",
     "Kernel events were lost. Behavior correlation restarted.": "coverage.telemetry_loss",
 }
+SIGNALS.update({earlier: inspection.SIGNALS[current]
+                for current, earlier in inspection.EARLIER_PROBE_LABELS.items()})
 SIGNALS.update(inspection.SIGNALS)
 SIGNALS.update(deception.SIGNALS)
 # Preserve the original identifiers when reading earlier dev4 messages.
@@ -99,7 +101,7 @@ def classify(level, reason, *, details=False, rule_id=None):
     reason = LEGACY.get(reason, reason)
     rule = SIGNALS.get(reason) if rule_id is None else rule_id
     if rule in DESCRIPTIONS:
-        if SIGNALS.get(reason) != rule or rule == "fusion.yara":
+        if SIGNALS.get(reason) != rule or rule == "fusion.yara" or rule.startswith("probe."):
             reason = DESCRIPTIONS[rule]
         kind = ("coverage" if level in ("limit", "error") or rule.startswith("coverage.") else
                 "browser" if rule.startswith("browser.") else

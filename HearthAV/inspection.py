@@ -53,13 +53,23 @@ AGENT_HIJACK = "AI agent configuration or instructions contain hidden download, 
 SUSPICIOUS_MODULE = "Python interpreter invoked with a high-risk standard module"
 PIPED_INTERPRETER = "Interpreter reading from a pipe or memory file with network or credential activity"
 PIPED_TRANSFER = "Transfer utility reading piped input with upload options"
-PROBE_POLYGLOT = "File contains a polyglot, masqueraded format, or suspicious embedded container"
-PROBE_OBFUSCATION = "Deep deobfuscation or cryptanalysis recovered hidden high-risk indicators"
+PROBE_POLYGLOT = "Unusual file structure or embedded content. Check the expected format and source."
+PROBE_OBFUSCATION = "The file contains patterns associated with hidden or encoded content. Check its source."
 PROBE_DECODE_EXEC = "Contains both decoding and dynamic execution indicators. Check how the program uses them."
 PROBE_FETCH_EXEC = "Contains both download and dynamic execution indicators. Check how the program uses them."
-PROBE_CAPABILITY = "Abstract capability analysis detected a high-risk multi-stage behavior graph"
-PROBE_BINARY = "Deep binary or bytecode analysis detected raw syscalls, packing, or implant morphology"
-PROBE_UNKNOWN = "Statistical anomaly analysis detected high-risk unknown obfuscation or cipher rewrite"
+PROBE_CAPABILITY = "HearthProbe flagged this file for review. Check its source and expected purpose."
+PROBE_BINARY = "Unusual binary or bytecode patterns. Check the program against a trusted copy."
+PROBE_UNKNOWN = "The file has an unusual statistical pattern. Check its format and source."
+
+# Existing local decisions bind the original text as well as the content
+# and path. These five review groups have the same meanings and rule IDs.
+EARLIER_PROBE_LABELS = {
+    PROBE_POLYGLOT: "File contains a polyglot, masqueraded format, or suspicious embedded container",
+    PROBE_OBFUSCATION: "Deep deobfuscation or cryptanalysis recovered hidden high-risk indicators",
+    PROBE_CAPABILITY: "Abstract capability analysis detected a high-risk multi-stage behavior graph",
+    PROBE_BINARY: "Deep binary or bytecode analysis detected raw syscalls, packing, or implant morphology",
+    PROBE_UNKNOWN: "Statistical anomaly analysis detected high-risk unknown obfuscation or cipher rewrite",
+}
 SIGNALS = {
     OBSCURED: "script.obscured",
     EMBEDDED: "script.embedded",
