@@ -87,3 +87,20 @@ under the same filters and approval visibility as the summary, without
 double counting limits. A cursor beyond the available activity sequence
 was reported as unavailable history. Report a cursor error when the
 sequence proves that the requested starting point is ahead.
+
+### Additional sequence check and I5–I7 results
+
+Explicitly removing one activity from an in-memory journal left
+sequence IDs one and three. The baseline returned a failed integrity
+check but no history gap. Preserve both facts by checking the actual
+returned sequence against the exclusive cursor.
+
+A mixed alert history now keeps the immediate major alert in the first
+slot. A historical description, a new description and an unrelated
+future match keep their respective known or unknown IDs without
+inventing a signature observation. Original wording remains available
+only in the explicit local detail field. On the 6,000-group control,
+the revised implementation selected the same five IDs and generated
+five guidance strings. The median CPU time of nine calls was 11.56 ms.
+This compares the in-memory grouping alone. It excludes reads, full
+integrity verification, serialization and any system services.
