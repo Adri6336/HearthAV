@@ -66,3 +66,26 @@ All three random orders passed (seeds 1201, 1207 and 1223, 186 test executions).
 | Already read | 0.337 ms | 0.403 ms | 4,362 B | 5,682 B |
 
 The four aggregate expressions reduce exposure to arbitrary output size but cost additional processing on full batches. Recheck with a single highest-priority aggregate and a bounded set of notification categories. Require the same delivery semantics for no alerts, reviews, signature matches, explicit trap IDs, legacy exact text, mixed levels, filtered limits and approvals. Keep independent private file checks around every snapshot, including idle reads.
+
+### Final comparison and validation
+
+The two paired candidate runs favored both a single severity rank and a bounded set over four aggregates. In the second run the same 5,000-row read took 2.761 ms on the original relay, 3.580 ms on the four-aggregate version, 2.333 ms on the rank version and 2.391 ms using four named categories. The named categories keep the delivery precedence visible and require no numeric priority mapping. The final implementation at `e9ffebc` asks SQLite for distinct values of a fixed four-way CASE expression.
+
+An independent Python model and the previous aggregate and proposed category queries agreed on the selected notice in all 16,384 comparisons. The permanent `CategoryModel` test additionally compares the complete category set to the model. It covers every subset of ten fixed events across four table layouts, two prior offsets and both verification settings. The examples include exact current and historical text, a similar phrase, explicit current and forward rule IDs, advisory and limit levels, approvals and combinations of these records.
+
+One final paired run used the same alternating workload and timing procedure as above, with `e060d69` and `e9ffebc`. Both versions still delivered an insert concurrent with the mock send on the following poll.
+
+| Read | Original median / p95 | Final median / p95 | Original / final Python peak |
+| --- | ---: | ---: | ---: |
+| 5,000 unread | 4.182 / 5.273 ms | 3.220 / 4.560 ms | 18,934 / 8,942 B |
+| Already read | 0.204 / 0.349 ms | 0.247 / 0.386 ms | 4,362 / 5,682 B |
+
+The p95 here is the 39th of 41 sorted elapsed times. The final fresh read used about half the traced memory on this fixture. Idle polls spent an additional 0.043 ms on the median read, which includes private directory and file identity validation. Absolute timings varied with local conditions. No inference about CPU savings for an entire system follows from these measurements.
+
+To reproduce the workload, keep one SQLite connection open in a private temporary home with WAL enabled. Create events with an integer ID primary key and text level, rule ID, reason and safety key plus empty approvals with an indexed key. Write IDs 1 through 5,000 as reviews with the fixed reason "Fixture review", a per-event key and the ID modulo the sorted unique rule list from `alert_rules.SIGNALS` for file, script, browser, startup, adaptive and process prefixes. Use a mock successful send and non-managed mode. Time `findings` using an empty cursor or an already delivered cursor bound to this database. Alternate the first version measured on successive paired reads. Time with a monotonic high-resolution clock and perform separate Python allocation tracking runs following garbage collection.
+
+The final 63 selected tests passed in normal order and again in all three fixed random orders (189 shuffled executions). A separate isolated `python3 -IB -W error::ResourceWarning HearthAV/test_relay_lifecycle.py` run passed all 31 new tests. The selection includes the entire new file, all of `test_relay_wakeup`, the relay class from `test_warm_response` and related alarm and status controls. No user data, host service, real desktop, live verifier or remediation action was used.
+
+### Limits
+
+A device/inode pair is a local scope for notification progress. It is not a durable database generation identifier or an integrity assertion. Reusing exactly the same inode after deletion, or restoring different content in place, may evade that distinction. A changed device number after remounting can cause a retained summary again. Cursor replacement is atomic but not an exactly-once transport. Delivery can repeat after an interrupted write. Two independent relay processes following the same user concurrently are outside the single-writer test. The model simulates foreground and background activity by interleaving private commits with delivery, and the relay tests only observe requests to the desktop transport. Managed boots and package checks are tracked separately by integration.
