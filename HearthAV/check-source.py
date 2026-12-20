@@ -33,6 +33,9 @@ def main():
                 shutil.copy(source, work/source.name)
         shutil.copytree(ROOT/"system", work/"system")
         shutil.copytree(ROOT/"core/system", work/"core/system")
+        # Local guest-observer tests import the helper without launching a VM.
+        (work/"vm").mkdir()
+        shutil.copy(ROOT/"vm/desktop_lifecycle.py", work/"vm")
         # The cross-view interoperability suite imports the reference reader.
         reader = Path("research_offline_boot/blue/hearthboot_crossview.py")
         (work.parent/reader.parent).mkdir(parents=True)
