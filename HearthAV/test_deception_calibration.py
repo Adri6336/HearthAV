@@ -74,3 +74,23 @@ class NumericalHelpers(unittest.TestCase):
         score, weight, immediate = d.EvidenceEngine()._calibrate(
             d.PILLAR_COLD_REAL, distinct_targets=7, distinct_dirs=5, total_cold=6, armed_cold=3)
         self.assertEqual((score, weight, immediate), (14.0, 1e-12, True))
+
+
+class Timing(unittest.TestCase):
+    def test_inclusive_twenty_milliseconds_is_stable_across_clock_origins(self):
+        baseline = d.react_cadence_llr([0.0, 0.02, 0.04])
+        self.assertGreater(baseline[0], 0)
+        for offset in (0, 1_000, 1_000_000):
+            self.assertEqual(d.react_cadence_llr([offset + i * 0.02 for i in range(3)]), baseline)
+            for delta in (0.0, 0.019999, 60.000001):
+                self.assertEqual(d.react_cadence_llr([offset + i * delta for i in range(3)]), (0.0, 1.0))
+
+    def test_duplicate_bursts_preserve_weight_and_count_raw_notifications(self):
+        engine = d.EvidenceEngine()
+        first = engine.record(d.PILLAR_COLD_REAL, 0.0, target_id="doc", dir_id="drawer")
+        for dt in (0.2, 0.5, 3.0, 7.0, 14.0):
+            value = engine.record(d.PILLAR_COLD_REAL, dt, target_id="doc", dir_id="drawer")
+            self.assertEqual((value["sprt_llr"], value["martingale_log"]),
+                             (first["sprt_llr"], first["martingale_log"]))
+            self.assertFalse(value["emit_major"])
+        self.assertEqual(engine.total_signals, 6)

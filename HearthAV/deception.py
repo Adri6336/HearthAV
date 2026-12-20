@@ -262,14 +262,23 @@ def bayesian_posterior(llr_nats: float, prior: float = PRIOR_INTRUSION) -> float
 
 
 def react_cadence_llr(timestamps) -> tuple[float, float]:
-    """Score automated/AI-APT ReAct loop timing regularity across >=3 events.
+    """Return a timing bonus and its heuristic weight for a burst or regular job.
 
-    Returns (llr_bonus_nats, p_value). Distinguishes tight automated bursts or
-    periodic LLM tool-call loops (low CV) from sporadic human interaction.
+    Ordinary scheduled backups and indexing can exhibit the same pattern.
+    Timestamps alone do not identify the actor or its intent.
     """
     if len(timestamps) < 3:
         return 0.0, 1.0
-    deltas = [b - a for a, b in zip(timestamps, timestamps[1:]) if 0.02 <= (b - a) <= 60.0]
+    deltas = []
+    for a, b in zip(timestamps, timestamps[1:]):
+        delta = b - a
+        if 0.0 < delta < 0.02:
+            # Each monotonic timestamp is rounded to the nearest representable
+            # float. At long uptimes an inclusive 20 ms interval can look short.
+            if 0.02 - delta <= (math.ulp(a) + math.ulp(b)) / 2:
+                delta = 0.02
+        if 0.02 <= delta <= 60.0:
+            deltas.append(delta)
     if len(deltas) < 2:
         return 0.0, 1.0
     mean = sum(deltas) / len(deltas)
@@ -277,7 +286,7 @@ def react_cadence_llr(timestamps) -> tuple[float, float]:
         return 0.0, 1.0
     var = sum((d - mean) ** 2 for d in deltas) / len(deltas)
     cv = math.sqrt(var) / mean
-    # Tight machine sweep (< 1.0s mean) OR steady ReAct loop (1.5..20s, low CV < 0.35)
+    # Score bursts and regular intervals separately.
     if mean < 1.0 and len(deltas) >= 2:
         p = max(1e-4, 0.02 / (1.0 + len(deltas)))
         return min(3.5, -math.log(p) * 0.55), p
