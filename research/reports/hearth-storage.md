@@ -45,3 +45,23 @@ Constrain only a fresh private SQLite connection with `PRAGMA max_page_count` se
 ### S4 follow-through on a retry
 
 In a private test at `13e6da0`, fail both `restored` and `restore_failed` after the no-overwrite rename succeeded. The first attempt reported that the file had left quarantine. It restored the original five bytes and mode on the same inode, preserved metadata and a verified proof, and showed no remaining payload in the vault list. A second attempt using the retained ID stopped safely but displayed only the internal missing filename `payload`. The same confusion applies to a prepared ID with no published payload. At the payload-open boundary, preserve ENOENT and explain that the file is unavailable in quarantine. Ask the user to keep it closed and check the original location and local activity. Do not make claims about its whereabouts. Never translate a later missing-file exception from the restore operation itself.
+
+## Final storage results
+
+The missing-file diagnostic in `10f8032` preserves ENOENT at the quarantine-file open boundary. A later missing destination still reports its own exception. If both the final isolation record and its failure log fail, the original inode remains recoverable with its committed preparation. A new document placed at the original path survived a restore attempt. After moving the new document aside, a healthy restore returned the original inode, bytes and mode. A failure to record a restore request left the private copy in place until retry. After publication, failure of the final restore log left the restored document intact and the private proof and metadata available for review.
+
+From the checkout root, run `python3 -IB -W error::ResourceWarning HearthAV/test_storage_reliability.py` as an ordinary desktop user. The 21 tests passed with a temporary home on Python 3.10.12 and SQLite 3.37.2. Two shuffled compatibility runs with seeds 4721 and 9304 each passed 54 tests. These covered the 21 new tests, all 18 in `test_vault_safety.py`, three manual scanner checks in `test_scan_audit.py`, six simulated mount-policy checks and six state, history and preference checks. Their harness blocked external command launches, network connections and process signals, and replaced guard queries and voice output. Open descriptors in the test process numbered four before and after each run, measured after collection. The new direct connection assertions check explicit closure while references remain alive.
+
+Repeat the page-limit control at different SQLite page sizes by setting `PRAGMA page_size` and running `VACUUM` on a new empty private history before opening the event log. Each independent run at the table sizes preserved the exact committed prefix, exited the failed transaction, verified history and then added the retried observation once.
+
+| Page size in bytes | Rows after failure | Rows after retry |
+| ---: | ---: | ---: |
+| 512 | 1 | 2 |
+| 1,024 | 1 | 2 |
+| 4,096 | 4 | 5 |
+| 16,384 | 15 | 16 |
+| 65,536 | 59 | 60 |
+
+Private quarantine metadata also round-tripped an inert filename containing UTF-8 and an undecodable byte in both ASCII and UTF-8 filesystem locales. The simulated partial write in each locale retained the original file and removed the verified fragment before the successful retry.
+
+These controls cover application behavior under targeted failures and a real SQLite limit. Actual full-volume VM behavior, desktop notifications under pressure, crashes, power loss and hardware durability still require separate acceptance testing. If both history and the operator's terminal are unavailable, a warning cannot be guaranteed. Check both locations after a partial move and preserve the private history and item records together. Repeated failed cancellations can leave metadata-only preparations. Do not infer a live payload from a proof alone.
