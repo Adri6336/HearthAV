@@ -134,3 +134,41 @@ decision, policy, audit, investigation and selected resilience tests passed.
 | ID | Priority | Observation | Acceptance test |
 | --- | --- | --- | --- |
 | B12 | Efficiency | A synthetic journal with 5,000 different pathnames and 20,000 activities spent 44.44 and 48.31 ms of CPU per 128 duplicate detections, versus 5.61 ms with a temporary path and time index. Full verification took 268–271 ms and a shared canonical JSON encoder took 232 ms. An earlier exploratory run was discarded because a rule mismatch inserted new events instead of duplicates. | Repeat the measurements using a fixed corpus with an assertion that no duplicate was inserted. Include elapsed CPU for insertion and full verification, database size and an independent compatibility check for the existing digest encoding. Keep every verification pass and the exact-match comparisons. |
+
+### B12 paired result
+
+The [workload](../benchmarks/audit_history.py) opens an empty temporary
+journal under an ordinary user. It records 5,000 distinct synthetic review
+rows and fills the activity window to 20,000. Each run times seven groups of
+128 exact repeats, seven complete integrity checks and seven groups of 100
+fresh findings with retention active. It checks the unchanged event and
+activity counts after repeats and the retained count and final ID after new
+findings. The measurement uses process CPU time and excludes idle waiting,
+disk wait and other processes. No application files are opened by the
+synthetic detections.
+
+[Six runs](../benchmarks/hearth-blue-history.json) alternated source versions
+in the order A B B A A B. A is `85d9889` and B is `1cf4735`. Each run used
+a new database, Python 3.10.12 and SQLite 3.37.2. The median in each of the
+first three rows covers 21 observations per version. The last covers only
+three. These repeated measurements on one shared machine have correlated
+loads. They do not predict total scanner CPU or battery life.
+
+| Operation | A median CPU ms | B median CPU ms |
+| --- | ---: | ---: |
+| 128 duplicate detections | 44.008 | 4.574 |
+| 100 new detections including retention | 104.165 | 28.906 |
+| Verify the full journal | 274.817 | 235.182 |
+| Insert the initial 5,000 detections in one transaction | 272.191 | 260.847 |
+
+The extra path and time index took 323,584 additional database bytes in
+this fixture, from 7,147,520 to 7,471,104 bytes. Longer paths can cost more.
+There is no material conclusion about the first insertion batch. The separate
+exploratory substitutions suggest most of the repeat benefit comes from the
+index and the verification benefit from reusing the JSON encoder settings.
+No digest, authority or verification outcome is cached. The compatibility
+and migration checks passed as part of 84 tests.
+
+Reproduce from the repository root on two trusted source exports. Use the
+same benchmark script with `python3 -IB research/benchmarks/audit_history.py
+--source /path/to/export/HearthAV`.
