@@ -273,74 +273,13 @@ def _load_probe():
     return hearthprobe
 
 
-class Engine:
-    _daily = False
-    _pattern = False
+class _ScanChannel:
+    """One socket, one reader, at most one outstanding descriptor."""
 
-    def __init__(self, *, startup_check=None, startup_timeout=120):
-        self.proc = self.sock = self.tmp = None
-        self.info = {}
-        try:
-            self.db = database_stamp()
-            if not all(any(name.startswith(base + ".") for name, _ in self.db)
-                       for base in ("main", "daily", "bytecode")):
-                raise RuntimeError("Missing ClamAV definitions. Check clamav-freshclam.")
-            self.tmp = tempfile.TemporaryDirectory(prefix="hearthav-", dir="/tmp")
-            self.sock, child = socket.socketpair(type=socket.SOCK_SEQPACKET)
-            with child:
-                command = [str(HERE / "hearth-engine"), self.tmp.name]
-                if self._daily:
-                    command.append("--daily-pattern" if self._pattern else "--daily-hash")
-                self.proc = subprocess.Popen(
-                    command, stdin=child, stderr=subprocess.DEVNULL if self._daily else None,
-                    stdout=subprocess.DEVNULL, cwd=self.tmp.name,
-                    env={"PATH": "/usr/bin:/bin", "LANG": "C", "TMPDIR": self.tmp.name})
-            # The native child can load signatures while we initialize the
-            # Python parsers. Require both within the original startup budget.
-            budget = 3 if self._daily else startup_timeout
-            deadline = time.monotonic() + budget
-            expired = f"ClamAV startup timed out after {budget:g} s. Check system load and available memory."
-            try:
-                _load_probe()
-            except (ImportError, SyntaxError) as exc:
-                raise RuntimeError("Could not load the inspection modules.") from exc
-            if startup_check is not None:
-                # Observe monitor shutdown or a warm responder losing consent,
-                # its parent or memory headroom. Preserve the overall deadline.
-                import select
-                while True:
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        raise TimeoutError(expired)
-                    if select.select([self.sock], [], [], min(remaining, 1))[0]:
-                        break
-                    startup_check()
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError(expired)
-            self.sock.settimeout(remaining)
-            try:
-                reply = self.receive().split()
-            except TimeoutError as exc:
-                raise TimeoutError(expired) from exc
-            if self._daily:
-                protocol = "READY-NDB" if self._pattern else "READY-HSB"
-                if len(reply) != 7 or reply[0] != protocol or not reply[1].startswith("1.5."):
-                    raise RuntimeError("unsupported daily worker")
-                self.feature = int(reply[6])
-            elif len(reply) != 6 or reply[0] != "READY":
-                raise RuntimeError("invalid ClamAV startup response")
-            self.info = dict(engine=reply[1], signatures=int(reply[2]), database=int(reply[3]),
-                             db_time=int(reply[4]), landlock=int(reply[5]))
-            self.sock.settimeout(3 if self._daily else 80)
-        except BaseException:
-            # A child loading definitions cannot yet observe a closed socket.
-            # Cancel only our unready child, then use the usual bounded reap.
-            if self.proc is not None and self.proc.poll() is None:
-                with contextlib.suppress(OSError):
-                    self.proc.terminate()
-            self.close()
-            raise
+    def __init__(self, sock, db, info):
+        self.sock = sock
+        self.db = db
+        self.info = info
 
     def receive(self):
         packet = self.sock.recv(1024)
@@ -378,7 +317,103 @@ class Engine:
         level = "review" if kind == "REVIEW" or message.startswith(("Heuristics.", "PUA.")) else "match"
         return level, "ClamAV · " + message
 
+
+class Engine(_ScanChannel):
+    _daily = False
+    _pattern = False
+
+    def __init__(self, *, startup_check=None, startup_timeout=120, live=False):
+        self.proc = self.sock = self.tmp = self.priority = None
+        self.info = {}
+        if live and self._daily:
+            raise ValueError("A confirmation worker cannot serve live scans")
+        try:
+            self.db = database_stamp()
+            if not all(any(name.startswith(base + ".") for name, _ in self.db)
+                       for base in ("main", "daily", "bytecode")):
+                raise RuntimeError("Missing ClamAV definitions. Check clamav-freshclam.")
+            self.tmp = tempfile.TemporaryDirectory(prefix="hearthav-", dir="/tmp")
+            self.sock, child = socket.socketpair(type=socket.SOCK_SEQPACKET)
+            with child, contextlib.ExitStack() as stack:
+                command = [str(HERE / "hearth-engine"), self.tmp.name]
+                shared = ()
+                if self._daily:
+                    command.append("--daily-pattern" if self._pattern else "--daily-hash")
+                elif live:
+                    # An exhausted descriptor budget is no reason to drop
+                    # the primary scan. No request has been submitted yet.
+                    try:
+                        parent, extra = socket.socketpair(type=socket.SOCK_SEQPACKET)
+                    except OSError:
+                        pass
+                    else:
+                        stack.enter_context(extra)
+                        self.priority = _ScanChannel(parent, self.db, self.info)
+                        shared = (extra.fileno(),)
+                        command.extend(("--monitor", str(extra.fileno())))
+                self.proc = subprocess.Popen(
+                    command, stdin=child, stderr=subprocess.DEVNULL if self._daily else None,
+                    stdout=subprocess.DEVNULL, cwd=self.tmp.name, pass_fds=shared,
+                    env={"PATH": "/usr/bin:/bin", "LANG": "C", "TMPDIR": self.tmp.name})
+            # The native child can load signatures while we initialize the
+            # Python parsers. Require both within the original startup budget.
+            budget = 3 if self._daily else startup_timeout
+            deadline = time.monotonic() + budget
+            expired = f"ClamAV startup timed out after {budget:g} s. Check system load and available memory."
+            try:
+                _load_probe()
+            except (ImportError, SyntaxError) as exc:
+                raise RuntimeError("Could not load the inspection modules.") from exc
+            if startup_check is not None:
+                # Observe monitor shutdown or a warm responder losing consent,
+                # its parent or memory headroom. Preserve the overall deadline.
+                import select
+                while True:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError(expired)
+                    if select.select([self.sock], [], [], min(remaining, 1))[0]:
+                        break
+                    startup_check()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(expired)
+            self.sock.settimeout(remaining)
+            try:
+                reply = self.receive().split()
+            except TimeoutError as exc:
+                raise TimeoutError(expired) from exc
+            if self._daily:
+                protocol = "READY-NDB" if self._pattern else "READY-HSB"
+                if len(reply) != 7 or reply[0] != protocol or not reply[1].startswith("1.5."):
+                    raise RuntimeError("unsupported daily worker")
+                self.feature = int(reply[6])
+            elif len(reply) != 6 or (reply[0] != "READY" and
+                                     (reply[0] != "READY-LIVE" or self.priority is None)):
+                raise RuntimeError("invalid ClamAV startup response")
+            if self.priority is not None:
+                if reply[0] == "READY-LIVE":
+                    self.priority.sock.settimeout(80)
+                else:
+                    self.priority.sock.close()
+                    self.priority = None
+            self.info.update(engine=reply[1], signatures=int(reply[2]), database=int(reply[3]),
+                             db_time=int(reply[4]), landlock=int(reply[5]))
+            if live:
+                self.info["live_channel"] = self.priority is not None
+            self.sock.settimeout(3 if self._daily else 80)
+        except BaseException:
+            # A child loading definitions cannot yet observe a closed socket.
+            # Cancel only our unready child, then use the usual bounded reap.
+            if self.proc is not None and self.proc.poll() is None:
+                with contextlib.suppress(OSError):
+                    self.proc.terminate()
+            self.close()
+            raise
+
     def close(self):
+        if self.priority is not None:
+            self.priority.sock.close()
         if self.sock:
             self.sock.close()
         if self.proc:
