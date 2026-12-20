@@ -48,3 +48,5 @@ The integration team observed a scanner-test failure on a new Ubuntu 24.04.5 gue
 P15 follow-up found that an unchanged repeat provision replaced the manifest inode. With synchronized writes this would add unnecessary I/O at each restart. Require byte-identical rechecks to leave the state file and its inode unchanged.
 
 P16 follow-up found that `decoy retire` promises activation after a wait. The running monitor reads its trap inventory only during startup. The command must distinguish a saved configuration from active monitoring and explain when a restart is necessary.
+
+**P19, medium.** A synthetic process tree with one process and 10,000 inert descriptors required 10,000 link lookups for a single notification with no matching owner. The TCP and file attribution paths have the same nested traversal. Bounding the number of notifications alone still permits lengthy stalls. Limit best-effort attribution time per monitor iteration, preserve the underlying event with unknown attribution when the budget expires and report budget exhaustion separately from notification loss. Use deterministic fake clocks and descriptor iterators.
