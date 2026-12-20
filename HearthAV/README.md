@@ -24,12 +24,14 @@ On SteamOS the app can read and change files in your home folder so it can scan,
 
 You don’t have to change any settings before your first scan.
 
-- **Quick scan** checks your Downloads and Desktop folders and programs in `~/.local/bin` where those folders exist. It skips links and special files.
+- **Quick scan** checks Downloads, Desktop and `~/.local/bin` where those folders exist. It skips links and special files.
 - **Scan a file…** checks a file you choose without running it.
 - **Scan a folder…** also checks subfolders. Use it to check Documents, Pictures or a folder you copied from another computer.
 - **Stop scan** ends the current scan. Files still waiting won’t be checked.
 
-Background checks cover common download locations, selected startup items, browser add-ons, running apps and local early-warning intrusion traps ([deception.py](deception.py)). HearthAV also watches for many changes to documents in a short time. Use **Scan a folder…** to check the contents of your documents.
+Quick scan and the monitor read folder locations from `~/.config/user-dirs.dirs`. The defaults are `~/Downloads` and `~/Desktop`, plus `~/Documents` and `~/Pictures` for bulk-change alerts. A custom `XDG_CONFIG_HOME` does not redirect this lookup. Choose **Scan a folder…** or pass the folder to `hearthav scan` to check another location. See **Advanced** or `hearthav status` for the monitor’s reported targets.
+
+Background checks watch the Quick scan folders for new or changed files. They also cover selected startup items, browser add-ons, running apps and local early-warning intrusion traps ([deception.py](deception.py)). HearthAV watches for many changes to documents in a short time. Use **Scan a folder…** to check the contents of your documents.
 
 Native setup can create decoy files in your home even if sign-in checks are off. The monitor can also open a Unix socket and an IPv4 loopback listener. Check `hearthav decoy status` for coverage. Stop the monitor before using `hearthav decoy provision` to create missing traps or `hearthav decoy retire PATH` to register an already retired credential file as a trap. SteamOS skips these traps.
 
@@ -163,7 +165,7 @@ HearthAV warns after 72 hours without fresh definitions. The guard flags any of 
 | Execution attempts | Only an administrator-enabled [barrier](SHIELD.md) blocks direct launches in marked Downloads directories. The updated listener attempts to mark new subdirectories. Check for gaps before relying on it. |
 | Any other local file or folder | Choose **Scan file** or **Scan folder**. Only scan folders you trust HearthAV to read. |
 
-HearthAV uses the configured XDG desktop folder paths when available. A folder mapped to the entire home directory or filesystem root is omitted. Existing content is checked on service startup, on a database reload, and after 24 hours of continuous operation. At the default plugged-in setting, a walk every 15 minutes reconciles changed files and directory watches. If a monitored root was missing at startup, it can take that long to be discovered after creation.
+The monitor uses the [folder settings described above](#choose-what-to-check) from when it started. Quick scan reads the current settings each time. Both omit folders mapped to the entire home directory or filesystem root. If the monitor reports a change, scan new locations manually and review the change before restarting it. Existing content is checked on service startup, on a database reload, and after 24 hours of continuous operation. At the default plugged-in setting, a walk every 15 minutes reconciles changed files and directory watches. If a monitored root was missing at startup, it can take that long to be discovered after creation.
 
 The scanner combines **`HearthProbe`** (enabled by default in both `scanner.py`/`hearthprobe*.py` and the sandboxed Rust `hearth-scan-worker`) with [libclamav](https://docs.clamav.net/manual/Development/libclamav.html) official databases, archive and document parsing, phishing and heuristic indicators. Beyond signature matching, `HearthProbe` performs multi-offset polyglot and container carving, multi-layer deobfuscation and XOR recovery, language-agnostic capability graph analysis across mainstream and exotic scripting languages, zero-symbol ELF/eBPF raw-syscall and entropy-morphology inspection, bytecode constant inspection, and statistical anomaly scoring. The [static checks](INSPECTION.md) examine filenames and up to 4 MiB of scripts or 8 MiB of recognized binaries (up to 16 MiB in the Rust worker); larger inputs receive sampled inspection. A separate early check can flag new files while the signature engine is busy. Rules are review indicators and may flag legitimate installers or developer tools. See the [master research report](../research/RESEARCH_REPORT.md) and [future tests roadmap](../research/FUTURE_TESTS.md) for synthetic benchmark results, limitations, and planned field validation.
 

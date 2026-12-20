@@ -808,7 +808,16 @@ def main(guide, args):
     steam_os = kind == "steam"
     can_pin = can_offer_icon()
     graphical = getattr(guide, "wizard", False) is True
-    advice = "\n".join(portable.runtime_advice(portable.runtime_snapshot())) or None
+    notes = portable.runtime_advice(portable.runtime_snapshot())
+    config = os.environ.get("XDG_CONFIG_HOME")
+    if config and Path(config) != Path.home() / ".config":
+        # Explain the fixed lookup without probing the other directory or assuming its contents differ.
+        note = ("HearthAV reads folder locations from ~/.config/user-dirs.dirs even with a custom "
+                "XDG_CONFIG_HOME. Use Scan a folder for other locations.")
+        if not steam_os:
+            note += " The optional sign-in service file stays under ~/.config/systemd/user."
+        notes.append(note)
+    advice = "\n".join(notes) or None
     if graphical:
         if not guide.configure(name, steam_os, available, options, can_pin, installed, before.unified,
                                advice=advice):

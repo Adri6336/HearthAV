@@ -44,7 +44,7 @@ class Preflight(unittest.TestCase):
         enter(patch.object(Path, "exists", return_value=False))
         enter(patch.object(Path, "read_text", new=read))
         home = Path("/home/fixture")
-        enter(patch.dict(os.environ, HOME=str(home)))
+        enter(patch.dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / ".config")))
         enter(patch.object(setup, "APP", home / ".local/share/hearthav-desktop"))
         enter(patch.object(setup, "SHORTCUT", home / ".local/share/applications/hearthav-desktop.desktop"))
         enter(patch.object(setup.steam, "DATABASE", home / ".local/share/hearthav-definitions"))
@@ -268,6 +268,39 @@ class Preflight(unittest.TestCase):
                             redirect_stderr(io.StringIO()) as package:
                         installer.dependencies()
                     self.assertIn(note, package.getvalue())
+
+    def test_relocated_folder_guidance_preserves_plans_and_omits_the_private_path(self):
+        self.tools.add(setup.steam.PODMAN)
+        self.files["/proc/meminfo"] = "MemAvailable: 786432 kB\n"
+        home = Path.home()
+        other = str(home / "Private settings")
+        for system in ("ubuntu", "steamos"):
+            for config in (None, "", str(home / ".config"), str(home / ".config") + "/", other):
+                with self.subTest(system=system, config=config), patch.dict(os.environ), patch.object(
+                        portable.platform, "freedesktop_os_release", return_value={"ID": system}):
+                    if config is None:
+                        os.environ.pop("XDG_CONFIG_HOME")
+                    else:
+                        os.environ["XDG_CONFIG_HOME"] = config
+                    check, output, _, preview_install = self.guided()
+                    prompt, _, terminal, declined = self.guided(check=False)
+                    start, _, wizard, approved = self.guided(check=False, wizard=True)
+                    self.assertEqual((check, prompt, start), (0, 0, 0))
+                    preview_install.assert_not_called()
+                    declined.assert_not_called()
+                    approved.assert_called_once()
+                    self.assertEqual(approved.call_args.args[-1], setup.Options())
+                    self.assertEqual(setup.unit_path().parent, home / ".config/systemd/user")
+                    advice = wizard.configure.call_args.kwargs["advice"]
+                    for text in (output, terminal.message.call_args.args[0], advice or ""):
+                        self.assertIn("768 MiB", text)
+                        self.assertNotIn(other, text)
+                        self.assertEqual("XDG_CONFIG_HOME" in text, config == other)
+                        if config == other:
+                            self.assertIn("~/.config/user-dirs.dirs", text)
+                            self.assertIn("Scan a folder", text)
+                            self.assertEqual("~/.config/systemd/user" in text, system != "steamos")
+                            self.assertIn(advice, text)
 
     def test_visible_cgroup_limits_remain_distinct_from_available_ram(self):
         self.files.update({"/proc/meminfo": "MemAvailable: 4194304 kB\n", "/proc/self/cgroup": "0::/user/session",
