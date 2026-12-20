@@ -3,7 +3,8 @@
 """Exit a private actor without cleanup. Inspect each fixture in a fresh interpreter.
 
 Run with --matrix for one JSON observation per stage without any post-restart
-moves. The unittest controls also exercise distinct, explicit restore requests.
+moves. Append --notices to include the verified notice count. The unittest
+controls also exercise distinct, explicit restore requests.
 """
 from contextlib import closing
 import hashlib
@@ -115,8 +116,17 @@ def observe(stage, original, saved, vault, ledger, events):
     assert [name for name, path in sources.items() if path.exists()] == [location]
     remaining = sources[location]
     assert identity(remaining) == saved and stat.S_IMODE(remaining.stat().st_mode) == mode
-    inventory = list(vault.items())
+    notices = set()
+    inventory = list(vault.items(notices=notices))
     assert inventory == ([(box.name, info)] if location == "payload" else [])
+    if box and location == "original":
+        [notice] = notices
+        assert "no file to restore" in notice
+    elif location == "payload" and mode != PRIVATE:
+        [notice] = notices
+        assert "unexpected permissions" in notice
+    else:
+        assert not notices
     with closing(events.Log()) as log, log.db:
         log.db.execute("BEGIN")
         report = ledger.page(log.db, 0, 20)
@@ -137,7 +147,7 @@ def observe(stage, original, saved, vault, ledger, events):
         assert proofs == []
     assert len({row["data"]["item"] for row in rows}) == 1
     return dict(stage=stage, location=location, mode=f"{mode:04o}", last=rows[-1]["action"],
-                proof=proof, records=len(boxes), listed=len(inventory))
+                proof=proof, records=len(boxes), listed=len(inventory), notices=len(notices))
 
 
 def child():
@@ -232,8 +242,11 @@ class Restart(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--matrix"]:
+    if sys.argv[1:] in (["--matrix"], ["--matrix", "--notices"]):
         for stage in CASES:
-            print(json.dumps(trial(stage), sort_keys=True), flush=True)
+            result = trial(stage)
+            if "--notices" not in sys.argv:
+                result.pop("notices")
+            print(json.dumps(result, sort_keys=True), flush=True)
     else:
         unittest.main()
