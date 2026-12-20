@@ -1,0 +1,500 @@
+{
+  "design": "Discovery only. Four private worker lifetimes ordered BAAB after the baseline pilot. One independent Ubuntu KVM guest. Each lifetime uses the same 1200 files forward, then profiled, then reverse and six additional controls. Times for diagnostic passes do not enter summary medians. Profile details omitted. The numbers are correlated because each second uninstrumented measurement shares a worker. The exploratory code is not the integrated candidate.",
+  "harness_sha256": "bb1d64106654646772eed81920ed36ce52d3285ce51f532e1100e8a47c5ae514",
+  "isolated_comparisons": {
+    "checks": 13932,
+    "counts": 5000,
+    "negative": 11835,
+    "positive": 2097,
+    "seed": 20261220,
+    "variants": 15
+  },
+  "changed_files": {
+    "hearthprobe_ml.py": "cb6f7c4af26461b83ac50def098d210beef7977cec70abcbfd59c228c3e822a2",
+    "hearthprobe_acg.py": "7e46357b8bea26586c91e37643fd406c1db7744a09f878fc108242c77adbf9d4"
+  },
+  "trials": [
+    {
+      "arm": "B",
+      "setup": {
+        "build": "cff7d9ede12fc687b207c861c5d7cd584d686508443a65ef4405661faf4cee8c",
+        "bytes": 25227692,
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "begin",
+        "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+        "part": 0,
+        "ready": {
+          "RssAnon": 972684,
+          "VmHWM": 985732,
+          "VmRSS": 985732,
+          "cpu_s": 14.31
+        },
+        "startup_s": 14.314284
+      },
+      "runs": [
+        {
+          "build": "cff7d9ede12fc687b207c861c5d7cd584d686508443a65ef4405661faf4cee8c",
+          "bytes": 25227692,
+          "decisions": "156117ffe4fa6eaf60e73f8d38725c42a35872583da94f54d83c469c4c41111e",
+          "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+          "files": 1200,
+          "kind": "pass",
+          "mode": "forward",
+          "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+          "part": 0,
+          "process_peak_kib": 99736,
+          "python_s": 10.383136,
+          "totals": {
+            "clear": 1194,
+            "limit": 1,
+            "review": 5
+          },
+          "wall_s": 33.933389,
+          "worker": {
+            "RssAnon": 972764,
+            "VmHWM": 1006684,
+            "VmRSS": 987920,
+            "cpu_s": 37.83
+          },
+          "worker_s": 23.52
+        },
+        {
+          "build": "cff7d9ede12fc687b207c861c5d7cd584d686508443a65ef4405661faf4cee8c",
+          "bytes": 25227692,
+          "decisions": "156117ffe4fa6eaf60e73f8d38725c42a35872583da94f54d83c469c4c41111e",
+          "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+          "files": 1200,
+          "kind": "pass",
+          "mode": "profile",
+          "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+          "part": 0,
+          "process_peak_kib": 99736,
+          "python_s": 20.300744,
+          "totals": {
+            "clear": 1194,
+            "limit": 1,
+            "review": 5
+          },
+          "wall_s": 43.140528,
+          "worker": {
+            "RssAnon": 972764,
+            "VmHWM": 1006684,
+            "VmRSS": 987920,
+            "cpu_s": 60.63
+          },
+          "worker_s": 22.8
+        },
+        {
+          "build": "cff7d9ede12fc687b207c861c5d7cd584d686508443a65ef4405661faf4cee8c",
+          "bytes": 25227692,
+          "decisions": "156117ffe4fa6eaf60e73f8d38725c42a35872583da94f54d83c469c4c41111e",
+          "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+          "files": 1200,
+          "kind": "pass",
+          "mode": "reverse",
+          "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+          "part": 0,
+          "process_peak_kib": 99736,
+          "python_s": 9.276405,
+          "totals": {
+            "clear": 1194,
+            "limit": 1,
+            "review": 5
+          },
+          "wall_s": 29.990527,
+          "worker": {
+            "RssAnon": 972764,
+            "VmHWM": 1006684,
+            "VmRSS": 987920,
+            "cpu_s": 81.32
+          },
+          "worker_s": 20.69
+        }
+      ],
+      "finished": {
+        "build": "cff7d9ede12fc687b207c861c5d7cd584d686508443a65ef4405661faf4cee8c",
+        "bytes": 25227692,
+        "controls_passed": 6,
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "end",
+        "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+        "part": 0,
+        "passes": 3
+      }
+    },
+    {
+      "arm": "A",
+      "setup": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 25227692,
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "begin",
+        "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+        "part": 0,
+        "ready": {
+          "RssAnon": 972688,
+          "VmHWM": 985740,
+          "VmRSS": 985740,
+          "cpu_s": 14.5
+        },
+        "startup_s": 14.504958
+      },
+      "runs": [
+        {
+          "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+          "bytes": 25227692,
+          "decisions": "156117ffe4fa6eaf60e73f8d38725c42a35872583da94f54d83c469c4c41111e",
+          "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+          "files": 1200,
+          "kind": "pass",
+          "mode": "forward",
+          "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+          "part": 0,
+          "process_peak_kib": 99760,
+          "python_s": 11.128233,
+          "totals": {
+            "clear": 1194,
+            "limit": 1,
+            "review": 5
+          },
+          "wall_s": 33.366314,
+          "worker": {
+            "RssAnon": 972768,
+            "VmHWM": 1006712,
+            "VmRSS": 987928,
+            "cpu_s": 36.7
+          },
+          "worker_s": 22.2
+        },
+        {
+          "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+          "bytes": 25227692,
+          "decisions": "156117ffe4fa6eaf60e73f8d38725c42a35872583da94f54d83c469c4c41111e",
+          "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+          "files": 1200,
+          "kind": "pass",
+          "mode": "profile",
+          "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+          "part": 0,
+          "process_peak_kib": 99760,
+          "python_s": 22.040217,
+          "totals": {
+            "clear": 1194,
+            "limit": 1,
+            "review": 5
+          },
+          "wall_s": 44.447997,
+          "worker": {
+            "RssAnon": 972768,
+            "VmHWM": 1006712,
+            "VmRSS": 987928,
+            "cpu_s": 59.08
+          },
+          "worker_s": 22.38
+        },
+        {
+          "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+          "bytes": 25227692,
+          "decisions": "156117ffe4fa6eaf60e73f8d38725c42a35872583da94f54d83c469c4c41111e",
+          "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+          "files": 1200,
+          "kind": "pass",
+          "mode": "reverse",
+          "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+          "part": 0,
+          "process_peak_kib": 99760,
+          "python_s": 10.709457,
+          "totals": {
+            "clear": 1194,
+            "limit": 1,
+            "review": 5
+          },
+          "wall_s": 32.310063,
+          "worker": {
+            "RssAnon": 972768,
+            "VmHWM": 1006712,
+            "VmRSS": 987928,
+            "cpu_s": 80.66
+          },
+          "worker_s": 21.58
+        }
+      ],
+      "finished": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 25227692,
+        "controls_passed": 6,
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "end",
+        "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+        "part": 0,
+        "passes": 3
+      }
+    },
+    {
+      "arm": "A",
+      "setup": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 25227692,
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "begin",
+        "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+        "part": 0,
+        "ready": {
+          "RssAnon": 972688,
+          "VmHWM": 985772,
+          "VmRSS": 985772,
+          "cpu_s": 15.02
+        },
+        "startup_s": 15.016216
+      },
+      "runs": [
+        {
+          "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+          "bytes": 25227692,
+          "decisions": "156117ffe4fa6eaf60e73f8d38725c42a35872583da94f54d83c469c4c41111e",
+          "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+          "files": 1200,
+          "kind": "pass",
+          "mode": "forward",
+          "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+          "part": 0,
+          "process_peak_kib": 99744,
+          "python_s": 11.474213,
+          "totals": {
+            "clear": 1194,
+            "limit": 1,
+            "review": 5
+          },
+          "wall_s": 33.943403,
+          "worker": {
+            "RssAnon": 972764,
+            "VmHWM": 1006708,
+            "VmRSS": 987892,
+            "cpu_s": 37.46
+          },
+          "worker_s": 22.44
+        },
+        {
+          "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+          "bytes": 25227692,
+          "decisions": "156117ffe4fa6eaf60e73f8d38725c42a35872583da94f54d83c469c4c41111e",
+          "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+          "files": 1200,
+          "kind": "pass",
+          "mode": "profile",
+          "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+          "part": 0,
+          "process_peak_kib": 99744,
+          "python_s": 21.954937,
+          "totals": {
+            "clear": 1194,
+            "limit": 1,
+            "review": 5
+          },
+          "wall_s": 43.825496,
+          "worker": {
+            "RssAnon": 972764,
+            "VmHWM": 1006708,
+            "VmRSS": 987892,
+            "cpu_s": 59.3
+          },
+          "worker_s": 21.84
+        },
+        {
+          "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+          "bytes": 25227692,
+          "decisions": "156117ffe4fa6eaf60e73f8d38725c42a35872583da94f54d83c469c4c41111e",
+          "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+          "files": 1200,
+          "kind": "pass",
+          "mode": "reverse",
+          "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+          "part": 0,
+          "process_peak_kib": 99744,
+          "python_s": 12.24026,
+          "totals": {
+            "clear": 1194,
+            "limit": 1,
+            "review": 5
+          },
+          "wall_s": 37.707528,
+          "worker": {
+            "RssAnon": 972764,
+            "VmHWM": 1006708,
+            "VmRSS": 987892,
+            "cpu_s": 84.74
+          },
+          "worker_s": 25.44
+        }
+      ],
+      "finished": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 25227692,
+        "controls_passed": 6,
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "end",
+        "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+        "part": 0,
+        "passes": 3
+      }
+    },
+    {
+      "arm": "B",
+      "setup": {
+        "build": "cff7d9ede12fc687b207c861c5d7cd584d686508443a65ef4405661faf4cee8c",
+        "bytes": 25227692,
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "begin",
+        "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+        "part": 0,
+        "ready": {
+          "RssAnon": 972688,
+          "VmHWM": 985772,
+          "VmRSS": 985772,
+          "cpu_s": 13.62
+        },
+        "startup_s": 13.622033
+      },
+      "runs": [
+        {
+          "build": "cff7d9ede12fc687b207c861c5d7cd584d686508443a65ef4405661faf4cee8c",
+          "bytes": 25227692,
+          "decisions": "156117ffe4fa6eaf60e73f8d38725c42a35872583da94f54d83c469c4c41111e",
+          "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+          "files": 1200,
+          "kind": "pass",
+          "mode": "forward",
+          "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+          "part": 0,
+          "process_peak_kib": 99740,
+          "python_s": 9.179259,
+          "totals": {
+            "clear": 1194,
+            "limit": 1,
+            "review": 5
+          },
+          "wall_s": 29.553147,
+          "worker": {
+            "RssAnon": 972768,
+            "VmHWM": 1006712,
+            "VmRSS": 987896,
+            "cpu_s": 33.97
+          },
+          "worker_s": 20.35
+        },
+        {
+          "build": "cff7d9ede12fc687b207c861c5d7cd584d686508443a65ef4405661faf4cee8c",
+          "bytes": 25227692,
+          "decisions": "156117ffe4fa6eaf60e73f8d38725c42a35872583da94f54d83c469c4c41111e",
+          "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+          "files": 1200,
+          "kind": "pass",
+          "mode": "profile",
+          "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+          "part": 0,
+          "process_peak_kib": 99740,
+          "python_s": 21.73594,
+          "totals": {
+            "clear": 1194,
+            "limit": 1,
+            "review": 5
+          },
+          "wall_s": 47.324133,
+          "worker": {
+            "RssAnon": 972768,
+            "VmHWM": 1006712,
+            "VmRSS": 987896,
+            "cpu_s": 59.51
+          },
+          "worker_s": 25.54
+        },
+        {
+          "build": "cff7d9ede12fc687b207c861c5d7cd584d686508443a65ef4405661faf4cee8c",
+          "bytes": 25227692,
+          "decisions": "156117ffe4fa6eaf60e73f8d38725c42a35872583da94f54d83c469c4c41111e",
+          "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+          "files": 1200,
+          "kind": "pass",
+          "mode": "reverse",
+          "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+          "part": 0,
+          "process_peak_kib": 99740,
+          "python_s": 11.043647,
+          "totals": {
+            "clear": 1194,
+            "limit": 1,
+            "review": 5
+          },
+          "wall_s": 36.87436,
+          "worker": {
+            "RssAnon": 972768,
+            "VmHWM": 1006712,
+            "VmRSS": 987896,
+            "cpu_s": 85.34
+          },
+          "worker_s": 25.83
+        }
+      ],
+      "finished": {
+        "build": "cff7d9ede12fc687b207c861c5d7cd584d686508443a65ef4405661faf4cee8c",
+        "bytes": 25227692,
+        "controls_passed": 6,
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "end",
+        "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+        "part": 0,
+        "passes": 3
+      }
+    }
+  ],
+  "medians": {
+    "python_s": {
+      "reference": 11.301223,
+      "experiment": 9.8297705,
+      "change_percent": -13.02
+    },
+    "wall_s": {
+      "reference": 33.6548585,
+      "experiment": 31.961958,
+      "change_percent": -5.03
+    },
+    "worker_s": {
+      "reference": 22.32,
+      "experiment": 22.105,
+      "change_percent": -0.963
+    },
+    "process_peak_kib": {
+      "reference": 99752.0,
+      "experiment": 99738.0,
+      "change_percent": -0.014
+    }
+  }
+}
