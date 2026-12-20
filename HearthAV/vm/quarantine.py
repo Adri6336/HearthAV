@@ -315,11 +315,21 @@ def archive_reviews(log, root):
         import zipfile
         with zipfile.ZipFile(staged, "a") as archive:
             archive.comment = os.urandom(16).hex().encode("ascii")
-        digest = sha256(staged.read_bytes()).hexdigest()
-        original = staged.stat()
+        payload = staged.read_bytes()
+        digest = sha256(payload).hexdigest()
         path = root/staged.name
         start = monotonic()
-        staged.rename(path)
+        if MANAGED in root.parents:
+            # HOME cannot rename onto a distinct mount, even a bind mount.
+            # Publish on close as the other Downloads checks do. Preserve
+            # the destination identity independently of the later review.
+            with path.open("xb") as target:
+                target.write(payload)
+                target.flush()
+                original = os.fstat(target.fileno())
+        else:
+            original = staged.stat()
+            staged.rename(path)
         entries.append((path, original, digest))
     while True:
         events = log.db.execute("SELECT id,level,reason,sha FROM events WHERE path=? OR path=?",
