@@ -35,6 +35,13 @@ recommendations. It runs without file, socket or kernel access.
   A gap or partial overlap ends inspection. Idle prefixes expire after
   30 seconds. QUIC v1 and v2 classification uses public Initial headers
   only. Protected fields and application content remain opaque.
+- `tls_profile_changes` compares client JA4 and server JA4S separately.
+  `ssh_profile_changes` compares 128-bit SHA-256 prefixes over directional
+  KEXINIT key exchange, encryption, MAC and compression lists. Comparisons
+  require a different socket within ten minutes of a previous handshake,
+  matching exec, cgroup, zone, remote address, port and direction. Only
+  transient keyed digests remain in the 1,024-entry table. Changes can be
+  ordinary and affect neither policy nor desktop hints.
 - Passive DNS matches questions and replies on the same flow within ten
   seconds. It follows up to eight aliases and stores up to eight addresses
   per answer family and type, with TTL capped at one hour. The cache retains
