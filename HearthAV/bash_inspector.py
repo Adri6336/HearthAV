@@ -284,17 +284,21 @@ class Inspector:
     def start(self):
         self.working = True
         seq, text = self.serial, self.pending
+        failure = ("unknown", ["HearthAV couldn’t complete the local inspection. "
+                               "Check the source before running this command."])
 
         def work():
             try:
                 result = self.analyze(text)
             except Exception:
                 # Exceptions can include the original input. Keep them private.
-                result = ("unknown", ["HearthAV couldn’t complete the local inspection. "
-                                      "Check the source before running this command."])
+                result = failure
             self.dispatch(self.completed, seq, result)
 
-        threading.Thread(target=work, daemon=True).start()
+        try:
+            threading.Thread(target=work, daemon=True).start()
+        except (OSError, RuntimeError):
+            self.completed(seq, failure)
 
     def completed(self, seq, result):
         self.working = False
@@ -416,7 +420,19 @@ def watch_consent(inspector, stopped, log=None):
     import preferences
     from gi.repository import Gio, GLib
     settings = preferences.STATE / preferences.NAME
-    monitor = Gio.File.new_for_path(str(settings)).monitor_file(Gio.FileMonitorFlags.NONE, None)
+    try:
+        monitor = Gio.File.new_for_path(str(settings)).monitor_file(Gio.FileMonitorFlags.NONE, None)
+    except (OSError, GLib.Error):
+        def unavailable():
+            if inspector.handler is not None:
+                inspector.disable()
+                stopped()
+            return False
+
+        # The standalone listener enters Gtk.main() after this function.
+        # Stop before ordinary input callbacks can run on the loop.
+        GLib.idle_add(unavailable, priority=GLib.PRIORITY_HIGH)
+        return
     inspector.monitor = monitor
     checking = False
     dirty = False
@@ -443,10 +459,15 @@ def watch_consent(inspector, stopped, log=None):
 
     def changed(*_):
         nonlocal checking, dirty
+        if inspector.monitor is not monitor:
+            return
         dirty = checking
         if not checking:
             checking = True
-            threading.Thread(target=verify, daemon=True).start()
+            try:
+                threading.Thread(target=verify, daemon=True).start()
+            except (OSError, RuntimeError):
+                GLib.idle_add(done, False, priority=GLib.PRIORITY_HIGH)
 
     monitor.connect("changed", changed)
     changed()

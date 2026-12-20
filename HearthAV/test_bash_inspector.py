@@ -261,6 +261,17 @@ class Watcher(unittest.TestCase):
         self.assertEqual(self.drawer.result.call_args.args[0], "unknown")
         self.assertNotIn("private input", str(self.drawer.mock_calls))
 
+    def test_worker_start_failure_is_private_and_next_job_runs(self):
+        with patch.object(inspector.threading.Thread, "start", side_effect=RuntimeError("Blue label")):
+            self.clip.put("pwd")
+        self.assertFalse(self.watcher.working)
+        self.assertEqual(self.drawer.result.call_args.args[0], "unknown")
+        self.assertNotIn("Blue label", str(self.drawer.mock_calls))
+        self.clip.put("ls")
+        self.complete()
+        self.assertEqual(self.drawer.result.call_args.args[0], "T0")
+        self.analyze.assert_called_once_with("ls")
+
     def test_startup_only_manages_our_entry(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, HOME=tmp):
             app = Path(tmp)/"HearthAV"

@@ -365,6 +365,30 @@ class Gnome(unittest.TestCase):
         controller.disable.assert_called_once()
         stopped.assert_called_once()
 
+    def test_unavailable_consent_monitor_or_thread_stops_listener(self):
+        for missing_monitor in (True, False):
+            with self.subTest(monitor=missing_monitor), patch("gi.repository.Gio.File.new_for_path") as file, \
+                    patch("bash_inspector.threading.Thread") as thread, patch.object(GLib, "idle_add") as idle:
+                clip, panel, stopped = Mock(), Mock(), Mock()
+                watcher = bash_inspector.Inspector(clip, panel, Mock(), owner=Mock())
+                watcher.enable()
+                if missing_monitor:
+                    file.return_value.monitor_file.side_effect = GLib.Error("unavailable")
+                else:
+                    thread.return_value.start.side_effect = RuntimeError("capacity")
+                bash_inspector.watch_consent(watcher, stopped)
+                self.assertEqual(idle.call_args.kwargs["priority"], GLib.PRIORITY_HIGH)
+                stop, *args = idle.call_args.args
+                self.assertFalse(stop(*args))
+                stopped.assert_called_once_with()
+                clip.disconnect.assert_called_once_with(clip.connect.return_value)
+                self.assertIsNone(watcher.monitor)
+                if not missing_monitor:
+                    monitor = file.return_value.monitor_file.return_value
+                    monitor.cancel.assert_called_once_with()
+                    monitor.connect.call_args.args[1]()  # delayed event after shutdown
+                    thread.assert_called_once()
+
     def test_bundle_pins_shell_version_and_install_location(self):
         for version, preview in [(42, True), (45, False), (49, True)]:
             data = io.BytesIO()
