@@ -141,6 +141,10 @@ def existing():
     return bool(installed_files())
 
 
+def executable(path):
+    return Path(path).is_file() and os.access(path, os.X_OK)
+
+
 def preflight():
     info = platform.freedesktop_os_release()
     kind = family(info, Path("/run/ostree-booted").exists())
@@ -154,15 +158,33 @@ def preflight():
     shortcut(kind == "steam")
     if kind == "steam":
         check_folder(steam.DATABASE)
-        if not Path(steam.PODMAN).is_file():
+        if not executable(steam.PODMAN):
             raise ValueError("SteamOS needs Podman. Update SteamOS, restart and switch to Desktop Mode.")
     else:
         manager = "/usr/bin/apt-get" if kind == "apt" else "/usr/bin/dnf"
-        if not Path(manager).is_file() or not Path("/run/systemd/system").is_dir():
-            raise ValueError("Setup needs the desktop edition with its normal software manager and systemd.")
+        if not executable(manager) or not Path("/run/systemd/system").is_dir():
+            raise ValueError(f"Setup needs a systemd desktop and a working software manager at {manager}.")
         if Path("/etc/cron.d/clamav-freshclam").exists():
             raise ValueError("This computer already has a custom update schedule. Ask its administrator for help.")
     return kind, name
+
+
+def approval_route(*, preview, graphical):
+    """Check only the actual helpers. A file cannot establish administrator consent."""
+    terminal = executable("/usr/bin/sudo")
+    window = executable("/usr/bin/pkexec")
+    if not terminal and not window:
+        raise ValueError("Administrator approval is needed. Ask your administrator to check sudo or pkexec.")
+    if not preview:
+        if graphical and not window:
+            raise ValueError("Graphical approval needs pkexec. Run setup in a terminal with --terminal.")
+        if not graphical and not terminal:
+            raise ValueError("Terminal approval needs sudo. Open graphical setup or ask your administrator.")
+    if not window:
+        return "Administrator approval needs sudo. Run setup in a terminal with --terminal."
+    if not terminal:
+        return "Administrator approval needs pkexec. Use graphical setup."
+    return "Setup will request administrator approval."
 
 
 class Guide:
@@ -764,7 +786,7 @@ def main(guide, args):
         if before.unified and not options.unified:
             details += " Setup will remove the unified core and any HearthAV firewall rules."
         if plans or before.unified or options.unified:
-            details += "\nLinux will ask for administrator approval."
+            details += "\n" + approval_route(preview=args.check, graphical=bool(guide.ui))
         if packages:
             details += "\nSoftware to install, plus any required extras\n" + ", ".join(packages) + "."
     text = (f"HearthAV {guard.RELEASE} preview for {name}\n\nUse this preview only on a test computer you can reset. "
@@ -774,8 +796,6 @@ def main(guide, args):
         return
     if installed:
         text += "\n\nClose HearthAV first. Setup keeps your history and quarantine."
-    if (plans or before.unified or options.unified) and guide.ui and not Path("/usr/bin/pkexec").is_file():
-        raise ValueError("Administrator prompts are unavailable. Run setup in a terminal with --terminal.")
     if options.desktop:
         check_folder(desktop_path().parent)
     if options.watch:

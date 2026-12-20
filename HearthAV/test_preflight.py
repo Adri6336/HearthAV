@@ -113,6 +113,66 @@ class Preflight(unittest.TestCase):
                 self.assertEqual("confirm Landlock" in output.getvalue(), abi < 0)
         self.run.assert_not_called()
 
+    def test_missing_or_non_executable_manager(self):
+        for system, executable in (("ubuntu", "/usr/bin/apt-get"), ("fedora", "/usr/bin/dnf"),
+                                   ("steamos", setup.steam.PODMAN)):
+            with self.subTest(system=system), patch.object(
+                    portable.platform, "freedesktop_os_release", return_value={"ID": system}):
+                self.tools = set()
+                with self.assertRaises(ValueError):
+                    setup.preflight()
+                self.tools.add(executable)
+                with patch.object(os, "access", return_value=False):
+                    with self.assertRaises(ValueError):
+                        setup.preflight()
+                self.assertEqual(setup.preflight()[1], system)
+        self.run.assert_not_called()
+
+    def guided(self, *, check=True, wizard=False, packages=True):
+        args = SimpleNamespace(check=check, remove=False)
+        guide = Mock(ui=wizard, wizard=wizard)
+        guide.message.return_value = False
+        plan = (["gcc"], [["/usr/bin/apt-get", "install", "gcc"]]) if packages else ([], [])
+        with patch.object(setup, "existing", return_value=False), \
+                patch.object(setup, "current_options", return_value=setup.Options()), \
+                patch.object(setup, "native_plan", return_value=plan), \
+                patch.object(setup, "install") as install, redirect_stdout(io.StringIO()) as out:
+            status = setup.execute(guide, args)
+        self.run.assert_not_called()
+        return status, out.getvalue(), guide, install
+
+    def test_approval_checks_only_apply_to_planned_administrator_steps(self):
+        self.tools = {"/usr/bin/apt-get"}
+        for check, wizard in ((True, False), (False, False), (False, True)):
+            with self.subTest(check=check, wizard=wizard):
+                status, _, guide, install = self.guided(check=check, wizard=wizard)
+                self.assertEqual(status, 1)
+                self.assertIn("sudo or pkexec", guide.message.call_args.args[0])
+                install.assert_not_called()
+                status, out, guide, install = self.guided(check=check, wizard=wizard, packages=False)
+                self.assertEqual(status, 0)
+                self.assertNotIn("administrator approval", out)
+                if check:
+                    self.assertIn("No changes made", out)
+                self.assertEqual(install.called, wizard)
+
+    def test_approval_preview_identifies_a_single_available_route(self):
+        for helper, route, wizard in (("pkexec", "graphical", True), ("sudo", "--terminal", False)):
+            with self.subTest(helper=helper):
+                self.tools = {"/usr/bin/apt-get", "/usr/bin/" + helper}
+                status, out, _, install = self.guided()
+                self.assertEqual(status, 0)
+                self.assertIn(route, out)
+                install.assert_not_called()
+                status, _, guide, install = self.guided(check=False, wizard=not wizard)
+                self.assertEqual(status, 1)
+                self.assertIn(route, guide.message.call_args.args[0])
+                install.assert_not_called()
+                status, _, guide, install = self.guided(check=False, wizard=wizard)
+                self.assertEqual(status, 0)
+                # Model the wizard agreeing and the terminal prompt declining.
+                self.assertEqual(install.called, wizard)
+
     def test_development_metadata_is_optional(self):
         self.which.return_value = "/usr/bin/pkg-config"
         for reply in (FileNotFoundError(), subprocess.TimeoutExpired("pkg-config", 5),
