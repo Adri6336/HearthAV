@@ -1,0 +1,19 @@
+# Desktop relay continuity and evidence journal
+
+Initial review of `e060d69` on `codex/hearth-blue`. This study exercises the independent notification relay using private temporary homes, inert events, synthetic status and guard reports, fixed time, and intercepted desktop, voice and response calls. It does not measure desktop server delivery, live scanner performance or successful remediation. All outcomes below are hypotheses until reproduced.
+
+## R1. History replacement and cursor continuity
+
+`notify.tick` passes unspecialized numeric progress from `relay.json` into both response and alert paths. `notify.findings` returns when the last event number equals that cursor and raises an error if it is lower. `response.request` uses the event ID as its queue ID. Reopening the same history should preserve both numbers. Creating a different private history after recovery can reuse them. Expect an unseen match to be skipped in one case and a persistent unavailable warning in the other, even if the new history is readable. Check longer histories too. Preserve service incident watermarks, avoid treating a prior worker acknowledgement as acknowledgement for a different history, avoid dispatch from unverified status, and never let a failed desktop send consume new findings.
+
+## R2. Legacy records, decisions and new activity
+
+Both SQL branches in `findings` refer to approvals and safety keys unconditionally, including when approvals are disabled. The pre-decision events table has neither. A known historical major message with no rule ID is also downgraded to a generic file warning. Test an original table, a migrated NULL rule, a newer stable ID with changed wording, and a nonmatching label. Only exact registered legacy messages can stand in for absent IDs. Respect explicit IDs. Read a single consistent snapshot, keep the output generic and bounded, and keep verified approvals independent of activity reporting when verification is unavailable. Ensure simultaneous ordinary activity and failed delivery are picked up on the next pass.
+
+## R3. Independent guard and monitor warnings
+
+A temporary guard interruption can overwrite a delivered incident time with zero. The first-checkpoint grace period exits the entire alarm routine before checking unrelated system changes. Check restoration of an existing incident, new incidents, first-checkpoint grace on either side of 25 seconds, and independent evidence during startup. Only defer a specific expected startup condition. Keep delivered timestamps monotonic across incomplete reports and retry failed sends.
+
+## R4. Persistence on interrupted publication
+
+The relay writes a named cursor and renames it with no cleanup on an I/O error. Simulate a failed publication and verify preservation of the previous private cursor, cleanup of the unpublished file, and retry on the next healthy pass. Cursor writes remain cache updates. A crash can lead to duplicate announcements. No exactly-once delivery claim is justified.
