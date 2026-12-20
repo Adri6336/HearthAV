@@ -4,7 +4,9 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
+import tempfile
 import time
 import unittest
 from unittest.mock import Mock, patch
@@ -390,7 +392,7 @@ class Gnome(unittest.TestCase):
                     thread.assert_called_once()
 
     def test_bundle_pins_shell_version_and_install_location(self):
-        for version, preview in [(42, True), (45, False), (49, True)]:
+        for version, preview in [(42, True), (45, False), (49, True), (51, True)]:
             data = io.BytesIO()
             bash_gnome.bundle(data, version, preview)
             with zipfile.ZipFile(data) as bundle:
@@ -400,6 +402,56 @@ class Gnome(unittest.TestCase):
             self.assertEqual("export default" in script, version >= 45)
             self.assertEqual("imports.gi" in script, version < 45)
             self.assertEqual("const PREVIEW = true;" in script, preview)
+
+    @unittest.skipUnless(shutil.which("gjs"), "Requires the GNOME JavaScript interpreter")
+    def test_extension_requires_positive_wayland_session(self):
+        # Run the bundled entry point without GNOME, a display, or a real
+        # settings file. No selection object or helper launcher is provided.
+        data = io.BytesIO()
+        bash_gnome.bundle(data, 51, True)
+        with zipfile.ZipFile(data) as bundle:
+            script = bundle.read("extension.js").decode()
+        body = "\n".join(line for line in script.splitlines() if not line.startswith("import "))
+        fixture = """
+            class Extension {}
+            let session, started, watched;
+            const GLib = {
+                get_home_dir: () => '/empty',
+                getenv: name => name === 'XDG_SESSION_TYPE' ? session : null,
+            };
+            const Gio = {
+                File: {new_for_path: () => ({monitor_file: () => {
+                    watched++;
+                    return {connect() {}, cancel() {}};
+                }})},
+                FileMonitorFlags: {NONE: 0},
+            };
+            const St = {ClipboardType: {CLIPBOARD: 1}};
+            const Meta = {SelectionType: {SELECTION_CLIPBOARD: 1}};
+        """
+        cases = """
+            for (const support of [true, false, null]) {
+                if (support === null)
+                    delete Meta.is_wayland_compositor;
+                else
+                    Meta.is_wayland_compositor = () => support;
+                for (session of ['wayland', 'x11', null, '']) {
+                    started = watched = 0;
+                    const bridge = new InspectorExtension();
+                    bridge._start = () => started++;
+                    bridge.enable();
+                    const expected = Number(support === null ? session === 'wayland' : support);
+                    if (started !== expected || watched !== expected)
+                        throw new Error('Incorrect session selection');
+                    bridge.disable();
+                }
+            }
+        """
+        with tempfile.TemporaryDirectory() as home:
+            result = subprocess.run([shutil.which("gjs"), "-c",
+                                     fixture + body.replace("export default ", "") + cases],
+                                    env={"HOME": home}, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_only_latest_owner_can_authorize_write(self):
         with patch.object(bash_gnome.Clipboard, "__init__", return_value=None):
