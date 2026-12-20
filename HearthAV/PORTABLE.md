@@ -47,6 +47,8 @@ The native worker reports its ClamAV library’s database directory. The listed 
 
 ### Run the desktop or monitor
 
+Quick scan and the foreground monitor read folder locations from `~/.config/user-dirs.dirs`. A different `XDG_CONFIG_HOME` does not redirect this lookup. Use **Scan a folder…** or `./hearthav scan /path/to/folder` for other locations. Check **Advanced** or `./hearthav status` for the actual monitor targets. After a folder change, review the new locations and restart the foreground monitor to pick them up.
+
 Run `./hearthav monitor` in a terminal and `./hearthav gui` in another. The monitor can create decoy files in your home and listen locally on a Unix socket and IPv4 loopback. Use `./hearthav decoy status` to see the current coverage. Stop the monitor before provisioning decoys or registering an already retired credential file as a trap. Closing its terminal ends foreground protection. A read-only AI client can use the absolute path to this build's `hearthav` with the sole argument `mcp`. That interface uses standard input and output and needs no network listener.
 
 Full desktop installation and reboot testing on Pop!_OS covered [4.0](VM-4.md). The [3.0 report](VM-3.md) describes a narrower Debian user-space test. Portable builds on x86-64 Arch and openSUSE Tumbleweed guests passed the sandboxed self-test and icon check. This covers the tested snapshots only. Other CPU targets and full desktop sessions still need validation. The native Debian builder targets systems matching the managed service assumptions, including the libclamav12 1.5 family.

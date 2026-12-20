@@ -24,7 +24,7 @@ Use **HearthAV-Setup.run from the new build directory** for Ubuntu, Debian, Fedo
 | **Unified protection** | Recommended on supported 64-bit Intel and AMD PCs. Includes file scanning, extra checks for new programs and a system service that watches for suspicious activity. Your version of Linux determines how much the service can see. |
 | **File scanner** | Checks files without installing the system monitoring service. Leave background checks off to scan only when you choose. |
 | **Check files in the background when I sign in** | Starts immediately and runs even after you close the window. Checks common folders such as Downloads. |
-| **Add a shortcut to my desktop** | Adds an extra way to open the app if your desktop supports icons. |
+| **Add a shortcut in ~/Desktop** | Available when you control an existing `~/Desktop` directory. Some desktops hide icons. |
 
 On **SteamOS**, setup offers the file scanner for your home folder. It keeps SteamOS read-only. Background monitoring and the unified core are unavailable there.
 
@@ -42,7 +42,9 @@ From the new build directory, `sh HearthAV/install.sh --check` previews the plan
 
 ## Your first scan
 
-Choose **Quick scan** to check Downloads, Desktop and local programs. To check a specific download before opening it, choose **Scan a file…**. Use **Scan a folder…** for Documents or another folder.
+Choose **Quick scan** to check Downloads, Desktop and `~/.local/bin` where available. To check a specific download before opening it, choose **Scan a file…**. Use **Scan a folder…** for Documents or another folder.
+
+Quick scan and the monitor read folder locations from `~/.config/user-dirs.dirs`, even if you set a different `XDG_CONFIG_HOME`. Check the monitor’s actual targets in **Advanced** or with `hearthav status`. If you move a folder, scan its new location manually until the monitor shows it. See [Choose what to check](HearthAV/README.md#choose-what-to-check).
 
 ![HearthAV Overview with three scan choices and background checks off](HearthAV/HearthAV-preview.png)
 
