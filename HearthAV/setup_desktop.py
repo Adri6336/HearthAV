@@ -28,6 +28,7 @@ import guard
 import portable
 import steam
 import setup_core as core
+from freshclam_status import SYSTEMCTL, UPDATER, TIMER, ONCE, read_units
 
 PACKAGES = {
     "apt": ("gcc", "libc6-dev", "linux-libc-dev", "libclamav-dev", "libssl-dev",
@@ -36,10 +37,6 @@ PACKAGES = {
     "dnf": ("gcc", "glibc-devel", "kernel-headers", "clamav-devel",
             "clamav-freshclam", "python3-gobject", "gtk3", "gtk-layer-shell", "librsvg2", "libnotify"),
 }
-SYSTEMCTL = "/usr/bin/systemctl"
-UPDATER = "clamav-freshclam.service"
-TIMER = "clamav-freshclam-once.timer"
-ONCE = "clamav-freshclam-once.service"
 APP = Path.home() / ".local/share/hearthav-desktop"
 SHORTCUT = APP.parent / "applications/hearthav-desktop.desktop"
 MARKER = ".desktop-install"
@@ -234,13 +231,6 @@ def run(args, problem, *, timeout=1200, cwd="/"):
         raise ValueError(problem) from exc
 
 
-def service(query, unit):
-    result = subprocess.run([SYSTEMCTL, query, unit], cwd="/", timeout=15,
-                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    # A static service may be triggered by a timer without being a boot job.
-    return result.returncode == 0 and (query != "is-enabled" or result.stdout.strip() == b"enabled")
-
-
 def missing(kind, unified=False):
     result = []
     for name in PACKAGES[kind] + (("nftables",) if unified else ()):
@@ -261,32 +251,32 @@ def native_plan(kind, unified=False):
                         ["/usr/bin/apt-get", "-y", "--no-remove", "install", *packages]]
         else:
             commands = [["/usr/bin/dnf", "-y", "install", *packages]]
-    commands.extend(update_plan())
+    commands.extend(update_plan(installing="clamav-freshclam" in packages))
     return packages, commands
 
 
-def update_plan():
+def update_plan(*, installing=False):
     # Debian 13 can enable BOTH the daemon and the boot/daily job on package
     # installation. They compete for the same log lock, including at reboot.
-    enabled = service("is-enabled", UPDATER)
-    jobs = [unit for unit in (TIMER, ONCE) if service("is-enabled", unit)]
-    if TIMER not in jobs and service("is-active", TIMER):
+    units = read_units()
+    daemon, timer, once = units[UPDATER], units[TIMER], units[ONCE]
+    jobs = [unit for unit in (TIMER, ONCE) if units[unit].enabled]
+    if timer.active and not timer.enabled:
         raise ValueError("A temporary FreshClam timer is active. Check its schedule before trying again.")
-    if enabled and jobs:
+    if once.active and not once.enabled and (daemon.enabled or not timer.active):
+        raise ValueError("A FreshClam update is in progress. Let it finish before trying again.")
+    if daemon.enabled and jobs:
         return [[SYSTEMCTL, "disable", "--now", *jobs],
                 [SYSTEMCTL, "start", UPDATER]]
-    active = service("is-active", UPDATER)
     if jobs:
-        if enabled or active or not scheduled_updates():
+        # Keep a working distribution timer. Don't start a second downloader.
+        if daemon.active or not timer.active or guard.definitions():
             raise ValueError("Check the scheduled FreshClam updater and any competing services before trying again.")
-    elif not (enabled and active):
+    elif not daemon.available and not installing:
+        raise ValueError("The FreshClam daemon is missing or masked. Check the system updater before trying again.")
+    elif not (daemon.enabled and daemon.active):
         return [[SYSTEMCTL, "enable", "--now", UPDATER]]
     return []
-
-
-def scheduled_updates():
-    # Keep a working distribution timer. Don't start a second downloader.
-    return service("is-active", TIMER) and service("is-enabled", TIMER) and not guard.definitions()
 
 
 def prepare_native(guide, commands):
@@ -302,15 +292,17 @@ def prepare_native(guide, commands):
                             "then update your system and try setup again.")
     for command in packages:
         authorize(command)
-    # The package manager may have provisioned or started a different set of units.
-    for command in update_plan() if packages else commands:
+    # Recheck even without a package transaction. Settings can change while
+    # the user is reviewing the plan. Never replay a stale service command.
+    changes = update_plan()
+    if not packages and changes and changes != commands:
+        raise ValueError("The FreshClam schedule changed. Review the updated setup plan and try again.")
+    for command in changes:
         authorize(command)
-    if update_plan():
-        raise ValueError("FreshClam still needs attention. Check its startup settings before trying again.")
     guide.step("Waiting for the first threat list. This can take up to ten minutes…")
     for _ in range(120):
-        if not service("is-active", UPDATER) and not scheduled_updates():
-            raise ValueError("The FreshClam updater stopped. Check your internet connection and try setup again.")
+        if update_plan():
+            raise ValueError("FreshClam still needs attention. Check its startup settings before trying again.")
         if not guard.definitions():
             return
         time.sleep(5)

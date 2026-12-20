@@ -20,8 +20,13 @@ sys.path.insert(0, str(ROOT))
 import setup_desktop as setup
 import setup_core as core
 import steam
+import freshclam_status as updates
 
 IMAGE = "sha256:" + "e" * 64
+
+
+def services(*active):
+    return {name: updates.Unit(name in active, name in active) for name in updates.UNITS}
 
 
 class Plans(unittest.TestCase):
@@ -100,7 +105,7 @@ class Plans(unittest.TestCase):
                         setup.preflight()
 
     def test_manager_actions_are_fixed_and_only_for_missing_packages(self):
-        with patch.object(setup, "service", return_value=False), patch.object(
+        with patch.object(setup, "read_units", return_value=services()), patch.object(
                 setup, "missing", side_effect=[["libclamav-dev"], ["clamav-devel"]]):
             apt = setup.native_plan("apt")[1]
             dnf = setup.native_plan("dnf")[1]
@@ -110,7 +115,7 @@ class Plans(unittest.TestCase):
         for plan in (apt, dnf):
             self.assertEqual(plan[-1], [setup.SYSTEMCTL, "enable", "--now", setup.UPDATER])
         with patch.object(setup, "missing", return_value=[]), patch.object(
-                setup, "service", side_effect=lambda q, unit: unit == setup.UPDATER):
+                setup, "read_units", return_value=services(setup.UPDATER)):
             self.assertEqual(setup.native_plan("dnf"), ([], []))
 
     def test_debian_package_enables_competing_boot_jobs(self):
@@ -121,7 +126,7 @@ class Plans(unittest.TestCase):
             if "disable" in command:
                 units.difference_update(command[4:])
 
-        with patch.object(setup, "service", side_effect=lambda q, unit: unit in units), patch.object(
+        with patch.object(setup, "read_units", side_effect=lambda: services(*units)), patch.object(
                 setup.guard, "definitions", return_value=[]), patch.object(setup, "run", side_effect=authorize) as run:
             setup.prepare_native(guide, [["/usr/bin/apt-get", "install", "clamav-freshclam"],
                                          [setup.SYSTEMCTL, "enable", "--now", setup.UPDATER]])
@@ -129,10 +134,21 @@ class Plans(unittest.TestCase):
             [setup.SYSTEMCTL, "disable", "--now", setup.TIMER, setup.ONCE],
             [setup.SYSTEMCTL, "start", setup.UPDATER]])
 
+    def test_changed_service_plan_is_never_replayed(self):
+        old = [[setup.SYSTEMCTL, "enable", "--now", setup.UPDATER]]
+        with patch.object(setup, "update_plan", return_value=[]), patch.object(setup, "run") as run, \
+                patch.object(setup.guard, "definitions", return_value=[]):
+            setup.prepare_native(Mock(ui=True), old)
+            run.assert_not_called()
+        with patch.object(setup, "update_plan", return_value=old), patch.object(setup, "run") as run, \
+                self.assertRaisesRegex(ValueError, "changed"):
+            setup.prepare_native(Mock(ui=True), [])
+        run.assert_not_called()
+
     def test_daemon_and_one_competing_job(self):
         for job in (setup.TIMER, setup.ONCE):
             with self.subTest(job=job), patch.object(
-                    setup, "service", side_effect=lambda q, unit: unit in (setup.UPDATER, job)):
+                    setup, "read_units", return_value=services(setup.UPDATER, job)):
                 self.assertEqual(setup.update_plan(), [
                     [setup.SYSTEMCTL, "disable", "--now", job],
                     [setup.SYSTEMCTL, "start", setup.UPDATER]])
@@ -142,17 +158,18 @@ class Plans(unittest.TestCase):
                     setup.prepare_native(Mock(ui=True), setup.update_plan())
 
     def test_freshclam_plans_converge_or_request_review(self):
-        for state in product((False, True), repeat=5):
-            daemon, running, timer, ticking, boot = state
+        for state in product((False, True), repeat=6):
+            daemon, running, timer, ticking, boot, updating = state
             enabled = {setup.UPDATER: daemon, setup.TIMER: timer, setup.ONCE: boot}
-            active = {setup.UPDATER: running, setup.TIMER: ticking}
+            active = {setup.UPDATER: running, setup.TIMER: ticking, setup.ONCE: updating}
 
-            def service(query, unit):
-                return (enabled if query == "is-enabled" else active)[unit]
+            def read_units():
+                return {name: updates.Unit(enabled[name], active[name]) for name in updates.UNITS}
 
-            with self.subTest(state=state), patch.object(setup, "service", side_effect=service), \
+            with self.subTest(state=state), patch.object(setup, "read_units", side_effect=read_units), \
                     patch.object(setup.guard, "definitions", return_value=[]):
-                if (ticking and not timer) or (not daemon and (timer or boot) and (running or not ticking)):
+                if ((ticking and not timer) or (not daemon and (timer or boot) and (running or not ticking))
+                        or (updating and not boot and (daemon or not ticking))):
                     with self.assertRaisesRegex(ValueError, "FreshClam"):
                         setup.update_plan()
                     continue
@@ -169,12 +186,40 @@ class Plans(unittest.TestCase):
                 for unit in (setup.UPDATER, setup.TIMER):
                     self.assertEqual(active[unit], enabled[unit])
                 self.assertFalse(enabled[setup.UPDATER] and enabled[setup.ONCE])
+                self.assertFalse(active[setup.UPDATER] and active[setup.ONCE])
 
-    def test_static_timer_target_is_not_a_boot_job(self):
-        with patch.object(setup.subprocess, "run", return_value=Mock(returncode=0, stdout=b"static\n")):
-            self.assertFalse(setup.service("is-enabled", setup.ONCE))
-        with patch.object(setup.subprocess, "run", return_value=Mock(returncode=0, stdout=b"enabled\n")):
-            self.assertTrue(setup.service("is-enabled", setup.ONCE))
+    def test_service_snapshot_distinguishes_static_missing_and_unknown_units(self):
+        daemon = f"Id={setup.UPDATER}\nLoadState=loaded\nUnitFileState=enabled\nActiveState=active"
+        timer = f"Id={setup.TIMER}\nLoadState=not-found\nUnitFileState=\nActiveState=inactive"
+        once = f"Id={setup.ONCE}\nLoadState=loaded\nUnitFileState=static\nActiveState=inactive"
+        normal = "\n\n".join((timer, once, daemon))
+        with patch.object(setup.subprocess, "run") as query:
+            query.return_value = Mock(returncode=0, stdout=normal)
+            self.assertEqual(setup.update_plan(), [])
+            query.assert_called_once()
+            self.assertEqual(query.call_args.args[0][-3:], list(updates.UNITS))
+            query.return_value.stdout = normal.replace("static", "enabled")
+            self.assertEqual(setup.update_plan()[0][-1], setup.ONCE)
+            for transcript in (normal.replace("enabled", "enabled-runtime"), normal.replace("loaded", "error"),
+                               normal.replace("static", "alias"), normal.replace("inactive", "deactivating"),
+                               normal.replace("static\nActiveState=inactive", "static\nActiveState=activating"),
+                               normal.replace(timer, once), normal.replace(once, ""), ""):
+                with self.subTest(transcript=transcript), self.assertRaisesRegex(ValueError, "FreshClam"):
+                    query.return_value.stdout = transcript
+                    setup.update_plan()
+            query.return_value = Mock(returncode=1, stdout=normal)
+            with self.assertRaisesRegex(ValueError, "FreshClam"):
+                setup.update_plan()
+
+    def test_daemon_must_exist_after_install_or_be_replaced_by_a_healthy_schedule(self):
+        units = {name: updates.Unit(False, False, available=False) for name in updates.UNITS}
+        with patch.object(setup, "read_units", return_value=units):
+            self.assertEqual(setup.update_plan(installing=True)[0][-1], setup.UPDATER)
+            with self.assertRaisesRegex(ValueError, "missing or masked"):
+                setup.update_plan()
+            units[setup.TIMER] = updates.Unit(True, True)
+            with patch.object(setup.guard, "definitions", return_value=[]):
+                self.assertEqual(setup.update_plan(), [])
 
     def test_unified_offer_matches_account_and_platform_requirements(self):
         with patch.object(setup.os, "getuid", return_value=1000), patch.object(
@@ -198,7 +243,7 @@ class Plans(unittest.TestCase):
 
     def test_no_competing_updater(self):
         with patch.object(setup, "missing", return_value=[]), patch.object(
-                setup, "service", side_effect=lambda q, unit: unit == setup.TIMER):
+                setup, "read_units", return_value=services(setup.TIMER)):
             with patch.object(setup.guard, "definitions", return_value=[]):
                 self.assertEqual(setup.native_plan("apt")[1], [])
                 setup.prepare_native(Mock(), [])
@@ -271,7 +316,7 @@ class Install(unittest.TestCase):
                         patch.object(setup, "current_options", return_value=setup.Options()),
                         patch.object(setup, "supported", return_value=False),
                         patch.object(setup, "native_plan", return_value=([], [])),
-                        patch.object(setup, "service", side_effect=lambda q, unit: unit == setup.UPDATER),
+                        patch.object(setup, "read_units", return_value=services(setup.UPDATER)),
                         patch.object(setup.guard, "definitions", return_value=[]),
                         patch.object(setup.subprocess, "run", side_effect=AssertionError("Unexpected process"))):
             context.start()
@@ -500,7 +545,7 @@ class Install(unittest.TestCase):
             setup.main(self.guide, self.args)
             self.assertEqual(run.call_count, 4)
         setup.native_plan.assert_not_called()
-        setup.service.assert_not_called()
+        setup.read_units.assert_not_called()
         self.assertIn("steam.py", self.entry.read_text())
         self.assertTrue(setup.existing())
 
@@ -512,7 +557,7 @@ class Install(unittest.TestCase):
                     patch.object(setup, "install") as install, self.assertRaisesRegex(ValueError, "native"):
                 setup.main(self.guide, self.args)
             install.assert_not_called()
-        setup.service.assert_not_called()
+        setup.read_units.assert_not_called()
 
     def test_desktop_icon_switches_launchers_and_rolls_back(self):
         self.app.mkdir(parents=True)
