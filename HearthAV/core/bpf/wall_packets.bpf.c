@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Cgroup-SKB runs with the local socket in both directions. Unlike a
+// device-wide TC mirror, no guessing from a reused port, process name or
+// address tuple is needed, even with loopback, veth and interface churn.
+#include "include/wall.h"
+
+// Read at most six extension headers. Fragmentation and unsupported
+// protocols are left to the network stack and existing firewall.
+static __noinline int hw_transport(struct __sk_buff *skb, struct hw_header *h) {
+    __u8 ip[40];
+    __u32 length = skb->len;
+    __u32 offset;
+    if (skb->protocol == bpf_htons(0x0800)) {
+        if (bpf_skb_load_bytes(skb,0,ip,20) || (ip[0] >> 4) != 4) return -1;
+        if ((ip[6] & 0x3f) || ip[7]) return 0;
+        offset = (ip[0] & 15) * 4;
+        if (offset < 20) return -1;
+        h->family = 2;
+        h->protocol = ip[9];
+        __builtin_memcpy(h->remote,ip+(h->ingress ? 12 : 16),4);
+        __builtin_memcpy(h->local,ip+(h->ingress ? 16 : 12),4);
+    } else if (skb->protocol == bpf_htons(0x86dd)) {
+        if (bpf_skb_load_bytes(skb,0,ip,40) || (ip[0] >> 4) != 6) return -1;
+        h->family = 10;
+        h->protocol = ip[6];
+        __builtin_memcpy(h->remote,ip+(h->ingress ? 8 : 24),16);
+        __builtin_memcpy(h->local,ip+(h->ingress ? 24 : 8),16);
+        offset = 40;
+#pragma clang loop unroll(disable)
+        for (int i = 0; i < 6; i++) {
+            if (h->protocol != 0 && h->protocol != 43 && h->protocol != 60) break;
+            __u8 ext[2];
+            if (bpf_skb_load_bytes(skb,offset,ext,2)) return -1;
+            offset += ((__u32)ext[1]+1)*8;
+            h->protocol = ext[0];
+        }
+    } else return 0;
+    __u8 t[20];
+    if (h->protocol == 6) {
+        if (bpf_skb_load_bytes(skb,offset,t,20) || (t[12] >> 4) < 5) return -1;
+        offset += (t[12] >> 4)*4;
+        h->tcp_flags = t[13];
+        __be32 seq;
+        __builtin_memcpy(&seq,t+4,4);
+        h->seq = bpf_ntohl(seq);
+    } else if (h->protocol == 17) {
+        if (bpf_skb_load_bytes(skb,offset,t,8)) return -1;
+        offset += 8;
+    } else return 0;
+    if (offset > length || length-offset > (1U << 20)) return -1;
+    __u16 source = ((__u16)t[0]<<8)|t[1], dest = ((__u16)t[2]<<8)|t[3];
+    if (!source || !dest) return 0;
+    h->port = h->ingress ? source : dest;
+    h->local_port = h->ingress ? dest : source;
+    h->payload_len = length-offset;
+    return offset;
+}
+
+enum hw_capture_kind { HW_UNKNOWN, HW_NONE, HW_TLS, HW_SSH, HW_DNS };
+
+// Capture only bounded handshake prefixes. Non-handshake traffic is
+// represented by timing/length metadata. DNS may use many datagrams on
+// one socket, so apply the per-packet bound on every sampled datagram.
+static __always_inline __u32 hw_capture(struct __sk_buff *skb, const struct hw_header *h,
+                                        struct hw_dir *dir, __u32 offset) {
+    __u32 n = h->payload_len;
+    if (!n) return 0;
+    if (n > HW_CAPTURE) n = HW_CAPTURE;
+    if (h->protocol == 17) {
+        if (h->port == 53) return n;
+        __u8 first;
+        if (dir->captured >= 4096 || bpf_skb_load_bytes(skb,offset,&first,1) ||
+            (first & 0xc0) != 0xc0) return 0;
+    } else {
+        if (!dir->kind) {
+            __u8 first;
+            if (bpf_skb_load_bytes(skb,offset,&first,1)) return 0;
+            dir->kind = h->port == 53 ? HW_DNS :
+                first == 0x16 ? HW_TLS : first == 'S' ? HW_SSH : HW_NONE;
+        }
+        if (dir->kind == HW_NONE) return 0;
+    }
+    __u32 consumed = dir->captured;
+    if (consumed >= 4096) return 0;
+    if (n > 4096-consumed) n = 4096-consumed;
+    dir->captured = consumed+n;
+    return n;
+}
+
+static __noinline void hw_publish(struct __sk_buff *skb, struct hw_header *h,
+                                  struct hw_dir *dir, __u32 offset) {
+    __u64 packets = __sync_fetch_and_add(&dir->packets,1);
+    __sync_fetch_and_add(&dir->bytes,h->payload_len);
+    // Keep small flows and handshake fragments at full resolution. For
+    // bulk traffic keep periodic metadata without flooding the reactor.
+    if (packets >= 64 && h->ts - dir->sampled_at < 100000000ULL) return;
+    dir->sampled_at = h->ts;
+    __u32 key = 0;
+    struct hw_record *record = bpf_map_lookup_elem(&hw_scratch,&key);
+    if (!record) { HW_COUNT(dropped); return; }
+    __u64 size = hw_capture(skb,h,dir,offset);
+    barrier_var(size);
+    if (size > HW_CAPTURE) size = 0;
+    if (size && bpf_skb_load_bytes(skb,offset,record->payload,size)) {
+        HW_COUNT(malformed);
+        size = 0;
+    }
+    h->captured = size;
+    record->h = *h;
+    if (bpf_ringbuf_output(&hw_samples,record,sizeof(*h)+size,0)) HW_COUNT(dropped);
+    else HW_COUNT(sampled);
+}
+
+// Only fresh confirmations of a socket-originated flow can count
+// toward ingress cross-view totals. Keep keys private to this generation.
+static __noinline void hw_remember(const struct hw_header *h, __u32 revision) {
+    struct hw_tuple tuple = {.port=h->port,.local_port=h->local_port,
+        .family=h->family,.protocol=h->protocol};
+    __builtin_memcpy(tuple.local,h->local,16);
+    __builtin_memcpy(tuple.remote,h->remote,16);
+    struct hw_seen seen = {.ts=h->ts,.revision=revision};
+    bpf_map_update_elem(&hw_outgoing,&tuple,&seen,BPF_ANY);
+}
+
+// A throttle is a bounded 256 KiB/s egress policer. Keep control-only
+// frames moving. Never busy-wait, sleep, hold a socket lock or redirect.
+static __always_inline int hw_police(struct hw_flow *flow, __u64 now, __u32 bytes) {
+    __u64 next = flow->next_send;
+    if (now < next) return 1;
+    __u64 charge = (__u64)bytes * 3815;
+    if (charge > 250000000ULL) charge = 250000000ULL;
+    flow->next_send = now+charge;
+    return 0;
+}
+
+static __always_inline int hw_packet(struct __sk_buff *skb, int ingress) {
+    __u32 revision = hw_revision();
+    if (!(revision & 3)) return 1;
+    struct bpf_sock *sk = skb->sk;
+    if (!sk) return 1;
+    sk = bpf_sk_fullsock(sk);
+    if (!sk) return 1;
+    struct hw_identity *id = bpf_sk_storage_get(&hw_identity,sk,0,0);
+    if (!id || id->shared) return 1;
+    __u64 cookie = bpf_get_socket_cookie(skb);
+    if (!cookie || id->uid != bpf_get_socket_uid(skb)) {
+        HW_COUNT(unattributed);
+        return 1;
+    }
+    if (!id->cookie) id->cookie = cookie;
+    struct hw_header h = {.ts=bpf_ktime_get_ns(),.start=id->start,.cgroup=id->cgroup,
+        .cookie=cookie,.lineage=id->lineage,.exe=id->exe,.uid=id->uid,.pid=id->pid,
+        .taint_flags=id->taint_flags,.zone_id=id->zone,.ingress=ingress,.version=1};
+    int offset = hw_transport(skb,&h);
+    if (offset < 0) { HW_COUNT(malformed); return 1; }
+    if (!offset) return 1;
+    struct hw_peer key = {.cookie=cookie,.port=h.port,.protocol=h.protocol,.family=h.family};
+    __builtin_memcpy(key.remote,h.remote,16);
+    const struct hw_rule *r = hw_policy(id,revision,cookie);
+    int action = r && hw_target(r,h.family,h.protocol,h.port,h.remote) ? r->action : 0;
+    if (action == HW_DENY && (h.payload_len || h.protocol == 17)) {
+        HW_COUNT(denied);
+        return 0;
+    }
+    struct hw_flow *flow = bpf_map_lookup_elem(&hw_flows,&key);
+    if (!flow || flow->revision != revision) {
+        if (ingress) return 1;
+        hw_remember(&h,revision);
+        struct hw_flow initial = {.revision=revision,.owner_start=h.start,.uid=h.uid};
+        bpf_map_update_elem(&hw_flows,&key,&initial,BPF_ANY);
+        flow = bpf_map_lookup_elem(&hw_flows,&key);
+        if (!flow) { HW_COUNT(dropped); return 1; }
+    }
+    if (!h.payload_len && h.protocol == 6) return 1;
+    if (!ingress && action == HW_THROTTLE && hw_police(flow,h.ts,h.payload_len)) {
+        HW_COUNT(throttled);
+        return 0;
+    }
+    hw_publish(skb,&h,ingress ? &flow->rx : &flow->tx,offset);
+    return 1;
+}
+SEC("cgroup_skb/egress")
+int wall_egress(struct __sk_buff *skb) { return hw_packet(skb,0); }
+SEC("cgroup_skb/ingress")
+int wall_ingress(struct __sk_buff *skb) { return hw_packet(skb,1); }
+
+SEC("sockops")
+int wall_sockops(struct bpf_sock_ops *ops) {
+    if (!(hw_revision() & 3) || !ops->sk) return 1;
+    struct hw_identity *id = bpf_sk_storage_get(&hw_identity,ops->sk,0,0);
+    if (!id || id->shared) return 1;
+    if (ops->op == BPF_SOCK_OPS_ACTIVE_ESTABLISHED_CB) {
+        HW_COUNT(established);
+        bpf_sock_ops_cb_flags_set(ops,ops->bpf_sock_ops_cb_flags | BPF_SOCK_OPS_RETRANS_CB_FLAG);
+    } else if (ops->op == BPF_SOCK_OPS_RETRANS_CB) HW_COUNT(retransmits);
+    return 1;
+}

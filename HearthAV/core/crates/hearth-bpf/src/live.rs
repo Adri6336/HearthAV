@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 mod handover;
 mod udp;
+mod wall;
+mod wall_interfaces;
 use crate::{anchors::Anchors, labels::LABELS, safemode, wire::*};
 pub use handover::Handover;
 use libbpf_rs::{
@@ -24,6 +26,7 @@ use std::{
     sync::mpsc::{sync_channel, Receiver},
     time::Duration,
 };
+pub use wall::{WallAction, WallMode, WallStats};
 
 #[path = "apps.rs"]
 mod apps;
@@ -48,7 +51,7 @@ fn read(obj: &Object, name: &str, key: &[u8]) -> Result<Vec<u8>> {
         .ok_or_else(|| bad("missing map value"))
 }
 
-fn prepare(lsm: bool, guard: bool, observe_udp: bool, direct: bool) -> Result<Object> {
+fn prepare(lsm: bool, guard: bool, observe_udp: bool, direct: bool, wall: bool) -> Result<Object> {
     let btf = Btf::from_vmlinux().map_err(Error::other)?;
     let mut builder = ObjectBuilder::default();
     let _types = if observe_udp && btf.type_by_name::<Func>("nft_do_chain").is_none() {
@@ -79,8 +82,17 @@ fn prepare(lsm: bool, guard: bool, observe_udp: bool, direct: bool) -> Result<Ob
     if lsm && !matches!(bpf_arity, 3 | 4) {
         return Err(bad("unsupported bpf hook"));
     }
+    if !wall {
+        for mut map in open
+            .maps_mut()
+            .filter(|m| m.name().as_encoded_bytes().starts_with(b"hw_"))
+        {
+            map.set_autocreate(false).map_err(Error::other)?;
+        }
+    }
     for mut prog in open.progs_mut() {
         let enable = match prog.name().to_str().unwrap_or("") {
+            name if name.starts_with("wall_") => wall,
             "guard_bpf4" => lsm && bpf_arity == 4,
             "guard_bpf3" => lsm && bpf_arity == 3,
             "udp_packet" | "udp_verdict" => lsm && observe_udp,
@@ -249,6 +261,7 @@ pub struct Plane {
     udp_session: bool,
     priority: Lane,
     telemetry: Lane,
+    wall: Option<wall::Wall>,
     _anchors: Vec<File>,
     obj: Object,
     users: BTreeMap<u32, Account>,
@@ -264,22 +277,28 @@ pub struct Plane {
 }
 impl Plane {
     pub fn load(uids: &[u32], lsm: bool) -> Result<Self> {
-        Self::start(uids, lsm, false, false)
+        Self::start(uids, lsm, false, false, None)
     }
 
     /// Experimental opt-in mode. Existing FDs, privileged administrators
     /// and PID 1 stay outside the guard. Handover is explicitly managed
     /// by the service manager and does not use persistent bpffs paths.
     pub fn load_guarded(uids: &[u32]) -> Result<Self> {
-        Self::start(uids, true, true, false)
+        Self::start(uids, true, true, false, None)
     }
 
     /// Enable optional UDP observation only for a managed LSM firewall.
     pub fn load_firewall(uids: &[u32], guarded: bool) -> Result<Self> {
-        Self::start(uids, true, guarded, true)
+        Self::start(uids, true, guarded, true, None)
     }
 
-    fn start(uids: &[u32], lsm: bool, guard: bool, firewall: bool) -> Result<Self> {
+    fn start(
+        uids: &[u32],
+        lsm: bool,
+        guard: bool,
+        firewall: bool,
+        wall_mode: Option<WallMode>,
+    ) -> Result<Self> {
         enroll(uids)?;
         if safemode(&fs::read_to_string("/proc/cmdline")?) {
             return Err(bad("kernel safe mode"));
@@ -292,11 +311,11 @@ impl Plane {
             && (Path::new("/sys/kernel/btf/nf_tables").exists()
                 || Btf::from_vmlinux()
                     .is_ok_and(|btf| btf.type_by_name::<Func>("nft_do_chain").is_some()));
-        let loaded = prepare(lsm, guard, observe_udp, observe_udp);
+        let wall = wall_mode.is_some();
+        let loaded = prepare(lsm, guard, observe_udp, observe_udp, wall);
         let obj = match loaded {
-            Err(_) if observe_udp => {
-                prepare(lsm, guard, true, false).or_else(|_| prepare(lsm, guard, false, false))?
-            }
+            Err(_) if observe_udp => prepare(lsm, guard, true, false, wall)
+                .or_else(|_| prepare(lsm, guard, false, false, wall))?,
             other => other?,
         };
         let mut anchors = Anchors::open()?;
@@ -340,6 +359,7 @@ impl Plane {
         put(&obj, "self_protect_cfg", &ZERO, &cfg)?;
         let priority = Lane::open(&obj, "rb_priority")?;
         let telemetry = Lane::open(&obj, "rb_telemetry")?;
+        let mut wall = wall.then(|| wall::Wall::open(&obj)).transpose()?;
         let cg = File::open("/sys/fs/cgroup")?;
         let mut links = Vec::new();
         // Never combine entry and return probes from different mechanisms.
@@ -373,12 +393,27 @@ impl Plane {
             ) {
                 continue;
             }
-            let link = if p.section().as_encoded_bytes().starts_with(b"cgroup/") {
+            let section = p.section().as_encoded_bytes();
+            if section == b"xdp" {
+                // Single-slot device links live with this daemon. Never
+                // displace an existing XDP owner on a service restart.
+                continue;
+            }
+            let link = if section.starts_with(b"cgroup/")
+                || section.starts_with(b"cgroup_skb/")
+                || section == b"sockops"
+            {
                 p.attach_cgroup(cg.as_raw_fd())
             } else {
                 p.attach()
             };
-            links.push(link.map_err(|e| Error::other(format!("attach {:?}: {e}", p.name())))?);
+            let link = link.map_err(|e| Error::other(format!("attach {:?}: {e}", p.name())))?;
+            if p.name().as_encoded_bytes().starts_with(b"wall_")
+                && !handover::native_link(link.as_fd())
+            {
+                return Err(bad("HearthWall requires native links"));
+            }
+            links.push(link);
         }
         let udp_reporting = !observers.is_empty() && udp::enable(&obj).is_ok();
         if udp_reporting {
@@ -424,8 +459,12 @@ impl Plane {
                 return Err(bad("daemon identity check failed"));
             }
         }
+        if let (Some(wall), Some(mode)) = (&mut wall, wall_mode) {
+            wall.set_mode(&obj, mode)?;
+        }
         Ok(Self {
             _links: links,
+            wall,
             udp_reporting,
             udp_session: udp_session && udp_reporting,
             priority,

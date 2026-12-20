@@ -5,7 +5,7 @@
 #![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 
 mod wall;
-pub use wall::{WallSample, WallTarget, WALL_CAPTURE, WALL_HEADER};
+pub use wall::*;
 
 pub const V1_SIZE: usize = 88;
 pub const V2_SIZE: usize = 128;
