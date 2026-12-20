@@ -11,6 +11,7 @@ use std::{
     },
     path::Path,
 };
+pub mod gate;
 pub const ROOT: &str = "/run/hearthd";
 pub const STATE: &str = "/var/lib/hearthd";
 pub const LIMIT: usize = 65536;
