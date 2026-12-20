@@ -110,3 +110,25 @@ Verify owner-only permissions before any sensitive write, confirm the
 final file and exact data before success, reject an existing name and
 preserve any competing replacement. A failed save must not strand an
 unchanged temporary copy under the selected name.
+
+The O13 retest passed all ten desktop export checks. Failed synchronization
+freed the selected name for retry, a simulated public file received no
+report data, and a replacement stayed intact without a success message.
+Changing the displayed result while the chooser was open still exported
+the originally selected report. All 62 selected controls passed.
+
+### O14. Interrupted collection receipt before changes
+
+**High.** In a simulated returning OS, allow a report with one positive
+match to reach the user's private file, then interrupt the separate system
+receipt update. The first call kept the file and deferred cleanup.
+On retry with a missing transient return, the user file changed from
+complete with one match to skipped with no match. Repeating with an
+invalid transient return produced the same loss.
+
+When a fallback would publish a skipped result, preserve a previously
+saved result for that same request. Retain supported partial evidence.
+A missing, invalid or unrelated prior report must still yield a skipped
+attempt. An interrupted read must leave both records available for retry.
+Use only the system receipt to control cleanup. Never copy a user's
+existing file into the system receipt.
