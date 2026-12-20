@@ -258,17 +258,8 @@ def stage_handover(root, recovery):
 
 def stage_firewall(root, modules, systemd):
     core = Path(__file__).resolve().parents[2]
-    names = []
-    for name in runpy.run_path(str(core/"crates/hearth-netlink/guest.py"))["MODULES"]:
-        source = next(modules.rglob(name+".ko"), None)
-        # Some guest builds link nfnetlink into the kernel. Its dependents
-        # must still load and the live packet checks must still pass.
-        if source is None and name == "nfnetlink":
-            continue
-        if source is None:
-            raise SystemExit(f"Missing guest module {name}.ko")
-        names.append(name)
-        shutil.copy(source,root)
+    guest = runpy.run_path(str(core/"crates/hearth-netlink/guest.py"))
+    names = guest["stage_modules"](modules, root, guest["MODULES"])
     target = root/("check" if systemd else "init")
     launch = "systemctl start hearthd.service" if systemd else "/bin/hearth-setpriv --reuid=980"
     stop = "systemctl stop hearthd.service" if systemd else 'kill "$pid"'
@@ -304,7 +295,7 @@ def main():
     mode.add_argument("--probe")
     mode.add_argument("--daemon")
     parser.add_argument("--firewall", type=Path, metavar="MODULE_TREE",
-                        help="test daemon policy changes with matching uncompressed guest modules")
+                        help="test daemon policy changes with matching guest modules")
     parser.add_argument("--systemd", action="store_true", help="test the actual daemon unit in the dev3 guest")
     persistence = parser.add_mutually_exclusive_group()
     persistence.add_argument("--feed-scale", action="store_true", help="exercise both 250,000-entry BPF publication slots")

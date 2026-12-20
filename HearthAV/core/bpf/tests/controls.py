@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Stage a fixed, disconnected application permission and CLI fixture."""
 from pathlib import Path
-import shutil
+import runpy
 import subprocess
 
 SETUP = r"""
@@ -208,8 +208,9 @@ echo LOCAL_ONLY_RECOVERY_PASS
 """
 
 def stage(root, modules, systemd, guarded):
-    for name in ("nf_socket_ipv4", "nf_socket_ipv6", "nft_socket"):
-        shutil.copy(next(modules.rglob(name+".ko")),root)
+    core = Path(__file__).resolve().parents[2]
+    guest = runpy.run_path(str(core/"crates/hearth-netlink/guest.py"))
+    guest["stage_modules"](modules, root, ("nf_socket_ipv4", "nf_socket_ipv6", "nft_socket"))
     subprocess.run(["cc","-Wall","-Wextra","-Werror","-O2","-static",
                     Path(__file__).with_name("controls.c"),"-o",root/"bin/controls"],check=True)
     subprocess.run(["cc","-Wall","-Wextra","-Werror","-O2",

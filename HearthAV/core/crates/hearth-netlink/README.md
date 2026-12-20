@@ -8,11 +8,13 @@ From `HearthAV/core`, run the policy, parser and state tests without privileges.
 cargo test --locked -p hearth-policy -p hearth-netlink
 ```
 
-Run the live checks with QEMU, an ordinary user account, an x86-64 Linux kernel and its matching uncompressed kernel module tree. The harness uses BusyBox (static), iproute2, setpriv, cpio, libnftables, WireGuard tools, OpenSSH client, key generator and server. For an extracted distribution package, pass the trusted binary path with `--sshd /path/to/usr/sbin/sshd`. No host SSH service is required. The test kernel needs initramfs, namespaces, veth and the Netfilter and diagnostic modules listed in [guest.py](guest.py).
+Run the live checks with QEMU, an ordinary user account, an x86-64 Linux kernel and its matching kernel module tree. The harness uses BusyBox (static), iproute2, setpriv, cpio, libnftables, WireGuard tools, OpenSSH client, key generator and server. For an extracted distribution package, pass the trusted binary path with `--sshd /path/to/usr/sbin/sshd`. No host SSH service is required. The test kernel needs initramfs, namespaces, veth and the Netfilter and diagnostic modules listed in [guest.py](guest.py).
 
 ```sh
 python3 crates/hearth-netlink/guest.py --kernel /path/to/vmlinuz --modules /path/to/modules/kernel
 ```
+
+Use one trusted module tree per guest kernel. The harness accepts plain `.ko` files and files compressed with gzip, XZ or Zstandard when the matching decompressor is installed on the build machine. It unpacks only selected modules into the guest staging directory.
 
 The harness builds a temporary initramfs and boots it with software emulation, no persistent disks and no network card. Both ends of every veth pair live inside this guest. The guest generates ephemeral SSH and WireGuard keys in memory, pins its own SSH host key, and uses a restricted public-key-only test account. A guest-only command-line marker gates all live tests. The normal Cargo suite skips the five guest-only test functions, including the private LAN peer.
 

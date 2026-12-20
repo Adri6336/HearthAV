@@ -38,7 +38,7 @@ The guarded probe passed on the supplied 6.17.9-76061709-generic and 7.2.15-7607
 
 ### Combined firewall test
 
-For a daemon test with live nftables, supply the guest kernel's matching uncompressed module tree in `MODULES` and install iproute2 on the build machine. The harness reuses the module list from `crates/hearth-netlink/guest.py`. Only the guest loads these modules. Its two virtual Ethernet interfaces terminate inside the same disposable VM.
+For a daemon test with live nftables, supply the guest kernel's matching module tree in `MODULES` and install iproute2 on the build machine. The harness reuses the module list from `crates/hearth-netlink/guest.py`. Only the guest loads these modules. Its two virtual Ethernet interfaces terminate inside the same disposable VM.
 
 ```sh
 python3 -I bpf/tests/guest.py --kernel "$KERNEL" --daemon target/debug/hearthd --systemd --firewall "$MODULES"
