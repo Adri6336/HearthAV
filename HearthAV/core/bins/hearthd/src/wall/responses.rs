@@ -2,7 +2,7 @@
 //! Track only confirmed actions. The live kernel map is authoritative for
 //! enforcing ownership and expiry. A released rule has a short cooldown.
 use super::*;
-use hearth_abi::{WallTarget, SECOND};
+use hearth_abi::WallTarget;
 
 const MAX_RESPONSES: usize = 4096;
 const PAGE: usize = 64;
@@ -43,8 +43,7 @@ impl Responses {
             || d.pid <= 1
             || d.cgroup == 0
             || d.start == 0
-            || d.ts == 0
-            || ts.checked_sub(d.ts)? > 2 * SECOND
+            || !recent(d.ts, ts)
             || target.uid != d.uid
             || target.start != d.start
             || target.cookie != d.cookie
@@ -151,6 +150,7 @@ mod tests {
         assert!(plan(&d, WallMode::Shadow, d.ts).is_none());
         assert!(plan(&d, WallMode::Off, d.ts).is_none());
         assert!(plan(&d, live, d.ts - 1).is_none());
+        assert!(plan(&d, live, d.ts + 2 * SECOND).is_some());
         assert!(plan(&d, live, d.ts + 2 * SECOND + 1).is_none());
         d.cookie += 1;
         assert!(plan(&d, live, d.ts).is_none());

@@ -39,6 +39,12 @@ impl State {
     pub fn ready(&self) -> bool {
         !self.populated && !self.frozen && !self.freeze_requested
     }
+
+    /// Admission checks for an empty leaf. A response against an existing
+    /// job requires the opposite occupancy and the same freezer checks.
+    pub fn running(&self) -> bool {
+        self.populated && !self.frozen && !self.freeze_requested
+    }
 }
 fn flag(events: &str, key: &str) -> io::Result<bool> {
     let mut lines = events.lines().filter_map(|line| line.strip_prefix(key));
@@ -235,6 +241,7 @@ fn admission_requires_unambiguous_empty_and_thawed_state() {
             freeze_requested: flags & 4 != 0,
         };
         assert_eq!(state.ready(), flags == 0);
+        assert_eq!(state.running(), flags == 1);
     }
 }
 #[test]

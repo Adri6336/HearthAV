@@ -96,6 +96,10 @@ fn telemetry_intact(plane: &Plane) -> bool {
             .is_ok_and(|d| d.drops == 0 && !d.udp_loss_recorded())
 }
 
+fn recent(ts: u64, current: u64) -> bool {
+    ts > 0 && current.checked_sub(ts).is_some_and(|age| age <= 2 * SECOND)
+}
+
 #[derive(Clone, Copy, Default)]
 struct Coverage {
     confirmed: Option<Profile>,
@@ -251,13 +255,17 @@ impl Wall {
         self.requested != WallMode::Off || self.fault.is_some()
     }
 
+    // An interface can change its name without detaching its XDP link.
+    // Validate both parts of the binding again before admitting new work.
+    fn pins_current(&self, plane: &Plane) -> bool {
+        self.roster.resolve().is_ok_and(|pins| pins == self.pins)
+            && self.pins.iter().all(|p| plane.wall_interface_covered(p.0))
+    }
+
     pub(super) fn ready(&self, trial: bool, plane: Option<&Plane>) -> bool {
         self.problem().is_none()
-            && (self.requested == WallMode::Off || plane.is_some_and(telemetry_intact))
-            && self
-                .pins
-                .iter()
-                .all(|p| plane.is_some_and(|net| net.wall_interface_covered(p.0)))
+            && (self.requested == WallMode::Off
+                || plane.is_some_and(|p| telemetry_intact(p) && self.pins_current(p)))
             && settings().is_ok_and(|(mode, text)| {
                 mode == self.requested
                     && digest(&text) == self.roster_digest
@@ -438,17 +446,24 @@ impl Host {
             {
                 return Err("requires healthy coverage and confirmed firewall policy".into());
             }
-            if self.wall.effective == WallMode::Off && mode != WallMode::Off {
+            let previous = self.wall.requested;
+            let rearming = self.wall.effective == WallMode::Off && mode != WallMode::Off;
+            if rearming {
                 // Do not enable an old index from a previous runtime rollout.
                 // Arm observation before resolving current interface identities.
                 let plane = self.plane.as_mut().ok_or("missing kernel provider")?;
                 plane.configure_wall(WallMode::Shadow)?;
                 self.wall.refresh(plane);
             }
-            let previous = self.wall.requested;
             self.wall.requested = mode;
             if let Err(err) = self.sync_wall() {
                 self.wall.requested = previous;
+                if rearming {
+                    self.plane
+                        .as_mut()
+                        .ok_or("missing kernel provider")?
+                        .configure_wall(WallMode::Off)?;
+                }
                 return Err(err);
             }
             self.record_ledger("wall.rollout", json!({"mode":value}));
@@ -474,6 +489,10 @@ impl Host {
                 .wall
                 .refreshed
                 .is_none_or(|t| t.elapsed() >= Duration::from_secs(10))
+                || self
+                    .plane
+                    .as_ref()
+                    .is_some_and(|p| !self.wall.pins_current(p))
             {
                 if let Some(plane) = self.plane.as_mut() {
                     self.wall.refresh(plane);
@@ -570,6 +589,14 @@ impl Host {
             self.sync_wall()?;
             return Ok(Level::Observe);
         }
+        if !self.wall.pins_current(p) {
+            self.wall.missing_interface = true;
+            self.sync_wall()?;
+            return Ok(Level::Observe);
+        }
+        if !recent(d.ts, now()) {
+            return Ok(Level::Observe);
+        }
         if p.wall_restrict(plan.target, plan.action, plan.ttl).is_err() {
             self.wall.declined = self.wall.declined.saturating_add(1);
             return Ok(Level::Observe);
@@ -578,7 +605,17 @@ impl Host {
         self.wall.installed = self.wall.installed.saturating_add(1);
         if d.level == Level::Freeze && self.wall.effective == WallMode::Strict {
             if let Some(z) = self.zones.get_mut(&d.zone_id) {
-                if z.matches_scope(d.uid, d.zone_id, d.cgroup) && z.verify(p).is_ok() {
+                if z.verify_wall(p, d).is_ok() {
+                    // The first task check can load an optional kernel iterator.
+                    // Recheck loss and age before escalating to a whole job.
+                    if !telemetry_intact(p) {
+                        self.wall.lost();
+                        self.sync_wall()?;
+                        return Ok(Level::Observe);
+                    }
+                    if !recent(d.ts, now()) {
+                        return Ok(Level::Sever);
+                    }
                     if z.isolate(p).is_ok() {
                         return Ok(Level::Freeze);
                     }

@@ -447,6 +447,29 @@ impl Zone {
                 .as_ref()
                 .is_some_and(|s| cgroup == s.id && !s.isolated)
     }
+    /// Recheck both service and external leaves at response time. The
+    /// startup and admission checks deliberately require an empty leaf.
+    pub(super) fn verify_wall(&self, p: &Plane, d: &hearth_wall::Decision) -> Result<()> {
+        if !self.matches_scope(d.uid, d.zone_id, d.cgroup)
+            || !self.registered
+            || !self.former.is_empty()
+        {
+            return Err("unavailable response scope".into());
+        }
+        self.worker.alive()?;
+        let scope = self.scope.as_ref().ok_or("inactive response scope")?;
+        if (!self.managed && !scope.same_path(&self.target)?)
+            || scope.retired()?
+            || !scope.state()?.running()
+        {
+            return Err("response scope changed or inactive".into());
+        }
+        // A supervisor can reuse an external leaf between two jobs. Require
+        // the sampled leader, exact boot-time start and credentials to still
+        // belong to this unquarantined binding just before acting.
+        p.verify_wall_actor(d.uid, d.pid, d.start, d.cgroup, d.zone_id)?;
+        Ok(())
+    }
     pub(super) fn isolate(&mut self, p: &mut Plane) -> Result<()> {
         let scope = self.scope.as_mut().ok_or("inactive service")?;
         p.quarantine(scope.id, true)?;
