@@ -29,3 +29,15 @@ For each of nine controls, create a new private home and one five-byte inert doc
 | ENOSPC before rename and SQLite-full recording cancellation | The source survived. One preparation proof remained without its metadata, and the secondary exception masked the move error. |
 
 The same five bytes remained at the original location in all nine controls. These are recoverability and reporting defects, with no demonstrated loss of the original file. Verify post-move errors separately. When a committed preparation cannot be safely cancelled, prefer retaining its evidence to discarding one half of it.
+
+## Verification after S1 through S3 and initial S4
+
+History initialization and rollback passed in `0baadd6`. CLI interruption and completion passed in `767253f`. The failed-detection controls originally printed neither test finding. In `9f45a63` both appeared locally before the next file was opened, successful exact suppressions still applied, the worker interruption retained its cause and no unverified hash accompanied prior partial evidence. Only the existing local terminal receives path and file details. The storage warning and interruption record contain no fixture names, reasons or hashes of the inspected file. A scope digest still identifies the requested scan.
+
+The original file, private metadata checks and retry passed after `752827b`. A failed metadata write retires only an exclusive, still-private record with the same descriptor position, length and expected JSON prefix. An equal-length edit, replacement or failed verification read keeps the metadata untouched. The existing directory and payload checks apply before retirement. This can leave an unverified fragment for review when storage cannot be read safely.
+
+In `ee8cfca` preparation cancellation verifies current history and the exact pending binding. The empty item and metadata are checked around cancellation, then again before deletion. If cancellation fails, retain the proof and metadata together. A double failure before rename preserved ENOSPC, supplied recovery advice and left a verified preparation without a payload. A later independent quarantine and restore succeeded. The retained preparation is not a completed quarantine and is intentionally omitted from the payload list. No automatic garbage collection of abandoned proofs was added.
+
+### Independent SQLite control
+
+Constrain only a fresh private SQLite connection with `PRAGMA max_page_count` set to its existing page count. Use distinct short synthetic observations, cap the loop and reset the connection limit before retrying the failed observation. Require a real SQLite-full error, no active transaction, the exact committed prefix, a valid ledger and a successful retry. This exercises SQLite's own rollback path without creating filesystem pressure. A first run with SQLite 3.37.2 and 4,096-byte pages reached the limit at 14 pages. Three additional observations committed after the initial one. The next write failed, four rows remained, and one retry brought the verified total to five. Counts can vary with page size and schema.
