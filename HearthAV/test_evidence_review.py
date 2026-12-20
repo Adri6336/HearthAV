@@ -1,7 +1,9 @@
 #!/usr/bin/python3 -IBS
 # SPDX-License-Identifier: GPL-2.0-only
 """Manual evidence interfaces with private journals, inert scanner responses and no GTK."""
+from collections import Counter
 from contextlib import ExitStack, closing, redirect_stderr, redirect_stdout
+from itertools import product
 import io
 import os
 from pathlib import Path
@@ -99,7 +101,8 @@ class Evidence(unittest.TestCase):
     def display(self, output, code):
         window = Mock(closed=False, testing=False, home_scan=False, busy=False, actions=[])
         window.done = MethodType(self.window.done, window)
-        self.window.read(window, SimpleNamespace(stdout=io.StringIO(output), wait=lambda: code))
+        window.job = SimpleNamespace(stdout=io.StringIO(output), wait=lambda: code)
+        self.window.read(window, window.job)
         return window
 
     def scan(self, paths, quick=False):
@@ -182,6 +185,51 @@ class Evidence(unittest.TestCase):
                         self.assertIn("incomplete", result.message.lower())
                     if counts[0] or counts[1]:
                         self.assertIn("Keep flagged files closed", result.message)
+
+    def ordered_pairs(self):
+        """Optional crossed validation. Select Evidence.ordered_pairs explicitly."""
+        # Expected checked files, partially checked files, reviews, matches,
+        # limits, errors and retained findings carrying a gap.
+        expected = {
+            "ok":      (1, 0, 0, 0, 0, 0, 0),
+            "denied":  (0, 0, 0, 0, 0, 1, 1),
+            "closed":  (0, 0, 0, 0, 0, 1, 1),
+            "review":  (1, 0, 1, 0, 0, 0, 0),
+            "match":   (1, 0, 0, 1, 0, 0, 0),
+            "failed":  (1, 1, 0, 0, 0, 1, 1),
+            "limit":   (1, 1, 0, 0, 1, 0, 1),
+            "partial": (1, 1, 1, 0, 0, 1, 2),
+        }
+        totals = Counter()
+        keys = ("checked", "partial", "review", "match", "limit", "error")
+        for labels in product(expected, repeat=2):
+            oracle = tuple(map(sum, zip(*(expected[key] for key in labels))))
+            checked, partial, review, match, limit, error, gaps = oracle
+            warnings = bool(review or match)
+            code = 2 if gaps or not checked else int(warnings)
+            rows = review + match + limit + error
+            messages = set()
+            for quick in (False, True):
+                with self.subTest(quick=quick, labels=labels), ExitStack() as stack:
+                    result = self.scan(self.fixture(stack, labels), quick)
+                    data = result.record["data"]
+                    actual = tuple(data.get(k, 0) for k in keys) + (result.summary["coverage_gaps"],)
+                    self.assertEqual(actual, oracle)
+                    self.assertEqual((result.code, data["exit_code"]), (code, code))
+                    self.assertEqual(result.show, bool(rows))
+                    self.assertEqual("Keep flagged files closed" in result.message, warnings)
+                    self.assertEqual("incomplete" in result.message.lower(), bool(gaps))
+                    self.assertEqual(result.summary["total"], rows)
+                    self.assertEqual(sum(g["rows"] for g in result.view["groups"]), rows)
+                    self.assertEqual(sum(g["gaps"] for g in result.view["groups"]), gaps)
+                    self.assertIn(f"{gaps} finding", result.exported)
+                    messages.add(result.message)
+                    totals.update(dict(checked=checked, partial=partial, rows=rows, gaps=gaps,
+                                       warnings_with_gap=int(warnings and bool(gaps))))
+                    totals[code] += 1
+            self.assertEqual(len(messages), 1)
+        self.assertEqual(totals, {0: 2, 1: 16, 2: 110, "rows": 256, "gaps": 192,
+                                  "checked": 192, "partial": 96, "warnings_with_gap": 62})
 
     def test_interruption_keeps_warning_and_gap_without_finishing(self):
         for labels in ("stopped", "interrupted", "review stopped", "match stopped"):
