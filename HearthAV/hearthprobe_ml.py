@@ -23,13 +23,10 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from hearthprobe_acg import LiteralPattern
-
 # ---------------------------------------------------------------------------
 # Hard Resource Bounds & Non-Code Extensions
 # ---------------------------------------------------------------------------
 MAX_STAT_SCAN_BYTES = 131072  # 128 KiB cap (< 0.5 ms per file)
-_ASCII_TEXT = bytes(range(32, 127)) + b"\t\n\r"
 
 _SKIP_EXTS = frozenset({
     ".md", ".markdown", ".rst", ".txt", ".json", ".toml", ".yaml", ".yml",
@@ -59,13 +56,10 @@ _RE_LOOP = re.compile(
 )
 
 # Reflection / dynamic builtin lookup sinks (stronger indicator than plain eval)
-_RE_REFLECTION_SINK = LiteralPattern(
-    (r"\b", "vars", r"\s*\(\s*__builtins__\s*\)"),
-    ("", "__builtins__", r"\s*(?:\.__dict__|\s*\[)"),
-    (r"\b", "getattr", r"\s*\(\s*__builtins__"),
-    (r"\b", ("globals", "locals"), r"\s*\(\s*\)\s*\["),
-    (r"\b", "globalThis", r"\s*\["),
-    ("", "window", r"\s*\[[^\]]{1,40}\]\s*\("),
+_RE_REFLECTION_SINK = re.compile(
+    r"(?:\bvars\s*\(\s*__builtins__\s*\)|__builtins__\s*(?:\.__dict__|\s*\[)|"
+    r"\bgetattr\s*\(\s*__builtins__|\b(?:globals|locals)\s*\(\s*\)\s*\[|"
+    r"\bglobalThis\s*\[|window\s*\[[^\]]{1,40}\]\s*\()"
 )
 # Node.js VM dynamic execution sinks
 _RE_VM_EXEC_SINK = re.compile(
@@ -73,10 +67,11 @@ _RE_VM_EXEC_SINK = re.compile(
     r"|\bnew\s+vm\.Script\s*\(|\bvm\.Script\s*\("
 )
 # General dynamic execution sinks
-_RE_DYN_EXEC_SINK = LiteralPattern(
-    (r"(?<![A-Za-z0-9_.])", ("exec", "eval", "compile", "__import__", "load", "loadstring"), r"\s*\("),
-    (r"\b", "new", r"\s+(?:Function|vm\.Script)\s*\("),
-    (r"\b", "vm.", r"(?:runInThisContext|runInNewContext|runInContext|compileFunction|Script)\s*\("),
+_RE_DYN_EXEC_SINK = re.compile(
+    r"(?<![A-Za-z0-9_.])(?:exec|eval|compile|__import__|load|loadstring)\s*\("
+    r"|\bnew\s+Function\s*\("
+    r"|\bvm\.(?:runInThisContext|runInNewContext|runInContext|compileFunction)\s*\("
+    r"|\bnew\s+vm\.Script\s*\(|\bvm\.Script\s*\("
 )
 # Byte / character reconstruction primitives
 _RE_BYTE_RECON = re.compile(
@@ -86,11 +81,9 @@ _RE_BYTE_RECON = re.compile(
 _RE_MASK_255 = re.compile(r"(?:&\s*(?:0xff|255)\b|%\s*256\b)")
 
 # Cross-language IOC-free custom-cipher file-rewrite structural primitives (Python/Ruby/Node/Perl)
-_RE_RW_WALK = LiteralPattern(
-    (r"\b", ("os.walk", "Dir.glob", "Find.find", "readdirSync"), r"\s*\("),
-    ("", (".glob", ".rglob"), r"\s*\("),
-    (r"\b", "File::Find", r"\b"),
-    (r"\b", "fs.", r"(?:promises\.)?readdir(?:Sync)?\s*\("),
+_RE_RW_WALK = re.compile(
+    r"\bos\.walk\s*\(|\.(?:r)?glob\s*\(|\bDir\.glob\s*\(|\bFind\.find\s*\("
+    r"|\bFile::Find\b|\bfs\.(?:promises\.)?readdir(?:Sync)?\s*\(|\breaddirSync\s*\("
 )
 _RE_RW_DOC_EXT = re.compile(
     r"(?:[\({][^)}\n]{0,60}\b(?:pdf|docx?|xlsx?|pptx?)\b[^)}\n]{0,60}[)}]"
@@ -207,7 +200,7 @@ def score_unknown_script_obfuscation(path: Path, data: bytes) -> dict[str, Any]:
     sample = data[:MAX_STAT_SCAN_BYTES]
     # Reject binary/non-text buffers quickly
     check_n = min(len(sample), 2048)
-    printable = check_n - len(sample[:check_n].translate(None, _ASCII_TEXT))
+    printable = sum(1 for b in sample[:check_n] if (32 <= b <= 126) or b in (9, 10, 13))
     if printable / check_n < 0.80:
         return {"anomaly_score": 0.0, "signals": [], "features": {}}
 

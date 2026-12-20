@@ -396,36 +396,6 @@ class LiteralWork(unittest.TestCase):
                     self.assertIn(note, list(inspection.literals(content)))
 
 
-class LiteralSearch(unittest.TestCase):
-    def test_every_branch_starts_with_exact_nonempty_text(self):
-        for branches in ((), (("", "", ""),), (("", ("word", ""), ""),), (("x", "word", ""),)):
-            with self.assertRaises(ValueError):
-                acg.LiteralPattern(*branches)
-        pattern = acg.LiteralPattern(("", ".+", r"!|[?]"))
-        for padding in ("", " " * 1024):
-            self.assertIsNone(pattern.search(padding + "a?"))
-            self.assertEqual(pattern.search(padding + ".+?").group(), ".+?")
-
-    def test_leftmost_branch_and_overlapping_starts(self):
-        pattern = acg.LiteralPattern(("", "first", ""), ("", "aba", "c"), ("", "abc", ""))
-        for size in (0, 999, 1023, 1024, 4096):
-            text = " " * size + "ababc ab abac first"
-            self.assertEqual(pattern.search(text).span(), (size + 2, size + 5))
-            self.assertEqual(pattern.search(" " * size + "ababac").span(), (size + 2, size + 6))
-
-    def test_boundaries_keep_unicode_context_and_dense_search_falls_back(self):
-        pattern = acg.LiteralPattern((r"\b", "note", r"\b"), (r"(?<![A-Za-z0-9_.])", "test", "!"))
-        for prefix in (" " * 1024, "notes " * 500):
-            text = prefix + "énote noteκ .test! _test! "
-            self.assertIsNone(pattern.search(text))
-            self.assertEqual(pattern.search(text + "note").start(), len(text))
-            self.assertEqual(pattern.search(text + "πtest!").start(), len(text) + 1)
-
-    def test_ascii_ratio_definition(self):
-        for byte in range(256):
-            self.assertEqual(byte in statistical._ASCII_TEXT, 32 <= byte <= 126 or byte in (9, 10, 13))
-
-
 class ConditionalWork(unittest.TestCase):
     def test_document_context_can_span_raw_views(self):
         def signals(views):
