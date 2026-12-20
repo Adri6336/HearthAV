@@ -5,6 +5,7 @@ mod apps;
 pub use apps::AppGrant;
 mod compile;
 mod diag;
+pub mod neighbors;
 mod network;
 mod runtime;
 mod socket;
