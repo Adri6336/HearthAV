@@ -553,3 +553,26 @@ class GuidedRecovery(unittest.TestCase):
             self.assertEqual(self.perform()[0], 0)
             play.assert_called_once_with("setup-ready")
             self.assertEqual(wizard.page.call_args.args[0], "HearthAV is ready")
+
+    def test_failed_requested_launch_keeps_the_committed_app_and_separate_diagnostic(self):
+        for kind in ("apt", "steam"):
+            with self.subTest(kind=kind), self.fixture(kind):
+                self.guide.ui = self.guide.wizard = True
+                self.guide.message.side_effect = None
+                self.guide.message.return_value = True
+                self.launch.side_effect = OSError(errno.ENOMEM, "Launch failed")
+                code, text = self.perform()
+                self.assertEqual(code, 1)
+                self.launch.assert_called_once()
+                self.assertTrue(setup.existing())
+                self.assertEqual(setup.current_options(True), self.initial)
+                self.assertEqual((self.app / "hearthav").read_bytes(), b"replacement app")
+                self.assertIn("applications menu", text)
+                self.assertNotIn("Setup stopped", text)
+                self.assertNotIn("may keep packages", text)
+                last = self.guide.message.call_args
+                self.assertIn("HearthAV was installed", last.args[0])
+                self.assertTrue(last.kwargs["attention"] and last.kwargs["error"])
+                self.guide.message.side_effect = lambda *a, **k: k.get("action") != "Open HearthAV"
+                self.assertEqual(self.perform()[0], 0)
+                self.launch.assert_called_once()

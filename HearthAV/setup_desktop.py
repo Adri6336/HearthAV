@@ -1023,14 +1023,19 @@ def main(guide, args):
     success, attention = completion(options)
     if guide.message(success, action="Open HearthAV" if guide.ui else None, attention=attention) and guide.ui:
         launch = (["/usr/bin/python3", "-IB", APP/"steam.py"] if steam_os else [APP/"hearthav", "gui"])
-        subprocess.Popen(launch, cwd="/", start_new_session=True, stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            subprocess.Popen(launch, cwd="/", start_new_session=True, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as exc:
+            detail = f" (Linux error {exc.errno})" if exc.errno else ""
+            guide.message(f"HearthAV was installed, but the app couldn’t open{detail}. "
+                          "Try opening HearthAV from your applications menu.", error=True, attention=True)
+            return 1
 
 
 def execute(guide, args):
     try:
-        main(guide, args)
-        return 0
+        return main(guide, args) or 0
     except (ValueError, OSError, subprocess.SubprocessError, KeyboardInterrupt, EOFError) as exc:
         message = "Setup stopped. " + str(exc)
         if args.check:
