@@ -3,6 +3,8 @@
 import io
 import json
 import os
+from pathlib import Path
+import subprocess
 import time
 import unittest
 from unittest.mock import Mock, patch
@@ -128,6 +130,99 @@ class DataControl(unittest.TestCase):
         stale.assert_not_called()
         self.assertIsNone(clip.pending)
 
+    def test_unconfirmed_write_expires_without_replaying_a_late_selection(self):
+        clip = self.start()
+        done, old, current = Mock(), Mock(), Mock()
+        with patch.object(GLib, "timeout_add", return_value=42) as timer:
+            clip.write("pwd", done)
+            sync, marker, *_ = clip.pending
+            clip.read(set(), old)
+            clip.read(set(), current)
+            delay, expire, *args = timer.call_args.args
+            self.assertEqual(delay, 2500)
+            self.assertFalse(expire(*args))
+        self.assertIsNone(clip.pending)
+        done.assert_called_once_with(False)
+        old.assert_not_called()
+        current.assert_called_once_with(None)
+        self.offer(clip, 103, ("text/plain", marker))
+        clip.event(sync, 0, uint(2))
+        self.changed.assert_not_called()
+        self.offer(clip, 104)
+        self.changed.assert_called_once_with()
+
+    def test_replacement_and_close_revoke_outstanding_confirmations(self):
+        clip = self.start(wl.MANAGERS[1])
+        stale, waiting = Mock(), Mock()
+        with patch.object(GLib, "source_remove", wraps=GLib.source_remove) as remove:
+            clip.write("", stale)
+            first = clip.pending[3]
+            clip.read(set(), waiting)
+            self.offer(clip)
+            remove.assert_any_call(first)
+            clip.write("", stale)
+            second = clip.pending[3]
+            clip.read(set(), waiting)
+            clip.close()
+            remove.assert_any_call(second)
+        self.assertIsNone(clip.pending)
+        stale.assert_not_called()
+        waiting.assert_not_called()
+
+    def test_rejected_sends_and_failed_pipe_recover_without_retaining_text(self):
+        clip = self.start()
+        self.offer(clip)
+        with patch.object(clip, "send", side_effect=OSError("unavailable")):
+            for _ in range(10):
+                done = Mock()
+                clip.write("Blue label", done)
+                done.assert_called_once_with(False)
+                self.assertIsNone(clip.pending)
+        self.assertFalse(clip.sources)
+        with patch.object(wl.os, "pipe2", side_effect=OSError("unavailable")):
+            done = Mock()
+            clip.read(set(), done)
+            done.assert_called_once_with(None)
+        self.assertFalse(clip.transfers)
+        recovered = Mock()
+        clip.read(set(), recovered)
+        self.drain(clip)
+        recovered.assert_called_once_with("ls -la\n")
+
+    def test_failed_read_setup_closes_both_pipe_ends(self):
+        clip = self.start()
+        self.offer(clip)
+        done = Mock()
+        r, w = os.pipe2(os.O_CLOEXEC)
+        with patch.object(os, "pipe2", return_value=(r, w)), \
+                patch.object(os, "set_blocking", side_effect=OSError("unavailable")):
+            clip.read(set(), done)
+        for fd in r, w:
+            with self.assertRaises(OSError):
+                os.fstat(fd)
+        done.assert_called_once_with(None)
+        self.assertFalse(clip.transfers)
+        self.assertIsNone(clip.reader)
+
+    def test_failed_outgoing_deadline_releases_watch_and_descriptor(self):
+        clip = self.start()
+        clip.write("pwd", Mock())
+        self.offer(clip, 102, ("text/plain", clip.pending[1]))
+        source, = clip.sources
+        r, w = os.pipe2(os.O_CLOEXEC)
+        self.addCleanup(os.close, r)
+        clip.fds.append(w)
+        with patch.object(GLib, "io_add_watch", return_value=43), \
+                patch.object(GLib, "timeout_add", side_effect=GLib.Error("unavailable")), \
+                patch.object(GLib, "source_remove") as remove:
+            clip.event(source, 0, string("text/plain"))
+        remove.assert_called_once_with(43)
+        with self.assertRaises(OSError):
+            os.fstat(w)
+        self.assertFalse(clip.transfers)
+        self.assertEqual(os.read(r, 1), b"")
+        self.lost.assert_not_called()
+
     def test_disable_revokes_read_and_closes_pipe(self):
         clip = self.start()
         self.offer(clip)
@@ -145,8 +240,119 @@ class DataControl(unittest.TestCase):
             clip.subscribe(self.changed, self.lost)
         self.assertEqual(len(self.outbound), 2)
 
+    def test_failed_registry_handshake_closes_socket_and_preserves_error(self):
+        for method in (self.socket.connect, self.socket.recvmsg):
+            with self.subTest(method=method), patch.dict(os.environ, WAYLAND_DISPLAY="/fake/display"), \
+                    patch.object(wl.socket, "socket", return_value=self.socket):
+                self.socket.reset_mock(side_effect=True)
+                self.socket.sendmsg.side_effect = lambda packets, _: len(packets[0])
+                method.side_effect = OSError("connection unavailable")
+                with self.assertRaisesRegex(OSError, "connection unavailable"):
+                    wl.Clipboard()
+                self.socket.close.assert_called_once_with()
+
+    def test_disconnect_before_subscribe_allows_foreground_fallback(self):
+        clip = self.connection(wl.MANAGERS[1])
+        self.socket.sendmsg.side_effect = OSError("seat unavailable")
+        import bash_drawer
+        with patch.object(bash_drawer, "Drawer") as panel, self.assertRaisesRegex(OSError, "seat unavailable"):
+            bash_inspector.create(background=clip, lost=self.lost)
+        panel.return_value.destroy.assert_called_once_with()
+        self.socket.close.assert_called_once_with()
+        self.assertIsNone(clip.watch)
+        self.lost.assert_not_called()
+
 
 class Gnome(unittest.TestCase):
+    def bridge(self):
+        clip = bash_gnome.Clipboard.__new__(bash_gnome.Clipboard)
+        clip.serial, clip.sending = 1, False
+        clip.pending = clip.queued = clip.value = clip.bus = None
+        clip.changed, clip.lost, clip.input, clip.output = Mock(), Mock(), Mock(), Mock()
+        clip.cancel = bash_gnome.Gio.Cancellable()
+        self.addCleanup(clip.close)
+        return clip
+
+    def test_serializes_output_and_only_sends_current_decision(self):
+        clip = self.bridge()
+        clip.write("", Mock())
+        for serial in (2, 3):
+            clip.event(serial, "Blue label")
+            clip.write("", Mock())
+        clip.output.write_all_async.assert_called_once()
+        clip.sent(clip.output, None)
+        self.assertEqual(clip.output.write_all_async.call_count, 2)
+        data = clip.output.write_all_async.call_args.args[0]
+        self.assertEqual(json.loads(data), ["write", 3, ""])
+        clip.event(4, "Green label")
+        clip.write("", Mock())
+        clip.close()
+        clip.sent(clip.output, None)
+        self.assertEqual(clip.output.write_all_async.call_count, 2)
+
+    @patch.object(GLib, "timeout_add", return_value=42)
+    def test_expired_confirmation_releases_only_latest_read_and_skips_late_echo(self, timer):
+        clip = self.bridge()
+        done, old, current = Mock(), Mock(), Mock()
+        clip.write("pwd", done)
+        clip.read(set(), old)
+        clip.read(set(), current)
+        delay, expire = timer.call_args.args
+        self.assertEqual(delay, 2500)
+        self.assertFalse(expire())
+        done.assert_called_once_with(False)
+        old.assert_not_called()
+        current.assert_called_once_with(None)
+        self.assertIsNone(clip.pending)
+        clip.event(2, "pwd", True)
+        clip.changed.assert_not_called()
+        self.assertIsNone(clip.value)
+        clip.event(3, "Blue label")
+        clip.changed.assert_called_once_with()
+
+    def test_cancelled_or_disconnected_bridge_cannot_resume(self):
+        clip = self.bridge()
+        clip.write("", Mock())
+        clip.input.read_line_finish_utf8.return_value = (None, 0)
+        clip.received(clip.input, None)
+        self.assertIsNone(clip.pending)
+        self.assertTrue(clip.cancel.is_cancelled())
+        clip.input.read_line_finish_utf8.return_value = ('[2, "Blue label"]', 17)
+        clip.received(clip.input, None)
+        clip.changed.assert_not_called()
+        clip.lost.assert_called_once_with()
+        clip.input.read_line_async.assert_not_called()
+
+    def test_failed_output_cancels_confirmation(self):
+        clip = self.bridge()
+        clip.output.write_all_async.side_effect = GLib.Error("unavailable")
+        clip.write("", Mock())
+        self.assertTrue(clip.cancel.is_cancelled())
+        self.assertIsNone(clip.pending)
+        clip.lost.assert_called_once_with()
+
+
+    @patch.object(bash_gnome, "HERE", Path("/usr/lib/hearthav"))
+    @patch.object(bash_gnome, "bundle")
+    @patch.object(bash_gnome.subprocess, "run")
+    @patch.object(bash_gnome.subprocess, "check_output")
+    def test_setup_reports_missing_components_and_unrecognized_version(self, version, run, bundle):
+        for failure in (FileNotFoundError(), subprocess.TimeoutExpired("version", 5)):
+            version.side_effect = failure
+            with self.assertRaisesRegex(ValueError, "GNOME Shell"):
+                bash_gnome.install()
+        version.side_effect = None
+        version.return_value = "GNOME Shell unknown"
+        with self.assertRaisesRegex(ValueError, "GNOME Shell version"):
+            bash_gnome.install()
+        bundle.assert_not_called()
+        run.assert_not_called()
+        version.return_value = "GNOME Shell 46.3"
+        run.side_effect = FileNotFoundError()
+        with self.assertRaisesRegex(ValueError, "gnome-extensions"):
+            bash_gnome.install()
+        self.assertEqual(bundle.call_args.args[1:], (46, False))
+
     def test_console_reuses_log_for_opt_out_check(self):
         import preferences
         controller, stopped, log = Mock(), Mock(), Mock()
@@ -158,6 +364,30 @@ class Gnome(unittest.TestCase):
         read.assert_called_once_with(log)
         controller.disable.assert_called_once()
         stopped.assert_called_once()
+
+    def test_unavailable_consent_monitor_or_thread_stops_listener(self):
+        for missing_monitor in (True, False):
+            with self.subTest(monitor=missing_monitor), patch("gi.repository.Gio.File.new_for_path") as file, \
+                    patch("bash_inspector.threading.Thread") as thread, patch.object(GLib, "idle_add") as idle:
+                clip, panel, stopped = Mock(), Mock(), Mock()
+                watcher = bash_inspector.Inspector(clip, panel, Mock(), owner=Mock())
+                watcher.enable()
+                if missing_monitor:
+                    file.return_value.monitor_file.side_effect = GLib.Error("unavailable")
+                else:
+                    thread.return_value.start.side_effect = RuntimeError("capacity")
+                bash_inspector.watch_consent(watcher, stopped)
+                self.assertEqual(idle.call_args.kwargs["priority"], GLib.PRIORITY_HIGH)
+                stop, *args = idle.call_args.args
+                self.assertFalse(stop(*args))
+                stopped.assert_called_once_with()
+                clip.disconnect.assert_called_once_with(clip.connect.return_value)
+                self.assertIsNone(watcher.monitor)
+                if not missing_monitor:
+                    monitor = file.return_value.monitor_file.return_value
+                    monitor.cancel.assert_called_once_with()
+                    monitor.connect.call_args.args[1]()  # delayed event after shutdown
+                    thread.assert_called_once()
 
     def test_bundle_pins_shell_version_and_install_location(self):
         for version, preview in [(42, True), (45, False), (49, True)]:

@@ -3,6 +3,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
+import gi.repository
 import bash_drawer as drawer
 
 
@@ -62,3 +63,54 @@ class DrawerMotion(unittest.TestCase):
             self.assertFalse(self.tick(0))
         self.window.move.assert_called_with(590, 42)
         self.assertIsNone(self.panel.animation)
+
+    def test_optional_layer_needs_keyboard_support_before_taking_window(self):
+        layer = Mock()
+        layer.is_supported.return_value = True
+        with patch.object(drawer.gi, "require_version"), \
+                patch.dict(gi.repository.__dict__, GtkLayerShell=layer):
+            layer.set_keyboard_mode = None
+            drawer.anchor(self.window)
+            layer.init_for_window.assert_not_called()
+            layer.set_keyboard_mode = Mock()
+            drawer.anchor(self.window)
+            layer.init_for_window.assert_called_once_with(self.window)
+            layer.set_keyboard_mode.assert_called_once_with(self.window, layer.KeyboardMode.NONE)
+
+    def test_loading_and_review_offer_both_choices_and_describe_escape(self):
+        panel = self.panel
+        for name in ("overlay", "on_close", "set_status", "note", "copy", "discard", "report",
+                     "view", "fit_report", "reveal", "warning"):
+            setattr(panel, name, Mock())
+        panel.loading()
+        panel.discard.show.assert_called_once_with()
+        self.assertIn("Escape requests the original", panel.set_status.call_args.args[1])
+        panel.key(None, Mock(keyval=drawer.Gdk.KEY_Escape))
+        panel.on_close.assert_called_once_with(True)
+        panel.cleared(False)
+        self.assertIn("Don’t paste", panel.warning.call_args.args[0])
+        panel.note.get_text.return_value = panel.warning.call_args.args[0]
+        panel.result("unknown", [])
+        self.assertIn("Don’t paste", panel.note.set_text.call_args.args[0])
+        self.assertIn("Escape dismisses", panel.note.set_text.call_args.args[0])
+        panel.close_window()
+        panel.on_close.assert_called_with(False)
+        panel.copy_failed()
+        self.assertEqual(panel.set_status.call_args.args[0], "Copy unconfirmed")
+        self.assertIn("Try again", panel.set_status.call_args.args[1])
+        panel.close_window()
+        panel.on_close.assert_called_with(False)
+
+    def test_manual_notice_has_no_copy_button_and_resets_for_next_review(self):
+        panel = self.panel
+        for name in ("overlay", "on_close", "set_status", "note", "copy", "discard", "present_review"):
+            setattr(panel, name, Mock())
+        panel.unavailable()
+        panel.copy.hide.assert_called_once_with()
+        panel.discard.set_label.assert_called_once_with("Close")
+        self.assertIn("Private", panel.set_status.call_args.args[1])
+        panel.close_window()
+        panel.on_close.assert_called_once_with(False)
+        panel.loading()
+        panel.copy.show.assert_called_once_with()
+        panel.discard.set_label.assert_called_with("Close and Discard")

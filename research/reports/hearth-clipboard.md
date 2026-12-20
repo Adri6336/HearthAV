@@ -1,0 +1,55 @@
+# Clipboard review and recovery journal
+
+## Baseline and method
+
+The controls below ran on `0646a20` before changes. The scope is desktop compatibility and recovery in the optional Bash inspector. The existing 23 selected tests passed. They cover drawer motion, data-control and GNOME fixtures and ten watcher cases. New fault controls then exercised missing capabilities, delayed callbacks and ordinary labels such as “Blue label”, `pwd` and `ls`. Workers and clipboard owners were doubles. The tests used temporary homes, empty desktop session variables, synthetic selection events, pipes and simulated GTK widgets. No desktop clipboard, user files, compositor, extension or real analyzer was involved.
+
+The user contract in [Protection](../../HearthAV/PROTECTION.md#bash-inspector) and the [desktop guide](../../HearthAV/README.md) preserves exact text on **Close and Copy**, permits this during inspection and gives newer copies precedence. Discarding a review does not guarantee removal if the desktop refused to clear the clipboard. The existing loading test calls `finish(True)` and expects the original back. The baseline guides did not specify Escape. The correction keeps its existing mapping and explains it.
+
+## Observations and acceptance criteria
+
+| ID | Baseline observation | Required control |
+| --- | --- | --- |
+| C01 | The simulated Wayland handshake raised an attribute error while handling a socket error. The socket remained open. A partial optional GTK Layer Shell interface changed the window before failing on missing keyboard support. | Preserve the connection error for the foreground fallback, release the socket on startup failure, and use the ordinary window when required layer functions are missing. Cover both manager names. |
+| C02 | A non-executable launcher still passed the availability check. An unidentified GNOME version produced an attribute error. | Check readable, runnable mandatory helpers independently from the optional scanner. Give actionable GNOME setup failures and do not try installation with an unknown version. |
+| C03 | In the GTK ownerless notification path a private replacement received one text request before format checks. A missing target list also triggered one request. A private replacement during restoration produced neither a result nor an error. | Apply format checks before each text request, including echo and verification. Decline private or unavailable formats and finish outstanding restoration with a recoverable message. Keep newer data untouched. |
+| C04 | A foreground-only watch retained the old review after a newer copy arrived while the window was inactive. | Invalidate stale work and check the new selection on return. Do not read while inactive. Keep a pending review when only our own confirmed clear occurred. |
+| C05 | The loading drawer hid discard. Escape and window close requested restoration during loading, then discard after completion. Copy failure could claim failure even when the only evidence was missing confirmation. | Make both actions explicit throughout. Explain the close behavior and uncertainty, preserve early copy, and keep a retry available. Repeated clicks must not queue duplicate writes or override a newer copy. |
+| C06 | Eight reads while a write awaited acknowledgment queued eight callbacks indefinitely on each bridge. A synthetic GNOME success delivered after cancellation invoked the change handler and requested another read. | Bound waiting for write confirmation, report uncertainty on expiry, and release pending work on replacement, timeout or shutdown. Ignore late cancellation callbacks and do not re-inspect a late echo as a fresh command. |
+| C07 | A refused thread start left the inspector busy without a result. A long step was silently cut off with a low-risk verdict. A high-tier partial response omitted the limitation. | Show an incomplete review, release the busy state and permit later checks. Clearly signal incomplete or shortened results while preserving stronger warnings and complete ordinary results. Describe optional scanner coverage accurately. |
+
+### Additional controls during implementation
+
+On `fe4f227` the 36 selected cases passed. Additional isolated controls produced the following observations.
+
+| ID | Observation | Required control |
+| --- | --- | --- |
+| C06a | Two successive GNOME selections issued two asynchronous output requests before the first finished. | Keep one output in flight and at most the newest waiting request. Drop superseded, expired and cancelled work without resending it. |
+| C08 | Explicit Ctrl+K requests on an empty or private selection produced no feedback. An injected GTK target request error escaped the callback. | Give manual checks a dismissible explanation without echoing the selection or writing to it. Keep automatic skips quiet. Bound unresponsive GTK callbacks and recover on the next request. |
+| C06b | On `c58d1ba`, ten rejected Wayland send attempts retained ten unsent source values. A failed pipe allocation raised an error without completing the read. | Retain text only after submitting a source. Report a failed read, keep the connection available and check a later transfer. |
+| C06c | After correcting allocation, a separate injected failure in nonblocking setup left the read descriptor open and the callback incomplete. | Release either end of a partially initialized transfer, including an installed watch if its deadline cannot be registered. Verify closure with descriptor checks. |
+| C07a | On `eac2214`, injected failure of either the preference monitor or the verification thread left an enabled controller without a functioning consent check. | Stop the listener when consent monitoring cannot start. Exercise both failure paths without reading real settings or starting a desktop session. |
+| C08a | With the GTK deadline in place, 64 Ctrl+K requests before the first reply still created 64 outstanding read callbacks. A delayed empty reply during restore could replace a newer label after the foreground-only window lost focus. | Coalesce repeated checks for the same selection while respecting a manual check requested during automatic detection. Recheck focus on callback, leave the newer selection untouched, and retire the previous review on return. |
+| C08b | After checking activity at callback time, a second control switched out and back in before delivering the delayed reply. Both a stale first read and a stale restoration could still change the latest label. | Invalidate outstanding selection and restore decisions on a fresh focus event before requesting current data. Keep already running analysis for an unchanged selection. |
+| C09 | On `7ca3975` the 60 focused cases passed in 16 randomized fresh homes. An additional ownerless notification between request and reply exposed two stale decisions. A pending restore could replace a new label and a pending manual read could clear it. | Revoke earlier reads before comparing an ownerless echo. Resume the user's explicit request only on a confirmed echo, and preserve unrelated text in either callback order. |
+
+## Verification
+
+The following outcomes use the branch through `f2b6074`. The controls use a private home and XDG directories, no desktop display or session bus, in-memory settings and Python 3.10.12. All seven changed Python files compiled. The branch passed `git diff --check` against `0646a20`.
+
+| Issues | Changes | Observed result |
+| --- | --- | --- |
+| C01–C02 | `9c5bde1`, `d9c5ea7` | Failed connections preserve the original socket error and close resources. Missing optional layer support leaves an ordinary window. Unusable mandatory helpers disable the inspector. Missing GNOME setup tools and unknown versions produce a message. |
+| C03–C05 | `8eebbca`, `fe4f227` | The private-format and absent-target fixtures issued no text requests. Eight repeated copy decisions issued one restore read. Discard before the reply prevented a write. A failed restoration kept the original for retry. Escape requests restoration during loading and dismisses after a result or copy failure. |
+| C06 and C06a–c | `c58d1ba`, `317c813`, `eac2214` | The bridges kept only the latest waiting decision. A late acknowledgment produced no fresh inspection. Ten rejected sends retained zero values. Descriptor checks confirmed closure on both failed transfer paths. |
+| C07 and C07a | `91a7481`, `5f15470` | A refused worker start displayed an incomplete check and a subsequent job succeeded. Consent monitoring failures stopped the listener. A shortened explanation, partial scanner output or skipped optional scan of embedded content prevented a low-risk verdict. High-risk warnings retained their severity. An ordinary complete raw-text result kept its tier without the optional worker. |
+| C08 and C08a–b | `724d84e`, `7ca3975` | Manual skips displayed a message without an enabled copy path. Sixty-four repeated shortcuts shared one read. Replaying old callbacks after focus loss and return preserved the latest label. |
+| C09 | `f2b6074` | Both callback orders preserved an unrelated label. A matching echo allowed an explicit copy or manual review to proceed. |
+
+The final suite selected `test_bash_inspector.Watcher` except `test_clipboard_detection_and_privacy` (29 cases), `test_bash_inspector.Report` (4), `test_bash_drawer.DrawerMotion` (6), `test_bash_wayland.DataControl` (13) and `test_bash_wayland.Gnome` (10). The excluded mixed command samples and native sandbox class were outside the ordinary-label fixture scope. All 62 passed. In 16 additional fresh Python processes, the same cases ran in seeded, shuffled order with matching hash seeds 0–15, fatal GLib warnings and resource warnings promoted to errors. All 992 executions passed without stderr. These are repeated controls on one host.
+
+After four warm-up cycles, a separate 256-cycle exercise alternated both Wayland manager names and rotated cancellation, successful confirmation, replacement and refused confirmation. The open descriptor count from `/proc/self/fd` stayed at five at each 32-cycle checkpoint and after cleanup. On one idle-loop trial with real GLib timers and simulated transports, the 2.5-second deadlines fired after 2.5008 seconds for GTK, 2.5008 for Wayland and 2.5011 for GNOME. Both waiting bridge reads received an unavailable result. A busy main loop can delay delivery.
+
+## Limits
+
+These are controller and transport simulations. They cannot prove real display placement, clipboard ownership, GNOME compatibility across versions, desktop service availability, detection rates or prompt delivery under load. The GTK check and write are separate desktop operations. A new selection can still arrive between them. Dismissing a review cannot recall a write already submitted to the desktop. History managers can retain earlier text and a paste can precede a notification. See the [integrated audit](hearth-audit.md) for separate system-level evidence.

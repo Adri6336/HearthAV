@@ -54,10 +54,20 @@ SHELL_CHAIN = re.compile(r"(?:&&|\|\||[;|])\s*(?:[./\w-]+/)?([\w+-]+)(?=\s|$|[;|
 COMMAND = re.compile(r"([\w.+-]+)(?=\s|[<>;|&]|$)")
 PRIVATE_TARGETS = {"x-kde-passwordmanagerhint", "application/x-kde-passwordmanagerhint",
                    "x-gnome-privacy-scope", "application/x-keepassxc", "application/x-copyq-ignore"}
+MAX_STEPS, MAX_STEP_CHARS = 64, 1024
+
+
+def reviewable(text):
+    if not isinstance(text, str) or not text or len(text) > MAX_PASTE_BYTES or "\0" in text:
+        return False
+    try:
+        return len(text.encode("utf-8")) <= MAX_PASTE_BYTES
+    except UnicodeError:
+        return False
 
 
 def looks_like_bash(text):
-    if not text or len(text) > MAX_PASTE_BYTES or len(text.encode("utf-8")) > MAX_PASTE_BYTES:
+    if not reviewable(text):
         return False
     for line in text.split("\n"):
         line = line.lstrip()[:2048]
@@ -88,7 +98,7 @@ def looks_like_bash(text):
 
 def plain_step(step):
     # The worker escapes XML. GTK receives literal text only, never markup.
-    text = html.unescape(re.sub(r"^\d+\.\s*", "", step[:1024]))
+    text = html.unescape(re.sub(r"^\d+\.\s*", "", step[:MAX_STEP_CHARS]))
     text = "".join(c if unicodedata.category(c) not in ("Cc", "Cf", "Cs", "Zl", "Zp")
                    else " " for c in text)
     return re.sub(r"`([^`]+)`", r"“\1”", text).strip()
@@ -96,35 +106,70 @@ def plain_step(step):
 
 def inspect(text):
     """Each check owns its workers. No clipboard data goes in argv, logs or files."""
+    optional = DEFAULT_RUST_WORKER_BIN
     with HearthShellSandboxBroker(python_bin="/usr/bin/python3",
-                                  enable_rust_worker=DEFAULT_RUST_WORKER_BIN.is_file()) as broker:
+                                  enable_rust_worker=optional.is_file() and os.access(optional, os.X_OK)) as broker:
         result = broker.inspect(text, compact=True)
+    return display_report(result)
+
+
+def display_report(result):
+    """Keep stronger findings visible even when the explanation is partial."""
     tier = result["tier"]
-    steps = result["plain_english_steps"]
-    if tier not in ("T0", "T1", "T2", "T3", "T4") or not isinstance(steps, list) or not steps:
+    if tier not in ("T0", "T1", "T2", "T3", "T4"):
         raise ValueError("Incomplete inspection")
-    visible = [plain_step(s) for s in steps[:64]]
-    if len(steps) > len(visible):
-        visible.append("More steps were found than can be displayed. Review the full script before use.")
-    if (not result["effects"] or result["truncated_over_256kib"] or result.get("limited")
-            or result["probe_bridge"]["budget_capped"]
-            or result["probe_bridge"]["rust_worker_verdict"] in ("incomplete", "error")
-            or len(steps) > 64):
-        if tier in ("T0", "T1", "T2"):
-            tier = "unknown"
-    return tier, visible
+    steps = result.get("plain_english_steps")
+    if not isinstance(steps, list):
+        steps = []
+    visible = []
+    shortened = len(steps) > MAX_STEPS
+    for raw in steps[:MAX_STEPS]:
+        if not isinstance(raw, str):
+            shortened = True
+            continue
+        step = plain_step(raw)
+        if not step or len(raw) > MAX_STEP_CHARS:
+            shortened = True
+        if step:
+            visible.append(step)
+    limits = []
+    if not visible or shortened:
+        limits.append("Some steps couldn’t be shown in full. Review the original command.")
+
+    bridge = result.get("probe_bridge")
+    if not isinstance(bridge, dict):
+        bridge = {}
+    views = bridge.get("views", [])
+    malformed = not isinstance(views, list) or not all(isinstance(v, dict) for v in views)
+    if malformed:
+        views = []
+    verdict = bridge.get("rust_worker_verdict")
+    if (malformed or not result.get("effects") or result.get("truncated_over_256kib", True)
+            or result.get("limited") or bridge.get("budget_capped", True)
+            or verdict not in ("no-match", "disabled", "review") or bridge.get("rust_worker_incomplete_count")
+            or (verdict == "review" and tier not in ("T3", "T4"))
+            or any(v.get("truncated") or v.get("rust_verdict") in ("incomplete", "error") for v in views)):
+        limits.append("HearthAV couldn’t complete all checks. Treat this review as incomplete.")
+    if verdict == "disabled" and any(v.get("kind") in ("extracted_artifact", "deobf_layer") for v in views):
+        limits.append("The optional scanner didn’t check the embedded content.")
+    if limits and tier in ("T0", "T1", "T2"):
+        tier = "unknown"
+    return tier, limits + visible
 
 
 class Inspector:
     """GTK callbacks are serialized. A new copy revokes every older decision."""
 
-    def __init__(self, clipboard, drawer, dispatch, owner=None, analyze=inspect, window=None):
+    def __init__(self, clipboard, drawer, dispatch, owner=None, analyze=inspect, window=None, loop=None):
         self.clipboard = clipboard
         self.drawer = drawer
         self.dispatch = dispatch
         self.analyze = analyze
         self.owner = owner
         self.window = window
+        self.loop = loop
+        self.reads = set()
+        self.manual_request = self.cancel_selection = None
         self.focus_handler = None
         self.restored = None
         self.handler = None
@@ -132,6 +177,7 @@ class Inspector:
         self.pending = None
         self.working = False
         self.queued = None
+        self.restoring = False
         self.writing = False
         self.own_write = None
         self.monitor = None
@@ -148,7 +194,16 @@ class Inspector:
                 self.focus_handler = self.window.connect("focus-in-event", self.refocus)
 
     def refocus(self, *_):
-        self.request()
+        # Focus-only compositors need not announce copies made in another
+        # application. Earlier replies belong to the previous focus interval.
+        if self.restoring:
+            self.advance()
+            self.restoring = False
+            self.drawer.copy_failed()
+        elif self.cancel_selection is not None:
+            self.cancel_selection()
+            self.manual_request = None
+        self.request(recheck=True)
         return False
 
     def disable(self):
@@ -168,73 +223,162 @@ class Inspector:
         self.own_write = None
         self.dismiss()
 
-    def dismiss(self):
+    def advance(self):
         self.serial += 1
+        self.manual_request = None
+        for cancel in tuple(self.reads):
+            cancel()
+
+    def dismiss(self):
+        self.advance()
+        self.restoring = False
         self.pending = self.queued = None
         self.drawer.hide()
 
     def changed(self, clipboard, event):
         if self.handler is None or self.writing:
             return
-        if self.window is not None and not self.window.is_active():
-            return
+        active = self.window is None or self.window.is_active()
         # X11 identifies our own writes by owner. Some compositors omit
         # that field. Match one prompt echo by value on those displays.
         expected = self.own_write
         self.own_write = None
         if expected:
-            owner, fingerprint, when = expected
+            owner, fingerprint, when, clearing = expected
             if owner is not None and owner == event.owner:
                 return
             if event.owner is None and time.monotonic() - when < 1:
+                if not active:
+                    return
+                # The earlier selection might already have been replaced.
+                # Stop decisions based on its reply before comparing the echo.
+                retry_copy = self.restoring and clearing
+                retry_check = self.manual_request
+                if retry_copy:
+                    self.advance()
+                elif self.cancel_selection is not None:
+                    self.cancel_selection()
+                    self.manual_request = None
                 seq = self.serial
 
-                def echo(clip, text, *args):
-                    if seq == self.serial and hash(text) != fingerprint:
+                def echo(clip, text, private=False):
+                    if seq != self.serial:
+                        return
+                    if private or (text is not None and hash(text) != fingerprint):
+                        self.restored = None
                         self.dismiss()
-                        self.request()
+                        if text is not None:
+                            self.request()
+                    elif retry_copy:
+                        self.restoring = False
+                        if text is None:
+                            self.drawer.copy_failed()
+                        else:
+                            self.finish(True)
+                    elif retry_check and text is not None:
+                        self.request(manual=True)
 
-                clipboard.request_text(echo)
+                self.read(echo)
                 return
+        self.restored = None
         self.dismiss()
-        self.request()
+        if active:
+            self.request()
 
-    def request(self, manual=False):
-        if self.handler is None or self.pending is not None:
+    def request(self, manual=False, recheck=False):
+        if self.handler is None or self.restoring or (self.pending and not recheck):
             return
+        if self.pending == "":
+            self.dismiss()
+        # Repeated shortcuts for one selection share its outstanding read.
+        # An explicit request also upgrades an automatic prefix check.
+        if self.manual_request is not None:
+            self.manual_request |= manual
+            return
+        self.manual_request = manual
         seq = self.serial
 
-        def received(clipboard, text, *args):
-            if seq != self.serial or not text:
+        def received(clipboard, text, private=False):
+            if seq != self.serial:
                 return
+            manual, self.manual_request = self.manual_request, None
             if self.window is not None:
                 if not self.window.is_active() or (not manual and hash(text) == self.restored):
                     return
                 self.restored = None
-            if not looks_like_bash(text) and not (
-                    manual and len(text) <= MAX_PASTE_BYTES and len(text.encode("utf-8")) <= MAX_PASTE_BYTES):
+                if self.pending is not None:
+                    if not private and (not text or text == self.pending):
+                        return
+                    self.dismiss()
+            if manual and not reviewable(text):
+                self.advance()
+                # A dismissible message for Ctrl+K. Never a copyable selection.
+                self.pending = ""
+                self.drawer.unavailable()
                 return
-            self.serial += 1
+            if not manual and not looks_like_bash(text):
+                return
+            self.advance()
             self.pending = text
             self.drawer.loading()
             self.write("", self.cleared)
 
-        self.read(received)
+        self.read(received, selection=True)
 
-    def read(self, received):
+    def read(self, received, selection=False):
         if self.owner is None:
             self.clipboard.read(PRIVATE_TARGETS, lambda text: received(self.clipboard, text))
             return
         seq = self.serial
+        timer = None
+
+        def cancel():
+            nonlocal received, timer
+            self.reads.discard(cancel)
+            if self.cancel_selection is cancel:
+                self.cancel_selection = None
+            received = None
+            if timer is not None:
+                self.loop.source_remove(timer)
+                timer = None
+
+        def complete(clipboard, text, *_, private=False):
+            callback = received
+            cancel()
+            if callback and seq == self.serial:
+                if self.window is not None and not self.window.is_active():
+                    text = None
+                callback(clipboard, text, private)
+
+        def expired():
+            nonlocal timer
+            timer = None
+            complete(self.clipboard, None)
+            return False
+
+        def ask(request, callback):
+            try:
+                request(callback)
+            except (OSError, RuntimeError):
+                if received is None:
+                    raise  # An error inside an already completed callback.
+                complete(self.clipboard, None)
 
         def targets(clipboard, atoms, *args):
-            if seq != self.serial:
+            if received is None or seq != self.serial:
                 return
-            if any(a.name().lower() in PRIVATE_TARGETS for a in atoms or ()):
-                return
-            clipboard.request_text(received)
+            if not atoms or (self.window is not None and not self.window.is_active()):
+                return complete(clipboard, None)
+            if any(not name or name.lower() in PRIVATE_TARGETS for name in (a.name() for a in atoms)):
+                return complete(clipboard, None, private=True)
+            ask(clipboard.request_text, complete)
 
-        self.clipboard.request_targets(targets)
+        if self.loop is not None:
+            timer = self.loop.timeout_add(2500, expired)
+        self.reads.add(cancel)
+        if selection:
+            self.cancel_selection = cancel
+        ask(self.clipboard.request_targets, targets)
 
     def write(self, text, done):
         seq = self.serial
@@ -249,13 +393,13 @@ class Inspector:
         self.writing = True
         try:
             self.clipboard.set_text(text, -1)
-            self.own_write = self.owner(), hash(text), time.monotonic()
+            self.own_write = self.owner(), hash(text), time.monotonic(), not text
         except Exception:
             done(False)
             return
         finally:
             self.writing = False
-        self.clipboard.request_text(verified)
+        self.read(verified)
 
     def cleared(self, ok):
         self.drawer.cleared(ok)
@@ -269,17 +413,21 @@ class Inspector:
     def start(self):
         self.working = True
         seq, text = self.serial, self.pending
+        failure = ("unknown", ["HearthAV couldn’t complete the local inspection. "
+                               "Check the source before running this command."])
 
         def work():
             try:
                 result = self.analyze(text)
             except Exception:
                 # Exceptions can include the original input. Keep them private.
-                result = ("unknown", ["HearthAV couldn’t complete the local inspection. "
-                                      "Check the source before running this command."])
+                result = failure
             self.dispatch(self.completed, seq, result)
 
-        threading.Thread(target=work, daemon=True).start()
+        try:
+            threading.Thread(target=work, daemon=True).start()
+        except (OSError, RuntimeError):
+            self.completed(seq, failure)
 
     def completed(self, seq, result):
         self.working = False
@@ -293,16 +441,20 @@ class Inspector:
     def finish(self, copy):
         if self.pending is None:
             return
-        if not copy:
+        if not copy or not self.pending:
             self.dismiss()
             return
+        if self.restoring:
+            return
+        self.restoring = True
         # Recheck before restoring, including if the command was dismissed
         # during analysis. Never put an older command over a newer copy.
-        self.serial += 1
+        self.advance()
         self.queued = None
         seq = self.serial
 
         def restored(ok):
+            self.restoring = False
             if ok:
                 if self.window is not None:
                     self.restored = hash(self.pending)
@@ -318,7 +470,7 @@ class Inspector:
             elif text == self.pending:
                 self.dismiss()
             elif text is None:
-                self.drawer.copy_failed()
+                restored(False)
             else:
                 self.dismiss()
 
@@ -328,7 +480,10 @@ class Inspector:
 def available():
     import guard
     here = Path(__file__).resolve().parent
-    return os.uname().machine == "x86_64" and all((here / f).is_file() for f in guard.SHELL_NATIVE)
+    helpers = (*guard.SHELL_NATIVE, "hearthshell_sandbox_worker.py")
+    return (os.uname().machine == "x86_64"
+            and all((here / f).is_file() and os.access(here / f, os.R_OK) for f in helpers)
+            and os.access(here / "hs_sandbox_launcher", os.X_OK))
 
 
 def wayland():
@@ -344,8 +499,12 @@ def create(overlay=None, background=None, lost=None):
     else:
         inspector = Inspector(Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD), Drawer(overlay), GLib.idle_add,
                               lambda: Gdk.selection_owner_get(Gdk.SELECTION_CLIPBOARD),
-                              window=overlay.get_toplevel() if overlay else None)
-    inspector.enable(lost)
+                              window=overlay.get_toplevel() if overlay else None, loop=GLib)
+    try:
+        inspector.enable(lost)
+    except OSError:
+        inspector.drawer.destroy()
+        raise
     return inspector
 
 
@@ -390,7 +549,19 @@ def watch_consent(inspector, stopped, log=None):
     import preferences
     from gi.repository import Gio, GLib
     settings = preferences.STATE / preferences.NAME
-    monitor = Gio.File.new_for_path(str(settings)).monitor_file(Gio.FileMonitorFlags.NONE, None)
+    try:
+        monitor = Gio.File.new_for_path(str(settings)).monitor_file(Gio.FileMonitorFlags.NONE, None)
+    except (OSError, GLib.Error):
+        def unavailable():
+            if inspector.handler is not None:
+                inspector.disable()
+                stopped()
+            return False
+
+        # The standalone listener enters Gtk.main() after this function.
+        # Stop before ordinary input callbacks can run on the loop.
+        GLib.idle_add(unavailable, priority=GLib.PRIORITY_HIGH)
+        return
     inspector.monitor = monitor
     checking = False
     dirty = False
@@ -417,10 +588,15 @@ def watch_consent(inspector, stopped, log=None):
 
     def changed(*_):
         nonlocal checking, dirty
+        if inspector.monitor is not monitor:
+            return
         dirty = checking
         if not checking:
             checking = True
-            threading.Thread(target=verify, daemon=True).start()
+            try:
+                threading.Thread(target=verify, daemon=True).start()
+            except (OSError, RuntimeError):
+                GLib.idle_add(done, False, priority=GLib.PRIORITY_HIGH)
 
     monitor.connect("changed", changed)
     changed()
