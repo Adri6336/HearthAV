@@ -653,13 +653,15 @@ def _memory_headroom(*, manual):
         free = int(fields[1]) * 1024
         if free < 0:
             return None
-        group = next(row[3:] for row in Path("/proc/self/cgroup").read_text().splitlines()
-                     if row.startswith("0::"))
+        group = next((row[3:] for row in Path("/proc/self/cgroup").read_text().splitlines()
+                      if row.startswith("0::")), None)
+        root = Path("/sys/fs/cgroup")
+        if group is None or not (root / "cgroup.controllers").is_file():
+            # OpenRC can run without a mounted controller. A known physical
+            # shortage still matters when the user requests another scanner.
+            return free if manual else None
         relative = Path(group).relative_to("/")
         if ".." in relative.parts or len(relative.parts) > 64:
-            return None
-        root = Path("/sys/fs/cgroup")
-        if not (root / "cgroup.controllers").is_file():
             return None
         level = root / relative
         while True:

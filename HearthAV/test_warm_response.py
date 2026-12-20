@@ -591,6 +591,19 @@ class Relay(unittest.TestCase):
 
 
 class Memory(unittest.TestCase):
+    def test_physical_capacity_when_unified_cgroups_are_absent(self):
+        files = {"/proc/meminfo": "MemAvailable: 524288 kB\n", "/proc/self/cgroup": ""}
+        with patch.object(Path, "read_text", lambda path: files[str(path)]), \
+                patch.object(Path, "is_file", lambda path: str(path) in files):
+            for cgroup in ("", "2:memory:/user", "0::/"):
+                with self.subTest(cgroup=cgroup):
+                    files["/proc/self/cgroup"] = cgroup
+                    self.assertEqual(r.manual_headroom(), 512 << 20)
+                    self.assertEqual(r.headroom(), 0)
+            files["/proc/meminfo"] = "MemAvailable: unknown kB"
+            self.assertIsNone(r.manual_headroom())
+            self.assertEqual(r.headroom(), 0)
+
     def test_manual_estimate_uses_hard_ancestors_and_allows_file_reclaim(self):
         mib = 1024**2
         top, group = "/sys/fs/cgroup", "/sys/fs/cgroup/u"
