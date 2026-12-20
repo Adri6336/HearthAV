@@ -1,9 +1,11 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """Warm response with private pipes, disposable downloads and simulated process control."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+import io
 import os
 from pathlib import Path
+import runpy
 import signal
 import socket
 import sys
@@ -325,6 +327,43 @@ class Worker(unittest.TestCase):
                     send.reset_mock()
                 finally:
                     os.close(read)
+
+    def test_rescue_deadline_with_open_control_pipe(self):
+        read, write = os.pipe()
+        self.addCleanup(os.close, read)
+        self.addCleanup(os.close, write)
+        os.write(write, b"\x01")
+        with patch.object(signal, "pidfd_send_signal") as send, \
+             patch.object(time, "monotonic", side_effect=[0, 0, r.resume.RESCUE_SECONDS + 1]):
+            r.resume.watch(read, (998, 999))
+        send.assert_called_once_with(999, signal.SIGCONT)
+
+    def test_guest_rescue_control_waits_for_the_real_watchdog_interval(self):
+        fixture = Path(__file__).resolve().parent / "vm" / "race.py"
+        pause = runpy.run_path(str(fixture))["pause_control"]
+        pipe = io.BytesIO()
+        clock = [0]
+
+        def wait(timeout):
+            self.assertEqual(pipe.getvalue(), b"\x00")
+            self.assertGreater(timeout, r.resume.RESCUE_SECONDS)
+            clock[0] += r.resume.RESCUE_SECONDS
+            return 0
+
+        child = Mock(pid=1234567, wait=wait, poll=Mock(return_value=0))
+        with patch.object(r.subprocess, "Popen", return_value=nullcontext(child)), \
+             patch.object(os, "pidfd_open", return_value=998) as opened, \
+             patch.object(os, "close") as closed, \
+             patch.object(Path, "read_bytes", return_value=b"1234567 (fixture) T"), \
+             patch.object(time, "monotonic", side_effect=lambda: clock[0]), \
+             patch.object(r, "watchdog", return_value=nullcontext(pipe)) as helper, \
+             patch("builtins.print") as report:
+            pause()
+        opened.assert_called_once_with(child.pid)
+        helper.assert_called_once_with((998,))
+        closed.assert_called_once_with(998)
+        child.kill.assert_not_called()
+        report.assert_called_once_with("WATCHDOG_RESUMED seconds", r.resume.RESCUE_SECONDS, flush=True)
 
     def fake_images(self):
         mock(self, Path, "iterdir", return_value=[Path("/proc/1234567"), Path("/proc/1234568")])
