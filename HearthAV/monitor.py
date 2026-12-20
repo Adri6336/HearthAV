@@ -1417,7 +1417,7 @@ class Monitor:
         with ExitStack() as cleanup:
             cleanup.callback(self.publish)
             if recorded:
-                cleanup.callback(self.log.record, "monitor_stopped", "monitor")
+                cleanup.callback(self._record_stop)
             if initialized:
                 cleanup.callback(self.checkpoint_model)
             if self.worker.ident is not None:
@@ -1431,6 +1431,14 @@ class Monitor:
             cleanup.callback(self.tasks.finish)
             if self.deception is not None:
                 self.deception.close()
+
+    def _record_stop(self):
+        # Snapshot after bounded joins. A late worker may still log evidence.
+        _, pending = self.tasks.load()
+        counts = self.worker.summary()[0]
+        counts.setdefault("checked", 0)
+        self.log.record("monitor_stopped", "monitor", pending=pending, enumerating=int(bool(self.sweeps)),
+                        watch_errors=self.coverage_errors, **counts)
 
     def _join_early_review(self):
         self.quick.join(timeout=2.2)

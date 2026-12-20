@@ -370,6 +370,81 @@ class Arrivals(unittest.TestCase):
                                  ("error", "Read failed", ""), ("review", "Previous note", ""),
                                  ("error", "Scan incomplete. Monitor stopped during the check.", "")])
 
+        stopped = self.assert_stop_snapshot(report)
+        self.session = self.build()
+        self.returned.clear()
+        self.replies.clear()
+
+        def restart():
+            self.assertEqual(self.session.tasks.load(), (5, 5))
+            for _ in range(5):
+                self.drain_one()
+            yield
+
+        self.run_steps(restart)
+        fresh = events.load("status.json")
+        self.assertEqual(fresh["counts"], {"checked": 5})
+        self.assertEqual(fresh["pending"], 0)
+        self.assertCountEqual([row[1] for row in self.returned], [path.name for path in paths])
+        self.assert_stop_snapshot(fresh)
+        self.assertEqual(len(self.rows("monitor_stopped")), 2)
+        self.assertEqual(self.rows("monitor_stopped")[0], stopped)
+
+    def assert_stop_snapshot(self, report):
+        expected = dict(checked=0, pending=report["pending"], enumerating=int(report["enumerating"]),
+                        watch_errors=report["coverage_errors"])
+        expected.update(report["counts"])
+        stopped = self.rows("monitor_stopped")[-1]
+        numeric = {k: v for k, v in stopped.items() if k != "policy"}
+        self.assertTrue(all(type(n) is int for n in numeric.values()))
+        self.assertEqual(numeric, expected)
+        return stopped
+
+    def test_stop_preserves_pending_work_and_unfinished_enumeration(self):
+        prefs = dict(monitor.preferences.DEFAULTS, batch_size=50)
+        self.session.power = monitor.preferences.schedule(prefs, False)
+        for index in range(51):
+            self.note(f"agenda-{index}.txt")
+        self.run_steps(lambda: iter(()))
+        report = events.load("status.json")
+        self.assertTrue(report["enumerating"])
+        self.assertEqual(report["pending"], 50)
+        self.assertFalse(self.rows("queue_drained"))
+        self.assert_stop_snapshot(report)
+
+    def test_stop_preserves_a_watch_gap_even_with_an_empty_queue(self):
+        def steps():
+            self.root.rename(self.home / "Old")
+            self.session.watches.inbox.append((self.root, monitor.bh.MOVE_SELF))
+            yield
+
+        self.run_steps(steps)
+        report = events.load("status.json")
+        self.assertEqual(report["coverage_errors"], 1)
+        self.assertEqual(report["pending"], 0)
+        self.assert_stop_snapshot(report)
+
+    def test_stop_snapshot_includes_cancellation_observed_during_join(self):
+        service = self.session
+        path = self.note("open.txt")
+
+        def steps():
+            self.assertEqual(service.tasks.next(), path)
+            yield
+
+        def finish_scan(timeout):
+            self.assertTrue(service.tasks.stop)
+            service.worker.scan_failed(path, RuntimeError("Stopped"))
+            service.tasks.release_main()
+
+        # The production callback should run after the ordinary bounded join.
+        with patch.object(monitor.Scans, "ident", 1), patch.object(service.worker, "join", finish_scan):
+            self.run_steps(steps)
+        report = events.load("status.json")
+        self.assertEqual(report["counts"], dict(interrupted=1, unknown=1, error=1))
+        self.assertEqual(report["pending"], 0)
+        self.assert_stop_snapshot(report)
+
 
 if __name__ == "__main__":
     unittest.main()
