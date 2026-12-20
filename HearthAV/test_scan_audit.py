@@ -184,6 +184,14 @@ class Coverage(unittest.TestCase):
                 log.emit.assert_called_once_with("review", self.path, inspection.REMOTE_CODE, "")
         self.assertNotIn(self.path, background.cache)
 
+    def test_closed_worker_suggests_resources_without_assuming_oom(self):
+        engine = object.__new__(scanner.Engine)
+        engine.sock = Mock()
+        engine.sock.recv.side_effect = [b"OK", b""]
+        self.assertEqual(engine.receive(), "OK")
+        with self.assertRaisesRegex(RuntimeError, r"worker stopped\. Check available memory, .*database.*log"):
+            engine.receive()
+
     def test_prose_reference_is_not_a_command(self):
         for prose in (b"Manual curl(1) and eval() reference.",
                       b"Depends on curl, used to download help.\nThe system() function."):

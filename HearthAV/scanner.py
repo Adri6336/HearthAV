@@ -334,7 +334,7 @@ class Engine:
     def receive(self):
         packet = self.sock.recv(1024)
         if not packet:
-            raise RuntimeError("ClamAV worker stopped. Check the database and service log.")
+            raise RuntimeError("ClamAV worker stopped. Check available memory, the database and the service log.")
         return packet.decode("utf-8", "replace")
 
     def scan(self, fd):
