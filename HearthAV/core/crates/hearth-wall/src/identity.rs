@@ -34,7 +34,7 @@ pub(super) struct Family {
     pub cgroup: u64,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct Image {
     dev: u32,
     ino: u64,
@@ -47,6 +47,33 @@ impl Image {
             dev: e.dev,
             ino: e.ino,
             generation: e.generation,
+        }
+    }
+}
+
+/// Current executable incarnation, including the time of the last observed
+/// exec. A process can exec the same inode twice without changing its PID.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) struct Subject {
+    task: Task,
+    cgroup: u64,
+    zone: u32,
+    image: Image,
+    since: u64,
+}
+
+impl Subject {
+    pub fn for_sample(a: Actor, s: &WallSample) -> Self {
+        Self {
+            task: a.task,
+            cgroup: s.cgroup,
+            zone: s.zone_id,
+            image: Image {
+                dev: s.dev,
+                ino: s.ino,
+                generation: s.generation,
+            },
+            since: a.image_since,
         }
     }
 }
@@ -64,6 +91,7 @@ pub(super) struct Actor {
     /// Require a confirmed exec and a matching current image before acting
     /// on an alert derived from a packet. Missing history is advisory.
     pub attributed: bool,
+    image_since: u64,
 }
 
 impl Actor {
@@ -85,6 +113,7 @@ struct Process {
     seen: u64,
     lineage: u64,
     image: Option<Image>,
+    image_since: u64,
     role: Role,
     flags: u32,
     credential: u64,
@@ -108,6 +137,7 @@ impl Process {
             persisted: recent(ts, self.persisted, 30 * 60 * SECOND),
             injection: recent(ts, self.injection, 5 * 60 * SECOND),
             attributed: false,
+            image_since: self.image_since,
         }
     }
 }
@@ -141,7 +171,9 @@ impl Identity {
         }
         // Denial and packet supplements can arrive before the related
         // telemetry. A denied exec must never replace the active image.
-        if !matches!(e.reason, Reason::None | Reason::Shadow) {
+        if e.reason != Reason::None
+            && !(e.reason == Reason::Shadow && matches!(e.kind, Kind::Connect | Kind::Sendmsg))
+        {
             return None;
         }
         let parent = if matches!(e.kind, Kind::Fork | Kind::Exec) && e.ppid > 0 && e.pstart > 0 {
@@ -175,6 +207,7 @@ impl Identity {
                     .filter(|(key, ts, exe, _)| *key == task && *ts == e.ts && *exe == image)
                     .map_or(Role::Unknown, |(_, _, _, role)| role);
                 p.image = (image.ino != 0).then_some(image);
+                p.image_since = e.ts;
                 p.flags &= !INTERPRETER;
                 p.flags |= match class {
                     Class::MemfdExec => MEMFD,
@@ -197,6 +230,24 @@ impl Identity {
         None
     }
 
+    pub fn subject(&self, e: &Event) -> Option<Subject> {
+        if e.kind != Kind::Sendmsg || e.reason != Reason::None || e.cgroup == 0 {
+            return None;
+        }
+        let task = Task::from_event(e);
+        let p = self.tasks.get(&task)?;
+        if p.seen != e.ts || p.image_since > e.ts || p.role.protected() {
+            return None;
+        }
+        Some(Subject {
+            task,
+            cgroup: e.cgroup,
+            zone: e.zone_id,
+            image: p.image?,
+            since: p.image_since,
+        })
+    }
+
     pub fn sample(&self, s: &WallSample) -> Actor {
         let task = Task {
             uid: s.uid,
@@ -208,11 +259,24 @@ impl Identity {
             ino: s.ino,
             generation: s.generation,
         };
+        // The telemetry and packet rings can be drained in either order.
+        // A later send may already have refreshed the process. Never use a
+        // future exec, taint, or credential observation for an older packet.
         let process = self
             .tasks
             .get(&task)
             .copied()
-            .filter(|p| recent(s.ts, p.seen, 7200 * SECOND) && p.image == Some(image));
+            .filter(|p| {
+                s.ts >= p.image_since
+                    && s.ts.abs_diff(p.seen) <= 7200 * SECOND
+                    && p.image == Some(image)
+            })
+            .map(|mut p| {
+                if s.ts < p.seen {
+                    p.flags = 0
+                }
+                p
+            });
         let mut actor =
             process
                 .unwrap_or_default()

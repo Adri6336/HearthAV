@@ -249,3 +249,37 @@ fn repeated_loss_disarms_until_explicit_rearm() {
     wall.sample(&s);
     assert_eq!(wall.pop().unwrap().level, Level::Sever);
 }
+
+#[test]
+fn burst_hint_requires_samples_on_one_socket_and_a_confirmed_image() {
+    let mut wall = Engine::new(Mode::Strict);
+    let mut s = sample();
+    let exec = event(Kind::Exec, Class::Other);
+    wall.event(&exec);
+    s.tcp_flags = 0x18;
+    s.payload_len = 1024 * 1024;
+    for n in 0..10 {
+        s.ts += SECOND / 4;
+        s.cookie += 1;
+        s.pid = 6 + n % 2;
+        wall.sample(&s);
+    }
+    assert_eq!(wall.stats().asymmetric, 0);
+    for pid in [7, 6] {
+        let mut e = event(Kind::Sendmsg, Class::Tcp);
+        e.pid = pid;
+        s.pid = pid;
+        for _ in 0..12 {
+            s.ts += SECOND / 4;
+            wall.sample(&s);
+        }
+        e.ts = s.ts + 1;
+        wall.event(&e);
+        assert_eq!(wall.hints(&e).network_burst, pid == 6);
+        assert!(!wall.hints(&e).network_burst);
+    }
+    assert!(wall.stats().asymmetric > 0);
+    while let Some(d) = wall.pop() {
+        assert_eq!(d.level, Level::Observe);
+    }
+}

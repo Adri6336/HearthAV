@@ -37,7 +37,7 @@ impl Peer {
 pub(super) struct Behavior {
     hash: RandomState,
     timing: beacon::Timing,
-    transfers: Slots<Family, Transfer, 1024>,
+    transfers: Slots<Flow, Transfer, 1024>,
     interactive: Slots<Flow, Conversation, 4096>,
     neighbors: Slots<Family, Fanout, 1024>,
 }
@@ -79,7 +79,7 @@ impl Behavior {
         }
         let volume =
             self.transfers
-                .entry(a.family, &mut stats.state_evictions, Transfer::default)?;
+                .entry(Flow::from(s), &mut stats.state_evictions, Transfer::default)?;
         if let Some(alert) = volume.update(a, s) {
             stats.asymmetric = stats.asymmetric.saturating_add(1);
             alert.offer(&mut signal);

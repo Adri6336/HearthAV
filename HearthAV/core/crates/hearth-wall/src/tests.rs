@@ -231,6 +231,7 @@ fn fixed_storage_budget() {
     let bytes = engine.identity.bytes()
         + engine.queue.bytes()
         + engine.protocol.bytes()
-        + engine.behavior.bytes();
+        + engine.behavior.bytes()
+        + engine.history.bytes();
     assert!(bytes < 36 * 1024 * 1024, "{bytes}");
 }

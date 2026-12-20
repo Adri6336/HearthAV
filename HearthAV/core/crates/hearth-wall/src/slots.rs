@@ -45,6 +45,16 @@ impl<K: Eq + Hash, V, const C: usize> Slots<K, V, C> {
             .map(|row| &row.value)
     }
 
+    pub fn get_mut(&mut self, key: &K) -> Option<&mut V> {
+        let first = self.start(key);
+        self.entries
+            .get_mut(first..first + WAYS)?
+            .iter_mut()
+            .flatten()
+            .find(|row| &row.key == key)
+            .map(|row| &mut row.value)
+    }
+
     pub fn remove(&mut self, key: &K) -> Option<V> {
         let first = self.start(key);
         self.entries
