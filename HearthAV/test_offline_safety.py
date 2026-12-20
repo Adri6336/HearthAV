@@ -475,6 +475,77 @@ class ReportCollection(unittest.TestCase):
                 self.assertEqual(store.call_args_list[0].args[1], test_alloy.result())
                 cleanup.assert_called_once_with(receipt)
 
+    def test_interrupted_receipt_save_does_not_erase_this_request_on_retry(self):
+        receipt = dict(boot="initial", request="a" * 32, uid=1000)
+        latest = host.STATE / "1000" / "latest.json"
+        match = dict(path="example", reason="fixture")
+        for partial in (False, True):
+            payload = test_alloy.result(status="failed" if partial else "complete",
+                                        partial=partial, incomplete=partial,
+                                        matches=1, first_matches=[match])
+            for retry in (FileNotFoundError(), b"{}"):
+                with self.subTest(partial=partial, retry=retry), patch.object(host, "directory"), \
+                     patch.object(host, "BOOT_ID") as boot, patch.object(host, "store") as store, \
+                     patch.object(host, "cleanup") as cleanup, patch.object(reports, "read") as read:
+                    boot.read_text.return_value = "first"
+                    read.side_effect = [payload, retry, payload]
+                    store.side_effect = [None, OSError(5, "receipt write")]
+                    with self.assertRaises(OSError):
+                        host.collect(receipt)
+                    self.assertEqual(store.call_args_list[0].args, (latest, payload, 1000))
+                    self.assertEqual(store.call_args.args[0], host.PENDING)
+                    cleanup.assert_not_called()
+
+                    boot.read_text.return_value = "second"
+                    store.reset_mock(side_effect=True)
+                    host.collect(receipt)
+                    self.assertEqual(read.call_args.args, (latest, reports.MAX_REPORT, 1000))
+                    store.assert_called_once()
+                    self.assertEqual(store.call_args.args[0], host.PENDING)
+                    self.assertEqual(json.loads(store.call_args.args[1]), dict(receipt, collected=True))
+                    cleanup.assert_called_once_with(receipt)
+
+    def test_rescue_retry_preserves_only_its_own_saved_report(self):
+        receipt = dict(boot="initial", request="a" * 32, uid=1000, rescue=True)
+        for prior_rescue in (False, True):
+            payload = test_alloy.result(origin="rescue") if prior_rescue else test_alloy.result()
+            with self.subTest(prior_rescue=prior_rescue), patch.object(host, "directory"), \
+                 patch.object(host, "BOOT_ID") as boot, patch.object(host, "store") as store, \
+                 patch.object(host, "cleanup") as cleanup, patch.object(reports, "read", return_value=payload), \
+                 patch.object(host, "rescue_result", side_effect=FileNotFoundError()):
+                boot.read_text.return_value = "next"
+                host.collect(receipt)
+                self.assertEqual(store.call_count, 1 if prior_rescue else 2)
+                self.assertEqual(store.call_args.args[0], host.PENDING)
+                self.assertEqual(json.loads(store.call_args.args[1]), dict(receipt, collected=True))
+                cleanup.assert_called_once_with(receipt)
+
+    def test_fallback_retains_pending_receipt_if_prior_report_read_is_interrupted(self):
+        receipt = dict(boot="initial", request="a" * 32, uid=1000)
+        for failure in (OSError(5, "read failed"), reports.ReportChanged("in progress")):
+            with self.subTest(failure=failure), patch.object(host, "directory"), \
+                 patch.object(host, "BOOT_ID") as boot, patch.object(host, "store") as store, \
+                 patch.object(host, "cleanup") as cleanup, \
+                 patch.object(reports, "read", side_effect=[FileNotFoundError(), failure]):
+                boot.read_text.return_value = "next"
+                with self.assertRaises(type(failure)):
+                    host.collect(receipt)
+                store.assert_not_called()
+                cleanup.assert_not_called()
+
+    def test_invalid_or_unrelated_prior_report_does_not_substitute_for_a_missing_scan(self):
+        receipt = dict(boot="initial", request="a" * 32, uid=1000)
+        for earlier in (b"{}", test_alloy.result(request="b" * 32), test_alloy.result(origin="rescue")):
+            with self.subTest(earlier=earlier), patch.object(host, "directory"), \
+                 patch.object(host, "BOOT_ID") as boot, patch.object(host, "store") as store, \
+                 patch.object(host, "cleanup") as cleanup, \
+                 patch.object(reports, "read", side_effect=[FileNotFoundError(), earlier]):
+                boot.read_text.return_value = "next"
+                host.collect(receipt)
+                self.assertEqual(reports.decode(store.call_args_list[0].args[1], receipt["request"])["status"],
+                                 "skipped")
+                cleanup.assert_called_once_with(receipt)
+
     def test_absent_return_remains_a_skipped_attempt(self):
         with patch.object(host, "directory"), patch.object(host, "BOOT_ID") as boot, \
              patch.object(host, "store") as store, patch.object(host, "cleanup") as cleanup, \
