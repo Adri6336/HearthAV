@@ -92,6 +92,7 @@ class _ScanState:
     _seen_signals: set[tuple[str, str]] = field(default_factory=set)
     _seen_limits: set[str] = field(default_factory=set)
     _seen_hashes: set[bytes] = field(default_factory=set)
+    _nested_depth: dict[bytes, int] = field(default_factory=dict)
 
     @property
     def remaining_bytes(self) -> int:
@@ -114,20 +115,32 @@ class _ScanState:
             self.add_limit(f"archive:member_size_capped:{take}")
         return take
 
-    def add_view(self, virtual_name: str, content: bytes) -> bool:
+    def add_view(self, virtual_name: str, content: bytes, *, decoded: bool = False) -> bool:
         if not content:
             return False
-        if self.remaining_bytes <= 0:
-            self.add_limit(f"budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}")
-            return False
-        clipped = content[:self.member_size(len(content))]
-        digest = hashlib.blake2b(clipped, digest_size=12).digest()
+        # The decoder accounts for output as it is produced, even when it
+        # stops on a limit. Charge uncompressed members before deduplication.
+        if not decoded:
+            if not self.remaining_bytes:
+                self.add_limit(f"budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}")
+                return False
+            content = content[:self.member_size(len(content))]
+            self.total_extracted += len(content)
+        digest = hashlib.blake2b(content, digest_size=12).digest()
         if digest in self._seen_hashes:
             return False
         self._seen_hashes.add(digest)
-        self.total_extracted += len(clipped)
-        self.extracted_views.append((virtual_name, clipped))
+        self.extracted_views.append((virtual_name, content))
         return True
+
+    def already_inspected(self, content: bytes, depth: int) -> bool:
+        """Allow a shallower revisit when it can reach more nested members."""
+        digest = hashlib.blake2b(content, digest_size=12).digest()
+        previous = self._nested_depth.get(digest)
+        if previous is not None and previous <= depth:
+            return True
+        self._nested_depth[digest] = depth
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -226,6 +239,10 @@ def _is_valid_tar_header(buf: bytes) -> bool:
     if magic in (b"ustar\x00", b"ustar "):
         return True
     # Fallback: verify octal header checksum
+    return _tar_checksum_valid(hdr)
+
+
+def _tar_checksum_valid(hdr: bytes) -> bool:
     chksum_raw = hdr[148:156].rstrip(b"\x00 ").strip()
     if not chksum_raw:
         return False
@@ -234,6 +251,9 @@ def _is_valid_tar_header(buf: bytes) -> bool:
     except ValueError:
         return False
     actual = sum(hdr[:148]) + 8 * 32 + sum(hdr[156:512])
+    # Some historical writers treated name bytes as signed characters.
+    if actual != expected and not hdr.isascii():
+        actual -= 256 * sum(byte >= 128 for byte in hdr)
     return actual == expected and expected > 0
 
 
@@ -362,6 +382,7 @@ def safe_decompress_stream(
                 piece = decomp.decompress(pending, step_limit)
                 pending = decomp.unconsumed_tail
                 if piece:
+                    state.total_extracted += min(len(piece), cap - total_out)
                     total_out += len(piece)
                     if total_out > cap:
                         # Clip to cap and check ratio
@@ -400,6 +421,7 @@ def safe_decompress_stream(
                 step_limit = min(STREAM_OUT_CHUNK, cap - total_out + 1)
                 piece = decomp.decompress(chunk, max_length=step_limit)
                 if piece:
+                    state.total_extracted += min(len(piece), cap - total_out)
                     total_out += len(piece)
                     if total_out > cap:
                         excess = total_out - cap
@@ -468,6 +490,7 @@ class _ZipEntry:
     uncomp_size: int
     lfh_offset: int
     flags: int
+    crc: int | None
 
 
 def _is_valid_zip_lfh_at(data: bytes, pos: int) -> bool:
@@ -731,7 +754,7 @@ def _parse_zip_central_directory(
         name_start = pos + 46
         name_end = name_start + name_len
         next_pos = name_end + extra_len + comment_len
-        if next_pos > len(data) or name_end > len(data):
+        if next_pos > cd_end:
             state.add_limit("archive:zip_cd_truncated")
             break
 
@@ -759,11 +782,14 @@ def _parse_zip_central_directory(
                 uncomp_size=uncomp_size,
                 lfh_offset=lfh_offset,
                 flags=flags,
+                crc=_crc,
             )
         )
         pos = next_pos
         count += 1
 
+    if count != total_entries or pos != cd_end or actual_cd_start + cd_size > eocd_pos:
+        state.add_limit("archive:zip_directory_incomplete")
     return entries, base_offset
 
 
@@ -813,7 +839,11 @@ def _decompress_zip_entry(
         if (0 < entry.uncomp_size < 0xFFFFFFFF)
         else (lfh_uncomp if lfh_uncomp < 0xFFFFFFFF else 0)
     )
-    method = entry.method if entry.method is not None else lfh_method
+    method = entry.method
+    if (lfh_method != method or _lfh_flags != entry.flags
+            or (not _lfh_flags & 8 and (lfh_comp, lfh_uncomp, _crc) !=
+                (entry.comp_size, entry.uncomp_size, entry.crc))):
+        state.add_limit("archive:zip_header_mismatch")
 
     if comp_size == 0 and method in (8, 12, 14):
         # Data-descriptor member (bit 3) or carved LFH with deferred size: bound read safely
@@ -847,33 +877,29 @@ def _decompress_zip_entry(
         return None
 
     if method == 0:  # STORE
-        if uncomp_size != len(comp_slice):
-            state.add_limit("archive:zip_size_mismatch")
-        return comp_slice[:state.member_size(len(comp_slice))]
-    if method == 8:  # DEFLATE
-        out, _ = safe_decompress_stream(comp_slice, "raw_deflate", MAX_MEMBER_BYTES, state)
-        return out
-    if method == 12:  # BZIP2
-        out, _ = safe_decompress_stream(comp_slice, "bz2", MAX_MEMBER_BYTES, state)
-        return out
-    if method == 14:  # LZMA (ZIP format: 2B ver + 2B prop_size + props + payload)
-        if len(comp_slice) > 9:
-            prop_size = struct.unpack_from("<H", comp_slice, 2)[0]
-            props_start = 4
-            payload_start = props_start + prop_size
-            if prop_size == 5 and payload_start < len(comp_slice):
-                # Reconstruct LZMA-alone header (5B props + 8B unknown size)
-                lzma_stream = (
-                    comp_slice[props_start:payload_start]
-                    + b"\xff" * 8
-                    + comp_slice[payload_start:]
-                )
-                out, _ = safe_decompress_stream(lzma_stream, "lzma", MAX_MEMBER_BYTES, state)
-                return out
-        state.add_limit("archive:zip_invalid_lzma")
+        out = comp_slice[:state.member_size(len(comp_slice))]
+    elif method in (8, 12):  # DEFLATE / BZIP2
+        codec = "raw_deflate" if method == 8 else "bz2"
+        out, _ = safe_decompress_stream(comp_slice, codec, MAX_MEMBER_BYTES, state)
+    elif method == 14:  # ZIP LZMA has a two-byte version and five property bytes.
+        if len(comp_slice) <= 9 or struct.unpack_from("<H", comp_slice, 2)[0] != 5:
+            state.add_limit("archive:zip_invalid_lzma")
+            return None
+        # Reconstruct LZMA-alone header (5B props + 8B unknown size)
+        lzma_stream = comp_slice[4:9] + b"\xff" * 8 + comp_slice[9:]
+        out, _ = safe_decompress_stream(lzma_stream, "lzma", MAX_MEMBER_BYTES, state)
+    else:
+        state.add_limit("archive:zip_unsupported_method")
         return None
-    state.add_limit("archive:zip_unsupported_method")
-    return None
+
+    # Check only the bounded output already in memory. Keep any useful
+    # evidence even when the directory and the observed content disagree.
+    if entry.crc is not None:
+        if len(out or b"") != entry.uncomp_size:
+            state.add_limit("archive:zip_size_mismatch")
+        elif zlib.crc32(out or b"") != entry.crc:
+            state.add_limit("archive:zip_crc_mismatch")
+    return out
 
 
 def _carve_zip_lfh_entries(
@@ -935,6 +961,7 @@ def _carve_zip_lfh_entries(
                 uncomp_size=uncomp_size if uncomp_size < 0xFFFFFFFF else 0,
                 lfh_offset=pos,
                 flags=flags,
+                crc=None if flags & 8 else _crc,
             )
         )
 
@@ -959,7 +986,7 @@ def _carve_zip_lfh_entries(
         )
         state.add_limit("archive:path_traversal_rejected")
 
-    families = _classify_cred_families(e.name for e in entries)
+    families = _classify_cred_families(e.name for e in entries if e.uncomp_size > 0)
     if len(families) >= 3:
         state.add_signal(
             "archive.private_stores_v2",
@@ -983,7 +1010,7 @@ def _carve_zip_lfh_entries(
             continue
         extracted_any = True
         member_vname = f"{vprefix}!zip:{entry.safe_name}"
-        state.add_view(member_vname, content)
+        state.add_view(member_vname, content, decoded=entry.method != 0)
         if _looks_like_container(content, entry.safe_name):
             _inspect_recursive(content, member_vname, depth + 1, state)
 
@@ -1041,7 +1068,7 @@ def inspect_zip_bytes(
         state.add_limit("archive:path_traversal_rejected")
 
     # Private credential store bundle detection (up to 512 entries — defeats 32-entry dilution!)
-    families = _classify_cred_families(e.name for e in entries)
+    families = _classify_cred_families(e.name for e in entries if e.uncomp_size > 0)
     if len(families) >= 3:
         state.add_signal(
             "archive.private_stores_v2",
@@ -1069,7 +1096,7 @@ def inspect_zip_bytes(
             continue
 
         member_vname = f"{vprefix}!zip:{entry.safe_name}"
-        state.add_view(member_vname, content)
+        state.add_view(member_vname, content, decoded=entry.method != 0)
 
         # Recurse into nested containers (respecting MAX_RECURSION_DEPTH)
         if _looks_like_container(content, entry.safe_name):
@@ -1101,6 +1128,9 @@ def _parse_tar_size(raw: bytes) -> int:
 
 def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) -> bool:
     """Safely parse an in-memory POSIX/GNU TAR stream. Returns True if valid TAR."""
+    if depth >= MAX_RECURSION_DEPTH:
+        state.add_limit(f"archive:max_depth_reached:{MAX_RECURSION_DEPTH}")
+        return False
     if not _is_valid_tar_header(data):
         return False
 
@@ -1116,6 +1146,8 @@ def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) 
         hdr = data[pos : pos + 512]
         if hdr == b"\x00" * 512:
             break
+        if not _tar_checksum_valid(hdr):
+            state.add_limit("archive:tar_header_checksum")
         size = _parse_tar_size(hdr[124:136])
         if size < 0 or size > n - (pos + 512):
             state.add_limit("archive:tar_member_truncated")
@@ -1133,25 +1165,32 @@ def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) 
         blocks = (size + 511) // 512
         next_pos = data_off + blocks * 512
 
+        header_count += 1  # GNU metadata records consume a header slot too.
         if typeflag == b"L":  # GNU LongName
             long_bytes = data[data_off : data_off + min(size, 4096)]
             pending_longname = long_bytes.split(b"\x00", 1)[0].decode("utf-8", errors="replace")
         elif typeflag in (b"0", b"\x00", b""):
-            header_count += 1
-            member_names.append(full_name)
+            if size:
+                member_names.append(full_name)
             safe_name, is_trav = _check_and_sanitize_member_name(full_name)
             if is_trav:
                 traversal_names.append(full_name)
             regular_entries.append((full_name, safe_name, data_off, size))
-        else:
-            header_count += 1
 
         if next_pos <= pos:
             break
         pos = next_pos
 
-    if header_count >= MAX_CD_ENTRIES_SCANNED:
-        state.add_limit(f"archive:tar_entries_capped:{MAX_CD_ENTRIES_SCANNED}")
+    # A completed body alone cannot tell us whether later records were lost.
+    # Require both terminal blocks. Reaching the exact budget is fine when the
+    # next record is the terminator.
+    if data[pos:pos + 1024] != bytes(1024) or pending_longname is not None:
+        if header_count >= MAX_CD_ENTRIES_SCANNED:
+            state.add_limit(f"archive:tar_entries_capped:{MAX_CD_ENTRIES_SCANNED}")
+        else:
+            state.add_limit("archive:tar_end_unverified")
+    elif data.count(0, pos) != n - pos:
+        state.add_limit("archive:tar_trailing_data")
 
     if traversal_names:
         sample = ", ".join(traversal_names[:3])
@@ -1269,7 +1308,8 @@ def inspect_ar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) -
 
         header_count += 1
         if name and name not in ("/", "SYM64", "__.SYMDEF", "__.SYMDEF SORTED"):
-            member_names.append(name)
+            if actual_size:
+                member_names.append(name)
             safe_name, is_trav = _check_and_sanitize_member_name(name)
             if is_trav:
                 traversal_names.append(name)
@@ -1282,8 +1322,11 @@ def inspect_ar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) -
             break
         pos = next_pos
 
-    if header_count >= MAX_CD_ENTRIES_SCANNED:
-        state.add_limit(f"archive:ar_entries_capped:{MAX_CD_ENTRIES_SCANNED}")
+    if pos != n:
+        if header_count >= MAX_CD_ENTRIES_SCANNED:
+            state.add_limit(f"archive:ar_entries_capped:{MAX_CD_ENTRIES_SCANNED}")
+        else:
+            state.add_limit("archive:ar_record_truncated")
 
     if traversal_names:
         sample = ", ".join(traversal_names[:3])
@@ -1341,7 +1384,8 @@ def inspect_cpio_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState)
     traversal_names: list[str] = []
     regular_entries: list[tuple[str, str, int, int]] = []
 
-    while pos + 110 <= n and header_count < MAX_MEMBERS_INSPECTED:
+    terminated = False
+    while pos + 110 <= n:
         magic = data[pos : pos + 6]
         if magic not in (b"070701", b"070702"):
             break
@@ -1353,25 +1397,30 @@ def inspect_cpio_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState)
             state.add_limit("archive:cpio_bad_hex_header")
             break
 
-        if namesize == 0 or namesize > 4096 or pos + 110 + namesize > n:
+        if (not 1 <= namesize <= 4096 or pos + 110 + namesize > n
+                or data[pos + 109 + namesize] != 0):
             state.add_limit("archive:cpio_namesize_invalid")
             break
 
         raw_name = data[pos + 110 : pos + 110 + namesize].rstrip(b"\x00").decode("utf-8", errors="replace")
         data_start = (pos + 110 + namesize + 3) & ~3
-        if data_start > n or filesize > n - data_start:
+        if data_start > n or not 0 <= filesize <= n - data_start:
             state.add_limit("archive:cpio_member_truncated")
             break
 
         if raw_name == "TRAILER!!!":
+            terminated = filesize == 0 and data.count(0, data_start) == n - data_start
             break
-
+        if header_count >= MAX_MEMBERS_INSPECTED:
+            state.add_limit(f"archive:cpio_entries_capped:{MAX_MEMBERS_INSPECTED}")
+            break
         header_count += 1
         # S_IFREG == 0o100000 (0x8000); also accept mode == 0 synthetic regular entries
         file_type = mode & 0xF000
         is_regular = (file_type == 0x8000) or (file_type == 0 and filesize > 0)
         if raw_name:
-            member_names.append(raw_name)
+            if is_regular and filesize:
+                member_names.append(raw_name)
             safe_name, is_trav = _check_and_sanitize_member_name(raw_name)
             if is_trav:
                 traversal_names.append(raw_name)
@@ -1383,8 +1432,8 @@ def inspect_cpio_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState)
             break
         pos = next_pos
 
-    if header_count >= MAX_MEMBERS_INSPECTED:
-        state.add_limit(f"archive:cpio_entries_capped:{MAX_MEMBERS_INSPECTED}")
+    if not terminated:
+        state.add_limit("archive:cpio_end_unverified")
 
     if traversal_names:
         sample = ", ".join(traversal_names[:3])
@@ -1425,13 +1474,18 @@ def inspect_cpio_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState)
 # ---------------------------------------------------------------------------
 # Polyglot, Masquerade & Multi-Offset Carving
 # ---------------------------------------------------------------------------
+def has_archive_header(data: bytes) -> bool:
+    """Recognize supported headers even when the following bytes are incomplete."""
+    return (data.startswith((b"PK\x03\x04", b"\x1f\x8b\x08", b"BZh", b"\xfd7zXZ\x00",
+                             b"!<arch>\n", b"070701", b"070702"))
+            or _is_valid_tar_header(data))
+
+
 def _looks_like_container(data: bytes, name_hint: str = "") -> bool:
+    if has_archive_header(data):
+        return True
     if len(data) < 12:
         return False
-    if data.startswith((b"PK\x03\x04", b"\x1f\x8b\x08", b"BZh", b"\xfd7zXZ\x00", b"!<arch>\n", b"070701", b"070702")):
-        return True
-    if _is_valid_tar_header(data):
-        return True
     low = name_hint.lower()
     if low.endswith((".zip", ".jar", ".pyz", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".deb", ".ar", ".cpio")):
         return True
@@ -1885,7 +1939,7 @@ def _check_outer_masquerades_and_polyglots(
                                     f"ELF binary carries embedded {codec} stream after logical EOF at offset {m_pos}",
                                 )
                                 sub_vname = f"{vprefix}!elf_polyglot_{codec}@{m_pos}"
-                                state.add_view(sub_vname, out)
+                                state.add_view(sub_vname, out, decoded=True)
                                 if _looks_like_container(out):
                                     _inspect_recursive(out, sub_vname, 1, state)
                                 break
@@ -2144,7 +2198,7 @@ def _carve_non_zero_magics(
                 already_carved.add(idx)
                 state.carved_objects += 1
                 sub_vname = f"{vprefix}!carved_{codec}@{idx}"
-                state.add_view(sub_vname, out)
+                state.add_view(sub_vname, out, decoded=True)
                 if _is_valid_tar_header(out) or _looks_like_container(out):
                     _inspect_recursive(out, sub_vname, depth + 1, state)
             else:
@@ -2162,7 +2216,7 @@ def _inspect_recursive(
     *,
     root_path: Path | None = None,
 ) -> None:
-    if not data:
+    if not data or (depth and state.already_inspected(data, depth)):
         return
     if depth >= MAX_RECURSION_DEPTH:
         state.add_limit(f"archive:max_depth_reached:{MAX_RECURSION_DEPTH}")
@@ -2180,10 +2234,14 @@ def _inspect_recursive(
         )
 
     # 1. ZIP / PYZ / JAR / Prefixed ZIP (detected via EOCD anywhere in tail 66 KiB)
-    if not zip_handled and _find_zip_eocd(data) is not None:
-        zip_handled = inspect_zip_bytes(
-            data, vprefix, depth, state, root_path=root_path, outer_polyglot_flagged=False
-        )
+    if not zip_handled:
+        eocd = _find_zip_eocd(data)
+        if eocd is not None:
+            zip_handled = inspect_zip_bytes(
+                data, vprefix, depth, state, root_path=root_path, eocd=eocd
+            )
+        if not zip_handled and data.startswith(b"PK\x03\x04"):
+            state.add_limit("archive:zip_directory_incomplete")
 
     # 2–4. Standalone gzip / bzip2 / XZ. Keep carved-stream validation
     # stricter than dispatch for a recognized but incomplete file header.
@@ -2206,7 +2264,7 @@ def _inspect_recursive(
                 if _is_valid_tar_header(out):
                     inspect_tar_bytes(out, name, depth + 1, state)
                 else:
-                    state.add_view(name, out)
+                    state.add_view(name, out, decoded=True)
                     if _looks_like_container(out):
                         _inspect_recursive(out, name, depth + 1, state)
             return
@@ -2217,13 +2275,18 @@ def _inspect_recursive(
         return
 
     # 5b. AR / Debian .deb (`!<arch>\n`) at offset 0
-    if not zip_handled and _is_valid_ar_header(data):
-        if inspect_ar_bytes(data, vprefix, depth, state):
+    if not zip_handled and data.startswith(b"!<arch>\n"):
+        if 8 < len(data) < 68:
+            state.add_limit("archive:ar_record_truncated")
+        elif inspect_ar_bytes(data, vprefix, depth, state):
             return
 
     # 5c. CPIO SVR4 newc / crc (`070701` / `070702`) at offset 0
-    if not zip_handled and _is_valid_cpio_header(data, 0):
-        if inspect_cpio_bytes(data, vprefix, depth, state):
+    if not zip_handled and data.startswith((b"070701", b"070702")):
+        if len(data) < 110:
+            if all(c in b"0123456789abcdefABCDEF" for c in data[6:]):
+                state.add_limit("archive:cpio_header_truncated")
+        elif inspect_cpio_bytes(data, vprefix, depth, state):
             return
 
     # 6. Multi-offset magic carving (only at depth 0 or non-ZIP blobs)
