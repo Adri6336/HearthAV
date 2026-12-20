@@ -58,6 +58,7 @@ class SteamProgress(unittest.TestCase):
         self.assertEqual(options[0], "/usr/bin/zenity")
         for option in ("--progress", "--no-cancel", "--pulsate", "--auto-close"):
             self.assertIn(option, options)
+        self.assertIn("--timeout=610", options)
         self.assertNotIn("--auto-kill", options)
         self.assertEqual(self.open.call_args.kwargs["stdin"], subprocess.PIPE)
         self.assertFalse(steam.needs_update())
@@ -103,6 +104,38 @@ class SteamProgress(unittest.TestCase):
                 self.run.assert_called_once_with(steam.updater(self.image), check=True, timeout=600)
                 if isinstance(failure, int):
                     self.assertTrue(self.window.stdin.closed)
+
+    def test_failed_startup_probe_closes_window_before_passive_fallback(self):
+        self.window.wait.side_effect = [OSError(), 1]
+
+        def fallback(text):
+            self.assertTrue(self.window.stdin.closed)
+            self.assertEqual(self.window.wait.call_count, 2)
+            self.run.assert_not_called()
+
+        self.notice.side_effect = fallback
+        steam.refresh(self.image)
+        self.notice.assert_called_once()
+        self.run.assert_called_once()
+
+    def test_interrupted_startup_still_closes_and_reaps_the_dialog(self):
+        self.window.wait.side_effect = [KeyboardInterrupt(), 0]
+        with self.assertRaises(KeyboardInterrupt):
+            steam.refresh(self.image)
+        self.assertTrue(self.window.stdin.closed)
+        self.assertEqual(self.window.wait.call_count, 2)
+        self.run.assert_not_called()
+
+    def test_exit_during_forced_cleanup_preserves_updater_error(self):
+        error = FileNotFoundError(2, "unavailable", steam.PODMAN)
+        self.run.side_effect = error
+        self.window.wait.side_effect = [self.busy, self.busy, 0]
+        self.window.kill.side_effect = ProcessLookupError()
+        with self.assertRaises(FileNotFoundError) as caught:
+            steam.refresh(self.image)
+        self.assertIs(caught.exception, error)
+        self.assertTrue(self.window.stdin.closed)
+        self.assertEqual(self.window.wait.call_count, 3)
 
     def test_closing_the_dialog_during_update_does_not_hide_failure(self):
         self.window.stdin = Mock()
