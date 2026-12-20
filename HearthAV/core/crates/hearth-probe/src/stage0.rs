@@ -325,36 +325,31 @@ pub fn is_valid_tar_header(buf: &[u8]) -> bool {
     if magic == Some(b"ustar\x00".as_slice()) || magic == Some(b"ustar ".as_slice()) {
         return true;
     }
-    let Some(raw_ck) = hdr.get(148..156) else {
+    tar_checksum_valid(hdr)
+}
+
+fn tar_checksum_valid(header: &[u8]) -> bool {
+    let (Some(start), Some(field), Some(end)) = (
+        header.get(..148),
+        header.get(148..156),
+        header.get(156..512),
+    ) else {
         return false;
     };
-    let trimmed: Vec<u8> = raw_ck
-        .iter()
-        .copied()
-        .take_while(|&b| b != 0)
-        .filter(|&b| b != b' ')
-        .collect();
-    if trimmed.is_empty() {
-        return false;
-    }
-    let Ok(s) = std::str::from_utf8(&trimmed) else {
+    let Ok(text) = std::str::from_utf8(field) else {
         return false;
     };
-    let Ok(expected) = u32::from_str_radix(s, 8) else {
+    let Ok(expected) = u32::from_str_radix(text.trim_matches(['\0', ' ']), 8) else {
         return false;
     };
-    let mut actual: u32 = 8 * 32;
-    if let Some(part1) = hdr.get(0..148) {
-        for &b in part1 {
-            actual = actual.saturating_add(b as u32);
-        }
+    let sum = 8 * 32 + start.iter().chain(end).map(|&byte| u32::from(byte)).sum::<u32>();
+    if sum == expected {
+        return true;
     }
-    if let Some(part2) = hdr.get(156..512) {
-        for &b in part2 {
-            actual = actual.saturating_add(b as u32);
-        }
-    }
-    actual == expected && expected > 0
+    // Historical TAR writers sometimes treated name bytes as signed.
+    !header.is_ascii() && expected != 0 && 8 * 32
+        + start.iter().chain(end).map(|&byte| i32::from(byte as i8)).sum::<i32>()
+        == expected as i32
 }
 
 // ---------------------------------------------------------------------------
@@ -1181,27 +1176,15 @@ fn inspect_zip_bytes(
 // ---------------------------------------------------------------------------
 // POSIX / GNU TAR Unpacker
 // ---------------------------------------------------------------------------
-fn parse_tar_size(raw: &[u8]) -> usize {
-    let Some((&first, rest)) = raw.split_first() else {
-        return 0;
-    };
-    if (first & 0x80) != 0 {
-        let mut val: u64 = 0;
-        for &b in rest {
-            val = (val << 8) | (b as u64);
-        }
-        return (val as usize).min(MAX_TOTAL_EXTRACTED * 4);
+fn parse_tar_size(raw: &[u8]) -> Option<usize> {
+    let (&first, rest) = raw.split_first()?;
+    if first == 0x80 {
+        return rest.iter().try_fold(0usize, |n, &byte| {
+            n.checked_mul(256)?.checked_add(usize::from(byte))
+        });
     }
-    let trimmed: Vec<u8> = raw
-        .iter()
-        .copied()
-        .take_while(|&b| b != 0)
-        .filter(|&b| b != b' ')
-        .collect();
-    let Ok(s) = std::str::from_utf8(&trimmed) else {
-        return 0;
-    };
-    usize::from_str_radix(s, 8).unwrap_or(0)
+    let text = std::str::from_utf8(raw).ok()?;
+    usize::from_str_radix(text.trim_matches(['\0', ' ']), 8).ok()
 }
 
 // Share the byte and member accounting across uncompressed archive formats.
@@ -1253,7 +1236,8 @@ fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
     let mut member_names = Vec::new();
     let mut members: Vec<(String, usize, usize)> = Vec::new();
 
-    while member_names.len() < MAX_CD_ENTRIES_SCANNED {
+    let mut headers = 0usize;
+    while headers < MAX_CD_ENTRIES_SCANNED {
         let Some(hdr) = data.get(pos..pos.saturating_add(512)) else {
             break;
         };
@@ -1262,6 +1246,10 @@ fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
         }
         if !is_valid_tar_header(hdr) {
             break;
+        }
+        headers += 1;
+        if !tar_checksum_valid(hdr) {
+            state.add_limit("archive:tar_checksum".to_string());
         }
         let name_raw = hdr.get(0..100).unwrap_or(&[]);
         let name_end = name_raw.iter().position(|&b| b == 0).unwrap_or(name_raw.len());
@@ -1279,7 +1267,10 @@ fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
             base_name
         };
 
-        let size = parse_tar_size(hdr.get(124..136).unwrap_or(&[]));
+        let Some(size) = hdr.get(124..136).and_then(parse_tar_size) else {
+            state.add_limit("archive:tar_invalid_size".to_string());
+            break;
+        };
         let typeflag = hdr.get(156).copied().unwrap_or(0);
         let data_start = pos + 512;
         let data_end = data_start.saturating_add(size).min(n);
@@ -1296,8 +1287,8 @@ fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
                 format!("TAR member contains path traversal: {full_name}"),
             );
         }
-        member_names.push(full_name);
         if matches!(typeflag, 0 | b'0') && size > 0 && data_start < data_end {
+            member_names.push(full_name);
             members.push((safe_name, data_start, data_end));
         }
 
@@ -1309,10 +1300,14 @@ fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
         pos = next;
     }
 
-    if member_names.len() == MAX_CD_ENTRIES_SCANNED
-        && data.get(pos..).is_some_and(is_valid_tar_header)
-    {
+    // A complete TAR ends in two zero blocks and optional zero padding.
+    let tail = data.get(pos..).unwrap_or_default();
+    if headers == MAX_CD_ENTRIES_SCANNED && is_valid_tar_header(tail) {
         state.add_limit(format!("archive:max_cd_entries_scanned:{MAX_CD_ENTRIES_SCANNED}"));
+    } else if !tail.get(..1024).is_some_and(|end| end.iter().all(|&b| b == 0)) {
+        state.add_limit("archive:tar_end_unverified".to_string());
+    } else if tail.get(1024..).is_some_and(|rest| rest.iter().any(|&b| b != 0)) {
+        state.add_limit("archive:tar_trailing_data".to_string());
     }
 
     let cred_fams = classify_cred_families(member_names.iter().map(|s| s.as_str()));
@@ -1343,8 +1338,11 @@ fn inspect_ar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanSt
         state.add_limit(format!("archive:max_depth_reached:{MAX_RECURSION_DEPTH}"));
         return false;
     }
-    if data.len() < 68 || !data.starts_with(b"!<arch>\n") {
+    if !data.starts_with(b"!<arch>\n") {
         return false;
+    }
+    if data.len() == 8 {
+        return true;
     }
 
     let mut pos = 8usize;
@@ -1453,6 +1451,8 @@ fn inspect_ar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanSt
 
     if members_seen == MAX_MEMBERS_INSPECTED && pos < n {
         state.add_limit(format!("archive:max_members_inspected:{MAX_MEMBERS_INSPECTED}"));
+    } else if pos != n {
+        state.add_limit("archive:ar_incomplete".to_string());
     }
     inspect_plain_members(data, vprefix, "ar", depth, state, members);
 
@@ -1482,7 +1482,14 @@ fn inspect_cpio_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut Scan
         state.add_limit(format!("archive:max_depth_reached:{MAX_RECURSION_DEPTH}"));
         return false;
     }
-    if data.len() < 110 || !is_cpio_newc_at(data, 0) {
+    if !is_cpio_newc_at(data, 0) {
+        return false;
+    }
+    if data.len() < 110 {
+        // The six decimal digits alone also occur in ordinary notes.
+        if data.len() >= 14 && data.get(6..).is_some_and(|s| s.iter().all(u8::is_ascii_hexdigit)) {
+            state.add_limit("archive:cpio_invalid_header".to_string());
+        }
         return false;
     }
 
@@ -1493,11 +1500,12 @@ fn inspect_cpio_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut Scan
     let mut raw_names: Vec<String> = Vec::new();
     let mut members: Vec<(String, usize, usize)> = Vec::new();
 
-    while pos + 110 <= n && members_seen < MAX_MEMBERS_INSPECTED {
+    // Allow one terminal record after the last permitted member.
+    let mut terminated = false;
+    while pos + 110 <= n {
         if !is_cpio_newc_at(data, pos) {
             break;
         }
-        members_seen += 1;
         let Some(filesize) = data.get(pos + 54..pos + 62).and_then(parse_hex8) else {
             state.add_limit("archive:cpio_invalid_header".to_string());
             break;
@@ -1528,8 +1536,17 @@ fn inspect_cpio_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut Scan
         let full_name =
             String::from_utf8_lossy(name_raw.get(..nul_end).unwrap_or(name_raw)).into_owned();
         if full_name == "TRAILER!!!" {
+            terminated = filesize == 0 && name_raw == b"TRAILER!!!\0";
+            if data.get(data_end..).is_some_and(|rest| rest.iter().any(|&b| b != 0)) {
+                state.add_limit("archive:cpio_trailing_data".to_string());
+            }
             break;
         }
+        if members_seen >= MAX_MEMBERS_INSPECTED {
+            state.add_limit(format!("archive:max_members_inspected:{MAX_MEMBERS_INSPECTED}"));
+            break;
+        }
+        members_seen += 1;
 
         let (safe_name, is_trav) = check_and_sanitize_member_name(&full_name);
         if is_trav {
@@ -1540,8 +1557,8 @@ fn inspect_cpio_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut Scan
                 format!("CPIO member contains path traversal: {full_name}"),
             );
         }
-        raw_names.push(full_name);
         if filesize > 0 {
+            raw_names.push(full_name);
             members.push((safe_name, data_start, data_end));
         }
 
@@ -1567,10 +1584,8 @@ fn inspect_cpio_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut Scan
         );
     }
 
-    if members_seen == MAX_MEMBERS_INSPECTED && is_cpio_newc_at(data, pos)
-        && data.get(pos + 110..).is_none_or(|s| !s.starts_with(b"TRAILER!!!\0"))
-    {
-        state.add_limit(format!("archive:max_members_inspected:{MAX_MEMBERS_INSPECTED}"));
+    if !terminated {
+        state.add_limit("archive:cpio_end_unverified".to_string());
     }
     inspect_plain_members(data, vprefix, "cpio", depth, state, members);
 
@@ -2749,6 +2764,10 @@ fn carve_non_zero_magics(
                 }
             }
             6 if depth + 1 < MAX_RECURSION_DEPTH => {
+                // A speculative marker alone does not establish an embedded ar file.
+                if data.get(idx + 66..idx + 68) != Some(b"`\n") {
+                    continue;
+                }
                 // Embedded AR archive
                 let end = idx.saturating_add(MAX_MEMBER_BYTES * 2).min(data.len());
                 if let Some(ar_slice) = data.get(idx..end) {
