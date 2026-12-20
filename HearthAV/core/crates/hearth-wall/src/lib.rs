@@ -7,6 +7,7 @@
 
 mod identity;
 mod policy;
+mod protocol;
 mod queue;
 mod scope;
 mod slots;
@@ -70,7 +71,12 @@ pub struct Stats {
     pub evicted: u64,
     pub state_evictions: u64,
     pub invalid: u64,
+    pub gaps: u64,
+    pub malformed: u64,
     pub tls: u64,
+    pub tls_server: u64,
+    pub unmatched_dns: u64,
+    pub ssh_kex: u64,
     pub dns: u64,
     pub ssh: u64,
     pub quic: u64,
@@ -94,10 +100,40 @@ fn recent(now: u64, then: u64, window: u64) -> bool {
     then != 0 && now >= then && now - then <= window
 }
 
+/// In-memory joins include both endpoints, socket, process, image and tenant.
+/// Do not use a destination or a cookie alone as a session identifier.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct Flow {
+    target: WallTarget,
+    local: std::net::IpAddr,
+    local_port: u16,
+    pid: u32,
+    cgroup: u64,
+    dev: u32,
+    ino: u64,
+    generation: u32,
+}
+
+impl From<&WallSample> for Flow {
+    fn from(s: &WallSample) -> Self {
+        Self {
+            target: s.target(),
+            local: s.local,
+            local_port: s.local_port,
+            pid: s.pid,
+            cgroup: s.cgroup,
+            dev: s.dev,
+            ino: s.ino,
+            generation: s.generation,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Engine {
     mode: Mode,
     identity: Identity,
+    protocol: protocol::Inspector,
     queue: Queue,
     stats: Stats,
 }
@@ -136,6 +172,7 @@ impl Engine {
         if e.kind == Kind::Loss {
             // Invalidate attribution before considering any further actions.
             self.identity = Identity::default();
+            self.protocol = protocol::Inspector::default();
             self.queue = Queue::default();
             return;
         }
@@ -165,7 +202,8 @@ impl Engine {
             return;
         }
         let a = self.identity.sample(s);
-        let facts = Evidence::new(a, scope, s.port, s.protocol);
+        let mut facts = Evidence::new(a, scope, s.port, s.protocol);
+        facts.protocol = self.protocol.observe(a, s, &mut self.stats);
         if let Some(d) = facts.decide(self.mode, a, s.ts, Some(s)) {
             self.stats.record(d.level);
             self.queue.push(d, &mut self.stats);
