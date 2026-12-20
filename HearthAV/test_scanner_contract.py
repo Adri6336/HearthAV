@@ -6,6 +6,7 @@ import io
 import lzma
 import os
 from pathlib import Path
+import tarfile
 import tempfile
 import time
 import unittest
@@ -165,3 +166,71 @@ class BufferedCoverage(LocalScan):
                     self.assertIn(("limit", inspection.PROBE_PARTIAL), self.scan())
                     self.assertTrue(scanner.incomplete(self.offline()))
                 self.assertTrue(probe.scan_bytes("stream", data[:-4])["limits"])
+
+
+def tar_notes(body=b"notes", fmt=tarfile.USTAR_FORMAT, name="minutes.txt"):
+    output = io.BytesIO()
+    with tarfile.open(fileobj=output, mode="w", format=fmt) as archive:
+        member = tarfile.TarInfo(name)
+        member.size = len(body)
+        archive.addfile(member, io.BytesIO(body))
+    return output.getvalue()
+
+
+def ar_notes():
+    def record(name, data):
+        fields = (name + "/", "0", "0", "0", "100644", str(len(data)))
+        widths = (16, 12, 6, 6, 8, 10)
+        header = "".join(s.ljust(n) for s, n in zip(fields, widths)).encode()
+        return header + b"`\n" + data + (b"\n" if len(data) % 2 else b"")
+    return b"!<arch>\n" + record("a.txt", b"note") + record("b.txt", b"notes")
+
+
+def cpio_notes():
+    def record(name, data):
+        fields = (1, 0o100644, 0, 0, 1, 0, len(data), 0, 0, 0, 0, len(name) + 1, 0)
+        header = b"070701" + "".join(f"{v:08x}" for v in fields).encode() + name + b"\0"
+        return header + bytes(-len(header) % 4) + data + bytes(-len(data) % 4)
+    return record(b"note.txt", b"notes") + record(b"TRAILER!!!", b"")
+
+
+class ArchiveBoundaries(LocalScan):
+    def test_tar_header_body_and_terminal_blocks(self):
+        for fmt in (tarfile.USTAR_FORMAT, tarfile.GNU_FORMAT, tarfile.PAX_FORMAT):
+            data = tar_notes(fmt=fmt)
+            self.assertEqual(probe.scan_bytes("notes.tar", data)["limits"], [])
+            for end in (512, 600, 1024, 1100, 1536):
+                with self.subTest(fmt=fmt, length=end):
+                    self.path = self.path.with_suffix(".tar")
+                    self.path.write_bytes(data[:end])
+                    self.assertTrue(scanner.incomplete(self.scan()))
+                    self.assertTrue(scanner.incomplete(self.offline()))
+                    self.path.write_bytes(gzip.compress(data[:end]))
+                    self.assertTrue(scanner.incomplete(self.scan()))
+            self.assertEqual(probe.scan_bytes("notes.tar", data[:2048])["limits"], [])
+
+    def test_long_name_records_obey_the_same_budget(self):
+        data = tar_notes(fmt=tarfile.GNU_FORMAT, name="letters/" + "a" * 120)
+        for budget, partial in ((1, True), (2, False)):
+            with self.subTest(budget=budget), patch.object(containers, "MAX_CD_ENTRIES_SCANNED", budget):
+                self.assertEqual(bool(probe.scan_bytes("notes.tar", data)["limits"]), partial)
+
+    def test_unfinished_ar_and_cpio_records_report_gaps(self):
+        for name, data, cuts in (("notes.ar", ar_notes(), (10, 78, -1)),
+                                 ("notes.cpio", cpio_notes(), (80, 135, -1))):
+            self.assertEqual(probe.scan_bytes(name, data)["limits"], [])
+            for end in cuts:
+                with self.subTest(name=name, end=end):
+                    self.assertTrue(probe.scan_bytes(name, data[:end])["limits"])
+                    self.path.write_bytes(packed(data[:end]))
+                    self.assertTrue(scanner.incomplete(self.scan()))
+
+    def test_prefix_can_end_at_a_valid_stream_boundary(self):
+        for data in (gzip.compress(b"first notes"), bz2.compress(b"first notes"),
+                     lzma.compress(b"first notes"), ar_notes(), cpio_notes()):
+            with self.subTest(magic=data[:6]), patch.object(scanner, "SAMPLE", len(data)):
+                self.path = self.path.with_suffix(".dat")
+                self.path.write_bytes(data)
+                self.assertEqual(self.scan(), [])
+                self.path.write_bytes(data * 2)
+                self.assertIn(("limit", inspection.PROBE_PARTIAL), self.scan())

@@ -899,6 +899,11 @@ def _static(path, fd, st, *, offline=False):
     probe_hits = []
     if not archive_incomplete and not any(level == "review" for level, _ in findings):
         probe_hits = _probe(path, fd, st, head, content, gap)
+    elif (not gap and st.st_size > len(content) and not incomplete(findings)
+          and hearthprobe.has_archive_header(head)):
+        # A verified directory can provide a review even when the member
+        # contents extend beyond the sample. No additional reads are needed.
+        findings.append(("limit", inspection.PROBE_PARTIAL))
     # Keep the exact original samples and their findings. In the offline
     # environment apply binary rules to all bytes up to the signature ceiling.
     # HearthProbe retains its separate bounded parser budget. Only retire a

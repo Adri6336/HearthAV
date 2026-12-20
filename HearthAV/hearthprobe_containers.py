@@ -1133,25 +1133,29 @@ def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) 
         blocks = (size + 511) // 512
         next_pos = data_off + blocks * 512
 
+        header_count += 1  # GNU metadata records consume a header slot too.
         if typeflag == b"L":  # GNU LongName
             long_bytes = data[data_off : data_off + min(size, 4096)]
             pending_longname = long_bytes.split(b"\x00", 1)[0].decode("utf-8", errors="replace")
         elif typeflag in (b"0", b"\x00", b""):
-            header_count += 1
             member_names.append(full_name)
             safe_name, is_trav = _check_and_sanitize_member_name(full_name)
             if is_trav:
                 traversal_names.append(full_name)
             regular_entries.append((full_name, safe_name, data_off, size))
-        else:
-            header_count += 1
 
         if next_pos <= pos:
             break
         pos = next_pos
 
-    if header_count >= MAX_CD_ENTRIES_SCANNED:
-        state.add_limit(f"archive:tar_entries_capped:{MAX_CD_ENTRIES_SCANNED}")
+    # A completed body alone cannot tell us whether later records were lost.
+    # Require both terminal blocks. Reaching the exact budget is fine when the
+    # next record is the terminator.
+    if data[pos:pos + 1024] != bytes(1024) or pending_longname is not None:
+        if header_count >= MAX_CD_ENTRIES_SCANNED:
+            state.add_limit(f"archive:tar_entries_capped:{MAX_CD_ENTRIES_SCANNED}")
+        else:
+            state.add_limit("archive:tar_end_unverified")
 
     if traversal_names:
         sample = ", ".join(traversal_names[:3])
@@ -1282,8 +1286,11 @@ def inspect_ar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) -
             break
         pos = next_pos
 
-    if header_count >= MAX_CD_ENTRIES_SCANNED:
-        state.add_limit(f"archive:ar_entries_capped:{MAX_CD_ENTRIES_SCANNED}")
+    if pos != n:
+        if header_count >= MAX_CD_ENTRIES_SCANNED:
+            state.add_limit(f"archive:ar_entries_capped:{MAX_CD_ENTRIES_SCANNED}")
+        else:
+            state.add_limit("archive:ar_record_truncated")
 
     if traversal_names:
         sample = ", ".join(traversal_names[:3])
@@ -1341,7 +1348,8 @@ def inspect_cpio_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState)
     traversal_names: list[str] = []
     regular_entries: list[tuple[str, str, int, int]] = []
 
-    while pos + 110 <= n and header_count < MAX_MEMBERS_INSPECTED:
+    terminated = False
+    while pos + 110 <= n:
         magic = data[pos : pos + 6]
         if magic not in (b"070701", b"070702"):
             break
@@ -1353,19 +1361,23 @@ def inspect_cpio_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState)
             state.add_limit("archive:cpio_bad_hex_header")
             break
 
-        if namesize == 0 or namesize > 4096 or pos + 110 + namesize > n:
+        if (not 1 <= namesize <= 4096 or pos + 110 + namesize > n
+                or data[pos + 109 + namesize] != 0):
             state.add_limit("archive:cpio_namesize_invalid")
             break
 
         raw_name = data[pos + 110 : pos + 110 + namesize].rstrip(b"\x00").decode("utf-8", errors="replace")
         data_start = (pos + 110 + namesize + 3) & ~3
-        if data_start > n or filesize > n - data_start:
+        if data_start > n or not 0 <= filesize <= n - data_start:
             state.add_limit("archive:cpio_member_truncated")
             break
 
         if raw_name == "TRAILER!!!":
+            terminated = filesize == 0 and data.count(0, data_start) == n - data_start
             break
-
+        if header_count >= MAX_MEMBERS_INSPECTED:
+            state.add_limit(f"archive:cpio_entries_capped:{MAX_MEMBERS_INSPECTED}")
+            break
         header_count += 1
         # S_IFREG == 0o100000 (0x8000); also accept mode == 0 synthetic regular entries
         file_type = mode & 0xF000
@@ -1383,8 +1395,8 @@ def inspect_cpio_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState)
             break
         pos = next_pos
 
-    if header_count >= MAX_MEMBERS_INSPECTED:
-        state.add_limit(f"archive:cpio_entries_capped:{MAX_MEMBERS_INSPECTED}")
+    if not terminated:
+        state.add_limit("archive:cpio_end_unverified")
 
     if traversal_names:
         sample = ", ".join(traversal_names[:3])
@@ -2226,13 +2238,18 @@ def _inspect_recursive(
         return
 
     # 5b. AR / Debian .deb (`!<arch>\n`) at offset 0
-    if not zip_handled and _is_valid_ar_header(data):
-        if inspect_ar_bytes(data, vprefix, depth, state):
+    if not zip_handled and data.startswith(b"!<arch>\n"):
+        if 8 < len(data) < 68:
+            state.add_limit("archive:ar_record_truncated")
+        elif inspect_ar_bytes(data, vprefix, depth, state):
             return
 
     # 5c. CPIO SVR4 newc / crc (`070701` / `070702`) at offset 0
-    if not zip_handled and _is_valid_cpio_header(data, 0):
-        if inspect_cpio_bytes(data, vprefix, depth, state):
+    if not zip_handled and data.startswith((b"070701", b"070702")):
+        if len(data) < 110:
+            if all(c in b"0123456789abcdefABCDEF" for c in data[6:]):
+                state.add_limit("archive:cpio_header_truncated")
+        elif inspect_cpio_bytes(data, vprefix, depth, state):
             return
 
     # 6. Multi-offset magic carving (only at depth 0 or non-ZIP blobs)

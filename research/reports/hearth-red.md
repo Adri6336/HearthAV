@@ -34,3 +34,9 @@ Five of the first six new test methods failed in the unmodified tree, with seven
 **R03 and R04 follow-up.** A verified ZIP inventory triggered a name-based review and skipped further static parsing. The large pinned ZIP test therefore had just a review even though its body extended beyond the prefix. Require the review and an explicit coverage gap without extra descriptor reads. Also test the reviewed archive against the same intact and damaged controls as the ordinary ZIP.
 
 **R07.** The [archive guide](../../HearthAV/ARCHIVE-STORES.md) described a concentration requirement removed in the source. Its broad archive name hint also reused a ZIP-specific message for TAR and other formats. Keep distinct names and explicit limitations in the guide, correct the descriptions while retaining stable event IDs, and test that alerts disclose no member names.
+
+**R03.** The parser records unverified TAR terminal blocks, incomplete ar records and missing CPIO trailers. GNU metadata headers also consume header slots. A name-based review on an archive extending beyond the prefix now carries its own coverage notice with unchanged descriptor read bounds. Five boundary tests had 18 failing subcases or assertions before these changes. All passed afterward within a run of 53 scanner and archive tests.
+
+**R03 follow-up.** A changed TAR member name with an inconsistent header checksum, and a second archive following terminal blocks, produced no limit. Require an explicit gap for inconsistent metadata and unexamined trailing data. Retain content evidence where available.
+
+**R08.** With an eight-byte extraction cap, two compressed copies of the same four-byte note fit. Three copies also produced no gap. Deduplication only charged the first occurrence, after decompression had already consumed work. Charge actual output to the per-file cap, keep one downstream copy for identical bytes, and check equality and over-budget cases for ordinary and nested archives.

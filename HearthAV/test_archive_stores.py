@@ -194,7 +194,7 @@ class ArchiveStores(unittest.TestCase):
             self.target.write_bytes(b"empty")
             hits = scanner.inspect_static(self.target, stream.fileno(), os.fstat(stream.fileno()))
             self.assertEqual(stream.tell(), 7)
-            self.assertEqual(hits, [("review", i.ARCHIVE_STORES)])
+            self.assertEqual(hits, [("review", i.ARCHIVE_STORES), ("limit", i.PROBE_PARTIAL)])
             self.assertLessEqual(len(read.call_args_list), 1 + 2 + i._ZIP_ENTRIES)
             self.assertLessEqual(sum(c.args[1] for c in read.call_args_list),
                                  scanner.SAMPLE + 4118 + 65536 + 32 * (30 + 1024))
