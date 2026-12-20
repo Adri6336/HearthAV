@@ -8,6 +8,7 @@ from itertools import product
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
@@ -836,6 +837,28 @@ scanner.test_engine = Mock()
         self.assertNotEqual(core.receipt(files, 1001), receipt)
         for path in files:
             self.assertNotEqual(core.receipt({**files, path: b"changed"}, 1000), receipt)
+
+    def test_core_receipt_requires_integer_account_and_complete_inventory(self):
+        files = {path: b"fixture" for path in (*core.FILES, *core.SETTINGS)}
+        valid = core.receipt(files, 1000)
+        data = json.loads(valid)
+        fixture = Mock()
+        fixture.lstat.return_value = Mock(st_uid=0, st_nlink=1, st_mode=stat.S_IFREG | 0o644, st_size=len(valid))
+        with patch.object(core, "RECEIPT", fixture), patch.object(os.path, "lexists", return_value=True):
+            fixture.read_bytes.return_value = valid
+            self.assertTrue(core.owned(1000))
+            with self.assertRaisesRegex(ValueError, "administrator"):
+                core.owned(1001)
+            for value in (None, [], {}, {"desktop_uid": 1000}, dict(data, desktop_uid=1000.0),
+                          dict(data, sha256=[]), dict(data, sha256=["x"*64] * len(files)),
+                          dict(data, sha256=[None] * len(files))):
+                with self.subTest(value=value), self.assertRaisesRegex(ValueError, "administrator"):
+                    fixture.read_bytes.return_value = json.dumps(value).encode()
+                    core.owned(1000)
+            for malformed in (b"invalid", b"["*1600+b"]"*1600):
+                fixture.read_bytes.return_value = malformed
+                with self.assertRaisesRegex(ValueError, "administrator"):
+                    core.owned(1000)
 
     def test_foreign_firewall_is_never_selected(self):
         with patch.object(core.subprocess, "check_output", return_value=

@@ -52,10 +52,22 @@ def owned(uid):
     if not os.path.lexists(RECEIPT):
         return False
     info = RECEIPT.lstat()
+    problem = "This core belongs to another installation or its receipt is damaged. Ask its administrator."
     if (not stat.S_ISREG(info.st_mode) or info.st_uid or info.st_nlink != 1
-            or info.st_mode & 0o022 or info.st_size > 4096 or
-            json.loads(RECEIPT.read_bytes()).get("desktop_uid") != uid):
-        raise ValueError("This core belongs to another installation. Ask its administrator.")
+            or info.st_mode & 0o022 or info.st_size > 4096):
+        raise ValueError(problem)
+    try:
+        data = json.loads(RECEIPT.read_bytes())
+    except (ValueError, RecursionError):
+        raise ValueError(problem) from None
+    if (not isinstance(data, dict) or set(data) != {"desktop_uid", "sha256"}
+            or type(data["desktop_uid"]) is not int or data["desktop_uid"] != uid):
+        raise ValueError(problem)
+    hashes = data["sha256"]
+    if (not isinstance(hashes, list) or len(hashes) != len(FILES) + len(SETTINGS)
+            or any(not isinstance(value, str) or len(value) != 64
+                   or any(ch not in "0123456789abcdef" for ch in value) for value in hashes)):
+        raise ValueError(problem)
     return True
 
 
