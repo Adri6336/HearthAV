@@ -218,6 +218,7 @@ def heartbeat(*, health=None):
         "kernel_mode": mode, "kernel_file_policy": files,
         "firewall_profile": profile if isinstance(profile, str) and profile in core_alerts.PROFILES else None,
         "firewall_pending": _flag(net.get("pending")),
+        "defenses": core_alerts.defense_snapshot(net),
         "quarantine_verifier": verifier_status(live, health) if health is not None and running else None,
         "engine": engine if running else None, "database": database if running else None,
         "definitions_stale": stale, "pending": _counter(live.get("pending")),

@@ -444,6 +444,19 @@ def _defenses(report, epoch, now, mode):
         previous, stamp = seq, ts
 
 
+def defense_snapshot(data):
+    """Revalidate the two aggregate reports before exporting cached status."""
+    mode = data.get("mode")
+    if not isinstance(mode, str) or mode not in MODES:
+        return None
+    reports = {key: data.get(key) for key in ("wall", "gate")}
+    try:
+        _defenses(dict(reports, notices={"missed": 0, "rows": []}), 0, 0, mode)
+    except ValueError:
+        return None
+    return reports
+
+
 def validate_unified(packet, now):
     if type(packet) is not list or len(packet) not in (7, 9, 10, 11, 12):
         raise ValueError("Invalid packet")
