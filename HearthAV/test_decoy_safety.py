@@ -1,8 +1,9 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """Lifecycle regressions with disposable home/state directories and mock sockets."""
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stdout
 import io
+import itertools
 import json
 import os
 from pathlib import Path
@@ -258,7 +259,7 @@ class DecoySafety(unittest.TestCase):
         with patch.object(os, "read", side_effect=[overflow+ordinary+overflow, BlockingIOError]), \
                 patch.object(mgr, "_handle_inotify_event") as handle:
             mgr._poll_inotify(100)
-        handle.assert_called_once_with(1, d.IN_ACCESS, 100)
+        handle.assert_called_once_with(1, d.IN_ACCESS, 100, None)
         status = mgr.summary()
         self.assertTrue(status["coverage_incomplete"])
         self.assertEqual(status["event_overflows"], 2)
@@ -298,6 +299,33 @@ class DecoySafety(unittest.TestCase):
         for client in clients:
             client.close.assert_called_once_with()
         self.assertEqual(mgr.summary()["total_signals"], 128)
+
+    def test_attribution_deadline_is_shared_without_losing_underlying_events(self):
+        mgr = self.manager()
+        wd = next(wd for wd, meta in mgr.wd_map.items() if meta["path"] == self.config)
+        events = d._INOTIFY_HDR.pack(wd, d.IN_ACCESS, 0, 0) * 2
+        client = Mock()
+        mgr.tcp_sock = Mock()
+        mgr.tcp_sock.accept.side_effect = [(client, ("127.0.0.1", 1)), BlockingIOError]
+        proc = Mock(path="/proc/1234567")
+        proc.name = "1234567"
+        proc.stat.return_value.st_uid = os.getuid()
+        fds = itertools.repeat(Mock(path="/proc/1234567/fd/1"), 10000)
+        clock = itertools.count()
+        with patch.object(os, "scandir", side_effect=[nullcontext([proc]), nullcontext(fds)]), \
+                patch.object(os, "readlink", return_value="/tmp/inert") as lookup, \
+                patch.object(os, "read", return_value=events), \
+                patch.object(d, "_seat_recently_active", return_value=False), \
+                patch.object(time, "monotonic", side_effect=lambda: next(clock)*0.001), \
+                patch.object(mgr, "refresh_cold_pool"):
+            mgr.poll(100)
+        self.assertGreater(lookup.call_count, 0)
+        self.assertLessEqual(lookup.call_count, d.ATTRIBUTION_SECONDS * 1000)
+        client.close.assert_called_once_with()
+        status = mgr.summary()
+        self.assertEqual(status["attribution_timeouts"], 3)
+        self.assertEqual(status["total_signals"], 3)
+        self.assertEqual(status["event_overflows"], 0)
 
     def test_listen_failure_retires_only_own_socket(self):
         tcp, unix = Mock(), Mock()
