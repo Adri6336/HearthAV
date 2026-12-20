@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Exercise the guest observer in a disposable home with real inotify watches."""
+import io
 import os
+from contextlib import redirect_stdout
 from pathlib import Path
 import sys
 import tempfile
@@ -11,6 +13,37 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deception
 from vm import desktop_lifecycle as guest
+
+
+class GuestReadiness(unittest.TestCase):
+    def show(self, titles, closed=True):
+        display = Mock()
+        window = display.Window.return_value
+        display.Gtk.events_pending.return_value = False
+        window.loading = False
+        window.closed = closed
+        window.title_line.get_text.side_effect = titles
+        with patch.dict(sys.modules, {"desktop": display}), patch.object(guest, "time") as clock, \
+                redirect_stdout(io.StringIO()):
+            clock.monotonic.side_effect = (0, 1, 2, 41)
+            try:
+                guest.window_check()
+            finally:
+                window.destroy.assert_called_once()
+        return window.title_line.get_text.call_count
+
+    def test_waits_for_a_loaded_view(self):
+        self.assertEqual(self.show(["Getting ready to scan…", "Background checks are on"]), 2)
+        self.assertEqual(self.show(["Review a signature match"]), 1)
+        with self.assertRaisesRegex(RuntimeError, "shutdown"):
+            self.show(["Checking files in the background"], closed=False)
+
+    def test_incomplete_view_does_not_pass_after_timeout(self):
+        for title in ("Checking protection…", "Getting ready to scan…", "Checking startup services",
+                      "Monitor report incomplete", "Background checks have stopped", "Unexpected status",
+                      "Some checks couldn’t finish", "Threat list needs an update"):
+            with self.subTest(title=title), self.assertRaises(RuntimeError):
+                self.show([title] * 2)
 
 
 class GuestDecoys(unittest.TestCase):

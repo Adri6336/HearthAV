@@ -7,8 +7,9 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+import desktop
 import events
 import scanner
 import voices
@@ -124,3 +125,71 @@ class DirectDelivery(unittest.TestCase):
             self.log.drain_notices()
             self.assertEqual(self.send.call_count, calls)
         self.assertFalse(self.log.failed or self.log.delivering)
+
+    def shutdown(self, **flags):
+        window = Mock(gnome_watch=None, inspector=None, log=self.log, closed=False,
+                      busy=flags.get("busy", False), loading=flags.get("loading", False))
+        with patch.object(desktop.GLib, "source_remove"), patch.object(desktop.Gtk, "main_level", return_value=0):
+            desktop.Window.shutdown(window)
+        self.assertTrue(window.closed)
+
+    def test_window_close_owns_the_database_lock_only_for_sqlite(self):
+        self.logger()
+        drain = self.log.drain_notices
+        db = self.log.db
+
+        def checked_drain():
+            # Fail deterministically before a non-reentrant reacquisition.
+            self.assertFalse(self.log.lock.locked())
+            drain()
+
+        def checked_close():
+            self.assertTrue(self.log.lock.locked())
+            db.close()
+
+        with patch.object(self.log, "drain_notices", side_effect=checked_drain) as notices, \
+                patch.object(self.log, "db", close=Mock(side_effect=checked_close)) as watched:
+            self.shutdown()
+            notices.assert_called_once()
+            watched.close.assert_called_once()
+
+    def test_in_flight_notice_can_finish_while_window_closes(self):
+        self.logger(background=True)
+        started, release = threading.Event(), threading.Event()
+
+        def slow(*args, **kwargs):
+            started.set()
+            release.wait(4)
+
+        self.send.side_effect = slow
+        self.emit()
+        self.assertTrue(started.wait(2))
+        sender, = self.log.delivering.values()
+        join = sender.join
+        drain = self.log.drain_notices
+
+        def finish():
+            self.assertFalse(self.log.lock.locked())
+            release.set()
+            join(2)
+            self.assertFalse(sender.is_alive())
+
+        def checked_drain():
+            self.assertFalse(self.log.lock.locked())
+            drain()
+
+        try:
+            with patch.object(self.log, "drain_notices", side_effect=checked_drain), \
+                    patch.object(sender, "join", side_effect=finish) as joined:
+                self.shutdown()
+                joined.assert_called_once()
+        finally:
+            release.set()
+            join(2)
+        self.assertFalse(self.log.delivering)
+
+    def test_window_leaves_an_active_reader_or_writer_its_connection(self):
+        self.logger()
+        for flags in (dict(busy=True), dict(loading=True), dict(busy=True, loading=True)):
+            self.shutdown(**flags)
+            self.assertTrue(self.log.integrity()["valid"])
