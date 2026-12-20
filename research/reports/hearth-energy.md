@@ -36,3 +36,44 @@ Use small bounded workloads. Report unknown observations, scope limits
 and omitted work. No result measures watts, battery life, runtime
 process coverage or the full application's CPU percentage. Journal
 observations before corrections.
+
+## Initial observations at 1354478
+
+Nine focused component checks produced seven failing assertions in
+six test methods. Nothing ran as a monitor. The service object had an
+inert watch table, a supplied settings snapshot, a fixed clock and fake
+process counters. Capture of `publish` replaced the status writer and
+heartbeat. Browser checks returned an empty iterator. Power fixtures
+lived in a temporary directory.
+
+* **E1a. Scope.** With the computer at Full and a secondary supply
+  explicitly reporting Device and Discharging, `preferences.battery`
+  returned true in both enumeration orders. Automatic therefore
+  selected economy on a powered machine. This has a coverage cost
+  because the normal rapid checks stop and the mapping budget shrinks.
+* **E1b. Temporary unavailability.** A simulated unavailable dock status
+  followed by a discharging System battery returned false. The reverse
+  order returned true. The exception handler covered the whole inventory.
+* **E1c. Unneeded I/O.** Selecting economy then performance called the
+  source reader twice. Neither result can affect the schedule.
+* **E2a. Current status.** A synthetic scheduled sample counted 12
+  visible processes. After disabling observation, the next report still
+  contained `checked_processes=12`. The command line describes the
+  count as current visible processes. Retire this number while keeping
+  historical mapping counters.
+* **E2b. Process cadence.** At t=1 a scheduled sample chose t=21 for
+  the next check. At t=6 the user selected a two-second interval at
+  full speed. The report immediately advertised two seconds, yet no
+  second sample occurred through t=8.
+* **E2c. Browser cadence.** Completing an inert pass at t=1 in economy
+  set the next check to t=301. At full speed from t=11 the browser
+  scheduler still did no work through t=71. Normal checks are documented
+  to begin about a minute after completion.
+
+All 384 arithmetic combinations passed, as did missing scope, empty
+inventory, missing root, charging, and Automatic normal → saver →
+normal with a clean simulated signal. The worker matched the displayed
+mode. Keep the same numeric budgets, explicit choices, early scheduled
+work and historical counters. Recheck faster cadences against the most
+recent regular check, without scheduling extra work on identical
+settings. A prior sweep can keep its existing deadline as documented.
