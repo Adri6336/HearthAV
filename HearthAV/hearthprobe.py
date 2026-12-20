@@ -31,7 +31,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from hearthprobe_containers import inspect_containers_and_carve
+from hearthprobe_containers import has_archive_header, inspect_containers_and_carve
 from hearthprobe_deobfuscate import deobfuscate_views
 from hearthprobe_acg import analyze_script_acg
 from hearthprobe_binary import analyze_binary_and_bytecode
@@ -366,6 +366,11 @@ def scan_bytes(
     p = path if isinstance(path, Path) else Path(path)
     limits: list[str] = list(initial_limits) if initial_limits else []
     total_size = len(data) if raw_size is None else int(raw_size)
+    if total_size != len(data):
+        limits.append("file:size_mismatch")
+    if len(data) > MAX_READ_BYTES:
+        data = data[:MAX_READ_BYTES]
+        limits.append(f"file:read_capped:{MAX_READ_BYTES}")
 
     if len(data) <= 1:
         verdict = "limit" if limits else "clean"
@@ -521,15 +526,20 @@ def inspect_fd(
     Never issues extra filesystem opens or reads beyond scanner.py's bounded sample.
     """
     size = int(getattr(st, "st_size", len(content)))
-    if size <= 1 or not content:
+    if size == len(content) <= 1:
         return []
-    result = scan_bytes(path, content[:MAX_READ_BYTES], raw_size=size)
+    # This API receives a planned sample. The desktop caller records its
+    # script/binary window gap separately and uses only a prefix for other
+    # formats. Report an incomplete recognized archive even at a boundary
+    # where the bytes in hand look like a complete stream.
+    result = scan_bytes(path, content)
     if limits is not None:
         limits.extend(result["limits"])
-        if gap is None and size > len(content) and head.startswith(b"PK\x03\x04"):
-            limits.append("archive:zip_sampled")
-        if len(content) > MAX_READ_BYTES:
-            limits.append("file:read_capped")
+        if gap is None and size != len(content):
+            if not content or len(content) > size:
+                limits.append("file:size_mismatch")
+            elif has_archive_header(head):
+                limits.append("archive:sampled")
     return _map_review_reasons(result)
 
 

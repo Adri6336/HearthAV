@@ -1425,13 +1425,18 @@ def inspect_cpio_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState)
 # ---------------------------------------------------------------------------
 # Polyglot, Masquerade & Multi-Offset Carving
 # ---------------------------------------------------------------------------
+def has_archive_header(data: bytes) -> bool:
+    """Recognize supported headers even when the following bytes are incomplete."""
+    return (data.startswith((b"PK\x03\x04", b"\x1f\x8b\x08", b"BZh", b"\xfd7zXZ\x00",
+                             b"!<arch>\n", b"070701", b"070702"))
+            or _is_valid_tar_header(data))
+
+
 def _looks_like_container(data: bytes, name_hint: str = "") -> bool:
+    if has_archive_header(data):
+        return True
     if len(data) < 12:
         return False
-    if data.startswith((b"PK\x03\x04", b"\x1f\x8b\x08", b"BZh", b"\xfd7zXZ\x00", b"!<arch>\n", b"070701", b"070702")):
-        return True
-    if _is_valid_tar_header(data):
-        return True
     low = name_hint.lower()
     if low.endswith((".zip", ".jar", ".pyz", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".deb", ".ar", ".cpio")):
         return True
@@ -2180,10 +2185,14 @@ def _inspect_recursive(
         )
 
     # 1. ZIP / PYZ / JAR / Prefixed ZIP (detected via EOCD anywhere in tail 66 KiB)
-    if not zip_handled and _find_zip_eocd(data) is not None:
-        zip_handled = inspect_zip_bytes(
-            data, vprefix, depth, state, root_path=root_path, outer_polyglot_flagged=False
-        )
+    if not zip_handled:
+        eocd = _find_zip_eocd(data)
+        if eocd is not None:
+            zip_handled = inspect_zip_bytes(
+                data, vprefix, depth, state, root_path=root_path, eocd=eocd
+            )
+        if not zip_handled and data.startswith(b"PK\x03\x04"):
+            state.add_limit("archive:zip_directory_incomplete")
 
     # 2–4. Standalone gzip / bzip2 / XZ. Keep carved-stream validation
     # stricter than dispatch for a recognized but incomplete file header.

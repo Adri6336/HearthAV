@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Defensive scanner contracts using inert text, local archives and injected errors."""
+import bz2
+import gzip
 import io
+import lzma
 import os
 from pathlib import Path
 import tempfile
@@ -10,6 +13,8 @@ from unittest.mock import Mock, patch
 import zipfile
 
 import alert_rules
+import hearthprobe as probe
+import hearthprobe_containers as containers
 import inspection
 import monitor
 import scanner
@@ -120,3 +125,43 @@ class IndependentEvidence(LocalScan):
                 kind, rule, _, _ = alert_rules.classify("limit", reason)
                 self.assertEqual(kind, "coverage")
                 self.assertTrue(rule.startswith("coverage."), rule)
+
+
+class BufferedCoverage(LocalScan):
+    def test_declared_size_must_match_an_entire_buffer(self):
+        for data in (b"", b"m", b"minutes"):
+            self.assertEqual(probe.scan_bytes("notes", data, len(data))["verdict"], "clean")
+            for size in (len(data) - 1, len(data) + 1):
+                with self.subTest(length=len(data), size=size):
+                    result = probe.scan_bytes("notes", data, size)
+                    self.assertEqual(result["verdict"], "limit")
+                    self.assertTrue(result["limits"])
+
+    def test_public_buffer_obeys_read_cap(self):
+        with patch.object(probe, "MAX_READ_BYTES", 16), \
+                patch.object(probe, "inspect_containers_and_carve",
+                             wraps=probe.inspect_containers_and_carve) as inspect:
+            self.assertEqual(probe.scan_bytes("notes", b"n" * 16)["limits"], [])
+            self.assertTrue(probe.scan_bytes("notes", b"n" * 17)["limits"])
+        self.assertEqual(len(inspect.call_args.args[1]), 16)
+
+    def test_descriptor_sampling_retains_desktop_contract(self):
+        self.path = self.path.with_suffix(".dat")
+        self.path.write_bytes(b"ordinary text " * 10)
+        with patch.object(scanner, "SAMPLE", 64):
+            self.assertEqual(self.scan(), [])
+        limits = []
+        probe.inspect_fd(self.path, -1, self.path.stat(), b"", b"", limits=limits)
+        self.assertTrue(limits)
+
+    def test_short_inner_stream_headers_in_memory(self):
+        for encode in (gzip.compress, bz2.compress, lzma.compress, packed):
+            data = encode(b"meeting notes")
+            with self.subTest(codec=encode):
+                self.path.write_bytes(packed(data))
+                self.assertEqual(self.scan(), [])
+                for clipped in (data[:10], data[:-4]):
+                    self.path.write_bytes(packed(clipped))
+                    self.assertIn(("limit", inspection.PROBE_PARTIAL), self.scan())
+                    self.assertTrue(scanner.incomplete(self.offline()))
+                self.assertTrue(probe.scan_bytes("stream", data[:-4])["limits"])

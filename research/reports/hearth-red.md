@@ -28,3 +28,9 @@ Five of the first six new test methods failed in the unmodified tree, with seven
 ## Corrections and retests
 
 **R01 and R06.** The desktop and offline callers now isolate the rule and inventory calls, preserve the independent signature check, and keep the original gap if the offline retry fails. Profile and digest failures retain earlier evidence. Diagnostic strings stay out of alerts. All seven component-failure tests passed. The first broader run had one local IPC permission error in the restricted environment. With local Unix sockets available the 118-test run passed before the added allocation case.
+
+**R02.** Four new tests failed before the change in twelve subcases. They now pass with intact and interrupted ZIP, gzip, bzip2 and XZ members, invalid declared lengths including zero-byte samples, and a patched 16-byte input cap. The public buffered API reports mismatched lengths and applies the 32 MiB cap before calling the parsers. Planned desktop sampling remains a separate interface. Recognized archives clipped by the scanner now report a gap even when the prefix ends exactly between records.
+
+**R03 and R04 follow-up.** A verified ZIP inventory triggered a name-based review and skipped further static parsing. The large pinned ZIP test therefore had just a review even though its body extended beyond the prefix. Require the review and an explicit coverage gap without extra descriptor reads. Also test the reviewed archive against the same intact and damaged controls as the ordinary ZIP.
+
+**R07.** The [archive guide](../../HearthAV/ARCHIVE-STORES.md) described a concentration requirement removed in the source. Its broad archive name hint also reused a ZIP-specific message for TAR and other formats. Keep distinct names and explicit limitations in the guide, correct the descriptions while retaining stable event IDs, and test that alerts disclose no member names.
