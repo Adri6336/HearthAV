@@ -3,6 +3,7 @@
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
 import importlib.util
 import io
+from itertools import product
 import json
 import os
 from pathlib import Path
@@ -42,6 +43,11 @@ class Preflight(unittest.TestCase):
         enter(patch.object(Path, "is_file", new=lambda path: str(path) in self.tools))
         enter(patch.object(Path, "exists", return_value=False))
         enter(patch.object(Path, "read_text", new=read))
+        home = Path("/home/fixture")
+        enter(patch.dict(os.environ, HOME=str(home)))
+        enter(patch.object(setup, "APP", home / ".local/share/hearthav-desktop"))
+        enter(patch.object(setup, "SHORTCUT", home / ".local/share/applications/hearthav-desktop.desktop"))
+        enter(patch.object(setup.steam, "DATABASE", home / ".local/share/hearthav-definitions"))
         enter(patch.object(os, "access", side_effect=lambda path, mode: str(path) in self.tools))
         enter(patch.object(os.path, "lexists", return_value=False))
         enter(patch.object(setup.guard, "managed_generation", return_value=None))
@@ -130,6 +136,59 @@ class Preflight(unittest.TestCase):
                         setup.preflight()
                 self.assertEqual(setup.preflight()[1], system)
         self.run.assert_not_called()
+
+    def test_public_preview_with_inert_package_and_systemd_transcripts(self):
+        families = {"ubuntu": "apt", "debian": "apt", "pop": "apt", "linuxmint": "apt",
+                    "fedora": "dnf", "steamos": "steam", "arch": "other"}
+        self.tools.update({"/usr/bin/dnf", setup.steam.PODMAN})
+        args = SimpleNamespace(check=True, remove=False)
+
+        def query(command, **kwargs):
+            if command[0] == setup.SYSTEMCTL:
+                self.assertIn("show", command)
+                units = [f"Id={unit}\nLoadState=not-found\nActiveState=inactive\nUnitFileState="
+                         for unit in (setup.UPDATER, setup.TIMER, setup.ONCE)]
+                if not absent:
+                    units[0] = f"Id={setup.UPDATER}\nLoadState=loaded\nActiveState=active\nUnitFileState=enabled"
+                return SimpleNamespace(returncode=0, stdout="\n\n".join(units) + "\n")
+            apt = family == "apt"
+            self.assertEqual(command[0], "/usr/bin/dpkg-query" if apt else "/usr/bin/rpm")
+            self.assertEqual(tuple(command[-len(names):]), names)
+            arch = setup.DEBIAN_ARCHES[cpu] if apt else cpu
+            data = "".join(f"{pkg}\t{arch}\tinstalled\n" for pkg in names if pkg not in absent)
+            if apt:
+                error = "".join(f"dpkg-query: no packages found matching {pkg}\n" for pkg in absent)
+                return SimpleNamespace(returncode=int(bool(absent)), stdout=data, stderr=error)
+            data += "".join(f"package {pkg} is not installed\n" for pkg in absent)
+            return SimpleNamespace(returncode=len(absent), stdout=data, stderr="")
+
+        self.run.side_effect = query
+        cases = product(families, setup.DEBIAN_ARCHES, (-1, 1, 3, 4), (False, True), (566, 4096))
+        for distro, cpu, abi, missing, ram in cases:
+            with self.subTest(distro=distro, cpu=cpu, abi=abi, missing=missing, ram=ram):
+                family = families[distro]
+                names = setup.PACKAGES.get(family, ())
+                absent = [n for n in names if missing and n in
+                          ("gcc", "libclamav-dev", "clamav-devel", "clamav-freshclam")]
+                self.machine.return_value = cpu
+                self.libc.return_value.syscall.return_value = abi
+                self.files["/proc/meminfo"] = f"MemAvailable: {ram * 1024} kB\n"
+                self.run.reset_mock()
+                with patch.object(portable.platform, "freedesktop_os_release", return_value={"ID": distro}), \
+                        redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
+                    status = setup.execute(setup.Guide(True), args)
+                result = out.getvalue() + err.getvalue()
+                self.assertIn("No changes made.", result)
+                if family == "other" or abi < 3:
+                    self.assertEqual(status, 1)
+                    self.run.assert_not_called()
+                    continue
+                self.assertEqual(status, 0)
+                self.assertEqual(self.run.call_count, 0 if family == "steam" else 2)
+                self.assertEqual("566 MiB" in result, ram == 566)
+                self.assertEqual("administrator approval" in result, bool(absent))
+                for package in absent:
+                    self.assertIn(package, result)
 
     def guided(self, *, check=True, wizard=False, packages=True):
         args = SimpleNamespace(check=check, remove=False)
