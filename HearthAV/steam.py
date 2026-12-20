@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """SteamOS desktop launcher. Only the separate updater runs with networking."""
+from contextlib import contextmanager, suppress
 import os
 from pathlib import Path
 import re
@@ -88,18 +89,59 @@ def needs_update():
     return age is None or not 0 <= age < 86400
 
 
-def refresh(image):
-    notify("Updating the threat list before opening HearthAV…")
-    warnings = []
+def close_progress(window):
+    # EOF normally closes a pulsating Zenity dialog, including on launcher exit.
+    with suppress(OSError):
+        window.stdin.close()
     try:
-        subprocess.run(updater(image), check=True, timeout=600)
-    except subprocess.SubprocessError:
-        warnings.append("HearthAV couldn’t confirm the threat list update.")
+        window.wait(timeout=1)
+    except (OSError, subprocess.SubprocessError):
+        with suppress(OSError):
+            window.kill()
+        with suppress(OSError, subprocess.SubprocessError):
+            window.wait(timeout=1)
+
+
+@contextmanager
+def update_progress():
+    text = "Updating the threat list before opening HearthAV…"
+    window = None
+    try:
+        running = False
+        try:
+            window = subprocess.Popen(
+                ["/usr/bin/zenity", "--progress", "--title=HearthAV", "--width=420", "--pulsate",
+                 "--no-cancel", "--auto-close", "--timeout=610", "--text", text],
+                stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # Catch an immediate display or option error before relying on this helper.
+            window.wait(timeout=0.15)
+        except subprocess.TimeoutExpired:
+            running = window is not None
+        except (OSError, subprocess.SubprocessError):
+            pass
+        if not running:
+            if window is not None:
+                close_progress(window)
+                window = None
+            notify(text)
+        yield
+    finally:
+        if window is not None:
+            close_progress(window)
+
+
+def refresh(image):
+    warnings = []
+    with update_progress():
+        try:
+            subprocess.run(updater(image), check=True, timeout=600)
+        except subprocess.SubprocessError:
+            warnings.append("HearthAV couldn’t confirm the threat list update.")
     # Match setup's file checks (guard.definitions). Only the engine knows the
     # loaded database timestamp. An unchanged file after one day can be normal.
     age = daily_age()
     if age is None:
-        warnings.append("A required threat list is missing or empty. Scans may miss threats.")
+        warnings.append("A required threat list is missing or empty. File scans need these lists to start.")
     elif not -3600 <= age < 72 * 3600:
         warnings.append("The daily threat list has an unexpected date. Check your clock.")
     if warnings:

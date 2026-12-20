@@ -107,7 +107,7 @@ class Daily(unittest.TestCase):
                 s.DailyEngine()
 
     def test_worker_protocol_and_database_version_cannot_be_substituted(self):
-        db = tuple((name, ()) for name in ("daily.cld", "main.cvd", "bytecode.cvd"))
+        db = tuple((name, s.stamp(Path(__file__).stat())) for name in ("daily.cld", "main.cvd", "bytecode.cvd"))
         snapshot = ((), 2, self.now, 90, b"\n" + ROW)
         with patch.object(s, "_daily_snapshot", return_value=snapshot), \
              patch.object(s, "database_stamp", return_value=db), \

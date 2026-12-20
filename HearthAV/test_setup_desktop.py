@@ -403,6 +403,7 @@ class Plans(unittest.TestCase):
             with patch.multiple(steam, __file__=str(root/"steam.py"), DATABASE=db), patch.object(
                     steam, "notify") as notice, patch.dict(os.environ, HOME=temp, WAYLAND_DISPLAY="", DISPLAY=":1",
                                                  XAUTHORITY="/missing"), patch.object(
+                    steam.subprocess, "Popen", side_effect=FileNotFoundError), patch.object(
                     steam.subprocess, "run") as run:
                 steam.launch()
                 notice.assert_not_called()

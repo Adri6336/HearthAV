@@ -26,7 +26,7 @@ Use **HearthAV-Setup.run from the new build directory**. You’ll need internet 
 | **Check files in the background when I sign in** | Starts immediately and runs even after you close the window. Checks common folders such as Downloads. |
 | **Add a shortcut in ~/Desktop** | Available when you control an existing `~/Desktop` directory. Some desktops hide icons. |
 
-On **SteamOS**, setup offers the file scanner for your home folder. It keeps SteamOS read-only. Background monitoring and the unified core are unavailable there.
+On **SteamOS**, setup leaves the system image unchanged. The offline scanner can read and change files in your home folder for scanning, quarantine and restore. A separate updater goes online for threat lists. Background monitoring and the unified core are unavailable there.
 
 The installer keeps your current firewall rules. It won’t automatically lock files, quarantine downloads or block programs. If you switch from Unified protection to File scanner later, it removes HearthAV’s own service and any firewall rules you added through HearthAV.
 

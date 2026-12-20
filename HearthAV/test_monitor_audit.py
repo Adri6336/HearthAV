@@ -18,7 +18,7 @@ import scanner
 
 class SessionStop(unittest.TestCase):
     def test_worker_start_timeout_identifies_the_phase_and_reaps_the_child(self):
-        db = [(base + ".cvd", ()) for base in ("main", "daily", "bytecode")]
+        db = [(base + ".cvd", scanner.stamp(Path(__file__).stat())) for base in ("main", "daily", "bytecode")]
         for daily, seconds in ((False, 120), (True, 3), (False, 540)):
             with self.subTest(daily=daily, seconds=seconds):
                 child = Mock()
@@ -47,7 +47,7 @@ assert probe is sys.modules["hearthprobe"] and callable(probe.inspect_fd)
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_probe_load_overlaps_worker_and_stays_inside_deadline(self):
-        db = [(base+".cvd", ()) for base in ("main", "daily", "bytecode")]
+        db = [(base+".cvd", scanner.stamp(Path(__file__).stat())) for base in ("main", "daily", "bytecode")]
         for failure in (ImportError, TimeoutError):
             with self.subTest(failure=failure):
                 child = Mock()
@@ -87,7 +87,7 @@ assert probe is sys.modules["hearthprobe"] and callable(probe.inspect_fd)
     def test_interrupted_native_startup_reaps_the_owned_child(self):
         child = Mock()
         child.poll.return_value = None
-        db = [(base+".cvd", ()) for base in ("main", "daily", "bytecode")]
+        db = [(base+".cvd", scanner.stamp(Path(__file__).stat())) for base in ("main", "daily", "bytecode")]
         with patch.object(scanner, "database_stamp", return_value=db), \
                 patch.object(scanner.subprocess, "Popen", return_value=child), \
                 patch("select.select", return_value=([], [], [])), \

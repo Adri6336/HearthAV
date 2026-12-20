@@ -23,7 +23,7 @@ class Channels(unittest.TestCase):
         self.proc.poll.return_value = None
         self.reply = b"READY-LIVE"
         self.started = threading.Event()
-        stamp = [(base + ".cvd", ()) for base in ("main", "daily", "bytecode")]
+        stamp = [(base + ".cvd", scanner.stamp(Path(__file__).stat())) for base in ("main", "daily", "bytecode")]
         self.database = stack.enter_context(patch.object(scanner, "database_stamp", return_value=stamp))
         stack.enter_context(patch.object(scanner, "_load_probe"))
 
@@ -283,7 +283,7 @@ class Channels(unittest.TestCase):
             self.blocked()
             self.q.submit(self.note, True, 12)
             self.assertEqual(self.receive(1), self.note.stat().st_ino)
-            self.database.return_value = [(name, (2,)) for name, _ in self.database.return_value]
+            self.database.return_value = [(name, scanner.stamp(self.note.stat())) for name, _ in self.database.return_value]
             self.peers[0].send(b"OK")
             self.until(lambda: self.q.current is None)
             self.assertEqual(self.launch.call_count, 1)

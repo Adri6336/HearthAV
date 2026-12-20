@@ -443,9 +443,12 @@ class Preflight(unittest.TestCase):
         self.tools.add(str(portable.ROOT / "hearth-engine"))
         directory = Path("/db")
 
+        from scanner import missing_definitions, stamp
+
         def report(worker, stamps):
             scanner = SimpleNamespace(database_directory=Mock(side_effect=[worker]),
-                                      database_stamp=Mock(side_effect=[stamps]))
+                                      database_stamp=Mock(side_effect=[stamps]),
+                                      missing_definitions=missing_definitions)
             with patch.dict(sys.modules, {"scanner": scanner}), patch.object(sys, "argv", ["portable"]), \
                     redirect_stdout(io.StringIO()) as output:
                 portable.main()
@@ -460,7 +463,7 @@ class Preflight(unittest.TestCase):
         self.assertIn("permissions", " ".join(denied["guidance"]))
         for names in ([], ["main.cvd", "bytecode.cvd"], ["main.cld", "daily.cvd", "bytecode.cld"]):
             with self.subTest(names=names):
-                result = report(directory, [(name, ()) for name in names])
+                result = report(directory, [(name, stamp(Path(__file__).stat())) for name in names])
                 self.assertEqual(result["databases"], names)
                 self.assertEqual("FreshClam" in " ".join(result["guidance"]), len(names) < 3)
                 self.assertIn("self-test", " ".join(result["guidance"]))
