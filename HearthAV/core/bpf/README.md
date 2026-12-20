@@ -2,7 +2,7 @@
 
 This is a guest-test candidate for x86-64 Linux. Keep the legacy sensor and file policy units stopped during unified guest tests. No host installation, BPF attachment, or external network is needed to build and test.
 
-See [daemon CPU and event coverage](RESOURCES.md) for the disconnected resource and ring overflow checks.
+See [daemon CPU and event coverage](RESOURCES.md) for the disconnected resource and ring overflow checks. The [HearthWall kernel guide](HEARTHWALL.md) covers its optional hooks, packet privacy, enforcement boundaries and disconnected Ethernet tests.
 
 ## Build and verify
 
@@ -14,7 +14,7 @@ cargo build --locked --offline -p hearth-bpf --features live --example plane-pro
 cargo build --locked --offline -p hearthd --features hearthd/live
 ```
 
-The tests parse the embedded ELF without loading it. The separate integration harness requires unprivileged QEMU TCG, e2fsprogs, static BusyBox, setpriv, a C compiler with static libc, and a trusted x86-64 guest kernel with ext4, virtio-blk, BTF, cgroup v2, BPF LSM and socket iterators. Supply the path to a trusted kernel in `KERNEL`. Use only locally built, trusted binaries as the harness resolves shared libraries with `ldd`. Each run boots a fresh snapshot with no network adapter or shared folders.
+The tests parse the embedded ELF without loading it. The separate integration harness requires unprivileged QEMU TCG, e2fsprogs, static BusyBox, setpriv, a C compiler with static libc, and a trusted x86-64 guest kernel with ext4, virtio-blk, BTF, cgroup v2, BPF LSM and socket iterators. Supply the path to a trusted kernel in `KERNEL`. Use only locally built, trusted binaries as the harness resolves shared libraries with `ldd`. Each run boots a fresh snapshot with no shared folders or network backend. Only the optional HearthWall Ethernet test adds an unconnected virtual adapter.
 
 ```sh
 python3 -I bpf/tests/guest.py --kernel "$KERNEL" --probe target/debug/examples/plane-probe
@@ -55,7 +55,7 @@ The combined run also attempts two overbroad network lists. Both datapaths must 
 
 ## Service restart and administrator recovery
 
-The packaged system unit requests a systemd descriptor store. PID 1 holds the current BPF links for a restart job, including an automatic restart after a process crash. The kernel retains the programs and their referenced maps as long as the links exist. The loader creates no bpffs files. Manual starts without this unit do not retain links after exit. No attachment survives a reboot. Safe mode and firewall-only mode do not submit a BPF generation.
+The packaged system unit requests a systemd descriptor store. PID 1 holds the shareable BPF links for a restart job, including an automatic restart after a process crash. The kernel retains the programs and their referenced maps as long as the links exist. The loader creates no bpffs files. Manual starts without this unit do not retain links after exit. No attachment survives a reboot. Safe mode and firewall-only mode do not submit a BPF generation.
 
 The manager receives native link descriptors under a name starting with `hearth-bpf-v1-`. Systemd 249 rejects direct `O_PATH` descriptors. To keep trusted inode identities alive, the same store also holds anonymous local datagram sockets with queued descriptor references. Each holds at most 160 references and has no named address or listening service. The incoming generation is checked against the manager-supplied name, link and program IDs from the kernel and a SHA-256 inventory of descriptor identities. This checks consistency. The root-controlled service unit and PID 1 are trusted. An inventory digest does not authenticate a package.
 
