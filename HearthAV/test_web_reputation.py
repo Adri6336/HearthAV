@@ -90,6 +90,53 @@ class SiteList(unittest.TestCase):
             self.assertEqual(web.status()["state"], "invalid")
             self.assertEqual(verify.call_count, 1)
 
+    def test_verifier_failure_is_not_missing_enrollment_and_recovers(self):
+        web.install(self.valid, enroll=True)
+        for problem in (FileNotFoundError("verifier"), subprocess.TimeoutExpired("fixture", 10)):
+            with self.subTest(error=type(problem).__name__), \
+                 patch.object(web.generation, "verify_signature", side_effect=problem):
+                self.assertEqual(web.status(), {"state": "invalid"})
+                self.assertNotIn("entries", json.loads(self.snapshot()))
+                self.assertIn("verifier", web.summary())
+        self.assertEqual(web.status()["state"], "ready")
+        self.assertEqual(json.loads(self.snapshot())["entries"], self.entries)
+
+    def test_local_guidance_and_empty_correction(self):
+        self.assertIn("setup", web.summary())
+        web.install(self.valid, enroll=True)
+        self.assertIn("unconfirmed", web.summary())
+        web.install(self.sign(number=4, entries=[]))
+        report = json.loads(self.snapshot())
+        self.assertEqual((report["state"], report["generation"], report["entries"]), ("ready", 4, []))
+        self.assertIn("empty", web.summary())
+        self.assertIn("unavailable", web.summary())
+        web.time.time.return_value = report["expires"]
+        self.assertIn("refresh", web.summary())
+        self.assertNotIn("entries", json.loads(self.snapshot()))
+
+    def test_update_guidance_when_the_existing_list_is_missing(self):
+        from contextlib import redirect_stderr
+        from types import SimpleNamespace
+        error = io.StringIO()
+        with patch.object(web.sys, "stdin", SimpleNamespace(buffer=io.BytesIO(self.valid))), redirect_stderr(error):
+            self.assertEqual(web.main(["update"]), 2)
+        self.assertIn("restore", error.getvalue().lower())
+        self.assertNotIn(str(self.root), error.getvalue())
+        self.assertFalse(self.active.exists())
+
+    def test_native_disconnect_reports_failed_delivery(self):
+        class Interrupted(io.BytesIO):
+            def write(self, data):
+                raise BrokenPipeError("fixture disconnected")
+
+        class Short(io.BytesIO):
+            def write(self, data):
+                return super().write(data[:8])
+
+        for sink in (Interrupted(), Short()):
+            with self.subTest(sink=type(sink).__name__):
+                self.assertEqual(web.native(io.BytesIO(frame(b'"snapshot"')), sink), 2)
+
     def test_replacement_and_correction(self):
         web.install(self.valid, enroll=True)
         for stale in [self.valid, self.sign(number=2), self.sign(number=4, issued=9999)]:
