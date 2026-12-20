@@ -102,6 +102,7 @@ _libc.inotify_rm_watch.argtypes = (ctypes.c_int, ctypes.c_int)
 # Timing, capacity & statistical constants
 STATE_FILE = "deception.json"
 KEY_FILE = "deception.key"
+MAX_STATE_BYTES = 262144
 COLD_AGE_SECONDS = 30 * 86400
 MAX_COLD_REAL = 48
 MAX_CANDIDATES = 4096
@@ -674,32 +675,36 @@ def _safe_write_private(path: Path, data: bytes, mode: int = 0o600) -> None:
         os.replace(name, path)
 
 
-def _safe_read_private(path: Path, limit: int = 262144) -> bytes:
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+def _safe_read_private(path: Path, limit: int = MAX_STATE_BYTES) -> bytes:
+    import guard
+    mode = stat.S_IMODE(path.lstat().st_mode)
+    if mode & 0o077:
+        raise ValueError("Unsafe private deception state file")
+    return guard.read_file(path, limit, os.getuid(), mode)
+
+
+def _stored_key(state_dir: Path) -> bytes | None:
     try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1 or st.st_mode & 0o077:
-            raise ValueError("Unsafe private deception state file")
-        if st.st_size > limit:
-            raise ValueError("Oversized private deception state file")
-        data = os.pread(fd, limit + 1, 0)
-        if len(data) != st.st_size:
-            raise ValueError("Unstable private deception state file")
-        return data
-    finally:
-        os.close(fd)
+        raw = _safe_read_private(state_dir / KEY_FILE, 128)
+    except FileNotFoundError:
+        if os.path.lexists(state_dir / STATE_FILE):
+            raise ValueError("The existing intrusion trap inventory is missing its verification key.") from None
+        return None
+    if len(raw) != 32:
+        raise ValueError("The intrusion trap verification key needs review.")
+    return raw
 
 
 def _ensure_host_key(state_dir: Path) -> bytes:
-    key_path = state_dir / KEY_FILE
-    try:
-        raw = _safe_read_private(key_path, 128)
-        if len(raw) == 32:
-            return raw
-    except FileNotFoundError:
-        pass
+    existing = _stored_key(state_dir)
+    if existing is not None:
+        return existing
+    state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = state_dir / KEY_FILE
     key = secrets.token_bytes(32)
-    _safe_write_private(key_path, key, 0o600)
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_CLOEXEC | os.O_NOFOLLOW, 0o600)
+    with _new_file(fd, str(path), key, 0o600):
+        os.fsync(fd)
     return key
 
 
@@ -707,7 +712,13 @@ def _save_manifest(state_dir: Path, key: bytes, payload: dict) -> None:
     body = json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
     mac = hmac.new(key, body, hashlib.sha256).hexdigest()
     envelope = json.dumps({"v": 1, "mac": mac, "data": payload}, ensure_ascii=True, sort_keys=True).encode("ascii")
-    _safe_write_private(state_dir / STATE_FILE, envelope, 0o600)
+    if len(envelope) > MAX_STATE_BYTES:
+        raise ValueError("The intrusion trap inventory is too large.")
+    path = state_dir / STATE_FILE
+    with suppress(FileNotFoundError):
+        if _safe_read_private(path) == envelope:
+            return
+    _safe_write_private(path, envelope, 0o600)
 
 
 def _load_manifest(state_dir: Path, key: bytes) -> dict | None:
@@ -715,14 +726,17 @@ def _load_manifest(state_dir: Path, key: bytes) -> dict | None:
         raw = _safe_read_private(state_dir / STATE_FILE)
         env = json.loads(raw.decode("ascii"))
         if not isinstance(env, dict) or env.get("v") != 1 or not isinstance(env.get("data"), dict):
-            return None
+            raise ValueError
         body = json.dumps(env["data"], ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
         expected = hmac.new(key, body, hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(str(env.get("mac", "")), expected):
-            return None
+        mac = env.get("mac")
+        if not isinstance(mac, str) or not mac.isascii() or not hmac.compare_digest(mac, expected):
+            raise ValueError
         return env["data"]
-    except (FileNotFoundError, OSError, ValueError, json.JSONDecodeError):
+    except FileNotFoundError:
         return None
+    except (ValueError, RecursionError):
+        raise ValueError("The intrusion trap inventory could not be verified. Review the saved state.") from None
 
 
 @contextmanager
@@ -923,10 +937,10 @@ def cleanup(state_dir: Path | None = None, *, only: set | None = None) -> int:
     import scanner as _sc
     state_dir = Path(state_dir) if state_dir is not None else _sc.STATE
     try:
-        key = _safe_read_private(state_dir / KEY_FILE, 128)
-    except (FileNotFoundError, OSError, ValueError):
+        key = _stored_key(state_dir)
+        manifest = _load_manifest(state_dir, key) if key is not None else None
+    except (OSError, ValueError):
         return 0
-    manifest = _load_manifest(state_dir, key)
     if not manifest:
         return 0
     removed = 0
@@ -1263,7 +1277,7 @@ class DeceptionManager:
                     item["sha256"] = digest
             except (OSError, ValueError):
                 continue
-        with suppress(OSError):
+        with suppress(OSError, ValueError):
             _save_manifest(self.state_dir, self.key, self.manifest)
 
     def select_fds(self) -> list[int]:

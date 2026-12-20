@@ -128,6 +128,50 @@ class DecoySafety(unittest.TestCase):
         self.assertFalse(list((home/".ssh").glob("id_*")))
         self.assertFalse((state/d.STATE_FILE).exists())
 
+    def test_private_file_type_is_checked_before_read_open(self):
+        special = self.state/"fixture"
+        os.mkfifo(special, 0o600)
+        real_open = os.open
+
+        def checked_open(path, flags, *args, **kwargs):
+            if Path(path) == special:
+                self.assertTrue(flags & os.O_PATH)
+            return real_open(path, flags, *args, **kwargs)
+
+        with patch.object(os, "open", side_effect=checked_open), self.assertRaises(ValueError):
+            d._safe_read_private(special)
+
+    def test_bad_existing_state_is_preserved_for_review(self):
+        for issue in ("missing key", "short key", "changed key", "malformed state"):
+            with self.subTest(issue=issue):
+                home = self.home/issue
+                state = self.state/issue
+                home.mkdir()
+                d.provision(home, state)
+                key = state/d.KEY_FILE
+                if issue == "missing key":
+                    key.unlink()
+                elif issue == "short key":
+                    key.write_bytes(b"short")
+                elif issue == "changed key":
+                    key.write_bytes(b"0"*32)
+                else:
+                    (state/d.STATE_FILE).write_bytes(b"incomplete")
+                before = {p: p.read_bytes() for p in state.iterdir()}
+                with self.assertRaises(ValueError):
+                    d.provision(home, state)
+                saved = home/"retired"
+                saved.write_bytes(b"inert")
+                with self.assertRaises(ValueError):
+                    d.retire_credential(saved, state)
+                self.assertEqual(d.cleanup(state), 0)
+                self.assertEqual({p: p.read_bytes() for p in state.iterdir()}, before)
+                self.assertEqual(len(list((home/".ssh").glob("id_*"))), 1)
+
+    def test_repeated_provision_does_not_republish_unchanged_state(self):
+        with patch.object(d, "_safe_write_private", side_effect=AssertionError("redundant write")):
+            self.assertEqual(d.provision(self.home, self.state), self.manifest)
+
     def test_listen_failure_retires_only_own_socket(self):
         tcp, unix = Mock(), Mock()
         tcp.listen.side_effect = unix.listen.side_effect = OSError("simulated listen failure")
