@@ -171,27 +171,75 @@ _REMOTE_FETCH_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
 )
 _URL_LITERAL_RE = re.compile(r"https?://[A-Za-z0-9._:/?%&=#~-]{4,200}")
 
+
+class LiteralPattern:
+    """Search for branches that start with a fixed, case-sensitive word.
+
+    Generate the regular expression and its candidate positions from the same
+    words. Only zero-width tests may precede them. Keep the whole string for
+    lookbehind and Unicode boundaries, including at the edge of a match.
+    """
+
+    def __init__(self, *branches: tuple[str, str | tuple[str, ...], str]):
+        words = []
+        patterns = []
+        for boundary, literals, suffix in branches:
+            if boundary not in ("", r"\b", r"(?<![A-Za-z0-9_.])", r"(?<![A-Za-z0-9_.-])"):
+                raise ValueError("Expected a zero-width prefix check")
+            group = (literals,) if isinstance(literals, str) else literals
+            if not group or not all(group):
+                raise ValueError("Empty literal")
+            words.extend(group)
+            options = "|".join(re.escape(word) for word in group)
+            patterns.append(f"{boundary}(?:{options})(?:{suffix})")
+        if not words:
+            raise ValueError("Expected at least one branch")
+        self._words = tuple(dict.fromkeys(words))
+        self._pattern = re.compile("|".join(patterns))
+
+    def search(self, text: str) -> re.Match[str] | None:
+        if len(text) < 1024:
+            return self._pattern.search(text)
+        best = None
+        attempts = 16
+        for word in self._words:
+            pos = text.find(word)
+            while pos >= 0 and (best is None or pos < best.start()):
+                match = self._pattern.match(text, pos)
+                if match:
+                    best = match
+                    break
+                attempts -= 1
+                if not attempts:
+                    return self._pattern.search(text)
+                pos = text.find(word, pos + 1)
+        return best
+
+
 # 3. DECODE_TRANSFORM
-_DECODE_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
+_DECODE_PATTERNS: tuple[tuple[str, str, re.Pattern[str] | LiteralPattern], ...] = (
     ("b64decode", "b64decode", re.compile(r"\b(?:urlsafe_)?b64decode\s{0,4}\(")),
     ("b32decode", "b32decode", re.compile(r"\bb32decode\s{0,4}\(")),
     ("b85decode", "b85decode", re.compile(r"\bb85decode\s{0,4}\(")),
     ("a85decode", "a85decode", re.compile(r"\ba85decode\s{0,4}\(")),
-    ("base64_cli", "base64", re.compile(r"(?<![A-Za-z0-9_.-])base64\s{1,4}(?:-d|--decode|-D)\b|\|\s{0,4}base64(?![A-Za-z0-9_])")),
+    ("base64_cli", "base64", LiteralPattern(
+        (r"(?<![A-Za-z0-9_.-])", "base64", r"\s{1,4}(?:-d|--decode|-D)\b"),
+        ("", "|", r"\s{0,4}base64(?![A-Za-z0-9_])"),
+    )),
     ("base64_decode", "base64_decode", re.compile(r"\bbase64_decode\s{0,4}\(")),
     ("Base64.decode64", "decode64", re.compile(r"\bBase64\.(?:strict_|urlsafe_)?decode64\b")),
     ("FromBase64String", "frombase64string", re.compile(r"\bFromBase64String\s{0,4}\(", re.IGNORECASE)),
     ("Buffer.from_decode", "buffer.from", re.compile(r"\bBuffer\.from\([^)\n]{1,120}['\"](?:base64|hex)['\"]")),
     ("fromhex", "fromhex", re.compile(r"\bfromhex\s{0,4}\(")),
     ("hex2bin", "hex2bin", re.compile(r"\bhex2bin\s{0,4}\(")),
-    ("pack_H*", "h*", re.compile(r"\bpack\s{0,4}\(\s{0,4}['\"]H\*['\"]")),
-    ("pack_C*", "pack(", re.compile(r"\bpack\s{0,4}\(\s{0,4}['\"][CcUu]\*['\"]")),
-    ("map_chr", "chr", re.compile(r"\bmap\s{1,4}(?:\{[^}\n]{0,24})?chr\b")),
-    ("string.char", "string.char", re.compile(r"\bstring\.char\s{0,4}\(")),
-    ("atob", "atob", re.compile(r"(?<![A-Za-z0-9_.])atob\s{0,4}\(")),
+    ("pack_H*", "h*", LiteralPattern((r"\b", "pack", r"\s{0,4}\(\s{0,4}['\"]H\*['\"]"))),
+    ("pack_C*", "pack(", LiteralPattern((r"\b", "pack", r"\s{0,4}\(\s{0,4}['\"][CcUu]\*['\"]"))),
+    ("map_chr", "chr", LiteralPattern((r"\b", "map", r"\s{1,4}(?:\{[^}\n]{0,24})?chr\b"))),
+    ("string.char", "string.char", LiteralPattern((r"\b", "string.char", r"\s{0,4}\("))),
+    ("atob", "atob", LiteralPattern((r"(?<![A-Za-z0-9_.])", "atob", r"\s{0,4}\("))),
     ("str_rot13", "str_rot13", re.compile(r"\bstr_rot13\s{0,4}\(")),
     ("rot13_codec", "rot", re.compile(r"['\"]rot_?13['\"]", re.IGNORECASE)),
-    ("tr_caesar", "tr ", re.compile(r"\btr\s{1,4}['\"]?[a-zA-Z]-[a-zA-Z]['\"]?\s{1,4}['\"]?[a-zA-Z]-[a-zA-Z][a-zA-Z]-[a-zA-Z]")),
+    ("tr_caesar", "tr ", LiteralPattern((r"\b", "tr", r"\s{1,4}['\"]?[a-zA-Z]-[a-zA-Z]['\"]?\s{1,4}['\"]?[a-zA-Z]-[a-zA-Z][a-zA-Z]-[a-zA-Z]"))),
     ("data_uri_js_b64", "data:", re.compile(r"data:(?:text|application)/javascript[^'\"`\s]{0,32};base64,", re.IGNORECASE)),
     ("gzinflate", "gzinflate", re.compile(r"\bgzinflate\s{0,4}\(")),
     ("gzuncompress", "gzuncompress", re.compile(r"\bgzuncompress\s{0,4}\(")),
@@ -212,17 +260,17 @@ _DECODE_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
 _LINE_XOR_FOR_RE = re.compile(r"\bfor\s+[A-Za-z_][A-Za-z0-9_]{0,16}\s+in\s+(?:range\s*\(|[A-Za-z_])")
 
 # 4. DYNAMIC_EXEC
-_STRONG_EXEC_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
-    ("eval(", "eval", re.compile(r"(?<![A-Za-z0-9_.])eval\s{0,4}\(")),
-    ("exec(", "exec", re.compile(r"(?<![A-Za-z0-9_.])exec\s{0,4}\(")),
+_STRONG_EXEC_PATTERNS: tuple[tuple[str, str, re.Pattern[str] | LiteralPattern], ...] = (
+    ("eval(", "eval", LiteralPattern((r"(?<![A-Za-z0-9_.])", "eval", r"\s{0,4}\("))),
+    ("exec(", "exec", LiteralPattern((r"(?<![A-Za-z0-9_.])", "exec", r"\s{0,4}\("))),
     ("os.system", "os.system", re.compile(r"\bos\.system\s{0,4}\(")),
     ("os.execve", "os.exec", re.compile(r"\bos\.exec(?:ve|v|vp|vpe|l|le|lp)\s{0,4}\(")),
     ("child_process", "child_process", re.compile(r"\bchild_process\b")),
     ("io.popen", "io.popen", re.compile(r"\bio\.popen\s{0,4}\(")),
     ("os.execute", "os.execute", re.compile(r"\bos\.execute\s{0,4}\(")),
-    ("system(", "system", re.compile(r"(?<![A-Za-z0-9_.])system\s{0,4}\(")),
+    ("system(", "system", LiteralPattern((r"(?<![A-Za-z0-9_.])", "system", r"\s{0,4}\("))),
     ("passthru(", "passthru", re.compile(r"(?<![A-Za-z0-9_.])(?:passthru|shell_exec|proc_open)\s{0,4}\(")),
-    ("new_Function", "function(", re.compile(r"\bnew\s{1,4}Function\s{0,4}\(")),
+    ("new_Function", "function(", LiteralPattern((r"\b", "new", r"\s{1,4}Function\s{0,4}\("))),
     ("Invoke-Expression", "invoke-expression", re.compile(r"\bInvoke-Expression\b", re.IGNORECASE)),
     ("Command::new", "command::new", re.compile(r"\bCommand::new\s{0,4}\(")),
     ("Runtime.getRuntime", "runtime.getruntime", re.compile(r"\bRuntime\.getRuntime\b")),
@@ -389,10 +437,12 @@ _PERSIST_SUSP_CONTEXT_RE = re.compile(
 )
 
 # 7. DESTRUCTIVE_CRYPTO (all 3 sub-primitives required; Python/Ruby/Node/Perl generalized)
-_FS_WALK_RE = re.compile(
-    r"\bos\.walk\s{0,4}\(|\.(?:r)?glob\s{0,4}\(|\bDir\.glob\s{0,4}\(|\bFind\.find\s{0,4}\("
-    r"|\bfind\s{1,4}[^\n]{1,80}-type\s{1,4}f\b"
-    r"|\bFile::Find\b|\bfs\.(?:promises\.)?readdir(?:Sync)?\s{0,4}\(|\breaddirSync\s{0,4}\("
+_FS_WALK_RE = LiteralPattern(
+    (r"\b", ("os.walk", "Dir.glob", "Find.find", "readdirSync"), r"\s{0,4}\("),
+    ("", (".glob", ".rglob"), r"\s{0,4}\("),
+    (r"\b", "find", r"\s{1,4}[^\n]{1,80}-type\s{1,4}f\b"),
+    (r"\b", "File::Find", r"\b"),
+    (r"\b", "fs.", r"(?:promises\.)?readdir(?:Sync)?\s{0,4}\("),
 )
 _CRYPTO_CLASSIC_RE = re.compile(
     r"\.encrypt\s{0,4}\(|\bFernet\s{0,4}\(|\bAES\.new\s{0,4}\(|\bChaCha20\b|\bCrypto\.Cipher\b|\bcryptography\.fernet\b"
