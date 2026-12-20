@@ -1,0 +1,27 @@
+{
+  "modules": [
+    {
+      "hearthprobe_acg": "0f509e272bab0bb7359879f59789f1a754d6ab0da034dd34325559dab49c00a8",
+      "hearthprobe_ml": "ba38af1d084247f44121a4de9cfc6065a5edba010ef26670cdd5f3ad8f297bd9"
+    },
+    {
+      "hearthprobe_acg": "8f85d4f5c89d15c24c072de66c6bde20da93b799345439d95de7583d132743e1",
+      "hearthprobe_ml": "754200889e6a9ff56fdfc7bbef300e91c65117b2240a35efbe5b135f8fbe4627"
+    }
+  ],
+  "packages": {
+    "counts": {
+      "bin": 900,
+      "docs": 900,
+      "python": 900
+    },
+    "ordered_contents_sha256": "372af0810015480c4bdc9cf1c0b1b20fc688116ff647deb8a3b9cde2b2277d53"
+  },
+  "patterns": {
+    "negative": 12071,
+    "positive": 2185,
+    "seed": 20261220,
+    "text_ratios": 5000,
+    "variants": 15
+  }
+}
