@@ -30,3 +30,8 @@ Exercise each installer as an ordinary user. Keep generated files in disposable 
 ### P12 — critical setup failure
 
 The integration team observed a scanner-test failure on a new Ubuntu 24.04.5 guest with the baseline source-built installer whose SHA-256 starts with `1799d195`. Local inspection confirmed that `desktop.ICON` exists while `desktop.GdkPixbuf` does not. The shared GTK module imports the image loader. Both native and SteamOS use the same setup check, so this exception prevents both from reaching the scanner self-test. The previous 36 tests mocked the entire subprocess. Execute the actual check against a staged desktop without a display, load the actual SVG, require the current-definition engine test, and confirm failure if the SVG is missing.
+
+### Changes while setup waits
+
+- **P13, high.** Editing the user monitor unit at the removal confirmation left a unit in place but removed the application, without any service command. Require the expected file before stopping and again before unlinking it. On independent edits stop maintenance without replacing the local unit.
+- **P14, high.** Editing the menu launcher while the final administrator operation was pending caused rollback to replace that local edit with stale bytes. Record which launcher was actually published, preserve independent changes, and restore the previous application and monitor on failure.
