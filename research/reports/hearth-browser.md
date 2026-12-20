@@ -51,3 +51,7 @@ A disconnected synthetic native sink raised an uncaught broken-pipe exception. A
 ### BR5 progress controls
 
 An economy step with a simulated directory of 120 already-removed entries completed all 120 metadata attempts, exceeding the intended 32-unit step bound. The same occurred for 120 permission errors. These branches skipped the generator’s progress point entirely. A separate combination of 48 code files and 12 native registrations exceeded a 96-unit ordinary step with the time guard held constant because each eligible file consumed two yields. Require one unit per encountered entry, including metadata errors and ignored items. Preserve the policy of skipping vanished entries without inventing a coverage error. Retain the existing five-millisecond soft target and 32/96 limits.
+
+### BR1 final review
+
+A fabricated four-file checkpoint with 64-character placeholders outside the local digest alphabet passed length-only validation. On restart the observer reported four false changes and full coverage. A separate schema error on an otherwise healthy empty profile remained partial across two passes in the first recovery implementation. Validate the expected lowercase digest format for keys and values, distinguish invalid reference data from an incomplete inventory and allow a complete empty traversal to rebuild a malformed reference. Temporary disk read errors must still preserve existing data.
