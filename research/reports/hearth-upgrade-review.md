@@ -28,3 +28,7 @@ The [integration journal](hearth-audit.md) records actual core storage failures 
 ### U6 additional control before correcting service recovery
 
 At `77ae7fe`, the expanded 24-case control failed six times. Both versions of the service were left off after a failed stop on update and removal. In two separate cases setup recreated a unit removed independently during the stop attempt. Distinguish a missing file after setup’s own successful unlink from a file that vanished before that operation. Test an independently replaced but byte-identical file as well as modified contents, incomplete state, a different configured unit path, local overrides and a command that fails before changing anything.
+
+### U2 stronger readback control
+
+The 107-test group passed at `5cf4563`. An additional deliberately inconsistent writer returned the full requested count after writing only the first three bytes. The new cleanup predicate identified those bytes as the expected prefix but also let the short icon pass the success test. This is synthetic fault injection, with no evidence that an ordinary Linux write reports a false count. Require the complete length and bytes for publication. Only cleanup may accept a matching shorter prefix.
