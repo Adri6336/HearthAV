@@ -230,6 +230,7 @@ static void agent(void) {
     }
     assert(0 && "no release");
 }
+enum { ADMIN_REPLY = 2049 };
 static const char *admin(const char *command) {
     assert(!getuid());
     int fd=socket(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0);
@@ -237,9 +238,10 @@ static const char *admin(const char *command) {
     assert(fd>=0 && !connect(fd,(struct sockaddr *)&addr,sizeof(addr)));
     size_t n=strlen(command);
     assert(send(fd,command,n,MSG_NOSIGNAL)==(ssize_t)n);
-    static char reply[1025];
+    static char reply[ADMIN_REPLY];
     memset(reply,0,sizeof(reply));
-    assert(recv(fd,reply,sizeof(reply)-1,0)>0);
+    ssize_t received=recv(fd,reply,sizeof(reply)-1,MSG_TRUNC);
+    assert(received>0 && (size_t)received<sizeof(reply));
     close(fd);
     if (!strncmp(reply,"refused ",8)) fprintf(stderr,"%s\n",reply);
     return reply;
@@ -455,7 +457,7 @@ static void udp_pairing(void) {
 // The reply/DHCP checks and per-process polls remain required.
 static void udp_load(int preview,unsigned before_count) {
     enum { ACTORS=8, FLOWS=64 };
-    char before[1025];
+    char before[ADMIN_REPLY];
     strcpy(before,admin("delivery"));
     pid_t workers[ACTORS];
     for(int i=0;i<ACTORS;i++) {
@@ -490,6 +492,8 @@ static void udp_load(int preview,unsigned before_count) {
     }
     fprintf(stderr,"UDP load baseline: %s\nUDP load output: %s\n",before,after);
     assert(DELTA("udp_candidates")==attempts && DELTA("udp_matched")==attempts);
+    assert(DELTA("udp_output")==attempts && DELTA("udp_returned")==attempts);
+    assert(!DELTA("udp_store_fail") && !DELTA("udp_overflow") && !DELTA("udp_lost"));
     assert(!DELTA("all_ring_drops") && !DELTA("udp_expired") && !DELTA("udp_changed"));
     if(preview) {
         assert(DELTA("preview_packet")==attempts && DELTA("preview_queued")==attempts);
@@ -637,6 +641,8 @@ static void delivery_check(const char *before,int stacks,int preview) {
     const char *after=admin("delivery");
     fprintf(stderr,"%s delivery: %s\n",preview?"preview":"strict",after);
 #define DELTA(key) (metric(after,"\"" key "\":")-metric(before,"\"" key "\":"))
+    assert(DELTA("udp_output")==3ULL*stacks && DELTA("udp_returned")==3ULL*stacks);
+    assert(!DELTA("udp_store_fail") && !DELTA("udp_overflow") && !DELTA("udp_lost"));
     if(preview) {
         unsigned long long attempts=1+5*stacks;
         assert(DELTA("preview_socket")==attempts-3*stacks && DELTA("preview_packet")==3ULL*stacks);
@@ -673,7 +679,7 @@ static void profile_trial(const char *profile) {
     assert(!strncmp(reply,"pending ",8) && strlen(reply)==72);
     n=snprintf(rollback,sizeof(rollback),"rollback %s",reply+8);
     assert(n>0 && (size_t)n<sizeof(rollback));
-    char before[1025];
+    char before[ADMIN_REPLY];
     strcpy(before,admin("delivery"));
     pid_t child=fork();
     assert(child>=0);
