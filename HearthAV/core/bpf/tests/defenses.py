@@ -176,7 +176,7 @@ echo HEARTH_DEFENSES_RETAINED_PASS
 """
 
 
-def stage(root, lsm, *, managed=False, handover=False, reboots=False):
+def stage(root, lsm, *, managed=False, handover=False, reboots=False, checks=CHECKS):
     here = Path(__file__).resolve().parent
     target = root/"usr/lib/systemd/system/hearth-gate.service"
     shutil.copy(here.parents[1]/"system/hearth-gate.service", target)
@@ -211,10 +211,10 @@ def stage(root, lsm, *, managed=False, handover=False, reboots=False):
     assert script.count(start) == 1
     script = script.replace("journalctl -a", "journalctl -u hearth-gate.service -a").replace(start, PREPARE+start)
     if reboots:
-        for tag, checks in (("COLD_PENDING_PASS", ACTIVE), ("COLD_SAFE_PASS", SAFE), ("COLD_RESTORE_PASS", ACTIVE)):
+        for tag, probe in (("COLD_PENDING_PASS", ACTIVE), ("COLD_SAFE_PASS", SAFE), ("COLD_RESTORE_PASS", ACTIVE)):
             marker = "echo "+tag
             assert script.count(marker) == 1
-            script = script.replace(marker, checks+marker)
+            script = script.replace(marker, probe+marker)
     elif handover:
         for tag in ("CRASH_HANDOVER_PASS", "CLEAN_HANDOVER_PASS"):
             marker = "echo "+tag
@@ -231,5 +231,5 @@ def stage(root, lsm, *, managed=False, handover=False, reboots=False):
         script = script.replace(ready, MANAGED+ready)
     else:
         assert script.count(stop) == 1
-        script = script.replace(stop, CHECKS.replace("$plane", "lsm" if lsm else "cgroup")+stop)
+        script = script.replace(stop, checks.replace("$plane", "lsm" if lsm else "cgroup")+stop)
     check.write_text(script)

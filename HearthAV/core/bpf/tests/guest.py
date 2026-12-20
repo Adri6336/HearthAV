@@ -316,6 +316,8 @@ def main():
                              help="test the privileged part of a matching local desktop installer in the guest")
     parser.add_argument("--upgrade-from", type=Path, metavar="RUN", help="start the setup guest with a pre-Gate edition")
     parser.add_argument("--nft", type=Path, default=Path("/usr/sbin/nft"), help="trusted nft for the setup guest")
+    persistence.add_argument("--defense-soak", type=int, metavar="MINUTES",
+                             help="repeat local shadow launches and connections with hourly restarts (1 to 1440 minutes)")
     persistence.add_argument("--handover", action="store_true", help="test crash and clean restart, then admin stop")
     persistence.add_argument("--recovery", type=Path, metavar="BINARY", help="test start limit and recovery unit")
     parser.add_argument("--instruction-clock", action="store_true",
@@ -341,6 +343,10 @@ def main():
         parser.error("--setup-bundle needs a separate --systemd --firewall daemon guest")
     if args.upgrade_from and not args.setup_bundle:
         parser.error("--upgrade-from requires --setup-bundle")
+    if args.defense_soak is not None and not 1 <= args.defense_soak <= 1440:
+        parser.error("--defense-soak accepts 1 through 1440 minutes")
+    if args.defense_soak and (not args.defenses or not args.firewall or args.no_bpf_lsm or args.controls):
+        parser.error("--defense-soak needs --defenses and an LSM --systemd --firewall guest")
     if args.gate_lifecycle and (not args.defenses or args.firewall or args.no_bpf_lsm):
         parser.error("--gate-lifecycle needs --defenses and a separate LSM guest without --firewall")
     if args.defenses and (not args.systemd or not (args.firewall or args.gate_lifecycle)
@@ -485,8 +491,13 @@ def main():
             boots = runpy.run_path(str(Path(__file__).with_name("reboots.py")))
             boots["stage"](root)
         if args.defenses:
-            runpy.run_path(str(Path(__file__).with_name("defenses.py")))["stage"](
-                root, not args.no_bpf_lsm, managed=bool(args.controls), handover=args.handover, reboots=args.reboots)
+            defenses = runpy.run_path(str(Path(__file__).with_name("defenses.py")))
+            if args.defense_soak:
+                soak = runpy.run_path(str(Path(__file__).with_name("defense_soak.py")))
+                defenses["stage"](root, True, checks=soak["checks"](args.defense_soak))
+            else:
+                defenses["stage"](root, not args.no_bpf_lsm, managed=bool(args.controls),
+                                  handover=args.handover, reboots=args.reboots)
             if args.gate_lifecycle:
                 runpy.run_path(str(Path(__file__).with_name("gate_lifecycle.py")))["stage"](root)
         if args.setup_bundle:
@@ -520,6 +531,8 @@ def main():
         timeout = 510 if extended else 240
         if args.setup_bundle or args.defenses:
             timeout = 1200 if args.setup_bundle else 800
+        if args.defense_soak:
+            timeout += args.defense_soak * 65
         try:
             result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     stdin=subprocess.DEVNULL, env=dict(os.environ,TMPDIR=folder), timeout=timeout)
@@ -542,6 +555,8 @@ def main():
         if args.gate_lifecycle:
             if "HEARTH_GATE_LIFECYCLE_PASS" not in text.splitlines():
                 raise SystemExit("Execution scanner lifecycle verification failed")
+        elif args.defense_soak:
+            soak["verify"](text, args.defense_soak)
         elif args.defenses and (args.controls or args.handover):
             if "HEARTH_DEFENSES_RETAINED_PASS" not in text.splitlines():
                 raise SystemExit("Retained defenses verification failed")

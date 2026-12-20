@@ -93,6 +93,17 @@ python3 -I bpf/tests/guest.py --kernel "$KERNEL" --daemon target/release/hearthd
 
 Expect `HEARTH_DEFENSES_PASS` and `HEARTH_DAEMON_PASS`. Repeat with `--no-bpf-lsm` for the fallback. Use `--handover` and `--reboots` in separate runs for process failure and recovery boots. The instruction clock makes functional guest checks repeatable. Use normal timing for the separate [Gate lifecycle](HEARTHGATE.md#developer-checks) and [Ethernet and socket](core/bpf/HEARTHWALL.md#disconnected-guest-verification) probes. These tests do not establish physical-machine latency, detection rates or performance under sustained load.
 
+### Check repeated activity and restarts
+
+Use a separate LSM guest with both components in shadow. The command below covers one hourly restart. The harness accepts 1 to 1,440 minutes and excludes restart time from the observation window. Allow additional time for the kernel verifier.
+
+```sh
+python3 -I bpf/tests/guest.py --kernel "$KERNEL" --daemon target/release/hearthd \
+    --systemd --firewall "$MODULES" --defenses target/release --defense-soak 61
+```
+
+Every minute the guest launches a clean file twice and a harmless client once. The client sends a greeting across a loopback connection. The harness checks the Gate counts, cache reuse, Wall attribution and correlation, service identity, kernel drops, retained links and open descriptors. It also samples resident memory and checks the 128 MiB daemon target. An unexpected restart, lost scan or missing sample fails the run. Look for `HEARTH_DEFENSE_SOAK_PASS`. These are periodic samples from one account. They do not capture transient peaks or a mixed production workload. Adding `--instruction-clock` accelerates guest time for functional testing only.
+
 ### Verify the packaged installer
 
 For a locally built core stage and its matching installer, set `STAGE`, `BUNDLE` and `NFT` to absolute paths. Use a trusted x86-64 nft executable with its runtime libraries available to the harness. Optionally add `--upgrade-from "$PRIOR"` for an independently verified previous installer.
