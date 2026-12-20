@@ -53,6 +53,8 @@ class Browser:
         self.home = Path(home)
         self.emit, self.submit = emit, submit
         self.checkpoint = None
+        self.dirty = False
+        self.retry = set()
         self.iterator = None
         self.next_at = 0
         self.status = {"state": "pending", "files": 0, "gaps": 0}
@@ -141,8 +143,33 @@ class Browser:
                     else:
                         self.gaps += 1
 
+    def save_inventory(self, current):
+        self.retry.clear()
+        if self.gaps:
+            if self.checkpoint is None and not current:
+                return
+            # An incomplete walk cannot establish that an unseen file was
+            # removed. Prioritize current observations within the existing cap.
+            for key, previous in (self.checkpoint or {}).items():
+                if len(current) >= MAX_FILES:
+                    break
+                if key not in current:
+                    current[key] = previous
+                    self.retry.add(key)
+        # Keep the latest comparison in memory on storage failure and retry
+        # writing it, without reporting each change again on the next pass.
+        if self.dirty or self.checkpoint != current:
+            self.checkpoint = current
+            try:
+                events.save(CHECKPOINT, current)
+                self.dirty = False
+            except OSError:
+                self.dirty = True
+                self.gaps += 1
+
     def check(self):
         self.entries = self.gaps = 0
+        read_error = False
         if self.checkpoint is None:
             try:
                 previous = preferences.private_json(CHECKPOINT, 640000)
@@ -152,7 +179,11 @@ class Browser:
                 self.checkpoint = previous
             except FileNotFoundError:
                 pass
-            except (ValueError, OSError, RecursionError):
+            except OSError:
+                # Do not overwrite an existing reference we could not read.
+                read_error = True
+                self.gaps += 1
+            except (ValueError, RecursionError):
                 self.gaps += 1
         current = {}
         try:
@@ -180,9 +211,9 @@ class Browser:
                             if st.st_size > MAX_MANIFEST or cached == partial:
                                 self.gaps += 1
                         if unchanged:
-                            current[key] = cached
-                            if self.force_scan:
+                            if self.force_scan or key in self.retry:
                                 self.submit(path, False, st.st_size)
+                            current[key] = cached
                             continue
                         if kind == "manifest" and st.st_size <= MAX_MANIFEST:
                             data = os.pread(fd, st.st_size, 0)
@@ -206,16 +237,13 @@ class Browser:
                     self.gaps += 1
         except OverflowError:
             pass
-        self.force_scan = False
-        if self.checkpoint != current:
-            try:
-                events.save(CHECKPOINT, current)
-                self.checkpoint = current
-            except OSError:
-                self.gaps += 1
+        self.force_scan = read_error
+        observed = len(current)
+        if not read_error:
+            self.save_inventory(current)
         if self.gaps:
             self.emit("error", "Browser extensions", PARTIAL)
-        self.status = dict(state="partial" if self.gaps else "observed", files=len(current),
+        self.status = dict(state="partial" if self.gaps else "observed", files=observed,
                            gaps=self.gaps, completed=int(time.time()))
 
     def step(self, enabled, now, economy):
