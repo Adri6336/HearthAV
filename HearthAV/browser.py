@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import stat
 import time
 
@@ -24,7 +23,6 @@ SENSITIVE = {"cookies", "nativeMessaging", "webRequestBlocking", "debugger", "pr
              "clipboardRead", "management", "downloads.open", "history"}
 WIDE = {"<all_urls>", "*://*/*", "https://*/*", "http://*/*"}
 CHECKPOINT = "browser-v1.json"
-DIGEST = re.compile(r"[0-9a-f]{64}")
 MAX_FILES, MAX_ENTRIES = 4096, 30000
 MAX_MANIFEST = 256 * 1024
 
@@ -209,15 +207,21 @@ class Browser:
                 self.gaps += 1
 
     def check(self):
-        self.entries = self.gaps = 0
+        self.entries = self.gaps = self.observed = 0
         read_error = False
         if self.checkpoint is None:
             try:
                 previous = preferences.private_json(CHECKPOINT, 640000)
-                if (not isinstance(previous, dict) or len(previous) > MAX_FILES
-                        or any(not isinstance(value, str) or not DIGEST.fullmatch(value)
-                               for pair in previous.items() for value in pair)):
+                if not isinstance(previous, dict) or len(previous) > MAX_FILES:
                     raise ValueError("Invalid browser reference")
+                for index, pair in enumerate(previous.items()):
+                    if index % 128 == 0:
+                        # Return to the monitor after the read and between blocks.
+                        yield
+                    for value in pair:
+                        if (not isinstance(value, str) or len(value) != 64
+                                or bytes.fromhex(value).hex() != value):
+                            raise ValueError("Invalid browser reference digest")
                 self.checkpoint = previous
             except FileNotFoundError:
                 pass

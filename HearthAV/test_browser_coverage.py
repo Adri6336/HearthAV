@@ -354,14 +354,27 @@ class Coverage(unittest.TestCase):
         self.populate(4)
         self.collect()
         original = self.watch.checkpoint
-        for broken in ({key: "?" * 64 for key in original}, {"?" * 64: "0" * 64}):
-            with self.subTest(entries=len(broken)):
+        for broken in ({key: "?" * 64 for key in original}, {"?" * 64: "0" * 64},
+                       {"a" * 64: "F" * 64}, {"a" * 64: " " * 64}, {"a" * 64: None}):
+            with self.subTest(entries=len(broken), value=next(iter(broken.values()))):
                 events.save(b.CHECKPOINT, broken)
                 self.watch = self.observer()
                 self.assertEqual(self.collect()["state"], "partial")
                 self.assertFalse(self.changes())
                 self.assertEqual(self.collect()["state"], "observed")
                 self.assertEqual(self.watch.checkpoint, original)
+
+    def test_large_reference_yields_before_publishing_any_comparison(self):
+        events.save(b.CHECKPOINT, {f"{i:064x}": "0" * 64 for i in range(512)})
+        with patch.object(b.time, "monotonic", side_effect=[0., .006]):
+            self.watch.step(True, 0, False)
+        self.assertIsNotNone(self.watch.iterator)
+        self.assertIsNone(self.watch.checkpoint)
+        self.assertEqual(self.watch.entries, 0)
+        self.assertEqual(self.watch.status["state"], "pending")
+        self.finish(1, economy=False)
+        self.assertEqual(self.watch.checkpoint, {})
+        self.assertEqual(self.watch.status["state"], "observed")
 
     def test_complete_empty_walk_recovers_after_bad_reference(self):
         events.save(b.CHECKPOINT, {"incomplete": "fixture"})
