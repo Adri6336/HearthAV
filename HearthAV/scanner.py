@@ -61,6 +61,12 @@ def _user_dirs(home, *, strict=None, config_open=None):
                     raise ValueError("Unsupported desktop folder setting")
                 continue
             key, value = m.groups()
+            # Settings must be UTF-8, but enumeration uses the filesystem
+            # codec. Preserve the configured bytes before expanding HOME.
+            encoded = value.encode("utf-8")
+            value = os.fsdecode(encoded)
+            if os.fsencode(value) != encoded:
+                raise ValueError("Ambiguous desktop folder encoding")
             if value == "$HOME" or value.startswith("$HOME/"):
                 value = str(home) + value[5:]
             if key == strict:

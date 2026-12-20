@@ -127,11 +127,33 @@ def developer_paths():
             continue
 
 
+def _startup_snapshot():
+    """Read existing ASCII or UTF-8 path spellings in the current filesystem codec."""
+    previous = load("startup.json")
+    if previous is None or sys.getfilesystemencoding() not in ("ascii", "utf-8"):
+        return previous
+
+    def native(name):
+        # Either a UTF-8 character or its surrogate-escaped bytes can be
+        # present in JSON after a locale switch. Keep the byte name exact.
+        return name if name.isascii() else os.fsdecode(name.encode("utf-8", "surrogateescape"))
+
+    entries = {}
+    for name, entry in previous.items():
+        key = native(name)
+        if key in entries:
+            raise ValueError("Ambiguous names in startup history")
+        if isinstance(entry, list) and len(entry) == 2 and entry[0] == "link":
+            entry = ["link", native(entry[1])]
+        entries[key] = entry
+    return entries
+
+
 class Startup:
     def __init__(self, emit, submit, roots=STARTUP):
         self.emit, self.submit, self.roots = emit, submit, roots
         self.developer = False
-        self.previous = load("startup.json")
+        self.previous = _startup_snapshot()
         self.checked = {}
 
     def check(self):
