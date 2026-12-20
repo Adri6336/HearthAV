@@ -115,7 +115,11 @@ def save(name, obj, *, durable=False):
             original = os.fstat(tmp.fileno())
             if not _private_file(original):
                 raise RuntimeError("unsafe state file")
-            json.dump(obj, tmp, ensure_ascii=True)
+            if name == "status.json":
+                # One write per bounded heartbeat, with the same JSON encoding.
+                tmp.write(json.dumps(obj, ensure_ascii=True))
+            else:
+                json.dump(obj, tmp, ensure_ascii=True)
             tmp.flush()
             if durable:
                 os.fsync(tmp.fileno())
