@@ -57,3 +57,43 @@ Require no names in the default external review views, exported report
 or instructions, or learning checkpoint. Local history and explicitly
 requested local details intentionally contain identifying information.
 No threshold, signature, authority or notification change is proposed.
+
+### F1 reproduction in the broader matrix
+
+CPython 3.10.12 ran with locale coercion off in C with UTF-8 mode disabled
+and enabled, and in C.utf8, de_DE, fr_FR, ja_JP, ar_EG, ru_RU, zh_CN and
+en_IN UTF-8 locales with that mode disabled. Every run used a fresh home.
+It contained 23 text files, one ZIP and one PAX tar containing only text.
+The explicit ASCII run missed all 25 configured location hints. The direct
+paths still enumerated and scanned correctly. All nine UTF-8 configurations
+resolved both configured roots and all 25 hints. These are repeated
+compatibility checks of a single corpus. There are no independent device
+or user observations.
+
+### F2. Restarting in another filesystem encoding fabricates changes
+
+Using `behavior.Startup` with just a temporary document directory and an
+inert submission callback, I scanned seven unchanged text files through
+UTF-8 → ASCII → UTF-8 and the reverse sequence. One name was plain ASCII,
+five were valid UTF-8 (including separate composed and decomposed accents)
+and one had a Latin-1 byte. The fresh baselines contained seven entries.
+Every switch reported ten changes. Going into ASCII, five attempts to log
+the old names raised `UnicodeEncodeError`. A recording callback caught
+each error to finish counting. A direct emitter could stop on the first.
+Repeating the ASCII to UTF-8 switch with an accented UTF-8 home path
+generated fourteen changes, affecting every document.
+
+The same filesystem bytes appear as Unicode text or as escaped bytes
+depending on Python's filesystem codec. JSON faithfully records either
+representation. Comparing those strings directly makes the same name
+appear to be both removed and added.
+
+**Acceptance.** Keep the existing JSON format and comparisons for same-locale
+snapshots. Read ASCII and UTF-8 snapshot names into the current filesystem
+representation without folding distinct byte names. Cover linked target
+text in stored snapshots without following links. Preserve all ordinary
+edit, addition and removal notifications and their decision identities.
+Require no false changes on either locale switch and a genuine change
+afterward. Keep malformed or ambiguous input visible. Existing snapshots
+do not record their originating codec. Do not guess a conversion for
+other filesystem codecs.
