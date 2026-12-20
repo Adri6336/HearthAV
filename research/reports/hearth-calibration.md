@@ -191,3 +191,16 @@ the numerical correction. Move only the existing constant-return branch.
 Require the same result for every covered case, no calls to either helper
 for that branch, and both calculations in the neighboring nonconstant
 case.
+
+### Candidate freeze before validation
+
+Freeze `c4b332f` against `79f9b2d` with the unchanged generator from
+`4e280df`. All 23 focused controls pass, all 110 discovery calculations
+meet the tolerance, and all 168 paired event decisions agree. The C7
+retest confirmed zero unused tail calls and the same fixed score. The
+next nonconstant case still evaluated both formulas. Seven local rounds
+of 2,000 helper evaluations yielded median CPU times of 16.10 and 1.01
+microseconds respectively for the original and revised fixed branch.
+The larger process, real workload mix and idle usage were not measured.
+No threshold settings, action levels or public rule IDs changed. No
+validation output was read to select these edits.
