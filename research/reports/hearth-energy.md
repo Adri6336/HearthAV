@@ -77,3 +77,56 @@ mode. Keep the same numeric budgets, explicit choices, early scheduled
 work and historical counters. Recheck faster cadences against the most
 recent regular check, without scheduling extra work on identical
 settings. A prior sweep can keep its existing deadline as documented.
+
+## Corrections and cost study design
+
+* `0f82680` reads at most 64 bytes per power attribute. Check optional
+  scope only for a discharging supply. Ignore explicit Device scope.
+  A missing scope retains compatibility. Skip a failed reading and
+  continue to the next supply. Without usable discharging evidence,
+  Automatic retains its normal schedule.
+* `764ede6` avoids all source reads when the verified choice is explicit.
+  Disabling observation clears the reported current process count and
+  makes a sample due when enabled again. Cumulative statistics stay
+  available. The earlier of an already scheduled check and the new
+  interval from the previous regular sample wins. An extra pass cannot
+  move that reference.
+* `fb409e3` remembers the normal browser deadline when each pass
+  finishes. Returning to normal mode can bring that deadline forward,
+  without restarting an active pass, discarding a reference, or
+  postponing an earlier check. A deterministic in-progress fixture
+  still consumed 96, then 32, then 32 remaining items in the same pass.
+
+The 13 focused tests at `b2f99a0` pass, including preservation of the
+live → small scheduled → large scheduled order on power changes. The
+explicit observation counters are inert. Historical mappings remain
+historical. The schedule's mappings field is an upper bound when
+observations are enabled, and actual counts also depend on the
+observation switches and workload.
+
+A pilot of the [resource replay](../benchmarks/hearth_energy.py) on
+each revision confirmed the harness and suggested configuration
+overhead is small. Use a separate four-process comparison in the order
+baseline, revised, revised, baseline. Use `1354478` for the baseline,
+`fb409e3` for revised runtime sources. Save all four validation rows.
+Each process repeats six batches alternating the case order. Timings
+are process CPU using `process_time_ns`. Compare medians of all twelve
+technical repetitions per revision. Disclose the range and the limits
+of cached-file measurements. No timing threshold determines acceptance.
+
+Measure 100 consecutive configuration refreshes per batch with temporary
+AC, battery and mouse supply directories. A supplied verified snapshot
+replaces settings verification. There is no real device I/O. Count
+requests to enumerate the power inventory. Separately simulate one
+minute of ideal 400 ms ticks with exact rational timestamps starting at
+zero. Record eligible rapid ticks, scheduled calls and nominal mapping
+slots, with zero real process observations.
+
+Prepare 24 distinct meeting notes, 15,247 bytes total. Use each index
+from 1 to 24 as the note number and number of weekly entries. Prequeue
+all files, then promote every fourth starting with number 3. Time the
+production `Scans.check` method, including local static policy, an
+in-memory profile and a byte-comparing descriptor adapter. Check file
+order, handoff count, cache retention on switching mode, dropped work
+and findings. The timing excludes corpus preparation, queue operations,
+signature scanning, actual sleeps and a separate 24-visit warm-up.
