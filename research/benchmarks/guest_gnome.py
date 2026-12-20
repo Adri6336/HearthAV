@@ -7,7 +7,8 @@ persistent drives or shared clipboard and the stock liveuser account.
 Install the preview members and .desktop-install stamp in the ordinary
 preview directory. Run 'install' in the first graphical session, then
 'activation' after starting a new graphical login. The controller enforces
-a 95 second deadline for each phase. No fixture is evaluated as a command.
+a 95 second deadline for each phase. To test an existing broken v1 copy,
+run 'replace' after updating the preview and then log in again. No fixture is evaluated as a command.
 """
 import argparse
 from contextlib import closing
@@ -217,10 +218,57 @@ def trial(app, bridge, preferences):
     report(phase="complete", disabled=True, elapsed_s=round(time.monotonic() - start, 3))
 
 
+def replace_fixture(app, bridge):
+    """Rehearse just the user repair, and only for the exact old fixture."""
+    from gi.repository import Gio, GLib
+    import hashlib
+    root = Path.home() / ".local/share/gnome-shell/extensions" / bridge.UUID
+    expected = {
+        "metadata.json": "1c6c3eb010977cbf86c1ee048c5d4c61c82a5c7f543cd09730e4aea09bfb9fdc",
+        "extension.js": "12df57705fb2d2a0176308ede249b8d3abfaba2ef42b833c7206aa1e5d9bba95",
+    }
+
+    def verify():
+        require(root.resolve(strict=True) == root and root.stat().st_uid == os.getuid()
+                and {p.name for p in root.iterdir()} == set(expected), "Unexpected fixture layout")
+        for name, digest in expected.items():
+            file = root / name
+            require(not file.is_symlink() and file.is_file() and file.stat().st_nlink == 1
+                    and file.stat().st_uid == os.getuid() and file.stat().st_size < 65536
+                    and hashlib.sha256(file.read_bytes()).hexdigest() == digest, "Wrong fixture file")
+        require(not helpers(app), "Unexpected listener")
+
+    def run(action):
+        subprocess.run(["/usr/bin/gnome-extensions", action, bridge.UUID], check=True, timeout=10)
+
+    verify()
+    time.sleep(6)
+    run("info")
+    run("enable")
+    time.sleep(2)
+    run("info")
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    service = "org.gnome.Shell.Extensions"
+    info, = bus.call_sync(service, "/org/gnome/Shell/Extensions", service, "GetExtensionInfo",
+                          GLib.Variant("(s)", (bridge.UUID,)), None, Gio.DBusCallFlags.NONE,
+                          4000, None).unpack()
+    require(info["state"] == 3 and info["enabled"] and "is_wayland_compositor" in info["error"],
+            "Did not reproduce previous activation error")
+    report(phase="old_copy", enabled=True, shell_state=3, exact_version=1)
+    run("disable")
+    verify()
+    run("uninstall")
+    require(not root.exists() and not bridge.installed(), "Previous fixture remained")
+    bridge.install()
+    require(bridge.installed() and json.loads((root / "metadata.json").read_bytes())["version"] == 2,
+            "Missing new extension")
+    report(phase="reinstall", version=2)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--disposable-guest", action="store_true", required=True)
-    parser.add_argument("phase", choices=("install", "activation"))
+    parser.add_argument("phase", choices=("install", "replace", "activation"))
     args = parser.parse_args()
     app = scope()
     sys.path.insert(0, str(app))
@@ -241,6 +289,8 @@ def main():
         bash_gnome.install()
         require(bash_gnome.installed(), "Installation incomplete")
         report(phase="install", initial_consent=False, data_control=False)
+    elif args.phase == "replace":
+        replace_fixture(app, bash_gnome)
     else:
         trial(app, bash_gnome, preferences)
 
