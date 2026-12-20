@@ -109,6 +109,11 @@ static void scan_filter(void) {
         BPF_STMT(BPF_LD|BPF_W|BPF_ABS, offsetof(struct seccomp_data, nr)),
         ALLOW(read), ALLOW(write), ALLOW(readv), ALLOW(writev), ALLOW(recvmsg),
         ALLOW(pread64), ALLOW(pwrite64), ALLOW(lseek), ALLOW(close), ALLOW(fcntl),
+#if defined(__powerpc64__) && defined(SYS__llseek)
+        // PowerPC glibc uses this ABI for the same lseek(2) operation
+        // when libclamav rewinds a temporary archive member.
+        ALLOW(_llseek),
+#endif
         ALLOW(dup), ALLOW(dup3), ALLOW(fstat), ALLOW(newfstatat), ALLOW(statx),
         ALLOW(openat), ALLOW(getdents64), ALLOW(ftruncate), ALLOW(mkdirat),
         ALLOW(unlinkat), ALLOW(renameat2), ALLOW(readlinkat), ALLOW(faccessat),
