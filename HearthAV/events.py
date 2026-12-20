@@ -52,6 +52,26 @@ def _private_file(st):
             and st.st_nlink == 1 and not st.st_mode & 0o077)
 
 
+def history_checker(state):
+    """Capture the private directory and history identities before opening SQLite."""
+    folder = state.lstat()
+    path = state / "history.sqlite"
+    history = path.lstat()
+
+    def current():
+        try:
+            parent = state.lstat()
+            if (not os.path.samestat(parent, folder) or not stat.S_ISDIR(parent.st_mode)
+                    or parent.st_uid != os.getuid() or parent.st_mode & 0o077):
+                return False
+            info = path.lstat()
+            return os.path.samestat(info, history) and _private_file(info)
+        except OSError:
+            return False
+
+    return current
+
+
 def prepare():
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not safe_state_path(STATE) or not stat.S_ISDIR(STATE.lstat().st_mode):
@@ -181,7 +201,7 @@ class Log:
         self.lock = threading.Lock()
         self.last = {}
         self.trust_approvals = True
-        self.identity = (STATE / "history.sqlite").lstat()
+        self._matches_history = history_checker(STATE)
         self.db = sqlite3.connect(STATE / "history.sqlite", timeout=5, check_same_thread=False)
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.execute("PRAGMA trusted_schema=OFF")
@@ -217,11 +237,7 @@ class Log:
         return self._check_identity(ledger.verify(self.db))
 
     def _history_current(self):
-        try:
-            info = (STATE / "history.sqlite").lstat()
-            original = os.path.samestat(info, self.identity) and _private_file(info)
-        except OSError:
-            original = False
+        original = self._matches_history()
         if not original:
             # Only another full verification may restore trust in approvals.
             self.trust_approvals = False
