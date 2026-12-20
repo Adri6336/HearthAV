@@ -4,6 +4,8 @@ HearthAV is a polyglot Linux antivirus spanning Python (`HearthAV/*.py`), Rust (
 
 ## Mandatory Source-of-Truth Order
 
+Follow the engineering contract in [DEVELOPMENT.md](DEVELOPMENT.md) alongside this authority order:
+
 1. **Live code** in `HearthAV/`.
 2. **Auto-generated, drift-checked ledgers** in `HearthAV/docs/generated/`:
    - [ARCHITECTURE_INDEX.md](HearthAV/docs/generated/ARCHITECTURE_INDEX.md) — Start here: subsystem graph, high fan-in contract modules, boundary rules, and verification commands.

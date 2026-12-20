@@ -129,7 +129,7 @@ Open **Quick guide** in the app for help or read the [desktop guide](HearthAV/RE
 
 ## For administrators, security auditors, and contributors
 
-For AI coding agents and security auditors, start with the auto-generated, drift-checked architecture ledgers (regenerated via `python3 HearthAV/tools/gen_docs.py`):
+For AI coding agents, contributors, and security auditors, start with the [Development Instructions & Engineering Contract](DEVELOPMENT.md) and the auto-generated, drift-checked architecture ledgers (regenerated via `python3 HearthAV/tools/gen_docs.py`):
 
 - [Architecture Index](HearthAV/docs/generated/ARCHITECTURE_INDEX.md) · [Trust Boundaries & Privilege Matrix](HearthAV/docs/generated/TRUST_BOUNDARIES.md) · [Kernel ABI, eBPF, IPC & FFI Ledger](HearthAV/docs/generated/ABI_IPC_BPF_LEDGER.md)
 - [Classified Subsystem Map](HearthAV/docs/generated/SUBSYSTEM_MAP.md) · [Live CLI & Policy Surface](HearthAV/docs/generated/CLI_AND_POLICY_SURFACE.md) · [Historical Docs Archive (unreliable snapshots)](HearthAV/docs/archive/README.md)

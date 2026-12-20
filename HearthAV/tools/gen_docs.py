@@ -679,7 +679,7 @@ def audit_research_boundary(manifest: dict) -> tuple[list[dict], list[str]]:
 
 def audit_markdown_links() -> tuple[int, list[tuple[str, str]]]:
     link_re = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
-    md_files = [p for p in (REPO_ROOT / "README.md", REPO_ROOT / "AGENTS.md") if p.is_file()]
+    md_files = [p for p in (REPO_ROOT / "README.md", REPO_ROOT / "AGENTS.md", REPO_ROOT / "DEVELOPMENT.md") if p.is_file()]
     for root, dirs, files in os.walk(HEARTH_ROOT):
         dirs[:] = [d for d in dirs if d != "target"]
         for f in files:
