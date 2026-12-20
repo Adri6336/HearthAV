@@ -511,25 +511,69 @@ def _is_valid_zip_lfh_at(data: bytes, pos: int) -> bool:
     return all(b >= 0x20 for b in name_bytes)
 
 
-def _is_embedded_tar_header(header: bytes) -> bool:
-    """Distinguish source text mentioning GNU TAR from an embedded header."""
+def _in_translation(data: bytes, pos: int) -> bool:
+    """Confirm that a word occurs inside an indexed GNU MO translation."""
+    order = {b"\xde\x12\x04\x95": "<", b"\x95\x04\x12\xde": ">"}.get(data[:4])
+    if not order or len(data) < 28:
+        return False
+    version, count, originals, table = struct.unpack_from(order + "4I", data, 4)
+    end = table + 8 * count
+    if not (version == 0 and 28 <= originals and originals + 8 * count <= table and end <= len(data)):
+        return False
+    # Only accept a descriptor we can verify directly. Unsorted or partial
+    # catalogs may miss this check and keep their normal archive assessment.
+    low, high = 0, count
+    while low < high:
+        mid = (low + high) // 2
+        length, start = struct.unpack_from(order + "2I", data, table + 8 * mid)
+        if start > pos:
+            high = mid
+        elif start + length <= pos:
+            low = mid + 1
+        else:
+            return (end <= start and pos + 6 <= start + length < len(data)
+                    and data[start + length] == 0)
+    return False
+
+
+def _is_embedded_tar_header(data: bytes, offset: int = 0) -> bool:
+    """Distinguish localized text from a header at an arbitrary offset."""
+    header = data[offset:offset+512]
     if not _is_valid_tar_header(header):
         return False
-    # GNU magic also occurs literally in documentation and source. Reject
-    # only plain text with neither a usable size nor an octal checksum field.
-    # Keep binary and damaged standalone archives on the normal parser path.
-    size = header[124:136]
-    if not header.isascii() or b"\x00" in header or (size.strip() and _parse_tar_size(size) >= 0):
+    # Retain POSIX, GNU, checksum-only and damaged headers with supporting
+    # fields. At known container boundaries the parser handles them directly.
+    if header[257:263] != b"ustar " or header[263:265] == b" \0" or _tar_checksum_valid(header):
         return True
-    checksum = header[148:156].strip()
-    return bool(checksum) and all(48 <= char <= 55 for char in checksum)
+    size = header[124:136]
+    if _parse_tar_size(size) >= 0 and (size.strip() or not header.isascii() or b"\0" in header):
+        return True
+    for start, stop in ((100, 108), (108, 116), (116, 124), (136, 148), (148, 156)):
+        field = header[start:stop].rstrip(b"\0 ").strip()
+        if field and all(48 <= ch <= 55 for ch in field):
+            return True
+    if b"\0" in header and not _in_translation(data, offset + 257):
+        return True
+    # A fixed 512-byte window can bisect a character at either end. Extend
+    # only over continuation bytes, then strictly decode the whole window.
+    start, end = offset, offset + 512
+    while start > max(0, offset - 3) and data[start] & 0xc0 == 0x80:
+        start -= 1
+    while end < min(len(data), offset + 515) and data[end] & 0xc0 == 0x80:
+        end += 1
+    try:
+        text = data[start:end].decode("utf-8")
+    except UnicodeDecodeError:
+        return True
+    return any(not ch.isprintable() and ch not in "\0\t\r\n\f"
+               and not (ord(ch) >= 160 and ch.isspace()) for ch in text)
 
 
 def _find_tar_in_overlay(overlay: bytes, max_scan: int = 65536) -> int | None:
     """Locate a valid POSIX/GNU TAR header at offset 0 or via `ustar` carving inside `overlay`."""
     if len(overlay) < 512:
         return None
-    if _is_embedded_tar_header(overlay[:512]):
+    if _is_embedded_tar_header(overlay):
         return 0
     limit = min(len(overlay), max_scan)
     pos = 257
@@ -541,7 +585,7 @@ def _find_tar_in_overlay(overlay: bytes, max_scan: int = 65536) -> int | None:
         pos = idx + 5
         probes += 1
         tar_off = idx - 257
-        if tar_off >= 0 and _is_embedded_tar_header(overlay[tar_off : tar_off + 512]):
+        if tar_off >= 0 and _is_embedded_tar_header(overlay, tar_off):
             return tar_off
     return None
 
@@ -2165,7 +2209,7 @@ def _carve_non_zero_magics(
         if tar_off < carve_start or tar_off in already_carved:
             continue
         tar_attempts += 1
-        if _is_embedded_tar_header(data[tar_off : tar_off + 512]):
+        if _is_embedded_tar_header(data, tar_off):
             already_carved.add(tar_off)
             state.carved_objects += 1
             inspect_tar_bytes(data[tar_off:], f"{vprefix}!carved_tar@{tar_off}", depth + 1, state)
