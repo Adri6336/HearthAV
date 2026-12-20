@@ -1,0 +1,25 @@
+--- a/HearthAV/engine.c
++++ b/HearthAV/engine.c
+@@ -23,0 +24,4 @@
++#if defined(__GLIBC__)
++#include <malloc.h>
++#include <time.h>
++#endif
+@@ -341,0 +346,8 @@
++#if defined(__GLIBC__)
++static uint64_t elapsed_ms(void) {
++    struct timespec now;
++    if (clock_gettime(CLOCK_MONOTONIC, &now)) return 0;
++    return (uint64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
++}
++#endif
++
+@@ -410,0 +423,3 @@
++#if defined(__GLIBC__)
++        uint64_t started = !daily ? elapsed_ms() : 0;
++#endif
+@@ -445,0 +461,4 @@
++#endif
++#if defined(__GLIBC__)
++        // Only after the reply. Normal short scans never walk the heap.
++        if (started && elapsed_ms() >= started + 200) (void)malloc_trim(0);

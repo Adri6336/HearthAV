@@ -35,11 +35,13 @@ def measure(scanner, home, records, fields):
     note = Path(home) / "ordinary.txt"
     note.write_bytes(b"Minutes of the meeting.\n" * 64)
     start = time.monotonic()
-    with scanner.Engine() as engine:
+    dual = fields["arm"] in ("live-dual", "trim-idle")
+    with (scanner.Engine(live=True) if dual else scanner.Engine()) as engine:
         ready = snapshot(engine.proc)
         info = dict(engine.info)
         require(scanner.current_definitions(info["db_time"]) and info["landlock"] >= 3
                 and info["database"] == 28217, "Changed worker prerequisites")
+        require(bool(info.get("live_channel")) == dual, "Unexpected channel configuration")
         write(**fields, kind="worker", ready=ready, seconds=round(time.monotonic()-start, 3), engine=info)
         controls(scanner, engine, home)
         base = snapshot(engine.proc)
@@ -83,18 +85,30 @@ def measure(scanner, home, records, fields):
                   followup_ms=followups, last_ms=last)
         controls(scanner, engine, home)
         immediate = snapshot(engine.proc)
-        time.sleep(60)
+        extra = {}
+        if dual:
+            time.sleep(2)
+            then = time.monotonic_ns()
+            if fields["arm"] == "trim-idle":
+                require(engine.sock.send(b"I") == 1 and engine.sock.recv(1024) == b"IDLE",
+                        "Unexpected idle response")
+            extra["maintenance_ms"] = round((time.monotonic_ns()-then)/1e6, 3)
+            time.sleep(58)
+        else:
+            time.sleep(60)
         idle = snapshot(engine.proc)
+        if dual:
+            extra["first_after_idle_ms"] = small(scanner, engine, note)
         controls(scanner, engine, home)
         require(scanner.database_stamp() == before == engine.db and engine.info == info, "Definition change")
-        write(**fields, kind="end", immediate=immediate, idle=idle,
+        write(**fields, **extra, kind="end", immediate=immediate, idle=idle,
               retained_kib=idle["RssAnon"] - quiet["RssAnon"], controls_passed=9)
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--disposable-guest", action="store_true", required=True)
-    p.add_argument("arm", choices=("reload-bin", "trim-slow"))
+    p.add_argument("arm", choices=("reload-bin", "trim-slow", "live-dual", "trim-idle"))
     args = p.parse_args()
     require(os.getuid() == os.geteuid() != 0 and os.uname().nodename == "hearth-rescueqa"
             and subprocess.check_output(["systemd-detect-virt", "--vm"]).strip() == b"kvm",
