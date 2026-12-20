@@ -100,3 +100,15 @@ Keep complete scans, actionable evidence, exact decisions, low-memory
 messages and ordinary cancellation behavior as comparison controls.
 The study deliberately excludes the engine's own policy, desktop
 rendering and installation behavior.
+
+The expanded regression matrix adds reverse orders, a five-file mix
+and independent controls for repeat merging and a completion-record
+failure. With the latter, a synthetic match was stored before the
+completion record failed. The desktop retained the storage advice but
+lost the warning and Activity shortcut. The fix must retain both kinds
+of information and avoid implying every finding reached disk. The
+seven methods include 40 completed-path and eight interrupted-path
+comparisons plus the focused checks. Running the new assertions on
+the baseline produced 41 failed subcases, including assertions about
+separate file counters to add. Those are repeated observations of the
+same issues, not 41 distinct defects.
