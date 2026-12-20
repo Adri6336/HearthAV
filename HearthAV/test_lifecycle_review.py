@@ -152,3 +152,174 @@ class Retirement(unittest.TestCase):
         self.assertEqual(phases, [notify.LOADING])
         wake.assert_called_once_with()
         self.assertFalse(worker.fatal)
+
+
+class Private(unittest.TestCase):
+    def setUp(self):
+        self.stack = ExitStack()
+        self.addCleanup(self.stack.close)
+        enter = self.stack.enter_context
+        self.home = Path(enter(tempfile.TemporaryDirectory()))
+        self.state = self.home / "state"
+        enter(patch.dict(os.environ, {"HOME": str(self.home)}, clear=True))
+        enter(patch.multiple(scanner, HOME=self.home, STATE=self.state))
+        for module in (events, monitor, notify, monitor.preferences):
+            enter(patch.object(module, "STATE", self.state))
+        enter(patch.object(guard, "local_anchor", return_value=None))
+        enter(patch.object(guard, "heartbeat", return_value={"boot_id": "fixture", "monotonic": 90.}))
+        enter(patch.object(guard, "managed_generation", return_value=None))
+        enter(patch.object(monitor.bh, "_startup_snapshot", return_value={}))
+        enter(patch.object(monitor.bh, "Watches", side_effect=lambda: Mock(paths={})))
+        enter(patch.object(monitor.preferences, "private_json", side_effect=FileNotFoundError))
+        enter(patch.object(monitor.preferences, "battery", return_value=False))
+
+    def unavailable(self, action):
+        add = ledger.add
+
+        def write(db, kind, *args, **fields):
+            if kind == action:
+                raise sqlite3.OperationalError("storage unavailable")
+            return add(db, kind, *args, **fields)
+
+        return patch.object(ledger, "add", side_effect=write)
+
+
+class Session(Private):
+    def setUp(self):
+        super().setUp()
+        self.create = monitor.Monitor
+        self.sessions = []
+        events.prepare()
+        events.save("status.json", dict(pid=42, phase="Monitoring", updated=int(time.time())))
+
+    def session(self, log=None):
+        if log is None:
+            log = events.Log()
+        self.addCleanup(log.close)
+        session = self.create(log, roots=[], bulk=[], startup=(), processes=False)
+        self.sessions.append(session)
+        session.worker.run = Mock()
+        session.quick.run = Mock()
+        session.reviews.start = Mock()
+        session.reviews.close = Mock()
+        session.checkpoint_model = Mock()
+        session.start_traps = lambda: setattr(session, "stop", True)
+        return session
+
+    def stopped(self, session):
+        self.assertTrue(session.stop and session.tasks.stop and session.quick.stop)
+        self.assertFalse(session.worker.is_alive() or session.quick.is_alive())
+        session.watches.close.assert_called_once()
+        session.reviews.close.assert_called_once()
+        report = events.load("status.json")
+        self.assertEqual((report["pid"], report["phase"]), (0, "Stopped"))
+
+    def test_secondary_start_failure_releases_the_primary(self):
+        session = self.session()
+        active = threading.Event()
+        release = threading.Event()
+
+        def running():
+            with session.tasks.serving(SimpleNamespace(cancel=release.set)):
+                active.set()
+                release.wait(5)
+
+        def unavailable():
+            self.assertTrue(active.wait(2))
+            raise RuntimeError("No early review thread")
+
+        session.worker.run = running
+        session.quick.start = unavailable
+        try:
+            with self.assertRaisesRegex(RuntimeError, "No early review thread"):
+                session.run()
+            self.assertTrue(release.is_set())
+            self.stopped(session)
+            session.checkpoint_model.assert_not_called()
+        finally:
+            release.set()
+            if session.worker.ident is not None:
+                session.worker.join(2)
+
+    def test_unopened_session_preserves_the_previous_model(self):
+        session = self.session()
+        with self.unavailable("monitor_started"), self.assertRaisesRegex(sqlite3.OperationalError, "storage"):
+            session.run()
+        session.worker.run.assert_not_called()
+        session.quick.run.assert_not_called()
+        session.checkpoint_model.assert_not_called()
+        self.stopped(session)
+
+    def test_unavailable_journal_does_not_leave_a_live_report(self):
+        session = self.session()
+        with self.unavailable("monitor_stopped"), self.assertRaisesRegex(sqlite3.OperationalError, "storage"):
+            session.run()
+        self.stopped(session)
+        self.assertTrue(session.log.integrity()["valid"])
+
+    def test_shutdown_write_error_does_not_replace_a_primary_failure(self):
+        session = self.session()
+        session.start_traps = Mock(side_effect=RuntimeError("Interrupted startup"))
+        with self.unavailable("monitor_stopped"), self.assertRaisesRegex(RuntimeError, "Interrupted startup") as caught:
+            session.run()
+        self.assertIsInstance(caught.exception.__cause__, sqlite3.OperationalError)
+        self.stopped(session)
+
+    def test_no_writable_channel_retains_both_shutdown_errors_and_the_first_failure(self):
+        session = self.session()
+        session.start_traps = Mock(side_effect=RuntimeError("Interrupted startup"))
+        with self.unavailable("monitor_stopped"), patch.object(events, "save", side_effect=OSError("status unavailable")), \
+                self.assertRaisesRegex(RuntimeError, "Interrupted startup") as caught:
+            session.run()
+        last = caught.exception.__cause__
+        self.assertIsInstance(last, OSError)
+        self.assertIsInstance(last.__context__, sqlite3.OperationalError)
+        self.assertTrue(session.tasks.stop and session.quick.stop)
+        session.watches.close.assert_called_once()
+        self.assertTrue(session.log.integrity()["valid"])
+
+    def test_normal_stop_and_restart_close_private_history(self):
+        with patch.object(guard, "reader_launcher", return_value=None), patch.object(monitor.signal, "signal"), \
+                patch.object(monitor, "Monitor", side_effect=self.session):
+            for _ in range(2):
+                monitor.serve()
+                session = self.sessions[-1]
+                self.stopped(session)
+                with self.assertRaises(sqlite3.ProgrammingError):
+                    session.log.db.execute("SELECT 1")
+        with closing(events.Log()) as log:
+            self.assertTrue(log.integrity()["valid"])
+            actions = log.db.execute("SELECT action FROM activity WHERE actor='monitor' ORDER BY seq")
+            self.assertEqual([row[0] for row in actions], ["monitor_started", "monitor_stopped"] * 2)
+
+    def test_service_constructor_failure_closes_history_without_allocating_a_watch(self):
+        held = []
+
+        def build(log):
+            held.append(log)
+            self.addCleanup(log.close)
+            return self.create(log, roots=[], bulk=[], startup=(), processes=False)
+
+        with patch.object(guard, "reader_launcher", return_value=None), patch.object(monitor, "Monitor", build), \
+                patch.object(monitor.bh, "_startup_snapshot", side_effect=OSError("startup unavailable")), \
+                self.assertRaisesRegex(OSError, "startup unavailable"):
+            monitor.serve()
+        monitor.bh.Watches.assert_not_called()
+        with self.assertRaises(sqlite3.ProgrammingError):
+            held[0].db.execute("SELECT 1")
+
+    def test_late_producer_keeps_history_until_its_final_operation(self):
+        def build(log):
+            session = self.session(log)
+            session.worker.is_alive = Mock(return_value=True)
+            return session
+
+        with patch.object(guard, "reader_launcher", return_value=None), patch.object(monitor.signal, "signal"), \
+                patch.object(monitor, "Monitor", side_effect=build):
+            monitor.serve()
+        log = self.sessions[-1].log
+        with patch.object(log, "_send"):
+            log.emit("review", "fixture", "Late evidence")
+            log.drain_notices()
+        self.assertEqual(log.recent()[0][3], "Late evidence")
+        self.assertTrue(log.integrity()["valid"])
