@@ -33,6 +33,9 @@ NOTICES = {
     "sensor_unavailable": "Kernel alert stream unavailable. Check the sensor service.",
     "sensor_expired": "Some alerts expired before delivery. Check the service journal.",
     "telemetry_loss": "Kernel events were lost. Related activity may be missing.",
+    "unified_initial": "No initial report from the additional protection service. Check its status.",
+    "unified_backlog": "The desktop received only recent service alerts. Earlier history may be missing.",
+    "unified_gap": "Some service alerts were missed between desktop checks. Review the service history.",
     "sensor_history": "Earlier sensor alerts are available in the service journal.",
     "policy_unavailable": "Kernel denial counters unavailable. Check the file policy service.",
     "policy_history": "Earlier kernel policy denials are available in the service journal.",
@@ -401,28 +404,51 @@ class Unified:
     def __init__(self):
         self.generation = self.number = 0
         self.status = {}
+        self.waiting_since = None
+        self.warned = False
 
-    def poll(self, emit):
+    def poll(self, emit, *, expected=False):
+        """Report every outage immediately. Only defer a missing first endpoint's log entry."""
+
         try:
             packet = unified_snapshot(os.getuid())
-            if packet is None and not self.generation:
-                return
+            if packet is None:
+                if not expected and not self.generation:
+                    return
+                raise FileNotFoundError
             now = time.monotonic_ns()
             validate_unified(packet, now)
             generation, rows = packet[0], packet[6]
             if generation < self.generation or (generation == self.generation and self.number
                     and (not rows or rows[-1][0] < self.number)):
                 raise ValueError("Stale protection status")
-        except (ValueError, KeyError, OSError, RecursionError):
-            if self.status.get("mode") != "unavailable":
-                emit("error", "HearthAV", UNIFIED["coverage.unified"], rule_id="coverage.unified")
+        except (ValueError, KeyError, OSError, RecursionError) as exc:
             self.status = {"mode": "unavailable"}
+            if self.warned:
+                return
+            # Guided setup can start the desktop first. A bad packet, a trust
+            # failure or a disconnect after a valid report needs no grace.
+            if not self.generation and isinstance(exc, (FileNotFoundError, ConnectionRefusedError, TimeoutError)):
+                now = time.monotonic_ns()
+                if self.waiting_since is None:
+                    self.waiting_since = now
+                if 0 <= now - self.waiting_since < 10_000_000_000:
+                    return
+            if self.generation:
+                emit("error", "HearthAV", UNIFIED["coverage.unified"], rule_id="coverage.unified")
+            else:
+                emit("error", "HearthAV", NOTICES["unified_initial"], rule_id="coverage.unified_initial")
+            self.warned = True
             return
+        self.warned = False
+        self.waiting_since = None
         self.status = _status(packet)
-        if generation != self.generation:
+        first = generation != self.generation
+        if first:
             self.generation, self.number = generation, 0
         if rows and rows[0][0] > self.number+1:
-            emit("error", "HearthAV", NOTICES["telemetry_loss"], rule_id="coverage.telemetry_loss")
+            code = "unified_backlog" if first else "unified_gap"
+            emit("error", "HearthAV", NOTICES[code], rule_id="coverage." + code)
         history = False
         for number, rule, pid, ts in rows:
             if number <= self.number:

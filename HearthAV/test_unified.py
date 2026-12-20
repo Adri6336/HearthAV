@@ -122,6 +122,60 @@ class UnifiedAlerts(unittest.TestCase):
             self.assertEqual(audit.classify(level, text)[1], rule)
 
     @patch.object(core_alerts.time, "monotonic_ns", return_value=100)
+    def test_distinguish_a_limited_initial_timeline_from_an_actual_sensor_loss(self, clock):
+        stream, emit = core_alerts.Unified(), Mock()
+        packet = self.packet[:6] + [[[17, "fw.feed", 42, 90]]]
+        with patch.object(core_alerts, "unified_snapshot", return_value=packet):
+            stream.poll(emit)
+            stream.poll(emit)
+            packet[6] = [[20, "sensor.telemetry_loss", 0, 95]]
+            stream.poll(emit)
+            packet[0] = 96
+            packet[6] = [[4, "fw.feed", 42, 97]]
+            stream.poll(emit)
+        self.assertEqual([c.kwargs["rule_id"] for c in emit.call_args_list],
+                         ["coverage.unified_backlog", "fw.feed", "coverage.unified_gap",
+                          "coverage.telemetry_loss", "coverage.unified_backlog", "fw.feed"])
+        for c in emit.call_args_list:
+            if c.args[0] == "error":
+                self.assertEqual(audit.classify(c.args[0], c.args[2])[1], c.kwargs["rule_id"])
+                self.assertTrue(audit.kernel_guidance(c.kwargs["rule_id"]))
+
+    @patch.object(core_alerts.time, "monotonic_ns", return_value=100)
+    def test_initial_absence_is_visible_before_logging_and_disconnect_is_immediate(self, clock):
+        stream, emit = core_alerts.Unified(), Mock()
+        with patch.object(core_alerts, "unified_snapshot", return_value=None) as read:
+            stream.poll(emit)
+            self.assertEqual(stream.status, {})
+            stream.poll(emit, expected=True)
+            self.assertEqual(stream.status, {"mode": "unavailable"})
+            read.side_effect = ConnectionRefusedError
+            clock.return_value += 9_999_999_999
+            stream.poll(emit, expected=True)
+            emit.assert_not_called()
+            clock.return_value += 1
+            stream.poll(emit, expected=True)
+            stream.poll(emit, expected=True)
+            self.assertEqual(emit.call_count, 1)
+            self.assertEqual(emit.call_args.kwargs["rule_id"], "coverage.unified_initial")
+            read.side_effect = None
+            read.return_value = self.packet
+            stream.poll(emit, expected=True)
+            self.assertEqual(stream.status["mode"], "lsm")
+            read.return_value = None
+            stream.poll(emit, expected=True)
+            self.assertEqual(emit.call_args.kwargs["rule_id"], "coverage.unified")
+            self.assertEqual(stream.status, {"mode": "unavailable"})
+
+    def test_invalid_first_packet_is_never_given_startup_grace(self):
+        for bad in (PermissionError(), ValueError(), [], {"mode": "lsm"}):
+            stream, emit = core_alerts.Unified(), Mock()
+            with patch.object(core_alerts, "unified_snapshot", side_effect=[bad]):
+                stream.poll(emit, expected=True)
+            self.assertEqual(emit.call_args.kwargs["rule_id"], "coverage.unified_initial")
+            self.assertEqual(stream.status, {"mode": "unavailable"})
+
+    @patch.object(core_alerts.time, "monotonic_ns", return_value=100)
     def test_zone_hold_is_current_even_without_recent_alerts(self, clock):
         packet = self.packet[:6]+[[], 0, None, True]
         stream = core_alerts.Unified()

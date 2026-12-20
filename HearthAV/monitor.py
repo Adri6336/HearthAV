@@ -1126,7 +1126,7 @@ class Monitor:
                 # without gaining the managed scanner's automatic response role.
                 if periodic and (boot or (DESKTOP_INSTALL and
                         (self.unified.generation or Path("/etc/hearthd/desktop.json").is_file()))):
-                    self.unified.poll(self.emit)
+                    self.unified.poll(self.emit, expected=DESKTOP_INSTALL or bool(self.managed_identity))
                     self.quick.fast_enabled = not info.get("on_demand") and self.unified.status.get("mode") in ("lsm", "cgroup")
                     if (self.quick.fast_enabled and self.quick.fast is None
                             and FastWorker.PROGRAM.exists()):

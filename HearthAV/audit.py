@@ -361,6 +361,10 @@ ACCOUNT_RECOVERY = ("If you suspect account access, use a separate trusted devic
 
 
 def kernel_guidance(rule):
+    if rule in ("coverage.unified_initial", "coverage.unified"):
+        return "Check the unified service status and account enrollment before relying on its protection."
+    if rule in ("coverage.unified_backlog", "coverage.unified_gap"):
+        return "Ask an administrator to review service history. The desktop received only part of the alert timeline."
     if rule == "coverage.udp_reporting":
         return ("Some apps use a type of connection called UDP that HearthAV can’t fully report on this computer. "
                 "Check your apps during the 30-second trial before keeping a new firewall profile.")
