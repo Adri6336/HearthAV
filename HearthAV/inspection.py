@@ -19,6 +19,7 @@ LAYER_PARTIAL = "Embedded content review reached a layer or byte limit or could 
 REMOTE_CODE = "Script combines a remote data source with dynamic execution"
 SECRET_BUNDLE = "Script combines credential store references with collection and archiving"
 ARCHIVE_STORES = "ZIP lists several types of private credential files. Check that this collection is expected."
+ARCHIVE_NAMES = "Archive names suggest several credential stores or account settings. Check whether you expected this collection."
 FAST_ONLY = "Only the quick rules ran. File verdict unknown until a full signature scan."
 PROBE_PARTIAL = "HearthProbe could not inspect all content within its format or resource limits."
 PROBE_FAILED = "HearthProbe could not finish static analysis. Rescan required."
@@ -69,6 +70,7 @@ SIGNALS = {
     REMOTE_CODE: "script.remote_code",
     SECRET_BUNDLE: "script.credential_archive",
     ARCHIVE_STORES: "archive.private_stores",
+    ARCHIVE_NAMES: "probe.archive_names",
     FAST_ONLY: "coverage.quick_only",
     PROBE_PARTIAL: "coverage.probe",
     PROBE_FAILED: "coverage.probe_error",

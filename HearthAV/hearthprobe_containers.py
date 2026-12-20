@@ -986,7 +986,7 @@ def _carve_zip_lfh_entries(
         )
         state.add_limit("archive:path_traversal_rejected")
 
-    families = _classify_cred_families(e.name for e in entries)
+    families = _classify_cred_families(e.name for e in entries if e.uncomp_size > 0)
     if len(families) >= 3:
         state.add_signal(
             "archive.private_stores_v2",
@@ -1068,7 +1068,7 @@ def inspect_zip_bytes(
         state.add_limit("archive:path_traversal_rejected")
 
     # Private credential store bundle detection (up to 512 entries — defeats 32-entry dilution!)
-    families = _classify_cred_families(e.name for e in entries)
+    families = _classify_cred_families(e.name for e in entries if e.uncomp_size > 0)
     if len(families) >= 3:
         state.add_signal(
             "archive.private_stores_v2",
@@ -1170,7 +1170,8 @@ def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) 
             long_bytes = data[data_off : data_off + min(size, 4096)]
             pending_longname = long_bytes.split(b"\x00", 1)[0].decode("utf-8", errors="replace")
         elif typeflag in (b"0", b"\x00", b""):
-            member_names.append(full_name)
+            if size:
+                member_names.append(full_name)
             safe_name, is_trav = _check_and_sanitize_member_name(full_name)
             if is_trav:
                 traversal_names.append(full_name)
@@ -1307,7 +1308,8 @@ def inspect_ar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) -
 
         header_count += 1
         if name and name not in ("/", "SYM64", "__.SYMDEF", "__.SYMDEF SORTED"):
-            member_names.append(name)
+            if actual_size:
+                member_names.append(name)
             safe_name, is_trav = _check_and_sanitize_member_name(name)
             if is_trav:
                 traversal_names.append(name)
@@ -1417,7 +1419,8 @@ def inspect_cpio_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState)
         file_type = mode & 0xF000
         is_regular = (file_type == 0x8000) or (file_type == 0 and filesize > 0)
         if raw_name:
-            member_names.append(raw_name)
+            if is_regular and filesize:
+                member_names.append(raw_name)
             safe_name, is_trav = _check_and_sanitize_member_name(raw_name)
             if is_trav:
                 traversal_names.append(raw_name)

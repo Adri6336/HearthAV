@@ -482,7 +482,7 @@ def _map_review_reasons(result: dict[str, Any]) -> list[str]:
         code = sig.get("code", "")
         stage = sig.get("stage", "")
         if code == "archive.private_stores_v2":
-            reason = inspection.ARCHIVE_STORES
+            reason = inspection.ARCHIVE_NAMES
         elif code.startswith(("polyglot.", "carve.", "archive.")) or stage == "stage0":
             reason = inspection.PROBE_POLYGLOT
         elif code.startswith("stat.") or stage == "stage4b":

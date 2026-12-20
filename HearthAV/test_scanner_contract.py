@@ -15,6 +15,7 @@ from unittest.mock import Mock, patch
 import zipfile
 
 import alert_rules
+import events
 import hearthprobe as probe
 import hearthprobe_acg as acg
 import hearthprobe_containers as containers
@@ -22,6 +23,7 @@ import hearthprobe_ml as statistical
 import inspection
 import monitor
 import scanner
+import test_archive_stores as archives
 
 
 def packed(data, name="notes.txt", compression=zipfile.ZIP_STORED):
@@ -431,3 +433,54 @@ class ConditionalWork(unittest.TestCase):
                                                                           source + label.encode())
                     self.assertTrue(result["features"][key])
                     self.assertFalse(result["signals"])
+
+
+class ArchiveMessages(LocalScan):
+    @staticmethod
+    def tar_labels(label):
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as archive:
+            for name in archives.POSITIVE:
+                member = tarfile.TarInfo(name)
+                member.size = len(label)
+                archive.addfile(member, io.BytesIO(label))
+        return buf.getvalue()
+
+    def test_empty_placeholder_names_do_not_prompt_review(self):
+        for extension, data in ((".zip", archives.archive(archives.POSITIVE, label=b"")),
+                                (".tar", self.tar_labels(b""))):
+            self.path = self.path.with_suffix(extension)
+            self.path.write_bytes(data)
+            self.assertEqual(self.scan(), [])
+            self.assertEqual(probe.inspect_bytes(self.path, data), [])
+
+    def test_broad_hint_does_not_claim_a_verified_zip_inventory(self):
+        self.path = self.path.with_suffix(".tar")
+        self.path.write_bytes(self.tar_labels(archives.LABEL))
+        review, = self.scan()
+        self.assertEqual(alert_rules.classify(*review)[1], "probe.archive_names")
+        self.assertNotIn("ZIP", review[1])
+        self.assertNotIn("example", review[1])
+
+    def test_complete_large_directory_keeps_the_independent_review(self):
+        for count in (32, 33):
+            names = archives.POSITIVE + [f"note-{i}.txt" for i in range(count - len(archives.POSITIVE))]
+            self.path.write_bytes(archives.archive(names))
+            findings = self.scan()
+            self.assertEqual(scanner.incomplete(findings), count > 32)
+            reviews = [alert_rules.classify(*item)[1] for item in findings if item[0] == "review"]
+            self.assertEqual(reviews, ["probe.archive_names" if count > 32 else "archive.private_stores"])
+            self.assertEqual(self.offline(), [("review", inspection.ARCHIVE_STORES)])
+
+    def test_early_and_full_broad_reviews_deduplicate(self):
+        names = archives.POSITIVE + [f"note-{i}.txt" for i in range(29)]
+        self.path.write_bytes(archives.archive(names))
+        with patch.object(events, "STATE", self.path.parent / "state"):
+            log = events.Log()
+            self.addCleanup(log.db.close)
+            monitor.EarlyReview(log.emit).inspect(self.path)
+            monitor.Scans(None, log.emit).check(self.path, self.engine)
+            outcomes = sorted((row[1], alert_rules.classify(row[1], row[3])[1]) for row in log.recent())
+            self.assertEqual(outcomes, [("limit", "coverage.archive_directory"),
+                                        ("review", "probe.archive_names")])
+            self.assertTrue(log.integrity()["valid"])

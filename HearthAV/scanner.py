@@ -895,7 +895,12 @@ def _static(path, fd, st, *, offline=False):
             level = "limit" if isinstance(exc, OSError) else "error"
             findings.append((level, inspection.ARCHIVE_PARTIAL))
     probe_hits = []
-    if not archive_incomplete and not any(level == "review" for level, _ in findings):
+    # The ZIP inventory deliberately recognizes fewer layouts than the
+    # container reader. Retain its gap when a separate parser can still
+    # examine the complete buffer.
+    complete_buffer = not gap and st.st_size == len(content)
+    if ((not archive_incomplete or complete_buffer)
+            and not any(level == "review" for level, _ in findings)):
         probe_hits = _probe(path, fd, st, head, content, gap)
     elif not gap and not incomplete(findings) and hearthprobe.has_archive_header(head):
         # A metadata review cannot establish coverage. Check the bounded
@@ -928,6 +933,8 @@ def _static(path, fd, st, *, offline=False):
                 gap = None
             probe_hits.extend(full_probe)
     for hit in probe_hits:
+        if hit == ("review", inspection.ARCHIVE_NAMES) and inspection.ARCHIVE_STORES in seen:
+            continue
         if hit not in findings:
             findings.append(hit)
     if gap:
