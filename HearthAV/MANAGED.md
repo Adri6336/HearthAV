@@ -1,6 +1,6 @@
 # Managed protection in a disposable Linux guest
 
-**Release on hold.** This is the dev6.1 implementation of parts of the [defensive audit](DEFENSE-AUDIT.md). Keep the guest disconnected, take a snapshot and test a separate administrator console and bootable recovery media first. Enrolling a machine can prevent login and block network access. Use inert files and test accounts. The script-free development packages enable no units by themselves.
+**Release on hold.** The dev6.4 sources extend the dev6.1 implementation of parts of the [defensive audit](DEFENSE-AUDIT.md) with optional [HearthWall and HearthGate policies](HEARTH-DEFENSES.md). Keep the guest disconnected, take a snapshot and test a separate administrator console and bootable recovery media first. Enrolling a machine can prevent login and block network access. Use inert files and test accounts. The script-free development packages enable no units by themselves.
 
 ## What counts as ready
 
