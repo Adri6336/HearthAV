@@ -49,7 +49,7 @@ Open **Activity** and select a row. Read the advice, filename and reason before 
 
 | Warning | What it means | What to do |
 | --- | --- | --- |
-| **Major intrusion alert** | High-confidence intrusion traps crossed HearthAV’s statistical threshold (`deception.major`). | **Disconnect from the network immediately**, run a full scan (`hearthav scan ~`), and run an offline scan from trusted recovery media ([RECOVERY.md](RECOVERY.md)). Cannot be marked safe via MCP. |
+| **Major intrusion alert** | Intrusion traps reached the major alert threshold (`deception.major`). Routine indexing can also trigger it. The score has no measured probability of compromise. | **Disconnect from the network immediately**, run a full scan (`hearthav scan ~`), and run an offline scan from trusted recovery media ([RECOVERY.md](RECOVERY.md)). Cannot be marked safe via MCP. |
 | **Possible threat** | The scanner found a pattern associated with a known threat. | Keep the file closed. Consider **Quarantine…** while you check the source. |
 | **Needs review** | Something looked unusual. A legitimate app can cause this too. | Choose **Investigate** to see related events. Ask for help if you’re unsure. |
 | **Change** | HearthAV noticed a change, such as a new startup item. | Check whether you just installed or updated something. |

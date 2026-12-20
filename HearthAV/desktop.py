@@ -1791,7 +1791,7 @@ class Window(Gtk.Window):
         major = d["active"] and isinstance(decoy, dict) and decoy.get("major_alert") is True
         if major:
             title, quiet = "Critical · Intrusion traps triggered", False
-            scope = "Statistical intrusion threshold exceeded across active deception traps."
+            scope = "Intrusion traps reached the major alert threshold."
             advice = ("Disconnect from the network immediately, run a full scan, and run an "
                       "offline scan from trusted recovery media.")
             network_hint = None

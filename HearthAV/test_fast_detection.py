@@ -57,6 +57,37 @@ class LiveReview(unittest.TestCase):
         self.addCleanup(self.monitor.shield_wake.close)
         self.path = self.inbox / "example.py"
 
+    def check_independent_alerts(self, first):
+        self.log.desktop = True
+        real_exists = Path.exists
+        cursor = {"event_id": 0}
+        with patch.object(Path, "exists", lambda p: str(p) == "/usr/bin/notify-send" or real_exists(p)), \
+             patch.object(events.subprocess, "run") as direct, patch.object(notify.voices, "play"), \
+             patch.object(notify, "send", return_value=True) as relay:
+            for major in (first, first, not first, not first):
+                self.log.emit("match", self.path, "Major trap" if major else "Test match",
+                              rule_id="deception.major" if major else None)
+            notify.findings(cursor)
+            notify.findings(cursor)
+        self.assertEqual(direct.call_count, 2)
+        messages = [call.args[0] for call in direct.call_args_list]
+        for argv in messages:
+            self.assertIn("critical", argv)
+            self.assertNotIn(self.path.name, str(argv))
+        self.assertIn("HearthAV — Possible threat", messages[int(first)])
+        major = messages[int(not first)]
+        self.assertIn("HearthAV — Major intrusion alert", major)
+        relay.assert_called_once_with(True, "Major intrusion alert", major[-1])
+        self.assertIn("major alert threshold", major[-1])
+        for instruction in ("disconnect", "full scan", "offline scan"):
+            self.assertIn(instruction, major[-1].lower())
+
+    def test_match_then_major_trap(self):
+        self.check_independent_alerts(False)
+
+    def test_major_trap_then_match(self):
+        self.check_independent_alerts(True)
+
     def large(self, path):
         with path.open("wb") as f:
             f.write(LABELS)

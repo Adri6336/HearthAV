@@ -260,7 +260,7 @@ def findings(cursor, *, verified=True):
     critical = "match" in levels or major_trap
     if major_trap:
         if send(True, "Major intrusion alert",
-                "High-confidence intrusion traps were triggered. Disconnect from the network, "
+                "Intrusion traps reached the major alert threshold. Disconnect from the network, "
                 "run a full scan, and run an offline scan from trusted recovery media."):
             cursor["event_id"] = last
     elif MANAGED and verified and not critical and "review" in levels and review_notice():

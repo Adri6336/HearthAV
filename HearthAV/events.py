@@ -371,16 +371,18 @@ class Log:
                     (now-86400, level, name, reason, sha, rule_id, value, value)).fetchone()
                 if not duplicate or level == "change":
                     append_event(self.db, now, level, name, reason, sha, value, rule_id=rule_id)
+            # Major traps and file matches have distinct safety instructions.
+            notice = "deception.major" if rule_id == "deception.major" else level
             if (not self.desktop or level == "limit" or
-                    now-self.last.get(level, 0) < 45 or not Path("/usr/bin/notify-send").exists()):
+                    now-self.last.get(notice, 0) < 45 or not Path("/usr/bin/notify-send").exists()):
                 return True
             # Never let a previous manual scan silence the live scanner's first warning.
-            if duplicate and level in self.last and now-self.last[level] < 3600:
+            if duplicate and notice in self.last and now-self.last[notice] < 3600:
                 return True
-            self.last[level] = now
+            self.last[notice] = now
         if rule_id == "deception.major":
             title = "Major intrusion alert"
-            body = ("High-confidence intrusion traps were triggered. Disconnect from the network, "
+            body = ("Intrusion traps reached the major alert threshold. Disconnect from the network, "
                     "run a full scan, and run an offline scan from trusted recovery media.")
             options = ["-u", "critical", "-t", "0", "-i", "dialog-error"]
         else:
