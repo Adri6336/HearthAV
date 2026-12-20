@@ -109,3 +109,13 @@ and one vanished. The expected two checked and two unchecked failed
 before the fix. The ordered stop case also failed when it expected a
 separate interruption count. No changes to severity, alert evidence,
 readiness criteria, file selection or worker replacement are indicated.
+
+Two further A4b controls used the supported batch of 50 with 51
+notes and a separate root move during an empty session. At stop the
+first reported 50 pending, an unfinished enumeration and zero
+returned checks. The last note remained outside the known queue.
+The second reported zero pending and one watch error. Both stopped
+Activity rows again had no numeric fields. Retain these independent
+facts as an aggregate after the existing bounded joins. A stop is a
+snapshot. A producer still retiring after its join deadline can record
+later evidence. The final snapshot cannot count files never enumerated.
