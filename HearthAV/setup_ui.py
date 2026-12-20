@@ -224,18 +224,24 @@ class Wizard:
             self.step("Checking what needs to be installed…")
         return result
 
-    def message(self, text, action=None, error=False):
+    def message(self, text, action=None, error=False, attention=False):
         print(text, flush=True)
 
         def draw():
             remove = action == "Remove HearthAV"
-            if action == "Open HearthAV":
-                voices.play("setup-ready")
+            if attention:
+                voices.play("incomplete")
+                self.page("HearthAV is installed", "CHECK STATUS")
+            elif remove:
+                self.page("Remove HearthAV?", "CONFIRM REMOVAL")
             elif error:
                 voices.play("test-failed" if "scanner test failed" in text.lower() else "incomplete")
-            self.page("Remove HearthAV?" if remove else "Setup couldn’t finish" if error else
-                      "HearthAV is ready" if action else "HearthAV was removed",
-                      "CONFIRM REMOVAL" if remove else "ERROR" if error else "COMPLETE")
+                self.page("Setup couldn’t finish", "ERROR")
+            elif action == "Open HearthAV":
+                voices.play("setup-ready")
+                self.page("HearthAV is ready", "COMPLETE")
+            else:
+                self.page("HearthAV was removed", "COMPLETE")
             self.body.add(label(text.removeprefix("Setup stopped. ")))
             if action:
                 self.button(action, True, "remove" if remove else "primary")

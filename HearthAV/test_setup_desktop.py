@@ -451,6 +451,7 @@ class Install(unittest.TestCase):
                         patch.object(setup, "native_plan", return_value=([], [])),
                         patch.object(setup, "read_units", return_value=services(setup.UPDATER)),
                         patch.object(setup.guard, "definitions", return_value=[]),
+                        patch.object(setup, "watch_state_matches", return_value=False),
                         patch.object(setup.subprocess, "run", side_effect=AssertionError("Unexpected process"))):
             context.start()
             self.addCleanup(context.stop)
