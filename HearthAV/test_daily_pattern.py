@@ -113,7 +113,7 @@ class Patterns(unittest.TestCase):
 
     def test_narrow_worker_family_cannot_be_swapped(self):
         now = int(time.time())
-        db = tuple((name, ()) for name in ("daily.cld", "main.cvd", "bytecode.cvd"))
+        db = tuple((name, s.stamp(Path(__file__).stat())) for name in ("daily.cld", "main.cvd", "bytecode.cvd"))
         snapshot = ((), 2, now, 90, RECORD)
         with patch.object(s, "_daily_snapshot", return_value=snapshot) as read, \
              patch.object(s, "database_stamp", return_value=db), \

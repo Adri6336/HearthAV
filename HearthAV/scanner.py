@@ -267,6 +267,13 @@ def database_stamp():
     return tuple(parts)
 
 
+def missing_definitions(stamps):
+    """Keep all identities for reload checks. Require a usable file per list."""
+    present = {name for name, (_, _, size, _, _, mode) in stamps if size > 0 and stat.S_ISREG(mode)}
+    return [base for base in ("main", "daily", "bytecode")
+            if not any(f"{base}.{ext}" in present for ext in ("cvd", "cld"))]
+
+
 def _load_probe():
     """Keep read-only status and maintenance clients independent of parser startup."""
     import hearthprobe
@@ -331,9 +338,12 @@ class Engine(_ScanChannel):
             raise ValueError("A confirmation worker cannot serve live scans")
         try:
             self.db = database_stamp()
-            if not all(any(name.startswith(base + ".") for name, _ in self.db)
-                       for base in ("main", "daily", "bytecode")):
-                raise RuntimeError("Missing ClamAV definitions. Check clamav-freshclam.")
+            missing = missing_definitions(self.db)
+            if missing:
+                detail = "Missing or unusable ClamAV threat lists (" + ", ".join(missing) + "). "
+                if HERE == Path("/opt/hearthav") and (HERE / "image.id").is_file():
+                    raise RuntimeError(detail + "Connect to the internet and reopen HearthAV.")
+                raise RuntimeError(detail + "Check FreshClam and retry the scan.")
             self.tmp = tempfile.TemporaryDirectory(prefix="hearthav-", dir="/tmp")
             self.sock, child = socket.socketpair(type=socket.SOCK_SEQPACKET)
             with child, contextlib.ExitStack() as stack:

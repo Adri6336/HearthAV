@@ -141,7 +141,7 @@ def refresh(image):
     # loaded database timestamp. An unchanged file after one day can be normal.
     age = daily_age()
     if age is None:
-        warnings.append("A required threat list is missing or empty. Scans may miss threats.")
+        warnings.append("A required threat list is missing or empty. File scans need these lists to start.")
     elif not -3600 <= age < 72 * 3600:
         warnings.append("The daily threat list has an unexpected date. Check your clock.")
     if warnings:

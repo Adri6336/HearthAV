@@ -219,15 +219,14 @@ def database_report(info):
         info["worker"] = "Couldn’t query the local worker. Check its runtime libraries and rebuild for this system."
         return
     try:
-        names = [name for name, _ in scanner.database_stamp()]
+        stamps = scanner.database_stamp()
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
         info["guidance"].append("Couldn’t read signature file information. Check directory and file permissions.")
         return
-    info["databases"] = names
-    missing = [base for base in ("main", "daily", "bytecode")
-               if not any(f"{base}.{ext}" in names for ext in ("cvd", "cld"))]
+    info["databases"] = [name for name, _ in stamps]
+    missing = scanner.missing_definitions(stamps)
     if missing:
-        info["guidance"].append("Check FreshClam for missing signature files (" + ", ".join(missing) + ").")
+        info["guidance"].append("Check FreshClam for missing or unusable signature files (" + ", ".join(missing) + ").")
 
 
 def sources():
