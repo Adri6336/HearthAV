@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Unit and live Linux integration tests for Kerckhoffs-secure deception and
-statistical major-alert thresholds."""
+"""Synthetic scoring examples and local Linux trap integration checks.
+
+These controls verify configured decisions. They cannot establish detection
+accuracy or estimate a false alarm rate on operational devices.
+"""
 import math
 import os
 from pathlib import Path
@@ -24,7 +27,7 @@ import portable
 
 
 class StatisticalEngineTests(unittest.TestCase):
-    def test_exact_statistical_primitives(self):
+    def test_scoring_formula_examples(self):
         # Hypergeometric: N=10, K=3, n=4, P(X>=3) = C(3,3)*C(7,1)/C(10,4) = 7/210 = 1/30
         p_hyp = deception.hypergeometric_tail_p(10, 3, 4, 3)
         self.assertAlmostEqual(p_hyp, 7.0 / 210.0, places=9)
@@ -40,7 +43,7 @@ class StatisticalEngineTests(unittest.TestCase):
         p_fish = deception.fisher_combined_p([math.exp(-3.0), math.exp(-3.0)])
         self.assertAlmostEqual(p_fish, 7.0 * math.exp(-6.0), places=9)
 
-        # Bayesian posterior increases monotonically with LLR
+        # The display transform increases with its input.
         p_low = deception.bayesian_posterior(0.0)
         p_mid = deception.bayesian_posterior(5.0)
         p_high = deception.bayesian_posterior(10.0)
@@ -48,7 +51,7 @@ class StatisticalEngineTests(unittest.TestCase):
         self.assertLess(p_low, p_mid)
         self.assertGreater(p_high, 0.99)
 
-        # ReAct cadence detects tight automated loops but ignores sporadic human spacing
+        # Regular and irregular timing fixtures have different configured bonuses.
         fast_bonus, _ = deception.react_cadence_llr([100.0, 100.4, 100.8, 101.1])
         react_bonus, _ = deception.react_cadence_llr([100.0, 105.0, 110.2, 115.1, 120.0])
         human_bonus, _ = deception.react_cadence_llr([100.0, 102.0, 148.0, 151.0])
@@ -56,7 +59,7 @@ class StatisticalEngineTests(unittest.TestCase):
         self.assertGreater(react_bonus, 1.0)
         self.assertEqual(human_bonus, 0.0)
 
-    def test_benign_human_usage_never_triggers_major_alert(self):
+    def test_ten_daily_interactive_lookups_remain_below_threshold(self):
         eng = deception.EvidenceEngine(sensitivity="balanced")
         t = 1000.0
         # 10 separate normal interactive human reads of single old documents over days
@@ -71,7 +74,7 @@ class StatisticalEngineTests(unittest.TestCase):
             )
             self.assertFalse(dec["major"], dec)
             self.assertFalse(dec["emit_major"], dec)
-        # Martingale stays at 0.0 because p0 = 0.50 has negative drift under epsilon=0.7
+        # The running term stays at its floor in this sparse control.
         self.assertEqual(eng.martingale_log, 0.0)
 
     def test_single_accidental_interactive_cred_read_is_advisory_only(self):
@@ -98,7 +101,7 @@ class StatisticalEngineTests(unittest.TestCase):
             )
             self.assertFalse(rep["major"])
 
-    def test_slow_multi_pillar_whitebox_apt_triggers_major_alert(self):
+    def test_two_signal_categories_four_hours_apart_trigger_major_alert(self):
         eng = deception.EvidenceEngine(sensitivity="balanced")
         # Stage 1: Untainted credential decoy read at t=0 (sub-threshold alone)
         d1 = eng.record(
@@ -110,7 +113,7 @@ class StatisticalEngineTests(unittest.TestCase):
             tainted=False,
         )
         self.assertFalse(d1["major"])
-        # Stage 2: 4 hours later, AI APT runs anti-AV meta-recon probe -> crosses SPRT / Fisher!
+        # The second synthetic category arrives four hours later.
         d2 = eng.record(
             deception.PILLAR_META_RECON,
             1000.0 + 4 * 3600.0,
@@ -307,7 +310,7 @@ class LiveTrapAndPackagingTests(unittest.TestCase):
         self.assertEqual(armed, 2)
         self.assertEqual(mgr.summary()["zombie_credentials"], 1)
 
-        # Simulate headless/idle AI APT reading both armed cold files across two dirs
+        # Read both selected documents with the interactive seat marked idle.
         with patch.object(deception, "_seat_recently_active", return_value=False), \
              patch.object(deception, "_attribute_open_path", return_value=(99999, "python3", True)):
             _ = f1.read_bytes()
