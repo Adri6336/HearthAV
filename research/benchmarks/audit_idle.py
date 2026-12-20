@@ -129,6 +129,68 @@ def state(old, new, work):
                 **compare(lambda o: old.save(name, o), lambda o: new.save(name, o), [sample]*256))
 
 
+def metadata(old, new, walk_old, walk_new, work):
+    """Use files under the fixture directory in place of process metadata."""
+    process = work / "process"
+    process.mkdir()
+    (process / "exe").symlink_to("/fictional/workload")
+    base = str(process)
+
+    def identity(reader):
+        try:
+            return reader.process_identity(base, "17")
+        except IndexError:
+            return None
+
+    rows = accepted = 0
+    for name in (b"simple", b"paren) and space", b"(nested) ", b"multiline\nname", b"byte-\xff"):
+        for sep in (b" ", b"  ", b"\t", b" \t "):
+            for length in (0, 1, 17, 18, 19, 20, 21, 49, 64, 2048):
+                fields = [str(i).encode() for i in range(length)]
+                (process / "stat").write_bytes(b"17 (" + name + b") " + sep.join(fields) + b"\n")
+                before = identity(old)
+                require(before == identity(new))
+                require((before is not None) == (length >= 20))
+                if before is not None:
+                    require(before == ("17", b"19", "/fictional/workload"))
+                    accepted += 1
+                rows += 1
+    fds = process / "fd"
+    fds.mkdir()
+    for i, name in enumerate(("socket:[67]", "socket:[3]", "/home/fixture/.ssh/id_ed25519",
+                              "/home/fixture2/.ssh/id_ed25519", "pipe:[8]", "untitled", "name-\udcff")):
+        (fds / str(i)).symlink_to(name)
+    observations = old.fd_observations(base, {"fd_partial": 0})
+    require(observations == new.fd_observations(base, {"fd_partial": 0}))
+    require(observations == ({str(fds / "0"): "67", str(fds / "1"): "3"}, True))
+
+    folder = work / "roots"
+    folder.mkdir()
+    walk_old.STATE = walk_new.STATE = folder / "state"
+    for item in ("state", "state/nested", "state/nested/more", "state-archive",
+                 "state.other", "State", "name/state", "state\udcff", "normal", "normal/₿"):
+        path = folder / item
+        path.mkdir(parents=True)
+        (path / "ordinary").write_text("note")
+    (folder / "pointer").symlink_to(folder / "normal", target_is_directory=True)
+
+    def walk(app, root):
+        errors = []
+        found = sorted(str(path.relative_to(folder)) for path, _ in app.walk(
+            root, lambda *entry: errors.append(entry), links=True))
+        require(not errors and not any(key.startswith("state/") for key in found))
+        return found
+
+    visits = walk(walk_old, folder)
+    require(len(visits) == 8 and "pointer" in visits and "name/state/ordinary" in visits)
+    trials = 0
+    for root in (folder, *folder.iterdir(), folder / "state/nested", folder / "state/nested/more"):
+        require(walk(walk_old, root) == walk(walk_new, root))
+        trials += 1
+    return dict(stat_rows=rows, complete_fields=accepted, descriptors=len(list(fds.iterdir())),
+                lexical_roots=trials, entries=len(visits))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
@@ -139,10 +201,13 @@ def main():
         sys.path.insert(0, str(args.reference.resolve(strict=True)))
         import behavior
         import events
+        import scanner
         require(behavior.HOME == Path(tmp))
-        evidence = mappings(behavior, load(args.candidate / "behavior.py"))
+        trial = load(args.candidate / "behavior.py")
+        evidence = mappings(behavior, trial)
         results = state(events, load(args.candidate / "events.py"), Path(tmp))
-        print(json.dumps(dict(mappings=evidence, state=results), sort_keys=True))
+        extra = metadata(behavior, trial, scanner, load(args.candidate / "scanner.py"), Path(tmp))
+        print(json.dumps(dict(mappings=evidence, state=results, metadata=extra), sort_keys=True))
 
 
 if __name__ == "__main__":
