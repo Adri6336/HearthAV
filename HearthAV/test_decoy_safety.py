@@ -75,6 +75,59 @@ class DecoySafety(unittest.TestCase):
             d._create_exclusive(self.home, path, b"fixture", 0o600)
         self.assertEqual(path.read_bytes(), b"user change")
 
+    def test_failed_manifest_discards_only_untouched_new_files(self):
+        home = self.home/"pending"
+        state = self.state/"pending"
+        (home/"Documents").mkdir(parents=True)
+        created = set()
+
+        def fail(_state, _key, manifest):
+            paths = {item["role"]: Path(item["path"]) for item in manifest["decoys"]}
+            paths["ssh_cred"].write_bytes(b"local edit")
+            config = paths["config_cred"]
+            replacement = config.with_suffix(".other")
+            replacement.write_bytes(config.read_bytes())
+            replacement.replace(config)
+            raise OSError("fixture")
+
+        with patch.object(d, "_save_manifest", side_effect=fail), self.assertRaises(OSError):
+            d.provision(home, state, created=created)
+        self.assertEqual(created, set())
+        key, = (home/".ssh").glob("id_*")
+        self.assertEqual(key.read_bytes(), b"local edit")
+        self.assertEqual(len(list(home.glob(".local/share/.sync-profile-*/credentials.conf"))), 1)
+        self.assertEqual(list((home/"Documents").iterdir()), [])
+
+    def test_failed_upgrade_keeps_previous_manifest_and_decoys(self):
+        home = self.home/"upgrade"
+        state = self.state/"upgrade"
+        home.mkdir()
+        initial = d.provision(home, state)
+        paths = [Path(item["path"]) for item in initial["decoys"]] + [state/d.STATE_FILE]
+        original = {p: (p.stat().st_ino, p.read_bytes()) for p in paths}
+        (home/"Documents").mkdir()
+        with patch.object(d, "_save_manifest", side_effect=OSError("full")), self.assertRaises(OSError):
+            d.provision(home, state)
+        self.assertEqual(list((home/"Documents").iterdir()), [])
+        self.assertEqual({p: (p.stat().st_ino, p.read_bytes()) for p in paths}, original)
+        self.assertEqual(len(d.provision(home, state)["decoys"]), 3)
+
+    def test_failure_creating_second_decoy_rolls_back_the_first(self):
+        home = self.home/"partial"
+        state = self.state/"partial"
+        home.mkdir()
+        create = d._create_exclusive
+
+        def fail_after_first(base, path, content, mode):
+            if path.name == "credentials.conf":
+                raise OSError("incomplete")
+            return create(base, path, content, mode)
+
+        with patch.object(d, "_create_exclusive", side_effect=fail_after_first), self.assertRaises(OSError):
+            d.provision(home, state)
+        self.assertFalse(list((home/".ssh").glob("id_*")))
+        self.assertFalse((state/d.STATE_FILE).exists())
+
     def test_listen_failure_retires_only_own_socket(self):
         tcp, unix = Mock(), Mock()
         tcp.listen.side_effect = unix.listen.side_effect = OSError("simulated listen failure")

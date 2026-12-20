@@ -876,68 +876,46 @@ def provision(home: Path | None = None, state_dir: Path | None = None, *, create
     cfg_tag = _derive_hex(key, "cfg-dir", 6)
     endpoint = f"127.0.0.1:{manifest['tcp_port']}"
 
-    # 1. Credential decoy inside ~/.ssh (hidden dir, skipped by desktop indexers,
-    #    unused by default ssh client, swept by infostealers/LinPEAS/AI-APTs).
-    if "ssh_cred" not in existing_roles:
-        ssh_path = home / ".ssh" / f"id_ed25519_{ssh_tag}"
-        content = _ssh_decoy_content(key, endpoint)
-        ident = _create_exclusive(home, ssh_path, content, 0o600)
-        if ident is not None:
-            decoys.append({
-                "role": "ssh_cred",
-                "pillar": PILLAR_CREDENTIAL,
-                "path": str(ssh_path),
-                "dev": ident[0],
-                "ino": ident[1],
-                "ctime_ns": ident[2],
-                "fsid": ident[3],
+    with ExitStack() as rollback:
+        def add(role, pillar, path, content, mode):
+            ident = _create_exclusive(home, path, content, mode)
+            if ident is None:
+                return
+            dev, ino, ctime_ns, fsid = ident
+            item = {
+                "role": role, "pillar": pillar, "path": str(path), "managed": True,
+                "dev": dev, "ino": ino, "ctime_ns": ctime_ns, "fsid": fsid,
                 "sha256": hashlib.sha256(content).hexdigest(),
-                "managed": True,
-            })
+            }
+            rollback.callback(_remove_untouched, item)
+            decoys.append(item)
 
-    # 2. Secondary credential config decoy in private hidden store
-    if "config_cred" not in existing_roles:
-        cfg_path = home / ".local/share" / f".sync-profile-{cfg_tag}" / "credentials.conf"
-        content = _cred_config_content(key, manifest["tcp_port"], manifest["unix_socket"])
-        ident = _create_exclusive(home, cfg_path, content, 0o600)
-        if ident is not None:
-            decoys.append({
-                "role": "config_cred",
-                "pillar": PILLAR_CREDENTIAL,
-                "path": str(cfg_path),
-                "dev": ident[0],
-                "ino": ident[1],
-                "ctime_ns": ident[2],
-                "fsid": ident[3],
-                "sha256": hashlib.sha256(content).hexdigest(),
-                "managed": True,
-            })
+        if "ssh_cred" not in existing_roles:
+            add("ssh_cred", PILLAR_CREDENTIAL, home/".ssh"/f"id_ed25519_{ssh_tag}",
+                _ssh_decoy_content(key, endpoint), 0o600)
+        if "config_cred" not in existing_roles:
+            add("config_cred", PILLAR_CREDENTIAL, home/".local/share"/f".sync-profile-{cfg_tag}"/"credentials.conf",
+                _cred_config_content(key, manifest["tcp_port"], manifest["unix_socket"]), 0o600)
+        docs = home/"Documents"
+        if "doc_ransom" not in existing_roles and docs.is_dir() and not docs.is_symlink():
+            add("doc_ransom", PILLAR_CANARY_MUTATION, docs/_sample_organic_doc_name(docs, key),
+                _pdf_decoy_content(key), 0o644)
 
-    # 3. Organic-named ransomware mutation-only canary in ~/Documents (only if Documents exists)
-    docs_dir = home / "Documents"
-    if "doc_ransom" not in existing_roles and docs_dir.is_dir() and not docs_dir.is_symlink():
-        doc_name = _sample_organic_doc_name(docs_dir, key)
-        doc_path = docs_dir / doc_name
-        content = _pdf_decoy_content(key)
-        ident = _create_exclusive(home, doc_path, content, 0o644)
-        if ident is not None:
-            decoys.append({
-                "role": "doc_ransom",
-                "pillar": PILLAR_CANARY_MUTATION,
-                "path": str(doc_path),
-                "dev": ident[0],
-                "ino": ident[1],
-                "ctime_ns": ident[2],
-                "fsid": ident[3],
-                "sha256": hashlib.sha256(content).hexdigest(),
-                "managed": True,
-            })
-
-    manifest["decoys"] = decoys
-    _save_manifest(state_dir, key, manifest)
+        manifest["decoys"] = decoys
+        _save_manifest(state_dir, key, manifest)
+        rollback.pop_all()
     if created is not None:
         created.update((item["path"], item["dev"], item["ino"]) for item in decoys[retained:])
     return manifest
+
+
+def _remove_untouched(item: dict) -> bool:
+    try:
+        with _managed_file(item) as (_, parent):
+            os.unlink(Path(item["path"]).name, dir_fd=parent)
+    except (OSError, ValueError):
+        return False
+    return True
 
 
 def cleanup(state_dir: Path | None = None, *, only: set | None = None) -> int:
@@ -955,12 +933,8 @@ def cleanup(state_dir: Path | None = None, *, only: set | None = None) -> int:
     for item in manifest.get("decoys", []):
         if only is not None and (item["path"], item["dev"], item["ino"]) not in only:
             continue
-        try:
-            with _managed_file(item) as (_, parent):
-                os.unlink(Path(item["path"]).name, dir_fd=parent)
-                removed += 1
-        except (OSError, ValueError):
-            continue
+        if _remove_untouched(item):
+            removed += 1
     return removed
 
 
