@@ -243,6 +243,13 @@ def exercise(channel, reference=False, no_motion=False, controller=False):
                     "Expected completed review and confirmed clear")
         require(exchange("read") == "", "Other GTK client did not see an empty clipboard")
 
+    def pending_kind():
+        if watcher.pending is None:
+            return "none"
+        if watcher.pending == SAMPLES["over"][:-1]:
+            return "short over"
+        return next((name for name, value in SAMPLES.items() if value == watcher.pending), "other")
+
     try:
         exchange("primary")
         settle()
@@ -293,14 +300,14 @@ def exercise(channel, reference=False, no_motion=False, controller=False):
         print("PASS boundary restoration", flush=True)
         exchange("over")
         settle()
-        unexpected = next((name for name, value in SAMPLES.items() if value == watcher.pending), "unrecognized")
-        if watcher.pending == SAMPLES["over"][:-1]:
-            unexpected = "truncated over"
-        require(watcher.pending is None, "unexpected pending review during oversize check, " + unexpected)
-        key(Gdk.KEY_k, control=True)
-        until(lambda: watcher.pending == "", "oversize notice")
+        require(watcher.pending is None, "unexpected automatic oversize review, " + pending_kind())
+        for trial in range(4):
+            key(Gdk.KEY_k, control=True)
+            until(lambda: watcher.pending is not None, "oversize response")
+            require(watcher.pending == "", f"unexpected manual oversize review {trial}, " + pending_kind())
+            key(Gdk.KEY_Escape)
+            require(watcher.pending is None, "close oversize notice")
         require(exchange("compare-over") and len(calls) == 4, "oversize text changed or analyzed")
-        key(Gdk.KEY_Escape)
         print("PASS 256 KiB multibyte copy and one-byte-over refusal", flush=True)
 
         gate.clear()
