@@ -39,3 +39,7 @@ Five new recovery checks failed on the initial code. A failed first traversal cr
 ### BR1 retry control
 
 Injecting a single queue error while refreshing a cached file counted a gap but inserted the file into the new inventory before submission. The next healthy pass did not retry it. Only mark the forced submission complete after the queue accepts it. A subsequent retry of unchanged content should produce no change event.
+
+### BR3 follow-up
+
+A declared broad site grant plus cookie access was independently readable in a fabricated manifest whose script-list field was incomplete. The observer preserved the file scan but lost the review. Four non-string or incomplete list variants instead reported full coverage. A valid-format legacy checkpoint containing the ordinary metadata hash for such an incomplete manifest prevented later checks from revisiting it. Require both a coverage gap and any independently established broad-permission review. Reassess eligible loose manifests on a forced refresh, preserve the partial marker and avoid repeating a previously reported review for unchanged content.
