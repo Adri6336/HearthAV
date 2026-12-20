@@ -34,7 +34,18 @@ sha256sum -c SHA256SUMS
 ./hearthav scan /path/to/review
 ~~~
 
-`gtk` reports whether GTK 3 imports. `svg_icon` reports whether GdkPixbuf can decode HearthAV’s icon without opening a display. If either is false, check the optional desktop packages. You can still try the CLI. The native worker uses the compiled-in database directory reported by the distribution's ClamAV library. The self-test exercises the actual sandbox, clean data and the harmless EICAR test in plain and compressed form. If it fails, review the library version, signature permissions and kernel support. The generated checksums detect later drift. They do not certify the build host.
+### Read the preflight report
+
+Start with `guidance`. A successful `./portable.py` command means the report ran. A `null` observation means the check did not obtain a value.
+
+- Check `architecture`, `python_compatible` and `sqlite_compatible`. If `compiler` is missing, install a C compiler available as `cc`. The optional `clamav_pkg_config` value describes development metadata. Only a local build checks the actual headers and linker.
+- Check that `landlock_abi` is at least 3. Use your distributor’s supported kernel updates and restart if needed. `proc_self_fd` reports visibility of the process file-descriptor directory. `seccomp_mode` describes the reporting process. Neither mode 0 nor mode 2 proves the scanner can install its filters. Keep security controls enabled.
+- `memory.available_mib` estimates available system RAM. `visible_cgroup_max_mib` gives the smallest numeric cgroup v2 ceiling observed for this process. Other processes may share it. An unknown limit does not imply unlimited RAM. Setup warns at 1,024 MiB or less on either reading. This is an advisory threshold. Actual memory demand varies with signatures and workload, and a service or container may have different limits.
+- `gtk` reports whether GTK 3 imports. `svg_icon` reports whether GdkPixbuf can decode HearthAV’s icon without opening a display. If either is false, check the optional desktop packages. You can still try the CLI.
+
+The native worker reports its ClamAV library’s database directory. The listed filenames do not establish authenticity or freshness. Check FreshClam and run `./hearthav self-test` to exercise the actual sandbox, clean data and the harmless EICAR test in plain and compressed form. If it fails, review the library version, signature permissions and kernel support. Generated checksums detect later drift. They do not certify the build host.
+
+### Run the desktop or monitor
 
 Run `./hearthav monitor` in a terminal and `./hearthav gui` in another. The monitor can create decoy files in your home and listen locally on a Unix socket and IPv4 loopback. Use `./hearthav decoy status` to see the current coverage. Stop the monitor before provisioning decoys or registering an already retired credential file as a trap. Closing its terminal ends foreground protection. A read-only AI client can use the absolute path to this build's `hearthav` with the sole argument `mcp`. That interface uses standard input and output and needs no network listener.
 

@@ -19,3 +19,35 @@ The observations used a mocked Ubuntu-like system, with kernel label 5.15.0 and 
 **F6.** At `82d2653`, 66 tests passed. New fault injections found that a permission error during the procfs directory observation stopped both the report and guided preview. An unreadable systemd directory aborted portable reporting, and an unreadable pkexec path could prevent a working sudo route. A simulated GI loader raising an OS error also aborted the portable report and escaped from the wizard entry point before the terminal fallback. These were synthetic errors in separate Python processes. No desktop toolkit connected to a display.
 
 Treat denied observations as unknown or unavailable and keep reporting. An unavailable optional helper must leave the other route usable. Retain strict requirements for actual administrator commands, the native systemd desktop and staged scanner self-test. Exercise the guided entry point with a failed GTK import and a known unsupported ABI so the fallback has a deterministic, harmless outcome.
+
+## Corrections and verification
+
+| Finding | Change | Result |
+| --- | --- | --- |
+| F1, F2 | `ce86be5` and `82d2653` share the scanner platform checks and read-only advice. | A 5.15 label with modeled ABI 4 passed. A 6.8 label with ABI 1 stopped. The existing guided refusal remains for an unavailable probe. The separate system package installer rejects a confirmed low ABI and warns on a failed query, since its boot service may run under different restrictions. Removal bypasses the installation checks. Seccomp status and procfs visibility remain hints. |
+| F3 | `53dca03` separates optional development metadata, worker queries and database listing. | A timeout, failed command, malformed reply or absence of pkg-config preserves other observations. Fixtures covered 1.2.0, 1.4.6, 1.5.5-1 and 1.40.0. A simulated permission failure after the worker query preserved the database path. |
+| F4 | `2f0e588` checks the executable used for each route. | No authorization tool is needed for a plan with no administrative actions. With such actions, previews identify a sole working route or stop when both helpers are unavailable. Presence alone never establishes that authorization will succeed. |
+| F5 | `82d2653` presents the same advisory in portable JSON, the terminal, the GTK wizard and the package installer. | Observed available RAM of 0, 566, 768 and 1,024 MiB triggered advice. The 1,025 and 4,096 MiB controls did not. A modeled 768 MiB ancestor ceiling still triggered advice with 4,096 MiB available at host level. Missing or ambiguous data remained unknown. The first wizard test fixture lacked pkexec, so its expected approval failed. Supplying the simulated helper corrected that control. No memory estimate stopped installation. |
+| F6 | `00fd558` tolerates inaccessible optional observations. | The original denied-path controls now retain diagnostics and alternate approval routes. The failed toolkit import reached the terminal fallback and returned the ABI 1 explanation. Inert widgets exercised the actual wizard page builder and showed the warning before the install button. |
+
+### Reproduction
+
+From `HearthAV/`, run `/usr/bin/python3 -B -m unittest test_preflight` under an ordinary account with a disposable home. The [public preview matrix](../../HearthAV/test_preflight.py) at `cf2d622` runs the guided entry function with `check=True`, the actual package and updater parsers, synthetic command transcripts and no writes to the modeled home.
+
+| Dimension | Modeled values |
+| --- | --- |
+| Distribution ID | ubuntu, debian, pop, linuxmint, fedora, steamos, arch |
+| Machine | x86_64, aarch64, ppc64le, riscv64 |
+| Landlock query | Failed, ABI 1, ABI 3, ABI 4 |
+| Packages | All present or missing GCC, the ClamAV development package and FreshClam |
+| Available RAM | 566 MiB, 4,096 MiB |
+
+All 448 combinations matched the expected route. The 160 accepted native plans each issued one simulated package query and one simulated systemd snapshot. The 32 SteamOS plans used neither. The 256 unsupported or inconclusive combinations stopped before either query. Repeated package states on routes that never consult the package manager are controls. These are modeled branches, not 448 different supported physical systems.
+
+The final broader suite passed **70/70** tests in 15.787 seconds. It comprised `test_preflight`, `test_source_bundle`, the `Plans` and `Install` classes in `test_setup_desktop`, its standalone bundle help test, `test_install_lifecycle.Migration` and the early-failure package test. Four fresh Python processes shuffled `test_preflight`, `test_source_bundle.PortableReport` and `test_setup_desktop.Plans` with seeds and Python hash seeds 0 through 3. All **160/160** repeated tests passed with warnings treated as errors.
+
+### Limits
+
+The 1,024 MiB advisory is a conservative choice for this preview. The readings use whole MiB. Numeric cgroup v2 limits are shared ceilings, and only visible ancestors up to 64 levels are considered. The observations do not deduct cgroup usage or forecast reclamation, swap, concurrent work, service limits or signature growth. Unknown capacity remains possible even when no warning appears. No admission threshold or scanner isolation policy changed.
+
+These checks exercise planning, diagnostics, source staging and simulated installation transitions. They cannot establish repository availability, matching headers, functioning approval agents, usable kernel filters, trusted signatures or runtime protection. The [portable guide](../../HearthAV/PORTABLE.md) explains how to interpret the observations and run the worker self-test.
