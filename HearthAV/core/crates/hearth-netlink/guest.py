@@ -2,7 +2,7 @@
 """Run the nftables integration test only in a no-NIC disposable QEMU guest.
 
 Usage: python3 guest.py --kernel /path/to/vmlinuz --modules /path/to/kernel
-The uncompressed module tree and kernel must match. No host netns or root needed.
+The module tree and kernel must match. No host netns or root needed.
 """
 import argparse
 import json
@@ -15,11 +15,64 @@ import tempfile
 
 MODULES = """nfnetlink nf_defrag_ipv4 nf_defrag_ipv6 nf_conntrack nf_tables
 nft_ct nft_limit inet_diag tcp_diag udp_diag nf_conntrack_netlink veth""".split()
-VPN_MODULES = """nf_socket_ipv4 nf_socket_ipv6 nft_socket udp_tunnel ip6_udp_tunnel libcurve25519 wireguard""".split()
+VPN_MODULES = """nf_socket_ipv4 nf_socket_ipv6 nft_socket""".split()
 
 DOCKER_MODULES = """llc stp bridge br_netfilter x_tables nft_compat nf_nat
 nft_chain_nat nft_masq nft_fib nft_fib_ipv4 nft_fib_ipv6 xt_conntrack xt_addrtype
 xt_tcpudp xt_MASQUERADE xt_comment xt_nat""".split()
+
+
+def wireguard_modules(tree):
+    # depmod lists transitive dependencies in reverse load order. In particular,
+    # the helper modules for WireGuard differ between the 6.17 and 7.2 guests.
+    index = tree / "modules.dep"
+    if tree.name == "kernel" and not index.is_file():
+        index = tree.parent / "modules.dep"
+    if index.is_file():
+        for entry in index.read_text().splitlines():
+            path, sep, dependencies = entry.partition(":")
+            if sep and Path(path).name.partition(".ko")[0] == "wireguard":
+                deps = [Path(p).name.partition(".ko")[0] for p in dependencies.split()]
+                return [*reversed(deps), "wireguard"]
+        raise SystemExit("WireGuard missing from guest modules.dep")
+    # Some unpacked packages ship only the module files, without an index.
+    return ["udp_tunnel", "ip6_udp_tunnel", "libcurve25519", "wireguard"]
+
+
+def stage_modules(tree, root, names):
+    """Copy modules from one trusted kernel tree into a private guest image."""
+    codecs = {".gz": "gzip", ".xz": "xz", ".zst": "zstd"}
+    wanted = set(names)
+    sources = {}
+    for path in tree.rglob("*.ko*"):
+        name, _, suffix = path.name.partition(".ko")
+        if name not in wanted or (suffix and suffix not in codecs):
+            continue
+        if name in sources:
+            raise SystemExit(f"Multiple guest modules named {name}.ko. Select one kernel tree.")
+        sources[name] = (path, suffix)
+    # Some kernels build these in. The guest must still exercise all dependent
+    # functionality, including the actual TUN device check when OpenVPN is used.
+    missing = wanted - sources.keys() - {"nfnetlink", "tun"}
+    if missing:
+        raise SystemExit("Missing guest modules: " + ", ".join(sorted(missing)))
+    staged = []
+    for name in dict.fromkeys(names):
+        if name not in sources:
+            continue
+        path, suffix = sources[name]
+        with (root / (name + ".ko")).open("xb") as out:
+            if suffix:
+                program = codecs[suffix]
+                if not shutil.which(program):
+                    raise SystemExit(f"Install {program} to unpack {path.name} for guest tests.")
+                subprocess.run([program, "-dc", "--", path], stdout=out, check=True)
+            else:
+                with path.open("rb") as source:
+                    shutil.copyfileobj(source, out)
+        staged.append(name)
+    return staged
+
 
 DOCKER_START = """
 # TCG can exceed dockerd's internal child boot deadline under build load.
@@ -260,6 +313,8 @@ echo -n 'Peak test cgroup bytes '
 cat /sys/fs/cgroup/fixture/memory.peak
 echo HEARTH-LARGE-FEED-PASS
 """
+        else:
+            modules += wireguard_modules(args.modules)
         if args.openvpn:
             openvpn_fixture(root)
             binaries.append(("/usr/sbin/openvpn", "bin/openvpn"))
@@ -270,8 +325,7 @@ echo HEARTH-LARGE-FEED-PASS
                 dest = root/provider.relative_to("/")
                 dest.parent.mkdir(exist_ok=True, parents=True)
                 shutil.copy(provider, dest)
-            if next(args.modules.rglob("tun.ko"), None):
-                modules.append("tun")
+            modules.append("tun")
             init = init.replace("mkdir -m 700 /state", """
 test -c /dev/net/tun || { echo "OpenVPN requires CONFIG_TUN"; exit 1; }
 remote /bin/ip addr add 203.0.113.42/32 dev lo
@@ -296,8 +350,7 @@ mkdir -m 700 /state""")
                 target = root/lib.lstrip("/")
                 target.parent.mkdir(exist_ok=True, parents=True)
                 shutil.copy(lib, target)
-        for name in modules:
-            shutil.copy(next(args.modules.rglob(name+".ko")), root)
+        modules = stage_modules(args.modules, root, modules)
         (root/"init").write_text(init.replace("MODULES", " ".join(modules)))
         (root/"init").chmod(0o755)
         image = Path(tmp)/"guest.cpio"

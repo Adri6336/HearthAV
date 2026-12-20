@@ -92,6 +92,22 @@ class Audit(unittest.TestCase):
             events.save("status.json", dict(data, unified=net | invalid))
             self.assertIsNone(a.heartbeat()["kernel_file_policy"])
 
+    def test_heartbeat_uses_complete_private_snapshot_and_typed_pid(self):
+        data = dict(pid=17, updated=int(time.time()), pending=0, coverage_errors=0)
+        for value in (None, "17", -1, 1, True, False, 3.5, 2**31):
+            events.save("status.json", dict(data, pid=value))
+            with self.subTest(pid=value):
+                self.assertEqual(a.heartbeat(), {"heartbeat": "unavailable"})
+        events.save("status.json", dict(data, pid=0))
+        self.assertEqual(a.heartbeat()["heartbeat"], "stopped")
+        events.save("status.json", data)
+        path = self.state/"status.json"
+        path.write_bytes(path.read_bytes().ljust(65536, b" "))
+        self.assertEqual(a.heartbeat()["heartbeat"], "recent")
+        with path.open("ab") as handle:
+            handle.write(b" extra")
+        self.assertEqual(a.heartbeat(), {"heartbeat": "unavailable"})
+
     def test_snapshot_and_incremental_poll(self):
         first = self.call("list_events", limit=2)
         self.log.emit("review", "example", "Unmapped reason")
@@ -103,6 +119,21 @@ class Audit(unittest.TestCase):
         self.assertEqual([e["id"] for e in new["events"]], [6])
         last = self.call("list_events", after_id=6)
         self.assertEqual((last["events"], last["next_after_id"]), ([], 6))
+
+    def test_report_only_live_typed_trap_coverage(self):
+        import investigation
+        now = int(time.time())
+        data = dict(pid=17, updated=now, pending=0, coverage_errors=0)
+        for extra, gap, expected in (({}, True, True), ({}, False, False), ({}, "false", None),
+                                     ({"pid": 0}, True, None), ({"updated": now-60}, False, None)):
+            traps = dict(coverage_incomplete=gap, active=True, path=str(self.subject))
+            events.save("status.json", dict(data | extra, deception=traps))
+            monitor = a.heartbeat()
+            self.assertIs(monitor["intrusion_trap_gap"], expected)
+            self.assertNotIn(str(self.subject), str(monitor))
+            self.assertIs(investigation.coverage()["intrusion_trap_gap"], expected)
+        events.save("status.json", data)
+        self.assertIsNone(a.heartbeat()["intrusion_trap_gap"])
 
     def test_filters(self):
         out = self.call("list_events", levels=["review", "match"], sha256=self.sha.upper())

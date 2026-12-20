@@ -9,13 +9,15 @@
 #![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 
 use std::env;
-use std::fs::{self, File};
+use std::fs::{File, Metadata};
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 use std::process;
 use std::time::Instant;
 
-use hearth_probe::{ProbeEngine, ProbeVerdict};
+use hearth_probe::ProbeEngine;
 
 const DEFAULT_MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -32,146 +34,167 @@ struct TargetEntry {
     hint: String,
 }
 
-fn json_escape(input: &str) -> String {
-    let mut out = String::with_capacity(input.len() + 2);
-    out.push('"');
-    for ch in input.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\u{08}' => out.push_str("\\b"),
-            '\u{0C}' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {
-                use std::fmt::Write as _;
-                let _ = write!(out, "\\u{:04x}", c as u32);
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
+#[derive(serde::Deserialize)]
+struct ManifestItem {
+    path: String,
+    hint: Option<String>,
 }
 
-/// Extract a top-level JSON string field value (minimal zero-dep parser for manifest JSONL).
-fn extract_json_string_field(line: &str, key: &str) -> Option<String> {
-    let bytes = line.as_bytes();
-    let needle = format!("\"{key}\"");
-    let mut search_from = 0usize;
+const MAX_LINE: u64 = 1024 * 1024;
 
-    while let Some(rel) = line.get(search_from..)?.find(&needle) {
-        let mut idx = search_from + rel + needle.len();
-        // Skip whitespace
-        while let Some(&b) = bytes.get(idx) {
-            if b.is_ascii_whitespace() {
-                idx += 1;
-            } else {
-                break;
-            }
+fn parse_manifest_line(raw: &str) -> Result<Option<TargetEntry>, serde_json::Error> {
+    // Preserve whitespace in plain filenames. JSON permits surrounding spaces.
+    let line = raw.strip_suffix('\n').unwrap_or(raw);
+    let line = line.strip_suffix('\r').unwrap_or(line);
+    if line.trim().is_empty() {
+        return Ok(None);
+    }
+    if line.trim_start().starts_with('{') {
+        let ManifestItem { path, hint } = serde_json::from_str(line)?;
+        Ok(Some(TargetEntry {
+            hint: hint.unwrap_or_else(|| path.clone()),
+            path,
+        }))
+    } else {
+        Ok(Some(TargetEntry {
+            path: line.to_owned(),
+            hint: line.to_owned(),
+        }))
+    }
+}
+
+fn read_manifest(
+    mut reader: impl BufRead,
+    mut emit: impl FnMut(&TargetEntry) -> io::Result<()>,
+) -> io::Result<bool> {
+    let mut valid = true;
+    let mut number = 0usize;
+    let mut bytes = Vec::new();
+    loop {
+        bytes.clear();
+        let count = reader
+            .by_ref()
+            .take(MAX_LINE + 1)
+            .read_until(b'\n', &mut bytes)?;
+        if count == 0 {
+            return Ok(valid);
         }
-        if bytes.get(idx) != Some(&b':') {
-            search_from = idx;
+        number += 1;
+        if count as u64 > MAX_LINE {
+            if !bytes.ends_with(b"\n") {
+                reader.skip_until(b'\n')?;
+            }
+            eprintln!("input line {number} exceeds the {MAX_LINE}-byte limit");
+            valid = false;
             continue;
         }
-        idx += 1;
-        while let Some(&b) = bytes.get(idx) {
-            if b.is_ascii_whitespace() {
-                idx += 1;
-            } else {
-                break;
+        let parsed = std::str::from_utf8(&bytes)
+            .ok()
+            .and_then(|line| parse_manifest_line(line).ok());
+        match parsed {
+            Some(Some(entry)) => emit(&entry)?,
+            Some(None) => (),
+            None => {
+                eprintln!("invalid UTF-8 or manifest record on input line {number}");
+                valid = false;
             }
         }
-        if bytes.get(idx) != Some(&b'"') {
-            return None;
-        }
-        idx += 1;
-        let rest = line.get(idx..)?;
-        let mut chars = rest.chars();
-        let mut val = String::new();
-        while let Some(c) = chars.next() {
-            match c {
-                '"' => return Some(val),
-                '\\' => {
-                    let esc = chars.next()?;
-                    match esc {
-                        '"' => val.push('"'),
-                        '\\' => val.push('\\'),
-                        '/' => val.push('/'),
-                        'b' => val.push('\u{08}'),
-                        'f' => val.push('\u{0C}'),
-                        'n' => val.push('\n'),
-                        'r' => val.push('\r'),
-                        't' => val.push('\t'),
-                        'u' => {
-                            let mut hex = String::with_capacity(4);
-                            for _ in 0..4 {
-                                hex.push(chars.next()?);
-                            }
-                            if let Ok(code) = u32::from_str_radix(&hex, 16) {
-                                if let Some(decoded) = char::from_u32(code) {
-                                    val.push(decoded);
-                                }
-                            }
-                        }
-                        other => val.push(other),
-                    }
-                }
-                other => val.push(other),
-            }
-        }
-        return None;
     }
-    None
 }
 
-fn parse_manifest_line(raw_line: &str) -> Option<TargetEntry> {
-    let trimmed = raw_line.trim();
-    if trimmed.is_empty() {
-        return None;
+fn open_regular(path: &Path) -> io::Result<File> {
+    // Pin the terminal object without opening a device or waiting for a pipe.
+    let pin = File::options()
+        .read(true)
+        .custom_flags(libc::O_PATH | libc::O_NOFOLLOW)
+        .open(path)?;
+    if !pin.metadata()?.is_file() {
+        return Err(io::Error::other("expected a regular file"));
     }
-    if trimmed.starts_with('{') {
-        let path = extract_json_string_field(trimmed, "path")?;
-        let hint = extract_json_string_field(trimmed, "hint").unwrap_or_else(|| path.clone());
-        Some(TargetEntry { path, hint })
-    } else {
-        Some(TargetEntry {
-            path: trimmed.to_string(),
-            hint: trimmed.to_string(),
+    File::open(format!("/proc/self/fd/{}", pin.as_raw_fd()))
+}
+
+struct Sample {
+    file: File,
+    before: Metadata,
+    bytes: Vec<u8>,
+}
+
+impl Sample {
+    fn read(path: &Path, max_bytes: u64) -> io::Result<Self> {
+        let file = open_regular(path)?;
+        let before = file.metadata()?;
+        let initial = before.len().min(max_bytes).min(4 * 1024 * 1024);
+        let mut bytes = Vec::with_capacity(initial as usize);
+        (&file).take(max_bytes).read_to_end(&mut bytes)?;
+        Ok(Self {
+            file,
+            before,
+            bytes,
         })
     }
-}
 
-fn read_capped_bytes(path: &Path, max_bytes: u64) -> io::Result<Vec<u8>> {
-    let file = File::open(path)?;
-    let meta_len = file.metadata().map(|m| m.len()).unwrap_or(0);
-    let cap = meta_len.min(max_bytes) as usize;
-    let mut buf = Vec::with_capacity(cap.min(4 * 1024 * 1024));
-    let mut limited = file.take(max_bytes);
-    limited.read_to_end(&mut buf)?;
-    Ok(buf)
-}
-
-fn format_verdict_fields(v: &ProbeVerdict, elapsed_ms: f64) -> String {
-    let mut gaps_json = String::from("[");
-    for (idx, g) in v.coverage_gaps.iter().enumerate() {
-        if idx > 0 {
-            gaps_json.push(',');
-        }
-        gaps_json.push_str(&json_escape(g));
+    fn changed(&self, path: &Path, max_bytes: u64) -> bool {
+        let stamp = |m: &Metadata| {
+            (
+                m.dev(),
+                m.ino(),
+                m.len(),
+                m.ctime(),
+                m.ctime_nsec(),
+                m.mtime(),
+                m.mtime_nsec(),
+            )
+        };
+        let initial = stamp(&self.before);
+        self.bytes.len() as u64 != self.before.len().min(max_bytes)
+            || !self.file.metadata().is_ok_and(|m| stamp(&m) == initial)
+            || !path.symlink_metadata().is_ok_and(|m| stamp(&m) == initial)
     }
-    gaps_json.push(']');
-    format!(
-        "\"detected\":{},\"tier\":{},\"score\":{:.4},\"top_signal\":{},\"incomplete\":{},\"coverage_gaps\":{},\"elapsed_ms\":{:.3}",
-        v.detected,
-        v.tier,
-        f64::from(v.score),
-        json_escape(&v.top_signal),
-        v.incomplete,
-        gaps_json,
-        elapsed_ms
-    )
+}
+
+#[derive(serde::Serialize, Clone, Default)]
+struct Fields {
+    detected: bool,
+    tier: u8,
+    score: f64,
+    top_signal: String,
+    incomplete: bool,
+    coverage_gaps: Vec<String>,
+    elapsed_ms: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+}
+
+impl Fields {
+    fn scan(engine: &ProbeEngine, hint: &str, sample: &Sample) -> Self {
+        let start = Instant::now();
+        let v = engine.scan_bytes(hint, &sample.bytes);
+        let ms = start.elapsed().as_secs_f64() * 1000.0;
+        Self {
+            detected: v.detected,
+            tier: v.tier,
+            score: (f64::from(v.score) * 10000.0).round() / 10000.0,
+            top_signal: v.top_signal,
+            incomplete: v.incomplete,
+            coverage_gaps: v.coverage_gaps,
+            elapsed_ms: (ms * 1000.0).round() / 1000.0,
+            error: None,
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+struct Row<'a> {
+    path: &'a str,
+    hint_name: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    size_bytes: Option<u64>,
+    bytes_scanned: usize,
+    #[serde(flatten)]
+    primary: Fields,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    content_only: Option<Fields>,
 }
 
 fn emit_result<W: Write>(
@@ -181,78 +204,73 @@ fn emit_result<W: Write>(
     mode: ScanMode,
     max_bytes: u64,
 ) -> io::Result<()> {
-    let path_obj = Path::new(&entry.path);
-    match read_capped_bytes(path_obj, max_bytes) {
-        Ok(bytes) => {
-            let size_bytes = bytes.len();
-            match mode {
-                ScanMode::HintedOnly => {
-                    let t0 = Instant::now();
-                    let v = engine.scan_bytes(&entry.hint, &bytes);
-                    let ms = t0.elapsed().as_secs_f64() * 1000.0;
-                    writeln!(
-                        writer,
-                        "{{\"path\":{},\"hint_name\":{},\"size_bytes\":{},{}}}",
-                        json_escape(&entry.path),
-                        json_escape(&entry.hint),
-                        size_bytes,
-                        format_verdict_fields(&v, ms)
-                    )
+    let path = Path::new(&entry.path);
+    let hint_name = if mode == ScanMode::ContentOnly {
+        ""
+    } else {
+        &entry.hint
+    };
+    let both = mode == ScanMode::Both;
+    let row = match Sample::read(path, max_bytes) {
+        Ok(sample) => {
+            let mut primary = Fields::scan(engine, hint_name, &sample);
+            let mut content_only = both.then(|| Fields::scan(engine, "", &sample));
+            let changed = sample.changed(path, max_bytes);
+            for fields in std::iter::once(&mut primary).chain(content_only.iter_mut()) {
+                if sample.before.len() > max_bytes {
+                    fields.coverage_gaps.push("io:max_bytes".to_string());
                 }
-                ScanMode::ContentOnly => {
-                    let t0 = Instant::now();
-                    let v = engine.scan_bytes("", &bytes);
-                    let ms = t0.elapsed().as_secs_f64() * 1000.0;
-                    writeln!(
-                        writer,
-                        "{{\"path\":{},\"hint_name\":\"\",\"size_bytes\":{},{}}}",
-                        json_escape(&entry.path),
-                        size_bytes,
-                        format_verdict_fields(&v, ms)
-                    )
+                if changed {
+                    fields.coverage_gaps.push("io:changed".to_string());
                 }
-                ScanMode::Both => {
-                    let t0 = Instant::now();
-                    let v_hinted = engine.scan_bytes(&entry.hint, &bytes);
-                    let ms_hinted = t0.elapsed().as_secs_f64() * 1000.0;
-
-                    let t1 = Instant::now();
-                    let v_content = engine.scan_bytes("", &bytes);
-                    let ms_content = t1.elapsed().as_secs_f64() * 1000.0;
-
-                    writeln!(
-                        writer,
-                        "{{\"path\":{},\"hint_name\":{},\"size_bytes\":{},{},\"content_only\":{{{}}}}}",
-                        json_escape(&entry.path),
-                        json_escape(&entry.hint),
-                        size_bytes,
-                        format_verdict_fields(&v_hinted, ms_hinted),
-                        format_verdict_fields(&v_content, ms_content)
-                    )
-                }
+                fields.incomplete |= !fields.coverage_gaps.is_empty();
+            }
+            Row {
+                path: &entry.path,
+                hint_name,
+                size_bytes: Some(sample.before.len()),
+                bytes_scanned: sample.bytes.len(),
+                primary,
+                content_only,
             }
         }
         Err(err) => {
-            writeln!(
-                writer,
-                "{{\"path\":{},\"hint_name\":{},\"detected\":false,\"tier\":0,\"score\":0.0,\"top_signal\":\"\",\"incomplete\":true,\"coverage_gaps\":[\"io_error\"],\"elapsed_ms\":0.0,\"error\":{}}}",
-                json_escape(&entry.path),
-                json_escape(&entry.hint),
-                json_escape(&err.to_string())
-            )
+            let primary = Fields {
+                incomplete: true,
+                coverage_gaps: vec!["io_error".to_string()],
+                error: Some(err.to_string()),
+                ..Fields::default()
+            };
+            Row {
+                path: &entry.path,
+                hint_name,
+                size_bytes: None,
+                bytes_scanned: 0,
+                content_only: both.then(|| primary.clone()),
+                primary,
+            }
         }
-    }
+    };
+    serde_json::to_writer(&mut *writer, &row)?;
+    writeln!(writer)
 }
 
 fn print_usage() {
     eprintln!(
         "Usage: probe_cli [--mode both|hinted|content-only] [--content-only] [--hinted-only] \
-         [--manifest-jsonl <PATH|->] [--max-bytes <N>] [--stdin] [FILE ...]"
+         [--manifest-jsonl <PATH|->] [--max-bytes <N>] [--stdin] [--] [FILE ...]\n\
+         Read regular files only. Default scan cap 64 MiB. Manifest lines up to 1 MiB.\n\
+         Check incomplete and coverage_gaps in every result. Invalid input records exit 2."
     );
 }
 
 fn main() {
-    let mut args = env::args().skip(1);
+    let mut args = env::args_os().skip(1).map(|arg| {
+        arg.into_string().unwrap_or_else(|_| {
+            eprintln!("arguments must be valid UTF-8");
+            process::exit(2);
+        })
+    });
     let mut mode = ScanMode::Both;
     let mut manifest_path: Option<String> = None;
     let mut read_stdin = false;
@@ -309,6 +327,10 @@ fn main() {
                     }
                 }
             }
+            "--" => {
+                positional.extend(args);
+                break;
+            }
             "--stdin" => {
                 read_stdin = true;
             }
@@ -337,61 +359,56 @@ fn main() {
         }
     }
 
-    if let Some(mpath) = manifest_path {
-        if mpath == "-" {
-            let stdin = io::stdin();
-            for line_res in stdin.lock().lines() {
-                let Ok(line) = line_res else {
-                    break;
-                };
-                if let Some(entry) = parse_manifest_line(&line) {
-                    if let Err(err) = emit_result(&mut writer, &engine, &entry, mode, max_bytes) {
-                        eprintln!("io error writing output: {err}");
-                        process::exit(1);
-                    }
-                }
-            }
-        } else {
-            match fs::File::open(&mpath) {
-                Ok(file) => {
-                    let reader = BufReader::new(file);
-                    for line_res in reader.lines() {
-                        let Ok(line) = line_res else {
-                            break;
-                        };
-                        if let Some(entry) = parse_manifest_line(&line) {
-                            if let Err(err) =
-                                emit_result(&mut writer, &engine, &entry, mode, max_bytes)
-                            {
-                                eprintln!("io error writing output: {err}");
-                                process::exit(1);
-                            }
-                        }
-                    }
-                }
-                Err(err) => {
-                    eprintln!("error: failed to open manifest '{mpath}': {err}");
-                    process::exit(2);
-                }
-            }
+    let emit = |entry: &TargetEntry| emit_result(&mut writer, &engine, entry, mode, max_bytes);
+    let manifest = match manifest_path.as_deref() {
+        Some("-") => read_manifest(io::stdin().lock(), emit),
+        Some(name) => {
+            open_regular(Path::new(name)).and_then(|f| read_manifest(BufReader::new(f), emit))
         }
-    } else if read_stdin {
-        let stdin = io::stdin();
-        for line_res in stdin.lock().lines() {
-            let Ok(line) = line_res else {
-                break;
-            };
-            if let Some(entry) = parse_manifest_line(&line) {
-                if let Err(err) = emit_result(&mut writer, &engine, &entry, mode, max_bytes) {
-                    eprintln!("io error writing output: {err}");
-                    process::exit(1);
-                }
-            }
-        }
-    }
-
+        None if read_stdin => read_manifest(io::stdin().lock(), emit),
+        None => Ok(true),
+    };
     if let Err(err) = writer.flush() {
         eprintln!("io error flushing stdout: {err}");
         process::exit(1);
+    }
+    match manifest {
+        Ok(true) => {}
+        Ok(false) => process::exit(2),
+        Err(err) => {
+            eprintln!("manifest input or output failed: {err}");
+            process::exit(2);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pinned_input_requires_the_original_path_and_size() -> io::Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let path = root.join("Cargo.toml");
+        let mut sample = Sample::read(&path, 8)?;
+        assert!(!sample.changed(&path, 8));
+        assert!(sample.changed(&root.join("src/lib.rs"), 8));
+        sample.bytes.pop();
+        assert!(sample.changed(&path, 8));
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_records_do_not_discard_later_requests() -> io::Result<()> {
+        let mut input = vec![b'x'; MAX_LINE as usize + 1];
+        input.extend_from_slice(b"\n{\"path\":false}\n\xff\n notes \n");
+        let mut names = Vec::new();
+        let valid = read_manifest(input.as_slice(), |entry| {
+            names.push(entry.path.clone());
+            Ok(())
+        })?;
+        assert!(!valid);
+        assert_eq!(names, [" notes "]);
+        Ok(())
     }
 }

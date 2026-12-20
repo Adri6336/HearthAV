@@ -136,10 +136,11 @@ def fresh_dir(parent, name):
         with os.scandir(child) as listing:
             require(next(listing, None) is None, "New directory was replaced")
         yield child
+        finished = os.fstat(child)
+        private(finished, 0o700)
         os.fsync(child)
-        require(os.path.samestat(os.fstat(child), os.stat(name, dir_fd=parent, follow_symlinks=False)),
-                "Target directory changed")
-    os.fsync(parent)
+        os.fsync(parent)
+        require(unchanged(parent, name, child, finished), "Target directory changed")
 
 
 def write_all(fd, data):
@@ -249,7 +250,9 @@ class Inventory:
 def check(snapshot, expected):
     """Rebuild the inventory from disk. Never open a path supplied by the manifest."""
     require(re.fullmatch("[0-9a-f]{64}", expected), "Supply the independently saved manifest SHA-256")
-    initial = stamp(os.fstat(snapshot))
+    root = os.fstat(snapshot)
+    private(root, 0o700)
+    initial = stamp(root)
     with os.scandir(snapshot) as entries:
         names = set()
         for item in entries:
@@ -289,10 +292,12 @@ def check(snapshot, expected):
 
 
 def write_manifest(snap, inv):
+    header = inv.header()
+    require(len(encode(header)) + inv.metadata <= MAX_MANIFEST, "Manifest size limit reached")
     h = hashlib.sha256()
     with opened(MANIFEST, NEW, snap) as f:
         private(os.fstat(f), 0o600)
-        for line in inv.lines(inv.header()):
+        for line in inv.lines(header):
             write_all(f, line)
             h.update(line)
         os.fsync(f)
@@ -328,7 +333,10 @@ def create(destination):
 def verify(path, expected):
     user()
     with directory(path, destination=True) as snap:
-        return dict(check(snap, expected), snapshot=str(path))
+        result = check(snap, expected)
+        with directory(path, destination=True) as current:
+            require(os.path.samestat(os.fstat(current), os.fstat(snap)), "Snapshot path was replaced")
+        return dict(result, snapshot=str(path))
 
 
 def recover_copy(path, expected, destination):

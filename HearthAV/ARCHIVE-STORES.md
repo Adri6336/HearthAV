@@ -1,49 +1,53 @@
-# Reviewing concentrated collections of private-store names
+# Reviewing archive filenames
 
-A previously unseen archive can deserve attention even when its digest and contents have no known malware signature. A small ZIP containing names normally associated with several kinds of private authentication data is one example. MITRE describes [local data staging](https://attack.mitre.org/techniques/T1074/001/) and [archiving collected data](https://attack.mitre.org/techniques/T1560/) as possible steps before transfer. Seeing a collection alone establishes neither intent nor transfer.
+A collection of filenames associated with account data can deserve a second look. A deliberate backup can trigger a review. The names alone cannot establish what the files contain, why they were collected or whether anyone transferred them.
 
-**The finding is a review only.** A deliberate backup or migration can trigger it. Check whether you expected that archive and trust its destination. The rule never requests isolation or a process pause. It supplies no signature verdict and cannot confirm a previous one. A separate signature match still follows the existing verification and consent requirements.
+**A name review authorizes no automatic response.** A signature match can appear separately. The background scanner withholds automatic action when a check fails or reaches a coverage limit. Keep the file closed until you understand the findings.
 
-## Evidence
+## Reading the result
 
-[The check](inspection.py) compares names in the ZIP directory and the corresponding local file headers. Names are case-sensitive. It counts nonempty entries associated with these five distinct types of authentication material.
-
-| Family | Evidence in one ZIP |
+| Journal ID | Meaning |
 | --- | --- |
-| SSH | An [OpenSSH private-key filename](https://man.openbsd.org/ssh.1#FILES) directly inside `.ssh`. Public keys and arbitrary `id_` names do not count. |
-| Browser | Both [Firefox key and login filenames](https://support.mozilla.org/en-US/kb/profiles-where-firefox-stores-user-data) in the same directory. A key database from one profile cannot corroborate a login file from another. |
-| Cloud | The [default AWS credentials path](https://docs.aws.amazon.com/sdkref/latest/guide/file-location.html) ending in `.aws/credentials`. |
-| Source control | Either [Git credential-store location](https://git-scm.com/docs/git-credential-store) ending in `.git-credentials` or `.config/git/credentials`. Both together count only once. |
-| Package publishing | The [PyPA publishing configuration name](https://packaging.python.org/en/latest/specifications/pypirc/), which can hold an upload password. |
+| `archive.private_stores` | The [ZIP inventory](inspection.py) corroborated several types of private-store names using the directory and local headers. |
+| `probe.archive_names` | The [HearthProbe container reader](hearthprobe_containers.py) found names associated with several types of credentials or settings. This broader hint also applies to other archive formats. |
+| `coverage.archive_directory` | The strict ZIP metadata check could not finish. The broader reader may still report evidence from a complete buffer. |
+| `coverage.archive_locked` | The extended offline inventory checked names but encountered encrypted contents. |
+| `coverage.probe` | A parser or resource limit left content unexamined. This includes sampled archives and inconsistent member data. |
 
-Let **F** count distinct families, **P** equal 1 for a paired browser profile and 0 otherwise, and **N** count all non-directory entries, including empty files. Request review only when all three conditions hold.
+The scanner records the outer file and a fixed alert message. These alerts contain no member names. An early and a full scan of the same unchanged file can share one review when their path, rule and digest agree. The strict inventory takes precedence over a broad name hint for the same archive. Existing approvals retain their original scope. A file previously described as a ZIP may prompt a new review when only the broader rule applies.
 
-1. An SSH private-key name or the browser pair is present.
-2. At least three families are represented.
-3. `2 × (F + P) ≥ N`. The evidence accounts for at least half the files, counting at most one representative per family and one additional file for the browser pair.
+## Verified ZIP inventory
 
-These are conservative design thresholds, not estimated probabilities. Repeated copies cannot increase the evidence count. Routine mixed backups and a backup of one browser profile generally lack the concentration or diversity. A compact backup of multiple keys and stores can legitimately satisfy all three conditions. The filenames are hints and cannot establish that the files actually contain secrets.
+The rule counts nonempty file entries. Names are case-sensitive. It requires at least three of these five families, including SSH or a paired browser profile. Extra documents do not cancel the review. Repeated copies of one type count only once.
 
-## Scope and bounds
+| Family | Evidence |
+| --- | --- |
+| SSH | A recognized [OpenSSH private-key name](https://man.openbsd.org/ssh.1#FILES) directly inside `.ssh`. Public key names do not qualify. |
+| Browser | Both [Firefox key and login filenames](https://support.mozilla.org/en-US/kb/profiles-where-firefox-stores-user-data) in the same directory. |
+| Cloud | A path ending in [`.aws/credentials`](https://docs.aws.amazon.com/sdkref/latest/guide/file-location.html). |
+| Source control | Either [Git credential-store location](https://git-scm.com/docs/git-credential-store) ending in `.git-credentials` or `.config/git/credentials`. |
+| Package publishing | A [`.pypirc`](https://packaging.python.org/en/latest/specifications/pypirc/) file. |
 
-* The [early monitor](monitor.py) checks complete files up to 512 KiB using the bytes already read. The [normal scanner](scanner.py) checks eligible ZIPs up to 256 MiB on its existing pinned regular-file descriptor. The rule never opens member paths, extracts members, decompresses payloads, imports `zipfile` into the scanner, or sends any data elsewhere. The normal scanner and its separate ClamAV worker still perform their usual content checks and hashing.
-* The detector recognizes a narrow subset of the [PKWARE ZIP format](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT), sections 4.3.7, 4.3.12 and 4.3.16. It accepts a single classic stored or deflated ZIP with 3–32 entries including directories, names up to 1,024 bytes, a central directory up to 65,536 bytes and an archive comment up to 4,096 bytes. It requires unique paths and offsets, matching local headers, and contiguous ranges. It does not authenticate CRCs, payloads or alternate names in extra fields.
-* Extra reads are bounded by a 4,118-byte tail, the directory and at most 32 local headers plus names. This totals at most 103,382 extra bytes across 34 reads. Full input samples need no extra reads. An I/O failure during these reads reports `coverage.archive_directory` and the normal signature scan still runs.
-* Unsupported layouts provide no evidence. Large archives, nested collections, streaming data descriptors, encrypted or split archives, ZIP64 layouts, renamed members, alternate credential locations, malformed paths and other archive formats can be missed. A file with more than twelve non-directory entries cannot satisfy the concentration threshold. A quiet result offers no assurance.
-* The journal uses the existing outer file identity, fixed review message and audit ID `archive.private_stores`. The check emits no member names, metadata values or content. A stable SHA-256 lets the ordinary journal deduplicate identical early and normal findings. A detected file replacement prevents acting on the observation.
+The [early monitor](monitor.py) checks complete inputs up to 512 KiB. The [normal scanner](scanner.py) can read ZIP metadata from its pinned regular file up to 256 MiB. The inventory reads no member payloads. It checks one classic stored or deflated ZIP. If the entire file fits in the 512 KiB sample, the inventory checks up to 64 entries, including directories, without more file reads. Larger files keep a 32-entry budget. Both cases allow names up to 1,024 bytes, a directory up to 65,536 bytes and a comment up to 4,096 bytes. Files such as presentations can exceed these limits. A directory gap means this check was incomplete even when the signature scan finished. A verified empty ZIP is valid. Entries need unique paths and offsets, matching headers and contiguous ranges. The desktop check reads at most a 4,118-byte tail, the directory and 32 local headers plus names beyond its initial sample. This permits at most 103,382 extra bytes across 34 reads. Extended offline mode allows 8,192 entries and a 512 KiB directory, with additional support for data descriptors and some encrypted entries.
 
-## Reproducible benign checks
+## Broader inspection
 
-From this source directory run `/usr/bin/python3 -IB test_archive_stores.py`. The suite uses synthetic filenames and inert text only. It checks all 32 combinations of families at and beyond the concentration cutoff, five files with distinct hashes, mixed backups, key and profile backups, public keys, duplicate paths, mismatched metadata, all truncations of the 692-byte fixture and 4,096 deterministic input mutations. It also checks read bounds, file replacement, deduplication, no response request and continued handling of independent signature results.
+For a complete sample with 33–64 entries, the scanner keeps the independent content check even after an inventory review. A verified name review replaces only the corresponding broad name hint. Separate content reviews, signature hits and inspection limits remain visible.
 
-For a disposable VM, copy only the test script to the guest and generate two new files in an isolated temporary folder. The helper never reads existing stores or overwrites a file.
+HearthProbe can review ZIP, TAR, ar and CPIO member names. Its broader rule recognizes more filenames, including account configuration names, and uses a three-family threshold without the strict SSH or browser requirement. A partial directory can still contain useful names. A broad hint can therefore coexist with a coverage limit. The result is advisory.
 
-~~~sh
+The separate container reader checks bounded content in memory. Where available it compares ZIP sizes and CRCs and checks TAR header sums. These are consistency checks. They do not authenticate files or prove safety. A large archive, an unsupported layout or a clipped member can prompt an incomplete scan. The [inspection guide](INSPECTION.md) describes additional budgets and the independent ClamAV worker.
+
+## Reproduce the checks
+
+From the HearthAV directory run `python3 -B -m unittest test_archive_stores test_scanner_contract` as an ordinary user. These suites use only inert labels for archive controls. They cover all 32 combinations of the five inventory families, mixed backups, empty placeholders, mismatched metadata, interrupted inputs, bounded reads and response suppression.
+
+For a disposable test guest, copy `test_archive_stores.py` and generate two new ZIP files.
+
+```sh
 dir=$(mktemp -d)
-/usr/bin/python3 -IB test_archive_stores.py --fixture "$dir/collection.zip"
-/usr/bin/python3 -IB test_archive_stores.py --control "$dir/backup.zip"
-~~~
+python3 -IBS test_archive_stores.py --fixture "$dir/collection.zip"
+python3 -IBS test_archive_stores.py --control "$dir/backup.zip"
+```
 
-Scan that folder with the matching HearthAV build. The first file should receive one `archive.private_stores` review. The second has the same four names plus sixteen ordinary text documents and should have no such finding. Neither should cause an automatic action.
-
-On the development host with Python 3.10, the median CPU cost of checking already resident metadata was about 18 µs for the 692-byte collection and 60 µs for the 3,376-byte control over seven batches of 5,000 calls each. This excludes file access, digest computation, ClamAV, scheduling and notification latency. Synthetic tests cannot estimate detection or false-positive rates on real systems.
+The four-label collection should prompt one `archive.private_stores` review. The 20-entry control has one browser family and 18 ordinary filenames. It should prompt no review. Neither should cause an automatic action. The unit tests separately check that adding 16 ordinary documents to the four-label positive collection still prompts review.

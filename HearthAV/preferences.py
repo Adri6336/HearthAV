@@ -142,9 +142,15 @@ def snapshot(log):
         check = log.begin_verified()
         if check["valid"]:
             try:
-                return check, _current(db, scanner.response_root())
+                values = _current(db, scanner.response_root())
             except (OSError, ValueError, RecursionError):
                 pass
+            else:
+                if not log.history_current():
+                    # The read can also migrate a previously verified legacy setting.
+                    db.rollback()
+                    return {"valid": False, "issue": "history_replaced"}, None
+                return check, values
         return check, None
 
 
@@ -185,23 +191,36 @@ def save(changes, log, *, reset=False, expected=None, approved_root=None):
             binding = _digest(updated, root)
             actions = {k: v for k, v in updated.items() if current.get(k) != v}
             ledger.add(db, "preferences_requested", "user", changes=actions)
-            events.save(NAME, updated)
+            events.save(NAME, updated, durable=True)
             # File replacement and SQLite commit cannot form one atomic operation.
             # A failed commit leaves a mismatch. Only an explicit reset can rebind it.
             ledger.add(db, "preferences_saved", "user", preferences=binding,
                        changes=actions, reset=reset)
+            log.require_current_history()
         return updated
 
 
-def battery(root=Path("/sys/class/power_supply")):
+def _power_value(path):
     try:
-        return any(
-            (item / "status").read_text().strip() == "Discharging"
-            for item in root.iterdir()
-            if (item / "status").is_file()
-        )
+        with path.open("rb", buffering=0) as source:
+            return source.read(64).strip()
+    except FileNotFoundError:
+        return None
+
+
+def battery(root=Path("/sys/class/power_supply")):
+    """Ignore peripheral batteries. Older system supplies may omit scope."""
+    try:
+        for item in root.iterdir():
+            try:
+                if (_power_value(item / "status") == b"Discharging"
+                        and _power_value(item / "scope") != b"Device"):
+                    return True
+            except OSError:
+                continue  # One unavailable supply must not hide another.
     except OSError:
-        return False
+        pass
+    return False
 
 
 def schedule(p, discharging):

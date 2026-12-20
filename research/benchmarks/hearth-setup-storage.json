@@ -1,0 +1,137 @@
+{
+  "guest": "Fedora Cloud 45 x86-64 KVM, SELinux enforcing, 24 GiB Btrfs root, fixture account only",
+  "method": "Full guided terminal installation with an 8 MiB guest tmpfs upper layer for /usr/lib in a private mount namespace. The installed core differs from the candidate on every upgrade attempt. Check installer-specific authorization, diagnostic, exit and remaining allocation. Verify the ordinary mounts after namespace exit.",
+  "controls": "Compare SHA-256, mode, ownership and inode for four configuration and seven system payload files, launcher, monitor, scanner, menu, user unit and synthetic document. Compare history inode, service activation state, PID, restart count and start time. Check both setup previews followed by benign EICAR, quarantine and restore.",
+  "caveats": "No real profiles. Desktop monitor restarts. Fresh status and all three managed decoys were checked across a continuous login in the last pair only. An earlier idle session ending produced stale stopped reports. This isolates core staging disk pressure. It does not model persistent disk damage, loss of power, full home directories or transaction atomicity across filesystems.",
+  "installer_sha256": {
+    "890ce214d11f888c2ff691bff99f9620f2762ce3": "1625a15294f68937800810128137bf2146633793c24f039b16f8ff4e7f1bc28a",
+    "008f64d7d0c44a4a029f748b2772e5d0e2195794": "59e14e3758c9051c114f49a849a35c618da691d45bbab53b896ee9fd67856b38",
+    "2ec5f80a4f05ab3af0e547e2b29b21ec01813117": "06bbf2dae2edc7c617af16c5b519289c593acc164302f310a8fcbe98913b9475",
+    "807fae594926cf571c6755d006b05913bf5fa12f": "ea9b70c3a94cc43b3c1b389e3da11de2661f2b6750b7a2109b03e46328de2581"
+  },
+  "fresh_install": {
+    "revision": "2ec5f80a4f05ab3af0e547e2b29b21ec01813117",
+    "exit": 1,
+    "storage_message": true,
+    "empty_overlay": true,
+    "private_mount_released": true,
+    "removal_retained_history_pass": true,
+    "normal_retry_pass": true
+  },
+  "failed_upgrades": [
+    {
+      "attempt": 1,
+      "from_revision": "890ce214d11f888c2ff691bff99f9620f2762ce3",
+      "to_revision": "2ec5f80a4f05ab3af0e547e2b29b21ec01813117",
+      "exit": 1,
+      "storage_message": true,
+      "empty_overlay": true,
+      "private_mount_released": true,
+      "core_active_same_pid_and_start": true,
+      "desktop_monitor_restarted": true,
+      "services_enabled": true,
+      "hashes_unchanged": 16,
+      "changed_hash_paths": [
+        ".config/systemd/user/hearthav-desktop.service"
+      ],
+      "recreated": [
+        ".config/systemd/user/hearthav-desktop.service",
+        ".local/share/applications/hearthav-desktop.desktop"
+      ],
+      "modes_and_ownership_preserved": true,
+      "history_inode_preserved": true,
+      "service_hash_before": "8bdfbff4895cc4e19c6439200b36c57b0eacf5697f6793b27f9fcc7d1d8e023d",
+      "service_hash_after": "9300d3c4db796f7265377f7d40b3b40c6a8a43c9bc3fc1269155dca0d8de80d6",
+      "continuous_login_and_live_decoys": null,
+      "previous_preflight_pass": false
+    },
+    {
+      "attempt": 2,
+      "from_revision": "890ce214d11f888c2ff691bff99f9620f2762ce3",
+      "to_revision": "807fae594926cf571c6755d006b05913bf5fa12f",
+      "exit": 1,
+      "storage_message": true,
+      "empty_overlay": true,
+      "private_mount_released": true,
+      "core_active_same_pid_and_start": true,
+      "desktop_monitor_restarted": true,
+      "services_enabled": true,
+      "hashes_unchanged": 17,
+      "changed_hash_paths": [],
+      "recreated": [
+        ".config/systemd/user/hearthav-desktop.service",
+        ".local/share/applications/hearthav-desktop.desktop"
+      ],
+      "modes_and_ownership_preserved": true,
+      "history_inode_preserved": true,
+      "service_hash_before": "8bdfbff4895cc4e19c6439200b36c57b0eacf5697f6793b27f9fcc7d1d8e023d",
+      "service_hash_after": "8bdfbff4895cc4e19c6439200b36c57b0eacf5697f6793b27f9fcc7d1d8e023d",
+      "continuous_login_and_live_decoys": null,
+      "previous_preflight_pass": true
+    },
+    {
+      "attempt": 3,
+      "from_revision": "890ce214d11f888c2ff691bff99f9620f2762ce3",
+      "to_revision": "807fae594926cf571c6755d006b05913bf5fa12f",
+      "exit": 1,
+      "storage_message": true,
+      "empty_overlay": true,
+      "private_mount_released": true,
+      "core_active_same_pid_and_start": true,
+      "desktop_monitor_restarted": true,
+      "services_enabled": true,
+      "hashes_unchanged": 17,
+      "changed_hash_paths": [],
+      "recreated": [
+        ".config/systemd/user/hearthav-desktop.service",
+        ".local/share/applications/hearthav-desktop.desktop"
+      ],
+      "modes_and_ownership_preserved": true,
+      "history_inode_preserved": true,
+      "service_hash_before": "8bdfbff4895cc4e19c6439200b36c57b0eacf5697f6793b27f9fcc7d1d8e023d",
+      "service_hash_after": "8bdfbff4895cc4e19c6439200b36c57b0eacf5697f6793b27f9fcc7d1d8e023d",
+      "continuous_login_and_live_decoys": null,
+      "previous_preflight_pass": true
+    },
+    {
+      "attempt": 4,
+      "from_revision": "008f64d7d0c44a4a029f748b2772e5d0e2195794",
+      "to_revision": "807fae594926cf571c6755d006b05913bf5fa12f",
+      "exit": 1,
+      "storage_message": true,
+      "empty_overlay": true,
+      "private_mount_released": true,
+      "core_active_same_pid_and_start": true,
+      "desktop_monitor_restarted": true,
+      "services_enabled": true,
+      "hashes_unchanged": 17,
+      "changed_hash_paths": [],
+      "recreated": [
+        ".config/systemd/user/hearthav-desktop.service",
+        ".local/share/applications/hearthav-desktop.desktop"
+      ],
+      "modes_and_ownership_preserved": true,
+      "history_inode_preserved": true,
+      "service_hash_before": "9300d3c4db796f7265377f7d40b3b40c6a8a43c9bc3fc1269155dca0d8de80d6",
+      "service_hash_after": "9300d3c4db796f7265377f7d40b3b40c6a8a43c9bc3fc1269155dca0d8de80d6",
+      "continuous_login_and_live_decoys": true,
+      "previous_preflight_pass": true
+    }
+  ],
+  "normal_space_retries": [
+    {
+      "previous": "890ce214d11f888c2ff691bff99f9620f2762ce3",
+      "revision": "807fae594926cf571c6755d006b05913bf5fa12f",
+      "prior_live_check": true,
+      "upgraded_live_check": true,
+      "history_inode_preserved": true
+    },
+    {
+      "previous": "008f64d7d0c44a4a029f748b2772e5d0e2195794",
+      "revision": "807fae594926cf571c6755d006b05913bf5fa12f",
+      "prior_live_check": true,
+      "upgraded_live_check": true,
+      "history_inode_preserved": true
+    }
+  ]
+}

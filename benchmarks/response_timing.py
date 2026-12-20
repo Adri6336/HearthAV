@@ -20,6 +20,8 @@ from unittest.mock import patch
 
 SOURCE = Path(__file__).resolve().parents[1] / "HearthAV"
 SAMPLES = 5
+EXPECTED_ACTIVITY = ["response_requested", "quarantine_requested", "quarantine_prepared",
+                     "quarantined", "response_quarantined"]
 # Same harmless, non-executable bytes as scanner.test_engine().
 DATA = (b"X5O!P%@AP[4" + bytes([92]) + b"PZX54(P^)7CC)7}$" +
         b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
@@ -36,7 +38,8 @@ def measure(folder, headers, *, warm=False):
     work.mkdir(mode=0o700)
     os.environ.clear()
     os.environ.update(HOME=str(home), TMPDIR=str(folder), PATH="/usr/bin:/bin", LANG="C.UTF-8")
-    for path in [SOURCE / "build.sh", SOURCE / "engine.c", *SOURCE.glob("*.py")]:
+    for path in [SOURCE / "build.sh", SOURCE / "build-hearthshell.sh", SOURCE / "engine.c",
+                 *SOURCE.glob("hs_*.c"), *SOURCE.glob("hs_*.h"), *SOURCE.glob("*.py")]:
         shutil.copy(path, work / path.name)
     subprocess.run(["/bin/sh", "./build.sh", *headers], cwd=work, check=True)
     sys.path.insert(0, str(work))
@@ -68,13 +71,13 @@ def measure(folder, headers, *, warm=False):
     expected = sha256(data).hexdigest()
     with path.open("xb") as f:
         f.write(data)
-    path.chmod(0o620)
+    path.chmod(0o602)
     try:
         response.binding(path, expected)
     except ValueError:
         pass
     else:
-        raise RuntimeError("Group-writable input accepted")
+        raise RuntimeError("World-writable input accepted")
     path.chmod(0o600)
     initial = path.lstat()
 
@@ -134,8 +137,7 @@ def measure(folder, headers, *, warm=False):
                 "Missing independent signature confirmation")
         require(log.integrity()["valid"] and not path.exists(), "Unexpected state after response")
         actions = [r[0] for r in log.db.execute("SELECT action FROM activity WHERE actor='automatic' ORDER BY seq")]
-        require(actions == ["response_requested", "quarantine_requested", "quarantined", "response_quarantined"],
-                "Unexpected automatic activity")
+        require(actions == EXPECTED_ACTIVITY, "Unexpected automatic activity")
         box, = vault.VAULT.iterdir()
         info = json.loads((box / "info.json").read_bytes())
         item = box / "payload"
@@ -227,7 +229,7 @@ def warm_measure(folder, downloads):
         guard.atomic(folder / "health.json", dict(healthy=True, checked_at=now,
                                                   unit_checks_pending=False), 0o644)
         events.save("status.json", dict(pid=os.getpid(), started=started, updated=now, audit={"valid": True},
-                                        protections=options, config_error=False, **first.info))
+                                        phase="Monitoring", protections=options, config_error=False, **first.info))
 
     def wait_ready(previous):
         deadline = monotonic() + 150
@@ -288,8 +290,7 @@ def warm_measure(folder, downloads):
                 report["engine"] == first.info and report["checks"] == 2 * SAMPLES and
                 len(report["scans"]) == len(report["completed"]) == SAMPLES, "Expected independent checks")
         actions = [row[0] for row in log.db.execute("SELECT action FROM activity WHERE actor='automatic' ORDER BY seq")]
-        require(log.integrity()["valid"] and actions == ["response_requested", "quarantine_requested",
-                "quarantined", "response_quarantined"] * SAMPLES, "Invalid ledger")
+        require(log.integrity()["valid"] and actions == EXPECTED_ACTIVITY * SAMPLES, "Invalid ledger")
 
     elapsed = []
     for first, second, done in zip(findings, report["scans"], report["completed"]):

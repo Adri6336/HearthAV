@@ -1,0 +1,1251 @@
+{
+  "scope": "Matched client and daemon, x86-64 QEMU guests with no network device. Includes all boots in the initial compiled KVM series and the two counterbalanced repeat series. The journal separately records earlier hardware and emulation studies. Original load assertions stop on the first gap, so absent stages were not measured. Counts are application observations and independent kernel diagnostics. These are not independent packet delivery or enforcement measurements. A null probe count is an unavailable diagnostic. CPU allocation, timing and virtualization can affect this experiment.",
+  "control_sha256": "5ecd981675cd68370b7270d49a9a02e22b00eb0a4c046afcd854335010dd42e2",
+  "daemon_sha256": "653869f4ad04699b2ce7983c8f60b0e2b6b6e00eb3488fca27d330e487584e35",
+  "guest_source_sha256": "591a938f3102441558354c22a0970565e07d849df2396f2749f89aca6dea93d3",
+  "trials": [
+    {
+      "run": "KVM initial",
+      "order": 1,
+      "kernel": "7.2.15-76070215-generic",
+      "passed": true,
+      "pairing": true,
+      "probe_counts": [
+        {
+          "fields": 2,
+          "missed": 0
+        },
+        {
+          "fields": 2,
+          "missed": 0
+        }
+      ],
+      "load": [
+        {
+          "stage": "Preview",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 0,
+            "received": 0,
+            "preview_queued": 512,
+            "preview_received": 512
+          }
+        },
+        {
+          "stage": "Strict",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        },
+        {
+          "stage": "Lockdown",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        }
+      ]
+    },
+    {
+      "run": "KVM initial",
+      "order": 2,
+      "kernel": "6.17.9-76061709-generic",
+      "passed": true,
+      "pairing": true,
+      "probe_counts": [
+        {
+          "fields": 2,
+          "missed": 0
+        },
+        {
+          "fields": 2,
+          "missed": 0
+        }
+      ],
+      "load": [
+        {
+          "stage": "Preview",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 0,
+            "received": 0,
+            "preview_queued": 512,
+            "preview_received": 512
+          }
+        },
+        {
+          "stage": "Strict",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        },
+        {
+          "stage": "Lockdown",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        }
+      ]
+    },
+    {
+      "run": "KVM initial",
+      "order": 3,
+      "kernel": "6.17.9-76061709-generic",
+      "passed": true,
+      "pairing": true,
+      "probe_counts": [
+        {
+          "fields": 2,
+          "missed": 0
+        },
+        {
+          "fields": 2,
+          "missed": 0
+        }
+      ],
+      "load": [
+        {
+          "stage": "Preview",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 0,
+            "received": 0,
+            "preview_queued": 512,
+            "preview_received": 512
+          }
+        },
+        {
+          "stage": "Strict",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        },
+        {
+          "stage": "Lockdown",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        }
+      ]
+    },
+    {
+      "run": "KVM initial",
+      "order": 4,
+      "kernel": "7.2.15-76070215-generic",
+      "passed": true,
+      "pairing": true,
+      "probe_counts": [
+        {
+          "fields": 2,
+          "missed": 0
+        },
+        {
+          "fields": 2,
+          "missed": 0
+        }
+      ],
+      "load": [
+        {
+          "stage": "Preview",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 0,
+            "received": 0,
+            "preview_queued": 512,
+            "preview_received": 512
+          }
+        },
+        {
+          "stage": "Strict",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        },
+        {
+          "stage": "Lockdown",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        }
+      ]
+    },
+    {
+      "run": "KVM initial",
+      "order": 5,
+      "kernel": "7.2.15-76070215-generic",
+      "passed": true,
+      "pairing": true,
+      "probe_counts": [
+        {
+          "fields": 2,
+          "missed": 0
+        },
+        {
+          "fields": 2,
+          "missed": 0
+        }
+      ],
+      "load": [
+        {
+          "stage": "Preview",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 0,
+            "received": 0,
+            "preview_queued": 512,
+            "preview_received": 512
+          }
+        },
+        {
+          "stage": "Strict",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        },
+        {
+          "stage": "Lockdown",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        }
+      ]
+    },
+    {
+      "run": "KVM initial",
+      "order": 6,
+      "kernel": "6.17.9-76061709-generic",
+      "passed": true,
+      "pairing": true,
+      "probe_counts": [
+        {
+          "fields": 2,
+          "missed": 0
+        },
+        {
+          "fields": 2,
+          "missed": 0
+        }
+      ],
+      "load": [
+        {
+          "stage": "Preview",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 0,
+            "received": 0,
+            "preview_queued": 512,
+            "preview_received": 512
+          }
+        },
+        {
+          "stage": "Strict",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        },
+        {
+          "stage": "Lockdown",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        }
+      ]
+    },
+    {
+      "run": "KVM initial",
+      "order": 7,
+      "kernel": "6.17.9-76061709-generic",
+      "passed": true,
+      "pairing": true,
+      "probe_counts": [
+        {
+          "fields": 2,
+          "missed": 0
+        },
+        {
+          "fields": 2,
+          "missed": 0
+        }
+      ],
+      "load": [
+        {
+          "stage": "Preview",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 0,
+            "received": 0,
+            "preview_queued": 512,
+            "preview_received": 512
+          }
+        },
+        {
+          "stage": "Strict",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        },
+        {
+          "stage": "Lockdown",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        }
+      ]
+    },
+    {
+      "run": "KVM initial",
+      "order": 8,
+      "kernel": "7.2.15-76070215-generic",
+      "passed": true,
+      "pairing": true,
+      "probe_counts": [
+        {
+          "fields": 2,
+          "missed": 0
+        },
+        {
+          "fields": 2,
+          "missed": 0
+        }
+      ],
+      "load": [
+        {
+          "stage": "Preview",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 0,
+            "received": 0,
+            "preview_queued": 512,
+            "preview_received": 512
+          }
+        },
+        {
+          "stage": "Strict",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        },
+        {
+          "stage": "Lockdown",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        }
+      ]
+    },
+    {
+      "run": "TCG repeat",
+      "order": 9,
+      "kernel": "6.17.9-76061709-generic",
+      "passed": true,
+      "pairing": true,
+      "probe_counts": [
+        {
+          "fields": 2,
+          "missed": 0
+        },
+        {
+          "fields": 2,
+          "missed": 0
+        }
+      ],
+      "load": [
+        {
+          "stage": "Preview",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 0,
+            "received": 0,
+            "preview_queued": 512,
+            "preview_received": 512
+          }
+        },
+        {
+          "stage": "Strict",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        },
+        {
+          "stage": "Lockdown",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        }
+      ]
+    },
+    {
+      "run": "TCG repeat",
+      "order": 10,
+      "kernel": "7.2.15-76070215-generic",
+      "passed": false,
+      "pairing": true,
+      "probe_counts": [
+        {
+          "fields": 2,
+          "missed": 0
+        },
+        {
+          "fields": 2,
+          "missed": 0
+        }
+      ],
+      "load": [
+        {
+          "stage": "Preview",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 0,
+            "received": 0,
+            "preview_queued": 512,
+            "preview_received": 512
+          }
+        },
+        {
+          "stage": "Strict",
+          "completed": false,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 508,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 508,
+            "udp_returned": 508,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 508,
+            "received": 508,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        }
+      ]
+    },
+    {
+      "run": "TCG repeat",
+      "order": 11,
+      "kernel": "7.2.15-76070215-generic",
+      "passed": false,
+      "pairing": true,
+      "probe_counts": [
+        {
+          "fields": 2,
+          "missed": 0
+        },
+        {
+          "fields": 2,
+          "missed": 0
+        }
+      ],
+      "load": [
+        {
+          "stage": "Preview",
+          "completed": false,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 510,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 510,
+            "udp_returned": 510,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 0,
+            "received": 0,
+            "preview_queued": 510,
+            "preview_received": 510
+          }
+        }
+      ]
+    },
+    {
+      "run": "TCG repeat",
+      "order": 12,
+      "kernel": "6.17.9-76061709-generic",
+      "passed": true,
+      "pairing": true,
+      "probe_counts": [
+        {
+          "fields": 2,
+          "missed": 0
+        },
+        {
+          "fields": 2,
+          "missed": 0
+        }
+      ],
+      "load": [
+        {
+          "stage": "Preview",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 0,
+            "received": 0,
+            "preview_queued": 512,
+            "preview_received": 512
+          }
+        },
+        {
+          "stage": "Strict",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        },
+        {
+          "stage": "Lockdown",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        }
+      ]
+    },
+    {
+      "run": "KVM repeat",
+      "order": 13,
+      "kernel": "6.17.9-76061709-generic",
+      "passed": true,
+      "pairing": true,
+      "probe_counts": [
+        {
+          "fields": 2,
+          "missed": 0
+        },
+        {
+          "fields": 2,
+          "missed": 0
+        }
+      ],
+      "load": [
+        {
+          "stage": "Preview",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 0,
+            "received": 0,
+            "preview_queued": 512,
+            "preview_received": 512
+          }
+        },
+        {
+          "stage": "Strict",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        },
+        {
+          "stage": "Lockdown",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        }
+      ]
+    },
+    {
+      "run": "KVM repeat",
+      "order": 14,
+      "kernel": "7.2.15-76070215-generic",
+      "passed": true,
+      "pairing": true,
+      "probe_counts": [
+        {
+          "fields": 2,
+          "missed": 0
+        },
+        null
+      ],
+      "load": [
+        {
+          "stage": "Preview",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 0,
+            "received": 0,
+            "preview_queued": 512,
+            "preview_received": 512
+          }
+        },
+        {
+          "stage": "Strict",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        },
+        {
+          "stage": "Lockdown",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        }
+      ]
+    },
+    {
+      "run": "KVM repeat",
+      "order": 15,
+      "kernel": "7.2.15-76070215-generic",
+      "passed": true,
+      "pairing": true,
+      "probe_counts": [
+        {
+          "fields": 2,
+          "missed": 0
+        },
+        null
+      ],
+      "load": [
+        {
+          "stage": "Preview",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 0,
+            "received": 0,
+            "preview_queued": 512,
+            "preview_received": 512
+          }
+        },
+        {
+          "stage": "Strict",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        },
+        {
+          "stage": "Lockdown",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        }
+      ]
+    },
+    {
+      "run": "KVM repeat",
+      "order": 16,
+      "kernel": "6.17.9-76061709-generic",
+      "passed": true,
+      "pairing": true,
+      "probe_counts": [
+        {
+          "fields": 2,
+          "missed": 0
+        },
+        {
+          "fields": 2,
+          "missed": 0
+        }
+      ],
+      "load": [
+        {
+          "stage": "Preview",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 0,
+            "received": 0,
+            "preview_queued": 512,
+            "preview_received": 512
+          }
+        },
+        {
+          "stage": "Strict",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        },
+        {
+          "stage": "Lockdown",
+          "completed": true,
+          "delta": {
+            "udp_candidates": 512,
+            "udp_matched": 512,
+            "udp_nested": 0,
+            "udp_expired": 0,
+            "udp_changed": 0,
+            "udp_store_fail": 0,
+            "udp_output": 512,
+            "udp_returned": 512,
+            "udp_overflow": 0,
+            "udp_lost": 0,
+            "all_ring_drops": 0,
+            "queued": 512,
+            "received": 512,
+            "preview_queued": 0,
+            "preview_received": 0
+          }
+        }
+      ]
+    }
+  ]
+}

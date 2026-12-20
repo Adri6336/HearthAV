@@ -1,0 +1,709 @@
+{
+  "description": "Alternating AB, BA, AB, BA within each pacing. A is the original. One independent monitor process per trial.",
+  "trials": [
+    {
+      "revision": "259828d058734bf44a7abdc4a25718d23d794c19",
+      "pair": 1,
+      "children": {
+        "cpu_s": 13.714,
+        "peak_rss_kib": 984024
+      },
+      "corpus_sha256": "e63c096283b35c4747d921a6911be68499c779627b5041e2e530a65c754f4910",
+      "directory_reviews": 2,
+      "driver": {
+        "cpu_s": 0.877,
+        "peak_rss_kib": 31488
+      },
+      "elapsed_s": 2.151,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "files": 192,
+      "files_per_s": 89.28,
+      "full_check_ms": {
+        "100": 2145.476,
+        "50": 1095.92,
+        "95": 2045.92
+      },
+      "interval_ms": 0,
+      "ledger": {
+        "match": 12,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 2059.969,
+        "50": 1011.613,
+        "95": 2059.969
+      },
+      "ready_s": 11.708,
+      "scan": {
+        "checked": 192,
+        "match": 12
+      }
+    },
+    {
+      "revision": "e5757d09759dfe6fd63cc42fd81516570e8f5c8c",
+      "pair": 1,
+      "children": {
+        "cpu_s": 13.895,
+        "peak_rss_kib": 984268
+      },
+      "corpus_sha256": "e63c096283b35c4747d921a6911be68499c779627b5041e2e530a65c754f4910",
+      "directory_reviews": 2,
+      "driver": {
+        "cpu_s": 0.851,
+        "peak_rss_kib": 31728
+      },
+      "elapsed_s": 2.152,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "files": 192,
+      "files_per_s": 89.22,
+      "full_check_ms": {
+        "100": 2147.021,
+        "50": 1102.444,
+        "95": 2047.619
+      },
+      "interval_ms": 0,
+      "ledger": {
+        "match": 12,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 2058.954,
+        "50": 1019.541,
+        "95": 2058.954
+      },
+      "ready_s": 11.854,
+      "scan": {
+        "checked": 192,
+        "match": 12
+      }
+    },
+    {
+      "revision": "e5757d09759dfe6fd63cc42fd81516570e8f5c8c",
+      "pair": 2,
+      "children": {
+        "cpu_s": 14.523,
+        "peak_rss_kib": 984332
+      },
+      "corpus_sha256": "e63c096283b35c4747d921a6911be68499c779627b5041e2e530a65c754f4910",
+      "directory_reviews": 2,
+      "driver": {
+        "cpu_s": 0.904,
+        "peak_rss_kib": 31672
+      },
+      "elapsed_s": 2.337,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "files": 192,
+      "files_per_s": 82.15,
+      "full_check_ms": {
+        "100": 2329.105,
+        "50": 1213.327,
+        "95": 2220.983
+      },
+      "interval_ms": 0,
+      "ledger": {
+        "match": 12,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 2234.33,
+        "50": 1120.314,
+        "95": 2234.33
+      },
+      "ready_s": 12.309,
+      "scan": {
+        "checked": 192,
+        "match": 12
+      }
+    },
+    {
+      "revision": "259828d058734bf44a7abdc4a25718d23d794c19",
+      "pair": 2,
+      "children": {
+        "cpu_s": 14.334,
+        "peak_rss_kib": 984028
+      },
+      "corpus_sha256": "e63c096283b35c4747d921a6911be68499c779627b5041e2e530a65c754f4910",
+      "directory_reviews": 2,
+      "driver": {
+        "cpu_s": 0.933,
+        "peak_rss_kib": 31556
+      },
+      "elapsed_s": 2.289,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "files": 192,
+      "files_per_s": 83.88,
+      "full_check_ms": {
+        "100": 2278.323,
+        "50": 1187.256,
+        "95": 2175.943
+      },
+      "interval_ms": 0,
+      "ledger": {
+        "match": 12,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 2189.512,
+        "50": 1085.081,
+        "95": 2189.512
+      },
+      "ready_s": 12.227,
+      "scan": {
+        "checked": 192,
+        "match": 12
+      }
+    },
+    {
+      "revision": "259828d058734bf44a7abdc4a25718d23d794c19",
+      "pair": 3,
+      "children": {
+        "cpu_s": 14.283,
+        "peak_rss_kib": 984208
+      },
+      "corpus_sha256": "e63c096283b35c4747d921a6911be68499c779627b5041e2e530a65c754f4910",
+      "directory_reviews": 2,
+      "driver": {
+        "cpu_s": 0.895,
+        "peak_rss_kib": 31340
+      },
+      "elapsed_s": 2.279,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "files": 192,
+      "files_per_s": 84.25,
+      "full_check_ms": {
+        "100": 2273.685,
+        "50": 1145.594,
+        "95": 2158.248
+      },
+      "interval_ms": 0,
+      "ledger": {
+        "match": 12,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 2179.458,
+        "50": 1058.909,
+        "95": 2179.458
+      },
+      "ready_s": 12.151,
+      "scan": {
+        "checked": 192,
+        "match": 12
+      }
+    },
+    {
+      "revision": "e5757d09759dfe6fd63cc42fd81516570e8f5c8c",
+      "pair": 3,
+      "children": {
+        "cpu_s": 14.489,
+        "peak_rss_kib": 984020
+      },
+      "corpus_sha256": "e63c096283b35c4747d921a6911be68499c779627b5041e2e530a65c754f4910",
+      "directory_reviews": 2,
+      "driver": {
+        "cpu_s": 0.896,
+        "peak_rss_kib": 31824
+      },
+      "elapsed_s": 2.285,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "files": 192,
+      "files_per_s": 84.01,
+      "full_check_ms": {
+        "100": 2280.626,
+        "50": 1153.824,
+        "95": 2176.108
+      },
+      "interval_ms": 0,
+      "ledger": {
+        "match": 12,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 2196.355,
+        "50": 1069.45,
+        "95": 2196.355
+      },
+      "ready_s": 12.344,
+      "scan": {
+        "checked": 192,
+        "match": 12
+      }
+    },
+    {
+      "revision": "e5757d09759dfe6fd63cc42fd81516570e8f5c8c",
+      "pair": 4,
+      "children": {
+        "cpu_s": 14.21,
+        "peak_rss_kib": 984240
+      },
+      "corpus_sha256": "e63c096283b35c4747d921a6911be68499c779627b5041e2e530a65c754f4910",
+      "directory_reviews": 2,
+      "driver": {
+        "cpu_s": 0.869,
+        "peak_rss_kib": 31684
+      },
+      "elapsed_s": 2.193,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "files": 192,
+      "files_per_s": 87.54,
+      "full_check_ms": {
+        "100": 2188.112,
+        "50": 1098.819,
+        "95": 2086.768
+      },
+      "interval_ms": 0,
+      "ledger": {
+        "match": 12,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 2099.482,
+        "50": 1010.149,
+        "95": 2099.482
+      },
+      "ready_s": 12.1,
+      "scan": {
+        "checked": 192,
+        "match": 12
+      }
+    },
+    {
+      "revision": "259828d058734bf44a7abdc4a25718d23d794c19",
+      "pair": 4,
+      "children": {
+        "cpu_s": 14.397,
+        "peak_rss_kib": 984100
+      },
+      "corpus_sha256": "e63c096283b35c4747d921a6911be68499c779627b5041e2e530a65c754f4910",
+      "directory_reviews": 2,
+      "driver": {
+        "cpu_s": 0.887,
+        "peak_rss_kib": 31532
+      },
+      "elapsed_s": 2.227,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "files": 192,
+      "files_per_s": 86.23,
+      "full_check_ms": {
+        "100": 2221.549,
+        "50": 1133.507,
+        "95": 2116.837
+      },
+      "interval_ms": 0,
+      "ledger": {
+        "match": 12,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 2129.035,
+        "50": 1042.18,
+        "95": 2129.035
+      },
+      "ready_s": 12.283,
+      "scan": {
+        "checked": 192,
+        "match": 12
+      }
+    },
+    {
+      "revision": "259828d058734bf44a7abdc4a25718d23d794c19",
+      "pair": 1,
+      "children": {
+        "cpu_s": 14.378,
+        "peak_rss_kib": 984248
+      },
+      "corpus_sha256": "e63c096283b35c4747d921a6911be68499c779627b5041e2e530a65c754f4910",
+      "directory_reviews": 2,
+      "driver": {
+        "cpu_s": 1.001,
+        "peak_rss_kib": 31388
+      },
+      "elapsed_s": 3.873,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "files": 192,
+      "files_per_s": 49.57,
+      "full_check_ms": {
+        "100": 24.328,
+        "50": 11.791,
+        "95": 18.926
+      },
+      "interval_ms": 20,
+      "ledger": {
+        "match": 12,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 13.818,
+        "50": 12.03,
+        "95": 13.818
+      },
+      "ready_s": 12.221,
+      "scan": {
+        "checked": 192,
+        "match": 12
+      }
+    },
+    {
+      "revision": "e5757d09759dfe6fd63cc42fd81516570e8f5c8c",
+      "pair": 1,
+      "children": {
+        "cpu_s": 14.241,
+        "peak_rss_kib": 984160
+      },
+      "corpus_sha256": "e63c096283b35c4747d921a6911be68499c779627b5041e2e530a65c754f4910",
+      "directory_reviews": 2,
+      "driver": {
+        "cpu_s": 1.011,
+        "peak_rss_kib": 31860
+      },
+      "elapsed_s": 3.881,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "files": 192,
+      "files_per_s": 49.48,
+      "full_check_ms": {
+        "100": 26.902,
+        "50": 11.898,
+        "95": 15.261
+      },
+      "interval_ms": 20,
+      "ledger": {
+        "match": 12,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 15.442,
+        "50": 12.377,
+        "95": 15.442
+      },
+      "ready_s": 12.119,
+      "scan": {
+        "checked": 192,
+        "match": 12
+      }
+    },
+    {
+      "revision": "e5757d09759dfe6fd63cc42fd81516570e8f5c8c",
+      "pair": 2,
+      "children": {
+        "cpu_s": 16.349,
+        "peak_rss_kib": 984596
+      },
+      "corpus_sha256": "e63c096283b35c4747d921a6911be68499c779627b5041e2e530a65c754f4910",
+      "directory_reviews": 2,
+      "driver": {
+        "cpu_s": 1.161,
+        "peak_rss_kib": 31644
+      },
+      "elapsed_s": 3.894,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "files": 192,
+      "files_per_s": 49.3,
+      "full_check_ms": {
+        "100": 36.171,
+        "50": 16.185,
+        "95": 22.697
+      },
+      "interval_ms": 20,
+      "ledger": {
+        "match": 12,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 22.843,
+        "50": 16.768,
+        "95": 22.843
+      },
+      "ready_s": 13.588,
+      "scan": {
+        "checked": 192,
+        "match": 12
+      }
+    },
+    {
+      "revision": "259828d058734bf44a7abdc4a25718d23d794c19",
+      "pair": 2,
+      "children": {
+        "cpu_s": 19.493,
+        "peak_rss_kib": 984732
+      },
+      "corpus_sha256": "e63c096283b35c4747d921a6911be68499c779627b5041e2e530a65c754f4910",
+      "directory_reviews": 2,
+      "driver": {
+        "cpu_s": 1.364,
+        "peak_rss_kib": 31512
+      },
+      "elapsed_s": 3.907,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "files": 192,
+      "files_per_s": 49.14,
+      "full_check_ms": {
+        "100": 35.805,
+        "50": 18.534,
+        "95": 30.089
+      },
+      "interval_ms": 20,
+      "ledger": {
+        "match": 12,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 24.968,
+        "50": 18.857,
+        "95": 24.968
+      },
+      "ready_s": 16.346,
+      "scan": {
+        "checked": 192,
+        "match": 12
+      }
+    },
+    {
+      "revision": "259828d058734bf44a7abdc4a25718d23d794c19",
+      "pair": 3,
+      "children": {
+        "cpu_s": 18.951,
+        "peak_rss_kib": 984628
+      },
+      "corpus_sha256": "e63c096283b35c4747d921a6911be68499c779627b5041e2e530a65c754f4910",
+      "directory_reviews": 2,
+      "driver": {
+        "cpu_s": 1.4,
+        "peak_rss_kib": 31536
+      },
+      "elapsed_s": 3.91,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "files": 192,
+      "files_per_s": 49.11,
+      "full_check_ms": {
+        "100": 37.97,
+        "50": 19.108,
+        "95": 35.199
+      },
+      "interval_ms": 20,
+      "ledger": {
+        "match": 12,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 31.151,
+        "50": 23.479,
+        "95": 31.151
+      },
+      "ready_s": 15.917,
+      "scan": {
+        "checked": 192,
+        "match": 12
+      }
+    },
+    {
+      "revision": "e5757d09759dfe6fd63cc42fd81516570e8f5c8c",
+      "pair": 3,
+      "children": {
+        "cpu_s": 18.941,
+        "peak_rss_kib": 984764
+      },
+      "corpus_sha256": "e63c096283b35c4747d921a6911be68499c779627b5041e2e530a65c754f4910",
+      "directory_reviews": 2,
+      "driver": {
+        "cpu_s": 1.315,
+        "peak_rss_kib": 31848
+      },
+      "elapsed_s": 3.915,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "files": 192,
+      "files_per_s": 49.04,
+      "full_check_ms": {
+        "100": 31.379,
+        "50": 19.461,
+        "95": 26.343
+      },
+      "interval_ms": 20,
+      "ledger": {
+        "match": 12,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 23.94,
+        "50": 19.428,
+        "95": 23.94
+      },
+      "ready_s": 15.818,
+      "scan": {
+        "checked": 192,
+        "match": 12
+      }
+    },
+    {
+      "revision": "e5757d09759dfe6fd63cc42fd81516570e8f5c8c",
+      "pair": 4,
+      "children": {
+        "cpu_s": 18.592,
+        "peak_rss_kib": 984276
+      },
+      "corpus_sha256": "e63c096283b35c4747d921a6911be68499c779627b5041e2e530a65c754f4910",
+      "directory_reviews": 2,
+      "driver": {
+        "cpu_s": 1.348,
+        "peak_rss_kib": 31604
+      },
+      "elapsed_s": 3.922,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "files": 192,
+      "files_per_s": 48.95,
+      "full_check_ms": {
+        "100": 33.503,
+        "50": 19.872,
+        "95": 28.755
+      },
+      "interval_ms": 20,
+      "ledger": {
+        "match": 12,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 33.286,
+        "50": 23.91,
+        "95": 33.286
+      },
+      "ready_s": 15.267,
+      "scan": {
+        "checked": 192,
+        "match": 12
+      }
+    },
+    {
+      "revision": "259828d058734bf44a7abdc4a25718d23d794c19",
+      "pair": 4,
+      "children": {
+        "cpu_s": 19.268,
+        "peak_rss_kib": 984684
+      },
+      "corpus_sha256": "e63c096283b35c4747d921a6911be68499c779627b5041e2e530a65c754f4910",
+      "directory_reviews": 2,
+      "driver": {
+        "cpu_s": 1.472,
+        "peak_rss_kib": 31596
+      },
+      "elapsed_s": 3.932,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "files": 192,
+      "files_per_s": 48.83,
+      "full_check_ms": {
+        "100": 32.977,
+        "50": 19.975,
+        "95": 27.613
+      },
+      "interval_ms": 20,
+      "ledger": {
+        "match": 12,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 28.284,
+        "50": 25.28,
+        "95": 28.284
+      },
+      "ready_s": 16.164,
+      "scan": {
+        "checked": 192,
+        "match": 12
+      }
+    }
+  ]
+}

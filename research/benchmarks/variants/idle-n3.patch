@@ -1,0 +1,40 @@
+--- a/HearthAV/behavior.py
++++ b/HearthAV/behavior.py
+@@ -303,0 +304 @@
++        execute, write = ord("x"), ord("w")
+@@ -305 +306 @@
+-            if b"x" not in line:
++            if execute not in line:
+@@ -308 +309 @@
+-            if len(fields) < 5 or b"x" not in fields[1]:
++            if len(fields) < 5 or execute not in fields[1]:
+@@ -313 +314 @@
+-            if b"x" in line[:48]:
++            if execute in line[:48]:
+@@ -315 +316 @@
+-                self.wx |= b"w" in fields[1]
++                self.wx |= write in fields[1]
+@@ -417,0 +419 @@
++    home_prefix = str(HOME) + "/"
+@@ -426 +428 @@
+-        elif target.startswith(str(HOME) + "/") and SECRETS.search(os.fsencode(target).lower()):
++        elif target.startswith(home_prefix) and SECRETS.search(os.fsencode(target).lower()):
+@@ -486 +488 @@
+-        start = f.read(4096).rsplit(b") ", 1)[-1].split()[19]
++        start = f.read(4096).rsplit(b") ", 1)[-1].split(None, 20)[19]
+@@ -682 +684 @@
+-            status = f.read(4096).rsplit(b") ",1)[-1].split()
++            status = f.read(4096).rsplit(b") ", 1)[-1].split(None, 20)
+@@ -788 +790 @@
+-                    now = f.read(4096).rsplit(b") ", 1)[-1].split()[19]
++                    now = f.read(4096).rsplit(b") ", 1)[-1].split(None, 20)[19]
+@@ -812,0 +815 @@
++        uid, pid = os.getuid(), os.getpid()
+@@ -817 +820 @@
+-                if item.stat().st_uid != os.getuid() or int(item.name) == os.getpid():
++                if item.stat().st_uid != uid or int(item.name) == pid:
+--- a/HearthAV/scanner.py
++++ b/HearthAV/scanner.py
+@@ -185 +185 @@
+-        if path == STATE or STATE in path.parents or path.is_relative_to(external_vault):
++        if path.is_relative_to(STATE) or path.is_relative_to(external_vault):

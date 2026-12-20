@@ -68,6 +68,8 @@ import monitor
 class FixtureEngine:
     db = ()
     info = dict(engine="fixture", signatures=1, database=10, db_time=int(time.time()))
+    def __init__(self, *, startup_check):
+        startup_check()
     def __enter__(self):
         return self
     def __exit__(self, *args):
@@ -202,6 +204,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kernel", required=True)
     parser.add_argument("--qemu", default="qemu-system-x86_64")
+    parser.add_argument("--kvm", action="store_true", help="Use existing /dev/kvm access with the host CPU")
     parser.add_argument("--bios")
     parser.add_argument("--firmware")
     args = parser.parse_args()
@@ -213,7 +216,8 @@ def main():
         subprocess.run(["mke2fs", "-q", "-t", "ext4", "-d", guest, "-F", "-E", "root_owner=0:0",
                         disk, "256M"], check=True)
         cmd = [args.qemu, "-no-user-config", "-nodefaults", "-display", "none", "-serial", "stdio",
-               "-monitor", "none", "-nic", "none", "-accel", "tcg", "-cpu", "max", "-m", "512M",
+               "-monitor", "none", "-nic", "none", "-accel", "kvm" if args.kvm else "tcg",
+               "-cpu", "host" if args.kvm else "max", "-m", "512M",
                "-no-reboot", "-kernel", args.kernel, "-append",
                "console=ttyS0 root=/dev/vda rw init=/init panic=-1 loglevel=3 hearth_vm_fixture systemd.show_status=0",
                "-drive", f"file={disk},if=virtio,format=raw,snapshot=on"]

@@ -240,7 +240,8 @@ class InputService(unittest.TestCase):
             self.mock(installer, name)
         self.mock(package, "files", return_value=({guard.MANIFEST: b"manifest"}, {}))
         self.mock(guard, "verify", return_value={"ok": True, "manifest": guard.sha(b"manifest")})
-        installer.activate(MONITOR, ())
+        self.mock(installer, "state_folder", return_value=self.root/".local/state/hearthav")
+        installer.activate(MONITOR, SimpleNamespace(home=self.root))
         for command in admin.call_args_list:
             self.assertNotIn(INPUT, command.args)
             self.assertNotIn(SHIELD, command.args)

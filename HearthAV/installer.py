@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Single-account installation. Only OS utilities are ever invoked through sudo."""
 import argparse
+from dataclasses import dataclass
 import grp
 import os
 from pathlib import Path
@@ -14,19 +15,22 @@ import time
 
 if os.geteuid() == 0 or os.getuid() != os.geteuid():
     raise SystemExit("Run the installer under your normal desktop account, without sudo.")
+if sys.version_info < (3, 10):
+    raise SystemExit("The system installer needs Python 3.10 or newer.")
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import guard
 import package
+from freshclam_status import SYSTEMCTL, UPDATER, TIMER, ONCE, read_units
 
 ENV = {"PATH":"/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL":"C"}
-SYSTEMCTL = "/usr/bin/systemctl"
 GUARD = "hearthav-guard.service"
 IDENTITY = "hearthav-verify"
 RELAY = "hearthav-notify.service"
-UPDATER = "clamav-freshclam.service"
+INSPECTOR = "hearthav-bash-inspector.service"
 LEGACY = "30728ba1ddc87956b170b7d5fe71c88a0b6863cdbadf72b81d95a5e10543761b"
 COMMAND = "/usr/bin/hearthav"
+GUIDED_RECEIPT = Path("/etc/hearthd/desktop.json")
 
 
 def require(condition, explanation):
@@ -92,6 +96,17 @@ def staged_install(blob):
 
 
 def dependencies():
+    import portable
+
+    info = portable.scanner_platform()
+    if problem := portable.platform_problem(info, require_probe=False):
+        raise ValueError(problem)
+    # A restricted caller may differ from the boot service. Preserve its
+    # own startup checks when only the ABI query was inconclusive.
+    if info["landlock_abi"] is None:
+        print(portable.UNCONFIRMED_ABI, file=sys.stderr)
+    for advice in portable.runtime_advice(portable.runtime_snapshot()):
+        print(advice, file=sys.stderr)
     require(run("/usr/bin/dpkg", "--print-architecture") == package.ARCH, "Requires a matching native package.")
     missing = []
     for name, version in package.DEPENDENCIES.items():
@@ -119,43 +134,65 @@ def directory(path, uid):
             "Expected a real owner-controlled directory without group or other write permission.")
 
 
-def state_folder(home, uid):
+def state_folder(home, uid, *, create=True):
     directory(home.parent, 0)
     directory(home, uid)
     path = home
     for part in (".local", "state", "hearthav"):
         path /= part
-        path.mkdir(mode=0o700, exist_ok=True)
+        if create:
+            path.mkdir(mode=0o700, exist_ok=True)
         directory(path, uid)
-    path.chmod(0o700)
+    if create:
+        path.chmod(0o700)
     return path
 
 
+@dataclass(frozen=True)
+class LegacyLayout:
+    home: Path
+    link: Path
+    unit: Path
+    desktop: Path
+    target: str | None
+    contents: tuple[bytes | None, ...]
+
+
 def legacy_layout(home):
+    guided = (GUIDED_RECEIPT, home/".local/share/hearthav-desktop",
+              home/".config/systemd/user/hearthav-desktop.service",
+              home/".local/share/applications/hearthav-desktop.desktop")
+    require(not any(os.path.lexists(path) for path in guided),
+            "A guided desktop installation is present. Review it before installing the system package.")
     link = home/".local/bin/hearthav"
     unit = home/".config/systemd/user/hearthav.service"
     desktop = home/".local/share/applications/hearthav.desktop"
     old = home/".local/lib/hearthav"
     for path in (unit, desktop, link):
         require(path.parent.resolve() == path.parent, "Review linked legacy directories before migrating.")
+    target = None
     if link.is_symlink():
         target = os.readlink(link)
         require(target == COMMAND or (target == str(old/"hearthav") and (old/".hearthav-install").is_file()),
                 "A different user launcher exists. Resolve the conflict before installation.")
     else:
         require(not os.path.lexists(link), "A different user command shadows the system command.")
+    contents = []
     for path in (unit, desktop):
+        content = None
         if os.path.lexists(path):
             content = guard.read_file(path, 8192)
             require((path == unit and guard.sha(content) == LEGACY) or
                     (path == desktop and b"Exec="+os.fsencode(link)+b" gui" in content.splitlines()),
                     "Unrecognized legacy service or launcher. Review it before installation.")
             require(not os.path.lexists(str(path)+".v1-disabled"), "Legacy backup path already exists.")
-    return link, unit, desktop
+        contents.append(content)
+    return LegacyLayout(home, link, unit, desktop, target, tuple(contents))
 
 
 def migrate(layout):
-    link, unit, desktop = layout
+    require(legacy_layout(layout.home) == layout, "The previous installation changed. Review it before migrating.")
+    link, unit, desktop = layout.link, layout.unit, layout.desktop
     if unit.exists():
         session("disable", "--now", unit.name)
     for path in (unit, desktop):
@@ -299,13 +336,24 @@ def check_units(monitor, verified_files=None):
                     "Unexpected service identity or readiness settings. Inspect systemctl cat "+name)
 
 
+def check_update_schedule():
+    # Unlike the guided scanner, the boot monitor explicitly Wants the daemon.
+    # Preserve any administrator-configured timer and request review instead.
+    units = read_units()
+    require(units[UPDATER].available and all(not units[name].enabled and not units[name].active
+                                              for name in (TIMER, ONCE)),
+            "This installation requires the FreshClam daemon alone. Review other update jobs before continuing.")
+
+
 def prepare_definitions():
     """Use the distribution daemon once. Never start a competing downloader."""
     check_units(None)
+    check_update_schedule()
     admin("systemctl", "enable", "--now", UPDATER)
     for attempt in range(121):
         problems = guard.definitions()
         if not problems:
+            check_update_schedule()
             require(run(SYSTEMCTL, "is-active", UPDATER) == "active", "FreshClam is inactive.")
             receipt("definitions_present")
             return
@@ -317,6 +365,39 @@ def prepare_definitions():
             time.sleep(5)
     raise ValueError("FreshClam databases still missing or stale after ten minutes. "
                      "Inspect the updater journal. No HearthAV package was installed by this attempt.")
+
+
+def check_trap_owner(monitor, installed):
+    require(installed and run(SYSTEMCTL, "is-active", monitor, check=False) == "active",
+            "Close the foreground HearthAV monitor before maintaining the system package.")
+
+
+def restart_monitor(monitor, home):
+    """Prepare traps without triggering the previous monitor's file watches."""
+    import deception
+
+    def prepare():
+        # The boot monitor has read-only access to the rest of the home.
+        try:
+            deception.provision(home, state_folder(home, os.getuid(), create=False), boot_service=True)
+        except deception.MonitorActive:
+            raise
+        except (OSError, ValueError):
+            receipt("decoys_incomplete")
+
+    try:
+        prepare()
+    except deception.MonitorActive:
+        # At this point the installed unit and package have been verified.
+        # Stop only this account's service, immediately before its restart.
+        check_trap_owner(monitor, True)
+        try:
+            admin("systemctl", "stop", monitor)
+            prepare()
+        finally:
+            admin("systemctl", "restart", GUARD, monitor)
+    else:
+        admin("systemctl", "restart", GUARD, monitor)
 
 
 def activate(monitor, layout):
@@ -335,7 +416,7 @@ def activate(monitor, layout):
     require(run(SYSTEMCTL, "is-active", UPDATER) == "active", "FreshClam is inactive.")
     admin("systemctl", "enable", GUARD, monitor)
     migrate(layout)
-    admin("systemctl", "restart", GUARD, monitor)
+    restart_monitor(monitor, layout.home)
     relay = session("show", "-p", "FragmentPath,DropInPaths", RELAY)
     user_unit = dict(line.split("=", 1) for line in relay.splitlines() if "=" in line)
     require(user_unit.get("FragmentPath") in ("/usr/lib/systemd/user/"+RELAY, "/lib/systemd/user/"+RELAY)
@@ -350,7 +431,7 @@ def activate(monitor, layout):
 
 def remove(monitor, home):
     check_gates_stopped()
-    session("stop", RELAY)
+    session("stop", RELAY, INSPECTOR)
     admin("systemctl", "disable", "--now", monitor, GUARD)
     check_gates_stopped()
     admin("dpkg", "--remove", "hearthav", discard=True)
@@ -359,6 +440,11 @@ def remove(monitor, home):
     link = home/".local/bin/hearthav"
     if link.parent.resolve() == link.parent and link.is_symlink() and os.readlink(link) == COMMAND:
         link.unlink()
+    try:
+        import deception
+        deception.cleanup(state_folder(home, os.getuid(), create=False))
+    except (OSError, ValueError):
+        print("Could not check the generated decoys. Review them before removing any files.", file=sys.stderr)
     print("HearthAV removed. User history, quarantine, guard account and checkpoint, and FreshClam were preserved.")
 
 
@@ -392,12 +478,10 @@ def main():
                     "The optional profile must match the enrolled account.")
         dependencies()
         layout = legacy_layout(home)
-        state_path = state_folder(home, user.pw_uid)
-        try:
-            import deception
-            deception.provision(home, state_path)
-        except (OSError, ValueError):
-            pass
+        import deception
+        state = state_folder(home, user.pw_uid)
+        if deception.inventory_busy(state):
+            check_trap_owner(monitor, installed)
         receipt("install_verified", package_sha256=guard.sha(blob))
         print("Installing system files and enabling the boot scanner, guard, FreshClam and desktop relay.")
     else:
@@ -414,6 +498,7 @@ def main():
         # FreshClam may outlive sudo's cached credentials. Revalidate at
         # this boundary, before staging anything or passing data to sudo -n.
         subprocess.run(["/usr/bin/sudo", "-v"], check=True, cwd="/", env=ENV)
+        require(legacy_layout(home) == layout, "The previous installation changed. Review it before installing.")
         staged_install(blob)
         receipt("package_installed", package_sha256=guard.sha(blob))
         activate(monitor, layout)

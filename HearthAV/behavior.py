@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Defensive observations only. No process intervention or collection of raw arguments."""
-from collections import OrderedDict, deque, namedtuple
+from collections import Counter, OrderedDict, namedtuple
 import ctypes
 import adaptive
 import inspection
@@ -30,9 +30,11 @@ class Changes:
     def __init__(self, emit):
         self.emit = emit
         self.threshold = 30
-        self.recent = deque(maxlen=300)
+        self.recent = OrderedDict()
         self.last = -100
         self.fast = OrderedDict()
+        self.added_suffixes = Counter()
+        self.removed_suffixes = Counter()
         self.last_fast = {}
         self.slow_window = 120
         self.slow_threshold = 45
@@ -44,48 +46,58 @@ class Changes:
             self.emit("review", path.parent, reason)
             self.last_fast[reason] = now
 
-    def remember(self, path, now, extension):
-        self.fast[path] = (now, extension)
+    def expire_fast(self):
+        _, (_, suffix, counts) = self.fast.popitem(last=False)
+        counts[suffix] -= 1
+        if not counts[suffix]:
+            del counts[suffix]
+
+    def remember(self, path, now, suffix, counts):
+        # Added suffixes exclude document types. A given path can only
+        # belong to one of these counters during its lifetime.
+        if path not in self.fast:
+            counts[suffix] += 1
+        self.fast[path] = (now, suffix, counts)
         self.fast.move_to_end(path)
         if len(self.fast) > 128:
-            self.fast.popitem(last=False)
+            self.expire_fast()
+
+    @staticmethod
+    def remember_document(history, path, now, window, capacity):
+        # Retain the latest timestamp for each distinct path. Repeated saves
+        # must not evict other documents from the same time window.
+        while history and not 0 <= now - next(iter(history.values())) <= window:
+            history.popitem(last=False)
+        history[path] = now
+        history.move_to_end(path)
+        if len(history) > capacity:
+            history.popitem(last=False)
 
     def record(self, path, now, mask=0):
         suffix = path.suffix.lower()
         if mask & (MOVED_TO | CLOSE_WRITE | MOVED_FROM | DELETE):
             while self.fast and now - next(iter(self.fast.values()))[0] > 2:
-                self.fast.popitem(last=False)
-            if (mask & (MOVED_TO | CLOSE_WRITE) and suffix and suffix not in DOCUMENTS | ROUTINE
+                self.expire_fast()
+            if (mask & (MOVED_TO | CLOSE_WRITE) and suffix
+                    and suffix not in DOCUMENTS and suffix not in ROUTINE
                     and path.with_suffix("").suffix.lower() in DOCUMENTS):
-                self.remember(path, now, suffix)
-                if sum(ext == suffix for _, ext in self.fast.values()) >= 4:
+                self.remember(path, now, suffix, self.added_suffixes)
+                if self.added_suffixes[suffix] >= 4:
                     self.warn(inspection.EXTENSION_RUSH, path, now)
             elif mask & (MOVED_FROM | DELETE) and suffix in DOCUMENTS:
-                self.remember(path, now, None)
-                removed = [p for p, (_, ext) in self.fast.items() if ext is None]
-                if len(removed) >= 8 and len({p.suffix.lower() for p in removed}) >= 2:
+                self.remember(path, now, suffix, self.removed_suffixes)
+                if len(self.removed_suffixes) >= 2 and sum(self.removed_suffixes.values()) >= 8:
                     self.warn(inspection.DESTRUCTIVE_RUSH, path, now)
         if suffix not in DOCUMENTS:
             return
-        self.recent.append((now, path))
-        while self.recent and now-self.recent[0][0] > 10:
-            self.recent.popleft()
-        if now-self.last > 60 and len({p for _, p in self.recent}) >= self.threshold:
+        self.remember_document(self.recent, path, now, 10, 300)
+        if now-self.last > 60 and len(self.recent) >= self.threshold:
             self.emit("review", path.parent,
                       f"At least {self.threshold} documents changed, moved or disappeared in 10 seconds. "
                       "Check for unexpected bulk changes.")
             self.last = now
         if not mask or mask & (MOVED_TO | CLOSE_WRITE | MOVED_FROM | DELETE):
-            while self.slow:
-                oldest = next(iter(self.slow.values()))
-                if now - oldest > self.slow_window or now < oldest:
-                    self.slow.popitem(last=False)
-                else:
-                    break
-            self.slow[path] = now
-            self.slow.move_to_end(path)
-            if len(self.slow) > 512:
-                self.slow.popitem(last=False)
+            self.remember_document(self.slow, path, now, self.slow_window, 512)
             if now - self.last_slow > self.slow_window and len(self.slow) >= self.slow_threshold:
                 self.emit("review", path.parent, inspection.SLOW_RANSOMWARE)
                 self.last_slow = now
@@ -115,11 +127,33 @@ def developer_paths():
             continue
 
 
+def _startup_snapshot():
+    """Read existing ASCII or UTF-8 path spellings in the current filesystem codec."""
+    previous = load("startup.json")
+    if previous is None or sys.getfilesystemencoding() not in ("ascii", "utf-8"):
+        return previous
+
+    def native(name):
+        # Either a UTF-8 character or its surrogate-escaped bytes can be
+        # present in JSON after a locale switch. Keep the byte name exact.
+        return name if name.isascii() else os.fsdecode(name.encode("utf-8", "surrogateescape"))
+
+    entries = {}
+    for name, entry in previous.items():
+        key = native(name)
+        if key in entries:
+            raise ValueError("Ambiguous names in startup history")
+        if isinstance(entry, list) and len(entry) == 2 and entry[0] == "link":
+            entry = ["link", native(entry[1])]
+        entries[key] = entry
+    return entries
+
+
 class Startup:
     def __init__(self, emit, submit, roots=STARTUP):
         self.emit, self.submit, self.roots = emit, submit, roots
         self.developer = False
-        self.previous = load("startup.json")
+        self.previous = _startup_snapshot()
         self.checked = {}
 
     def check(self):
@@ -259,14 +293,36 @@ TEMP_MAPPING = "Executable file mapping from a temporary directory"
 DELETED_MAPPING = "Executable mapping from a deleted file under the home directory"
 
 
+class ExecutableAreas:
+    """Summarize one bounded maps sample. Keep no virtual addresses."""
+    __slots__ = ("count", "wx", "anonymous", "files")
+
+    def __init__(self, data):
+        self.count = 0
+        self.wx = self.anonymous = False
+        self.files = []
+        execute, write = ord("x"), ord("w")
+        for line in data.splitlines():
+            if execute not in line:
+                continue
+            fields = line.split(None, 5)
+            if len(fields) < 5 or execute not in fields[1]:
+                continue
+            if len(fields) == 6 and fields[4] != b"0":
+                self.files.append(fields[5])
+            # Keep the existing independent prefix bound on model features.
+            if execute in line[:48]:
+                self.count += 1
+                self.wx |= write in fields[1]
+                self.anonymous |= len(fields) == 5
+
+
 def mapping_rules(data, exe):
     """Observe file-backed executable areas only. No process memory, argv or library path is logged."""
+    areas = data if isinstance(data, ExecutableAreas) else ExecutableAreas(data)
     reasons = set()
-    for line in data.splitlines():
-        fields = line.split(None, 5)
-        if len(fields) != 6 or b"x" not in fields[1] or fields[4] == b"0":
-            continue
-        path = os.fsdecode(fields[5])
+    for name in areas.files:
+        path = os.fsdecode(name)
         if not path.startswith("/") or path == exe or path.startswith("/memfd:"):
             continue
         if path.startswith(TEMP_DIRS):
@@ -284,6 +340,24 @@ CONTEXT_SECONDS = 30
 CREDENTIAL_THEN_TCP = "Credential-related descriptor followed by a non-loopback TCP connection within 30 seconds"
 MAPPING_THEN_TCP = "Unusual executable mapping followed by a non-loopback TCP connection within 30 seconds"
 Previous = namedtuple("Previous", "read written code wx sample")
+
+
+def io_counters(base):
+    """Return complete byte counters or report this observation as unavailable."""
+    with open(base + "/io", "rb") as f:
+        data = f.read(2049)
+    if len(data) > 2048 or not data.endswith(b"\n"):
+        raise ValueError("Incomplete process I/O")
+    counters = {}
+    for row in data.splitlines():
+        name, _, value = row.partition(b": ")
+        if name in (b"rchar", b"wchar"):
+            if name in counters or not value.isdigit() or len(value) > 20 or int(value) >= 2**64:
+                raise ValueError("Invalid process I/O")
+            counters[name] = int(value)
+    if len(counters) != 2:
+        raise ValueError("Missing process I/O")
+    return counters[b"rchar"], counters[b"wchar"]
 
 
 def remote_tcp(data, uid):
@@ -342,6 +416,7 @@ def fd_observations(base, stats, sample=0):
         count = FD_LIMIT - len(fixed)
         first = sample * count % len(rest)
         entries = fixed + [rest[(first + i) % len(rest)] for i in range(count)]
+    home_prefix = str(HOME) + "/"
     for fd in entries:
         try:
             target = os.readlink(fd.path)
@@ -350,7 +425,7 @@ def fd_observations(base, stats, sample=0):
             continue
         if target.startswith("socket:[") and target.endswith("]"):
             sockets[fd.path] = target[8:-1]
-        elif target.startswith(str(HOME) + "/") and SECRETS.search(os.fsencode(target).lower()):
+        elif target.startswith(home_prefix) and SECRETS.search(os.fsencode(target).lower()):
             credential = True
     return sockets, credential
 
@@ -386,7 +461,7 @@ def risky_origin(exe, downloads):
 
 def interpreter(exe):
     program = os.path.basename(exe)
-    return program in SHELLS | TRANSFERS or program.startswith("python3.")
+    return program in SHELLS or program in TRANSFERS or program.startswith("python3.")
 
 
 RAPID_INTERVAL = 0.25
@@ -410,7 +485,7 @@ def process_identity(base, pid):
     exe = os.readlink(base + "/exe")
     # Field 22 is the start time. A process can also exec in place.
     with open(base + "/stat", "rb") as f:
-        start = f.read(4096).rsplit(b") ", 1)[-1].split()[19]
+        start = f.read(4096).rsplit(b") ", 1)[-1].split(None, 20)[19]
     return pid, start, exe
 
 
@@ -570,35 +645,43 @@ class Processes:
         # Same-user observations. No retention of addresses, socket endpoints or arguments.
         pid, started, exe = identity
         base = "/proc/"+pid
-        code = (line.split(None,5) for line in data.splitlines() if b"x" in line[:48])
-        code = [f for f in code if len(f)>=5 and b"x" in f[1]]
-        wx = any(b"w" in f[1] for f in code)
+        areas = data if isinstance(data, ExecutableAreas) else ExecutableAreas(data)
+        wx = areas.wx
         volatile = exe.startswith(TEMP_DIRS+("/memfd:",))
         downloaded = any(Path(exe).is_relative_to(d) for d in self.downloads)
-        with open(base+"/io","rb") as f:
-            counters = dict(x.split(b": ",1) for x in f.read(2048).splitlines() if b": " in x)
-        read, written = int(counters.get(b"rchar",0)), int(counters.get(b"wchar",0))
-        prev = self.previous_io.get(identity, Previous(read, written, len(code), False, 0))
+        maps_partial = partial
+        read = written = None
+        if self.baseline is not None:
+            try:
+                read, written = io_counters(base)
+            except (OSError, ValueError):
+                # Missing counters must not hide independent descriptor
+                # evidence, and zero is itself a valid counter value.
+                self.stats["unavailable"] += 1
+                partial = True
+        prev = self.previous_io.get(identity, Previous(read, written, None, False, 0))
         fd_gaps = self.stats["fd_partial"]
         fds, credential = fd_observations(base, self.stats, prev.sample)
         partial |= self.stats["fd_partial"] != fd_gaps
         sockets = len(fds)
-        suspicious = bool(hits) or risky_origin(exe, self.downloads)
+        suspicious = (bool(hits) or volatile or downloaded
+                      or (exe.endswith(" (deleted)") and exe.startswith(str(HOME) + "/")))
         flagged = identity in self.flagged_launches
         stdio = base + "/fd/0" in fds and base + "/fd/1" in fds
-        piped = interpreter(exe) and _piped_stdin(base)
+        interpreted = interpreter(exe)
+        piped = interpreted and _piped_stdin(base)
         connected = shared = False
-        credential = credential and (suspicious or flagged or interpreter(exe))
-        if sockets and (suspicious or flagged or credential or piped or identity in self.pending or (stdio and interpreter(exe))):
+        credential = credential and (suspicious or flagged or interpreted)
+        if sockets and (suspicious or flagged or credential or piped or identity in self.pending or (stdio and interpreted)):
             if self.tcp is None:
                 tcp_gaps = self.stats["tcp_partial"]
                 self.tcp = tcp_snapshot(self.stats)
                 self.tcp_incomplete = self.stats["tcp_partial"] != tcp_gaps
             partial |= self.tcp_incomplete
-            shared = stdio and interpreter(exe) and remote_stdio(base, fds, self.tcp)
+            shared = stdio and interpreted and remote_stdio(base, fds, self.tcp)
             connected = shared or still_connected(fds, self.tcp)
         with open(base+"/stat","rb") as f:
-            status = f.read(4096).rsplit(b") ",1)[-1].split()
+            status = f.read(4096).rsplit(b") ", 1)[-1].split(None, 20)
         if status[19] != started or os.readlink(base+"/exe") != exe or os.stat(base).st_uid != os.getuid():
             return
         connection = self.correlate(identity, credential, bool(hits), connected,
@@ -628,16 +711,28 @@ class Processes:
                     self.stats["credential_then_tcp"] += 1
                 elif connection == MAPPING_THEN_TCP:
                     self.stats["mapping_then_tcp"] += 1
-        self.previous_io[identity] = Previous(read, written, len(code), wx, prev.sample + 1)
+        # A cut list cannot establish that an earlier mapping disappeared.
+        self.previous_io[identity] = Previous(read, written, prev.code if maps_partial else areas.count,
+                                              wx or (maps_partial and prev.wx), prev.sample + 1)
         risky = wx and (volatile or downloaded or hits)
         if risky and not prev.wx:
             self.emit("review", exe, f"New writable executable mapping and unusual executable origin (PID {pid})")
         if self.baseline is None or partial:
             return
+        if not status[17].isdigit() or not 0 < int(status[17]) < 2**31:
+            self.stats["unavailable"] += 1
+            return
+        if prev.read is None:
+            # Re-establish a reference after an I/O gap before measuring deltas.
+            return
+        if read < prev.read or written < prev.written:
+            self.stats["unavailable"] += 1
+            return
         vector = [float(downloaded), float(volatile), float(exe.endswith(" (deleted)")),
-                  adaptive.scale(len(code), 9), float(wx), float(any(len(f)==5 for f in code)),
+                  adaptive.scale(areas.count, 9), float(wx), float(areas.anonymous),
                   float(bool(hits)), adaptive.scale(read-prev.read), adaptive.scale(written-prev.written),
-                  adaptive.scale(sockets,6), adaptive.scale(int(status[17]),8), float(len(code)>prev.code)]
+                  adaptive.scale(sockets,6), adaptive.scale(int(status[17]),8),
+                  float(prev.code is not None and areas.count > prev.code)]
         if self.baseline.score("process", identity, vector, not (hits or volatile or downloaded or flagged or connection
                                or identity in self.pending or vector[2] or wx or vector[5] or vector[11] or piped), self.sensitivity):
             self.emit("review", exe, adaptive.LIVE + f" (PID {pid})")
@@ -645,6 +740,14 @@ class Processes:
             if self.rescan and now-self.last_rescan >= 60 and Path(exe).is_relative_to(HOME):
                 self.last_rescan = now
                 self.rescan(Path(exe), True)
+
+    def missing_observation(self, identity):
+        self.stats["unavailable"] += 1
+        if identity in self.previous_io:
+            # Retain descriptor rotation and prior positive observations,
+            # but a later byte delta must not span an unobserved pass.
+            prev = self.previous_io[identity]
+            self.previous_io[identity] = prev._replace(read=None, written=None)
 
     def inspect_mappings(self, current):
         self.tcp = None
@@ -684,34 +787,37 @@ class Processes:
                 with open(base+"/maps", "rb") as f:
                     chunk = f.read(MAP_LIMIT+1)
                 with open(base+"/stat", "rb") as f:
-                    now = f.read(4096).rsplit(b") ", 1)[-1].split()[19]
+                    now = f.read(4096).rsplit(b") ", 1)[-1].split(None, 20)[19]
                 if start != now or os.readlink(base+"/exe") != exe or os.stat(base).st_uid != os.getuid():
                     continue
             except (OSError, IndexError):
-                self.stats["unavailable"] += 1
+                self.missing_observation(identity)
                 continue
-            partial = len(chunk) > MAP_LIMIT
+            partial = len(chunk) > MAP_LIMIT or not chunk.endswith(b"\n")
             if partial:
                 self.stats["partial"] += 1
                 chunk = chunk[:MAP_LIMIT].rpartition(b"\n")[0]
             self.stats["inspected"] += 1
-            hits = mapping_rules(chunk, exe)
+            areas = ExecutableAreas(chunk)
+            hits = mapping_rules(areas, exe)
             try:
-                self.dynamic(identity, chunk, hits, partial)
+                self.dynamic(identity, areas, hits, partial)
             except (IndexError,OSError,ValueError):
-                self.stats["unavailable"] += 1
-            for reason in sorted(hits - self.mapped.get(identity, set())):
+                self.missing_observation(identity)
+            previous = self.mapped.get(identity, set())
+            for reason in sorted(hits - previous):
                 self.emit("review", exe, reason + f" (PID {pid})")
-            self.mapped[identity] = hits
+            self.mapped[identity] = hits | previous if partial else hits
         self.tcp = None
 
     def check(self):
         current = set()
+        uid, pid = os.getuid(), os.getpid()
         for item in os.scandir("/proc"):
             if not item.name.isdecimal():
                 continue
             try:
-                if item.stat().st_uid != os.getuid() or int(item.name) == os.getpid():
+                if item.stat().st_uid != uid or int(item.name) == pid:
                     continue
                 identity = process_identity(item.path, item.name)
                 current.add(identity)
@@ -759,6 +865,7 @@ class Watches:
         if wd < 0:
             raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()))
         self.paths[wd] = path
+        return wd
 
     def read(self):
         for _ in range(8):
@@ -780,4 +887,7 @@ class Watches:
                     yield self.paths[wd] / name, mask
 
     def close(self):
-        os.close(self.fd)
+        # A failed replacement can leave this watcher on the shutdown path.
+        fd, self.fd = self.fd, None
+        if fd is not None:
+            os.close(fd)

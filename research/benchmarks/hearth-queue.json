@@ -1,0 +1,1333 @@
+{
+  "design": "KVM Ubuntu 24.04.5 foreground portable monitor, no rapid native checker or automatic actions. Private inbox and real inotify. Daily 28217. Wait 2 seconds after starting a full inspection of the same 92 MiB ZIP from immutable Mint media. A quiet run waits 2 seconds without a ZIP. Rename a note, review control and three EICAR controls 25 ms apart. Times from just before rename until the verified match is committed, in ms. Both builds in ABBA order within quiet and busy. Two additional cancellation runs stop the new monitor before the ZIP finishes. Warm child CPU excludes loading and teardown. Total parent and child CPU include setup and shutdown. The fewer than ten observations per group are descriptive. They do not establish a deadline in other workloads.",
+  "revisions": {
+    "live-before": "4f41087b6c026b28bd362876a16a9883fbe51fce",
+    "live-dual": "5f1c73493bcc6e25b2bba33ed38ff411281314c0"
+  },
+  "instrument_sha256": {
+    "guest_backlog.py": "080a06cd9762fef1b8912171158834075f631989528e8b2ae94bbcd4e9a61820",
+    "guest_live_admission.py": "e48081ad6847d63fe922cb361cc5b415c2e24ecf11cb74e81a3b6ba1c6c7c7b8"
+  },
+  "summary": [
+    {
+      "build": "live-before",
+      "condition": "quiet",
+      "runs": 2,
+      "signature_ms": {
+        "min": 9.312,
+        "median": 17.721,
+        "max": 20.872
+      },
+      "max_stop_s": 0.518,
+      "median_warm_worker_cpu_s": 0.03,
+      "median_parent_cpu_s": 0.2159,
+      "median_child_cpu_s": 13.0827,
+      "median_startup_s": 12.8015,
+      "final_median_rss_kib": 985736.0,
+      "max_peak_kib": 985736
+    },
+    {
+      "build": "live-dual",
+      "condition": "quiet",
+      "runs": 2,
+      "signature_ms": {
+        "min": 10.727,
+        "median": 16.998,
+        "max": 19.952
+      },
+      "max_stop_s": 0.524,
+      "median_warm_worker_cpu_s": 0.025,
+      "median_parent_cpu_s": 0.1963,
+      "median_child_cpu_s": 12.7849,
+      "median_startup_s": 12.5095,
+      "final_median_rss_kib": 985746.0,
+      "max_peak_kib": 985748
+    },
+    {
+      "build": "live-before",
+      "condition": "busy",
+      "runs": 2,
+      "signature_ms": {
+        "min": 57989.55,
+        "median": 58010.2045,
+        "max": 58027.565
+      },
+      "max_stop_s": 0.549,
+      "median_warm_worker_cpu_s": 60.035,
+      "median_parent_cpu_s": 1.0692,
+      "median_child_cpu_s": 72.7199,
+      "median_startup_s": 12.4345,
+      "final_median_rss_kib": 987980.0,
+      "max_peak_kib": 1028372
+    },
+    {
+      "build": "live-dual",
+      "condition": "busy",
+      "runs": 2,
+      "signature_ms": {
+        "min": 11.291,
+        "median": 17.4705,
+        "max": 19.39
+      },
+      "max_stop_s": 0.341,
+      "median_warm_worker_cpu_s": 60.025,
+      "median_parent_cpu_s": 1.2191,
+      "median_child_cpu_s": 73.1374,
+      "median_startup_s": 12.85,
+      "final_median_rss_kib": 994192.0,
+      "max_peak_kib": 1035416
+    },
+    {
+      "build": "live-dual",
+      "condition": "stop",
+      "runs": 2,
+      "signature_ms": {
+        "min": 17.623,
+        "median": 19.2675,
+        "max": 22.679
+      },
+      "max_stop_s": 2.263,
+      "median_warm_worker_cpu_s": 2.17,
+      "median_parent_cpu_s": 0.2272,
+      "median_child_cpu_s": 17.3567,
+      "median_startup_s": 12.971,
+      "final_median_rss_kib": 995250.0,
+      "max_peak_kib": 995260
+    }
+  ],
+  "trials": [
+    {
+      "archive_s": null,
+      "assisted": 0,
+      "build": "live-before",
+      "busy": false,
+      "child_cpu_s": 13.46,
+      "completed_ms": {
+        "control": 17.744,
+        "labels": 26.334,
+        "nested": 20.89,
+        "note": 13.888,
+        "single": 9.331
+      },
+      "condition": "quiet",
+      "controls_passed": 5,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 3,
+        "review": 1
+      },
+      "fast_worker": false,
+      "final_worker": {
+        "RssAnon": 972684,
+        "VmHWM": 985736,
+        "VmRSS": 985736,
+        "cpu_s": 13.18
+      },
+      "first_worker": {
+        "RssAnon": 972684,
+        "VmHWM": 985548,
+        "VmRSS": 985548,
+        "cpu_s": 13.15
+      },
+      "full_counts": {
+        "checked": 5,
+        "match": 3,
+        "review": 1
+      },
+      "headroom_mib": 4028,
+      "kind": "queue",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_pending": 1,
+      "max_pulse_s": 0,
+      "parent_cpu_s": 0.2407,
+      "preview_complete_ms": {
+        "control": 2.387,
+        "labels": 25.979,
+        "nested": 2.626,
+        "note": 1.722,
+        "single": 3.539
+      },
+      "pulses": 1,
+      "queue_ms": {
+        "control": 1.116,
+        "labels": 0.537,
+        "nested": 0.617,
+        "note": 0.902,
+        "single": 0.539
+      },
+      "reaped": true,
+      "review_ms": {
+        "labels": 25.741
+      },
+      "signature_ms": {
+        "control": 17.724,
+        "nested": 20.872,
+        "single": 9.312
+      },
+      "software": "12fe01241556df1aaf1bed457e4afe6419e8b6ff97143166d27a94ec4299ae16",
+      "startup_s": 13.184,
+      "stop_s": 0.459,
+      "verified": true
+    },
+    {
+      "archive_s": null,
+      "assisted": 0,
+      "build": "live-dual",
+      "busy": false,
+      "child_cpu_s": 12.6541,
+      "completed_ms": {
+        "control": 19.974,
+        "labels": 27.823,
+        "nested": 17.256,
+        "note": 15.908,
+        "single": 10.746
+      },
+      "condition": "quiet",
+      "controls_passed": 5,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 3,
+        "review": 1
+      },
+      "fast_worker": false,
+      "final_worker": {
+        "RssAnon": 972692,
+        "VmHWM": 985744,
+        "VmRSS": 985744,
+        "cpu_s": 12.38
+      },
+      "first_worker": {
+        "RssAnon": 972692,
+        "VmHWM": 985556,
+        "VmRSS": 985556,
+        "cpu_s": 12.36
+      },
+      "full_counts": {
+        "checked": 5,
+        "match": 3,
+        "review": 1
+      },
+      "headroom_mib": 4013,
+      "kind": "queue",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_pending": 1,
+      "max_pulse_s": 0,
+      "parent_cpu_s": 0.1953,
+      "preview_complete_ms": {
+        "control": 4.185,
+        "labels": 27.586,
+        "nested": 3.301,
+        "note": 1.518,
+        "single": 2.277
+      },
+      "pulses": 1,
+      "queue_ms": {
+        "control": 2.72,
+        "labels": 0.688,
+        "nested": 0.415,
+        "note": 1.715,
+        "single": 0.582
+      },
+      "reaped": true,
+      "review_ms": {
+        "labels": 27.256
+      },
+      "signature_ms": {
+        "control": 19.952,
+        "nested": 17.239,
+        "single": 10.727
+      },
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "startup_s": 12.384,
+      "stop_s": 0.469,
+      "verified": true
+    },
+    {
+      "archive_s": 60.035,
+      "assisted": 0,
+      "build": "live-before",
+      "busy": true,
+      "child_cpu_s": 72.7943,
+      "completed_ms": {
+        "control": 58027.623,
+        "labels": 58035.201,
+        "nested": 58006.642,
+        "note": 58044.946,
+        "single": 58013.821
+      },
+      "condition": "busy",
+      "controls_passed": 5,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "signatures": 3628218
+      },
+      "events": {
+        "limit": 2,
+        "match": 3,
+        "review": 1
+      },
+      "fast_worker": false,
+      "final_worker": {
+        "RssAnon": 972784,
+        "VmHWM": 1028116,
+        "VmRSS": 988024,
+        "cpu_s": 72.51
+      },
+      "first_worker": {
+        "RssAnon": 972688,
+        "VmHWM": 985632,
+        "VmRSS": 985632,
+        "cpu_s": 12.47
+      },
+      "full_counts": {
+        "checked": 6,
+        "limit": 2,
+        "match": 3,
+        "review": 1,
+        "unknown": 1
+      },
+      "headroom_mib": 4026,
+      "kind": "queue",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_pending": 6,
+      "max_pulse_s": 2.006,
+      "parent_cpu_s": 1.0935,
+      "preview_complete_ms": {
+        "control": 1.356,
+        "labels": 24.163,
+        "nested": 1.881,
+        "note": 1.007,
+        "single": 2.006
+      },
+      "pulses": 31,
+      "queue_ms": {
+        "control": 58009.997,
+        "labels": 58019.693,
+        "nested": 57988.416,
+        "note": 58029.95,
+        "single": 58002.382
+      },
+      "reaped": true,
+      "review_ms": {
+        "labels": 24.103
+      },
+      "signature_ms": {
+        "control": 58027.565,
+        "nested": 58006.622,
+        "single": 58013.787
+      },
+      "software": "12fe01241556df1aaf1bed457e4afe6419e8b6ff97143166d27a94ec4299ae16",
+      "startup_s": 12.492,
+      "stop_s": 0.549,
+      "verified": true
+    },
+    {
+      "archive_s": 60.036,
+      "assisted": 5,
+      "build": "live-dual",
+      "busy": true,
+      "child_cpu_s": 72.8789,
+      "completed_ms": {
+        "control": 18.224,
+        "labels": 27.626,
+        "nested": 19.408,
+        "note": 15.654,
+        "single": 11.31
+      },
+      "condition": "busy",
+      "controls_passed": 5,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "limit": 2,
+        "match": 3,
+        "review": 1
+      },
+      "fast_worker": false,
+      "final_worker": {
+        "RssAnon": 979064,
+        "VmHWM": 1035416,
+        "VmRSS": 994204,
+        "cpu_s": 72.6
+      },
+      "first_worker": {
+        "RssAnon": 972692,
+        "VmHWM": 985600,
+        "VmRSS": 985600,
+        "cpu_s": 12.58
+      },
+      "full_counts": {
+        "checked": 6,
+        "limit": 2,
+        "match": 3,
+        "review": 1,
+        "unknown": 1
+      },
+      "headroom_mib": 4057,
+      "kind": "queue",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_pending": 2,
+      "max_pulse_s": 2.021,
+      "parent_cpu_s": 1.2055,
+      "preview_complete_ms": {
+        "control": 1.79,
+        "labels": 25.84,
+        "nested": 1.994,
+        "note": 1.758,
+        "single": 2.325
+      },
+      "pulses": 31,
+      "queue_ms": {
+        "control": 3.293,
+        "labels": 5.096,
+        "nested": 2.777,
+        "note": 2.173,
+        "single": 2.746
+      },
+      "reaped": true,
+      "review_ms": {
+        "labels": 25.769
+      },
+      "signature_ms": {
+        "control": 18.203,
+        "nested": 19.39,
+        "single": 11.291
+      },
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "startup_s": 12.605,
+      "stop_s": 0.286,
+      "verified": true
+    },
+    {
+      "archive_s": 60.032,
+      "assisted": 5,
+      "build": "live-dual",
+      "busy": true,
+      "child_cpu_s": 73.3959,
+      "completed_ms": {
+        "control": 16.773,
+        "labels": 20.277,
+        "nested": 11.888,
+        "note": 17.958,
+        "single": 18.602
+      },
+      "condition": "busy",
+      "controls_passed": 5,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "limit": 2,
+        "match": 3,
+        "review": 1
+      },
+      "fast_worker": false,
+      "final_worker": {
+        "RssAnon": 979060,
+        "VmHWM": 1034516,
+        "VmRSS": 994180,
+        "cpu_s": 73.11
+      },
+      "first_worker": {
+        "RssAnon": 972692,
+        "VmHWM": 985580,
+        "VmRSS": 985580,
+        "cpu_s": 13.08
+      },
+      "full_counts": {
+        "checked": 6,
+        "limit": 2,
+        "match": 3,
+        "review": 1,
+        "unknown": 1
+      },
+      "headroom_mib": 4051,
+      "kind": "queue",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_pending": 2,
+      "max_pulse_s": 2.019,
+      "parent_cpu_s": 1.2328,
+      "preview_complete_ms": {
+        "control": 1.66,
+        "labels": 18.832,
+        "nested": 4.018,
+        "note": 1.683,
+        "single": 2.017
+      },
+      "pulses": 31,
+      "queue_ms": {
+        "control": 2.363,
+        "labels": 6.27,
+        "nested": 1.379,
+        "note": 2.182,
+        "single": 2.638
+      },
+      "reaped": true,
+      "review_ms": {
+        "labels": 18.786
+      },
+      "signature_ms": {
+        "control": 16.738,
+        "nested": 11.862,
+        "single": 18.572
+      },
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "startup_s": 13.095,
+      "stop_s": 0.341,
+      "verified": true
+    },
+    {
+      "archive_s": 60.032,
+      "assisted": 0,
+      "build": "live-before",
+      "busy": true,
+      "child_cpu_s": 72.6454,
+      "completed_ms": {
+        "control": 58014.581,
+        "labels": 58024.669,
+        "nested": 57989.572,
+        "note": 58038.669,
+        "single": 57998.597
+      },
+      "condition": "busy",
+      "controls_passed": 5,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "signatures": 3628218
+      },
+      "events": {
+        "limit": 2,
+        "match": 3,
+        "review": 1
+      },
+      "fast_worker": false,
+      "final_worker": {
+        "RssAnon": 972784,
+        "VmHWM": 1028372,
+        "VmRSS": 987936,
+        "cpu_s": 72.38
+      },
+      "first_worker": {
+        "RssAnon": 972688,
+        "VmHWM": 985564,
+        "VmRSS": 985564,
+        "cpu_s": 12.35
+      },
+      "full_counts": {
+        "checked": 6,
+        "limit": 2,
+        "match": 3,
+        "review": 1,
+        "unknown": 1
+      },
+      "headroom_mib": 4017,
+      "kind": "queue",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_pending": 6,
+      "max_pulse_s": 2.006,
+      "parent_cpu_s": 1.045,
+      "preview_complete_ms": {
+        "control": 1.518,
+        "labels": 17.219,
+        "nested": 2.173,
+        "note": 1.019,
+        "single": 1.711
+      },
+      "pulses": 31,
+      "queue_ms": {
+        "control": 57999.409,
+        "labels": 58013.408,
+        "nested": 57973.329,
+        "note": 58027.718,
+        "single": 57989.353
+      },
+      "reaped": true,
+      "review_ms": {
+        "labels": 17.176
+      },
+      "signature_ms": {
+        "control": 58014.55,
+        "nested": 57989.55,
+        "single": 57998.58
+      },
+      "software": "12fe01241556df1aaf1bed457e4afe6419e8b6ff97143166d27a94ec4299ae16",
+      "startup_s": 12.377,
+      "stop_s": 0.506,
+      "verified": true
+    },
+    {
+      "archive_s": null,
+      "assisted": 0,
+      "build": "live-dual",
+      "busy": false,
+      "child_cpu_s": 12.9157,
+      "completed_ms": {
+        "control": 17.758,
+        "labels": 27.204,
+        "nested": 11.338,
+        "note": 12.498,
+        "single": 16.772
+      },
+      "condition": "quiet",
+      "controls_passed": 5,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 3,
+        "review": 1
+      },
+      "fast_worker": false,
+      "final_worker": {
+        "RssAnon": 972696,
+        "VmHWM": 985748,
+        "VmRSS": 985748,
+        "cpu_s": 12.64
+      },
+      "first_worker": {
+        "RssAnon": 972696,
+        "VmHWM": 985560,
+        "VmRSS": 985560,
+        "cpu_s": 12.61
+      },
+      "full_counts": {
+        "checked": 5,
+        "match": 3,
+        "review": 1
+      },
+      "headroom_mib": 4031,
+      "kind": "queue",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_pending": 1,
+      "max_pulse_s": 0,
+      "parent_cpu_s": 0.1974,
+      "preview_complete_ms": {
+        "control": 2.896,
+        "labels": 26.112,
+        "nested": 2.012,
+        "note": 1.412,
+        "single": 3.272
+      },
+      "pulses": 1,
+      "queue_ms": {
+        "control": 1.937,
+        "labels": 0.697,
+        "nested": 0.635,
+        "note": 1.545,
+        "single": 0.536
+      },
+      "reaped": true,
+      "review_ms": {
+        "labels": 25.909
+      },
+      "signature_ms": {
+        "control": 17.739,
+        "nested": 11.318,
+        "single": 16.757
+      },
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "startup_s": 12.635,
+      "stop_s": 0.524,
+      "verified": true
+    },
+    {
+      "archive_s": null,
+      "assisted": 0,
+      "build": "live-before",
+      "busy": false,
+      "child_cpu_s": 12.7054,
+      "completed_ms": {
+        "control": 17.737,
+        "labels": 26.689,
+        "nested": 12.121,
+        "note": 15.577,
+        "single": 18.713
+      },
+      "condition": "quiet",
+      "controls_passed": 5,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 3,
+        "review": 1
+      },
+      "fast_worker": false,
+      "final_worker": {
+        "RssAnon": 972688,
+        "VmHWM": 985736,
+        "VmRSS": 985736,
+        "cpu_s": 12.43
+      },
+      "first_worker": {
+        "RssAnon": 972688,
+        "VmHWM": 985548,
+        "VmRSS": 985548,
+        "cpu_s": 12.4
+      },
+      "full_counts": {
+        "checked": 5,
+        "match": 3,
+        "review": 1
+      },
+      "headroom_mib": 4033,
+      "kind": "queue",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_pending": 1,
+      "max_pulse_s": 0,
+      "parent_cpu_s": 0.1911,
+      "preview_complete_ms": {
+        "control": 2.757,
+        "labels": 26.262,
+        "nested": 2.228,
+        "note": 1.569,
+        "single": 2.469
+      },
+      "pulses": 1,
+      "queue_ms": {
+        "control": 1.433,
+        "labels": 0.482,
+        "nested": 0.469,
+        "note": 1.66,
+        "single": 0.582
+      },
+      "reaped": true,
+      "review_ms": {
+        "labels": 25.845
+      },
+      "signature_ms": {
+        "control": 17.718,
+        "nested": 12.102,
+        "single": 18.688
+      },
+      "software": "12fe01241556df1aaf1bed457e4afe6419e8b6ff97143166d27a94ec4299ae16",
+      "startup_s": 12.419,
+      "stop_s": 0.518,
+      "verified": true
+    },
+    {
+      "archive_s": 2.312,
+      "assisted": 5,
+      "build": "live-dual",
+      "busy": true,
+      "child_cpu_s": 16.9029,
+      "completed_ms": {
+        "control": 18.184,
+        "labels": 23.609,
+        "nested": 22.714,
+        "note": 25.154,
+        "single": 20.952
+      },
+      "condition": "stop",
+      "controls_passed": 5,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "error": 1,
+        "limit": 1,
+        "match": 3,
+        "review": 1
+      },
+      "fast_worker": false,
+      "final_worker": {
+        "RssAnon": 982120,
+        "VmHWM": 995260,
+        "VmRSS": 995260,
+        "cpu_s": 14.66
+      },
+      "first_worker": {
+        "RssAnon": 972692,
+        "VmHWM": 985644,
+        "VmRSS": 985644,
+        "cpu_s": 12.48
+      },
+      "full_counts": {
+        "checked": 5,
+        "error": 1,
+        "limit": 1,
+        "match": 3,
+        "review": 1,
+        "unknown": 1
+      },
+      "headroom_mib": 4037,
+      "kind": "queue",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_pending": 2,
+      "max_pulse_s": 0,
+      "parent_cpu_s": 0.2096,
+      "preview_complete_ms": {
+        "control": 1.633,
+        "labels": 17.389,
+        "nested": 3.074,
+        "note": 1.34,
+        "single": 1.912
+      },
+      "pulses": 1,
+      "queue_ms": {
+        "control": 2.695,
+        "labels": 6.693,
+        "nested": 3.836,
+        "note": 2.15,
+        "single": 2.902
+      },
+      "reaped": true,
+      "review_ms": {
+        "labels": 17.351
+      },
+      "signature_ms": {
+        "control": 18.164,
+        "nested": 22.679,
+        "single": 20.932
+      },
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "startup_s": 12.511,
+      "stop_s": 2.248,
+      "verified": true
+    },
+    {
+      "archive_s": 2.319,
+      "assisted": 5,
+      "build": "live-dual",
+      "busy": true,
+      "child_cpu_s": 17.8106,
+      "completed_ms": {
+        "control": 17.65,
+        "labels": 24.371,
+        "nested": 19.911,
+        "note": 16.097,
+        "single": 18.671
+      },
+      "condition": "stop",
+      "controls_passed": 5,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "error": 1,
+        "limit": 1,
+        "match": 3,
+        "review": 1
+      },
+      "fast_worker": false,
+      "final_worker": {
+        "RssAnon": 982160,
+        "VmHWM": 995240,
+        "VmRSS": 995240,
+        "cpu_s": 15.56
+      },
+      "first_worker": {
+        "RssAnon": 972696,
+        "VmHWM": 985588,
+        "VmRSS": 985588,
+        "cpu_s": 13.4
+      },
+      "full_counts": {
+        "checked": 5,
+        "error": 1,
+        "limit": 1,
+        "match": 3,
+        "review": 1,
+        "unknown": 1
+      },
+      "headroom_mib": 4035,
+      "kind": "queue",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_pending": 1,
+      "max_pulse_s": 0,
+      "parent_cpu_s": 0.2447,
+      "preview_complete_ms": {
+        "control": 1.504,
+        "labels": 24.001,
+        "nested": 2.142,
+        "note": 1.494,
+        "single": 1.916
+      },
+      "pulses": 1,
+      "queue_ms": {
+        "control": 2.169,
+        "labels": 5.536,
+        "nested": 2.866,
+        "note": 1.941,
+        "single": 2.569
+      },
+      "reaped": true,
+      "review_ms": {
+        "labels": 23.892
+      },
+      "signature_ms": {
+        "control": 17.623,
+        "nested": 19.883,
+        "single": 18.652
+      },
+      "software": "4ce877bb00fde6aea557b52e83fdd0dcc365f8a9fe3ff4337390f1c432cde269",
+      "startup_s": 13.431,
+      "stop_s": 2.263,
+      "verified": true
+    }
+  ],
+  "cgroup_design": "Fedora Cloud 45 KVM, SELinux enforcing. Independent four-run native channel test. For admission, a harness holds the primary on a generated note. Six additional inputs arrive in a test queue. MemoryMax 1536 or 2688 MiB, MemorySwapMax zero. A serial trial releases the barrier after 1 s. A concurrent run releases it on completion. Private verified log, no automatic responses. This measures deliberate scheduling under limits, not the speed of a busy native pipeline.",
+  "fedora_admission": [
+    {
+      "active": false,
+      "before_mib": 1508,
+      "checked": 7,
+      "concurrent": false,
+      "controls_passed": 6,
+      "elapsed_ms": [
+        1026.639,
+        1032.524,
+        1037.639,
+        1041.478,
+        1047.716,
+        1052.448
+      ],
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.4.7",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "final": {
+        "RssAnon": 969836,
+        "VmHWM": 984380,
+        "VmRSS": 978248,
+        "cpu_s": 11.93
+      },
+      "host": "hearth-storageqa",
+      "kernel": "7.2.11-300.fc45.x86_64",
+      "limit_mib": 1536,
+      "load_s": 11.9811,
+      "loaded_mib": 565,
+      "memory_events": {
+        "high": 0,
+        "low": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_group_kill": 0,
+        "oom_kill": 0,
+        "sock_throttled": 0
+      },
+      "python": "3.15.0",
+      "ready": {
+        "RssAnon": 963756,
+        "VmHWM": 984380,
+        "VmRSS": 971896,
+        "cpu_s": 11.89
+      },
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "verified": true
+    },
+    {
+      "active": true,
+      "before_mib": 2660,
+      "checked": 7,
+      "concurrent": true,
+      "controls_passed": 6,
+      "elapsed_ms": [
+        263.97,
+        270.211,
+        276.332,
+        281.004,
+        286.421,
+        292.222
+      ],
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.4.7",
+        "landlock": 10,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "final": {
+        "RssAnon": 971444,
+        "VmHWM": 984452,
+        "VmRSS": 979880,
+        "cpu_s": 11.79
+      },
+      "host": "hearth-storageqa",
+      "kernel": "7.2.11-300.fc45.x86_64",
+      "limit_mib": 2688,
+      "load_s": 11.8379,
+      "loaded_mib": 1717,
+      "memory_events": {
+        "high": 0,
+        "low": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_group_kill": 0,
+        "oom_kill": 0,
+        "sock_throttled": 0
+      },
+      "python": "3.15.0",
+      "ready": {
+        "RssAnon": 963772,
+        "VmHWM": 984452,
+        "VmRSS": 971952,
+        "cpu_s": 11.75
+      },
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "verified": true
+    },
+    {
+      "active": true,
+      "before_mib": 2660,
+      "checked": 7,
+      "concurrent": true,
+      "controls_passed": 6,
+      "elapsed_ms": [
+        260.292,
+        266.783,
+        272.914,
+        277.4,
+        282.952,
+        288.172
+      ],
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.4.7",
+        "landlock": 10,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "final": {
+        "RssAnon": 971444,
+        "VmHWM": 984320,
+        "VmRSS": 979900,
+        "cpu_s": 11.65
+      },
+      "host": "hearth-storageqa",
+      "kernel": "7.2.11-300.fc45.x86_64",
+      "limit_mib": 2688,
+      "load_s": 11.7022,
+      "loaded_mib": 1716,
+      "memory_events": {
+        "high": 0,
+        "low": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_group_kill": 0,
+        "oom_kill": 0,
+        "sock_throttled": 0
+      },
+      "python": "3.15.0",
+      "ready": {
+        "RssAnon": 963772,
+        "VmHWM": 984320,
+        "VmRSS": 971972,
+        "cpu_s": 11.62
+      },
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "verified": true
+    },
+    {
+      "active": false,
+      "before_mib": 1508,
+      "checked": 7,
+      "concurrent": false,
+      "controls_passed": 6,
+      "elapsed_ms": [
+        1026.156,
+        1031.579,
+        1038.821,
+        1043.144,
+        1048.222,
+        1052.786
+      ],
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.4.7",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "final": {
+        "RssAnon": 969844,
+        "VmHWM": 984472,
+        "VmRSS": 978336,
+        "cpu_s": 11.52
+      },
+      "host": "hearth-storageqa",
+      "kernel": "7.2.11-300.fc45.x86_64",
+      "limit_mib": 1536,
+      "load_s": 11.5584,
+      "loaded_mib": 565,
+      "memory_events": {
+        "high": 0,
+        "low": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_group_kill": 0,
+        "oom_kill": 0,
+        "sock_throttled": 0
+      },
+      "python": "3.15.0",
+      "ready": {
+        "RssAnon": 963764,
+        "VmHWM": 984472,
+        "VmRSS": 972000,
+        "cpu_s": 11.48
+      },
+      "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+      "verified": true
+    }
+  ],
+  "fedora_channels": [
+    {
+      "after": {
+        "RssAnon": 968668,
+        "VmHWM": 984332,
+        "VmRSS": 977248,
+        "cpu_s": 11.87
+      },
+      "batches": 96,
+      "counts": {
+        "0/0/0": 32,
+        "0/0/1": 32,
+        "0/0/2": 32,
+        "0/1/0": 32,
+        "0/1/1": 32,
+        "0/1/2": 32
+      },
+      "cpu_s": 0.24,
+      "exit": 0,
+      "live": false,
+      "ready": {
+        "RssAnon": 963524,
+        "VmHWM": 984332,
+        "VmRSS": 971784,
+        "cpu_s": 11.63
+      },
+      "remaining_channel": null,
+      "restrictions": [
+        {
+          "NoNewPrivs": 1,
+          "Seccomp": 2,
+          "Seccomp_filters": 2,
+          "Threads": 1
+        }
+      ],
+      "scan_s": 0.2677,
+      "startup_s": 11.7093,
+      "worker": [
+        "READY",
+        "1.4.7",
+        "3628218",
+        "28217",
+        "1797748022",
+        "10"
+      ]
+    },
+    {
+      "after": {
+        "RssAnon": 971140,
+        "VmHWM": 984200,
+        "VmRSS": 979720,
+        "cpu_s": 12.4
+      },
+      "batches": 96,
+      "counts": {
+        "0/0/0": 16,
+        "0/0/1": 16,
+        "0/0/2": 16,
+        "0/1/0": 16,
+        "0/1/1": 16,
+        "0/1/2": 17,
+        "1/0/0": 16,
+        "1/0/1": 16,
+        "1/0/2": 16,
+        "1/1/0": 16,
+        "1/1/1": 16,
+        "1/1/2": 16
+      },
+      "cpu_s": 0.27,
+      "exit": 0,
+      "live": true,
+      "ready": {
+        "RssAnon": 963532,
+        "VmHWM": 984200,
+        "VmRSS": 971792,
+        "cpu_s": 12.13
+      },
+      "remaining_channel": 0,
+      "restrictions": [
+        {
+          "NoNewPrivs": 1,
+          "Seccomp": 2,
+          "Seccomp_filters": 2,
+          "Threads": 2
+        },
+        {
+          "NoNewPrivs": 1,
+          "Seccomp": 2,
+          "Seccomp_filters": 2,
+          "Threads": 2
+        }
+      ],
+      "scan_s": 0.2471,
+      "startup_s": 12.2296,
+      "worker": [
+        "READY-LIVE",
+        "1.4.7",
+        "3628218",
+        "28217",
+        "1797748022",
+        "10"
+      ]
+    },
+    {
+      "after": {
+        "RssAnon": 971136,
+        "VmHWM": 984020,
+        "VmRSS": 979560,
+        "cpu_s": 13.31
+      },
+      "batches": 96,
+      "counts": {
+        "0/0/0": 16,
+        "0/0/1": 16,
+        "0/0/2": 16,
+        "0/1/0": 16,
+        "0/1/1": 16,
+        "0/1/2": 16,
+        "1/0/0": 16,
+        "1/0/1": 16,
+        "1/0/2": 16,
+        "1/1/0": 16,
+        "1/1/1": 16,
+        "1/1/2": 17
+      },
+      "cpu_s": 0.37,
+      "exit": 0,
+      "live": true,
+      "ready": {
+        "RssAnon": 963528,
+        "VmHWM": 984020,
+        "VmRSS": 971668,
+        "cpu_s": 12.94
+      },
+      "remaining_channel": 1,
+      "restrictions": [
+        {
+          "NoNewPrivs": 1,
+          "Seccomp": 2,
+          "Seccomp_filters": 2,
+          "Threads": 2
+        },
+        {
+          "NoNewPrivs": 1,
+          "Seccomp": 2,
+          "Seccomp_filters": 2,
+          "Threads": 2
+        }
+      ],
+      "scan_s": 0.3425,
+      "startup_s": 13.0626,
+      "worker": [
+        "READY-LIVE",
+        "1.4.7",
+        "3628218",
+        "28217",
+        "1797748022",
+        "10"
+      ]
+    },
+    {
+      "after": {
+        "RssAnon": 968668,
+        "VmHWM": 984212,
+        "VmRSS": 977160,
+        "cpu_s": 13.62
+      },
+      "batches": 96,
+      "counts": {
+        "0/0/0": 32,
+        "0/0/1": 32,
+        "0/0/2": 32,
+        "0/1/0": 32,
+        "0/1/1": 32,
+        "0/1/2": 32
+      },
+      "cpu_s": 0.31,
+      "exit": 0,
+      "live": false,
+      "ready": {
+        "RssAnon": 963524,
+        "VmHWM": 984212,
+        "VmRSS": 971760,
+        "cpu_s": 13.31
+      },
+      "remaining_channel": null,
+      "restrictions": [
+        {
+          "NoNewPrivs": 1,
+          "Seccomp": 2,
+          "Seccomp_filters": 2,
+          "Threads": 1
+        }
+      ],
+      "scan_s": 0.3377,
+      "startup_s": 13.4428,
+      "worker": [
+        "READY",
+        "1.4.7",
+        "3628218",
+        "28217",
+        "1797748022",
+        "10"
+      ]
+    }
+  ]
+}

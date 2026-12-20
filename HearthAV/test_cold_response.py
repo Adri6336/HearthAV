@@ -11,6 +11,7 @@ from unittest.mock import Mock, call, patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import guard
 import notify
+import preferences
 import response
 import scanner
 import test_response
@@ -26,7 +27,7 @@ class Cold(unittest.TestCase):
         test_response.Responses.setUp(self)
         now = int(time.time())
         self.health = dict(healthy=True, unit_checks_pending=False, checked_at=now)
-        self.monitor = dict(pid=123, updated=now, engine="1.5.5", db_time=now, database=42,
+        self.monitor = dict(pid=123, updated=now, phase="Monitoring", engine="1.5.5", db_time=now, database=42,
                             protections=self.config, audit=dict(valid=True))
         self.replace(guard, "health", return_value=self.health)
         self.verify = self.replace(guard, "verify", return_value=dict(ok=True, manifest="installed"))
@@ -57,6 +58,37 @@ class Cold(unittest.TestCase):
         self.log.emit("match", path, self.rule, digest)
         self.assertTrue(response.request(self.log, path, digest, self.rule, self.config))
         return path, digest
+
+    def test_pause_requires_full_worker_for_hash_and_pattern_candidates(self):
+        self.config.update(pause_process=True)
+        preferences.save(self.config, self.log)
+        for is_hash in (True, False):
+            self.candidate.return_value = is_hash
+            self.pattern_candidate.return_value = True
+            path, _ = self.add_request(f"combined-{is_hash}")
+            ident = self.log.recent(with_ids=True)[0][5]
+            with self.subTest(is_hash=is_hash), response.OnDemand() as job:
+                response.handle(self.log, job, ident)
+            self.assertFalse(path.exists())
+        self.assertEqual(self.normal.scan.call_count, 2)
+        self.fast.assert_not_called()
+        self.pattern.assert_not_called()
+
+    def test_incomplete_daily_confirmation_requires_full_check(self):
+        original = scanner.inspect_file
+        def independent(path, engine):
+            findings, sha, tag = original(path, engine)
+            if engine is self.worker:
+                findings.append(("review", "Result / incomplete: coverage"))
+            return findings, sha, tag
+
+        self.normal.scan.return_value = None
+        with patch.object(scanner, "inspect_file", side_effect=independent):
+            self.assertEqual(response.run(), 2)
+        self.worker.scan.assert_called_once()
+        self.normal.scan.assert_called_once()
+        self.assertTrue(self.path.exists())
+        self.assertTrue(self.log.integrity()["valid"])
 
     def test_pattern_selection_repeated_for_each_file(self):
         self.candidate.return_value = False
@@ -167,6 +199,29 @@ class Cold(unittest.TestCase):
         self.normal.scan.side_effect = full_scan
         self.assertEqual(response.run(), 0)
         self.assertFalse(self.path.exists())
+
+    def test_monitor_phase_required_before_loading_verifier(self):
+        self.monitor.pop("phase")
+        for phase in (None, "Loading signatures", "Scanner stopped", "other"):
+            with self.subTest(phase=phase):
+                if phase:
+                    self.monitor["phase"] = phase
+                with response.OnDemand() as job, self.assertRaisesRegex(ValueError, "Unverified on-demand"):
+                    response.handle(self.log, job, self.ident)
+                self.assertTrue(self.path.exists())
+        self.assertEqual(response.pending(self.log, response.LIMIT), [self.ident])
+        self.fast.assert_not_called()
+        self.full.assert_not_called()
+
+    def test_monitor_reload_during_independent_scan_prevents_move(self):
+        def change(fd):
+            self.monitor["phase"] = "Loading signatures"
+            return "match", self.rule
+
+        self.worker.scan.side_effect = change
+        self.assertEqual(response.run(), 2)
+        self.assertTrue(self.path.exists())
+        self.assertTrue(self.log.integrity()["valid"])
 
     def test_guard_failure_does_not_launch_any_engine(self):
         self.verify.return_value = dict(ok=False)

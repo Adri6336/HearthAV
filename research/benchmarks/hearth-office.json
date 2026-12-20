@@ -1,0 +1,1315 @@
+{
+  "description": "Three fixed office and media partitions, 36 generated files each, two orders. The second revision is an intermediate experiment superseded by the third after I51. CPU cost samples are separate from the end-to-end timings.",
+  "inventory_costs": {
+    "final-budget": {
+      "baseline": {
+        "counts": {
+          "32": {
+            "cpu_us": [
+              242.066,
+              226.966,
+              226.979,
+              230.388,
+              331.211,
+              214.315,
+              211.146,
+              210.344
+            ],
+            "median_cpu_us": 226.973,
+            "peak_python_bytes": 14500
+          },
+          "33": {
+            "cpu_us": [
+              2.383,
+              3.54,
+              3.697,
+              2.525,
+              2.347,
+              2.327,
+              2.34,
+              2.489
+            ],
+            "median_cpu_us": 2.436,
+            "peak_python_bytes": 4608
+          },
+          "64": {
+            "cpu_us": [
+              2.501,
+              2.456,
+              2.454,
+              3.911,
+              4.338,
+              2.387,
+              2.489,
+              2.367
+            ],
+            "median_cpu_us": 2.473,
+            "peak_python_bytes": 4608
+          },
+          "65": {
+            "cpu_us": [
+              2.331,
+              2.329,
+              2.321,
+              2.297,
+              2.324,
+              2.381,
+              2.299,
+              2.357
+            ],
+            "median_cpu_us": 2.327,
+            "peak_python_bytes": 4608
+          }
+        },
+        "inspection_sha256": "009fb1a90024e7286491e676ccf199bae006deba3d7c6eab1f1f9aaa4a61f857"
+      },
+      "candidate": {
+        "counts": {
+          "32": {
+            "cpu_us": [
+              224.144,
+              207.202,
+              216.721,
+              228.795,
+              303.111,
+              224.552,
+              218.975,
+              215.172
+            ],
+            "median_cpu_us": 221.56,
+            "peak_python_bytes": 14500
+          },
+          "33": {
+            "cpu_us": [
+              220.262,
+              216.471,
+              297.239,
+              230.977,
+              224.051,
+              219.581,
+              221.774,
+              217.073
+            ],
+            "median_cpu_us": 221.018,
+            "peak_python_bytes": 14737
+          },
+          "64": {
+            "cpu_us": [
+              421.228,
+              416.349,
+              418.597,
+              422.245,
+              413.953,
+              411.993,
+              422.482,
+              407.934
+            ],
+            "median_cpu_us": 417.473,
+            "peak_python_bytes": 21438
+          },
+          "65": {
+            "cpu_us": [
+              2.392,
+              2.432,
+              2.4,
+              2.417,
+              2.432,
+              2.397,
+              2.371,
+              2.371
+            ],
+            "median_cpu_us": 2.398,
+            "peak_python_bytes": 4608
+          }
+        },
+        "inspection_sha256": "be17c7053d43e6586226fa47416e15bde31e06b3bb17b25535c966fb7e1a391c"
+      }
+    },
+    "resident": {
+      "baseline": {
+        "counts": {
+          "32": {
+            "cpu_us": [
+              262.199,
+              292.84,
+              368.376,
+              230.362,
+              231.192,
+              261.187,
+              219.367,
+              218.556
+            ],
+            "median_cpu_us": 246.19,
+            "peak_python_bytes": 14500
+          },
+          "33": {
+            "cpu_us": [
+              2.176,
+              2.318,
+              2.072,
+              3.8,
+              3.018,
+              2.142,
+              2.272,
+              2.088
+            ],
+            "median_cpu_us": 2.224,
+            "peak_python_bytes": 4608
+          },
+          "64": {
+            "cpu_us": [
+              2.224,
+              2.099,
+              2.333,
+              2.117,
+              2.334,
+              2.526,
+              2.13,
+              4.262
+            ],
+            "median_cpu_us": 2.279,
+            "peak_python_bytes": 4608
+          },
+          "65": {
+            "cpu_us": [
+              4.386,
+              4.348,
+              4.268,
+              4.509,
+              4.318,
+              4.453,
+              4.086,
+              4.205
+            ],
+            "median_cpu_us": 4.333,
+            "peak_python_bytes": 4608
+          }
+        },
+        "inspection_sha256": "009fb1a90024e7286491e676ccf199bae006deba3d7c6eab1f1f9aaa4a61f857"
+      },
+      "candidate": {
+        "counts": {
+          "32": {
+            "cpu_us": [
+              301.324,
+              226.867,
+              375.054,
+              248.75,
+              228.826,
+              270.601,
+              228.197,
+              256.468
+            ],
+            "median_cpu_us": 252.609,
+            "peak_python_bytes": 14500
+          },
+          "33": {
+            "cpu_us": [
+              218.72,
+              228.605,
+              227.819,
+              244.058,
+              228.583,
+              241.107,
+              239.188,
+              222.16
+            ],
+            "median_cpu_us": 228.594,
+            "peak_python_bytes": 14737
+          },
+          "64": {
+            "cpu_us": [
+              478.66,
+              436.051,
+              429.143,
+              436.623,
+              615.971,
+              512.061,
+              574.205,
+              704.953
+            ],
+            "median_cpu_us": 495.361,
+            "peak_python_bytes": 21438
+          },
+          "65": {
+            "cpu_us": [
+              4.065,
+              4.143,
+              4.166,
+              4.299,
+              4.185,
+              4.198,
+              4.349,
+              4.597
+            ],
+            "median_cpu_us": 4.191,
+            "peak_python_bytes": 4608
+          }
+        },
+        "inspection_sha256": "93155d92c620d7e3267dbeeaa0b410fdb673f14b25e04b18ef4b9e1f918006d3"
+      }
+    }
+  },
+  "runs": {
+    "248f1706417c24ba8a809e861e089d4ccd45a022": {
+      "discovery": {
+        "affected_units": {},
+        "bytes": 1217261,
+        "corpus_sha256": "2e2bafc8c6b7417e0a8d56ef7fff118e55b852b6c43d365d2b98e2d653677dae",
+        "definitions_current": true,
+        "disagreements": 0,
+        "file_counts": {
+          "complete_no_findings": 36,
+          "error": 0,
+          "gap": 0,
+          "limit": 0,
+          "match": 0,
+          "review": 0
+        },
+        "files": 36,
+        "label": "benign",
+        "partition": "discovery",
+        "passes": [
+          {
+            "adapters": 36,
+            "by_format_ms": {
+              "bmp": 185.201,
+              "docx": 330.302,
+              "odp": 358.631,
+              "ods": 356.801,
+              "odt": 314.662,
+              "pdf": 240.921,
+              "png": 110.061,
+              "pptx": 2335.306,
+              "xlsx": 668.078
+            },
+            "files": 36,
+            "observations": 36,
+            "signature_calls": 36,
+            "wall_ms": 4899.963
+          },
+          {
+            "adapters": 36,
+            "by_format_ms": {
+              "bmp": 188.823,
+              "docx": 237.725,
+              "odp": 346.317,
+              "ods": 344.456,
+              "odt": 336.223,
+              "pdf": 238.733,
+              "png": 103.644,
+              "pptx": 2218.693,
+              "xlsx": 633.07
+            },
+            "files": 36,
+            "observations": 36,
+            "signature_calls": 36,
+            "wall_ms": 4647.683
+          }
+        ],
+        "policy_sha256": "e9ef32bddb905f16a22eafaa4b89d9ad0c4e1e53c47be16ac9426f4c67021e85",
+        "python": "3.10.12",
+        "setup_ms": 15956.869,
+        "signatures": "staged",
+        "worker": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 10,
+          "signatures": 3628218
+        },
+        "worker_sha256": "74fb4e5d6bdd28ae7aaffbf81a2c5dd88217b6ee99f007b61636ab136fe4234e",
+        "zlib": "1.2.11"
+      },
+      "holdout": {
+        "affected_units": {},
+        "bytes": 1699162,
+        "corpus_sha256": "21fa9739ba1a60fe7c341d0f7cb010f722e471371e7b234e8cb077834d02a33a",
+        "definitions_current": true,
+        "disagreements": 0,
+        "file_counts": {
+          "complete_no_findings": 36,
+          "error": 0,
+          "gap": 0,
+          "limit": 0,
+          "match": 0,
+          "review": 0
+        },
+        "files": 36,
+        "label": "benign",
+        "partition": "holdout",
+        "passes": [
+          {
+            "adapters": 36,
+            "by_format_ms": {
+              "bmp": 227.952,
+              "docx": 282.797,
+              "odp": 361.317,
+              "ods": 359.871,
+              "odt": 344.766,
+              "pdf": 340.967,
+              "png": 110.817,
+              "pptx": 2678.71,
+              "xlsx": 850.449
+            },
+            "files": 36,
+            "observations": 36,
+            "signature_calls": 36,
+            "wall_ms": 5557.647
+          },
+          {
+            "adapters": 36,
+            "by_format_ms": {
+              "bmp": 206.888,
+              "docx": 262.872,
+              "odp": 351.716,
+              "ods": 362.516,
+              "odt": 326.287,
+              "pdf": 327.011,
+              "png": 105.51,
+              "pptx": 2697.758,
+              "xlsx": 857.77
+            },
+            "files": 36,
+            "observations": 36,
+            "signature_calls": 36,
+            "wall_ms": 5498.327
+          }
+        ],
+        "policy_sha256": "e9ef32bddb905f16a22eafaa4b89d9ad0c4e1e53c47be16ac9426f4c67021e85",
+        "python": "3.10.12",
+        "setup_ms": 18668.0,
+        "signatures": "staged",
+        "worker": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 10,
+          "signatures": 3628218
+        },
+        "worker_sha256": "74fb4e5d6bdd28ae7aaffbf81a2c5dd88217b6ee99f007b61636ab136fe4234e",
+        "zlib": "1.2.11"
+      },
+      "replication": {
+        "affected_units": {
+          "limit/coverage.archive_directory": {
+            "pptx": [
+              28
+            ]
+          },
+          "limit/coverage.embedded": {
+            "pptx": [
+              28
+            ]
+          }
+        },
+        "bytes": 1669853,
+        "corpus_sha256": "7e77b65a6893b546bd568cd0aaa2e5e2d0f52576a6fe385a4dfc06a28fd4e736",
+        "definitions_current": true,
+        "disagreements": 0,
+        "file_counts": {
+          "complete_no_findings": 35,
+          "error": 0,
+          "gap": 1,
+          "limit": 1,
+          "match": 0,
+          "review": 0
+        },
+        "files": 36,
+        "label": "benign",
+        "partition": "replication",
+        "passes": [
+          {
+            "adapters": 36,
+            "by_format_ms": {
+              "bmp": 192.454,
+              "docx": 232.932,
+              "odp": 329.695,
+              "ods": 314.277,
+              "odt": 278.984,
+              "pdf": 465.428,
+              "png": 97.734,
+              "pptx": 3735.651,
+              "xlsx": 935.265
+            },
+            "files": 36,
+            "observations": 36,
+            "signature_calls": 36,
+            "wall_ms": 6582.422
+          },
+          {
+            "adapters": 36,
+            "by_format_ms": {
+              "bmp": 241.094,
+              "docx": 201.421,
+              "odp": 295.793,
+              "ods": 340.746,
+              "odt": 299.354,
+              "pdf": 531.357,
+              "png": 95.106,
+              "pptx": 3484.579,
+              "xlsx": 875.523
+            },
+            "files": 36,
+            "observations": 36,
+            "signature_calls": 36,
+            "wall_ms": 6364.972
+          }
+        ],
+        "policy_sha256": "e9ef32bddb905f16a22eafaa4b89d9ad0c4e1e53c47be16ac9426f4c67021e85",
+        "python": "3.10.12",
+        "setup_ms": 18591.511,
+        "signatures": "staged",
+        "worker": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 10,
+          "signatures": 3628218
+        },
+        "worker_sha256": "74fb4e5d6bdd28ae7aaffbf81a2c5dd88217b6ee99f007b61636ab136fe4234e",
+        "zlib": "1.2.11"
+      }
+    },
+    "3a0a37c9be28ed48de20fb68b8aae1a6e1cf0cf8": {
+      "discovery": {
+        "affected_units": {
+          "limit/coverage.archive_directory": {
+            "pptx": [
+              22
+            ]
+          }
+        },
+        "bytes": 1217261,
+        "corpus_sha256": "2e2bafc8c6b7417e0a8d56ef7fff118e55b852b6c43d365d2b98e2d653677dae",
+        "definitions_current": true,
+        "disagreements": 0,
+        "file_counts": {
+          "complete_no_findings": 35,
+          "error": 0,
+          "gap": 1,
+          "limit": 1,
+          "match": 0,
+          "review": 0
+        },
+        "files": 36,
+        "label": "benign",
+        "partition": "discovery",
+        "passes": [
+          {
+            "adapters": 36,
+            "by_format_ms": {
+              "bmp": 178.44,
+              "docx": 212.521,
+              "odp": 275.729,
+              "ods": 284.626,
+              "odt": 252.652,
+              "pdf": 189.935,
+              "png": 87.746,
+              "pptx": 1916.77,
+              "xlsx": 531.961
+            },
+            "files": 36,
+            "observations": 36,
+            "signature_calls": 36,
+            "wall_ms": 3930.38
+          },
+          {
+            "adapters": 36,
+            "by_format_ms": {
+              "bmp": 161.686,
+              "docx": 209.371,
+              "odp": 296.275,
+              "ods": 277.609,
+              "odt": 259.404,
+              "pdf": 190.698,
+              "png": 81.563,
+              "pptx": 1877.212,
+              "xlsx": 563.55
+            },
+            "files": 36,
+            "observations": 36,
+            "signature_calls": 36,
+            "wall_ms": 3917.367
+          }
+        ],
+        "policy_sha256": "5f09d72d4b66940b7e39a824279d355b3a20e9c3080fff1caec5af3f12fee849",
+        "python": "3.10.12",
+        "setup_ms": 17529.666,
+        "signatures": "staged",
+        "worker": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 10,
+          "signatures": 3628218
+        },
+        "worker_sha256": "74fb4e5d6bdd28ae7aaffbf81a2c5dd88217b6ee99f007b61636ab136fe4234e",
+        "zlib": "1.2.11"
+      },
+      "holdout": {
+        "affected_units": {
+          "limit/coverage.archive_directory": {
+            "pptx": [
+              15,
+              25
+            ]
+          }
+        },
+        "bytes": 1699162,
+        "corpus_sha256": "21fa9739ba1a60fe7c341d0f7cb010f722e471371e7b234e8cb077834d02a33a",
+        "definitions_current": true,
+        "disagreements": 0,
+        "file_counts": {
+          "complete_no_findings": 34,
+          "error": 0,
+          "gap": 2,
+          "limit": 2,
+          "match": 0,
+          "review": 0
+        },
+        "files": 36,
+        "label": "benign",
+        "partition": "holdout",
+        "passes": [
+          {
+            "adapters": 36,
+            "by_format_ms": {
+              "bmp": 226.678,
+              "docx": 195.816,
+              "odp": 288.399,
+              "ods": 310.747,
+              "odt": 229.786,
+              "pdf": 249.185,
+              "png": 82.985,
+              "pptx": 2113.254,
+              "xlsx": 712.352
+            },
+            "files": 36,
+            "observations": 36,
+            "signature_calls": 36,
+            "wall_ms": 4409.202
+          },
+          {
+            "adapters": 36,
+            "by_format_ms": {
+              "bmp": 202.945,
+              "docx": 221.368,
+              "odp": 303.926,
+              "ods": 324.443,
+              "odt": 284.116,
+              "pdf": 302.599,
+              "png": 91.421,
+              "pptx": 2409.917,
+              "xlsx": 645.114
+            },
+            "files": 36,
+            "observations": 36,
+            "signature_calls": 36,
+            "wall_ms": 4785.849
+          }
+        ],
+        "policy_sha256": "5f09d72d4b66940b7e39a824279d355b3a20e9c3080fff1caec5af3f12fee849",
+        "python": "3.10.12",
+        "setup_ms": 15640.62,
+        "signatures": "staged",
+        "worker": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 10,
+          "signatures": 3628218
+        },
+        "worker_sha256": "74fb4e5d6bdd28ae7aaffbf81a2c5dd88217b6ee99f007b61636ab136fe4234e",
+        "zlib": "1.2.11"
+      },
+      "replication": {
+        "affected_units": {
+          "limit/coverage.archive_directory": {
+            "pptx": [
+              12,
+              19,
+              27,
+              28
+            ]
+          },
+          "limit/coverage.embedded": {
+            "pptx": [
+              28
+            ]
+          }
+        },
+        "bytes": 1669853,
+        "corpus_sha256": "7e77b65a6893b546bd568cd0aaa2e5e2d0f52576a6fe385a4dfc06a28fd4e736",
+        "definitions_current": true,
+        "disagreements": 0,
+        "file_counts": {
+          "complete_no_findings": 32,
+          "error": 0,
+          "gap": 4,
+          "limit": 4,
+          "match": 0,
+          "review": 0
+        },
+        "files": 36,
+        "label": "benign",
+        "partition": "replication",
+        "passes": [
+          {
+            "adapters": 36,
+            "by_format_ms": {
+              "bmp": 184.634,
+              "docx": 199.504,
+              "odp": 265.797,
+              "ods": 298.341,
+              "odt": 253.166,
+              "pdf": 410.162,
+              "png": 81.813,
+              "pptx": 3029.393,
+              "xlsx": 805.451
+            },
+            "files": 36,
+            "observations": 36,
+            "signature_calls": 36,
+            "wall_ms": 5528.262
+          },
+          {
+            "adapters": 36,
+            "by_format_ms": {
+              "bmp": 202.674,
+              "docx": 228.99,
+              "odp": 316.38,
+              "ods": 327.203,
+              "odt": 291.368,
+              "pdf": 436.635,
+              "png": 89.272,
+              "pptx": 3218.176,
+              "xlsx": 805.976
+            },
+            "files": 36,
+            "observations": 36,
+            "signature_calls": 36,
+            "wall_ms": 5916.673
+          }
+        ],
+        "policy_sha256": "5f09d72d4b66940b7e39a824279d355b3a20e9c3080fff1caec5af3f12fee849",
+        "python": "3.10.12",
+        "setup_ms": 15225.878,
+        "signatures": "staged",
+        "worker": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 10,
+          "signatures": 3628218
+        },
+        "worker_sha256": "74fb4e5d6bdd28ae7aaffbf81a2c5dd88217b6ee99f007b61636ab136fe4234e",
+        "zlib": "1.2.11"
+      }
+    },
+    "7d3622bdc62ccc62a7f55ac9a66bedaeb83cc55d": {
+      "discovery": {
+        "affected_units": {},
+        "bytes": 1217261,
+        "corpus_sha256": "2e2bafc8c6b7417e0a8d56ef7fff118e55b852b6c43d365d2b98e2d653677dae",
+        "definitions_current": true,
+        "disagreements": 0,
+        "file_counts": {
+          "complete_no_findings": 36,
+          "error": 0,
+          "gap": 0,
+          "limit": 0,
+          "match": 0,
+          "review": 0
+        },
+        "files": 36,
+        "label": "benign",
+        "partition": "discovery",
+        "passes": [
+          {
+            "adapters": 36,
+            "by_format_ms": {
+              "bmp": 176.82,
+              "docx": 182.951,
+              "odp": 215.837,
+              "ods": 250.566,
+              "odt": 239.592,
+              "pdf": 165.348,
+              "png": 83.145,
+              "pptx": 1664.973,
+              "xlsx": 472.712
+            },
+            "files": 36,
+            "observations": 36,
+            "signature_calls": 36,
+            "wall_ms": 3451.944
+          },
+          {
+            "adapters": 36,
+            "by_format_ms": {
+              "bmp": 158.138,
+              "docx": 165.978,
+              "odp": 210.567,
+              "ods": 231.422,
+              "odt": 225.116,
+              "pdf": 166.591,
+              "png": 72.9,
+              "pptx": 1470.799,
+              "xlsx": 436.463
+            },
+            "files": 36,
+            "observations": 36,
+            "signature_calls": 36,
+            "wall_ms": 3137.971
+          }
+        ],
+        "policy_sha256": "2e0d9130e7a39f5b5cc5d176a250485dd3d952fc80e15ec3dc347524bf02a8d2",
+        "python": "3.10.12",
+        "setup_ms": 14620.293,
+        "signatures": "staged",
+        "worker": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 10,
+          "signatures": 3628218
+        },
+        "worker_sha256": "74fb4e5d6bdd28ae7aaffbf81a2c5dd88217b6ee99f007b61636ab136fe4234e",
+        "zlib": "1.2.11"
+      },
+      "holdout": {
+        "affected_units": {},
+        "bytes": 1699162,
+        "corpus_sha256": "21fa9739ba1a60fe7c341d0f7cb010f722e471371e7b234e8cb077834d02a33a",
+        "definitions_current": true,
+        "disagreements": 0,
+        "file_counts": {
+          "complete_no_findings": 36,
+          "error": 0,
+          "gap": 0,
+          "limit": 0,
+          "match": 0,
+          "review": 0
+        },
+        "files": 36,
+        "label": "benign",
+        "partition": "holdout",
+        "passes": [
+          {
+            "adapters": 36,
+            "by_format_ms": {
+              "bmp": 211.121,
+              "docx": 183.884,
+              "odp": 235.549,
+              "ods": 251.299,
+              "odt": 252.816,
+              "pdf": 205.574,
+              "png": 90.648,
+              "pptx": 1835.178,
+              "xlsx": 569.263
+            },
+            "files": 36,
+            "observations": 36,
+            "signature_calls": 36,
+            "wall_ms": 3835.333
+          },
+          {
+            "adapters": 36,
+            "by_format_ms": {
+              "bmp": 178.258,
+              "docx": 171.759,
+              "odp": 237.925,
+              "ods": 240.946,
+              "odt": 255.545,
+              "pdf": 203.037,
+              "png": 84.581,
+              "pptx": 1772.72,
+              "xlsx": 566.154
+            },
+            "files": 36,
+            "observations": 36,
+            "signature_calls": 36,
+            "wall_ms": 3710.925
+          }
+        ],
+        "policy_sha256": "2e0d9130e7a39f5b5cc5d176a250485dd3d952fc80e15ec3dc347524bf02a8d2",
+        "python": "3.10.12",
+        "setup_ms": 15268.077,
+        "signatures": "staged",
+        "worker": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 10,
+          "signatures": 3628218
+        },
+        "worker_sha256": "74fb4e5d6bdd28ae7aaffbf81a2c5dd88217b6ee99f007b61636ab136fe4234e",
+        "zlib": "1.2.11"
+      },
+      "replication": {
+        "affected_units": {
+          "limit/coverage.archive_directory": {
+            "pptx": [
+              28
+            ]
+          },
+          "limit/coverage.embedded": {
+            "pptx": [
+              28
+            ]
+          }
+        },
+        "bytes": 1669853,
+        "corpus_sha256": "7e77b65a6893b546bd568cd0aaa2e5e2d0f52576a6fe385a4dfc06a28fd4e736",
+        "definitions_current": true,
+        "disagreements": 0,
+        "file_counts": {
+          "complete_no_findings": 35,
+          "error": 0,
+          "gap": 1,
+          "limit": 1,
+          "match": 0,
+          "review": 0
+        },
+        "files": 36,
+        "label": "benign",
+        "partition": "replication",
+        "passes": [
+          {
+            "adapters": 36,
+            "by_format_ms": {
+              "bmp": 221.746,
+              "docx": 222.12,
+              "odp": 263.085,
+              "ods": 277.924,
+              "odt": 260.069,
+              "pdf": 379.869,
+              "png": 94.497,
+              "pptx": 2986.351,
+              "xlsx": 807.422
+            },
+            "files": 36,
+            "observations": 36,
+            "signature_calls": 36,
+            "wall_ms": 5513.084
+          },
+          {
+            "adapters": 36,
+            "by_format_ms": {
+              "bmp": 244.81,
+              "docx": 208.743,
+              "odp": 272.697,
+              "ods": 284.579,
+              "odt": 253.053,
+              "pdf": 496.973,
+              "png": 100.757,
+              "pptx": 2851.827,
+              "xlsx": 739.248
+            },
+            "files": 36,
+            "observations": 36,
+            "signature_calls": 36,
+            "wall_ms": 5452.687
+          }
+        ],
+        "policy_sha256": "2e0d9130e7a39f5b5cc5d176a250485dd3d952fc80e15ec3dc347524bf02a8d2",
+        "python": "3.10.12",
+        "setup_ms": 13712.412,
+        "signatures": "staged",
+        "worker": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 10,
+          "signatures": 3628218
+        },
+        "worker_sha256": "74fb4e5d6bdd28ae7aaffbf81a2c5dd88217b6ee99f007b61636ab136fe4234e",
+        "zlib": "1.2.11"
+      }
+    }
+  },
+  "static_costs": {
+    "architecture": "x86_64",
+    "fixture_sha256": "c1d1e6bd832bc17df2f83a7b4aa0bec303b407f63600e81a10c98f9cab2bd6b6",
+    "measurements": {
+      "baseline": {
+        "cpu_ms": {
+          "arithmetic.py": [
+            52.8269,
+            53.7293,
+            52.9515,
+            52.4934,
+            52.1504,
+            71.8173,
+            69.0296,
+            55.3102
+          ],
+          "blank.dat": [
+            18.5319,
+            25.5134,
+            19.613,
+            27.1683,
+            18.4201,
+            18.7382,
+            23.8933,
+            24.9972
+          ],
+          "declarations.js": [
+            60.0421,
+            47.907,
+            49.7526,
+            47.6721,
+            46.9814,
+            66.9915,
+            69.9544,
+            46.6979
+          ],
+          "deflated.zip": [
+            95.4493,
+            93.095,
+            92.8722,
+            128.0944,
+            86.8313,
+            109.6681,
+            95.754,
+            87.1138
+          ],
+          "entries-32.zip": [
+            73.7749,
+            80.2922,
+            113.1146,
+            72.4129,
+            70.1283,
+            73.6097,
+            74.083,
+            71.3807
+          ],
+          "entries-33.zip": [
+            73.5522,
+            73.9258,
+            90.575,
+            79.5016,
+            73.1148,
+            74.275,
+            73.0906,
+            76.1848
+          ],
+          "headings.md": [
+            39.3494,
+            55.7602,
+            41.7241,
+            46.8897,
+            40.5998,
+            39.6315,
+            42.988,
+            40.836
+          ],
+          "identifiers.py": [
+            60.3559,
+            63.1075,
+            63.2197,
+            61.5462,
+            59.806,
+            60.6275,
+            62.1694,
+            63.3566
+          ],
+          "labels-32.zip": [
+            2.0737,
+            3.1009,
+            3.2486,
+            2.0403,
+            1.9301,
+            3.2198,
+            1.9491,
+            1.9878
+          ],
+          "labels-33.zip": [
+            93.7251,
+            88.3459,
+            91.8651,
+            89.6483,
+            88.975,
+            91.7136,
+            87.4978,
+            104.0438
+          ],
+          "paragraphs.txt": [
+            34.8785,
+            36.3274,
+            34.1372,
+            45.5367,
+            35.7582,
+            36.9058,
+            35.2918,
+            37.3828
+          ],
+          "review-deflated.zip": [
+            2.7765,
+            2.1071,
+            2.0321,
+            2.9303,
+            2.1232,
+            2.1155,
+            1.9885,
+            2.0217
+          ],
+          "review-stored.zip": [
+            1.9183,
+            1.7261,
+            1.7846,
+            1.9402,
+            1.6652,
+            2.384,
+            2.1343,
+            1.6841
+          ],
+          "stored.zip": [
+            119.1094,
+            128.9944,
+            115.3849,
+            124.2479,
+            118.5364,
+            126.1144,
+            120.974,
+            118.2821
+          ]
+        },
+        "literal_peak_bytes": [
+          131616,
+          131616,
+          131616,
+          131616,
+          131616,
+          131616,
+          131616,
+          131616
+        ],
+        "median_cpu_ms": {
+          "arithmetic.py": 53.3404,
+          "blank.dat": 21.7531,
+          "declarations.js": 48.8298,
+          "deflated.zip": 94.2721,
+          "entries-32.zip": 73.6923,
+          "entries-33.zip": 74.1004,
+          "headings.md": 41.2801,
+          "identifiers.py": 61.8578,
+          "labels-32.zip": 2.057,
+          "labels-33.zip": 90.6809,
+          "paragraphs.txt": 36.0428,
+          "review-deflated.zip": 2.1113,
+          "review-stored.zip": 1.8514,
+          "stored.zip": 120.0417
+        },
+        "outcomes": {
+          "entries-33.zip": [
+            "coverage.archive_directory"
+          ],
+          "labels-32.zip": [
+            "archive.private_stores"
+          ],
+          "labels-33.zip": [
+            "coverage.archive_directory",
+            "probe.archive_names"
+          ],
+          "review-deflated.zip": [
+            "archive.private_stores"
+          ],
+          "review-stored.zip": [
+            "archive.private_stores"
+          ]
+        },
+        "source_sha256": "5f09d72d4b66940b7e39a824279d355b3a20e9c3080fff1caec5af3f12fee849",
+        "zip_matrix_passed": 320
+      },
+      "candidate": {
+        "cpu_ms": {
+          "arithmetic.py": [
+            51.5014,
+            52.9701,
+            53.2202,
+            51.9104,
+            74.3379,
+            51.9338,
+            51.7518,
+            52.8917
+          ],
+          "blank.dat": [
+            18.5223,
+            25.0423,
+            21.5187,
+            18.8282,
+            18.8271,
+            18.8439,
+            18.6315,
+            18.5344
+          ],
+          "declarations.js": [
+            48.334,
+            46.9656,
+            50.6983,
+            48.5904,
+            47.1472,
+            47.3689,
+            52.4412,
+            46.9766
+          ],
+          "deflated.zip": [
+            110.2922,
+            111.2318,
+            96.6932,
+            85.0316,
+            93.847,
+            87.6064,
+            85.7739,
+            86.8496
+          ],
+          "entries-32.zip": [
+            71.9242,
+            71.1085,
+            78.6714,
+            77.7776,
+            69.7804,
+            73.9676,
+            71.2498,
+            70.3565
+          ],
+          "entries-33.zip": [
+            82.2775,
+            73.2015,
+            80.1999,
+            93.2954,
+            79.3964,
+            73.9804,
+            73.6283,
+            98.7141
+          ],
+          "headings.md": [
+            41.4362,
+            55.6895,
+            43.0081,
+            39.1636,
+            42.0969,
+            54.7946,
+            39.7728,
+            40.7005
+          ],
+          "identifiers.py": [
+            61.9425,
+            89.6146,
+            65.3441,
+            68.8875,
+            67.3683,
+            64.712,
+            61.6877,
+            60.1696
+          ],
+          "labels-32.zip": [
+            2.2681,
+            1.9079,
+            1.9169,
+            2.7042,
+            1.9141,
+            3.0438,
+            2.0307,
+            1.9193
+          ],
+          "labels-33.zip": [
+            86.8255,
+            88.202,
+            102.3011,
+            95.3467,
+            86.6457,
+            94.2735,
+            87.5416,
+            89.0372
+          ],
+          "paragraphs.txt": [
+            44.3237,
+            35.7924,
+            36.6838,
+            34.8922,
+            39.0998,
+            49.5735,
+            35.889,
+            38.1294
+          ],
+          "review-deflated.zip": [
+            3.0102,
+            2.1661,
+            2.1048,
+            2.1131,
+            2.0074,
+            2.1145,
+            1.9644,
+            1.931
+          ],
+          "review-stored.zip": [
+            2.2744,
+            2.3857,
+            1.6769,
+            1.7805,
+            2.3635,
+            1.7007,
+            1.7106,
+            1.7274
+          ],
+          "stored.zip": [
+            129.6895,
+            160.9173,
+            123.6056,
+            145.3016,
+            171.5498,
+            133.5021,
+            113.9559,
+            117.4458
+          ]
+        },
+        "literal_peak_bytes": [
+          131616,
+          131616,
+          131616,
+          131616,
+          131616,
+          131616,
+          131616,
+          131616
+        ],
+        "median_cpu_ms": {
+          "arithmetic.py": 52.4128,
+          "blank.dat": 18.8276,
+          "declarations.js": 47.8514,
+          "deflated.zip": 90.7267,
+          "entries-32.zip": 71.587,
+          "entries-33.zip": 79.7981,
+          "headings.md": 41.7665,
+          "identifiers.py": 65.0281,
+          "labels-32.zip": 1.975,
+          "labels-33.zip": 88.6196,
+          "paragraphs.txt": 37.4066,
+          "review-deflated.zip": 2.109,
+          "review-stored.zip": 1.754,
+          "stored.zip": 131.5958
+        },
+        "outcomes": {
+          "labels-32.zip": [
+            "archive.private_stores"
+          ],
+          "labels-33.zip": [
+            "archive.private_stores"
+          ],
+          "review-deflated.zip": [
+            "archive.private_stores"
+          ],
+          "review-stored.zip": [
+            "archive.private_stores"
+          ]
+        },
+        "source_sha256": "2e0d9130e7a39f5b5cc5d176a250485dd3d952fc80e15ec3dc347524bf02a8d2",
+        "zip_matrix_passed": 320
+      }
+    },
+    "python": "3.10.12",
+    "rounds": 8
+  }
+}

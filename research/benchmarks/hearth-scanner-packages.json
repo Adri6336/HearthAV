@@ -1,0 +1,117 @@
+{
+  "architecture": "x86_64",
+  "holdout": false,
+  "host": "Pop!_OS 22.04 LTS",
+  "measurements": {
+    "baseline": {
+      "controls": {
+        "eicar/0": "match",
+        "eicar/1": "match",
+        "eicar/2": "match",
+        "text/0": "no findings",
+        "text/1": "no findings",
+        "text/2": "no findings"
+      },
+      "corpus_sha256": "01b381b1c4e9255070303a519ee5c3d05e1df9949f8b27c7c9cc663d99e71248",
+      "engine": {
+        "database": 28216,
+        "db_time": 1797661626,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "groups": {
+        "bin": {
+          "bytes": 14790599,
+          "files": 300,
+          "incomplete": 0,
+          "review": 4
+        },
+        "docs": {
+          "bytes": 1923412,
+          "files": 300,
+          "incomplete": 4,
+          "limit": 4
+        },
+        "python": {
+          "bytes": 2584417,
+          "files": 300,
+          "incomplete": 0
+        }
+      },
+      "latency_ms": {
+        "100": 815.745,
+        "50": 17.002,
+        "95": 85.13,
+        "99": 304.845
+      },
+      "reasons": {
+        "Combines decoding with dynamic code execution": 1,
+        "Contains both decoding and dynamic execution indicators. Check how the program uses them.": 1,
+        "Contains both download and dynamic execution indicators. Check how the program uses them.": 1,
+        "HearthProbe could not inspect all content within its format or resource limits.": 4,
+        "Unusual code loading with temporary paths or remote content": 1
+      },
+      "scan_s": 28.66,
+      "startup_s": 11.479
+    },
+    "candidate": {
+      "controls": {
+        "eicar/0": "match",
+        "eicar/1": "match",
+        "eicar/2": "match",
+        "text/0": "no findings",
+        "text/1": "no findings",
+        "text/2": "no findings"
+      },
+      "corpus_sha256": "01b381b1c4e9255070303a519ee5c3d05e1df9949f8b27c7c9cc663d99e71248",
+      "engine": {
+        "database": 28216,
+        "db_time": 1797661626,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "groups": {
+        "bin": {
+          "bytes": 14790599,
+          "files": 300,
+          "incomplete": 0,
+          "review": 4
+        },
+        "docs": {
+          "bytes": 1923412,
+          "files": 300,
+          "incomplete": 4,
+          "limit": 4
+        },
+        "python": {
+          "bytes": 2584417,
+          "files": 300,
+          "incomplete": 0
+        }
+      },
+      "latency_ms": {
+        "100": 794.478,
+        "50": 16.488,
+        "95": 75.24,
+        "99": 272.694
+      },
+      "reasons": {
+        "Combines decoding with dynamic code execution": 1,
+        "Contains both decoding and dynamic execution indicators. Check how the program uses them.": 1,
+        "Contains both download and dynamic execution indicators. Check how the program uses them.": 1,
+        "HearthProbe could not inspect all content within its format or resource limits.": 4,
+        "Unusual code loading with temporary paths or remote content": 1
+      },
+      "scan_s": 26.702,
+      "startup_s": 12.831
+    }
+  },
+  "per_group": 300,
+  "python": "3.10.12",
+  "source_commits": {
+    "baseline": "259828d",
+    "candidate": "db145f9"
+  }
+}

@@ -7,15 +7,17 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::{Command, Stdio};
 
 const CLIENTS: [&str; 2] = ["10.123.45.2:53", "[fd42:111:45::2]:53"];
+const OPENVPN: [&str; 1] = ["10.214.0.2:53"];
 const QUERY: &[u8] =
     b"\x09\x6a\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x07private\x04test\x00\x00\x01\x00\x01";
 const WAIT: Duration = Duration::from_secs(4);
 
 // Fixed private.test question and empty, successful DNS reply. Verify
 // exact source addresses and TCP framing over both tunnel families.
-pub(super) fn answer() -> TestResult {
+pub(super) fn answer(openvpn: bool) -> TestResult {
     let mut servers = Vec::new();
-    for endpoint in CLIENTS {
+    let endpoints: &[&str] = if openvpn { &OPENVPN } else { &CLIENTS };
+    for &endpoint in endpoints {
         let udp = UdpSocket::bind(endpoint)?;
         let tcp = TcpListener::bind(endpoint)?;
         udp.set_read_timeout(Some(WAIT))?;
@@ -56,8 +58,16 @@ pub(super) fn answer() -> TestResult {
     Ok(())
 }
 
-fn questions() -> TestResult {
-    let mut server = remote("split-dns").stdout(Stdio::null()).spawn()?;
+pub(super) fn questions() -> TestResult {
+    exchange("split-dns", &CLIENTS)
+}
+
+pub(super) fn openvpn_questions() -> TestResult {
+    exchange("openvpn-dns", &OPENVPN)
+}
+
+fn exchange(case: &str, endpoints: &[&str]) -> TestResult {
+    let mut server = remote(case).stdout(Stdio::null()).spawn()?;
     let start = Instant::now();
     while !Path::new("/run/split-listeners").exists() {
         assert!(
@@ -67,7 +77,7 @@ fn questions() -> TestResult {
         std::thread::sleep(Duration::from_millis(20));
     }
     fs::remove_file("/run/split-listeners")?;
-    for name in CLIENTS {
+    for name in endpoints {
         let endpoint = name.parse::<SocketAddr>()?;
         let udp = UdpSocket::bind(if endpoint.is_ipv4() {
             "0.0.0.0:0"
@@ -323,7 +333,10 @@ port=54322
     assert!(fw.apply(&earlier_deny).is_err());
     fw.apply(&roaming)?;
     fw.confirm()?;
-    assert!(peer_ping()?);
+    // The authenticated packet may update the transport endpoint. Strict
+    // must still reject the inner echo, even after approval. The following
+    // dual-stack DNS exchanges prove traffic flows over the new transport.
+    assert!(!peer_ping()?);
     transport("198.51.100.2:54322")?;
     questions()?;
     drop(fw);

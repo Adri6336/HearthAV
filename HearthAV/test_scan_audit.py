@@ -2,12 +2,14 @@
 """End-to-end coverage checks with inert local fixtures and simulated failures."""
 import bz2
 from collections import Counter
+import gettext
 import gzip
 import io
 import lzma
 import os
 from pathlib import Path
 import runpy
+import struct
 import tarfile
 import tempfile
 import time
@@ -25,6 +27,107 @@ import scanner
 
 
 class Coverage(unittest.TestCase):
+    @staticmethod
+    def catalog(order):
+        """Build a small, valid MO file without an external translation compiler."""
+        original = [b"", b"First", b"Options", b"Welcome"]
+        translated = [b"Content-Type: text/plain; charset=UTF-8\n", b"Ayuda " * 65,
+                      "Cómo ajustar las opciones de la aplicación".encode(), b"Bienvenido " * 39]
+        n = len(original)
+        start = 28 + 16 * n
+        table = bytearray(struct.pack(order + "7I", 0x950412DE, 0, n, 28, 28 + 8*n, 0, 0))
+        strings = bytearray()
+        for value in original + translated:
+            table.extend(struct.pack(order + "2I", len(value), start + len(strings)))
+            strings.extend(value + b"\0")
+        result = bytes(table + strings)
+        assert gettext.GNUTranslations(io.BytesIO(result)).gettext("Options") == translated[2].decode()
+        return result
+
+    def test_ordinary_localized_text_is_not_a_truncated_archive(self):
+        samples = [
+            b"<html><body>" + b"Ayuda " * 65 + "Cómo ajustar las opciones de la aplicación".encode()
+            + b"Bienvenido " * 39 + b"</body></html>",
+            b"Text " * 85 + "Ref. pública de GNU ustar en la ayuda.\n".encode() + b"Text " * 85,
+            self.catalog("<"), self.catalog(">"),
+        ]
+        for i, raw in enumerate(samples):
+            with self.subTest(sample=i):
+                offset = raw.index(b"ustar ") - 257
+                self.assertGreater(offset, 0)
+                self.assertTrue(containers._is_valid_tar_header(raw[offset:]))
+                self.assertLess(containers._parse_tar_size(raw[offset+124:offset+136]), 0)
+                self.assertIsNone(containers._find_tar_in_overlay(raw))
+                result = containers.inspect_containers_and_carve(self.path, raw)
+                self.assertEqual(result["limits"], [])
+                self.path.write_bytes(raw)
+                self.assertFalse(scanner.incomplete(self.scan()))
+
+    def test_text_window_requires_complete_utf8_even_on_split_characters(self):
+        for character in ("é", "€", "🍐"):
+            encoded = character.encode()
+            for n in range(1, len(encoded)):
+                # Exactly n bytes of the first and final glyph precede each boundary.
+                start = b"Guide " * 30
+                left = encoded + b"t" * (257 - len(encoded) + n)
+                right = b"ustar " + b"t" * (512 - 257 - 6 - n) + encoded
+                pos = len(start) + n
+                text = start + left + right + b" trailing text"
+                with self.subTest(character=character, n=n):
+                    self.assertEqual(text.index(b"ustar ") - 257, pos)
+                    self.assertIsNone(containers._find_tar_in_overlay(text))
+                    for index in (len(start), pos + 512):
+                        corrupt = text[:index] + b"\xff" + text[index+1:]
+                        self.assertEqual(containers._find_tar_in_overlay(corrupt), pos)
+                    self.assertEqual(containers._find_tar_in_overlay(text[:pos+512]), pos)
+        for space in ("\u00a0", "\u202f", "\u2003"):
+            text = b"Label " * 80 + ("ajustar la" + space + "vista").encode() + b" text" * 110
+            self.assertIsNone(containers._find_tar_in_overlay(text))
+
+    def test_ordinary_translation_preserves_subsequent_archive_and_its_limits(self):
+        for fmt in (tarfile.GNU_FORMAT, tarfile.USTAR_FORMAT):
+            body = "Présentation de la réunion".encode()
+            member = tarfile.TarInfo("agenda.txt")
+            member.size = len(body)
+            header = member.tobuf(format=fmt)
+            for lead in (b"Title " * 70 + "Es fácil ajustar la vista".encode() + b" x" * 300,
+                         self.catalog("<")):
+                with self.subTest(fmt=fmt, binary=b"\0" in lead):
+                    raw = lead + header + body + bytes(1536 - len(body))
+                    self.assertEqual(containers._find_tar_in_overlay(raw), len(lead))
+                    parsed = containers.inspect_containers_and_carve(self.path, raw)
+                    self.assertIn(body, [value for _, value in parsed["extracted_views"]])
+                    truncated = containers.inspect_containers_and_carve(self.path, lead + header + body[:-1])
+                    self.assertIn("archive:tar_member_truncated", truncated["limits"])
+                    bad_size = header[:124] + b"?" * 12 + header[136:]
+                    partial = containers.inspect_containers_and_carve(self.path, lead + bad_size)
+                    self.assertIn("archive:tar_header_checksum", partial["limits"])
+                    self.assertIn("archive:tar_member_truncated", partial["limits"])
+                    bad_checksum = header[:148] + b"?" * 8 + header[156:]
+                    damaged = containers.inspect_containers_and_carve(self.path, lead + bad_checksum + body)
+                    self.assertIn("archive:tar_header_checksum", damaged["limits"])
+                    self.assertIn(body, [value for _, value in damaged["extracted_views"]])
+
+    def test_archive_uncertainty_survives_nontext_and_numeric_evidence(self):
+        raw = b"Text " * 85 + "Cómo ajustar la vista".encode() + b"Text " * 90
+        pos = raw.index(b"ustar ") - 257
+        for index, field in [(100, b"0000644 "), (124, b"00000000022 "), (148, b"1234567 "),
+                             (263, b" \0"), (42, b"\0"), (53, b"\x01"), (67, b"\xff")]:
+            with self.subTest(index=index):
+                candidate = raw[:pos+index] + field + raw[pos+index+len(field):]
+                self.assertEqual(containers._find_tar_in_overlay(candidate), pos)
+        for order in ("<", ">"):
+            catalog = self.catalog(order)
+            table = 28 + 8*4
+            damaged = [
+                bytes(4) + catalog[4:],
+                catalog[:8] + b"\xff" * 4 + catalog[12:],
+                catalog[:16] + b"\xff" * 4 + catalog[20:],
+                catalog[:table+16] + b"\xff" * 8 + catalog[table+24:],
+            ]
+            for data in damaged:
+                self.assertEqual(containers._find_tar_in_overlay(data), data.index(b"ustar ") - 257)
+
     def test_embedded_tar_distinguishes_source_text_and_partial_members(self):
         note = b"# ordinary note\n" * 25 + b'GNU_MAGIC = b"ustar  "' + b"# comment\n" * 40
         def inspect(raw):
@@ -176,13 +279,26 @@ class Coverage(unittest.TestCase):
         with patch.object(scanner, "rules", return_value=[inspection.REMOTE_CODE]), \
                 patch.object(scanner, "Engine") as factory, patch("builtins.print"):
             factory.return_value.__enter__.return_value = self.engine
-            for run in (lambda: scan([self.path], log, Counter()),
-                        lambda: background.check(self.path, self.engine)):
-                log.reset_mock()
-                with self.subTest(run=run), self.assertRaisesRegex(RuntimeError, "lost worker"):
-                    run()
-                log.emit.assert_called_once_with("review", self.path, inspection.REMOTE_CODE, "")
+            with self.assertRaisesRegex(RuntimeError, "lost worker"):
+                scan([self.path], log, Counter())
+            review, gap = log.emit.call_args_list
+            self.assertEqual(review.args, ("review", self.path, inspection.REMOTE_CODE, ""))
+            self.assertEqual(gap.args[:2], ("error", self.path))
+            self.assertIn("Manual scan interrupted", gap.args[2])
+            self.assertEqual(gap.args[3], "")
+            log.reset_mock()
+            with self.assertRaisesRegex(RuntimeError, "lost worker"):
+                background.check(self.path, self.engine)
+            log.emit.assert_called_once_with("review", self.path, inspection.REMOTE_CODE, "")
         self.assertNotIn(self.path, background.cache)
+
+    def test_closed_worker_suggests_resources_without_assuming_oom(self):
+        engine = object.__new__(scanner.Engine)
+        engine.sock = Mock()
+        engine.sock.recv.side_effect = [b"OK", b""]
+        self.assertEqual(engine.receive(), "OK")
+        with self.assertRaisesRegex(RuntimeError, r"worker stopped\. Check available memory, .*database.*log"):
+            engine.receive()
 
     def test_prose_reference_is_not_a_command(self):
         for prose in (b"Manual curl(1) and eval() reference.",
@@ -257,6 +373,24 @@ class Coverage(unittest.TestCase):
                 with self.subTest(age=age):
                     self.engine.info["db_time"] = now - age
                     self.assertEqual(scan([self.path], Mock(), Counter()), expected)
+
+    def test_home_scan_advice_does_not_change_results_or_quick_scan(self):
+        import deception
+        scan = runpy.run_path(str(Path(__file__).with_name("hearthav")))["scan_paths"]
+        home = self.path.parent
+        with patch.object(scanner, "Engine") as factory, patch.object(scanner, "HOME", home), \
+                patch.object(scanner, "desktop_dirs", return_value=[self.path]):
+            factory.return_value.__enter__.return_value = self.engine
+            for targets, advice in (([home], True), ([self.path], False), ([], False)):
+                with self.subTest(targets=targets), patch("builtins.print") as output:
+                    counts = Counter()
+                    self.assertEqual(scan(targets, Mock(), counts), 0)
+                    self.assertEqual(counts, {"checked": 1})
+                    lines = [c.args[0] for c in output.call_args_list]
+                    self.assertEqual(deception.HOME_SCAN_NOTICE in lines, advice)
+                    self.assertTrue(lines[-1].startswith("Checked 1 file · 0 signature hits"))
+            self.assertTrue(scanner.covers_home([home.parent]))
+            self.assertFalse(scanner.covers_home([home / "Documents"]))
 
 
 if __name__ == "__main__":

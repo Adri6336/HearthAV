@@ -160,7 +160,7 @@ class Platform(unittest.TestCase):
         with patch.object(notify,"send",side_effect=[False,True]) as send:
             for i in range(3):
                 notify.alarms(cursor,dict(healthy=True,checked_at=100,platform=p),
-                              dict(pid=7,updated=100,started=100,audit=dict(valid=True)),101+i)
+                              dict(pid=7,updated=100,started=100,phase="Loading signatures",audit=dict(valid=True)),101+i)
             self.assertEqual(send.call_count,2)
             self.assertTrue(send.call_args.args[0])
             self.assertEqual(cursor["platform_critical"],99)

@@ -371,10 +371,11 @@ class Activity(Fixture):
     def test_relay_retry_and_prior_incident(self):
         cursor = {}
         health = {"healthy":True,"checked_at":2000,"last_incident":{"time":1500}}
-        status = {"pid":10,"updated":2000,"started":1950,"audit":{"valid":True}}
+        status = {"pid":10,"updated":2000,"started":1950,"phase":"Loading signatures","audit":{"valid":True}}
         with patch.object(notify, "send", return_value=False) as send:
             notify.alarms(cursor,health,status,2000)
             self.assertTrue(send.call_args.args[0])
+            self.assertEqual(send.call_args.args[1], "Earlier protection failure")
             self.assertNotIn("incident",cursor)
         with patch.object(notify, "send", return_value=True) as send:
             notify.alarms(cursor,health,status,2001)

@@ -64,6 +64,18 @@ def packages(scanner, count):
             raise RuntimeError(f"Only {taken} eligible files in {group}")
 
 
+def blocks(scanner, per_group, count):
+    """Extend the same sorted selection without repeating any previous file content."""
+    seen = set()
+    expected = Counter({group: per_group for group in GROUPS})
+    for n in range(1, count + 1):
+        block = [row for row in packages(scanner, n * per_group) if row[-1] not in seen]
+        if Counter(row[0] for row in block) != expected:
+            raise RuntimeError("Unexpected cross-group duplication or file drift")
+        seen.update(row[-1] for row in block)
+        yield block
+
+
 def zipped(name, data):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
@@ -93,18 +105,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[2] / "HearthAV")
     parser.add_argument("--per-group", type=int, default=150)
-    parser.add_argument("--holdout", action="store_true", help="Use the next disjoint block per group.")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--holdout", action="store_true", help="Use the second disjoint block per group.")
+    selection.add_argument("--replication", action="store_true", help="Use the third disjoint block per group.")
     args = parser.parse_args()
     if not os.geteuid() or args.per_group < 1:
         parser.error("Use an ordinary account and a positive group size.")
     sys.path.insert(0, str(args.source.resolve(strict=True)))
     import scanner
-    corpus = list(packages(scanner, args.per_group * (2 if args.holdout else 1)))
-    if args.holdout:
-        first = {digest for _, _, _, digest in packages(scanner, args.per_group)}
-        corpus = [row for row in corpus if row[-1] not in first]
-        if len(corpus) != args.per_group * len(GROUPS):
-            raise RuntimeError("Unexpected cross-group duplication or file drift")
+    index = 3 if args.replication else 2 if args.holdout else 1
+    corpus = list(blocks(scanner, args.per_group, index))[-1]
     report = {"groups": {}, "reasons": Counter()}
     fingerprint = hashlib.sha256()
     times = []

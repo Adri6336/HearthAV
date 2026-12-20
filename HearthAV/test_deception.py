@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Unit and live Linux integration tests for Kerckhoffs-secure deception and
-statistical major-alert thresholds."""
+"""Synthetic scoring examples and local Linux trap integration checks.
+
+These controls verify configured decisions. They cannot establish detection
+accuracy or estimate a false alarm rate on operational devices.
+"""
 import math
 import os
 from pathlib import Path
@@ -24,7 +27,7 @@ import portable
 
 
 class StatisticalEngineTests(unittest.TestCase):
-    def test_exact_statistical_primitives(self):
+    def test_scoring_formula_examples(self):
         # Hypergeometric: N=10, K=3, n=4, P(X>=3) = C(3,3)*C(7,1)/C(10,4) = 7/210 = 1/30
         p_hyp = deception.hypergeometric_tail_p(10, 3, 4, 3)
         self.assertAlmostEqual(p_hyp, 7.0 / 210.0, places=9)
@@ -40,7 +43,7 @@ class StatisticalEngineTests(unittest.TestCase):
         p_fish = deception.fisher_combined_p([math.exp(-3.0), math.exp(-3.0)])
         self.assertAlmostEqual(p_fish, 7.0 * math.exp(-6.0), places=9)
 
-        # Bayesian posterior increases monotonically with LLR
+        # The display transform increases with its input.
         p_low = deception.bayesian_posterior(0.0)
         p_mid = deception.bayesian_posterior(5.0)
         p_high = deception.bayesian_posterior(10.0)
@@ -48,7 +51,7 @@ class StatisticalEngineTests(unittest.TestCase):
         self.assertLess(p_low, p_mid)
         self.assertGreater(p_high, 0.99)
 
-        # ReAct cadence detects tight automated loops but ignores sporadic human spacing
+        # Regular and irregular timing fixtures have different configured bonuses.
         fast_bonus, _ = deception.react_cadence_llr([100.0, 100.4, 100.8, 101.1])
         react_bonus, _ = deception.react_cadence_llr([100.0, 105.0, 110.2, 115.1, 120.0])
         human_bonus, _ = deception.react_cadence_llr([100.0, 102.0, 148.0, 151.0])
@@ -56,7 +59,7 @@ class StatisticalEngineTests(unittest.TestCase):
         self.assertGreater(react_bonus, 1.0)
         self.assertEqual(human_bonus, 0.0)
 
-    def test_benign_human_usage_never_triggers_major_alert(self):
+    def test_ten_daily_interactive_lookups_remain_below_threshold(self):
         eng = deception.EvidenceEngine(sensitivity="balanced")
         t = 1000.0
         # 10 separate normal interactive human reads of single old documents over days
@@ -71,7 +74,7 @@ class StatisticalEngineTests(unittest.TestCase):
             )
             self.assertFalse(dec["major"], dec)
             self.assertFalse(dec["emit_major"], dec)
-        # Martingale stays at 0.0 because p0 = 0.50 has negative drift under epsilon=0.7
+        # The running term stays at its floor in this sparse control.
         self.assertEqual(eng.martingale_log, 0.0)
 
     def test_single_accidental_interactive_cred_read_is_advisory_only(self):
@@ -98,7 +101,7 @@ class StatisticalEngineTests(unittest.TestCase):
             )
             self.assertFalse(rep["major"])
 
-    def test_slow_multi_pillar_whitebox_apt_triggers_major_alert(self):
+    def test_two_signal_categories_four_hours_apart_trigger_major_alert(self):
         eng = deception.EvidenceEngine(sensitivity="balanced")
         # Stage 1: Untainted credential decoy read at t=0 (sub-threshold alone)
         d1 = eng.record(
@@ -110,7 +113,7 @@ class StatisticalEngineTests(unittest.TestCase):
             tainted=False,
         )
         self.assertFalse(d1["major"])
-        # Stage 2: 4 hours later, AI APT runs anti-AV meta-recon probe -> crosses SPRT / Fisher!
+        # The second synthetic category arrives four hours later.
         d2 = eng.record(
             deception.PILLAR_META_RECON,
             1000.0 + 4 * 3600.0,
@@ -187,6 +190,21 @@ class LiveTrapAndPackagingTests(unittest.TestCase):
         for phrase in ("disconnect", "full", "offline scan"):
             self.assertIn(phrase, guidance.lower())
             self.assertIn(phrase, deception.MAJOR_ALERT.lower())
+        for phrase in ("clean device", "can trigger", "identify the reader", "confirm compromise"):
+            self.assertIn(phrase, guidance.lower())
+
+    def test_document_guidance_separates_observed_access_from_attribution(self):
+        guidance = audit.kernel_guidance("deception.cold_sweep")
+        for phrase in ("indexing", "backup", "scan", "disconnect", "offline scan", "major alert"):
+            self.assertIn(phrase, guidance.lower())
+        for phrase in ("identify the reader", "confirm compromise"):
+            self.assertIn(phrase, guidance.lower())
+        self.assertNotEqual(guidance, audit.kernel_guidance("deception.canary_mutation"))
+
+    def test_critical_notice_keeps_the_precautions_and_names_ordinary_bulk_reads(self):
+        for phrase in ("major alert threshold", "network", "activity", "indexing", "backups",
+                       "keep flagged files closed", "full scan", "offline scan", "trusted recovery media"):
+            self.assertIn(phrase, deception.MAJOR_NOTICE.lower())
 
     def test_provision_anti_fingerprinting_and_cleanup(self):
         # Create an existing user document to test organic naming + non-overwrite
@@ -275,6 +293,57 @@ class LiveTrapAndPackagingTests(unittest.TestCase):
             mgr.poll(time.monotonic())
         self.assertIn("deception.active_trap", [r for _, _, _, r in emitted])
 
+    def manager(self):
+        manager = deception.DeceptionManager(lambda *a, **kw: None, home=self.home,
+                                            state_dir=self.state, active_sockets=False)
+        self.addCleanup(manager.close)
+        return manager
+
+    def test_cold_names_use_filesystem_bytes_including_legacy_encodings(self):
+        paths = []
+        old = time.time() - 60 * 86400
+        for name in (os.fsdecode(b"notes-\xE9"), "notes-é"):
+            path = self.home / "Documents" / name / (name + ".txt")
+            path.parent.mkdir()
+            path.write_bytes(b"ordinary document\n" * 80)
+            os.utime(path, (old, old))
+            paths.append(str(path))
+        mgr = self.manager()
+        self.assertEqual(mgr.refresh_cold_pool(time.monotonic(), force=True), 2)
+        self.assertEqual(set(mgr.armed_cold), set(paths))
+        for field in ("target_id", "dir_id"):
+            self.assertEqual(len({meta[field] for meta in mgr.armed_cold.values()}), 2)
+        self.assertNotIn("notes-", str(mgr.summary()))
+
+    def test_registered_legacy_name_remains_watched(self):
+        marker = self.home / os.fsdecode(b"retired-\xE9")
+        marker.write_bytes(b"inert retired record")
+        marker.chmod(0o600)
+        deception.retire_credential(marker, state_dir=self.state)
+        mgr = self.manager()
+        self.assertEqual(mgr.summary()["zombie_credentials"], 1)
+        self.assertNotIn("retired-", str(mgr.summary()))
+
+    def test_full_pool_skips_ranking_but_fills_a_later_vacancy(self):
+        mgr = self.manager()
+        old = time.time() - 60 * 86400
+        for n in range(deception.MAX_COLD_REAL + 1):
+            path = self.home / "Documents" / f"record-{n}.txt"
+            path.write_bytes(b"ordinary document\n" * 80)
+            os.utime(path, (old, old))
+        now = time.monotonic()
+        self.assertEqual(mgr.refresh_cold_pool(now, force=True), deception.MAX_COLD_REAL)
+        spare, = set(mgr.cold_candidates) - set(mgr.armed_cold)
+        with patch.object(deception.hmac, "new", wraps=deception.hmac.new) as rank:
+            self.assertEqual(mgr.refresh_cold_pool(now + 61), deception.MAX_COLD_REAL)
+            self.assertEqual(rank.call_count, 0)
+        self.assertEqual(mgr.last_cold_rearm, now + 61)
+        old_path, old_meta = next(iter(mgr.armed_cold.items()))
+        mgr._handle_inotify_event(old_meta["wd"], deception.IN_IGNORED, now + 62)
+        self.assertNotIn(old_path, mgr.armed_cold)
+        self.assertEqual(mgr.refresh_cold_pool(now + 122), deception.MAX_COLD_REAL)
+        self.assertIn(spare, mgr.armed_cold)
+
     def test_cold_real_file_dark_space_arming_and_retire_zombie_key(self):
         # Create organic real files aged 60 days in two separate subdirectories
         old_ts = time.time() - 60 * 86400
@@ -307,7 +376,7 @@ class LiveTrapAndPackagingTests(unittest.TestCase):
         self.assertEqual(armed, 2)
         self.assertEqual(mgr.summary()["zombie_credentials"], 1)
 
-        # Simulate headless/idle AI APT reading both armed cold files across two dirs
+        # Read both selected documents with the interactive seat marked idle.
         with patch.object(deception, "_seat_recently_active", return_value=False), \
              patch.object(deception, "_attribute_open_path", return_value=(99999, "python3", True)):
             _ = f1.read_bytes()

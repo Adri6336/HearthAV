@@ -1,0 +1,154 @@
+{
+  "design": "I76 matched discovery parser replay in Mint partition 0. Independent runs on 97 baseline and 98 candidate probe-limit records. The 97 are a subset, so these are paired controls. Never pool them. Compare the same file descriptor, bytes, full non-probe findings, individual non-target limit diagnostics, stage-zero signals and all extracted view names, bytes and order. Use independent Python TAR header checks. No holdout data.",
+  "scope": "Only the incidental header check was replaced in each parser. The original build lacks a separate checksum helper. The new helper was made available only to the replacement check. Eighty-two original records had the marker. The initial parser only recorded the truncation reason. The later build separately records an unverified end and an invalid checksum.",
+  "panels": {
+    "strict_window": [
+      {
+        "arm": "candidate",
+        "changed": {
+          ".html/utf8_text": 24,
+          "gettext": 24,
+          "other/utf8_text": 13
+        },
+        "kept": {
+          ".html/utf8_text": 7,
+          "gettext": 12,
+          "other/has_nul": 1,
+          "other/utf8_text": 1
+        },
+        "kind": "comparison",
+        "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+        "retained_evidence": {
+          "binary": 1,
+          "control": 1,
+          "format": 7,
+          "numeric_field": 2,
+          "numeric_size": 4,
+          "space": 3,
+          "split": 3
+        },
+        "retired": {
+          "archive:tar_end_unverified": 61,
+          "archive:tar_header_checksum": 61,
+          "archive:tar_member_truncated": 61
+        },
+        "totals": {
+          "files": 98,
+          "other_findings": 1,
+          "partial_after": 37,
+          "signals": 0,
+          "views": 194
+        },
+        "trial_sha256": "3dc45dfaedf94055fb2501edc08fc23d2e9a376eb8411616e723ff48e565ae72"
+      },
+      {
+        "arm": "original",
+        "changed": {
+          ".html/utf8_text": 24,
+          "gettext": 24,
+          "other/utf8_text": 13
+        },
+        "kept": {
+          ".html/utf8_text": 7,
+          "gettext": 12,
+          "other/has_nul": 1,
+          "other/utf8_text": 1
+        },
+        "kind": "comparison",
+        "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+        "retained_evidence": {
+          "binary": 1,
+          "control": 1,
+          "format": 7,
+          "numeric_field": 2,
+          "numeric_size": 4,
+          "space": 3,
+          "split": 3
+        },
+        "retired": {
+          "archive:tar_member_truncated": 61
+        },
+        "totals": {
+          "files": 97,
+          "other_findings": 0,
+          "partial_after": 36,
+          "signals": 0,
+          "views": 67
+        },
+        "trial_sha256": "c07766b76d93f6fbdbc4f47c1d030b0e06c37d0545d8f5d0867011ecbb35aff5"
+      }
+    ],
+    "complete_characters": [
+      {
+        "arm": "candidate",
+        "changed": {
+          ".html/utf8_text": 28,
+          "gettext": 26,
+          "other/utf8_text": 13
+        },
+        "kept": {
+          ".html/utf8_text": 3,
+          "gettext": 10,
+          "other/has_nul": 1,
+          "other/utf8_text": 1
+        },
+        "kind": "comparison",
+        "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+        "retained_evidence": {
+          "binary": 1,
+          "control": 1,
+          "format": 7,
+          "numeric_field": 2,
+          "numeric_size": 4
+        },
+        "retired": {
+          "archive:tar_end_unverified": 67,
+          "archive:tar_header_checksum": 67,
+          "archive:tar_member_truncated": 67
+        },
+        "totals": {
+          "files": 98,
+          "other_findings": 1,
+          "partial_after": 31,
+          "signals": 0,
+          "views": 194
+        },
+        "trial_sha256": "c3ad17254ad4d52ef1713d12a10fcad09a82a7250bc90f90bdf96857affa47d8"
+      },
+      {
+        "arm": "original",
+        "changed": {
+          ".html/utf8_text": 28,
+          "gettext": 26,
+          "other/utf8_text": 13
+        },
+        "kept": {
+          ".html/utf8_text": 3,
+          "gettext": 10,
+          "other/has_nul": 1,
+          "other/utf8_text": 1
+        },
+        "kind": "comparison",
+        "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+        "retained_evidence": {
+          "binary": 1,
+          "control": 1,
+          "format": 7,
+          "numeric_field": 2,
+          "numeric_size": 4
+        },
+        "retired": {
+          "archive:tar_member_truncated": 67
+        },
+        "totals": {
+          "files": 97,
+          "other_findings": 0,
+          "partial_after": 30,
+          "signals": 0,
+          "views": 67
+        },
+        "trial_sha256": "e26c2f66b553225ba73cc6bb4e692af3a8ebdcee0d8c146da804a54700573ae5"
+      }
+    ]
+  }
+}

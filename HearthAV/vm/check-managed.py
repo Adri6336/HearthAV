@@ -322,7 +322,8 @@ def prepare(base, guest, args):
     SHIELD["stage"](base, guest)
     work = base/"src"
     work.mkdir()
-    for pattern in ("*.py", "engine.c", "shield.c", "build.sh", "hearthav", "LICENSE"):
+    for pattern in ("*.py", "engine.c", "shield.c", "build.sh", "hearthav", "LICENSE",
+                    "build-hearthshell.sh", "hs_*.c", "hs_*.h"):
         for source in ROOT.glob(pattern):
             shutil.copy(source, work/source.name)
     shutil.copytree(ROOT/"system", work/"system")
@@ -349,7 +350,7 @@ def prepare(base, guest, args):
         # CPU emulation can take several minutes to load the real definitions.
         # Change only cold loading deadlines in this private test package.
         for name, before, after in (
-            ("scanner.py", "self.sock.settimeout(120)", "self.sock.settimeout(900)"),
+            ("scanner.py", "startup_timeout=120", "startup_timeout=900"),
             ("monitor.py", "self.worker.last_progress > 180", "self.worker.last_progress > 960"),
         ):
             src = work/name

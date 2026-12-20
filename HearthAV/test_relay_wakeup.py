@@ -1,8 +1,10 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """Local relay wakeups, without desktop notifications or real response jobs."""
+from contextlib import closing
 import json
 import os
+import sqlite3
 from pathlib import Path
 import sys
 import tempfile
@@ -21,7 +23,7 @@ class Wakeup(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.state = Path(temp.name)
-        paths = patch.multiple(notify, STATE=self.state, CURSOR=self.state / "relay.json", job=None)
+        paths = patch.multiple(notify, STATE=self.state, CURSOR=self.state / "relay.json", job=None, job_history=None)
         paths.start()
         self.addCleanup(paths.stop)
 
@@ -138,7 +140,15 @@ class Wakeup(unittest.TestCase):
 
     def test_status_hint_cannot_authorize_a_response(self):
         now = int(time.time())
-        self.publish(request_id=7, audit={"valid": True}, pid=9, updated=now, started=now)
+        history = self.state / "history.sqlite"
+        history.touch(mode=0o600)
+        with closing(sqlite3.connect(history)) as db, db:
+            db.execute("CREATE TABLE events(id INTEGER PRIMARY KEY, level TEXT)")
+            db.execute("CREATE TABLE responses(event_id INTEGER PRIMARY KEY, claimed INTEGER)")
+            db.execute("INSERT INTO events VALUES(7, 'match')")
+            db.execute("INSERT INTO responses VALUES(7, 0)")
+        self.publish(request_id=7, audit={"valid": True}, pid=9, updated=now, started=now,
+                     phase="Monitoring", engine="test", db_time=now, protections={"auto_quarantine": True})
         ready = dict(healthy=True, checked_at=now, unit_checks_pending=False)
         health = [dict(ready, unit_checks_pending=True), ready, ready, ready]
         with patch.object(notify.guard, "health", side_effect=health) as check, \

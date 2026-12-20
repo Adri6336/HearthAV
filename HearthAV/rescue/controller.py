@@ -130,7 +130,13 @@ class Session:
         self.inputs = {}
 
     def send(self, event, **data):
-        self.ui.stdin.write(scan.encode(dict(event=event, **data))+b"\n")
+        # The UI pipe is unbuffered. A short write can split even one report.
+        pending = memoryview(scan.encode(dict(event=event, **data)) + b"\n")
+        while pending:
+            count = self.ui.stdin.write(pending)
+            if type(count) is not int or not 0 < count <= len(pending):
+                raise BrokenPipeError("Offline report delivery interrupted")
+            pending = pending[count:]
         self.ui.stdin.flush()
 
     def read(self):
@@ -176,12 +182,11 @@ class Session:
                 reference = json.loads((HERE/"reference.json").read_bytes())
                 installed = json.loads((HERE/"sources.json").read_bytes())
                 self.stats = RescueWalk(channels, self, reference, installed)
-                if not -3600 <= time.time() - self.info["db_time"] <= 72*3600:
-                    self.stats.record("gaps", "definitions", "Database age exceeds 72 hours or clock is incorrect")
+                self.stats.track_definitions(self.info, workers)
                 if tuple(map(int, self.info["engine"].split(".")[:2])) < (1, 5):
                     self.stats.record("gaps", "engine", "ClamAV LTS lacks the 1.5 nested-layer review callback.")
                 self.send("scanning", scanner=self.info)
-                folder = Path(scope.enter_context(tempfile.TemporaryDirectory(dir="/run")))
+                folder = scan.scan_folder(scope, "/run")
                 fd = scan.mount(scope, "root", mapped, dev, folder)
                 scope.enter_context(workers.pop_all())
                 self.stats.run(fd)
@@ -210,8 +215,9 @@ class Session:
                    request=self.destination[0] if self.destination else secrets.token_hex(16),
                    scope="One selected ext4 volume. Paths and indicators are untrusted.",
                    started_utc=started, finished_utc=scan.timestamp(), **result)
-        self.doc = scan.encode(doc) + b"\n"
-        self.send("result", doc=reports.decode(self.doc, doc["request"]))
+        raw = scan.encode(doc) + b"\n"
+        self.send("result", doc=reports.decode(raw, doc["request"]))
+        self.doc = raw
 
     def run(self):
         self.refresh()

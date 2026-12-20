@@ -1,7 +1,10 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """Automatic actions tested against disposable user files. No real process signals."""
+from contextlib import contextmanager, nullcontext
+import io
 from pathlib import Path
+import signal
 import os
 import sqlite3
 import tempfile
@@ -66,6 +69,40 @@ class Responses(unittest.TestCase):
         worker.responder = self.log
         worker.check(self.path, self.engine)
         return worker.request_id
+
+    def test_prior_unclaimed_match_gets_a_new_wakeup_after_newer_request(self):
+        earlier = self.path.with_name("earlier")
+        later = self.path.with_name("later")
+        for path in (earlier, later):
+            path.write_bytes(b"inert")
+            path.chmod(0o600)
+            self.log.emit("match", path, self.rule, self.sha)
+        self.path = later
+        cursor = self.live_check()
+        self.assertGreater(cursor, self.ident)
+        for ident in r.pending(self.log, r.LIMIT):
+            r.handle(self.log, self.engine, ident)
+        self.assertFalse(r.pending(self.log, r.LIMIT))
+        self.path = earlier
+        self.assertFalse(r.request(self.log, earlier, self.sha, self.rule, self.config))
+        self.assertFalse(r.pending(self.log, r.LIMIT))
+        current = self.live_check()
+        self.assertGreater(current, cursor)
+        self.assertFalse(self.live_check())
+        self.assertEqual(r.pending(self.log, r.LIMIT), [current])
+        r.handle(self.log, self.engine, current)
+        self.assertTrue(self.log.integrity()["valid"])
+        self.assertFalse(earlier.exists())
+        self.assertEqual(len(list(vault.items())), 3)
+
+    def test_publication_cannot_retreat_after_out_of_order_completions(self):
+        worker = monitor.Scans(None, self.log.emit)
+        worker.settings = self.config
+        worker.responder = self.log
+        with patch.object(r, "request", side_effect=(7, 4, 0, 10)):
+            for expected in (7, 7, 7, 10):
+                worker.check(self.path, self.engine)
+                self.assertEqual(worker.request_id, expected)
 
     def test_expired_match_needs_a_new_live_scan(self):
         later = self.log.recent()[0][0] + r.TTL + 1
@@ -170,9 +207,9 @@ class Responses(unittest.TestCase):
         add = r.ledger.add
         def fail(db, action, *args, **kwargs):
             add(db, action, *args, **kwargs)
-            if action == "quarantined":
+            if action in ("quarantined", "quarantine_failed"):
                 raise sqlite3.OperationalError("simulated failure")
-        with patch.object(r.ledger, "add", side_effect=fail), self.assertRaises(sqlite3.OperationalError):
+        with patch.object(r.ledger, "add", side_effect=fail), self.assertRaisesRegex(RuntimeError, "moved to quarantine"):
             vault.isolate(self.path, self.sha)
         self.assertFalse(self.path.exists())
         key, _ = next(vault.items())
@@ -325,118 +362,170 @@ class Responses(unittest.TestCase):
             pause.assert_not_called()
         self.assertTrue(self.path.exists())
 
-    def test_daily_engine_eligible_with_pause_process(self):
-        now = int(time.time())
-        self.config.update(pause_process=True, auto_quarantine=True)
-        p.save(self.config, self.log)
-        with self.log.db:
-            self.log.db.execute("UPDATE responses SET policy=?", (r.ledger.digest(self.config),))
-        class FakeDaily:
-            info = {"db_time": now, "database": 42}
-            db = ("stable",)
-            proc = SimpleNamespace(poll=lambda: None)
-            sock = SimpleNamespace(fileno=lambda: 5)
-            supports = lambda self_, sha, reason: True
-            current = lambda self_: None
-            scan = lambda self_, fd: ("match", self.rule)
-            __enter__ = lambda self_: self_
-            __exit__ = lambda *a: None
-        fake_daily = FakeDaily()
-        health = dict(healthy=True, unit_checks_pending=False, checked_at=now)
-        monitor_status = dict(pid=123, updated=now, engine="1.5.5", db_time=now, database=42,
-                              protections=self.config, audit=dict(valid=True))
-        with patch.object(notify, "MANAGED", True), \
-             patch.object(notify, "load", return_value=monitor_status), \
-             patch.object(guard, "health", return_value=health), \
-             patch.object(guard, "verify", return_value=dict(ok=True, manifest="ok")), \
-             patch.object(guard, "managed_generation", return_value=None), \
-             patch.object(scanner, "database_stamp", return_value=("stable",)), \
-             patch.object(scanner, "daily_candidate", return_value=True), \
-             patch.object(scanner, "DailyEngine", return_value=fake_daily) as daily_cls, \
-             patch.object(scanner, "Engine", side_effect=AssertionError("Should use DailyEngine")):
-            with r.OnDemand() as od:
-                r.handle(self.log, od, self.ident)
-            daily_cls.assert_called_once()
-        self.assertFalse(self.path.exists())
+    def test_incomplete_independent_result_prevents_actions(self):
+        path, ident = self.queue_native(True)
+        sha = scanner.hashlib.sha256(path.read_bytes()).hexdigest()
+        for gap in (("error", "I/O"), ("limit", "limit"), ("review", "Result / incomplete: coverage")):
+            hits = [("match", self.rule), gap]
+            with self.subTest(gap=gap), patch.object(scanner, "inspect_file",
+                     return_value=(hits, sha, scanner.stamp(path.stat()))), \
+                 patch.object(r, "pause_matching", return_value=nullcontext(0)) as pause, \
+                 self.assertRaisesRegex(ValueError, "Independent scan"):
+                r.handle(self.log, self.engine, ident)
+            pause.assert_not_called()
+            self.assertTrue(path.exists())
+        self.assertEqual(r.pending(self.log, r.LIMIT), [ident])
 
-    def test_keep_paused_and_terminate_on_confirm(self):
-        import contextlib
-        import io
-        import signal as sig
-        for mode, expected_sig in (("keep_paused", None), ("terminate_on_confirm", sig.SIGKILL)):
-            with self.subTest(mode=mode):
-                sent = []
-                control = io.BytesIO()
-                proc = SimpleNamespace(name="99999")
-                with patch.object(Path, "iterdir", return_value=[proc]), \
-                     patch.object(r, "same_image", return_value=True), \
-                     patch.object(r, "eligible_image", return_value=True), \
-                     patch.object(os, "pidfd_open", return_value=77, create=True), \
-                     patch.object(os, "close"), \
-                     patch.object(r, "watchdog", return_value=contextlib.nullcontext(control)), \
-                     patch.object(sig, "pidfd_send_signal", side_effect=lambda fd, s: sent.append((fd, s)), create=True):
-                    with r.pause_matching(self.path, self.path.stat(), **{mode: True}) as count:
-                        self.assertEqual(count, 1)
-                self.assertEqual(sent[0], (77, sig.SIGSTOP))
-                if expected_sig is None:
-                    self.assertEqual(len(sent), 1)
-                else:
-                    self.assertEqual(sent[1:], [(77, expected_sig)])
-                self.assertTrue(control.getvalue().endswith(r.resume.DONE))
-        # On failure inside context, fail-safe still resumes via SIGCONT
+    def test_expiry_during_verification_and_vault_preparation(self):
+        original = r.confirm
+        for failure_at in (1, 2):
+            count = 0
+            self.engine.info["db_time"] = time.time()
+
+            def expire(*args):
+                nonlocal count
+                original(*args)
+                count += 1
+                if count == failure_at:
+                    self.engine.info["db_time"] = 0
+
+            with self.subTest(failure_at=failure_at), patch.object(r, "confirm", side_effect=expire), \
+                 self.assertRaisesRegex(ValueError, "Stale definitions"):
+                r.handle(self.log, self.engine, self.ident)
+            self.assertEqual(count, failure_at)
+            self.assertTrue(self.path.exists())
+            self.assertEqual(list(vault.items()), [])
+            self.assertTrue(self.log.integrity()["valid"])
+
+    @contextmanager
+    def fake_images(self, count=1, fail_resume=False):
         sent = []
         control = io.BytesIO()
-        proc = SimpleNamespace(name="99999")
-        with patch.object(Path, "iterdir", return_value=[proc]), \
+        procs = [SimpleNamespace(name=str(10_000_000 + i)) for i in range(count)]
+
+        def send(fd, sig):
+            sent.append((fd, sig))
+            if fail_resume and sig == signal.SIGCONT and fd == sent[0][0]:
+                raise PermissionError("mock resume failure")
+
+        with patch.object(Path, "iterdir", return_value=procs), \
              patch.object(r, "same_image", return_value=True), \
              patch.object(r, "eligible_image", return_value=True), \
-             patch.object(os, "pidfd_open", return_value=77, create=True), \
-             patch.object(os, "close"), \
-             patch.object(r, "watchdog", return_value=contextlib.nullcontext(control)), \
-             patch.object(sig, "pidfd_send_signal", side_effect=lambda fd, s: sent.append((fd, s)), create=True):
-            with self.assertRaises(RuntimeError):
-                with r.pause_matching(self.path, self.path.stat(), terminate_on_confirm=True):
-                    raise RuntimeError("quarantine aborted")
-        self.assertEqual(sent, [(77, sig.SIGSTOP), (77, sig.SIGCONT)])
+             patch.object(os, "pidfd_open", side_effect=lambda pid: os.open("/dev/null", os.O_RDONLY), create=True), \
+             patch.object(r, "watchdog", return_value=nullcontext(control)), \
+             patch.object(signal, "pidfd_send_signal", side_effect=send, create=True), \
+             patch.object(time, "sleep") as wait:
+            yield sent, control, wait
 
-    def test_drain_retains_pause_on_confirmed_native_malware(self):
-        import contextlib
-        import io
-        import signal as sig
-        elf_path = self.path.with_name("fixture.elf")
-        elf_bytes = b"\x7fELF" + b"\x00" * 60
-        elf_path.write_bytes(elf_bytes)
-        elf_path.chmod(0o600)
-        sha = scanner.hashlib.sha256(elf_bytes).hexdigest()
-        self.config.update(pause_process=True, auto_quarantine=True)
+    def queue_native(self, quarantine):
+        path = self.path.with_name("fixture.elf")
+        data = b"\x7fELF" + b"\x00" * 60
+        path.write_bytes(data)
+        path.chmod(0o600)
+        sha = scanner.hashlib.sha256(data).hexdigest()
+        self.config.update(pause_process=True, auto_quarantine=quarantine)
         p.save(self.config, self.log)
         with self.log.db:
             self.log.db.execute("UPDATE responses SET claimed=1 WHERE event_id=?", (self.ident,))
-        self.log.emit("match", elf_path, self.rule, sha)
-        ident = r.request(self.log, elf_path, sha, self.rule, self.config,
-                          scan_tag=scanner.stamp(elf_path.stat()))
+        self.log.emit("match", path, self.rule, sha)
+        ident = r.request(self.log, path, sha, self.rule, self.config, scan_tag=scanner.stamp(path.stat()))
         self.assertGreater(ident, 0)
-        sent = []
-        control = io.BytesIO()
-        proc = SimpleNamespace(name="99998")
-        with patch.object(Path, "iterdir", return_value=[proc]), \
-             patch.object(r, "same_image", return_value=True), \
-             patch.object(r, "eligible_image", return_value=True), \
-             patch.object(os, "pidfd_open", return_value=88, create=True), \
-             patch.object(os, "close"), \
-             patch.object(r, "watchdog", return_value=contextlib.nullcontext(control)), \
-             patch.object(sig, "pidfd_send_signal", side_effect=lambda fd, s: sent.append((fd, s)), create=True):
-            rc = r.drain(self.log, self.engine, [ident])
-        self.assertEqual(rc, 0)
-        # Confirmed native malware is held paused (SIGSTOP only, never resumed with SIGCONT).
-        self.assertEqual(sent, [(88, sig.SIGSTOP)])
+        return path, ident
+
+    def actions(self):
+        return [row[0] for row in self.log.db.execute("SELECT action FROM activity ORDER BY seq")]
+
+    def lose_privacy_at(self, stage):
+        add = r.ledger.add
+
+        def interrupt(db, action, *args, **kwargs):
+            add(db, action, *args, **kwargs)
+            if action == stage:
+                events.STATE.chmod(0o755)
+
+        return patch.object(r.ledger, "add", side_effect=interrupt)
+
+    def test_history_change_during_request_preserves_previous_queue(self):
+        other = self.path.with_name("other")
+        other.write_bytes(self.path.read_bytes())
+        self.log.emit("match", other, self.rule, self.sha)
+        previous = self.log.integrity()
+        with self.lose_privacy_at("response_requested"), self.assertRaisesRegex(ValueError, "integrity"):
+            r.request(self.log, other, self.sha, self.rule, self.config, scan_tag=scanner.stamp(other.stat()))
+        self.assertFalse(self.log.trust_approvals)
+        events.STATE.chmod(0o700)
+        self.assertEqual(self.log.integrity(), previous)
+        self.assertEqual(r.pending(self.log, r.LIMIT), [self.ident])
+
+    def check_interrupted_claim(self, quarantine):
+        path, ident = self.queue_native(quarantine)
+        with self.lose_privacy_at("pause_requested"), self.fake_images() as (signals, _, _), \
+             self.assertRaisesRegex(ValueError, "integrity"):
+            r.handle(self.log, self.engine, ident)
+        self.assertEqual(signals, [])
+        self.assertNotIn("pause_requested", self.actions())
+        self.assertTrue(path.exists())
+        self.assertFalse(vault.VAULT.exists())
+        self.assertFalse(self.log.trust_approvals)
+        events.STATE.chmod(0o700)
+        self.assertEqual(r.pending(self.log, r.LIMIT), [ident])
+
+    def test_history_change_before_pause_only_claim(self):
+        self.check_interrupted_claim(False)
+
+    def test_history_change_before_combined_claim(self):
+        self.check_interrupted_claim(True)
+
+    def check_brief_pause(self, quarantine):
+        path, ident = self.queue_native(quarantine)
+        with self.fake_images() as (sent, control, wait):
+            self.assertEqual(r.drain(self.log, self.engine, [ident]), 0)
+        self.assertEqual(sent, [(sent[0][0], signal.SIGSTOP), (sent[0][0], signal.SIGCONT)])
+        wait.assert_called_once()
+        self.assertLessEqual(wait.call_args.args[0], r.PAUSE)
         self.assertTrue(control.getvalue().endswith(r.resume.DONE))
-        self.assertFalse(elf_path.exists())
-        actions = [row[0] for row in self.log.db.execute(
-            "SELECT action FROM activity ORDER BY seq ASC"
-        ).fetchall()]
-        self.assertIn("pause_retained", actions)
-        self.assertNotIn("pause_resumed", actions)
+        self.assertEqual(path.exists(), not quarantine)
+        self.assertIn("pause_resumed", self.actions())
+        self.assertNotIn("pause_retained", self.actions())
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_queue_resumes_after_quarantine(self):
+        self.check_brief_pause(True)
+
+    def test_queue_resumes_after_pause_only(self):
+        self.check_brief_pause(False)
+
+    def test_missing_atomic_move_api_skips_combined_job_without_a_pause(self):
+        path, ident = self.queue_native(True)
+        with self.fake_images() as (signals, _, _), patch.object(vault.ctypes, "CDLL", return_value=object()):
+            self.assertEqual(r.drain(self.log, self.engine, [ident]), 2)
+        self.assertEqual(signals, [])
+        self.assertTrue(path.exists())
+        self.assertIn("response_skipped", self.actions())
+        self.assertIn("pause_skipped", self.actions())
+        self.assertIsNone(self.log.db.execute("SELECT 1 FROM vault_proofs").fetchone())
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_failed_move_resumes_immediately(self):
+        path, ident = self.queue_native(True)
+        with self.fake_images() as (sent, control, wait), patch.object(vault, "move_once", side_effect=OSError):
+            self.assertEqual(r.drain(self.log, self.engine, [ident]), 2)
+        wait.assert_not_called()
+        self.assertEqual(sent, [(sent[0][0], signal.SIGSTOP), (sent[0][0], signal.SIGCONT)])
+        self.assertTrue(control.getvalue().endswith(r.resume.DONE))
+        self.assertIn("pause_resumed", self.actions())
+        self.assertTrue(path.exists())
+
+    def test_resume_failure_keeps_rescue_armed_and_tries_all_targets(self):
+        _, ident = self.queue_native(False)
+        with self.fake_images(2, fail_resume=True) as (sent, control, _):
+            self.assertEqual(r.drain(self.log, self.engine, [ident]), 2)
+        first, second = sent[0][0], sent[1][0]
+        self.assertEqual(sent, [(first, signal.SIGSTOP), (second, signal.SIGSTOP),
+                                (first, signal.SIGCONT), (second, signal.SIGCONT)])
+        self.assertEqual(control.getvalue(), b"\x00\x01")
+        self.assertIn("pause_unconfirmed", self.actions())
+        self.assertNotIn("pause_resumed", self.actions())
         self.assertTrue(self.log.integrity()["valid"])
 
 

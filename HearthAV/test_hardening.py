@@ -101,7 +101,7 @@ class Hardening(unittest.TestCase):
     def test_only_initial_checkpoint_deferred(self):
         health = dict(healthy=True, checked_at=100, unit_checks_pending=True)
         status = dict(
-            pid=1, started=100, updated=100, audit=dict(valid=False, issue="checkpoint_unavailable")
+            pid=17, started=100, updated=100, audit=dict(valid=False, issue="checkpoint_unavailable")
         )
         with patch.object(notify, "send", return_value=True) as send:
             notify.alarms({}, health, status, 105)

@@ -27,12 +27,16 @@ def main():
         home = Path(folder)/"home"
         work.mkdir()
         home.mkdir(mode=0o700)
-        for pattern in ("*.py", "*.c", "hs_*.h", "hearthav", "LICENSE", "build.sh", "build-shield.sh",
+        for pattern in ("*.py", "*.c", "hs_*.h", "hearthav", "LICENSE", "install.sh", "build.sh", "build-shield.sh",
                         "build-hearthshell.sh", "hearthav-offline-reader", "AUDIT.md", "PORTABLE.md"):
             for source in ROOT.glob(pattern):
                 shutil.copy(source, work/source.name)
         shutil.copytree(ROOT/"system", work/"system")
         shutil.copytree(ROOT/"core/system", work/"core/system")
+        # The local lifecycle and watchdog tests import these guest helpers.
+        (work/"vm").mkdir()
+        for helper in ("desktop_lifecycle.py", "race.py"):
+            shutil.copy(ROOT/"vm"/helper, work/"vm")
         # The cross-view interoperability suite imports the reference reader.
         reader = Path("research_offline_boot/blue/hearthboot_crossview.py")
         (work.parent/reader.parent).mkdir(parents=True)
@@ -48,7 +52,7 @@ def main():
         run("./build.sh", *headers)
         flags = ["-I"+headers[0]+"/usr/include", "-I"+headers[0]+"/usr/include/"+
                  subprocess.check_output(["cc", "-dumpmachine"], text=True).strip()] if headers else []
-        run("cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags, "test_engine.c",
+        run("cc", "-std=c11", "-O2", "-pthread", "-Wall", "-Wextra", "-Werror", *flags, "test_engine.c",
             "-l:libclamav.so.12" if headers else "-lclamav", "-o", "test-engine")
         native = subprocess.run(["./test-engine"], cwd=work, env=env)
         if native.returncode != 77:  # LTS 1.4 has no separate verdict field.

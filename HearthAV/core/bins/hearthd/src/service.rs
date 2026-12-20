@@ -1121,10 +1121,9 @@ pub(super) fn run() -> Result<()> {
             .ok_or("missing firewall")?
             .verify_managed()?;
     }
-    if host.coverage == "lsm"
-        && host.firewall.is_some()
-        && !host.plane.as_ref().is_some_and(Plane::udp_reporting)
-    {
+    let mut check_udp = host.coverage == "lsm" && host.firewall.is_some();
+    if check_udp && !host.plane.as_ref().is_some_and(Plane::udp_reporting) {
+        check_udp = false;
         host.notice("coverage.udp_reporting")?;
     }
     for (&id, z) in &host.zones {
@@ -1241,6 +1240,18 @@ pub(super) fn run() -> Result<()> {
             Err(_) => host.degrade_ledger(),
         }
         if checkpoint.elapsed() >= Duration::from_secs(2) {
+            // Use the existing checkpoint instead of polling between events.
+            // The counters are cumulative, so report at most once per generation.
+            if check_udp
+                && !host
+                    .plane
+                    .as_ref()
+                    .is_some_and(|p| p.delivery().is_ok_and(|d| !d.udp_loss_recorded()))
+            {
+                check_udp = false;
+                host.notice("coverage.udp_reporting")?;
+                dirty = true;
+            }
             ledger_limiter.flush(|uid, suppressed| {
                 dirty |= host.record_ledger(
                     "coverage.rate_limited",

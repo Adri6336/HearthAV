@@ -46,6 +46,14 @@ class HearthProbeDefaultIntegration(unittest.TestCase):
         ):
             self.assertIn(f"{guard.LIB}/{mod}", guard.SOURCES)
 
+    def test_summary_only_review_does_not_claim_observed_behavior(self):
+        reasons = hearthprobe._map_review_reasons({"detected": True, "signals": []})
+        self.assertEqual(reasons, [inspection.PROBE_CAPABILITY])
+        self.assertEqual(alert_rules.classify("review", reasons[0])[1], "probe.capability")
+        self.assertIn("file", reasons[0].lower())
+        self.assertNotIn("behavior graph", reasons[0].lower())
+        self.assertEqual(hearthprobe._map_review_reasons({"detected": False}), [])
+
     def test_default_scanner_catches_xor_obfuscation(self):
         inner = (
             b"import os, urllib.request\n"

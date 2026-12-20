@@ -1,0 +1,392 @@
+{
+  "controls": "The earlier setup includes the GTK route fix. The original installer could not complete. The final two states use a later candidate. All arms used the same ClamAV daily database. Reasons count findings and the groups count files.",
+  "design": "Seven private x86-64 KVM states and three matched earlier installations. 150 /usr/bin files and 150 /usr/lib Python files per state, 1 to 524288 bytes. Eligible files matched local package digests. SHA-256 content deduplication within each guest sample. Guest samples overlap. Includes scripts. No claim of benign ground truth, prevalence or safety.",
+  "harness_sha256": "3a5ce10eeb7335ac9aa5977942ff2e2b2f754e5e450d4d80747bf7d6b3c140a2",
+  "latest_per_guest": {
+    "bytes": 76271653,
+    "error": 0,
+    "files": 2100,
+    "incomplete": 0,
+    "match": 0,
+    "review": 24
+  },
+  "observations": [
+    {
+      "corpus_sha256": "2d28eecaf931da798a2e4e190f681759901ddaf841934301df6c90bf2d101a03",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "signatures": 3628218
+      },
+      "groups": {
+        "bin": {
+          "bytes": 8488943,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 3
+        },
+        "python": {
+          "bytes": 1997610,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 0
+        }
+      },
+      "platform": "Ubuntu 24.04.5",
+      "reasons": {
+        "Combines decoding with dynamic code execution": 1,
+        "Contains both decoding and dynamic execution indicators. Check how the program uses them.": 1,
+        "Unusual code loading with temporary paths or remote content": 1
+      },
+      "scanner_sha256": "786cce96134526364df70a29656730ba3849b88f87542d450a49be25f3605512",
+      "source": "890ce214d11f888c2ff691bff99f9620f2762ce3"
+    },
+    {
+      "corpus_sha256": "2d28eecaf931da798a2e4e190f681759901ddaf841934301df6c90bf2d101a03",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "signatures": 3628218
+      },
+      "groups": {
+        "bin": {
+          "bytes": 8488943,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 3
+        },
+        "python": {
+          "bytes": 1997610,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 0
+        }
+      },
+      "platform": "Ubuntu 24.04.5",
+      "reasons": {
+        "Combines decoding with dynamic code execution": 1,
+        "Contains both decoding and dynamic execution indicators. Check how the program uses them.": 1,
+        "Unusual code loading with temporary paths or remote content": 1
+      },
+      "scanner_sha256": "976043e5335a591e4a80a5bc6f93d69ee0e9145eb7922b88cf6f10697f9712d2",
+      "source": "7d3622bdc62ccc62a7f55ac9a66bedaeb83cc55d"
+    },
+    {
+      "corpus_sha256": "fc59a93b84cb2fb08b863b99cabd22e5f7ef47235c277e6510236ae4682dfd8a",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.4.6",
+        "landlock": 6,
+        "signatures": 3628218
+      },
+      "groups": {
+        "bin": {
+          "bytes": 10141574,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 1
+        },
+        "python": {
+          "bytes": 2325079,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 3
+        }
+      },
+      "platform": "Debian 13",
+      "reasons": {
+        "Deep binary or bytecode analysis detected raw syscalls, packing, or implant morphology": 1,
+        "References cloud instance metadata service and credential or token endpoints": 3
+      },
+      "scanner_sha256": "786cce96134526364df70a29656730ba3849b88f87542d450a49be25f3605512",
+      "source": "890ce214d11f888c2ff691bff99f9620f2762ce3"
+    },
+    {
+      "corpus_sha256": "fc59a93b84cb2fb08b863b99cabd22e5f7ef47235c277e6510236ae4682dfd8a",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.4.6",
+        "landlock": 6,
+        "signatures": 3628218
+      },
+      "groups": {
+        "bin": {
+          "bytes": 10141574,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 1
+        },
+        "python": {
+          "bytes": 2325079,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 3
+        }
+      },
+      "platform": "Debian 13",
+      "reasons": {
+        "Deep binary or bytecode analysis detected raw syscalls, packing, or implant morphology": 1,
+        "References cloud instance metadata service and credential or token endpoints": 3
+      },
+      "scanner_sha256": "976043e5335a591e4a80a5bc6f93d69ee0e9145eb7922b88cf6f10697f9712d2",
+      "source": "7d3622bdc62ccc62a7f55ac9a66bedaeb83cc55d"
+    },
+    {
+      "corpus_sha256": "60a7be6fc9527becd95a6c63650bbbf1690a77f0f11869b5ab183ae84aed8f6a",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.4.7",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "groups": {
+        "bin": {
+          "bytes": 8759781,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 0
+        },
+        "python": {
+          "bytes": 1545752,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 3
+        }
+      },
+      "platform": "Fedora 45 Cloud",
+      "reasons": {
+        "References cloud instance metadata service and credential or token endpoints": 3
+      },
+      "scanner_sha256": "786cce96134526364df70a29656730ba3849b88f87542d450a49be25f3605512",
+      "source": "890ce214d11f888c2ff691bff99f9620f2762ce3"
+    },
+    {
+      "corpus_sha256": "60a7be6fc9527becd95a6c63650bbbf1690a77f0f11869b5ab183ae84aed8f6a",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.4.7",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "groups": {
+        "bin": {
+          "bytes": 8759781,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 0
+        },
+        "python": {
+          "bytes": 1545752,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 3
+        }
+      },
+      "platform": "Fedora 45 Cloud",
+      "reasons": {
+        "References cloud instance metadata service and credential or token endpoints": 3
+      },
+      "scanner_sha256": "976043e5335a591e4a80a5bc6f93d69ee0e9145eb7922b88cf6f10697f9712d2",
+      "source": "7d3622bdc62ccc62a7f55ac9a66bedaeb83cc55d"
+    },
+    {
+      "corpus_sha256": "f39f1784b3a34dc545d095aa36a6a9be29359c5fc0839bd9b3b48418341df5e1",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "signatures": 3628218
+      },
+      "groups": {
+        "bin": {
+          "bytes": 8397530,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 3
+        },
+        "python": {
+          "bytes": 2265482,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 1
+        }
+      },
+      "platform": "Ubuntu 22.04.5 HWE",
+      "reasons": {
+        "Combines decoding with dynamic code execution": 1,
+        "Contains both decoding and dynamic execution indicators. Check how the program uses them.": 1,
+        "Deep binary or bytecode analysis detected raw syscalls, packing, or implant morphology": 1,
+        "References cloud instance metadata service and credential or token endpoints": 1
+      },
+      "scanner_sha256": "976043e5335a591e4a80a5bc6f93d69ee0e9145eb7922b88cf6f10697f9712d2",
+      "source": "7d3622bdc62ccc62a7f55ac9a66bedaeb83cc55d"
+    },
+    {
+      "corpus_sha256": "15f534bf252781f6660f07a2e47c88e635cc442d86e622b612157f864aedaa38",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 8,
+        "signatures": 3628218
+      },
+      "groups": {
+        "bin": {
+          "bytes": 8475998,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 2
+        },
+        "python": {
+          "bytes": 2013537,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 1
+        }
+      },
+      "platform": "Ubuntu 26.04.1",
+      "reasons": {
+        "Combines decoding with dynamic code execution": 1,
+        "Contains both decoding and dynamic execution indicators. Check how the program uses them.": 1,
+        "Unusual code loading with temporary paths or remote content": 1
+      },
+      "scanner_sha256": "976043e5335a591e4a80a5bc6f93d69ee0e9145eb7922b88cf6f10697f9712d2",
+      "source": "7d3622bdc62ccc62a7f55ac9a66bedaeb83cc55d"
+    },
+    {
+      "corpus_sha256": "c1fdc3f105c096bf77542497156084ad1b3ade99379fdd51da10b5bb546a2498",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.4.6",
+        "landlock": 6,
+        "signatures": 3628218
+      },
+      "groups": {
+        "bin": {
+          "bytes": 7636406,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 0
+        },
+        "python": {
+          "bytes": 1284327,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 5
+        }
+      },
+      "platform": "Rocky 10.3 with EPEL",
+      "reasons": {
+        "Combines decoding with dynamic code execution": 1,
+        "HearthProbe flagged this file for review. Check its source and expected purpose.": 1,
+        "References cloud instance metadata service and credential or token endpoints": 3
+      },
+      "scanner_sha256": "7cf4fc3c1dd2f6da75cc125c2bde3e67e75bb68c914446c084ae335357bc5064",
+      "source": "2489f24831fda1eaf1cfe53daea4215dd390316f"
+    },
+    {
+      "corpus_sha256": "c3c1bbb06b6d0474502c8c72587806a1b5d31269bc0c9f6e8ddb40803718db79",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.4.6",
+        "landlock": 6,
+        "signatures": 3628218
+      },
+      "groups": {
+        "bin": {
+          "bytes": 10231589,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 1
+        },
+        "python": {
+          "bytes": 2708045,
+          "error": 0,
+          "files": 150,
+          "incomplete": 0,
+          "match": 0,
+          "review": 1
+        }
+      },
+      "platform": "Debian 13.8 upgraded from 12",
+      "reasons": {
+        "References cloud instance metadata service and credential or token endpoints": 1,
+        "Unusual binary or bytecode patterns. Check the program against a trusted copy.": 1
+      },
+      "scanner_sha256": "7cf4fc3c1dd2f6da75cc125c2bde3e67e75bb68c914446c084ae335357bc5064",
+      "source": "2489f24831fda1eaf1cfe53daea4215dd390316f"
+    }
+  ],
+  "pairs_equal": {
+    "Debian 13": {
+      "corpus_sha256": true,
+      "engine": true,
+      "flagged_package_files": true,
+      "groups": true,
+      "reasons": true
+    },
+    "Fedora 45 Cloud": {
+      "corpus_sha256": true,
+      "engine": true,
+      "flagged_package_files": true,
+      "groups": true,
+      "reasons": true
+    },
+    "Ubuntu 24.04.5": {
+      "corpus_sha256": true,
+      "engine": true,
+      "flagged_package_files": true,
+      "groups": true,
+      "reasons": true
+    }
+  }
+}

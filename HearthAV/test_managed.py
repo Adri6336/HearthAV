@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Inert, unprivileged release, admission and account fixtures."""
 import copy
+import errno
 import json
 import os
 from pathlib import Path
@@ -9,7 +10,7 @@ import tempfile
 import time
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import generation as gen
 import guard
@@ -432,6 +433,103 @@ class Rosters(unittest.TestCase):
             self.assertNotEqual(check("check"), 0)
             (root/".config/user-dirs.dirs").write_text('XDG_DESKTOP_DIR="$HOME/Bureau"\n')
             self.assertNotEqual(check("check"), 0)
+
+
+class PolicyPublication(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.policy = self.root / "hearthd"
+        self.files = {"policy": b"new policy", "managed": b"marker"}
+        for item in (patch.object(managed, "CONFIG", self.policy),
+                     patch.object(guard, "trusted_parent"),
+                     patch.object(guard, "READY", self.root / "lease"),
+                     patch.object(managed, "probe"),
+                     patch.object(managed, "run", side_effect=self.fake_service)):
+            item.start()
+            self.addCleanup(item.stop)
+
+    @staticmethod
+    def fake_service(program, *args):
+        if program == "/usr/sbin/nft":
+            return b""
+        if program == managed.SYSTEMCTL and args[0] == "show":
+            return b"inactive"
+        raise AssertionError("Unexpected command")
+
+    def test_missing_api_refuses_before_staging(self):
+        with patch.object(managed.ctypes, "CDLL", return_value=object()):
+            with self.assertRaisesRegex(OSError, "renameat2"):
+                managed.prepare(self.files, ACCOUNTS)
+            with self.assertRaisesRegex(OSError, "renameat2"):
+                managed.repair(self.files)
+            self.assertEqual(list(self.root.iterdir()), [])
+            self.policy.mkdir()
+            (self.policy / "old").write_bytes(b"preserve")
+            with self.assertRaisesRegex(OSError, "renameat2"):
+                managed.repair(self.files)
+        self.assertEqual(list(self.root.iterdir()), [self.policy])
+        self.assertEqual((self.policy / "old").read_bytes(), b"preserve")
+
+    def test_filesystem_refusal_never_replaces_policy(self):
+        api = Mock()
+        api.renameat2.return_value = -1
+        with patch.object(managed.ctypes, "CDLL", return_value=api), \
+             patch.object(managed.ctypes, "get_errno", return_value=errno.EOPNOTSUPP):
+            with self.assertRaises(OSError) as error:
+                managed.prepare(self.files, ACCOUNTS)
+            self.assertEqual(error.exception.errno, errno.EOPNOTSUPP)
+            self.assertFalse(self.policy.exists())
+            self.policy.mkdir()
+            (self.policy / "old").write_bytes(b"preserve")
+            with self.assertRaises(OSError) as error:
+                managed.repair(self.files)
+            self.assertEqual(error.exception.errno, errno.EOPNOTSUPP)
+        self.assertEqual([call.args[-1] for call in api.renameat2.call_args_list], [1, 2])
+        self.assertEqual((self.policy / "old").read_bytes(), b"preserve")
+        self.assertFalse((self.policy / "managed").exists())
+
+    def test_new_policy_uses_no_overwrite(self):
+        managed.prepare(self.files, ACCOUNTS)
+        self.assertEqual((self.policy / "policy").read_bytes(), b"new policy")
+        self.assertFalse((self.policy / "managed").exists())
+
+    def test_repair_without_existing_policy(self):
+        managed.repair(self.files)
+        self.assertEqual((self.policy / "managed").read_bytes(), b"marker")
+
+    def check_changed_target(self, action, existing=False):
+        sync = gen.sync_dir
+        observed = []
+        if existing:
+            self.policy.mkdir()
+            (self.policy / "old").write_bytes(b"preserve")
+
+        def changed(path):
+            sync(path)
+            if path.name == self.policy.name and not observed:
+                if existing:
+                    self.policy.rename(self.root / "previous")
+                self.policy.mkdir()
+                observed.append(self.policy.stat())
+
+        with patch.object(gen, "sync_dir", side_effect=changed), \
+             self.assertRaises(ValueError if existing else FileExistsError):
+            action()
+        self.assertTrue(os.path.samestat(observed[0], self.policy.stat()))
+        self.assertEqual(list(self.policy.iterdir()), [])
+        if existing:
+            self.assertEqual((self.root / "previous" / "old").read_bytes(), b"preserve")
+
+    def test_prepare_refuses_a_concurrent_new_directory(self):
+        self.check_changed_target(lambda: managed.prepare(self.files, ACCOUNTS))
+
+    def test_repair_does_not_switch_to_exchange_on_concurrent_creation(self):
+        self.check_changed_target(lambda: managed.repair(self.files))
+
+    def test_repair_refuses_exchange_after_replacement(self):
+        self.check_changed_target(lambda: managed.repair(self.files), existing=True)
 
 
 if __name__ == "__main__":

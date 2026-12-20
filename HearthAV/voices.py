@@ -171,5 +171,9 @@ def _emit(cue, preview, callback):
 def play(cue, *, preview=False, callback=None):
     if cue in CUES and os.geteuid() != 0:
         handle = Preview() if preview else None
-        threading.Thread(target=_emit, args=(cue, handle, callback), daemon=True).start()
+        try:
+            threading.Thread(target=_emit, args=(cue, handle, callback), daemon=True).start()
+        except (OSError, RuntimeError):
+            # Audio is optional. The preview caller handles an absent player.
+            return None
         return handle

@@ -1,0 +1,200 @@
+{
+  "design": "Ubuntu 24.04.5 KVM Python 3.12.3, read-only verified Mint 27 desktop squashfs. Part 0 only. 1,200 readable files of 1 byte through 8 MiB. Diagnostic runs are excluded from throughput. Worker CPU resolution 10 ms. A pass is warm after three controls. The final three controls follow the last pass. Results include ordered findings, incomplete status and any action digest in a single SHA-256 by item identity.",
+  "runs": [
+    {
+      "begin": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 25227692,
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "begin",
+        "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+        "part": 0,
+        "ready": {
+          "RssAnon": 972684,
+          "VmHWM": 985736,
+          "VmRSS": 985736,
+          "cpu_s": 14.55
+        },
+        "startup_s": 14.543045
+      },
+      "passes": [
+        {
+          "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+          "bytes": 25227692,
+          "decisions": "156117ffe4fa6eaf60e73f8d38725c42a35872583da94f54d83c469c4c41111e",
+          "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+          "files": 1200,
+          "kind": "pass",
+          "mode": "forward",
+          "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+          "part": 0,
+          "process_peak_kib": 99648,
+          "python_s": 11.303505,
+          "totals": {
+            "clear": 1194,
+            "limit": 1,
+            "review": 5
+          },
+          "wall_s": 32.554767,
+          "worker": {
+            "RssAnon": 972764,
+            "VmHWM": 1006708,
+            "VmRSS": 987924,
+            "cpu_s": 35.76
+          },
+          "worker_s": 21.21
+        },
+        {
+          "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+          "bytes": 25227692,
+          "decisions": "156117ffe4fa6eaf60e73f8d38725c42a35872583da94f54d83c469c4c41111e",
+          "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+          "files": 1200,
+          "kind": "pass",
+          "mode": "profile",
+          "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+          "part": 0,
+          "process_peak_kib": 99660,
+          "python_s": 22.642996,
+          "totals": {
+            "clear": 1194,
+            "limit": 1,
+            "review": 5
+          },
+          "wall_s": 45.636475,
+          "worker": {
+            "RssAnon": 972764,
+            "VmHWM": 1006708,
+            "VmRSS": 987924,
+            "cpu_s": 58.72
+          },
+          "worker_s": 22.96,
+          "selected_inclusive_seconds": {
+            "inspect_file": 22.579153,
+            "_static": 21.661493,
+            "_run_text_pipeline": 19.443097,
+            "analyze_script_acg": 5.079414,
+            "score_unknown_script_obfuscation": 2.3472
+          }
+        },
+        {
+          "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+          "bytes": 25227692,
+          "decisions": "156117ffe4fa6eaf60e73f8d38725c42a35872583da94f54d83c469c4c41111e",
+          "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+          "files": 1200,
+          "kind": "pass",
+          "mode": "reverse",
+          "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+          "part": 0,
+          "process_peak_kib": 99660,
+          "python_s": 11.104633,
+          "totals": {
+            "clear": 1194,
+            "limit": 1,
+            "review": 5
+          },
+          "wall_s": 33.293559,
+          "worker": {
+            "RssAnon": 972764,
+            "VmHWM": 1006708,
+            "VmRSS": 987924,
+            "cpu_s": 80.88
+          },
+          "worker_s": 22.16
+        }
+      ],
+      "end": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 25227692,
+        "controls_passed": 6,
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "end",
+        "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+        "part": 0,
+        "passes": 3
+      }
+    },
+    {
+      "begin": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 25227692,
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "begin",
+        "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+        "part": 0,
+        "ready": {
+          "RssAnon": 972684,
+          "VmHWM": 985768,
+          "VmRSS": 985768,
+          "cpu_s": 13.39
+        },
+        "startup_s": 13.394041
+      },
+      "passes": [
+        {
+          "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+          "bytes": 25227692,
+          "decisions": "156117ffe4fa6eaf60e73f8d38725c42a35872583da94f54d83c469c4c41111e",
+          "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+          "files": 1200,
+          "kind": "pass",
+          "mode": "text",
+          "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+          "part": 0,
+          "process_peak_kib": 99012,
+          "python_s": 10.148821,
+          "totals": {
+            "clear": 1194,
+            "limit": 1,
+            "review": 5
+          },
+          "wall_s": 29.899351,
+          "worker": {
+            "RssAnon": 972764,
+            "VmHWM": 1006708,
+            "VmRSS": 987892,
+            "cpu_s": 33.11
+          },
+          "worker_s": 19.72,
+          "top_two_scorers": [
+            [
+              "analyze_script_acg",
+              1266,
+              4.094335
+            ],
+            [
+              "score_unknown_script_obfuscation",
+              1265,
+              0.474834
+            ]
+          ]
+        }
+      ],
+      "end": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 25227692,
+        "controls_passed": 6,
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "end",
+        "panel": "b6981c435eef8037acee181735a30c7a18f064551ab1720afa91055163679d4e",
+        "part": 0,
+        "passes": 1
+      }
+    }
+  ]
+}

@@ -27,24 +27,46 @@ MAX_FILES, MAX_ENTRIES = 4096, 30000
 MAX_MANIFEST = 256 * 1024
 
 
-def wide_permissions(data):
+def permission_report(data):
+    """Keep valid grants separate from gaps in other manifest fields."""
     doc = json.loads(data)
     if not isinstance(doc, dict):
         raise ValueError("Invalid manifest")
+    complete = True
+
     def strings(obj, name):
+        nonlocal complete
         values = obj.get(name, [])
+        result = set()
         if not isinstance(values, list):
-            raise ValueError("Invalid permission list")
-        return {s for s in values if isinstance(s, str)}
+            complete = False
+            return result
+        for value in values:
+            if isinstance(value, str):
+                result.add(value)
+            else:
+                complete = False
+        return result
+
     permissions = strings(doc, "permissions")
     hosts = permissions | strings(doc, "host_permissions")
     scripts = doc.get("content_scripts", [])
     if not isinstance(scripts, list):
-        raise ValueError("Invalid script list")
-    for entry in scripts:
-        if isinstance(entry, dict):
-            hosts.update(strings(entry, "matches"))
-    return bool(hosts & WIDE and permissions & SENSITIVE)
+        complete = False
+    else:
+        for entry in scripts:
+            if isinstance(entry, dict):
+                hosts.update(strings(entry, "matches"))
+            else:
+                complete = False
+    return bool(hosts & WIDE and permissions & SENSITIVE), complete
+
+
+def wide_permissions(data):
+    broad, complete = permission_report(data)
+    if not complete:
+        raise ValueError("Invalid permission list")
+    return broad
 
 
 class Browser:
@@ -53,8 +75,11 @@ class Browser:
         self.home = Path(home)
         self.emit, self.submit = emit, submit
         self.checkpoint = None
+        self.dirty = False
+        self.retry = set()
         self.iterator = None
         self.next_at = 0
+        self.normal_at = 0
         self.status = {"state": "pending", "files": 0, "gaps": 0}
 
         self.force_scan = True
@@ -65,8 +90,13 @@ class Browser:
             self.iterator = None
         self.force_scan = True
         self.next_at = 0
+        self.normal_at = 0
+        # An explicit invalidation retires the previous completion stamp.
+        # Do not clear known gaps until the new walk can resolve them.
+        self.status = dict(state="pending", files=0, gaps=self.status["gaps"])
 
-    def children(self, path):
+    def children(self, path, *, progress=False):
+        """Optionally yield a progress point even when metadata is unavailable."""
         try:
             fd = pinned(path)
             try:
@@ -83,9 +113,13 @@ class Browser:
                             mode = item.stat(follow_symlinks=False).st_mode
                         except FileNotFoundError:
                             # Another process can remove a temporary file mid-walk.
+                            if progress:
+                                yield None, None
                             continue
                         except OSError:
                             self.gaps += 1
+                            if progress:
+                                yield None, None
                             continue
                         yield path/item.name, mode
             finally:
@@ -99,25 +133,32 @@ class Browser:
         if depth > 10:
             self.gaps += 1
             return
-        for child, mode in self.children(path):
-            yield None
+        # One scheduling point per directory entry, including skipped files.
+        for child, mode in self.children(path, progress=True):
+            if child is None:
+                yield None
+                continue
             if stat.S_ISDIR(mode):
+                yield None
                 yield from self.extension(child, depth+1)
-            elif stat.S_ISLNK(mode):
-                self.gaps += 1
-            elif stat.S_ISREG(mode):
-                if child.name == "manifest.json":
-                    yield child, "manifest"
-                elif child.suffix.lower() in (".js", ".mjs", ".wasm", ".xpi"):
-                    yield child, "code"
+                continue
+            eligible = child.name == "manifest.json" or child.suffix.lower() in (".js", ".mjs", ".wasm", ".xpi")
+            if eligible and stat.S_ISREG(mode):
+                yield child, "manifest" if child.name == "manifest.json" else "code"
+            else:
+                if eligible or stat.S_ISLNK(mode):
+                    self.gaps += 1
+                yield None
 
     def targets(self):
         bridges = []
         for base in CHROMIUM:
             root = self.home/base
             bridges.append(root/"NativeMessagingHosts")
-            for profile, mode in self.children(root):
+            for profile, mode in self.children(root, progress=True):
                 yield None
+                if profile is None:
+                    continue
                 if (profile.name in ("Default", "Guest Profile") or profile.name.startswith("Profile ")):
                     if stat.S_ISDIR(mode):
                         yield from self.extension(profile/"Extensions")
@@ -126,43 +167,85 @@ class Browser:
         for base in FIREFOX:
             root = self.home/base
             bridges.append(root/"native-messaging-hosts")
-            for profile, mode in self.children(root/"firefox"):
+            for profile, mode in self.children(root/"firefox", progress=True):
                 yield None
+                if profile is None:
+                    continue
                 if stat.S_ISDIR(mode):
                     yield from self.extension(profile/"extensions")
                 elif stat.S_ISLNK(mode):
                     self.gaps += 1
         for folder in bridges:
-            for item, mode in self.children(folder):
-                yield None
-                if item.suffix == ".json":
+            for item, mode in self.children(folder, progress=True):
+                if item is not None and item.suffix == ".json":
                     if stat.S_ISREG(mode):
                         yield item, "bridge"
-                    else:
-                        self.gaps += 1
+                        continue
+                    self.gaps += 1
+                yield None
+
+    def save_inventory(self, current, *, incomplete):
+        self.retry.clear()
+        if incomplete:
+            if self.checkpoint is None and not current:
+                return
+            # An incomplete walk cannot establish that an unseen file was
+            # removed. Prioritize current observations within the existing cap.
+            for key, previous in (self.checkpoint or {}).items():
+                if len(current) >= MAX_FILES:
+                    break
+                if key not in current:
+                    current[key] = previous
+                    self.retry.add(key)
+        # Keep the latest comparison in memory on storage failure and retry
+        # writing it, without reporting each change again on the next pass.
+        if self.dirty or self.checkpoint != current:
+            self.checkpoint = current
+            try:
+                events.save(CHECKPOINT, current)
+                self.dirty = False
+            except OSError:
+                self.dirty = True
+                self.gaps += 1
 
     def check(self):
-        self.entries = self.gaps = 0
+        self.entries = self.gaps = self.observed = 0
+        read_error = False
         if self.checkpoint is None:
             try:
                 previous = preferences.private_json(CHECKPOINT, 640000)
-                if (not isinstance(previous, dict) or len(previous)>MAX_FILES or
-                    any(not isinstance(v,str) or len(k)!=64 or len(v)!=64 for k,v in previous.items())):
-                    raise ValueError()
+                if not isinstance(previous, dict) or len(previous) > MAX_FILES:
+                    raise ValueError("Invalid browser reference")
+                for index, pair in enumerate(previous.items()):
+                    if index % 128 == 0:
+                        # Return to the monitor after the read and between blocks.
+                        yield
+                    for value in pair:
+                        if (not isinstance(value, str) or len(value) != 64
+                                or bytes.fromhex(value).hex() != value):
+                            raise ValueError("Invalid browser reference digest")
                 self.checkpoint = previous
             except FileNotFoundError:
                 pass
-            except (ValueError, OSError, RecursionError):
+            except OSError:
+                # Do not overwrite an existing reference we could not read.
+                read_error = True
                 self.gaps += 1
+            except (ValueError, RecursionError):
+                self.gaps += 1
+        reference_gaps = self.gaps
         current = {}
+        attempts = 0
         try:
             for target in self.targets():
+                self.observed = len(current)
                 yield
                 if not target:
                     continue
-                if len(current)>=MAX_FILES:
+                if attempts >= MAX_FILES:
                     self.gaps += 1
                     break
+                attempts += 1
                 path, kind = target
                 key = hashlib.sha256(os.fsencode(path)).hexdigest()
                 try:
@@ -172,60 +255,57 @@ class Browser:
                         cached = self.checkpoint.get(key) if self.checkpoint is not None else None
                         unchanged = cached == identity
                         if kind == "manifest":
-                            # A distinct digest remembers a failed permission check
-                            # without changing the checkpoint format. Old checkpoints
-                            # already contain ordinary identities for oversized files.
+                            # The partial digest marks a previously failed permission
+                            # check. Reassess ordinary legacy digests on forced scans.
                             partial = hashlib.sha256(b"partial:" + identity.encode()).hexdigest()
-                            unchanged = unchanged or cached == partial
-                            if st.st_size > MAX_MANIFEST or cached == partial:
-                                self.gaps += 1
-                        if unchanged:
-                            current[key] = cached
-                            if self.force_scan:
-                                self.submit(path, False, st.st_size)
-                            continue
-                        if kind == "manifest" and st.st_size <= MAX_MANIFEST:
-                            data = os.pread(fd, st.st_size, 0)
-                            if len(data) != st.st_size or stamp(os.fstat(fd)) != stamp(st):
-                                raise ValueError()
-                            try:
-                                broad = wide_permissions(data)
-                            except (ValueError, RecursionError):
-                                # Cache the failed permission check separately. An invalid
-                                # manifest still needs a change event and a file scan.
+                            if cached == partial:
                                 identity = partial
+                                unchanged = True
                                 self.gaps += 1
-                            else:
-                                if broad:
-                                    self.emit("review",path,BROAD,hashlib.sha256(data).hexdigest())
-                        if self.checkpoint is not None:
-                            self.emit("change",path,BRIDGE if kind=="bridge" else CODE)
-                        self.submit(path, False, st.st_size)
+                            elif st.st_size > MAX_MANIFEST:
+                                self.gaps += 1
+                            elif not unchanged or self.force_scan:
+                                data = os.pread(fd, st.st_size, 0)
+                                if len(data) != st.st_size or stamp(os.fstat(fd)) != stamp(st):
+                                    raise ValueError("Manifest changed during inspection")
+                                try:
+                                    broad, complete = permission_report(data)
+                                except (ValueError, RecursionError):
+                                    broad = complete = False
+                                if not complete:
+                                    identity = partial
+                                    self.gaps += 1
+                                if broad and not unchanged:
+                                    self.emit("review", path, BROAD, hashlib.sha256(data).hexdigest())
+                        if not unchanged and self.checkpoint is not None:
+                            self.emit("change", path, BRIDGE if kind == "bridge" else CODE)
+                        if not unchanged or self.force_scan or key in self.retry:
+                            self.submit(path, False, st.st_size)
                         current[key] = identity
                 except (OSError, ValueError, RecursionError):
                     self.gaps += 1
         except OverflowError:
             pass
-        self.force_scan = False
-        if self.checkpoint != current:
-            try:
-                events.save(CHECKPOINT, current)
-                self.checkpoint = current
-            except OSError:
-                self.gaps += 1
+        self.force_scan = read_error
+        observed = len(current)
+        if not read_error:
+            self.save_inventory(current, incomplete=self.gaps > reference_gaps)
         if self.gaps:
             self.emit("error", "Browser extensions", PARTIAL)
-        self.status = dict(state="partial" if self.gaps else "observed", files=len(current),
+        self.status = dict(state="partial" if self.gaps else "observed", files=observed,
                            gaps=self.gaps, completed=int(time.time()))
 
     def step(self, enabled, now, economy):
         if not enabled:
-            if self.iterator:
-                self.iterator.close()
-                self.iterator = None
-            self.status = dict(state="off", files=0, gaps=0)
-            self.next_at = 0
+            if self.status["state"] != "off":
+                self.reset()
+                self.status = dict(state="off", files=0, gaps=0)
             return
+        if self.status["state"] == "off":
+            self.reset()
+        if not economy and self.next_at > self.normal_at:
+            # Return to the normal interval after an economy pass.
+            self.next_at = self.normal_at
         if now < self.next_at:
             return
         if self.iterator is None:
@@ -234,7 +314,10 @@ class Browser:
         for _ in range(32 if economy else 96):
             if next(self.iterator, False) is False:
                 self.iterator = None
-                self.next_at = now+(300 if economy else 60)
+                self.normal_at = now + 60
+                self.next_at = now + 300 if economy else self.normal_at
                 break
             if time.monotonic() >= until:
                 break
+        if self.iterator is not None and self.gaps:
+            self.status = dict(state="partial", files=self.observed, gaps=self.gaps)

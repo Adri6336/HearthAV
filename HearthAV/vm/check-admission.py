@@ -214,9 +214,12 @@ def stage(base, root, args):
     for pattern in ("hearth-managed*", "hearthav-verify@.*"):
         for src in (ROOT/"system").glob(pattern):
             shutil.copyfile(src, units/src.name)
-    for name in ("guard.py", "generation.py", "managed.py", "preservation.py", "hearthav",
-                 "events.py", "decisions.py", "ledger.py", "scanner.py", "mountpolicy.py", "inspection.py"):
-        shutil.copyfile(ROOT/name, root/"usr/lib/hearthav"/name)
+    # Keep the reader and backup imports in step with the packaged runtime.
+    package = runpy.run_path(str(ROOT/"guard.py"))
+    for dest, source in package["SOURCES"].items():
+        path = Path(dest)
+        if path.parent == Path(package["LIB"]) and (path.suffix == ".py" or path.name == "hearthav"):
+            shutil.copyfile(ROOT/source, root/path)
     version = "python"+str(os.sys.version_info.major)+"."+str(os.sys.version_info.minor)
     shutil.copytree(Path("/usr/lib")/version, root/"usr/lib"/version,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "test", "tests", "dist-packages"))
@@ -249,6 +252,7 @@ def main():
     for key in ("daemon", "ctl", "recovery", "kernel", "firewall"):
         parser.add_argument("--"+key, required=True, type=Path)
     parser.add_argument("--qemu", default="qemu-system-x86_64")
+    parser.add_argument("--kvm", action="store_true", help="Use existing /dev/kvm access with the host CPU")
     parser.add_argument("--reader", type=Path, help="Use the unified package’s hearth-desk instead of building it")
     parser.add_argument("--bios")
     parser.add_argument("--firmware")
@@ -261,7 +265,8 @@ def main():
         subprocess.run(["mke2fs", "-q", "-t", "ext4", "-d", base/"root", "-F", "-E", "root_owner=0:0",
                         disk, "320M"], check=True)
         cmd = [args.qemu, "-no-user-config", "-nodefaults", "-display", "none", "-serial", "stdio",
-               "-monitor", "none", "-nic", "none", "-accel", "tcg", "-cpu", "max", "-m", "768M",
+               "-monitor", "none", "-nic", "none", "-accel", "kvm" if args.kvm else "tcg",
+               "-cpu", "host" if args.kvm else "max", "-m", "768M",
                "-no-reboot", "-kernel", args.kernel, "-append",
                "console=ttyS0 root=/dev/vda rw init=/init panic=-1 loglevel=3 hearth_vm_fixture lsm=landlock,yama,bpf",
                "-drive", f"file={disk},if=virtio,format=raw,snapshot=on"]

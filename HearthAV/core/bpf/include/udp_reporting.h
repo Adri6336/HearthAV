@@ -15,8 +15,15 @@ TRACK(udp_attempts,__u64,struct udp_attempt,4096);
 
 static __always_inline void forget_udp(void) {
     __u64 id = bpf_get_current_pid_tgid();
-    if (bpf_map_lookup_elem(&udp_attempts,&id))
-        bpf_map_delete_elem(&udp_attempts,&id);
+    struct udp_attempt *pending = bpf_map_lookup_elem(&udp_attempts,&id);
+    if (!pending) return;
+    // Only a matched entry has a required return. A permitted reply can
+    // leave an ordinary candidate here and is not evidence of a loss.
+    if (pending->depth) {
+        struct delivery_stats *stats = delivery_counts();
+        if (stats) __sync_fetch_and_add(&stats->udp_lost,1);
+    }
+    bpf_map_delete_elem(&udp_attempts,&id);
 }
 
 static __noinline void remember_udp(struct dns_key *k, __u16 port, __u16 source, __u64 epoch) {
@@ -33,7 +40,8 @@ static __noinline void remember_udp(struct dns_key *k, __u16 port, __u16 source,
         .birth=task->start_boottime, .epoch=epoch,
         .cgroup=bpf_get_current_cgroup_id(), .uid=bpf_get_current_uid_gid()
     };
-    bpf_map_update_elem(&udp_attempts,&id,&event,BPF_ANY);
+    if (bpf_map_update_elem(&udp_attempts,&id,&event,BPF_ANY) && stats)
+        __sync_fetch_and_add(&stats->udp_store_fail,1);
 }
 
 #pragma clang attribute push(__attribute__((preserve_access_index)), apply_to=record)
@@ -143,7 +151,10 @@ int udp_packet(struct pt_regs *ctx) {
         if (!depth) bpf_map_delete_elem(&udp_attempts,&id);
         else pending->depth = depth;
         struct delivery_stats *stats = delivery_counts();
-        if (stats) __sync_fetch_and_add(&stats->udp_nested,1);
+        if (stats) {
+            __sync_fetch_and_add(&stats->udp_nested,1);
+            if (!depth) __sync_fetch_and_add(&stats->udp_overflow,1);
+        }
         return 0;
     }
     struct udp_attempt attempt = *pending;
@@ -154,12 +165,13 @@ int udp_packet(struct pt_regs *ctx) {
         BPF_CORE_READ(state,pf) != attempt.peer.family ||
         BPF_CORE_READ(state,net,ns.inum) != *ns || !owned_output(priv)) return 0;
     if (!same_attempt(&attempt)) return 0;
+    struct delivery_stats *stats = delivery_counts();
+    if (stats) __sync_fetch_and_add(&stats->udp_output,1);
     struct sock *sk = BPF_CORE_READ(state,sk);
     if (!sk || BPF_CORE_READ(sk,sk_protocol) != 17 ||
         BPF_CORE_READ(sk,__sk_common.skc_num) != attempt.source ||
         !original_udp(BPF_CORE_READ(pkt,skb),&attempt)) return 0;
     pending->depth = udp_enter(0);
-    struct delivery_stats *stats = delivery_counts();
     if (stats) __sync_fetch_and_add(&stats->udp_matched,1);
     return 0;
 }
@@ -173,6 +185,8 @@ int udp_verdict(struct pt_regs *ctx) {
     if (!pending || !udp_outer_return(&pending->depth)) return 0;
     struct udp_attempt attempt = *pending;
     bpf_map_delete_elem(&udp_attempts,&id);
+    struct delivery_stats *stats = delivery_counts();
+    if (stats) __sync_fetch_and_add(&stats->udp_returned,1);
     if (!same_attempt(&attempt)) return 0;
     int reason = service_verdict(&attempt.peer,attempt.port,17,active_slot());
     // Older kernels return NF_DROP. NF_DROP_REASON consumes the skb

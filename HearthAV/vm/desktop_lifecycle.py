@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,7 @@ APP = HOME / ".local/share/hearthav-desktop"
 STATE = HOME / ".local/state/hearthav-desktop"
 MENU = HOME / ".local/share/applications/hearthav-desktop.desktop"
 SERVICE = "hearthav-desktop.service"
+DECOY_MASKS = (".ssh/id_ed25519_*", ".local/share/.sync-profile-*/credentials.conf", "Documents/*.pdf")
 BOOT = Path("/proc/sys/kernel/random/boot_id")
 CORE = [Path("/usr/lib/hearthav-core") / name for name in
         ("hearthd", "hearth-recovery", "hearth-scan-worker")]
@@ -129,20 +131,44 @@ def absent():
         result = run("systemctl", *scope, "show", "-p", "LoadState", "--value", name)
         require(result == "not-found", f"Still registered {name}: {result}")
     require((STATE / "history.sqlite").is_file(), "History missing after removal")
-    require(not any(os.path.lexists(row["path"]) for row in decoys()), "Untouched guest decoys left behind")
-    # Check the initially empty test locations independently. An older build
-    # could drop a registration during reboot, leaving the file outside the log.
-    for mask in (".ssh/id_ed25519_*", ".local/share/.sync-profile-*/credentials.conf", "Documents/*.pdf"):
-        require(not any(HOME.glob(mask)), f"Residual synthetic file matching {mask}")
+    check_removed_decoys()
     with sqlite3.connect((STATE / "history.sqlite").as_uri() + "?mode=ro", uri=True) as db:
         require(db.execute("SELECT 1 FROM events WHERE level='match' AND reason LIKE '%Eicar%' LIMIT 1").fetchone(),
                 "Recorded test alerts missing after removal")
     print("PASS removal and retained history", flush=True)
 
 
-def decoys():
-    # This guest creates a Documents folder and never edits managed decoys.
-    return json.loads((STATE / "deception.json").read_text())["data"]["decoys"]
+def check_removed_decoys():
+    # Read the watched inventory only after the service is gone.
+    items = json.loads((STATE / "deception.json").read_text())["data"]["decoys"]
+    require(not any(os.path.lexists(row["path"]) for row in items), "Untouched guest decoys left behind")
+    # A previous build could drop a registration during reboot, leaving a file outside the log.
+    for mask in DECOY_MASKS:
+        require(not any(HOME.glob(mask)), f"Residual synthetic file matching {mask}")
+
+
+def check_live_decoys(report):
+    """Observe status and file metadata only. Opening the inventory is itself a trap signal."""
+    traps = report.get("deception")
+    require(isinstance(traps, dict) and traps.get("active") is True
+            and traps.get("coverage_incomplete") is False and traps.get("event_overflows") == 0
+            and all(type(traps.get(name)) is int and traps[name] == 3
+                    for name in ("managed_decoys", "configured_decoys")),
+            "Missing or incomplete live coverage for the three guest decoys")
+    for directory in (HOME/".ssh", HOME/"Documents", HOME/".local", HOME/".local/share",
+                      HOME/".local/state", STATE):
+        require(stat.S_ISDIR(directory.lstat().st_mode), "Unexpected linked guest trap directory")
+    for folder in (HOME/".local/share").glob(".sync-profile-*"):
+        require(stat.S_ISDIR(folder.lstat().st_mode), "Unexpected guest credential directory")
+    expected = [STATE/"deception.json", STATE/"deception.key"]
+    for mask in DECOY_MASKS:
+        matches = list(HOME.glob(mask))
+        require(len(matches) == 1, f"Expected one guest decoy matching {mask}")
+        expected.extend(matches)
+    for path in expected:
+        info = path.lstat()
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1
+                and info.st_size > 0, "Invalid guest decoy or private trap file")
 
 
 def check_cloud_boot(previous, installed):
@@ -166,20 +192,31 @@ def check_cloud_boot(previous, installed):
 def window_check():
     import desktop
     window = desktop.Window()
-    window.show_all()
-    until = time.monotonic() + 40
-    while time.monotonic() < until:
-        while desktop.Gtk.events_pending():
-            desktop.Gtk.main_iteration_do(False)
-        title = window.title_line.get_text()
-        if window.get_mapped() and not window.loading and title != "Checking protection…":
-            break
-        time.sleep(0.05)
-    print("GTK overview", title, flush=True)
-    require(window.get_mapped() and not window.loading and title not in
-            ("Status unavailable", "Checking protection…", "Background checks have stopped", "Manual scans only"),
-            "Desktop did not render a live report")
-    window.destroy()
+    waiting = {"Checking protection…", "Getting ready to scan…", "Checking startup services",
+               "Starting background checks…", "Stopping background checks…"}
+    # Repeated controls may still have an outstanding EICAR review.
+    ready = {"Background checks are on", "Checking files in the background", "Review a signature match"}
+    try:
+        window.show_all()
+        title = ""
+        until = time.monotonic() + 40
+        while time.monotonic() < until:
+            # An active compositor may continuously queue frame callbacks.
+            for _ in range(64):
+                if not desktop.Gtk.events_pending():
+                    break
+                desktop.Gtk.main_iteration_do(False)
+            title = window.title_line.get_text()
+            if window.get_mapped() and not window.loading and title and title not in waiting:
+                require(title in ready, f"Unexpected desktop status ({title})")
+                print("GTK overview", title, flush=True)
+                break
+            time.sleep(0.05)
+        else:
+            raise RuntimeError(f"Timed out waiting for live desktop status ({title})")
+    finally:
+        window.destroy()
+    require(window.closed, "Desktop window did not finish shutdown")
 
 
 def main():
@@ -203,13 +240,12 @@ def main():
             require((APP / name).read_bytes() == installer.read(name), f"Installed file differs: {name}")
         require(b"".join(path.read_bytes() for path in CORE) == installer.read("core.bin"),
                 "Installed system payload differs from the candidate")
-    items = decoys()
-    require(len(items) == 3 and all(Path(row["path"]).is_file() for row in items), "Missing guest decoys")
     require(MENU.is_file(), "Menu entry missing")
     for scope, name in [([], "hearthd"), (["--user"], SERVICE)]:
         for query, required in (("is-active", "active"), ("is-enabled", "enabled")):
             require(run("systemctl", *scope, query, name) == required, f"{name} is not {required}")
     report = status()
+    check_live_decoys(report)
     sys.path.insert(0, str(APP))
     import core_alerts
     core = core_alerts.current_status()

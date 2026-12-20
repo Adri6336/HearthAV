@@ -1,0 +1,400 @@
+{
+  "os": "Fedora 45 Cloud",
+  "kernel": "7.2.11-300.fc45.x86_64",
+  "selinux": "enforcing",
+  "python": "3.15.0",
+  "harness_sha256": "cffa6a836a52709f72df88c36b5d5087a7c6ad30e6fe3b370ca6d0d9aa1ef7ce",
+  "scope": "Private KVM guest, ordinary local user. The underlying home uses Btrfs. The three other filesystems are temporary media in that guest. An ordinary text file with mode 0750 is never executed. At each phase an instrumented process exits without cleanup. A new interpreter checks the single surviving file, identity, bytes, modes, proof, listing, valid Activity and exact prefix. Separate fresh interrupted fixtures exercise user-requested restores. This is a process interruption trial, not power failure, kernel crash or hardware error testing.",
+  "initial_attempt": "On the original revision Btrfs and tmpfs passed. ext4 completed the checks, then the harness could not remove its empty directory from the root-owned volume. XFS was not reached. The rerun left the empty directory on the disposable image after checking it. Initial observations excluded from combined totals.",
+  "manual_restore_stages": [
+    "Q5",
+    "Q8",
+    "Q9",
+    "R2"
+  ],
+  "revisions": {
+    "original": {
+      "revision": "25c97d816fe2635c66bbce8ff9fec0ed1ecfc3cd",
+      "manifest": "a4cce55a335e57a576f4cd0068193b06b03ffec45d931628e07b047f2bc7e9a0",
+      "sources": {
+        "core_alerts.py": "caba9f45896490e28547909d68ac3b431b708d72659ce5c69d614718217169ad",
+        "correlation.py": "ee0ae1900d1371a5260852f22f421ffc40573f365d74bec4753fe285052c0ddd",
+        "decisions.py": "0c416d61632f92fc8b2433e5b7bbb163f29ff4d57c877d0f27b7d11c6ce535d9",
+        "events.py": "e53b825a6c130686cfae3c50f926fd7edbcb8d4fa3a310b9128a5f58c5a47fb2",
+        "guard.py": "a970d9129cf09047ea507622b9fdfa5ef1001fbfd6cade0d65f7cdb1cc7c5c59",
+        "inspection.py": "4e15b3479457c4f43028d4c8f7eac5620804a6b0fca6933ba1de055f4f25acae",
+        "intake.py": "3a4629e7e54a54fc89fcb941f2a959bc7f6023de6008e26fe258fb16787906d6",
+        "ledger.py": "68fd06ba6d759184396e2a866dc800e74a2d0cbcfb9cfc02275f6f469fdb22c1",
+        "mountpolicy.py": "1a2dcb5ea9e2a45f53b04af2f8b0aafa0c430b074be661cb018c33a585ac911b",
+        "preservation.py": "2eef17e6cafe1534486b9e2ce2ef2051823025f899460d2ec687ed84d4cb6720",
+        "scanner.py": "ee053ef832e5d22f132819c83c21bad4159a8bee06ed749540b4ede0d47e6867",
+        "test_vault_restart.py": "63da2189d8b4db701e2c51c1db5238e5690d90f852c74dc0a0c218ebb666f429",
+        "vault.py": "b59b35c5a889bd87a89b6728d839cec3b7814f8c4d9d56970da9627c710fa074"
+      },
+      "filesystems": [
+        "btrfs",
+        "tmpfs",
+        "ext4",
+        "xfs"
+      ],
+      "identical_across_filesystems": true,
+      "observations_per_filesystem": [
+        {
+          "last": "quarantine_requested",
+          "listed": 0,
+          "location": "original",
+          "mode": "0750",
+          "proof": "none",
+          "records": 0,
+          "stage": "Q1"
+        },
+        {
+          "last": "quarantine_requested",
+          "listed": 0,
+          "location": "original",
+          "mode": "0750",
+          "proof": "none",
+          "records": 1,
+          "stage": "Q2"
+        },
+        {
+          "last": "quarantine_requested",
+          "listed": 0,
+          "location": "original",
+          "mode": "0750",
+          "proof": "none",
+          "records": 1,
+          "stage": "Q3"
+        },
+        {
+          "last": "quarantine_prepared",
+          "listed": 0,
+          "location": "original",
+          "mode": "0750",
+          "proof": "prepared",
+          "records": 1,
+          "stage": "Q4"
+        },
+        {
+          "last": "quarantine_prepared",
+          "listed": 1,
+          "location": "payload",
+          "mode": "0750",
+          "proof": "prepared",
+          "records": 1,
+          "stage": "Q5"
+        },
+        {
+          "last": "quarantine_prepared",
+          "listed": 1,
+          "location": "payload",
+          "mode": "0400",
+          "proof": "prepared",
+          "records": 1,
+          "stage": "Q6"
+        },
+        {
+          "last": "quarantine_prepared",
+          "listed": 1,
+          "location": "payload",
+          "mode": "0400",
+          "proof": "prepared",
+          "records": 1,
+          "stage": "Q7"
+        },
+        {
+          "last": "quarantine_prepared",
+          "listed": 1,
+          "location": "payload",
+          "mode": "0400",
+          "proof": "prepared",
+          "records": 1,
+          "stage": "Q8"
+        },
+        {
+          "last": "quarantined",
+          "listed": 1,
+          "location": "payload",
+          "mode": "0400",
+          "proof": "held",
+          "records": 1,
+          "stage": "Q9"
+        },
+        {
+          "last": "restore_requested",
+          "listed": 1,
+          "location": "payload",
+          "mode": "0400",
+          "proof": "held",
+          "records": 1,
+          "stage": "R1"
+        },
+        {
+          "last": "restore_requested",
+          "listed": 1,
+          "location": "payload",
+          "mode": "0400",
+          "proof": "held",
+          "records": 1,
+          "stage": "R2"
+        },
+        {
+          "last": "restore_requested",
+          "listed": 0,
+          "location": "original",
+          "mode": "0400",
+          "proof": "held",
+          "records": 1,
+          "stage": "R3"
+        },
+        {
+          "last": "restore_requested",
+          "listed": 0,
+          "location": "original",
+          "mode": "0750",
+          "proof": "held",
+          "records": 1,
+          "stage": "R4"
+        },
+        {
+          "last": "restore_requested",
+          "listed": 0,
+          "location": "original",
+          "mode": "0750",
+          "proof": "held",
+          "records": 1,
+          "stage": "R5"
+        },
+        {
+          "last": "restore_requested",
+          "listed": 0,
+          "location": "original",
+          "mode": "0750",
+          "proof": "held",
+          "records": 1,
+          "stage": "R6"
+        },
+        {
+          "last": "restored",
+          "listed": 0,
+          "location": "original",
+          "mode": "0750",
+          "proof": "none",
+          "records": 1,
+          "stage": "R7"
+        },
+        {
+          "last": "restored",
+          "listed": 0,
+          "location": "original",
+          "mode": "0750",
+          "proof": "none",
+          "records": 0,
+          "stage": "R8"
+        }
+      ]
+    },
+    "revised": {
+      "revision": "c73cbdc6837a8f3010b4da08d9c319249cbd22b5",
+      "manifest": "81d0ece16e7d1d4ea68879df2cd7635f6f6554b72b67fad0ab42082ea986835d",
+      "sources": {
+        "core_alerts.py": "caba9f45896490e28547909d68ac3b431b708d72659ce5c69d614718217169ad",
+        "correlation.py": "ee0ae1900d1371a5260852f22f421ffc40573f365d74bec4753fe285052c0ddd",
+        "decisions.py": "0c416d61632f92fc8b2433e5b7bbb163f29ff4d57c877d0f27b7d11c6ce535d9",
+        "events.py": "e53b825a6c130686cfae3c50f926fd7edbcb8d4fa3a310b9128a5f58c5a47fb2",
+        "guard.py": "a970d9129cf09047ea507622b9fdfa5ef1001fbfd6cade0d65f7cdb1cc7c5c59",
+        "inspection.py": "4e15b3479457c4f43028d4c8f7eac5620804a6b0fca6933ba1de055f4f25acae",
+        "intake.py": "3a4629e7e54a54fc89fcb941f2a959bc7f6023de6008e26fe258fb16787906d6",
+        "ledger.py": "68fd06ba6d759184396e2a866dc800e74a2d0cbcfb9cfc02275f6f469fdb22c1",
+        "mountpolicy.py": "1a2dcb5ea9e2a45f53b04af2f8b0aafa0c430b074be661cb018c33a585ac911b",
+        "preservation.py": "2eef17e6cafe1534486b9e2ce2ef2051823025f899460d2ec687ed84d4cb6720",
+        "scanner.py": "ee053ef832e5d22f132819c83c21bad4159a8bee06ed749540b4ede0d47e6867",
+        "test_vault_restart.py": "0bdc5724161160ffb9ee846c7fa6618df3910f14a63731dbd594207da17cee61",
+        "vault.py": "5b1a9f6d206517ff63bf1ec3b14891ea4abf18c092229cf9f495e32f734bef68"
+      },
+      "filesystems": [
+        "btrfs",
+        "tmpfs",
+        "ext4",
+        "xfs"
+      ],
+      "identical_across_filesystems": true,
+      "observations_per_filesystem": [
+        {
+          "last": "quarantine_requested",
+          "listed": 0,
+          "location": "original",
+          "mode": "0750",
+          "notices": 0,
+          "proof": "none",
+          "records": 0,
+          "stage": "Q1"
+        },
+        {
+          "last": "quarantine_requested",
+          "listed": 0,
+          "location": "original",
+          "mode": "0750",
+          "notices": 1,
+          "proof": "none",
+          "records": 1,
+          "stage": "Q2"
+        },
+        {
+          "last": "quarantine_requested",
+          "listed": 0,
+          "location": "original",
+          "mode": "0750",
+          "notices": 1,
+          "proof": "none",
+          "records": 1,
+          "stage": "Q3"
+        },
+        {
+          "last": "quarantine_prepared",
+          "listed": 0,
+          "location": "original",
+          "mode": "0750",
+          "notices": 1,
+          "proof": "prepared",
+          "records": 1,
+          "stage": "Q4"
+        },
+        {
+          "last": "quarantine_prepared",
+          "listed": 1,
+          "location": "payload",
+          "mode": "0750",
+          "notices": 1,
+          "proof": "prepared",
+          "records": 1,
+          "stage": "Q5"
+        },
+        {
+          "last": "quarantine_prepared",
+          "listed": 1,
+          "location": "payload",
+          "mode": "0400",
+          "notices": 0,
+          "proof": "prepared",
+          "records": 1,
+          "stage": "Q6"
+        },
+        {
+          "last": "quarantine_prepared",
+          "listed": 1,
+          "location": "payload",
+          "mode": "0400",
+          "notices": 0,
+          "proof": "prepared",
+          "records": 1,
+          "stage": "Q7"
+        },
+        {
+          "last": "quarantine_prepared",
+          "listed": 1,
+          "location": "payload",
+          "mode": "0400",
+          "notices": 0,
+          "proof": "prepared",
+          "records": 1,
+          "stage": "Q8"
+        },
+        {
+          "last": "quarantined",
+          "listed": 1,
+          "location": "payload",
+          "mode": "0400",
+          "notices": 0,
+          "proof": "held",
+          "records": 1,
+          "stage": "Q9"
+        },
+        {
+          "last": "restore_requested",
+          "listed": 1,
+          "location": "payload",
+          "mode": "0400",
+          "notices": 0,
+          "proof": "held",
+          "records": 1,
+          "stage": "R1"
+        },
+        {
+          "last": "restore_requested",
+          "listed": 1,
+          "location": "payload",
+          "mode": "0400",
+          "notices": 0,
+          "proof": "held",
+          "records": 1,
+          "stage": "R2"
+        },
+        {
+          "last": "restore_requested",
+          "listed": 0,
+          "location": "original",
+          "mode": "0400",
+          "notices": 1,
+          "proof": "held",
+          "records": 1,
+          "stage": "R3"
+        },
+        {
+          "last": "restore_requested",
+          "listed": 0,
+          "location": "original",
+          "mode": "0750",
+          "notices": 1,
+          "proof": "held",
+          "records": 1,
+          "stage": "R4"
+        },
+        {
+          "last": "restore_requested",
+          "listed": 0,
+          "location": "original",
+          "mode": "0750",
+          "notices": 1,
+          "proof": "held",
+          "records": 1,
+          "stage": "R5"
+        },
+        {
+          "last": "restore_requested",
+          "listed": 0,
+          "location": "original",
+          "mode": "0750",
+          "notices": 1,
+          "proof": "held",
+          "records": 1,
+          "stage": "R6"
+        },
+        {
+          "last": "restored",
+          "listed": 0,
+          "location": "original",
+          "mode": "0750",
+          "notices": 1,
+          "proof": "none",
+          "records": 1,
+          "stage": "R7"
+        },
+        {
+          "last": "restored",
+          "listed": 0,
+          "location": "original",
+          "mode": "0750",
+          "notices": 0,
+          "proof": "none",
+          "records": 0,
+          "stage": "R8"
+        }
+      ]
+    }
+  },
+  "combined": {
+    "abrupt_observations": 136,
+    "manual_restore_cases": 32
+  }
+}

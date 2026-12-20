@@ -1,12 +1,15 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """Warm response with private pipes, disposable downloads and simulated process control."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+import io
 import os
 from pathlib import Path
+import runpy
 import signal
 import socket
 import sys
+import tempfile
 import time
 from types import SimpleNamespace
 import unittest
@@ -38,7 +41,7 @@ class Worker(unittest.TestCase):
         mock(self, guard, "health", return_value=self.health)
         self.verify = mock(self, guard, "verify", return_value={"ok": True, "manifest": "installed"})
         self.memory = mock(self, r, "headroom", return_value=r.START_BYTES)
-        events.save("status.json", dict(pid=13, updated=now, db_time=now, engine=True, database=42,
+        events.save("status.json", dict(pid=13, updated=now, phase="Monitoring", db_time=now, engine=True, database=42,
                                         audit={"valid": True}, protections=self.config))
         self.engine.info["database"] = 42
         self.engine.db = ("fixture",)
@@ -153,7 +156,8 @@ class Worker(unittest.TestCase):
 
     def test_monitor_drift_prevents_claim(self):
         status = events.load("status.json")
-        for change in ({"xdg_changed": True}, {"database": 43}, {"database": None},
+        for change in ({"phase": "Loading signatures"}, {"phase": "Scanner stopped"}, {"phase": None},
+                       {"xdg_changed": True}, {"database": 43}, {"database": None},
                        {"protections": {}}, {"protections": {"auto_quarantine": False}}):
             with self.subTest(change=change):
                 events.save("status.json", status)
@@ -165,6 +169,18 @@ class Worker(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.run_worker(invalidate)
                 self.unclaimed()
+
+    def test_monitor_reload_after_scan_prevents_move(self):
+        def scan(fd):
+            events.save("status.json", events.load("status.json") | {"phase": "Loading signatures"})
+            return "match", self.rule
+
+        self.engine.scan = scan
+        with self.assertRaisesRegex(ValueError, "Independent response unavailable"):
+            self.run_worker(self.send)
+        self.assertTrue(self.path.exists())
+        self.assertFalse(list(vault.items()))
+        self.assertTrue(self.log.integrity()["valid"])
 
     def test_monitor_version_change_after_scan_prevents_move(self):
         def scan(fd):
@@ -313,6 +329,43 @@ class Worker(unittest.TestCase):
                 finally:
                     os.close(read)
 
+    def test_rescue_deadline_with_open_control_pipe(self):
+        read, write = os.pipe()
+        self.addCleanup(os.close, read)
+        self.addCleanup(os.close, write)
+        os.write(write, b"\x01")
+        with patch.object(signal, "pidfd_send_signal") as send, \
+             patch.object(time, "monotonic", side_effect=[0, 0, r.resume.RESCUE_SECONDS + 1]):
+            r.resume.watch(read, (998, 999))
+        send.assert_called_once_with(999, signal.SIGCONT)
+
+    def test_guest_rescue_control_waits_for_the_real_watchdog_interval(self):
+        fixture = Path(__file__).resolve().parent / "vm" / "race.py"
+        pause = runpy.run_path(str(fixture))["pause_control"]
+        pipe = io.BytesIO()
+        clock = [0]
+
+        def wait(timeout):
+            self.assertEqual(pipe.getvalue(), b"\x00")
+            self.assertGreater(timeout, r.resume.RESCUE_SECONDS)
+            clock[0] += r.resume.RESCUE_SECONDS
+            return 0
+
+        child = Mock(pid=1234567, wait=wait, poll=Mock(return_value=0))
+        with patch.object(r.subprocess, "Popen", return_value=nullcontext(child)), \
+             patch.object(os, "pidfd_open", return_value=998) as opened, \
+             patch.object(os, "close") as closed, \
+             patch.object(Path, "read_bytes", return_value=b"1234567 (fixture) T"), \
+             patch.object(time, "monotonic", side_effect=lambda: clock[0]), \
+             patch.object(r, "watchdog", return_value=nullcontext(pipe)) as helper, \
+             patch("builtins.print") as report:
+            pause()
+        opened.assert_called_once_with(child.pid)
+        helper.assert_called_once_with((998,))
+        closed.assert_called_once_with(998)
+        child.kill.assert_not_called()
+        report.assert_called_once_with("WATCHDOG_RESUMED seconds", r.resume.RESCUE_SECONDS, flush=True)
+
     def fake_images(self):
         mock(self, Path, "iterdir", return_value=[Path("/proc/1234567"), Path("/proc/1234568")])
         mock(self, os, "pidfd_open", side_effect=[998, 999])
@@ -343,9 +396,15 @@ class Worker(unittest.TestCase):
 
 class Relay(unittest.TestCase):
     def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        state = Path(tmp.name)
+        (state / "history.sqlite").touch(mode=0o600)
+        mock(self, notify, "STATE", state)
+        mock(self, notify, "CURSOR", state / "relay.json")
         self.now = int(time.time())
         self.health = dict(healthy=True, checked_at=self.now, unit_checks_pending=False)
-        self.status = dict(pid=12, updated=self.now, db_time=self.now, engine=True,
+        self.status = dict(pid=12, updated=self.now, phase="Monitoring", db_time=self.now, engine=True,
                            audit={"valid": True}, protections={"auto_quarantine": True})
         self.cursor = {}
         self.read_fd, writer = os.pipe()
@@ -362,11 +421,16 @@ class Relay(unittest.TestCase):
         mock(self, notify, "MANAGED", True)
         mock(self, notify, "send")
         mock(self, notify, "job", None)
+        mock(self, notify, "job_history", None)
         mock(self, notify, "warm_relay", notify.WarmRelay())
         self.verify = mock(self, guard, "verify", return_value={"ok": True})
 
     def step(self, request=0):
-        notify.respond(self.cursor, self.health, dict(self.status, request_id=request), self.now)
+        # Model tick's history binding while testing only the worker protocol.
+        cursor = dict(self.cursor, response_history=notify.history_identity())
+        notify.respond(cursor, self.health, dict(self.status, request_id=request), self.now)
+        cursor.pop("response_history")
+        self.cursor.update(cursor)
 
     def grace(self, *statuses):
         start = time.monotonic()
@@ -527,6 +591,45 @@ class Relay(unittest.TestCase):
 
 
 class Memory(unittest.TestCase):
+    def test_physical_capacity_when_unified_cgroups_are_absent(self):
+        files = {"/proc/meminfo": "MemAvailable: 524288 kB\n", "/proc/self/cgroup": ""}
+        with patch.object(Path, "read_text", lambda path: files[str(path)]), \
+                patch.object(Path, "is_file", lambda path: str(path) in files):
+            for cgroup in ("", "2:memory:/user", "0::/"):
+                with self.subTest(cgroup=cgroup):
+                    files["/proc/self/cgroup"] = cgroup
+                    self.assertEqual(r.manual_headroom(), 512 << 20)
+                    self.assertEqual(r.headroom(), 0)
+            files["/proc/meminfo"] = "MemAvailable: unknown kB"
+            self.assertIsNone(r.manual_headroom())
+            self.assertEqual(r.headroom(), 0)
+
+    def test_manual_estimate_uses_hard_ancestors_and_allows_file_reclaim(self):
+        mib = 1024**2
+        top, group = "/sys/fs/cgroup", "/sys/fs/cgroup/u"
+        files = {"/proc/meminfo": "MemAvailable: 3145728 kB", "/proc/self/cgroup": "0::/u/app",
+                 top + "/cgroup.controllers": "memory"}
+        for level in (group, group + "/app"):
+            files.update({level + "/memory.current": str(1500 * mib), level + "/memory.max": "max",
+                          level + "/memory.high": str(1501 * mib),
+                          level + "/memory.stat": f"file {540*mib}\nshmem {40*mib}\nanon {900*mib}\n"})
+        with patch.object(Path, "read_text", lambda path: files[str(path)]), \
+             patch.object(Path, "is_file", lambda path: str(path) in files):
+            self.assertEqual(r.headroom(), mib)
+            self.assertEqual(r.manual_headroom(), 3072 * mib)
+            files[group + "/memory.max"] = str(2048 * mib)
+            self.assertEqual(r.manual_headroom(), 1048 * mib)
+            files[group + "/app/memory.max"] = str(1536 * mib)
+            self.assertEqual(r.manual_headroom(), 536 * mib)
+            files[group + "/app/memory.stat"] = "anon 200\n"
+            self.assertIsNone(r.manual_headroom())
+            files[group + "/app/memory.max"] = "max"
+            files["/proc/meminfo"] = "MemAvailable: 0 kB"
+            self.assertEqual(r.manual_headroom(), 0)
+            files["/proc/self/cgroup"] = "0::/../unavailable"
+            self.assertIsNone(r.manual_headroom())
+            self.assertEqual(r.headroom(), 0)
+
     def test_cgroup_ancestors_and_machine_cap(self):
         gib = 1024**3
         files = {"/proc/meminfo": "MemAvailable: 3145728 kB", "/proc/self/cgroup": "0::/u/app",

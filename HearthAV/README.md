@@ -1,41 +1,60 @@
 # Getting started with HearthAV
 
-**HearthAV 4.1 preview (`4.1.0~rc2~dev6.2`)** is for a test computer or virtual machine you can reset. [Verify the download](VERIFY.md) first. If you're running the 4.0 or dev6.1 system package, use the [system upgrade instructions](#installation-and-rebuild).
+**HearthAV 4.1 preview (`4.1.0~rc2~dev6.2`)** is for a test computer or virtual machine you can reset. If you're running the 4.0 or dev6.1 system package, use the separate [system upgrade instructions](#installation-and-rebuild).
 
-**Source audit.** The [audit journal](../research/reports/preview-audit.md) describes fixes in this checkout. The existing signed downloads predate those changes. The installer script prefers the bundled setup file when present. Test a fresh build to evaluate the fixes.
+The [source audit](../research/reports/hearth-audit.md) found that the historical signed setup fails its GTK self-test. The signed downloads predate these fixes. [Build from a trusted checkout](VERIFY.md#build-the-release-files) and record the SHA-256 of the new installer. Local builds carry the same version label and are unsigned.
 
 ## Set up the app
 
-Open **[HearthAV-Setup.run](../HearthAV-Setup.run)** and follow the prompts. [See the illustrated starting screen and step-by-step instructions](../README.md#install-the-preview). If you’re already in the source folder containing this guide, opening a terminal here and running `sh install.sh` starts the same setup.
+Open **HearthAV-Setup.run** in the new build directory and follow the prompts. [See the illustrated starting screen and step-by-step instructions](../README.md#install-the-preview). From its `HearthAV/` subdirectory, `sh install.sh` starts the same setup. If the adjacent bundle lacks a matching source record the launcher stops. Build a current bundle before retrying.
 
 On supported Intel and AMD PCs, leave **Unified protection** selected for the extra checks. It installs a service that starts with Linux and watches for suspicious activity for your account. The file scanner starts when you sign in. Choose **File scanner** if you only need file checks. Tick **Check files in the background when I sign in** if you want those checks to run even when the window is closed.
 
 You can cancel before setup starts. Once you continue, it downloads the software it needs, prepares a scanner for this computer and checks it with harmless test files. If that test fails, setup leaves the previous app in place. Linux may keep software or updates it already installed.
 
+## Tested Linux systems
+
+These results cover particular x86-64 test images. The scanner needs Landlock ABI 3 or newer. Run `sh HearthAV-Setup.run --check` as your normal account to preview the plan without changing the system. This check cannot confirm repository availability or a successful installation.
+
 | Your computer | What setup does |
 | --- | --- |
-| Ubuntu or Debian | Uses the system software manager (APT) for missing tools and FreshClam for threat updates. Some Ubuntu kernels limit system monitoring to network activity. File scans still work. |
+| Ubuntu 22.04, 24.04 and 26.04 | Uses APT and FreshClam. On 22.04, Linux 5.15 reported Landlock 1 and setup stopped. The supported [Ubuntu HWE kernel](https://ubuntu.com/kernel/lifecycle) at 6.8 passed after a reboot. Some Ubuntu kernels limit system monitoring to network activity. File scans still work. |
+| Debian | Debian 13 passed both fresh and after a [Debian 12 to 13 upgrade](https://www.debian.org/releases/trixie/release-notes/upgrading.en.html). Stock Debian 12 with Linux 6.1 reported Landlock 2 and setup stopped. Keep the kernel protections enabled. |
+| Linux Mint 27 Cinnamon and Pop!_OS 26.04 | Guided setup and file alerts worked in live desktop sessions. The Pop!_OS test had network-only kernel monitoring. These tests ended with removal on the same boot. |
 | Fedora Workstation | Uses Fedora’s software manager (DNF) and FreshClam. With SELinux enforcing its rules, firewall management stays with Linux. Read-only editions such as Silverblue need a different package. |
-| SteamOS | Start in [Desktop Mode](https://help.steampowered.com/en/faqs/view/671A-4453-E8D2-323C). Setup uses [Podman](https://distrobox.it/compatibility/) to prepare a separate Debian environment for this account. It leaves the system image locked. |
+| Rocky Linux 10.3 | An administrator provided EPEL packages for the [ClamAV development files](https://packages.fedoraproject.org/pkgs/clamav/clamav-devel/) and [FreshClam](https://packages.fedoraproject.org/pkgs/clamav/clamav-freshclam/). HearthAV adds no repositories. Setup works without the optional Wayland window positioning library. |
+| SteamOS | Start in [Desktop Mode](https://help.steampowered.com/en/faqs/view/671A-4453-E8D2-323C). Setup uses [Podman](https://distrobox.it/compatibility/) to prepare a separate Debian environment for this account. Setup leaves the system image unchanged. |
 
-On SteamOS the app can read and change files in your home folder so it can scan, quarantine and restore them. It runs without network access. A separate updater can go online and has access to the downloaded threat list. It checks on launch when the daily file is at least a day old. Reopen HearthAV while online to retry an update. Only scan files inside your home folder.
+On SteamOS the app can read and change files in your home folder so it can scan, quarantine and restore them. It runs without network access. A separate updater can go online and has access to the downloaded threat lists. It checks on launch when a required file is missing or empty, or the daily file is at least a day old or dated in the future. Reopen HearthAV while online to retry an update. Only scan files inside your home folder.
+
+For Alpine, Arch and openSUSE Tumbleweed, see [portable builds](PORTABLE.md). A passing test in a virtual machine does not guarantee the same desktop, hardware or package availability on your computer.
 
 ## Choose what to check
 
 You don’t have to change any settings before your first scan.
 
-- **Quick scan** checks your Downloads and Desktop folders and programs in `~/.local/bin` where those folders exist. It skips links and special files.
+- **Quick scan** checks Downloads, Desktop and `~/.local/bin` where those folders exist. It skips links and special files.
 - **Scan a file…** checks a file you choose without running it.
 - **Scan a folder…** also checks subfolders. Use it to check Documents, Pictures or a folder you copied from another computer.
 - **Stop scan** ends the current scan. Files still waiting won’t be checked.
 
-Background checks cover common download locations, selected startup items, browser add-ons, running apps and local early-warning intrusion traps ([deception.py](deception.py)). HearthAV also watches for many changes to documents in a short time. Use **Scan a folder…** to check the contents of your documents.
+Quick scan and the monitor read folder locations from `~/.config/user-dirs.dirs`. The defaults are `~/Downloads` and `~/Desktop`, plus `~/Documents` and `~/Pictures` for bulk-change alerts. A custom `XDG_CONFIG_HOME` does not redirect this lookup. Choose **Scan a folder…** or pass the folder to `hearthav scan` to check another location. See **Advanced** or `hearthav status` for the monitor’s reported targets.
+
+Background checks watch the Quick scan folders for new or changed files. They also cover selected startup items, browser add-ons, running apps and local early-warning intrusion traps ([deception.py](deception.py)). HearthAV watches for many changes to documents in a short time. Use **Scan a folder…** to check the contents of your documents.
+
+When a background scan takes more than a quarter of a second, the full monitor can check a newly arrived file up to 512 KiB alongside it. Both checks share the same loaded signatures. If available memory is low or unknown, the file stays in the regular queue. A file can still open before checking finishes. Keep unexpected downloads closed while you review them.
+
+**Manual scans and scanner tests load another copy of the threat list.** To keep a running monitor available, HearthAV can decline a second scan when memory is low. No files were checked by that request. Let startup finish, close other applications or ask your administrator to check the memory limit, then retry. The [portable guide](PORTABLE.md#run-the-desktop-or-monitor) explains the estimates.
+
+Check **Activity** even if you missed a desktop alert. The sign-in monitor records findings before requesting a notification. If the desktop rejects a request, a new unsuppressed observation can try again after five seconds. A successful request cannot tell HearthAV whether you saw the warning.
+
+Native setup can create decoy files in your home even if sign-in checks are off. The monitor can also open a Unix socket and an IPv4 loopback listener. Check `hearthav decoy status` for coverage. Stop the monitor before using `hearthav decoy provision` to create missing traps or `hearthav decoy retire PATH` to register an already retired credential file as a trap. SteamOS skips these traps.
 
 If you turned off sign-in checks, **Start watching** checks for changes until you choose **Stop watching** or close the window. To change what starts automatically, reopen setup. The unified service runs separately. Switching to **File scanner** removes that service and any firewall rules you added through HearthAV.
 
 Use **Protection** to adjust power use or decide which background checks to run. **Use defaults** puts the suggested choices back on both settings pages. **Save settings** applies both pages. SteamOS shows only the desktop controls.
 
-Turn on **Protection → Bash inspector** and choose **Save settings** to review copied shell commands. The drawer shows a safety verdict and numbered explanations. **Close and Copy** restores the original command, even during inspection. **Close and Discard** leaves it off the clipboard. See [Bash inspector coverage and limits](PROTECTION.md#bash-inspector). For an x86-64 source checkout, run `./build-hearthshell.sh` in this folder before opening the app. The regular build and preview installer compile the helpers automatically.
+Turn on **Protection → Bash inspector** and choose **Save settings** to review copied shell commands. The drawer shows a safety verdict and numbered explanations. **Close and Copy** requests the original command, even during inspection. **Close and Discard** dismisses the review without copying. If clearing failed, the command may still be on the clipboard. Check for a newer selection or an unconfirmed copy before pasting. See [Bash inspector coverage and limits](PROTECTION.md#bash-inspector). For an x86-64 source checkout, run `./build-hearthshell.sh` in this folder before opening the app. The regular build and preview installer compile the helpers automatically.
 
 In the Ar Lorg Dóchais desktop, **Protection → Notification sounds** saves your choice immediately. Choose **First Light**, **Polished Alloy** or **Silent**. Select an event and click **Play** to hear its cue. **Stop** ends the preview. Changing events, muting sounds or leaving Protection also stops playback. Playback needs a working desktop sound service with `paplay`, `pw-play` or `aplay`. Visual status and alerts remain available without sound. Turning off animations in the desktop settings keeps the waveform still.
 
@@ -49,7 +68,7 @@ Open **Activity** and select a row. Read the advice, filename and reason before 
 
 | Warning | What it means | What to do |
 | --- | --- | --- |
-| **Major intrusion alert** | High-confidence intrusion traps crossed HearthAV’s statistical threshold (`deception.major`). | **Disconnect from the network immediately**, run a full scan (`hearthav scan ~`), and run an offline scan from trusted recovery media ([RECOVERY.md](RECOVERY.md)). Cannot be marked safe via MCP. |
+| **Major intrusion alert** | Intrusion traps reached the major alert threshold (`deception.major`). Indexing and home scans can also read decoys. The score has no measured probability of compromise. | **Disconnect from the network immediately** and keep flagged files closed. Record the alert time, run a full scan (`hearthav scan ~`) and run an offline scan from [trusted recovery media](RECOVERY.md). Review Activity for separate signature and trap alerts, including any that predate the scan. Cannot be marked safe via MCP. |
 | **Possible threat** | The scanner found a pattern associated with a known threat. | Keep the file closed. Consider **Quarantine…** while you check the source. |
 | **Needs review** | Something looked unusual. A legitimate app can cause this too. | Choose **Investigate** to see related events. Ask for help if you’re unsure. |
 | **Change** | HearthAV noticed a change, such as a new startup item. | Check whether you just installed or updated something. |
@@ -74,7 +93,11 @@ Need a second opinion? Select a warning, choose **Investigate → Save .txt…**
 
 ## Update or remove the preview
 
-**Threat lists** update automatically. **App updates** need a new installer. Close HearthAV, open the installer and choose **Update or change**. Rerunning the same version rebuilds the scanner and lets you change options. Setup remembers your previous choices.
+**Threat lists** update through FreshClam. On SteamOS, open the app while online. The updater runs when a required list is missing or the daily list needs refreshing.
+
+**ClamAV engine updates** come from your Linux software manager. On SteamOS the engine lives inside the separate Debian environment. Rerun a trusted installer and choose **Update or change** to rebuild that environment with current Debian packages. FreshClam may recommend a newer engine even when all three threat lists are current. Check your distributor’s package and security notices.
+
+**App updates** need a new installer. Close HearthAV, open the installer and choose **Update or change**. Rerunning the same version rebuilds the scanner and lets you change options. Setup remembers your previous choices.
 
 To uninstall, choose **Remove…** and confirm **Remove HearthAV**. In a terminal, run `sh HearthAV-Setup.run --remove` or, in this source folder, `sh install.sh --remove`.
 
@@ -82,7 +105,7 @@ Removal stops HearthAV’s services and removes the application, shortcuts and i
 
 ## For administrators and developers
 
-Use `sh install.sh --version` to identify the build. Run `sh install.sh --check` to preview setup without authorizing changes. For text prompts, use `--terminal`. Choose `--scanner-only` for manual scanning or `--unified` to enable both the core and sign-in checks. Add `--no-autostart` to leave sign-in checks off. No option skips confirmation.
+Use `sh install.sh --version` to see the version label. Run `sh install.sh --check` to preview setup without authorizing changes. For text prompts, use `--terminal`. Choose `--scanner-only` for manual scanning or `--unified` to enable both the core and sign-in checks. Add `--no-autostart` to leave sign-in checks off. No option skips confirmation.
 
 To create the full standalone installer from this directory, prepare the [unified build dependencies](UNIFIED.md#build-and-check-without-installing) on x86-64. Use new output paths.
 
@@ -103,11 +126,11 @@ The builder verifies the staging inventory and includes the daemon, client, reco
 
 The [managed evaluation](MANAGED.md) ties enrollment to a verified release and checks every enrolled account before ordinary startup. It has a separate administrator workflow. The legacy single-account installer cannot activate or replace it. Read the guides to [file intake](INTAKE.md) and [local site checks](WEB.md) before testing those options.
 
-The [unified core](UNIFIED.md) adds a **Network** page with administrator-approved changes. File scans still work without the core. Open **Activity** to review a warning. The desktop keeps full background signature scanning by default. The older setup below remains available for compatibility tests.
+The [unified core](UNIFIED.md) (`0.2.0~dev6.1`) adds a **Network** page with administrator-approved changes. File scans still work without the core. Open **Activity** to review a warning. The desktop keeps full background signature scanning by default. The older setup below remains available for compatibility tests.
 
-The optional [core package](CORE.md) has its own version, `0.1.0~rc1`. In a disposable guest, start with the [sensor](sensor/README.md). The rebuilt managed desktop displays advisories and denial counts in **Activity** and **Advanced**. Use [audit and MCP](AUDIT.md#protection-status) to investigate them. The [file policy](lsm/README.md) needs separate administrator configuration. Review grants first to avoid blocking browsers, editors or SSH. The [offline launcher](sandbox/README.md) runs only jobs you select.
+The [legacy core package](CORE.md) is version `0.1.0~rc1`. In a disposable guest, start with the [sensor](sensor/README.md). The rebuilt managed desktop displays advisories and denial counts in **Activity** and **Advanced**. Use [audit and MCP](AUDIT.md#protection-status) to investigate them. The [file policy](lsm/README.md) needs separate administrator configuration. Review grants first to avoid blocking browsers, editors or SSH. The [offline launcher](sandbox/README.md) runs only jobs you select.
 
-The desktop installer leaves the core and its services alone. Once the guard records a core installation, follow the [digest approval procedure](CORE.md#approving-a-core-upgrade-or-removal) before changing or removing it. See [earlier execution gates](CORE.md#earlier-deployments) for compatibility and fallback testing.
+The system-package installer described here leaves a separately installed core and its services alone. The guided Unified option manages its own core. Once the guard records a core installation, follow the [digest approval procedure](CORE.md#approving-a-core-upgrade-or-removal) before changing or removing it. See [earlier execution gates](CORE.md#earlier-deployments) for compatibility and fallback testing.
 
 ## Desktop installation overview
 
@@ -136,7 +159,9 @@ systemctl is-enabled clamav-freshclam.service
 systemctl is-active clamav-freshclam.service
 ~~~
 
-Expect `enabled` and `active`. HearthAV checks for database changes every five minutes between files, reloads the engine and schedules new scans. It warns after 72 hours without fresh definitions. The guard flags any of the three required files going missing or a lower loaded daily database version. Keep Pop!_OS and ClamAV updated through your regular system updates. A library or kernel upgrade can require a restart.
+Expect `enabled` and `active`. The monitor checks local threat list files about every 15 seconds between scans. A long scan can delay the next check. When the files change, the monitor reloads the engine and schedules fresh scans. New arrivals can wait in the queue during loading. FreshClam controls how often the system contacts the update service.
+
+HearthAV warns after 72 hours without fresh definitions. The guard flags any of the three required files going missing or a lower loaded daily database version. Keep Pop!_OS and ClamAV updated through your regular system updates. A library or kernel upgrade can require a restart.
 
 ## What gets checked
 
@@ -155,7 +180,7 @@ Expect `enabled` and `active`. HearthAV checks for database changes every five m
 | Execution attempts | Only an administrator-enabled [barrier](SHIELD.md) blocks direct launches in marked Downloads directories. The updated listener attempts to mark new subdirectories. Check for gaps before relying on it. |
 | Any other local file or folder | Choose **Scan file** or **Scan folder**. Only scan folders you trust HearthAV to read. |
 
-HearthAV uses the configured XDG desktop folder paths when available. A folder mapped to the entire home directory or filesystem root is omitted. Existing content is checked on service startup, on a database reload, and after 24 hours of continuous operation. At the default plugged-in setting, a walk every 15 minutes reconciles changed files and directory watches. If a monitored root was missing at startup, it can take that long to be discovered after creation.
+The monitor uses the [folder settings described above](#choose-what-to-check) from when it started. Quick scan reads the current settings each time. Both omit folders mapped to the entire home directory or filesystem root. If the monitor reports a change, scan new locations manually and review the change before restarting it. Existing content is checked on service startup, on a database reload, and after 24 hours of continuous operation. At the default plugged-in setting, a walk every 15 minutes reconciles changed files and directory watches. If a monitored root was missing at startup, it can take that long to be discovered after creation.
 
 The scanner combines **`HearthProbe`** (enabled by default in both `scanner.py`/`hearthprobe*.py` and the sandboxed Rust `hearth-scan-worker`) with [libclamav](https://docs.clamav.net/manual/Development/libclamav.html) official databases, archive and document parsing, phishing and heuristic indicators. Beyond signature matching, `HearthProbe` performs multi-offset polyglot and container carving, multi-layer deobfuscation and XOR recovery, language-agnostic capability graph analysis across mainstream and exotic scripting languages, zero-symbol ELF/eBPF raw-syscall and entropy-morphology inspection, bytecode constant inspection, and statistical anomaly scoring. The [static checks](INSPECTION.md) examine filenames and up to 4 MiB of scripts or 8 MiB of recognized binaries (up to 16 MiB in the Rust worker); larger inputs receive sampled inspection. A separate early check can flag new files while the signature engine is busy. Rules are review indicators and may flag legitimate installers or developer tools. See the [master research report](../research/RESEARCH_REPORT.md) and [future tests roadmap](../research/FUTURE_TESTS.md) for synthetic benchmark results, limitations, and planned field validation.
 
@@ -163,7 +188,7 @@ The scanner combines **`HearthProbe`** (enabled by default in both `scanner.py`/
 
 Open **Activity**. Controls on this page let you review, quarantine, mark safe or restore an item. Automatic actions have narrower eligibility than manual actions.
 
-1. **Match** means ClamAV found a signature. Keep the file closed. Select the alert to see its path and, when available, SHA-256. A **Review** indicates a heuristic or behavior pattern. A **Change** indicates a startup or login change. Check whether an installation, update or other action explains it.
+1. A file **Match** means ClamAV found a signature. Keep the file closed. Select the alert to see its path and, when available, SHA-256. A **Major intrusion alert** reports trap activity and can appear even when a scan reports zero signature hits. A **Review** indicates a heuristic or behavior pattern. A **Change** indicates a startup or login change. Check whether an installation, update or other action explains it.
 2. **Quarantine** moves a selected file into a private folder and removes its execute bits, after confirmation and a fresh SHA-256 comparison. It accepts ordinary files up to 256 MiB owned by your user within your home folder, with one hard link and on the same filesystem. The original remains if the hash differs. Quarantine cannot undo prior execution and is not a sandbox. Your account still has access to the file.
 3. **Restore** checks the recorded destination, permissions and content hash and moves a file back with its original permissions. Restore only a file you trust. If another file occupies the original path, restore stops. A restored file may trigger another alert. Pre-2.0 quarantine items lack a verifiable destination record and stay isolated for manual review.
 4. **Include scan limits** shows oversized files, reported encrypted content and reported engine limits. **Error** means a check failed. A limit or error provides no clean verdict. Obtain an unencrypted copy from a trusted source or verify the publisher's signature before using an uninspected file.
@@ -203,9 +228,11 @@ If your terminal cannot find the command, use `/usr/bin/hearthav` instead. Manua
 
 ## Privacy, resources and limits
 
-- File contents stay local. The monitor opens no network listener and sends no cloud submissions. FreshClam has its own network access for updates. After ten seconds of login grace, the desktop relay wakes on monitor status replacements, normally every two seconds and earlier for new response requests. It combines rapid updates and checks at least every ten seconds while idle. Slow checks or notifications can add delay. Scan limits are available in history.
+- File scans run locally. The monitor does not submit files to a cloud service. FreshClam needs network access for updates.
+- The [boot monitor](system/hearthav-monitor@.service) permits Unix sockets only. Its intrusion traps can open a private Unix socket. A guided or portable monitor can also listen on IPv4 loopback (`127.0.0.1`). Run `hearthav decoy status` while the monitor is active to check which listeners are running.
+- After ten seconds of login grace, the desktop relay wakes on monitor status replacements, normally every two seconds and earlier for new response requests. It combines rapid updates and checks at least every ten seconds while idle. Slow checks or notifications can add delay. Scan limits are available in history.
 - Session state lives in ~/.local/state/hearthav with owner-only directory permissions. It includes startup fingerprints, status, alert paths, timestamps, reasons and hashes where relevant. The process monitor stores a fingerprint for eligible observations, without recording raw arguments. Ordinary history is pruned periodically to approximately 5,000 recent entries and 90 days. Active safe decisions keep their source events. The local decision log records changes even after undo. Quarantined files persist separately.
-- The monitor runs as your user with a systemd CPU quota of one core and a 3 GiB memory limit. The [Landlock](https://docs.kernel.org/userspace-api/landlock.html) worker restricts new file opens to its private temporary directory after loading signatures. The supervisor supplies read-only descriptors. Scanned files are never executed by HearthAV.
+- The boot monitor runs as the enrolled user. Its systemd unit requests a CPU quota of one core and a 3 GiB memory limit. The guided sign-in unit and the portable launcher do not set those limits. The [Landlock](https://docs.kernel.org/userspace-api/landlock.html) worker restricts new file opens to its private temporary directory after loading signatures. The supervisor supplies read-only descriptors. Scanned files are never executed by HearthAV.
 - Files over 256 MiB get only a sample check. ClamAV has a 768 MiB expanded-data budget, 25 levels of nesting, 20,000 archive entries and a 60-second engine budget per file. Some formats, internal errors or parser limits can prevent full inspection without an explicit warning. Symbolic links and special files are skipped. Inaccessible folders and dropped events can reduce coverage.
 - [Linux inotify](https://man7.org/linux/man-pages/man7/inotify.7.html) observes filesystem events after they occur. A file may execute before an alert. The scanner runs with the configured user’s permissions. Other users, privileged processes, kernel threats, memory-only malware, and files outside the listed scope can go undetected. A same-account process can interfere with the scanner, user history, notification settings or user-owned shortcuts. The system files and independent guard use separate ownership.
 - A long first pass is expected for large downloads and archives. **Pending** includes files in progress. Session totals count checks, including repeat checks. A burst of bulk edits, a software update or a restore can legitimately raise an alert.

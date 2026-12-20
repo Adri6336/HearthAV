@@ -258,17 +258,8 @@ def stage_handover(root, recovery):
 
 def stage_firewall(root, modules, systemd):
     core = Path(__file__).resolve().parents[2]
-    names = []
-    for name in runpy.run_path(str(core/"crates/hearth-netlink/guest.py"))["MODULES"]:
-        source = next(modules.rglob(name+".ko"), None)
-        # Some guest builds link nfnetlink into the kernel. Its dependents
-        # must still load and the live packet checks must still pass.
-        if source is None and name == "nfnetlink":
-            continue
-        if source is None:
-            raise SystemExit(f"Missing guest module {name}.ko")
-        names.append(name)
-        shutil.copy(source,root)
+    guest = runpy.run_path(str(core/"crates/hearth-netlink/guest.py"))
+    names = guest["stage_modules"](modules, root, guest["MODULES"])
     target = root/("check" if systemd else "init")
     launch = "systemctl start hearthd.service" if systemd else "/bin/hearth-setpriv --reuid=980"
     stop = "systemctl stop hearthd.service" if systemd else 'kill "$pid"'
@@ -304,7 +295,7 @@ def main():
     mode.add_argument("--probe")
     mode.add_argument("--daemon")
     parser.add_argument("--firewall", type=Path, metavar="MODULE_TREE",
-                        help="test daemon policy changes with matching uncompressed guest modules")
+                        help="test daemon policy changes with matching guest modules")
     parser.add_argument("--systemd", action="store_true", help="test the actual daemon unit in the dev3 guest")
     persistence = parser.add_mutually_exclusive_group()
     persistence.add_argument("--feed-scale", action="store_true", help="exercise both 250,000-entry BPF publication slots")
@@ -324,6 +315,7 @@ def main():
     parser.add_argument("--jobs", help="path to hearth-ctl for the online service lifecycle guest")
     parser.add_argument("--kernel", required=True)
     parser.add_argument("--qemu", default="qemu-system-x86_64")
+    parser.add_argument("--kvm", action="store_true", help="Use existing /dev/kvm access with the host CPU")
     parser.add_argument("--bios")
     parser.add_argument("--firmware")
     parser.add_argument("--no-bpf-lsm", action="store_true")
@@ -447,7 +439,8 @@ def main():
         subprocess.run(["mke2fs", "-q", "-t", "ext4", "-d", root, "-F", "-E", "root_owner=0:0", image, "180M"], check=True)
         lsm = "landlock,yama" if args.no_bpf_lsm else "landlock,yama,bpf"
         cmd = [args.qemu, "-no-user-config", "-nodefaults", "-display", "none", "-serial", "stdio",
-               "-monitor", "none", "-nic", "none", "-accel", "tcg", "-cpu", "max", "-m", "768M",
+               "-monitor", "none", "-nic", "none", "-accel", "kvm" if args.kvm else "tcg",
+               "-cpu", "host" if args.kvm else "max", "-m", "768M",
                "-no-reboot", "-kernel", args.kernel, "-append",
                f"console=ttyS0 root=/dev/vda rw init=/init panic=-1 loglevel=3 hearth_vm_fixture lsm={lsm}",
                "-drive", f"file={image},if=virtio,format=raw,snapshot=on"]

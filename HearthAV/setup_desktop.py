@@ -2,17 +2,19 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Install, update or remove HearthAV for your desktop account."""
 import argparse
-import ctypes
+from contextlib import suppress
+import errno
 import grp
+import io
 import json
 import pwd
 from dataclasses import dataclass
+from itertools import chain
 import os
 from pathlib import Path
 import platform
 import re
 import shutil
-import sqlite3
 import stat
 import subprocess
 import sys
@@ -28,6 +30,7 @@ import guard
 import portable
 import steam
 import setup_core as core
+from freshclam_status import SYSTEMCTL, UPDATER, TIMER, ONCE, read_units
 
 PACKAGES = {
     "apt": ("gcc", "libc6-dev", "linux-libc-dev", "libclamav-dev", "libssl-dev",
@@ -36,10 +39,10 @@ PACKAGES = {
     "dnf": ("gcc", "glibc-devel", "kernel-headers", "clamav-devel",
             "clamav-freshclam", "python3-gobject", "gtk3", "gtk-layer-shell", "librsvg2", "libnotify"),
 }
-SYSTEMCTL = "/usr/bin/systemctl"
-UPDATER = "clamav-freshclam.service"
-TIMER = "clamav-freshclam-once.timer"
-ONCE = "clamav-freshclam-once.service"
+# EL10's EPEL packages provide ClamAV but not the optional Wayland
+# positioning library. The Bash drawer also supports a plain GTK window.
+PACKAGES["dnf-el10"] = tuple(name for name in PACKAGES["dnf"] if name != "gtk-layer-shell")
+DEBIAN_ARCHES = {"x86_64": "amd64", "aarch64": "arm64", "ppc64le": "ppc64el", "riscv64": "riscv64"}
 APP = Path.home() / ".local/share/hearthav-desktop"
 SHORTCUT = APP.parent / "applications/hearthav-desktop.desktop"
 MARKER = ".desktop-install"
@@ -48,7 +51,8 @@ PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
 CHECK = """import sys
 sys.path.insert(0, sys.argv[1])
 import desktop, scanner
-desktop.GdkPixbuf.Pixbuf.new_from_file_at_scale(str(desktop.ICON), 32, -1, True)
+from gi.repository import GdkPixbuf
+GdkPixbuf.Pixbuf.new_from_file_at_scale(str(desktop.ICON), 32, -1, True)
 scanner.test_engine(require_current=True)
 """
 
@@ -58,23 +62,36 @@ def family(info, atomic=False):
     name = info.get("ID", "").lower()
     if name == "steamos":
         return "steam"
-    if atomic or info.get("VARIANT_ID") in {"silverblue", "kinoite", "sericea", "onyx", "coreos"}:
+    variant = info.get("VARIANT_ID", "").lower()
+    if atomic or variant.endswith("-atomic") or variant in {"silverblue", "kinoite", "sericea", "onyx", "coreos"}:
         raise ValueError("This read-only Linux edition needs a separate package. No system changes were made.")
-    likes = set(info.get("ID_LIKE", "").lower().split())
-    if name in {"ubuntu", "debian", "pop", "linuxmint"} or likes & {"ubuntu", "debian"}:
-        return "apt"
-    if name == "fedora" or "fedora" in likes:
-        return "dnf"
+    # ID_LIKE is a fallback. Do not guess which manager to authorize on a
+    # derivative that advertises two incompatible package families.
+    managers = {"ubuntu": "apt", "debian": "apt", "pop": "apt", "linuxmint": "apt", "fedora": "dnf"}
+    if name in managers:
+        return managers[name]
+    likes = info.get("ID_LIKE", "").lower().split()
+    matches = {managers[key] for key in likes if key in managers}
+    if matches == {"dnf"} and "rhel" in likes and info.get("VERSION_ID", "").partition(".")[0] == "10":
+        return "dnf-el10"
+    if len(matches) == 1:
+        return matches.pop()
     raise ValueError("Automatic setup supports Ubuntu, Debian, Fedora Workstation and SteamOS. "
                      "See PORTABLE.md for other systems.")
 
 
 def shortcut(steam_os):
-    if re.search(r'[%\x00-\x1f"\x60$\\:]', str(APP)):
+    # A legacy filesystem codec may represent valid UTF-8 bytes with
+    # surrogate escapes. The desktop entry must name those exact bytes.
+    try:
+        app = os.fsencode(APP).decode("utf-8")
+    except UnicodeError:
+        raise ValueError("Desktop shortcuts need a home folder name encoded in UTF-8.") from None
+    if re.search(r'[%\x00-\x1f"\x60$\\:]', app):
         raise ValueError("This home folder name cannot be used safely in a desktop shortcut.")
-    command = f'/usr/bin/python3 -IB "{APP}/steam.py"' if steam_os else f'"{APP}/hearthav" gui'
+    command = f'/usr/bin/python3 -IB "{app}/steam.py"' if steam_os else f'"{app}/hearthav" gui'
     return ("[Desktop Entry]\nType=Application\nName=HearthAV\nComment=Scan files and review warnings\n"
-            f"Exec={command}\nIcon={APP}/system/hearthav.svg\nTerminal=false\nCategories=System;Security;\n")
+            f"Exec={command}\nIcon={app}/system/hearthav.svg\nTerminal=false\nCategories=System;Security;\n")
 
 
 def personal_group(gid):
@@ -100,50 +117,106 @@ def check_folder(path):
             raise ValueError(f"Setup needs a folder only you can change. Check permissions for {target}.")
 
 
-def existing():
-    """Never replace a different app or recursively delete unrecognized files."""
+def identity(info):
+    return info.st_dev, info.st_ino, info.st_ctime_ns, info.st_size
+
+
+def installed_files():
+    """Recognize only the supported preview layout and remember its entries."""
     check_folder(APP)
     check_folder(SHORTCUT.parent)
     if not os.path.lexists(APP) and not os.path.lexists(SHORTCUT):
-        return False
+        return {}
     allowed = portable.sources() | {"hearth-engine", "steam.py", "image.id", "system", MARKER,
                                     *guard.SHELL_NATIVE}
+    problem = "There are other files in HearthAV’s place. Ask for help checking the app folder and shortcut."
+    if not APP.is_dir():
+        raise ValueError(problem)
+    inventory = {}
+    for path in chain((APP,), APP.rglob("*"), (SHORTCUT,)):
+        if path == SHORTCUT and not os.path.lexists(path):
+            continue
+        if path not in (APP, SHORTCUT) and str(path.relative_to(APP)) not in allowed:
+            raise ValueError(problem)
+        info = path.lstat()
+        folder = path in (APP, APP/"system")
+        if (info.st_uid != os.getuid() or (folder and not stat.S_ISDIR(info.st_mode))
+                or (not folder and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1))):
+            raise ValueError(problem)
+        inventory[path] = identity(info)
     marker = APP / MARKER
-    if (not APP.is_dir() or any(p.is_symlink() or str(p.relative_to(APP)) not in allowed or
-                                (p.is_dir() and p != APP/"system") for p in APP.rglob("*"))
-            or not marker.is_file() or marker.read_text() != STAMP
-            or os.path.lexists(SHORTCUT) and (SHORTCUT.is_symlink() or not SHORTCUT.is_file()
-                or SHORTCUT.read_text() not in (shortcut(True), shortcut(False)))):
-        raise ValueError("There are other files in HearthAV’s place. Ask for help checking the app folder and shortcut.")
-    return True
+    if (marker not in inventory or guard.read_file(marker, 1024) != STAMP.encode()
+            or SHORTCUT in inventory and guard.read_file(SHORTCUT, 16384) not in
+            (shortcut(True).encode(), shortcut(False).encode())):
+        raise ValueError(problem)
+    return inventory
+
+
+def existing():
+    return bool(installed_files())
+
+
+def executable(path):
+    try:
+        return Path(path).is_file() and os.access(path, os.X_OK)
+    except OSError:
+        return False
 
 
 def preflight():
     info = platform.freedesktop_os_release()
     kind = family(info, Path("/run/ostree-booted").exists())
-    name = info.get("PRETTY_NAME", info["ID"])
+    name = info.get("PRETTY_NAME", info.get("ID", "Linux"))
     if guard.managed_generation() or any(os.path.lexists(p) for p in
             ("/usr/lib/hearthav", "/usr/bin/hearthav", Path.home()/".local/lib/hearthav")):
         raise ValueError(f"Another HearthAV installation is already on {name}. "
                          "Keep using that copy or ask its administrator.")
-    if (platform.machine() not in ("x86_64", "aarch64", "ppc64le", "riscv64") or
-            sqlite3.sqlite_version_info < (3, 35)):
-        raise ValueError("This computer needs a supported 64-bit processor and SQLite 3.35 or later.")
-    # landlock_create_ruleset(NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)
-    if ctypes.CDLL(None).syscall(444, 0, 0, 1) < 3:
-        raise ValueError("The scanner needs a newer Linux security feature (Landlock 3). Update Linux and restart.")
+    if problem := portable.platform_problem(portable.scanner_platform()):
+        raise ValueError(problem)
     shortcut(kind == "steam")
     if kind == "steam":
         check_folder(steam.DATABASE)
-        if not Path(steam.PODMAN).is_file():
+        if not executable(steam.PODMAN):
             raise ValueError("SteamOS needs Podman. Update SteamOS, restart and switch to Desktop Mode.")
     else:
         manager = "/usr/bin/apt-get" if kind == "apt" else "/usr/bin/dnf"
-        if not Path(manager).is_file() or not Path("/run/systemd/system").is_dir():
-            raise ValueError("Setup needs the desktop edition with its normal software manager and systemd.")
+        if not executable(manager) or not Path("/run/systemd/system").is_dir():
+            raise ValueError(f"Setup needs a systemd desktop and a working software manager at {manager}.")
         if Path("/etc/cron.d/clamav-freshclam").exists():
             raise ValueError("This computer already has a custom update schedule. Ask its administrator for help.")
     return kind, name
+
+
+def approval_route(*, preview, graphical):
+    """Check only the actual helpers. A file cannot establish administrator consent."""
+    terminal = executable("/usr/bin/sudo")
+    window = executable("/usr/bin/pkexec")
+    if not terminal and not window:
+        raise ValueError("Administrator approval is needed. Ask your administrator to check sudo or pkexec.")
+    if not preview:
+        if graphical and not window:
+            raise ValueError("Graphical approval needs pkexec. Run setup in a terminal with --terminal.")
+        if not graphical and not terminal:
+            raise ValueError("Terminal approval needs sudo. Open graphical setup or ask your administrator.")
+    if not window:
+        return "Administrator approval needs sudo. Run setup in a terminal with --terminal."
+    if not terminal:
+        return "Administrator approval needs pkexec. Use graphical setup."
+    return "Setup will request administrator approval."
+
+
+def dialog_text(text):
+    """Only escape characters a fallback dialog's argument encoding cannot carry."""
+    encoding = sys.getfilesystemencoding()
+    return text.encode(encoding, "backslashreplace").decode(encoding)
+
+
+def print_status(text, *, error=False):
+    # An imported guide may be writing to a legacy stream supplied by a caller.
+    stream = sys.stderr if error else sys.stdout
+    if isinstance(stream, io.TextIOWrapper):
+        text = text.encode(stream.encoding, "backslashreplace").decode(stream.encoding)
+    print(text, file=stream, flush=True)
 
 
 class Guide:
@@ -153,11 +226,11 @@ class Guide:
         if not terminal and (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
             self.ui = shutil.which("zenity", path=PATH) or shutil.which("kdialog", path=PATH)
 
-    def message(self, text, *, action=None, error=False):
+    def message(self, text, *, action=None, error=False, attention=False):
         self.finish()
-        print(text, file=sys.stderr if error else sys.stdout, flush=True)
+        print_status(text, error=error)
         if self.ui:
-            text = "\n".join(textwrap.fill(line, width=65) for line in text.splitlines())
+            text = "\n".join(textwrap.fill(line, width=65) for line in dialog_text(text).splitlines())
             if self.ui.endswith("zenity"):
                 args = ["--question" if action else "--error" if error else "--info",
                         "--no-markup", "--width=460", "--text", text]
@@ -175,17 +248,20 @@ class Guide:
         return True
 
     def edition(self, options):
-        labels = {"Unified protection": Options(True, True), "Unified without sign-in scans": Options(True),
-                  "File scanner": Options()}
+        # Keep the current combination first, including scanner-only users who enabled sign-in checks in GTK.
+        labels = {
+            "Unified with sign-in scans": Options(True, True, options.desktop),
+            "Unified without sign-in scans": Options(True, False, options.desktop),
+            "File scanner with sign-in scans": Options(False, True, options.desktop),
+            "File scanner without sign-in scans": Options(False, False, options.desktop),
+        }
+        choices = sorted(labels, key=lambda name: labels[name] != options)
         if self.ui.endswith("zenity"):
-            args = ["--list", "--column=Choose protection", "--height=270", *labels]
+            args = ["--list", "--column=Choose protection", "--height=270", *choices]
         else:
-            args = ["--menu", "Choose protection", *[x for name in labels for x in (name, name)]]
+            args = ["--menu", "Choose protection", *[x for name in choices for x in (name, name)]]
         result = subprocess.run([self.ui, "--title", "HearthAV setup", *args], capture_output=True, text=True)
-        choice = labels.get(result.stdout.strip()) if result.returncode == 0 else None
-        if choice:
-            choice.desktop = options.desktop
-        return choice
+        return labels.get(result.stdout.strip()) if result.returncode == 0 else None
 
     def maintenance(self):
         if self.ui.endswith("zenity"):
@@ -200,9 +276,10 @@ class Guide:
                     "Remove HearthAV": "remove"}.get(result.stdout.strip())
 
     def step(self, text):
-        print(text, flush=True)
+        print_status(text)
         if not self.ui:
             return
+        text = dialog_text(text)
         if self.ui.endswith("zenity"):
             if not self.progress:
                 self.progress = subprocess.Popen([self.ui, "--progress", "--title=HearthAV setup",
@@ -230,22 +307,52 @@ def run(args, problem, *, timeout=1200, cwd="/"):
         raise ValueError(problem) from exc
 
 
-def service(query, unit):
-    result = subprocess.run([SYSTEMCTL, query, unit], cwd="/", timeout=15,
-                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    # A static service may be triggered by a timer without being a boot job.
-    return result.returncode == 0 and (query != "is-enabled" or result.stdout.strip() == b"enabled")
-
-
 def missing(kind, unified=False):
-    result = []
-    for name in PACKAGES[kind] + (("nftables",) if unified else ()):
-        query = (["/usr/bin/dpkg-query", "-W", "-f=${db:Status-Status}", name] if kind == "apt" else
-                 ["/usr/bin/rpm", "-q", name])
-        item = subprocess.run(query, capture_output=True, timeout=15)
-        if item.returncode or (kind == "apt" and item.stdout != b"installed"):
-            result.append(name)
-    return result
+    """Query the package database once, retaining native and architecture-independent records."""
+    names = PACKAGES[kind] + (("nftables",) if unified else ())
+    problem = "Couldn’t read the installed software list. Check the Linux package manager before trying again."
+    if kind == "apt":
+        query = ["/usr/bin/dpkg-query", "-W", r"-f=${Package}\t${Architecture}\t${db:Status-Status}\n"]
+        arches = (DEBIAN_ARCHES[platform.machine()], "all")
+        states = {"not-installed", "config-files", "half-installed", "unpacked", "half-configured",
+                  "triggers-awaited", "triggers-pending", "installed"}
+    else:
+        query = ["/usr/bin/rpm", "-q", "--qf", r"%{NAME}\t%{ARCH}\tinstalled\n"]
+        arches = (platform.machine(), "noarch")
+        states = {"installed"}
+    try:
+        result = subprocess.run([*query, *names], env={"PATH": PATH, "LC_ALL": "C"}, cwd="/", timeout=15,
+                                stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    except (OSError, subprocess.SubprocessError, UnicodeError) as exc:
+        raise ValueError(problem) from exc
+    observed, present, absent = set(), set(), set()
+    for line in result.stdout.splitlines():
+        if kind in ("dnf", "dnf-el10") and line.startswith("package ") and line.endswith(" is not installed"):
+            absent.add(line.removeprefix("package ").removesuffix(" is not installed"))
+            continue
+        fields = line.split("\t")
+        if len(fields) != 3 or fields[0] not in names or fields[2] not in states:
+            raise ValueError(problem)
+        name, arch, state = fields
+        observed.add(name)
+        if state == "installed":
+            if not arch:
+                raise ValueError(problem)
+            if arch in arches:
+                present.add(name)
+    # dpkg-query omits unknown names with exit 1. RPM prints one diagnostic
+    # per absent package. Never interpret a failed database read as a plan.
+    unknown = set(names) - observed
+    if kind == "apt":
+        prefix = "dpkg-query: no packages found matching "
+        absent = {line.removeprefix(prefix) for line in result.stderr.splitlines() if line.startswith(prefix)}
+        if result.returncode != int(bool(unknown)):
+            raise ValueError(problem)
+    elif result.returncode not in (int(bool(absent)), len(absent)):
+        raise ValueError(problem)
+    if absent != unknown:
+        raise ValueError(problem)
+    return [name for name in names if name not in present]
 
 
 def native_plan(kind, unified=False):
@@ -257,32 +364,32 @@ def native_plan(kind, unified=False):
                         ["/usr/bin/apt-get", "-y", "--no-remove", "install", *packages]]
         else:
             commands = [["/usr/bin/dnf", "-y", "install", *packages]]
-    commands.extend(update_plan())
+    commands.extend(update_plan(installing="clamav-freshclam" in packages))
     return packages, commands
 
 
-def update_plan():
+def update_plan(*, installing=False):
     # Debian 13 can enable BOTH the daemon and the boot/daily job on package
     # installation. They compete for the same log lock, including at reboot.
-    enabled = service("is-enabled", UPDATER)
-    jobs = [unit for unit in (TIMER, ONCE) if service("is-enabled", unit)]
-    if TIMER not in jobs and service("is-active", TIMER):
+    units = read_units()
+    daemon, timer, once = units[UPDATER], units[TIMER], units[ONCE]
+    jobs = [unit for unit in (TIMER, ONCE) if units[unit].enabled]
+    if timer.active and not timer.enabled:
         raise ValueError("A temporary FreshClam timer is active. Check its schedule before trying again.")
-    if enabled and jobs:
+    if once.active and not once.enabled and (daemon.enabled or not timer.active):
+        raise ValueError("A FreshClam update is in progress. Let it finish before trying again.")
+    if daemon.enabled and jobs:
         return [[SYSTEMCTL, "disable", "--now", *jobs],
                 [SYSTEMCTL, "start", UPDATER]]
-    active = service("is-active", UPDATER)
     if jobs:
-        if enabled or active or not scheduled_updates():
+        # Keep a working distribution timer. Don't start a second downloader.
+        if daemon.active or not timer.active or guard.definitions():
             raise ValueError("Check the scheduled FreshClam updater and any competing services before trying again.")
-    elif not (enabled and active):
+    elif not daemon.available and not installing:
+        raise ValueError("The FreshClam daemon is missing or masked. Check the system updater before trying again.")
+    elif not (daemon.enabled and daemon.active):
         return [[SYSTEMCTL, "enable", "--now", UPDATER]]
     return []
-
-
-def scheduled_updates():
-    # Keep a working distribution timer. Don't start a second downloader.
-    return service("is-active", TIMER) and service("is-enabled", TIMER) and not guard.definitions()
 
 
 def prepare_native(guide, commands):
@@ -291,26 +398,39 @@ def prepare_native(guide, commands):
     def authorize(command):
         if command[0] == SYSTEMCTL:
             guide.step("Starting automatic updates for the list of known threats…")
+            problem = ("Linux couldn’t configure automatic threat list updates. Check administrator approval "
+                       "and the FreshClam services before trying again.")
         else:
             guide.step("Getting the software HearthAV needs from your Linux software manager…")
+            problem = ("Your Linux software manager couldn’t finish. Check disk space, your connection and "
+                       "administrator approval. Check for incomplete updates before trying again.")
         auth = ["/usr/bin/pkexec"] if guide.ui else ["/usr/bin/sudo", "--"]
-        run(auth + command, "Linux couldn’t finish that step. Check your connection and administrator approval, "
-                            "then update your system and try setup again.")
+        run(auth + command, problem)
     for command in packages:
         authorize(command)
-    # The package manager may have provisioned or started a different set of units.
-    for command in update_plan() if packages else commands:
+    # Recheck even without a package transaction. Settings can change while
+    # the user is reviewing the plan. Never replay a stale service command.
+    changes = update_plan()
+    if not packages and changes and changes != commands:
+        raise ValueError("The FreshClam schedule changed. Review the updated setup plan and try again.")
+    for command in changes:
         authorize(command)
-    if update_plan():
-        raise ValueError("FreshClam still needs attention. Check its startup settings before trying again.")
-    guide.step("Waiting for the first threat list. This can take up to ten minutes…")
-    for _ in range(120):
-        if not service("is-active", UPDATER) and not scheduled_updates():
-            raise ValueError("The FreshClam updater stopped. Check your internet connection and try setup again.")
+    guide.step("Waiting for the first threat list. Allow about ten minutes…")
+    deadline = time.monotonic() + 600
+    # Count service-query time and check once more after the final sleep.
+    for attempt in range(121):
+        if attempt:
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(5, remaining))
+        if update_plan():
+            raise ValueError("FreshClam still needs attention. Check its startup settings before trying again.")
         if not guard.definitions():
             return
-        time.sleep(5)
-    raise ValueError("The threat list is still missing or out of date. Leave the computer online and try setup later.")
+        if time.monotonic() >= deadline:
+            break
+    raise ValueError("The threat list is still missing or out of date. Check free disk space, your connection "
+                     "and the FreshClam update service, then try setup again.")
 
 
 def prepare_steam(guide, work, app):
@@ -324,11 +444,16 @@ def prepare_steam(guide, work, app):
         + " && echo 'DatabaseMirror database.clamav.net' > /etc/hearth-freshclam.conf\n")
     run([steam.PODMAN, "build", "--pull=always", "--no-cache", "--iidfile", app/"image.id", context],
         "SteamOS couldn’t prepare the scanner. Check for SteamOS updates, internet access and free space.")
-    image = (app/"image.id").read_text().strip()
+    try:
+        image = (app/"image.id").read_text(encoding="ascii").strip()
+        update = steam.updater(image)  # Validates the image ID before touching the lists.
+    except (OSError, ValueError) as exc:
+        raise ValueError("Setup couldn’t read a valid scanner image ID from Podman. "
+                         "Check free space and SteamOS updates, then try again.") from exc
     shutil.copyfile(ROOT/"steam.py", app/"steam.py")
-    guide.step("Downloading the first list of known threats…")
+    guide.step("Checking for updates to the threat list…")
     steam.DATABASE.mkdir(mode=0o700, exist_ok=True)
-    run(steam.updater(image), "The threat list couldn’t be downloaded. Check your internet connection and try again later.")
+    run(update, "The threat list couldn’t be downloaded. Check your internet connection and try again later.")
     if guard.definitions(steam.DATABASE):
         raise ValueError("The threat list is incomplete or out of date. Try setup again later.")
     return image
@@ -343,6 +468,8 @@ ExecStart=/usr/bin/python3 -IB %h/.local/share/hearthav-desktop/hearthav monitor
 WorkingDirectory=%h
 Restart=on-failure
 RestartSec=15s
+KillMode=mixed
+TimeoutStopSec=15s
 UMask=0077
 NoNewPrivileges=yes
 Nice=10
@@ -350,6 +477,8 @@ LimitCORE=0
 [Install]
 WantedBy=default.target
 """
+# Permit a byte-exact upgrade or removal from the earlier guided unit.
+WATCH_VERSIONS = (WATCH, WATCH.replace("KillMode=mixed\nTimeoutStopSec=15s\n", ""))
 PAYLOAD = ROOT/"core.bin"
 
 
@@ -368,16 +497,40 @@ def desktop_path():
     return Path.home()/"Desktop/HearthAV.desktop"
 
 
+def can_offer_icon():
+    """Only advertise the existing fixed destination. Recheck before writing."""
+    folder = desktop_path().parent
+    try:
+        check_folder(folder)
+        return folder.is_dir()
+    except (OSError, ValueError):
+        return False
+
+
+def option_snapshot(path, expected):
+    check_folder(path.parent)
+    info = path.lstat()
+    if stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1:
+        data = guard.read_file(path, 16384)
+        for item in expected:
+            if data == item.encode():
+                return identity(info), item
+    raise ValueError(f"The file at {path} changed. Review it before continuing.")
+
+
+def option_identity(path, expected):
+    return option_snapshot(path, expected)[0]
+
+
 def current_options(installed):
     unit = unit_path()
     icon = desktop_path()
     for path in (unit, icon):
         if not os.path.lexists(path):
             continue
-        check_folder(path.parent)
-        if (not installed or not stat.S_ISREG(path.lstat().st_mode) or path.stat().st_uid != os.getuid()
-                or path.read_text() not in ((WATCH,) if path == unit else (shortcut(True), shortcut(False)))):
+        if not installed:
             raise ValueError(f"Setup found another file at {path}. Move it aside before continuing.")
+        option_identity(path, WATCH_VERSIONS if path == unit else (shortcut(True), shortcut(False)))
     unified = core.owned(os.getuid())
     if not unified and any(os.path.lexists(p) for p in (core.BIN, core.CONFIG, *core.FILES)):
         raise ValueError("A separate HearthAV core is installed. Ask its administrator for help.")
@@ -398,6 +551,9 @@ def admin_core(guide, enable):
     args = auth + ["/usr/bin/python3", "-IBS", "-c", script, action, str(os.getuid())]
     with (PAYLOAD if enable else Path("/dev/null")).open("rb") as stream:
         result = subprocess.run(args, cwd="/", stdin=stream, timeout=600)
+    if result.returncode == core.SPACE_EXIT:
+        raise ValueError("The unified core couldn’t finish because the system disk ran out of space or reached "
+                         "its quota. Check available space, then run setup again.")
     if result.returncode:
         if enable:
             raise ValueError("Linux couldn’t start the unified core. Check administrator approval and system "
@@ -405,45 +561,123 @@ def admin_core(guide, enable):
         raise ValueError("Linux couldn’t remove the unified core. Check administrator approval and try again.")
 
 
-def watch(enable):
+def write_new_entry(path, data, *, executable=False):
+    """Keep an incomplete shortcut or service file from blocking the next setup."""
+    with path.open("x+b", buffering=0) as out:
+        fd = out.fileno()
+
+        def unchanged(length):
+            # The unbuffered descriptor pins this file and records our actual write offset.
+            info = os.fstat(fd)
+            return (info.st_uid == os.getuid() and info.st_nlink == 1
+                    and info.st_size == length <= len(data)
+                    and os.pread(fd, len(data) + 1, 0) == data[:length]
+                    and identity(path.lstat()) == identity(info))
+
+        try:
+            if out.write(data) != len(data):
+                raise OSError(errno.EIO, "Incomplete setup entry. Check free space and retry.")
+            if executable:
+                os.fchmod(fd, 0o700)
+            os.fsync(fd)
+            if not unchanged(len(data)):
+                raise ValueError(f"The file at {path} changed during setup. Review it before continuing.")
+        except BaseException:
+            with suppress(OSError):
+                if unchanged(out.tell()):
+                    path.unlink()
+            raise
+
+
+def watch_state_matches(*, enabled):
+    """Evidence for restoring an interrupted stop, never authority to replace a file."""
+    try:
+        reply = subprocess.check_output(
+            [SYSTEMCTL, "--user", "--no-pager", "show", "--all", "-p",
+             "Id,LoadState,UnitFileState,ActiveState,FragmentPath,DropInPaths", UNIT],
+            timeout=5, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    expected = {b"Id=" + UNIT.encode(), b"LoadState=loaded", b"FragmentPath=" + os.fsencode(unit_path()),
+                b"DropInPaths=", b"UnitFileState=enabled" if enabled else b"UnitFileState=disabled",
+                b"ActiveState=active" if enabled else b"ActiveState=inactive"}
+    fields = reply.splitlines()
+    return len(fields) == len(expected) and set(fields) == expected
+
+
+def running_watch():
+    """Accept only a current scanner report matching the user service process."""
+    from scanner import current_definitions
+    status = Path.home()/".local/state/hearthav-desktop/status.json"
+    try:
+        data = json.loads(guard.read_file(status, 1024*1024, os.getuid(), 0o600))
+    except (FileNotFoundError, ValueError, RecursionError):
+        return None
+    if (isinstance(data, dict) and data.get("phase") == "Monitoring" and data.get("engine")
+            and all(type(data.get(key)) is int and data[key] > 0 for key in ("pid", "signatures", "database"))
+            and current_definitions(data.get("db_time"))
+            and guard.fresh(data, "updated", 30, time.time())):
+        pid = subprocess.check_output([SYSTEMCTL, "--user", "show", "-p", "MainPID",
+                                       "--value", UNIT], timeout=10)
+        if int(pid) == data["pid"]:
+            return data
+    return None
+
+
+def enable_watch(problem):
+    run([SYSTEMCTL, "--user", "enable", "--now", UNIT], problem)
+    for _ in range(120):
+        if running_watch():
+            return
+        time.sleep(1)
+    raise ValueError("Background checks didn’t start. Close any running copy of HearthAV and try again.")
+
+
+def watch(enable, *, version=None):
     unit = unit_path()
-    problem = "Couldn’t change background checks. Sign in to your desktop and run setup again."
+    problem = "Couldn’t change background checks. Check Advanced and run setup again from your desktop."
+    if version is not None and version not in WATCH_VERSIONS:
+        raise ValueError("Unknown background service version.")
     if enable:
-        from scanner import current_definitions
         check_folder(unit.parent)
         unit.parent.mkdir(parents=True, exist_ok=True)
-        with unit.open("x") as out:
-            out.write(WATCH)
+        write_new_entry(unit, (WATCH if version is None else version).encode())
         run([SYSTEMCTL, "--user", "daemon-reload"], problem)
-        run([SYSTEMCTL, "--user", "enable", "--now", UNIT], problem)
-        # Wait for the actual scanner, not just a successful service start.
-        status = Path.home()/".local/state/hearthav-desktop/status.json"
-        for _ in range(120):
-            try:
-                data = json.loads(guard.read_file(status, 1024*1024, os.getuid(), 0o600))
-            except (FileNotFoundError, ValueError, RecursionError):
-                data = None  # An old status can be replaced by the first new report.
-            if (isinstance(data, dict) and data.get("phase") == "Monitoring" and data.get("engine")
-                    and all(type(data.get(key)) is int and data[key] > 0 for key in ("pid", "signatures", "database"))
-                    and current_definitions(data.get("db_time"))
-                    and guard.fresh(data, "updated", 30, time.time())):
-                pid = subprocess.check_output([SYSTEMCTL, "--user", "show", "-p", "MainPID",
-                                               "--value", UNIT], timeout=10)
-                if int(pid) == data["pid"]:
-                    return
-            time.sleep(1)
-        raise ValueError("Background checks didn’t start. Close any running copy of HearthAV and try again.")
-    elif unit.exists() and unit.read_text() == WATCH:
-        run([SYSTEMCTL, "--user", "disable", "--now", UNIT], problem)
-        unit.unlink()
-        run([SYSTEMCTL, "--user", "daemon-reload"], problem)
+        enable_watch(problem)
+    elif version is not None or os.path.lexists(unit):
+        expected = WATCH_VERSIONS if version is None else (version,)
+        original = option_identity(unit, expected)
+        was_running = version is not None and watch_state_matches(enabled=True)
+        if option_identity(unit, expected) != original:
+            raise ValueError("The background service changed. Review it before continuing.")
+        try:
+            run([SYSTEMCTL, "--user", "disable", "--now", UNIT], problem)
+            if option_identity(unit, expected) != original:
+                raise ValueError("The background service changed. Review it before continuing.")
+            unit.unlink()
+        except BaseException as exc:
+            # --now can fail after changing both states. Never recreate a file
+            # that disappeared independently or start a service on partial evidence.
+            if (was_running and watch_state_matches(enabled=False) and os.path.lexists(unit)
+                    and option_identity(unit, expected) == original):
+                enable_watch("Couldn’t restore background checks. Check Advanced and run setup again.")
+                raise ValueError("The service change failed. The previous background checks restarted.") from exc
+            raise
+        try:
+            run([SYSTEMCTL, "--user", "daemon-reload"], problem)
+        except BaseException:
+            # Here setup itself removed the exact file. Restore its previous bytes.
+            if version is not None and not os.path.lexists(unit):
+                watch(True, version=version)
+            raise
 
 
 def icon_is_steam():
     # Downloads and compilation may take minutes after the initial folder check.
     icon = desktop_path()
     check_folder(icon.parent)
-    if icon.lstat().st_uid == os.getuid():
+    info = icon.lstat()
+    if info.st_uid == os.getuid() and info.st_nlink == 1:
         data = guard.read_file(icon, 16*1024)
         for edition in (False, True):
             if data == shortcut(edition).encode():
@@ -452,22 +686,25 @@ def icon_is_steam():
 
 
 def suspend_watch():
-    """Stop the previous monitor without losing its unit on a failed reload."""
-    try:
-        watch(False)
-    except BaseException:
-        if not os.path.lexists(unit_path()):
-            watch(True)
-        raise
+    """Remember the exact supported unit so the old installer can still manage it."""
+    if not os.path.lexists(unit_path()):
+        raise ValueError("The background service changed. Review it before continuing.")
+    _, previous = option_snapshot(unit_path(), WATCH_VERSIONS)
+    watch(False, version=previous)
+    return previous
+
+
+def check_monitor_idle():
+    import deception
+    if deception.inventory_busy(Path.home()/".local/state/hearthav-desktop"):
+        raise ValueError("Close the foreground HearthAV monitor before updating or removing the application.")
 
 
 def change_icon(enable, steam_os):
     icon = desktop_path()
     if enable:
         check_folder(icon.parent)
-        with icon.open("x") as out:
-            out.write(shortcut(steam_os))
-        icon.chmod(0o700)
+        write_new_entry(icon, shortcut(steam_os).encode("utf-8"), executable=True)
     else:
         current = icon_is_steam()
         if steam_os is not None and current != steam_os:
@@ -478,24 +715,51 @@ def change_icon(enable, steam_os):
 def publish(guide, work, app, steam_os, before, after):
     old = work/"previous"
     entry = work/"shortcut"
-    entry.write_text(shortcut(steam_os))
-    installed = existing()
-    previous = SHORTCUT.read_bytes() if SHORTCUT.exists() else None
+    entry.write_bytes(shortcut(steam_os).encode("utf-8"))
+    installed = installed_files()
+    previous = guard.read_file(SHORTCUT, 16384) if SHORTCUT in installed else None
+    published = None
     old_steam = before.desktop and icon_is_steam()
     icon_removed = icon_added = False
     state = Path.home() / ".local/state/hearthav-desktop"
     created = set()
-    if before.watch:
-        suspend_watch()
+
+    def rollback():
+        if not app.exists() and APP.exists():
+            APP.rename(app)
+        if old.exists():
+            old.rename(APP)
+        if created:
+            deception.cleanup(state, only=created)
+        if icon_added:
+            change_icon(False, steam_os)
+        if icon_removed:
+            change_icon(True, old_steam)
+        if published is not None:
+            if option_identity(SHORTCUT, (shortcut(steam_os),)) != published:
+                raise ValueError("The application shortcut changed. Review it before continuing.")
+            if previous is None:
+                SHORTCUT.unlink()
+            else:
+                entry.write_bytes(previous)
+                entry.replace(SHORTCUT)
+
+    previous_watch = suspend_watch() if before.watch else None
     try:
+        check_monitor_idle()
+        if before.watch and installed_files() != installed:
+            raise ValueError("The app changed during setup. Review the app folder before retrying.")
         if installed:
             APP.rename(old)
         app.rename(APP)
         entry.replace(SHORTCUT)
+        published = identity(SHORTCUT.lstat())
         if not steam_os:
             try:
                 import deception
                 deception.provision(Path.home(), state, created=created)
+            except deception.MonitorActive:
+                raise
             except (OSError, ValueError):
                 pass
         if before.desktop and (not after.desktop or old_steam != steam_os):
@@ -517,22 +781,11 @@ def publish(guide, work, app, steam_os, before, after):
             if after.watch and unit_path().exists():
                 watch(False)
         finally:
-            if not app.exists() and APP.exists():
-                APP.rename(app)
-            if old.exists():
-                old.rename(APP)
-            if created:
-                deception.cleanup(state, only=created)
-            if previous is None:
-                SHORTCUT.unlink(missing_ok=True)
-            elif not entry.exists():
-                SHORTCUT.write_bytes(previous)
-            if icon_added:
-                change_icon(False, steam_os)
-            if icon_removed:
-                change_icon(True, old_steam)
-        if before.watch:
-            watch(True)
+            try:
+                rollback()
+            finally:
+                if previous_watch is not None and not os.path.lexists(unit_path()):
+                    watch(True, version=previous_watch)
         raise
 
 
@@ -562,44 +815,126 @@ def install(guide, kind, commands, before, after):
 
 
 def remove(guide, before):
-    if not existing():
+    files = installed_files()
+    if not files:
         raise ValueError("There’s no HearthAV desktop preview to remove for this account.")
+    edition = icon_is_steam() if before.desktop else None
+
+    def recheck():
+        if installed_files() != files or (before.desktop and icon_is_steam() != edition):
+            raise ValueError("The app or a shortcut changed during removal. Check the files and services before retrying.")
+
     note = ("Close HearthAV first. This removes the app, shortcuts and background checks for your account. "
             "Your settings, history, quarantine and downloaded software stay on this computer.")
     if before.unified:
         note += " Linux will ask to remove the unified service and any HearthAV firewall rules."
     if not guide.message(note, action="Remove HearthAV"):
         return
+    recheck()
     import bash_inspector
     guide.step("Removing HearthAV…")
     startup = Path.home()/".config/autostart/hearthav-bash-inspector.desktop"
     had_startup = os.path.lexists(startup)
     bash_inspector.preview_startup(APP, False)
-    suspended = False
+    previous_watch = None
     try:
         if before.watch:
-            suspend_watch()
-            suspended = True
+            previous_watch = suspend_watch()
+        check_monitor_idle()
         if before.unified:
             admin_core(guide, False)
+        recheck()
     except BaseException:
         try:
-            if suspended:
-                watch(True)
+            if previous_watch is not None:
+                watch(True, version=previous_watch)
         finally:
             if had_startup:
                 bash_inspector.preview_startup(APP, True)
         raise
     if before.desktop:
-        change_icon(False, None)
-    SHORTCUT.unlink(missing_ok=True)
+        change_icon(False, edition)
+
+    def unlink_checked(path):
+        if identity(path.lstat()) != files[path]:
+            raise ValueError("An installed file changed during removal. Check the app folder.")
+        path.unlink()
+
+    # Never recursively delete additions made during the operation. rmdir
+    # will leave a newly populated directory in place and report the error.
+    marker = APP / MARKER
+    for path in files:
+        if path not in (APP, APP/"system", marker):
+            unlink_checked(path)
+    if APP/"system" in files:
+        (APP/"system").rmdir()
+    # A retry needs the original marker even when only part of the app remains.
+    unlink_checked(marker)
+    try:
+        APP.rmdir()
+    except BaseException:
+        with suppress(OSError, ValueError):
+            check_folder(APP)
+            if identity(APP.lstat())[:2] == files[APP][:2] and not any(APP.iterdir()):
+                write_new_entry(marker, STAMP.encode())
+        raise
     try:
         import deception
         deception.cleanup(Path.home() / ".local/state/hearthav-desktop")
     except (OSError, ValueError):
         pass
-    shutil.rmtree(APP)
     guide.message("HearthAV was removed. Your history and quarantined files are still on this computer.")
+
+
+def background_warning():
+    """Refresh the startup observation after any final core transaction."""
+    import events
+    try:
+        data = running_watch()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        data = None
+    if not data or not events._display_fields(data):
+        return "Setup couldn’t confirm current background checks."
+    browser = data.get("browser", {})
+    if (data["coverage_errors"] or not data["audit"]["valid"] or guard.intrusion_trap_gap(data)
+            or browser.get("state") == "partial" or browser.get("gaps")
+            or any(data.get(key) for key in ("config_error", "profile_error", "xdg_changed", "on_demand"))):
+        return "The background scanner reported limited coverage."
+    return None
+
+
+def completion(options):
+    """Installation has committed. Separate that result from current service observations."""
+    text = "HearthAV was installed. The scanner passed its test."
+    warnings = []
+    if options.unified:
+        import core_alerts
+        status = core_alerts.current_status()
+        mode = status["mode"]
+        if mode in ("lsm", "cgroup") and status.get("partial") is not False:
+            warnings.append("Kernel monitoring has limited coverage." if mode == "lsm" else
+                            "Only network monitoring is supported, and its coverage is incomplete.")
+        elif mode == "lsm":
+            text += " Kernel monitoring is running."
+        elif mode == "cgroup":
+            text += " This Linux kernel supports limited network monitoring only."
+        else:
+            warnings.append("The unified core couldn’t confirm monitoring.")
+        if mode in ("lsm", "cgroup") and not status.get("control"):
+            text += " Linux is managing your firewall separately."
+    if options.watch:
+        text += " Setup enabled sign-in checks."
+        if warning := background_warning():
+            warnings.append(warning)
+        else:
+            text += " Background checks are running."
+    else:
+        text += " Background checks are off."
+    if warnings:
+        text += "\n\nWARNING\n" + " ".join(warnings) + " Check Advanced and Activity before relying on protection."
+    else:
+        text += " Try Quick scan or choose Scan a folder for a specific location."
+    return text, bool(warnings)
 
 
 def main(guide, args):
@@ -607,6 +942,8 @@ def main(guide, args):
         raise ValueError("Open setup as your regular desktop user, without sudo.")
     installed = existing()
     before = current_options(installed)
+    if installed and not before.watch and not args.check:
+        check_monitor_idle()
     if installed and guide.ui and not args.check and not args.remove:
         chosen = guide.maintenance()
         if not chosen:
@@ -630,10 +967,24 @@ def main(guide, args):
         raise ValueError("This computer or installer can’t run the unified core. Use the complete x86-64 "
                          "installer on a supported system, or choose --scanner-only.")
     steam_os = kind == "steam"
-    can_pin = desktop_path().parent.is_dir()
+    can_pin = can_offer_icon()
     graphical = getattr(guide, "wizard", False) is True
+    notes = portable.runtime_advice(portable.runtime_snapshot())
+    if kind == "dnf-el10":
+        notes.append("Check that your administrator provides ClamAV development files and FreshClam, "
+                     "for example through EPEL. HearthAV doesn’t add software sources.")
+    config = os.environ.get("XDG_CONFIG_HOME")
+    if config and Path(config) != Path.home() / ".config":
+        # Explain the fixed lookup without probing the other directory or assuming its contents differ.
+        note = ("HearthAV reads folder locations from ~/.config/user-dirs.dirs even with a custom "
+                "XDG_CONFIG_HOME. Use Scan a folder for other locations.")
+        if not steam_os:
+            note += " The optional sign-in service file stays under ~/.config/systemd/user."
+        notes.append(note)
+    advice = "\n".join(notes) or None
     if graphical:
-        if not guide.configure(name, steam_os, available, options, can_pin, installed, before.unified):
+        if not guide.configure(name, steam_os, available, options, can_pin, installed, before.unified,
+                               advice=advice):
             return
     elif guide.ui and available:
         selected = guide.edition(options)
@@ -642,28 +993,33 @@ def main(guide, args):
         options = selected
     plans = []
     if steam_os:
-        details = ("SteamOS stays read-only. Podman downloads a separate scanner and threat list. "
-                   "Only files in your home folder can be scanned. The app checks for updates when opened.")
+        details = ("Setup leaves the SteamOS system image unchanged. Podman downloads an offline scanner. "
+                   "It can read and change files in your home folder for scans, quarantine and restores. "
+                   "System monitoring is unavailable. A separate updater can go online to check the threat list "
+                   "when you open HearthAV. Run setup again to refresh the scanner engine.")
     else:
         packages, plans = native_plan(kind, options.unified)
         details = ("Unified core and file scanner." if options.unified else "File scanner only.")
-        details += (" Background checks start at sign-in." if options.watch else " Background checks are off.")
-        details += " FreshClam automatically updates the list of known threats."
+        details += (" Setup will request background checks at sign-in." if options.watch else
+                    " Setup will turn off sign-in checks." if before.watch else " Sign-in checks will stay off.")
+        details += " Setup will check FreshClam for automatic threat updates."
         if before.unified and not options.unified:
             details += " Setup will remove the unified core and any HearthAV firewall rules."
         if plans or before.unified or options.unified:
-            details += "\nLinux will ask for administrator approval."
+            details += "\n" + approval_route(preview=args.check, graphical=bool(guide.ui))
         if packages:
             details += "\nSoftware to install, plus any required extras\n" + ", ".join(packages) + "."
     text = (f"HearthAV {guard.RELEASE} preview for {name}\n\nUse this preview only on a test computer you can reset. "
             "It adds HearthAV to your applications menu for this account.\n\n" + details)
+    if advice:
+        text += "\n\n" + advice
     if args.check:
-        print(text + "\n\nPreview only. No changes made.")
+        text += ("\nThe optional setup shortcut uses ~/Desktop/HearthAV.desktop." if can_pin else
+                 "\nThe optional shortcut needs an existing ~/Desktop folder you control.")
+        print_status(text + "\n\nPreview only. No changes made. Package availability and the scanner still need testing.")
         return
     if installed:
         text += "\n\nClose HearthAV first. Setup keeps your history and quarantine."
-    if (plans or before.unified or options.unified) and guide.ui and not Path("/usr/bin/pkexec").is_file():
-        raise ValueError("Administrator prompts are unavailable. Run setup in a terminal with --terminal.")
     if options.desktop:
         check_folder(desktop_path().parent)
     if options.watch:
@@ -671,28 +1027,22 @@ def main(guide, args):
     if not graphical and not guide.message(text, action="Update HearthAV" if installed else "Install HearthAV"):
         return
     install(guide, kind, plans, before, options)
-    success = "The scanner passed its test. Choose Quick scan to check your usual folders."
-    if options.unified:
-        import core_alerts
-        status = core_alerts.current_status()
-        mode = status["mode"]
-        success += {"lsm": " Kernel monitoring is running.",
-                    "cgroup": " This Linux kernel supports limited network monitoring only."}.get(
-                        mode, " The unified core couldn’t confirm monitoring. Check Advanced before relying on it.")
-        if mode in ("lsm", "cgroup") and not status.get("control"):
-            success += " Linux is managing your firewall separately."
-    success += (" Background checks are running and will start when you sign in." if options.watch
-                else " Background checks are off.")
-    if guide.message(success, action="Open HearthAV" if guide.ui else None) and guide.ui:
+    success, attention = completion(options)
+    if guide.message(success, action="Open HearthAV" if guide.ui else None, attention=attention) and guide.ui:
         launch = (["/usr/bin/python3", "-IB", APP/"steam.py"] if steam_os else [APP/"hearthav", "gui"])
-        subprocess.Popen(launch, cwd="/", start_new_session=True, stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            subprocess.Popen(launch, cwd="/", start_new_session=True, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as exc:
+            detail = f" (Linux error {exc.errno})" if exc.errno else ""
+            guide.message(f"HearthAV was installed, but the app couldn’t open{detail}. "
+                          "Try opening HearthAV from your applications menu.", error=True, attention=True)
+            return 1
 
 
 def execute(guide, args):
     try:
-        main(guide, args)
-        return 0
+        return main(guide, args) or 0
     except (ValueError, OSError, subprocess.SubprocessError, KeyboardInterrupt, EOFError) as exc:
         message = "Setup stopped. " + str(exc)
         if args.check:
@@ -704,6 +1054,8 @@ def execute(guide, args):
 
 
 if __name__ == "__main__":
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="backslashreplace")
     os.umask(0o077)
     os.environ["PATH"] = PATH
     parser = argparse.ArgumentParser(description=__doc__)
@@ -721,9 +1073,10 @@ if __name__ == "__main__":
     if not (args.terminal or args.check) and (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
         try:
             import setup_ui
-        except (ImportError, ValueError):
+            available = setup_ui.Gtk.init_check()[0]
+        except (ImportError, ValueError, OSError, RuntimeError):
             pass
         else:
-            if setup_ui.Gtk.init_check()[0]:
+            if available:
                 sys.exit(setup_ui.launch(execute, args))
     sys.exit(execute(guide, args))

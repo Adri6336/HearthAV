@@ -259,6 +259,35 @@ def check(window, tmp, capture):
     window.apply_status((False, True), rows, window.log.recent(), dict(active=False), "portable", False)
     assert "keep the file closed" in window.advice.get_text()
     assert "SHA-256" in window.technical.get_text() and not window.more.get_expanded()
+    window.log.emit("match", tmp/"sample", "ClamAV · Example", "a"*64)
+    window.log.emit("review", "File trap", "Monitored file", rule_id="deception.credential_read")
+    window.log.emit("match", "File trap", "Major alert", rule_id="deception.major")
+    window.log.emit("match", "Unmapped", "Other warning")
+    rows = window.log.recent(with_ids=True)
+    window.apply_status((False, True), rows, rows, dict(active=False), "portable", False)
+    assert "Urgent alert" in window.attention.get_text()
+    for index, title in enumerate(("Urgent alert", "Major intrusion alert", "Intrusion trap", "Signature match")):
+        window.table.get_selection().select_path(index)
+        assert window.rows[index][1] == title
+        if index in (1, 2):
+            assert not window.isolate.get_sensitive()
+            assert "offline scan" in window.advice.get_text()
+            assert "quarantine" not in window.advice.get_text().lower()
+        with patch.object(window, "confirm", return_value=False) as confirm:
+            window.decide()
+            confirm.assert_called_once()
+            effect = confirm.call_args.args[1]
+            assert ("ClamAV matched a signature" in effect) == (index == 3)
+            if index == 1:
+                assert "verify" in effect.lower() and "trap" in effect.lower()
+    window.apply_status((False, True), rows, rows[1:], dict(active=False), "portable", False)
+    assert "Major intrusion alert" in window.attention.get_text()
+    assert "can trigger" in window.summary.get_text()
+    window.home_scan = True
+    window.done(0, "Checked 6 files · 0 signature hits")
+    assert window.review_scan.get_visible() and "trap" in window.result.get_text()
+    assert window.review_scan.get_label() == "Review Activity"
+    window.home_scan = False
     window.show_page("Quick guide")
     assert window.stack.get_visible_child_name() == "Quick guide"
 
@@ -511,8 +540,12 @@ def check(window, tmp, capture):
     for message in ("Local list offline", "Learning paused", "2 incomplete inspections"):
         assert message in window.scope.get_text()
     summary["unified"] = {"mode": "unavailable"}
-    window.apply_status(flags, [], [], summary, "pending", True)
+    window.apply_status(flags, [], [], summary, "pending", "clamav.match")
     assert "signature match" in window.title_line.get_text()
+    window.apply_status(flags, [], [], summary, "pending", "other.match")
+    assert "urgent alert" in window.title_line.get_text()
+    window.apply_status(flags, [], [], summary, "pending", "deception.major")
+    assert "Intrusion traps" in window.title_line.get_text()
     window.apply_status(flags, [], [], dict(summary, audit={"valid": False}), "pending", True)
     assert "Critical" in window.title_line.get_text()
     window.refresh_failed("Lost connection")

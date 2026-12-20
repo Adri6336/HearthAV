@@ -2,17 +2,15 @@
 
 HearthAV checks downloads and other files for possible threats. It tells you what it found and lets you decide what to do. Your files stay on your computer.
 
-**HearthAV 4.1 preview (`4.1.0~rc2~dev6.2`) is the default build.** Use it on a test computer or virtual machine you can reset. [Verify your download](HearthAV/VERIFY.md) before running it. The release uses a new one-time signing key.
+**Development preview for disposable test systems.** The [source audit](research/reports/hearth-audit.md) found a failing GTK self-test in the historical signed `HearthAV-Setup.run`. The checked-in installer, archive, packages and offline media predate these fixes. Use a [fresh build from trusted source](HearthAV/VERIFY.md#build-the-release-files) for testing. A local build is unsigned and still reports `4.1.0~rc2~dev6.2`. Compare exact hashes when identifying a build.
 
 Already running the 4.0 or dev6.1 system package? Follow the [system upgrade instructions](HearthAV/README.md#installation-and-rebuild). The guided installer keeps system installations separate.
 
-The signed installer and desktop package include the [Ar Lorg Dóchais interface](HearthAV/DESIGN-AUDIT.md) shown below.
-
-**Source audit.** The [audit journal](research/reports/preview-audit.md) and [VM and release checks](research/reports/vm-lifecycle.md) cover locally built dev6.1 candidates. The fixes are now in source, and the signed dev6.2 downloads remain unchanged. The installer script prefers the bundled setup file when present. Test a fresh build to evaluate the fixes.
+The [Ar Lorg Dóchais interface](HearthAV/DESIGN-AUDIT.md) is shown below. The [earlier audit](research/reports/preview-audit.md) and [VM and release checks](research/reports/vm-lifecycle.md) cover earlier candidates.
 
 ## Install the preview
 
-Use **[HearthAV-Setup.run](HearthAV-Setup.run)** for Ubuntu, Debian, Fedora Workstation and SteamOS. If you’re looking at the file on GitHub, choose **Download raw file**. You’ll need internet access during setup.
+Use **HearthAV-Setup.run from the new build directory**. You’ll need internet access during setup. Check [which systems and kernels passed](HearthAV/README.md#tested-linux-systems) first. Debian 12 with Linux 6.1 and Ubuntu 22.04 with Linux 5.15 lack a required scanner safety feature.
 
 1. **On a Steam Deck**, choose **Steam → Power → Switch to Desktop** first. On other computers, start from your usual desktop.
 2. **Open the folder with the installer.** Right-click the installer, choose **Properties → Permissions** and allow it to run as a program. Open it and choose **Run**. Only run a copy from a source you trust.
@@ -26,11 +24,13 @@ Use **[HearthAV-Setup.run](HearthAV-Setup.run)** for Ubuntu, Debian, Fedora Work
 | **Unified protection** | Recommended on supported 64-bit Intel and AMD PCs. Includes file scanning, extra checks for new programs and a system service that watches for suspicious activity. Your version of Linux determines how much the service can see. |
 | **File scanner** | Checks files without installing the system monitoring service. Leave background checks off to scan only when you choose. |
 | **Check files in the background when I sign in** | Starts immediately and runs even after you close the window. Checks common folders such as Downloads. |
-| **Add a shortcut to my desktop** | Adds an extra way to open the app if your desktop supports icons. |
+| **Add a shortcut in ~/Desktop** | Available when you control an existing `~/Desktop` directory. Some desktops hide icons. |
 
-On **SteamOS**, setup offers the file scanner for your home folder. It keeps SteamOS read-only. Background monitoring and the unified core are unavailable there.
+On **SteamOS**, setup leaves the system image unchanged. The offline scanner can read and change files in your home folder for scanning, quarantine and restore. A separate updater goes online for threat lists. Background monitoring and the unified core are unavailable there.
 
 The installer keeps your current firewall rules. It won’t automatically lock files, quarantine downloads or block programs. If you switch from Unified protection to File scanner later, it removes HearthAV’s own service and any firewall rules you added through HearthAV.
+
+On native Linux, setup can create decoy files in your home even when you choose manual scanning. The monitor can watch these files and open local listeners while running. Use `hearthav decoy status` to check coverage. SteamOS skips this feature.
 
 If the file opens as text, right-click an empty spot in its folder, choose **Open in Terminal** and paste this one line. Press Enter.
 
@@ -38,11 +38,13 @@ If the file opens as text, right-click an empty spot in its folder, choose **Ope
 sh HearthAV-Setup.run
 ```
 
-If you have the source folder instead, run `sh HearthAV/install.sh` from the folder containing this README. Both start the same setup. Start as your usual user, without `sudo`.
+From the new build directory, `sh HearthAV/install.sh --check` previews the plan. This launcher rejects an adjacent installer whose recorded build inputs are missing or differ from the source. Start as your usual user, without `sudo`.
 
 ## Your first scan
 
-Choose **Quick scan** to check Downloads, Desktop and local programs. To check a specific download before opening it, choose **Scan a file…**. Use **Scan a folder…** for Documents or another folder.
+Choose **Quick scan** to check Downloads, Desktop and `~/.local/bin` where available. To check a specific download before opening it, choose **Scan a file…**. Use **Scan a folder…** for Documents or another folder.
+
+Quick scan and the monitor read folder locations from `~/.config/user-dirs.dirs`, even if you set a different `XDG_CONFIG_HOME`. Check the monitor’s actual targets in **Advanced** or with `hearthav status`. If you move a folder, scan its new location manually until the monitor shows it. See [Choose what to check](HearthAV/README.md#choose-what-to-check).
 
 ![HearthAV Overview with three scan choices and background checks off](HearthAV/HearthAV-preview.png)
 
@@ -57,7 +59,7 @@ Choose **Quick scan** to check Downloads, Desktop and local programs. To check a
 
 On 64-bit Intel and AMD computers, turn on **Protection → Bash inspector** and choose **Save settings**. It’s off by default. Try copying `ls -la` to see the drawer slide in from the right.
 
-HearthAV clears the active clipboard while it checks a recognized command locally. It never runs the command. **Close and Copy** restores the original text, including any hidden characters or line breaks. You can use it while the spinner is running to skip the review. **Close and Discard** leaves the clipboard empty. Copying something else replaces the pending review.
+HearthAV tries to clear the active clipboard while it checks a recognized command locally. It never runs the command. **Close and Copy** requests the original text, including hidden characters and line breaks. Using it while the spinner runs skips the review. **Close and Discard** dismisses the review without copying. Check the drawer for a failed clear or an unconfirmed copy. A newer selection takes precedence.
 
 ![HearthAV flags a command that would download and run code with administrator privileges](HearthAV/HearthAV-Bash.png)
 
@@ -69,7 +71,7 @@ The installed inspector checks copies across apps, even with the main window clo
 
 **[HearthAV Rescue](HearthAV/RESCUE.md)** is the graphical Debian Live scanner. Start it from a UEFI USB drive or choose **Offline scan → Prepare Rescue…** with the companion and live image packages installed. Choose one Linux volume, unlock LUKS when prompted and review the read-only scan. Desktop launches can return an encrypted report. This unsigned preview is for test systems. See the [encrypted Pop!_OS retest and findings](HearthAV/VM-RESCUE-RETEST.md).
 
-**Offline scan** can start a one-time, read-only check of the ext4 system volume from a supported Linux desktop. It needs the matching [offline companion](HearthAV-Offline-amd64.deb) on a compatible systemd-boot test machine. [Check compatibility and follow the startup guide](HearthAV/OFFLINE-STARTUP.md) before preparing a scan. After startup, open **Offline scan** to see findings, gaps and the saved report. [See the encrypted Pop!_OS VM test and screenshots](HearthAV/VM-OFFLINE.md).
+**Offline scan** can start a one-time, read-only check of the ext4 system volume from a supported Linux desktop. It needs the offline companion from the same build on a compatible systemd-boot test machine. [Check compatibility and follow the startup guide](HearthAV/OFFLINE-STARTUP.md) before preparing a scan. After startup, open **Offline scan** to see findings, gaps and the saved report. [See the encrypted Pop!_OS VM test and screenshots](HearthAV/VM-OFFLINE.md).
 
 ## What HearthAV inspects (`HearthProbe` default engine)
 
@@ -86,13 +88,15 @@ See [inspection limits](HearthAV/INSPECTION.md) for how to interpret a review, m
 
 ### What has been measured
 
-The [source audit](research/reports/preview-audit.md) reports controls, paired samples and remaining deployment checks. On this host, the revised Python scanner raised four reviews and reported four incomplete scans across 900 package files. No signatures matched those package files. This illustrates potential review workload on one installation.
+The [source audit](research/reports/hearth-audit.md) used three disjoint samples of 900 installed package files. The Python scanner raised 12 reviews and the optional Rust worker raised 15. Each reported four incomplete scans. No signatures matched these files. These counts illustrate potential review workload on one host. See the [sample results](research/benchmarks/hearth-packages.json) for the tested revisions.
 
 The [earlier research report](research/RESEARCH_REPORT.md) covers different builds and a separate 2,693-file suite with 129 inert synthetic examples, 40 lookalikes, 2,500 local system files and 24 parser stress cases. Its results cannot establish sensitivity to current threats, a field false-positive rate or a ranking against other products. See the [validation roadmap](research/FUTURE_TESTS.md).
 
 ## Updates and removal
 
-HearthAV gets new threat lists automatically. On SteamOS, open the app while online to let it check. For a new version of the app, close HearthAV, open the new installer and choose **Update or change**. Use the same option to change your settings.
+HearthAV gets new threat lists automatically. On SteamOS, open the app while online to let it check. The scanner engine needs separate updates.
+
+Keep the ClamAV engine up to date through your Linux software manager. On SteamOS, rerun a trusted installer and choose **Update or change** to rebuild the separate scanner with the packages available from Debian. To update HearthAV itself, close the app and use the new installer.
 
 To uninstall, open the installer, choose **Remove…** and then **Remove HearthAV**. Your history, quarantined files and downloaded software stay on your computer. [See exactly what stays](HearthAV/README.md#update-or-remove-the-preview).
 
@@ -102,13 +106,13 @@ Keep the file closed while you investigate. **Quarantine…** moves an eligible 
 
 Open **Quick guide** in the app for help or read the [desktop guide](HearthAV/README.md) for restoring files, checking updates, fixing setup problems and removing HearthAV.
 
-## Current release files
+## Historical signed files
 
-[Verify the signed checksums](HearthAV/VERIFY.md) with the [checksum list](SHA256SUMS), [signature](SHA256SUMS.sig) and [public key](HearthAV-release.pem). Obtain the key fingerprint independently.
+The files below are retained for comparison. The original signature applies only to those exact bytes. [Verify the signed checksums](HearthAV/VERIFY.md) with the [checksum list](SHA256SUMS), [signature](SHA256SUMS.sig) and [public key](HearthAV-release.pem). Obtain the key fingerprint independently.
 
-| Download | When to use it |
+| Historical download | Contents |
 | --- | --- |
-| [HearthAV-Setup.run](HearthAV-Setup.run) | Recommended for desktop setup and updates. Includes Unified protection on supported x86-64 systems. |
+| [HearthAV-Setup.run](HearthAV-Setup.run) | Previous guided installer with a failing desktop probe. |
 | [Linux x86-64 archive](HearthAV-linux-x86_64.tar.gz) | Includes setup, source, native helpers, the offline companion and the [desktop Debian package](HearthAV/hearthav_4.1.0~rc2~dev6.2_amd64.deb). Use the [system installer](HearthAV/README.md#installation-and-rebuild) for single-account system upgrades. |
 | [Offline companion](HearthAV-Offline-amd64.deb) | Adds optional [one-time startup scanning](HearthAV/OFFLINE-STARTUP.md) on compatible systems. |
 | [Offline tools ISO](HearthAV-offline-tools-x86_64.iso) | Use alongside a [trusted recovery OS](HearthAV/RECOVERY.md). This data image cannot boot a computer. |

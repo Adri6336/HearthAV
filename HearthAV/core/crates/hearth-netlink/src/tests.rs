@@ -386,8 +386,8 @@ fn lan_peer_guest() -> TestResult {
         .split_whitespace()
         .any(|x| x == "hearth_firewall_guest"));
     let case = std::env::var("HEARTH_LAN_CASE")?;
-    if case == "split-dns" {
-        return vpn::answer();
+    if matches!(case.as_str(), "split-dns" | "openvpn-dns") {
+        return vpn::answer(case == "openvpn-dns");
     }
     use std::net::{TcpListener, TcpStream};
     // The port-22 endpoint is a bare socket in the VM, never sshd. Both
@@ -518,13 +518,17 @@ port = 54320
         .bpf_outbound()?
         .is_empty());
     assert!(fw.terminate_blocked("2001:db8:113::42".parse()?).is_err());
-    let ping = || -> TestResult {
+    let ping = |allowed: bool| -> TestResult {
         for (program, target) in [("ping", "10.123.45.2"), ("ping6", "fd42:111:45::2")] {
             let status = Command::new("/bin/busybox")
                 .args([program, "-c", "1", "-W", "3", target])
                 .stdout(Stdio::null())
                 .status()?;
-            assert!(status.success(), "unreachable tunnel");
+            assert_eq!(
+                status.success(),
+                allowed,
+                "unexpected echo policy on {target}"
+            );
         }
         let peer = Command::new("/bin/wg")
             .args(["show", "tunnel0", "endpoints"])
@@ -535,7 +539,8 @@ port = 54320
         );
         Ok(())
     };
-    ping()?;
+    ping(true)?;
+    println!("Public tunnel echo over IPv4 and IPv6 passed");
     let ssh = || {
         Command::new("/bin/ip")
             .args([
@@ -606,7 +611,11 @@ port = 54320
     let exempt = &fw.revision().ok_or("missing policy")?.rate_exempt;
     assert!(exempt.contains(&"fd42:111:45::2".parse()?));
     assert!(!exempt.contains(&"2001:db8:113::42".parse()?));
-    ping()?;
+    // Strict denies new echoes. Exercise fresh TCP and UDP transfers over
+    // both tunnel families on the explicitly allowed private DNS service.
+    ping(false)?;
+    vpn::questions()?;
+    println!("Strict tunnel echo denied and dual-stack DNS passed");
     session
         .stdin
         .take()
@@ -1184,7 +1193,7 @@ port=53
     let rule="[[rules]]\naction='allow'\ndirection='out'\nprotocol='udp'\nport=34441\ncidr='203.0.113.42'";
     fw.apply(&Policy::parse(&format!("{}\n{rule}", strict.render()))?)?;
     fw.confirm()?;
-    ping()?;
+    vpn::openvpn_questions()?;
     drop(fw);
     let fw = Firewall::open(dir)?;
     assert!(fw
@@ -1193,10 +1202,10 @@ port=53
         .bpf_outbound()?
         .is_empty());
     assert!(fw.terminate_blocked("203.0.113.42".parse()?).is_err());
-    ping()?;
+    vpn::openvpn_questions()?;
     close(children)?;
     let children = open(2, Transport::Udp)?;
-    ping()?;
+    vpn::openvpn_questions()?;
     close(children)?;
     println!("OpenVPN mutual TLS, custom UDP endpoint, Strict preflight, restart and fresh tunnel passed");
     println!("HEARTH-OPENVPN-UDP-PASS");
@@ -1217,6 +1226,18 @@ action="allow"
 direction="out"
 protocol="udp"
 cidr="203.0.113.53"
+port=53
+[[rules]]
+action="allow"
+direction="out"
+protocol="tcp"
+cidr="10.214.0.2"
+port=53
+[[rules]]
+action="allow"
+direction="out"
+protocol="udp"
+cidr="10.214.0.2"
 port=53
 "#,
     )?;
@@ -1261,11 +1282,11 @@ port=53
             client_port: "34442",
         },
     )?;
-    ping()?;
+    vpn::openvpn_questions()?;
     drop(fw);
     let fw = Firewall::open(dir)?;
     assert_eq!(fw.source(), Some(&tcp));
-    ping()?;
+    vpn::openvpn_questions()?;
     close(children)?;
     // A different client source port forces a new TCP tuple and TLS
     // handshake, independent of any established flow from the first run.
@@ -1275,7 +1296,7 @@ port=53
             client_port: "34444",
         },
     )?;
-    ping()?;
+    vpn::openvpn_questions()?;
     close(children)?;
     println!("OpenVPN mutual TLS, exact outbound TCP rule only, UDP denial, restart and fresh TCP tunnel passed");
     println!("HEARTH-OPENVPN-TCP-PASS");

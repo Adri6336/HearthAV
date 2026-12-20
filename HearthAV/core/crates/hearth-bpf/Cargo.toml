@@ -15,6 +15,9 @@ libc = { version = "0.2", optional = true }
 nix = { version = "0.30", features = ["socket", "uio", "fs"], optional = true }
 sha2 = { version = "0.10", optional = true }
 
+[dev-dependencies]
+hearth-abi = { path = "../hearth-abi" }
+
 [[example]]
 name = "plane-probe"
 required-features = ["live"]

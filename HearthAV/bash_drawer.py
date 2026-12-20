@@ -9,7 +9,7 @@ import alloy
 OPEN_MS, CLOSE_MS = 225, 150
 
 VERDICTS = {
-    "T0": ("Low risk", "No suspicious behavior detected.", "good", "emblem-ok-symbolic"),
+    "T0": ("Low risk", "No suspicious actions found in the steps checked.", "good", "emblem-ok-symbolic"),
     "T1": ("Review changes", "Check that you intended these actions.", "info", "dialog-information-symbolic"),
     "T2": ("Use caution", "Check the targets and permissions first.", "warn", "dialog-warning-symbolic"),
     "T3": ("Dangerous", "Discard this unless you can verify every step.", "danger", "dialog-warning-symbolic"),
@@ -67,14 +67,19 @@ def anchor(window):
     try:
         gi.require_version("GtkLayerShell", "0.1")
         from gi.repository import GtkLayerShell as layer
-    except (ImportError, ValueError):
-        return
-    if not layer.is_supported():
+        # Older typelibs can load without the keyboard API. Check the full
+        # interface before converting the window to a layer surface.
+        if not layer.is_supported() or not all(callable(getattr(layer, name, None)) for name in
+                ("init_for_window", "set_layer", "set_keyboard_mode", "set_anchor", "set_margin")):
+            return
+        overlay, keyboard = layer.Layer.OVERLAY, layer.KeyboardMode.NONE
+        edges = ((layer.Edge.TOP, 42), (layer.Edge.RIGHT, 16))
+    except (ImportError, ValueError, AttributeError):
         return
     layer.init_for_window(window)
-    layer.set_layer(window, layer.Layer.OVERLAY)
-    layer.set_keyboard_mode(window, layer.KeyboardMode.NONE)
-    for edge, margin in ((layer.Edge.TOP, 42), (layer.Edge.RIGHT, 16)):
+    layer.set_layer(window, overlay)
+    layer.set_keyboard_mode(window, keyboard)
+    for edge, margin in edges:
         layer.set_anchor(window, edge, True)
         layer.set_margin(window, edge, margin)
 
@@ -181,14 +186,32 @@ class Drawer:
 
     def loading(self):
         self.busy = True
-        self.set_status("Inspecting command…", "Checking locally without running it.", "info",
-                        "dialog-information-symbolic")
+        close = "Escape" if self.overlay else "Escape or closing the window"
+        self.set_status("Inspecting command…", f"Checking without running it. {close} requests the original back.",
+                        "info", "dialog-information-symbolic")
         self.note.set_text("Clearing the clipboard…")
         self.note.get_style_context().remove_class("badge")
+        self.copy.show()
         self.copy.set_tooltip_text("Stop reviewing and restore the original command.")
+        self.discard.set_label("Close and Discard")
+        self.discard.set_tooltip_text("Dismiss without restoring. A failed clear may leave the command in place.")
+        self.present_review()
+
+    def unavailable(self):
+        self.busy = False
+        self.set_status("No review available", "Copy up to 256 KiB of plain text and try again. "
+                        "Private clipboard formats are skipped.", "warn", "dialog-information-symbolic")
+        self.note.set_text("HearthAV didn’t change the clipboard. Escape closes this message.")
+        self.note.get_style_context().remove_class("badge")
+        self.copy.hide()
+        self.discard.set_label("Close")
+        self.discard.set_tooltip_text("Dismiss this message.")
+        self.present_review()
+
+    def present_review(self):
         self.report.hide()
         self.view.set_size_request(-1, -1)
-        self.discard.hide()
+        self.discard.show()
         if self.overlay:
             self.reveal(True)
             return
@@ -219,9 +242,10 @@ class Drawer:
     def copy_failed(self):
         self.busy = False
         self.discard.show()
-        self.set_status("Copy failed", "Try again or discard this command.", "warn",
+        self.copy.set_tooltip_text("Try to restore the original command again.")
+        self.set_status("Copy unconfirmed", "Try again or press Escape to dismiss this review.", "warn",
                         "dialog-warning-symbolic")
-        self.warning("HearthAV couldn’t confirm the clipboard contents.")
+        self.warning("HearthAV couldn’t confirm the clipboard contents. Check before pasting.")
         self.fit_report()
 
     def set_status(self, title, description, role, symbol):
@@ -238,6 +262,8 @@ class Drawer:
         self.busy = False
         self.discard.show()
         self.copy.set_tooltip_text("Restore the exact text, including any hidden characters.")
+        close = "Escape" if self.overlay else "Escape or closing the window"
+        self.note.set_text(f"{self.note.get_text()} {close} dismisses without copying.")
         self.set_status(*VERDICTS[tier])
         for i, step in enumerate(steps, 1):
             row = alloy.style(Gtk.Box(spacing=12), "step")

@@ -1,0 +1,584 @@
+{
+  "study": "confirmation",
+  "builds": {
+    "A": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+    "B": "9837b9cedee77a34099b495fb7bf00f8d025beb34b73f4e3bd849628e3aed24a"
+  },
+  "worker": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+  "trials": [
+    {
+      "part": 2,
+      "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+      "begin": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 25138802,
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "begin",
+        "panel": "1e794fd40dc3973ff90268338ed52f9bb52f8001225d388ff9cd8b4188bc65d0",
+        "part": 2,
+        "ready": {
+          "RssAnon": 972684,
+          "VmHWM": 985752,
+          "VmRSS": 985752,
+          "cpu_s": 12.98
+        },
+        "startup_s": 12.984508
+      },
+      "pass": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 25138802,
+        "decisions": "21fcb3c580c3712b529ba13b63f61085710fdbff3a719995e8f3272095f722a7",
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "files": 1200,
+        "kind": "pass",
+        "mode": "forward",
+        "panel": "1e794fd40dc3973ff90268338ed52f9bb52f8001225d388ff9cd8b4188bc65d0",
+        "part": 2,
+        "process_peak_kib": 97144,
+        "python_s": 13.413536,
+        "totals": {
+          "clear": 1199,
+          "review": 1
+        },
+        "wall_s": 32.089499,
+        "worker": {
+          "RssAnon": 972764,
+          "VmHWM": 996212,
+          "VmRSS": 988356,
+          "cpu_s": 30.01
+        },
+        "worker_s": 17.03
+      },
+      "end": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 25138802,
+        "controls_passed": 6,
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "end",
+        "panel": "1e794fd40dc3973ff90268338ed52f9bb52f8001225d388ff9cd8b4188bc65d0",
+        "part": 2,
+        "passes": 1
+      }
+    },
+    {
+      "part": 2,
+      "build": "9837b9cedee77a34099b495fb7bf00f8d025beb34b73f4e3bd849628e3aed24a",
+      "begin": {
+        "build": "9837b9cedee77a34099b495fb7bf00f8d025beb34b73f4e3bd849628e3aed24a",
+        "bytes": 25138802,
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "begin",
+        "panel": "1e794fd40dc3973ff90268338ed52f9bb52f8001225d388ff9cd8b4188bc65d0",
+        "part": 2,
+        "ready": {
+          "RssAnon": 972684,
+          "VmHWM": 985720,
+          "VmRSS": 985720,
+          "cpu_s": 13.23
+        },
+        "startup_s": 13.226776
+      },
+      "pass": {
+        "build": "9837b9cedee77a34099b495fb7bf00f8d025beb34b73f4e3bd849628e3aed24a",
+        "bytes": 25138802,
+        "decisions": "21fcb3c580c3712b529ba13b63f61085710fdbff3a719995e8f3272095f722a7",
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "files": 1200,
+        "kind": "pass",
+        "mode": "forward",
+        "panel": "1e794fd40dc3973ff90268338ed52f9bb52f8001225d388ff9cd8b4188bc65d0",
+        "part": 2,
+        "process_peak_kib": 97276,
+        "python_s": 7.938159,
+        "totals": {
+          "clear": 1199,
+          "review": 1
+        },
+        "wall_s": 25.061168,
+        "worker": {
+          "RssAnon": 972764,
+          "VmHWM": 996260,
+          "VmRSS": 988280,
+          "cpu_s": 30.31
+        },
+        "worker_s": 17.08
+      },
+      "end": {
+        "build": "9837b9cedee77a34099b495fb7bf00f8d025beb34b73f4e3bd849628e3aed24a",
+        "bytes": 25138802,
+        "controls_passed": 6,
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "end",
+        "panel": "1e794fd40dc3973ff90268338ed52f9bb52f8001225d388ff9cd8b4188bc65d0",
+        "part": 2,
+        "passes": 1
+      }
+    },
+    {
+      "part": 2,
+      "build": "9837b9cedee77a34099b495fb7bf00f8d025beb34b73f4e3bd849628e3aed24a",
+      "begin": {
+        "build": "9837b9cedee77a34099b495fb7bf00f8d025beb34b73f4e3bd849628e3aed24a",
+        "bytes": 25138802,
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "begin",
+        "panel": "1e794fd40dc3973ff90268338ed52f9bb52f8001225d388ff9cd8b4188bc65d0",
+        "part": 2,
+        "ready": {
+          "RssAnon": 972684,
+          "VmHWM": 985800,
+          "VmRSS": 985800,
+          "cpu_s": 13.31
+        },
+        "startup_s": 13.304949
+      },
+      "pass": {
+        "build": "9837b9cedee77a34099b495fb7bf00f8d025beb34b73f4e3bd849628e3aed24a",
+        "bytes": 25138802,
+        "decisions": "21fcb3c580c3712b529ba13b63f61085710fdbff3a719995e8f3272095f722a7",
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "files": 1200,
+        "kind": "pass",
+        "mode": "forward",
+        "panel": "1e794fd40dc3973ff90268338ed52f9bb52f8001225d388ff9cd8b4188bc65d0",
+        "part": 2,
+        "process_peak_kib": 97224,
+        "python_s": 8.165265,
+        "totals": {
+          "clear": 1199,
+          "review": 1
+        },
+        "wall_s": 25.737211,
+        "worker": {
+          "RssAnon": 972764,
+          "VmHWM": 996388,
+          "VmRSS": 988360,
+          "cpu_s": 30.84
+        },
+        "worker_s": 17.53
+      },
+      "end": {
+        "build": "9837b9cedee77a34099b495fb7bf00f8d025beb34b73f4e3bd849628e3aed24a",
+        "bytes": 25138802,
+        "controls_passed": 6,
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "end",
+        "panel": "1e794fd40dc3973ff90268338ed52f9bb52f8001225d388ff9cd8b4188bc65d0",
+        "part": 2,
+        "passes": 1
+      }
+    },
+    {
+      "part": 2,
+      "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+      "begin": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 25138802,
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "begin",
+        "panel": "1e794fd40dc3973ff90268338ed52f9bb52f8001225d388ff9cd8b4188bc65d0",
+        "part": 2,
+        "ready": {
+          "RssAnon": 972680,
+          "VmHWM": 985828,
+          "VmRSS": 985828,
+          "cpu_s": 14.14
+        },
+        "startup_s": 14.134941
+      },
+      "pass": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 25138802,
+        "decisions": "21fcb3c580c3712b529ba13b63f61085710fdbff3a719995e8f3272095f722a7",
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "files": 1200,
+        "kind": "pass",
+        "mode": "forward",
+        "panel": "1e794fd40dc3973ff90268338ed52f9bb52f8001225d388ff9cd8b4188bc65d0",
+        "part": 2,
+        "process_peak_kib": 97192,
+        "python_s": 8.709139,
+        "totals": {
+          "clear": 1199,
+          "review": 1
+        },
+        "wall_s": 25.788805,
+        "worker": {
+          "RssAnon": 972760,
+          "VmHWM": 996384,
+          "VmRSS": 988388,
+          "cpu_s": 31.18
+        },
+        "worker_s": 17.04
+      },
+      "end": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 25138802,
+        "controls_passed": 6,
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "end",
+        "panel": "1e794fd40dc3973ff90268338ed52f9bb52f8001225d388ff9cd8b4188bc65d0",
+        "part": 2,
+        "passes": 1
+      }
+    },
+    {
+      "part": 5,
+      "build": "9837b9cedee77a34099b495fb7bf00f8d025beb34b73f4e3bd849628e3aed24a",
+      "begin": {
+        "build": "9837b9cedee77a34099b495fb7bf00f8d025beb34b73f4e3bd849628e3aed24a",
+        "bytes": 29165279,
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "begin",
+        "panel": "36324b16c8f3cc14621f05cc7af137cc0c3567490cc7bd819e6568f1f7667a6b",
+        "part": 5,
+        "ready": {
+          "RssAnon": 972684,
+          "VmHWM": 985788,
+          "VmRSS": 985788,
+          "cpu_s": 12.42
+        },
+        "startup_s": 12.415953
+      },
+      "pass": {
+        "build": "9837b9cedee77a34099b495fb7bf00f8d025beb34b73f4e3bd849628e3aed24a",
+        "bytes": 29165279,
+        "decisions": "e51c8db810810fd0fdd0998e2d63223ffec14805f6222404fc6a75449492f6b1",
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "files": 1200,
+        "kind": "pass",
+        "mode": "forward",
+        "panel": "36324b16c8f3cc14621f05cc7af137cc0c3567490cc7bd819e6568f1f7667a6b",
+        "part": 5,
+        "process_peak_kib": 100168,
+        "python_s": 12.893783,
+        "totals": {
+          "clear": 1195,
+          "limit": 4,
+          "review": 1
+        },
+        "wall_s": 33.390044,
+        "worker": {
+          "RssAnon": 1023464,
+          "VmHWM": 1347924,
+          "VmRSS": 1039148,
+          "cpu_s": 31.53
+        },
+        "worker_s": 19.11
+      },
+      "end": {
+        "build": "9837b9cedee77a34099b495fb7bf00f8d025beb34b73f4e3bd849628e3aed24a",
+        "bytes": 29165279,
+        "controls_passed": 6,
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "end",
+        "panel": "36324b16c8f3cc14621f05cc7af137cc0c3567490cc7bd819e6568f1f7667a6b",
+        "part": 5,
+        "passes": 1
+      }
+    },
+    {
+      "part": 5,
+      "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+      "begin": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 29165279,
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "begin",
+        "panel": "36324b16c8f3cc14621f05cc7af137cc0c3567490cc7bd819e6568f1f7667a6b",
+        "part": 5,
+        "ready": {
+          "RssAnon": 972684,
+          "VmHWM": 985736,
+          "VmRSS": 985736,
+          "cpu_s": 13.68
+        },
+        "startup_s": 13.692236
+      },
+      "pass": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 29165279,
+        "decisions": "e51c8db810810fd0fdd0998e2d63223ffec14805f6222404fc6a75449492f6b1",
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "files": 1200,
+        "kind": "pass",
+        "mode": "forward",
+        "panel": "36324b16c8f3cc14621f05cc7af137cc0c3567490cc7bd819e6568f1f7667a6b",
+        "part": 5,
+        "process_peak_kib": 100364,
+        "python_s": 9.263517,
+        "totals": {
+          "clear": 1195,
+          "limit": 4,
+          "review": 1
+        },
+        "wall_s": 29.308057,
+        "worker": {
+          "RssAnon": 1023464,
+          "VmHWM": 1347924,
+          "VmRSS": 1039160,
+          "cpu_s": 33.69
+        },
+        "worker_s": 20.01
+      },
+      "end": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 29165279,
+        "controls_passed": 6,
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "end",
+        "panel": "36324b16c8f3cc14621f05cc7af137cc0c3567490cc7bd819e6568f1f7667a6b",
+        "part": 5,
+        "passes": 1
+      }
+    },
+    {
+      "part": 5,
+      "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+      "begin": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 29165279,
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "begin",
+        "panel": "36324b16c8f3cc14621f05cc7af137cc0c3567490cc7bd819e6568f1f7667a6b",
+        "part": 5,
+        "ready": {
+          "RssAnon": 972688,
+          "VmHWM": 985868,
+          "VmRSS": 985868,
+          "cpu_s": 12.9
+        },
+        "startup_s": 12.901231
+      },
+      "pass": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 29165279,
+        "decisions": "e51c8db810810fd0fdd0998e2d63223ffec14805f6222404fc6a75449492f6b1",
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "files": 1200,
+        "kind": "pass",
+        "mode": "forward",
+        "panel": "36324b16c8f3cc14621f05cc7af137cc0c3567490cc7bd819e6568f1f7667a6b",
+        "part": 5,
+        "process_peak_kib": 100060,
+        "python_s": 9.055696,
+        "totals": {
+          "clear": 1195,
+          "limit": 4,
+          "review": 1
+        },
+        "wall_s": 28.685019,
+        "worker": {
+          "RssAnon": 1023468,
+          "VmHWM": 1348024,
+          "VmRSS": 1039228,
+          "cpu_s": 32.49
+        },
+        "worker_s": 19.59
+      },
+      "end": {
+        "build": "c7cb6c4c671ba1147ae965ea0408286933c5e59db0362cd37141d4fae0d1fe07",
+        "bytes": 29165279,
+        "controls_passed": 6,
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "end",
+        "panel": "36324b16c8f3cc14621f05cc7af137cc0c3567490cc7bd819e6568f1f7667a6b",
+        "part": 5,
+        "passes": 1
+      }
+    },
+    {
+      "part": 5,
+      "build": "9837b9cedee77a34099b495fb7bf00f8d025beb34b73f4e3bd849628e3aed24a",
+      "begin": {
+        "build": "9837b9cedee77a34099b495fb7bf00f8d025beb34b73f4e3bd849628e3aed24a",
+        "bytes": 29165279,
+        "engine": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "begin",
+        "panel": "36324b16c8f3cc14621f05cc7af137cc0c3567490cc7bd819e6568f1f7667a6b",
+        "part": 5,
+        "ready": {
+          "RssAnon": 972688,
+          "VmHWM": 985740,
+          "VmRSS": 985740,
+          "cpu_s": 13.15
+        },
+        "startup_s": 13.148602
+      },
+      "pass": {
+        "build": "9837b9cedee77a34099b495fb7bf00f8d025beb34b73f4e3bd849628e3aed24a",
+        "bytes": 29165279,
+        "decisions": "e51c8db810810fd0fdd0998e2d63223ffec14805f6222404fc6a75449492f6b1",
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "files": 1200,
+        "kind": "pass",
+        "mode": "forward",
+        "panel": "36324b16c8f3cc14621f05cc7af137cc0c3567490cc7bd819e6568f1f7667a6b",
+        "part": 5,
+        "process_peak_kib": 100172,
+        "python_s": 8.438554,
+        "totals": {
+          "clear": 1195,
+          "limit": 4,
+          "review": 1
+        },
+        "wall_s": 29.701698,
+        "worker": {
+          "RssAnon": 1023464,
+          "VmHWM": 1347924,
+          "VmRSS": 1039160,
+          "cpu_s": 34.38
+        },
+        "worker_s": 21.23
+      },
+      "end": {
+        "build": "9837b9cedee77a34099b495fb7bf00f8d025beb34b73f4e3bd849628e3aed24a",
+        "bytes": 29165279,
+        "controls_passed": 6,
+        "engine_sha256": "47d8c028016d79d94d72f136afd9a05dddc0963bb1ec53299d43ce33c5cf7809",
+        "kind": "end",
+        "panel": "36324b16c8f3cc14621f05cc7af137cc0c3567490cc7bd819e6568f1f7667a6b",
+        "part": 5,
+        "passes": 1
+      }
+    }
+  ],
+  "harness_sha256": "bb1d64106654646772eed81920ed36ce52d3285ce51f532e1100e8a47c5ae514",
+  "panels": [
+    {
+      "part": 2,
+      "order": "ABBA",
+      "median": {
+        "python_s": {
+          "A": 11.0613375,
+          "B": 8.051712,
+          "percent": -27.2085,
+          "pairs_lower": 2
+        },
+        "worker_s": {
+          "A": 17.035,
+          "B": 17.305,
+          "percent": 1.585,
+          "pairs_lower": 0
+        },
+        "wall_s": {
+          "A": 28.939152,
+          "B": 25.3991895,
+          "percent": -12.2324,
+          "pairs_lower": 2
+        },
+        "process_peak_kib": {
+          "A": 97168.0,
+          "B": 97250.0,
+          "percent": 0.0844,
+          "pairs_lower": 0
+        },
+        "worker_peak_kib": {
+          "A": 996298.0,
+          "B": 996324.0,
+          "percent": 0.0026,
+          "pairs_lower": 0
+        }
+      },
+      "meets_target": true,
+      "within_cost_limits": true,
+      "passes": true
+    },
+    {
+      "part": 5,
+      "order": "BAAB",
+      "median": {
+        "python_s": {
+          "A": 9.159606499999999,
+          "B": 10.666168500000001,
+          "percent": 16.4479,
+          "pairs_lower": 1
+        },
+        "worker_s": {
+          "A": 19.8,
+          "B": 20.17,
+          "percent": 1.8687,
+          "pairs_lower": 1
+        },
+        "wall_s": {
+          "A": 28.996538,
+          "B": 31.545871,
+          "percent": 8.7919,
+          "pairs_lower": 0
+        },
+        "process_peak_kib": {
+          "A": 100212.0,
+          "B": 100170.0,
+          "percent": -0.0419,
+          "pairs_lower": 1
+        },
+        "worker_peak_kib": {
+          "A": 1347974.0,
+          "B": 1347924.0,
+          "percent": -0.0037,
+          "pairs_lower": 1
+        }
+      },
+      "meets_target": false,
+      "within_cost_limits": false,
+      "passes": false
+    }
+  ],
+  "accepted": false
+}

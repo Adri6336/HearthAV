@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 import contextlib
 import hashlib
+import heapq
 import json
 import os
 from pathlib import Path
@@ -22,7 +23,7 @@ GUIDE = "HearthAV-AI-instructions.txt"
 ACTIONS = (
     "mark_safe", "undo_safe", "response_requested", "response_rate_limited",
     "response_skipped", "pause_requested", "pause_resumed", "pause_skipped",
-    "response_quarantined",
+    "response_quarantined", "response_expired",
 )
 LINKS = ("focus", "same_sha256", "same_subject_and_pid_within_5s", "same_subject_only", "time_only")
 RANK = {"match": 0, "review": 2, "change": 3, "error": 4, "limit": 5}
@@ -111,31 +112,45 @@ def advice(item):
                             "script.credential_archive", "file.secret_stores", "embedded.credential_transfer"):
         return ("Verify the publisher and inspect recent account sessions from a trusted device. "
                 "A text pattern alone cannot prove that credentials were transmitted. " + audit.ACCOUNT_RECOVERY)
-    return audit.GUIDE[item["level"]]
+    return audit.level_guidance(item)
 
 
 def linked_actions(db, ids):
-    """Only actions explicitly referencing a returned event. No guesses based on timestamps."""
+    """Link only explicit event IDs. The guard can delay activity retention."""
+    if not ids:
+        return [], False
+    first, last = db.execute(
+        "SELECT (SELECT min(seq) FROM activity), (SELECT max(seq) FROM activity)").fetchone()
+    if last is None:
+        return [], False
+    floor = last - (ledger.MAX_BACKLOG + 100)
+    more = first <= floor
     actions = []
-    more = False
-    for seq, at, action, actor, raw in db.execute(
-        "SELECT seq,at,action,actor,data FROM activity ORDER BY seq DESC LIMIT ?",
-        (ledger.RETENTION + 100,),
-    ):
-        if action not in ACTIONS or actor not in ("gui", "cli", "mcp", "automatic"):
-            continue
-        if len(raw) > 8192:
-            raise ValueError("Invalid activity")
-        data = json.loads(raw)
-        if not isinstance(data, dict):
-            raise ValueError("Invalid activity")
-        event_id = data.get("event_id")
-        if type(event_id) is int and event_id in ids:
+    marks = ",".join("?" for _ in ACTIONS)
+    # Let SQLite discard unrelated detections. The sequence range also bounds
+    # work on a journal that has already failed its independent chain check.
+    rows = db.execute(
+        f"SELECT seq,at,action,actor,data FROM activity WHERE seq>? AND action IN ({marks}) "
+        "AND actor IN ('gui','cli','mcp','automatic') ORDER BY seq DESC",
+        (floor, *ACTIONS))
+    for seq, at, action, actor, raw in rows:
+        try:
+            if not isinstance(raw, str) or len(raw) > ledger.MAX_BODY:
+                raise ValueError("Invalid activity")
+            data = json.loads(raw)
+            if not isinstance(data, dict):
+                raise ValueError("Invalid activity")
+            event_id = count(data.get("event_id"))
+            if event_id not in ids:
+                continue
             if len(actions) == MAX_ACTIONS:
                 more = True
                 break
             actions.append({"sequence": count(seq), "at": audit.utc(count(at)), "id": event_id,
                             "action": action, "actor": actor})
+        except (ValueError, TypeError, OSError, OverflowError, RecursionError):
+            # Missing context never makes the chain valid or suppresses a finding.
+            more = True
     return list(reversed(actions)), more
 
 
@@ -156,26 +171,37 @@ def triage(records, valid, limit):
             "process.remote_credentials", "process.credential_then_tcp", "script.recursive_encryption",
             "embedded.recursive_encryption", "coverage.shield", "coverage.preferences"
         )
-        rank = 1 if urgent else RANK[item["level"]]
+        rank = RANK[item["level"]]
+        if item["rule_id"] == "deception.major":
+            rank = -1
+        elif urgent:
+            rank = min(1, rank)
         return approved, rank, -item["id"]
 
+    # Rank the representatives first. A small page needs no advice strings,
+    # time ranges or per-group sets for the thousands of omitted groups.
+    leads = (group[0] if len(group) == 1 else min(group, key=priority) for group in groups.values())
     choices = []
-    for key, group in groups.items():
-        lead = min(group, key=priority)
+    for lead in heapq.nsmallest(limit, leads, key=priority):
+        key = lead["content"] or lead["subject"]
+        group = groups[key]
+        gaps = sum(r["coverage_gap"] for r in group)
+        guidance = advice(lead)
+        if gaps and not lead["coverage_gap"]:
+            guidance += " Other findings in this group report incomplete coverage. Review the timeline."
         choices.append({
             "focus": lead,
             "basis": "same_sha256" if key.startswith("F") else "same_subject_only",
             "rows": len(group),
             "subjects": len({r["subject"] for r in group}),
             "rules": len({r["rule_id"] for r in group}),
-            "gaps": sum(r["coverage_gap"] for r in group),
+            "gaps": gaps,
             "approved_rows": sum(r["approval_id"] is not None for r in group),
             "first_seen": min(r["at"] for r in group),
             "last_seen": max(r["at"] for r in group),
-            "guidance": advice(lead),
+            "guidance": guidance,
         })
-    choices.sort(key=lambda c: priority(c["focus"]))
-    return {"groups": choices[:limit], "group_count": len(choices), "truncated": len(choices) > limit}
+    return {"groups": choices, "group_count": len(groups), "truncated": len(groups) > limit}
 
 
 def contextualize(records, ident, seconds, limit):
@@ -194,8 +220,8 @@ def contextualize(records, ident, seconds, limit):
         else:
             continue
         contacts.append((basis, age, item))
-    contacts.sort(key=lambda c: (c[0], c[1], -c[2]["id"]))
-    timeline = [dict(item, link=LINKS[basis]) for basis, _, item in contacts[:limit]]
+    selected = heapq.nsmallest(limit, contacts, key=lambda c: (c[0], c[1], -c[2]["id"]))
+    timeline = [dict(item, link=LINKS[basis]) for basis, _, item in selected]
     timeline.sort(key=lambda r: (r["at"], r["id"]))
     return {
         "focus_id": ident, "guidance": advice(target), "seconds": seconds,
@@ -216,8 +242,13 @@ def snapshot(db, args):
         # ledger.verify emits fixed issue codes, never the problematic raw data.
         integrity["issue"] = check["issue"]
     rule = "e.rule_id" if ledger.has_rule_ids(db) else "NULL"
-    sql = (f"SELECT e.id,e.at,e.level,e.path,e.reason,e.sha,{rule} AS rule_id,a.event_id AS approved FROM events AS e "
-           "LEFT JOIN approvals AS a ON a.key=e.safety_key ")
+    approvals = audit.has_approvals(db)
+    actions = {"seq", "at", "action", "actor", "data"} <= audit.columns(db, "activity")
+    approved = "a.event_id" if approvals else "NULL"
+    sql = (f"SELECT e.id,e.at,e.level,e.path,e.reason,e.sha,{rule} AS rule_id,{approved} AS approved "
+           "FROM events AS e ")
+    if approvals:
+        sql += "LEFT JOIN approvals AS a ON a.key=e.safety_key "
     labels = {}, {}
     records = [entry(row, labels) for row in db.execute(sql + "ORDER BY e.id DESC LIMIT ?", (WINDOW,))]
     if anchor and not any(r[0]["id"] == anchor for r in records):
@@ -234,11 +265,12 @@ def snapshot(db, args):
         "integrity": integrity,
         "retained": retained, "examined": len(records), "older_omitted": retained - len(records),
         "history_gap": bool(first and (first != 1 or last != retained)),
-        "approved_rows": sum(r[0]["approval_id"] is not None for r in records),
+        "approvals_available": approvals, "actions_available": actions,
+        "approved_rows": sum(r[0]["approval_id"] is not None for r in records) if approvals else None,
         "coverage_gaps": sum(r[0]["coverage_gap"] for r in records),
         "counts": {k: counts[k] for k in audit.LEVELS},
         "interpretation": (
-            "Counts include approvals. S and F labels apply only within this reply. S means the "
+            "Counts include any available approvals. S and F labels apply only within this reply. S means the "
             "same subject label, F the same recorded file digest. Proximity alone cannot show causation. "
             "Check the integrity and omissions before relying on a report."
         ),
@@ -249,7 +281,13 @@ def snapshot(db, args):
     else:
         view.update(triage(records, valid, limit))
         ids = {g["focus"]["id"] for g in view["groups"]}
-    view["actions"], view["actions_truncated"] = linked_actions(db, ids)
+        if not approvals:
+            for group in view["groups"]:
+                group["approved_rows"] = None
+    view["results_truncated"] = view["truncated"]
+    view["window_truncated"] = view["older_omitted"] > 0
+    view["truncated"] = view["results_truncated"] or view["window_truncated"]
+    view["actions"], view["actions_truncated"] = linked_actions(db, ids) if actions else ([], False)
     # A request may still be in progress. Point out an unmatched request without
     # inferring process state. A backup timer can resume without a ledger record.
     pending = {}
@@ -262,43 +300,54 @@ def snapshot(db, args):
     return view
 
 
+def _incident(value):
+    if value is None:
+        return False
+    return True if isinstance(value, dict) and value else None
+
+
 def coverage():
     """Capture only a small typed subset of monitor and guard health outside the transaction."""
     monitor = audit.heartbeat()
-    result = {"heartbeat": monitor["heartbeat"], "guard": "unavailable", "inventory": "unavailable"}
+    result = {"heartbeat": monitor["heartbeat"], "guard": "unavailable", "inventory": "unavailable",
+              "scanner": monitor.get("scanner", "unavailable"), "definitions": "unknown"}
     if result["heartbeat"] != "unavailable":
+        for key in ("updated_at", "recorded_major_alert", "recorded_major_count", "recorded_matches",
+                    "pending", "watch_errors", "intrusion_trap_gap", "event_losses", "unknown_inspections",
+                    "learning_paused", "settings_unverified", "folder_locations_changed"):
+            result[key] = monitor.get(key)
         protected = monitor["protections"]
         result.update(process_monitoring=protected["watch_processes"], mapping_checks=protected["inspect_maps"],
                       browser_monitoring=protected["browser_watch"], learning=protected["learn"],
                       automatic_quarantine=protected["auto_quarantine"], brief_pause=protected["pause_process"])
-        browser = monitor.get("browser", {})
         if protected["browser_watch"]:
-            result.update(browser_files=count(browser.get("files",0)),
-                          browser_gaps=count(browser.get("gaps",0)),
-                          browser_pass_completed=count(browser.get("completed",0))>0)
+            browser = monitor["browser"]
+            passes = browser["completed"]
+            result.update(browser_files=browser["files"], browser_gaps=browser["gaps"],
+                          browser_pass_completed=passes > 0 if passes is not None else None)
         probes = monitor["mapping_probes"]
-        result.update({k: count(probes[k]) for k in ("tcp_checks", "tcp_partial", "fd_partial")})
-        result.update(updated_at=monitor["updated_at"], pending=count(monitor["pending"]),
-                      watch_errors=count(monitor["watch_errors"]),
-                      definitions=("unknown" if monitor["definitions_stale"] is None else
-                                   "stale" if monitor["definitions_stale"] else "within_age_limit"))
+        result.update({k: probes[k] for k in ("tcp_checks", "tcp_partial", "fd_partial")})
+        if monitor["definitions_stale"] is not None:
+            result["definitions"] = "stale" if monitor["definitions_stale"] else "within_age_limit"
     if Path(__file__).resolve().parent == Path("/usr/lib/hearthav"):
-        health = guard.health()
-        shield = guard.shield_status()
-        state = shield["state"]
-        if state not in ("off", "active", "stale", "degraded"):
-            raise ValueError("Invalid kernel service state")
-        result["shield"] = state
-        for key in ("blocked", "system_changes", "overflows", "directories", "watches", "gaps"):
-            result["shield_" + key] = count(shield[key])
-        result["guard"] = guard.readiness(health)
-        result["inventory"] = "passed" if guard.verify()["ok"] else "failed"
-        result["prior_incident"] = bool(health.get("last_incident"))
-        platform = health.get("platform")
-        if isinstance(platform, dict):
-            result.update(platform_indicators=len(platform["indicators"]), platform_gaps=len(platform["gaps"]),
-                          incomplete_files=count(platform["incomplete_files"]),
-                          prior_critical_change=bool(platform["last_critical"]))
+        health, package, shield = audit.service_checks()
+        result["shield"] = shield["state"] if shield else "unavailable"
+        if shield and shield["state"] in ("active", "degraded"):
+            result.update({"shield_" + key: shield[key] for key in audit.SHIELD_COUNTERS})
+        if package:
+            result["inventory"] = "passed" if package["ok"] else "failed"
+        if health:
+            result["guard"] = guard.readiness(health)
+            if "last_incident" in health:
+                result["prior_incident"] = _incident(health["last_incident"])
+            platform = health.get("platform")
+            if isinstance(platform, dict):
+                for key in ("indicators", "gaps"):
+                    values = platform.get(key)
+                    result["platform_" + key] = len(values) if isinstance(values, list) else None
+                result["incomplete_files"] = audit._counter(platform.get("incomplete_files"))
+                if "last_critical" in platform:
+                    result["prior_critical_change"] = _incident(platform["last_critical"])
     return result
 
 
@@ -324,17 +373,22 @@ def render(view, status):
         if check["valid"] else
         f"WARNING  History verification failed ({check['issue']}). Treat every row and approval as unverified."
     )
-    fields = list(status.items())
+    fields = [(k, "unknown" if v is None else v) for k, v in status.items()]
+    approvals = (f"{view['approved_rows']} rows with recorded approvals." if view["approvals_available"]
+                 else "Approval history unavailable.")
+    gap_unit = "finding" if view["coverage_gaps"] == 1 else "findings"
     lines = [
         "HearthAV  |  " + title, "Generated " + view["as_of"] + "  |  UTC", "",
         "1. Check coverage", integrity,
         *["  ".join(f"{k.replace('_', ' ')}={v}" for k, v in fields[i:i+3])
           for i in range(0, len(status), 3)],
         "An unavailable, pending or stale check leaves uncertainty. Live checks can be misleading on a compromised host.",
+        "Recorded counts reflect the last report. The major alert flag refers to its latest trap decision.",
         "",
         "2. Scope of this snapshot",
-        f"Examined {view['examined']} of {view['retained']} retained findings, including "
-        f"{view['approved_rows']} rows with approvals and {view['coverage_gaps']} incomplete checks.",
+        f"Examined {view['examined']} of {view['retained']} retained findings. "
+        f"{view['coverage_gaps']} {gap_unit} with incomplete coverage. {approvals}",
+        "One inspection can produce several findings. These rows can span multiple scans and monitoring sessions.",
         "  ".join(f"{k}={v}" for k, v in view["counts"].items()),
         f"Latest retained event #{view['latest_id'] or 'none'}. Older rows omitted from analysis = {view['older_omitted']}.",
         "Some IDs are missing." if view["history_gap"] else "No gaps found in retained IDs.",
@@ -343,7 +397,8 @@ def render(view, status):
         "",
         "3. " + title,
         "S labels group recorded subjects. F labels group equal file hashes. A dash means no hash. Labels apply only here.",
-        "A match is a signature hit. A review needs context. Limits and errors leave gaps. An approval can be mistaken.",
+        "A match may be a signature hit or a major alert. Check the rule and observation before drawing conclusions.",
+        "A review needs context. Limits and errors leave gaps. An approval can be mistaken.",
         "Rule names describe observations. A pattern in a file cannot establish execution or data theft.",
     ]
     if focused:
@@ -367,12 +422,15 @@ def render(view, status):
             lines.extend([
                 "", describe(group["focus"]), "  " + group["focus"]["observation"],
                 f"  Findings {group['rows']}  |  Rules {group['rules']}  |  Incomplete {group['gaps']}  |  "
-                f"{group['approved_rows']} approved. {group['first_seen']} to {group['last_seen']}.",
+                + (f"{group['approved_rows']} approved. " if view["approvals_available"] else "")
+                + f"{group['first_seen']} to {group['last_seen']}.",
                 "  " + group["guidance"],
             ])
     lines.extend(["", "4. Recorded responses and decisions",
                   "Only retained actions explicitly linked to displayed IDs are shown. Manual vault actions may lack these links."])
-    if not view["actions"]:
+    if not view["actions_available"]:
+        lines.append("Response history unavailable. No program or file outcome can be confirmed.")
+    elif not view["actions"]:
         lines.append("No linked actions found. This cannot confirm that a program is stopped or a file is isolated.")
     for item in view["actions"]:
         lines.append(f"Sequence {item['sequence']}  {item['at']}  #{item['id']}  {item['action']}  {item['actor']}")
@@ -380,7 +438,7 @@ def render(view, status):
         lines.append(f"Review #{item['id']}. Pause request at sequence {item['sequence']} has no later "
                      "resume or skip in this view. Check current status independently.")
     if view["actions_truncated"]:
-        lines.append("Earlier linked actions omitted. Inspect local activity for more.")
+        lines.append("Some response records were omitted or unreadable. Inspect local activity for more.")
     lines.extend(["", "Review the accompanying AI instructions before sharing. "
                   "This report omits paths, hashes, command lines, raw messages and user account names. "
                   "Timestamps and activity can still be sensitive."])

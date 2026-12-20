@@ -641,6 +641,16 @@ def managed_lease(generation):
         return False
 
 
+def intrusion_trap_gap(status):
+    """A live report may lack this optional capability. Never use it to grant admission."""
+    traps = status.get("deception")
+    if isinstance(traps, dict):
+        gap = traps.get("coverage_incomplete")
+        if gap is True or (gap is False and traps.get("active") is True):
+            return gap
+    return None
+
+
 def managed_status(status):
     """Join a short independent lease to the caller's live kernel view. Display only."""
     try:
@@ -1654,6 +1664,11 @@ def heartbeat():
     return dict(monotonic=time.monotonic(), boot_id=boot_id)
 
 
+def monitor_pid(value, *, allow_stopped=False):
+    """Validate report shape only. Zero denotes an orderly stop."""
+    return type(value) is int and (1 < value < 2**31 or allow_stopped and value == 0)
+
+
 def fresh(data, field, limit, now):
     if "monotonic" not in data and "boot_id" not in data:
         # Allow an in-place upgrade from reports using Unix timestamps.
@@ -1662,7 +1677,7 @@ def fresh(data, field, limit, now):
     tick = data.get("monotonic")
     try:
         current = heartbeat()
-        return (type(tick) in (int, float) and tick >= 0 and data.get("boot_id") == current["boot_id"]
+        return (type(tick) in (int, float) and 0 <= tick < 2**63 and data.get("boot_id") == current["boot_id"]
                 and 0 <= current["monotonic"] - tick < limit)
     except (OSError, ValueError):
         return False

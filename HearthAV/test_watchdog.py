@@ -159,6 +159,31 @@ class Coverage(unittest.TestCase):
             self.assertTrue(m.profile.paused)
             self.assertEqual(m.scanner_state(self.info), "ready")
 
+    def test_trap_failure_pauses_learning_without_revoking_scanner_checkpoint(self):
+        m = self.monitor
+        m.deception_enabled = False
+        with patch.object(monitor.deception, "DeceptionManager", side_effect=OSError) as start, \
+                patch.object(monitor.events, "save") as save:
+            m.start_traps()
+            start.assert_not_called()
+            m.publish()
+            self.assertEqual(save.call_args.args[1]["deception"], {})
+            m.deception_enabled = True
+            m.start_traps()
+            m.refresh_learning(self.info, periodic=False)
+            m.publish()
+            self.assertTrue(m.profile.paused)
+            self.assertEqual(m.scanner_state(self.info), "ready")
+            self.assertEqual(save.call_args.args[1]["deception"],
+                             dict(active=False, coverage_incomplete=True))
+        m.resume_after = 0.
+        m.deception = Mock(coverage_incomplete=True)
+        m.refresh_learning(self.info, periodic=False)
+        self.assertTrue(m.profile.paused)
+        m.deception.coverage_incomplete = False
+        m.refresh_learning(self.info, periodic=False)
+        self.assertFalse(m.profile.paused)
+
     def test_incomplete_stopped_stalled_or_stale_engine(self):
         m = self.monitor
         for changes, expected in ((dict(on_demand=True), "on_demand"), (dict(signatures=0), "engine"),

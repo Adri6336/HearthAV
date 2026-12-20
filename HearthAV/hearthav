@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 import argparse
 from collections import Counter
+from contextlib import closing, suppress
+import io
 import os
 from pathlib import Path
 import sqlite3
@@ -42,7 +44,7 @@ def managed_entry():
 def show_status():
     import audit
     import web_reputation
-    d = events.status()
+    d = events.display_status()
     boot_ready = True
     print(web_reputation.summary())
     managed = guard.managed_status(d)
@@ -53,6 +55,10 @@ def show_status():
             boot_ready = False
     if d.get("learning_paused"):
         print("Learning paused · Activity reports are incomplete.")
+    if d["active"] and d.get("xdg_changed"):
+        print("Folder locations changed · The monitor still uses its earlier folder list.")
+        print("Scan new folders manually. Review the change before restarting the monitor or ask your administrator.")
+        boot_ready = False
     if d.get("counts", {}).get("unknown"):
         print("Incomplete file inspections ·", d["counts"]["unknown"], "· Review Activity before opening these files.")
     policy = audit.downloads_policy()
@@ -104,6 +110,16 @@ def show_status():
             if last:
                 print("Last critical system change ·", events.format_time(last["time"]), ", ".join(last["reasons"]))
     print("HearthAV ·", d.get("phase") if d["active"] else "Monitor inactive or heartbeat missing")
+    decoy = d.get("deception", {})
+    if d["active"] and decoy.get("major_alert") is True:
+        print("CRITICAL  Intrusion trap threshold reached. Disconnect from the network, "
+              "run a full scan, and run an offline scan from trusted recovery media.")
+        boot_ready = False
+    if d.get("audit", {}).get("valid") is False:
+        print("CRITICAL  Activity journal verification failed.")
+        boot_ready = False
+    if d.get("report_incomplete") and d.get("counts", {}).get("match"):
+        print("Signature matches reported · Check Activity before opening these files.")
     if d["active"] and d.get("on_demand"):
         print("Limited background scanning · Run a manual scan for full signature checks.")
         boot_ready = False
@@ -139,8 +155,8 @@ def show_status():
               "files ·", int(web.get("gaps", 0)), "gaps")
         if web.get("state") == "partial" or web.get("gaps"):
             boot_ready = False
-    print("File monitoring", ", ".join(s.safe(p) for p in d.get("folders", [])))
-    print("Bulk changes only", ", ".join(s.safe(p) for p in d.get("bulk", [])))
+    print("File check targets", ", ".join(s.safe(p) for p in d.get("folders", [])) or "No folders reported")
+    print("Bulk-change targets", ", ".join(s.safe(p) for p in d.get("bulk", [])) or "No folders reported")
     print(f"{d['watches']:,} directory watches · {d['startup']} startup entries"
           f" · {d['checked_processes']} visible processes")
     counts = d["counts"]
@@ -148,27 +164,25 @@ def show_status():
           f" · {counts.get('match',0)} signature hits · {counts.get('review',0)} heuristic flags"
           f" · {counts.get('limit',0)} limits · {counts.get('error',0)} scan errors"
           f" · {d['coverage_errors']} watch errors")
+    if counts.get("unchecked") or counts.get("interrupted"):
+        print(f"{counts.get('unchecked', 0):,} unchecked · {counts.get('interrupted', 0):,} interrupted")
     if d.get("protections"):
         print("Power mode", "economy" if d["power"]["economy"] else "normal")
-        print("Baseline", {k: v["samples"] for k,v in d["baseline"].items()})
+        print("Baseline", {k: v["samples"] for k, v in d.get("baseline", {}).items()})
         if d.get("config_error") or d.get("profile_error"):
             print("Review preferences or baseline integrity.")
             return 2
-    if d["last_drained"]:
-        print("Last queue completion", events.format_time(d["last_drained"]))
-    decoy = d.get("deception")
-    if isinstance(decoy, dict) and decoy.get("active"):
-        print(f"Intrusion traps · {decoy.get('managed_decoys', 0)} decoys · "
-              f"{decoy.get('armed_cold_files', 0)} dormant files · "
-              f"{decoy.get('zombie_credentials', 0)} retired keys · "
-              f"{decoy.get('active_listeners', 0)} local listeners")
-        if decoy.get("major_alert"):
-            print("CRITICAL  Intrusion trap threshold reached. Disconnect from the network, "
-                  "run a full scan, and run an offline scan from trusted recovery media.")
-            return 2
-    if d.get("audit",{}).get("valid") is False:
-        print("CRITICAL  Activity journal verification failed.")
-        return 2
+    if d.get("last_drained"):
+        print("Last scheduled walk with an empty queue", events.format_time(d["last_drained"]))
+    if d["active"]:
+        if decoy.get("active") is True:
+            print(f"Intrusion traps · {decoy.get('managed_decoys', 0)} decoys · "
+                  f"{decoy.get('armed_cold_files', 0)} dormant files · "
+                  f"{decoy.get('zombie_credentials', 0)} retired keys · "
+                  f"{decoy.get('active_listeners', 0)} local listeners")
+        if guard.intrusion_trap_gap(d):
+            print("Intrusion trap coverage incomplete · Check Activity and hearthav decoy status.")
+            boot_ready = False
     if not boot_ready:
         return 2
     if d.get("engine") and not s.current_definitions(d.get("db_time")):
@@ -177,65 +191,129 @@ def show_status():
     return 0 if d["active"] and d.get("engine") and not d["coverage_errors"] else 2
 
 
+class ScanHistoryError(RuntimeError):
+    """Only a history failure, distinct from a file read or worker failure."""
+
+
+def _history(operation, *args, **kwargs):
+    try:
+        return operation(*args, **kwargs)
+    except (OSError, sqlite3.Error) as exc:
+        raise ScanHistoryError("Manual scan incomplete. Could not save local history. "
+                               "Check available storage and permissions, then rescan.") from exc
+
+
 def scan(paths):
     import ledger
-    log = events.Log()
-    counts = Counter()
-    scope = ledger.digest([str(Path(p).expanduser().absolute()) for p in paths or s.desktop_dirs()])
-    log.record("scan_started", "manual", scope=scope)
-    try:
-        code = scan_paths(paths, log, counts)
-    except BaseException:
-        log.record("scan_interrupted", "manual", scope=scope, **counts)
-        raise
-    else:
-        log.record("scan_completed", "manual", scope=scope, exit_code=code, **counts)
-        return code
-    finally:
-        log.close()
+    counts = Counter(checked=0)
+    # Quick scan must inspect the same selection that the journal records.
+    roots = tuple(paths or s.desktop_dirs())
+    scope = ledger.digest([str(Path(p).expanduser().absolute()) for p in roots])
+    with closing(_history(events.Log)) as log:
+        _history(log.record, "scan_started", "manual", scope=scope)
+        try:
+            code = scan_paths(roots, log, counts, summary=False, quick=not paths)
+            _history(log.record, "scan_completed", "manual", scope=scope, exit_code=code, **counts)
+        except BaseException:
+            try:
+                log.record("scan_interrupted", "manual", scope=scope, **counts)
+            except (OSError, sqlite3.Error, ValueError, RuntimeError):
+                # Preserve the original error or cancellation even if storage is full.
+                with suppress(OSError):
+                    print("Could not save the scan interruption in local history.", file=sys.stderr)
+            raise
+    _scan_summary(counts)
+    return code
 
 
-def scan_paths(paths, log, counts):
+def scan_paths(paths, log, counts, *, summary=True, quick=False):
 
-    def notice(path, reason, level="error", sha=""):
-        if log.emit(level, path, reason, sha) is False:
-            return
-        counts[level] += 1
-        print(f"[{level.upper()}] {s.safe(path)}\n  {s.safe(reason)}", flush=True)
-        if sha:
-            print("  SHA-256", sha, flush=True)
+    def report(path, findings, sha=""):
+        failure = None
+        for level, reason in findings:
+            try:
+                if _history(log.emit, level, path, reason, sha) is False:
+                    continue
+            except ScanHistoryError as exc:
+                # Only a committed suppression can hide an observation. Finish
+                # displaying this file's results, then stop before the next one.
+                if failure is None:
+                    failure = exc
+            counts[level] += 1
+            print(f"[{level.upper()}] {s.safe(path)}\n  {s.safe(reason)}", flush=True)
+            if sha:
+                print("  SHA-256", sha, flush=True)
+        if failure is not None:
+            raise failure
 
+    def notice(path, reason):
+        report(path, [("error", reason)])
+
+    if not paths and not quick:
+        paths = s.desktop_dirs()
+        quick = True
+    if not quick and s.covers_home(paths):
+        from deception import HOME_SCAN_NOTICE
+        print(HOME_SCAN_NOTICE, flush=True)
+    s.check_manual_memory()
     print("Loading the list of known threats…", flush=True)
     with s.Engine() as engine:
         if not s.current_definitions(engine.info["db_time"]):
             notice("FreshClam", s.inspection.DEFINITIONS_INVALID)
-        for root in paths or s.desktop_dirs():
-            for path, st in s.walk(Path(root).expanduser(), notice, optional=not paths):
-                counts["checked"] += 1
+        for root in paths:
+            for path, st in s.walk(Path(root).expanduser(), notice, optional=quick):
                 try:
                     results, sha, _ = s.inspect_file(path, engine)
-                    for level, reason in results:
-                        notice(path, reason, level, sha)
-                except s.ScanInterrupted as exc:
-                    for level, reason in exc.findings:
-                        notice(path, reason, level)
+                except RuntimeError as exc:
+                    # Preserve prior findings and the gap without authorizing
+                    # action on a file that never returned a stable result.
+                    counts["interrupted"] += 1
+                    prior = exc.findings if isinstance(exc, s.ScanInterrupted) else ()
+                    reason = ("ClamAV could not finish scanning. Manual scan interrupted. "
+                              "Rescan this file and any remaining selections.")
+                    try:
+                        report(path, (*prior, ("error", reason)))
+                    except ScanHistoryError as failure:
+                        with suppress(OSError):
+                            print(failure, file=sys.stderr)
                     raise
                 except (OSError, ValueError) as exc:
+                    counts["unchecked"] += 1
                     notice(path, str(exc))
-                if counts["checked"] % 500 == 0:
-                    print(f"Checked {counts['checked']:,} files…", flush=True)
-    unit = "file" if counts["checked"] == 1 else "files"
-    print(f"Checked {counts['checked']:,} {unit} · {counts['match']} signature hits · "
-          f"{counts['review']} heuristic flags · {counts['limit']} limits · {counts['error']} errors")
-    if not counts["checked"]:
-        print("No regular files inspected.")
+                else:
+                    counts["checked"] += 1
+                    if s.incomplete(results):
+                        counts["partial"] += 1
+                    report(path, results, sha)
+                    if counts["checked"] % 500 == 0:
+                        print(f"Checked {counts['checked']:,} files…", flush=True)
+    if summary:
+        _scan_summary(counts)
+    if not counts["checked"] or counts["partial"] or counts["limit"] or counts["error"]:
         return 2
-    return 2 if counts["limit"] or counts["error"] else int(bool(counts["match"] or counts["review"]))
+    return int(bool(counts["match"] or counts["review"]))
+
+
+def _scan_summary(counts):
+    unit = "file" if counts["checked"] == 1 else "files"
+    detail = ""
+    if counts["partial"]:
+        detail += f" · {counts['partial']:,} partially checked"
+    if counts["unchecked"]:
+        detail += f" · {counts['unchecked']:,} not checked"
+    print(f"Checked {counts['checked']:,} {unit} · {counts['match']} signature hits · "
+          f"{counts['review']} heuristic flags · {counts['limit']} limits · {counts['error']} errors{detail}")
+    if not counts["checked"] and not counts["error"] and not counts["limit"]:
+        print("No regular files inspected.")
 
 
 def main():
     if os.geteuid() == 0:
         raise RuntimeError("Run HearthAV as your desktop user, without sudo.")
+    # A legacy terminal encoding can reject even the loading banner. Leave
+    # the terminal codec and filesystem arguments intact and show escapes.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="backslashreplace")
     os.umask(0o077)
     managed_entry()
     if sys.argv[1:2] == ["intake"]:
@@ -271,8 +349,14 @@ def main():
     mcp.add_argument("--allow-decisions", action="store_true", help="allow exact mark-safe and undo-safe tools")
     mcp.add_argument("--include-details", action="store_true",
                      help="expose paths and original messages to this client")
-    check = commands.add_parser("scan", help="scan files and folders on demand")
-    check.add_argument("paths", nargs="*")
+    check = commands.add_parser(
+        "scan", help="scan files and folders on demand",
+        description="Without paths, Quick scan checks Downloads, Desktop and ~/.local/bin where available. "
+                    "It reads folder locations from ~/.config/user-dirs.dirs and defaults to ~/Downloads and ~/Desktop. "
+                    "A custom XDG_CONFIG_HOME does not redirect this lookup. "
+                    "It skips folders mapped to your whole home or the filesystem root.",
+    )
+    check.add_argument("paths", nargs="*", help="choose a file or folder to scan directly")
     hist = commands.add_parser("alerts", help="show local history including scan limits")
     hist.add_argument("-n", type=int, default=30)
     hist.add_argument("--hide-limits", action="store_true")
@@ -320,8 +404,11 @@ def main():
         elif args.command == "restore":
             print("Restored", s.safe(vault.restore(args.id, actor="cli")))
         else:
-            for key, info in vault.items():
+            notices = set()
+            for key, info in vault.items(notices=notices):
                 print(key, s.safe(info["path"]), info["sha"])
+            for notice in sorted(notices):
+                print("HearthAV ·", notice, file=sys.stderr)
     return 0
 
 

@@ -154,8 +154,14 @@ class Case(unittest.TestCase):
     def test_worker_recovery(self):
         q = m.Queue()
         calls = []
+        starts = []
         class Fake:
             info, db = {}, ("test",)
+            def __init__(self, *, startup_check, live=False):
+                startup_check()
+                starts.append(1)
+            def cancel(self):
+                pass
             def __enter__(self):
                 return self
             def __exit__(self, *args):
@@ -169,13 +175,14 @@ class Case(unittest.TestCase):
             path = self.test / item
             path.write_text("sample")
             q.submit(path)
-        with patch.object(m, "Engine", Fake):
+        with patch.object(m, "Engine", Fake), patch.object(m, "use_fast_background", return_value=False):
             worker = m.Scans(q, self.log.emit)
             worker.start()
             worker.join(4)
             self.assertFalse(worker.is_alive())
+            self.assertFalse(worker.fatal, worker.fatal)
+            self.assertEqual(len(starts), 2)
             self.assertEqual(len(calls), 2)
-            self.assertFalse(worker.fatal)
             self.assertEqual(worker.counts["error"], 1)
             self.assertEqual(worker.counts["checked"], 1)
             self.assertEqual(worker.generation, 1)

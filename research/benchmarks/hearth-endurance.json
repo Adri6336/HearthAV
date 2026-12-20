@@ -1,0 +1,755 @@
+{
+  "driver_sha256": "db5d6bfa74b4aaf9f546c1c839217714bbfd0dae17aa1b28fb5b3ce148abd892",
+  "guests": {
+    "debian": {
+      "final_snapshot": {
+        "active": "Monitoring",
+        "counts": {
+          "checked": 46,
+          "match": 20
+        },
+        "coverage_errors": 0,
+        "desktop": {
+          "anon": 1055395840,
+          "cpu_us": 103116446,
+          "memory": 1059385344,
+          "oom": 0,
+          "restarts": 0
+        },
+        "event_losses": 0,
+        "history_valid": true,
+        "preserved": true,
+        "sequence": 126,
+        "system": {
+          "anon": 1929216,
+          "cpu_us": 12559824,
+          "memory": 39768064,
+          "oom": 0,
+          "restarts": 0
+        },
+        "updated_age": 0.328
+      },
+      "segments": [
+        {
+          "core": "lsm",
+          "elapsed_last_s": 23385.001,
+          "header": {
+            "begin": {
+              "disposable_guest": true,
+              "initial_quiet": 300,
+              "interval": 1215,
+              "rounds": 55
+            },
+            "database": 28217,
+            "engine": "1.4.6",
+            "landlock": 6,
+            "signatures": 3628218
+          },
+          "last_heartbeat": {
+            "counts": {
+              "checked": 46,
+              "match": 20
+            },
+            "database": 28217,
+            "faults": {},
+            "learning_paused": false,
+            "max_age_s": 2.016,
+            "max_pending": 0,
+            "phases": {
+              "Monitoring": 1599
+            },
+            "samples": 1599,
+            "sequence": 124,
+            "walks": 25
+          },
+          "latencies_ms": [
+            51.09,
+            50.944,
+            50.787,
+            50.814,
+            50.853,
+            50.831,
+            50.814,
+            51.134,
+            50.806,
+            50.864,
+            51.067,
+            50.841,
+            50.985,
+            51.073,
+            50.912,
+            51.039,
+            50.938,
+            50.939,
+            25.872,
+            30.4
+          ],
+          "max_ms": 51.134,
+          "median_ms": 50.888,
+          "resources": {
+            "desktop": {
+              "anon_begin_bytes": 1054748672,
+              "anon_end_bytes": 1055395840,
+              "peak_observed_bytes": 1059360768,
+              "single_cpu_pct": 0.37686
+            },
+            "system": {
+              "anon_begin_bytes": 1851392,
+              "anon_end_bytes": 1925120,
+              "peak_observed_bytes": 39763968,
+              "single_cpu_pct": 0.04307
+            }
+          },
+          "rounds": 20
+        }
+      ]
+    },
+    "fedora": {
+      "final_snapshot": {
+        "active": "Monitoring",
+        "counts": {
+          "checked": 47,
+          "match": 20
+        },
+        "coverage_errors": 0,
+        "desktop": {
+          "anon": 1035444224,
+          "cpu_us": 110923016,
+          "memory": 1039720448,
+          "oom": 0,
+          "restarts": 0
+        },
+        "event_losses": 0,
+        "history_valid": true,
+        "preserved": true,
+        "sequence": 112,
+        "system": {
+          "anon": 2002944,
+          "cpu_us": 13114535,
+          "memory": 40886272,
+          "oom": 0,
+          "restarts": 0
+        },
+        "updated_age": 0.181
+      },
+      "segments": [
+        {
+          "core": "lsm",
+          "elapsed_last_s": 23385.001,
+          "header": {
+            "begin": {
+              "disposable_guest": true,
+              "initial_quiet": 300,
+              "interval": 1215,
+              "rounds": 55
+            },
+            "database": 28217,
+            "engine": "1.4.7",
+            "landlock": 10,
+            "signatures": 3628218
+          },
+          "last_heartbeat": {
+            "counts": {
+              "checked": 47,
+              "match": 20
+            },
+            "database": 28217,
+            "faults": {},
+            "learning_paused": false,
+            "max_age_s": 2.019,
+            "max_pending": 0,
+            "phases": {
+              "Monitoring": 1599
+            },
+            "samples": 1599,
+            "sequence": 110,
+            "walks": 25
+          },
+          "latencies_ms": [
+            50.993,
+            50.827,
+            50.737,
+            25.661,
+            50.89,
+            50.944,
+            25.605,
+            50.788,
+            50.768,
+            25.561,
+            50.77,
+            51.087,
+            26.458,
+            51.077,
+            50.779,
+            25.905,
+            50.815,
+            25.625,
+            50.81,
+            51.005
+          ],
+          "max_ms": 51.087,
+          "median_ms": 50.783500000000004,
+          "resources": {
+            "desktop": {
+              "anon_begin_bytes": 1035350016,
+              "anon_end_bytes": 1035444224,
+              "peak_observed_bytes": 1039745024,
+              "single_cpu_pct": 0.4111
+            },
+            "system": {
+              "anon_begin_bytes": 1921024,
+              "anon_end_bytes": 1982464,
+              "peak_observed_bytes": 40837120,
+              "single_cpu_pct": 0.04244
+            }
+          },
+          "rounds": 20
+        }
+      ]
+    },
+    "jammy": {
+      "connection_gap": {
+        "initial": {
+          "previous_age": 23043,
+          "prior": {
+            "actions": {},
+            "groups": 19,
+            "kinds": {
+              "nested": 6,
+              "plain": 7,
+              "zip": 6
+            },
+            "order": {
+              "review_first": 6,
+              "signature_first": 1,
+              "signature_only": 12
+            },
+            "other_rows": 3,
+            "records": 29,
+            "sequence": 188,
+            "valid": true
+          },
+          "start": true
+        },
+        "ledger_only_signatures": 1,
+        "previous_process_exited": {
+          "exited": true,
+          "heartbeat": {
+            "counts": {
+              "checked": 59,
+              "match": 20
+            },
+            "database": 28217,
+            "faults": {},
+            "learning_paused": false,
+            "max_age_s": 2.006,
+            "max_pending": 0,
+            "phases": {
+              "Monitoring": 48
+            },
+            "samples": 48,
+            "sequence": 189,
+            "walks": 0
+          },
+          "prior": {
+            "actions": {},
+            "groups": 20,
+            "kinds": {
+              "nested": 6,
+              "plain": 7,
+              "zip": 7
+            },
+            "order": {
+              "review_first": 6,
+              "signature_first": 1,
+              "signature_only": 13
+            },
+            "other_rows": 3,
+            "records": 30,
+            "sequence": 189,
+            "valid": true
+          }
+        }
+      },
+      "final_snapshot": {
+        "active": "Monitoring",
+        "counts": {
+          "checked": 61,
+          "match": 21
+        },
+        "coverage_errors": 0,
+        "desktop": {
+          "anon": 1065316352,
+          "cpu_us": 124234373,
+          "memory": 1069400064,
+          "oom": 0,
+          "restarts": 0
+        },
+        "event_losses": 0,
+        "history_valid": true,
+        "preserved": true,
+        "sequence": 192,
+        "system": {
+          "anon": 1966080,
+          "cpu_us": 12612607,
+          "memory": 38989824,
+          "oom": 0,
+          "restarts": 0
+        },
+        "updated_age": 0.388
+      },
+      "segments": [
+        {
+          "core": "cgroup",
+          "elapsed_last_s": 22170.012,
+          "header": {
+            "begin": {
+              "disposable_guest": true,
+              "initial_quiet": 300,
+              "interval": 1215,
+              "rounds": 55
+            },
+            "database": 28217,
+            "engine": "1.5.5",
+            "landlock": 4,
+            "signatures": 3628218
+          },
+          "last_heartbeat": {
+            "counts": {
+              "checked": 56,
+              "match": 19
+            },
+            "database": 28217,
+            "faults": {},
+            "learning_paused": false,
+            "max_age_s": 2.018,
+            "max_pending": 4,
+            "phases": {
+              "Monitoring": 1516
+            },
+            "samples": 1516,
+            "sequence": 185,
+            "walks": 24
+          },
+          "latencies_ms": [
+            25.716,
+            25.663,
+            50.758,
+            76.233,
+            51.092,
+            50.808,
+            51.069,
+            50.817,
+            50.892,
+            25.659,
+            50.79,
+            50.822,
+            51.106,
+            51.14,
+            25.576,
+            51.167,
+            52.565,
+            25.79,
+            50.897
+          ],
+          "max_ms": 76.233,
+          "median_ms": 50.822,
+          "resources": {
+            "desktop": {
+              "anon_begin_bytes": 1062739968,
+              "anon_end_bytes": 1065308160,
+              "peak_observed_bytes": 1069322240,
+              "single_cpu_pct": 0.45432
+            },
+            "system": {
+              "anon_begin_bytes": 1781760,
+              "anon_end_bytes": 1847296,
+              "peak_observed_bytes": 38871040,
+              "single_cpu_pct": 0.04348
+            }
+          },
+          "rounds": 19
+        },
+        {
+          "core": "cgroup",
+          "elapsed_last_s": 300.015,
+          "header": {
+            "begin": {
+              "disposable_guest": true,
+              "initial_quiet": 300,
+              "interval": 1215,
+              "rounds": 36
+            },
+            "database": 28217,
+            "engine": "1.5.5",
+            "landlock": 4,
+            "signatures": 3628218
+          },
+          "last_heartbeat": {
+            "counts": {
+              "checked": 61,
+              "match": 21
+            },
+            "database": 28217,
+            "faults": {},
+            "learning_paused": false,
+            "max_age_s": 2.013,
+            "max_pending": 0,
+            "phases": {
+              "Monitoring": 22
+            },
+            "samples": 22,
+            "sequence": 190,
+            "walks": 1
+          },
+          "latencies_ms": [
+            25.8
+          ],
+          "max_ms": 25.8,
+          "median_ms": 25.8,
+          "resources": {
+            "desktop": {
+              "anon_begin_bytes": 1065316352,
+              "anon_end_bytes": 1065316352,
+              "peak_observed_bytes": 1069645824,
+              "single_cpu_pct": null
+            },
+            "system": {
+              "anon_begin_bytes": 1916928,
+              "anon_end_bytes": 1916928,
+              "peak_observed_bytes": 38940672,
+              "single_cpu_pct": null
+            }
+          },
+          "rounds": 1
+        }
+      ]
+    },
+    "resolute": {
+      "connection_gap": {
+        "initial": {
+          "previous_age": 23042,
+          "prior": {
+            "actions": {},
+            "groups": 19,
+            "kinds": {
+              "nested": 6,
+              "plain": 7,
+              "zip": 6
+            },
+            "order": {
+              "review_first": 6,
+              "signature_first": 1,
+              "signature_only": 12
+            },
+            "other_rows": 2,
+            "records": 28,
+            "sequence": 259,
+            "valid": true
+          },
+          "start": true
+        },
+        "ledger_only_signatures": 1,
+        "previous_process_exited": {
+          "exited": true,
+          "heartbeat": {
+            "counts": {
+              "checked": 51,
+              "match": 20
+            },
+            "database": 28217,
+            "faults": {},
+            "learning_paused": false,
+            "max_age_s": 1.994,
+            "max_pending": 0,
+            "phases": {
+              "Monitoring": 48
+            },
+            "samples": 48,
+            "sequence": 260,
+            "walks": 0
+          },
+          "prior": {
+            "actions": {},
+            "groups": 20,
+            "kinds": {
+              "nested": 6,
+              "plain": 7,
+              "zip": 7
+            },
+            "order": {
+              "review_first": 6,
+              "signature_first": 1,
+              "signature_only": 13
+            },
+            "other_rows": 2,
+            "records": 29,
+            "sequence": 260,
+            "valid": true
+          }
+        }
+      },
+      "final_snapshot": {
+        "active": "Monitoring",
+        "counts": {
+          "checked": 53,
+          "match": 21
+        },
+        "coverage_errors": 0,
+        "desktop": {
+          "anon": 1039925248,
+          "cpu_us": 122611195,
+          "memory": 1044664320,
+          "oom": 0,
+          "restarts": 0
+        },
+        "event_losses": 0,
+        "history_valid": true,
+        "preserved": true,
+        "sequence": 263,
+        "system": {
+          "anon": 16805888,
+          "cpu_us": 17082185,
+          "memory": 56279040,
+          "oom": 0,
+          "restarts": 0
+        },
+        "updated_age": 0.938
+      },
+      "segments": [
+        {
+          "core": "lsm",
+          "elapsed_last_s": 22170.0,
+          "header": {
+            "begin": {
+              "disposable_guest": true,
+              "initial_quiet": 300,
+              "interval": 1215,
+              "rounds": 55
+            },
+            "database": 28217,
+            "engine": "1.5.5",
+            "landlock": 8,
+            "signatures": 3628218
+          },
+          "last_heartbeat": {
+            "counts": {
+              "checked": 49,
+              "match": 19
+            },
+            "database": 28217,
+            "faults": {},
+            "learning_paused": false,
+            "max_age_s": 2.022,
+            "max_pending": 0,
+            "phases": {
+              "Monitoring": 1516
+            },
+            "samples": 1516,
+            "sequence": 256,
+            "walks": 24
+          },
+          "latencies_ms": [
+            51.7,
+            25.67,
+            50.838,
+            50.837,
+            51.064,
+            50.834,
+            50.939,
+            50.924,
+            50.827,
+            51.042,
+            50.814,
+            50.906,
+            50.932,
+            50.99,
+            51.018,
+            51.924,
+            51.215,
+            50.946,
+            50.78
+          ],
+          "max_ms": 51.924,
+          "median_ms": 50.932,
+          "resources": {
+            "desktop": {
+              "anon_begin_bytes": 1038315520,
+              "anon_end_bytes": 1039925248,
+              "peak_observed_bytes": 1044516864,
+              "single_cpu_pct": 0.44918
+            },
+            "system": {
+              "anon_begin_bytes": 16805888,
+              "anon_end_bytes": 16805888,
+              "peak_observed_bytes": 56619008,
+              "single_cpu_pct": 0.0497
+            }
+          },
+          "rounds": 19
+        },
+        {
+          "core": "lsm",
+          "elapsed_last_s": 300.0,
+          "header": {
+            "begin": {
+              "disposable_guest": true,
+              "initial_quiet": 300,
+              "interval": 1215,
+              "rounds": 36
+            },
+            "database": 28217,
+            "engine": "1.5.5",
+            "landlock": 8,
+            "signatures": 3628218
+          },
+          "last_heartbeat": {
+            "counts": {
+              "checked": 53,
+              "match": 21
+            },
+            "database": 28217,
+            "faults": {},
+            "learning_paused": false,
+            "max_age_s": 1.923,
+            "max_pending": 0,
+            "phases": {
+              "Monitoring": 22
+            },
+            "samples": 22,
+            "sequence": 263,
+            "walks": 1
+          },
+          "latencies_ms": [
+            51.087
+          ],
+          "max_ms": 51.087,
+          "median_ms": 51.087,
+          "resources": {
+            "desktop": {
+              "anon_begin_bytes": 1039925248,
+              "anon_end_bytes": 1039925248,
+              "peak_observed_bytes": 1044410368,
+              "single_cpu_pct": null
+            },
+            "system": {
+              "anon_begin_bytes": 16805888,
+              "anon_end_bytes": 16805888,
+              "peak_observed_bytes": 56365056,
+              "single_cpu_pct": null
+            }
+          },
+          "rounds": 1
+        }
+      ]
+    },
+    "ubuntu": {
+      "final_snapshot": {
+        "active": "Monitoring",
+        "counts": {
+          "checked": 52,
+          "match": 20
+        },
+        "coverage_errors": 0,
+        "desktop": {
+          "anon": 1036701696,
+          "cpu_us": 120587767,
+          "memory": 1040797696,
+          "oom": 0,
+          "restarts": 0
+        },
+        "event_losses": 0,
+        "history_valid": true,
+        "preserved": true,
+        "sequence": 132,
+        "system": {
+          "anon": 1761280,
+          "cpu_us": 11770278,
+          "memory": 38653952,
+          "oom": 0,
+          "restarts": 0
+        },
+        "updated_age": 0.143
+      },
+      "segments": [
+        {
+          "core": "cgroup",
+          "elapsed_last_s": 23385.0,
+          "header": {
+            "begin": {
+              "disposable_guest": true,
+              "initial_quiet": 300,
+              "interval": 1215,
+              "rounds": 55
+            },
+            "database": 28217,
+            "engine": "1.5.5",
+            "landlock": 4,
+            "signatures": 3628218
+          },
+          "last_heartbeat": {
+            "counts": {
+              "checked": 52,
+              "match": 20
+            },
+            "database": 28217,
+            "faults": {},
+            "learning_paused": false,
+            "max_age_s": 2.017,
+            "max_pending": 0,
+            "phases": {
+              "Monitoring": 1599
+            },
+            "samples": 1599,
+            "sequence": 130,
+            "walks": 25
+          },
+          "latencies_ms": [
+            51.153,
+            26.97,
+            50.973,
+            50.86,
+            25.577,
+            50.995,
+            50.745,
+            50.852,
+            51.014,
+            25.872,
+            50.91,
+            52.655,
+            50.973,
+            50.969,
+            50.751,
+            79.222,
+            50.95,
+            50.974,
+            25.829,
+            50.949
+          ],
+          "max_ms": 79.222,
+          "median_ms": 50.9495,
+          "resources": {
+            "desktop": {
+              "anon_begin_bytes": 1036636160,
+              "anon_end_bytes": 1036701696,
+              "peak_observed_bytes": 1040797696,
+              "single_cpu_pct": 0.44471
+            },
+            "system": {
+              "anon_begin_bytes": 1699840,
+              "anon_end_bytes": 1757184,
+              "peak_observed_bytes": 38649856,
+              "single_cpu_pct": 0.04355
+            }
+          },
+          "rounds": 20
+        }
+      ]
+    }
+  },
+  "max_ms": 79.222,
+  "median_ms": 50.877,
+  "note": "Early stop for compute. No trial ran the full 55 rounds. Each observation is an exact matching signature in the local event database with a 25 ms polling interval. Each note was checked after two seconds. No final per-path reconciliation. Two streams have a gap and a separately instrumented one-round continuation. Final service and ledger snapshots are independent. CPU percent is for one logical CPU from first to last round in a segment.",
+  "quiet_notes_at_two_seconds": 100,
+  "timed_rounds": 100
+}

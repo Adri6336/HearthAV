@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! For bpf/tests/guest.py only. The fixture has no network adapter.
+use hearth_abi::{Class, Event, Kind, Reason};
 use hearth_bpf::Plane;
 use std::{
     env, fs, io,
@@ -172,6 +173,33 @@ fn actor(lsm: bool) {
     }
     signal("done");
 }
+// Only the fixture account can produce desktop frames. Check the separate
+// system stream against the daemon's private-audit contract, including tags.
+fn frame_role(frame: &[u8; 128]) -> Result<&'static str, &'static str> {
+    if Event::program_load(frame)?.is_some() {
+        return Ok("program-load");
+    }
+    if let Ok(event) = Event::parse(frame) {
+        return match event.uid {
+            1000 => Ok("desktop"),
+            _ => Err("unexpected desktop account"),
+        };
+    }
+    let event = Event::parse_privileged(frame)?;
+    if event.reason != Reason::None {
+        return Err("unexpected system audit reason");
+    }
+    match (event.kind, event.class) {
+        (Kind::Exec, Class::MemfdExec | Class::UserExec) => Ok("system-exec"),
+        (Kind::Memfd, Class::Other) => Ok("system-memfd"),
+        (Kind::Ptrace, Class::Other) => Ok("system-ptrace"),
+        (Kind::VmWritev, Class::Other) => Ok("system-vm-write"),
+        (Kind::IoUring, Class::Other) => Ok("system-io-uring"),
+        (Kind::Module, Class::Other) => Ok("system-module"),
+        _ => Err("unexpected system audit kind or class"),
+    }
+}
+
 fn loader(lsm: bool) {
     let mut p = if lsm {
         Plane::load_guarded(&[1000, 1001]).unwrap()
@@ -311,9 +339,17 @@ fn loader(lsm: bool) {
         }
         frames.extend(batch);
     }
-    assert!(frames
-        .iter()
-        .all(|f| f[68..72] == 1000u32.to_ne_bytes() || f[124] == 8));
+    let mut roles = std::collections::BTreeMap::new();
+    for frame in &frames {
+        let role = frame_role(frame).unwrap_or_else(|err| {
+            panic!(
+                "{err}, kind={} class={} reason={}",
+                frame[60], frame[64], frame[124]
+            )
+        });
+        *roles.entry(role).or_insert(0usize) += 1;
+    }
+    println!("verified frame counts {roles:?}");
     assert!(frames.iter().filter(|f| f[60] == 3 && f[64] == 1).count() >= 2100);
     for (path, class) in [
         ("/home/alex/doc-view/fixture", 2),
@@ -367,5 +403,45 @@ fn main() {
         1000 => actor(lsm),
         980 => loader(lsm),
         _ => panic!("guest fixture only"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(uid: u32, kind: Kind, class: Class) -> [u8; 128] {
+        let mut frame = [0u8; 128];
+        frame[0] = 1;
+        frame[8] = 1;
+        frame[48] = 42;
+        frame[60] = kind as u8;
+        frame[64] = class as u8;
+        frame[68..72].copy_from_slice(&uid.to_le_bytes());
+        frame[72..79].copy_from_slice(b"fixture");
+        frame
+    }
+
+    #[test]
+    fn enforce_captured_account_and_audit_classes() {
+        let desktop = sample(1000, Kind::Exec, Class::Other);
+        assert_eq!(frame_role(&desktop), Ok("desktop"));
+        assert!(frame_role(&sample(1001, Kind::Exec, Class::Other)).is_err());
+        for uid in [0, 999] {
+            assert!(frame_role(&sample(uid, Kind::Exec, Class::Other)).is_err());
+            assert!(frame_role(&sample(uid, Kind::Open, Class::Document)).is_err());
+            assert!(frame_role(&sample(uid, Kind::Memfd, Class::Document)).is_err());
+            let private = sample(uid, Kind::Memfd, Class::Other);
+            assert_eq!(frame_role(&private), Ok("system-memfd"));
+            assert!(Event::parse(&private).is_err());
+            let mut invalid = private;
+            invalid[96] = 0x80;
+            assert!(frame_role(&invalid).is_err());
+        }
+        let mut program = sample(0, Kind::Module, Class::Other);
+        program[124] = Reason::RogueBpf as u8;
+        assert_eq!(frame_role(&program), Ok("program-load"));
+        program[60] = Kind::Exec as u8;
+        assert!(frame_role(&program).is_err());
     }
 }

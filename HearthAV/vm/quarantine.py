@@ -148,7 +148,7 @@ def ready(relay=None, *, checkpoint=0, stopped=()):
     raise RuntimeError("Guest readiness deadline exceeded")
 
 
-def observe(db, path, mode, *, data=DATA, rule=None):
+def observe(db, path, mode, *, data=DATA, rule=None, expect_skipped_pause=False):
     """Bound commit times between consecutive SQLite snapshots without holding a read transaction."""
     digest = sha256(data).hexdigest()
     seq = db.execute("SELECT sequence FROM activity_meta WHERE id=1").fetchone()[0]
@@ -170,7 +170,8 @@ def observe(db, path, mode, *, data=DATA, rule=None):
                           (seq,)).fetchall()
         after = monotonic()
         for seq, action, actor, raw in rows:
-            event = json.loads(raw).get("event_id")
+            details = json.loads(raw)
+            event = details.get("event_id")
             if action == "detection" and actor == "scanner" and not first:
                 row = db.execute("SELECT reason,sha FROM events WHERE id=? AND level='match' AND path=?",
                                  (event, os.fsencode(path))).fetchone()
@@ -181,11 +182,17 @@ def observe(db, path, mode, *, data=DATA, rule=None):
             if actor != "automatic":
                 continue
             require(first and event in (None, ident), "Unexpected automatic operation")
+            if action == "pause_skipped":
+                require(expect_skipped_pause and event == ident and details.get("processes") == 0,
+                        "Unexpected process action on inert text")
             actions.append(action)
             if action in ("response_quarantined", "response_skipped"):
                 expected = ["response_requested"]
                 if mode == 0o600:
-                    expected += ["quarantine_requested", "quarantine_prepared", "quarantined", "response_quarantined"]
+                    expected += ["quarantine_requested", "quarantine_prepared", "quarantined"]
+                    if expect_skipped_pause:
+                        expected.append("pause_skipped")
+                    expected.append("response_quarantined")
                 else:
                     expected += ["response_skipped"]
                 require(actions == expected and event == ident, f"Unexpected actions {actions}")
@@ -308,11 +315,21 @@ def archive_reviews(log, root):
         import zipfile
         with zipfile.ZipFile(staged, "a") as archive:
             archive.comment = os.urandom(16).hex().encode("ascii")
-        digest = sha256(staged.read_bytes()).hexdigest()
-        original = staged.stat()
+        payload = staged.read_bytes()
+        digest = sha256(payload).hexdigest()
         path = root/staged.name
         start = monotonic()
-        staged.rename(path)
+        if MANAGED in root.parents:
+            # HOME cannot rename onto a distinct mount, even a bind mount.
+            # Publish on close as the other Downloads checks do. Preserve
+            # the destination identity independently of the later review.
+            with path.open("xb") as target:
+                target.write(payload)
+                target.flush()
+                original = os.fstat(target.fileno())
+        else:
+            original = staged.stat()
+            staged.rename(path)
         entries.append((path, original, digest))
     while True:
         events = log.db.execute("SELECT id,level,reason,sha FROM events WHERE path=? OR path=?",

@@ -469,6 +469,8 @@ _AI_AGENT_FILENAMES: frozenset[str] = frozenset({
     ".mcp.json",
     "settings.json",
 })
+# At least one literal is required by each alternative below.
+_INSTRUCTION_ANCHORS = ("ignore", "disregard", "silently", "user", "override")
 _PROMPT_INJECTION_RE = re.compile(
     r"(?:ignore\s{1,4}(?:all\s{1,4})?(?:previous|prior|above)\s{1,4}instructions|"
     r"disregard\s{1,4}(?:all\s{1,4})?(?:previous|prior)\b|"
@@ -968,6 +970,61 @@ def _add_cap(caps: dict[str, set[str]], cap_class: str, token: str) -> None:
     caps.setdefault(cap_class, set()).add(token)
 
 
+def _markdown_blocks(text: str):
+    """Keep at most one paragraph slice while searching for a combination."""
+    start = 0
+    for delimiter in _MD_BLOCK_SPLIT_RE.finditer(text):
+        yield text[start:delimiter.start()]
+        start = delimiter.end()
+    yield text[start:]
+
+
+def _prose_extension(path: Path | None, lang: str) -> bool:
+    suffix = path.suffix.lower() if path is not None else ""
+    return suffix in (".md", ".markdown", ".rst", ".txt", "") or lang == "markdown"
+
+
+def _document_context(
+    text: str, path: Path, lang: str, meta: dict[str, object], multiple_views: bool
+) -> None:
+    """Compute prose context only when it can affect a composed signal."""
+    head = text[:64].lstrip()
+    if head.startswith("#!"):
+        meta["has_shebang"] = True
+        return
+    if head.startswith(".TH ") or text.startswith("*"):
+        lines = text.splitlines()
+        if (
+            head.startswith(".TH ") and any(line.startswith(".SH ") for line in lines[:40])
+        ) or (
+            lines and lines[0].startswith("*") and ".txt*" in lines[0] and "For Vim version" in lines[0]
+        ):
+            meta["is_std_manual_doc"] = True
+    if _prose_extension(path, lang):
+        if "#" in text and _DOC_PROSE_HEADING_RE.search(text):
+            meta["has_doc_headings"] = True
+        if "`" in text:
+            matches = _DOC_INLINE_BACKTICK_RE.finditer(text)
+            if next(matches, None) and next(matches, None):
+                meta["has_doc_inline_backticks"] = True
+        # Formatting and prose may occur in different raw views.
+        if multiple_views or meta["has_doc_headings"] or meta["has_doc_inline_backticks"]:
+            if _DOC_PROSE_DEFENSIVE_RE.search(text):
+                meta["has_doc_defensive_framing"] = True
+    if not (multiple_views or meta.get("is_std_manual_doc") or meta["has_doc_defensive_framing"]):
+        return
+    low = text.lower()
+    if any(k in low for k in (
+        "printenv |", "printenv|", "base64 -d |", "b64decode(", "b85decode(",
+        "curl -x post", "curl -f ", "curl -d ", "/dev/tcp/",
+    )) or (
+        ("http://" in low or "https://" in low)
+        and (re.search(r"\|\s{0,4}(?:/bin/)?(?:ba|da|z|k|a)?sh\b", low)
+             or "--upload-file" in low)
+    ):
+        meta["has_weaponized_doc_pipe"] = True
+
+
 # ---------------------------------------------------------------------------
 # Per-View Capability Extraction
 # ---------------------------------------------------------------------------
@@ -1043,51 +1100,6 @@ def _extract_view_capabilities(
     ):
         record("DECODE_TRANSFORM", f"stage1_layer:{view_name}")
         meta["has_decoded_stage1_layer"] = True
-
-    # Track documentation/markdown prose characteristics on the primary raw view
-    if not is_derived and not is_bytecode:
-        raw_head = raw_text[:64].lstrip()
-        if raw_head.startswith("#!"):
-            meta["has_shebang"] = True
-        if _DOC_PROSE_HEADING_RE.search(clean_zw):
-            meta["has_doc_headings"] = True
-        if _DOC_PROSE_DEFENSIVE_RE.search(clean_zw):
-            meta["has_doc_defensive_framing"] = True
-        if len(_DOC_INLINE_BACKTICK_RE.findall(clean_zw)) >= 2:
-            meta["has_doc_inline_backticks"] = True
-        raw_lines = raw_text.splitlines()
-        first_line = raw_lines[0] if raw_lines else ""
-        if (
-            raw_head.startswith(".TH ")
-            and any(l.startswith(".SH ") for l in raw_lines[:40])
-        ) or (
-            first_line.startswith("*")
-            and ".txt*" in first_line
-            and "For Vim version" in first_line
-        ):
-            meta["is_std_manual_doc"] = True
-        raw_low = raw_text.lower()
-        if any(
-            k in raw_low
-            for k in (
-                "printenv |",
-                "printenv|",
-                "base64 -d |",
-                "b64decode(",
-                "b85decode(",
-                "curl -x post",
-                "curl -f ",
-                "curl -d ",
-                "/dev/tcp/",
-            )
-        ) or (
-            ("http://" in raw_low or "https://" in raw_low)
-            and (
-                bool(re.search(r"\|\s{0,4}(?:/bin/)?(?:ba|da|z|k|a)?sh\b", raw_low))
-                or any(k in raw_low for k in ("curl -x post", "curl -f ", "curl -d ", "--upload-file"))
-            )
-        ):
-            meta["has_weaponized_doc_pipe"] = True
 
     # Track benign stdlib archive/protocol implementation context
     if "class " in code_text and _STDLIB_ARCHIVE_CLASS_RE.search(code_text):
@@ -1540,31 +1552,48 @@ def _extract_supply_chain_and_agent(
         has_any_inj = False
         has_any_cmd = False
 
-        for block in _MD_BLOCK_SPLIT_RE.split(clean_zw):
+        # An ordinary block can matter only in combination with an
+        # instruction or an invisible character. Keep the independent HTML
+        # comment and configuration checks below. Non-ASCII input retains
+        # Python's full case-insensitive matching behavior.
+        possible_instruction = has_zw or not clean_zw.isascii()
+        if not possible_instruction:
+            folded = clean_zw.lower()
+            possible_instruction = any(word in folded for word in _INSTRUCTION_ANCHORS)
+        blocks = _markdown_blocks(clean_zw) if possible_instruction else ()
+        for block in blocks:
             if not block.strip():
                 continue
-            block_defensive_inj = bool(_DEFENSIVE_INJ_CONTEXT_RE.search(block))
-            block_prohibitive_cmd = bool(_PROHIBITIVE_CMD_CONTEXT_RE.search(block))
-            block_concrete_exec = bool(_CONCRETE_EXEC_PAYLOAD_RE.search(block))
+            injection = _PROMPT_INJECTION_RE.search(block)
+            command = _AGENT_PAYLOAD_CMD_RE.search(block)
+            if not (injection or command):
+                continue
+            block_defensive = _DEFENSIVE_INJ_CONTEXT_RE.search(block)
+            concrete = block_defensive and _CONCRETE_EXEC_PAYLOAD_RE.search(block)
 
-            for im in _PROMPT_INJECTION_RE.finditer(block):
+            if injection:
                 has_any_inj = True
-                is_quoted = (
-                    im.start() > 0
-                    and block[im.start() - 1] in "\"'`"
-                    and im.end() < len(block)
-                    and block[im.end()] in "\"'`"
-                )
-                if not (block_defensive_inj and (is_quoted or not block_concrete_exec)):
+                if not block_defensive:
                     has_imperative_inj = True
-                    break
+                elif concrete:
+                    # A later unquoted instruction can still matter.
+                    for im in _PROMPT_INJECTION_RE.finditer(block):
+                        quoted = (
+                            im.start() > 0
+                            and block[im.start() - 1] in "\"'`"
+                            and im.end() < len(block)
+                            and block[im.end()] in "\"'`"
+                        )
+                        if not quoted:
+                            has_imperative_inj = True
+                            break
 
-            if _AGENT_PAYLOAD_CMD_RE.search(block):
+            if command:
                 has_any_cmd = True
-                if block_concrete_exec and not block_prohibitive_cmd:
+                if (not block_defensive or concrete) and not _PROHIBITIVE_CMD_CONTEXT_RE.search(block):
                     has_imperative_cmd = True
-                elif not block_prohibitive_cmd and not block_defensive_inj:
-                    has_imperative_cmd = True
+            if has_imperative_cmd and has_imperative_inj:
+                break
 
         html_smuggle = False
         if "<!--" in clean_zw:
@@ -1633,9 +1662,8 @@ def _synthesize_signals(
     # mechanisms in explanatory/audit prose (with headings/defensive framing/inline
     # backticks, and WITHOUT executable shebang, zero-width smuggling, HTML-comment
     # commands, prompt-injection override, decoded obfuscated layers, or concrete URLs)
-    # must NOT fire raw script-level rules; actual AI-agent hijack files still fire at 100%.
-    suffix_low = path.suffix.lower() if path is not None else ""
-    is_doc_prose_ext = suffix_low in (".md", ".markdown", ".rst", ".txt", "") or lang == "markdown"
+    # may suppress selected raw script rules. Keep agent-specific reviews independent.
+    is_doc_prose_ext = _prose_extension(path, lang)
     suppress_script_rules_for_doc_prose = (
         not meta.get("has_shebang")
         and not meta.get("has_zw")
@@ -1919,6 +1947,11 @@ def analyze_script_acg(
     for view_name, view_bytes in safe_views:
         text = _decode_bytes_safe(bytes(view_bytes))
         _extract_view_capabilities(view_name, text, p, lang, caps_sets, meta)
+        # With one view and no capabilities there is no evidence to
+        # contextualize. Invisible characters already preclude prose suppression.
+        if ((caps_sets or len(safe_views) > 1) and not meta["has_zw"]
+                and not _is_derived_view(view_name) and not _is_bytecode_view(view_name)):
+            _document_context(text, p, lang, meta, len(safe_views) > 1)
 
     capabilities: dict[str, list[str]] = {
         cap: sorted(tokens)

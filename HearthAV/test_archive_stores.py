@@ -19,7 +19,8 @@ AWS = "example/.aws/credentials"
 GIT = "example/.git-credentials"
 PAIR = ("example/profile/key4.db", "example/profile/logins.json")
 POSITIVE = [SSH, AWS, *PAIR]
-CONTROL = POSITIVE + [f"example/notes/item-{n}.txt" for n in range(16)]
+MIXED_POSITIVE = POSITIVE + [f"example/notes/item-{n}.txt" for n in range(16)]
+CONTROL = [*PAIR] + [f"example/notes/item-{n}.txt" for n in range(18)]
 LABEL = b"Inert HearthAV test label. No credentials.\n"
 
 
@@ -97,7 +98,7 @@ class ArchiveStores(unittest.TestCase):
             with self.subTest(names=names):
                 self.assertFalse(detects(archive(names)))
 
-    def test_backup_controls_and_concentration_threshold(self):
+    def test_backup_controls_and_mixed_collections(self):
         # Single-family or under-threshold backups stay quiet; dummy filler
         # files cannot dilute a >=3-family credential exfiltration bundle.
         for names in ([f"copy-{n}/" + SSH for n in range(12)] + [AWS],
@@ -108,7 +109,9 @@ class ArchiveStores(unittest.TestCase):
                 self.assertFalse(detects(archive(names)))
         # Multi-family credential bundles (SSH + AWS + browser/git) are caught
         # even when padded with unrelated dummy files (anti-dilution hardening).
-        self.assertTrue(detects(archive(CONTROL)))
+        self.assertTrue(detects(archive(MIXED_POSITIVE)))
+        self.assertFalse(detects(archive(CONTROL)))
+        self.assertEqual(len(MIXED_POSITIVE), len(CONTROL))
         boundary = [SSH, GIT, AWS, "one", "two", "three"]
         self.assertTrue(detects(archive(boundary)))
         self.assertTrue(detects(archive([*boundary, "four"])))
@@ -130,9 +133,27 @@ class ArchiveStores(unittest.TestCase):
             self.assertFalse(detects(archive([*POSITIVE, name])))
         self.assertFalse(detects(archive(POSITIVE, comment=b"a" * 4097)))
         self.assertTrue(detects(archive(POSITIVE, comment=b"a" * 4096)))
-        folders = [f"dir-{n}/" for n in range(29)]
+        folders = [f"dir-{n}/" for n in range(61)]
         self.assertFalse(detects(archive([*POSITIVE, *folders])))
         self.assertTrue(detects(archive([*POSITIVE, *folders[1:]])))
+
+    def test_complete_sample_extends_entry_budget_without_more_reads(self):
+        for count in (32, 33, 64, 65):
+            names = [f"unit-{n}/page.xml" for n in range(count)]
+            for important in (False, True):
+                if important:
+                    names[:len(POSITIVE)] = POSITIVE
+                data = archive(names, compression=zipfile.ZIP_DEFLATED)
+                with self.subTest(count=count, important=important):
+                    with patch.object(os, "pread", side_effect=AssertionError("extra I/O")):
+                        self.assertEqual(i.archive_inventory(-1, len(data), data),
+                                         (important, False) if count <= 64 else None)
+                    self.target.write_bytes(data)
+                    with self.target.open("rb") as file, patch.object(os, "pread", wraps=os.pread) as read:
+                        self.assertEqual(i.archive_inventory(file.fileno(), len(data), data[:16]),
+                                         (important, False) if count <= 32 else None)
+                        self.assertLessEqual(read.call_count, 34 if count <= 32 else 1)
+                        self.assertLessEqual(sum(call.args[1] for call in read.call_args_list), 103382)
 
     def test_malformed_structures_never_create_evidence(self):
         raw = archive(POSITIVE)
@@ -161,7 +182,7 @@ class ArchiveStores(unittest.TestCase):
         # With a complete sample, every access must stay inside that sample.
         rng = random.Random(19)
         with patch.object(os, "pread", side_effect=AssertionError("outside sample")):
-            for paths in (POSITIVE, CONTROL):
+            for paths in (POSITIVE, MIXED_POSITIVE, CONTROL):
                 raw = archive(paths, comment=b"metadata")
                 for _ in range(2048):
                     altered = bytearray(raw)
@@ -194,7 +215,7 @@ class ArchiveStores(unittest.TestCase):
             self.target.write_bytes(b"empty")
             hits = scanner.inspect_static(self.target, stream.fileno(), os.fstat(stream.fileno()))
             self.assertEqual(stream.tell(), 7)
-            self.assertEqual(hits, [("review", i.ARCHIVE_STORES)])
+            self.assertEqual(hits, [("review", i.ARCHIVE_STORES), ("limit", i.PROBE_PARTIAL)])
             self.assertLessEqual(len(read.call_args_list), 1 + 2 + i._ZIP_ENTRIES)
             self.assertLessEqual(sum(c.args[1] for c in read.call_args_list),
                                  scanner.SAMPLE + 4118 + 65536 + 32 * (30 + 1024))

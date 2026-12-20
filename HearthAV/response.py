@@ -126,6 +126,11 @@ def request(log, path, sha, reason, options, *, scan_tag=None, scan_db=None):
             if not claimed or scan_tag is None or not _different_file(db, ident, sha, scan_tag):
                 return 0
             renew = True
+        # A coalesced match may precede a different request the relay
+        # already processed. Allocate a fresh event above its cursor in
+        # this transaction, only on the same evidence as other renewals.
+        if not renew and db.execute("SELECT 1 FROM responses WHERE event_id>? LIMIT 1", (ident,)).fetchone():
+            renew = True
         if renew and scan_tag is None:
             return 0
         if (
@@ -150,6 +155,7 @@ def request(log, path, sha, reason, options, *, scan_tag=None, scan_db=None):
             if generation:
                 fields["scan_binding"] = ledger.digest([generation, ident, sha, scan_tag, scan_db])
             ledger.add(db, "response_requested", "automatic", event_id=ident, **fields)
+            log.require_current_history()
             return ident
         return 0
 
@@ -249,7 +255,7 @@ def watchdog(pidfds):
 
 
 @contextmanager
-def pause_matching(path, identity, seconds=PAUSE, *, keep_paused=False, terminate_on_confirm=False):
+def pause_matching(path, identity, seconds=PAUSE):
     """Share one pause window across independently rechecked, pinned processes."""
     with ExitStack() as stack:
         targets = []
@@ -276,7 +282,6 @@ def pause_matching(path, identity, seconds=PAUSE, *, keep_paused=False, terminat
             yield 0
             return
         stopped = []
-        confirmed = False
         deadline = time.monotonic() + 0.5
         try:
             for index, (proc, fd) in enumerate(targets):
@@ -296,43 +301,25 @@ def pause_matching(path, identity, seconds=PAUSE, *, keep_paused=False, terminat
                     continue
             until = time.monotonic() + seconds
             yield len(stopped)
-            confirmed = True
-            if stopped and not (keep_paused or terminate_on_confirm):
+            if stopped:
                 time.sleep(max(0., until - time.monotonic()))
         finally:
-            if confirmed and stopped and terminate_on_confirm:
-                for fd in stopped:
-                    try:
-                        signal.pidfd_send_signal(fd, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                    except OSError:
-                        pass
+            # The only user choice is a brief pause. Resume even on a
+            # successful quarantine. Let the watchdog retry on any failure.
+            resumed = True
+            for fd in stopped:
                 try:
-                    control.write(resume.DONE)
-                except BrokenPipeError:
+                    signal.pidfd_send_signal(fd, signal.SIGCONT)
+                except ProcessLookupError:
                     pass
-            elif confirmed and stopped and keep_paused:
-                try:
-                    control.write(resume.DONE)
-                except BrokenPipeError:
-                    pass
-            else:
-                resumed = True
-                for fd in stopped:
-                    try:
-                        signal.pidfd_send_signal(fd, signal.SIGCONT)
-                    except ProcessLookupError:
-                        pass
-                    except OSError:
-                        resumed = False
-                if resumed:
-                    try:
-                        control.write(resume.DONE)
-                    except BrokenPipeError:
-                        pass
-                else:
-                    raise ResumeError("Could not confirm process resume")
+                except OSError:
+                    resumed = False
+            if not resumed:
+                raise ResumeError("Could not confirm process resume")
+            try:
+                control.write(resume.DONE)
+            except BrokenPipeError:
+                pass
 
 
 def confirm_scan(db, ident, sha, tag, engine):
@@ -366,6 +353,13 @@ def confirm(db, ident, options, expected):
         raise ValueError("State changed while verifying")
 
 
+def _monitor_ready(health, status):
+    """A recent heartbeat can retain the previous engine during a reload."""
+    return (status.get("phase") == "Monitoring" and status.get("engine")
+            and not status.get("xdg_changed") and guard.readiness(health) == "ready"
+            and not notify.issues(health, status, int(time.time())))
+
+
 class OnDemand(ExitStack):
     """One cold job. Select the verifier before doing anything to a file."""
     def __init__(self):
@@ -379,8 +373,7 @@ class OnDemand(ExitStack):
         status = notify.load(scanner.STATE / "status.json")
         if (not check["ok"] or not check.get("manifest") or
                 self.manifest is not None and check["manifest"] != self.manifest or
-                guard.readiness(health) != "ready" or notify.issues(health, status, int(time.time())) or
-                status.get("xdg_changed") or not status.get("engine")):
+                not _monitor_ready(health, status)):
             raise ValueError("Unverified on-demand response")
         self.manifest = check["manifest"]
         return status
@@ -405,7 +398,7 @@ class OnDemand(ExitStack):
             else:
                 self._installed()
         if (self.full is None and notify.MANAGED and guard.managed_generation() is None
-                and options["auto_quarantine"]):
+                and options["auto_quarantine"] and not options["pause_process"]):
             factory = None
             if scanner.daily_candidate(sha, reason):
                 factory = scanner.DailyEngine
@@ -424,7 +417,7 @@ class OnDemand(ExitStack):
                 if self.daily and self.daily.supports(sha, reason):
                     hits, actual, tag = scanner.inspect_file(path, self.daily)
                     if (tag and actual == sha and ("match", reason) in hits
-                            and not any(level in ("error", "limit") for level, _ in hits)):
+                            and not scanner.incomplete(hits)):
                         candidate = hits, actual, tag
             except (ValueError, OSError, RuntimeError):
                 # A narrow verifier cannot establish cleanliness or authorize
@@ -444,7 +437,7 @@ class OnDemand(ExitStack):
         return self.full, scanner.inspect_file(path, self.full), self._current if notify.MANAGED else None
 
 
-def handle(log, engine, ident, *, current=None, keep_paused=False, terminate_on_confirm=False):
+def handle(log, engine, ident, *, current=None):
     options = preferences.read(log)
     if not (options["pause_process"] or options["auto_quarantine"]):
         raise ValueError("Response disabled")
@@ -458,13 +451,13 @@ def handle(log, engine, ident, *, current=None, keep_paused=False, terminate_on_
         engine, (hits, actual, tag), current = engine.inspect(original, options)
     else:
         hits, actual, tag = scanner.inspect_file(path, engine)
-    if not -3600 <= time.time() - engine.info["db_time"] < scanner.STALE:
+    if not scanner.current_definitions(engine.info.get("db_time")):
         raise ValueError("Stale definitions")
     if (
         not tag
         or actual != sha
         or ("match", reason) not in hits
-        or any(level in ("error", "limit") for level, _ in hits)
+        or scanner.incomplete(hits)
     ):
         raise ValueError("Independent scan did not confirm this exact signature")
     identity, native = binding(path, sha)
@@ -476,6 +469,11 @@ def handle(log, engine, ident, *, current=None, keep_paused=False, terminate_on_
         confirm_scan(db, ident, sha, tag, engine)
         if current:
             current()
+        if not scanner.current_definitions(engine.info.get("db_time")):
+            raise ValueError("Stale definitions")
+        # A vault transaction has its own connection. It must still be
+        # acting on the same private history that supplied the request.
+        log.require_current_history()
 
     pause = options["pause_process"] and native
     with log.lock, log.db as db:
@@ -489,24 +487,16 @@ def handle(log, engine, ident, *, current=None, keep_paused=False, terminate_on_
             raise ValueError("Response already consumed")
         if pause:
             ledger.add(db, "pause_requested", "automatic", event_id=ident)
+        log.require_current_history()
 
     paused = 0
-    contained = False
     resume_failed = False
     try:
         with ExitStack() as active:
             def start_pause():
                 nonlocal paused
-                if keep_paused or terminate_on_confirm:
-                    ctx = pause_matching(
-                        path,
-                        identity,
-                        keep_paused=keep_paused,
-                        terminate_on_confirm=terminate_on_confirm,
-                    )
-                else:
-                    ctx = pause_matching(path, identity)
-                paused = active.enter_context(ctx)
+                log.require_current_history()
+                paused = active.enter_context(pause_matching(path, identity))
 
             if options["auto_quarantine"]:
                 # Complete hashing and durable preparation before the pause.
@@ -515,7 +505,6 @@ def handle(log, engine, ident, *, current=None, keep_paused=False, terminate_on_
                               before_move=start_pause if pause else None)
             elif pause:
                 start_pause()
-            contained = True
     except ResumeError:
         resume_failed = bool(paused)
         raise
@@ -525,10 +514,6 @@ def handle(log, engine, ident, *, current=None, keep_paused=False, terminate_on_
                 outcome = "pause_unconfirmed"
             elif not paused:
                 outcome = "pause_skipped"
-            elif contained and terminate_on_confirm:
-                outcome = "pause_terminated"
-            elif contained and keep_paused:
-                outcome = "pause_retained"
             else:
                 outcome = "pause_resumed"
             log.record(outcome, "automatic", event_id=ident, processes=paused)
@@ -550,20 +535,13 @@ def pending(log, remaining):
         return ids
 
 
-def drain(log, engine, ids, current=None, *, keep_paused=True, terminate_on_confirm=False):
+def drain(log, engine, ids, current=None):
     remaining = LIMIT
     failed = False
     while ids:
         for ident in ids:
             try:
-                handle(
-                    log,
-                    engine,
-                    ident,
-                    current=current,
-                    keep_paused=keep_paused,
-                    terminate_on_confirm=terminate_on_confirm,
-                )
+                handle(log, engine, ident, current=current)
             except (ValueError, OSError, RuntimeError, sqlite3.Error, RecursionError):
                 failed = True
                 with log.db as db:
@@ -658,39 +636,61 @@ def managed_run():
 
 def headroom():
     """Available physical RAM capped by each visible cgroup v2 ancestor."""
+    return _memory_headroom(manual=False) or 0
+
+
+def manual_headroom():
+    """Estimate room for a second full scan. Unknown is distinct from zero."""
+    return _memory_headroom(manual=True)
+
+
+def _memory_headroom(*, manual):
     try:
         fields = next(row.split() for row in Path("/proc/meminfo").read_text().splitlines()
                       if row.startswith("MemAvailable:"))
         if len(fields) != 3 or fields[2] != "kB":
-            return 0
+            return None
         free = int(fields[1]) * 1024
-        group = next(row[3:] for row in Path("/proc/self/cgroup").read_text().splitlines()
-                     if row.startswith("0::"))
+        if free < 0:
+            return None
+        group = next((row[3:] for row in Path("/proc/self/cgroup").read_text().splitlines()
+                      if row.startswith("0::")), None)
+        root = Path("/sys/fs/cgroup")
+        if group is None or not (root / "cgroup.controllers").is_file():
+            # OpenRC can run without a mounted controller. A known physical
+            # shortage still matters when the user requests another scanner.
+            return free if manual else None
         relative = Path(group).relative_to("/")
         if ".." in relative.parts or len(relative.parts) > 64:
-            return 0
-        root = Path("/sys/fs/cgroup")
-        if not (root / "cgroup.controllers").is_file():
-            return 0
+            return None
         level = root / relative
         while True:
             # A machine-wide v2 root has no memory.max. A namespace root can.
             if (level / "memory.max").is_file():
                 used = int((level / "memory.current").read_text())
-                for name in ("memory.high", "memory.max"):
+                if used < 0:
+                    return None
+                for name in (("memory.max",) if manual else ("memory.high", "memory.max")):
                     limit = (level / name).read_text().strip()
                     if limit != "max":
-                        free = min(free, int(limit) - used)
+                        remaining = int(limit) - used
+                        if manual and remaining < free:
+                            # A soft throttle or a large file cache alone should
+                            # not prevent a requested scan. Exclude tmpfs/shmem.
+                            stats = dict(line.split() for line in (level / "memory.stat").read_text().splitlines())
+                            cache = int(stats["file"]) - int(stats["shmem"])
+                            remaining += min(used, max(0, cache))
+                        free = min(free, remaining)
             elif level != root:
                 # A service below a slice without delegated accounting may
                 # only have limits at its ancestors. Reject unreadable limits.
                 if "memory" in (level.parent / "cgroup.subtree_control").read_text().split():
-                    return 0
+                    return None
             if level == root:
                 return max(0, free)
             level = level.parent
-    except (OSError, ValueError, StopIteration):
-        return 0
+    except (OSError, ValueError, KeyError, StopIteration):
+        return None
 
 
 def warm_status(ready):
@@ -718,10 +718,8 @@ def warm(read_fd, write_fd):
         health = guard.health()
         status = notify.load(scanner.STATE / "status.json")
         protections = status.get("protections")
-        if (guard.readiness(health) != "ready" or not status.get("engine")
-                or status.get("xdg_changed") or not isinstance(protections, dict)
-                or protections.get("auto_quarantine") is not True
-                or notify.issues(health, status, int(time.time()))):
+        if (not _monitor_ready(health, status) or not isinstance(protections, dict)
+                or protections.get("auto_quarantine") is not True):
             raise ValueError("Independent response unavailable")
         check = guard.verify()
         if not check["ok"] or not check.get("manifest") or manifest is not None and check["manifest"] != manifest:
@@ -732,7 +730,7 @@ def warm(read_fd, write_fd):
                 raise DefinitionsChanged("Independent definitions changed")
             if engine.info["database"] != status.get("database"):
                 raise ValueError("Independent and monitor definition versions differ")
-            if not -3600 <= time.time() - engine.info["db_time"] < scanner.STALE:
+            if not scanner.current_definitions(engine.info.get("db_time")):
                 raise ValueError("Expired definitions")
             if engine.sock.fileno() < 0 or engine.proc.poll() is not None:
                 raise ValueError("Independent engine exited")

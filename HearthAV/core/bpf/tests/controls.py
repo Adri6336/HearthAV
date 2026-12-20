@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Stage a fixed, disconnected application permission and CLI fixture."""
 from pathlib import Path
-import shutil
+import runpy
 import subprocess
 
 SETUP = r"""
@@ -31,8 +31,30 @@ set -e
 if test -e /udp-load; then
     touch /home/alex/Downloads/udp-load
     chmod 0644 /home/alex/Downloads/udp-load
+    # Optional corroboration from this disposable fixture's own daemon.
+    # Only report totals. Some kernels omit this field entirely.
+    probe_totals() {
+        # Other descriptors can close between enumeration and open. Discard
+        # partial totals and retry the observation only, never the workload.
+        for attempt in 1 2 3; do
+            if totals=$(/bin/busybox awk '$1 == "missed:" && $2 ~ /^[0-9]+$/ { fields++; misses += $2 }
+                END { printf "UDP_PROBE_TOTALS fields=%d missed=%d\n", fields, misses }' \
+                /proc/"$pid"/fdinfo/* 2>/dev/null); then
+                printf '%s\n' "$totals"
+                return 0
+            fi
+            echo UDP_PROBE_INCOMPLETE
+        done
+        echo UDP_PROBE_COUNTERS_UNAVAILABLE
+    }
+    probe_totals
+    result=0
+    /bin/desktop udp-replies || result=$?
+    probe_totals
+    test "$result" = 0 || exit "$result"
+else
+    /bin/desktop udp-replies
 fi
-/bin/desktop udp-replies
 /bin/hearth-ip netns exec server /bin/controls listen &
 server=$!
 while ! test -f /run/app-listener; do kill -0 "$server"; sleep .1; done
@@ -208,8 +230,9 @@ echo LOCAL_ONLY_RECOVERY_PASS
 """
 
 def stage(root, modules, systemd, guarded):
-    for name in ("nf_socket_ipv4", "nf_socket_ipv6", "nft_socket"):
-        shutil.copy(next(modules.rglob(name+".ko")),root)
+    core = Path(__file__).resolve().parents[2]
+    guest = runpy.run_path(str(core/"crates/hearth-netlink/guest.py"))
+    guest["stage_modules"](modules, root, ("nf_socket_ipv4", "nf_socket_ipv6", "nft_socket"))
     subprocess.run(["cc","-Wall","-Wextra","-Werror","-O2","-static",
                     Path(__file__).with_name("controls.c"),"-o",root/"bin/controls"],check=True)
     subprocess.run(["cc","-Wall","-Wextra","-Werror","-O2",

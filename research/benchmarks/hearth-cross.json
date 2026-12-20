@@ -1,0 +1,1655 @@
+{
+  "worker_source": "79dc402f5427cf5a491a48fc8c444395d0894d9b",
+  "engine_source_sha256": "911be1d3b15c62200e18d1fbd4349fbf48ee09efa9250f11ce6690742d0f684d",
+  "harness": "cbb5e2c62c0c49276d27ca696d46ea3d0ca9be78f7398308a5e6f9fa31d11edc",
+  "design": "All images used guest-built portable x86-64 (KVM) or non-x86 (TCG) workers. TCG is diagnostic only. All ordinary service startup and shutdown deadlines remain in the product. The emulation client waits up to 900 s for readiness and 120 s for exit after the final socket close. Serial, concurrent, concurrent, serial. Clean and inert markers as plain, ZIP or nested ZIP controls. Concurrent trials also close one channel with an answer still pending on the other. Total includes each final answer. No automated actions.",
+  "interruptions": [
+    "The first arm64 trial with the original client timed out after five seconds waiting for exit, without a complete observation. Retried with the same binary and the diagnostic wait budget.",
+    "The openSUSE user manager lacked memory.max in the requested unit. Repeated with the system manager using the same ordinary UID. Arch used the user manager."
+  ],
+  "platforms": [
+    {
+      "platform": "Arch Linux",
+      "cpu": "KVM x86_64",
+      "kernel": "7.3.9-arch1-1",
+      "python": "3.14.10",
+      "worker_binary": "3bd79f01719c3b2466533e92dff8f40bb2ca752e40d1b86ec205a27b020cba8f",
+      "responses": 770,
+      "starts_within_120s": 4,
+      "stops_within_2s": 4,
+      "stops_within_5s": 4,
+      "trials": [
+        {
+          "after": {
+            "RssAnon": 977136,
+            "VmHWM": 991524,
+            "VmRSS": 991524,
+            "cpu_s": 15.14
+          },
+          "batches": 96,
+          "counts": {
+            "0/0/0": 32,
+            "0/0/1": 32,
+            "0/0/2": 32,
+            "0/1/0": 32,
+            "0/1/1": 32,
+            "0/1/2": 32
+          },
+          "cpu_s": 1.81,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": false,
+          "ready": {
+            "RssAnon": 977136,
+            "VmHWM": 991212,
+            "VmRSS": 991212,
+            "cpu_s": 13.33
+          },
+          "remaining_channel": null,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 1
+            }
+          ],
+          "scan_s": 1.8653,
+          "shutdown_s": 0.3652,
+          "shutdown_timeout_s": 5,
+          "startup_s": 13.4388,
+          "startup_timeout_s": 120,
+          "within_close_grace": true,
+          "within_default": true,
+          "within_native_test": true,
+          "worker": [
+            "READY",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "11"
+          ]
+        },
+        {
+          "after": {
+            "RssAnon": 981736,
+            "VmHWM": 996140,
+            "VmRSS": 996140,
+            "cpu_s": 14.96
+          },
+          "batches": 96,
+          "counts": {
+            "0/0/0": 16,
+            "0/0/1": 16,
+            "0/0/2": 16,
+            "0/1/0": 16,
+            "0/1/1": 16,
+            "0/1/2": 17,
+            "1/0/0": 16,
+            "1/0/1": 16,
+            "1/0/2": 16,
+            "1/1/0": 16,
+            "1/1/1": 16,
+            "1/1/2": 16
+          },
+          "cpu_s": 1.78,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": true,
+          "ready": {
+            "RssAnon": 975256,
+            "VmHWM": 989348,
+            "VmRSS": 989348,
+            "cpu_s": 13.18
+          },
+          "remaining_channel": 0,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            },
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            }
+          ],
+          "scan_s": 1.5782,
+          "shutdown_s": 0.415,
+          "shutdown_timeout_s": 5,
+          "startup_s": 13.2898,
+          "startup_timeout_s": 120,
+          "within_close_grace": true,
+          "within_default": true,
+          "within_native_test": true,
+          "worker": [
+            "READY-LIVE",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "11"
+          ]
+        },
+        {
+          "after": {
+            "RssAnon": 983356,
+            "VmHWM": 997852,
+            "VmRSS": 997852,
+            "cpu_s": 14.76
+          },
+          "batches": 96,
+          "counts": {
+            "0/0/0": 16,
+            "0/0/1": 16,
+            "0/0/2": 16,
+            "0/1/0": 16,
+            "0/1/1": 16,
+            "0/1/2": 16,
+            "1/0/0": 16,
+            "1/0/1": 16,
+            "1/0/2": 16,
+            "1/1/0": 16,
+            "1/1/1": 16,
+            "1/1/2": 17
+          },
+          "cpu_s": 1.75,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": true,
+          "ready": {
+            "RssAnon": 976876,
+            "VmHWM": 991060,
+            "VmRSS": 991060,
+            "cpu_s": 13.01
+          },
+          "remaining_channel": 1,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            },
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            }
+          ],
+          "scan_s": 1.5549,
+          "shutdown_s": 0.3146,
+          "shutdown_timeout_s": 5,
+          "startup_s": 13.1118,
+          "startup_timeout_s": 120,
+          "within_close_grace": true,
+          "within_default": true,
+          "within_native_test": true,
+          "worker": [
+            "READY-LIVE",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "11"
+          ]
+        },
+        {
+          "after": {
+            "RssAnon": 978336,
+            "VmHWM": 992780,
+            "VmRSS": 992780,
+            "cpu_s": 14.39
+          },
+          "batches": 96,
+          "counts": {
+            "0/0/0": 32,
+            "0/0/1": 32,
+            "0/0/2": 32,
+            "0/1/0": 32,
+            "0/1/1": 32,
+            "0/1/2": 32
+          },
+          "cpu_s": 1.49,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": false,
+          "ready": {
+            "RssAnon": 978336,
+            "VmHWM": 992468,
+            "VmRSS": 992468,
+            "cpu_s": 12.9
+          },
+          "remaining_channel": null,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 1
+            }
+          ],
+          "scan_s": 1.5293,
+          "shutdown_s": 0.3148,
+          "shutdown_timeout_s": 5,
+          "startup_s": 13.0049,
+          "startup_timeout_s": 120,
+          "within_close_grace": true,
+          "within_default": true,
+          "within_native_test": true,
+          "worker": [
+            "READY",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "11"
+          ]
+        }
+      ],
+      "admission": [
+        {
+          "active": false,
+          "before_mib": 1508,
+          "checked": 7,
+          "concurrent": false,
+          "controls_passed": 6,
+          "elapsed_ms": [
+            1028.579,
+            1034.251,
+            1051.564,
+            1055.436,
+            1071.55,
+            1076.366
+          ],
+          "engine": {
+            "database": 28217,
+            "db_time": 1797748022,
+            "engine": "1.5.5",
+            "landlock": 11,
+            "signatures": 3628218
+          },
+          "final": {
+            "RssAnon": 977064,
+            "VmHWM": 991556,
+            "VmRSS": 991556,
+            "cpu_s": 12.33
+          },
+          "host": "hearth-arch",
+          "kernel": "7.3.9-arch1-1",
+          "limit_mib": 1536,
+          "load_s": 12.3539,
+          "loaded_mib": 551,
+          "memory_events": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "python": "3.14.10",
+          "ready": {
+            "RssAnon": 977064,
+            "VmHWM": 991244,
+            "VmRSS": 991244,
+            "cpu_s": 12.26
+          },
+          "software": "45c92bfd4ab7ba286c31db95637ed285d4dd38448593d28e7b0dee8061939ca9",
+          "verified": true
+        },
+        {
+          "active": true,
+          "before_mib": 2660,
+          "checked": 7,
+          "concurrent": true,
+          "controls_passed": 6,
+          "elapsed_ms": [
+            261.622,
+            268.121,
+            284.447,
+            289.235,
+            307.348,
+            313.839
+          ],
+          "engine": {
+            "database": 28217,
+            "db_time": 1797748022,
+            "engine": "1.5.5",
+            "landlock": 11,
+            "live_channel": true,
+            "signatures": 3628218
+          },
+          "final": {
+            "RssAnon": 981568,
+            "VmHWM": 995980,
+            "VmRSS": 995980,
+            "cpu_s": 12.0
+          },
+          "host": "hearth-arch",
+          "kernel": "7.3.9-arch1-1",
+          "limit_mib": 2688,
+          "load_s": 12.0161,
+          "loaded_mib": 1705,
+          "memory_events": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "python": "3.14.10",
+          "ready": {
+            "RssAnon": 975260,
+            "VmHWM": 989360,
+            "VmRSS": 989360,
+            "cpu_s": 11.94
+          },
+          "software": "45c92bfd4ab7ba286c31db95637ed285d4dd38448593d28e7b0dee8061939ca9",
+          "verified": true
+        },
+        {
+          "active": true,
+          "before_mib": 2660,
+          "checked": 7,
+          "concurrent": true,
+          "controls_passed": 6,
+          "elapsed_ms": [
+            261.205,
+            267.48,
+            282.54,
+            287.757,
+            305.817,
+            311.543
+          ],
+          "engine": {
+            "database": 28217,
+            "db_time": 1797748022,
+            "engine": "1.5.5",
+            "landlock": 11,
+            "live_channel": true,
+            "signatures": 3628218
+          },
+          "final": {
+            "RssAnon": 984660,
+            "VmHWM": 999144,
+            "VmRSS": 999144,
+            "cpu_s": 11.97
+          },
+          "host": "hearth-arch",
+          "kernel": "7.3.9-arch1-1",
+          "limit_mib": 2688,
+          "load_s": 11.9981,
+          "loaded_mib": 1702,
+          "memory_events": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "python": "3.14.10",
+          "ready": {
+            "RssAnon": 978352,
+            "VmHWM": 992524,
+            "VmRSS": 992524,
+            "cpu_s": 11.92
+          },
+          "software": "45c92bfd4ab7ba286c31db95637ed285d4dd38448593d28e7b0dee8061939ca9",
+          "verified": true
+        },
+        {
+          "active": false,
+          "before_mib": 1508,
+          "checked": 7,
+          "concurrent": false,
+          "controls_passed": 6,
+          "elapsed_ms": [
+            1024.181,
+            1032.833,
+            1047.213,
+            1052.602,
+            1071.456,
+            1076.795
+          ],
+          "engine": {
+            "database": 28217,
+            "db_time": 1797748022,
+            "engine": "1.5.5",
+            "landlock": 11,
+            "signatures": 3628218
+          },
+          "final": {
+            "RssAnon": 978728,
+            "VmHWM": 993156,
+            "VmRSS": 993156,
+            "cpu_s": 13.05
+          },
+          "host": "hearth-arch",
+          "kernel": "7.3.9-arch1-1",
+          "limit_mib": 1536,
+          "load_s": 13.108,
+          "loaded_mib": 550,
+          "memory_events": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "python": "3.14.10",
+          "ready": {
+            "RssAnon": 978728,
+            "VmHWM": 992844,
+            "VmRSS": 992844,
+            "cpu_s": 12.99
+          },
+          "software": "45c92bfd4ab7ba286c31db95637ed285d4dd38448593d28e7b0dee8061939ca9",
+          "verified": true
+        }
+      ],
+      "admission_harness": "e48081ad6847d63fe922cb361cc5b415c2e24ecf11cb74e81a3b6ba1c6c7c7b8"
+    },
+    {
+      "platform": "openSUSE Tumbleweed",
+      "cpu": "KVM x86_64",
+      "kernel": "7.3.9-1-default",
+      "python": "3.13.18",
+      "worker_binary": "73f131644fe3509c11fc565d3439c6ed873e4c0e606d01e648022ad1ae94fd69",
+      "responses": 770,
+      "starts_within_120s": 4,
+      "stops_within_2s": 4,
+      "stops_within_5s": 4,
+      "trials": [
+        {
+          "after": {
+            "RssAnon": 978584,
+            "VmHWM": 996328,
+            "VmRSS": 996328,
+            "cpu_s": 15.03
+          },
+          "batches": 96,
+          "counts": {
+            "0/0/0": 32,
+            "0/0/1": 32,
+            "0/0/2": 32,
+            "0/1/0": 32,
+            "0/1/1": 32,
+            "0/1/2": 32
+          },
+          "cpu_s": 1.69,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": false,
+          "ready": {
+            "RssAnon": 978584,
+            "VmHWM": 996264,
+            "VmRSS": 996264,
+            "cpu_s": 13.34
+          },
+          "remaining_channel": null,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 1
+            }
+          ],
+          "scan_s": 1.7313,
+          "shutdown_s": 0.365,
+          "shutdown_timeout_s": 5,
+          "startup_s": 13.3546,
+          "startup_timeout_s": 120,
+          "within_close_grace": true,
+          "within_default": true,
+          "within_native_test": true,
+          "worker": [
+            "READY",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "11"
+          ]
+        },
+        {
+          "after": {
+            "RssAnon": 983644,
+            "VmHWM": 1001384,
+            "VmRSS": 1001384,
+            "cpu_s": 15.29
+          },
+          "batches": 96,
+          "counts": {
+            "0/0/0": 16,
+            "0/0/1": 16,
+            "0/0/2": 16,
+            "0/1/0": 16,
+            "0/1/1": 16,
+            "0/1/2": 17,
+            "1/0/0": 16,
+            "1/0/1": 16,
+            "1/0/2": 16,
+            "1/1/0": 16,
+            "1/1/1": 16,
+            "1/1/2": 16
+          },
+          "cpu_s": 1.78,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": true,
+          "ready": {
+            "RssAnon": 977164,
+            "VmHWM": 994840,
+            "VmRSS": 994840,
+            "cpu_s": 13.51
+          },
+          "remaining_channel": 0,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            },
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            }
+          ],
+          "scan_s": 1.5699,
+          "shutdown_s": 0.3648,
+          "shutdown_timeout_s": 5,
+          "startup_s": 13.5224,
+          "startup_timeout_s": 120,
+          "within_close_grace": true,
+          "within_default": true,
+          "within_native_test": true,
+          "worker": [
+            "READY-LIVE",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "11"
+          ]
+        },
+        {
+          "after": {
+            "RssAnon": 984240,
+            "VmHWM": 1001984,
+            "VmRSS": 1001984,
+            "cpu_s": 15.27
+          },
+          "batches": 96,
+          "counts": {
+            "0/0/0": 16,
+            "0/0/1": 16,
+            "0/0/2": 16,
+            "0/1/0": 16,
+            "0/1/1": 16,
+            "0/1/2": 16,
+            "1/0/0": 16,
+            "1/0/1": 16,
+            "1/0/2": 16,
+            "1/1/0": 16,
+            "1/1/1": 16,
+            "1/1/2": 17
+          },
+          "cpu_s": 1.84,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": true,
+          "ready": {
+            "RssAnon": 977760,
+            "VmHWM": 995440,
+            "VmRSS": 995440,
+            "cpu_s": 13.43
+          },
+          "remaining_channel": 1,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            },
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            }
+          ],
+          "scan_s": 1.6327,
+          "shutdown_s": 0.3145,
+          "shutdown_timeout_s": 5,
+          "startup_s": 13.4489,
+          "startup_timeout_s": 120,
+          "within_close_grace": true,
+          "within_default": true,
+          "within_native_test": true,
+          "worker": [
+            "READY-LIVE",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "11"
+          ]
+        },
+        {
+          "after": {
+            "RssAnon": 976964,
+            "VmHWM": 994680,
+            "VmRSS": 994680,
+            "cpu_s": 15.11
+          },
+          "batches": 96,
+          "counts": {
+            "0/0/0": 32,
+            "0/0/1": 32,
+            "0/0/2": 32,
+            "0/1/0": 32,
+            "0/1/1": 32,
+            "0/1/2": 32
+          },
+          "cpu_s": 1.71,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": false,
+          "ready": {
+            "RssAnon": 976964,
+            "VmHWM": 994616,
+            "VmRSS": 994616,
+            "cpu_s": 13.4
+          },
+          "remaining_channel": null,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 1
+            }
+          ],
+          "scan_s": 1.7429,
+          "shutdown_s": 0.2644,
+          "shutdown_timeout_s": 5,
+          "startup_s": 13.4221,
+          "startup_timeout_s": 120,
+          "within_close_grace": true,
+          "within_default": true,
+          "within_native_test": true,
+          "worker": [
+            "READY",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "11"
+          ]
+        }
+      ],
+      "admission": [
+        {
+          "active": false,
+          "before_mib": 1509,
+          "checked": 7,
+          "concurrent": false,
+          "controls_passed": 6,
+          "elapsed_ms": [
+            1023.563,
+            1029.132,
+            1046.18,
+            1050.316,
+            1067.996,
+            1072.578
+          ],
+          "engine": {
+            "database": 28217,
+            "db_time": 1797748022,
+            "engine": "1.5.5",
+            "landlock": 11,
+            "signatures": 3628218
+          },
+          "final": {
+            "RssAnon": 975940,
+            "VmHWM": 993680,
+            "VmRSS": 993680,
+            "cpu_s": 12.65
+          },
+          "host": "hearth-suseefi",
+          "kernel": "7.3.9-1-default",
+          "limit_mib": 1536,
+          "load_s": 12.6102,
+          "loaded_mib": 554,
+          "memory_events": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "python": "3.13.18",
+          "ready": {
+            "RssAnon": 975940,
+            "VmHWM": 993616,
+            "VmRSS": 993616,
+            "cpu_s": 12.59
+          },
+          "software": "787c5bf02344941d9d943e4fdcd0d8759441f133bd33d620289af981e1c7ae37",
+          "verified": true
+        },
+        {
+          "active": true,
+          "before_mib": 2661,
+          "checked": 7,
+          "concurrent": true,
+          "controls_passed": 6,
+          "elapsed_ms": [
+            266.092,
+            275.239,
+            290.962,
+            297.629,
+            315.571,
+            321.121
+          ],
+          "engine": {
+            "database": 28217,
+            "db_time": 1797748022,
+            "engine": "1.5.5",
+            "landlock": 11,
+            "live_channel": true,
+            "signatures": 3628218
+          },
+          "final": {
+            "RssAnon": 981708,
+            "VmHWM": 999456,
+            "VmRSS": 999456,
+            "cpu_s": 13.67
+          },
+          "host": "hearth-suseefi",
+          "kernel": "7.3.9-1-default",
+          "limit_mib": 2688,
+          "load_s": 13.6252,
+          "loaded_mib": 1707,
+          "memory_events": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "python": "3.13.18",
+          "ready": {
+            "RssAnon": 975400,
+            "VmHWM": 993084,
+            "VmRSS": 993084,
+            "cpu_s": 13.6
+          },
+          "software": "787c5bf02344941d9d943e4fdcd0d8759441f133bd33d620289af981e1c7ae37",
+          "verified": true
+        },
+        {
+          "active": true,
+          "before_mib": 2661,
+          "checked": 7,
+          "concurrent": true,
+          "controls_passed": 6,
+          "elapsed_ms": [
+            261.858,
+            269.139,
+            285.632,
+            291.69,
+            311.155,
+            316.66
+          ],
+          "engine": {
+            "database": 28217,
+            "db_time": 1797748022,
+            "engine": "1.5.5",
+            "landlock": 11,
+            "live_channel": true,
+            "signatures": 3628218
+          },
+          "final": {
+            "RssAnon": 983488,
+            "VmHWM": 1001216,
+            "VmRSS": 1001216,
+            "cpu_s": 13.22
+          },
+          "host": "hearth-suseefi",
+          "kernel": "7.3.9-1-default",
+          "limit_mib": 2688,
+          "load_s": 13.1711,
+          "loaded_mib": 1704,
+          "memory_events": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "python": "3.13.18",
+          "ready": {
+            "RssAnon": 977180,
+            "VmHWM": 994844,
+            "VmRSS": 994844,
+            "cpu_s": 13.15
+          },
+          "software": "787c5bf02344941d9d943e4fdcd0d8759441f133bd33d620289af981e1c7ae37",
+          "verified": true
+        },
+        {
+          "active": false,
+          "before_mib": 1509,
+          "checked": 7,
+          "concurrent": false,
+          "controls_passed": 6,
+          "elapsed_ms": [
+            1023.675,
+            1031.641,
+            1047.079,
+            1052.203,
+            1071.51,
+            1077.206
+          ],
+          "engine": {
+            "database": 28217,
+            "db_time": 1797748022,
+            "engine": "1.5.5",
+            "landlock": 11,
+            "signatures": 3628218
+          },
+          "final": {
+            "RssAnon": 973836,
+            "VmHWM": 991584,
+            "VmRSS": 991584,
+            "cpu_s": 12.74
+          },
+          "host": "hearth-suseefi",
+          "kernel": "7.3.9-1-default",
+          "limit_mib": 1536,
+          "load_s": 12.6917,
+          "loaded_mib": 556,
+          "memory_events": {
+            "high": 0,
+            "low": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_group_kill": 0,
+            "oom_kill": 0,
+            "sock_throttled": 0
+          },
+          "python": "3.13.18",
+          "ready": {
+            "RssAnon": 973836,
+            "VmHWM": 991520,
+            "VmRSS": 991520,
+            "cpu_s": 12.67
+          },
+          "software": "787c5bf02344941d9d943e4fdcd0d8759441f133bd33d620289af981e1c7ae37",
+          "verified": true
+        }
+      ],
+      "admission_harness": "e48081ad6847d63fe922cb361cc5b415c2e24ecf11cb74e81a3b6ba1c6c7c7b8"
+    },
+    {
+      "platform": "Ubuntu 24.04.5 arm64",
+      "cpu": "TCG",
+      "kernel": "6.8.0-155-generic",
+      "python": "3.12.3",
+      "worker_binary": "27185bc5b570f84c619d4b2d9deabe51f670b1883f19974c242a3fea382f0f84",
+      "responses": 194,
+      "starts_within_120s": 0,
+      "stops_within_2s": 0,
+      "stops_within_5s": 0,
+      "trials": [
+        {
+          "after": {
+            "RssAnon": 1004832,
+            "VmHWM": 1016732,
+            "VmRSS": 1016732,
+            "cpu_s": 279.2
+          },
+          "batches": 24,
+          "counts": {
+            "0/0/0": 8,
+            "0/0/1": 8,
+            "0/0/2": 8,
+            "0/1/0": 8,
+            "0/1/1": 8,
+            "0/1/2": 8
+          },
+          "cpu_s": 7.39,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": false,
+          "ready": {
+            "RssAnon": 1004832,
+            "VmHWM": 1016672,
+            "VmRSS": 1016672,
+            "cpu_s": 271.81
+          },
+          "remaining_channel": null,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 1
+            }
+          ],
+          "scan_s": 7.6146,
+          "shutdown_s": 9.7793,
+          "shutdown_timeout_s": 120,
+          "startup_s": 272.488,
+          "startup_timeout_s": 900,
+          "within_close_grace": false,
+          "within_default": false,
+          "within_native_test": false,
+          "worker": [
+            "READY",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "4"
+          ]
+        },
+        {
+          "after": {
+            "RssAnon": 1011352,
+            "VmHWM": 1023344,
+            "VmRSS": 1023344,
+            "cpu_s": 292.63
+          },
+          "batches": 24,
+          "counts": {
+            "0/0/0": 4,
+            "0/0/1": 4,
+            "0/0/2": 4,
+            "0/1/0": 4,
+            "0/1/1": 4,
+            "0/1/2": 5,
+            "1/0/0": 4,
+            "1/0/1": 4,
+            "1/0/2": 4,
+            "1/1/0": 4,
+            "1/1/1": 4,
+            "1/1/2": 4
+          },
+          "cpu_s": 6.77,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": true,
+          "ready": {
+            "RssAnon": 1004844,
+            "VmHWM": 1016776,
+            "VmRSS": 1016776,
+            "cpu_s": 285.86
+          },
+          "remaining_channel": 0,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            },
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            }
+          ],
+          "scan_s": 6.098,
+          "shutdown_s": 8.8101,
+          "shutdown_timeout_s": 120,
+          "startup_s": 286.6527,
+          "startup_timeout_s": 900,
+          "within_close_grace": false,
+          "within_default": false,
+          "within_native_test": false,
+          "worker": [
+            "READY-LIVE",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "4"
+          ]
+        },
+        {
+          "after": {
+            "RssAnon": 1011352,
+            "VmHWM": 1023340,
+            "VmRSS": 1023340,
+            "cpu_s": 286.23
+          },
+          "batches": 24,
+          "counts": {
+            "0/0/0": 4,
+            "0/0/1": 4,
+            "0/0/2": 4,
+            "0/1/0": 4,
+            "0/1/1": 4,
+            "0/1/2": 4,
+            "1/0/0": 4,
+            "1/0/1": 4,
+            "1/0/2": 4,
+            "1/1/0": 4,
+            "1/1/1": 4,
+            "1/1/2": 5
+          },
+          "cpu_s": 7.04,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": true,
+          "ready": {
+            "RssAnon": 1004844,
+            "VmHWM": 1016772,
+            "VmRSS": 1016772,
+            "cpu_s": 279.19
+          },
+          "remaining_channel": 1,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            },
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            }
+          ],
+          "scan_s": 6.2773,
+          "shutdown_s": 9.6622,
+          "shutdown_timeout_s": 120,
+          "startup_s": 279.7975,
+          "startup_timeout_s": 900,
+          "within_close_grace": false,
+          "within_default": false,
+          "within_native_test": false,
+          "worker": [
+            "READY-LIVE",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "4"
+          ]
+        },
+        {
+          "after": {
+            "RssAnon": 1004832,
+            "VmHWM": 1016816,
+            "VmRSS": 1016816,
+            "cpu_s": 310.69
+          },
+          "batches": 24,
+          "counts": {
+            "0/0/0": 8,
+            "0/0/1": 8,
+            "0/0/2": 8,
+            "0/1/0": 8,
+            "0/1/1": 8,
+            "0/1/2": 8
+          },
+          "cpu_s": 7.73,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": false,
+          "ready": {
+            "RssAnon": 1004832,
+            "VmHWM": 1016756,
+            "VmRSS": 1016756,
+            "cpu_s": 302.96
+          },
+          "remaining_channel": null,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 1
+            }
+          ],
+          "scan_s": 7.9622,
+          "shutdown_s": 10.4406,
+          "shutdown_timeout_s": 120,
+          "startup_s": 303.705,
+          "startup_timeout_s": 900,
+          "within_close_grace": false,
+          "within_default": false,
+          "within_native_test": false,
+          "worker": [
+            "READY",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "4"
+          ]
+        }
+      ]
+    },
+    {
+      "platform": "Ubuntu 24.04.5 ppc64le",
+      "cpu": "TCG",
+      "kernel": "6.8.0-155-generic",
+      "python": "3.12.3",
+      "worker_binary": "b76caf18518d2248b48143dd5e0209a5b662122374a5c74d0f8c4352e48e7e22",
+      "responses": 194,
+      "starts_within_120s": 0,
+      "stops_within_2s": 0,
+      "stops_within_5s": 4,
+      "trials": [
+        {
+          "after": {
+            "RssAnon": 984704,
+            "VmHWM": 999936,
+            "VmRSS": 999936,
+            "cpu_s": 181.46
+          },
+          "batches": 24,
+          "counts": {
+            "0/0/0": 8,
+            "0/0/1": 8,
+            "0/0/2": 8,
+            "0/1/0": 8,
+            "0/1/1": 8,
+            "0/1/2": 8
+          },
+          "cpu_s": 4.75,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": false,
+          "ready": {
+            "RssAnon": 984704,
+            "VmHWM": 999616,
+            "VmRSS": 999616,
+            "cpu_s": 176.71
+          },
+          "remaining_channel": null,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 1
+            }
+          ],
+          "scan_s": 4.8693,
+          "shutdown_s": 3.719,
+          "shutdown_timeout_s": 120,
+          "startup_s": 177.2139,
+          "startup_timeout_s": 900,
+          "within_close_grace": false,
+          "within_default": false,
+          "within_native_test": true,
+          "worker": [
+            "READY",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "4"
+          ]
+        },
+        {
+          "after": {
+            "RssAnon": 990528,
+            "VmHWM": 1005760,
+            "VmRSS": 1005760,
+            "cpu_s": 184.82
+          },
+          "batches": 24,
+          "counts": {
+            "0/0/0": 4,
+            "0/0/1": 4,
+            "0/0/2": 4,
+            "0/1/0": 4,
+            "0/1/1": 4,
+            "0/1/2": 5,
+            "1/0/0": 4,
+            "1/0/1": 4,
+            "1/0/2": 4,
+            "1/1/0": 4,
+            "1/1/1": 4,
+            "1/1/2": 4
+          },
+          "cpu_s": 4.7,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": true,
+          "ready": {
+            "RssAnon": 984000,
+            "VmHWM": 998912,
+            "VmRSS": 998912,
+            "cpu_s": 180.12
+          },
+          "remaining_channel": 0,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            },
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            }
+          ],
+          "scan_s": 4.3849,
+          "shutdown_s": 3.5246,
+          "shutdown_timeout_s": 120,
+          "startup_s": 180.5078,
+          "startup_timeout_s": 900,
+          "within_close_grace": false,
+          "within_default": false,
+          "within_native_test": true,
+          "worker": [
+            "READY-LIVE",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "4"
+          ]
+        },
+        {
+          "after": {
+            "RssAnon": 989568,
+            "VmHWM": 1004800,
+            "VmRSS": 1004800,
+            "cpu_s": 182.22
+          },
+          "batches": 24,
+          "counts": {
+            "0/0/0": 4,
+            "0/0/1": 4,
+            "0/0/2": 4,
+            "0/1/0": 4,
+            "0/1/1": 4,
+            "0/1/2": 4,
+            "1/0/0": 4,
+            "1/0/1": 4,
+            "1/0/2": 4,
+            "1/1/0": 4,
+            "1/1/1": 4,
+            "1/1/2": 5
+          },
+          "cpu_s": 5.92,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": true,
+          "ready": {
+            "RssAnon": 983040,
+            "VmHWM": 997952,
+            "VmRSS": 997952,
+            "cpu_s": 176.3
+          },
+          "remaining_channel": 1,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            },
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            }
+          ],
+          "scan_s": 5.4453,
+          "shutdown_s": 3.2889,
+          "shutdown_timeout_s": 120,
+          "startup_s": 176.7446,
+          "startup_timeout_s": 900,
+          "within_close_grace": false,
+          "within_default": false,
+          "within_native_test": true,
+          "worker": [
+            "READY-LIVE",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "4"
+          ]
+        },
+        {
+          "after": {
+            "RssAnon": 985728,
+            "VmHWM": 1000960,
+            "VmRSS": 1000960,
+            "cpu_s": 187.65
+          },
+          "batches": 24,
+          "counts": {
+            "0/0/0": 8,
+            "0/0/1": 8,
+            "0/0/2": 8,
+            "0/1/0": 8,
+            "0/1/1": 8,
+            "0/1/2": 8
+          },
+          "cpu_s": 4.71,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": false,
+          "ready": {
+            "RssAnon": 984768,
+            "VmHWM": 999680,
+            "VmRSS": 999680,
+            "cpu_s": 182.94
+          },
+          "remaining_channel": null,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 1
+            }
+          ],
+          "scan_s": 4.8299,
+          "shutdown_s": 3.3647,
+          "shutdown_timeout_s": 120,
+          "startup_s": 183.4755,
+          "startup_timeout_s": 900,
+          "within_close_grace": false,
+          "within_default": false,
+          "within_native_test": true,
+          "worker": [
+            "READY",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "4"
+          ]
+        }
+      ]
+    },
+    {
+      "platform": "Ubuntu 24.04.5 riscv64",
+      "cpu": "TCG",
+      "kernel": "7.0.0-43-generic",
+      "python": "3.12.3",
+      "worker_binary": "f590301599bb2f4e6b193edb29ba5e15a7963f07186cd519207c04fea08dddb6",
+      "responses": 194,
+      "starts_within_120s": 0,
+      "stops_within_2s": 0,
+      "stops_within_5s": 2,
+      "trials": [
+        {
+          "after": {
+            "RssAnon": 972792,
+            "VmHWM": 983880,
+            "VmRSS": 983880,
+            "cpu_s": 194.48
+          },
+          "batches": 24,
+          "counts": {
+            "0/0/0": 8,
+            "0/0/1": 8,
+            "0/0/2": 8,
+            "0/1/0": 8,
+            "0/1/1": 8,
+            "0/1/2": 8
+          },
+          "cpu_s": 5.3,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": false,
+          "ready": {
+            "RssAnon": 972792,
+            "VmHWM": 983752,
+            "VmRSS": 983752,
+            "cpu_s": 189.18
+          },
+          "remaining_channel": null,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 1
+            }
+          ],
+          "scan_s": 5.4543,
+          "shutdown_s": 5.0701,
+          "shutdown_timeout_s": 120,
+          "startup_s": 189.5346,
+          "startup_timeout_s": 900,
+          "within_close_grace": false,
+          "within_default": false,
+          "within_native_test": false,
+          "worker": [
+            "READY",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "8"
+          ]
+        },
+        {
+          "after": {
+            "RssAnon": 979316,
+            "VmHWM": 990392,
+            "VmRSS": 990392,
+            "cpu_s": 208.25
+          },
+          "batches": 24,
+          "counts": {
+            "0/0/0": 4,
+            "0/0/1": 4,
+            "0/0/2": 4,
+            "0/1/0": 4,
+            "0/1/1": 4,
+            "0/1/2": 5,
+            "1/0/0": 4,
+            "1/0/1": 4,
+            "1/0/2": 4,
+            "1/1/0": 4,
+            "1/1/1": 4,
+            "1/1/2": 4
+          },
+          "cpu_s": 4.94,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": true,
+          "ready": {
+            "RssAnon": 972808,
+            "VmHWM": 983692,
+            "VmRSS": 983692,
+            "cpu_s": 203.31
+          },
+          "remaining_channel": 0,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            },
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            }
+          ],
+          "scan_s": 4.516,
+          "shutdown_s": 4.6513,
+          "shutdown_timeout_s": 120,
+          "startup_s": 203.5932,
+          "startup_timeout_s": 900,
+          "within_close_grace": false,
+          "within_default": false,
+          "within_native_test": true,
+          "worker": [
+            "READY-LIVE",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "8"
+          ]
+        },
+        {
+          "after": {
+            "RssAnon": 979312,
+            "VmHWM": 990372,
+            "VmRSS": 990372,
+            "cpu_s": 191.38
+          },
+          "batches": 24,
+          "counts": {
+            "0/0/0": 4,
+            "0/0/1": 4,
+            "0/0/2": 4,
+            "0/1/0": 4,
+            "0/1/1": 4,
+            "0/1/2": 4,
+            "1/0/0": 4,
+            "1/0/1": 4,
+            "1/0/2": 4,
+            "1/1/0": 4,
+            "1/1/1": 4,
+            "1/1/2": 5
+          },
+          "cpu_s": 5.44,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": true,
+          "ready": {
+            "RssAnon": 972804,
+            "VmHWM": 983736,
+            "VmRSS": 983736,
+            "cpu_s": 185.94
+          },
+          "remaining_channel": 1,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            },
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 2
+            }
+          ],
+          "scan_s": 4.9368,
+          "shutdown_s": 5.272,
+          "shutdown_timeout_s": 120,
+          "startup_s": 186.1571,
+          "startup_timeout_s": 900,
+          "within_close_grace": false,
+          "within_default": false,
+          "within_native_test": false,
+          "worker": [
+            "READY-LIVE",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "8"
+          ]
+        },
+        {
+          "after": {
+            "RssAnon": 972796,
+            "VmHWM": 983904,
+            "VmRSS": 983904,
+            "cpu_s": 193.34
+          },
+          "batches": 24,
+          "counts": {
+            "0/0/0": 8,
+            "0/0/1": 8,
+            "0/0/2": 8,
+            "0/1/0": 8,
+            "0/1/1": 8,
+            "0/1/2": 8
+          },
+          "cpu_s": 4.49,
+          "exit": 0,
+          "idle_requests": 0,
+          "live": false,
+          "ready": {
+            "RssAnon": 972796,
+            "VmHWM": 983712,
+            "VmRSS": 983712,
+            "cpu_s": 188.85
+          },
+          "remaining_channel": null,
+          "restrictions": [
+            {
+              "NoNewPrivs": 1,
+              "Seccomp": 2,
+              "Seccomp_filters": 2,
+              "Threads": 1
+            }
+          ],
+          "scan_s": 4.6173,
+          "shutdown_s": 4.5956,
+          "shutdown_timeout_s": 120,
+          "startup_s": 189.1468,
+          "startup_timeout_s": 900,
+          "within_close_grace": false,
+          "within_default": false,
+          "within_native_test": true,
+          "worker": [
+            "READY",
+            "1.5.5",
+            "3628218",
+            "28217",
+            "1797748022",
+            "8"
+          ]
+        }
+      ]
+    }
+  ]
+}

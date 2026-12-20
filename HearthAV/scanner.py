@@ -4,7 +4,6 @@ import contextlib
 import gzip
 import hashlib
 import zlib
-import hearthprobe
 import inspection
 import mountpolicy
 import functools
@@ -62,6 +61,12 @@ def _user_dirs(home, *, strict=None, config_open=None):
                     raise ValueError("Unsupported desktop folder setting")
                 continue
             key, value = m.groups()
+            # Settings must be UTF-8, but enumeration uses the filesystem
+            # codec. Preserve the configured bytes before expanding HOME.
+            encoded = value.encode("utf-8")
+            value = os.fsdecode(encoded)
+            if os.fsencode(value) != encoded:
+                raise ValueError("Ambiguous desktop folder encoding")
             if value == "$HOME" or value.startswith("$HOME/"):
                 value = str(home) + value[5:]
             if key == strict:
@@ -129,6 +134,11 @@ def desktop_dirs():
     return xdg_dirs("Downloads", "Desktop") + [HOME / ".local/bin"]
 
 
+def covers_home(paths):
+    """Use the same lexical roots as walk for the home scan notice."""
+    return any(HOME.is_relative_to(os.path.abspath(Path(p).expanduser())) for p in paths)
+
+
 def safe(value):
     """Quote nonprintable characters, including terminal controls and bidi overrides."""
     return "".join(c if c.isprintable() else ascii(c)[1:-1] for c in str(value))
@@ -172,7 +182,7 @@ def walk(root, error, watch=None, *, optional=False, links=False, dirs_only=Fals
     pending = [root]
     while pending:
         path = pending.pop()
-        if path == STATE or STATE in path.parents or path.is_relative_to(external_vault):
+        if path.is_relative_to(STATE) or path.is_relative_to(external_vault):
             continue
         try:
             node = pinned(path)
@@ -241,7 +251,8 @@ def database_directory():
 
 def current_definitions(timestamp):
     """Allow one hour of clock skew and strictly less than 72 hours of age."""
-    return type(timestamp) in (int, float) and timestamp > 0 and -3600 <= time.time() - timestamp < STALE
+    return (type(timestamp) in (int, float) and 0 < timestamp < 2**63
+            and -3600 <= time.time() - timestamp < STALE)
 
 
 def database_stamp():
@@ -256,63 +267,33 @@ def database_stamp():
     return tuple(parts)
 
 
-class Engine:
-    _daily = False
-    _pattern = False
+def missing_definitions(stamps):
+    """Keep all identities for reload checks. Require a usable file per list."""
+    present = {name for name, (_, _, size, _, _, mode) in stamps if size > 0 and stat.S_ISREG(mode)}
+    return [base for base in ("main", "daily", "bytecode")
+            if not any(f"{base}.{ext}" in present for ext in ("cvd", "cld"))]
 
-    def __init__(self, *, startup_check=None, startup_timeout=120):
-        self.proc = self.sock = self.tmp = None
-        self.info = {}
-        try:
-            self.db = database_stamp()
-            if not all(any(name.startswith(base + ".") for name, _ in self.db)
-                       for base in ("main", "daily", "bytecode")):
-                raise RuntimeError("Missing ClamAV definitions. Check clamav-freshclam.")
-            self.tmp = tempfile.TemporaryDirectory(prefix="hearthav-", dir="/tmp")
-            self.sock, child = socket.socketpair(type=socket.SOCK_SEQPACKET)
-            with child:
-                command = [str(HERE / "hearth-engine"), self.tmp.name]
-                if self._daily:
-                    command.append("--daily-pattern" if self._pattern else "--daily-hash")
-                self.proc = subprocess.Popen(
-                    command, stdin=child, stderr=subprocess.DEVNULL if self._daily else None,
-                    stdout=subprocess.DEVNULL, cwd=self.tmp.name,
-                    env={"PATH": "/usr/bin:/bin", "LANG": "C", "TMPDIR": self.tmp.name})
-            if self._daily:
-                self.sock.settimeout(3)
-            else:
-                self.sock.settimeout(startup_timeout)
-            if startup_check is not None:
-                # A warm responder can lose consent, its parent or memory
-                # headroom while signatures load. Preserve the overall deadline.
-                import select
-                deadline = time.monotonic() + self.sock.gettimeout()
-                while True:
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        raise TimeoutError("ClamAV startup timed out")
-                    if select.select([self.sock], [], [], min(remaining, 1))[0]:
-                        break
-                    startup_check()
-            reply = self.receive().split()
-            if self._daily:
-                protocol = "READY-NDB" if self._pattern else "READY-HSB"
-                if len(reply) != 7 or reply[0] != protocol or not reply[1].startswith("1.5."):
-                    raise RuntimeError("unsupported daily worker")
-                self.feature = int(reply[6])
-            elif len(reply) != 6 or reply[0] != "READY":
-                raise RuntimeError("invalid ClamAV startup response")
-            self.info = dict(engine=reply[1], signatures=int(reply[2]), database=int(reply[3]),
-                             db_time=int(reply[4]), landlock=int(reply[5]))
-            self.sock.settimeout(3 if self._daily else 80)
-        except BaseException:
-            self.close()
-            raise
+
+def _load_probe():
+    """Keep read-only status and maintenance clients independent of parser startup."""
+    import hearthprobe
+    return hearthprobe
+
+
+class _ScanChannel:
+    """One socket, one reader, at most one outstanding descriptor."""
+
+    small_only = False
+
+    def __init__(self, sock, db, info):
+        self.sock = sock
+        self.db = db
+        self.info = info
 
     def receive(self):
         packet = self.sock.recv(1024)
         if not packet:
-            raise RuntimeError("ClamAV worker stopped. Check the database and service log.")
+            raise RuntimeError("ClamAV worker stopped. Check available memory, the database and the service log.")
         return packet.decode("utf-8", "replace")
 
     def scan(self, fd):
@@ -345,7 +326,114 @@ class Engine:
         level = "review" if kind == "REVIEW" or message.startswith(("Heuristics.", "PUA.")) else "match"
         return level, "ClamAV · " + message
 
+
+class Engine(_ScanChannel):
+    _daily = False
+    _pattern = False
+
+    def __init__(self, *, startup_check=None, startup_timeout=120, live=False):
+        self.proc = self.sock = self.tmp = self.priority = None
+        self.info = {}
+        if live and self._daily:
+            raise ValueError("A confirmation worker cannot serve live scans")
+        try:
+            self.db = database_stamp()
+            missing = missing_definitions(self.db)
+            if missing:
+                detail = "Missing or unusable ClamAV threat lists (" + ", ".join(missing) + "). "
+                if HERE == Path("/opt/hearthav") and (HERE / "image.id").is_file():
+                    raise RuntimeError(detail + "Connect to the internet and reopen HearthAV.")
+                raise RuntimeError(detail + "Check FreshClam and retry the scan.")
+            self.tmp = tempfile.TemporaryDirectory(prefix="hearthav-", dir="/tmp")
+            self.sock, child = socket.socketpair(type=socket.SOCK_SEQPACKET)
+            with child, contextlib.ExitStack() as stack:
+                command = [str(HERE / "hearth-engine"), self.tmp.name]
+                shared = ()
+                if self._daily:
+                    command.append("--daily-pattern" if self._pattern else "--daily-hash")
+                elif live:
+                    # An exhausted descriptor budget is no reason to drop
+                    # the primary scan. No request has been submitted yet.
+                    try:
+                        parent, extra = socket.socketpair(type=socket.SOCK_SEQPACKET)
+                    except OSError:
+                        pass
+                    else:
+                        stack.enter_context(extra)
+                        self.priority = _ScanChannel(parent, self.db, self.info)
+                        self.priority.small_only = True
+                        shared = (extra.fileno(),)
+                        command.extend(("--monitor", str(extra.fileno())))
+                self.proc = subprocess.Popen(
+                    command, stdin=child, stderr=subprocess.DEVNULL if self._daily else None,
+                    stdout=subprocess.DEVNULL, cwd=self.tmp.name, pass_fds=shared,
+                    env={"PATH": "/usr/bin:/bin", "LANG": "C", "TMPDIR": self.tmp.name})
+            # The native child can load signatures while we initialize the
+            # Python parsers. Require both within the original startup budget.
+            budget = 3 if self._daily else startup_timeout
+            deadline = time.monotonic() + budget
+            expired = f"ClamAV startup timed out after {budget:g} s. Check system load and available memory."
+            try:
+                _load_probe()
+            except (ImportError, SyntaxError) as exc:
+                raise RuntimeError("Could not load the inspection modules.") from exc
+            if startup_check is not None:
+                # Observe monitor shutdown or a warm responder losing consent,
+                # its parent or memory headroom. Preserve the overall deadline.
+                import select
+                while True:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError(expired)
+                    if select.select([self.sock], [], [], min(remaining, 1))[0]:
+                        break
+                    startup_check()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(expired)
+            self.sock.settimeout(remaining)
+            try:
+                reply = self.receive().split()
+            except TimeoutError as exc:
+                raise TimeoutError(expired) from exc
+            if self._daily:
+                protocol = "READY-NDB" if self._pattern else "READY-HSB"
+                if len(reply) != 7 or reply[0] != protocol or not reply[1].startswith("1.5."):
+                    raise RuntimeError("unsupported daily worker")
+                self.feature = int(reply[6])
+            elif len(reply) != 6 or (reply[0] != "READY" and
+                                     (reply[0] != "READY-LIVE" or self.priority is None)):
+                raise RuntimeError("invalid ClamAV startup response")
+            if self.priority is not None:
+                if reply[0] == "READY-LIVE":
+                    self.priority.sock.settimeout(80)
+                else:
+                    self.priority.sock.close()
+                    self.priority = None
+            self.info.update(engine=reply[1], signatures=int(reply[2]), database=int(reply[3]),
+                             db_time=int(reply[4]), landlock=int(reply[5]))
+            if live:
+                self.info["live_channel"] = self.priority is not None
+            self.sock.settimeout(3 if self._daily else 80)
+        except BaseException:
+            # A child loading definitions cannot yet observe a closed socket.
+            # Cancel only our unready child, then use the usual bounded reap.
+            if self.proc is not None and self.proc.poll() is None:
+                with contextlib.suppress(OSError):
+                    self.proc.terminate()
+            self.close()
+            raise
+
+    def cancel(self):
+        """Unblock in-flight calls. Only the owning scan thread closes and reaps."""
+        for channel in (self, self.priority):
+            if channel is not None:
+                with contextlib.suppress(OSError):
+                    channel.sock.shutdown(socket.SHUT_RDWR)
+
     def close(self):
+        if self.priority is not None:
+            self.priority.sock.close()
         if self.sock:
             self.sock.close()
         if self.proc:
@@ -530,7 +618,7 @@ class DailyEngine(Engine):
 
     def current(self):
         if (self.proc.poll() is not None or self.sock.fileno() < 0 or self.identity != _daily_identity()
-                or database_stamp() != self.db or not -3600 <= time.time() - self.info["db_time"] < STALE):
+                or database_stamp() != self.db or not current_definitions(self.info.get("db_time"))):
             raise ValueError("Daily worker or database changed")
 
     def supports(self, sha, reason):
@@ -846,46 +934,76 @@ def _samples(path, fd, st):
     return head, separator.join(chunks), gap
 
 
+def _rule_hits(path, content, mode):
+    """A parser exception must not bypass other checks or disclose the input."""
+    try:
+        return [("review", reason) for reason in rules(path, content, mode)]
+    except Exception:
+        return [("error", inspection.RULES_FAILED)]
+
+
 def _probe(path, fd, st, head, content, gap):
     """Translate optional parser output without exposing untrusted member names."""
     limits = []
     try:
-        reasons = hearthprobe.inspect_fd(path, fd, st, head, content, gap=gap, limits=limits)
+        reasons = _load_probe().inspect_fd(path, fd, st, head, content, gap=gap, limits=limits)
+        hits = [("review", reason) for reason in reasons]
     except Exception:
         # A parser failure belongs to this file. Keep the independent signature pass.
         return [("error", inspection.PROBE_FAILED)]
-    hits = [("review", reason) for reason in reasons]
     if limits:
         hits.append(("limit", inspection.PROBE_PARTIAL))
     return hits
 
 
 def _static(path, fd, st, *, offline=False):
-    head, content, gap = _samples(path, fd, st)
-    findings = [("review", reason) for reason in rules(path, content, st.st_mode)]
+    try:
+        head, content, gap = _samples(path, fd, st)
+    except MemoryError:
+        return [("error", inspection.STATIC_READ_FAILED)], None
+    findings = _rule_hits(path, content, st.st_mode)
     seen = {reason for _, reason in findings}
     archive_incomplete = False
+    wider_inventory = False
     if st.st_size <= LIMIT and (head.startswith(b"PK\x03\x04") or path.suffix.lower() == ".zip"):
         try:
-            directory = inspection.archive_inventory(fd, st.st_size, head, extended=offline)
+            directory = inspection.archive_inventory(fd, st.st_size, head, extended=offline, with_span=True)
             if directory is None:
                 raise OSError(inspection.ARCHIVE_PARTIAL)
-            stores, locked = directory
+            stores, locked, wider_inventory = directory
             if locked:
                 findings.append(("limit", inspection.ARCHIVE_LOCKED))
             if stores:
                 if inspection.ARCHIVE_STORES not in seen:
                     findings.append(("review", inspection.ARCHIVE_STORES))
                     seen.add(inspection.ARCHIVE_STORES)
-        except OSError:
-            # Preserve the normal signature scan even on a short metadata read.
+        except Exception as exc:
+            # A short read or an unsupported layout is a known coverage limit.
+            # An unexpected parser failure must not be cached as an ordinary limit.
             archive_incomplete = True
-            findings.append(("limit", inspection.ARCHIVE_PARTIAL))
-    # Run HearthProbe deep multi-stage investigation by default whenever legacy rules
-    # did not already flag the file, preventing duplicate review alerts on the same input.
+            level = "limit" if isinstance(exc, OSError) else "error"
+            findings.append((level, inspection.ARCHIVE_PARTIAL))
     probe_hits = []
-    if not archive_incomplete and not any(level == "review" for level, _ in findings):
+    # The ZIP inventory deliberately recognizes fewer layouts than the
+    # container reader. Retain its gap when a separate parser can still
+    # examine the complete buffer.
+    complete_buffer = not gap and st.st_size == len(content)
+    # A wider in-memory inventory can add a corroborated name review.
+    # Keep independent content observations for these complete buffers.
+    reviewed = any(level == "review" for level, _ in findings)
+    if ((wider_inventory and complete_buffer)
+            or (not reviewed and (not archive_incomplete or complete_buffer))):
         probe_hits = _probe(path, fd, st, head, content, gap)
+    elif not gap and not incomplete(findings):
+        # A metadata review cannot establish coverage. Check the bounded
+        # container parser without rerunning deeper heuristics on every view.
+        try:
+            probe = _load_probe()
+            if probe.has_archive_header(head) and (
+                    st.st_size > len(content) or probe.inspect_containers_and_carve(path, content)["limits"]):
+                findings.append(("limit", inspection.PROBE_PARTIAL))
+        except Exception:
+            findings.append(("error", inspection.PROBE_FAILED))
     # Keep the exact original samples and their findings. In the offline
     # environment apply binary rules to all bytes up to the signature ceiling.
     # HearthProbe retains its separate bounded parser budget. Only retire a
@@ -894,20 +1012,22 @@ def _static(path, fd, st, *, offline=False):
                             or (gap == inspection.SCRIPT_GAP and st.st_size <= 8 * 1024**2)):
         try:
             full = _read_at(fd, st.st_size, 0)
-            extra = rules(path, full, st.st_mode)
+            extra = _rule_hits(path, full, st.st_mode)
             full_probe = _probe(path, fd, st, head, full, None)
         except (OSError, MemoryError):
             pass  # Keep sample evidence and gap. The signature pass must still run.
         else:
-            for reason in extra:
-                if ("review", reason) not in findings:
-                    findings.append(("review", reason))
-            if not any(level == "error" for level, _ in full_probe):
+            for hit in extra:
+                if hit not in findings:
+                    findings.append(hit)
+            if not any(level == "error" for level, _ in (*extra, *full_probe)):
                 # A complete retry supersedes sample-only limits, never evidence.
                 probe_hits = [hit for hit in probe_hits if hit[0] == "review"]
                 gap = None
             probe_hits.extend(full_probe)
     for hit in probe_hits:
+        if hit == ("review", inspection.ARCHIVE_NAMES) and inspection.ARCHIVE_STORES in seen:
+            continue
         if hit not in findings:
             findings.append(hit)
     if gap:
@@ -970,14 +1090,20 @@ class ScanInterrupted(RuntimeError):
         self.findings = tuple(findings)
 
 
+class RequeueLarge(Exception):
+    """The live size hint changed. Hand this file back to the main scanner."""
+
+
 def inspect_file(path, engine, observer=None, *, deep=True, triage=None):
     """Return all findings, a hash for actionable files, and a stable metadata stamp."""
     with regular(path) as fd:
         initial = os.fstat(fd)
+        if initial.st_size > SAMPLE and getattr(engine, "small_only", False) is True:
+            raise RequeueLarge
         try:
             findings, data = _static(path, fd, initial)
         except OSError:
-            findings, data = [("error", "Static inspection read failed")], None
+            findings, data = [("error", inspection.STATIC_READ_FAILED)], None
         if 0 < initial.st_size <= LIMIT:
             try:
                 if triage is not None:
@@ -996,24 +1122,29 @@ def inspect_file(path, engine, observer=None, *, deep=True, triage=None):
         if observer is not None and data is not None and 0 < initial.st_size <= LIMIT:
             if problem := _identity_error(path, fd, first):
                 return findings + [("error", problem)], "", None
-            extra = observer(path, data, initial, not findings)
+            try:
+                extra = observer(path, data, initial, not findings)
+            except Exception:
+                # Preserve earlier evidence even when local profiling fails.
+                findings.append(("error", inspection.OBSERVER_FAILED))
+                extra = None
             if extra:
                 findings.append(("review", extra))
                 if deep:
                     try:
                         extra_data = _extra_sample(path, fd, initial, data)
-                    except OSError:
+                    except (OSError, MemoryError):
                         return findings + [("error", inspection.EXTRA_UNAVAILABLE)], "", None
                     if extra_data:
-                        for reason in rules(path, extra_data, initial.st_mode):
-                            if ("review", reason) not in findings:
-                                findings.append(("review", reason))
+                        for hit in _rule_hits(path, extra_data, initial.st_mode):
+                            if hit not in findings:
+                                findings.append(hit)
         sha = ""
         failed = False
         if initial.st_size <= LIMIT and any(f[0] in ("review", "match") for f in findings):
             try:
                 sha = digest(fd, initial.st_size)
-            except OSError:
+            except (OSError, MemoryError):
                 # Retain any alerts already observed, without binding an action
                 # to unverified bytes. Ordinary I/O failures are reported below.
                 failed = True
@@ -1025,10 +1156,30 @@ def inspect_file(path, engine, observer=None, *, deep=True, triage=None):
         return findings, sha, first
 
 
+LOW_SCAN_MEMORY = ("Not enough memory for another scanner. This check didn’t start. "
+                   "Wait for background checks to finish loading or free some memory, then try again.")
+
+
+def check_manual_memory():
+    """Avoid displacing an active monitor with a second signature database."""
+    import events
+    status = events.monitor_status()
+    phase = status.get("phase")
+    if status["active"] and phase in ("Loading signatures", "Monitoring"):
+        import response
+        available = response.manual_headroom()
+        # At first publication most of the monitor's database may still
+        # be absent from both MemAvailable and cgroup accounting.
+        needed = (2 if phase == "Loading signatures" else 1) * 1024**3
+        if available is not None and available < needed:
+            raise RuntimeError(LOW_SCAN_MEMORY)
+
+
 def test_engine(*, require_current=False):
     """Use the industry-standard, non-executable EICAR test string, built in memory."""
     import io
     import zipfile
+    check_manual_memory()
     data = (b"X5O!P%@AP[4" + bytes([92]) + b"PZX54(P^)7CC)7}$" +
             b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
     archive = io.BytesIO()

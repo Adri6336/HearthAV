@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Explicit, hash-bound isolation of a single file on the same filesystem."""
-from contextlib import closing, contextmanager, suppress
+from contextlib import closing, contextmanager, ExitStack, suppress
 import ctypes
+import errno
 import json
 import os
 from pathlib import Path
@@ -19,11 +20,52 @@ from preservation import mount, PIN, NEW, opened
 from scanner import HOME, STATE, HERE, LIMIT, digest, pinned, regular, stamp
 
 VAULT = STATE / "quarantine"
+# Keep exclusive creation, with read access on this descriptor to verify
+# incomplete writes before considering the private record for cleanup.
+NEW_RECORD = (NEW & ~os.O_WRONLY) | os.O_RDWR
+MISSING_PROOF = ("Missing quarantine proof. Keep the file closed. "
+                 "Check the original location, quarantine and Activity.")
 
 
 def _same_mount(fd, ident):
     if mount(fd) != ident:
         raise ValueError("Quarantine requires the original file and vault on the same mount")
+
+
+class _UnconfirmedMove(RuntimeError):
+    """The no-overwrite rename succeeded. Never discard the prepared proof."""
+
+
+def _moved_as_expected(before, after, mode):
+    # Rename and chmod change ctime. Neither should change file contents,
+    # ownership, link count or the requested file mode.
+    return (os.path.samestat(before, after) and stat.S_ISREG(after.st_mode)
+            and stat.S_IMODE(after.st_mode) == mode and after.st_nlink == 1
+            and after.st_uid == before.st_uid and after.st_gid == before.st_gid
+            and after.st_size == before.st_size and after.st_mtime_ns == before.st_mtime_ns)
+
+
+def _verify_move(path, fd, before, mode, ident):
+    """Recheck the published path after syncing both parents, before journal success."""
+    node = pinned(path)
+    try:
+        _same_mount(node, ident)
+        observed = os.fstat(node)
+        if not _moved_as_expected(before, observed, mode) or stamp(observed) != stamp(os.fstat(fd)):
+            raise _UnconfirmedMove("File changed during the move. Check both locations and quarantine.")
+    finally:
+        os.close(node)
+
+
+def _renameat2():
+    """A replacing rename is never a fallback for an unavailable no-overwrite move."""
+    try:
+        rename = ctypes.CDLL(None, use_errno=True).renameat2
+    except AttributeError:
+        raise OSError(errno.ENOSYS, "Quarantine and restore require renameat2 support.") from None
+    rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    rename.restype = ctypes.c_int
+    return rename
 
 
 @contextmanager
@@ -42,9 +84,7 @@ def move_once(source, destination, identity, ident, *, managed, destination_fd=N
             if (os.readlink(f"/proc/self/fd/{left}") != str(source.parent)
                     or os.readlink(f"/proc/self/fd/{right}") != str(destination.parent)):
                 raise ValueError("quarantine directory changed")
-            libc = ctypes.CDLL(None, use_errno=True)
-            rename = libc.renameat2
-            rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+            rename = _renameat2()
             src_name, dest_name = os.fsencode(source.name), os.fsencode(destination.name)
             # Acquire syncable descriptors before the rename. A parent that
             # cannot be opened for reading must fail while the file is in place.
@@ -60,9 +100,9 @@ def move_once(source, destination, identity, ident, *, managed, destination_fd=N
                 try:
                     dest = os.stat(dest_name, dir_fd=right, follow_symlinks=False)
                 except OSError as exc:
-                    raise RuntimeError("File moved but could not be verified. Review both locations.") from exc
-                if not os.path.samestat(dest, identity):
-                    raise ValueError("file changed during move. Review both locations.")
+                    raise _UnconfirmedMove("File moved but could not be verified. Review both locations.") from exc
+                if not _moved_as_expected(identity, dest, stat.S_IMODE(identity.st_mode)):
+                    raise _UnconfirmedMove("File changed during the move. Check both locations and quarantine.")
                 yield dest, left
                 os.fsync(target)
                 os.fsync(origin)
@@ -115,6 +155,7 @@ def transaction(log):
         if not log.begin_verified()["valid"]:
             raise ValueError("Audit integrity failed. Check the activity log.")
         yield db
+        log.require_current_history()
 
 
 def _sync_dir(fd):
@@ -122,8 +163,40 @@ def _sync_dir(fd):
         os.fsync(directory)
 
 
-def _discard_empty(root, key, node):
-    """Only retire our pinned record after verifying that no payload remains."""
+def _same_record(node, record):
+    """The directory's timestamps change as the payload moves, its identity must not."""
+    directory, metadata = record
+    current = os.fstat(node)
+    if (not stat.S_ISDIR(current.st_mode) or current.st_uid != os.getuid()
+            or stat.S_IMODE(current.st_mode) != 0o700 or not os.path.samestat(current, directory)):
+        return False
+    stored = os.stat("info.json", dir_fd=node, follow_symlinks=False)
+    return (stat.S_ISREG(stored.st_mode) and stored.st_uid == os.getuid() and stored.st_nlink == 1
+            and stat.S_IMODE(stored.st_mode) in (0o400, 0o600) and stamp(stored) == stamp(metadata))
+
+
+def _verify_record(box, record):
+    node = pinned(box)
+    try:
+        if not _same_record(node, record):
+            raise ValueError("Quarantine record changed or no longer private.")
+    finally:
+        os.close(node)
+
+
+def _partial_record(output, directory, info):
+    """Identify only the bytes our descriptor published before a write failed."""
+    expected = json.dumps(info).encode("ascii")
+    with suppress(OSError):
+        current = os.fstat(output)
+        size = current.st_size
+        if (size <= len(expected) and os.lseek(output, 0, os.SEEK_CUR) == size
+                and os.pread(output, size, 0) == expected[:size]):
+            return directory, current
+    return None
+
+
+def _empty_record(root, key, node, record):
     if not os.path.samestat(os.fstat(node), os.stat(key, dir_fd=root, follow_symlinks=False)):
         return False
     try:
@@ -131,7 +204,28 @@ def _discard_empty(root, key, node):
         return False
     except FileNotFoundError:
         pass
-    with suppress(FileNotFoundError):
+    return record is None or _same_record(node, record)
+
+
+def _cancel_preparation(log, actor, item, pending, root, key, node, record):
+    """Commit cancellation before discarding the only copy of a prepared record."""
+    log.require_current_history()
+    with transaction(log) as db:
+        if record is None or not _empty_record(root, key, node, record):
+            raise ValueError("Quarantine record changed during cancellation.")
+        removed = db.execute("DELETE FROM vault_proofs WHERE item=? AND binding=?", (item, pending))
+        if removed.rowcount != 1:
+            raise ValueError("Quarantine proof changed during cancellation.")
+        ledger.add(db, "quarantine_cancelled", actor, item=item)
+        if not _empty_record(root, key, node, record):
+            raise ValueError("Quarantine record changed during cancellation.")
+
+
+def _discard_empty(root, key, node, record):
+    """Only retire our pinned record after verifying that no payload remains."""
+    if not _empty_record(root, key, node, record):
+        return False
+    if record is not None:
         os.unlink("info.json", dir_fd=node)
     os.rmdir(key, dir_fd=root)
     _sync_dir(root)
@@ -165,6 +259,9 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
             raise ValueError("requires one ordinary, unshared file you own, up to 256 MiB")
         if digest(fd, before.st_size) != expected or stamp(before) != stamp(os.fstat(fd)):
             raise ValueError("hash mismatch or file changed. Rescan first.")
+        if before_move is not None:
+            # Refuse before requesting a pause if this runtime lacks the API.
+            _renameat2()
         box = folder / key
         if not managed:
             folder.mkdir(mode=0o700, exist_ok=True)
@@ -190,21 +287,28 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                         or stat.S_IMODE(box_info.st_mode) != 0o700):
                     raise ValueError("unsafe quarantine record directory")
                 prepared = moved = False
+                record = None
                 binding = ledger.digest([key, info])
                 pending = ledger.digest(["prepared", key, info, before.st_ino])
                 try:
-                    with os.fdopen(os.open("info.json", NEW, 0o600, dir_fd=node), "w") as f:
-                        json.dump(info, f)
-                        f.flush()
-                        os.fsync(f.fileno())
+                    with opened("info.json", NEW_RECORD, node) as output:
+                        if not _same_record(node, (box_info, os.fstat(output))):
+                            raise ValueError("Quarantine record changed or no longer private.")
+                        try:
+                            with os.fdopen(output, "w", encoding="ascii", closefd=False) as stream:
+                                json.dump(info, stream)
+                        except OSError:
+                            record = _partial_record(output, box_info, info)
+                            raise
+                        record = box_info, os.fstat(output)
+                        os.fsync(output)
                     _sync_dir(node)
                     _sync_dir(root)
                     if not managed:
                         # This may be the first isolation, which created VAULT.
                         with opened("..", os.O_RDONLY | os.O_DIRECTORY, root) as state:
                             os.fsync(state)
-                    if not os.path.samestat(box_info, box.lstat()):
-                        raise ValueError("Quarantine directory changed")
+                    _verify_record(box, record)
                     # Commit a restore proof *before* any rename. A crash or a
                     # failed final audit commit cannot strand an unbound payload.
                     with transaction(log) as db:
@@ -222,11 +326,15 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                         if policy != guard.managed_generation():
                             raise ValueError("Managed policy changed before quarantine.")
                         if before_move is not None:
+                            log.require_current_history()
                             before_move()
+                        log.require_current_history()
                         with move_once(path, box / "payload", before, ident,
                                        managed=managed, destination_fd=node):
                             moved = True
                             _apply_mode(fd, 0o400)
+                        _verify_move(box / "payload", fd, before, 0o400, ident)
+                        _verify_record(box, record)
                         db.execute("UPDATE vault_proofs SET binding=? WHERE item=?", (binding, item))
                         ledger.add(db, "quarantined", actor, item=item, binding=binding)
                         if origin is not None:
@@ -234,16 +342,25 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                 except Exception as exc:
                     # Never undo an isolation on a logging error or remove
                     # metadata for a payload that might already have moved.
-                    if moved:
+                    if moved or isinstance(exc, _UnconfirmedMove):
                         if isinstance(exc, OSError):
                             raise OSError("File moved to quarantine but permissions or storage could "
                                           "not be confirmed. Leave it closed and review the item.") from exc
-                        raise
+                        raise RuntimeError("File moved to quarantine but verification or logging did not finish. "
+                                           "Leave it closed and check both locations and permissions.") from exc
+                    # If cancellation fails, preserve both the preparation and
+                    # its metadata. Never replace the original failure with it.
+                    if prepared:
+                        try:
+                            _cancel_preparation(log, actor, item, pending, root, key, node, record)
+                        except Exception as failure:
+                            if isinstance(exc, OSError) and exc.errno in (errno.ENOSPC, errno.EDQUOT):
+                                raise OSError(exc.errno, "Insufficient space. Quarantine stopped before the move. "
+                                              "Keep the file closed. Check storage and local history, "
+                                              "then rescan.") from failure
+                            raise exc from failure
                     with suppress(OSError):
-                        if _discard_empty(root, key, node) and prepared:
-                            with transaction(log) as db:
-                                db.execute("DELETE FROM vault_proofs WHERE item=? AND binding=?", (item, pending))
-                                ledger.add(db, "quarantine_cancelled", actor, item=item)
+                        _discard_empty(root, key, node, record)
                     raise
         finally:
             os.close(root)
@@ -254,7 +371,7 @@ def proof(log, item):
     with transaction(log) as db:
         row = db.execute("SELECT binding FROM vault_proofs WHERE item=?", (item,)).fetchone()
         if not row:
-            raise ValueError("Missing quarantine proof. Leave isolated for manual review.")
+            raise ValueError(MISSING_PROOF)
         return row[0]
 
 
@@ -276,11 +393,13 @@ def restore(key, actor="gui"):
             try:
                 with transaction(log) as db:
                     row = db.execute("SELECT binding FROM vault_proofs WHERE item=?", (item,)).fetchone()
-                    if (not row or row[0] != binding or _metadata(box, profile)[0] != info
+                    current, _, record = _metadata(box, profile)
+                    if (not row or row[0] != binding or current != info
                             or guard.managed_generation() != policy):
                         raise ValueError("Quarantine proof or policy changed. Restore cancelled.")
                     if decision:
                         decision.authorize()
+                    log.require_current_history()
                     with move_once(payload, dest, before, ident, managed=managed) as (renamed, node):
                         moved = True
                         try:
@@ -292,8 +411,11 @@ def restore(key, actor="gui"):
                                     and stamp(renamed) == stamp(os.fstat(fd))):
                                 with move_once(dest, payload, renamed, ident, managed=managed, destination_fd=node):
                                     os.fsync(fd)
+                                _verify_move(payload, fd, renamed, 0o400, ident)
                                 moved = False
                             raise
+                    _verify_move(dest, fd, before, info["mode"], ident)
+                    _verify_record(box, record)
                     db.execute("DELETE FROM vault_proofs WHERE item=?", (item,))
                     ledger.add(db, "restored", actor, item=item, binding=binding)
             except Exception as exc:
@@ -306,7 +428,7 @@ def restore(key, actor="gui"):
             root = pinned(box.parent)
             try:
                 with opened(key, PIN, root) as node:
-                    _discard_empty(root, key, node)
+                    _discard_empty(root, key, node, record)
             finally:
                 os.close(root)
         return dest
@@ -327,9 +449,18 @@ def _metadata(box, profile):
     with regular(box / "info.json") as fd:
         if profile is not None:
             _same_mount(fd, profile)
-        if os.fstat(fd).st_size > 65536:
+        metadata = os.fstat(fd)
+        if metadata.st_size > 65536:
             raise ValueError("Oversized quarantine record")
-        info = json.loads(os.pread(fd, 65536, 0))
+        record = box.lstat(), metadata
+        raw = os.pread(fd, 65536, 0)
+        _verify_record(box, record)
+        if len(raw) != metadata.st_size:
+            raise ValueError("Incomplete quarantine record")
+        try:
+            info = json.loads(raw)
+        except RecursionError:
+            raise ValueError("Invalid quarantine record") from None
     if (not isinstance(info, dict) or type(info.get("path")) is not str
             or type(info.get("sha")) is not str or not re.fullmatch("[0-9a-f]{64}", info["sha"])
             or type(info.get("mode")) is not int or not 0 <= info["mode"] <= 0o777
@@ -340,7 +471,7 @@ def _metadata(box, profile):
     dest = home_path(info["path"], restoring=True)
     if (mountpolicy.downloads() in dest.parents) != (profile is not None):
         raise ValueError("Wrong vault for recorded path")
-    return info, dest
+    return info, dest, record
 
 
 @contextmanager
@@ -350,15 +481,21 @@ def held(key, proof):
     for folder, profile in _locations():
         box = folder / key
         try:
-            info, dest = _metadata(box, profile)
+            info, dest, _ = _metadata(box, profile)
         except FileNotFoundError:
             continue
         break
     else:
         raise ValueError("Quarantine item unavailable. Check the original mount and ID.")
     if not proof:
-        raise ValueError("Missing quarantine proof. Leave isolated for manual review.")
-    with regular(box / "payload") as fd:
+        raise ValueError(MISSING_PROOF)
+    with ExitStack() as stack:
+        try:
+            fd = stack.enter_context(regular(box / "payload"))
+        except FileNotFoundError as exc:
+            # A preparation or interrupted restore can leave only its record.
+            raise FileNotFoundError(errno.ENOENT, "File unavailable in quarantine. Keep it closed. "
+                                    "Check the original location and local activity.") from exc
         ident = mount(fd)
         if profile is not None and profile != ident:
             raise ValueError(mountpolicy.UNSAFE)
@@ -376,7 +513,8 @@ def held(key, proof):
         yield info, dest, box, fd, before, ident, profile
 
 
-def items():
+def items(*, notices=None):
+    """List payloads. An optional set coalesces observations without replaying any move."""
     for folder, profile in _locations():
         try:
             root = pinned(folder)
@@ -395,10 +533,17 @@ def items():
                     try:
                         st = os.stat("payload", dir_fd=node, follow_symlinks=False)
                     except FileNotFoundError:
-                        continue  # Prepared or interrupted operation.
+                        # Also possible during a normal move or after a committed restore.
+                        if notices is not None:
+                            notices.add("A quarantine entry has no file to restore. Keep files closed. "
+                                        "Check original locations, permissions and Activity.")
+                        continue
                     if not stat.S_ISREG(st.st_mode):
                         raise ValueError("unsafe quarantined item")
-                info, _ = _metadata(folder / key, profile)
+                    if notices is not None and stat.S_IMODE(st.st_mode) != 0o400:
+                        notices.add("A file in quarantine has unexpected permissions. "
+                                    "Keep files closed and check Activity.")
+                info, _, _ = _metadata(folder / key, profile)
                 yield key, info
         finally:
             os.close(root)

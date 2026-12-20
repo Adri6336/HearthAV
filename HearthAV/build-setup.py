@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Build the single-file installer from the desktop and a verified unified core stage."""
 import argparse
+import hashlib
 import io
 import os
 from pathlib import Path
@@ -30,9 +31,38 @@ with tempfile.TemporaryDirectory(prefix="hearthav-setup-") as work:
 """
 
 
+def desktop_sources():
+    files = portable.sources() | {"setup_desktop.py", "setup_ui.py", "setup_core.py", "steam.py",
+                                  "freshclam_status.py"}
+    return {name: (portable.ROOT/name).read_bytes() for name in files}
+
+
+def source_id(contents):
+    """Identify the desktop inputs before injecting the separately built core.
+
+    This is a stale-build check. Only the separate signed manifest covers the
+    distribution artifact and native payload.
+    """
+    digest = hashlib.sha256(ENTRY)
+    for name, body in sorted(contents.items()):
+        digest.update(name.encode() + b"\0" + hashlib.sha256(body).digest())
+    return b"HearthAV-desktop-v1 " + digest.hexdigest().encode()
+
+
+def check_source(bundle):
+    try:
+        with zipfile.ZipFile(bundle) as archive:
+            if archive.comment == source_id(desktop_sources()):
+                return
+    except (OSError, ValueError, zipfile.BadZipFile):
+        pass
+    raise SystemExit("The adjacent installer does not match these desktop sources. "
+                     "Use a fresh build from build-release.sh. See HearthAV/VERIFY.md.")
+
+
 def build(output, stage=None):
-    files = portable.sources() | {"setup_desktop.py", "setup_ui.py", "setup_core.py", "steam.py"}
-    contents = {name: (portable.ROOT/name).read_bytes() for name in files}
+    contents = desktop_sources()
+    desktop_id = source_id(contents)
     if stage:
         report = portable.guard.verify_core(stage, os.getuid())
         if not report.get("unified") or report["failures"]:
@@ -50,6 +80,7 @@ def build(output, stage=None):
     data = io.BytesIO(ENTRY)
     data.seek(len(ENTRY))
     with zipfile.ZipFile(data, "w") as package:
+        package.comment = desktop_id
         for name, body in sorted(contents.items()):
             package.writestr(zipfile.ZipInfo(name), body, zipfile.ZIP_DEFLATED)
     with output.open("xb") as stream:
@@ -60,6 +91,11 @@ def build(output, stage=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--core", type=Path, help="include the unified core from this staging directory")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--core", type=Path, help="include the unified core from this staging directory")
+    mode.add_argument("--check-source", action="store_true", help="compare an existing bundle's desktop source ID")
     args = parser.parse_args()
-    build(args.output, args.core)
+    if args.check_source:
+        check_source(args.output)
+    else:
+        build(args.output, args.core)

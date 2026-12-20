@@ -234,6 +234,140 @@ class Policy(unittest.TestCase):
             p.read(self.log)
         self.assertEqual(p.save({}, self.log, reset=True), p.DEFAULTS)
 
+    def test_state_rejects_ignored_private_permissions(self):
+        self.state.chmod(0o755)
+        with patch.object(os, "chmod", return_value=None), patch.object(os, "fchmod", return_value=None), \
+             self.assertRaisesRegex(RuntimeError, "unsafe state directory"):
+            events.prepare()
+        events.prepare()
+        self.assertEqual(self.state.stat().st_mode & 0o777, 0o700)
+
+    def test_new_history_requires_private_descriptor(self):
+        original = os.open
+        other = self.home / "new-state"
+
+        def wrong_mode(name, flags, *args, **kwargs):
+            fd = original(name, flags, *args, **kwargs)
+            if Path(name).name == "history.sqlite":
+                os.fchmod(fd, 0o644)
+            return fd
+
+        with patch.object(events, "STATE", other), patch.object(os, "open", side_effect=wrong_mode), \
+             self.assertRaisesRegex(RuntimeError, "unsafe state file"):
+            events.prepare()
+
+    def test_oversized_activity_rejected_before_commit(self):
+        empty = json.dumps(dict(policy="a" * 64, note=""), sort_keys=True, separators=(",", ":"))
+        note = "x" * (8192 - len(empty))
+        self.log.record("scan_started", "manual", note=note)
+        before = self.log.integrity()
+        self.assertTrue(before["valid"])
+        with self.assertRaisesRegex(ValueError, "record too large"):
+            self.log.record("scan_started", "manual", note=note + "x")
+        self.assertEqual(self.log.integrity(), before)
+
+    def test_preferences_synced_before_commit_but_not_heartbeats(self):
+        fsync, record = os.fsync, ledger.add
+        trace = []
+
+        def sync(fd):
+            path = Path(os.readlink(f"/proc/self/fd/{fd}"))
+            if path == self.state:
+                self.assertTrue(self.file.exists())
+                trace.append("directory")
+            else:
+                self.assertEqual(path.parent, self.state)
+                self.assertFalse(self.file.exists())
+                trace.append("file")
+            fsync(fd)
+
+        def add(db, action, *args, **kwargs):
+            record(db, action, *args, **kwargs)
+            if action == "preferences_saved":
+                trace.append("commit")
+
+        with patch.object(os, "fsync", side_effect=sync), patch.object(ledger, "add", side_effect=add):
+            p.save({"learn": False}, self.log)
+            events.save("status.json", {"pid": 1})
+            events.save("responder.json", {"ready": False})
+        self.assertEqual(trace, ["file", "directory", "commit"])
+        self.assertFalse(p.read(self.log)["learn"])
+
+    def test_failed_settings_sync_cannot_authorize_an_action(self):
+        before = self.log.integrity()
+        existing = set(self.state.iterdir())
+        with patch.object(os, "fsync", side_effect=OSError("file sync")), self.assertRaisesRegex(OSError, "file sync"):
+            p.save({"pause_process": True}, self.log)
+        self.assertEqual(set(self.state.iterdir()), existing)
+        self.assertEqual(self.log.integrity(), before)
+        self.assertEqual(p.read(self.log), p.DEFAULTS)
+        with patch.object(os, "fsync", side_effect=[None, OSError("directory sync")]), \
+             self.assertRaisesRegex(OSError, "directory sync"):
+            p.save({"pause_process": True}, self.log)
+        self.assertTrue(json.loads(self.file.read_bytes())["pause_process"])
+        self.assertEqual(self.log.integrity(), before)
+        with self.assertRaises(ValueError):
+            p.read(self.log)
+        self.assertEqual(self.monitor().settings, p.DEFAULTS)
+
+    def test_history_change_during_settings_read_rejects_legacy_migration(self):
+        self.legacy_save({"auto_quarantine": True})
+        events.save(p.NAME, p.DEFAULTS | {"auto_quarantine": True})
+        read = p.private_json
+
+        def interrupted(name):
+            result = read(name)
+            self.state.chmod(0o755)
+            return result
+
+        with patch.object(p, "private_json", side_effect=interrupted):
+            check, options = p.snapshot(self.log)
+        self.assertEqual(check, {"valid": False, "issue": "history_replaced"})
+        self.assertIsNone(options)
+        self.assertIsNone(self.db.execute("SELECT * FROM preference_binding").fetchone())
+        self.assertFalse(self.db.in_transaction)
+        self.state.chmod(0o700)
+        self.assertTrue(p.read(self.log)["auto_quarantine"])
+
+    def test_changed_history_during_save_cannot_authorize_actions(self):
+        previous = self.log.integrity()
+        add = ledger.add
+
+        def interrupt(db, action, *args, **kwargs):
+            add(db, action, *args, **kwargs)
+            if action == "preferences_saved":
+                self.state.chmod(0o755)
+
+        with patch.object(ledger, "add", side_effect=interrupt), self.assertRaisesRegex(ValueError, "integrity"):
+            p.save({"auto_quarantine": True}, self.log)
+        self.assertFalse(self.log.trust_approvals)
+        self.state.chmod(0o700)
+        self.assertEqual(self.log.integrity(), previous)
+        self.assertIsNone(self.db.execute("SELECT * FROM preference_binding").fetchone())
+        self.assertTrue(json.loads(self.file.read_bytes())["auto_quarantine"])
+        with self.assertRaises(ValueError):
+            p.read(self.log)
+        self.assertEqual(self.monitor().settings, p.DEFAULTS)
+
+    def test_unpublished_state_cleanup_preserves_competing_file(self):
+        def changed(value, *args, **kwargs):
+            original, = set(self.state.iterdir()) - existing
+            other = self.state / "other"
+            other.write_bytes(b"independent")
+            other.replace(original)
+            raise OSError("changed")
+
+        for name, writer in (("status.json", "dumps"), ("startup.json", "dump")):
+            with self.subTest(name=name):
+                existing = set(self.state.iterdir())
+                with self.assertRaises(TypeError):
+                    events.save(name, {"invalid": object()})
+                self.assertEqual(set(self.state.iterdir()), existing)
+                with patch.object(json, writer, side_effect=changed), self.assertRaisesRegex(OSError, "changed"):
+                    events.save(name, {})
+                replacement, = set(self.state.iterdir()) - existing
+                self.assertEqual(replacement.read_bytes(), b"independent")
+
     def test_torn_commit_cannot_authorize_a_file(self):
         original = ledger.add
 
@@ -256,8 +390,8 @@ class Policy(unittest.TestCase):
         reader.db.set_trace_callback(lambda sql: started.set() if sql == "BEGIN IMMEDIATE" else None)
         original = events.save
 
-        def pause(name, values):
-            original(name, values)
+        def pause(name, values, **kwargs):
+            original(name, values, **kwargs)
             published.set()
             self.assertTrue(release.wait(5))
 

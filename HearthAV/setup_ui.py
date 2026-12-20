@@ -153,11 +153,13 @@ class Wizard:
             self.button("Cancel", None)
         return self.ask(draw)
 
-    def configure(self, name, steam, available, options, can_pin, installed, had_core):
+    def configure(self, name, steam, available, options, can_pin, installed, had_core, *, advice=None):
         def draw():
             self.page("Choose your protection", "OPTIONS")
             self.body.add(label(name + "   •   " + ("Close HearthAV before updating." if installed
                                                      else "Find HearthAV in your applications menu."), "sub"))
+            if advice:
+                self.body.add(label(advice, "hint"))
             full = None
 
             def card(group, title, description):
@@ -188,9 +190,9 @@ class Wizard:
                 (full if options.unified else simple).set_active(True)
             elif steam:
                 self.body.add(label("File scanner for SteamOS", "title"))
-                self.body.add(label("Scan files in your home folder. The scanner runs offline in a separate "
-                                    "environment and checks for updates when opened. Your SteamOS installation "
-                                    "stays read-only. System monitoring is unavailable."))
+                self.body.add(label("Scan your home folder offline. A separate updater checks the threat list "
+                                    "when you open HearthAV. Run setup again to refresh the scanner engine. "
+                                    "Setup leaves the system image unchanged. System monitoring is unavailable."))
             else:
                 self.body.add(label("File scanner • This installer or computer doesn’t support the unified core."))
             watch = Gtk.CheckButton(label="Check files in the background when I sign in")
@@ -199,10 +201,13 @@ class Wizard:
                 full.connect("toggled", lambda choice: watch.set_active(choice.get_active()))
             if not steam:
                 self.body.add(watch)
-            pin = Gtk.CheckButton(label="Add a shortcut to my desktop")
+            pin = Gtk.CheckButton(label="Add a shortcut in ~/Desktop")
             pin.set_active(options.desktop)
             if can_pin:
                 self.body.add(pin)
+            else:
+                self.body.add(label("The optional shortcut needs an existing ~/Desktop folder you control. "
+                                    "You can use the applications menu.", "sub"))
             note = ("Podman downloads the scanner. It can read and change home files for quarantine." if steam else
                     "Includes automatic threat updates. Linux may ask for your password to install software.")
             self.body.add(label(note + " Use this preview only on a test computer you can reset.", "hint"))
@@ -219,18 +224,24 @@ class Wizard:
             self.step("Checking what needs to be installed…")
         return result
 
-    def message(self, text, action=None, error=False):
+    def message(self, text, action=None, error=False, attention=False):
         print(text, flush=True)
 
         def draw():
             remove = action == "Remove HearthAV"
-            if action == "Open HearthAV":
-                voices.play("setup-ready")
+            if attention:
+                voices.play("incomplete")
+                self.page("HearthAV is installed", "CHECK STATUS")
+            elif remove:
+                self.page("Remove HearthAV?", "CONFIRM REMOVAL")
             elif error:
                 voices.play("test-failed" if "scanner test failed" in text.lower() else "incomplete")
-            self.page("Remove HearthAV?" if remove else "Setup couldn’t finish" if error else
-                      "HearthAV is ready" if action else "HearthAV was removed",
-                      "CONFIRM REMOVAL" if remove else "ERROR" if error else "COMPLETE")
+                self.page("Setup couldn’t finish", "ERROR")
+            elif action == "Open HearthAV":
+                voices.play("setup-ready")
+                self.page("HearthAV is ready", "COMPLETE")
+            else:
+                self.page("HearthAV was removed", "COMPLETE")
             self.body.add(label(text.removeprefix("Setup stopped. ")))
             if action:
                 self.button(action, True, "remove" if remove else "primary")

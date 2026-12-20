@@ -1,0 +1,395 @@
+{
+  "study": "I65 and I70. Two pairs in a disconnected Ubuntu 24.04 KVM guest. Two identical-contents read-only mount replacements per pair at approximately 420 and 765 seconds. Concurrent arm processes, one fresh home per arm, alert only. The controller observes the identity change at 25 ms intervals before timing the transition to Loading signatures. This includes control costs. Times do not measure signature publication or acquisition.",
+  "revisions": {
+    "original": "259828d058734bf44a7abdc4a25718d23d794c19",
+    "candidate": "7881cfbe5d07335bd5341573402f31b720bede3d",
+    "shorter-poll": "1d8fa241abf86dcd971097dca11d779f3540ef15"
+  },
+  "production_poll_seconds": {
+    "original": 300,
+    "candidate": 300,
+    "shorter-poll": 15
+  },
+  "metadata_method": "13 successive blocks of 2000 calls to scanner.database_stamp with equality checks against three unchanged files. process_time_ns. Warm caches. Upper observed mean amortized per 15 seconds, no attribution of kernel wakeups or cold I/O.",
+  "metadata": {
+    "host": {
+      "calls_per_round": 2000,
+      "max_core_percent": 0.00033791,
+      "mean_cpu_us": [
+        48.8938,
+        48.2009,
+        50.6868,
+        46.3317,
+        47.2056,
+        46.6565,
+        46.5153,
+        48.3094,
+        47.7395,
+        47.4152,
+        47.3549,
+        46.2453,
+        48.3577
+      ],
+      "median_cpu_us": 47.4152,
+      "python": "3.10.12"
+    },
+    "vm": {
+      "calls_per_round": 2000,
+      "max_core_percent": 0.00050541,
+      "mean_cpu_us": [
+        73.8493,
+        74.1809,
+        75.8116,
+        67.9579,
+        68.0026,
+        73.0794,
+        69.6848,
+        68.0068,
+        71.6579,
+        68.8918,
+        69.0958,
+        68.8687,
+        68.6093
+      ],
+      "median_cpu_us": 69.0958,
+      "python": "3.12.3"
+    }
+  },
+  "runs": [
+    {
+      "pair": 1,
+      "arm": "original",
+      "events": [
+        {
+          "at_s": 13.016,
+          "checked": 4,
+          "definitions": {
+            "bytecode": "6d4aa01f219e988060fc419f495d07f27e0cdf1a2cccc065971da922c76f7ffb",
+            "daily": "77eed751ded8380530d8ae5a09c3e366947153d87dc761a34d93e6e0124388d0",
+            "main": "0b2182d229f46981ec8f535382222f7c9dfdd656b250ad47988b910a8d302365"
+          },
+          "kind": "first",
+          "scanner": {
+            "database": 28217,
+            "db_time": 1797748022,
+            "engine": "1.5.5",
+            "landlock": 4,
+            "signatures": 3628218
+          }
+        },
+        {
+          "at_s": 322.917,
+          "kind": "unchanged",
+          "learning_paused": false
+        },
+        {
+          "at_s": 419.784,
+          "generation": 2,
+          "kind": "replacement"
+        },
+        {
+          "at_s": 627.513,
+          "checks": 8,
+          "detection_s": 193.808,
+          "distinct": 8,
+          "generation": 2,
+          "kind": "reloaded",
+          "loading_s": 13.972,
+          "max_pending": 6,
+          "slowest_match_s": 13.926,
+          "status": {
+            "loaded_fields_during_restart": 7,
+            "paused_during_restart": 0
+          }
+        },
+        {
+          "at_s": 765.117,
+          "generation": 3,
+          "kind": "replacement"
+        },
+        {
+          "at_s": 940.896,
+          "checks": 12,
+          "detection_s": 162.818,
+          "distinct": 12,
+          "generation": 3,
+          "kind": "reloaded",
+          "loading_s": 13.002,
+          "max_pending": 10,
+          "slowest_match_s": 12.95,
+          "status": {
+            "loaded_fields_during_restart": 6,
+            "paused_during_restart": 0
+          }
+        },
+        {
+          "at_s": 941.548,
+          "checks": 28,
+          "counts": {
+            "checked": 28,
+            "match": 21
+          },
+          "files": 16,
+          "intact": true,
+          "kind": "end",
+          "ledger": {
+            "match": 12
+          },
+          "positives": 12
+        }
+      ]
+    },
+    {
+      "pair": 1,
+      "arm": "candidate",
+      "events": [
+        {
+          "at_s": 12.977,
+          "checked": 4,
+          "definitions": {
+            "bytecode": "6d4aa01f219e988060fc419f495d07f27e0cdf1a2cccc065971da922c76f7ffb",
+            "daily": "77eed751ded8380530d8ae5a09c3e366947153d87dc761a34d93e6e0124388d0",
+            "main": "0b2182d229f46981ec8f535382222f7c9dfdd656b250ad47988b910a8d302365"
+          },
+          "kind": "first",
+          "scanner": {
+            "database": 28217,
+            "db_time": 1797748022,
+            "engine": "1.5.5",
+            "landlock": 4,
+            "signatures": 3628218
+          }
+        },
+        {
+          "at_s": 322.876,
+          "kind": "unchanged",
+          "learning_paused": false
+        },
+        {
+          "at_s": 419.753,
+          "generation": 2,
+          "kind": "replacement"
+        },
+        {
+          "at_s": 627.699,
+          "checks": 8,
+          "detection_s": 193.808,
+          "distinct": 8,
+          "generation": 2,
+          "kind": "reloaded",
+          "loading_s": 14.224,
+          "max_pending": 5,
+          "slowest_match_s": 14.167,
+          "status": {
+            "loaded_fields_during_restart": 7,
+            "paused_during_restart": 7
+          }
+        },
+        {
+          "at_s": 765.086,
+          "generation": 3,
+          "kind": "replacement"
+        },
+        {
+          "at_s": 941.21,
+          "checks": 12,
+          "detection_s": 163.122,
+          "distinct": 12,
+          "generation": 3,
+          "kind": "reloaded",
+          "loading_s": 13.05,
+          "max_pending": 9,
+          "slowest_match_s": 12.991,
+          "status": {
+            "loaded_fields_during_restart": 7,
+            "paused_during_restart": 7
+          }
+        },
+        {
+          "at_s": 941.832,
+          "checks": 28,
+          "counts": {
+            "checked": 28,
+            "match": 21
+          },
+          "files": 16,
+          "intact": true,
+          "kind": "end",
+          "ledger": {
+            "match": 12
+          },
+          "positives": 12
+        }
+      ]
+    },
+    {
+      "pair": 2,
+      "arm": "candidate",
+      "events": [
+        {
+          "at_s": 15.627,
+          "checked": 4,
+          "definitions": {
+            "bytecode": "6d4aa01f219e988060fc419f495d07f27e0cdf1a2cccc065971da922c76f7ffb",
+            "daily": "77eed751ded8380530d8ae5a09c3e366947153d87dc761a34d93e6e0124388d0",
+            "main": "0b2182d229f46981ec8f535382222f7c9dfdd656b250ad47988b910a8d302365"
+          },
+          "kind": "first",
+          "scanner": {
+            "database": 28217,
+            "db_time": 1797748022,
+            "engine": "1.5.5",
+            "landlock": 4,
+            "signatures": 3628218
+          }
+        },
+        {
+          "at_s": 325.526,
+          "kind": "unchanged",
+          "learning_paused": false
+        },
+        {
+          "at_s": 419.68,
+          "generation": 2,
+          "kind": "replacement"
+        },
+        {
+          "at_s": 628.995,
+          "checks": 8,
+          "detection_s": 196.495,
+          "distinct": 8,
+          "generation": 2,
+          "kind": "reloaded",
+          "loading_s": 12.897,
+          "max_pending": 6,
+          "slowest_match_s": 12.851,
+          "status": {
+            "loaded_fields_during_restart": 6,
+            "paused_during_restart": 6
+          }
+        },
+        {
+          "at_s": 765.022,
+          "generation": 3,
+          "kind": "replacement"
+        },
+        {
+          "at_s": 944.522,
+          "checks": 12,
+          "detection_s": 164.683,
+          "distinct": 12,
+          "generation": 3,
+          "kind": "reloaded",
+          "loading_s": 14.835,
+          "max_pending": 10,
+          "slowest_match_s": 14.808,
+          "status": {
+            "loaded_fields_during_restart": 7,
+            "paused_during_restart": 7
+          }
+        },
+        {
+          "at_s": 945.287,
+          "checks": 28,
+          "counts": {
+            "checked": 28,
+            "match": 21
+          },
+          "files": 16,
+          "intact": true,
+          "kind": "end",
+          "ledger": {
+            "match": 12
+          },
+          "positives": 12
+        }
+      ]
+    },
+    {
+      "pair": 2,
+      "arm": "shorter-poll",
+      "events": [
+        {
+          "at_s": 15.769,
+          "checked": 4,
+          "definitions": {
+            "bytecode": "6d4aa01f219e988060fc419f495d07f27e0cdf1a2cccc065971da922c76f7ffb",
+            "daily": "77eed751ded8380530d8ae5a09c3e366947153d87dc761a34d93e6e0124388d0",
+            "main": "0b2182d229f46981ec8f535382222f7c9dfdd656b250ad47988b910a8d302365"
+          },
+          "kind": "first",
+          "scanner": {
+            "database": 28217,
+            "db_time": 1797748022,
+            "engine": "1.5.5",
+            "landlock": 4,
+            "signatures": 3628218
+          }
+        },
+        {
+          "at_s": 325.713,
+          "kind": "unchanged",
+          "learning_paused": false
+        },
+        {
+          "at_s": 419.69,
+          "generation": 2,
+          "kind": "replacement"
+        },
+        {
+          "at_s": 445.092,
+          "checks": 8,
+          "detection_s": 12.604,
+          "distinct": 8,
+          "generation": 2,
+          "kind": "reloaded",
+          "loading_s": 12.9,
+          "max_pending": 6,
+          "slowest_match_s": 12.825,
+          "status": {
+            "loaded_fields_during_restart": 6,
+            "paused_during_restart": 6
+          }
+        },
+        {
+          "at_s": 765.033,
+          "generation": 3,
+          "kind": "replacement"
+        },
+        {
+          "at_s": 782.159,
+          "checks": 12,
+          "detection_s": 0.572,
+          "distinct": 12,
+          "generation": 3,
+          "kind": "reloaded",
+          "loading_s": 16.622,
+          "max_pending": 9,
+          "slowest_match_s": 16.555,
+          "status": {
+            "loaded_fields_during_restart": 8,
+            "paused_during_restart": 8
+          }
+        },
+        {
+          "at_s": 782.867,
+          "checks": 28,
+          "counts": {
+            "checked": 28,
+            "match": 21
+          },
+          "files": 16,
+          "intact": true,
+          "kind": "end",
+          "ledger": {
+            "match": 12
+          },
+          "positives": 12
+        }
+      ]
+    }
+  ],
+  "excluded": [
+    "Controller ran out of space staging an extra reference copy on the guest tmpfs before the second comparison. No worker had started. Rebooted with intact originals and repeated."
+  ]
+}

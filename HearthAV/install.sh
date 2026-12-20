@@ -12,6 +12,9 @@ if [ ! -x /usr/bin/python3 ]; then
     exit 1
 fi
 if [ -f "$here/../HearthAV-Setup.run" ]; then
+    # A checkout can contain an older release with the same version string.
+    # This compares build inputs only. Verify the release separately.
+    /usr/bin/python3 -I -B "$here/build-setup.py" --check-source "$here/../HearthAV-Setup.run"
     exec /bin/sh "$here/../HearthAV-Setup.run" "$@"
 fi
 exec /usr/bin/python3 -I -B "$here/setup_desktop.py" "$@"

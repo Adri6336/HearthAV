@@ -5,6 +5,22 @@
 #undef main
 #include <assert.h>
 
+// libclamav rewinds a temporary file before inspecting an archive member.
+// Exercise the platform libc with the worker filters active, on a private
+// descriptor created before the test process enters the sandbox.
+static void test_archive_seek(void) {
+    int fd = memfd_create("hearth-seek-test", MFD_CLOEXEC);
+    if (fd < 0 || write(fd, "a", 1) != 1 || lseek(fd, 0, SEEK_CUR) != 1)
+        fail("prepare archive seek test");
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) fail("test no_new_privs");
+    isolate();
+    scan_filter();
+    char byte = 0;
+    if (lseek(fd, 0, SEEK_SET) != 0 || read(fd, &byte, 1) != 1 || byte != 'a')
+        fail("libc cannot rewind an archive member under scan confinement");
+    close(fd);
+}
+
 #if CLAMAV_VERSION_NUM >= 0x010500
 static void expect(const char *prefix, int pattern, cl_error_t result,
                    cl_verdict_t verdict, const char *alert, struct review review) {
@@ -38,10 +54,12 @@ int main(void) {
     single.partial = 1;
     expect("ERR ", 1, CL_SUCCESS, CL_VERDICT_STRONG_INDICATOR, name, single);
     expect("LAYER PARTIAL", 0, CL_SUCCESS, CL_VERDICT_NOTHING_FOUND, NULL, single);
+    test_archive_seek();
     return 0;
 }
 #else
 int main(void) {
+    test_archive_seek();
     puts("Skipped on the LTS API without explicit verdicts.");
     return 77;
 }

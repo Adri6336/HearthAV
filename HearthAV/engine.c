@@ -5,10 +5,12 @@
 #include <clamav.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <linux/landlock.h>
 #include <linux/audit.h>
 #include <linux/filter.h>
 #include <linux/seccomp.h>
+#include <pthread.h>
 #include <stddef.h>
 #include <sys/resource.h>
 #include <stdint.h>
@@ -58,8 +60,6 @@ static void ceiling(int resource, rlim_t limit) {
     BPF_STMT(BPF_RET|BPF_K, SECCOMP_RET_ERRNO | EPERM)
 
 static void isolate(void) {
-    ceiling(RLIMIT_CORE, 0);
-    ceiling(RLIMIT_AS, 3072*MB);
     struct sock_filter code[] = {
         BPF_STMT(BPF_LD|BPF_W|BPF_ABS, offsetof(struct seccomp_data, arch)),
         BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, ABI, 1, 0),
@@ -109,6 +109,11 @@ static void scan_filter(void) {
         BPF_STMT(BPF_LD|BPF_W|BPF_ABS, offsetof(struct seccomp_data, nr)),
         ALLOW(read), ALLOW(write), ALLOW(readv), ALLOW(writev), ALLOW(recvmsg),
         ALLOW(pread64), ALLOW(pwrite64), ALLOW(lseek), ALLOW(close), ALLOW(fcntl),
+#if defined(__powerpc64__) && defined(SYS__llseek)
+        // PowerPC glibc uses this ABI for the same lseek(2) operation
+        // when libclamav rewinds a temporary archive member.
+        ALLOW(_llseek),
+#endif
         ALLOW(dup), ALLOW(dup3), ALLOW(fstat), ALLOW(newfstatat), ALLOW(statx),
         ALLOW(openat), ALLOW(getdents64), ALLOW(ftruncate), ALLOW(mkdirat),
         ALLOW(unlinkat), ALLOW(renameat2), ALLOW(readlinkat), ALLOW(faccessat),
@@ -138,8 +143,11 @@ static void scan_filter(void) {
     if (syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0, &filter) ||
         prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) != -1 || errno != EPERM)
         fail("scan filter self-check");
-    void *wx_probe = mmap(NULL, 4096, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (wx_probe != MAP_FAILED || errno != EPERM)
+    // musl maps EPERM to ENOMEM for this anonymous mmap. Check the
+    // kernel result directly so only the intended filter denial passes.
+    long wx_probe = syscall(SYS_mmap, NULL, 4096UL, PROT_READ | PROT_EXEC,
+                            MAP_PRIVATE | MAP_ANONYMOUS, -1L, 0L);
+    if (wx_probe != -1 || errno != EPERM)
         fail("W^X seccomp self-check");
 }
 
@@ -176,7 +184,7 @@ static int restrict_files(const char *dir) {
     return abi;
 }
 
-static int next_file(void) {
+static int next_file(int channel) {
     char marker;
     struct iovec iov = { &marker, 1 };
     union { struct cmsghdr align; char data[CMSG_SPACE(sizeof(int))]; } control;
@@ -185,7 +193,7 @@ static int next_file(void) {
         .msg_control = control.data, .msg_controllen = sizeof(control.data)
     };
     ssize_t n;
-    do { n = recvmsg(CHANNEL, &msg, MSG_CMSG_CLOEXEC); } while (n < 0 && errno == EINTR);
+    do { n = recvmsg(channel, &msg, MSG_CMSG_CLOEXEC); } while (n < 0 && errno == EINTR);
     if (n == 0) return -1;
     if (n != 1 || marker != 'S' || (msg.msg_flags & (MSG_CTRUNC | MSG_TRUNC))) fail("bad request");
     struct cmsghdr *c = CMSG_FIRSTHDR(&msg);
@@ -199,11 +207,11 @@ static int next_file(void) {
     return fd;
 }
 
-static void reply(const char *text) {
+static void reply(int channel, const char *text) {
     size_t total = strlen(text), sent = 0;
     while (sent < total) {
         ssize_t n;
-        do { n = write(CHANNEL, text + sent, total - sent); } while (n < 0 && errno == EINTR);
+        do { n = write(channel, text + sent, total - sent); } while (n < 0 && errno == EINTR);
         if (n <= 0) fail(n < 0 ? strerror(errno) : "short write");
         sent += (size_t)n;
     }
@@ -334,6 +342,50 @@ static int daily_filter(const char *type, const char *name, unsigned int custom,
 }
 #endif
 
+static void scan_files(int channel, const struct cl_engine *engine, int daily, int pattern);
+
+// One extra caller of the same compiled engine, with a dedicated socket.
+// The supervisor owns both peers. Only the full background scan uses this.
+struct live_channel {
+    int socket, abi;
+    const char *dir;
+    const struct cl_engine *engine;
+    pthread_barrier_t ready;
+};
+
+static void rendezvous(struct live_channel *live) {
+    int result = pthread_barrier_wait(&live->ready);
+    if (result && result != PTHREAD_BARRIER_SERIAL_THREAD) fail("worker synchronization");
+}
+
+static void *live_scans(void *arg) {
+    struct live_channel *live = arg;
+    // Both mechanisms apply to the calling thread. Finish every restriction
+    // and its self-check before the main thread even starts loading the DB.
+    isolate();
+    live->abi = restrict_files(live->dir);
+    scan_filter();
+    rendezvous(live);
+    rendezvous(live);  // compile complete, both threads confined
+    scan_files(live->socket, live->engine, 0, 0);
+    return NULL;
+}
+
+static int live_fd(const char *number) {
+    char *end;
+    long fd = strtol(number, &end, 10);
+    int type;
+    socklen_t length = sizeof(type);
+    struct stat primary, extra;
+    if (*end || fd <= STDERR_FILENO || fd > INT_MAX ||
+        getsockopt((int)fd, SOL_SOCKET, SO_TYPE, &type, &length) || type != SOCK_SEQPACKET ||
+        getsockopt((int)fd, SOL_SOCKET, SO_DOMAIN, &type, &length) || type != AF_UNIX ||
+        fstat(CHANNEL, &primary) || fstat((int)fd, &extra) ||
+        (primary.st_dev == extra.st_dev && primary.st_ino == extra.st_ino))
+        fail("invalid monitor channel");
+    return (int)fd;
+}
+
 int main(int argc, char **argv) {
     if (argc == 2 && geteuid() && strcmp(argv[1], "--database-directory") == 0) {
         puts(cl_retdbdir());
@@ -342,10 +394,26 @@ int main(int argc, char **argv) {
     int pattern = argc == 3 && !strcmp(argv[2], "--daily-pattern");
     int daily = pattern || (argc == 3 && !strcmp(argv[2], "--daily-hash"));
     int community = argc == 3 && !strcmp(argv[2], "--allow-community-db");
-    if ((argc != 2 && !daily && !community) || geteuid() == 0) fail("run via hearthav as a desktop user");
+    int monitor = argc == 4 && !strcmp(argv[2], "--monitor");
+    if ((argc != 2 && !daily && !community && !monitor) || geteuid() == 0)
+        fail("run via hearthav as a desktop user");
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) fail("no_new_privs");
     umask(0077);
+    ceiling(RLIMIT_CORE, 0);
+    ceiling(RLIMIT_AS, 3072*MB);
+    struct live_channel live = {.dir = argv[1]};
+    pthread_t thread;
+    if (monitor) {
+        live.socket = live_fd(argv[3]);
+        // No thread creation is permitted after the first filter. If the
+        // system cannot provide a thread, run the ordinary serial worker.
+        if (pthread_barrier_init(&live.ready, NULL, 2) || pthread_create(&thread, NULL, live_scans, &live)) {
+            close(live.socket);
+            monitor = 0;
+        }
+    }
     isolate();
+    if (monitor) rendezvous(&live);
     check(cl_init(CL_INIT_DEFAULT));
     struct cl_engine *engine = cl_engine_new();
     if (!engine) fail("no engine");
@@ -393,15 +461,36 @@ int main(int argc, char **argv) {
     if (!sigs || version <= 0 || timestamp <= 0) fail("incomplete ClamAV database");
     int abi = restrict_files(argv[1]);
     scan_filter();
+    if (monitor) {
+        if (live.abi != abi) fail("inconsistent Landlock versions");
+        live.engine = engine;
+        rendezvous(&live);
+    }
     char buf[768];
     if (daily)
         snprintf(buf, sizeof(buf), "%s %s %u %lld %lld %d %u", pattern ? "READY-NDB" : "READY-HSB",
                  cl_retver(), sigs, version, timestamp, abi, cl_retflevel());
     else
-        snprintf(buf, sizeof(buf), "READY %s %u %lld %lld %d", cl_retver(), sigs, version, timestamp, abi);
-    reply(buf);
+        snprintf(buf, sizeof(buf), "%s %s %u %lld %lld %d", monitor ? "READY-LIVE" : "READY",
+                 cl_retver(), sigs, version, timestamp, abi);
+    reply(CHANNEL, buf);
+    scan_files(CHANNEL, engine, daily, pattern);
+    if (monitor) {
+        if (pthread_join(thread, NULL)) fail("monitor channel shutdown");
+        pthread_barrier_destroy(&live.ready);
+        close(live.socket);
+    }
+    cl_engine_free(engine);
+    return 0;
+}
+
+static void scan_files(int channel, const struct cl_engine *engine, int daily, int pattern) {
+    char buf[768];
+#if CLAMAV_VERSION_NUM < 0x010500
+    (void)pattern;
+#endif
     for (;;) {
-        int fd = next_file();
+        int fd = next_file(channel);
         if (fd < 0) break;
         struct cl_scan_options opts = {
             .general = CL_SCAN_GENERAL_HEURISTICS,
@@ -421,7 +510,7 @@ int main(int argc, char **argv) {
         cl_error_t result = cl_scandesc_ex(fd, NULL, &verdict, &alert, &scanned,
                                             engine, &opts, &review, NULL, NULL, NULL, NULL, NULL);
         close(fd);
-        reply(scan_result(buf, sizeof(buf), pattern, result, verdict, alert, &review));
+        reply(channel, scan_result(buf, sizeof(buf), pattern, result, verdict, alert, &review));
 #elif CLAMAV_VERSION_NUM >= 0x010400
         // The LTS API has no independent verdict classification.
         const char *alert = NULL;
@@ -430,16 +519,14 @@ int main(int argc, char **argv) {
         close(fd);
         if (result == CL_VIRUS && alert) {
             snprintf(buf, sizeof(buf), "HIT %.450s", alert);
-            reply(buf);
+            reply(channel, buf);
         } else if (result == CL_SUCCESS) {
-            reply("OK");
+            reply(channel, "OK");
         } else {
-            reply("ERR Incomplete LTS scan");
+            reply(channel, "ERR Incomplete LTS scan");
         }
 #else
 #error HearthAV requires a supported ClamAV 1.4 or later release
 #endif
     }
-    cl_engine_free(engine);
-    return 0;
 }

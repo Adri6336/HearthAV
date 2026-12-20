@@ -19,9 +19,13 @@ LAYER_PARTIAL = "Embedded content review reached a layer or byte limit or could 
 REMOTE_CODE = "Script combines a remote data source with dynamic execution"
 SECRET_BUNDLE = "Script combines credential store references with collection and archiving"
 ARCHIVE_STORES = "ZIP lists several types of private credential files. Check that this collection is expected."
+ARCHIVE_NAMES = "Archive names suggest several credential stores or account settings. Check whether you expected this collection."
 FAST_ONLY = "Only the quick rules ran. File verdict unknown until a full signature scan."
 PROBE_PARTIAL = "HearthProbe could not inspect all content within its format or resource limits."
 PROBE_FAILED = "HearthProbe could not finish static analysis. Rescan required."
+RULES_FAILED = "Static file rules could not finish. Rescan required."
+OBSERVER_FAILED = "Could not finish the local file profile check. Rescan required."
+STATIC_READ_FAILED = "Static inspection read failed"
 ENGINE_PARTIAL = "ClamAV returned a warning but could not finish the scan."
 DEFINITIONS_INVALID = "Threat lists are too old or dated in the future. Check FreshClam and your clock."
 ARCHIVE_PARTIAL = "Could not finish reading ZIP directory metadata for the private-store check."
@@ -49,13 +53,23 @@ AGENT_HIJACK = "AI agent configuration or instructions contain hidden download, 
 SUSPICIOUS_MODULE = "Python interpreter invoked with a high-risk standard module"
 PIPED_INTERPRETER = "Interpreter reading from a pipe or memory file with network or credential activity"
 PIPED_TRANSFER = "Transfer utility reading piped input with upload options"
-PROBE_POLYGLOT = "File contains a polyglot, masqueraded format, or suspicious embedded container"
-PROBE_OBFUSCATION = "Deep deobfuscation or cryptanalysis recovered hidden high-risk indicators"
+PROBE_POLYGLOT = "Unusual file structure or embedded content. Check the expected format and source."
+PROBE_OBFUSCATION = "The file contains patterns associated with hidden or encoded content. Check its source."
 PROBE_DECODE_EXEC = "Contains both decoding and dynamic execution indicators. Check how the program uses them."
 PROBE_FETCH_EXEC = "Contains both download and dynamic execution indicators. Check how the program uses them."
-PROBE_CAPABILITY = "Abstract capability analysis detected a high-risk multi-stage behavior graph"
-PROBE_BINARY = "Deep binary or bytecode analysis detected raw syscalls, packing, or implant morphology"
-PROBE_UNKNOWN = "Statistical anomaly analysis detected high-risk unknown obfuscation or cipher rewrite"
+PROBE_CAPABILITY = "HearthProbe flagged this file for review. Check its source and expected purpose."
+PROBE_BINARY = "Unusual binary or bytecode patterns. Check the program against a trusted copy."
+PROBE_UNKNOWN = "The file has an unusual statistical pattern. Check its format and source."
+
+# Existing local decisions bind the original text as well as the content
+# and path. These five review groups have the same meanings and rule IDs.
+EARLIER_PROBE_LABELS = {
+    PROBE_POLYGLOT: "File contains a polyglot, masqueraded format, or suspicious embedded container",
+    PROBE_OBFUSCATION: "Deep deobfuscation or cryptanalysis recovered hidden high-risk indicators",
+    PROBE_CAPABILITY: "Abstract capability analysis detected a high-risk multi-stage behavior graph",
+    PROBE_BINARY: "Deep binary or bytecode analysis detected raw syscalls, packing, or implant morphology",
+    PROBE_UNKNOWN: "Statistical anomaly analysis detected high-risk unknown obfuscation or cipher rewrite",
+}
 SIGNALS = {
     OBSCURED: "script.obscured",
     EMBEDDED: "script.embedded",
@@ -66,12 +80,17 @@ SIGNALS = {
     REMOTE_CODE: "script.remote_code",
     SECRET_BUNDLE: "script.credential_archive",
     ARCHIVE_STORES: "archive.private_stores",
+    ARCHIVE_NAMES: "probe.archive_names",
     FAST_ONLY: "coverage.quick_only",
     PROBE_PARTIAL: "coverage.probe",
     PROBE_FAILED: "coverage.probe_error",
+    RULES_FAILED: "coverage.static_rules",
+    OBSERVER_FAILED: "coverage.file_profile",
+    STATIC_READ_FAILED: "coverage.static_read",
     ENGINE_PARTIAL: "coverage.engine_partial",
     DEFINITIONS_INVALID: "coverage.stale",
     ARCHIVE_PARTIAL: "coverage.archive_directory",
+    ARCHIVE_LOCKED: "coverage.archive_locked",
     SECRET_STORES: "file.secret_stores",
     WX_LOADER: "file.executable_segments",
     OVERSIZE: "coverage.size",
@@ -120,6 +139,8 @@ _MULTILINE_B64 = re.compile(
 )
 _QUOTED = re.compile(rb"""(['"])([a-zA-Z0-9_./:@() \t-]{16,4096})\1""")
 _WHITESPACE = bytes(b" \t\r\n")
+_TOKEN_BYTES = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/_-"
+_TOKEN_RUN = bytes.maketrans(_TOKEN_BYTES, b"A" * len(_TOKEN_BYTES))
 _PRINTABLE = bytes(range(32, 127)) + b"\n\t\r"
 MAX_TOKEN = 65536
 MAX_TOKENS = 32
@@ -180,21 +201,40 @@ def _is_text(decoded):
     return bool(decoded) and len(decoded.translate(None, _PRINTABLE)) * 5 < len(decoded)
 
 
+def _literal_candidates(content):
+    """Stream candidates in the original order, starting with wrapped lines."""
+    multiline = b"\n" in content
+    single = True
+    if len(content) >= 4096:
+        # Regexes require runs of at least 8 and 24 alphabet bytes. For
+        # ordinary prose and source, skip impossible searches with a cheap
+        # byte translation. Overlap by 23 to include every boundary case.
+        single = wrapped = False
+        for start in range(0, len(content), 65536):
+            runs = content[start:start + 65536 + 23].translate(_TOKEN_RUN)
+            if b"A" * 24 in runs:
+                single = wrapped = True
+                break
+            if multiline and b"A" * 8 in runs:
+                wrapped = True
+        multiline = multiline and wrapped
+    if multiline:
+        for match in _MULTILINE_B64.finditer(content):
+            compact = match.group().translate(None, _WHITESPACE)
+            if 24 <= len(compact) <= MAX_TOKEN:
+                yield compact
+    if single:
+        for match in _TOKEN.finditer(content):
+            if match.end() - match.start() <= MAX_TOKEN:
+                yield match.group()
+
+
 def literals(data):
     """Breadth-first, with one global work budget across all branches and depths."""
     tried = accepted = encoded = total = 0
     pending = [(data, 1)]
     for content, depth in pending:
-        candidates = []
-        if b"\n" in content:
-            for m in _MULTILINE_B64.finditer(content):
-                compact = m.group().translate(None, _WHITESPACE)
-                if 24 <= len(compact) <= MAX_TOKEN:
-                    candidates.append(compact)
-        for m in _TOKEN.finditer(content):
-            if m.end() - m.start() <= MAX_TOKEN:
-                candidates.append(m.group())
-        for token in candidates:
+        for token in _literal_candidates(content):
             length = len(token)
             if accepted >= MAX_TOKENS or tried >= MAX_ATTEMPTS or encoded + length > MAX_ENCODED:
                 return
@@ -223,6 +263,8 @@ def literals(data):
             yield projected
             if depth < MAX_LAYERS:
                 pending.append((projected, depth + 1))
+        if b"13" not in content or (b'"' not in content and b"'" not in content):
+            continue
         low = content.lower()
         if b"rot_13" in low or b"rot13" in low:
             for m in _QUOTED.finditer(content):
@@ -287,6 +329,7 @@ _ZIP_END = struct.Struct("<4s4H2IH")
 _ZIP_CENTRAL = struct.Struct("<4s6H3I5H2I")
 _ZIP_LOCAL = struct.Struct("<4s5H3I2H")
 _ZIP_ENTRIES = 32
+_ZIP_RESIDENT_ENTRIES = 64
 _ZIP_DIRECTORY = 65536
 _ZIP_NAME = 1024
 _ZIP_DESCRIPTOR = struct.Struct("<4sIII")
@@ -327,13 +370,23 @@ def archive_stores(fd, size, head, *, require_complete=False, extended=False):
     return bool(result and result[0])
 
 
-def archive_inventory(fd, size, head, *, extended=False):
+def archive_inventory(fd, size, head, *, extended=False, with_span=False):
     """Return (private-store signal, encrypted members) or None for an unverified directory.
 
     The scanner already holds a regular read-only descriptor and head sample.
-    An unsupported layout supplies no evidence. A short read is a coverage gap.
+    If with_span is true, append whether the inventory exceeds the normal disk
+    header budget. An unsupported layout supplies no evidence. A short
+    read is a coverage gap.
     """
-    if not head.startswith(b"PK\x03\x04") or size < _ZIP_END.size:
+    if size < _ZIP_END.size:
+        return None
+    if head.startswith(b"PK\x05\x06") and len(head) == size:
+        # An empty ZIP has only an end record and an optional bounded comment.
+        _, disk, start, here, count, length, offset, comment = _ZIP_END.unpack_from(head)
+        if (not (disk or start or here or count or length or offset)
+                and comment <= 4096 and _ZIP_END.size + comment == size):
+            return (False, False, False) if with_span else (False, False)
+    if not head.startswith(b"PK\x03\x04"):
         return None
 
     def read(offset, length):
@@ -351,7 +404,12 @@ def archive_inventory(fd, size, head, *, extended=False):
     if at < 0 or at + _ZIP_END.size > tail:
         return None
     _, disk, start, here, count, length, offset, comment = _ZIP_END.unpack_from(end, at)
-    max_entries, max_directory = (8192, 512 * 1024) if extended else (_ZIP_ENTRIES, _ZIP_DIRECTORY)
+    # A complete buffer needs no additional file reads. Keep the original
+    # on-disk header budget when even one byte falls outside the sample.
+    max_entries = _ZIP_RESIDENT_ENTRIES if len(head) == size else _ZIP_ENTRIES
+    max_directory = _ZIP_DIRECTORY
+    if extended:
+        max_entries, max_directory = 8192, 512 * 1024
     if (at + _ZIP_END.size + comment != tail or disk or start or here != count
             or not 1 <= count <= max_entries or not count * _ZIP_CENTRAL.size <= length <= max_directory
             or offset + length != size - tail + at):
@@ -423,7 +481,10 @@ def archive_inventory(fd, size, head, *, extended=False):
             expected += _ZIP_DESCRIPTOR.size
         elif local[6:9] != fields[5:8]:
             return None
-    return (bool(_private_collection(files)), encrypted) if expected == offset else None
+    if expected != offset:
+        return None
+    result = bool(_private_collection(files)), encrypted
+    return (*result, count > _ZIP_ENTRIES) if with_span else result
 
 
 _IMDS_HOSTS = (b"169.254.169.254", b"168.63.129.16", b"metadata.google.internal", b"100.100.100.200")

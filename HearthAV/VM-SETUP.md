@@ -1,5 +1,7 @@
 # Graphical installer VM checks
 
+**For the current source checkout**, see the [audit journal](../research/reports/hearth-audit.md) and [build guide](VERIFY.md#build-the-release-files). The later signed installer fails its GTK self-test. Use a freshly built candidate and identify it by digest before repeating these checks.
+
 See the [follow-up lifecycle journal](../research/reports/vm-lifecycle.md) for the newer installer, direct upgrade, protection, reboot and removal results. It links the [SteamOS trials](../research/reports/vm-steamos.md) and [offline and package checks](../research/reports/vm-release.md). The [native guest probe](vm/desktop_lifecycle.py) checks both background and manual results.
 
 **Historical build only.** These observations apply to the hash below. The [signed manifest](../SHA256SUMS) lists a different setup file, and the [source audit](../research/reports/preview-audit.md) made later changes. Repeat the guest tests on each new candidate before carrying over any pass.

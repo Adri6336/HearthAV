@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Unprivileged session monitor. Live file events take priority over scheduled scans."""
 from collections import Counter, OrderedDict, deque
+from contextlib import contextmanager, ExitStack, suppress
 import fcntl
 import hashlib
 import os
@@ -29,8 +30,15 @@ import notify
 import preferences
 import response
 import events
-from scanner import (DESKTOP_INSTALL, STATE, STALE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs,
-                     ScanInterrupted, inspect_file, incomplete, current_definitions, response_root, safe, stamp, walk, xdg_dirs)
+from scanner import (DESKTOP_INSTALL, STATE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs,
+                     RequeueLarge, ScanInterrupted, inspect_file, incomplete, current_definitions, pinned, response_root, safe, stamp,
+                     walk, xdg_dirs)
+
+# Sample fixed database metadata between files, using the queue's existing
+# wakeups. Do not open a second signature worker while the first is running.
+DEFINITION_POLL_SECONDS = 15
+LIVE_WAIT_SECONDS = .25
+LIVE_HEADROOM = 1024**3
 
 
 def literal_downloads():
@@ -151,39 +159,141 @@ class ShieldWake:
 
 class Queue:
     def __init__(self):
-        self.cv = threading.Condition()
+        lock = threading.RLock()
+        self.cv = threading.Condition(lock)
+        self.live_ready = threading.Condition(lock)
         self.live = OrderedDict()
+        self.small = OrderedDict()
         self.backlog = OrderedDict()
         self.large = OrderedDict()
         self.stop = False
+        self.cancel = None
         self.busy = False
+        self.current = self.swept = None
+        self.assisting = self.assist_swept = None
+        self.ready_at = 0.
         self.dropped = 0
 
-    def submit(self, path, live=False, size=0):
+    def submit(self, path, live=False, size=0, *, sweep_tag=None):
         with self.cv:
             if not live and path in self.live:
+                return
+            if path == self.current or path == self.assisting:
+                # Remember at most one overlap. An explicit request, live
+                # event or earlier queued retry must keep its own check.
+                tag = sweep_tag if not live and path not in self.backlog and path not in self.large else None
+                if path == self.current:
+                    self.swept = tag
+                else:
+                    self.assist_swept = tag
+            # A claimed live file may need its slot back if it grew.
+            reserved = self.assisting is not None and self.assisting not in self.live
+            if live and len(self.live) + reserved >= 25000 and path not in self.live and path != self.assisting:
+                # Report the lost event, but keep any existing scheduled
+                # check in its original lane until promotion is possible.
+                self.dropped += 1
                 return
             self.backlog.pop(path, None)
             self.large.pop(path, None)
             if live:
-                if len(self.live) >= 25000 and path not in self.live:
-                    self.dropped += 1
-                    return
                 self.live[path] = None
+                # An index into the bounded live queue, never a second job.
+                if 0 < size <= SAMPLE:
+                    self.small[path] = None
+                    self.live_ready.notify()
+                else:
+                    self.small.pop(path, None)
             elif 1024 * 1024 <= size <= LIMIT:
                 self.large[path] = None
             else:
                 self.backlog[path] = None
             self.cv.notify()
 
+    @staticmethod
+    def _first(queue, exclude):
+        # Only one path can be owned by the other worker.
+        return next((p for p in queue if p != exclude), None)
+
+    def _next_queue(self):
+        for queue in (self.live, self.backlog, self.large):
+            if queue and (self.assisting is None or len(queue) > 1 or self.assisting not in queue):
+                return queue
+        return None
+
     def next(self):
         with self.cv:
             self.busy = False
-            self.cv.wait_for(lambda: self.stop or self.live or self.backlog or self.large, timeout=2)
-            if self.stop or not (self.live or self.backlog or self.large):
+            self.current = self.swept = None
+            self.cv.wait_for(lambda: self.stop or self._next_queue() is not None, timeout=2)
+            queue = self._next_queue()
+            if self.stop or queue is None:
                 return None
             self.busy = True
-            return (self.live or self.backlog or self.large).popitem(last=False)[0]
+            self.current = self._first(queue, self.assisting)
+            del queue[self.current]
+            self.small.pop(self.current, None)
+            self.ready_at = time.monotonic() + LIVE_WAIT_SECONDS
+            if self.small:
+                self.live_ready.notify()
+            return self.current
+
+    def _candidate(self):
+        if self.busy and self.assisting is None:
+            return self._first(self.small, self.current)
+
+    def wait_live(self, done):
+        with self.live_ready:
+            while not self.stop and not done.is_set():
+                timeout = None
+                if self._candidate() is not None:
+                    timeout = self.ready_at - time.monotonic()
+                    if timeout <= 0:
+                        return True
+                self.live_ready.wait(timeout)
+        return False
+
+    def claim_live(self, done):
+        # Recheck after reading memory pressure outside the queue lock.
+        with self.cv:
+            path = self._candidate()
+            if path is None or self.stop or done.is_set() or time.monotonic() < self.ready_at:
+                return None
+            del self.small[path]
+            del self.live[path]
+            self.assisting = path
+            return path
+
+    def release_live(self, *, defer=False):
+        with self.cv:
+            if defer and self.assisting not in self.live:
+                # No newer event. Restore this job to the primary queue
+                # without a size hint, even at the live admission limit.
+                self.backlog.pop(self.assisting, None)
+                self.large.pop(self.assisting, None)
+                self.live[self.assisting] = None
+                self.live.move_to_end(self.assisting, last=False)
+            self.assisting = self.assist_swept = None
+            self.cv.notify()
+
+    def release_main(self):
+        with self.cv:
+            self.busy = False
+            self.current = self.swept = None
+
+    def complete_sweep(self, path, tag):
+        # Equivalent to the sweep observing this result in the cache.
+        # Missing an overlap is safe. Recheck under the queue lock before
+        # retiring work and never remove a live event.
+        if self.swept is not None or self.assist_swept is not None:
+            with self.cv:
+                if tag is not None and path == self.current and tag == self.swept:
+                    self.swept = None
+                elif tag is not None and path == self.assisting and tag == self.assist_swept:
+                    self.assist_swept = None
+                else:
+                    return
+                self.backlog.pop(path, None)
+                self.large.pop(path, None)
 
     def take_drops(self):
         with self.cv:
@@ -193,12 +303,25 @@ class Queue:
     def load(self):
         with self.cv:
             backlog = len(self.backlog) + len(self.large)
-            return backlog, backlog + len(self.live) + int(self.busy)
+            return backlog, backlog + len(self.live) + int(self.busy) + int(self.assisting is not None)
+
+    @contextmanager
+    def serving(self, engine):
+        with self.cv:
+            self.cancel = engine.cancel
+        try:
+            yield
+        finally:
+            with self.cv:
+                self.cancel = None
 
     def finish(self):
         with self.cv:
             self.stop = True
+            if self.cancel is not None:
+                self.cancel()
             self.cv.notify_all()
+            self.live_ready.notify_all()
 
 
 class FastWorker:
@@ -281,22 +404,34 @@ class EarlyReview(threading.Thread):
             data = os.pread(fd, SAMPLE, 0)
             if len(data) != min(SAMPLE, info.st_size):
                 return
-            flags = rules(path, data, info.st_mode)
+            try:
+                flags = list(rules(path, data, info.st_mode))
+            except Exception:
+                self.emit("error", path, inspection.RULES_FAILED)
+                flags = []
+            verdict = None
             if (self.fast_enabled and self.fast and 0 < info.st_size <= 16*1024**2):
                 try:
-                    if self.fast.check(fd):
+                    verdict = self.fast.check(fd)
+                    if verdict:
                         flags.append(core_alerts.UNIFIED["fusion.yara"])
                 except (ValueError, OSError):
                     self.emit("error", "HearthAV", core_alerts.UNIFIED["coverage.fast_scan"])
-            elif not flags and info.st_size <= SAMPLE:
+            if verdict is None and not flags and info.st_size <= SAMPLE:
                 try:
                     flags.extend(hearthprobe.inspect_bytes(path, data, info.st_size))
                 except Exception:
                     # The main queue still performs its own scan and records failures.
                     self.emit("error", path, inspection.PROBE_FAILED)
-            if info.st_size <= SAMPLE and inspection.archive_stores(fd, info.st_size, data):
-                if inspection.ARCHIVE_STORES not in flags:
-                    flags.append(inspection.ARCHIVE_STORES)
+            if info.st_size <= SAMPLE and inspection.ARCHIVE_STORES not in flags:
+                try:
+                    stores = inspection.archive_stores(fd, info.st_size, data)
+                except Exception:
+                    self.emit("error", path, inspection.ARCHIVE_PARTIAL)
+                else:
+                    if stores:
+                        flags = [reason for reason in flags if reason != inspection.ARCHIVE_NAMES]
+                        flags.append(inspection.ARCHIVE_STORES)
             if not flags:
                 return
             # Request observation only, even while waiting for evidence.
@@ -355,8 +490,23 @@ class OnDemand:
         self.db = database_stamp()
         self.info = {"on_demand": True, "database": 0, "signatures": 0}
         self.used = 0.
+        self.cancelled = False
+
+    def cancel(self):
+        self.cancelled = True
+        client, heavy = self.fast.client, self.heavy
+        if client is not None:
+            with suppress(OSError):
+                client.shutdown(socket.SHUT_RDWR)
+        if heavy is not None:
+            heavy.cancel()
+
+    def check_stop(self):
+        if self.cancelled:
+            raise RuntimeError("Monitor stopping")
 
     def inspect(self, fd, size, findings):
+        self.check_stop()
         verdict = None
         if size <= 16*1024**2:
             try:
@@ -370,8 +520,10 @@ class OnDemand:
             findings.append(("limit", inspection.FAST_ONLY))
             return
         if self.heavy is None:
-            self.heavy = Engine()
+            self.check_stop()
+            self.heavy = Engine(startup_check=self.check_stop)
             self.info.update(self.heavy.info)
+        self.check_stop()
         outcome = self.heavy.scan(fd)
         self.used = time.monotonic()
         if outcome:
@@ -391,6 +543,10 @@ class OnDemand:
             self.heavy.close()
 
 
+class StartupCancelled(Exception):
+    """An orderly stop was requested before the signature engine was ready."""
+
+
 class Scans(threading.Thread):
     def __init__(self, tasks, emit, wake=None):
         super().__init__(daemon=True)
@@ -399,8 +555,9 @@ class Scans(threading.Thread):
         self.lock = threading.RLock()
         self.counts = Counter()
         self.cache = OrderedDict()
+        self.cache_revision = 0
         self.info = {}
-        self.phase = "Loading signatures"
+        self.phase = notify.LOADING
         self.last_progress = time.monotonic()
         self.generation = 0
         self.fatal = ""
@@ -428,6 +585,16 @@ class Scans(threading.Thread):
     def invalidate(self):
         with self.lock:
             self.cache.clear()
+            self.cache_revision += 1
+
+    def configure(self, settings, economy):
+        with self.lock:
+            if any(self.settings[key] != settings[key] for key in ("learn", "sensitivity", "deep_review")):
+                # Revisit affected paths on the next scheduled sweep, without
+                # forcing extra walks when a user changes unrelated preferences.
+                self.invalidate()
+            self.settings = settings
+            self.economy = economy
 
     def cached(self, path, identity):
         with self.lock:
@@ -438,16 +605,19 @@ class Scans(threading.Thread):
             self.counts[category] += 1
 
     def check(self, path, engine):
+        with self.lock:
+            revision = self.cache_revision
+            deep = self.settings["deep_review"]
         try:
             if isinstance(engine, OnDemand):
                 outcomes, sha, tag = inspect_file(path, engine, self.observe if self.profile else None,
-                                                  deep=self.settings["deep_review"], triage=engine.inspect)
+                                                  deep=deep, triage=engine.inspect)
                 with self.lock:
                     self.info = dict(engine.info)
             elif self.profile is None:
                 outcomes, sha, tag = inspect_file(path, engine)
             else:
-                outcomes, sha, tag = inspect_file(path, engine, self.observe, deep=self.settings["deep_review"])
+                outcomes, sha, tag = inspect_file(path, engine, self.observe, deep=deep)
         except ScanInterrupted as exc:
             for level, reason in exc.findings:
                 if self.emit(level, path, reason, "") is not False:
@@ -460,15 +630,21 @@ class Scans(threading.Thread):
             return
         except (ValueError, OSError) as exc:
             outcomes, sha, tag = [("error", str(exc))], "", None
+            category = "unchecked"
+        else:
+            # As in the manual scan, a returned inspection can still be partial.
+            category = "checked"
         unknown = incomplete(outcomes)
         with self.lock:
-            self.counts["checked"] += 1
+            self.counts[category] += 1
             if unknown:
                 self.counts["unknown"] += 1
-            if tag and not any(level == "error" for level, _ in outcomes):
+            if tag and revision == self.cache_revision and not any(level == "error" for level, _ in outcomes):
                 self.cache[path] = tag
                 if len(self.cache) > 150000:
                     self.cache.popitem(last=False)
+                if self.tasks is not None and not unknown and not (self.responder and outcomes):
+                    self.tasks.complete_sweep(path, tag)
             else:
                 self.cache.pop(path, None)
         for level, message in outcomes:
@@ -477,39 +653,136 @@ class Scans(threading.Thread):
                 p = self.settings
                 if (level == "match" and not unknown and tag and sha and self.responder and
                         (p["auto_quarantine"] or p["pause_process"]) and
-                        -3600 <= time.time()-engine.info.get("db_time",0) < STALE):
+                        current_definitions(engine.info.get("db_time"))):
                     try:
                         request = response.request(self.responder, path, sha, message, p, scan_tag=tag,
                                                    scan_db=getattr(engine, "db", None))
                         if request:
-                            self.request_id = request
+                            with self.lock:
+                                self.request_id = max(self.request_id, request)
                     except (ValueError, OSError, RuntimeError, sqlite3.Error):
                         self.emit("error", path, "Could not request an automatic response.")
                 # Publish the match and its optional response ID together.
                 if level == "match" and self.wake:
                     self.wake()
 
+    def check_startup(self):
+        if self.tasks.stop:
+            raise StartupCancelled
+
+    def _retiring(self):
+        # A helper may finish a previous claim while the primary retires.
+        # Retain its evidence, but do not advertise a current engine meanwhile.
+        if not self.tasks.stop and self.phase == "Monitoring":
+            self.phase = notify.LOADING
+            if self.wake:
+                with suppress(OSError):
+                    self.wake()
+
+    def scan_failed(self, path, exc):
+        # A single file must not trap the service in a restart loop.
+        self._retiring()
+        with self.lock:
+            self.counts["error"] += 1
+            self.counts["unknown"] += 1
+            self.counts["interrupted"] += 1
+            self.cache.pop(path, None)
+        if self.tasks.stop:
+            self.emit("error", path, "Scan incomplete. Monitor stopped during the check.")
+        else:
+            self.emit("error", path, f"Scan incomplete. Reloading worker. {exc}")
+
+    def assist(self, engine, done):
+        poll_at = time.monotonic() + DEFINITION_POLL_SECONDS
+        while self.tasks.wait_live(done):
+            now = time.monotonic()
+            if now >= poll_at:
+                if database_stamp() != engine.db:
+                    return
+                poll_at = now + DEFINITION_POLL_SECONDS
+            if response.headroom() < LIVE_HEADROOM:
+                # The primary remains free to take this job in the meantime.
+                done.wait(1)
+                continue
+            path = self.tasks.claim_live(done)
+            if path is None:
+                continue
+            defer = False
+            try:
+                self.check(path, engine.priority)
+            except RequeueLarge:
+                defer = True
+            except RuntimeError as exc:
+                self.scan_failed(path, exc)
+                return
+            finally:
+                self.tasks.release_live(defer=defer)
+
+    @contextmanager
+    def live_checks(self, engine):
+        """One optional helper, always joined before closing or replacing its engine."""
+        done = threading.Event()
+        failures = []
+
+        def run():
+            try:
+                self.assist(engine, done)
+            except BaseException as exc:
+                failures.append(exc)
+            finally:
+                if not done.is_set():
+                    self._retiring()
+                done.set()
+
+        helper = None
+        if engine.info.get("live_channel") is True:
+            helper = threading.Thread(target=run, daemon=True, name="hearth-live")
+            try:
+                helper.start()
+            except RuntimeError:
+                # No job was claimed. Continue on the already confined primary.
+                helper = None
+                engine.priority.sock.close()
+                engine.priority = None
+                engine.info["live_channel"] = False
+        try:
+            yield done
+        finally:
+            self._retiring()
+            if helper is not None:
+                with self.tasks.live_ready:
+                    done.set()
+                    self.tasks.live_ready.notify_all()
+                helper.join()
+        if failures:
+            raise RuntimeError(f"Live scan worker stopped. {failures[0]}") from failures[0]
+
     def run(self):
         try:
             previous_db = None
             while not self.tasks.stop:
                 self.last_progress = time.monotonic()
-                self.phase = "Loading signatures"
-                with (OnDemand() if use_fast_background() else Engine()) as engine:
+                self.phase = notify.LOADING
+                if self.profile is not None:
+                    # Do not train on process samples while a new worker starts.
+                    self.profile.pause(True)
+                context = OnDemand() if use_fast_background() else Engine(
+                    startup_check=self.check_startup, live=response.headroom() >= 2 * LIVE_HEADROOM)
+                with context as engine, self.tasks.serving(engine), self.live_checks(engine) as ending:
                     with self.lock:
                         self.info = dict(engine.info)
                         if engine.db != previous_db:
-                            self.cache.clear()
+                            self.invalidate()
                             self.generation += 1
                             previous_db = engine.db
                     self.phase = "Monitoring"
-                    db_check = time.monotonic() + 300
-                    while not self.tasks.stop:
+                    db_check = time.monotonic() + DEFINITION_POLL_SECONDS
+                    while not self.tasks.stop and not ending.is_set():
                         self.last_progress = time.monotonic()
-                        if time.monotonic() >= db_check:
+                        if self.last_progress >= db_check:
                             if database_stamp() != engine.db:
                                 break
-                            db_check = time.monotonic() + 300
+                            db_check = self.last_progress + DEFINITION_POLL_SECONDS
                         # A worker can exit between scans. A live polling thread
                         # alone must not keep advertising a running engine.
                         if getattr(engine, "proc", None) is not None and engine.proc.poll() is not None:
@@ -529,13 +802,12 @@ class Scans(threading.Thread):
                                         if not self.tasks.live and not self.tasks.stop:
                                             self.tasks.cv.wait(.025)
                             except RuntimeError as exc:
-                                # A single file must not trap the service in a restart loop.
-                                self.count("error")
-                                self.count("unknown")
-                                self.emit("error", path, f"Scan incomplete. Reloading worker. {exc}")
-                                with self.lock:
-                                    self.cache.pop(path, None)
+                                self.scan_failed(path, exc)
                                 break
+                            finally:
+                                self.tasks.release_main()
+        except StartupCancelled:
+            return
         except Exception as exc:
             self.phase = "Scanner stopped"
             self.fatal = safe(exc)
@@ -567,7 +839,6 @@ class Monitor:
         self.log = log
         self.roots = desktop_dirs() if roots is None else roots
         self.bulk = xdg_dirs("Documents", "Pictures") if bulk is None else bulk
-        self.watches = bh.Watches()
         self.tasks = Queue()
         self.reviews = ReviewWake()
         self.worker = Scans(self.tasks, self.emit, self.reviews.set)
@@ -594,6 +865,7 @@ class Monitor:
         self.last_full = 0
         self.process_count = 0
         self.process_at = self.extra_at = 0
+        self.last_scheduled_process = None
         self.xdg_changed = False
         self.lsm_scope = None
         self.reset_at = None
@@ -617,6 +889,11 @@ class Monitor:
         self.loss_marker = (0, 0)
         self.watch_checked = False
         self.required_watches = {}
+        self.root_paths = frozenset((*self.roots, *self.bulk))
+        self.root_watches = {}
+        self.root_check_at = 0.
+        # Allocate the owned descriptor after reading the previous session.
+        self.watches = bh.Watches()
 
     def lost_evidence(self):
         # Called by worker and main threads. Require a quiet interval and
@@ -624,6 +901,19 @@ class Monitor:
         with self.learning_lock:
             self.resume_after = time.monotonic() + 60
             self.profile.pause(True)
+
+    def start_traps(self):
+        # Only the running monitor provisions files or owns live sockets.
+        if self.deception_enabled:
+            try:
+                self.deception = deception.DeceptionManager(self.emit, sensitivity=self.settings["sensitivity"])
+            except (OSError, ValueError):
+                self.emit("error", "HearthAV", "Intrusion trap monitoring unavailable.")
+
+    def trap_status(self):
+        if self.deception is not None:
+            return self.deception.summary()
+        return {"active": False, "coverage_incomplete": True} if self.deception_enabled else {}
 
     def refresh_learning(self, info, *, periodic=True):
         if periodic:
@@ -649,13 +939,14 @@ class Monitor:
             self.recheck_until = 0.
         data = self.unified.status
         unhealthy = (self.config_error or self.profile_error or self.integrity.get("valid") is not True
+                      or self.deception_enabled and (self.deception is None or self.deception.coverage_incomplete)
                       or self.managed_gap or self.coverage_errors or self.reset_at is not None or self.xdg_changed
                       or self.lsm_scope is False or self.shield.get("state") in ("stale", "degraded")
                       or self.browser.status.get("gaps") or self.browser.status.get("state") == "partial"
                       or self.kernel_alerts.state == "unavailable" or self.kernel_denials.state == "unavailable"
                       or data.get("mode") in ("unavailable", "safe") or data.get("partial")
-                      or not info.get("engine") or info.get("on_demand")
-                      or not -3600 <= time.time() - info.get("db_time", 0) < STALE)
+                      or info.get("on_demand") or not self.engine_running(info)
+                      or not current_definitions(info.get("db_time")))
         with self.learning_lock:
             recovering = self.resume_after and (time.monotonic() < self.resume_after
                                                 or self.sweeps or self.tasks.load()[1])
@@ -717,9 +1008,9 @@ class Monitor:
             self.settings = settings
         self.config_error = settings is None
         p = self.settings
-        self.power = preferences.schedule(p, preferences.battery())
-        self.worker.settings = p
-        self.worker.economy = self.power["economy"]
+        discharging = p["energy"] == "adaptive" and preferences.battery()
+        self.power = preferences.schedule(p, discharging)
+        self.worker.configure(p, self.power["economy"])
         self.burst.threshold = p["burst_count"]
         self.startup.developer = p["developer_watch"] and self.startup.roots == bh.STARTUP
         if self.deception is not None:
@@ -735,6 +1026,12 @@ class Monitor:
                 self.log.emit("error", "Desktop folders", "Desktop folder locations changed. Check monitor coverage.")
             self.xdg_changed = changed
         if self.processes:
+            if not p["watch_processes"]:
+                self.process_count = self.process_at = 0
+            elif self.last_scheduled_process is not None:
+                # Resume faster checks from the last scheduled sample.
+                # Keep any earlier deadline and leave extra passes independent.
+                self.process_at = min(self.process_at, self.last_scheduled_process + self.power["interval"])
             if not p["watch_processes"] or not p["inspect_maps"]:
                 self.processes.pending.clear()
             self.processes.batch = self.power["mappings"] if p["inspect_maps"] else 0
@@ -756,6 +1053,7 @@ class Monitor:
             return
         self.quick.urgent.clear()
         if scheduled:
+            self.last_scheduled_process = now
             self.process_at = now + self.power["interval"]
         else:
             # A file storm must neither starve periodic sampling nor cause a busy loop.
@@ -812,18 +1110,49 @@ class Monitor:
         if self.coverage_errors <= 20:
             self.log.emit("error", path, reason)
 
+    def watch_directory(self, path, ref):
+        wd = self.watches.add(path, ref)
+        if path in self.root_paths:
+            self.root_watches[path] = wd
+
+    def recheck_roots(self, now):
+        """Notice newly available folders without watching the entire home directory."""
+        if now < self.root_check_at or self.reset_at is not None or self.sweeps:
+            return
+        self.root_check_at = now + 15
+        available = set()
+        for path in self.root_paths:
+            if self.watches.paths.get(self.root_watches.get(path)) == path:
+                continue
+            try:
+                fd = pinned(path)
+                try:
+                    if stat.S_ISDIR(os.fstat(fd).st_mode):
+                        available.add(path)
+                finally:
+                    os.close(fd)
+            except OSError:
+                # Optional roots may be absent. The regular walk reports I/O errors.
+                continue
+        if available:
+            self.watch_checked = False
+            self.lost_evidence()
+            self.sweeps.append(self.sweep([p for p in self.roots if p in available],
+                                          [p for p in self.bulk if p in available]))
+
     def sweep(self, roots, bulk, live=False):
         for root in roots:
-            for path, info in walk(root, self.problem, self.watches.add, optional=True):
+            for path, info in walk(root, self.problem, self.watch_directory, optional=True):
                 if self.deception is not None:
                     self.deception.observe_candidate(path, info)
-                if live or not self.worker.cached(path, stamp(info)):
-                    self.tasks.submit(path, live, info.st_size)
+                identity = None if live else stamp(info)
+                if live or not self.worker.cached(path, identity):
+                    self.tasks.submit(path, live, info.st_size, sweep_tag=identity)
                     if live:
                         self.quick.submit(path)
                 yield True
         for root in bulk:
-            for _ in walk(root, self.problem, self.watches.add, optional=True, dirs_only=True):
+            for _ in walk(root, self.problem, self.watch_directory, optional=True, dirs_only=True):
                 yield True
 
     def handle(self):
@@ -837,7 +1166,11 @@ class Monitor:
             if mask & (bh.MOVE_SELF | bh.DELETE_SELF):
                 # Unlinked directories remove their own watch. A renamed directory
                 # may have left the tree. Coalesce rebuilds during bulk moves.
-                if mask & bh.MOVE_SELF and self.reset_at is None:
+                if path in self.root_paths:
+                    self.problem(path, "Watched folder moved or disappeared. Rechecking coverage.")
+                    if self.reset_at is None or self.reset_at > now + 3:
+                        self.reset_at = now + 3
+                elif mask & bh.MOVE_SELF and self.reset_at is None:
                     self.reset_at = now + 45
                 continue
             content = any(path.is_relative_to(root) for root in self.roots)
@@ -856,7 +1189,7 @@ class Monitor:
                 try:
                     st = path.lstat()
                     if stat.S_ISREG(st.st_mode) and (not mask & bh.CREATE or st.st_size):
-                        self.tasks.submit(path, True)
+                        self.tasks.submit(path, True, st.st_size)
                         self.quick.submit(path)
                 except FileNotFoundError:
                     pass
@@ -865,6 +1198,12 @@ class Monitor:
 
     def stalled(self):
         return time.monotonic() - self.worker.last_progress > 180
+
+    def engine_running(self, info):
+        """An earlier engine report can still be visible during a reload."""
+        return bool(not self.stop and self.worker.phase == "Monitoring" and not self.worker.fatal
+                    and self.worker.is_alive() and self.quick.is_alive() and not self.stalled()
+                    and info.get("engine") and info.get("signatures") and info.get("database"))
 
     def roots_watched(self):
         home = Path.home()
@@ -877,11 +1216,9 @@ class Monitor:
         """Report live coverage without requiring the lease that this report gates."""
         if info.get("on_demand"):
             return "on_demand"
-        if (self.stop or self.worker.phase != "Monitoring" or self.worker.fatal
-                or not self.worker.is_alive() or not self.quick.is_alive() or not info.get("engine")
-                or not info.get("signatures") or not info.get("database") or self.stalled()):
+        if not self.engine_running(info):
             return "engine"
-        if not -3600 <= time.time()-info.get("db_time", 0) < STALE:
+        if not current_definitions(info.get("db_time")):
             return "definitions"
         if self.config_error or self.profile_error or self.integrity.get("valid") is not True:
             return "settings"
@@ -909,6 +1246,7 @@ class Monitor:
         data = dict(pid=os.getpid() if not self.stop else 0, started=self.started,
                     updated=time.time(), started_monotonic=self.started_monotonic, **guard.heartbeat(),
                     phase=self.worker.phase if not self.stop else "Stopped",
+                    loading_since=self.worker.last_progress if self.worker.phase == notify.LOADING else None,
                     folders=[str(p) for p in self.roots], bulk=[str(p) for p in self.bulk],
                     audit=self.integrity, watches=len(self.watches.paths), pending=remaining, enumerating=bool(self.sweeps),
                     checked_processes=self.process_count, startup=len(self.startup.checked),
@@ -921,40 +1259,43 @@ class Monitor:
                     scanner_state=self.scanner_state(info) if self.managed_identity else None,
                     learning_paused=self.settings["learn"] and self.profile.paused,
                     baseline=self.profile.summary(), power=self.power, browser=self.browser.status, shield=self.shield,
-                    deception=self.deception.summary() if self.deception is not None else {},
+                    deception=self.trap_status(),
                     request_id=self.worker.request_id, protections=self.settings, config_error=self.config_error,
                     profile_error=self.profile_error, xdg_changed=self.xdg_changed, lsm_scope=self.lsm_scope, **info)
         events.save("status.json", data)
 
-    def run(self):
-        self.log.record("monitor_started", "monitor", pid=os.getpid())
+    def run(self, *, install_stop_handlers=False):
+        recorded = initialized = False
         try:
-            self.profile = adaptive.Baseline.from_disk(preferences.private_json(adaptive.MODEL, 65536))
-            self.worker.profile = self.profile
-        except FileNotFoundError:
-            pass
-        except (ValueError, OSError, RecursionError, TypeError):
-            self.log.emit("error", "Baseline", "Invalid local baseline. Review or reset it.")
-            self.profile_error = True
-        self.refresh_preferences(time.monotonic())
-        self.profile.pause(True)
-        self.reviews.start()
-        self.worker.start()
-        self.quick.start()
-        startup_at = sweep_at = publish_at = freshness_at = 0
-        generation = published_request = 0
-        profile_at = time.monotonic()+60
-        previous_head = None
-        full_at = time.monotonic() + 86400
-        drained = False
-        try:
-            # Only a running monitor should provision files or own live sockets.
-            if self.deception_enabled:
-                try:
-                    self.deception = deception.DeceptionManager(self.emit)
-                    self.deception.set_sensitivity(self.settings["sensitivity"])
-                except (OSError, ValueError):
-                    self.log.emit("error", "HearthAV", "Intrusion trap monitoring unavailable.")
+            if install_stop_handlers:
+                for sig in (signal.SIGINT, signal.SIGTERM):
+                    signal.signal(sig, lambda *_: setattr(self, "stop", True))
+            self.log.record("monitor_started", "monitor", pid=os.getpid())
+            recorded = True
+            try:
+                self.profile = adaptive.Baseline.from_disk(preferences.private_json(adaptive.MODEL, 65536))
+                self.worker.profile = self.profile
+            except FileNotFoundError:
+                pass
+            except (ValueError, OSError, RecursionError, TypeError):
+                self.log.emit("error", "Baseline", "Invalid local baseline. Review or reset it.")
+                self.profile_error = True
+            self.refresh_preferences(time.monotonic())
+            self.profile.pause(True)
+            for start in (self.reviews.start, self.worker.start, self.quick.start):
+                if self.stop:
+                    break
+                start()
+            else:
+                initialized = True
+            startup_at = sweep_at = publish_at = freshness_at = 0
+            generation = published_request = 0
+            profile_at = time.monotonic()+60
+            previous_head = None
+            full_at = time.monotonic() + 86400
+            drained = False
+            if not self.stop:
+                self.start_traps()
             while not self.stop:
                 now = time.monotonic()
                 if not self.worker.is_alive() or not self.quick.is_alive():
@@ -969,6 +1310,7 @@ class Monitor:
                 if self.reset_at is not None and now >= self.reset_at:
                     self.watch_checked = False
                     self.required_watches.clear()
+                    self.root_watches.clear()
                     self.watches.close()
                     self.watches = bh.Watches()
                     self.sweeps.clear()
@@ -1010,6 +1352,7 @@ class Monitor:
                     sweep_at = now + self.power["sweep"]
                     drained = False
                 self.handle()
+                self.recheck_roots(now)
                 if self.deception is not None:
                     self.deception.poll(now)
                 self.browser.step(self.watch_profile and self.settings["browser_watch"], now, self.power["economy"])
@@ -1035,7 +1378,7 @@ class Monitor:
                 # without gaining the managed scanner's automatic response role.
                 if periodic and (boot or (DESKTOP_INSTALL and
                         (self.unified.generation or Path("/etc/hearthd/desktop.json").is_file()))):
-                    self.unified.poll(self.emit)
+                    self.unified.poll(self.emit, expected=DESKTOP_INSTALL or bool(self.managed_identity))
                     self.quick.fast_enabled = not info.get("on_demand") and self.unified.status.get("mode") in ("lsm", "cgroup")
                     if (self.quick.fast_enabled and self.quick.fast is None
                             and FastWorker.PROGRAM.exists()):
@@ -1059,22 +1402,48 @@ class Monitor:
                     publish_at = now + 2
                 extra_fds = self.deception.select_fds() if self.deception is not None else ()
                 self.reviews.wait(self.watches.fd, self.power["idle"] if walking else .4, self.shield_wake, extra_fds)
-        finally:
-            self.stop = True
+        except BaseException as primary:
+            try:
+                self._finish(recorded, initialized)
+            except Exception as secondary:
+                raise primary from secondary
+            raise
+        self._finish(recorded, initialized)
+
+    def _finish(self, recorded, initialized):
+        self.stop = True
+        # Run in reverse order. Stop producers first. Even a failed journal
+        # write must leave a writable status channel reporting the stop.
+        with ExitStack() as cleanup:
+            cleanup.callback(self.publish)
+            if recorded:
+                cleanup.callback(self._record_stop)
+            if initialized:
+                cleanup.callback(self.checkpoint_model)
+            if self.worker.ident is not None:
+                cleanup.callback(self.worker.join, timeout=3)
+            if self.quick.ident is not None:
+                cleanup.callback(self._join_early_review)
+            cleanup.callback(self.shield_wake.close)
+            cleanup.callback(self.reviews.close)
+            cleanup.callback(self.watches.close)
+            cleanup.callback(self.quick.finish)
+            cleanup.callback(self.tasks.finish)
             if self.deception is not None:
                 self.deception.close()
-            self.tasks.finish()
-            self.quick.finish()
-            self.watches.close()
-            self.reviews.close()
-            self.shield_wake.close()
-            self.quick.join(timeout=2.2)
-            if self.quick.fast and not self.quick.is_alive():
-                self.quick.fast.close()
-            self.worker.join(timeout=3)
-            self.checkpoint_model()
-            self.log.record("monitor_stopped", "monitor")
-            self.publish()
+
+    def _record_stop(self):
+        # Snapshot after bounded joins. A late worker may still log evidence.
+        _, pending = self.tasks.load()
+        counts = self.worker.summary()[0]
+        counts.setdefault("checked", 0)
+        self.log.record("monitor_stopped", "monitor", pending=pending, enumerating=int(bool(self.sweeps)),
+                        watch_errors=self.coverage_errors, **counts)
+
+    def _join_early_review(self):
+        self.quick.join(timeout=2.2)
+        if self.quick.fast and not self.quick.is_alive():
+            self.quick.fast.close()
 
 
 def serve():
@@ -1089,8 +1458,14 @@ def serve():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeError("A HearthAV monitor is already active")
-        log = events.Log(desktop=os.getenv("HEARTHAV_BOOT") != "1")
-        monitor = Monitor(log)
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            signal.signal(sig, lambda *_: setattr(monitor, "stop", True))
-        monitor.run()
+        log = events.Log(desktop=os.getenv("HEARTHAV_BOOT") != "1", background=True)
+        monitor = None
+        try:
+            monitor = Monitor(log)
+            monitor.run(install_stop_handlers=True)
+        finally:
+            if monitor is not None and (monitor.worker.is_alive() or monitor.quick.is_alive()):
+                # A bounded join expired. An in-flight check may still log evidence.
+                log.drain_notices()
+            else:
+                log.close()

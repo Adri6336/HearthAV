@@ -361,6 +361,20 @@ def rescue_result(data):
     return proc.stdout
 
 
+def already_saved(path, data):
+    # Publication and the collected receipt are two separate durable writes.
+    # The private copy may veto overwriting it with a synthetic skipped result.
+    # Never use its contents to populate the system receipt or guide cleanup.
+    try:
+        raw = reports.read(path, reports.MAX_REPORT, data["uid"])
+        report = reports.decode(raw, data["request"])
+    except reports.ReportChanged:
+        raise
+    except (FileNotFoundError, ValueError, RecursionError):
+        return False
+    return report.get("origin") == ("rescue" if data.get("rescue") else None)
+
+
 def collect(data):
     """Called only by systemd on the returned OS. Never write results into the scan mount."""
     if data["boot"] == BOOT_ID.read_text().strip():
@@ -372,6 +386,7 @@ def collect(data):
     if data.get("collected") is True:
         cleanup(data)
         return
+    latest = user/"latest.json"
     try:
         if data.get("rescue"):
             raw = rescue_result(data)
@@ -380,6 +395,11 @@ def collect(data):
             raw = reports.read(RUNTIME/"result.json", reports.MAX_REPORT, 0)
             reports.decode(raw, data["request"])
     except (OSError, ValueError, RecursionError, subprocess.SubprocessError) as exc:
+        # A failed read is not a missing or invalid return. Leave the previous
+        # report and pending receipt untouched so collection can be retried.
+        if (isinstance(exc, reports.ReportChanged)
+                or isinstance(exc, OSError) and not isinstance(exc, FileNotFoundError)):
+            raise
         stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
         reason = ("No complete result reached Linux. The offline startup may have been skipped."
                   if isinstance(exc, FileNotFoundError) else "Invalid result. The scan could not be verified.")
@@ -387,7 +407,10 @@ def collect(data):
             reason = "No report was saved from HearthAV Rescue."
         raw = json.dumps(dict(format=reports.FORMAT, status="skipped", request=data["request"],
                               started_utc="", finished_utc=stamp, device="system", message=reason)).encode()
-    store(user/"latest.json", raw, data["uid"])
+        if already_saved(latest, data):
+            raw = None
+    if raw is not None:
+        store(latest, raw, data["uid"])
     store(PENDING, json.dumps(dict(data, collected=True)).encode())
     cleanup(data)
 

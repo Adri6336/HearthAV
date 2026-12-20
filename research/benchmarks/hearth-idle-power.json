@@ -1,0 +1,1538 @@
+{
+  "design": "32 trial cells. Two private portable KVM guests, an isolated network namespace for each test, no ordinary user input. Main process CPU divided by elapsed time as a percentage of a single CPU. Startup, controls and teardown excluded. No wattage measurement. Economy changes the number of observations. Guest software digests include distribution-native binaries.",
+  "protocol": "Each VM ran two reversed blocks. Start a new disabled-response monitor, require full health, run 120 s in an empty home with 0 or 36 additional idle helpers, then submit one clean note and one inert EICAR control. Require both visits, one exact signature, no limits, no errors and verified ledger. Preserve all individual results.",
+  "revision": "880e8e67cdb03eb65c1ddd9580921b8087975ae4",
+  "harness_sha256": "3f27eacf8d90e17162ec5aff30793109dd3471d4f83db0f2fc778c667660f82d",
+  "arm_medians": [
+    {
+      "guest": "arch",
+      "helpers": 0,
+      "energy": "adaptive",
+      "replicates": 4,
+      "core_percent": 0.306932,
+      "maps": 76.0,
+      "rapid": 300.0
+    },
+    {
+      "guest": "arch",
+      "helpers": 0,
+      "energy": "economy",
+      "replicates": 4,
+      "core_percent": 0.232934,
+      "maps": 40.0,
+      "rapid": 0.0
+    },
+    {
+      "guest": "arch",
+      "helpers": 36,
+      "energy": "adaptive",
+      "replicates": 4,
+      "core_percent": 0.499359,
+      "maps": 684.0,
+      "rapid": 300.0
+    },
+    {
+      "guest": "arch",
+      "helpers": 36,
+      "energy": "economy",
+      "replicates": 4,
+      "core_percent": 0.270298,
+      "maps": 120.0,
+      "rapid": 0.0
+    },
+    {
+      "guest": "suseefi",
+      "helpers": 0,
+      "energy": "adaptive",
+      "replicates": 4,
+      "core_percent": 0.340955,
+      "maps": 75.0,
+      "rapid": 300.0
+    },
+    {
+      "guest": "suseefi",
+      "helpers": 0,
+      "energy": "economy",
+      "replicates": 4,
+      "core_percent": 0.268314,
+      "maps": 40.0,
+      "rapid": 0.0
+    },
+    {
+      "guest": "suseefi",
+      "helpers": 36,
+      "energy": "adaptive",
+      "replicates": 4,
+      "core_percent": 0.587365,
+      "maps": 684.0,
+      "rapid": 300.0
+    },
+    {
+      "guest": "suseefi",
+      "helpers": 36,
+      "energy": "economy",
+      "replicates": 4,
+      "core_percent": 0.316201,
+      "maps": 120.0,
+      "rapid": 0.0
+    }
+  ],
+  "trials": [
+    {
+      "block": "a",
+      "order": 1,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.503968,
+      "cpu_ms": 608.488,
+      "elapsed_s": 120.73951,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 36,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 592.79,
+      "max_interval_s": 2.028,
+      "observations": {
+        "inspected": 684,
+        "rapid_checks": 300
+      },
+      "peak_kib": 46772,
+      "publications": 61,
+      "python": "3.14.10",
+      "software": "84c093264e9292753cd501d48cac57efd5b1d724d6769df52be9a717a74df679",
+      "startup_s": 14.129,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "block": "a",
+      "order": 2,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.290525,
+      "cpu_ms": 350.004,
+      "elapsed_s": 120.47263,
+      "energy": "economy",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 36,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 331.72,
+      "max_interval_s": 2.022,
+      "observations": {
+        "inspected": 120
+      },
+      "peak_kib": 46636,
+      "publications": 61,
+      "python": "3.14.10",
+      "software": "84c093264e9292753cd501d48cac57efd5b1d724d6769df52be9a717a74df679",
+      "startup_s": 14.1146,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "block": "a",
+      "order": 3,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.27024,
+      "cpu_ms": 325.502,
+      "elapsed_s": 120.44946,
+      "energy": "economy",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 36,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 308.763,
+      "max_interval_s": 2.02,
+      "observations": {
+        "inspected": 120
+      },
+      "peak_kib": 46704,
+      "publications": 61,
+      "python": "3.14.10",
+      "software": "84c093264e9292753cd501d48cac57efd5b1d724d6769df52be9a717a74df679",
+      "startup_s": 14.1138,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "block": "a",
+      "order": 4,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.505627,
+      "cpu_ms": 610.484,
+      "elapsed_s": 120.73806,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 36,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 592.847,
+      "max_interval_s": 2.026,
+      "observations": {
+        "inspected": 684,
+        "rapid_checks": 300
+      },
+      "peak_kib": 46836,
+      "publications": 61,
+      "python": "3.14.10",
+      "software": "84c093264e9292753cd501d48cac57efd5b1d724d6769df52be9a717a74df679",
+      "startup_s": 14.1135,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "block": "a",
+      "order": 5,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.208181,
+      "cpu_ms": 250.606,
+      "elapsed_s": 120.37842,
+      "energy": "economy",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 0,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 233.526,
+      "max_interval_s": 2.015,
+      "observations": {
+        "inspected": 40
+      },
+      "peak_kib": 46904,
+      "publications": 61,
+      "python": "3.14.10",
+      "software": "84c093264e9292753cd501d48cac57efd5b1d724d6769df52be9a717a74df679",
+      "startup_s": 14.1027,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "block": "a",
+      "order": 6,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.296868,
+      "cpu_ms": 357.673,
+      "elapsed_s": 120.48244,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 0,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 339.635,
+      "max_interval_s": 2.015,
+      "observations": {
+        "inspected": 76,
+        "rapid_checks": 300
+      },
+      "peak_kib": 46892,
+      "publications": 61,
+      "python": "3.14.10",
+      "software": "84c093264e9292753cd501d48cac57efd5b1d724d6769df52be9a717a74df679",
+      "startup_s": 14.0714,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "block": "a",
+      "order": 7,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.312743,
+      "cpu_ms": 376.862,
+      "elapsed_s": 120.50218,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 0,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 358.734,
+      "max_interval_s": 2.016,
+      "observations": {
+        "inspected": 76,
+        "rapid_checks": 300
+      },
+      "peak_kib": 46652,
+      "publications": 61,
+      "python": "3.14.10",
+      "software": "84c093264e9292753cd501d48cac57efd5b1d724d6769df52be9a717a74df679",
+      "startup_s": 14.0748,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "block": "a",
+      "order": 8,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.235552,
+      "cpu_ms": 283.62,
+      "elapsed_s": 120.40662,
+      "energy": "economy",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 0,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 264.569,
+      "max_interval_s": 2.018,
+      "observations": {
+        "inspected": 40
+      },
+      "peak_kib": 46692,
+      "publications": 61,
+      "python": "3.14.10",
+      "software": "84c093264e9292753cd501d48cac57efd5b1d724d6769df52be9a717a74df679",
+      "startup_s": 16.0978,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "block": "b",
+      "order": 1,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.321236,
+      "cpu_ms": 387.128,
+      "elapsed_s": 120.51201,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 0,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 368.083,
+      "max_interval_s": 2.018,
+      "observations": {
+        "inspected": 74,
+        "rapid_checks": 300
+      },
+      "peak_kib": 46572,
+      "publications": 61,
+      "python": "3.14.10",
+      "software": "84c093264e9292753cd501d48cac57efd5b1d724d6769df52be9a717a74df679",
+      "startup_s": 16.0934,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "block": "b",
+      "order": 2,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.230316,
+      "cpu_ms": 277.299,
+      "elapsed_s": 120.39923,
+      "energy": "economy",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 0,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 258.797,
+      "max_interval_s": 2.018,
+      "observations": {
+        "inspected": 40
+      },
+      "peak_kib": 46612,
+      "publications": 61,
+      "python": "3.14.10",
+      "software": "84c093264e9292753cd501d48cac57efd5b1d724d6769df52be9a717a74df679",
+      "startup_s": 14.0945,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "block": "b",
+      "order": 3,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.236945,
+      "cpu_ms": 285.302,
+      "elapsed_s": 120.40826,
+      "energy": "economy",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 0,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 266.183,
+      "max_interval_s": 2.015,
+      "observations": {
+        "inspected": 40
+      },
+      "peak_kib": 46100,
+      "publications": 61,
+      "python": "3.14.10",
+      "software": "84c093264e9292753cd501d48cac57efd5b1d724d6769df52be9a717a74df679",
+      "startup_s": 16.1137,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "block": "b",
+      "order": 4,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.301122,
+      "cpu_ms": 362.819,
+      "elapsed_s": 120.48896,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 0,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 345.275,
+      "max_interval_s": 2.015,
+      "observations": {
+        "inspected": 76,
+        "rapid_checks": 300
+      },
+      "peak_kib": 46536,
+      "publications": 61,
+      "python": "3.14.10",
+      "software": "84c093264e9292753cd501d48cac57efd5b1d724d6769df52be9a717a74df679",
+      "startup_s": 14.0739,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "block": "b",
+      "order": 5,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.267169,
+      "cpu_ms": 321.792,
+      "elapsed_s": 120.44478,
+      "energy": "economy",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 36,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 304.971,
+      "max_interval_s": 2.021,
+      "observations": {
+        "inspected": 120
+      },
+      "peak_kib": 46276,
+      "publications": 61,
+      "python": "3.14.10",
+      "software": "84c093264e9292753cd501d48cac57efd5b1d724d6769df52be9a717a74df679",
+      "startup_s": 14.1125,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "block": "b",
+      "order": 6,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.494751,
+      "cpu_ms": 597.286,
+      "elapsed_s": 120.72456,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 36,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 579.685,
+      "max_interval_s": 2.023,
+      "observations": {
+        "inspected": 684,
+        "rapid_checks": 300
+      },
+      "peak_kib": 46544,
+      "publications": 61,
+      "python": "3.14.10",
+      "software": "84c093264e9292753cd501d48cac57efd5b1d724d6769df52be9a717a74df679",
+      "startup_s": 14.124,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "block": "b",
+      "order": 7,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.489823,
+      "cpu_ms": 591.304,
+      "elapsed_s": 120.71783,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 36,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 574.124,
+      "max_interval_s": 2.023,
+      "observations": {
+        "inspected": 684,
+        "rapid_checks": 300
+      },
+      "peak_kib": 46932,
+      "publications": 61,
+      "python": "3.14.10",
+      "software": "84c093264e9292753cd501d48cac57efd5b1d724d6769df52be9a717a74df679",
+      "startup_s": 14.1128,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "block": "b",
+      "order": 8,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.270356,
+      "cpu_ms": 325.641,
+      "elapsed_s": 120.44892,
+      "energy": "economy",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 36,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 308.654,
+      "max_interval_s": 2.019,
+      "observations": {
+        "inspected": 120
+      },
+      "peak_kib": 46844,
+      "publications": 61,
+      "python": "3.14.10",
+      "software": "84c093264e9292753cd501d48cac57efd5b1d724d6769df52be9a717a74df679",
+      "startup_s": 14.1073,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "block": "a",
+      "order": 1,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.59155,
+      "cpu_ms": 714.726,
+      "elapsed_s": 120.82253,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 36,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 690.589,
+      "max_interval_s": 2.026,
+      "observations": {
+        "inspected": 666,
+        "rapid_checks": 300
+      },
+      "peak_kib": 46204,
+      "publications": 61,
+      "python": "3.13.18",
+      "software": "28430610770d376087de6ad88e917771df793138c536931c337dfe3a3ebebec0",
+      "startup_s": 16.1708,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "block": "a",
+      "order": 2,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.350706,
+      "cpu_ms": 422.702,
+      "elapsed_s": 120.52901,
+      "energy": "economy",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 36,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 399.005,
+      "max_interval_s": 2.034,
+      "observations": {
+        "inspected": 120
+      },
+      "peak_kib": 46452,
+      "publications": 61,
+      "python": "3.13.18",
+      "software": "28430610770d376087de6ad88e917771df793138c536931c337dfe3a3ebebec0",
+      "startup_s": 14.123,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "block": "a",
+      "order": 3,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.31855,
+      "cpu_ms": 383.826,
+      "elapsed_s": 120.49162,
+      "energy": "economy",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 36,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 361.467,
+      "max_interval_s": 2.023,
+      "observations": {
+        "inspected": 120
+      },
+      "peak_kib": 46260,
+      "publications": 61,
+      "python": "3.13.18",
+      "software": "28430610770d376087de6ad88e917771df793138c536931c337dfe3a3ebebec0",
+      "startup_s": 14.1313,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "block": "a",
+      "order": 4,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.587552,
+      "cpu_ms": 709.867,
+      "elapsed_s": 120.81782,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 36,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 686.989,
+      "max_interval_s": 2.026,
+      "observations": {
+        "inspected": 684,
+        "rapid_checks": 300
+      },
+      "peak_kib": 46260,
+      "publications": 61,
+      "python": "3.13.18",
+      "software": "28430610770d376087de6ad88e917771df793138c536931c337dfe3a3ebebec0",
+      "startup_s": 14.1252,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "block": "a",
+      "order": 5,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.239513,
+      "cpu_ms": 288.367,
+      "elapsed_s": 120.39704,
+      "energy": "economy",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 0,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 266.078,
+      "max_interval_s": 2.016,
+      "observations": {
+        "inspected": 40
+      },
+      "peak_kib": 46196,
+      "publications": 61,
+      "python": "3.13.18",
+      "software": "28430610770d376087de6ad88e917771df793138c536931c337dfe3a3ebebec0",
+      "startup_s": 14.1103,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "block": "a",
+      "order": 6,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.331699,
+      "cpu_ms": 399.726,
+      "elapsed_s": 120.5086,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 0,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 376.955,
+      "max_interval_s": 2.017,
+      "observations": {
+        "inspected": 76,
+        "rapid_checks": 300
+      },
+      "peak_kib": 46060,
+      "publications": 61,
+      "python": "3.13.18",
+      "software": "28430610770d376087de6ad88e917771df793138c536931c337dfe3a3ebebec0",
+      "startup_s": 14.0794,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "block": "a",
+      "order": 7,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.34798,
+      "cpu_ms": 419.405,
+      "elapsed_s": 120.52566,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 0,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 394.623,
+      "max_interval_s": 2.019,
+      "observations": {
+        "inspected": 74,
+        "rapid_checks": 300
+      },
+      "peak_kib": 46308,
+      "publications": 61,
+      "python": "3.13.18",
+      "software": "28430610770d376087de6ad88e917771df793138c536931c337dfe3a3ebebec0",
+      "startup_s": 16.1079,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "block": "a",
+      "order": 8,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.267175,
+      "cpu_ms": 321.756,
+      "elapsed_s": 120.42894,
+      "energy": "economy",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 0,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 298.44,
+      "max_interval_s": 2.017,
+      "observations": {
+        "inspected": 40
+      },
+      "peak_kib": 46340,
+      "publications": 61,
+      "python": "3.13.18",
+      "software": "28430610770d376087de6ad88e917771df793138c536931c337dfe3a3ebebec0",
+      "startup_s": 16.1209,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "block": "b",
+      "order": 1,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.355127,
+      "cpu_ms": 428.048,
+      "elapsed_s": 120.53395,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 0,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 403.229,
+      "max_interval_s": 2.017,
+      "observations": {
+        "inspected": 74,
+        "rapid_checks": 300
+      },
+      "peak_kib": 46292,
+      "publications": 61,
+      "python": "3.13.18",
+      "software": "28430610770d376087de6ad88e917771df793138c536931c337dfe3a3ebebec0",
+      "startup_s": 16.1032,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "block": "b",
+      "order": 2,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.271195,
+      "cpu_ms": 326.609,
+      "elapsed_s": 120.43345,
+      "energy": "economy",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 0,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 302.382,
+      "max_interval_s": 2.019,
+      "observations": {
+        "inspected": 40
+      },
+      "peak_kib": 46244,
+      "publications": 61,
+      "python": "3.13.18",
+      "software": "28430610770d376087de6ad88e917771df793138c536931c337dfe3a3ebebec0",
+      "startup_s": 16.1155,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "block": "b",
+      "order": 3,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.269453,
+      "cpu_ms": 324.51,
+      "elapsed_s": 120.43257,
+      "energy": "economy",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 0,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 301.174,
+      "max_interval_s": 2.021,
+      "observations": {
+        "inspected": 40
+      },
+      "peak_kib": 46176,
+      "publications": 61,
+      "python": "3.13.18",
+      "software": "28430610770d376087de6ad88e917771df793138c536931c337dfe3a3ebebec0",
+      "startup_s": 16.1105,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "block": "b",
+      "order": 4,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.333931,
+      "cpu_ms": 402.427,
+      "elapsed_s": 120.51189,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 0,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 381.535,
+      "max_interval_s": 2.017,
+      "observations": {
+        "inspected": 76,
+        "rapid_checks": 300
+      },
+      "peak_kib": 46004,
+      "publications": 61,
+      "python": "3.13.18",
+      "software": "28430610770d376087de6ad88e917771df793138c536931c337dfe3a3ebebec0",
+      "startup_s": 14.1012,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "block": "b",
+      "order": 5,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.313852,
+      "cpu_ms": 378.152,
+      "elapsed_s": 120.48737,
+      "energy": "economy",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 36,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 357.256,
+      "max_interval_s": 2.024,
+      "observations": {
+        "inspected": 120
+      },
+      "peak_kib": 46528,
+      "publications": 61,
+      "python": "3.13.18",
+      "software": "28430610770d376087de6ad88e917771df793138c536931c337dfe3a3ebebec0",
+      "startup_s": 14.12,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "block": "b",
+      "order": 6,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.587178,
+      "cpu_ms": 709.43,
+      "elapsed_s": 120.82039,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 36,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 688.565,
+      "max_interval_s": 2.025,
+      "observations": {
+        "inspected": 684,
+        "rapid_checks": 300
+      },
+      "peak_kib": 46080,
+      "publications": 61,
+      "python": "3.13.18",
+      "software": "28430610770d376087de6ad88e917771df793138c536931c337dfe3a3ebebec0",
+      "startup_s": 14.144,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "block": "b",
+      "order": 7,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.585053,
+      "cpu_ms": 706.834,
+      "elapsed_s": 120.81545,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 36,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 685.034,
+      "max_interval_s": 2.028,
+      "observations": {
+        "inspected": 684,
+        "rapid_checks": 300
+      },
+      "peak_kib": 46312,
+      "publications": 61,
+      "python": "3.13.18",
+      "software": "28430610770d376087de6ad88e917771df793138c536931c337dfe3a3ebebec0",
+      "startup_s": 14.1288,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "block": "b",
+      "order": 8,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.30475,
+      "cpu_ms": 367.158,
+      "elapsed_s": 120.47835,
+      "energy": "economy",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 36,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 346.737,
+      "max_interval_s": 2.025,
+      "observations": {
+        "inspected": 120
+      },
+      "peak_kib": 46220,
+      "publications": 61,
+      "python": "3.13.18",
+      "software": "28430610770d376087de6ad88e917771df793138c536931c337dfe3a3ebebec0",
+      "startup_s": 14.1148,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    }
+  ]
+}

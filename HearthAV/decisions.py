@@ -2,6 +2,8 @@
 """One local, reversible decision per exact finding. No caller-supplied exclusion patterns."""
 import hashlib
 import hmac
+import core_alerts
+import inspection
 import ledger
 import json
 import re
@@ -74,7 +76,14 @@ def key(level, name, reason, sha, context="", *, rule_id=None):
         return None
     # Keep existing scanner fingerprints. Distinguish source IDs even when
     # two producers supply identical text, paths and evidence.
-    fields = [level, name.hex(), LEGACY.get(reason, reason), evidence]
+    label = LEGACY.get(reason, reason)
+    # Preserve scoped decisions across wording-only file review changes.
+    if scope == "file" and level == "review":
+        if rule_id in (None, "fusion.yara") and reason == core_alerts.UNIFIED["fusion.yara"]:
+            label = core_alerts.EARLIER_FAST_REVIEW
+        elif reason in inspection.EARLIER_PROBE_LABELS and rule_id in (None, inspection.SIGNALS[reason]):
+            label = inspection.EARLIER_PROBE_LABELS[reason]
+    fields = [level, name.hex(), label, evidence]
     if rule_id is not None:
         fields.append(rule_id)
     return scope + ":" + fingerprint(*fields)
@@ -132,11 +141,11 @@ def state(db, ident, value, level, rule_id):
     return result
 
 
-def change(db, ident, token, mark, actor):
+def change(db, ident, token, mark, actor, *, history_current=None):
     if actor not in ("gui", "cli", "mcp") or type(ident) is not int or type(mark) is not bool:
         raise ValueError("Invalid decision.")
     with db:
-        if not ledger.begin_verified(db)["valid"]:
+        if not ledger.begin_verified(db)["valid"] or (history_current and not history_current()):
             raise ValueError("Audit integrity check failed. Review activity before changing approvals.")
         rule = "rule_id" if ledger.has_rule_ids(db) else "NULL"
         row = db.execute(f"SELECT safety_key,level,{rule} FROM events WHERE id=?", (ident,)).fetchone()
@@ -166,7 +175,10 @@ def change(db, ident, token, mark, actor):
                         current.get("suppressed_observations", 0)))
             ledger.add(db, "mark_safe" if mark else "undo_safe", actor, event_id=ident,
                        finding=ledger.digest(value))
-        return state(db, ident, value, level, rule_id)
+        result = state(db, ident, value, level, rule_id)
+        if history_current and not history_current():
+            raise ValueError("Activity integrity changed. Reopen the history before changing approvals.")
+        return result
 
 
 def trail(db, value):
