@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Routine offline errors using disposable files and simulated device operations only."""
-from contextlib import ExitStack, nullcontext
+from contextlib import contextmanager, ExitStack, nullcontext
 import os
 from pathlib import Path
 import sys
@@ -149,6 +149,67 @@ class ScanModes(unittest.TestCase):
                     self.assertEqual(report["reviews"], int(kind == "review"))
                     self.assertEqual(report["gaps"], 1)
                     self.assertTrue(report["incomplete"])
+
+    def test_worker_receives_cancellation_before_volume_cleanup(self):
+        events = []
+
+        @contextmanager
+        def analyzer():
+            try:
+                yield self.info, None
+            except ValueError as error:
+                events.append(str(error))
+                raise
+            finally:
+                events.append("worker closed")
+
+        def open_volume(scope, key, *_):
+            scope.callback(events.append, "volume released")
+            return self.open_fixture(scope, key)
+
+        self.mount.side_effect = open_volume
+        with patch.object(recovery, "analyzer", side_effect=analyzer), \
+             patch.object(recovery.Walk, "walk", side_effect=ValueError("Cancelled")), \
+             self.assertRaisesRegex(ValueError, "Cancelled"):
+            self.run_mode("recovery")
+        self.assertEqual(events, ["Cancelled", "worker closed", "volume released"])
+
+    def test_failed_release_preserves_residual_content_and_the_original_error(self):
+        markers = []
+
+        def release():
+            raise OSError("Synthetic release failure")
+
+        def open_volume(scope, key, _mapped, _dev, folder):
+            marker = folder / "inert-control"
+            marker.write_bytes(b"preserve")
+            markers.append(marker)
+            scope.callback(release)
+            return self.open_fixture(scope, key)
+
+        self.mount.side_effect = open_volume
+        for mode in self.MODES:
+            with self.subTest(mode=mode):
+                with self.assertRaisesRegex(OSError, "Synthetic release failure"):
+                    self.run_mode(mode)
+                self.assertEqual(markers[-1].read_bytes(), b"preserve")
+        self.assertEqual(len(markers), 3)
+
+    def test_residual_content_after_apparent_success_blocks_completion(self):
+        markers = []
+
+        def open_volume(scope, key, _mapped, _dev, folder):
+            marker = folder / "inert-control"
+            marker.write_bytes(b"preserve")
+            markers.append(marker)
+            return self.open_fixture(scope, key)
+
+        self.mount.side_effect = open_volume
+        for mode in self.MODES:
+            with self.subTest(mode=mode):
+                with self.assertRaises(OSError):
+                    self.run_mode(mode)
+                self.assertEqual(markers[-1].read_bytes(), b"preserve")
 
 
 class WorkerReplies(unittest.TestCase):

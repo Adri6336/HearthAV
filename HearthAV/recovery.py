@@ -323,12 +323,30 @@ def unmount(target):
             time.sleep(0.5)
 
 
+@contextlib.contextmanager
+def _empty_on_exit(folder):
+    """Never traverse a mount point during cleanup or hide a failed release."""
+    try:
+        yield folder
+    except BaseException:
+        with contextlib.suppress(OSError):
+            folder.rmdir()
+        raise
+    else:
+        folder.rmdir()
+
+
+def scan_folder(scope, parent):
+    folder = Path(tempfile.mkdtemp(prefix="hearthav-", dir=parent))
+    return scope.enter_context(_empty_on_exit(folder))
+
+
 def mount(scope, key, path, dev, folder):
     checkpoint()
     require(not any((sysblock(dev) / "holders").iterdir()), "A recovery service claimed the device")
     target = folder / key
     target.mkdir(mode=0o700)
-    scope.callback(target.rmdir)
+    scope.enter_context(_empty_on_exit(target))
     fs, options = ("vfat", "ro,nosuid,nodev,noexec") if key == "esp" else (
         "ext4", "ro,noload,nosuid,nodev,noexec")
     try:
@@ -696,9 +714,7 @@ def session(args):
         stats = Walk(lambda fd, key: inspect(channel, fd, key))
         stats.track_definitions(info, workers)
         with contextlib.ExitStack() as scope:
-            # Never recursively delete this directory. A failed unmount leaves it intact.
-            folder = Path(tempfile.mkdtemp(prefix="hearthav-", dir="/run"))
-            scope.callback(folder.rmdir)
+            folder = scan_folder(scope, "/run")
             volumes = {}
             require(isolated_lvm() == policy, "Recovery policy changed during startup")
             for key, raw in request.items():
@@ -710,7 +726,7 @@ def session(args):
                         path, dev = lvm(scope, path, dev, args.lv)
                 volumes[key] = mount(scope, key, path, dev, folder)
             # Release worker-held descriptors before unmount even on timeout or cancellation.
-            scope.callback(workers.close)
+            scope.enter_context(workers.pop_all())
             for key, fd in volumes.items():
                 checkpoint()
                 notify("Scanning " + key + " read-only")

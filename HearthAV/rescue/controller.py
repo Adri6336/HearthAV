@@ -180,7 +180,7 @@ class Session:
                 if tuple(map(int, self.info["engine"].split(".")[:2])) < (1, 5):
                     self.stats.record("gaps", "engine", "ClamAV LTS lacks the 1.5 nested-layer review callback.")
                 self.send("scanning", scanner=self.info)
-                folder = Path(scope.enter_context(tempfile.TemporaryDirectory(dir="/run")))
+                folder = scan.scan_folder(scope, "/run")
                 fd = scan.mount(scope, "root", mapped, dev, folder)
                 scope.enter_context(workers.pop_all())
                 self.stats.run(fd)

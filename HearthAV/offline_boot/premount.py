@@ -12,7 +12,6 @@ import socket
 import stat
 import subprocess
 import sys
-import tempfile
 import termios
 import time
 import tty
@@ -350,8 +349,7 @@ def inspect(root, ui):
         ui.progress(stats.d)
         scan.require((path, dev) == verify_root(root), "Root device changed during startup")
         with contextlib.ExitStack() as scope:
-            folder = Path(tempfile.mkdtemp(dir=RUN))
-            scope.callback(folder.rmdir)
+            folder = scan.scan_folder(scope, RUN)
             mapped, number = scan.new_mapping(scope, dev)
             fd = scan.mount(scope, "root", mapped, number, folder)
             scope.enter_context(workers.pop_all())
