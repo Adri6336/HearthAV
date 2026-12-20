@@ -23,3 +23,29 @@ measurements separate the rendering and query cost from that verification.
 Synthetic fixtures can establish response shape, ordering and omission
 semantics. They cannot establish live scanner health or completeness of a
 real system's earlier history.
+
+### Baseline observations for I1–I7
+
+* With retained IDs 1, 3 and 4 and an explicitly recorded retention
+  deletion, both list and summary reported no gap while triage found one.
+  The MCP instructions described the upper bound as a stable list even
+  though another call can observe a different approval or retention set.
+* The live, 45-second-old, stopped, reloading, missing database, on-demand
+  and invalid-engine fixtures all displayed definitions within the age
+  limit. Both stale and stopped cases also reported process monitoring
+  enabled. None preserved the typed major trap count of two. A simulated
+  I/O exception from any one of guard, shield or inventory aborted the
+  complete coverage report.
+* The event-only journal raised a missing approvals table error.
+  With the recent window set to one, one result and two omitted older
+  rows produced a false truncation flag. A recorded response request
+  appeared without its retained expiration.
+* One ordinary signature ranked before a major trap alert, despite the
+  latter's immediate response guidance. The redacted event list repeated
+  the historical high-confidence wording.
+* With 6,000 distinct document groups and a limit of five, the renderer
+  requested 6,000 guidance strings. Nine runs of the grouping function
+  alone took a median of 39.98 ms of local process CPU. With 20,501
+  consecutive retained activities, one early response and 20,500
+  unrelated observations, the linkage function transferred 20,100 rows
+  into Python and returned no actions with truncation false.
