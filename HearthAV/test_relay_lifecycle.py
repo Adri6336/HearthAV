@@ -192,3 +192,23 @@ class IndependentWarnings(Relay):
                                            (True, "Sensitive system configuration changed")])
         self.assertEqual(cursor["platform_event"], NOW-3)
         self.assertEqual(cursor["change"], NOW-5)
+
+
+class Persistence(Relay):
+    def test_interrupted_publication_retries_without_leaking_cursor(self):
+        log = self.log()
+        log.emit("review", "first", "Fixture review")
+        notify.tick()
+        before = notify.CURSOR.read_bytes()
+        log.emit("match", "second", "Fixture match")
+        names = set(self.state.iterdir())
+        with patch.object(notify.os, "replace", side_effect=OSError("publication interrupted")):
+            with self.assertRaises(OSError):
+                notify.tick()
+        self.assertEqual(notify.CURSOR.read_bytes(), before)
+        self.assertEqual(set(self.state.iterdir()), names)
+        notify.tick()
+        notify.tick()
+        self.assertEqual(self.messages(), [(False, "New security activity")] + [(True, "Possible threat")] * 2)
+        self.assertEqual(notify.load(notify.CURSOR)["event_id"], 2)
+        self.assertEqual(notify.CURSOR.stat().st_mode & 0o777, 0o600)

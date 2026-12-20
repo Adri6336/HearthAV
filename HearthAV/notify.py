@@ -17,7 +17,7 @@ import stat
 import subprocess
 import tempfile
 import time
-from contextlib import closing
+from contextlib import closing, suppress
 
 STATE = Path.home()/".local/state/hearthav"
 GUARD = Path("/run/hearthav-guard/health.json")
@@ -470,8 +470,20 @@ def tick():
                 cursor["unreadable"] = now
     if cursor != saved:
         with tempfile.NamedTemporaryFile(mode="w", dir=STATE, delete=False) as f:
-            json.dump(cursor, f)
-        os.replace(f.name, CURSOR)
+            original = os.fstat(f.fileno())
+            try:
+                json.dump(cursor, f)
+                f.close()
+                if not os.path.samestat(original, os.lstat(f.name)):
+                    raise OSError("Relay cursor changed before publication")
+                os.replace(f.name, CURSOR)
+            except BaseException:
+                # Remove only our unpublished cursor. Preserve the previous
+                # progress and retry delivery after the next healthy poll.
+                with suppress(OSError):
+                    if os.path.samestat(original, os.lstat(f.name)):
+                        os.unlink(f.name)
+                raise
 
 
 def status_watch():
