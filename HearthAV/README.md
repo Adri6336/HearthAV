@@ -44,6 +44,8 @@ Background checks watch the Quick scan folders for new or changed files. They al
 
 When a background scan takes more than a quarter of a second, the full monitor can check a newly arrived file up to 512 KiB alongside it. Both checks share the same loaded signatures. If available memory is low or unknown, the file stays in the regular queue. A file can still open before checking finishes. Keep unexpected downloads closed while you review them.
 
+**Manual scans and scanner tests load another copy of the threat list.** To keep a running monitor available, HearthAV can decline a second scan when memory is low. No files were checked by that request. Let startup finish, close other applications or ask your administrator to check the memory limit, then retry. The [portable guide](PORTABLE.md#run-the-desktop-or-monitor) explains the estimates.
+
 Check **Activity** even if you missed a desktop alert. The sign-in monitor records findings before requesting a notification. If the desktop rejects a request, a new unsuppressed observation can try again after five seconds. A successful request cannot tell HearthAV whether you saw the warning.
 
 Native setup can create decoy files in your home even if sign-in checks are off. The monitor can also open a Unix socket and an IPv4 loopback listener. Check `hearthav decoy status` for coverage. Stop the monitor before using `hearthav decoy provision` to create missing traps or `hearthav decoy retire PATH` to register an already retired credential file as a trap. SteamOS skips these traps.
