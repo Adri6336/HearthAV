@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Explicit, hash-bound isolation of a single file on the same filesystem."""
-from contextlib import closing, contextmanager, suppress
+from contextlib import closing, contextmanager, ExitStack, suppress
 import ctypes
 import errno
 import json
@@ -487,7 +487,13 @@ def held(key, proof):
         raise ValueError("Quarantine item unavailable. Check the original mount and ID.")
     if not proof:
         raise ValueError("Missing quarantine proof. Leave isolated for manual review.")
-    with regular(box / "payload") as fd:
+    with ExitStack() as stack:
+        try:
+            fd = stack.enter_context(regular(box / "payload"))
+        except FileNotFoundError as exc:
+            # A preparation or interrupted restore can leave only its record.
+            raise FileNotFoundError(errno.ENOENT, "File unavailable in quarantine. Keep it closed. "
+                                    "Check the original location and local activity.") from exc
         ident = mount(fd)
         if profile is not None and profile != ident:
             raise ValueError(mountpolicy.UNSAFE)

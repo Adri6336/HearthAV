@@ -438,3 +438,72 @@ class Quarantine(Storage):
         self.assertEqual(record.read_bytes(), b"altered")
         self.assert_proofs(1)
         self.round_trip(remaining=1)
+
+    def test_full_after_isolation_keeps_recoverable_copy_and_never_overwrites_a_new_file(self):
+        with self.fail_records("quarantined", "quarantine_failed"), self.assertRaisesRegex(RuntimeError, "moved"):
+            vault.isolate(self.path, self.sha)
+        self.assertFalse(self.path.exists())
+        [(key, _)] = vault.items()
+        box = vault.VAULT / key
+        self.assert_private_box(box)
+        payload = box / "payload"
+        self.assertEqual(payload.read_bytes(), b"inert")
+        self.assertTrue(os.path.samestat(self.original, payload.stat()))
+        self.assertEqual(stat.S_IMODE(payload.stat().st_mode), 0o400)
+        self.assert_proofs(1)
+        self.path.write_bytes(b"new document")
+        with self.assertRaises(FileExistsError):
+            vault.restore(key)
+        self.assertEqual(self.path.read_bytes(), b"new document")
+        self.assertEqual(payload.read_bytes(), b"inert")
+        self.assert_proofs(1)
+        self.path.rename(self.home / "other")
+        self.assertEqual(vault.restore(key), self.path)
+        self.assert_home()
+        self.assert_proofs(0)
+
+    def test_restore_start_failure_preserves_private_payload_until_retry(self):
+        key = vault.isolate(self.path, self.sha)
+        with self.fail_records("restore_requested"), self.assertRaises(sqlite3.OperationalError):
+            vault.restore(key)
+        self.assertFalse(self.path.exists())
+        self.assert_proofs(1)
+        self.assert_private_box(vault.VAULT / key)
+        payload = vault.VAULT / key / "payload"
+        self.assertEqual(payload.read_bytes(), b"inert")
+        self.assertEqual(stat.S_IMODE(payload.stat().st_mode), 0o400)
+        self.assertEqual(vault.restore(key), self.path)
+        self.assert_home()
+        self.assert_proofs(0)
+
+    def test_full_after_restore_keeps_the_returned_file_and_explains_missing_item_on_retry(self):
+        key = vault.isolate(self.path, self.sha)
+        with self.fail_records("restored", "restore_failed"), self.assertRaisesRegex(RuntimeError, "left quarantine"):
+            vault.restore(key)
+        self.assert_home()
+        self.assert_proofs(1)
+        self.assert_private_box(vault.VAULT / key)
+        self.assertFalse(list(vault.items()))
+        with self.assertRaises(FileNotFoundError) as caught:
+            vault.restore(key)
+        self.assertEqual(caught.exception.errno, errno.ENOENT)
+        self.assertIn("original location", str(caught.exception))
+        self.assertNotIn(str(self.home), str(caught.exception))
+        self.assert_home()
+        self.assert_proofs(1)
+        self.round_trip(remaining=1)
+
+    def test_missing_destination_does_not_report_an_absent_quarantine_file(self):
+        key = vault.isolate(self.path, self.sha)
+        missing = FileNotFoundError(errno.ENOENT, "destination missing")
+        with patch.object(vault, "move_once", side_effect=missing), self.assertRaises(FileNotFoundError) as caught:
+            vault.restore(key)
+        self.assertIs(caught.exception, missing)
+        self.assert_proofs(1)
+        self.assertEqual(vault.restore(key), self.path)
+        self.assert_home()
+        self.assert_proofs(0)
+
+
+if __name__ == "__main__":
+    unittest.main()
