@@ -345,7 +345,11 @@ def create(overlay=None, background=None, lost=None):
         inspector = Inspector(Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD), Drawer(overlay), GLib.idle_add,
                               lambda: Gdk.selection_owner_get(Gdk.SELECTION_CLIPBOARD),
                               window=overlay.get_toplevel() if overlay else None)
-    inspector.enable(lost)
+    try:
+        inspector.enable(lost)
+    except OSError:
+        inspector.drawer.destroy()
+        raise
     return inspector
 
 

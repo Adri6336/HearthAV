@@ -162,7 +162,7 @@ class Transfer:
 
 class Clipboard(Connection):
     def __init__(self):
-        super().__init__()
+        # Connection closes the whole instance if the handshake fails.
         self.offers = {}
         self.sources = {}
         self.transfers = set()
@@ -170,6 +170,7 @@ class Clipboard(Connection):
         self.next_id = DEVICE + 1
         self.reusable = []
         self.initial = True
+        super().__init__()
 
     def allocate(self):
         if self.reusable:
@@ -183,13 +184,17 @@ class Clipboard(Connection):
         if not manager:
             self.close()
             raise OSError("No Wayland data control")
-        for obj, key in ((SEAT, "wl_seat"), (MANAGER, manager)):
-            self.send(REGISTRY, 0, uint(self.globals[key]) + string(key) + uint(1, obj))
-        self.send(MANAGER, 1, uint(DEVICE, SEAT))
-        # Complete the initial selection snapshot without reading its text.
-        self.initial = self.allocate()
-        self.send(DISPLAY, 0, uint(self.initial))
-        self.watch = GLib.io_add_watch(self.sock.fileno(), GLib.PRIORITY_DEFAULT, IN, self.ready)
+        try:
+            for obj, key in ((SEAT, "wl_seat"), (MANAGER, manager)):
+                self.send(REGISTRY, 0, uint(self.globals[key]) + string(key) + uint(1, obj))
+            self.send(MANAGER, 1, uint(DEVICE, SEAT))
+            # Complete the initial selection snapshot without reading its text.
+            self.initial = self.allocate()
+            self.send(DISPLAY, 0, uint(self.initial))
+            self.watch = GLib.io_add_watch(self.sock.fileno(), GLib.PRIORITY_DEFAULT, IN, self.ready)
+        except OSError:
+            self.close()
+            raise
 
     def close(self):
         if self.watch:

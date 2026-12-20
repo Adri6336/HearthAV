@@ -67,14 +67,19 @@ def anchor(window):
     try:
         gi.require_version("GtkLayerShell", "0.1")
         from gi.repository import GtkLayerShell as layer
-    except (ImportError, ValueError):
-        return
-    if not layer.is_supported():
+        # Older typelibs can load without the keyboard API. Check the full
+        # interface before converting the window to a layer surface.
+        if not layer.is_supported() or not all(callable(getattr(layer, name, None)) for name in
+                ("init_for_window", "set_layer", "set_keyboard_mode", "set_anchor", "set_margin")):
+            return
+        overlay, keyboard = layer.Layer.OVERLAY, layer.KeyboardMode.NONE
+        edges = ((layer.Edge.TOP, 42), (layer.Edge.RIGHT, 16))
+    except (ImportError, ValueError, AttributeError):
         return
     layer.init_for_window(window)
-    layer.set_layer(window, layer.Layer.OVERLAY)
-    layer.set_keyboard_mode(window, layer.KeyboardMode.NONE)
-    for edge, margin in ((layer.Edge.TOP, 42), (layer.Edge.RIGHT, 16)):
+    layer.set_layer(window, overlay)
+    layer.set_keyboard_mode(window, keyboard)
+    for edge, margin in edges:
         layer.set_anchor(window, edge, True)
         layer.set_margin(window, edge, margin)
 

@@ -145,6 +145,28 @@ class DataControl(unittest.TestCase):
             clip.subscribe(self.changed, self.lost)
         self.assertEqual(len(self.outbound), 2)
 
+    def test_failed_registry_handshake_closes_socket_and_preserves_error(self):
+        for method in (self.socket.connect, self.socket.recvmsg):
+            with self.subTest(method=method), patch.dict(os.environ, WAYLAND_DISPLAY="/fake/display"), \
+                    patch.object(wl.socket, "socket", return_value=self.socket):
+                self.socket.reset_mock(side_effect=True)
+                self.socket.sendmsg.side_effect = lambda packets, _: len(packets[0])
+                method.side_effect = OSError("connection unavailable")
+                with self.assertRaisesRegex(OSError, "connection unavailable"):
+                    wl.Clipboard()
+                self.socket.close.assert_called_once_with()
+
+    def test_disconnect_before_subscribe_allows_foreground_fallback(self):
+        clip = self.connection(wl.MANAGERS[1])
+        self.socket.sendmsg.side_effect = OSError("seat unavailable")
+        import bash_drawer
+        with patch.object(bash_drawer, "Drawer") as panel, self.assertRaisesRegex(OSError, "seat unavailable"):
+            bash_inspector.create(background=clip, lost=self.lost)
+        panel.return_value.destroy.assert_called_once_with()
+        self.socket.close.assert_called_once_with()
+        self.assertIsNone(clip.watch)
+        self.lost.assert_not_called()
+
 
 class Gnome(unittest.TestCase):
     def test_console_reuses_log_for_opt_out_check(self):

@@ -3,6 +3,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
+import gi.repository
 import bash_drawer as drawer
 
 
@@ -62,3 +63,16 @@ class DrawerMotion(unittest.TestCase):
             self.assertFalse(self.tick(0))
         self.window.move.assert_called_with(590, 42)
         self.assertIsNone(self.panel.animation)
+
+    def test_optional_layer_needs_keyboard_support_before_taking_window(self):
+        layer = Mock()
+        layer.is_supported.return_value = True
+        with patch.object(drawer.gi, "require_version"), \
+                patch.dict(gi.repository.__dict__, GtkLayerShell=layer):
+            layer.set_keyboard_mode = None
+            drawer.anchor(self.window)
+            layer.init_for_window.assert_not_called()
+            layer.set_keyboard_mode = Mock()
+            drawer.anchor(self.window)
+            layer.init_for_window.assert_called_once_with(self.window)
+            layer.set_keyboard_mode.assert_called_once_with(self.window, layer.KeyboardMode.NONE)
