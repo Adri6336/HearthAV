@@ -43,3 +43,7 @@ Injecting a single queue error while refreshing a cached file counted a gap but 
 ### BR3 follow-up
 
 A declared broad site grant plus cookie access was independently readable in a fabricated manifest whose script-list field was incomplete. The observer preserved the file scan but lost the review. Four non-string or incomplete list variants instead reported full coverage. A valid-format legacy checkpoint containing the ordinary metadata hash for such an incomplete manifest prevented later checks from revisiting it. Require both a coverage gap and any independently established broad-permission review. Reassess eligible loose manifests on a forced refresh, preserve the partial marker and avoid repeating a previously reported review for unchanged content.
+
+### BR4 delivery and recovery controls
+
+A disconnected synthetic native sink raised an uncaught broken-pipe exception. A sink accepting only the first eight bytes returned success for a truncated reply. A local update attempt with the previous list absent failed safely but its generic error did not mention restoring the generation checkpoint. Keep the fixed request and response schema. Return failure for incomplete delivery, omit internal error paths and direct administrators to restore a known-current checkpoint when the existing one is missing or corrupt. No change to signature validation, accepted authorities, generation or freshness policy.
