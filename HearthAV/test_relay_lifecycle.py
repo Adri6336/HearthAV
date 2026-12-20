@@ -212,3 +212,104 @@ class Persistence(Relay):
         self.assertEqual(self.messages(), [(False, "New security activity")] + [(True, "Possible threat")] * 2)
         self.assertEqual(notify.load(notify.CURSOR)["event_id"], 2)
         self.assertEqual(notify.CURSOR.stat().st_mode & 0o777, 0o600)
+
+
+class Histories(Relay):
+    def replace(self, log):
+        log.close()
+        self.history.rename(self.state / "previous.sqlite")
+        return self.log()
+
+    def test_collector_restart_keeps_progress_and_catches_new_activity(self):
+        first = self.log()
+        first.emit("match", "first", "Fixture match")
+        notify.tick()
+        first.close()
+        same = self.log()
+        with patch.object(notify.os, "replace", side_effect=AssertionError("idle cursor rewrite")):
+            notify.tick()
+        same.emit("review", "second", "Fixture review")
+        notify.tick()
+        notify.tick()
+        self.assertEqual(self.messages(), [(True, "Possible threat"), (False, "New security activity")])
+
+    def replacement(self, before, after):
+        first = self.log()
+        self.health["last_incident"] = {"time": NOW-50}
+        for i in range(before):
+            first.emit("review", str(i), "Fixture review")
+        notify.tick()
+        second = self.replace(first)
+        second.emit("match", "new", "Fixture match")
+        for i in range(after-1):
+            second.emit("review", str(i), "Fixture review")
+        self.send.reset_mock()
+        notify.tick()
+        notify.tick()
+        self.assertEqual(self.messages(), [(True, "Possible threat")])
+        cursor = notify.load(notify.CURSOR)
+        self.assertEqual(cursor["event_id"], after)
+        self.assertEqual(cursor["incident"], NOW-50)
+
+    def test_reused_ids_after_recovery(self):
+        self.replacement(1, 1)
+
+    def test_shorter_history_after_recovery(self):
+        self.replacement(3, 1)
+
+    def test_longer_history_after_recovery_includes_low_ids(self):
+        self.replacement(2, 3)
+
+    def test_legacy_cursor_is_migrated_once_without_repeating_a_response(self):
+        log = self.log()
+        log.emit("review", "first", "Private review")
+        log.emit("match", "second", "Private match")
+        events.save("relay.json", dict(event_id=2, response_id=2))
+        events.save("status.json", dict(self.status, request_id=2, protections={"auto_quarantine": True}))
+        notify.tick()
+        notify.tick()
+        self.assertEqual(self.messages(), [(True, "Possible threat")])
+        self.assertIn("retained", self.send.call_args.args[2].lower())
+        cursor = notify.load(notify.CURSOR)
+        self.assertEqual((cursor["event_id"], cursor["response_id"]), (2, 2))
+
+    def test_changed_identity_during_read_does_not_acknowledge(self):
+        self.log().emit("match", "document", "Fixture match")
+        identity = notify.history_identity()
+        with patch.object(notify, "history_identity", side_effect=[identity, [0, 0]]):
+            notify.tick()
+        self.assertEqual(self.messages(), [(True, "Detection history unavailable")])
+        self.assertNotIn("event_id", notify.load(notify.CURSOR))
+        notify.tick()
+        notify.tick()
+        self.assertEqual(self.messages()[1:], [(True, "Possible threat")])
+
+    def test_failed_replacement_delivery_does_not_mix_histories(self):
+        first = self.log()
+        first.emit("review", "document", "Fixture review")
+        notify.tick()
+        original = notify.load(notify.CURSOR)
+        second = self.replace(first)
+        second.emit("match", "new", "Fixture match")
+        self.send.return_value = False
+        notify.tick()
+        self.assertEqual(notify.load(notify.CURSOR), original)
+        self.send.return_value = True
+        notify.tick()
+        notify.tick()
+        self.assertEqual(self.messages()[1:], [(True, "Possible threat")] * 2)
+
+    def test_private_state_required_again_after_open(self):
+        log = self.log()
+        log.emit("review", "document", "Fixture review")
+        notify.tick()
+        log.emit("match", "document", "Fixture match")
+        # Keep the outer temporary home private for the entire test.
+        self.state.chmod(0o755)
+        try:
+            notify.tick()
+            self.assertEqual(notify.load(notify.CURSOR)["event_id"], 1)
+        finally:
+            self.state.chmod(0o700)
+        notify.tick()
+        self.assertEqual(self.messages()[1:], [(True, "Detection history unavailable"), (True, "Possible threat")])

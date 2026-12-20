@@ -17,7 +17,7 @@ import stat
 import subprocess
 import tempfile
 import time
-from contextlib import closing, suppress
+from contextlib import closing, contextmanager, suppress
 
 STATE = Path.home()/".local/state/hearthav"
 GUARD = Path("/run/hearthav-guard/health.json")
@@ -249,40 +249,67 @@ def finding_summary(db, after, verified):
                   FROM events e WHERE id>? AND level!='limit'{approved}""", (*labels, after)).fetchone()
 
 
-def findings(cursor, *, verified=True):
-    dbpath = STATE/"history.sqlite"
-    for suffix in ("", "-wal", "-shm", "-journal"):
-        try:
-            info = dbpath.with_name(dbpath.name + suffix).lstat()
-        except FileNotFoundError:
-            if suffix:
-                continue
-            raise
-        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
-                info.st_uid != os.getuid() or info.st_mode & 0o077):
-            raise ValueError()
+def private_file(path):
+    info = path.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+            info.st_uid != os.getuid() or info.st_mode & 0o077):
+        raise ValueError("Expected a private history file")
+    return info
+
+
+def history_identity():
+    folder = STATE.lstat()
+    if not stat.S_ISDIR(folder.st_mode) or folder.st_uid != os.getuid() or folder.st_mode & 0o077:
+        raise ValueError("Expected a private history directory")
+    info = private_file(STATE / "history.sqlite")
+    # SQLite appends and checkpoints modify timestamps on an existing history.
+    # The file identity scopes progress only. It never establishes trust.
+    return [info.st_dev, info.st_ino]
+
+
+@contextmanager
+def history_snapshot():
+    dbpath = STATE / "history.sqlite"
+    identity = history_identity()
+    for suffix in ("-wal", "-shm", "-journal"):
+        with suppress(FileNotFoundError):
+            private_file(dbpath.with_name(dbpath.name + suffix))
     with closing(sqlite3.connect(dbpath.as_uri()+"?mode=ro", uri=True, timeout=1)) as db:
         db.execute("PRAGMA trusted_schema=OFF")
         db.execute("PRAGMA query_only=ON")
         db.execute("BEGIN")
+        yield db, identity
+        if identity != history_identity():
+            raise ValueError("History changed during read")
+
+
+def findings(cursor, *, verified=True):
+    previous = number(cursor, "event_id")
+    migrating = previous and "event_history" not in cursor
+    with history_snapshot() as (db, identity):
         last = db.execute("SELECT coalesce(max(id),0) FROM events").fetchone()[0]
-        after = number(cursor, "event_id")
+        after = previous if identity == cursor.get("event_history") else 0
         if after > last:
             raise ValueError()
-        if last == after:
+        if last == after and previous == after:
             return
         count, major_trap, match, review = finding_summary(db, after, verified)
     critical = bool(match or major_trap)
+    # An old numeric cursor cannot identify its database. Coalesce retained
+    # unresolved records into one labeled notice at the highest severity.
+    prefix = "Review retained and new activity after updating HearthAV. " if migrating else ""
     if major_trap:
         from deception import MAJOR_NOTICE
-        if send(True, "Major intrusion alert", MAJOR_NOTICE):
-            cursor["event_id"] = last
-    elif MANAGED and verified and not critical and review and review_notice():
-        cursor["event_id"] = last
-    elif not count or send(critical, "Possible threat" if critical else "New security activity",
-                          "Keep the file closed. Open Activity to review the warning." if critical else
-                          "Open Activity in HearthAV to see what happened."):
-        cursor["event_id"] = last
+        delivered = send(True, "Major intrusion alert", prefix + MAJOR_NOTICE)
+    elif MANAGED and verified and not migrating and not critical and review and review_notice():
+        delivered = True
+    else:
+        body = ("Keep the file closed. Open Activity to review the warning." if critical else
+                "Open Activity in HearthAV to see what happened.")
+        delivered = not count or send(critical, "Possible threat" if critical else "New security activity",
+                                      prefix + body)
+    if delivered:
+        cursor.update(event_id=last, event_history=identity)
 
 
 job = None
