@@ -20,7 +20,9 @@ Use one installation method. Guided setup manages its own settings and receipt. 
    (cd "$out/core" && sha256sum -c usr/share/doc/hearthav-core/SHA256SUMS)
    ```
 
-2. In the test guest, sign in as the intended account and check that its private `~/Downloads` directory exists. Preview the installation from the directory containing the new installer.
+2. In the test guest, sign in as the intended account and check that its private `~/Downloads` directory exists. If readable, check `cat /sys/kernel/security/lsm` for a separate `bpf` entry. Without it, leave Wall off and try `--unified --wall off --gate shadow` for Gate alone. Guided setup leaves the boot configuration unchanged. With SELinux enforcing, guided setup leaves the firewall to Linux and permits at most observation for Wall. The administrator step rechecks the live kernel even if the unprivileged preview cannot read these settings.
+
+   On a supported kernel, preview both defenses from the directory containing the new installer.
 
    ```sh
    sh HearthAV-Setup.run --check --unified --wall shadow --gate shadow

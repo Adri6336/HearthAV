@@ -58,6 +58,16 @@ def installation(legacy=False):
 
 
 class Upgrade(unittest.TestCase):
+    def test_wall_preview_reads_kernel_without_assuming_unreadable_means_off(self):
+        for config, modes, warn in ((["landlock,bpf", FileNotFoundError()], core.WALL_MODES, False),
+                                    (["landlock,apparmor"], ("off",), True),
+                                    (["landlock,bpf", "1"], ("off", "shadow"), True),
+                                    ([PermissionError(), FileNotFoundError()], core.WALL_MODES, True)):
+            with self.subTest(config=config), patch.object(Path, "read_text", side_effect=config):
+                allowed, note = setup.wall_options()
+                self.assertEqual(allowed, modes)
+                self.assertEqual(bool(note), warn)
+
     def test_installation_pins_both_accounts_the_unit_and_per_account_policy(self):
         self.assertEqual(core.FILES[-1], core.USERS)
         self.assertIn(core.SYSTEM/core.GATE, core.FILES)

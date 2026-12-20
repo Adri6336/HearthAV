@@ -161,7 +161,8 @@ class Wizard:
             self.button("Cancel", None)
         return self.ask(draw)
 
-    def configure(self, name, steam, available, options, can_pin, installed, had_core, *, advice=None):
+    def configure(self, name, steam, available, options, can_pin, installed, had_core, *,
+                  advice=None, wall_support=None):
         def draw():
             self.page("Choose your protection", "OPTIONS")
             self.body.add(label(name + "   •   " + ("Close HearthAV before updating." if installed
@@ -217,10 +218,16 @@ class Wizard:
                     choices.add(label(description, "sub"))
                     return menu
 
-                wall = defense("HearthWall", options.wall, (("off", "Off"), ("shadow", "Observe only"),
-                               ("autonomous", "Automatic limits")),
+                modes = {"off": "Off", "shadow": "Observe only", "autonomous": "Automatic limits"}
+                allowed, note = wall_support or (tuple(modes), None)
+                # Keep a previous selection visible until the user explicitly
+                # changes it. A different boot must not silently disable policy.
+                visible = [(mode, caption if mode in allowed else caption + " (unavailable)")
+                           for mode, caption in modes.items() if mode in allowed or mode == options.wall]
+                wall = defense("HearthWall", options.wall, visible, note or
                                "Checks unusual connections on supported kernels. Limits require a confirmed "
                                "blocking profile in Network.")
+                wall.set_sensitive(len(visible) > 1)
                 gate = defense("HearthGate", options.gate, (("off", "Off"), ("shadow", "Observe only"),
                                ("enforce", "Check and block")),
                                "Checks programs launched directly from ~/Downloads. Subfolders and files "

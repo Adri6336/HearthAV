@@ -468,6 +468,16 @@ class Install(unittest.TestCase):
         self.assertIn("No changes made", out.getvalue())
         self.assertEqual(list(self.home.iterdir()), [])
 
+    def test_unavailable_wall_mode_stops_before_package_or_service_work(self):
+        setup.supported.return_value = True
+        self.args.wall = "shadow"
+        self.args.check = True
+        with patch.object(setup, "wall_options", return_value=(("off",), "Inactive BPF LSM")):
+            with self.assertRaisesRegex(ValueError, "Inactive BPF LSM"):
+                setup.main(self.guide, self.args)
+        setup.native_plan.assert_not_called()
+        self.assertEqual(list(self.home.iterdir()), [])
+
     def test_unified_recommended_and_existing_choices_preserved(self):
         setup.supported.return_value = True
         self.guide.wizard = True

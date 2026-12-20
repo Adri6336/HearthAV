@@ -546,6 +546,29 @@ def supported(kind):
             and Path("/sys/fs/cgroup/cgroup.controllers").exists())
 
 
+def wall_options():
+    """Preview only. The privileged transaction checks the live kernel again."""
+    uncertain = False
+    try:
+        lsms = Path("/sys/kernel/security/lsm").read_text(encoding="ascii").strip()
+        if lsms and "bpf" not in lsms.split(","):
+            return ("off",), ("HearthWall needs BPF LSM, which is inactive on this boot. "
+                              "Choose Off for HearthWall. HearthGate can run separately.")
+        uncertain = not lsms
+    except (OSError, UnicodeError):
+        uncertain = True
+    try:
+        if Path("/sys/fs/selinux/enforce").read_text(encoding="ascii").strip() == "1":
+            return ("off", "shadow"), ("Linux manages the firewall while SELinux is enforcing. "
+                                      "For HearthWall, choose Off or Observe only.")
+    except FileNotFoundError:
+        pass
+    except (OSError, UnicodeError):
+        uncertain = True
+    return core.WALL_MODES, ("Administrator setup will check BPF LSM and firewall support."
+                             if uncertain else None)
+
+
 def admin_core(guide, enable, wall="off", gate="off"):
     action = "install" if enable else "remove"
     guide.step("Starting the unified core…" if enable else "Removing the unified core…")
@@ -1006,15 +1029,22 @@ def main(guide, args):
             note += " The optional sign-in service file stays under ~/.config/systemd/user."
         notes.append(note)
     advice = "\n".join(notes) or None
+    wall_support = wall_options() if available else None
     if graphical:
         if not guide.configure(name, steam_os, available, options, can_pin, installed, before.unified,
-                               advice=advice):
+                               advice=advice, wall_support=wall_support):
             return
     elif guide.ui and available:
         selected = guide.edition(options)
         if selected is None:
             return
         options = selected
+    if options.unified and options.wall != "off" and wall_support:
+        allowed, note = wall_support
+        if options.wall not in allowed:
+            raise ValueError(note)
+        if note and not graphical:
+            advice = "\n".join(filter(None, (advice, note)))
     if options.gate != "off":
         folder = Path.home()/"Downloads"
         try:

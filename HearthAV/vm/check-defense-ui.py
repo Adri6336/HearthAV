@@ -23,7 +23,7 @@ def settle():
     loop.run()
 
 
-def check(options, available, choice, *, installed=False, picture=None):
+def check(options, available, choice, *, installed=False, picture=None, wall_support=None):
     wizard = Wizard()
     wizard.step = lambda text: None
 
@@ -48,7 +48,13 @@ def check(options, available, choice, *, installed=False, picture=None):
             full.set_active(True)
             assert section.get_sensitive()
             section.set_expanded(True)
-            assert menus["HearthWall"].set_active_id("autonomous")
+            if wall_support:
+                assert not menus["HearthWall"].set_active_id("autonomous")
+                assert any(isinstance(w, Gtk.Label) and wall_support[1] in w.get_text() for w in items)
+                assert menus["HearthWall"].get_sensitive() == (options.wall != "off")
+                assert menus["HearthWall"].set_active_id("off")
+            else:
+                assert menus["HearthWall"].set_active_id("autonomous")
             assert menus["HearthGate"].set_active_id("enforce")
             settle()
             for menu in menus.values():
@@ -69,11 +75,13 @@ def check(options, available, choice, *, installed=False, picture=None):
 
     wizard.ask = use_page
     before = vars(options).copy()
-    answer = wizard.configure("Test desktop", False, available, options, True, installed, installed)
+    answer = wizard.configure("Test desktop", False, available, options, True, installed, installed,
+                              wall_support=wall_support)
     if choice == "cancel":
         assert answer is None and vars(options) == before
     elif choice == "unified":
-        assert answer is True and options.unified and (options.wall, options.gate) == ("autonomous", "enforce")
+        assert answer is True and options.unified and options.gate == "enforce"
+        assert options.wall == ("off" if wall_support else "autonomous")
     else:
         assert answer is True and not options.unified and (options.wall, options.gate) == ("off", "off")
     wizard.window.destroy()
@@ -88,4 +96,7 @@ if __name__ == "__main__":
     check(Options(False, False), True, "unified")
     check(Options(True, True, False, "shadow", "enforce"), True, "cancel", installed=True)
     check(Options(False, False), False, "scanner")
+    inactive = (("off",), "HearthWall needs BPF LSM, which is inactive on this boot.")
+    check(Options(True, True), True, "unified", wall_support=inactive)
+    check(Options(True, True, False, "shadow", "shadow"), True, "unified", installed=True, wall_support=inactive)
     print("GTK defense choices, defaults, updates, scanner-only and cancellation passed")
