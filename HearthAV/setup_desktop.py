@@ -584,43 +584,87 @@ def write_new_entry(path, data, *, executable=False):
             raise
 
 
+def watch_state_matches(*, enabled):
+    """Evidence for restoring an interrupted stop, never authority to replace a file."""
+    try:
+        reply = subprocess.check_output(
+            [SYSTEMCTL, "--user", "--no-pager", "show", "--all", "-p",
+             "Id,LoadState,UnitFileState,ActiveState,FragmentPath,DropInPaths", UNIT],
+            timeout=5, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    expected = {b"Id=" + UNIT.encode(), b"LoadState=loaded", b"FragmentPath=" + os.fsencode(unit_path()),
+                b"DropInPaths=", b"UnitFileState=enabled" if enabled else b"UnitFileState=disabled",
+                b"ActiveState=active" if enabled else b"ActiveState=inactive"}
+    fields = reply.splitlines()
+    return len(fields) == len(expected) and set(fields) == expected
+
+
+def running_watch():
+    """Accept only a current scanner report matching the user service process."""
+    from scanner import current_definitions
+    status = Path.home()/".local/state/hearthav-desktop/status.json"
+    try:
+        data = json.loads(guard.read_file(status, 1024*1024, os.getuid(), 0o600))
+    except (FileNotFoundError, ValueError, RecursionError):
+        return None
+    if (isinstance(data, dict) and data.get("phase") == "Monitoring" and data.get("engine")
+            and all(type(data.get(key)) is int and data[key] > 0 for key in ("pid", "signatures", "database"))
+            and current_definitions(data.get("db_time"))
+            and guard.fresh(data, "updated", 30, time.time())):
+        pid = subprocess.check_output([SYSTEMCTL, "--user", "show", "-p", "MainPID",
+                                       "--value", UNIT], timeout=10)
+        if int(pid) == data["pid"]:
+            return data
+    return None
+
+
+def enable_watch(problem):
+    run([SYSTEMCTL, "--user", "enable", "--now", UNIT], problem)
+    for _ in range(120):
+        if running_watch():
+            return
+        time.sleep(1)
+    raise ValueError("Background checks didn’t start. Close any running copy of HearthAV and try again.")
+
+
 def watch(enable, *, version=None):
     unit = unit_path()
-    problem = "Couldn’t change background checks. Sign in to your desktop and run setup again."
+    problem = "Couldn’t change background checks. Check Advanced and run setup again from your desktop."
     if version is not None and version not in WATCH_VERSIONS:
         raise ValueError("Unknown background service version.")
     if enable:
-        from scanner import current_definitions
         check_folder(unit.parent)
         unit.parent.mkdir(parents=True, exist_ok=True)
         write_new_entry(unit, (WATCH if version is None else version).encode())
         run([SYSTEMCTL, "--user", "daemon-reload"], problem)
-        run([SYSTEMCTL, "--user", "enable", "--now", UNIT], problem)
-        # Wait for the actual scanner, not just a successful service start.
-        status = Path.home()/".local/state/hearthav-desktop/status.json"
-        for _ in range(120):
-            try:
-                data = json.loads(guard.read_file(status, 1024*1024, os.getuid(), 0o600))
-            except (FileNotFoundError, ValueError, RecursionError):
-                data = None  # An old status can be replaced by the first new report.
-            if (isinstance(data, dict) and data.get("phase") == "Monitoring" and data.get("engine")
-                    and all(type(data.get(key)) is int and data[key] > 0 for key in ("pid", "signatures", "database"))
-                    and current_definitions(data.get("db_time"))
-                    and guard.fresh(data, "updated", 30, time.time())):
-                pid = subprocess.check_output([SYSTEMCTL, "--user", "show", "-p", "MainPID",
-                                               "--value", UNIT], timeout=10)
-                if int(pid) == data["pid"]:
-                    return
-            time.sleep(1)
-        raise ValueError("Background checks didn’t start. Close any running copy of HearthAV and try again.")
-    elif os.path.lexists(unit):
+        enable_watch(problem)
+    elif version is not None or os.path.lexists(unit):
         expected = WATCH_VERSIONS if version is None else (version,)
         original = option_identity(unit, expected)
-        run([SYSTEMCTL, "--user", "disable", "--now", UNIT], problem)
+        was_running = version is not None and watch_state_matches(enabled=True)
         if option_identity(unit, expected) != original:
             raise ValueError("The background service changed. Review it before continuing.")
-        unit.unlink()
-        run([SYSTEMCTL, "--user", "daemon-reload"], problem)
+        try:
+            run([SYSTEMCTL, "--user", "disable", "--now", UNIT], problem)
+            if option_identity(unit, expected) != original:
+                raise ValueError("The background service changed. Review it before continuing.")
+            unit.unlink()
+        except BaseException as exc:
+            # --now can fail after changing both states. Never recreate a file
+            # that disappeared independently or start a service on partial evidence.
+            if (was_running and watch_state_matches(enabled=False) and os.path.lexists(unit)
+                    and option_identity(unit, expected) == original):
+                enable_watch("Couldn’t restore background checks. Check Advanced and run setup again.")
+                raise ValueError("The service change failed. The previous background checks restarted.") from exc
+            raise
+        try:
+            run([SYSTEMCTL, "--user", "daemon-reload"], problem)
+        except BaseException:
+            # Here setup itself removed the exact file. Restore its previous bytes.
+            if version is not None and not os.path.lexists(unit):
+                watch(True, version=version)
+            raise
 
 
 def icon_is_steam():
@@ -641,12 +685,7 @@ def suspend_watch():
     if not os.path.lexists(unit_path()):
         raise ValueError("The background service changed. Review it before continuing.")
     _, previous = option_snapshot(unit_path(), WATCH_VERSIONS)
-    try:
-        watch(False, version=previous)
-    except BaseException:
-        if not os.path.lexists(unit_path()):
-            watch(True, version=previous)
-        raise
+    watch(False, version=previous)
     return previous
 
 

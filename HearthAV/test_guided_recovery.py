@@ -405,3 +405,75 @@ class GuidedRecovery(unittest.TestCase):
             self.failure = None
             self.assertEqual(self.perform(scanner_only=True)[0], 0)
             self.assertEqual(setup.current_options(setup.existing()), setup.Options(desktop=True))
+
+    def test_failed_disable_restores_only_a_confirmed_active_unchanged_unit(self):
+        # A failing command can have taken effect, failed before any change,
+        # or left state unknown. Only the first case with exact evidence is restored.
+        for remove in (False, True):
+            for case in ("legacy", "current", "before", "unknown-before", "unknown-after",
+                         "disabled-before", "partial", "other-unit", "drop-in", "edited", "replaced", "removed",
+                         "restore-failed"):
+                with self.subTest(case=case, remove=remove), self.fixture(legacy=case != "current"):
+                    attempts = []
+                    queries = []
+                    if case == "disabled-before":
+                        self.running = False
+
+                    def state(args, **kwargs):
+                        if "MainPID" in args:
+                            return b"52" if self.running else b"0"
+                        self.assertIn("show", args)
+                        self.assertEqual(args[-1], setup.UNIT)
+                        self.assertLessEqual(kwargs["timeout"], 10)
+                        queries.append(self.running)
+                        if case == "unknown-before" and len(queries) == 1:
+                            raise subprocess.TimeoutExpired(args, 10)
+                        if case == "unknown-after" and len(queries) == 2:
+                            return b"UnitFileState=disabled\n"
+                        enabled = self.running or case == "partial"
+                        path = self.home / "elsewhere" if case == "other-unit" else self.unit
+                        return (f"Id={setup.UNIT}\nLoadState=loaded\nFragmentPath={path}\n"
+                                f"DropInPaths={'other.conf' if case == 'drop-in' else ''}\n"
+                                f"UnitFileState={'enabled' if enabled else 'disabled'}\n"
+                                f"ActiveState={'active' if self.running else 'inactive'}\n").encode()
+
+                    def stop(args, **kwargs):
+                        if args[:2] == [setup.SYSTEMCTL, "--user"]:
+                            attempts.append(args[2])
+                            if case == "restore-failed" and args[2] == "enable":
+                                raise subprocess.CalledProcessError(1, args)
+                        if args[:3] != [setup.SYSTEMCTL, "--user", "disable"]:
+                            return self.reply(args, **kwargs)
+                        if case != "before":
+                            self.reply(args, **kwargs)
+                        if case == "edited":
+                            self.unit.write_bytes(b"local edits")
+                        if case == "replaced":
+                            self.unit.rename(self.home / "old")
+                            self.unit.write_text(self.version)
+                        if case == "removed":
+                            self.unit.unlink()
+                        raise subprocess.CalledProcessError(1, args)
+
+                    with patch.object(subprocess, "run", side_effect=stop), \
+                            patch.object(subprocess, "check_output", side_effect=state):
+                        code, text = self.perform(remove=remove)
+                    self.assertEqual(code, 1)
+                    self.assertEqual((self.app / "hearthav").read_bytes(), b"previous app")
+                    self.assertEqual(self.unit.exists(), case != "removed")
+                    if case == "edited":
+                        self.assertEqual(self.unit.read_bytes(), b"local edits")
+                    if case in ("legacy", "current"):
+                        self.previous_intact()
+                        self.assertEqual(attempts.count("enable"), 1)
+                        self.assertIn("restarted", text)
+                        self.assertEqual(self.perform(remove=remove)[0], 0)
+                    elif case == "restore-failed":
+                        self.assertEqual(attempts.count("enable"), 1)
+                        self.assertFalse(self.running)
+                        self.assertIn("restore background checks", text)
+                        self.assertNotIn("restarted", text)
+                    else:
+                        self.assertNotIn("enable", attempts)
+                        self.assertEqual(self.running, case == "before")
+                        self.assertNotIn("restarted", text)
