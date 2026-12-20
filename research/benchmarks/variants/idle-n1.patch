@@ -1,0 +1,77 @@
+--- a/HearthAV/behavior.py
++++ b/HearthAV/behavior.py
+@@ -295,0 +296,23 @@
++class ExecutableAreas:
++    """Summarize one bounded maps sample. Keep no virtual addresses."""
++    __slots__ = ("count", "wx", "anonymous", "files")
++
++    def __init__(self, data):
++        self.count = 0
++        self.wx = self.anonymous = False
++        self.files = []
++        for line in data.splitlines():
++            if b"x" not in line:
++                continue
++            fields = line.split(None, 5)
++            if len(fields) < 5 or b"x" not in fields[1]:
++                continue
++            if len(fields) == 6 and fields[4] != b"0":
++                self.files.append(fields[5])
++            # Keep the existing independent prefix bound on model features.
++            if b"x" in line[:48]:
++                self.count += 1
++                self.wx |= b"w" in fields[1]
++                self.anonymous |= len(fields) == 5
++
++
+@@ -297,0 +321 @@
++    areas = data if isinstance(data, ExecutableAreas) else ExecutableAreas(data)
+@@ -299,5 +323,2 @@
+-    for line in data.splitlines():
+-        fields = line.split(None, 5)
+-        if len(fields) != 6 or b"x" not in fields[1] or fields[4] == b"0":
+-            continue
+-        path = os.fsdecode(fields[5])
++    for name in areas.files:
++        path = os.fsdecode(name)
+@@ -441 +462 @@
+-    return program in SHELLS | TRANSFERS or program.startswith("python3.")
++    return program in SHELLS or program in TRANSFERS or program.startswith("python3.")
+@@ -625,3 +646,2 @@
+-        code = (line.split(None,5) for line in data.splitlines() if b"x" in line[:48])
+-        code = [f for f in code if len(f)>=5 and b"x" in f[1]]
+-        wx = any(b"w" in f[1] for f in code)
++        areas = data if isinstance(data, ExecutableAreas) else ExecutableAreas(data)
++        wx = areas.wx
+@@ -645 +665,2 @@
+-        suspicious = bool(hits) or risky_origin(exe, self.downloads)
++        suspicious = (bool(hits) or volatile or downloaded
++                      or (exe.endswith(" (deleted)") and exe.startswith(str(HOME) + "/")))
+@@ -648 +669,2 @@
+-        piped = interpreter(exe) and _piped_stdin(base)
++        interpreted = interpreter(exe)
++        piped = interpreted and _piped_stdin(base)
+@@ -650,2 +672,2 @@
+-        credential = credential and (suspicious or flagged or interpreter(exe))
+-        if sockets and (suspicious or flagged or credential or piped or identity in self.pending or (stdio and interpreter(exe))):
++        credential = credential and (suspicious or flagged or interpreted)
++        if sockets and (suspicious or flagged or credential or piped or identity in self.pending or (stdio and interpreted)):
+@@ -657 +679 @@
+-            shared = stdio and interpreter(exe) and remote_stdio(base, fds, self.tcp)
++            shared = stdio and interpreted and remote_stdio(base, fds, self.tcp)
+@@ -691 +713 @@
+-        self.previous_io[identity] = Previous(read, written, prev.code if maps_partial else len(code),
++        self.previous_io[identity] = Previous(read, written, prev.code if maps_partial else areas.count,
+@@ -708 +730 @@
+-                  adaptive.scale(len(code), 9), float(wx), float(any(len(f)==5 for f in code)),
++                  adaptive.scale(areas.count, 9), float(wx), float(areas.anonymous),
+@@ -711 +733 @@
+-                  float(prev.code is not None and len(code) > prev.code)]
++                  float(prev.code is not None and areas.count > prev.code)]
+@@ -777 +799,2 @@
+-            hits = mapping_rules(chunk, exe)
++            areas = ExecutableAreas(chunk)
++            hits = mapping_rules(areas, exe)
+@@ -779 +802 @@
+-                self.dynamic(identity, chunk, hits, partial)
++                self.dynamic(identity, areas, hits, partial)
