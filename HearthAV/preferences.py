@@ -190,6 +190,8 @@ def save(changes, log, *, reset=False, expected=None, approved_root=None):
             # A failed commit leaves a mismatch. Only an explicit reset can rebind it.
             ledger.add(db, "preferences_saved", "user", preferences=binding,
                        changes=actions, reset=reset)
+            if not log.history_current():
+                raise ValueError("Activity integrity changed. Check the settings and activity log.")
         return updated
 
 

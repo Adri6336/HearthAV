@@ -310,6 +310,26 @@ class Policy(unittest.TestCase):
             p.read(self.log)
         self.assertEqual(self.monitor().settings, p.DEFAULTS)
 
+    def test_changed_history_during_save_cannot_authorize_actions(self):
+        previous = self.log.integrity()
+        add = ledger.add
+
+        def interrupt(db, action, *args, **kwargs):
+            add(db, action, *args, **kwargs)
+            if action == "preferences_saved":
+                self.state.chmod(0o755)
+
+        with patch.object(ledger, "add", side_effect=interrupt), self.assertRaisesRegex(ValueError, "integrity"):
+            p.save({"auto_quarantine": True}, self.log)
+        self.assertFalse(self.log.trust_approvals)
+        self.state.chmod(0o700)
+        self.assertEqual(self.log.integrity(), previous)
+        self.assertIsNone(self.db.execute("SELECT * FROM preference_binding").fetchone())
+        self.assertTrue(json.loads(self.file.read_bytes())["auto_quarantine"])
+        with self.assertRaises(ValueError):
+            p.read(self.log)
+        self.assertEqual(self.monitor().settings, p.DEFAULTS)
+
     def test_unpublished_state_cleanup_preserves_competing_file(self):
         existing = set(self.state.iterdir())
         with self.assertRaises(TypeError):
