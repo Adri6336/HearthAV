@@ -112,9 +112,11 @@ def trial(source, matrix):
                 findings = scanner.inspect_static(path, fd, st)
                 elapsed = time.process_time_ns() - start
             expected = []
-            if name.startswith("review-") or name == "labels-32.zip":
+            resident = getattr(inspection, "_ZIP_RESIDENT_ENTRIES", 32)
+            if (name.startswith("review-") or name == "labels-32.zip"
+                    or (name == "labels-33.zip" and resident >= 33)):
                 expected.append(("review", inspection.ARCHIVE_STORES))
-            if name in ("entries-33.zip", "labels-33.zip"):
+            if name in ("entries-33.zip", "labels-33.zip") and resident < 33:
                 expected.append(("limit", inspection.ARCHIVE_PARTIAL))
                 if name == "labels-33.zip" and hasattr(inspection, "ARCHIVE_NAMES"):
                     expected.append(("review", inspection.ARCHIVE_NAMES))
