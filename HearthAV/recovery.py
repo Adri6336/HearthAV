@@ -798,10 +798,18 @@ def main(argv):
     os.umask(0o077)
     for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
         signal.signal(sig, cancel)
-    report = session(args)
+    return write_report(session(args), sys.stdout.buffer)
+
+
+def write_report(report, output):
+    """Only announce a digest after delivering one entire document."""
     raw = encode(report) + b"\n"
-    sys.stdout.buffer.write(raw)
-    sys.stdout.buffer.flush()
+    pending = memoryview(raw)
+    while pending:
+        sent = output.write(pending)
+        require(type(sent) is int and 0 < sent <= len(pending), "Recovery report write failed")
+        pending = pending[sent:]
+    output.flush()
     notify(f"Scanned {report['submitted']} non-empty files. Matches {report['matches']}, "
            f"reviews {report['reviews']}, coverage notes {report['gaps']}.")
     notify("Report SHA-256 " + hashlib.sha256(raw).hexdigest())
