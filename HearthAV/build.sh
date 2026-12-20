@@ -17,5 +17,6 @@ cc -std=c11 -O2 -pthread -Wall -Wextra -Werror -fstack-protector-strong -D_FORTI
 chmod 0755 "$out"
 if [ "${HEARTH_OFFLINE_BUILD:-}" != 1 ]; then
   sh ./build-hearthshell.sh
+  sh ./build-immune.sh
 fi
 mv -f -- "$out" hearth-engine

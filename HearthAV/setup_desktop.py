@@ -105,7 +105,7 @@ def installed_files():
     if not os.path.lexists(APP) and not os.path.lexists(SHORTCUT):
         return {}
     allowed = portable.sources() | {"hearth-engine", "steam.py", "image.id", "system", MARKER,
-                                    *guard.SHELL_NATIVE}
+                                    *guard.SHELL_NATIVE, *guard.IMMUNE_NATIVE}
     problem = "There are other files in HearthAV’s place. Ask for help checking the app folder and shortcut."
     if not APP.is_dir():
         raise ValueError(problem)
@@ -479,6 +479,8 @@ class Protection:
     pause: bool
     can_inspect: bool
     saved: bool
+    immune_heal: bool = False
+    can_immune: bool = False
 
     @property
     def folder(self):
@@ -488,12 +490,13 @@ class Protection:
 
     def changes(self):
         import preferences
-        result = dict(bash_inspector=self.inspector, auto_quarantine=self.quarantine, pause_process=self.pause)
+        result = dict(bash_inspector=self.inspector, auto_quarantine=self.quarantine,
+                      pause_process=self.pause, immune_heal=self.immune_heal)
         if self.enhanced:
             result.update(preferences.ENHANCED)
         elif all(self.expected[key] == value for key, value in preferences.ENHANCED.items()):
             result.update({key: preferences.DEFAULTS[key] for key in preferences.ENHANCED})
-        if self.pause:
+        if self.pause or self.immune_heal:
             result["watch_processes"] = True
         return result
 
@@ -512,6 +515,9 @@ class Protection:
                 actions.append("pause matching apps for about five seconds")
             parts.append(f"For {self.folder}, two scans must confirm the same signature before HearthAV can "
                          + " and ".join(actions) + ". False positives are possible.")
+        if self.immune_heal:
+            parts.append("Active immune healing freezes confirmed threats, rolls back tainted files and "
+                         "persistence safely, and escalates kernel anomalies to offline recovery.")
         return " ".join(parts)
 
 
@@ -541,6 +547,7 @@ def protection_plan(options, args):
         saved = False
     root = scanner.response_root(home=Path.home())
     can_inspect = platform.machine() == "x86_64"
+    can_immune = platform.machine() in ("x86_64", "aarch64", "ppc64le", "riscv64")
     manual = getattr(args, "scanner_only", False) or getattr(args, "no_autostart", False)
 
     def choice(flag, previous):
@@ -552,9 +559,11 @@ def protection_plan(options, args):
         return previous if saved else options.watch
 
     enhanced = choice("enhanced", all(current[key] == v for key, v in preferences.ENHANCED.items()))
+    immune_heal = can_immune and choice("immune_heal", current["immune_heal"])
     return Protection(current, root, enhanced, can_inspect and choice("inspector", current["bash_inspector"]),
                       bool(root and choice("auto_quarantine", current["auto_quarantine"])),
-                      bool(root and choice("pause_process", current["pause_process"])), can_inspect, saved)
+                      bool(root and choice("pause_process", current["pause_process"])),
+                      can_inspect, saved, immune_heal=immune_heal, can_immune=can_immune)
 
 
 # The installer runs from an unpacked temporary directory. Use the installed
@@ -587,6 +596,8 @@ def apply_protection(guide, options):
                 options.notes.append("Two independent scans are required before automatic action.")
             if enabled:
                 options.notes.append("Bash inspector enabled.")
+            if profile.immune_heal:
+                options.notes.append("Active immune healing enabled.")
     try:
         import bash_gnome
         bridge = enabled and bash_gnome.gnome_wayland()
@@ -1129,6 +1140,7 @@ def main(guide, args):
             if not selected.watch:
                 options.protection.enhanced = options.protection.inspector = False
                 options.protection.pause = options.protection.quarantine = False
+                options.protection.immune_heal = False
             elif not options.protection.saved:
                 options.protection = protection_plan(selected, args)
         options.unified, options.watch = selected.unified, selected.watch
@@ -1215,7 +1227,8 @@ if __name__ == "__main__":
     for name, help_text in (("enhanced", "higher sensitivity and more frequent checks"),
                             ("inspector", "review copied shell commands locally"),
                             ("auto-quarantine", "quarantine twice-confirmed downloads"),
-                            ("pause-process", "briefly pause matching programs after two scans")):
+                            ("pause-process", "briefly pause matching programs after two scans"),
+                            ("immune-heal", "active immune containment, rollback and post-heal verification")):
         parser.add_argument("--" + name, action=argparse.BooleanOptionalAction, help=help_text)
     parser.add_argument("--terminal", action="store_true", help="use text prompts instead of windows")
     args = parser.parse_args()

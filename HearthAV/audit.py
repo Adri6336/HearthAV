@@ -231,7 +231,8 @@ def heartbeat(*, health=None):
                          for j in ("samples", "alerts", "ready", "seconds")} for k in ("file", "process")},
         "protections": {k: _flag(protections.get(k))
                         for k in ("learn", "watch_processes", "inspect_maps", "developer_watch",
-                                  "browser_watch", "deep_review", "auto_quarantine", "pause_process")},
+                                  "browser_watch", "deep_review", "auto_quarantine", "pause_process",
+                                  "immune_heal")},
         "browser": {k: _counter(browser.get(k)) for k in ("files", "gaps", "completed")},
         "economy": _flag(_object(live.get("power")).get("economy")),
         "mapping_probes": {k: _counter(mappings.get(k))

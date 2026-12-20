@@ -237,6 +237,7 @@ def sources():
         "system/hearthav.svg", "system/voices.zip", "system/alloy.svg", "build.sh", "engine.c", "portable.py", "LICENSE", "AUDIT.md", "PORTABLE.md",
         "build-hearthshell.sh", "hs_lex_core.c", "hs_lex_core.h", "system/bash-extension.js",
         "hs_confinement.c", "hs_confinement.h", "hs_sandbox_launcher.c",
+        "build-immune.sh", "hi_core.c", "hi_core.h",
     }
 
 

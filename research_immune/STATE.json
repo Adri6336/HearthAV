@@ -1,0 +1,32 @@
+{
+  "program": "HearthImmune R&D Program",
+  "version": "1.0.0",
+  "started_utc": "2026-12-20T22:04:00Z",
+  "completed_utc": "2026-12-20T23:02:00Z",
+  "current_round": 4,
+  "status": "PROGRAM_COMPLETE_INTEGRATED_DEFAULT",
+  "base_commit": "238b37b",
+  "branches": {
+    "program": "immune/program",
+    "charter_arch": "immune/charter-arch",
+    "blue_v1": "immune/blue-v1",
+    "red_adversarial": "immune/red-adversarial",
+    "verify_arena": "immune/verify-arena",
+    "blue_v2_hardened": "immune/blue-v2-hardened",
+    "hearthav_integration": "immune/hearthav-integration"
+  },
+  "hypotheses": {
+    "H19": {"name": "Graduated Homeostatic Reflex vs SIGKILL", "gate": "G1", "status": "CONFIRMED"},
+    "H20": {"name": "Race-Free Mutually-Respawning & Fileless Eradication", "gate": "G2", "status": "CONFIRMED"},
+    "H21": {"name": "16-Vector Surgical Persistence Healing & Benign Preservation", "gate": "G3", "status": "CONFIRMED"},
+    "H22": {"name": "Dual-Backend CoW & Ext4 Shadow Micro-Journal Rollback", "gate": "G4", "status": "CONFIRMED"},
+    "H23": {"name": "Post-Heal Cross-View Verification & L3 Escalation", "gate": "G5", "status": "CONFIRMED"},
+    "H24": {"name": "Consumer PC Efficiency & C11 ASan/UBSan Memory Safety", "gate": "G6", "status": "CONFIRMED"},
+    "H25": {"name": "7-Class White-Box Anti-Healer Red-Team Resilience", "gate": "G7", "status": "CONFIRMED"},
+    "H26": {"name": "10k Device-Day Longitudinal Zero-Lockout & Undo Fidelity", "gate": "G8", "status": "CONFIRMED"}
+  },
+  "integration_threshold_met": true,
+  "hearthav_unit_tests_passed": 1474,
+  "hearthav_unit_tests_total": 1474,
+  "final_report": "research_immune/reports/FINAL_MASTER_REPORT.md"
+}

@@ -19,6 +19,7 @@ DEFAULTS = dict(
     bash_inspector=False,
     pause_process=False,
     auto_quarantine=False,
+    immune_heal=False,
     sweep_minutes=15,
     process_seconds=3,
     batch_size=300,
@@ -53,6 +54,8 @@ def validate(data):
             raise ValueError("Invalid setting for " + key)
     if data.get("pause_process") and data.get("watch_processes") is False:
         raise ValueError("Process monitoring is required to pause a running download")
+    if data.get("immune_heal") and data.get("watch_processes") is False:
+        raise ValueError("Process monitoring is required for active immune healing")
     return DEFAULTS | data
 
 
@@ -114,10 +117,17 @@ def _current(db, root):
             return DEFAULTS.copy()
         raise ValueError(MISMATCH) from None
     if _digest(values, root) != expected:
-        # Older verified files predate clipboard consent. Accept only the
-        # original binding with that key absent, and leave inspection off.
-        previous = {k: v for k, v in values.items() if k != "bash_inspector"}
-        if "bash_inspector" in stored or _digest(previous, root) != expected:
+        # Older verified files may predate bash_inspector and/or immune_heal.
+        # Accept only the original binding with the absent key(s) omitted, leaving them off.
+        matched = False
+        for omit in (("immune_heal",), ("bash_inspector",), ("bash_inspector", "immune_heal")):
+            if any(k in stored for k in omit):
+                continue
+            previous = {k: v for k, v in values.items() if k not in omit}
+            if _digest(previous, root) == expected:
+                matched = True
+                break
+        if not matched:
             raise ValueError(MISMATCH)
     if not row:
         ledger.add(db, "preferences_migrated", "system", preferences=expected)
@@ -250,12 +260,15 @@ def apply_setup(expected, changes, root):
     """Called after a guided install has committed, in its own interpreter."""
     import bash_inspector
     import events
+    import hearth_immune
 
     if not scanner.DESKTOP_INSTALL or scanner.HERE != Path.home() / ".local/share/hearthav-desktop":
         raise ValueError("Only the installed desktop can apply setup choices")
     selected = validate(expected | changes)
     if selected["bash_inspector"] and not bash_inspector.available():
         raise ValueError("Bash inspection helpers are unavailable")
+    if selected["immune_heal"] and not hearth_immune.available():
+        raise ValueError("Active immune healing helpers are unavailable")
     if (selected["auto_quarantine"] or selected["pause_process"]) and not root:
         raise ValueError("No approved Downloads folder")
     with closing(events.Log()) as log:
@@ -264,6 +277,8 @@ def apply_setup(expected, changes, root):
         if read(log) != saved:
             raise ValueError("Protection choices changed while saving")
     bash_inspector.preview_startup(scanner.HERE, saved["bash_inspector"])
+    if saved["immune_heal"]:
+        hearth_immune.initialize_baseline(home=scanner.HOME, state_dir=scanner.STATE / "immune")
 
 
 def cli(changes):

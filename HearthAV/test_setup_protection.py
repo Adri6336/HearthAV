@@ -13,6 +13,7 @@ from unittest.mock import Mock, patch
 import bash_gnome
 import bash_inspector
 import events
+import hearth_immune
 import preferences
 import scanner
 import setup_desktop as setup
@@ -33,6 +34,7 @@ class Protection(unittest.TestCase):
             patch.object(events, "STATE", self.state),
             patch.object(preferences, "STATE", self.state),
             patch.object(bash_inspector, "available", return_value=True),
+            patch.object(hearth_immune, "available", return_value=True),
             patch.object(setup.platform, "machine", return_value="x86_64"),
         ):
             change.start()
@@ -53,11 +55,13 @@ class Protection(unittest.TestCase):
         self.assertEqual(plan.folder, "~/Downloads")
         self.assertIn("two scans", plan.describe())
         self.assertIn("copied text", plan.describe())
+        self.assertIn("Active immune healing", plan.describe())
         self.assertEqual(preferences.read(), preferences.DEFAULTS)
-        self.assertTrue(all((plan.enhanced, plan.inspector, plan.quarantine, plan.pause)))
+        self.assertTrue(all((plan.enhanced, plan.inspector, plan.quarantine, plan.pause, plan.immune_heal)))
         self.assertEqual(self.apply(plan), preferences.ENHANCED | dict(
-            bash_inspector=True, auto_quarantine=True, pause_process=True))
+            bash_inspector=True, auto_quarantine=True, pause_process=True, immune_heal=True))
         self.assertTrue(self.entry.is_file())
+        self.assertTrue((self.state / "immune" / "baseline" / "baseline_manifest.json").is_file())
         self.assertEqual(self.settings.stat().st_mode & 0o777, 0o600)
         stamp = self.settings.stat().st_ino
         self.assertEqual(self.apply(self.plan()), preferences.read())
@@ -65,9 +69,11 @@ class Protection(unittest.TestCase):
 
     def test_manual_and_explicit_refusals_survive_an_update(self):
         for flags in (dict(scanner_only=True), dict(no_autostart=True),
-                      dict(enhanced=False, inspector=False, auto_quarantine=False, pause_process=False)):
+                      dict(enhanced=False, inspector=False, auto_quarantine=False,
+                           pause_process=False, immune_heal=False)):
             self.assertEqual(self.plan(**flags).describe(), "")
         self.assertEqual(self.plan(watch=False).describe(), "")
+        self.assertFalse(self.plan(immune_heal=False).immune_heal)
         self.assertEqual(self.apply(self.plan(scanner_only=True)), preferences.DEFAULTS)
         self.assertTrue(self.settings.exists())
         self.assertEqual(self.plan().describe(), "")
@@ -76,13 +82,15 @@ class Protection(unittest.TestCase):
     def test_upgrade_preserves_custom_settings_and_can_change_a_single_switch(self):
         self.apply(self.plan())
         with closing(events.Log()) as log:
-            prefs = preferences.save(dict(energy="economy", browser_watch=False, pause_process=False), log)
+            prefs = preferences.save(dict(energy="economy", browser_watch=False,
+                                          pause_process=False, immune_heal=False), log)
         plan = self.plan(inspector=False)
-        self.assertFalse(plan.enhanced or plan.pause)
+        self.assertFalse(plan.enhanced or plan.pause or plan.immune_heal)
         self.assertTrue(plan.quarantine)
         self.assertEqual(self.apply(plan), prefs | dict(bash_inspector=False))
         self.assertFalse(self.entry.exists())
         self.assertFalse(self.plan().inspector)
+        self.assertFalse(self.plan().immune_heal)
 
     def test_stale_settings_or_downloads_cannot_authorize_new_actions(self):
         plan = self.plan()
@@ -97,8 +105,8 @@ class Protection(unittest.TestCase):
         self.assertFalse(preferences.read()["auto_quarantine"])
 
     def test_tampered_choices_are_not_reauthorized_by_setup(self):
-        self.apply(self.plan(inspector=False))
-        tampered = preferences.read() | dict(bash_inspector=True)
+        self.apply(self.plan(inspector=False, immune_heal=False))
+        tampered = preferences.read() | dict(bash_inspector=True, immune_heal=True)
         self.settings.write_text(json.dumps(tampered))
         with self.assertRaisesRegex(ValueError, "could not be verified"):
             self.apply(self.plan())
@@ -113,9 +121,15 @@ class Protection(unittest.TestCase):
             plan = self.plan(inspector=True, auto_quarantine=True, pause_process=True)
             self.assertFalse(plan.inspector or plan.pause or plan.quarantine)
             self.assertTrue(plan.enhanced)
+            self.assertTrue(plan.immune_heal)
+        with patch.object(setup.platform, "machine", return_value="armv7l"):
+            plan_arm32 = self.plan(immune_heal=True)
+            self.assertFalse(plan_arm32.immune_heal)
         with patch.object(scanner, "DESKTOP_INSTALL", False), self.assertRaises(ValueError):
             self.apply(self.plan())
         with patch.object(bash_inspector, "available", return_value=False), self.assertRaises(ValueError):
+            self.apply(self.plan())
+        with patch.object(hearth_immune, "available", return_value=False), self.assertRaises(ValueError):
             self.apply(self.plan())
         self.assertFalse(self.settings.exists())
 
