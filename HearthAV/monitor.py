@@ -308,6 +308,7 @@ class EarlyReview(threading.Thread):
                     self.emit("error", path, inspection.ARCHIVE_PARTIAL)
                 else:
                     if stores:
+                        flags = [reason for reason in flags if reason != inspection.ARCHIVE_NAMES]
                         flags.append(inspection.ARCHIVE_STORES)
             if not flags:
                 return

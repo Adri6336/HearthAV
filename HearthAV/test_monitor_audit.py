@@ -40,6 +40,19 @@ class Preview(unittest.TestCase):
         self.emit.assert_any_call("review", self.path, "independent", self.sha)
         self.assertNotIn("private member", str(self.emit.call_args_list))
 
+    def test_verified_inventory_supersedes_only_broad_name_hints(self):
+        with patch.object(monitor, "rules", return_value=[inspection.ARCHIVE_NAMES, "independent"]), \
+             patch.object(inspection, "archive_stores", side_effect=[True, False]):
+            self.quick.inspect(self.path)
+            self.emit.assert_any_call("review", self.path, inspection.ARCHIVE_STORES, self.sha)
+            self.emit.assert_any_call("review", self.path, "independent", self.sha)
+            self.assertEqual(self.emit.call_count, 2)
+            self.emit.reset_mock()
+            self.quick.inspect(self.path)
+        self.emit.assert_any_call("review", self.path, inspection.ARCHIVE_NAMES, self.sha)
+        self.emit.assert_any_call("review", self.path, "independent", self.sha)
+        self.assertEqual(self.emit.call_count, 2)
+
     def test_only_unknown_fast_results_restore_small_file_preview(self):
         self.quick.fast_enabled = True
         self.quick.fast = Mock()
