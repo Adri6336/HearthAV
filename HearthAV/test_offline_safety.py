@@ -149,3 +149,97 @@ class ScanModes(unittest.TestCase):
                     self.assertEqual(report["reviews"], int(kind == "review"))
                     self.assertEqual(report["gaps"], 1)
                     self.assertTrue(report["incomplete"])
+
+
+class WorkerReplies(unittest.TestCase):
+    def setUp(self):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        self.root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        self.fd = os.open(self.root, recovery.DIR)
+        stack.callback(os.close, self.fd)
+        self.good = Mock()
+        self.good.gettimeout.return_value = 5
+        self.good.recv.return_value = recovery.encode(["a" * 64, [["match", "Inert finding"]]])
+        self.failed = Mock()
+        self.failed.gettimeout.return_value = 5
+        self.failed.recv.return_value = b""
+        self.send = stack.enter_context(patch.object(premount.socket, "send_fds",
+                                           side_effect=lambda _sock, name, _fds: len(name[0])))
+        stack.enter_context(patch.object(recovery, "CANCELLED", False))
+        for name in ("first", "second"):
+            (self.root / name).write_bytes(b"inert")
+
+    def test_descriptor_shortage_does_not_retire_an_idle_worker(self):
+        walk = premount.OfflineWalk([self.good], Mock(), {})
+        duplicate = os.dup
+        attempts = 0
+
+        def shortage(fd):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise OSError(24, "Temporary shortage")
+            return duplicate(fd)
+
+        with patch.object(os, "dup", side_effect=shortage), \
+             patch.object(premount.select, "select", return_value=([self.good], [], [])):
+            walk.run(self.fd)
+        self.assertEqual((walk.d["regular"], walk.d["submitted"], walk.d["matches"], walk.d["gaps"]),
+                         (2, 1, 1, 1))
+        self.assertEqual(walk.idle, [self.good])
+        self.assertFalse(walk.active)
+
+    def active_pair(self):
+        walk = premount.OfflineWalk([self.failed, self.good], Mock(), {})
+        for name in ("first", "second"):
+            with (self.root / name).open("rb") as stream:
+                walk.d["regular"] += 1
+                walk.submit(stream.fileno(), "root/" + name, os.fstat(stream.fileno()))
+        retained = [entry[1] for entry in walk.active.values()]
+        recovery.cancel()
+        return walk, retained
+
+    def check_failed_pair(self, first_bad, *, timeout=False):
+        walk, pinned = self.active_pair()
+        order = [self.failed, self.good] if first_bad else [self.good, self.failed]
+        if timeout:
+            _, fd, key, st = walk.active[self.failed]
+            walk.active[self.failed] = (0, fd, key, st)
+
+        def ready(channels, *_args):
+            return [item for item in order if item in channels], [], []
+
+        with patch.object(premount.select, "select", side_effect=ready), self.assertRaises(ValueError):
+            walk.run(self.fd)
+        self.assertFalse(walk.active)
+        for fd in pinned:
+            with self.assertRaises(OSError):
+                os.fstat(fd)
+        self.assertEqual(self.send.call_count, 2)
+        self.assertEqual((walk.d["submitted"], walk.d["matches"], walk.d["gaps"]), (1, 1, 1))
+        self.assertEqual(walk.d["first_matches"][0]["path"], "root/first")
+        self.assertEqual(walk.d["first_gaps"][0]["path"], "root/second")
+        self.assertNotIn(self.failed, walk.idle)
+
+    def test_good_reply_after_closed_worker_remains_visible(self):
+        self.check_failed_pair(True)
+
+    def test_good_reply_before_closed_worker_remains_visible(self):
+        self.check_failed_pair(False)
+
+    def test_elapsed_deadline_on_one_channel_does_not_erase_another_reply(self):
+        self.check_failed_pair(True, timeout=True)
+        self.failed.recv.assert_not_called()
+
+    def test_unavailable_selector_releases_all_files_without_retrying_forever(self):
+        walk, pinned = self.active_pair()
+        with patch.object(premount.select, "select", side_effect=OSError("selector failure")) as select, \
+             self.assertRaisesRegex(ValueError, "unavailable"):
+            walk.run(self.fd)
+        select.assert_called_once()
+        self.assertEqual(walk.d["gaps"], 2)
+        self.assertFalse(walk.active)
+        for fd in pinned:
+            with self.assertRaises(OSError):
+                os.fstat(fd)
