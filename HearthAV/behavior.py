@@ -293,14 +293,36 @@ TEMP_MAPPING = "Executable file mapping from a temporary directory"
 DELETED_MAPPING = "Executable mapping from a deleted file under the home directory"
 
 
+class ExecutableAreas:
+    """Summarize one bounded maps sample. Keep no virtual addresses."""
+    __slots__ = ("count", "wx", "anonymous", "files")
+
+    def __init__(self, data):
+        self.count = 0
+        self.wx = self.anonymous = False
+        self.files = []
+        execute, write = ord("x"), ord("w")
+        for line in data.splitlines():
+            if execute not in line:
+                continue
+            fields = line.split(None, 5)
+            if len(fields) < 5 or execute not in fields[1]:
+                continue
+            if len(fields) == 6 and fields[4] != b"0":
+                self.files.append(fields[5])
+            # Keep the existing independent prefix bound on model features.
+            if execute in line[:48]:
+                self.count += 1
+                self.wx |= write in fields[1]
+                self.anonymous |= len(fields) == 5
+
+
 def mapping_rules(data, exe):
     """Observe file-backed executable areas only. No process memory, argv or library path is logged."""
+    areas = data if isinstance(data, ExecutableAreas) else ExecutableAreas(data)
     reasons = set()
-    for line in data.splitlines():
-        fields = line.split(None, 5)
-        if len(fields) != 6 or b"x" not in fields[1] or fields[4] == b"0":
-            continue
-        path = os.fsdecode(fields[5])
+    for name in areas.files:
+        path = os.fsdecode(name)
         if not path.startswith("/") or path == exe or path.startswith("/memfd:"):
             continue
         if path.startswith(TEMP_DIRS):
@@ -394,6 +416,7 @@ def fd_observations(base, stats, sample=0):
         count = FD_LIMIT - len(fixed)
         first = sample * count % len(rest)
         entries = fixed + [rest[(first + i) % len(rest)] for i in range(count)]
+    home_prefix = str(HOME) + "/"
     for fd in entries:
         try:
             target = os.readlink(fd.path)
@@ -402,7 +425,7 @@ def fd_observations(base, stats, sample=0):
             continue
         if target.startswith("socket:[") and target.endswith("]"):
             sockets[fd.path] = target[8:-1]
-        elif target.startswith(str(HOME) + "/") and SECRETS.search(os.fsencode(target).lower()):
+        elif target.startswith(home_prefix) and SECRETS.search(os.fsencode(target).lower()):
             credential = True
     return sockets, credential
 
@@ -438,7 +461,7 @@ def risky_origin(exe, downloads):
 
 def interpreter(exe):
     program = os.path.basename(exe)
-    return program in SHELLS | TRANSFERS or program.startswith("python3.")
+    return program in SHELLS or program in TRANSFERS or program.startswith("python3.")
 
 
 RAPID_INTERVAL = 0.25
@@ -462,7 +485,7 @@ def process_identity(base, pid):
     exe = os.readlink(base + "/exe")
     # Field 22 is the start time. A process can also exec in place.
     with open(base + "/stat", "rb") as f:
-        start = f.read(4096).rsplit(b") ", 1)[-1].split()[19]
+        start = f.read(4096).rsplit(b") ", 1)[-1].split(None, 20)[19]
     return pid, start, exe
 
 
@@ -622,9 +645,8 @@ class Processes:
         # Same-user observations. No retention of addresses, socket endpoints or arguments.
         pid, started, exe = identity
         base = "/proc/"+pid
-        code = (line.split(None,5) for line in data.splitlines() if b"x" in line[:48])
-        code = [f for f in code if len(f)>=5 and b"x" in f[1]]
-        wx = any(b"w" in f[1] for f in code)
+        areas = data if isinstance(data, ExecutableAreas) else ExecutableAreas(data)
+        wx = areas.wx
         volatile = exe.startswith(TEMP_DIRS+("/memfd:",))
         downloaded = any(Path(exe).is_relative_to(d) for d in self.downloads)
         maps_partial = partial
@@ -642,22 +664,24 @@ class Processes:
         fds, credential = fd_observations(base, self.stats, prev.sample)
         partial |= self.stats["fd_partial"] != fd_gaps
         sockets = len(fds)
-        suspicious = bool(hits) or risky_origin(exe, self.downloads)
+        suspicious = (bool(hits) or volatile or downloaded
+                      or (exe.endswith(" (deleted)") and exe.startswith(str(HOME) + "/")))
         flagged = identity in self.flagged_launches
         stdio = base + "/fd/0" in fds and base + "/fd/1" in fds
-        piped = interpreter(exe) and _piped_stdin(base)
+        interpreted = interpreter(exe)
+        piped = interpreted and _piped_stdin(base)
         connected = shared = False
-        credential = credential and (suspicious or flagged or interpreter(exe))
-        if sockets and (suspicious or flagged or credential or piped or identity in self.pending or (stdio and interpreter(exe))):
+        credential = credential and (suspicious or flagged or interpreted)
+        if sockets and (suspicious or flagged or credential or piped or identity in self.pending or (stdio and interpreted)):
             if self.tcp is None:
                 tcp_gaps = self.stats["tcp_partial"]
                 self.tcp = tcp_snapshot(self.stats)
                 self.tcp_incomplete = self.stats["tcp_partial"] != tcp_gaps
             partial |= self.tcp_incomplete
-            shared = stdio and interpreter(exe) and remote_stdio(base, fds, self.tcp)
+            shared = stdio and interpreted and remote_stdio(base, fds, self.tcp)
             connected = shared or still_connected(fds, self.tcp)
         with open(base+"/stat","rb") as f:
-            status = f.read(4096).rsplit(b") ",1)[-1].split()
+            status = f.read(4096).rsplit(b") ", 1)[-1].split(None, 20)
         if status[19] != started or os.readlink(base+"/exe") != exe or os.stat(base).st_uid != os.getuid():
             return
         connection = self.correlate(identity, credential, bool(hits), connected,
@@ -688,7 +712,7 @@ class Processes:
                 elif connection == MAPPING_THEN_TCP:
                     self.stats["mapping_then_tcp"] += 1
         # A cut list cannot establish that an earlier mapping disappeared.
-        self.previous_io[identity] = Previous(read, written, prev.code if maps_partial else len(code),
+        self.previous_io[identity] = Previous(read, written, prev.code if maps_partial else areas.count,
                                               wx or (maps_partial and prev.wx), prev.sample + 1)
         risky = wx and (volatile or downloaded or hits)
         if risky and not prev.wx:
@@ -705,10 +729,10 @@ class Processes:
             self.stats["unavailable"] += 1
             return
         vector = [float(downloaded), float(volatile), float(exe.endswith(" (deleted)")),
-                  adaptive.scale(len(code), 9), float(wx), float(any(len(f)==5 for f in code)),
+                  adaptive.scale(areas.count, 9), float(wx), float(areas.anonymous),
                   float(bool(hits)), adaptive.scale(read-prev.read), adaptive.scale(written-prev.written),
                   adaptive.scale(sockets,6), adaptive.scale(int(status[17]),8),
-                  float(prev.code is not None and len(code) > prev.code)]
+                  float(prev.code is not None and areas.count > prev.code)]
         if self.baseline.score("process", identity, vector, not (hits or volatile or downloaded or flagged or connection
                                or identity in self.pending or vector[2] or wx or vector[5] or vector[11] or piped), self.sensitivity):
             self.emit("review", exe, adaptive.LIVE + f" (PID {pid})")
@@ -763,7 +787,7 @@ class Processes:
                 with open(base+"/maps", "rb") as f:
                     chunk = f.read(MAP_LIMIT+1)
                 with open(base+"/stat", "rb") as f:
-                    now = f.read(4096).rsplit(b") ", 1)[-1].split()[19]
+                    now = f.read(4096).rsplit(b") ", 1)[-1].split(None, 20)[19]
                 if start != now or os.readlink(base+"/exe") != exe or os.stat(base).st_uid != os.getuid():
                     continue
             except (OSError, IndexError):
@@ -774,9 +798,10 @@ class Processes:
                 self.stats["partial"] += 1
                 chunk = chunk[:MAP_LIMIT].rpartition(b"\n")[0]
             self.stats["inspected"] += 1
-            hits = mapping_rules(chunk, exe)
+            areas = ExecutableAreas(chunk)
+            hits = mapping_rules(areas, exe)
             try:
-                self.dynamic(identity, chunk, hits, partial)
+                self.dynamic(identity, areas, hits, partial)
             except (IndexError,OSError,ValueError):
                 self.missing_observation(identity)
             previous = self.mapped.get(identity, set())
@@ -787,11 +812,12 @@ class Processes:
 
     def check(self):
         current = set()
+        uid, pid = os.getuid(), os.getpid()
         for item in os.scandir("/proc"):
             if not item.name.isdecimal():
                 continue
             try:
-                if item.stat().st_uid != os.getuid() or int(item.name) == os.getpid():
+                if item.stat().st_uid != uid or int(item.name) == pid:
                     continue
                 identity = process_identity(item.path, item.name)
                 current.add(identity)
