@@ -34,7 +34,8 @@ RESULTS = {"ok": [], "review": [REVIEW], "match": [MATCH], "limit": [LIMIT], "fa
 
 
 def desktop():
-    repository = SimpleNamespace(Gtk=SimpleNamespace(Window=object), Pango=None, Gdk=None, Gio=None,
+    gtk = SimpleNamespace(Window=object, TreePath=SimpleNamespace(new_from_indices=tuple))
+    repository = SimpleNamespace(Gtk=gtk, Pango=None, Gdk=None, Gio=None,
                                  GLib=SimpleNamespace(idle_add=lambda fn, *args: fn(*args)))
     no_ui = {"gi": Mock(repository=repository), "gi.repository": repository, "alloy": Mock(),
              "bash_inspector": Mock(), "offline_ui": Mock(), "voices": Mock(), "vault": Mock()}
@@ -95,6 +96,12 @@ class Evidence(unittest.TestCase):
         enter(patch.object(scanner, "desktop_dirs", return_value=list(paths)))
         return list(paths)
 
+    def display(self, output, code):
+        window = Mock(closed=False, testing=False, home_scan=False, busy=False, actions=[])
+        window.done = MethodType(self.window.done, window)
+        self.window.read(window, SimpleNamespace(stdout=io.StringIO(output), wait=lambda: code))
+        return window
+
     def scan(self, paths, quick=False):
         previous = os.umask(0o077)
         out = io.StringIO()
@@ -107,9 +114,7 @@ class Evidence(unittest.TestCase):
         finally:
             os.umask(previous)
         code = result.exception.code
-        window = Mock(closed=False, testing=False, home_scan=False, busy=False, actions=[])
-        window.done = MethodType(self.window.done, window)
-        self.window.read(window, SimpleNamespace(stdout=io.StringIO(out.getvalue()), wait=lambda: code))
+        window = self.display(out.getvalue(), code)
         summary = audit.invoke("hearthav_summary", {})
         view = audit.invoke("hearthav_triage", {})
         activity = audit.invoke("hearthav_activity", {})
@@ -162,6 +167,10 @@ class Evidence(unittest.TestCase):
                     self.assertEqual(data.get("unchecked", 0), files.count("denied"))
                     partial = sum(label in ("mixed", "partial", "failed", "limit") for label in files)
                     self.assertEqual(data.get("partial", 0), partial)
+                    if partial:
+                        self.assertIn(f"{partial} partially checked", result.terminal)
+                    if "denied" in files:
+                        self.assertIn("1 not checked", result.terminal)
                     levels = ("match", "review", "limit", "error")
                     self.assertEqual(tuple(data.get(k, 0) for k in levels), counts)
                     self.assertEqual(tuple(result.summary["counts"][k] for k in levels), counts)
@@ -182,6 +191,7 @@ class Evidence(unittest.TestCase):
                     result = self.scan(paths, quick)
                     self.assertEqual(result.code, 2)
                     self.assertEqual(result.record["action"], "scan_interrupted")
+                    self.assertEqual(result.record["data"]["interrupted"], 1)
                     self.assertEqual(result.record["data"].get("checked", 0), len(paths)-1)
                     self.assertNotIn("Checked ", result.terminal)
                     self.assertIn("Example worker stopped", result.message)
@@ -200,6 +210,41 @@ class Evidence(unittest.TestCase):
                         self.assertEqual(rows[1][1], "match" if labels.startswith("match") else "review")
                         if labels == "interrupted":
                             self.assertFalse(rows[1][4])
+
+    def test_interruption_retains_previous_results_and_leaves_later_inputs_unknown(self):
+        with ExitStack() as stack:
+            paths = self.fixture(stack, ["ok", "review", "stopped", "ok"])
+            result = self.scan(paths)
+            visits = [args.args[0] for args in scanner.inspect_file.call_args_list]
+            self.assertEqual(visits, paths[:3])
+            self.assertEqual(result.record["data"]["checked"], 2)
+            self.assertEqual(result.record["data"]["interrupted"], 1)
+            self.assertEqual(result.summary["coverage_gaps"], 1)
+            self.assertEqual(result.summary["counts"]["review"], 1)
+            self.assertIn("remaining selections", result.terminal)
+
+    def test_capacity_and_cancelled_controls(self):
+        window = self.display("HearthAV · " + scanner.LOW_SCAN_MEMORY, 2)
+        window.result.set_text.assert_called_once_with(scanner.LOW_SCAN_MEMORY)
+        window.review_scan.set_visible.assert_called_once_with(False)
+        for line in ("", "[REVIEW] Example note", "[LIMIT] Example note"):
+            with self.subTest(line=line):
+                window = self.display(line, -15)
+                message = window.result.set_text.call_args.args[0]
+                self.assertIn("Scan stopped", message)
+                self.assertEqual("Keep flagged files closed" in message, line.startswith("[REVIEW]"))
+                window.review_scan.set_visible.assert_called_once_with(bool(line))
+
+    def test_warning_displayed_even_if_history_cannot_store_the_finding(self):
+        with ExitStack() as stack:
+            paths = self.fixture(stack, ["review"])
+            with patch.object(events.Log, "emit", side_effect=OSError("Storage unavailable")):
+                result = self.scan(paths)
+            self.assertEqual(result.code, 2)
+            self.assertEqual(result.summary["total"], 0)
+            self.assertEqual(result.record["action"], "scan_interrupted")
+            self.assertIn("Keep flagged files closed", result.message)
+            self.assertIn("Could not save local history", result.message)
 
     def test_record_failure_still_explains_warning(self):
         with ExitStack() as stack:
@@ -228,6 +273,18 @@ class Evidence(unittest.TestCase):
             self.assertIn("incomplete", item["review_guidance"].lower())
             self.assertIn("incomplete", result.view["groups"][0]["guidance"].lower())
             self.assertIn("2 findings with incomplete coverage", result.exported)
+            status = dict(heartbeat="unavailable", guard="unavailable", inventory="unavailable")
+            timeline = audit.invoke("hearthav_investigate", {"id": 1})
+            for view in (result.view, timeline):
+                ident = view.get("focus_id")
+                display = Mock(closed=False, review_id=ident, job=None, review_rows=[])
+                self.window.display_review(display, view, status, result.exported)
+                label = next(row[-1] for row in display.review_rows if row[0] == "#1")
+                self.assertIn("Incomplete check", label)
+                index = next(i for i, row in enumerate(display.case_rows) if row["id"] == 1)
+                display.case_index.return_value = index
+                self.window.choose_case(display)
+                self.assertIn("incomplete", display.review_advice.set_text.call_args.args[0].lower())
             with closing(events.Log()) as log:
                 row = log.recent(with_ids=True)[-1]
             window = Mock()
