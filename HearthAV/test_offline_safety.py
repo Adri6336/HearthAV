@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Routine offline errors using disposable files and simulated device operations only."""
 from contextlib import contextmanager, ExitStack, nullcontext
+import importlib.util
 import io
 import json
 import os
@@ -474,6 +475,77 @@ class ReportCollection(unittest.TestCase):
                 self.assertEqual(store.call_args_list[0].args[1], test_alloy.result())
                 cleanup.assert_called_once_with(receipt)
 
+    def test_interrupted_receipt_save_does_not_erase_this_request_on_retry(self):
+        receipt = dict(boot="initial", request="a" * 32, uid=1000)
+        latest = host.STATE / "1000" / "latest.json"
+        match = dict(path="example", reason="fixture")
+        for partial in (False, True):
+            payload = test_alloy.result(status="failed" if partial else "complete",
+                                        partial=partial, incomplete=partial,
+                                        matches=1, first_matches=[match])
+            for retry in (FileNotFoundError(), b"{}"):
+                with self.subTest(partial=partial, retry=retry), patch.object(host, "directory"), \
+                     patch.object(host, "BOOT_ID") as boot, patch.object(host, "store") as store, \
+                     patch.object(host, "cleanup") as cleanup, patch.object(reports, "read") as read:
+                    boot.read_text.return_value = "first"
+                    read.side_effect = [payload, retry, payload]
+                    store.side_effect = [None, OSError(5, "receipt write")]
+                    with self.assertRaises(OSError):
+                        host.collect(receipt)
+                    self.assertEqual(store.call_args_list[0].args, (latest, payload, 1000))
+                    self.assertEqual(store.call_args.args[0], host.PENDING)
+                    cleanup.assert_not_called()
+
+                    boot.read_text.return_value = "second"
+                    store.reset_mock(side_effect=True)
+                    host.collect(receipt)
+                    self.assertEqual(read.call_args.args, (latest, reports.MAX_REPORT, 1000))
+                    store.assert_called_once()
+                    self.assertEqual(store.call_args.args[0], host.PENDING)
+                    self.assertEqual(json.loads(store.call_args.args[1]), dict(receipt, collected=True))
+                    cleanup.assert_called_once_with(receipt)
+
+    def test_rescue_retry_preserves_only_its_own_saved_report(self):
+        receipt = dict(boot="initial", request="a" * 32, uid=1000, rescue=True)
+        for prior_rescue in (False, True):
+            payload = test_alloy.result(origin="rescue") if prior_rescue else test_alloy.result()
+            with self.subTest(prior_rescue=prior_rescue), patch.object(host, "directory"), \
+                 patch.object(host, "BOOT_ID") as boot, patch.object(host, "store") as store, \
+                 patch.object(host, "cleanup") as cleanup, patch.object(reports, "read", return_value=payload), \
+                 patch.object(host, "rescue_result", side_effect=FileNotFoundError()):
+                boot.read_text.return_value = "next"
+                host.collect(receipt)
+                self.assertEqual(store.call_count, 1 if prior_rescue else 2)
+                self.assertEqual(store.call_args.args[0], host.PENDING)
+                self.assertEqual(json.loads(store.call_args.args[1]), dict(receipt, collected=True))
+                cleanup.assert_called_once_with(receipt)
+
+    def test_fallback_retains_pending_receipt_if_prior_report_read_is_interrupted(self):
+        receipt = dict(boot="initial", request="a" * 32, uid=1000)
+        for failure in (OSError(5, "read failed"), reports.ReportChanged("in progress")):
+            with self.subTest(failure=failure), patch.object(host, "directory"), \
+                 patch.object(host, "BOOT_ID") as boot, patch.object(host, "store") as store, \
+                 patch.object(host, "cleanup") as cleanup, \
+                 patch.object(reports, "read", side_effect=[FileNotFoundError(), failure]):
+                boot.read_text.return_value = "next"
+                with self.assertRaises(type(failure)):
+                    host.collect(receipt)
+                store.assert_not_called()
+                cleanup.assert_not_called()
+
+    def test_invalid_or_unrelated_prior_report_does_not_substitute_for_a_missing_scan(self):
+        receipt = dict(boot="initial", request="a" * 32, uid=1000)
+        for earlier in (b"{}", test_alloy.result(request="b" * 32), test_alloy.result(origin="rescue")):
+            with self.subTest(earlier=earlier), patch.object(host, "directory"), \
+                 patch.object(host, "BOOT_ID") as boot, patch.object(host, "store") as store, \
+                 patch.object(host, "cleanup") as cleanup, \
+                 patch.object(reports, "read", side_effect=[FileNotFoundError(), earlier]):
+                boot.read_text.return_value = "next"
+                host.collect(receipt)
+                self.assertEqual(reports.decode(store.call_args_list[0].args[1], receipt["request"])["status"],
+                                 "skipped")
+                cleanup.assert_called_once_with(receipt)
+
     def test_absent_return_remains_a_skipped_attempt(self):
         with patch.object(host, "directory"), patch.object(host, "BOOT_ID") as boot, \
              patch.object(host, "store") as store, patch.object(host, "cleanup") as cleanup, \
@@ -483,3 +555,114 @@ class ReportCollection(unittest.TestCase):
             host.collect(receipt)
             self.assertEqual(reports.decode(store.call_args_list[0].args[1])["status"], "skipped")
             cleanup.assert_called_once_with(receipt)
+
+
+class DesktopExport(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.target = Path(directory.name) / "report.json"
+        self.raw = test_alloy.result()
+        repository = Mock()
+        spec = importlib.util.spec_from_file_location("desktop_export_fixture", Path(__file__).with_name("offline_ui.py"))
+        self.ui = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, {"gi": Mock(repository=repository), "gi.repository": repository,
+                                      "alloy": Mock(), "voices": Mock()}):
+            spec.loader.exec_module(self.ui)
+        self.page = self.ui.Offline.__new__(self.ui.Offline)
+        self.page.window = Mock()
+        self.page.raw = self.raw
+        self.chooser = self.ui.Gtk.FileChooserDialog.return_value
+        self.chooser.run.return_value = self.ui.Gtk.ResponseType.ACCEPT
+        self.chooser.get_filename.return_value = str(self.target)
+
+    def test_export_pins_the_viewed_report_across_refresh(self):
+        def refresh():
+            self.page.raw = test_alloy.result(regular=2, submitted=2)
+            return self.ui.Gtk.ResponseType.ACCEPT
+
+        self.chooser.run.side_effect = refresh
+        self.page.export()
+        self.assertEqual(self.target.read_bytes(), self.raw)
+        self.assertEqual(self.target.stat().st_mode & 0o777, 0o600)
+        self.ui.voices.play.assert_called_once_with("report-saved")
+
+    def test_refuse_ignored_private_mode_before_writing(self):
+        create = os.open
+
+        def public(*args, **options):
+            fd = create(*args, **options)
+            os.fchmod(fd, 0o644)
+            return fd
+
+        with patch.object(os, "open", side_effect=public), patch.object(os, "write", wraps=os.write) as write:
+            self.page.export()
+        write.assert_not_called()
+        self.assertFalse(self.target.exists())
+        self.ui.voices.play.assert_not_called()
+
+    def test_interrupted_export_does_not_block_retry(self):
+        with patch.object(os, "fsync", side_effect=OSError("fixture sync")):
+            self.page.export()
+        self.assertFalse(self.target.exists())
+        self.ui.voices.play.assert_not_called()
+        self.page.export()
+        self.assertEqual(self.target.read_bytes(), self.raw)
+
+    def test_an_existing_destination_is_not_overwritten(self):
+        self.target.write_bytes(b"original")
+        self.page.export()
+        self.assertEqual(self.target.read_bytes(), b"original")
+        self.ui.voices.play.assert_not_called()
+
+    def test_unrelated_replacement_is_not_deleted_or_reported_as_our_copy(self):
+        def replace(_fd):
+            other = self.target.with_name("other")
+            other.write_bytes(b"unrelated")
+            other.replace(self.target)
+
+        with patch.object(os, "fsync", side_effect=replace):
+            self.page.export()
+        self.assertEqual(self.target.read_bytes(), b"unrelated")
+        self.ui.voices.play.assert_not_called()
+
+    def test_short_writes_are_completed_and_verified(self):
+        write = os.write
+        with patch.object(os, "write", side_effect=lambda fd, part: write(fd, part[:9])) as put:
+            self.page.export()
+        self.assertGreater(put.call_count, 1)
+        self.assertEqual(self.target.read_bytes(), self.raw)
+        self.ui.voices.play.assert_called_once_with("report-saved")
+
+    def test_stalled_write_never_acknowledges_an_empty_report(self):
+        with patch.object(os, "write", return_value=0) as put:
+            self.page.export()
+        put.assert_called_once()
+        self.assertFalse(self.target.exists())
+        self.ui.voices.play.assert_not_called()
+
+    def test_bad_readback_does_not_confirm_a_save(self):
+        with patch.object(os, "pread", return_value=b"unexpected"):
+            self.page.export()
+        self.ui.voices.play.assert_not_called()
+
+    def test_later_edit_to_the_same_inode_is_preserved(self):
+        def edit(fd):
+            original = os.fstat(fd)
+            self.target.write_bytes(b"new document")
+            os.utime(self.target, ns=(original.st_atime_ns, original.st_mtime_ns + 1_000_000_000))
+
+        with patch.object(os, "fsync", side_effect=edit):
+            self.page.export()
+        self.assertEqual(self.target.read_bytes(), b"new document")
+        self.ui.voices.play.assert_not_called()
+
+    def test_large_report_equal_across_readback_blocks(self):
+        item = dict(path="root/fixture", reason="a" * 8192)
+        self.page.raw = test_alloy.result(reviews=18, first_reviews=[item] * 18)
+        reports.decode(self.page.raw)
+        with patch.object(os, "pread", wraps=os.pread) as read:
+            self.page.export()
+        self.assertEqual(read.call_count, 3)
+        self.assertEqual(self.target.read_bytes(), self.page.raw)
+        self.ui.voices.play.assert_called_once_with("report-saved")

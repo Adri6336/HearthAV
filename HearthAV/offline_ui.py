@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Unprivileged offline scan controls and report viewer. All scans run outside GTK."""
+from contextlib import suppress
 from datetime import datetime, timezone
 import hashlib
 import json
 import os
 import re
+import stat
 from pathlib import Path
 import subprocess
 import threading
@@ -109,6 +111,51 @@ def command(action, request):
             not re.fullmatch("[a-f0-9]{32}", request)):
         raise ValueError("Invalid offline request")
     return [str(AUTH), "--disable-internal-agent", "/usr/bin/python3", "-IBS", str(HELPER), action, request]
+
+
+def _private_copy(fd, filename, size):
+    st = os.fstat(fd)
+    named = os.lstat(filename)
+    if (not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) != 0o600
+            or st.st_nlink != 1 or st.st_size != size or not os.path.samestat(st, named)
+            or st.st_ctime_ns != named.st_ctime_ns or st.st_mtime_ns != named.st_mtime_ns):
+        raise OSError("Could not verify private report destination")
+    return st
+
+
+def save_copy(filename, raw):
+    """Create a new private file and check its exact contents before acknowledging it."""
+    fd = os.open(filename, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    written = None
+    try:
+        _private_copy(fd, filename, 0)
+        data = memoryview(raw)
+        offset = 0
+        while offset < len(data):
+            count = os.write(fd, data[offset:])
+            if count <= 0:
+                raise OSError("Report write stopped")
+            offset += count
+        written = _private_copy(fd, filename, len(data))
+        os.fsync(fd)
+        for start in range(0, len(data), 65536):
+            block = data[start:start+65536]
+            if os.pread(fd, len(block), start) != block:
+                raise OSError("Report readback failed")
+        saved = _private_copy(fd, filename, len(data))
+        if saved.st_ctime_ns != written.st_ctime_ns or saved.st_mtime_ns != written.st_mtime_ns:
+            raise OSError("Report changed during export")
+    except BaseException:
+        # Only discard our own unsuccessful output, never a concurrent save.
+        with suppress(OSError):
+            current = os.lstat(filename)
+            if (os.path.samestat(current, os.fstat(fd)) and current.st_nlink == 1
+                    and (written is None or current.st_ctime_ns == written.st_ctime_ns
+                         and current.st_mtime_ns == written.st_mtime_ns)):
+                os.unlink(filename)
+        raise
+    finally:
+        os.close(fd)
 
 
 class Offline:
@@ -313,6 +360,10 @@ class Offline:
         button(row(self.body), "Save a private copy…", self.export)
 
     def export(self, *_):
+        # GTK's modal loop can finish a refresh while the chooser is open.
+        raw = self.raw
+        if not raw:
+            return
         dialog = Gtk.FileChooserDialog(title="Save offline report", transient_for=self.window,
                                        action=Gtk.FileChooserAction.SAVE)
         dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Save", Gtk.ResponseType.ACCEPT)
@@ -323,17 +374,13 @@ class Offline:
             filename = dialog.get_filename()
             if not filename:
                 return
-            fd = os.open(filename, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-            with os.fdopen(fd, "wb") as out:
-                out.write(self.raw)
-                out.flush()
-                os.fsync(out.fileno())
+            save_copy(filename, raw)
             self.window.result.set_text("Saved a private copy of the offline report.")
             voices.play("report-saved")
         except FileExistsError:
             self.window.result.set_text("Choose a new filename to keep the existing report.")
         except OSError:
-            self.window.result.set_text("Could not save the report. Check space and permissions.")
+            self.window.result.set_text("Could not verify a private copy. Check the destination, space and permissions.")
         finally:
             dialog.destroy()
 

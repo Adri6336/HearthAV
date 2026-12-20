@@ -85,3 +85,50 @@ observations to those interfaces before retiring.
 | O10 | Medium | A failed partial report with a review showed only “partial results.” A zero-submission result showed only “Incomplete coverage.” | Identify partial reviews, matches and zero inspected files in the summary. Do not hide an existing positive match. |
 | O11 | High | A simulated short pipe write to Rescue delivered only nine bytes and zero complete messages. An invalid return also replaced the last validated report in memory before decoding failed. | Finish every byte or report a transport error. Retain the earlier report until validation succeeds. |
 | O12 | Medium | A same-length edit during a private record read was accepted. A simulated I/O error on the returning OS caused two stores and one cleanup, replacing the last result with a skipped attempt. | Reject changed input. Preserve the prior report and pending receipt on a transient I/O failure. Keep the documented skipped attempt for absent or invalid returns. |
+
+The O9–O12 retest rejected every inconsistent report, retained a valid
+report containing empty files and showed reviews or threats with the
+partial status. The zero-checked headline remained incomplete. A pipe
+limited to nine bytes per write delivered one full 478-byte message.
+Stopped writes and invalid replacements left no claimed delivery.
+The returning OS performed zero stores and zero cleanups on a read error.
+A second read succeeded and collection then completed. Missing returns
+still produced a skipped attempt. The 52 selected checks passed.
+
+### O13. Private export before changes
+
+**High.** Simulate the desktop file chooser and use only generated JSON.
+The no-change control saved the selected report with mode 0600. A mocked
+filesystem applying 0644 still received the contents and the UI reported
+a private save. A competing file replacement during synchronization and
+a refresh while the chooser was open both produced a success message for
+different bytes. A failed file sync reported an error but left the output
+name occupied.
+
+Bind the export to the report visible when the user opened the chooser.
+Verify owner-only permissions before any sensitive write, confirm the
+final file and exact data before success, reject an existing name and
+preserve any competing replacement. A failed save must not strand an
+unchanged temporary copy under the selected name.
+
+The O13 retest passed all ten desktop export checks. Failed synchronization
+freed the selected name for retry, a simulated public file received no
+report data, and a replacement stayed intact without a success message.
+Changing the displayed result while the chooser was open still exported
+the originally selected report. All 62 selected controls passed.
+
+### O14. Interrupted collection receipt before changes
+
+**High.** In a simulated returning OS, allow a report with one positive
+match to reach the user's private file, then interrupt the separate system
+receipt update. The first call kept the file and deferred cleanup.
+On retry with a missing transient return, the user file changed from
+complete with one match to skipped with no match. Repeating with an
+invalid transient return produced the same loss.
+
+When a fallback would publish a skipped result, preserve a previously
+saved result for that same request. Retain supported partial evidence.
+A missing, invalid or unrelated prior report must still yield a skipped
+attempt. An interrupted read must leave both records available for retry.
+Use only the system receipt to control cleanup. Never copy a user's
+existing file into the system receipt.
