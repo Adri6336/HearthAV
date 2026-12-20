@@ -29,7 +29,7 @@ import notify
 import preferences
 import response
 import events
-from scanner import (DESKTOP_INSTALL, STATE, STALE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs,
+from scanner import (DESKTOP_INSTALL, STATE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs,
                      ScanInterrupted, inspect_file, incomplete, current_definitions, pinned, response_root, safe, stamp,
                      walk, xdg_dirs)
 
@@ -504,7 +504,7 @@ class Scans(threading.Thread):
                 p = self.settings
                 if (level == "match" and not unknown and tag and sha and self.responder and
                         (p["auto_quarantine"] or p["pause_process"]) and
-                        -3600 <= time.time()-engine.info.get("db_time",0) < STALE):
+                        current_definitions(engine.info.get("db_time"))):
                     try:
                         request = response.request(self.responder, path, sha, message, p, scan_tag=tag,
                                                    scan_db=getattr(engine, "db", None))

@@ -140,8 +140,10 @@ def save(name, obj, *, durable=False):
             os.close(folder)
 
 
-def load(name, default=None):
+def load(name, default=None, *, private_limit=None):
     try:
+        if private_limit is not None:
+            return json.loads(guard.read_file(STATE / name, private_limit, os.getuid(), 0o600))
         with (STATE / name).open() as f:
             return json.load(f)
     except FileNotFoundError:
@@ -149,12 +151,25 @@ def load(name, default=None):
 
 
 def format_time(t):
-    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t))
+    if type(t) in (int, float) and 0 <= t < 2**63:
+        try:
+            return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t))
+        except (ValueError, OSError, OverflowError):
+            pass
+    return "Unknown"
 
 
 def status():
-    state = load("status.json", {})
-    state["active"] = bool(state.get("pid")) and guard.fresh(state, "updated", 30, time.time())
+    try:
+        state = load("status.json", {}, private_limit=65536)
+    except (ValueError, OSError, RecursionError):
+        return {"active": False}
+    if not isinstance(state, dict):
+        return {"active": False}
+    pid = state.get("pid")
+    if type(pid) is not int or not (pid == 0 or 1 < pid < 2**31):
+        return {"active": False}
+    state["active"] = bool(pid) and guard.fresh(state, "updated", 30, time.time())
     if state["active"]:
         try:
             os.kill(state["pid"], 0)

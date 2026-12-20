@@ -241,7 +241,8 @@ def database_directory():
 
 def current_definitions(timestamp):
     """Allow one hour of clock skew and strictly less than 72 hours of age."""
-    return type(timestamp) in (int, float) and timestamp > 0 and -3600 <= time.time() - timestamp < STALE
+    return (type(timestamp) in (int, float) and 0 < timestamp < 2**63
+            and -3600 <= time.time() - timestamp < STALE)
 
 
 def database_stamp():
@@ -530,7 +531,7 @@ class DailyEngine(Engine):
 
     def current(self):
         if (self.proc.poll() is not None or self.sock.fileno() < 0 or self.identity != _daily_identity()
-                or database_stamp() != self.db or not -3600 <= time.time() - self.info["db_time"] < STALE):
+                or database_stamp() != self.db or not current_definitions(self.info.get("db_time"))):
             raise ValueError("Daily worker or database changed")
 
     def supports(self, sha, reason):

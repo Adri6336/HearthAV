@@ -69,7 +69,7 @@ class Decision:
             raise ValueError("This file remains isolated. Review it with hearthav intake check.")
         if (self.generation != guard.managed_generation() or not guard.managed_lease(self.generation)
                 or self.database != scanner.database_stamp()
-                or not -3600 <= time.time() - self.db_time < scanner.STALE
+                or not scanner.current_definitions(self.db_time)
                 or (self.token and not _grant(self.token))):
             raise ValueError("The release decision changed. Leave this file isolated and retry verification.")
 
@@ -93,7 +93,7 @@ def assess(key, info, fd, before, policy):
             if outcome:
                 findings.append(outcome)
         if (not before.st_size or worker.info["signatures"] <= 0
-                or not -3600 <= time.time() - db_time < scanner.STALE
+                or not scanner.current_definitions(db_time)
                 or database != scanner.database_stamp() or guard.managed_generation() != policy
                 or scanner.digest(fd, before.st_size) != info["sha"]
                 or scanner.stamp(before) != scanner.stamp(os.fstat(fd))):

@@ -36,6 +36,44 @@ class VerifierStatus(unittest.TestCase):
                             engine="1.5.5", db_time=now, audit=dict(valid=True))
         self.health = dict(healthy=True, checked_at=now, unit_checks_pending=False)
 
+    def test_invalid_numeric_reports_are_unavailable(self):
+        with patch.object(guard, "heartbeat", return_value=dict(boot_id="fixture", monotonic=5.)):
+            for invalid in (10**400, float("inf"), float("nan"), True, None, -1, "5"):
+                with self.subTest(value=type(invalid).__name__):
+                    self.assertFalse(scanner.current_definitions(invalid))
+                    self.assertFalse(guard.fresh(dict(monotonic=invalid, boot_id="fixture"), "updated", 30, 5.))
+                    self.assertEqual(events.format_time(invalid), "Unknown")
+        self.assertTrue(scanner.current_definitions(time.time()))
+        self.assertNotEqual(events.format_time(time.time()), "Unknown")
+
+    def test_ineligible_snapshot_never_checks_a_process(self):
+        folder = self.status.parent
+        path = folder / "status.json"
+        with patch.object(events, "STATE", folder), patch.object(os, "kill") as liveness:
+            for bad in ([], None, "stale", {"pid": 1}, {"pid": True}, {"pid": -99},
+                        {"pid": 10**400}, {"pid": 3.5}):
+                if isinstance(bad, dict):
+                    bad = self.monitor | bad
+                events.save("status.json", bad)
+                with self.subTest(report=type(bad).__name__):
+                    self.assertFalse(events.status()["active"])
+            for payload in (b"{", b" " * 65536 + json.dumps(self.monitor).encode()):
+                path.write_bytes(payload)
+                self.assertFalse(events.status()["active"])
+            events.save("status.json", self.monitor)
+            path.chmod(0o644)
+            self.assertFalse(events.status()["active"])
+            path.chmod(0o600)
+            previous = folder / "previous"
+            path.rename(previous)
+            path.symlink_to(previous)
+            self.assertFalse(events.status()["active"])
+            liveness.assert_not_called()
+            path.unlink()
+            previous.rename(path)
+            self.assertTrue(events.status()["active"])
+            liveness.assert_called_once_with(os.getpid(), 0)
+
     def test_ready_guard_does_not_mask_unavailable_downloads_volume(self):
         cli = runpy.run_path(str(Path(__file__).with_name("hearthav")))
         status = dict(active=True, phase="Monitoring", engine="1.5.5", database=1, signatures=1,

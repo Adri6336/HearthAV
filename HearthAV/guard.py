@@ -1662,7 +1662,7 @@ def fresh(data, field, limit, now):
     tick = data.get("monotonic")
     try:
         current = heartbeat()
-        return (type(tick) in (int, float) and tick >= 0 and data.get("boot_id") == current["boot_id"]
+        return (type(tick) in (int, float) and 0 <= tick < 2**63 and data.get("boot_id") == current["boot_id"]
                 and 0 <= current["monotonic"] - tick < limit)
     except (OSError, ValueError):
         return False
