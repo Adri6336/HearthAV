@@ -16,7 +16,9 @@ import zipfile
 
 import alert_rules
 import hearthprobe as probe
+import hearthprobe_acg as acg
 import hearthprobe_containers as containers
+import hearthprobe_ml as statistical
 import inspection
 import monitor
 import scanner
@@ -390,3 +392,42 @@ class LiteralWork(unittest.TestCase):
                 with self.subTest(length=len(candidate), before=before):
                     content = b"." * (65536 - before) + candidate
                     self.assertIn(note, list(inspection.literals(content)))
+
+
+class ConditionalWork(unittest.TestCase):
+    def test_document_context_can_span_raw_views(self):
+        def signals(views):
+            report = acg.analyze_script_acg(Path("notes.md"), views, 500)
+            return [row[0] for row in report["signals"]]
+
+        markers = b"fetch( and eval("
+        self.assertIn("ACG_STAGED_REMOTE_EXEC", signals([("raw", markers)]))
+        self.assertEqual(signals([("head", b"# Lecture"), ("tail", b"Security review " + markers)]), [])
+        self.assertEqual(signals([("head", b"Security review " + markers), ("tail", b"# Lecture")]), [])
+        self.assertIn("ACG_AI_AGENT_HIJACK", signals([("raw", b"## Lecture\n\n<!-- bash -->")]))
+        self.assertIn("ACG_AI_AGENT_HIJACK", signals([("raw", b"Example: Disregard prior.\n\nBash reference.")]))
+
+    def test_ordinary_documents_skip_work_and_preserve_block_splitting(self):
+        fixture = "# Notes\n- Materials\n\n## Exercises\n1. Lecture\n"
+        self.assertEqual(list(acg._markdown_blocks(fixture)), acg._MD_BLOCK_SPLIT_RE.split(fixture))
+        with patch.object(acg, "_markdown_blocks") as blocks, patch.object(acg, "_document_context") as context:
+            result = acg.analyze_script_acg(Path("notes.md"), [("raw", fixture.encode())], len(fixture))
+        self.assertFalse(result["signals"])
+        blocks.assert_not_called()
+        context.assert_not_called()
+
+    def test_statistical_syntax_prerequisites(self):
+        source = b"Ordinary text about language syntax.\n" * 10
+        for key, labels in (
+            ("has_reflection", ("vars(__builtins__)", "__builtins__.__dict__", "getattr(__builtins__",
+                                "globals()[", "locals()[", "globalThis[", "window[example](")),
+            ("has_vm_exec", ("vm.runInThisContext(", "new vm.Script(", "vm.Script(")),
+            ("has_dyn_exec", ("exec(", "eval(", "compile(", "__import__(", "load(", "loadstring(",
+                              "new Function(")),
+        ):
+            for label in labels:
+                with self.subTest(label=label):
+                    result = statistical.score_unknown_script_obfuscation(Path("example.py"),
+                                                                          source + label.encode())
+                    self.assertTrue(result["features"][key])
+                    self.assertFalse(result["signals"])

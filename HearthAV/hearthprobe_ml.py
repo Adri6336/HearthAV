@@ -231,10 +231,18 @@ def score_unknown_script_obfuscation(path: Path, data: bytes) -> dict[str, Any]:
                 "(walk + doc_ext + binread + xor_key_loop + binwrite + rename/delete)",
             ))
 
-    # 1. Dynamic reflection, VM & execution sinks (fast gate — required for zero-FP!)
-    has_reflection = bool(_RE_REFLECTION_SINK.search(code))
-    has_vm_exec = bool(_RE_VM_EXEC_SINK.search(code))
-    has_dyn_exec = has_vm_exec or bool(_RE_DYN_EXEC_SINK.search(code))
+    # 1. Dynamic reflection, VM and execution sinks.
+    # Each pattern requires one of these literal tokens. Avoid scanning
+    # large ordinary scripts with all three expressions on every pass.
+    has_reflection = any(k in code for k in (
+        "__builtins__", "globals", "locals", "globalThis", "window",
+    )) and bool(_RE_REFLECTION_SINK.search(code))
+    has_vm_exec = "vm." in code and bool(_RE_VM_EXEC_SINK.search(code))
+    has_dyn_exec = has_vm_exec or (
+        "(" in code and any(k in code for k in (
+            "exec", "eval", "compile", "__import__", "load", "Function",
+        )) and bool(_RE_DYN_EXEC_SINK.search(code))
+    )
     if not (has_reflection or has_dyn_exec):
         return {
             "anomaly_score": rw_score,
