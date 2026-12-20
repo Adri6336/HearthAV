@@ -1,0 +1,244 @@
+{
+  "method": "Two quiet and two busy fresh portable sessions on an Ubuntu KVM guest, no unified fast worker, private inbox and ledger. After a 2 s lead, deliver a note, an inert review control, EICAR and two nested depths separated by 25 ms. Busy sessions submit a read-only distributor ZIP to the normal background queue first. These are log and processing times in the test account. A completed preview is not a signature verdict or a containment action.",
+  "revision": "7881cfbe5d07335bd5341573402f31b720bede3d",
+  "trials": [
+    {
+      "archive_s": null,
+      "busy": false,
+      "completed_ms": {
+        "control": 18.478,
+        "labels": 28.404,
+        "nested": 17.04,
+        "note": 12.745,
+        "single": 17.373
+      },
+      "controls_passed": 5,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 3,
+        "review": 1
+      },
+      "fast_worker": false,
+      "full_counts": {
+        "checked": 5,
+        "match": 3,
+        "review": 1
+      },
+      "kind": "queue",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_pending": 1,
+      "max_pulse_s": 0,
+      "preview_complete_ms": {
+        "control": 2.833,
+        "labels": 26.337,
+        "nested": 3.235,
+        "note": 1.68,
+        "single": 2.215
+      },
+      "pulses": 1,
+      "queue_ms": {
+        "control": 3.113,
+        "labels": 0.525,
+        "nested": 0.52,
+        "note": 0.526,
+        "single": 0.54
+      },
+      "review_ms": {
+        "labels": 26.109
+      },
+      "signature_ms": {
+        "control": 18.458,
+        "nested": 17.021,
+        "single": 17.354
+      },
+      "startup_s": 12.732,
+      "verified": true
+    },
+    {
+      "archive_s": 60.023,
+      "busy": true,
+      "completed_ms": {
+        "control": 58005.675,
+        "labels": 58014.69,
+        "nested": 57986.152,
+        "note": 58028.587,
+        "single": 57994.025
+      },
+      "controls_passed": 5,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "signatures": 3628218
+      },
+      "events": {
+        "limit": 2,
+        "match": 3,
+        "review": 1
+      },
+      "fast_worker": false,
+      "full_counts": {
+        "checked": 6,
+        "limit": 2,
+        "match": 3,
+        "review": 1,
+        "unknown": 1
+      },
+      "kind": "queue",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_pending": 6,
+      "max_pulse_s": 2.006,
+      "preview_complete_ms": {
+        "control": 1.595,
+        "labels": 16.652,
+        "nested": 3.062,
+        "note": 1.058,
+        "single": 1.795
+      },
+      "pulses": 31,
+      "queue_ms": {
+        "control": 57989.423,
+        "labels": 58003.265,
+        "nested": 57968.74,
+        "note": 58017.516,
+        "single": 57980.517
+      },
+      "review_ms": {
+        "labels": 16.599
+      },
+      "signature_ms": {
+        "control": 58005.624,
+        "nested": 57986.134,
+        "single": 57994.001
+      },
+      "startup_s": 13.382,
+      "verified": true
+    },
+    {
+      "archive_s": 60.032,
+      "busy": true,
+      "completed_ms": {
+        "control": 58016.33,
+        "labels": 58025.303,
+        "nested": 57993.601,
+        "note": 58039.637,
+        "single": 58007.19
+      },
+      "controls_passed": 5,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "signatures": 3628218
+      },
+      "events": {
+        "limit": 2,
+        "match": 3,
+        "review": 1
+      },
+      "fast_worker": false,
+      "full_counts": {
+        "checked": 6,
+        "limit": 2,
+        "match": 3,
+        "review": 1,
+        "unknown": 1
+      },
+      "kind": "queue",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_pending": 6,
+      "max_pulse_s": 2.006,
+      "preview_complete_ms": {
+        "control": 1.831,
+        "labels": 24.268,
+        "nested": 1.931,
+        "note": 0.891,
+        "single": 1.818
+      },
+      "pulses": 31,
+      "queue_ms": {
+        "control": 58000.1,
+        "labels": 58014.383,
+        "nested": 57981.95,
+        "note": 58027.206,
+        "single": 57991.165
+      },
+      "review_ms": {
+        "labels": 24.217
+      },
+      "signature_ms": {
+        "control": 58016.298,
+        "nested": 57993.575,
+        "single": 58007.157
+      },
+      "startup_s": 12.686,
+      "verified": true
+    },
+    {
+      "archive_s": null,
+      "busy": false,
+      "completed_ms": {
+        "control": 17.513,
+        "labels": 25.902,
+        "nested": 18.002,
+        "note": 13.59,
+        "single": 17.292
+      },
+      "controls_passed": 5,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 3,
+        "review": 1
+      },
+      "fast_worker": false,
+      "full_counts": {
+        "checked": 5,
+        "match": 3,
+        "review": 1
+      },
+      "kind": "queue",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "max_pending": 0,
+      "max_pulse_s": 0,
+      "preview_complete_ms": {
+        "control": 2.079,
+        "labels": 25.265,
+        "nested": 1.952,
+        "note": 1.588,
+        "single": 1.824
+      },
+      "pulses": 1,
+      "queue_ms": {
+        "control": 0.873,
+        "labels": 0.48,
+        "nested": 0.57,
+        "note": 0.521,
+        "single": 0.589
+      },
+      "review_ms": {
+        "labels": 24.68
+      },
+      "signature_ms": {
+        "control": 17.455,
+        "nested": 17.984,
+        "single": 17.272
+      },
+      "startup_s": 12.641,
+      "verified": true
+    }
+  ]
+}
