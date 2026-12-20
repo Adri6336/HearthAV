@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <grp.h>
+#include <pwd.h>
 #include <sched.h>
 #include <linux/bpf.h>
 #include <stdio.h>
@@ -18,6 +19,23 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include "../include/udp_depth.h"
+
+// The ordinary guest reserves 980. The packaged installer uses the
+// distribution's sysusers allocator. Authenticate the exact guest account.
+static uid_t daemon_uid(void) {
+    FILE *file = fopen("/etc/passwd", "re");
+    assert(file);
+    uid_t uid = 0;
+    struct passwd *entry;
+    while ((entry = fgetpwent(file))) {
+        if (!strcmp(entry->pw_name, "hearthd")) {
+            assert(!uid && entry->pw_uid > 0 && entry->pw_uid < 1000);
+            uid = entry->pw_uid;
+        }
+    }
+    assert(!ferror(file) && !fclose(file) && uid);
+    return uid;
+}
 
 static int channel(const char *role) {
     struct sockaddr_un address = {.sun_family = AF_UNIX};
@@ -34,7 +52,7 @@ static int channel(const char *role) {
     assert(getuid()==1000 && rc==0);
     struct ucred peer;
     socklen_t len = sizeof(peer);
-    assert(!getsockopt(fd,SOL_SOCKET,SO_PEERCRED,&peer,&len) && peer.uid==980);
+    assert(!getsockopt(fd,SOL_SOCKET,SO_PEERCRED,&peer,&len) && peer.uid==daemon_uid());
     return fd;
 }
 
