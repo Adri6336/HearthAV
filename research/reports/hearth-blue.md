@@ -183,3 +183,20 @@ same benchmark script with `python3 -IB research/benchmarks/audit_history.py
 | B14 | Low | A small boundary test reduced the manifest limit to 119 bytes. The writer accepted 120 bytes because only rows counted toward the limit. A subsequent reader would reject the excess. | Include the header in the byte budget and stop before writing an oversized manifest. Accept the exact limit. |
 | B15 | Medium | With a simulated ignored permission update, state initialization completed at 0755 although it promises 0700. | Check the private mode and identity of the state directory and the created history file before use. Fail closed on ignored permissions. |
 | B16 | Medium | The low-level writer accepted an oversized synthetic activity. Its next full verification reported `chain_break`. Current callers normally supply much smaller metadata. | Apply the reader's 8,192-character body limit before appending. Retain the previous verifiable journal on rejection and accept an exact-boundary record. |
+
+The B13–B14 cases failed eight times in the pre-change unit run, including
+a replaced ancestor during a separate verification. All 19 preservation tests
+then passed. In a second, unprivileged round trip the only substitution was
+the home location, which pointed to generated data under `/tmp`. The ordinary
+trusted-parent check correctly refused the sandbox's remapped root owner.
+With normal host ownership, a copy to a private tmpfs directory under
+`/dev/shm` and a return to a fresh private review folder on the first
+filesystem preserved five files and 3,145,762 bytes with zero gaps. Original
+and recovered digests matched, all returned files were 0600 and a revised
+source document remained untouched. This tests two filesystems on one host,
+without simulating removable-drive failure or physical media.
+
+| ID | Priority | Observation | Acceptance test |
+| --- | --- | --- | --- |
+| B17 | Medium | A trace of a preference change showed no file or parent synchronization before the journal recorded the settings. A failed replacement or commit can leave the file and recorded consent out of agreement. | Request persistence of the temporary file before replacement, then its directory before the final record. Reject the action on either failure. Never add these synchronous writes to transient heartbeat updates. |
+| B18 | Low | Deliberately failing JSON serialization of a temporary status update left one extra file in the state directory. | Retire only the writer's own unpublished file after a failed save. Preserve a concurrent replacement. |
