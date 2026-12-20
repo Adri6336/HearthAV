@@ -591,6 +591,32 @@ class Relay(unittest.TestCase):
 
 
 class Memory(unittest.TestCase):
+    def test_manual_estimate_uses_hard_ancestors_and_allows_file_reclaim(self):
+        mib = 1024**2
+        top, group = "/sys/fs/cgroup", "/sys/fs/cgroup/u"
+        files = {"/proc/meminfo": "MemAvailable: 3145728 kB", "/proc/self/cgroup": "0::/u/app",
+                 top + "/cgroup.controllers": "memory"}
+        for level in (group, group + "/app"):
+            files.update({level + "/memory.current": str(1500 * mib), level + "/memory.max": "max",
+                          level + "/memory.high": str(1501 * mib),
+                          level + "/memory.stat": f"file {540*mib}\nshmem {40*mib}\nanon {900*mib}\n"})
+        with patch.object(Path, "read_text", lambda path: files[str(path)]), \
+             patch.object(Path, "is_file", lambda path: str(path) in files):
+            self.assertEqual(r.headroom(), mib)
+            self.assertEqual(r.manual_headroom(), 3072 * mib)
+            files[group + "/memory.max"] = str(2048 * mib)
+            self.assertEqual(r.manual_headroom(), 1048 * mib)
+            files[group + "/app/memory.max"] = str(1536 * mib)
+            self.assertEqual(r.manual_headroom(), 536 * mib)
+            files[group + "/app/memory.stat"] = "anon 200\n"
+            self.assertIsNone(r.manual_headroom())
+            files[group + "/app/memory.max"] = "max"
+            files["/proc/meminfo"] = "MemAvailable: 0 kB"
+            self.assertEqual(r.manual_headroom(), 0)
+            files["/proc/self/cgroup"] = "0::/../unavailable"
+            self.assertIsNone(r.manual_headroom())
+            self.assertEqual(r.headroom(), 0)
+
     def test_cgroup_ancestors_and_machine_cap(self):
         gib = 1024**3
         files = {"/proc/meminfo": "MemAvailable: 3145728 kB", "/proc/self/cgroup": "0::/u/app",
