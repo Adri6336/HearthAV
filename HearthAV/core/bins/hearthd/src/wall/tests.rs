@@ -1,6 +1,95 @@
 // SPDX-License-Identifier: GPL-2.0-only
 use super::*;
 
+// Exercise the production event decoder, private sample decoder, scorer and
+// daemon planner together. The records are synthetic and never open sockets.
+#[test]
+#[allow(clippy::indexing_slicing)]
+fn wire_evidence_to_response_respects_rollout_and_loss() -> Result<()> {
+    use hearth_abi::{Class, AGENT, DOWNLOAD, MEMFD, V2_SIZE, WALL_HEADER};
+    let mut frame = [0; V2_SIZE];
+    frame[..8].copy_from_slice(&SECOND.to_le_bytes());
+    for (pos, value) in [(8, 3), (24, 4), (32, 5), (48, 6), (56, 7)] {
+        frame[pos] = value;
+    }
+    frame[60] = Kind::Exec as u8;
+    frame[68..72].copy_from_slice(&1000u32.to_le_bytes());
+    let exec = Event::parse(&frame)?;
+    frame[60] = Kind::Open as u8;
+    frame[64] = Class::Credential as u8;
+    let opened = Event::parse(&frame)?;
+    let mut wire = [0; WALL_HEADER];
+    wire[..8].copy_from_slice(&(2 * SECOND).to_le_bytes());
+    wire[32..40].copy_from_slice(&(3u64 ^ (6 << 32)).to_le_bytes());
+    for (pos, value) in [
+        (8, 3),
+        (16, 4),
+        (24, 8),
+        (40, 5),
+        (48, 7),
+        (60, 6),
+        (68, 33),
+        (104, 80),
+        (106, 99),
+        (108, 6),
+        (110, 2),
+        (111, 2),
+        (122, 1),
+    ] {
+        wire[pos] = value;
+    }
+    wire[56..60].copy_from_slice(&1000u32.to_le_bytes());
+    wire[72..76].copy_from_slice(&[169, 254, 169, 254]);
+    wire[88..92].copy_from_slice(&[10, 0, 0, 4]);
+    for (mode, rollout, flags, level, ttl) in [
+        (Mode::Shadow, WallMode::Shadow, MEMFD, Level::Observe, 0),
+        (
+            Mode::Autonomous,
+            WallMode::Autonomous,
+            MEMFD,
+            Level::Sever,
+            120,
+        ),
+        (
+            Mode::Strict,
+            WallMode::Strict,
+            DOWNLOAD,
+            Level::Throttle,
+            30,
+        ),
+        (Mode::Strict, WallMode::Strict, MEMFD, Level::Freeze, 120),
+    ] {
+        wire[64..68].copy_from_slice(&(flags | AGENT).to_le_bytes());
+        let packet = WallSample::decode(&wire)?;
+        let mut engine = Engine::new(mode);
+        let registry = Responses::default();
+        let plan = |d: &Decision| registry.plan(d, rollout, packet.ts, Duration::ZERO);
+        for lost in [false, true] {
+            if lost {
+                engine.telemetry_lost();
+            }
+            engine.event(&exec);
+            engine.event(&opened);
+            engine.sample(&packet);
+            let d = engine.pop().ok_or("sample produced no decision")?;
+            if lost || level == Level::Observe {
+                assert_eq!(d.level, Level::Observe);
+                assert!(plan(&d).is_none());
+            } else {
+                assert_eq!(d.level, level);
+                let applied = plan(&d).ok_or("missing plan for attributed flow")?;
+                assert_eq!(applied.target, packet.target());
+                assert_eq!(applied.ttl, Duration::from_secs(ttl));
+                assert_eq!(
+                    applied.action == WallAction::Throttle,
+                    level == Level::Throttle
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn rollout_requires_confirmed_policy_and_strict_requires_retained_managed_coverage() {
     let mut wall = Wall {
