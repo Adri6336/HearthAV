@@ -14,6 +14,51 @@ import guard
 import installer
 
 
+class Migration(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.home = Path(directory.name)
+        self.receipt = self.home/"etc/hearthd/desktop.json"
+        context = patch.object(installer, "GUIDED_RECEIPT", self.receipt)
+        context.start()
+        self.addCleanup(context.stop)
+
+    def test_guided_installation_must_be_resolved_first(self):
+        for path in (self.home/".local/share/hearthav-desktop",
+                     self.home/".config/systemd/user/hearthav-desktop.service",
+                     self.home/".local/share/applications/hearthav-desktop.desktop", self.receipt):
+            with self.subTest(component=path.name):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+                with self.assertRaisesRegex(ValueError, "guided"):
+                    installer.legacy_layout(self.home)
+                path.unlink()
+                path.symlink_to(self.home/"missing")
+                with self.assertRaisesRegex(ValueError, "guided"):
+                    installer.legacy_layout(self.home)
+                path.unlink()
+        installer.legacy_layout(self.home)
+
+    def test_recheck_legacy_launcher_after_setup_delays(self):
+        entry = self.home/".local/share/applications/hearthav.desktop"
+        entry.parent.mkdir(parents=True)
+        command = f"Exec={self.home}/.local/bin/hearthav gui\n"
+        entry.write_text(command)
+        layout = installer.legacy_layout(self.home)
+        edited = command + "Name=My custom shortcut\n"
+        entry.write_text(edited)
+        with patch.object(installer, "session") as session:
+            with self.assertRaisesRegex(ValueError, "changed"):
+                installer.migrate(layout)
+            session.assert_not_called()
+            self.assertEqual(entry.read_text(), edited)
+            installer.migrate(installer.legacy_layout(self.home))
+            session.assert_called_once_with("daemon-reload")
+        self.assertEqual(Path(str(entry)+".v1-disabled").read_text(), edited)
+        self.assertFalse(entry.exists())
+
+
 class SystemLifecycle(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()

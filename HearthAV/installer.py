@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Single-account installation. Only OS utilities are ever invoked through sudo."""
 import argparse
+from dataclasses import dataclass
 import grp
 import os
 from pathlib import Path
@@ -26,6 +27,7 @@ IDENTITY = "hearthav-verify"
 RELAY = "hearthav-notify.service"
 LEGACY = "30728ba1ddc87956b170b7d5fe71c88a0b6863cdbadf72b81d95a5e10543761b"
 COMMAND = "/usr/bin/hearthav"
+GUIDED_RECEIPT = Path("/etc/hearthd/desktop.json")
 
 
 def require(condition, explanation):
@@ -132,31 +134,51 @@ def state_folder(home, uid, *, create=True):
     return path
 
 
+@dataclass(frozen=True)
+class LegacyLayout:
+    home: Path
+    link: Path
+    unit: Path
+    desktop: Path
+    target: str | None
+    contents: tuple[bytes | None, ...]
+
+
 def legacy_layout(home):
+    guided = (GUIDED_RECEIPT, home/".local/share/hearthav-desktop",
+              home/".config/systemd/user/hearthav-desktop.service",
+              home/".local/share/applications/hearthav-desktop.desktop")
+    require(not any(os.path.lexists(path) for path in guided),
+            "A guided desktop installation is present. Review it before installing the system package.")
     link = home/".local/bin/hearthav"
     unit = home/".config/systemd/user/hearthav.service"
     desktop = home/".local/share/applications/hearthav.desktop"
     old = home/".local/lib/hearthav"
     for path in (unit, desktop, link):
         require(path.parent.resolve() == path.parent, "Review linked legacy directories before migrating.")
+    target = None
     if link.is_symlink():
         target = os.readlink(link)
         require(target == COMMAND or (target == str(old/"hearthav") and (old/".hearthav-install").is_file()),
                 "A different user launcher exists. Resolve the conflict before installation.")
     else:
         require(not os.path.lexists(link), "A different user command shadows the system command.")
+    contents = []
     for path in (unit, desktop):
+        content = None
         if os.path.lexists(path):
             content = guard.read_file(path, 8192)
             require((path == unit and guard.sha(content) == LEGACY) or
                     (path == desktop and b"Exec="+os.fsencode(link)+b" gui" in content.splitlines()),
                     "Unrecognized legacy service or launcher. Review it before installation.")
             require(not os.path.lexists(str(path)+".v1-disabled"), "Legacy backup path already exists.")
-    return link, unit, desktop
+        contents.append(content)
+    return LegacyLayout(home, link, unit, desktop, target, tuple(contents))
 
 
 def migrate(layout):
-    link, unit, desktop = layout
+    require(legacy_layout(layout.home) == layout, "The previous installation changed. Review it before migrating.")
+    link, unit, desktop = layout.link, layout.unit, layout.desktop
     if unit.exists():
         session("disable", "--now", unit.name)
     for path in (unit, desktop):
@@ -426,6 +448,7 @@ def main():
         # FreshClam may outlive sudo's cached credentials. Revalidate at
         # this boundary, before staging anything or passing data to sudo -n.
         subprocess.run(["/usr/bin/sudo", "-v"], check=True, cwd="/", env=ENV)
+        require(legacy_layout(home) == layout, "The previous installation changed. Review it before installing.")
         staged_install(blob)
         receipt("package_installed", package_sha256=guard.sha(blob))
         # The boot monitor has a read-only view of the home. Provision from
