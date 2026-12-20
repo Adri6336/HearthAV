@@ -224,6 +224,45 @@ class CachedInspection(unittest.TestCase):
                 self.worker.check(self.path, Mock())
                 self.assertFalse(self.worker.cached(self.path, self.tag))
 
+    def test_only_the_overlapping_sweep_of_a_complete_stable_file_is_redundant(self):
+        for case in ("stable", "large", "different", "live", "explicit", "prior", "invalidate",
+                     "partial", "error", "untagged", "response"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                path = root / "note.txt"
+                with path.open("wb") as f:
+                    f.truncate(1024**2 if case == "large" else 16)
+                identity = scanner.stamp(path.stat())
+                tasks = self.session.tasks = monitor.Queue()
+                worker = self.session.worker = monitor.Scans(tasks, Mock())
+                tasks.submit(path, True)
+                self.assertEqual(tasks.next(), path)
+
+                def inspect(*args, **kwargs):
+                    if case == "prior":
+                        tasks.submit(path)
+                    if case == "different":
+                        path.write_bytes(b"a different note")
+                    list(self.session.sweep([root], []))
+                    self.assertEqual(tasks.load(), (1, 2))
+                    if case == "invalidate":
+                        worker.invalidate()
+                    if case in ("live", "explicit"):
+                        tasks.submit(path, case == "live")
+                    if case == "response":
+                        worker.responder = Mock()
+                        return [("match", "test control")], "a"*64, identity
+                    findings = {"partial": [("limit", "limit")], "error": [("error", "error")]}
+                    return findings.get(case, []), "", None if case == "untagged" else identity
+
+                with patch.object(monitor, "inspect_file", side_effect=inspect):
+                    worker.check(path, Mock())
+                if case in ("stable", "large"):
+                    self.assertEqual(tasks.load(), (0, 1))
+                else:
+                    self.assertEqual(tasks.load()[1], 2)
+                    self.assertEqual(tasks.next(), path)
+
 
 class FolderRecovery(unittest.TestCase):
     def setUp(self):

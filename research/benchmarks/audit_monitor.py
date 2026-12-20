@@ -117,9 +117,9 @@ def trial(home, args):
         if args.trace:
             submit = session.tasks.submit
 
-            def traced_submit(path, live=False, size=0):
+            def traced_submit(path, live=False, size=0, **kwargs):
                 trace[path.name].append(("live" if live else "sweep", time.monotonic()))
-                return submit(path, live, size)
+                return submit(path, live, size, **kwargs)
 
             session.tasks.submit = traced_submit
 

@@ -158,12 +158,18 @@ class Queue:
         self.large = OrderedDict()
         self.stop = False
         self.busy = False
+        self.current = self.swept = None
         self.dropped = 0
 
-    def submit(self, path, live=False, size=0):
+    def submit(self, path, live=False, size=0, *, sweep_tag=None):
         with self.cv:
             if not live and path in self.live:
                 return
+            if path == self.current:
+                # Remember at most one overlap. An explicit request, live
+                # event or earlier queued retry must keep its own check.
+                self.swept = (sweep_tag if not live and path not in self.backlog
+                              and path not in self.large else None)
             self.backlog.pop(path, None)
             self.large.pop(path, None)
             if live:
@@ -180,11 +186,24 @@ class Queue:
     def next(self):
         with self.cv:
             self.busy = False
+            self.current = self.swept = None
             self.cv.wait_for(lambda: self.stop or self.live or self.backlog or self.large, timeout=2)
             if self.stop or not (self.live or self.backlog or self.large):
                 return None
             self.busy = True
-            return (self.live or self.backlog or self.large).popitem(last=False)[0]
+            self.current = (self.live or self.backlog or self.large).popitem(last=False)[0]
+            return self.current
+
+    def complete_sweep(self, path, tag):
+        # Equivalent to the sweep observing this result in the cache.
+        # Missing an overlap is safe. Recheck under the queue lock before
+        # retiring work and never remove a live event.
+        if self.swept is not None:
+            with self.cv:
+                if path == self.current and tag == self.swept:
+                    self.backlog.pop(path, None)
+                    self.large.pop(path, None)
+                    self.swept = None
 
     def take_drops(self):
         with self.cv:
@@ -500,6 +519,8 @@ class Scans(threading.Thread):
                 self.cache[path] = tag
                 if len(self.cache) > 150000:
                     self.cache.popitem(last=False)
+                if not unknown and not (self.responder and outcomes):
+                    self.tasks.complete_sweep(path, tag)
             else:
                 self.cache.pop(path, None)
         for level, message in outcomes:
@@ -903,8 +924,9 @@ class Monitor:
             for path, info in walk(root, self.problem, self.watch_directory, optional=True):
                 if self.deception is not None:
                     self.deception.observe_candidate(path, info)
-                if live or not self.worker.cached(path, stamp(info)):
-                    self.tasks.submit(path, live, info.st_size)
+                identity = None if live else stamp(info)
+                if live or not self.worker.cached(path, identity):
+                    self.tasks.submit(path, live, info.st_size, sweep_tag=identity)
                     if live:
                         self.quick.submit(path)
                 yield True
