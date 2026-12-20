@@ -51,6 +51,8 @@ def measure(exe, home, limit):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--disposable-guest", action="store_true", required=True)
+    parser.add_argument("--guest-system-manager", action="store_true",
+                        help="Use sudo -n systemd-run with the current unprivileged UID in a guest lacking user limits.")
     parser.add_argument("scanner", type=Path)
     parser.add_argument("--group-home", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--limit", type=int, choices=(1536, 1024, 768), help=argparse.SUPPRESS)
@@ -66,7 +68,9 @@ def main():
     for limit in (1536, 1024, 768, 1536):
         with tempfile.TemporaryDirectory(prefix="hearthav-limits-", dir=Path.home()) as tmp:
             name = "hearthav-memory-" + os.urandom(8).hex()
-            task = ["systemd-run", "--user", "--pipe", "--quiet", "--wait", "--collect", "--unit", name,
+            manager = (["sudo", "-n", "/usr/bin/systemd-run", f"--uid={os.getuid()}", f"--gid={os.getgid()}"]
+                       if args.guest_system_manager else ["systemd-run", "--user"])
+            task = [*manager, "--pipe", "--quiet", "--wait", "--collect", "--unit", name,
                     "-p", f"MemoryMax={limit}M", "-p", "MemorySwapMax=0", "-p", "OOMPolicy=continue",
                     "-p", "LimitCORE=0", "-p", "NoNewPrivileges=yes", "-p", "RuntimeMaxSec=210",
                     "/usr/bin/python3", "-IB", str(Path(__file__).resolve()), "--disposable-guest",
