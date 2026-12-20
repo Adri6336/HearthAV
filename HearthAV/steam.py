@@ -64,8 +64,10 @@ def notify(text, error=False):
     print(text, file=sys.stderr)
 
 
-def needs_update():
+def daily_age():
+    """Return the age in seconds only when all three local lists are present."""
     # A current daily list cannot stand in for a missing main or bytecode list.
+    latest = {}
     for base in ("main", "bytecode", "daily"):
         stamps = []
         for ext in ("cvd", "cld"):
@@ -75,9 +77,33 @@ def needs_update():
                 continue
             if stat.S_ISREG(info.st_mode) and info.st_size > 0:
                 stamps.append(info.st_mtime)
-        if not stamps or (base == "daily" and not 0 <= time.time() - max(stamps) < 86400):
-            return True
-    return False
+        if not stamps:
+            return None
+        latest[base] = max(stamps)
+    return time.time() - latest["daily"]
+
+
+def needs_update():
+    age = daily_age()
+    return age is None or not 0 <= age < 86400
+
+
+def refresh(image):
+    notify("Updating the threat list before opening HearthAV…")
+    warnings = []
+    try:
+        subprocess.run(updater(image), check=True, timeout=600)
+    except subprocess.SubprocessError:
+        warnings.append("HearthAV couldn’t confirm the threat list update.")
+    # Match setup's file checks (guard.definitions). Only the engine knows the
+    # loaded database timestamp. An unchanged file after one day can be normal.
+    age = daily_age()
+    if age is None:
+        warnings.append("A required threat list is missing or empty. Scans may miss threats.")
+    elif not -3600 <= age < 72 * 3600:
+        warnings.append("The daily threat list has an unexpected date. Check your clock.")
+    if warnings:
+        notify(" ".join(warnings) + " Check your connection and reopen HearthAV.", True)
 
 
 def launch():
@@ -91,11 +117,7 @@ def launch():
     # Reject a missing image ID or unsupported display before any network request.
     gui = run(image, APP + "/hearthav", "gui", app=app, database=DATABASE, display=True)
     if needs_update():
-        notify("Updating the threat list before opening HearthAV…")
-        try:
-            subprocess.run(updater(image), check=True, timeout=600)
-        except subprocess.SubprocessError:
-            notify("The threat list couldn’t be updated. Check your connection and reopen HearthAV.", True)
+        refresh(image)
     subprocess.run(gui, check=True)
 
 

@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import guard
 import steam
 
 KDE = "/usr/bin/kdialog"
@@ -148,3 +149,78 @@ class Launcher(unittest.TestCase):
                     self.assertEqual(command[:7], [steam.PODMAN, "run", "--rm", "--pull=never",
                                      "--userns=keep-id", "--cap-drop=all", "--security-opt=no-new-privileges"])
                     self.assertEqual([command[i + 1] for i, arg in enumerate(command) if arg == "-v"], mounts)
+
+    def test_successful_updater_still_missing_or_empty_then_repaired(self):
+        for item in self.files:
+            for empty in (True, False):
+                with self.subTest(item=item, empty=empty), patch.object(steam, "notify") as notify:
+                    for path in self.files:
+                        path.write_bytes(b"x")
+                    if empty:
+                        item.write_bytes(b"")
+                    else:
+                        item.unlink()
+                    self.run.reset_mock()
+                    steam.launch()
+                    self.assertEqual(self.run.call_count, 2)
+                    self.assertIn("/usr/bin/freshclam", self.run.call_args_list[0].args[0])
+                    self.assertIn("--network=none", self.run.call_args.args[0])
+                    self.assertEqual(notify.call_count, 2)
+                    self.assertIn("missing", notify.call_args.args[0])
+                    self.assertTrue(notify.call_args.args[1])
+                    self.assertTrue(steam.needs_update())
+                    item.write_bytes(b"restored")
+                    self.run.reset_mock()
+                    notify.reset_mock()
+                    steam.launch()
+                    self.run.assert_called_once()
+                    notify.assert_not_called()
+
+    def test_one_day_refresh_is_separate_from_setup_age_warning(self):
+        now = 1760000000
+        for age in (-3601, -3600, -1, 0, 86399, 86400, 72 * 3600 - 1, 72 * 3600):
+            with self.subTest(age=age), patch.object(steam, "notify") as notify, \
+                    patch.object(steam.time, "time", return_value=now):
+                os.utime(self.files[-1], (now - age,) * 2)
+                due = not 0 <= age < 86400
+                self.assertEqual(steam.needs_update(), due)
+                self.run.reset_mock()
+                steam.launch()
+                self.assertEqual(self.run.call_count, 1 + int(due))
+                self.assertIn("--network=none", self.run.call_args.args[0])
+                errors = [call.args[0] for call in notify.call_args_list if call.args[1:] == (True,)]
+                self.assertEqual(bool(errors), bool(guard.definitions(self.db)))
+                if errors:
+                    self.assertIn("clock", errors[0])
+
+    def test_offline_update_failure_keeps_history_access_and_retries_on_reopen(self):
+        for missing in (True, False):
+            for failure in (subprocess.TimeoutExpired([], 600), subprocess.CalledProcessError(1, [])):
+                with self.subTest(missing=missing, failure=failure), patch.object(steam, "notify") as notify:
+                    item = self.files[-1]
+                    item.write_bytes(b"x")
+                    if missing:
+                        item.unlink()
+                    else:
+                        os.utime(item, (steam.time.time() - 2 * 86400,) * 2)
+                    self.run.reset_mock()
+                    self.run.side_effect = [failure, SimpleNamespace(returncode=0)]
+                    self.assertEqual(steam.main(), 0)
+                    self.assertEqual(self.run.call_args_list[0].kwargs["timeout"], 600)
+                    self.assertIn("--network=none", self.run.call_args.args[0])
+                    self.assertTrue(notify.call_args.args[1])
+                    message = notify.call_args.args[0]
+                    self.assertIn("reopen", message)
+                    self.assertEqual("missing" in message, missing)
+                    self.assertTrue(steam.needs_update())
+
+                    def repaired(args, **kwargs):
+                        if "/usr/bin/freshclam" in args:
+                            item.write_bytes(b"new")
+                        return SimpleNamespace(returncode=0)
+
+                    self.run.side_effect = repaired
+                    notify.reset_mock()
+                    self.assertEqual(steam.main(), 0)
+                    notify.assert_called_once()
+                    self.assertFalse(steam.needs_update())
