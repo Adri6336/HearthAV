@@ -180,6 +180,7 @@ class Inspector:
         self.restoring = False
         self.writing = False
         self.own_write = None
+        self.x11_oversize = False
         self.monitor = None
         self.drawer.on_close = self.finish
 
@@ -221,6 +222,7 @@ class Inspector:
             self.focus_handler = None
         self.restored = None
         self.own_write = None
+        self.x11_oversize = False
         self.dismiss()
 
     def advance(self):
@@ -238,6 +240,7 @@ class Inspector:
     def changed(self, clipboard, event):
         if self.handler is None or self.writing:
             return
+        self.x11_oversize = False
         active = self.window is None or self.window.is_active()
         # X11 identifies our own writes by owner. Some compositors omit
         # that field. Match one prompt echo by value on those displays.
@@ -329,15 +332,22 @@ class Inspector:
         if self.owner is None:
             self.clipboard.read(PRIVATE_TARGETS, lambda text: received(self.clipboard, text))
             return
+        if self.x11_oversize:
+            # Repeated X11 transfers of one over-budget selection can return
+            # only its prefix. Do not request it again until ownership changes.
+            received(self.clipboard, None, True)
+            return
         seq = self.serial
         timer = None
+        boundary = None
 
         def cancel():
-            nonlocal received, timer
+            nonlocal received, timer, boundary
             self.reads.discard(cancel)
             if self.cancel_selection is cancel:
                 self.cancel_selection = None
             received = None
+            boundary = None
             if timer is not None:
                 self.loop.source_remove(timer)
                 timer = None
@@ -364,19 +374,45 @@ class Inspector:
                     raise  # An error inside an already completed callback.
                 complete(self.clipboard, None)
 
-        def utf8(clipboard, selection, *_):
+        def confirm_boundary():
+            if received is not None and seq == self.serial:
+                ask(self.clipboard.request_targets, targets)
+            return False
+
+        def utf8(clipboard, payload, *_):
+            nonlocal boundary
             if received is None or seq != self.serial:
                 return
             if self.window is not None and not self.window.is_active():
                 return complete(clipboard, None)
             # Request one advertised format. A failed or oversized transfer
             # ends this read before any encoding fallback or Python copy.
-            length = selection.get_length() if selection is not None else -1
+            length = payload.get_length() if payload is not None else -1
+            x11 = False
+            if length >= MAX_PASTE_BYTES and self.window is None:
+                # Foreground-only GTK and X11 without owner notifications
+                # must recheck the current selection on each manual request.
+                display = clipboard.get_display()
+                x11 = "x11" in type(display).__name__.lower()
+                if x11 and length > MAX_PASTE_BYTES and display.supports_selection_notification():
+                    self.x11_oversize = True
             if length < 0 or length > MAX_PASTE_BYTES:
                 return complete(clipboard, None, blocked=length > MAX_PASTE_BYTES)
-            raw = selection.get_data() if length else b""
+            raw = payload.get_data() if length else b""
             if raw is None or len(raw) != length or b"\0" in raw:
                 return complete(clipboard, None, blocked=True)
+            if boundary is not None:
+                if raw != boundary:
+                    return complete(clipboard, None, blocked=True)
+            elif selection and x11 and length == MAX_PASTE_BYTES:
+                # An interrupted X11 transfer can end at exactly the cap.
+                # Recheck formats and bytes within the original deadline.
+                boundary = raw
+                if self.loop is not None:
+                    self.loop.idle_add(confirm_boundary)
+                else:
+                    confirm_boundary()
+                return
             try:
                 text = raw.decode("utf-8")
             except UnicodeError:
@@ -395,6 +431,8 @@ class Inspector:
             contents = getattr(clipboard, "request_contents", None)
             if target is not None and callable(contents):
                 ask(contents, target, utf8)
+            elif boundary is not None:
+                complete(clipboard, None, blocked=True)
             else:
                 # Keep GTK conversion for owners offering only legacy text.
                 ask(clipboard.request_text, complete)

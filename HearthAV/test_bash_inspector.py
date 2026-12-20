@@ -11,13 +11,24 @@ from unittest.mock import Mock, patch
 import bash_inspector as inspector
 
 
+class X11Display:
+    notifications = True
+
+    def supports_selection_notification(self):
+        return self.notifications
+
+
 class Clipboard:
     def __init__(self):
+        self.display = X11Display()
         self.callback = None
         self.text = None
         self.writes = []
         self.private = self.refused = self.delay = False
         self.reads = []
+
+    def get_display(self):
+        return self.display
 
     def connect(self, signal, callback):
         assert signal == "owner-change"
@@ -391,6 +402,60 @@ class Watcher(unittest.TestCase):
         self.assertFalse(self.clip.writes)
         self.analyze.assert_not_called()
 
+    def test_x11_repeated_oversize_checks_end_on_owner_change_or_disable(self):
+        def transfer(_, callback):
+            raw = self.clip.text.encode()
+            callback(self.clip, SimpleNamespace(get_length=lambda: len(raw), get_data=lambda: raw))
+
+        self.clip.request_contents = Mock(side_effect=transfer)
+        large = "x" * (inspector.MAX_PASTE_BYTES + 1)
+        self.clip.put(large)
+        for _ in range(4):
+            self.watcher.request(manual=True)
+            self.assertEqual(self.watcher.pending, "")
+            self.watcher.finish(False)
+        self.clip.request_contents.assert_called_once()
+        self.assertFalse(self.clip.writes)
+        self.assertEqual(self.drawer.unavailable.call_count, 4)
+        self.clip.put("pwd")  # same application, new selection
+        self.complete()
+        self.assertEqual(self.watcher.pending, "pwd")
+        self.clip.put(large)
+        self.watcher.disable()
+        self.clip.put("Blue label")
+        self.watcher.enable()
+        self.watcher.request(manual=True)
+        self.complete()
+        self.analyze.assert_called_with("Blue label")
+
+    def test_focus_only_backend_rereads_after_oversize_without_owner_notification(self):
+        self.watcher.window = Mock()
+        self.watcher.window.is_active.return_value = True
+        too_large = Mock()
+        too_large.get_length.return_value = inspector.MAX_PASTE_BYTES + 1
+        self.clip.request_contents = Mock(side_effect=lambda _, cb: cb(self.clip, too_large))
+        self.clip.put("Blue label")
+        too_large.get_data.assert_not_called()
+        del self.clip.request_contents
+        self.clip.text = "pwd"
+        self.watcher.refocus()
+        self.complete()
+        self.analyze.assert_called_once_with("pwd")
+
+    def test_x11_without_notifications_never_reuses_oversize_decision(self):
+        self.clip.display.notifications = False
+        too_large = Mock()
+        too_large.get_length.return_value = inspector.MAX_PASTE_BYTES + 1
+        self.clip.request_contents = Mock(side_effect=lambda _, cb: cb(self.clip, too_large))
+        self.watcher.request(manual=True)
+        self.assertEqual(self.watcher.pending, "")
+        self.watcher.finish(False)
+        del self.clip.request_contents
+        self.clip.text = "Blue label"
+        self.watcher.request(manual=True)
+        self.complete()
+        self.analyze.assert_called_once_with("Blue label")
+
     def test_gtk_direct_transfer_rejects_short_or_invalid_text(self):
         self.clip.request_text = Mock()
         self.clip.request_contents = Mock()
@@ -421,10 +486,50 @@ class Watcher(unittest.TestCase):
         sample = "echo " + "é" * ((inspector.MAX_PASTE_BYTES - 6) // 2) + "\n"
         self.clip.put(sample)
         self.complete()
+        # Two exact-boundary reads, then the clear verification.
+        self.assertEqual(self.clip.request_contents.call_count, 3)
         self.drawer.cleared.assert_called_once_with(True)
         self.watcher.finish(True)
         self.assertEqual(self.clip.writes, ["", sample])
         self.clip.request_text.assert_not_called()
+
+    def test_x11_short_first_reply_cannot_clear_an_oversized_original(self):
+        raw = b"echo " + b"x" * (inspector.MAX_PASTE_BYTES - 5)
+        for second in (raw + b"a", b"other" + raw[5:], b"", None):
+            with self.subTest(length=len(second) if second is not None else None):
+                replies = iter((raw, second))
+
+                def direct(target, callback):
+                    data = next(replies)
+                    length = -1 if data is None else len(data)
+                    callback(self.clip, SimpleNamespace(get_length=lambda: length, get_data=lambda: data))
+
+                self.clip.request_contents = Mock(side_effect=direct)
+                self.clip.put((raw + b"a").decode())
+                self.assertEqual(self.clip.request_contents.call_count, 2)
+                self.assertEqual(self.clip.writes, [])
+                self.assertIsNone(self.watcher.pending)
+                self.assertFalse(self.watcher.reads)
+                self.analyze.assert_not_called()
+
+    def test_boundary_retry_rechecks_privacy_and_can_be_cancelled(self):
+        self.watcher.loop = loop = Mock()
+        raw = b"echo " + b"x" * (inspector.MAX_PASTE_BYTES - 5)
+        data = SimpleNamespace(get_length=lambda: len(raw), get_data=lambda: raw)
+        self.clip.request_contents = Mock(side_effect=lambda target, cb: cb(self.clip, data))
+        self.clip.put(raw.decode())
+        self.clip.private = True
+        self.assertFalse(loop.idle_add.call_args.args[0]())
+        self.clip.request_contents.assert_called_once()
+        self.assertFalse(self.clip.writes)
+        self.clip.private = False
+        self.clip.put(raw.decode())
+        late = loop.idle_add.call_args.args[0]
+        self.watcher.disable()
+        self.assertFalse(late())
+        self.assertEqual(self.clip.request_contents.call_count, 2)
+        self.assertFalse(self.clip.writes)
+        self.analyze.assert_not_called()
 
     def test_legacy_only_selection_uses_gtk_conversion(self):
         self.clip.request_targets = lambda cb: cb(self.clip, [SimpleNamespace(name=lambda: "STRING")])

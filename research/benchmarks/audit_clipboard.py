@@ -74,6 +74,7 @@ def private_display(binary):
             except subprocess.TimeoutExpired:
                 server.kill()
                 server.wait()
+            require(server.returncode in (0, -signal.SIGTERM), f"Xvfb exited {server.returncode}")
 
 
 def gtk():
@@ -243,6 +244,13 @@ def exercise(channel, reference=False, no_motion=False, controller=False):
                     "Expected completed review and confirmed clear")
         require(exchange("read") == "", "Other GTK client did not see an empty clipboard")
 
+    def pending_kind():
+        if watcher.pending is None:
+            return "none"
+        if watcher.pending == SAMPLES["over"][:-1]:
+            return "short over"
+        return next((name for name, value in SAMPLES.items() if value == watcher.pending), "other")
+
     try:
         exchange("primary")
         settle()
@@ -283,29 +291,43 @@ def exercise(channel, reference=False, no_motion=False, controller=False):
         require(watcher.pending is None, "dismiss manual notice")
         print("PASS matched providers, private-format refusal and manual skip notice", flush=True)
 
-        print("BEGIN boundary copy", flush=True)
         exchange("limit")
         reviewed("limit")
-        print("PASS boundary inspection and clear", flush=True)
         panel.copy.clicked()
         until(lambda: watcher.pending is None, "limit copy")
         require(exchange("compare-limit"), "boundary copy changed")
-        print("PASS boundary restoration", flush=True)
         exchange("over")
         settle()
-        unexpected = next((name for name, value in SAMPLES.items() if value == watcher.pending), "unrecognized")
-        if watcher.pending == SAMPLES["over"][:-1]:
-            unexpected = "truncated over"
-        require(watcher.pending is None, "unexpected pending review during oversize check, " + unexpected)
-        key(Gdk.KEY_k, control=True)
-        until(lambda: watcher.pending == "", "oversize notice")
+        require(watcher.pending is None, "unexpected automatic oversize review, " + pending_kind())
+        for trial in range(4):
+            key(Gdk.KEY_k, control=True)
+            until(lambda: watcher.pending is not None, "oversize response")
+            require(watcher.pending == "", f"unexpected manual oversize review {trial}, " + pending_kind())
+            key(Gdk.KEY_Escape)
+            require(watcher.pending is None, "close oversize notice")
         require(exchange("compare-over") and len(calls) == 4, "oversize text changed or analyzed")
-        key(Gdk.KEY_Escape)
         print("PASS 256 KiB multibyte copy and one-byte-over refusal", flush=True)
+
+        watcher.disable()
+        exchange("label")
+        settle()
+        watcher.enable()
+        key(Gdk.KEY_k, control=True)
+        reviewed("label")
+        panel.discard.clicked()
+        exchange("over")
+        settle()
+        require(watcher.pending is None, "unexpected fresh automatic review, " + pending_kind())
+        key(Gdk.KEY_k, control=True)
+        until(lambda: watcher.pending is not None, "second oversized selection")
+        require(watcher.pending == "", "unexpected fresh manual review, " + pending_kind())
+        key(Gdk.KEY_Escape)
+        require(exchange("read-primary") == SAMPLES["slow"], "primary selection after re-enable")
+        print("PASS re-enable with an intervening copy and a fresh oversize selection", flush=True)
 
         gate.clear()
         exchange("slow")
-        until(lambda: panel.busy and len(calls) == 5, "delayed review")
+        until(lambda: panel.busy and len(calls) == 6, "delayed review")
         key(Gdk.KEY_Escape)
         until(lambda: watcher.pending is None, "early restore")
         gate.set()
@@ -314,7 +336,7 @@ def exercise(channel, reference=False, no_motion=False, controller=False):
 
         gate.clear()
         exchange("command")
-        until(lambda: panel.busy and len(calls) == 6, "replacement review")
+        until(lambda: panel.busy and len(calls) == 7, "replacement review")
         exchange("new")
         until(lambda: watcher.pending is None, "new owner")
         gate.set()
@@ -329,7 +351,7 @@ def exercise(channel, reference=False, no_motion=False, controller=False):
         settle()
         exchange("command")
         reviewed("command")
-        require(len(calls) == 8, "identical copy from a fresh owner")
+        require(len(calls) == 9, "identical copy from a fresh owner")
         exchange("new", dispatch=False)
         panel.copy.clicked()
         settle()
@@ -345,13 +367,13 @@ def exercise(channel, reference=False, no_motion=False, controller=False):
 
         gate.clear()
         exchange("slow")
-        until(lambda: panel.busy and len(calls) == 10, "review before disable")
+        until(lambda: panel.busy and len(calls) == 11, "review before disable")
         watcher.disable()
         gate.set()
         until(lambda: not watcher.working, "late worker after disable")
         exchange("command")
         settle()
-        require(len(calls) == 10 and watcher.pending is None and exchange("read") == SAMPLES["command"],
+        require(len(calls) == 11 and watcher.pending is None and exchange("read") == SAMPLES["command"],
                 "listener after disable")
         require(exchange("read-primary") == SAMPLES["slow"], "primary selection not preserved")
         require(not errors, "GTK callback failed")
