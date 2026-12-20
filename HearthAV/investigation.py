@@ -185,17 +185,21 @@ def triage(records, valid, limit):
     for lead in heapq.nsmallest(limit, leads, key=priority):
         key = lead["content"] or lead["subject"]
         group = groups[key]
+        gaps = sum(r["coverage_gap"] for r in group)
+        guidance = advice(lead)
+        if gaps and not lead["coverage_gap"]:
+            guidance += " Other findings in this group report incomplete coverage. Review the timeline."
         choices.append({
             "focus": lead,
             "basis": "same_sha256" if key.startswith("F") else "same_subject_only",
             "rows": len(group),
             "subjects": len({r["subject"] for r in group}),
             "rules": len({r["rule_id"] for r in group}),
-            "gaps": sum(r["coverage_gap"] for r in group),
+            "gaps": gaps,
             "approved_rows": sum(r["approval_id"] is not None for r in group),
             "first_seen": min(r["at"] for r in group),
             "last_seen": max(r["at"] for r in group),
-            "guidance": advice(lead),
+            "guidance": guidance,
         })
     return {"groups": choices, "group_count": len(groups), "truncated": len(groups) > limit}
 
@@ -372,6 +376,7 @@ def render(view, status):
     fields = [(k, "unknown" if v is None else v) for k, v in status.items()]
     approvals = (f"{view['approved_rows']} rows with recorded approvals." if view["approvals_available"]
                  else "Approval history unavailable.")
+    gap_unit = "finding" if view["coverage_gaps"] == 1 else "findings"
     lines = [
         "HearthAV  |  " + title, "Generated " + view["as_of"] + "  |  UTC", "",
         "1. Check coverage", integrity,
@@ -382,7 +387,8 @@ def render(view, status):
         "",
         "2. Scope of this snapshot",
         f"Examined {view['examined']} of {view['retained']} retained findings. "
-        f"{view['coverage_gaps']} incomplete checks. {approvals}",
+        f"{view['coverage_gaps']} {gap_unit} with incomplete coverage. {approvals}",
+        "One inspection can produce several findings. These rows can span multiple scans and monitoring sessions.",
         "  ".join(f"{k}={v}" for k, v in view["counts"].items()),
         f"Latest retained event #{view['latest_id'] or 'none'}. Older rows omitted from analysis = {view['older_omitted']}.",
         "Some IDs are missing." if view["history_gap"] else "No gaps found in retained IDs.",

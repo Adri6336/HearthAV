@@ -21,7 +21,7 @@ import events
 import guard
 import preferences
 import vault
-from scanner import HERE, LOW_SCAN_MEMORY, covers_home, current_definitions, response_root, safe
+from scanner import HERE, LOW_SCAN_MEMORY, covers_home, current_definitions, incomplete, response_root, safe
 
 import alloy
 import bash_inspector
@@ -609,7 +609,7 @@ class Window(Gtk.Window):
         suffix = "   ·   Older findings omitted" if view["older_omitted"] or view["history_gap"] else ""
         self.review_scope.set_text(
             f"{view['as_of'].replace('T',' ')}   ·   Findings checked  {view['examined']}   ·   "
-            f"{view['coverage_gaps']} incomplete   ·   {view['approved_rows']} approved" + suffix
+            f"{view['coverage_gaps']} with coverage gaps   ·   {view['approved_rows']} approved" + suffix
         )
         self.case_rows = rows
         focus = 0
@@ -617,6 +617,8 @@ class Window(Gtk.Window):
             if item["id"] == self.review_id:
                 focus = i
             text = item["observation"]
+            if item["coverage_gap"] and item["level"] in ("match", "review"):
+                text = "Incomplete check   ·   " + text
             if item["approval_id"]:
                 text = "Approved   ·   " + text
             self.review_rows.append([f"#{item['id']}", item["at"][5:-1].replace("T", " "),
@@ -643,6 +645,7 @@ class Window(Gtk.Window):
         item = self.case_rows[index]
         self.timeline.set_sensitive(item["id"] != self.review_id and not self.exporting)
         if self.review_id:
+            guidance = investigation.advice(item)
             context = {
                 "focus": "Timeline focus",
                 "same_sha256": "Same file hash",
@@ -652,6 +655,7 @@ class Window(Gtk.Window):
             }[item["link"]]
         else:
             group = self.review["groups"][index]
+            guidance = group["guidance"]
             by = "hash" if item["content"] else "subject"
             context = ("Single finding" if group["rows"] == 1 else
                        f"{group['rows']} grouped by {by}   ·   Rules  {group['rules']}")
@@ -659,7 +663,6 @@ class Window(Gtk.Window):
         detail = f"#{item['id']}   ·   {context}   ·   {item['location_hint'].replace('_', ' ')}"
         if action:
             detail += "   ·   " + action["action"].replace("_", " ")
-        guidance = investigation.advice(item)
         if any(pause["id"] == item["id"] for pause in self.review["unconfirmed_pauses"]):
             guidance = "Pause requested without a later resume or skip in this view. Check current status independently."
         self.review_advice.set_text(detail + "\n" + guidance)
@@ -2012,8 +2015,10 @@ class Window(Gtk.Window):
                     f"Marked via {decision['actor'].upper()} on {events.format_time(decision['marked_at'])}"
                     f"   ·   Silenced repeats  {decision['suppressed_observations']}\n" + info
                 )
-            self.advice.set_text("Choose Undo safe to get warnings again." if marked else
-                                 finding(kind, decision.get("rule_id"))[1])
+            guidance = finding(kind, decision.get("rule_id"))[1]
+            if kind in ("match", "review") and incomplete([(kind, reason)]):
+                guidance = audit.PARTIAL_FILE_ADVICE + " " + guidance
+            self.advice.set_text("Choose Undo safe to get warnings again." if marked else guidance)
             self.detail.set_text(f"{safe(path)}\n{safe(reason)}")
             self.detail.set_tooltip_text(self.detail.get_text())
             self.technical.set_text(f"#{ident}   " + ("SHA-256  " + sha + "\n" if sha else "") + info)
