@@ -225,6 +225,68 @@ class Watcher(unittest.TestCase):
         callback(self.clip, value)
         self.assertEqual(self.clip.writes, ["", "pwd"])
 
+    def test_repeated_shortcuts_share_an_outstanding_selection_read(self):
+        self.clip.delay = True
+        self.clip.put("Blue label")
+        for _ in range(64):
+            self.watcher.request(manual=True)
+        self.assertEqual(len(self.watcher.reads), 1)
+        (callback, value), = self.clip.reads
+        self.clip.delay = False
+        callback(self.clip, value)
+        self.complete()
+        self.analyze.assert_called_once_with("Blue label")
+        self.assertEqual(self.clip.writes, [""])
+        self.assertFalse(self.watcher.reads)
+
+    def test_restore_reply_after_focus_loss_cannot_write(self):
+        self.watcher.window = window = Mock()
+        window.is_active.return_value = True
+        self.clip.put("pwd")
+        self.complete()
+        self.clip.delay = True
+        self.watcher.finish(True)
+        (callback, previous), = self.clip.reads
+        window.is_active.return_value = False
+        self.clip.text = "Blue label"
+        callback(self.clip, previous)
+        self.assertEqual(self.clip.text, "Blue label")
+        self.drawer.copy_failed.assert_called_once_with()
+        self.clip.delay = False
+        window.is_active.return_value = True
+        self.watcher.refocus()
+        self.assertIsNone(self.watcher.pending)
+        self.assertEqual(self.clip.writes, [""])
+
+    def test_refocus_replaces_delayed_selection_and_restore_replies(self):
+        self.watcher.window = window = Mock()
+        window.is_active.return_value = True
+        for stage in ("first read", "restore", "recheck"):
+            with self.subTest(stage=stage):
+                self.clip.delay = stage == "first read"
+                self.clip.put("pwd")
+                if stage != "first read":
+                    self.watcher.refocus()
+                    self.complete()  # a focus change alone preserves analysis
+                    self.assertEqual(self.watcher.pending, "pwd")
+                    self.clip.delay = True
+                    if stage == "restore":
+                        self.watcher.finish(True)
+                    else:
+                        self.clip.text = "ls"
+                        self.watcher.refocus()
+                late, old = self.clip.reads.pop()
+                window.is_active.return_value = False
+                self.clip.text = "Blue label"
+                self.clip.delay = False
+                window.is_active.return_value = True
+                self.watcher.refocus()
+                late(self.clip, old)
+                self.assertEqual(self.clip.text, "Blue label")
+                self.assertIsNone(self.watcher.pending)
+                self.assertFalse(self.watcher.reads)
+                self.assertIsNone(self.watcher.cancel_selection)
+
     def test_private_selection_on_refocus_revokes_earlier_review(self):
         self.watcher.window = Mock()
         self.clip.put("pwd")

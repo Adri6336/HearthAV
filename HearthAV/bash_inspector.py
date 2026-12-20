@@ -169,6 +169,7 @@ class Inspector:
         self.window = window
         self.loop = loop
         self.reads = set()
+        self.manual_request = self.cancel_selection = None
         self.focus_handler = None
         self.restored = None
         self.handler = None
@@ -194,7 +195,14 @@ class Inspector:
 
     def refocus(self, *_):
         # Focus-only compositors need not announce copies made in another
-        # application. Revalidate even when a review is already displayed.
+        # application. Earlier replies belong to the previous focus interval.
+        if self.restoring:
+            self.advance()
+            self.restoring = False
+            self.drawer.copy_failed()
+        elif self.cancel_selection is not None:
+            self.cancel_selection()
+            self.manual_request = None
         self.request(recheck=True)
         return False
 
@@ -217,6 +225,7 @@ class Inspector:
 
     def advance(self):
         self.serial += 1
+        self.manual_request = None
         for cancel in tuple(self.reads):
             cancel()
 
@@ -258,17 +267,24 @@ class Inspector:
             self.request()
 
     def request(self, manual=False, recheck=False):
-        if self.handler is None or (self.pending and not recheck):
+        if self.handler is None or self.restoring or (self.pending and not recheck):
             return
         if self.pending == "":
             self.dismiss()
+        # Repeated shortcuts for one selection share its outstanding read.
+        # An explicit request also upgrades an automatic prefix check.
+        if self.manual_request is not None:
+            self.manual_request |= manual
+            return
+        self.manual_request = manual
         seq = self.serial
 
         def received(clipboard, text, private=False):
-            if seq != self.serial or (self.window is not None and not self.window.is_active()):
+            if seq != self.serial:
                 return
+            manual, self.manual_request = self.manual_request, None
             if self.window is not None:
-                if not manual and hash(text) == self.restored:
+                if not self.window.is_active() or (not manual and hash(text) == self.restored):
                     return
                 self.restored = None
                 if self.pending is not None:
@@ -288,9 +304,9 @@ class Inspector:
             self.drawer.loading()
             self.write("", self.cleared)
 
-        self.read(received)
+        self.read(received, selection=True)
 
-    def read(self, received):
+    def read(self, received, selection=False):
         if self.owner is None:
             self.clipboard.read(PRIVATE_TARGETS, lambda text: received(self.clipboard, text))
             return
@@ -300,6 +316,8 @@ class Inspector:
         def cancel():
             nonlocal received, timer
             self.reads.discard(cancel)
+            if self.cancel_selection is cancel:
+                self.cancel_selection = None
             received = None
             if timer is not None:
                 self.loop.source_remove(timer)
@@ -309,6 +327,8 @@ class Inspector:
             callback = received
             cancel()
             if callback and seq == self.serial:
+                if self.window is not None and not self.window.is_active():
+                    text = None
                 callback(clipboard, text, private)
 
         def expired():
@@ -337,6 +357,8 @@ class Inspector:
         if self.loop is not None:
             timer = self.loop.timeout_add(2500, expired)
         self.reads.add(cancel)
+        if selection:
+            self.cancel_selection = cancel
         ask(self.clipboard.request_targets, targets)
 
     def write(self, text, done):
