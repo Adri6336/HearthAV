@@ -221,6 +221,13 @@ impl Cache {
         None
     }
 
+    pub fn clear(&mut self) {
+        self.pending.clear();
+        self.answers.clear();
+        self.domains.clear();
+        self.nxdomain.clear();
+    }
+
     #[cfg(test)]
     pub fn bytes(&self) -> usize {
         self.pending.bytes() + self.answers.bytes() + self.domains.bytes() + self.nxdomain.bytes()

@@ -318,6 +318,11 @@ impl Identity {
         actor
     }
 
+    pub fn clear(&mut self) {
+        self.verified = None;
+        self.tasks.clear();
+    }
+
     #[cfg(test)]
     pub fn bytes(&self) -> usize {
         self.tasks.bytes()

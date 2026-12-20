@@ -170,10 +170,7 @@ impl Engine {
     /// nor promote observations made while in shadow mode.
     pub fn set_mode(&mut self, mode: Mode) {
         if mode != self.mode {
-            *self = Self {
-                stats: self.stats,
-                ..Self::new(mode)
-            };
+            self.reset(mode, false);
         }
     }
 
@@ -182,12 +179,20 @@ impl Engine {
     /// Only a new generation or explicit mode transition can re-arm action.
     pub fn telemetry_lost(&mut self) {
         if !self.loss {
-            *self = Self {
-                loss: true,
-                stats: self.stats,
-                ..Self::default()
-            };
+            self.reset(Mode::Shadow, true);
         }
+    }
+
+    // Release live prefixes and cooldowns in place. Never allocate a
+    // second generation of the fixed tables during a policy transition.
+    fn reset(&mut self, mode: Mode, loss: bool) {
+        self.mode = mode;
+        self.loss = loss;
+        self.queue.clear();
+        self.identity.clear();
+        self.behavior.clear();
+        self.history.clear();
+        self.protocol.clear();
     }
 
     /// Use only after a trusted package inventory match, immediately before

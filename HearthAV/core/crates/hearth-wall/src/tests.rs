@@ -228,12 +228,16 @@ fn bounded_per_tenant_queue_preserves_minorities() {
 #[test]
 fn fixed_storage_budget() {
     let engine = Engine::default();
-    let bytes = engine.identity.bytes()
+    let dpi = engine.protocol.bytes();
+    let bytes = std::mem::size_of::<Engine>()
+        + engine.identity.bytes()
         + engine.queue.bytes()
         + engine.protocol.bytes()
         + engine.behavior.bytes()
         + engine.history.bytes();
-    assert!(bytes < 36 * 1024 * 1024, "{bytes}");
+    eprintln!("Bounded table and active prefix storage: {bytes} bytes, including {dpi} for DPI");
+    assert!(dpi <= 12 * 1024 * 1024, "{dpi}");
+    assert!(bytes <= 36 * 1024 * 1024, "{bytes}");
 }
 
 #[test]
@@ -331,4 +335,77 @@ fn forked_or_migrated_subjects_and_future_events_do_not_elevate_responses() {
     s.ts += 3 * SECOND;
     wall.sample(&s);
     assert_eq!(wall.pop().unwrap().level, Level::Sever); // prior image's credential mark
+}
+
+#[test]
+fn pending_actions_cannot_mask_promotions_or_leave_a_downgrade() {
+    let mut wall = Engine::new(Mode::Strict);
+    wall.event(&event(Kind::Exec, Class::Other));
+    wall.event(&event(Kind::Open, Class::Credential));
+    let mut s = sample();
+    s.taint_flags = DOWNLOAD;
+    wall.sample(&s); // throttle
+    s.taint_flags |= MEMFD;
+    wall.sample(&s); // sever, same rule and proposed rank
+    s.taint_flags |= AGENT;
+    s.zone_id = 74;
+    wall.sample(&s); // freeze
+    s.cookie += 1;
+    wall.sample(&s); // a second freeze on this cgroup
+    s.ts += 2 * SECOND;
+    s.cookie -= 1;
+    s.zone_id = 0;
+    s.taint_flags = MEMFD;
+    wall.sample(&s); // lower pending response
+    assert_eq!(wall.pop().unwrap().level, Level::Freeze);
+    assert!(wall.pop().is_none());
+    assert_eq!(wall.stats().suppressed, 4);
+}
+
+#[test]
+fn advisory_pressure_preserves_highest_shadow_proposals() {
+    let mut wall = Engine::default();
+    let mut e = event(Kind::Connect, Class::Tcp);
+    for pid in 20..220 {
+        e.pid = pid;
+        e.taint_flags = if pid == 25 { MEMFD } else { 0 };
+        wall.event(&e);
+    }
+    let top = wall.pop().unwrap();
+    assert_eq!(
+        (top.pid, top.level, top.proposed),
+        (25, Level::Observe, Level::Sever)
+    );
+    assert_eq!(std::iter::from_fn(|| wall.pop()).count(), 63);
+}
+
+#[test]
+fn table_churn_reclaims_partial_streams_and_loses_no_action_capacity() {
+    let mut wall = Engine::new(Mode::Autonomous);
+    let mut s = sample();
+    s.remote = Ipv4Addr::new(192, 0, 2, 4).into();
+    s.port = 443;
+    s.tcp_flags = 0x18;
+    s.payload = vec![22, 3, 1, 15, 250, 1, 0, 15, 246];
+    s.payload_len = s.payload.len() as u32;
+    for cookie in 100..20100 {
+        s.cookie = cookie;
+        s.ts += 10_000;
+        wall.sample(&s);
+    }
+    assert_eq!(wall.stats().samples, 20_000);
+    assert!(wall.stats().state_evictions > 18_000);
+    assert_eq!(wall.stats().tls, 0);
+    assert!(wall.pop().is_none());
+    wall.event(&event(Kind::Exec, Class::MemfdExec));
+    let s = WallSample {
+        taint_flags: MEMFD,
+        ..sample()
+    };
+    wall.sample(&s);
+    assert_eq!(wall.pop().unwrap().level, Level::Sever);
+    wall.telemetry_lost();
+    wall.set_mode(Mode::Autonomous);
+    wall.sample(&s);
+    assert_eq!(wall.pop().unwrap().level, Level::Observe);
 }

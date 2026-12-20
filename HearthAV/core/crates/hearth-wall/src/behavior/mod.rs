@@ -126,6 +126,13 @@ impl Behavior {
         None
     }
 
+    pub fn clear(&mut self) {
+        self.timing.clear();
+        self.transfers.clear();
+        self.interactive.clear();
+        self.neighbors.clear();
+    }
+
     #[cfg(test)]
     pub fn bytes(&self) -> usize {
         self.transfers.bytes()
