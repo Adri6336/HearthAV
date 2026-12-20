@@ -40,7 +40,7 @@
   .band {height: 20px; padding: 6px 20px; background: linear-gradient(#453f4b, #302e39)}
   .band::after {
     content: ""; display: block; width: 66px; height: 8px; margin-left: auto; transform: skew(-32deg);
-    background: repeating-linear-gradient(90deg, #ff9952 0 4px, transparent 4px 7px);
+    background: repeating-linear-gradient(90deg, #958e9c 0 4px, transparent 4px 7px);
   }
   article {
     margin: clamp(.65rem, 3vw, 1.5rem);
@@ -54,7 +54,17 @@
   h1 {color: #9e281a; line-height: 1.15; font-size: clamp(1.55rem, 5vw, 2rem)}
   h2 {font-size: 1.12em; margin: 1.25em 0 0; border-top: 1px solid #d0c3c2; padding-top: 1em}
   h2 + p {margin-top: .35em}
-  kbd {padding: .08em .3em; background: #eee8e5; border: 1px solid #7a7375; border-radius: 3px}
+  .exit {
+    background: #edf6eb;
+    color: #245839;
+    border-left: .3rem solid #306748;
+    padding: .9em 1em;
+    margin: 1.1rem 0;
+  }
+  .exit strong {display: block; font-size: 1.25em; margin-bottom: .15em}
+  .source {font-size: .95em; color: #5a505d}
+  kbd {padding: .08em .3em; background: white; border: 1px solid #56765f; border-radius: 3px}
+  .shortcut {white-space: nowrap}
   @media (max-width: 32rem) {
     main {margin: 0; width: 100%; border: 0}
     body {font-size: 1rem; align-items: start}
@@ -84,14 +94,16 @@
   <div class="band" aria-hidden="true"></div>
   <article>
     <h1>HearthAV blocked this page</h1>
-    <p>Its address appears on the local warning list. It could steal your sign-in.</p>
-    <p><strong>Go back</strong> with the browser’s Back button or press <kbd>Alt</kbd> + <kbd>←</kbd>.
+    <p>The site or page matched HearthAV’s local warning list. It could steal your sign-in.</p>
+    <p class="exit"><strong>Go back</strong>Use the browser’s Back button or press
+       <span class="shortcut"><kbd>Alt</kbd> + <kbd aria-label="Left arrow">←</kbd></span>.
        If you followed an unfamiliar link, close this tab.</p>
+    <p class="source">HearthAV checked the address on this device. This warning page hides it for privacy.</p>
     <h2>Already signed in?</h2>
     <p>Earlier pages may have loaded. From a trusted device, open the service directly, sign out
        other sessions, secure your account and check recent sign-ins. Set up a passkey if available.</p>
     <h2>Think this was a mistake?</h2>
-    <p>Ask your administrator to review the site name and the time of the warning.
+    <p>Check the site name and the time of the warning with someone you trust or your workplace support team.
        Keep passwords, sign-in codes and private links to yourself.</p>
   </article>
 </main>

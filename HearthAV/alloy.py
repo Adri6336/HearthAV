@@ -32,6 +32,14 @@ PANEL = """
   linear-gradient(-45deg,transparent 7px,#302738 7px,#302738 8.5px,#fffaf4 8.5px);
 """
 STYLE = Template("""
+@define-color hearth_slate #3b3545;
+@define-color hearth_copper #a84814;
+@define-color hearth_sage #245839;
+@define-color hearth_verified #edf6eb;
+@define-color hearth_ochre #86420d;
+@define-color hearth_attention #fff2d9;
+@define-color hearth_crimson #9e281a;
+@define-color hearth_hazard #ffe6d3;
 #hearth, #setup, #hearth .drawer {
  background-color:#e6cebf;
  background-image:url("$tile"), radial-gradient(ellipse at 45% 50%,#fff8df 5%,#fae0c7 48%,#baa29e 86%,#897885);
@@ -55,8 +63,26 @@ STYLE = Template("""
  background-position:left top,right bottom,left top,right bottom,left top,right bottom;
  box-shadow:0 2px 2px rgba(56,43,60,.2);
 }
-#hearth .hero.warning, #hearth .review { $warning }
-#hearth .hero.warning .heading, #hearth .badge {color:#9e281a;}
+#hearth .hero.calm { $calm }
+#hearth .hero.caution, #hearth .review.caution { $warning }
+#hearth .hero.critical, #hearth .review.critical { $critical }
+#hearth .hero.caution .heading, #hearth label.caution {color:@hearth_ochre;}
+#hearth .hero.critical .heading, #hearth label.danger {color:#92251c;}
+#hearth .badge {color:@hearth_slate; font-weight:bold;}
+#hearth label.badge.caution {color:@hearth_ochre;}
+#hearth label.badge.safe {color:@hearth_sage;}
+#hearth .tag {
+ font:bold 9pt "Liberation Mono", Monospace; color:#514858;
+ background:#f0ecea; border:1px solid #9d94a0; border-radius:4px; padding:3px 7px;
+}
+#hearth .tag.safe {color:@hearth_sage; background:@hearth_verified; border-color:#306748;}
+#hearth .tag.caution, #hearth .pending {
+ color:@hearth_ochre; background:@hearth_attention; border-color:#af6317;
+}
+#hearth .tag.danger {color:#92251c; background:@hearth_hazard; border-color:@hearth_crimson;}
+#hearth .pending {border-left:4px solid #af6317; padding:7px 10px;}
+#hearth .pending .smallhead {color:@hearth_ochre;}
+#hearth label.mono {font:10pt "Liberation Mono", Monospace;}
 #hearth .number {font-size:17pt; font-weight:800; color:#372d41;}
 #hearth .caption, #setup .caption {
  background-image:linear-gradient(45deg,transparent 4px,#fffaf4 4px),
@@ -82,18 +108,30 @@ STYLE = Template("""
  background-image:linear-gradient(#fff,#fff8f0 50%,#f6dac5); border-color:#5e3633;
 }
 #hearth button.primary, #setup button.primary {
- background-image:linear-gradient(#d56151,#ad3527 43%,#922419 57%,#ad3425);
- border-color:#691b14; color:white;
- box-shadow:inset 0 1px #ffbaa3, inset 0 -2px #631d12, 0 1px 1px rgba(51,40,56,.19);
+ background:linear-gradient(#5b5267,@hearth_slate 43%,#322e3d 57%,@hearth_slate);
+ border-color:#26222d; color:white;
+ box-shadow:inset 0 1px #94899e, inset 0 -2px #211e29, 0 1px 1px rgba(51,40,56,.19);
 }
 #hearth button.primary:hover, #setup button.primary:hover {
- background-image:linear-gradient(#ef6d5b,#c23b2c 43%,#a4281c 57%,#c23a29);
+ background:linear-gradient(#685d78,#4a4257 43%,#3b3545 57%,#4a4257);
 }
-#hearth button.primary label, #setup button.primary label {
- color:white; text-shadow:0 1px #68231b;
+#hearth button.safe {
+ background:linear-gradient(#39704e,@hearth_sage 43%,#1e4c30 57%,@hearth_sage);
+ border-color:#183a26; box-shadow:inset 0 1px #74a489, inset 0 -2px #12321f;
 }
+#hearth button.safe:hover {background:linear-gradient(#407956,#306748 43%,#245839 57%,#306748);}
+#hearth button.danger, #setup button.danger {
+ background:linear-gradient(#b33a2a,@hearth_crimson 43%,#922419 57%,@hearth_crimson);
+ border-color:#691b14; box-shadow:inset 0 1px #e78c7c, inset 0 -2px #631d12;
+}
+#hearth button.danger:hover, #setup button.danger:hover {background:#ad3527;}
+#hearth button.primary label, #setup button.primary label,
+#hearth button.safe label, #hearth button.danger label, #setup button.danger label {
+ color:white; text-shadow:0 1px rgba(0,0,0,.33);
+}
+#hearth button.caution label {color:@hearth_ochre;}
 #hearth button:checked, #setup button:checked {
- background:#ffe6d3; box-shadow:inset 4px 0 #9e281a; border-color:#973329;
+ background:#f9e8d9; box-shadow:inset 0 -3px @hearth_copper; border-color:@hearth_copper;
 }
 #hearth button:disabled, #setup button:disabled {
  background:#e8e3df; border:1px solid #b4aaac; box-shadow:inset 1px 1px 3px rgba(51,40,56,.1);
@@ -113,10 +151,36 @@ STYLE = Template("""
  border:1px solid #28252c; box-shadow:inset 0 1px #7a6f81; border-radius:3px;
 }
 #hearth .side button.current label {color:white;}
+#hearth .side button .tag {padding:1px 5px; font-size:9pt;}
+#hearth .side button .tag.caution {color:@hearth_ochre;}
+#hearth .side button .tag.danger {color:#92251c;}
 #hearth .side .muted {font-size:9pt; padding:5px 10px;}
+#hearth .hero.calm image.state {color:@hearth_slate;}
+#hearth .hero.caution image.state {color:@hearth_ochre;}
+#hearth .hero.critical image.state {color:@hearth_crimson;}
+#hearth button.posture {
+ background:linear-gradient(#fffaf4,#f7f1ec); border-color:#736975;
+ padding:6px 4px; box-shadow:inset 0 -2px #cebfb7, 0 1px 2px rgba(56,43,60,.18);
+}
+#hearth button.posture:hover {background:#fffdf9; border-color:#383541;}
+#hearth button.posture label {color:#625764; font-size:9.5pt; font-weight:normal;}
+#hearth button.posture .value {color:@hearth_slate; font-size:10pt; font-weight:bold;}
+#hearth button.posture .value.safe {color:@hearth_sage;}
+#hearth button.posture .value.caution {color:@hearth_ochre;}
+#hearth button.posture .value.danger {color:#92251c;}
+#hearth button.posture label {text-shadow:none;}
+#hearth button.posture:focus {outline-color:#1391c9;}
+#hearth button.posture:active:not(:disabled) {padding-top:7px; padding-bottom:5px;}
+#hearth .checklist .number {font: bold 12pt "Liberation Mono", Monospace; color:#92251c;}
+#hearth .field {font-weight:bold; color:#514858; font-size:10pt;}
+#hearth .eyebrow {font:bold 9pt "Liberation Mono", Monospace; color:#625764; letter-spacing:.6px;}
+#hearth .link {border:0; box-shadow:none; background:none; min-height:16px; padding:3px 6px;}
+#hearth .link label {color:#444162; text-decoration:underline;}
+#hearth .link:active:not(:disabled) {padding-top:4px; padding-bottom:2px;}
+#hearth paned > separator {min-height:7px; background:#d9ceca;}
 #hearth .scan {padding:9px 12px;}
-#hearth .scan image {color:#92291e;}
-#hearth .scan.primary image {color:white;}
+#hearth .scan image {color:@hearth_copper;}
+#hearth .scan.primary image {color:#ffad70;}
 #hearth button:active:not(:disabled), #setup button:active:not(:disabled) {
  padding-top:6px; padding-bottom:4px; box-shadow:inset 0 1px 3px rgba(51,40,56,.4);
 }
@@ -132,7 +196,7 @@ STYLE = Template("""
 #hearth .edition, #setup .edition {
  font:8.5pt "Liberation Mono", Monospace; letter-spacing:1px; color:#544a54;
 }
-#hearth .edition.badge {font-weight:bold; color:#9e281a;}
+#hearth .edition.badge {font-weight:bold; color:@hearth_slate;}
 #hearth .signature, #setup .signature {
  font:8pt "Liberation Mono", Monospace; letter-spacing:2.2px; color:#383441;
 }
@@ -169,13 +233,19 @@ STYLE = Template("""
 #hearth .footer button label {color:#2f2b37;}
 #hearth .footer button:disabled label {color:#665e67;}
 #hearth .footer spinner {color:#ff9858;}
-#hearth .lamp {min-height:6px; min-width:6px; background:#ff965a; box-shadow:0 0 5px #ff8458;}
+#hearth .footer .lamp {font-size:13pt;}
+#hearth .screen .signal {font-weight:bold;}
+#hearth .footer .idle {color:#9d94a0;}
+#hearth .screen .idle {color:#d8d1d9;}
+#hearth .footer .active, #hearth .screen .active {color:#5bd18a;}
+#hearth .footer .attention, #hearth .screen .attention {color:#ffad52;}
+#hearth .footer .critical, #hearth .screen .critical {color:#ff8078;}
 #hearth treeview, #hearth textview text, #hearth entry, #setup entry {
  background-color:#fffcf8; color:#2f2b37;
 }
 #hearth treeview:hover {background:#ece6e3;}
 #hearth treeview:selected {
- background:#ffe6d3; color:#92251c;
+ background:#e4dfeb; color:#2f2b37;
 }
 #hearth treeview header button {
  background:#ded8d6; border-radius:0; border-color:white #bcb1b0 #bcb1b0 transparent;
@@ -187,28 +257,37 @@ STYLE = Template("""
 #hearth switch {background:#aaa0a3; border-color:#72656c;}
 #hearth switch slider {background:white; border-color:#72656c;}
 #hearth switch:checked, #hearth check:checked, #setup check:checked, #setup radio:checked {
- background:#9e281a; border-color:#691b14; color:white; -gtk-icon-shadow:none;
+ background:@hearth_slate; border-color:#28252c; color:white; -gtk-icon-shadow:none;
 }
+#hearth switch:disabled {background:#d3ccca; border-color:#978f92;}
 #hearth button:focus, #hearth treeview:focus, #hearth switch:focus, #setup button:focus,
 #hearth checkbutton:focus, #setup checkbutton:focus, #setup radiobutton:focus,
 #hearth entry:focus, #hearth textview:focus, #hearth expander:focus, #hearth combobox:focus {
  outline:3px solid #1391c9; outline-offset:-3px;
 }
-#hearth button.primary:focus, #setup button.primary:focus, #hearth .side button.current:focus {
+#hearth button.primary:focus, #setup button.primary:focus, #hearth .side button.current:focus,
+#hearth button.safe:focus, #hearth button.danger:focus, #setup button.danger:focus {
  outline-color:#fff6d9;
 }
-#setup .hint {background:#f5eadd; padding:8px 11px; border-left:3px solid #9e281a;}
+#setup .hint {background:#f5eadd; padding:8px 11px; border-left:3px solid @hearth_copper;}
+#setup .medallion {
+ background:radial-gradient(ellipse at 45% 35%,#645366,#292530 70%);
+ padding:10px; border-radius:50%; border:2px solid #655a68;
+ box-shadow:inset 0 1px 4px #14121b, 0 1px 0 white;
+}
 #setup .card {padding:10px; border:1px solid #302738; border-radius:4px; background:#fffaf4;}
 #setup .card:hover {background:#ece6e3;}
-#setup .card.selected {background:#ffe6d3; border-color:#973329; box-shadow:inset 4px 0 #9e281a;}
+#setup .card.selected {background:#f8ecdf; border-color:@hearth_copper; box-shadow:inset 4px 0 @hearth_copper;}
 #setup .card label {font-weight:bold;}
 #setup .card label.sub {font-weight:normal;}
 #setup .buttons {background:#dfdad6; border-top:1px solid #987f7d; padding:12px 16px;}
-#setup button.remove label {color:#9e281a;}
-#setup progressbar progress, #hearth progressbar progress {background:#9e281a; border-color:#691b14;}
+#setup button.remove label {color:@hearth_crimson;}
+#setup progressbar progress, #hearth progressbar progress {background:@hearth_copper; border-color:#763411;}
 """).substitute(
     panel=PANEL,
-    warning=PANEL.replace("#302738", "#963225").replace("#fffaf4", "#fff0de"),
+    calm=PANEL.replace("#302738", "#655871"),
+    warning=PANEL.replace("#302738", "#af6317").replace("#fffaf4", "#fff2d9"),
+    critical=PANEL.replace("#302738", "#9e281a").replace("#fffaf4", "#ffe6d3"),
     tile=(ASSETS/"alloy.svg").as_uri(),
 ).encode()
 
@@ -216,6 +295,24 @@ STYLE = Template("""
 def style(widget, name):
     widget.get_style_context().add_class(name)
     return widget
+
+
+def tone(widget, name):
+    """Change the semantic treatment without disturbing layout or focus classes."""
+    context = widget.get_style_context()
+    for role in ("safe", "caution", "danger", "primary"):
+        if role != name:
+            context.remove_class(role)
+    if name:
+        context.add_class(name)
+
+
+def report_tone(heading, report):
+    """Use the same visual priority for Rescue and the returned offline report."""
+    style(heading, "badge")
+    incomplete = (report["status"] != "complete" or not report.get("submitted")
+                  or report.get("gaps") or report.get("reviews"))
+    tone(heading, "danger" if report.get("matches") else "caution" if incomplete else "safe")
 
 
 def keep_name(label):
@@ -320,8 +417,8 @@ def caption(title):
 def rail():
     strip = style(Gtk.Box(), "rail")
     strip.add(dots(88))
-    for index in range(6):
-        count, color = (9, "#ff9952") if index == 5 else (5, "#77727e")
+    for _ in range(6):
+        count, color = 5, "#77727e"
         path = "".join(f"M{7*i+5} 0h4l-5 8H{7*i}Z" for i in range(count))
         marks = svg_pixbuf(f'<path d="{path}" fill="{color}"/>', count*7+2, 8)
         strip.pack_start(Gtk.Box(), True, True, 0)

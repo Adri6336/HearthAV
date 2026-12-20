@@ -502,7 +502,7 @@ def handle(log, engine, ident, *, current=None):
                 # Complete hashing and durable preparation before the pause.
                 # Hold the pause through the rename and final audit commit.
                 vault.isolate(path, sha, actor="automatic", authorize=authorize, verified_stamp=tag,
-                              before_move=start_pause if pause else None)
+                              before_move=start_pause if pause else None, event_id=ident)
             elif pause:
                 start_pause()
     except ResumeError:

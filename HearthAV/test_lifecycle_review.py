@@ -457,11 +457,11 @@ class OptionalSound(Private):
         child = Mock(stdout=io.BytesIO())
         with patch.object(voices.os, "geteuid", return_value=1000), \
                 patch.object(threading.Thread, "start", side_effect=OSError("No audio thread")), \
-                patch.object(notify, "review_job", None), patch.object(notify.subprocess, "Popen", return_value=child), \
+                patch.object(notify, "review_jobs", {}), patch.object(notify.subprocess, "Popen", return_value=child), \
                 patch.object(notify.select, "select", return_value=([child.stdout], [], [])), \
                 patch.object(notify.os, "read", return_value=b"1"), patch.object(child.stdout, "fileno", return_value=55):
             self.assertTrue(notify.review_notice())
-            self.assertIs(notify.review_job, child)
+            self.assertIs(notify.review_jobs["Review activity"], child)
         child.kill.assert_not_called()
 
     def test_unavailable_preview_finishes_once_and_scan_result_still_renders(self):

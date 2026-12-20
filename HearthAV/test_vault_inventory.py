@@ -61,11 +61,12 @@ class Inventory(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         gtk = Mock(Window=object)
         gtk.Dialog.return_value.run.return_value = gtk.ResponseType.CANCEL
-        gtk.ComboBoxText.return_value.get_active.return_value = 0
         gi = SimpleNamespace(Gtk=gtk, Pango=Mock(), Gdk=Mock(), Gio=Mock(), GLib=Mock())
         no_ui = {"gi": Mock(repository=gi), "gi.repository": gi, "alloy": Mock(),
                  "bash_inspector": Mock(), "offline_ui": Mock(), "voices": Mock()}
         window = Mock()
+        window.get_allocated_width.return_value = 980
+        window.log.quarantine_history.return_value = {}
         labels = []
         with patch.object(vault, "restore", side_effect=AssertionError("Unexpected restore")), \
                 patch.object(sys, "path", sys.path.copy()):
@@ -76,14 +77,19 @@ class Inventory(unittest.TestCase):
             with patch.dict(sys.modules, no_ui):
                 view = runpy.run_path(str(ROOT / "desktop.py"))["Window"]
             with patch.dict(view.restore.__globals__, {"label": lambda text, **kw: labels.append(text)}):
+                window.background.side_effect = lambda load, complete: complete(load())
+                window.restore_dialog.side_effect = lambda data: view.restore_dialog(window, data)
                 view.restore(window)
-        window.background.assert_not_called()
+        window.background.assert_called_once()
         window.confirm.assert_not_called()
         if window.result.set_text.called:
             labels.append(window.result.set_text.call_args.args[0])
         entries = list(vault.items())
         self.assertEqual(out.getvalue().splitlines(), [f"{key} {info['path']} {info['sha']}" for key, info in entries])
-        self.assertEqual(gtk.ComboBoxText.return_value.append_text.call_count, len(entries))
+        self.assertEqual(gtk.ListStore.return_value.append.call_count, len(entries))
+        if entries:
+            self.assertEqual([call.args[0] for call in gtk.TreeViewColumn.call_args_list],
+                             ["File", "Quarantined", "Original warning"])
         for message in (err.getvalue(), *labels):
             self.assertNotIn(str(self.home), message)
             self.assertNotIn("private-note", message)
@@ -95,6 +101,22 @@ class Inventory(unittest.TestCase):
         self.assertEqual(self.views(), ("", "Quarantine is empty."))
         self.note("private-note")
         self.assertEqual(self.views(), ("", ""))
+
+    def test_history_matches_the_specific_quarantined_warning(self):
+        path = self.home / "example"
+        path.write_bytes(b"sample")
+        sha = hashlib.sha256(path.read_bytes()).hexdigest()
+        with closing(events.Log()) as log:
+            log.emit("review", path, "Original warning", sha)
+            ident = log.recent(with_ids=True)[0][5]
+            log.emit("review", path, "Different rule", sha)
+            key = vault.isolate(path, sha, event_id=ident)
+            entries = list(vault.items())
+            when, reason = log.quarantine_history(entries)[key]
+            self.assertNotEqual(when, "Unknown")
+            self.assertEqual(reason, "Original warning")
+            self.assertFalse(log.quarantine_history([(key, dict(entries[0][1], path="other"))]))
+            self.assertEqual(vault.restore(key), path)
 
     def test_no_payload_is_not_a_restore_choice_or_a_clean_empty_inventory(self):
         self.record_only("private-note")

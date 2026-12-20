@@ -106,7 +106,7 @@ def status(*, snapshot=False):
     return report
 
 
-def summary():
+def summary(*, managed=False):
     report = status()
     state = report["state"]
     if state == "ready":
@@ -114,9 +114,11 @@ def summary():
             return "Site checks unavailable · Signed site list is empty"
         return f"Signed site list · {report['count']:,} entries · Browser checks unconfirmed"
     if state == "offline":
-        return "Site checks unavailable · Local list offline · Check administrator setup"
+        return "Site checks unavailable · Local list offline · Check site list setup"
     if state == "expired":
-        return "Site checks unavailable · Ask your administrator to refresh the expired list"
+        return "Site checks unavailable · " + (
+            "Ask your administrator to refresh the expired list" if managed else
+            "The local list expired. Check for updates or ask someone you trust to help refresh it.")
     return "Site checks unavailable · Cannot verify list · Check clock, list and verifier"
 
 

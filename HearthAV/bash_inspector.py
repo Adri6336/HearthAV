@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Opt-in clipboard checks for the graphical session. Never invoke a shell."""
 import fcntl
+from functools import partial
 import html
 import os
 from pathlib import Path
@@ -104,13 +105,52 @@ def plain_step(step):
     return re.sub(r"`([^`]+)`", r"“\1”", text).strip()
 
 
-def inspect(text):
+def inspect(text, *, highlights=False):
     """Each check owns its workers. No clipboard data goes in argv, logs or files."""
     optional = DEFAULT_RUST_WORKER_BIN
     with HearthShellSandboxBroker(python_bin="/usr/bin/python3",
                                   enable_rust_worker=optional.is_file() and os.access(optional, os.X_OK)) as broker:
         result = broker.inspect(text, compact=True)
-    return display_report(result)
+    tier, steps = display_report(result)
+    if highlights:
+        return tier, steps, step_badges(result, steps)
+    return tier, steps
+
+
+def step_badges(result, steps):
+    """Match explanations to worker findings, never to keywords in user arguments."""
+    badges = {}
+    for effect in result.get("effects") or ():
+        if not isinstance(effect, dict):
+            continue
+        severity = effect.get("severity")
+        if not effect.get("is_threat") and severity not in ("MEDIUM", "HIGH", "CRITICAL"):
+            continue
+        kind = effect.get("effect_type")
+        caption = {
+            "REMOTE_CODE_EXEC_PIPE": "REMOTE EXEC", "DESTRUCTIVE_LOCAL_OP": "DESTRUCTIVE",
+            "NETWORK_EXFIL_UPLOAD": "UPLOAD", "VISUAL_SPOOF_OR_PASTEJACK": "HIDDEN TEXT",
+            "CREDENTIAL_SECRET_ACCESS": "CREDENTIALS", "PRIVILEGE_ESCALATION_AUTH": "PRIVILEGES",
+        }.get(kind, "HIGH RISK")
+        for sentence in effect.get("steps") or (effect.get("summary"),):
+            if not isinstance(sentence, str):
+                continue
+            body = plain_step(sentence)
+            if body not in steps:
+                continue
+            if kind == "REMOTE_CODE_EXEC_PIPE" and body.startswith("Downloads code from") and effect.get("steps"):
+                badges[body] = ("DOWNLOAD", "caution")
+            elif kind == "REMOTE_CODE_EXEC_PIPE" and body.endswith("with administrator privileges."):
+                badges[body] = ("ADMIN EXEC", "danger")
+            elif effect.get("is_threat") or severity in ("HIGH", "CRITICAL"):
+                badges[body] = (caption, "danger")
+            else:
+                badges.setdefault(body, ("CAUTION", "caution"))
+    for step in steps:
+        if step.startswith(("Live Rust deep scanner ", "Deep inspection (“HearthProbe”)",
+                            "Deep binary analysis (“HearthProbe”)", "Detected a decompression bomb ")):
+            badges[step] = ("SCANNER ALERT", "danger")
+    return badges
 
 
 def display_report(result):
@@ -160,7 +200,8 @@ def display_report(result):
 class Inspector:
     """GTK callbacks are serialized. A new copy revokes every older decision."""
 
-    def __init__(self, clipboard, drawer, dispatch, owner=None, analyze=inspect, window=None, loop=None):
+    def __init__(self, clipboard, drawer, dispatch, owner=None, analyze=partial(inspect, highlights=True),
+                 window=None, loop=None):
         self.clipboard = clipboard
         self.drawer = drawer
         self.dispatch = dispatch
@@ -323,7 +364,7 @@ class Inspector:
                 return
             self.advance()
             self.pending = text
-            self.drawer.loading()
+            self.drawer.loading(text)
             self.write("", self.cleared)
 
         self.read(received, selection=True)

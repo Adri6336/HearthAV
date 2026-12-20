@@ -232,15 +232,16 @@ def _discard_empty(root, key, node, record):
     return True
 
 
-def isolate(path, expected, actor="gui", *, authorize=None, verified_stamp=None, before_move=None, origin=None):
+def isolate(path, expected, actor="gui", *, authorize=None, verified_stamp=None, before_move=None, origin=None,
+            event_id=None):
     if actor == "automatic" and (verified_stamp is None or authorize is None):
         raise ValueError("Missing independent verification or automatic authorization")
     key = secrets.token_hex(16)
     with audited(key, actor, "quarantine") as (log, item):
-        return _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, before_move, origin)
+        return _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, before_move, origin, event_id)
 
 
-def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, before_move, origin):
+def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, before_move, origin, event_id):
     path = home_path(path)
     if not re.fullmatch("[0-9a-f]{64}", expected):
         raise ValueError("provide the exact SHA-256 from a recent scan")
@@ -336,7 +337,9 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                         _verify_move(box / "payload", fd, before, 0o400, ident)
                         _verify_record(box, record)
                         db.execute("UPDATE vault_proofs SET binding=? WHERE item=?", (binding, item))
-                        ledger.add(db, "quarantined", actor, item=item, binding=binding)
+                        # Optional display context only. Never use it to authorize a move or restore.
+                        source = {"event_id": event_id} if type(event_id) is int and event_id > 0 else {}
+                        ledger.add(db, "quarantined", actor, item=item, binding=binding, **source)
                         if origin is not None:
                             ledger.add(db, "intake_held", actor, item=item, origin=origin)
                 except Exception as exc:

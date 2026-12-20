@@ -51,7 +51,9 @@ class Wizard:
         root.add(alloy.rail())
         stage = Gtk.Box(spacing=12)
         stage.set_border_width(16)
-        stage.pack_start(alloy.shield(124), False, False, 0)
+        emblem = style(alloy.shield(124), "medallion")
+        emblem.set_valign(Gtk.Align.CENTER)
+        stage.pack_start(emblem, False, False, 0)
         panel = style(column(0), "paper")
         self.banner = column(0)
         panel.add(self.banner)
@@ -244,7 +246,7 @@ class Wizard:
                 self.page("HearthAV was removed", "COMPLETE")
             self.body.add(label(text.removeprefix("Setup stopped. ")))
             if action:
-                self.button(action, True, "remove" if remove else "primary")
+                self.button(action, True, "danger" if remove else "primary")
             self.button("Cancel" if remove else "Close", None)
         return self.ask(draw)
 

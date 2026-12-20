@@ -21,7 +21,7 @@ EXTRA = b"""
 #hearth .screen .meter {font:bold 17pt Monospace;}
 #hearth progressbar trough, #hearth progressbar progress {min-height:12px;}
 #hearth .session {font:bold 10pt Monospace;letter-spacing:1px;}
-#hearth button.playing {background:#ffdebd;border-color:#973329;}
+#hearth button.playing {background:#ffdebd;border-color:@hearth_copper;}
 """
 
 
@@ -168,16 +168,20 @@ class Rescue:
         self.combo = Gtk.ComboBoxText()
         self.combo.get_accessible().set_name("Choose a partition")
         pick.pack_start(self.combo, True, True, 0)
-        self.combo.connect("changed", lambda *_: self.controls())
+        self.combo.connect("changed", self.volume_changed)
         self.refresh = button(pick, "Refresh", lambda: send("refresh"))
         self.detail = label(body, "", "muted")
-        line = box(body)
-        label(line, "Logical volume if using LVM", grow=True)
+        self.lvm = Gtk.Expander(label="Advanced · LVM volume name")
+        body.add(self.lvm)
+        advanced = box(vertical=True, gap=6, pad=6)
+        self.lvm.add(advanced)
+        line = box(advanced)
+        label(line, "Logical volume", grow=True)
         self.lv = Gtk.Entry(text="data/root", max_length=127)
         self.lv.get_accessible().set_name("Logical volume if using LVM")
         line.add(self.lv)
-        label(body, "Use the group/volume name for linear LVM. Pop!_OS normally uses data/root. "
-                    "A plain ext4 volume ignores this field.", "muted")
+        label(advanced, "For linear LVM, enter group/volume. Pop!_OS normally uses data/root. "
+                        "Plain ext4 volumes ignore this field.", "muted")
         actions = box(body)
         self.start = button(actions, "Start read-only scan", self.begin, True)
         button(actions, "How it works", lambda: self.show(4))
@@ -241,6 +245,8 @@ class Rescue:
         self.scope.view.connect("map", lambda *_: self.load_sample())
         self.scope.view.connect("unmap", lambda *_: self.playing(None))
         body.add(self.scope.view)
+        self.family = label(body, "", "tag")
+        self.family.set_halign(Gtk.Align.START)
         self.samples = box(body, True, gap=8)
         self.sample_buttons = {}
         self.playing_cue = None
@@ -249,7 +255,7 @@ class Rescue:
             buttons.set_homogeneous(True)
             for name in row:
                 cue = button(buttons, "▶  "+voices.CUES[name], lambda n=name: self.preview(n))
-                cue.get_accessible().set_name("Preview " + voices.CUES[name])
+                cue.get_accessible().set_name("Preview " + voices.CUES[name] + " · " + voices.family(name)[0])
                 self.sample_buttons[name] = cue
         self.audio = label(body, "", "muted")
         label(body, "Original vocal synth cues for this session. Alerts also appear on screen.", "muted")
@@ -259,6 +265,9 @@ class Rescue:
         muted = self.mute.get_active()
         self.samples.set_sensitive(not muted)
         self.scope.load("off" if muted else "light", self.cue)
+        family, tone = voices.family(self.cue)
+        self.family.set_text(family)
+        alloy.tone(self.family, tone)
         self.audio.set_text("Sounds muted." if muted else "Selected  ·  " + voices.CUES[self.cue])
 
     def toggle_mute(self, toggle):
@@ -280,7 +289,8 @@ class Rescue:
             active = key == name
             (context.add_class if active else context.remove_class)("playing")
             cue.set_label(("■  " if active else "▶  ") + voices.CUES[key])
-            cue.get_accessible().set_name(("Stop " if active else "Preview ") + voices.CUES[key])
+            cue.get_accessible().set_name(("Stop " if active else "Preview ") + voices.CUES[key]
+                                          + " · " + voices.family(key)[0])
 
     def preview(self, name):
         if self.playing_cue == name:
@@ -317,6 +327,11 @@ class Rescue:
             label(body, name, "smallhead")
             label(body, desc)
 
+    def volume_changed(self, combo):
+        kind = self.disks.get(combo.get_active_id())
+        self.lvm.set_expanded(kind in ("crypto_LUKS", "LVM2_member"))
+        self.controls()
+
     def controls(self):
         locked = self.busy or self.saved or self.saving
         path = self.combo.get_active_id()
@@ -327,7 +342,7 @@ class Rescue:
                              else "No supported partition detected. Connect a Linux drive and refresh.")
         self.start.set_label("Unlock and scan" if encrypted else "Start read-only scan")
         self.start.set_sensitive(bool(kind) and not locked)
-        self.lv.set_sensitive(kind != "ext4" and not locked)
+        self.lv.set_sensitive(kind in ("crypto_LUKS", "LVM2_member") and not locked)
         self.refresh.set_sensitive(not locked)
         self.combo.set_sensitive(not locked)
         self.power.set_sensitive(not self.busy and not self.saving)
@@ -367,6 +382,8 @@ class Rescue:
             return
         lv = self.lv.get_text().strip() if self.lv.get_sensitive() else "data/root"
         if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_+.-]{0,62}/[a-zA-Z0-9_][a-zA-Z0-9_+.-]{0,62}", lv):
+            self.lvm.set_expanded(True)
+            self.lv.grab_focus()
             self.footer.set_text("Enter the logical volume as group/volume.")
             return
         self.doc = None
@@ -375,6 +392,7 @@ class Rescue:
         alloy.activity(self.bar, True)
         for heading in (self.title, self.stage):
             heading.get_style_context().remove_class("badge")
+            alloy.tone(heading, None)
         self.title.set_text("Scan in progress")
         self.summary.set_text("Return to Scan activity for live counts.")
         self.facts.set_text("")
@@ -470,9 +488,8 @@ class Rescue:
         self.note.set_text("The scan has ended. Open the report to review details.")
         self.footer.set_text(verdict)
         matches, gaps = d.get("matches", 0), d.get("gaps", 0)
-        if d["status"] != "complete" or matches or gaps or d.get("reviews"):
-            for heading in (self.title, self.stage):
-                alloy.style(heading, "badge")
+        for heading in (self.title, self.stage):
+            alloy.report_tone(heading, d)
         submitted = d.get("submitted", 0)
         self.summary.set_text(f"{d['device']}    /    {submitted:,} {'file' if submitted == 1 else 'files'} checked    /    "
                               f"{matches:,} {'match' if matches == 1 else 'matches'}    /    "

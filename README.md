@@ -2,15 +2,15 @@
 
 HearthAV checks downloads and other files for possible threats. It tells you what it found and lets you decide what to do. Your files stay on your computer.
 
-**Development preview for disposable test systems.** The [source audit](research/reports/hearth-audit.md) found a failing GTK self-test in the historical signed `HearthAV-Setup.run`. The checked-in installer, archive, packages and offline media predate these fixes. Use a [fresh build from trusted source](HearthAV/VERIFY.md#build-the-release-files) for testing. A local build is unsigned and still reports `4.1.0~rc2~dev6.2`. Compare exact hashes when identifying a build.
+**HearthAV 4.1 preview · dev6.3** is for disposable test systems. [Download the guided installer](HearthAV-Setup.run) and [verify its signed checksums](HearthAV/VERIFY.md) before opening it. This build includes the updated desktop, full-height Bash inspector and the fix for the [earlier GTK startup check](research/reports/hearth-audit.md).
 
-Already running the 4.0 or dev6.1 system package? Follow the [system upgrade instructions](HearthAV/README.md#installation-and-rebuild). The guided installer keeps system installations separate.
+Already running the 4.0, dev6.1 or dev6.2 system package? Follow the [system upgrade instructions](HearthAV/README.md#installation-and-rebuild). The guided installer keeps system installations separate.
 
 The [Ar Lorg Dóchais interface](HearthAV/DESIGN-AUDIT.md) is shown below. The [earlier audit](research/reports/preview-audit.md) and [VM and release checks](research/reports/vm-lifecycle.md) cover earlier candidates.
 
 ## Install the preview
 
-Use **HearthAV-Setup.run from the new build directory**. You’ll need internet access during setup. Check [which systems and kernels passed](HearthAV/README.md#tested-linux-systems) first. Debian 12 with Linux 6.1 and Ubuntu 22.04 with Linux 5.15 lack a required scanner safety feature.
+Use the verified **HearthAV-Setup.run**. You’ll need internet access during setup. Check [which systems and kernels passed earlier trials](HearthAV/README.md#tested-linux-systems) first. Debian 12 with Linux 6.1 and Ubuntu 22.04 with Linux 5.15 lack a required scanner safety feature.
 
 1. **On a Steam Deck**, choose **Steam → Power → Switch to Desktop** first. On other computers, start from your usual desktop.
 2. **Open the folder with the installer.** Right-click the installer, choose **Properties → Permissions** and allow it to run as a program. Open it and choose **Run**. Only run a copy from a source you trust.
@@ -38,7 +38,7 @@ If the file opens as text, right-click an empty spot in its folder, choose **Ope
 sh HearthAV-Setup.run
 ```
 
-From the new build directory, `sh HearthAV/install.sh --check` previews the plan. This launcher rejects an adjacent installer whose recorded build inputs are missing or differ from the source. Start as your usual user, without `sudo`.
+Use `sh HearthAV-Setup.run --check` to preview the plan. From the extracted archive, `sh HearthAV/install.sh --check` also checks that the adjacent installer matches the desktop source. Start as your usual user, without `sudo`.
 
 ## Your first scan
 
@@ -48,22 +48,26 @@ Quick scan and the monitor read folder locations from `~/.config/user-dirs.dirs`
 
 ![HearthAV Overview with three scan choices and background checks off](HearthAV/HearthAV-preview.png)
 
+The symbol on the bottom bar matches the status on **Overview**. A filled circle means protection is active, an open circle means manual mode, a diamond calls for attention and a triangle calls for immediate action. Select **Files**, **Bash**, **Network**, **Threat list** or **Integrity** for details.
+
 | What you see | What to do |
 | --- | --- |
 | **Manual scans only** | You choose when to scan. On Ubuntu, Debian and Fedora Workstation, choose **Start watching** to check for changes while this window stays open. To start checks at sign-in, reopen setup and choose **Update or change**. |
 | **No new warnings** | Nothing new was flagged in the files checked. A scan can miss threats. Keep your system updated and back up important files. |
-| **Something needs review** | Leave the file closed. Choose **See results** and select the warning in **Activity** for advice. |
+| **Something needs review** | Leave the file closed. Choose **Review Activity** and select the warning for advice. |
 | **Scan incomplete** | Check **Activity** for files HearthAV couldn’t fully read. They may be too large, locked or password-protected. |
 
 ## Review copied Bash commands
 
 On 64-bit Intel and AMD computers, turn on **Protection → Bash inspector** and choose **Save settings**. It’s off by default. Try copying `ls -la` to see the drawer slide in from the right.
 
-HearthAV tries to clear the active clipboard while it checks a recognized command locally. It never runs the command. **Close and Copy** requests the original text, including hidden characters and line breaks. Using it while the spinner runs skips the review. **Close and Discard** dismisses the review without copying. Check the drawer for a failed clear or an unconfirmed copy. A newer selection takes precedence.
+HearthAV tries to clear the active clipboard while it checks a recognized command locally. It never runs the command. Scroll through [**What it would do**](HearthAV/HearthAV-Bash-scroll.png) or expand **Show exact command** to check hidden characters. The verdict and buttons stay in view.
+
+**Escape** and **Discard** dismiss the review without copying, even while the check runs. **Copy command** restores the original text, including hidden characters and line breaks. For risky commands, HearthAV emphasizes **Discard command** and asks for confirmation before restoring dangerous text. **Skip check & copy** bypasses an unfinished review. Check the drawer for a failed clear or an unconfirmed copy. A newer selection takes precedence.
 
 ![HearthAV flags a command that would download and run code with administrator privileges](HearthAV/HearthAV-Bash.png)
 
-The installed inspector checks copies across apps, even with the main window closed, on X11 and Wayland desktops with clipboard-manager support. If **Protection** offers **Install GNOME extension**, use it, sign out and back in, then enable **HearthAV Bash inspector** in GNOME Extensions. A fast paste can get ahead of the check, and clipboard managers may retain a copy. See [setup and limits](HearthAV/PROTECTION.md#bash-inspector).
+The installed inspector checks copies across apps, even with the main window closed, on X11 and Wayland desktops with clipboard-manager support. On GNOME Wayland, [install or update the extension to version 3](HearthAV/PROTECTION.md#bash-inspector) for full-height placement below the top panel. A fast paste can get ahead of the check, and clipboard managers may retain a copy.
 
 ## Sounds and offline scanning
 
@@ -104,22 +108,24 @@ To uninstall, open the installer, choose **Remove…** and then **Remove HearthA
 
 Keep the file closed while you investigate. **Quarantine…** moves an eligible file into a private folder. It can’t stop a program that is already running. If you’re unsure, choose **Investigate** and ask someone you trust for help. Only use **Mark safe…** after checking the warning independently.
 
+![An example signature match in Activity with the file, reason and available actions](HearthAV/HearthAV-Activity.png)
+
 Open **Quick guide** in the app for help or read the [desktop guide](HearthAV/README.md) for restoring files, checking updates, fixing setup problems and removing HearthAV.
 
-## Historical signed files
+## Signed preview downloads
 
-The files below are retained for comparison. The original signature applies only to those exact bytes. [Verify the signed checksums](HearthAV/VERIFY.md) with the [checksum list](SHA256SUMS), [signature](SHA256SUMS.sig) and [public key](HearthAV-release.pem). Obtain the key fingerprint independently.
+[Verify the signed checksums](HearthAV/VERIFY.md) with the [checksum list](SHA256SUMS), [signature](SHA256SUMS.sig) and [public key](HearthAV-release.pem). Obtain the dev6.3 key fingerprint independently. The older dev6.2 key applies only to the [previous build](https://github.com/Adri6336/HearthAV/tree/57d5bea6c7130b5c8a944a2b08d6b76fe7188d7b).
 
-| Historical download | Contents |
+| Download | Contents |
 | --- | --- |
-| [HearthAV-Setup.run](HearthAV-Setup.run) | Previous guided installer with a failing desktop probe. |
-| [Linux x86-64 archive](HearthAV-linux-x86_64.tar.gz) | Includes setup, source, native helpers, the offline companion and the [desktop Debian package](HearthAV/hearthav_4.1.0~rc2~dev6.2_amd64.deb). Use the [system installer](HearthAV/README.md#installation-and-rebuild) for single-account system upgrades. |
+| [HearthAV-Setup.run](HearthAV-Setup.run) | Guided desktop installer with the file scanner and optional Unified core. |
+| [Linux x86-64 archive](HearthAV-linux-x86_64.tar.gz) | Includes setup, source, native helpers, the offline companion and the [desktop Debian package](HearthAV/hearthav_4.1.0~rc2~dev6.3_amd64.deb). Use the [system installer](HearthAV/README.md#installation-and-rebuild) for single-account system upgrades. |
 | [Offline companion](HearthAV-Offline-amd64.deb) | Adds optional [one-time startup scanning](HearthAV/OFFLINE-STARTUP.md) on compatible systems. |
 | [Offline tools ISO](HearthAV-offline-tools-x86_64.iso) | Use alongside a [trusted recovery OS](HearthAV/RECOVERY.md). This data image cannot boot a computer. |
 
 ## For administrators and contributors
 
-The [release build guide](HearthAV/VERIFY.md#build-the-release-files) covers the complete download set. The [installer build guide](HearthAV/README.md#for-administrators-and-developers) and [four VM test results](HearthAV/VM-SETUP.md) cover the guided preview. The separate [desktop build guide](HearthAV/README.md#rebuild-from-source) covers `4.1.0~rc2~dev6.2`.
+The [release build guide](HearthAV/VERIFY.md#build-the-release-files) covers the complete download set. The [installer build guide](HearthAV/README.md#for-administrators-and-developers) and [earlier VM test results](HearthAV/VM-SETUP.md) cover the guided preview. The separate [desktop build guide](HearthAV/README.md#rebuild-from-source) covers `4.1.0~rc2~dev6.3`.
 
 - [Unified core 0.2.0~dev6.1 and release blockers](HearthAV/UNIFIED.md) · [Managed evaluation](HearthAV/MANAGED.md) · [Legacy core 0.1.0~rc1](HearthAV/CORE.md)
 - [Settings and limitations](HearthAV/PROTECTION.md) · [Inspection rules](HearthAV/INSPECTION.md) · [File intake](HearthAV/INTAKE.md) · [Local Firefox checks](HearthAV/WEB.md)

@@ -60,12 +60,19 @@ class InspectorExtension {
     _place(window) {
         if (!window || window.get_pid() !== Number(this._child.get_identifier()))
             return;
+        // GTK maps tooltips and other popups from this same process.
+        // Their size and position belong to the toolkit.
+        const type = window.get_window_type();
+        if (type !== Meta.WindowType.NORMAL && type !== Meta.WindowType.UTILITY)
+            return;
         // A Wayland toplevel cannot position itself. Keep the review at
         // the work area's right edge as its contents expand.
         const place = () => {
             const area = window.get_work_area_current_monitor();
             const rect = window.get_frame_rect();
-            window.move_frame(false, area.x + Math.max(0, area.width - rect.width - 16), area.y + 42);
+            const x = area.x + Math.max(0, area.width - rect.width);
+            if (rect.x !== x || rect.y !== area.y || rect.height !== area.height)
+                window.move_resize_frame(false, x, area.y, rect.width, area.height);
         };
         window.make_above();
         place();

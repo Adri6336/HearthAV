@@ -32,6 +32,15 @@ _lock = threading.Lock()
 _playing = None
 
 
+def family(cue):
+    """Teach the urgency of each cue without changing playback priority."""
+    if cue in ("match", "intrusion", "protection-lost"):
+        return "Critical threat", "danger"
+    if cue in ALERTS or cue in ("advisory", "disconnected"):
+        return "Attention & review", "caution"
+    return "Status & completion", None
+
+
 def selected():
     try:
         fd = os.open(CHOICE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)

@@ -192,12 +192,12 @@ def approval_route(*, preview, graphical):
     terminal = executable("/usr/bin/sudo")
     window = executable("/usr/bin/pkexec")
     if not terminal and not window:
-        raise ValueError("Administrator approval is needed. Ask your administrator to check sudo or pkexec.")
+        raise ValueError("Administrator approval is needed. Check sudo or pkexec, or ask someone you trust for help.")
     if not preview:
         if graphical and not window:
             raise ValueError("Graphical approval needs pkexec. Run setup in a terminal with --terminal.")
         if not graphical and not terminal:
-            raise ValueError("Terminal approval needs sudo. Open graphical setup or ask your administrator.")
+            raise ValueError("Terminal approval needs sudo. Open graphical setup or ask someone you trust for help.")
     if not window:
         return "Administrator approval needs sudo. Run setup in a terminal with --terminal."
     if not terminal:
@@ -971,7 +971,7 @@ def main(guide, args):
     graphical = getattr(guide, "wizard", False) is True
     notes = portable.runtime_advice(portable.runtime_snapshot())
     if kind == "dnf-el10":
-        notes.append("Check that your administrator provides ClamAV development files and FreshClam, "
+        notes.append("Check that ClamAV development files and FreshClam are available, "
                      "for example through EPEL. HearthAV doesn’t add software sources.")
     config = os.environ.get("XDG_CONFIG_HOME")
     if config and Path(config) != Path.home() / ".config":

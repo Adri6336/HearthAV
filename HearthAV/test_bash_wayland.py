@@ -399,7 +399,7 @@ class Gnome(unittest.TestCase):
                 metadata = json.loads(bundle.read("metadata.json"))
                 script = bundle.read("extension.js").decode()
             self.assertEqual(metadata["shell-version"], [str(version)])
-            self.assertEqual(metadata["version"], 2)
+            self.assertEqual(metadata["version"], 3)
             self.assertEqual("export default" in script, version >= 45)
             self.assertEqual("imports.gi" in script, version < 45)
             self.assertEqual("const PREVIEW = true;" in script, preview)
@@ -441,9 +441,29 @@ class Gnome(unittest.TestCase):
                 FileMonitorFlags: {NONE: 0},
             };
             const St = {ClipboardType: {CLIPBOARD: 1}};
-            const Meta = {SelectionType: {SELECTION_CLIPBOARD: 1}};
+            const Meta = {SelectionType: {SELECTION_CLIPBOARD: 1},
+                          WindowType: {NORMAL: 0, UTILITY: 1, TOOLTIP: 2}};
         """
         cases = """
+            const placement = new InspectorExtension();
+            placement._child = {get_identifier: () => '23'};
+            placement._place({
+                get_pid: () => 23, get_window_type: () => Meta.WindowType.TOOLTIP,
+                make_above() {throw new Error('Tooltip treated as a drawer');},
+            });
+            let placed = 0;
+            placement._place({
+                get_pid: () => 23, get_window_type: () => Meta.WindowType.NORMAL, make_above() {}, connect() {},
+                get_work_area_current_monitor: () => ({x: -1600, y: 32, width: 1600, height: 868}),
+                get_frame_rect: () => ({width: 418, height: 300}),
+                move_resize_frame: (user, x, y, w, h) => {
+                    placed++;
+                    if (x !== -418 || y !== 32 || w !== 418 || h !== 868)
+                        throw new Error('Drawer does not span the monitor work area');
+                },
+            });
+            if (placed !== 1)
+                throw new Error('Drawer was not positioned');
             for (const support of [true, false, null]) {
                 if (support === null)
                     delete Meta.is_wayland_compositor;

@@ -294,20 +294,41 @@ class ScanPolicy(unittest.TestCase):
 
 
 class PrivateReview(unittest.TestCase):
-    @patch.object(notify, "review_job", None)
+    @patch.object(notify, "review_jobs", {})
     @patch.object(notify.subprocess, "Popen")
     @patch.object(notify.select, "select", return_value=([], [], []))
     def test_unresponsive_action_falls_back(self, wait, launch):
         self.assertFalse(notify.review_notice())
         launch.return_value.kill.assert_called_once()
-        self.assertEqual(launch.call_args.args[0], ["/usr/bin/python3", "-IB", "/usr/lib/hearthav/notify.py", "--review"])
+        self.assertEqual(launch.call_args.args[0], ["/usr/bin/python3", "-IB", "/usr/lib/hearthav/notify.py", "--review", "Review activity"])
 
-    @patch.object(notify, "review_job")
-    @patch.object(notify.subprocess, "Popen")
-    def test_at_most_one_pending_action(self, launch, existing):
+    @patch.object(notify.subprocess, "Popen", side_effect=OSError())
+    def test_at_most_one_pending_action_per_notice(self, launch):
+        existing = Mock()
         existing.poll.return_value = None
-        self.assertFalse(notify.review_notice())
-        launch.assert_not_called()
+        with patch.object(notify, "review_jobs", {"Review activity": existing}):
+            self.assertFalse(notify.review_notice())
+            self.assertFalse(notify.review_notice("untrusted data"))
+            launch.assert_not_called()
+            self.assertFalse(notify.review_notice("Major intrusion alert"))
+        launch.assert_called_once()
+
+    @patch.object(notify, "MANAGED", True)
+    @patch.object(notify.voices, "play")
+    @patch.object(notify, "review_notice", return_value=True)
+    @patch.object(notify.subprocess, "run")
+    def test_warning_actions_and_delivery_fallback(self, fallback, action, play):
+        with patch("builtins.print"):
+            for title, (critical, _) in notify.NOTICES.items():
+                with self.subTest(title=title):
+                    self.assertTrue(notify.fixed_notice(title))
+                    action.assert_called_with(title, False)
+                    self.assertNotIn("journalctl", notify.notice_body(title))
+            fallback.assert_not_called()
+            action.return_value = False
+            self.assertTrue(notify.fixed_notice("Possible threat"))
+            self.assertIn("critical", fallback.call_args.args[0])
+            self.assertIn("Keep the file closed", fallback.call_args.args[0][-1])
 
 
 class IndependentGuard(unittest.TestCase):

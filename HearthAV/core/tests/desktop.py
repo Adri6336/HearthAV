@@ -32,7 +32,16 @@ def check_companions():
     from types import SimpleNamespace
     from desktop import Gtk
     from rescue import app
+    import notify
     import setup_ui
+
+    def review(dialog):
+        words = " ".join(w.get_text() for w in descendants(dialog) if isinstance(w, Gtk.Label))
+        assert "Disconnect Wi-Fi" in words and "offline scan" in words and "View activity" in words
+        return Gtk.ResponseType.CLOSE
+
+    with patch.object(Gtk.Dialog, "run", review):
+        assert not notify.recovery_guide("Major intrusion alert")
 
     wizard = setup_ui.Wizard()
     try:
@@ -56,6 +65,22 @@ def check_companions():
         try:
             check_brand(rescue.win)
             assert rescue.stack.get_transition_type() == Gtk.StackTransitionType.NONE
+            rescue.event(dict(event="drives", desktop=False, disks=[
+                ("/dev/test1", "ext4", 24), ("/dev/test2", "crypto_LUKS", 9), ("/dev/test3", "LVM2_member", 12)]))
+            assert not rescue.lvm.get_expanded() and not rescue.lv.get_sensitive()
+            rescue.combo.set_active(1)
+            assert rescue.lvm.get_expanded() and rescue.lv.get_sensitive()
+            rescue.lvm.set_expanded(False)
+            rescue.controls()
+            assert not rescue.lvm.get_expanded()
+            rescue.combo.set_active(2)
+            assert rescue.lvm.get_expanded() and rescue.lv.get_sensitive()
+            rescue.lv.set_text("invalid")
+            rescue.lvm.set_expanded(False)
+            rescue.begin()
+            assert rescue.lvm.get_expanded() and "group/volume" in rescue.footer.get_text()
+            rescue.combo.set_active(0)
+            assert not rescue.lvm.get_expanded() and not rescue.lv.get_sensitive()
             report = dict.fromkeys(app.reports.COUNTS, 0)
             report.update(status="complete", device="demo", submitted=1, regular=1, reference=1,
                           first_reference=[dict(path="root/test", reason="Example")],
@@ -63,8 +88,162 @@ def check_companions():
             rescue.event(dict(event="result", doc=report))
             assert rescue.groups.get_active_id() == "reference"
             assert rescue.bar.get_fraction() == 1
+            for data, tone in ((report, "safe"), (dict(report, submitted=0), "caution"),
+                               (dict(report, gaps=2), "caution"), (dict(report, matches=1), "danger")):
+                rescue.event(dict(event="result", doc=data))
+                assert rescue.title.get_style_context().has_class(tone)
         finally:
             rescue.win.destroy()
+
+
+def check_drawer():
+    """Use a real GTK viewport without observing or modifying a desktop clipboard."""
+    import bash_drawer
+    from desktop import Gtk, Gdk
+    from types import SimpleNamespace
+
+    def wait_for(condition):
+        deadline = time.monotonic() + 3
+        while not condition():
+            assert time.monotonic() < deadline
+            Gtk.main_iteration_do(False)
+            time.sleep(.004)
+
+    def exercise(drawer, height):
+        closed = []
+        drawer.on_close = closed.append
+        drawer.loading("example\r\n\u200b\u202e" + "x" * 580)
+        assert "Skip" in drawer.copy.get_label()
+        assert drawer.key(None, SimpleNamespace(keyval=Gdk.KEY_Escape))
+        assert closed == [False]
+        drawer.cleared(True)
+        steps = ["First item"] + ["A line in a long review."] * 64 + ["Last item"]
+        drawer.result("T4", steps, {"First item": ("ADMIN EXEC", "danger")})
+        bar = drawer.view.get_vscrollbar()
+        adjustment = drawer.view.get_vadjustment()
+        wait_for(lambda: bar.get_mapped() and drawer.frame.get_allocated_height() == height
+                 and adjustment.get_upper() > adjustment.get_page_size() > 0)
+        assert drawer.view.get_overlay_scrolling() is False
+        assert "Critical risk" in drawer.exact.get_accessible().get_description()
+        assert drawer.discard.get_style_context().has_class("safe")
+        assert drawer.steps.get_children()[0].get_style_context().has_class("danger")
+        adjustment.set_value(adjustment.get_upper())
+        assert adjustment.get_value() > 0 and drawer.copy.get_mapped() and drawer.discard.get_mapped()
+        drawer.exact.set_expanded(True)
+        assert "[CR][LF]" in drawer.raw.get_text() and "[BIDI" in drawer.raw.get_text()
+        assert "[CR] at 8" in drawer.raw.get_accessible().get_description()
+        assert not drawer.raw.get_selectable() and not drawer.previous.get_sensitive()
+        drawer.next.clicked()
+        assert not drawer.next.get_sensitive() and drawer.page == 1
+        drawer.copy.clicked()
+        assert closed == [False] and drawer.verify.get_visible() and not drawer.copy.get_sensitive()
+        drawer.verify.set_active(True)
+        drawer.copy.clicked()
+        assert closed == [False, True]
+        drawer.hide()
+        assert not drawer.original and not drawer.raw.get_text() and not drawer.steps.get_children()
+        assert not drawer.raw.get_accessible().get_description()
+        drawer.loading("pwd")
+        drawer.cleared(True)
+        drawer.result("T0", ["Shows the current folder."])
+        wait_for(lambda: drawer.view.get_mapped() and not bar.get_mapped())
+        assert drawer.copy.get_style_context().has_class("primary") and not drawer.verify.get_active()
+        assert "Low risk" in drawer.view.get_accessible().get_description()
+        assert adjustment.get_value() == 0
+        drawer.hide()
+        for tier in ("T1", "T2", "T3", "unknown"):
+            drawer.loading("example")
+            drawer.result(tier, ["Example review."])
+            assert drawer.copy.get_style_context().has_class("primary") == (tier == "T1")
+            assert drawer.discard.get_style_context().has_class("safe") == (tier != "T1")
+            drawer.key(None, SimpleNamespace(keyval=Gdk.KEY_Escape))
+            assert closed[-1] is False
+            drawer.hide()
+
+    with patch.object(bash_drawer.alloy, "motion_enabled", return_value=False):
+        drawer = bash_drawer.Drawer()
+        try:
+            display = drawer.window.get_display()
+            _, x, y = display.get_default_seat().get_pointer().get_position()
+            area = display.get_monitor_at_point(x, y).get_workarea()
+            exercise(drawer, area.height)
+            assert drawer.top == area.y and drawer.right == area.x + area.width
+        finally:
+            drawer.destroy()
+        # GDK on GNOME Wayland can report a full monitor while Mutter
+        # reserves the panel. Model its smaller configure event on Xvfb.
+        with patch.object(bash_drawer, "anchor", return_value=False):
+            drawer = bash_drawer.Drawer(wayland=True)
+        try:
+            drawer.loading("pwd")
+            drawer.result("T0", ["Example step."] * 64)
+            wait_for(lambda: drawer.window.get_mapped() and drawer.frame.get_allocated_height() == area.height)
+            assert drawer.window.get_resizable()
+            drawer.window.resize(drawer.window.get_allocated_width(), area.height - 32)
+            wait_for(lambda: drawer.frame.get_allocated_height() == area.height - 32)
+            assert drawer.view.get_vscrollbar().get_mapped()
+            assert drawer.discard.get_mapped() and drawer.copy.get_mapped()
+        finally:
+            drawer.destroy()
+        host = Gtk.Window()
+        host.set_name("hearth")
+        host.set_default_size(800, 510)
+        overlay = Gtk.Overlay()
+        overlay.add(Gtk.Label(label="Host"))
+        host.add(overlay)
+        host.show_all()
+        drawer = bash_drawer.Drawer(overlay)
+        try:
+            exercise(drawer, host.get_allocated_height())
+        finally:
+            drawer.destroy()
+            host.destroy()
+
+
+def check_settings():
+    """Persist a real two-page draft in the disposable test account."""
+    import desktop
+    from desktop import Gtk, preferences
+
+    def settle_save():
+        deadline = time.monotonic() + 5
+        while win.saving_settings or win.busy:
+            assert time.monotonic() < deadline
+            Gtk.main_iteration_do(False)
+            time.sleep(.004)
+
+    with patch.object(desktop, "SYSTEM_APP", True):
+        win = desktop.Window()
+        try:
+            win.show_all()
+            win.show_page("Protection")
+            win.options["pause_process"].set_active(True)
+            win.options["watch_processes"].set_active(False)
+            for key in ("inspect_maps", "pause_process"):
+                assert not win.options[key].get_active() and not win.options[key].get_sensitive()
+            win.options["watch_processes"].set_active(True)
+            assert win.options["pause_process"].get_active()
+            win.discard_settings()
+            win.options["learn"].set_active(False)
+            win.show_page("Advanced")
+            win.options["sensitivity"].set_active(0)
+            assert win.dirty == 2
+            win.dirty_bars["Advanced"][-1].clicked()
+            settle_save()
+            assert not win.dirty, win.result.get_text()
+            saved = preferences.read(win.log)
+            assert not saved["learn"] and saved["sensitivity"] == preferences.CHOICES["sensitivity"][0]
+            win.use_defaults()
+            assert win.dirty == 2
+            with patch.object(preferences, "save", side_effect=OSError("simulated write failure")):
+                win.save_settings()
+                settle_save()
+            assert win.dirty == 2 and "simulated write failure" in win.result.get_text()
+            win.discard_settings()
+            assert not win.dirty and not win.options["learn"].get_active()
+            assert win.options["sensitivity"].get_active() == 0
+        finally:
+            win.destroy()
 
 
 def check_motion(window):
@@ -91,6 +270,10 @@ def check_motion(window):
     choices = {widget.get_accessible().get_name(): widget for widget in descendants(window)
                if isinstance(widget, Gtk.ComboBoxText)}
     banks, cues = choices["Notification sounds"], choices["Event to preview"]
+    for cue in voices.CUES:
+        cues.set_active_id(cue)
+        assert voices.family(cue)[0] in labels()
+    cues.set_active(0)
     settings = window.get_settings()
     animations = alloy.motion_enabled(window)
 
@@ -139,9 +322,20 @@ def check(window, tmp, capture):
     from desktop import Gtk, GLib
     import desktop, setup_ui, offline_ui
     from gi.repository import Pango
-    window.show_all()
+    with patch.object(desktop, "Window", return_value=window), patch.object(Gtk, "main"):
+        desktop.run(activity=True)
+        assert window.stack.get_visible_child_name() == "Activity"
+        assert window.get_focus() == window.table
+    window.update_alert_count(1, 0, False, False)
+    assert window.nav["Activity"].get_accessible().get_name() == "Activity · 1 alert"
+    window.show_page("Overview")
     assert window.get_title() == "HearthAV"
     check_motion(window)
+    system = "Ask an administrator to review service history."
+    assert "someone you trust" in desktop.review_guidance(system, False)
+    assert desktop.review_guidance(system, True) == system
+    assert desktop.table_time(desktop.local_time("invalid")) == "Unknown"
+    assert desktop.local_time("2026-12-20T01:02:03Z") == desktop.events.format_time(1797728523)
     for item in (desktop.label("", wrap=True, role="heading"),
                  setup_ui.label("", "title"), offline_ui.label(""), desktop.label("", wrap=True)):
         for name in ("HearthAV", "HEARTHAV"):
@@ -233,6 +427,25 @@ def check(window, tmp, capture):
     window.offline_busy = True
     assert window.before_close()
     window.offline_busy = False
+    assert not window.dirty
+    parent, child = (window.options[key] for key in ("watch_processes", "inspect_maps"))
+    assert parent.get_active()
+    original = child.get_active()
+    parent.set_active(False)
+    assert not child.get_sensitive() and not child.get_active() and window.process_hint.get_visible()
+    parent.set_active(True)
+    assert child.get_sensitive() and child.get_active() == original and not window.dirty
+    window.options["learn"].set_active(False)
+    window.options["deep_review"].set_active(not window.options["deep_review"].get_active())
+    assert window.dirty == 2
+    for name, (bar, note, _, discard, save) in window.dirty_bars.items():
+        assert bar.get_visible() and "2 unsaved" in note.get_text() and "1 on " + name in note.get_text()
+        assert window.unsaved_marks[name].get_visible()
+    with patch.object(window, "confirm", return_value=False):
+        assert window.before_close()
+    discard.clicked()
+    assert not window.dirty and not any(bar[0].get_visible() for bar in window.dirty_bars.values())
+    assert not window.process_hint.get_visible()
     window.options["energy"].set_active(2)
     window.options["learn"].set_active(False)
     window.use_defaults()
@@ -249,6 +462,12 @@ def check(window, tmp, capture):
     ):
         window.done(code, last)
         assert message in window.result.get_text() and window.review_scan.get_visible() == review
+    window.done(2, "Checked 1,238 files · 1 signature hits · 2 heuristic flags · 1 limits · 1 errors"
+                   " · 3 partially checked · 1 not checked")
+    assert window.scan_report.get_visible() and window.scan_badge.get_style_context().has_class("danger")
+    for detail in ("1,238 files", "1 match", "2 for review", "3 partially checked", "1 not checked"):
+        assert detail in window.scan_count.get_text()
+    assert "Keep flagged files closed" in window.scan_hint.get_text()
     window.safe_list.set_active(True)
     window.limits.set_active(False)
     window.show_results()
@@ -259,6 +478,25 @@ def check(window, tmp, capture):
     window.apply_status((False, True), rows, window.log.recent(), dict(active=False), "portable", False)
     assert "keep the file closed" in window.advice.get_text()
     assert "SHA-256" in window.technical.get_text() and not window.more.get_expanded()
+    assert window.copy_path.get_visible() and "download" in window.question.get_text().lower()
+    with patch.object(Gtk, "Clipboard") as clipboard:
+        window.copy_path.clicked()
+        clipboard.get.return_value.set_text.assert_called_once_with(str(tmp/"sample"), -1)
+
+    def dismiss(dialog):
+        fields = [w.get_text() for w in descendants(dialog) if isinstance(w, Gtk.Label)]
+        assert all(name in fields for name in ("File", "Reason", "Effect", "Example finding"))
+        details, = [w for w in descendants(dialog) if isinstance(w, Gtk.Expander)]
+        assert not details.get_expanded() and details.get_label() == "SHA-256"
+        details.set_expanded(True)
+        assert details.get_child().get_text() == "b"*64
+        assert dialog.get_default_widget() == dialog.get_widget_for_response(Gtk.ResponseType.CANCEL)
+        return Gtk.ResponseType.CANCEL
+
+    with patch.object(Gtk.Dialog, "run", dismiss), patch.object(window, "background") as action:
+        window.quarantine()
+        window.decide()
+        action.assert_not_called()
     window.log.emit("match", tmp/"sample", "ClamAV · Example", "a"*64)
     window.log.emit("review", "File trap", "Monitored file", rule_id="deception.credential_read")
     window.log.emit("match", "File trap", "Major alert", rule_id="deception.major")
@@ -283,6 +521,22 @@ def check(window, tmp, capture):
     window.apply_status((False, True), rows, rows[1:], dict(active=False), "portable", False)
     assert "Major intrusion alert" in window.attention.get_text()
     assert "can trigger" in window.summary.get_text()
+    window.show_attention()
+    counts = window.log.attention_counts()
+    window.log.emit("error", tmp/"other", "Not readable")
+    pending = window.log.recent(with_ids=True, attention_only=True)
+    assert len(pending) == sum(counts.values()) == 5
+    window.apply_status((False, True), pending, rows, dict(active=False, attention_counts=counts),
+                        "portable", False, attention_only=True)
+    assert window.alert_count.get_text() == "5" and window.needs_attention.get_active()
+    assert len(window.rows) == 5 and not window.limits.get_visible()
+    window.done(2, "Checked 2 files · 1 limits")
+    window.apply_status((False, True), pending, rows, dict(active=False), "portable", False, attention_only=True)
+    assert window.scan_attention and window.review_scan.get_visible()
+    window.all_activity.set_active(True)
+    window.apply_status((False, True), rows, rows, dict(active=False), "portable", False)
+    assert not window.scan_attention and not window.review_scan.get_visible()
+    window.show_results()
     window.home_scan = True
     window.done(0, "Checked 6 files · 0 signature hits")
     assert window.review_scan.get_visible() and "trap" in window.result.get_text()
@@ -500,7 +754,30 @@ def check(window, tmp, capture):
     window.show_page("Overview")
     assert "Network changes" not in window.result.get_text()
     flags = (window.safe_list.get_active(), window.limits.get_active())
-    summary = dict(active=True, pending=0, enumerating=False, engine="fixture",
+    window.apply_status(flags, [], [], dict(active=False), "portable", False)
+    assert "MANUAL MODE" in window.signal.get_text() and window.lamp.get_text() == "○"
+    healthy = dict(active=True, phase="Monitoring", engine="fixture", db_time=time.time(),
+                   signatures=200, audit={"valid": True}, folders=["Downloads"])
+    window.apply_status(flags, [], [], healthy, "ready", False)
+    assert "PROTECTION ACTIVE" in window.signal.get_text() and window.lamp.get_text() == "●"
+    assert "Verified" in window.posture["Integrity"][1].get_text()
+    window.apply_status(flags, [], [], dict(healthy, folders=[], volume_policy="ready"), "ready", False)
+    assert "NEEDS ATTENTION" in window.signal.get_text() and "No report" in window.posture["Files"][1].get_text()
+    assert "Noexec mount" in window.coverage_tags["kernel"].get_text()
+    for report, expected in ((dict(profile="off"), "No profile"), (dict(profile="shadow"), "Preview"),
+                             (dict(profile="strict", pending=True), "Temporary"),
+                             (dict(profile="balanced", partial=True), "Check"), (dict(profile="strict"), "Strict")):
+        window.apply_status(flags, [], [], dict(healthy, unified=dict(mode="lsm", **report)), "ready", False)
+        assert expected in window.coverage_tags["network"].get_text()
+        assert expected in window.posture["Network"][1].get_text()
+    window.apply_status(flags, [], [], dict(healthy, db_time=1), "ready", False)
+    assert "NEEDS ATTENTION" in window.signal.get_text() and window.lamp.get_text() == "◆"
+    window.posture["Threat list"][0].clicked()
+    assert window.stack.get_visible_child_name() == "Advanced" and window.coverage.get_expanded()
+    window.posture["Bash"][0].clicked()
+    assert window.stack.get_visible_child_name() == "Protection"
+    window.show_page("Overview")
+    summary = dict(active=True, pending=0, enumerating=False, engine="fixture", folders=["Downloads"],
                    signatures=100, db_time=time.time(), unified=dict(mode="lsm", profile="shadow", control=True))
     # A firewall preview should never mask scanner startup, failure or stale definitions.
     for report, expected in (
@@ -520,6 +797,7 @@ def check(window, tmp, capture):
     assert window.stack.get_visible_child_name() == "Network" and window.zone_warning.get_visible()
     window.apply_status(flags, [], [], summary, "alert", False)
     assert "Critical" in window.title_line.get_text() and not window.network_shortcut.get_visible()
+    assert window.checklist.get_visible() and window.lamp.get_text() == "▲"
     summary["unified"]["zones_unavailable"] = False
     window.apply_status(flags, [], [], summary, "verified", False)
     assert not window.zone_warning.get_visible() and not window.network_shortcut.get_visible()
@@ -546,6 +824,10 @@ def check(window, tmp, capture):
     assert "urgent alert" in window.title_line.get_text()
     window.apply_status(flags, [], [], summary, "pending", "deception.major")
     assert "Intrusion traps" in window.title_line.get_text()
+    assert window.checklist.get_visible() and "Disconnect" in window.first_step.get_text()
+    assert "ACTION REQUIRED" in window.signal.get_text()
+    assert len(window.posture) == 5 and all(w.get_tooltip_text() for w, _ in window.posture.values())
+    assert len(window.coverage_tags) == 8
     window.apply_status(flags, [], [], dict(summary, audit={"valid": False}), "pending", True)
     assert "Critical" in window.title_line.get_text()
     window.refresh_failed("Lost connection")
@@ -566,4 +848,6 @@ if __name__ == "__main__":
             finally:
                 win.destroy()
             check_companions()
+            check_drawer()
+            check_settings()
     print("PASS offline GTK desktop, motion, Setup and Rescue")

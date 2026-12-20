@@ -23,6 +23,11 @@ XML = '''<node><interface name="org.freedesktop.Notifications">
  </method></interface></node>'''
 
 
+CASES = (("Review activity", None), ("New security activity", "review"),
+         ("Major intrusion alert", "review"), ("Protection or integrity check failed", "guide"),
+         ("Possible threat", "guide"))
+
+
 def test():
     bus = Gio.TestDBus.new(Gio.TestDBusFlags.NONE)
     bus.up()
@@ -35,9 +40,8 @@ def test():
         invocation.return_value(GLib.Variant("(u)", (7,)))
 
         def respond():
-            for payload in ((8, "review"), (7, "forged"), (7, "review")):
-                if payload == (7, "review") and len(received) == 1:
-                    continue
+            action = CASES[len(received)-1][1]
+            for payload in ((8, "review"), (8, "guide"), (7, "forged"), (7, action or "dismiss")):
                 conn.emit_signal(sender, PATH, NAME, "ActionInvoked", GLib.Variant("(us)", payload))
             conn.emit_signal(sender, PATH, NAME, "NotificationClosed", GLib.Variant("(uu)", (7, 2)))
             return False
@@ -56,7 +60,7 @@ def test():
             if proc.poll() is None:
                 return True
             results.append(proc.communicate()[0])
-            if len(results) == 2 or proc.returncode:
+            if len(results) == len(CASES) or proc.returncode:
                 loop.quit()
                 return False
         proc = subprocess.Popen(["/usr/bin/python3", "-IB", __file__, "client", str(len(results))],
@@ -67,11 +71,14 @@ def test():
     GLib.timeout_add_seconds(7, loop.quit)
     try:
         loop.run()
-        assert results == [b"1", b"1"] and proc.returncode == 0
-        assert len(received) == 2
-        for data in received:
-            assert data[:3] == ("HearthAV", 0, "security-high")
-            assert data[5:] == (["review", "View activity"], {}, 30000)
+        assert results == [b"1"] * len(CASES) and proc.returncode == 0
+        assert len(received) == len(CASES)
+        for data, (title, action) in zip(received, CASES):
+            critical = notify.NOTICES[title][0]
+            assert data[:3] == ("HearthAV", 0, "dialog-error" if critical else "security-high")
+            assert data[3:5] == ("HearthAV — " + title, notify.notice_body(title))
+            assert data[5] == ["review", "View activity", "guide", "Open recovery guide"]
+            assert data[6:] == (({"urgency": 2}, 0) if critical else ({}, 30000))
     finally:
         if proc and proc.poll() is None:
             proc.kill()
@@ -88,9 +95,15 @@ if __name__ == "__main__":
     if len(sys.argv) == 1:
         test()
     else:
-        with patch.object(os, "execl") as launch:
-            assert notify.review_action()
-            if sys.argv[2] == "1":
+        title, action = CASES[int(sys.argv[2])]
+        proceed = title == "Possible threat"
+        with patch.object(os, "execl") as launch, patch.object(notify, "recovery_guide", return_value=proceed) as guide:
+            assert notify.review_action(title)
+            if action == "guide":
+                guide.assert_called_once_with(title)
+            else:
+                guide.assert_not_called()
+            if action == "review" or proceed:
                 launch.assert_called_once_with("/usr/bin/hearthav", "hearthav", "gui", "--activity")
             else:
                 launch.assert_not_called()

@@ -29,6 +29,48 @@ LOADING = "Loading signatures"
 MOVED_TO, DELETE_SELF, MOVE_SELF = 0x80, 0x400, 0x800
 ONLYDIR, DONT_FOLLOW = 0x01000000, 0x02000000
 EVENT = struct.Struct("iIII")
+HERE = Path(__file__).resolve().parent
+MANAGED = Path(__file__).resolve() == Path("/usr/lib/hearthav/notify.py")
+PREVIEW = Path(__file__).resolve() == Path.home()/".local/share/hearthav-desktop/notify.py"
+# These fixed messages are also the entire vocabulary of the desktop helper.
+# No paths, event IDs, untrusted text or executable arguments cross this boundary.
+RETAINED = "Review retained and new activity after updating HearthAV."
+CHECK_FIRST = "Keep new downloads closed. Open HearthAV to see what changed before relying on scans."
+ACTIVITY = "Open Activity in HearthAV to see what happened."
+NOTICES = {
+    "Review activity": (False, "Open Activity to check the latest warning."),
+    "Activity needs review": (False, ACTIVITY),
+    "Startup settings changed": (False, ACTIVITY),
+    "A check couldn’t finish": (False, ACTIVITY),
+    "New security activity": (False, ACTIVITY),
+    "Possible threat": (True, "Keep the file closed. Open Activity to review the warning."),
+    "Major intrusion alert": (True, ""),  # Shared with immediate desktop alerts.
+    "Protection or integrity check failed": (True, CHECK_FIRST),
+    "Scanner heartbeat missing": (True, CHECK_FIRST),
+    "Activity verification failed": (True, "Keep unfamiliar files closed. Check protection before trusting saved decisions."),
+    "Preferences could not be verified": (True, "Keep new downloads closed. HearthAV is using alert-only defaults. Review settings and Activity."),
+    "Downloads folder outside the kernel policy": (True, CHECK_FIRST),
+    "Scanning engine unavailable": (True, CHECK_FIRST),
+    "Check signature updates": (True, "Keep new downloads closed. Check your internet connection and threat list in Advanced."),
+    "Earlier protection failure": (True, CHECK_FIRST),
+    "Intrusion trap coverage incomplete": (False, "Check Activity and the intrusion trap report in Advanced. File scanning is separate."),
+    "Review system integrity": (True, "Keep new downloads closed. Check for unexpected changes to startup, firmware or system files."),
+    "Review kernel indicators": (False, "Check whether you recently installed drivers or updated Linux. See Advanced for details."),
+    "Sensitive system configuration changed": (True, "Keep unfamiliar files closed. Check whether a recent system update explains the change."),
+    "System startup configuration changed": (False, "Check whether you expected this change. Open HearthAV for help."),
+    "Earlier automatic response incomplete": (True, "Keep flagged files closed. Check current Activity and quarantine separately from this earlier history."),
+    "Automatic response incomplete": (True, "Keep flagged files closed. Check Activity and quarantine before opening them."),
+    "Detection history unavailable": (True, "Keep unfamiliar files closed. Check that protection is working before relying on past findings."),
+}
+
+
+def notice_body(title):
+    if title == "Major intrusion alert":
+        from deception import MAJOR_NOTICE
+        return MAJOR_NOTICE
+    return NOTICES[title][1]
+
+
 libc = ctypes.CDLL(None)
 libc.inotify_init1.argtypes = (ctypes.c_int,)
 libc.inotify_add_watch.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32)
@@ -44,7 +86,14 @@ def load(path):
         return {}
 
 
-def send(critical, title, message):
+def fixed_notice(title, retained=False):
+    critical = NOTICES[title][0]
+    if retained:
+        return send(critical, title, notice_body(title) + " " + RETAINED, retained=True)
+    return send(critical, title, notice_body(title))
+
+
+def send(critical, title, message, *, retained=False):
     if critical:
         print("<2>"+title, flush=True)
     cue = {"Major intrusion alert": "intrusion", "Possible threat": "match",
@@ -53,7 +102,10 @@ def send(critical, title, message):
            "Earlier automatic response incomplete": "incomplete"}.get(
                title, "protection-lost" if critical else "advisory")
     if cue:
-        voices.play(cue)
+        with suppress(OSError, RuntimeError):
+            voices.play(cue)
+    if (MANAGED or PREVIEW) and title in NOTICES and review_notice(title, retained):
+        return True
     options = ["-u", "critical", "-t", "0", "-i", "dialog-error"] if critical else ["-i", "security-high"]
     try:
         subprocess.run(["/usr/bin/notify-send", "-a", "HearthAV", *options, "HearthAV — "+title, message],
@@ -119,17 +171,12 @@ def alarms(cursor, health, status, now):
     if current or unseen:
         title = current or "Earlier protection failure"
         if unseen or cursor.get("title") != title or not 0 <= now-number(cursor, "alert") < INTERVAL:
-            message = ("HearthAV is using alert-only defaults. Check settings and local activity."
-                       if current == "Preferences could not be verified" else
-                       "Inspect the guard journal with journalctl -u hearthav-guard.service. "
-                       "Verify the installation before trusting the scanner.")
-            if send(True, title, message):
+            if fixed_notice(title):
                 cursor.update(incident=max(incident, delivered), title=title, alert=now)
     elif not deferred and guard.intrusion_trap_gap(status):
         # Advisory only. This does not change the authority to verify or act on a file.
         if ("trap_alert" not in cursor or not 0 <= now-number(cursor, "trap_alert") < INTERVAL):
-            if send(False, "Intrusion trap coverage incomplete",
-                    "Check Activity and the intrusion trap report in Advanced. File scanning is separate."):
+            if fixed_notice("Intrusion trap coverage incomplete"):
                 cursor["trap_alert"] = now
     elif not deferred:
         cursor.pop("trap_alert", None)
@@ -144,37 +191,39 @@ def alarms(cursor, health, status, now):
         critical = number(platform.get("last_critical"), "time")
         event = number(platform.get("last_event"), "time")
         if critical > number(cursor, "platform_critical"):
-            if send(True, "Review system integrity",
-                    "A privileged file, boot, firmware or kernel check changed. Inspect the HearthAV guard journal."):
+            if fixed_notice("Review system integrity"):
                 cursor.update(platform_critical=critical,
                               platform_event=max(critical, number(cursor, "platform_event")))
         elif event > number(cursor, "platform_event"):
-            if send(False, "Review kernel indicators",
-                    "Check recent drivers and updates against the HearthAV guard journal."):
+            if fixed_notice("Review kernel indicators"):
                 cursor["platform_event"] = event
     sensitive = number(health, "last_sensitive_change")
     if sensitive > number(cursor, "sensitive"):
-        if send(True, "Sensitive system configuration changed",
-                "Check journalctl -u hearthav-guard.service for changes. Verify any recent system updates."):
+        if fixed_notice("Sensitive system configuration changed"):
             cursor.update(sensitive=sensitive, change=max(sensitive, number(cursor, "change")))
         else:
             return
     changed = number(health, "last_change")
-    if changed > number(cursor, "change") and send(False, "System startup configuration changed",
-            "Review the changes in journalctl -u hearthav-guard.service."):
+    if changed > number(cursor, "change") and fixed_notice("System startup configuration changed"):
         cursor["change"] = changed
 
 
-review_job = None
+review_jobs = {}
 
 
-def review_notice():
-    """The private relay passes no event data. Only one outstanding action is needed."""
-    global review_job
-    if review_job is not None and review_job.poll() is None:
+def review_notice(title="Review activity", retained=False):
+    """Bound listeners by fixed notice class. A pending advisory cannot block a critical action."""
+    if title not in NOTICES:
         return False
+    previous = review_jobs.get(title)
+    if previous is not None and previous.poll() is None:
+        return False
+    script = str(HERE/"notify.py") if PREVIEW else "/usr/lib/hearthav/notify.py"
+    command = ["/usr/bin/python3", "-IB", script, "--review", title]
+    if retained:
+        command.append("--retained")
     try:
-        child = subprocess.Popen(["/usr/bin/python3", "-IB", "/usr/lib/hearthav/notify.py", "--review"],
+        child = subprocess.Popen(command,
                                  stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                  close_fds=True, cwd="/")
     except OSError:
@@ -182,8 +231,7 @@ def review_notice():
     with child.stdout:
         try:
             if select.select([child.stdout], [], [], 2)[0] and os.read(child.stdout.fileno(), 1) == b"1":
-                voices.play("review")
-                review_job = child
+                review_jobs[title] = child
                 return True
         except OSError:
             pass
@@ -192,39 +240,103 @@ def review_notice():
     return False
 
 
-def review_action():
+def review_action(title="Review activity", retained=False):
     """A desktop-only listener. A click may open Activity and has no other authority."""
     from gi.repository import Gio, GLib
+    if title not in NOTICES:
+        return False
+    critical = NOTICES[title][0]
     name = "org.freedesktop.Notifications"
     proxy = Gio.DBusProxy.new_for_bus_sync(Gio.BusType.SESSION, Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES,
                                             None, name, "/org/freedesktop/Notifications", name, None)
     loop = GLib.MainLoop()
-    selected = False
+    selected = None
     ident = None
 
     def signal(proxy, sender, event, args):
         nonlocal selected
         if not sender or sender != proxy.get_name_owner() or ident is None:
             return
-        if event == "ActionInvoked" and args.get_type_string() == "(us)" and args.unpack() == (ident, "review"):
-            selected = True
-            loop.quit()
+        if event == "ActionInvoked" and args.get_type_string() == "(us)":
+            target, action = args.unpack()
+            if target == ident and action in ("review", "guide"):
+                selected = action
+                loop.quit()
         elif event == "NotificationClosed" and args.get_type_string() == "(uu)" and args.unpack()[0] == ident:
             loop.quit()
 
     proxy.connect("g-signal", signal)
-    request = GLib.Variant("(susssasa{sv}i)", ("HearthAV", 0, "security-high", "HearthAV — Review activity",
-        "Open Activity to check the latest warning.", ["review", "View activity"], {}, 30000))
+    hints = {"urgency": GLib.Variant("y", 2)} if critical else {}
+    icon = "dialog-error" if critical else "security-high"
+    message = notice_body(title) + (" " + RETAINED if retained else "")
+    request = GLib.Variant("(susssasa{sv}i)", ("HearthAV", 0, icon, "HearthAV — " + title,
+        message, ["review", "View activity", "guide", "Open recovery guide"], hints, 0 if critical else 30000))
     reply = proxy.call_sync("Notify", request, Gio.DBusCallFlags.NONE, 1200, None)
     if reply.get_type_string() != "(u)" or not reply.unpack()[0]:
         return False
     ident = reply.unpack()[0]
+    owner = proxy.get_name_owner()
+    if not owner:
+        return False
+    proxy.connect("notify::g-name-owner", lambda *_: loop.quit() if proxy.get_name_owner() != owner else None)
     os.write(1, b"1")
-    GLib.timeout_add_seconds(35, loop.quit)
+    if not critical:
+        GLib.timeout_add_seconds(35, loop.quit)
     loop.run()
+    if selected == "guide":
+        # If the guide cannot open, route the user to the same fixed Activity view.
+        with suppress(ImportError, RuntimeError, ValueError, GLib.Error):
+            if not recovery_guide(title):
+                return True
     if selected:
-        os.execl("/usr/bin/hearthav", "hearthav", "gui", "--activity")
+        app = str(HERE/"hearthav") if PREVIEW else "/usr/bin/hearthav"
+        os.execl(app, "hearthav", "gui", "--activity")
     return True
+
+
+def recovery_guide(title):
+    """Display local instructions only. Never read history or act on a file."""
+    import alloy
+    from gi.repository import Gtk, Pango
+    ready, _ = Gtk.init_check()
+    if not ready:
+        raise RuntimeError("No graphical session")
+    dialog = Gtk.Dialog(title="HearthAV · Recovery guide")
+    dialog.set_name("hearth")
+    alloy.style(dialog, "dialog")
+    css = Gtk.CssProvider()
+    css.load_from_data(alloy.STYLE)
+    Gtk.StyleContext.add_provider_for_screen(dialog.get_screen(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    body = dialog.get_content_area()
+    body.set_border_width(22)
+    body.set_spacing(14)
+    body.add(alloy.style(Gtk.Label(label=title, xalign=0), "smallhead"))
+    major = title == "Major intrusion alert"
+    steps = (
+        "Disconnect Wi-Fi or unplug Ethernet now. Keep flagged files closed." if major else
+        "Keep unfamiliar files closed while you check this warning.",
+        "Check Activity for other warnings. A backup, scan or indexer can also trigger file traps." if major else
+        "Check Activity and Overview for the cause. If protection is unavailable, check Advanced before scanning.",
+        "Run a full scan and an offline scan from trusted recovery media." if major else
+        "If you suspect a compromise, disconnect from the network. Open Offline scan for recovery instructions."
+    )
+    for index, step in enumerate(steps, 1):
+        row = Gtk.Box(spacing=12)
+        marker = alloy.style(Gtk.Label(label=str(index), valign=Gtk.Align.START), "tag")
+        row.add(marker)
+        text = Gtk.Label(label=step, xalign=0, wrap=True)
+        text.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        text.set_max_width_chars(44)
+        row.add(text)
+        body.add(row)
+    dialog.add_button("Close", Gtk.ResponseType.CLOSE)
+    alloy.style(dialog.add_button("View activity", Gtk.ResponseType.ACCEPT), "primary")
+    dialog.show_all()
+    try:
+        return dialog.run() == Gtk.ResponseType.ACCEPT
+    finally:
+        dialog.destroy()
+        Gtk.StyleContext.remove_provider_for_screen(dialog.get_screen(), css)
 
 
 def finding_categories(db, after, verified):
@@ -304,17 +416,8 @@ def findings(cursor, *, verified=True):
     critical = "match" in categories or "major" in categories
     # An old numeric cursor cannot identify its database. Coalesce retained
     # unresolved records into one labeled notice at the highest severity.
-    prefix = "Review retained and new activity after updating HearthAV. " if migrating else ""
-    if "major" in categories:
-        from deception import MAJOR_NOTICE
-        delivered = send(True, "Major intrusion alert", prefix + MAJOR_NOTICE)
-    elif MANAGED and verified and not migrating and not critical and "review" in categories and review_notice():
-        delivered = True
-    else:
-        body = ("Keep the file closed. Open Activity to review the warning." if critical else
-                "Open Activity in HearthAV to see what happened.")
-        delivered = not categories or send(
-            critical, "Possible threat" if critical else "New security activity", prefix + body)
+    title = "Major intrusion alert" if "major" in categories else "Possible threat" if critical else "New security activity"
+    delivered = not categories or fixed_notice(title, bool(migrating))
     if delivered:
         cursor.update(event_id=last, event_history=identity)
 
@@ -322,7 +425,6 @@ def findings(cursor, *, verified=True):
 job = None
 job_history = None
 job_deadline = 0
-MANAGED = Path(__file__).resolve() == Path("/usr/lib/hearthav/notify.py")
 ON_DEMAND = False
 RESPONDER = ["/usr/bin/python3", "-I", "-B", "-S", "/usr/lib/hearthav/response.py"]
 RELOAD = 3
@@ -346,12 +448,15 @@ def launch(*, warm=False):
 
 def completion(success, earlier=False):
     if earlier:
-        send(not success, "Earlier response review finished" if success else "Earlier automatic response incomplete",
-             "This outcome concerns an earlier history. Check current Activity and quarantine separately.")
+        if success:
+            send(False, "Earlier response review finished",
+                 "This outcome concerns an earlier history. Check current Activity and quarantine separately.")
+        else:
+            fixed_notice("Earlier automatic response incomplete")
     elif success:
         send(False, "Response review finished", "Check activity and quarantine in HearthAV.")
     else:
-        send(True, "Automatic response incomplete", "Review detections and the local activity log.")
+        fixed_notice("Automatic response incomplete")
 
 
 class WarmRelay:
@@ -550,7 +655,7 @@ def tick():
         cursor.pop("unreadable", None)
     except (sqlite3.Error, OSError, TypeError, ValueError):
         if not 0 <= now-number(cursor, "unreadable") < INTERVAL:
-            if send(True, "Detection history unavailable", "Check the scanner journal and local history."):
+            if fixed_notice("Detection history unavailable"):
                 cursor["unreadable"] = now
     if cursor != saved:
         with tempfile.NamedTemporaryFile(mode="w", dir=STATE, delete=False) as f:
@@ -725,9 +830,10 @@ def relay():
 if __name__ == "__main__":
     if os.geteuid() == 0:
         raise SystemExit("Desktop account required")
-    if sys.argv[1:] == ["--review"] and MANAGED:
+    if (MANAGED or PREVIEW) and sys.argv[1:2] == ["--review"] and sys.argv[3:] in ([], ["--retained"]):
         os.umask(0o077)
-        raise SystemExit(0 if review_action() else 1)
+        title = sys.argv[2] if len(sys.argv) > 2 else "Review activity"
+        raise SystemExit(0 if review_action(title, "--retained" in sys.argv[3:]) else 1)
     if sys.argv[1:] not in ([], ["--on-demand"]):
         raise SystemExit("Usage: notify.py [--on-demand]")
     ON_DEMAND = bool(sys.argv[1:])

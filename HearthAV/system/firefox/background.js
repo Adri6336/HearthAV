@@ -14,7 +14,7 @@ function badge(text, title) {
 
 function offline() {
     feed = null;
-    badge("?", "Site checks unavailable. Ask your administrator to refresh the local list.");
+    badge("?", "Site checks unavailable. Check the local warning list in HearthAV.");
 }
 
 async function refresh() {

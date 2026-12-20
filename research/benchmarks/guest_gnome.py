@@ -179,7 +179,7 @@ def trial(app, bridge, preferences):
         require(active() == pid, "Registration changed")
         report(phase="enabled", primed_unchanged=True, prose_unchanged=True, helpers=1)
         copy(sample)
-        button = wait(lambda: drawer_control(pid, "Close and Copy"), "real review drawer verdict", 10)
+        button = wait(lambda: drawer_control(pid, "Copy command"), "real review drawer verdict", 10)
         settle()
         require(active() == pid, "Wrong review process")
         exact("")
@@ -199,7 +199,7 @@ def trial(app, bridge, preferences):
         settle()
         exact(last)
         copy(sample)
-        discard = wait(lambda: drawer_control(again, "Close and Discard"), "second review", 10)
+        discard = wait(lambda: drawer_control(again, "Discard"), "second review", 10)
         exact("")
         require(discard.get_action_iface().do_action(0), "Discard was not accepted")
         settle(1.2)
@@ -260,9 +260,9 @@ def replace_fixture(app, bridge):
     run("uninstall")
     require(not root.exists() and not bridge.installed(), "Previous fixture remained")
     bridge.install()
-    require(bridge.installed() and json.loads((root / "metadata.json").read_bytes())["version"] == 2,
+    require(bridge.installed() and json.loads((root / "metadata.json").read_bytes())["version"] == 3,
             "Missing new extension")
-    report(phase="reinstall", version=2)
+    report(phase="reinstall", version=3)
 
 
 def main():

@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 
-RELEASE = "4.1.0~rc2~dev6.2"
+RELEASE = "4.1.0~rc2~dev6.3"
 SYSUSERS = "usr/lib/sysusers.d/hearthav.conf"
 LIB = "usr/lib/hearthav"
 MANIFEST = "usr/share/hearthav/integrity.json"

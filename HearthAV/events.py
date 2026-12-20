@@ -407,8 +407,6 @@ class Log:
             # Never let a previous manual scan silence the live scanner's first warning.
             elif notice in self.last and clock - self.last[notice] < interval:
                 return True
-            if not Path("/usr/bin/notify-send").exists():
-                return True
             audio = notice not in self.voiced or clock - self.voiced[notice] >= interval
             if audio:
                 self.voiced[notice] = clock
@@ -454,16 +452,13 @@ class Log:
 
     @staticmethod
     def _send(notice, audio):
+        import notify
         if notice == "deception.major":
-            from deception import MAJOR_NOTICE
             title = "Major intrusion alert"
-            body = MAJOR_NOTICE
             cue = "intrusion"
         else:
             title = {"match": "Possible threat", "review": "Activity needs review",
                      "change": "Startup settings changed", "error": "A check couldn’t finish"}[notice]
-            body = ("Keep the file closed. Open Activity to check the warning." if notice == "match" else
-                    "Open Activity in HearthAV to see what happened.")
             cue = {"match": "match", "review": "review", "error": "incomplete", "change": "advisory"}[notice]
         critical = notice in ("match", "deception.major")
         options = ["-u", "critical", "-t", "0"] if critical else ["-u", "normal"]
@@ -472,15 +467,50 @@ class Log:
             with suppress(ImportError, OSError, RuntimeError):
                 import voices
                 voices.play(cue)
+        if (notify.MANAGED or notify.PREVIEW) and notify.review_notice(title):
+            return
+        body = notify.notice_body(title)
         subprocess.run(["/usr/bin/notify-send", "-a", "HearthAV", *options, "-i", icon, "HearthAV — " + title, body],
                        check=True, timeout=3, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    def recent(self, count=30, include_limits=True, raw_paths=False, *, safe_only=False, with_ids=False):
+    def attention_counts(self):
+        """Count retained alerts with the same approval rules as the Activity table."""
+        with self.lock, self.db:
+            self.db.execute("BEGIN")
+            return dict(self.db.execute("""SELECT level, count(*) FROM events
+                WHERE level IN ('match','review')
+                AND (? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=events.safety_key))
+                GROUP BY level""", (not self._can_suppress(),)))
+
+    def quarantine_history(self, entries):
+        """Join only recorded associations. A later file can reuse a previous path."""
+        by_item = {ledger.digest(key): (key, info) for key, info in entries}
+        history = {}
+        with self.lock, self.db:
+            self.db.execute("BEGIN")
+            if not self.verify_snapshot()["valid"]:
+                return {}
+            for at, data in self.db.execute("SELECT at,data FROM activity WHERE action='quarantined'"):
+                fields = json.loads(data)
+                pair = by_item.get(fields.get("item"))
+                if not pair or fields.get("binding") != ledger.digest(list(pair)):
+                    continue
+                key, info = pair
+                warning = self.db.execute("""SELECT reason FROM events WHERE id=? AND path=? AND sha=?
+                    AND level IN ('review','match')""",
+                    (fields.get("event_id"), os.fsencode(info["path"]), info["sha"])).fetchone()
+                history[key] = (format_time(at), safe(warning[0]) if warning else "Not recorded")
+        return history
+
+    def recent(self, count=30, include_limits=True, raw_paths=False, *, safe_only=False, with_ids=False,
+               attention_only=False):
         query = "SELECT at,level,path,reason,sha,id,safety_key,rule_id FROM events WHERE "
         if safe_only:
             query += "id IN (SELECT event_id FROM approvals)"
         else:
             query += "(? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=events.safety_key))"
+            if attention_only:
+                query += " AND level IN ('match','review')"
         if not include_limits:
             query += " AND level != 'limit'"
         query += " ORDER BY id DESC LIMIT ?"

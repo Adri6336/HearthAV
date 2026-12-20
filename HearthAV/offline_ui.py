@@ -237,7 +237,9 @@ class Offline:
             except FileNotFoundError:
                 pass
             except (OSError, RecursionError, ValueError):
-                issue = "Cannot verify the pending request. Ask the administrator to check offline storage."
+                issue = "Cannot verify the pending request. " + (
+                    "Ask your administrator to check offline storage." if self.window.managed else
+                    "Check offline storage or ask someone you trust for help.")
             if not issue and not pending and from_offline_boot():
                 issue = NORMAL_BOOT
             try:
@@ -299,8 +301,7 @@ class Offline:
         if doc.get("origin") == "rescue":
             self.body.add(label("HearthAV Rescue    /    Debian Live", "badge"))
         title = label(reports.verdict(doc), "heading")
-        if doc["status"] != "complete" or doc["matches"] or doc["reviews"] or doc["gaps"]:
-            alloy.style(title, "badge")
+        alloy.report_tone(title, doc)
         self.body.add(title)
         self.body.add(label(reports.text(doc["finished_utc"]) + "    /    " + reports.text(doc["device"]), "muted"))
         if doc["status"] != "complete":
@@ -325,8 +326,10 @@ class Offline:
             except (ValueError, OSError, OverflowError, TypeError):
                 pass
             if doc["matches"] or doc["reviews"] or doc["gaps"]:
-                self.body.add(label("Keep flagged files closed. Findings are indicators, and some files "
-                                    "may need another scan. Treat names and reasons as untrusted text.", "muted"))
+                self.body.add(label("Keep flagged files closed. Review the findings and rescan any gaps. "
+                                    "Treat names and reasons as untrusted text.", "muted"))
+            elif doc["status"] == "complete" and doc["submitted"]:
+                self.body.add(label("This scan covered one volume. Keep your system and backups up to date.", "muted"))
             known = []
             if doc.get("reference"):
                 known.append(f"{doc['reference']:,} in the Pop!_OS 22.04 NVIDIA image")

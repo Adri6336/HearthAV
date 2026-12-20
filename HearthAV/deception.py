@@ -68,9 +68,9 @@ HOME_SCAN_NOTICE = (
     "even if the scan finds no signatures."
 )
 MAJOR_NOTICE = (
-    "Intrusion traps reached the major alert threshold. Disconnect from the network immediately. "
-    "Keep flagged files closed. Review all warnings in Activity. Run a full scan and an offline "
-    "scan from trusted recovery media. Home scans, backups and indexing can trigger file traps."
+    "Disconnect from the network immediately. Keep flagged files closed. "
+    "Traps reached the major alert threshold. Review Activity. Run a full scan and an offline "
+    "scan from trusted recovery media. Backups, scans and indexing can trigger file traps."
 )
 MAJOR_GUIDANCE = (
     "Disconnect from the network immediately. Review all warnings in Activity and keep flagged "

@@ -77,6 +77,14 @@ class DirectDelivery(unittest.TestCase):
         self.emit("third-note")
         self.assertEqual(self.send.call_count, 2)
 
+    def test_preview_alert_uses_only_the_fixed_interactive_title(self):
+        self.logger()
+        with patch("notify.PREVIEW", True), patch("notify.review_notice", return_value=True) as interactive:
+            self.assertTrue(self.emit())
+            interactive.assert_called_once_with("Possible threat")
+            self.send.assert_not_called()
+            self.voice.assert_called_once_with("match")
+
     def test_voice_unavailable_does_not_hide_visual_warning(self):
         self.logger()
         self.voice.side_effect = RuntimeError("No threads")

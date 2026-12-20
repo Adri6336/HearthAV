@@ -237,7 +237,7 @@ class FolderScope(unittest.TestCase):
         session = self.session()
         self.folders(self.names)
         data = self.report(session, True)
-        window = Mock(closed=False, stopping=False, watch_ready=False)
+        window = Mock(closed=False, stopping=False, watch_ready=False, scan_attention=False)
         window.watcher.pid = os.getpid()
         window.safe_list.get_active.return_value = window.limits.get_active.return_value = False
         window.zone_warning.get_visible.return_value = False
@@ -256,3 +256,7 @@ class FolderScope(unittest.TestCase):
             self.config.unlink()
             self.assertEqual(render(self.report(session, False)), "Background checks are on")
             play.assert_called_once_with("activate")
+            window.scan_attention = True
+            self.assertEqual(render(self.report(session, False)), "Check your last scan")
+            self.assertEqual(render(data), "Folder locations changed")
+            self.assertIn("Critical", render(data | {"audit": {"valid": False}}))

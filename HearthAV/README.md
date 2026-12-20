@@ -1,12 +1,12 @@
 # Getting started with HearthAV
 
-**HearthAV 4.1 preview (`4.1.0~rc2~dev6.2`)** is for a test computer or virtual machine you can reset. If you're running the 4.0 or dev6.1 system package, use the separate [system upgrade instructions](#installation-and-rebuild).
+**HearthAV 4.1 preview (`4.1.0~rc2~dev6.3`)** is for a test computer or virtual machine you can reset. If you're running the 4.0, dev6.1 or dev6.2 system package, use the separate [system upgrade instructions](#installation-and-rebuild).
 
-The [source audit](../research/reports/hearth-audit.md) found that the historical signed setup fails its GTK self-test. The signed downloads predate these fixes. [Build from a trusted checkout](VERIFY.md#build-the-release-files) and record the SHA-256 of the new installer. Local builds carry the same version label and are unsigned.
+[Verify the signed preview](VERIFY.md) before installing. This build includes the updated interface and the GTK startup fix identified in the [source audit](../research/reports/hearth-audit.md). If you [rebuild locally](VERIFY.md#build-the-release-files), keep the new installer’s SHA-256 alongside the Git revision.
 
 ## Set up the app
 
-Open **HearthAV-Setup.run** in the new build directory and follow the prompts. [See the illustrated starting screen and step-by-step instructions](../README.md#install-the-preview). From its `HearthAV/` subdirectory, `sh install.sh` starts the same setup. If the adjacent bundle lacks a matching source record the launcher stops. Build a current bundle before retrying.
+Open the verified [**HearthAV-Setup.run**](../HearthAV-Setup.run) and follow the prompts. [See the illustrated starting screen and step-by-step instructions](../README.md#install-the-preview). From its `HearthAV/` subdirectory, `sh install.sh` starts the same setup. If the adjacent bundle lacks a matching source record the launcher stops. Build a current bundle before retrying.
 
 On supported Intel and AMD PCs, leave **Unified protection** selected for the extra checks. It installs a service that starts with Linux and watches for suspicious activity for your account. The file scanner starts when you sign in. Choose **File scanner** if you only need file checks. Tick **Check files in the background when I sign in** if you want those checks to run even when the window is closed.
 
@@ -14,7 +14,7 @@ You can cancel before setup starts. Once you continue, it downloads the software
 
 ## Tested Linux systems
 
-These results cover particular x86-64 test images. The scanner needs Landlock ABI 3 or newer. Run `sh HearthAV-Setup.run --check` as your normal account to preview the plan without changing the system. This check cannot confirm repository availability or a successful installation.
+These results describe earlier trials on specific x86-64 images. The scanner needs Landlock ABI 3 or newer. Run `sh HearthAV-Setup.run --check` as your normal account to preview the plan without changing the system. This check cannot confirm repository availability or a successful installation.
 
 | Your computer | What setup does |
 | --- | --- |
@@ -52,11 +52,11 @@ Native setup can create decoy files in your home even if sign-in checks are off.
 
 If you turned off sign-in checks, **Start watching** checks for changes until you choose **Stop watching** or close the window. To change what starts automatically, reopen setup. The unified service runs separately. Switching to **File scanner** removes that service and any firewall rules you added through HearthAV.
 
-Use **Protection** to adjust power use or decide which background checks to run. **Use defaults** puts the suggested choices back on both settings pages. **Save settings** applies both pages. SteamOS shows only the desktop controls.
+Use **Protection** to adjust power use or decide which background checks to run. **Use defaults** previews the suggested choices on both settings pages. Review the unsaved counts, then choose **Save settings** or **Discard** for both pages. **Watch running apps** must be on to check loaded code or pause matching apps. SteamOS shows only the desktop controls.
 
-Turn on **Protection → Bash inspector** and choose **Save settings** to review copied shell commands. The drawer shows a safety verdict and numbered explanations. **Close and Copy** requests the original command, even during inspection. **Close and Discard** dismisses the review without copying. If clearing failed, the command may still be on the clipboard. Check for a newer selection or an unconfirmed copy before pasting. See [Bash inspector coverage and limits](PROTECTION.md#bash-inspector). For an x86-64 source checkout, run `./build-hearthshell.sh` in this folder before opening the app. The regular build and preview installer compile the helpers automatically.
+Turn on **Protection → Bash inspector** and choose **Save settings** to review copied shell commands. The drawer shows a verdict and a scrollable list of steps. **Escape** always dismisses the review without copying. **Copy command** requests the original text. Dangerous commands require an extra confirmation. **Skip check & copy** requests the text before the verdict. If clearing failed, the command may still be on the clipboard. Check for a newer selection or an unconfirmed copy before pasting. See [Bash inspector coverage and limits](PROTECTION.md#bash-inspector). For an x86-64 source checkout, run `./build-hearthshell.sh` in this folder before opening the app. The regular build and preview installer compile the helpers automatically.
 
-In the Ar Lorg Dóchais desktop, **Protection → Notification sounds** saves your choice immediately. Choose **First Light**, **Polished Alloy** or **Silent**. Select an event and click **Play** to hear its cue. **Stop** ends the preview. Changing events, muting sounds or leaving Protection also stops playback. Playback needs a working desktop sound service with `paplay`, `pw-play` or `aplay`. Visual status and alerts remain available without sound. Turning off animations in the desktop settings keeps the waveform still.
+In the Ar Lorg Dóchais desktop, **Protection → Notification sounds** saves your choice immediately. Choose **First Light**, **Polished Alloy** or **Silent**. Select an event and click **Play** to hear its cue. **Stop** ends the preview. The preview identifies each cue as **Status & completion**, **Attention & review** or **Critical threat**. Changing events, muting sounds or leaving Protection also stops playback. Playback needs a working desktop sound service with `paplay`, `pw-play` or `aplay`. Visual status and alerts remain available without sound. Turning off animations in the desktop settings keeps the waveform still.
 
 ![The First Light waveform and preview controls in Protection](HearthAV-Sounds.png)
 
@@ -64,15 +64,23 @@ For a one-time startup check on a compatible systemd-boot test machine, see [Sca
 
 ## What a warning means
 
-Open **Activity** and select a row. Read the advice, filename and reason before acting. The list shows up to 250 recent entries, including earlier scans. **Technical details** contains the file fingerprint when available.
+Open **Activity** and select a row. **Needs attention** counts unsilenced matches and review alerts, including older findings. **All activity** includes other checks and changes. Each view shows up to 250 recent entries. Read the source, filename and reason before acting. **Technical details** contains the file fingerprint when available.
+
+![Example Activity table showing a signature match, a review, a change and incomplete checks](HearthAV-Activity.png)
+
+**Investigate** groups related findings and hides paths and hashes. Tables show local time. Hover over a row for UTC, which is also used in the saved report. On desktops that support alert actions, **View activity** opens the local history and **Open recovery guide** shows steps you can take.
+
+![Investigate groups the example findings by type and local time without revealing the paths](HearthAV-Investigate.png)
 
 | Warning | What it means | What to do |
 | --- | --- | --- |
 | **Major intrusion alert** | Intrusion traps reached the major alert threshold (`deception.major`). Indexing and home scans can also read decoys. The score has no measured probability of compromise. | **Disconnect from the network immediately** and keep flagged files closed. Record the alert time, run a full scan (`hearthav scan ~`) and run an offline scan from [trusted recovery media](RECOVERY.md). Review Activity for separate signature and trap alerts, including any that predate the scan. Cannot be marked safe via MCP. |
-| **Possible threat** | The scanner found a pattern associated with a known threat. | Keep the file closed. Consider **Quarantine…** while you check the source. |
+| **Signature match** | The scanner found a pattern associated with a known threat. | Keep the file closed. Consider **Quarantine…** while you check the source. |
 | **Needs review** | Something looked unusual. A legitimate app can cause this too. | Choose **Investigate** to see related events. Ask for help if you’re unsure. |
 | **Change** | HearthAV noticed a change, such as a new startup item. | Check whether you just installed or updated something. |
 | **Partial scan** or **Check failed** | Some content couldn’t be checked. | Leave **Include partial scans** on. Read the reason and verify the source before using the file. |
+
+For a major intrusion warning, follow the [three recovery steps on Overview](HearthAV-Crisis.png).
 
 **Quarantine…** moves an eligible file aside and removes permission to run it. You must confirm first. It can’t undo anything that already ran. **Restore…** puts a file and its permissions back. Only restore files you trust.
 
@@ -178,7 +186,7 @@ HearthAV warns after 72 hours without fresh definitions. The guard flags any of 
 | Browser code | Selected browser extension files and native messaging registrations. See [what this covers](INSPECTION.md#browser-files). |
 | Intrusion traps | [Decoys](deception.py) can alert on unexpected accesses or changes. Local listeners depend on service restrictions. The system monitor permits Unix sockets only. Use `hearthav decoy status` to check the current state. |
 | Execution attempts | Only an administrator-enabled [barrier](SHIELD.md) blocks direct launches in marked Downloads directories. The updated listener attempts to mark new subdirectories. Check for gaps before relying on it. |
-| Any other local file or folder | Choose **Scan file** or **Scan folder**. Only scan folders you trust HearthAV to read. |
+| Any other local file or folder | Choose **Scan a file…** or **Scan a folder…**. Only scan folders you trust HearthAV to read. |
 
 The monitor uses the [folder settings described above](#choose-what-to-check) from when it started. Quick scan reads the current settings each time. Both omit folders mapped to the entire home directory or filesystem root. If the monitor reports a change, scan new locations manually and review the change before restarting it. Existing content is checked on service startup, on a database reload, and after 24 hours of continuous operation. At the default plugged-in setting, a walk every 15 minutes reconciles changed files and directory watches. If a monitored root was missing at startup, it can take that long to be discovered after creation.
 
@@ -188,17 +196,17 @@ The scanner combines **`HearthProbe`** (enabled by default in both `scanner.py`/
 
 Open **Activity**. Controls on this page let you review, quarantine, mark safe or restore an item. Automatic actions have narrower eligibility than manual actions.
 
-1. A file **Match** means ClamAV found a signature. Keep the file closed. Select the alert to see its path and, when available, SHA-256. A **Major intrusion alert** reports trap activity and can appear even when a scan reports zero signature hits. A **Review** indicates a heuristic or behavior pattern. A **Change** indicates a startup or login change. Check whether an installation, update or other action explains it.
-2. **Quarantine** moves a selected file into a private folder and removes its execute bits, after confirmation and a fresh SHA-256 comparison. It accepts ordinary files up to 256 MiB owned by your user within your home folder, with one hard link and on the same filesystem. The original remains if the hash differs. Quarantine cannot undo prior execution and is not a sandbox. Your account still has access to the file.
-3. **Restore** checks the recorded destination, permissions and content hash and moves a file back with its original permissions. Restore only a file you trust. If another file occupies the original path, restore stops. A restored file may trigger another alert. Pre-2.0 quarantine items lack a verifiable destination record and stay isolated for manual review.
-4. **Include scan limits** shows oversized files, reported encrypted content and reported engine limits. **Error** means a check failed. A limit or error provides no clean verdict. Obtain an unencrypted copy from a trusted source or verify the publisher's signature before using an uninspected file.
+1. A **Signature match** means ClamAV found a known pattern. Keep the file closed. Select the alert to see its path and expand **Technical details** for its SHA-256 when available. A **Major intrusion alert** reports trap activity and can appear even when a scan reports zero signature hits. **Needs review** indicates a heuristic or behavior pattern. A **Change** indicates a startup or login change. Check whether an installation, update or other action explains it.
+2. **Quarantine…** moves a selected file into a private folder and removes its execute bits, after confirmation and a fresh SHA-256 comparison. It accepts ordinary files up to 256 MiB owned by your user within your home folder, with one hard link and on the same filesystem. The original remains if the hash differs. Quarantine cannot undo prior execution and is not a sandbox. Your account still has access to the file.
+3. **Restore…** checks the recorded destination, permissions and content hash and moves a file back with its original permissions. Restore only a file you trust. If another file occupies the original path, restore stops. A restored file may trigger another alert. Pre-2.0 quarantine items lack a verifiable destination record and stay isolated for manual review.
+4. **Include partial scans** shows oversized files, reported encrypted content and scanner limits. **Check failed** means the scanner could not complete a check. Neither result confirms that the file is safe. Obtain an unencrypted copy from a trusted source or verify the publisher's signature before using an uninspected file.
 5. If you suspect a program is already compromising the PC, disconnect it from the network, avoid entering credentials and seek incident-response help. Keep independent, tested backups.
 
 ## Mark a detection safe
 
-1. In **Recent activity**, select a detection. Review the path, reason, fingerprint if present and stated scope. A signature hit deserves independent verification.
-2. Choose **Mark safe** and confirm. Future scans still run. Exact repeats stop generating notifications, active results and scan exit-code warnings. The original evidence remains in **Safe list**. Manual scans can still report different findings or incomplete coverage.
-3. Select **Safe list** to see saved decisions, the source of each decision and repeat counts. Select an entry and choose **Undo safe** to return it to activity. Use **Scan file** for an immediate recheck. Session totals can include earlier hits. A saved decision never moves a file or restores one from quarantine.
+1. In **Activity**, select a detection. Review the path, reason, fingerprint if present and stated scope. A signature hit deserves independent verification.
+2. Choose **Mark safe…** and confirm. Future scans still run. Exact repeats stop generating notifications, active results and scan exit-code warnings. The original evidence remains in **Safe list**. Manual scans can still report different findings or incomplete coverage.
+3. Select **Safe list** to see saved decisions, the source of each decision and repeat counts. Select an entry and choose **Undo safe…** to get warnings again. Use **Scan a file…** on Overview for an immediate recheck. Session totals can include earlier hits. A saved decision never moves a file or restores one from quarantine.
 
 | Scope | When a repeat is silenced |
 | --- | --- |
@@ -255,9 +263,9 @@ systemctl --user status hearthav-notify.service
 ## Installation and rebuild
 
 <details>
-<summary>4.1 preview system package and upgrades from 4.0 or dev6.1 on Pop!_OS</summary>
+<summary>4.1 preview system package and upgrades from 4.0, dev6.1 or dev6.2 on Pop!_OS</summary>
 
-These steps are for the **single-account system package**. For a new desktop installation, use [guided setup](#set-up-the-app). To upgrade an existing 4.0 or dev6.1 system package, use the checksum-based installer below in the `HearthAV/` directory of a freshly extracted [verified archive](VERIFY.md). Keep the supplied native helpers beside the installer. It checks them against the package before asking for administrator access.
+These steps are for the **single-account system package**. For a new desktop installation, use [guided setup](#set-up-the-app). To upgrade an existing 4.0, dev6.1 or dev6.2 system package, use the checksum-based installer below in the `HearthAV/` directory of a freshly extracted [verified archive](VERIFY.md). Keep the supplied native helpers beside the installer. It checks them against the package before asking for administrator access.
 
 **Test the upgrade on a disposable clone first.** Check the monitor, saved settings and quarantine after reboot on your own configuration. Back up your private state and review [settings migration](PROTECTION.md#if-hearthav-cannot-verify-settings) before starting.
 
@@ -274,9 +282,9 @@ sudo apt install clamav clamav-freshclam libclamav12 python3 python3-gi gir1.2-g
 For configurations beyond the tested VM, trial installation on a disposable clone first. Obtain a trusted copy of the entire release, verify its provenance and compare the archive and package hashes to the release checksums through a trusted channel. A checksum included alongside a download cannot authenticate the publisher. From the extracted HearthAV directory inspect the package and run the unprivileged checks.
 
 ~~~sh
-sha256sum hearthav_4.1.0~rc2~dev6.2_amd64.deb
-dpkg-deb --info hearthav_4.1.0~rc2~dev6.2_amd64.deb
-dpkg-deb --contents hearthav_4.1.0~rc2~dev6.2_amd64.deb
+sha256sum hearthav_4.1.0~rc2~dev6.3_amd64.deb
+dpkg-deb --info hearthav_4.1.0~rc2~dev6.3_amd64.deb
+dpkg-deb --contents hearthav_4.1.0~rc2~dev6.3_amd64.deb
 ./tests.py
 ./test_audit.py
 ./test_decisions.py
@@ -305,7 +313,7 @@ Close any old HearthAV windows and pause client connections. Preserve a private 
 /usr/bin/hearthav audit security
 ~~~
 
-The installer provisions locked accounts named hearthav-verify and hearthav-shield. The optional shield stays off until administrator activation. The installer recognizes configured 2.0.0, 2.0.1, 2.1.0, 2.1.1, 2.2.0, 2.2.1, 3.0.0 and 4.0.0 packages as well as the dev5.2, dev6.0 and dev6.1 candidates. An earlier incident may remain visible after recovery. Check the current guard result and journal. The status command reports pending checks and returns 2 during the initial service check window, typically 30 seconds.
+The installer provisions locked accounts named hearthav-verify and hearthav-shield. The optional shield stays off until administrator activation. The installer recognizes configured 2.0.0, 2.0.1, 2.1.0, 2.1.1, 2.2.0, 2.2.1, 3.0.0 and 4.0.0 packages as well as the dev5.2, dev6.0, dev6.1 and dev6.2 candidates. An earlier incident may remain visible after recovery. Check the current guard result and journal. The status command reports pending checks and returns 2 during the initial service check window, typically 30 seconds.
 
 A recognized v1 user service is disabled and stopped. The old service and desktop files get a .v1-disabled suffix. The existing command link is redirected to the root-owned launcher. The old application directory remains dormant. Update clients to use /usr/bin/hearthav directly. Unrecognized or conflicting files stop migration. The installer checks service status and waits up to three additional minutes for a healthy monitor. Check the journal and coverage after the first reboot. A failed install can leave a partial state.
 
@@ -330,7 +338,7 @@ cd "$work/HearthAV" || exit 1
 ./build-shield.sh
 python3 -I -B package.py
 ./hearthav --version
-dpkg-deb --info hearthav_4.1.0~rc2~dev6.2_amd64.deb
+dpkg-deb --info hearthav_4.1.0~rc2~dev6.3_amd64.deb
 ./test_security.py
 ~~~
 

@@ -4,7 +4,9 @@ The [guided preview](README.md) recommends unified monitoring and starts file ch
 
 Use **Overview** to start a scan. **Activity** shows the last 250 findings in the current view. Choose a row for evidence, safe decisions or quarantine. Open **Protection** to control what the installed monitor observes and how it responds. **Advanced** shows coverage, profile status and performance controls. Save changes on either settings page. A running monitor rereads preferences about every ten seconds. A previously scheduled sweep may still finish on the old schedule.
 
-![Earlier 4.0 settings on Pop!_OS](HearthAV4-advanced.png)
+Open **Advanced → Technical details and coverage** for a breakdown of the latest report. Each card identifies what the monitor could confirm.
+
+![Example coverage cards for the threat list, integrity, folders, kernel, traps, learning, apps and network](HearthAV-Coverage.png)
 
 The [in-home Downloads execution barrier](SHIELD.md) and the [dedicated noexec volume](MOUNT-POLICY.md) are separate administrator options. Neither depends on these preferences or per-file approvals.
 
@@ -12,21 +14,27 @@ The [in-home Downloads execution barrier](SHIELD.md) and the [dedicated noexec v
 
 Enable **Protection → Bash inspector → Save settings** to let HearthAV read newly copied text and look for shell commands. The switch starts off, including after an upgrade. Turn it off and save to disconnect the listener and dismiss any pending review.
 
-The drawer reports whether HearthAV cleared the clipboard, then shows a verdict and the steps it could identify. If clearing fails, the original command may still be on the clipboard. A newer copy takes precedence.
+The drawer spans the available height of the display, or the HearthAV window for an in-app review. Scroll **What it would do** to see long explanations. The verdict and buttons stay in place. Expand **Show exact command (safe view)** for a read-only preview. Underlined tokens expose line breaks, hidden controls and non-ASCII characters. Long commands are split into pages.
 
-- **Close and Copy** requests the original text, including hidden characters. You can skip the verdict this way. If the drawer says **Copy unconfirmed**, retry before dismissing it.
-- **Close and Discard** dismisses the review without copying.
-- **Escape** or closing the window requests the original back while the spinner runs. After the verdict or an unconfirmed copy, it dismisses the review without another copy attempt.
+![The Bash inspector keeps the verdict and buttons visible while a long list of steps scrolls](HearthAV-Bash-scroll.png)
+
+- **Discard** or **Discard command** dismisses the review. Pressing **Escape** in the drawer or closing it also dismisses without copying, including while the spinner runs.
+- **Copy command** requests the original text, including hidden characters. **Copy anyway** appears for risky or incomplete reviews. A dangerous or critical verdict requires an explicit confirmation before copying.
+- **Skip check & copy** stops an unfinished review and requests the original text. If clearing failed, it may already be on the clipboard. Check for **Copy unconfirmed** before pasting. A newer selection takes precedence.
 
 - The installed listener runs as your desktop user, starts at sign-in and works with the main window closed. The preview uses a per-user autostart entry and the Debian package ships a graphical-session user service. Portable and source builds watch while the app is open.
 - On X11 and Wayland desktops offering `ext-data-control-v1` or `wlr-data-control`, copy a command in another app to trigger the drawer. Wayland monitoring skips the clipboard contents present when it starts. Where available, GTK Layer Shell places the drawer at the screen edge. Other compositors can choose its position.
 - On GNOME Wayland without data control, use the installed desktop app. Under **Protection**, select **Install GNOME extension**, sign out and back in, then enable **HearthAV Bash inspector** in GNOME Extensions. Turn on the switch in HearthAV and check that **Protection** confirms background checks are active. The extension starts the helper through private pipes and waits for it to verify your setting before listening. It requires GNOME Shell 42 or later.
-- GNOME keeps its own copy of the extension when HearthAV updates. After a major Shell upgrade or if Extensions shows an error, remove **HearthAV Bash inspector** in Extensions, reopen HearthAV and repeat the install and sign-in steps above. Extension version 2 includes the GNOME Shell 51 startup fix. You can also remove the extension in Extensions when uninstalling HearthAV.
+- GNOME keeps its own copy of the extension when HearthAV updates. Version 3 adds full-height placement at the right edge. To update an older copy, or if Extensions shows an error, remove **HearthAV Bash inspector** in Extensions, reopen HearthAV and repeat the install and sign-in steps above. You can also remove the extension in Extensions when uninstalling HearthAV.
 - If the desktop offers neither integration or the GNOME extension is inactive, bring HearthAV to the foreground after copying, or press **Ctrl+K** there for a manual review. Protection shows when this fallback applies.
 - The listener checks the regular clipboard for text up to 256 KiB. It skips recognized private clipboard formats and leaves the middle-click selection and clipboard history alone. Command recognition can miss unusual syntax or mistake ordinary text for a command. Wait for the drawer before pasting. A clipboard change notification cannot block an immediate paste.
 - HearthShell analyzes the text in memory in a confined local worker on x86-64 Linux. It does not run the command, fetch remote content, upload the clipboard or put command text in Activity. The optional unified scanner checks embedded content. A low-risk verdict cannot account for every alias, file, branch or remote payload.
 
 ## Defaults and controls
+
+**Save settings** and **Discard** apply to both Protection and Advanced. The bar shows where each pending change was made. Turning off **Watch running apps** disables the checks that need it. Sound changes take effect immediately.
+
+![Three changes are pending across both settings pages and the app inspection switch is disabled](HearthAV-Settings.png)
 
 | CLI name | Default | Choices and implications |
 | --- | --- | --- |

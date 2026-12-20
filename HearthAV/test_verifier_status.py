@@ -275,12 +275,18 @@ class VerifierStatus(unittest.TestCase):
         except (ImportError, ValueError):
             self.skipTest("GTK 3 bindings unavailable")
         import desktop
-        window = Mock(closed=False, stopping=False, watch_ready=False)
+        window = Mock(closed=False, stopping=False, watch_ready=False, scan_attention=False)
         window.watcher.pid = os.getpid()
         window.safe_list.get_active.return_value = window.limits.get_active.return_value = False
         window.zone_warning.get_visible.return_value = False
         status = self.monitor | dict(active=True, signatures=1, pending=0, enumerating=False)
         with patch.object(desktop.voices, "play") as play:
+            for report in (status, dict(status, folders=["Downloads"], coverage_errors=1),
+                           dict(status, folders=["Downloads"], audit={"valid": False})):
+                desktop.Window.apply_status(window, (False, False), None, [], report, "portable", False)
+                self.assertFalse(window.watch_ready)
+                play.assert_not_called()
+            status["folders"] = ["Downloads"]
             for phase in ("Scanner stopped", "Loading signatures", "Monitoring"):
                 status["phase"] = phase
                 desktop.Window.apply_status(window, (False, False), None, [], status, "portable", False)

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """GTK desktop console. Heavy reads and scanning stay out of the GTK event loop."""
 import ipaddress
+import datetime
 import json
 import os
 import re
@@ -101,10 +102,48 @@ def put(parent, *children):
 
 
 def scroll(widget):
-    view = Gtk.ScrolledWindow()
+    view = Gtk.ScrolledWindow(overlay_scrolling=False)
     view.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
     view.add(widget)
     return view
+
+
+def set_class(widget, name, active):
+    context = widget.get_style_context()
+    (context.add_class if active else context.remove_class)(name)
+
+
+SIGNALS = {
+    "active": ("●", "Protection active", "security-high-symbolic"),
+    "idle": ("○", "Manual mode", "system-search-symbolic"),
+    "attention": ("◆", "Needs attention", "dialog-warning-symbolic"),
+    "critical": ("▲", "Action required", "dialog-error-symbolic"),
+}
+
+
+def status_tag(widget, value, role=None):
+    symbol = {"safe": "✓", "caution": "◆", "danger": "▲"}.get(role, "○")
+    widget.set_text(f"{symbol}  {value}")
+    alloy.tone(widget, role)
+
+
+def scan_facts(summary):
+    """Only report the counts returned by the scanner for this particular run."""
+    fields = summary.split(" · ")
+    checked = re.fullmatch(r"Checked ([0-9][0-9,]*) files?", fields[0])
+    if not checked:
+        return "", []
+    details = []
+    for field in fields[1:]:
+        item = re.fullmatch(r"([1-9][0-9,]*) (signature hits|heuristic flags|partially checked|not checked)", field)
+        if item:
+            number, kind = item.groups()
+            if kind == "signature hits":
+                kind = "match" if number == "1" else "matches"
+            elif kind == "heuristic flags":
+                kind = "for review"
+            details.append(number + " " + kind)
+    return "No files checked" if checked[1] == "0" else fields[0], details
 
 
 SYSTEM_APP = HERE == Path("/usr/lib/hearthav")
@@ -115,16 +154,18 @@ BASH_INSPECTOR = (
     "HearthAV checks copied text for Bash commands and clears the clipboard while you review "
     "them. Clipboard history may keep a copy.",
 )
-OPTIONS = [
+PROTECTION = [
     ("energy", "Power use", "Automatic does less work when you’re running on battery."),
     ("browser_watch", "Check browser extensions", "Look for changes to add-ons and the permissions they ask for."),
     ("learn", "Learn what’s normal", "Learn on this computer. Unusual activity can trigger a closer look."),
     ("watch_processes", "Watch running apps", "Check your apps from time to time without saving their full commands."),
+    ("inspect_maps", "Check code loaded by apps", "Look for unusual files in the memory of running apps."),
+    ("pause_process", "Briefly pause matching apps", "Pause up to 16 matching programs for about five seconds after two scans confirm a signature in Downloads."),
     ("auto_quarantine", "Move matching downloads to quarantine", "Keep a download separate after two scans find the same threat."),
-    ("pause_process", "Briefly pause matching apps", "Pause up to 16 matching programs for about five seconds."),
+]
+ADVANCED = [
     ("sensitivity", "How often to flag unusual activity", "More warnings can mean more false alarms."),
     ("deep_review", "Double-check unusual activity", "Look at more of a file or check an unusual program again."),
-    ("inspect_maps", "Check code loaded by apps", "Look for unusual files in the memory of running apps. Requires Watch running apps."),
     ("developer_watch", "Check developer tools", "Watch selected AI app settings and scripts that run when Python starts."),
     ("sweep_minutes", "Recheck folders", "Look for changes the live checks missed. Times apply when plugged in."),
     ("process_seconds", "Check running apps", "Time between checks when plugged in."),
@@ -158,6 +199,98 @@ def finding(kind, rule=None):
     return FINDINGS.get(kind, ("Check details", "Review this entry before taking action."))
 
 
+SEVERITY = {
+    "match": ("▲", "danger", "#92251c", "#ffe6d3"),
+    "review": ("◆", "caution", "#86420d", "#fff2d9"),
+    "change": ("↻", None, "#3b3545", "#ede9f3"),
+    "error": ("!", None, "#514858", "#f0ecea"),
+    "limit": ("◐", None, "#514858", "#f0ecea"),
+}
+
+
+def severity_column(index, level_index):
+    """Use fixed badges. Event text never becomes GTK markup."""
+    def render(_column, cell, model, it, _data):
+        kind = model[it][level_index].lower()
+        symbol, _, ink, fill = SEVERITY.get(kind, SEVERITY["error"])
+        title = GLib.markup_escape_text(model[it][index])
+        cell.set_property("markup", f'<span weight="bold" foreground="{ink}" background="{fill}"> '
+                          f'{symbol}  {title} </span>')
+
+    cell = Gtk.CellRendererText(ypad=7, xpad=6)
+    column = Gtk.TreeViewColumn("Type", cell)
+    column.set_cell_data_func(cell, render)
+    return column
+
+
+def evidence_source(kind, rule):
+    """Only attribute findings to a source identified in the recorded evidence."""
+    rule = rule or ""
+    if rule == "clamav.match" and kind == "match":
+        return "ClamAV signature"
+    if kind in ("limit", "error") or rule.startswith("coverage."):
+        return "Scan limit" if kind == "limit" else "Incomplete check"
+    if rule.startswith("clamav."):
+        return "ClamAV review"
+    if rule.startswith("deception."):
+        return "Intrusion trap"
+    if rule.startswith(("shield.", "protect.")):
+        return "Kernel policy"
+    if rule.startswith(("fw.", "agent.", "app.")):
+        return "Network policy"
+    if rule.startswith("journal."):
+        return "System log"
+    if rule == "fusion.yara":
+        return "File pattern"
+    if rule.startswith(("adaptive.", "sensor.", "activity.", "process.", "fusion.")):
+        return "Behavioral heuristic"
+    if rule.startswith(("file.", "probe.", "script.", "embedded.", "archive.")):
+        return "File heuristic"
+    if rule.startswith("browser."):
+        return "Browser check"
+    if kind == "change":
+        return "Startup change"
+    return "Local observation"
+
+
+def intent_question(kind, rule):
+    if kind in ("limit", "error"):
+        return "Can you check the source or retry with a readable copy?"
+    if (rule or "").startswith("deception."):
+        return "Did you start a home scan or backup at this time?"
+    if kind == "change" or (rule or "").startswith(("browser.", "startup.")):
+        return "Did you install or update this yourself?"
+    if (rule or "").startswith(("process.", "sensor.", "fw.", "protect.", "journal.", "activity.")):
+        return "Did you expect this activity at this time?"
+    return "Did you download or update this, and do you trust its source?"
+
+
+def review_guidance(text, managed):
+    """Adapt only the fixed advice on screen. Keep recorded evidence and exports intact."""
+    if managed:
+        return text
+    return re.sub(r"\b([Aa])sk (?:an|your) administrator to ", r"\1sk someone you trust to help you ", text)
+
+
+def local_time(stamp):
+    """Translate the report's UTC timestamp only for the desktop view."""
+    try:
+        return events.format_time(datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp())
+    except (AttributeError, TypeError, ValueError, OverflowError, OSError):
+        return "Unknown"
+
+
+def table_time(value):
+    return value[5:] if value != "Unknown" else value
+
+
+LOCATIONS = {
+    "component": "HearthAV system component", "local_bin": "Local programs",
+    "system_config": "System settings", "home": "Home folder", "temporary": "Temporary files",
+    "system": "System files", "other": "Another location",
+}
+
+
 class Window(Gtk.Window):
     def __init__(self):
         super().__init__(title="HearthAV")
@@ -175,7 +308,9 @@ class Window(Gtk.Window):
         self.log = events.Log()
         self.records = self.job = self.watcher = None
         self.home_scan = False
+        self.scan_attention = False
         self.record_filter = None
+        self.managed = False
         self.stopping = False
         self.connect("delete-event", self.before_close)
         self.loading = self.closed = self.busy = False
@@ -210,6 +345,7 @@ class Window(Gtk.Window):
         self.workspace.pack_start(self.stack, True, True, 0)
         root.pack_start(self.workspace, True, True, 0)
         self.nav = {}
+        self.unsaved_marks = {}
         for name, icon in (
             ("Overview", "go-home-symbolic"),
             ("Activity", "view-list-symbolic"),
@@ -232,6 +368,16 @@ class Window(Gtk.Window):
             glyph = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON)
             glyph.set_pixel_size(21)
             put(line, glyph, label(name))
+            if name == "Activity":
+                self.alert_count = label(role="tag")
+                self.alert_count.set_no_show_all(True)
+                line.pack_end(self.alert_count, False, False, 0)
+            if name in ("Protection", "Advanced"):
+                mark = label("◆", role="caution")
+                mark.set_tooltip_text("Unsaved changes")
+                mark.set_no_show_all(True)
+                self.unsaved_marks[name] = mark
+                line.pack_end(mark, False, False, 0)
             nav.add(line)
             nav.get_accessible().set_name(name)
             if name == "Network":
@@ -250,15 +396,24 @@ class Window(Gtk.Window):
         self.review_page()
         self.network_page()
         self.options = {}
+        self.settings_views = {}
+        self.setting_pages = {}
+        self.dirty_bars = {}
+        self.updating_settings = False
+        self.saving_settings = False
+        self.process_draft = {}
         try:
             self.saved_settings = preferences.read(self.log)
         except (ValueError, OSError, RecursionError, sqlite3.Error):
             self.saved_settings = None
         if HOME_ONLY:
             self.nav["Advanced"].set_no_show_all(True)
-        protection = [] if HOME_ONLY else OPTIONS[:6]
+        protection = [] if HOME_ONLY else PROTECTION
         self.settings_page("Protection", [BASH_INSPECTOR, *protection])
-        self.settings_page("Advanced", OPTIONS[6:])
+        self.settings_page("Advanced", ADVANCED)
+        for key, control in self.options.items():
+            control.connect("changed" if key in preferences.CHOICES else "notify::active", self.settings_changed)
+        self.settings_changed()
         self.guide()
         self.offline = offline_ui.Offline(self, HOME_ONLY)
         self.stack.add_named(scroll(self.offline.view), "Offline scan")
@@ -268,7 +423,9 @@ class Window(Gtk.Window):
         self.result = label("Scans stay on this computer. HearthAV won’t upload your files.", wrap=True, role="muted")
         self.result.set_lines(2)
         self.result.set_ellipsize(Pango.EllipsizeMode.END)
-        put(footer, style(Gtk.Box(valign=Gtk.Align.CENTER), "lamp"), self.spinner)
+        self.lamp = label("…", role="lamp")
+        self.lamp.get_accessible().set_name("Checking protection")
+        put(footer, self.lamp, self.spinner)
         footer.pack_start(self.result, True, True, 0)
         self.cancel = button("Cancel scan", self.cancel_scan)
         self.cancel.set_no_show_all(True)
@@ -309,31 +466,32 @@ class Window(Gtk.Window):
             b.get_accessible().set_description("Current page" if key == name else "")
         if name == "Network" and not self.job:
             self.result.set_text("Network changes apply to every account on this computer.")
-        elif not self.job and self.result.get_text().startswith("Network changes apply"):
+        elif not self.job and self.result.get_text().startswith(("Network changes apply", "Save a private report")):
             self.result.set_text("Scans stay on this computer.")
         if name == "Offline scan":
             self.offline.refresh()
         if name == "Activity":
+            self.table.grab_focus()
             self.refresh()
         elif name == "Investigate":
             self.load_review(ident)
 
     def overview(self):
-        page = box(True, 12)
+        page = box(True, 9)
         self.stack.add_named(scroll(page), "Overview")
         stage = box(gap=12)
         put(page, stage)
         self.hero, frame = card(True, 0, 0, "hero")
         stage.pack_start(self.hero, True, True, 0)
         put(frame, alloy.caption("PROTECTION"))
-        details = box(True, 12, pad=16)
+        details = box(True, 9, pad=13)
         frame.pack_start(details, True, True, 0)
 
         self.title_line = label("Checking protection…", wrap=True, role="heading")
         bezel = box(gap=0, role="bezel")
         screen = box(gap=10, role="screen")
         bezel.pack_start(screen, True, True, 0)
-        emblem = alloy.shield(148)
+        emblem = alloy.shield(124)
         emblem.set_margin_start(6)
         put(screen, emblem)
         readout = box(True, 9)
@@ -343,28 +501,48 @@ class Window(Gtk.Window):
         self.sub = label(wrap=True)
         self.metrics = label(wrap=True, role="measure")
         self.metrics.set_no_show_all(True)
-        put(readout, style(label("■  FILE CHECKS", role="measure"), "glow"), self.sub, self.metrics)
+        self.signal = style(label("CHECKING…", role="measure", wrap=True), "signal")
+        put(readout, self.signal, self.sub, self.metrics)
         self.hero_hint = label(wrap=True, role="muted")
-        put(details, self.title_line)
+        heading = box(gap=9)
+        self.state_icon = style(Gtk.Image(pixel_size=25), "state")
+        put(heading, self.state_icon)
+        heading.pack_start(self.title_line, True, True, 0)
+        put(details, heading)
         details.pack_start(bezel, True, True, 0)
         put(details, self.hero_hint)
+        self.checklist = box(True, 6, role="checklist")
+        self.checklist.set_no_show_all(True)
+        self.first_step = label(wrap=True, role="smallhead")
+        self.crisis_review = button("Review activity", self.show_results)
+        self.crisis_recovery = button("Open offline scan", lambda *_: self.show_page("Offline scan"), True)
+        for n, item in enumerate((self.first_step, self.crisis_review, self.crisis_recovery), 1):
+            row = box(gap=10)
+            put(row, label(f"{n:02d}", role="number"))
+            row.pack_start(item, True, True, 0)
+            row.show_all()
+            put(self.checklist, row)
+        put(details, self.checklist)
         self.network_shortcut = button("Open Network", lambda *_: self.show_page("Network"), True)
+        self.alert_shortcut = style(button("Review alerts", self.show_attention), "safe")
         self.watch = button("Start watching", self.toggle_watch)
-        for control in (self.network_shortcut, self.watch):
+        shortcuts = box(gap=8)
+        put(details, shortcuts)
+        for control in (self.network_shortcut, self.alert_shortcut, self.watch):
             control.set_halign(Gtk.Align.START)
             control.set_no_show_all(True)
-            put(details, control)
+            put(shortcuts, control)
 
         panel, frame = card(True, 0, 0)
         put(stage, panel)
         put(frame, alloy.caption("SCAN OPTIONS"))
-        actions = box(True, 8, pad=13)
+        actions = box(True, 6, pad=11)
         frame.pack_start(actions, True, True, 0)
         for title, description, icon, callback in (
-            ("Quick scan", "Downloads, Desktop and ~/.local/bin if present. See Quick guide for custom folders.",
+            ("Quick scan", "Downloads, Desktop and ~/.local/bin if present.",
              "system-search", lambda *_: self.start("scan")),
-            ("Scan a file…", "Choose one file to check before opening", "text-x-generic", lambda *_: self.pick(False)),
-            ("Scan a folder…", "Choose a folder and its subfolders", "folder", lambda *_: self.pick(True)),
+            ("Scan a file…", "Check a file before opening it.", "text-x-generic", lambda *_: self.pick(False)),
+            ("Scan a folder…", "Include files in subfolders.", "folder", lambda *_: self.pick(True)),
         ):
             action = style(Gtk.Button(), "scan")
             if not self.actions:
@@ -373,21 +551,52 @@ class Window(Gtk.Window):
             put(heading, Gtk.Image.new_from_icon_name(icon+"-symbolic", Gtk.IconSize.BUTTON),
                 label(title, role="smallhead"))
             action.add(heading)
-            action.set_tooltip_text(description)
+            explanation = description + (" See Quick guide for custom folders." if title == "Quick scan" else "")
+            action.set_tooltip_text(explanation)
             action.get_accessible().set_name(title)
-            action.get_accessible().set_description(description)
+            action.get_accessible().set_description(explanation)
             action.connect("clicked", callback)
             self.actions.append(action)
             hint = label(description, role="muted", wrap=True)
-            hint.set_max_width_chars(30)
+            hint.set_max_width_chars(28)
             put(actions, action, hint)
         offline = button("Offline scan…", lambda *_: self.show_page("Offline scan"))
         offline.set_tooltip_text("Restart into a read-only scan before Linux mounts your system drive.")
         actions.pack_end(offline, False, False, 0)
 
+        strip = Gtk.Box(spacing=7, homogeneous=True)
+        self.posture = {}
+        for name in ("Files", "Bash", "Network", "Threat list", "Integrity"):
+            chip = style(Gtk.Button(), "posture")
+            words = box(True, 2)
+            caption = label(name)
+            value = label("Checking…", role="value")
+            for item in (caption, value):
+                item.set_xalign(.5)
+                item.set_line_wrap(True)
+            put(words, caption, value)
+            chip.add(words)
+            chip.connect("clicked", lambda _, n=name: self.open_posture(n))
+            chip.get_accessible().set_name(name + " · Checking")
+            strip.pack_start(chip, True, True, 0)
+            self.posture[name] = chip, value
+        put(page, strip)
+
         panel, frame = card(True, 0, 0)
-        summary = box(gap=12, pad=15)
-        put(frame, alloy.caption("ACTIVITY"), summary)
+        summary = self.activity_row = box(gap=12, pad=11)
+        self.scan_report = box(gap=12, pad=11)
+        self.scan_report.set_no_show_all(True)
+        self.scan_badge = label(role="tag")
+        self.scan_badge.set_valign(Gtk.Align.START)
+        self.scan_count = label(role="smallhead", wrap=True)
+        self.scan_hint = label(wrap=True, role="muted")
+        findings = box(True, 4)
+        put(findings, self.scan_count, self.scan_hint)
+        put(self.scan_report, self.scan_badge)
+        self.scan_report.pack_start(findings, True, True, 0)
+        self.scan_badge.show()
+        findings.show_all()
+        put(frame, alloy.caption("ACTIVITY"), self.scan_report, summary)
         copy = box(True, 5)
         self.attention = label("Recent activity", role="smallhead", wrap=True)
         self.summary = label(wrap=True, role="muted")
@@ -400,6 +609,99 @@ class Window(Gtk.Window):
         review.set_valign(Gtk.Align.CENTER)
         put(summary, review)
         put(page, panel, self.offline_link)
+
+    def show_signal(self, state):
+        symbol, description, icon = SIGNALS[state]
+        for widget in (self.signal, self.lamp):
+            for role in SIGNALS:
+                set_class(widget, role, role == state)
+            widget.get_accessible().set_name(description)
+        self.signal.set_text(symbol + "  " + description.upper())
+        self.lamp.set_text(symbol)
+        self.lamp.set_tooltip_text(description + " · " + self.title_line.get_text())
+        self.state_icon.set_from_icon_name(icon, Gtk.IconSize.DIALOG)
+        for role in ("calm", "caution", "critical"):
+            set_class(self.hero, role, role == {"attention": "caution", "critical": "critical"}.get(state, "calm"))
+
+    def open_posture(self, name):
+        if name == "Network":
+            self.show_page("Network")
+        elif name == "Bash":
+            self.show_page("Protection")
+            self.options["bash_inspector"].grab_focus()
+            self.settings_views["Protection"].get_vadjustment().set_value(0)
+        elif name == "Files" and self.watch.get_visible():
+            self.watch.grab_focus()
+            if not self.job:
+                self.result.set_text(self.posture[name][0].get_tooltip_text())
+        else:
+            self.show_page("Advanced")
+            self.coverage.set_expanded(True)
+            self.coverage.grab_focus()
+            self.settings_views["Advanced"].get_vadjustment().set_value(0)
+            if not self.job:
+                self.result.set_text(self.posture[name][0].get_tooltip_text())
+
+    def chip(self, name, value, help_text, role=None):
+        button, readout = self.posture[name]
+        status_tag(readout, value, role)
+        button.set_tooltip_text(help_text)
+        button.get_accessible().set_name(f"{name} · {value}")
+        button.get_accessible().set_description(help_text)
+
+    def network_readout(self, data):
+        """Keep the Overview and Advanced readouts consistent with Network."""
+        net = data.get("unified") if data.get("active") else None
+        if self.network_mode in ("safe", "unavailable") or (isinstance(net, dict) and net.get("partial")):
+            return "Check", "caution"
+        if isinstance(net, dict) and self.network_mode in ("lsm", "cgroup", "firewall"):
+            if self.network_profile == "off":
+                return "No profile", None
+            if self.network_profile == "shadow":
+                return "Preview", "caution"
+            if net.get("pending"):
+                return "Temporary", "caution"
+            if self.network_profile in self.network_choices:
+                return self.network_choices[self.network_profile][0], "safe"
+        return ("No report" if self.nav["Network"].get_visible() else "Optional"), None
+
+    def update_posture(self, data, boot):
+        live = data["active"] and data.get("phase") == "Monitoring" and not data.get("report_incomplete")
+        if not data["active"]:
+            self.chip("Files", "Manual", "Only files you choose are scanned. Check Overview for scan options.")
+        elif not live:
+            self.chip("Files", "Check", "Background checks haven’t reported that they’re ready.", "caution")
+        elif not data.get("folders"):
+            self.chip("Files", "No report", "The monitor hasn’t reported any watched folders.", "caution")
+        elif data.get("on_demand") or not data.get("engine") or data.get("coverage_errors") or data.get("xdg_changed"):
+            self.chip("Files", "Limited", "Some background checks are limited. Review the monitored folders.", "caution")
+        else:
+            self.chip("Files", "Watching", "Watching selected folders only. See the folders in Advanced.", "safe")
+        if not self.saved_settings:
+            self.chip("Bash", "Check", preferences.MISMATCH, "caution")
+        elif not self.saved_settings["bash_inspector"]:
+            self.chip("Bash", "Off", "Clipboard checks are opt-in. Turn them on in Protection.")
+        elif self.gnome_active or self.inspector:
+            limited = bool(self.inspector and self.inspector.window)
+            self.chip("Bash", "In app" if limited else "Active", self.inspector_info(),
+                      "caution" if limited else "safe")
+        else:
+            self.chip("Bash", "Enabled", "Enabled in Protection. Copy ls -la to check that the drawer opens.")
+        value, role = self.network_readout(data)
+        self.chip("Network", value, self.network_detail.get_text(), role)
+        if not live or not data.get("engine"):
+            self.chip("Threat list", "Unknown", "No live scanner report. Check the threat list before relying on a scan.")
+        elif current_definitions(data.get("db_time")):
+            self.chip("Threat list", "Current", "The reported list is within the 72-hour age limit.", "safe")
+        else:
+            self.chip("Threat list", "Check date", "The list is stale or its date is invalid. Check FreshClam.", "caution")
+        valid = data.get("audit", {}).get("valid")
+        if valid is False or boot == "alert":
+            self.chip("Integrity", "Failed", "Activity history or the startup check failed. Review the recovery steps.", "danger")
+        elif live and valid is True and boot != "pending":
+            self.chip("Integrity", "Verified", "The monitor verified activity history. See Advanced for boot guard status.", "safe")
+        else:
+            self.chip("Integrity", "Unknown", "No current verification of activity history. See Advanced for details.")
 
     def guide(self):
         page = box(True, 14)
@@ -431,12 +733,38 @@ class Window(Gtk.Window):
             if action == "Test scanner":
                 self.actions.append(control)
 
+    def update_alert_count(self, pending, urgent, show_safe, attention_only):
+        self.needs_attention.set_label(f"Needs attention ({pending:,})")
+        self.alert_count.set_visible(bool(pending))
+        self.alert_count.set_text(str(pending) if pending < 100 else "99+")
+        alloy.tone(self.alert_count, "danger" if urgent else "caution")
+        noun = "alert" if pending == 1 else "alerts"
+        self.nav["Activity"].get_accessible().set_name(f"Activity · {pending:,} {noun}" if pending else "Activity")
+        self.activity_scope.set_text(
+            "Reversing a safe decision allows future warnings again." if show_safe else
+            "Latest 250 unsilenced alerts. Some files may already be quarantined." if attention_only else
+            "Recent scans and separate monitor alerts.")
+
     def show_results(self, *_):
+        self.scan_attention = False
         self.record_filter = None
-        self.safe_list.set_active(False)
+        self.all_activity.set_active(True)
         self.limits.set_active(True)
         self.review_scan.hide()
         self.show_page("Activity")
+
+    def show_attention(self, *_):
+        self.needs_attention.set_active(True)
+        self.show_page("Activity")
+
+    def change_filter(self, control):
+        if isinstance(control, Gtk.RadioButton) and not control.get_active():
+            return
+        self.limits.set_visible(self.all_activity.get_active())
+        self.rows.clear()
+        self.records = self.record_filter = None
+        self.advice.set_text("Loading activity…")
+        self.refresh()
 
     def activity_page(self):
         page = box(True, 12)
@@ -444,20 +772,35 @@ class Window(Gtk.Window):
         top = box()
         self.activity = label("Activity", role="heading")
         top.pack_start(self.activity, True, True, 0)
-        self.safe_list = Gtk.ToggleButton.new_with_label("Safe list")
+        self.needs_attention = Gtk.RadioButton.new_with_label_from_widget(None, "Needs attention")
+        self.all_activity = Gtk.RadioButton.new_with_label_from_widget(self.needs_attention, "All activity")
+        self.safe_list = Gtk.RadioButton.new_with_label_from_widget(self.needs_attention, "Safe list")
+        self.all_activity.set_active(True)
         self.limits = Gtk.CheckButton.new_with_label("Include partial scans")
         self.limits.set_active(True)
-        for b in (self.safe_list, self.limits):
-            b.connect("toggled", self.refresh)
-        put(top, self.limits, self.safe_list)
+        tabs = box(gap=0, role="linked")
+        for b in (self.needs_attention, self.all_activity, self.safe_list):
+            b.set_mode(False)
+            b.connect("toggled", self.change_filter)
+            put(tabs, b)
+        self.needs_attention.set_tooltip_text("Signature matches and review alerts in saved history that are not silenced.")
+        self.limits.connect("toggled", self.change_filter)
+        put(top, tabs)
         put(page, top)
-        put(page, label("Includes earlier scans and separate monitor alerts.", role="muted", wrap=True))
-        self.rows = Gtk.ListStore(str, str, str)
+        scope = box()
+        self.activity_scope = label("Includes earlier scans and separate monitor alerts.", role="muted", wrap=True)
+        scope.pack_start(self.activity_scope, True, True, 0)
+        put(scope, self.limits)
+        put(page, scope)
+        self.rows = Gtk.ListStore(str, str, str, str)
         self.table = Gtk.TreeView(model=self.rows)
         self.table.set_headers_visible(True)
         self.table.get_accessible().set_name("Activity. Press Enter to investigate this finding.")
         self.table.connect("row-activated", self.open_case)
-        for idx, heading in enumerate(("Time", "Type", "Finding")):
+        for idx, heading in enumerate(("Local time", "Type", "Finding")):
+            if idx == 1:
+                self.table.append_column(severity_column(idx, 3))
+                continue
             cell = Gtk.CellRendererText()
             cell.set_property("ypad", 9)
             cell.set_property("xpad", 8)
@@ -467,30 +810,69 @@ class Window(Gtk.Window):
             column.set_expand(idx == 2)
             self.table.append_column(column)
         self.table.get_selection().connect("changed", self.select)
-        page.pack_start(scroll(self.table), True, True, 0)
-        panel, inside = card(True, 8)
+        split = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL, wide_handle=True)
+        history = scroll(self.table)
+        history.set_min_content_height(106)
+        split.pack1(history, True, False)
+        split.set_position(163)
+        page.pack_start(split, True, True, 0)
+        panel, inside = card(True, 7, 11)
+        title = box(gap=9)
+        self.severity = label(role="tag")
+        self.source = label(role="field", wrap=True)
+        put(title, self.severity, self.source)
+        self.copy_path = style(button("Copy path", self.copy_finding_path), "link")
+        self.copy_path.set_no_show_all(True)
+        title.pack_end(self.copy_path, False, False, 0)
+        self.finding_header = title
+        self.finding_header.set_no_show_all(True)
+        for child in (self.severity, self.source):
+            child.show()
+        explanation = box(True, 5)
+        self.finding_path = label(wrap=True, role="muted")
+        self.finding_path.set_selectable(True)
+        self.finding_path.set_no_show_all(True)
         self.advice = label(wrap=True, role="smallhead")
-        self.detail = label(wrap=True, role="muted")
+        self.detail = label(wrap=True)
         self.detail.set_selectable(True)
-        self.detail.set_lines(3)
-        self.detail.set_ellipsize(Pango.EllipsizeMode.END)
+        self.question = label(wrap=True, role="muted")
+        self.question.set_no_show_all(True)
         self.allow = button("Mark safe…", self.decide)
-        self.isolate = button("Quarantine…", self.quarantine, True)
+        self.isolate = style(button("Quarantine…", self.quarantine), "safe")
+        self.isolate.set_tooltip_text("Move the file aside and remove permission to run it. Restore it from Activity. "
+                                      "A running program can keep running.")
+        self.isolate.get_accessible().set_description(self.isolate.get_tooltip_text())
         self.allow.set_sensitive(False)
         self.isolate.set_sensitive(False)
         buttons = box()
         self.inspect = button("Investigate", self.open_case)
         self.inspect.set_tooltip_text("View the timeline and export this finding. Ctrl+I")
         self.inspect.set_sensitive(False)
-        put(buttons, self.inspect, self.isolate, self.allow, button("Restore…", self.restore))
+        put(buttons, self.inspect, self.isolate, self.allow)
+        buttons.pack_end(button("Restore…", self.restore), False, False, 0)
         self.more = Gtk.Expander(label="Technical details")
         self.technical = label(wrap=True, role="muted")
         self.technical.set_selectable(True)
         self.more.add(self.technical)
         self.more.set_no_show_all(True)
         self.technical.show()
-        put(inside, self.advice, self.detail, self.more, buttons)
-        put(page, panel)
+        put(explanation, self.finding_path, self.detail, self.question, self.advice, self.more)
+        self.explanation = scroll(explanation)
+        self.explanation.set_overlay_scrolling(False)
+        self.explanation.set_min_content_height(88)
+        self.explanation.get_accessible().set_name("Finding evidence and next steps")
+        put(inside, title)
+        inside.pack_start(self.explanation, True, True, 0)
+        put(inside, buttons)
+        split.pack2(panel, True, False)
+
+    def copy_finding_path(self, *_):
+        row = self.selected()
+        if row and os.path.isabs(row[2]):
+            path = safe(row[2])
+            Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(path, -1)
+            self.result.set_text("Copied the displayed path." if path == row[2] else
+                                 "Copied the displayed path with hidden characters escaped.")
 
     def open_case(self, *_):
         row = self.selected()
@@ -511,7 +893,10 @@ class Window(Gtk.Window):
         put(header, self.refresh_report, self.export_report)
         put(page, header)
 
-        tile, about = card(True, 6, 15, "review")
+        put(page, label("Redacted timeline and private report export. Paths and hashes are hidden.",
+                        wrap=True, role="muted"))
+        tile, about = card(True, 5, 10, "review")
+        self.review_tile = tile
         self.review_status = label(wrap=True, role="smallhead")
         self.review_scope = label(wrap=True, role="muted")
         put(about, self.review_status, self.review_scope)
@@ -519,7 +904,12 @@ class Window(Gtk.Window):
         self.review_rows = Gtk.ListStore(str, str, str, str)
         self.case_table = Gtk.TreeView(model=self.review_rows)
         self.case_table.get_accessible().set_name("Review queue. Press Enter to inspect the selected event.")
-        for idx, title in enumerate(("ID", "UTC", "Type", "Observation")):
+        self.case_table.connect("query-tooltip", self.utc_tooltip)
+        self.case_table.set_has_tooltip(True)
+        for idx, title in enumerate(("ID", "Local time", "Type", "Observation")):
+            if idx == 2:
+                self.case_table.append_column(severity_column(idx, idx))
+                continue
             cell = Gtk.CellRendererText()
             cell.set_property("ypad", 8)
             cell.set_property("xpad", 9)
@@ -532,17 +922,36 @@ class Window(Gtk.Window):
         self.case_table.connect("row-activated", self.case_timeline)
         page.pack_start(scroll(self.case_table), True, True, 0)
 
-        panel, detail = card(True, 8)
+        panel, detail = card(True, 7, 11)
+        self.review_origin = label(wrap=True, role="field")
+        self.review_why = label(wrap=True)
+        self.review_why.set_selectable(True)
         self.review_advice = label("Select a finding to review its context.", wrap=True)
         self.review_advice.set_selectable(True)
         actions = box()
         self.all_cases = button("All groups", lambda *_: self.load_review(None))
         self.timeline = button("View timeline", self.case_timeline)
         put(actions, self.all_cases, self.timeline)
-        put(detail, self.review_advice, actions)
+        redacted = box(True, 5)
+        put(redacted, self.review_origin, self.review_why, self.review_advice)
+        self.review_detail = scroll(redacted)
+        self.review_detail.set_min_content_height(115)
+        self.review_detail.set_overlay_scrolling(False)
+        put(detail, self.review_detail, actions)
         put(page, panel)
         self.all_cases.set_sensitive(False)
         self.timeline.set_sensitive(False)
+
+    def utc_tooltip(self, table, x, y, keyboard, tooltip):
+        if keyboard:
+            index = self.case_index()
+        else:
+            hit = table.get_path_at_pos(*table.convert_widget_to_bin_window_coords(x, y))
+            index = hit[0].get_indices()[0] if hit else None
+        if index is None or not self.review or index >= len(self.case_rows):
+            return False
+        tooltip.set_text(self.case_rows[index]["at"].replace("T", " ").replace("Z", " UTC"))
+        return True
 
     def load_review(self, ident):
         if self.exporting or self.review_loading:
@@ -558,6 +967,8 @@ class Window(Gtk.Window):
         self.all_cases.set_sensitive(False)
         self.review_status.set_text("Checking the journal and protection status…")
         self.review_scope.set_text("This view hides paths and file hashes.")
+        self.review_origin.set_text("")
+        self.review_why.set_text("")
         self.review_advice.set_text("")
 
         def read():
@@ -587,7 +998,7 @@ class Window(Gtk.Window):
         if self.review_id:
             rows = view["timeline"]
             title = f"Timeline for #{self.review_id}   ·   Showing {len(rows)} of {view['candidate_count']}"
-            self.case_table.get_accessible().set_name("Event timeline in UTC. Press Enter to change the focus.")
+            self.case_table.get_accessible().set_name("Event timeline in local time. Press Enter to change the focus.")
         else:
             rows = [g["focus"] for g in view["groups"]]
             title = f"Review queue   ·   Showing {len(rows)} of {view['group_count']}"
@@ -602,13 +1013,15 @@ class Window(Gtk.Window):
             risk = "Check pause outcome"
         if not view["integrity"]["valid"]:
             risk = "History verification failed"
+        set_class(self.review_tile, "critical", not view["integrity"]["valid"])
+        set_class(self.review_tile, "caution", view["integrity"]["valid"] and risk != "Local history consistent")
         self.review_status.set_text(title + "   ·   " + risk)
         self.review_status.set_tooltip_text(
             f"Monitor {status['heartbeat']}   ·   Guard {status['guard']}   ·   Inventory {status['inventory']}"
         )
         suffix = "   ·   Older findings omitted" if view["older_omitted"] or view["history_gap"] else ""
         self.review_scope.set_text(
-            f"{view['as_of'].replace('T',' ')}   ·   Findings checked  {view['examined']}   ·   "
+            f"{local_time(view['as_of'])} local   ·   Findings checked  {view['examined']}   ·   "
             f"{view['coverage_gaps']} with coverage gaps   ·   {view['approved_rows']} approved" + suffix
         )
         self.case_rows = rows
@@ -621,14 +1034,14 @@ class Window(Gtk.Window):
                 text = "Incomplete check   ·   " + text
             if item["approval_id"]:
                 text = "Approved   ·   " + text
-            self.review_rows.append([f"#{item['id']}", item["at"][5:-1].replace("T", " "),
+            self.review_rows.append([f"#{item['id']}", table_time(local_time(item["at"])),
                                      item["level"].capitalize(), text])
         if rows:
             self.case_table.get_selection().select_path(focus)
             self.case_table.scroll_to_cell(Gtk.TreePath.new_from_indices([focus]), None, True, 0.5, 0)
         else:
             self.review_advice.set_text("There’s nothing to investigate here. Check Activity for recent warnings.")
-        if not self.job:
+        if not self.job and self.stack.get_visible_child_name() == "Investigate":
             self.result.set_text("Save a private report and AI instructions. No data is sent from HearthAV.")
         return False
 
@@ -660,12 +1073,17 @@ class Window(Gtk.Window):
             context = ("Single finding" if group["rows"] == 1 else
                        f"{group['rows']} grouped by {by}   ·   Rules  {group['rules']}")
         action = next((a for a in reversed(self.review["actions"]) if a["id"] == item["id"]), None)
-        detail = f"#{item['id']}   ·   {context}   ·   {item['location_hint'].replace('_', ' ')}"
+        place = item["location_hint"]
+        location = LOCATIONS.get(place, place.replace("_", " ").capitalize())
+        detail = f"#{item['id']}   ·   {context}   ·   {location}"
         if action:
             detail += "   ·   " + action["action"].replace("_", " ")
         if any(pause["id"] == item["id"] for pause in self.review["unconfirmed_pauses"]):
             guidance = "Pause requested without a later resume or skip in this view. Check current status independently."
-        self.review_advice.set_text(detail + "\n" + guidance)
+        self.review_origin.set_text(evidence_source(item["level"], item["rule_id"]) + "   ·   " + detail)
+        self.review_why.set_text(item["observation"])
+        self.review_advice.set_text(review_guidance(guidance, self.managed))
+        self.review_detail.get_vadjustment().set_value(0)
 
     def case_timeline(self, *_):
         index = self.case_index()
@@ -737,9 +1155,9 @@ class Window(Gtk.Window):
         put(body, self.network_title, self.network_detail)
         put(page, panel)
         self.zone_warning, warning = card(True, 5, 14, "review")
-        put(warning, label("An online task needs attention", role="smallhead"),
-            label("Leave the task on hold. Ask an administrator to check it before starting it again. "
-                  "Other apps can keep running.", wrap=True))
+        style(self.zone_warning, "caution")
+        self.zone_instructions = label(wrap=True)
+        put(warning, label("An online task needs attention", role="smallhead"), self.zone_instructions)
         self.zone_warning.set_no_show_all(True)
         warning.show_all()
         put(page, self.zone_warning)
@@ -837,8 +1255,15 @@ class Window(Gtk.Window):
             if preview else "Check which program was running before allowing a connection. If you’re unsure, keep it blocked.")
         title = "Network protection is optional"
         detail = "The HearthAV firewall tools aren’t installed. You can still scan files and review activity."
+        managed = data.get("managed") is not None
+        self.zone_instructions.set_text("Leave the task on hold. " + (
+            "Ask your administrator to check it before starting it again." if managed else
+            "Check it in Activity or ask someone you trust before restarting it.") + " Other apps can keep running.")
         if mode == "unavailable" or (not mode and (installed or data.get("unified"))):
-            title, detail = "Firewall status unavailable", "Previously applied rules may still be active. Ask your administrator to check the protection service."
+            title = "Firewall status unavailable"
+            detail = "Previously applied rules may still be active. " + (
+                "Ask your administrator to check the protection service." if managed else
+                "Check Advanced or ask someone you trust to help verify the service.")
         elif mode == "safe":
             title, detail = "Safe mode", "Kernel monitoring is off for recovery. Basic firewall rules may still apply."
         elif profile == "off":
@@ -869,7 +1294,6 @@ class Window(Gtk.Window):
             self.evidence.show()
         else:
             self.evidence.hide()
-        managed = data.get("managed") is not None
         if managed:
             detail += " Your administrator manages these rules. Changes need a separate policy review."
         self.network_title.set_text(title)
@@ -1336,11 +1760,12 @@ class Window(Gtk.Window):
             cell.set_property("ellipsize", Pango.EllipsizeMode.END)
             cell.set_property("width-chars", 14)
             choices.pack_start(selector, True, True, 0)
-        instructions = "Sound changes apply immediately. Alerts always stay visible."
+        instructions = "Sound changes are saved immediately. Visual alerts stay on."
         detail = label(instructions, wrap=True, role="muted")
         index = style(label(role="edition"), "badge")
+        family = label(role="tag")
         line.pack_start(label("Notification sounds", role="smallhead"), True, True, 0)
-        put(line, index)
+        put(line, family, index)
         scope = alloy.Scope()
 
         def reset():
@@ -1385,6 +1810,9 @@ class Window(Gtk.Window):
             cues.set_tooltip_text(cues.get_active_text())
             banks.set_tooltip_text(banks.get_active_text())
             index.set_text(f"{cues.get_active()+1:02d} / {len(voices.CUES)}")
+            title, tone = voices.family(cues.get_active_id())
+            family.set_text(title)
+            alloy.tone(family, tone)
             scope.load(banks.get_active_id(), cues.get_active_id())
 
         changed = banks.connect("changed", update)
@@ -1400,38 +1828,63 @@ class Window(Gtk.Window):
         self.stack.add_named(holder, name)
         top = box()
         top.pack_start(label(name, role="heading"), True, True, 0)
-        defaults = button("Use defaults", self.use_defaults)
-        save = button("Save settings", self.save_settings, True)
-        for control in (defaults, save):
-            control.set_sensitive(self.saved_settings is not None)
-        put(top, defaults, save)
         put(holder, top)
-        holder.pack_start(scroll(page), True, True, 0)
+        editable = not (HOME_ONLY and name == "Advanced")
+        if editable:
+            defaults = button("Use defaults", self.use_defaults)
+            defaults.set_sensitive(self.saved_settings is not None)
+            defaults.set_tooltip_text("Preview defaults for this page." if HOME_ONLY else
+                                      "Preview defaults for both Protection and Advanced. Sound is unchanged.")
+            put(top, defaults)
+            banner = box(gap=8, role="pending")
+            note = label(wrap=True, role="smallhead")
+            banner.pack_start(note, True, True, 0)
+            discard = button("Discard", self.discard_settings)
+            save = button("Save settings", self.save_settings, True)
+            put(banner, discard, save)
+            banner.show_all()
+            banner.set_no_show_all(True)
+            self.dirty_bars[name] = banner, note, defaults, discard, save
+            put(holder, banner)
+        self.settings_views[name] = scroll(page)
+        holder.pack_start(self.settings_views[name], True, True, 0)
         values = self.saved_settings or preferences.DEFAULTS
         if self.saved_settings is None:
             put(page, label(preferences.MISMATCH, wrap=True))
         if not HOME_ONLY:
-            put(page, label("Save settings applies both pages. You can try the defaults before saving.",
+            put(page, label("Protection and Advanced share Save, Discard and Use defaults. Sound changes are saved immediately.",
                             role="muted", wrap=True))
         if name == "Advanced":
-            self.scope = label(wrap=True, role="muted")
-            self.model_info = label(wrap=True, role="muted")
-            self.audit_info = label(wrap=True, role="muted")
+            grid = Gtk.Grid(column_homogeneous=True, column_spacing=9, row_spacing=9, margin_top=9)
+            self.coverage_tags = {}
+
+            def tile(key, heading, extra=None):
+                i = len(self.coverage_tags)
+                panel, body = card(True, 5, 11)
+                tag = label("No report", role="tag")
+                tag.set_halign(Gtk.Align.START)
+                self.coverage_tags[key] = tag
+                text = label(wrap=True, role="muted")
+                text.set_selectable(True)
+                put(body, label(heading, role="smallhead", wrap=True), tag, text)
+                if extra is not None:
+                    put(body, extra)
+                grid.attach(panel, i % 2, i // 2, 1, 1)
+                return text
+
+            self.engine_info = tile("engine", "Engine and threat list")
+            self.audit_info = tile("integrity", "Activity integrity")
+            self.scope = tile("folders", "Monitored locations")
+            self.shield_info = tile("kernel", "Kernel and Downloads barrier")
+            self.traps_info = tile("traps", "Intrusion traps")
+            self.model_info = tile("learning", "Behavioral baseline")
+            self.probes = tile("apps", "App monitoring")
             self.evidence = label(wrap=True, role="muted")
-            self.shield_info = label(wrap=True, role="muted")
-            self.probes = label(wrap=True, role="muted")
-            self.kernel_summary = label(wrap=True, role="muted")
-            panel, body = card(True, 7)
-            put(body, self.scope, self.model_info, self.audit_info, self.evidence,
-                self.shield_info, self.probes, self.kernel_summary)
-            status = Gtk.Expander(label="Technical details and coverage")
-            status.add(panel)
+            self.kernel_summary = tile("network", "Network and policy", self.evidence)
+            status = self.coverage = Gtk.Expander(label="Technical details and coverage")
+            status.add(grid)
             put(page, status)
-        if HOME_ONLY and name == "Advanced":
-            defaults.hide()
-            save.hide()
-            defaults.set_no_show_all(True)
-            save.set_no_show_all(True)
+        if not editable:
             return
         for key, title, desc in settings:
             if not SYSTEM_APP and key in ("auto_quarantine", "pause_process"):
@@ -1447,8 +1900,15 @@ class Window(Gtk.Window):
                     ),
                 )
             tile, row = card(False, 14, 14)
+            if key in ("inspect_maps", "pause_process"):
+                tile.set_margin_start(30)
             copy = box(True, 3)
             put(copy, label(title, role="smallhead"), label(desc, role="muted", wrap=True))
+            if key == "watch_processes":
+                self.process_hint = label("Turn on Watch running apps to enable the options below.",
+                                          role="caution", wrap=True)
+                self.process_hint.set_no_show_all(True)
+                put(copy, self.process_hint)
             row.pack_start(copy, True, True, 0)
             if key in preferences.CHOICES:
                 w = Gtk.ComboBoxText()
@@ -1489,6 +1949,7 @@ class Window(Gtk.Window):
                         Gio.BusType.SESSION, bash_gnome.BUS, Gio.BusNameWatcherFlags.NONE,
                         lambda *_: self.gnome_changed(True), lambda *_: self.gnome_changed(False))
             self.options[key] = w
+            self.setting_pages[key] = name
             put(row, w)
             put(page, tile)
             if key == "bash_inspector":
@@ -1587,20 +2048,85 @@ class Window(Gtk.Window):
         self.inspector = None
         self.options["bash_inspector"].set_active(False)
 
+    def draft(self):
+        return {key: preferences.CHOICES[key][control.get_active()] if key in preferences.CHOICES
+                else control.get_active() for key, control in self.options.items()}
+
+    def settings_changed(self, source=None, *_):
+        if self.updating_settings:
+            return
+        parent = self.options.get("watch_processes")
+        if parent is not None:
+            enabled = parent.get_active()
+            self.process_hint.set_visible(not enabled)
+            for key in ("inspect_maps", "pause_process"):
+                child = self.options.get(key)
+                if child is None:
+                    continue
+                child.set_sensitive(enabled and self.saved_settings is not None)
+                child.set_tooltip_text(None if enabled else self.process_hint.get_text())
+                if source is parent:
+                    # A round trip before Save should leave the original choices intact.
+                    if not enabled:
+                        self.process_draft[key] = child.get_active()
+                        child.set_active(False)
+                    elif key in self.process_draft:
+                        child.set_active(self.process_draft.pop(key))
+        draft = self.draft()
+        changes = [key for key, value in draft.items() if self.saved_settings and self.saved_settings[key] != value]
+        self.dirty = len(changes)
+        counts = {name: sum(self.setting_pages[k] == name for k in changes) for name in self.dirty_bars}
+        status = f"{self.dirty} unsaved change" + ("s" if self.dirty != 1 else "")
+        if len(counts) > 1:
+            status += "  ·  " + "  ·  ".join(f"{n} on {name}" for name, n in counts.items())
+        for name, (bar, note, defaults, discard, save) in self.dirty_bars.items():
+            bar.set_visible(bool(changes) or self.saving_settings)
+            note.set_text("Saving settings…" if self.saving_settings else status)
+            for action in (defaults, discard, save):
+                action.set_sensitive(self.saved_settings is not None and not self.saving_settings)
+            self.unsaved_marks[name].set_visible(bool(counts[name]))
+            self.nav[name].get_accessible().set_name(name + (" · unsaved changes" if counts[name] else ""))
+
+    def set_draft(self, values):
+        self.updating_settings = True
+        self.process_draft.clear()
+        try:
+            for key, w in self.options.items():
+                value = values[key]
+                w.set_active(preferences.CHOICES[key].index(value) if key in preferences.CHOICES else value)
+        finally:
+            self.updating_settings = False
+        self.settings_changed()
+
     def use_defaults(self, *_):
-        for key, w in self.options.items():
-            value = preferences.DEFAULTS[key]
-            w.set_active(preferences.CHOICES[key].index(value) if key in preferences.CHOICES else value)
-        self.result.set_text("Defaults selected on both pages. Choose Save settings to apply them.")
+        self.set_draft(preferences.DEFAULTS)
+        self.result.set_text("Review the defaults before saving. Sound is unchanged." if self.dirty else
+                             "These settings already use the defaults.")
+
+    def discard_settings(self, *_):
+        if self.saved_settings is not None:
+            self.set_draft(self.saved_settings)
+            self.result.set_text("Unsaved settings discarded. Sound preferences are unchanged.")
+
+    def settings_saved(self, values):
+        self.saving_settings = False
+        if self.closed:
+            return False
+        if values is not None:
+            self.saved_settings = values
+            self.process_draft.clear()
+            self.sync_inspector()
+        self.settings_changed()
+        return False
 
     def save_settings(self, *_):
         if self.saved_settings is None:
             self.result.set_text(preferences.MISMATCH)
             return
-        changes = {
-            k: preferences.CHOICES[k][w.get_active()] if k in preferences.CHOICES else w.get_active()
-            for k, w in self.options.items()
-        }
+        if self.busy or self.saving_settings:
+            self.result.set_text("Wait for the current task to finish before saving.")
+            return
+        changes = self.draft()
         folder = None
         if changes.get("pause_process") and not changes["watch_processes"]:
             self.result.set_text("Turn on Watch running apps before you allow HearthAV to pause them.")
@@ -1612,56 +2138,73 @@ class Window(Gtk.Window):
                 return
             if not self.confirm(
                 "Allow automatic responses?",
-                "Enabled actions can move files or briefly interrupt up to 16 matching processes. "
-                "Signature matches can be false positives. Restore files from Activity. "
-                f"These actions apply to files under {safe(folder)}",
-                "Save settings",
+                ("Move matching downloads to quarantine. Restore them from Activity. "
+                 if changes.get("auto_quarantine") else "") +
+                ("Briefly pause up to 16 matching processes." if changes.get("pause_process") else ""),
+                "Save settings", path=folder, subject="Folder",
+                reason="Two scans must confirm the same signature. A match can still be a false positive.",
             ):
                 return
 
         def save():
-            self.saved_settings = preferences.save(
-                changes, self.log, expected=self.saved_settings, approved_root=folder
-            )
-            GLib.idle_add(self.sync_inspector)
-            if HERE == Path.home()/".local/share/hearthav-desktop":
-                try:
-                    bash_inspector.preview_startup(HERE, self.saved_settings["bash_inspector"])
-                except (ValueError, OSError):
-                    return "Settings saved. Couldn’t update Bash inspector startup at sign-in."
-            return "Settings saved. Bash inspector " + ("on." if self.saved_settings["bash_inspector"] else "off.")
+            values = None
+            try:
+                values = preferences.save(changes, self.log, expected=self.saved_settings, approved_root=folder)
+                if HERE == Path.home()/".local/share/hearthav-desktop":
+                    try:
+                        bash_inspector.preview_startup(HERE, values["bash_inspector"])
+                    except (ValueError, OSError):
+                        return "Settings saved. Couldn’t update Bash inspector startup at sign-in."
+                return "Settings saved. Bash inspector " + ("on." if values["bash_inspector"] else "off.")
+            finally:
+                GLib.idle_add(self.settings_saved, values)
 
+        self.saving_settings = True
+        self.settings_changed()
         self.background(save)
 
-    def background(self, fn):
+    def background(self, fn, *, complete=None):
         if self.busy:
+            self.result.set_text("Wait for the current task to finish, then try again.")
             return
         self.busy = True
         alloy.activity(self.spinner, True)
 
-        def finish(msg):
+        def finish(value=None, error=None):
             self.busy = False
             if not self.closed:
-                self.result.set_text(msg)
                 if not self.job:
                     alloy.activity(self.spinner, False)
+                if error:
+                    self.result.set_text(error)
+                elif complete is not None:
+                    complete(value)
+                else:
+                    self.result.set_text(value)
                 self.refresh()
             return False
 
         def work():
             try:
-                msg = fn()
+                value = fn()
             except Exception as exc:
-                msg = "Operation failed. " + safe(exc)
-            GLib.idle_add(finish, msg)
+                GLib.idle_add(finish, None, "Operation failed. " + safe(exc))
+            else:
+                GLib.idle_add(finish, value)
 
-        threading.Thread(target=work, daemon=False).start()
+        try:
+            threading.Thread(target=work, daemon=False).start()
+        except (OSError, RuntimeError):
+            self.saving_settings = False
+            self.settings_changed()
+            finish(error="Couldn’t start the task. Wait for other tasks to finish, then try again.")
 
     def refresh(self, *_):
         if self.closed or self.loading:
             return True
         self.loading = True
         flags = self.safe_list.get_active(), self.limits.get_active()
+        attention_only = self.needs_attention.get_active()
         # Building all 250 decision records takes hundreds of SQL calls. Skip that
         # work while the table is hidden, after populating the initial snapshot.
         load_rows = self.records is None or self.stack.get_visible_child_name() == "Activity"
@@ -1670,10 +2213,11 @@ class Window(Gtk.Window):
             try:
                 import web_reputation
                 d = events.display_status()
-                d["web_summary"] = web_reputation.summary()
                 d["managed"] = guard.managed_status(d)
+                d["web_summary"] = web_reputation.summary(managed=d["managed"] is not None)
+                d["attention_counts"] = self.log.attention_counts()
                 history = self.log.recent(
-                    250, flags[1], raw_paths=True, safe_only=flags[0], with_ids=True
+                    250, flags[1], raw_paths=True, safe_only=flags[0], with_ids=True, attention_only=attention_only
                 ) if load_rows else None
                 latest = self.log.recent(1, True, with_ids=True)
                 health = guard.health() if HERE == Path("/usr/lib/hearthav") else None
@@ -1687,7 +2231,7 @@ class Window(Gtk.Window):
                     else False
                 )
                 shield = guard.shield_status() if HERE == Path("/usr/lib/hearthav") else None
-                GLib.idle_add(self.apply_status, flags, history, latest, d, state, hit, shield)
+                GLib.idle_add(self.apply_status, flags, history, latest, d, state, hit, shield, attention_only)
             except Exception as exc:
                 GLib.idle_add(self.refresh_failed, safe(exc))
 
@@ -1705,28 +2249,110 @@ class Window(Gtk.Window):
             self.hero_hint.set_text("Check Activity for errors before relying on the scanner.")
             self.sidebar.set_text("Status unavailable")
             self.kernel_summary.set_text(core_alerts.coverage_summary({}))
-            style(self.hero, "warning")
+            for tag in self.coverage_tags.values():
+                status_tag(tag, "No report")
+            for field in (self.scope, self.engine_info, self.shield_info, self.traps_info, self.model_info,
+                          self.audit_info, self.probes):
+                field.set_text("No current report.")
             self.title_line.set_text("Status unavailable")
+            self.show_signal("attention")
+            self.alert_shortcut.hide()
+            self.checklist.hide()
+            self.hero_hint.show()
+            self.alert_count.hide()
+            for name in self.posture:
+                self.chip(name, "Unknown", "HearthAV could not refresh the status.", "caution")
             self.result.set_text(msg)
         return False
 
-    def apply_status(self, flags, rows, latest, d, boot, hit, shield=None):
+    def coverage_status(self, data, boot, shield, major):
+        """Use the live report, not a saved preference, to claim a check is active."""
+        running = data["active"] and data.get("phase") == "Monitoring" and not data.get("report_incomplete")
+        engine = running and data.get("engine")
+        checks = data.get("protections", {})
+        valid = data.get("audit", {}).get("valid")
+        for tag in self.coverage_tags.values():
+            status_tag(tag, "No report")
+
+        def tag(name, value, role=None):
+            status_tag(self.coverage_tags[name], value, role)
+
+        if engine:
+            if current_definitions(data.get("db_time")):
+                tag("engine", "Current", "safe")
+            else:
+                tag("engine", "Check date", "caution")
+        elif running and data.get("on_demand"):
+            tag("engine", "On demand", "caution")
+        if valid is False or boot == "alert":
+            tag("integrity", "Failed", "danger")
+        elif boot == "pending":
+            tag("integrity", "Starting", "caution")
+        elif valid is True and running:
+            tag("integrity", "Verified", "safe")
+        if running:
+            if data.get("coverage_errors") or data.get("xdg_changed") or data.get("browser", {}).get("gaps"):
+                tag("folders", "Check coverage", "caution")
+            elif data.get("folders"):
+                tag("folders", "Watching", "safe")
+            models = data.get("baseline", {})
+            if data.get("learning_paused"):
+                tag("learning", "Paused", "caution")
+            elif not checks.get("learn"):
+                tag("learning", "Off")
+            elif models:
+                ready = all(m["ready"] for m in models.values())
+                tag("learning", "Ready" if ready else "Learning", "safe" if ready else None)
+            if checks.get("watch_processes"):
+                tag("apps", "Watching", "safe")
+            else:
+                tag("apps", "Off")
+        if major:
+            tag("traps", "Alert", "danger")
+        elif guard.intrusion_trap_gap(data):
+            tag("traps", "Incomplete", "caution")
+        elif running and guard.intrusion_trap_gap(data) is False:
+            tag("traps", "Active", "safe")
+        barrier = (shield or {}).get("state")
+        if (barrier in ("stale", "degraded") or data.get("volume_policy") == "unavailable"
+                or data.get("kernel_alerts") == "unavailable" or data.get("kernel_denials") == "unavailable"
+                or data.get("input_gate", {}).get("state") in ("degraded", "unconfirmed")):
+            tag("kernel", "Check coverage", "caution")
+        elif barrier == "active":
+            tag("kernel", "Barrier active", "safe")
+        elif data.get("volume_policy") == "ready":
+            tag("kernel", "Noexec mount", "safe")
+        elif barrier == "off":
+            tag("kernel", "Barrier off")
+        tag("network", *self.network_readout(data))
+
+    def apply_status(self, flags, rows, latest, d, boot, hit, shield=None, attention_only=False):
         self.loading = False
         if self.closed:
             return False
         if (flags != (self.safe_list.get_active(), self.limits.get_active()) or
+                attention_only != (self.needs_attention.get_active() is True) or
                 (rows is None and self.stack.get_visible_child_name() == "Activity")):
             self.refresh()
             return False
         show_safe = flags[0]
-        self.activity.set_text("Safe list" if show_safe else "Activity")
+        if (not show_safe and not attention_only and flags[1] and rows is not None
+                and self.stack.get_visible_child_name() == "Activity"):
+            self.scan_attention = False
+            self.review_scan.hide()
+        self.managed = d.get("managed") is not None
+        open_counts = d.get("attention_counts", {})
+        urgent = open_counts.get("match", 0)
+        pending = urgent + open_counts.get("review", 0)
+        self.update_alert_count(pending, urgent, show_safe, attention_only)
         self.allow.set_label("Undo safe…" if show_safe else "Mark safe…")
-        self.limits.set_sensitive(not show_safe)
         self.network_status(d)
+        self.update_posture(d, boot)
         self.kernel_summary.set_text(core_alerts.coverage_summary(d))
         counts = d.get("counts", {})
         title = "Background checks are off" if SYSTEM_APP else "Manual scans only"
-        advice = ("Ask your administrator to check the background service." if SYSTEM_APP else
+        advice = ("Ask your administrator to check the background service." if self.managed else
+                  "Check the background service in Advanced or ask someone you trust for help." if SYSTEM_APP else
                   "Start watching to check for changes while this window stays open.")
         scope = "Choose a scan to check your files now."
         if HOME_ONLY:
@@ -1773,8 +2399,11 @@ class Window(Gtk.Window):
             elif folders_changed:
                 title = "Folder locations changed"
                 scope = "Background checks still use the earlier folder list shown in Advanced."
-                advice = ("Scan new folders manually. Review the change before restarting the monitor "
-                          "or ask your administrator.")
+                advice = "Scan new folders manually. Review the change before restarting the monitor."
+            elif not d.get("folders"):
+                title = "Check folder coverage"
+                scope = "The monitor hasn’t reported any watched folders."
+                advice = "Scan important folders manually and review coverage in Advanced."
             else:
                 title = (
                     "Checking files in the background"
@@ -1789,7 +2418,8 @@ class Window(Gtk.Window):
                 or (shield and shield["state"] in ("stale", "degraded"))
                 or gate.get("state") in ("degraded", "unconfirmed")):
             title, quiet = "Some system checks are unavailable", False
-            advice = "Check Advanced for details and ask your administrator for help."
+            advice = ("Check Advanced and ask your administrator for help." if self.managed else
+                      "Check Advanced for details or ask someone you trust for help.")
         net = d.get("unified", {})
         network_hint = None
         if d["active"] and isinstance(net, dict) and (
@@ -1797,7 +2427,8 @@ class Window(Gtk.Window):
             title, quiet = "Some system checks are unavailable", False
             network_hint = "Open Network to see which checks are running."
             if net.get("mode") == "unavailable":
-                network_hint = "HearthAV has no service report for this account. Ask an administrator to check enrollment."
+                network_hint = "No service report for this account. " + (
+                    "Ask your administrator to check enrollment." if self.managed else "Open Network for details.")
         elif quiet and self.zone_warning.get_visible():
             title, quiet = "An online task is on hold", False
             network_hint = "Monitoring continues. Check the task before starting it again."
@@ -1807,6 +2438,13 @@ class Window(Gtk.Window):
         if d.get("managed") == "unavailable":
             title, quiet = "Managed protection unavailable", False
             network_hint = "Keep unfamiliar files closed. Ask your administrator to check protection and recovery."
+        if (quiet or not d["active"]) and pending and not network_hint:
+            quiet = False
+            title = "Review saved alerts" if urgent else "Activity needs review"
+            advice = "Keep flagged files closed. Review the warnings in Activity."
+        elif self.scan_attention and (quiet or title == "Manual scans only"):
+            title, quiet = "Check your last scan", False
+            advice = "Open Activity to review warnings and see which checks were incomplete."
         if d["active"] and hit:
             title, quiet = "Review an urgent alert", False
             scope = "Check the warning in Activity immediately."
@@ -1821,9 +2459,7 @@ class Window(Gtk.Window):
                                  isinstance(decoy, dict) and decoy.get("major_alert") is True)
         if major:
             title, quiet = "Critical · Intrusion traps triggered", False
-            scope = "Review all warnings in Activity. Scans can trigger file traps."
-            advice = ("Disconnect from the network immediately, run a full scan, and run an "
-                      "offline scan from trusted recovery media.")
+            scope = "Multiple trap signals suggest unexpected activity. Scans can also trigger file traps."
             network_hint = None
         if d.get("audit", {}).get("valid") is False:
             title, quiet = "Critical · Can’t verify activity", False
@@ -1833,26 +2469,34 @@ class Window(Gtk.Window):
         if boot == "alert":
             title, quiet = "Critical · Protection check failed", False
             scope = "HearthAV could not verify its own protection."
-            advice = "Keep unfamiliar files closed and ask your administrator to check the boot guard."
             network_hint = None
         elif boot == "pending" and not hit and not major and d.get("audit", {}).get("valid") is not False:
             title, quiet = "Checking startup services", False
             advice = "Wait for these checks to finish before relying on protection."
             network_hint = None
-        ordinary = quiet or (not SYSTEM_APP and not d["active"] and not d.get("managed")
-                             and d.get("audit", {}).get("valid") is not False and boot == "portable")
-        getattr(self.hero.get_style_context(), "remove_class" if ordinary else "add_class")("warning")
+        crisis = major or d.get("audit", {}).get("valid") is False or boot == "alert"
+        critical = crisis or (d["active"] and hit) or urgent
+        manual = title == "Manual scans only"
         self.title_line.set_text(title)
+        self.show_signal("critical" if critical else "idle" if manual else "active" if quiet else "attention")
         self.sub.set_text(scope)
         self.hero_hint.set_text(advice)
+        self.hero_hint.set_visible(not crisis)
+        self.checklist.set_visible(bool(crisis))
+        if crisis:
+            self.first_step.set_text("Disconnect Wi-Fi or unplug Ethernet now." if major else
+                                     "Keep new files closed. Avoid relying on scans." if boot == "alert" else
+                                     "Keep flagged files closed. Verify past safe decisions independently.")
+            self.crisis_review.set_label("Review trap alerts in Activity" if major else "Check recent activity")
+            self.crisis_recovery.set_label("Prepare an offline scan…")
+        self.alert_shortcut.set_visible(bool((pending or hit) and not crisis and not network_hint))
         self.watch.set_visible(self.watcher is not None or
                                (not SYSTEM_APP and not HOME_ONLY and not d.get("managed")
                                 and not Path("/usr/lib/hearthav").exists() and not d["active"]
                                 and d.get("audit", {}).get("valid") is not False))
         watching = (self.watcher and not self.stopping and d.get("active")
                     and d.get("pid") == self.watcher.pid and d.get("phase") == "Monitoring")
-        if (watching and not self.watch_ready and d.get("engine") and not trap_gap and not major and not folders_changed
-                and current_definitions(d.get("db_time"))):
+        if watching and not self.watch_ready and quiet:
             self.watch_ready = True
             voices.play("activate")
         if watching and self.result.get_text().startswith("Starting checks."):
@@ -1880,8 +2524,10 @@ class Window(Gtk.Window):
         if d.get("report_incomplete"):
             self.sidebar.set_text("Status unavailable")
         self.metrics.set_visible(bool(d["active"] and not d.get("report_incomplete")))
+        apps = "Watching apps" if p.get("watch_processes") and d.get("phase") == "Monitoring" else "App checks off"
         self.metrics.set_text(f"{counts.get('checked', 0):,} files checked"
-                              f"  ·  {d.get('pending', 0):,} waiting")
+                              f"  ·  {d.get('pending', 0):,} waiting\n{apps}")
+        self.activity_row.set_visible(bool(latest) or not self.scan_report.get_visible())
         if latest:
             at, kind, path, reason, _ = latest[0][:5]
             rule = latest[0][6].get("rule_id") if len(latest[0]) == 7 else None
@@ -1895,15 +2541,21 @@ class Window(Gtk.Window):
             self.summary.set_text("Warnings and unfinished checks will appear here.")
             self.summary.set_tooltip_text(None)
         browser = d.get("browser", {})
+        self.coverage_status(d, boot, shield, major)
+        self.engine_info.set_text(
+            (f"ClamAV {safe(d['engine'])}   ·   {d['signatures']:,} signatures\nThreat list dated "
+             f"{events.format_time(d['db_time'])}" if d.get("engine") and d["active"] else
+             "No running engine report. Check for threat list updates before scanning.")
+            + f"\n{counts.get('limit',0)} scan limits    ·    {counts.get('error',0)} errors"
+            + ("\nCheck the date, internet connection and FreshClam updater."
+               if d.get("engine") and not current_definitions(d.get("db_time")) else ""))
         self.scope.set_text(
-            (f"ClamAV {d['engine']}   ·   {d['signatures']:,} signatures   ·   Threat list dated "
-             f"{events.format_time(d['db_time'])}\n" if d.get("engine") and d["active"] else "")
-            + ("Folder locations changed. These are the earlier targets.\n" if folders_changed else "")
+            ("Folder locations changed. These are the earlier targets.\n" if folders_changed else "")
             + "File check targets    "
             + (", ".join(safe(path) for path in d.get("folders", [])) or "No report")
             + "\nBulk-change targets    "
             + (", ".join(safe(path) for path in d.get("bulk", [])) or "No report")
-            + f"\n{d.get('startup',0)} startup entries    ·    {counts.get('limit',0)} scan limits    ·    {counts.get('error',0)} errors"
+            + f"\n{d.get('startup',0)} startup entries"
             + f"\nBrowser extensions    {safe(browser.get('state', 'unknown'))}    ·    "
             + f"{browser.get('files',0)} files    ·    {browser.get('gaps',0)} coverage gaps"
             + ("\n"+d["web_summary"] if d.get("web_summary") else "")
@@ -1923,12 +2575,14 @@ class Window(Gtk.Window):
         self.model_info.set_text(
             "\n".join(descriptions) if p.get("learn") else "Learning off or unavailable"
         )
+        verified = d.get("audit", {}).get("valid")
+        history = "verified" if verified is True else "failed" if verified is False else "unconfirmed"
+        guard_state = "not installed" if boot == "portable" else boot
         self.audit_info.set_text(
-            "Boot guard    "
-            + boot
-            + "    ·    Activity integrity    "
-            + ("verified" if d.get("audit", {}).get("valid") else "unconfirmed")
-        )
+            f"Activity history    {history}\nBoot guard    {guard_state}"
+            + ("\nAsk your administrator to check protection before relying on it." if self.managed and
+               (boot == "alert" or verified is False) else "")
+            + ("\nGuard log for administrators\njournalctl -u hearthav-guard.service" if SYSTEM_APP else ""))
         probes = d.get("mappings", {})
         self.probes.set_text(
             f"Process observations    {probes.get('inspected', 0)} mapping checks    ·    "
@@ -1957,10 +2611,12 @@ class Window(Gtk.Window):
             lines.append("Kernel behavior alerts    " + d["kernel_alerts"].capitalize())
         if d["active"] and d.get("kernel_denials") in ("connected", "unavailable"):
             lines.append("Kernel denial counters    " + d["kernel_denials"].capitalize())
+        self.traps_info.set_text("The monitor has not reported current trap coverage.")
         if d["active"] and isinstance(decoy, dict) and (decoy.get("active") or trap_gap or major):
             state = "MAJOR ALERT" if major else "Incomplete" if trap_gap else "Active"
-            lines.append(
-                f"Intrusion traps    {state}    ·    {decoy.get('managed_decoys', 0)} decoys    ·    "
+            lines.append(f"Intrusion traps    {state}")
+            self.traps_info.set_text(
+                f"{decoy.get('managed_decoys', 0)} decoys    ·    "
                 f"{decoy.get('armed_cold_files', 0)} dormant files    ·    "
                 f"{decoy.get('active_listeners', 0)} local listeners"
             )
@@ -1969,9 +2625,10 @@ class Window(Gtk.Window):
                 "Warm" if d["active"] and d["verifier_status"] == "warm" else
                 "Readiness unconfirmed. A new check can take several seconds."))
         self.shield_info.set_text("\n".join(lines))
-        if rows is not None and (rows != self.records or self.record_filter != flags):
-            previous = self.selected() if self.record_filter == flags else None
-            self.record_filter = flags
+        selection_filter = flags, attention_only
+        if rows is not None and (rows != self.records or self.record_filter != selection_filter):
+            previous = self.selected() if self.record_filter == selection_filter else None
+            self.record_filter = selection_filter
             self.rows.clear()
             self.records = rows
             index = 0
@@ -1979,18 +2636,19 @@ class Window(Gtk.Window):
                 if previous and previous[5] == ident:
                     index = n
                 self.rows.append(
-                    [events.format_time(at)[5:], finding(kind, decision.get("rule_id"))[0],
-                     safe(Path(path).name or path) + "   ·   " + safe(reason)]
+                    [table_time(events.format_time(at)), finding(kind, decision.get("rule_id"))[0],
+                     safe(Path(path).name or path) + "   ·   " + safe(reason), kind]
                 )
             if rows:
                 self.table.get_selection().select_path(index)
             else:
-                self.more.hide()
-                self.detail.set_tooltip_text(None)
+                self.select(None)
                 self.advice.set_text("No saved decisions" if show_safe else "Nothing to review here")
                 self.detail.set_text(
                     "Warnings you mark safe will appear here."
                     if show_safe
+                    else "No unsilenced matches or review alerts. All activity includes errors and incomplete scans."
+                    if attention_only
                     else "Warnings and scan problems appear here. Go to Overview to start a scan."
                 )
         return False
@@ -2005,25 +2663,44 @@ class Window(Gtk.Window):
         self.allow.set_sensitive(False)
         row = self.selected()
         self.inspect.set_sensitive(bool(row))
+        self.more.set_expanded(False)
+        self.more.set_visible(bool(row))
+        self.finding_header.set_visible(bool(row))
+        self.finding_path.set_visible(bool(row))
+        self.question.set_visible(bool(row))
+        self.explanation.get_vadjustment().set_value(0)
         if row:
             at, kind, path, reason, sha, ident, decision = row
             marked = decision["marked_safe"]
+            rule = decision.get("rule_id")
             self.isolate.set_sensitive(not marked and bool(sha) and kind in ("match", "review"))
             self.allow.set_sensitive(bool(decision["scope"]))
+            self.allow.set_label("Undo safe…" if marked else "Mark safe…")
             info = decision.get("effect", "Incomplete scans and errors cannot be marked safe.")
+            hint = "Resume warnings for this decision." if marked else info
+            self.allow.set_tooltip_text(hint)
+            self.allow.get_accessible().set_description(hint)
             if marked:
                 info = (
                     f"Marked via {decision['actor'].upper()} on {events.format_time(decision['marked_at'])}"
                     f"   ·   Silenced repeats  {decision['suppressed_observations']}\n" + info
                 )
-            guidance = finding(kind, decision.get("rule_id"))[1]
+            title, guidance = finding(kind, rule)
+            symbol, role, _, _ = SEVERITY.get(kind, SEVERITY["error"])
+            self.severity.set_text(f"{symbol}  {title}")
+            alloy.tone(self.severity, role)
+            self.source.set_text(evidence_source(kind, rule))
+            self.copy_path.set_visible(os.path.isabs(path))
+            self.finding_path.set_text(safe(path))
+            self.question.set_text(intent_question(kind, rule))
             if kind in ("match", "review") and incomplete([(kind, reason)]):
                 guidance = audit.PARTIAL_FILE_ADVICE + " " + guidance
             self.advice.set_text("Choose Undo safe to get warnings again." if marked else guidance)
-            self.detail.set_text(f"{safe(path)}\n{safe(reason)}")
-            self.detail.set_tooltip_text(self.detail.get_text())
+            self.detail.set_text(safe(reason))
             self.technical.set_text(f"#{ident}   " + ("SHA-256  " + sha + "\n" if sha else "") + info)
-            self.more.show()
+        else:
+            self.detail.set_text("")
+            self.advice.set_text("Select a finding to see its evidence and next steps.")
 
     def decide(self, *_):
         row = self.selected()
@@ -2044,8 +2721,9 @@ class Window(Gtk.Window):
                 effect += " Verify what triggered the intrusion traps. A clean file scan cannot explain this alert."
             else:
                 effect += " Verify the cause of this urgent alert independently before proceeding."
-        msg = f"{effect}   •   {safe(path)}   •   {reason}" + (f"   •   SHA-256  {sha}" if sha else "")
-        if not self.confirm(title, msg, "Mark safe" if mark else "Undo safe"):
+        if not self.confirm(title, effect, "Mark safe" if mark else "Undo safe", path=path, reason=reason,
+                            subject="File" if os.path.isabs(path) else "Source", sha=sha,
+                            tone="caution" if mark else "primary"):
             return
 
         def change():
@@ -2054,20 +2732,49 @@ class Window(Gtk.Window):
 
         self.background(change)
 
-    def confirm(self, title, message, action):
-        dialog = themed_dialog(Gtk.MessageDialog(
-            transient_for=self,
-            modal=True,
-            message_type=Gtk.MessageType.WARNING,
-            buttons=Gtk.ButtonsType.NONE,
-            text=title,
-        ))
-        dialog.format_secondary_text(safe(message))
-        for child in dialog.get_message_area().get_children():
-            if isinstance(child, Gtk.Label):
-                alloy.keep_name(child)
-        dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, action, Gtk.ResponseType.OK)
+    def confirm(self, title, message, action, *, path=None, subject="File", reason=None, sha=None, tone="primary"):
+        dialog = themed_dialog(Gtk.Dialog(title="HearthAV", transient_for=self, modal=True))
+        width = min(540, self.get_allocated_width())
+        dialog.set_default_size(width, -1)
+        body = box(True, 14, pad=18)
+        put(body, label(title, role="heading", wrap=True))
+        if path is None:
+            put(body, label(safe(message), wrap=True))
+        else:
+            fields = Gtk.Grid(column_spacing=14, row_spacing=12)
+            for i, (key, value) in enumerate(((subject, path), ("Reason", reason), ("Effect", message))):
+                name = label(key, role="field")
+                name.set_valign(Gtk.Align.START)
+                text = label(safe(value), wrap=True)
+                text.set_hexpand(True)
+                text.set_selectable(True)
+                text.get_accessible().set_name(key + " · " + text.get_text())
+                fields.attach(name, 0, i, 1, 1)
+                fields.attach(text, 1, i, 1, 1)
+            put(body, fields)
+            if sha:
+                hash_detail = Gtk.Expander(label="SHA-256")
+                digest = label(safe(sha), role="mono", wrap=True)
+                digest.set_line_wrap_mode(Pango.WrapMode.CHAR)
+                digest.set_selectable(True)
+                hash_detail.add(digest)
+                put(body, hash_detail)
+        view = scroll(body)
+        dialog.get_content_area().pack_start(view, True, True, 0)
+        # Measure wrapped content at the actual dialog width, with room for a
+        # scrollbar. GTK otherwise requests the height for the narrowest column.
+        def fit(*_):
+            height = body.get_preferred_height_for_width(width - 24).natural_height
+            view.set_min_content_height(min(height, max(160, self.get_allocated_height() - 180)))
+        body.show_all()
+        fit()
+        if path is not None and sha:
+            hash_detail.connect("notify::expanded", fit)
+        cancel = dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        style(dialog.add_button(action, Gtk.ResponseType.OK), tone)
         dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        dialog.show_all()
+        cancel.grab_focus()
         ok = dialog.run() == Gtk.ResponseType.OK
         dialog.destroy()
         return ok
@@ -2077,48 +2784,102 @@ class Window(Gtk.Window):
         if it is None:
             return
         _, kind, path, reason, sha, ident, decision = self.records[model.get_path(it).get_indices()[0]]
-        if not sha or kind not in ("match", "review"):
+        if not sha or decision["marked_safe"] or kind not in ("match", "review"):
             return
         if self.confirm(
             "Move this file to quarantine?",
-            f"{path}   ·   {reason}. HearthAV will move the file to a private folder and turn off its "
+            "HearthAV will move the file to a private folder and turn off its "
             "permission to run. This can’t stop a program already running. Use Restore… to move it back.",
-            "Quarantine",
+            "Quarantine", path=path, reason=reason, sha=sha, tone="safe",
         ):
             def move():
-                vault.isolate(Path(path), sha)
+                vault.isolate(Path(path), sha, event_id=ident)
                 voices.play("quarantined")
                 return "File moved to quarantine. Choose Restore… in Activity to get it back."
             self.background(move)
 
     def restore(self, *_):
-        try:
+        def inventory():
             notices = set()
             entries = list(vault.items(notices=notices))
-            message = " ".join(sorted(notices))
-            if not entries:
-                self.result.set_text(message or "Quarantine is empty.")
-                self.result.set_tooltip_text(message or None)
-                return
+            history = {}
+            if entries:
+                try:
+                    history = self.log.quarantine_history(entries)
+                except (OSError, ValueError, RuntimeError, sqlite3.Error):
+                    notices.add("Original warning history is unavailable.")
+                entries.sort(key=lambda pair: history.get(pair[0], ("", ""))[0], reverse=True)
+            return entries, history, " ".join(sorted(notices))
+
+        self.background(inventory, complete=self.restore_dialog)
+
+    def restore_dialog(self, inventory):
+        entries, history, message = inventory
+        if not entries:
+            self.result.set_text(message or "Quarantine is empty.")
+            self.result.set_tooltip_text(message or None)
+            return
+        unknown = ("Unknown", "Not recorded")
+        try:
             dialog = themed_dialog(Gtk.Dialog(title="Quarantined files", transient_for=self, modal=True))
-            dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Review", Gtk.ResponseType.OK)
-            box = dialog.get_content_area()
-            box.set_border_width(18)
+            dialog.set_default_size(min(self.get_allocated_width(), 790), 360)
+            dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+            review = style(dialog.add_button("Review…", Gtk.ResponseType.OK), "primary")
+            review.set_sensitive(False)
+            dialog.set_default_response(Gtk.ResponseType.CANCEL)
+            body = dialog.get_content_area()
+            body.set_border_width(18)
+            body.set_spacing(12)
             if message:
-                box.add(label(message, wrap=True))
-            choice = Gtk.ComboBoxText()
+                body.add(label(message, wrap=True, role="caution"))
+            rows = Gtk.ListStore(str, str, str)
             for key, info in entries:
-                choice.append_text(key[:8] + "   " + safe(info["path"])[-85:])
-            choice.set_active(0)
-            box.add(choice)
+                rows.append((safe(info["path"]), *history.get(key, unknown)))
+            choice = Gtk.TreeView(model=rows)
+            choice.get_accessible().set_name("Select a quarantined file to review before restoring.")
+            choice.set_has_tooltip(True)
+
+            def tooltip(table, x, y, keyboard, tip):
+                if keyboard:
+                    path = table.get_cursor()[0]
+                else:
+                    hit = table.get_path_at_pos(*table.convert_widget_to_bin_window_coords(x, y))
+                    path = hit[0] if hit else None
+                if path is None:
+                    return False
+                item = rows[path]
+                tip.set_text(item[0] + "\n" + item[2])
+                return True
+
+            choice.connect("query-tooltip", tooltip)
+            for i, heading in enumerate(("File", "Quarantined", "Original warning")):
+                cell = Gtk.CellRendererText(xpad=8, ypad=8)
+                if i != 1:
+                    cell.set_property("ellipsize", Pango.EllipsizeMode.MIDDLE if i == 0 else Pango.EllipsizeMode.END)
+                column = Gtk.TreeViewColumn(heading, cell, text=i)
+                column.set_expand(i != 1)
+                if i == 0:
+                    column.set_min_width(180)
+                column.set_resizable(True)
+                choice.append_column(column)
+            selected = choice.get_selection()
+            selected.connect("changed", lambda s: review.set_sensitive(s.count_selected_rows() == 1))
+            choice.connect("row-activated", lambda *_: dialog.response(Gtk.ResponseType.OK))
+            body.pack_start(scroll(choice), True, True, 0)
             dialog.show_all()
             ok = dialog.run() == Gtk.ResponseType.OK
-            key, info = entries[choice.get_active()]
+            if ok:
+                model, it = selected.get_selected()
+                ok = it is not None
+                if ok:
+                    key, info = entries[model.get_path(it).get_indices()[0]]
             dialog.destroy()
             if ok and self.confirm(
                 "Restore this file and its permissions?",
-                info["path"] + "   ·   Restore only if you trust this file.",
-                "Restore",
+                "Move the file back to its original path and restore its permissions. "
+                "It may be able to run again. Only restore it if you trust it.",
+                "Restore", path=info["path"], reason=history.get(key, unknown)[1],
+                sha=info["sha"], tone="caution",
             ):
                 def move():
                     path = vault.restore(key)
@@ -2214,6 +2975,9 @@ class Window(Gtk.Window):
             voices.play("scan-start")
         alloy.activity(self.spinner, True)
         self.review_scan.hide()
+        self.scan_report.hide()
+        self.activity_row.show()
+        self.scan_attention = False
         self.result.set_text("Testing the scanner with harmless files…" if self.testing else
                              "Scanning your home can trigger file traps. Check Activity for separate alerts." if self.home_scan else
                              "Getting the scanner ready. The first scan may take a minute…")
@@ -2249,6 +3013,10 @@ class Window(Gtk.Window):
             action.set_sensitive(True)
         self.result.set_tooltip_text(last)
         show_results = False
+        fact, details = scan_facts(last)
+        hit = bool(re.search(r"[1-9][0-9]* signature hits", last))
+        warning = warning_seen or hit or re.search(r"[1-9][0-9]* heuristic flags", last)
+        self.scan_report.hide()
         if code < 0:
             message = "Test stopped." if self.testing else "Scan stopped. Some files may still need checking."
         elif code == 2 and last == "HearthAV · " + LOW_SCAN_MEMORY:
@@ -2257,14 +3025,12 @@ class Window(Gtk.Window):
             message = ("Test passed. The scanner recognized the harmless examples." if code == 0 else
                        "Scanner test failed. Check for updates and run setup again before relying on scans.")
         elif code == 0:
-            count = re.match(r"Checked ([0-9,]+) files? ", last)
-            checked = count[1] if count else ""
-            message = ("Checked " + checked + (" file. " if checked == "1" else " files. ") if checked else "")
+            message = (fact + ". " if fact else "")
             if self.home_scan:
                 show_results = True
                 message += "No new file warnings. Home scans can trigger traps. Check separate alerts."
             else:
-                message += "No new warnings for the files checked."
+                message += "No new warnings for the files checked. Keep your system and backups up to date."
         elif code == 1:
             show_results = True
             message = "Something needs review. Keep flagged files closed and check Activity."
@@ -2272,7 +3038,7 @@ class Window(Gtk.Window):
             message = "No files checked. Choose a file or folder that contains files you can read."
         elif code == 2 and last.startswith("Checked "):
             show_results = True
-            if warning_seen or re.search(r"[1-9][0-9]* (signature hits|heuristic flags)", last):
+            if warning:
                 message = "Warnings found and scan incomplete. Keep flagged files closed and check Activity."
             elif last.startswith("Checked 0 files "):
                 message = "No files checked. Scan incomplete. Check Activity for details before trying again."
@@ -2285,18 +3051,35 @@ class Window(Gtk.Window):
             if warning_seen:
                 message += " Warnings found. Keep flagged files closed."
             message += " Check Activity for saved findings."
+        if not self.testing and code in (0, 1, 2) and fact:
+            if code == 0:
+                title, tone = "Last scan", "safe"
+                hint = ("Home scans can trigger traps. Review separate alerts in Activity." if self.home_scan else
+                        "Only selected files were checked. Keep your system and backups up to date.")
+                details.append("No new warnings")
+            else:
+                title, tone = ("Scan incomplete" if code == 2 else "Review scan"), ("danger" if hit else "caution")
+                hint = ("Keep flagged files closed. Review the findings in Activity." if warning or code == 1 else
+                        "Check the reasons in Activity, then retry the missed checks.")
+                if code == 2 and warning:
+                    hint += " Retry any missed checks."
+            status_tag(self.scan_badge, title, tone)
+            self.scan_count.set_text("  ·  ".join([fact, *details]))
+            self.scan_hint.set_text(hint)
+            self.scan_report.show()
         if code < 0:
             cue = "scan-stopped"
         elif self.testing:
             cue = "test-failed" if code else "setup-ready"
         elif not code:
             cue = "scan-finished"
-        elif re.search(r"[1-9][0-9]* signature hits", last):
+        elif hit:
             cue = "match"
         else:
             cue = "review" if code == 1 else "incomplete"
         if not (SYSTEM_APP and show_results and cue in ("match", "review")):
             voices.play(cue)
+        self.scan_attention = bool(code and show_results)
         self.review_scan.set_visible(show_results)
         self.result.set_text(message)
         self.refresh()
@@ -2309,6 +3092,13 @@ class Window(Gtk.Window):
     def before_close(self, *_):
         if self.offline_busy:
             self.result.set_text("Wait for offline preparation to finish before closing.")
+            return True
+        if self.saving_settings:
+            self.result.set_text("Wait for settings to finish saving before closing.")
+            return True
+        if self.dirty and not self.confirm(
+                "Discard unsaved settings?", "Closing will discard your changes. Sound preferences are already saved.",
+                "Discard changes", tone="caution"):
             return True
         if self.job or self.watcher:
             return not self.confirm("Stop checks and close HearthAV?",
@@ -2336,7 +3126,8 @@ class Window(Gtk.Window):
 def run(*, activity=False):
     GLib.set_prgname("hearthav")
     window = Window()
+    # Gtk.Stack ignores a selection while the requested child is hidden.
+    window.show_all()
     if activity:
         window.show_page("Activity")
-    window.show_all()
     Gtk.main()

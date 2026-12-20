@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Command review in a screen-edge window or a Wayland overlay."""
+import unicodedata
+
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GLib, Pango
@@ -9,12 +11,12 @@ import alloy
 OPEN_MS, CLOSE_MS = 225, 150
 
 VERDICTS = {
-    "T0": ("Low risk", "No suspicious actions found in the steps checked.", "good", "emblem-ok-symbolic"),
+    "T0": ("Low risk", "No suspicious actions found in the steps checked.", "safe", "emblem-ok-symbolic"),
     "T1": ("Review changes", "Check that you intended these actions.", "info", "dialog-information-symbolic"),
-    "T2": ("Use caution", "Check the targets and permissions first.", "warn", "dialog-warning-symbolic"),
+    "T2": ("Use caution", "Check the targets and permissions first.", "caution", "dialog-warning-symbolic"),
     "T3": ("Dangerous", "Discard this unless you can verify every step.", "danger", "dialog-warning-symbolic"),
     "T4": ("Critical risk", "Don’t run this command. Discard it.", "danger", "dialog-error-symbolic"),
-    "unknown": ("Check incomplete", "HearthAV couldn’t verify the whole command.", "warn", "dialog-question-symbolic"),
+    "unknown": ("Check incomplete", "HearthAV couldn’t verify the whole command.", "caution", "dialog-question-symbolic"),
 }
 STYLE = b"""
 #hearth .drawer {border:1px solid #100d16;}
@@ -23,20 +25,63 @@ STYLE = b"""
 #hearth .drawer .status {border-left:4px solid #655871; border-radius:8px 0 0 0; padding:12px;}
 #hearth .drawer .status .heading {font-size:16pt;}
 #hearth .drawer .status image, #hearth .drawer spinner {color:#524856;}
-#hearth .drawer .good {background:#edf6eb; border-color:#306748;}
-#hearth .drawer .good image, #hearth .drawer .good .heading {color:#245839;}
-#hearth .drawer .warn {background:#fff2d9; border-color:#af6317;}
-#hearth .drawer .warn image, #hearth .drawer .warn .heading {color:#86420d;}
-#hearth .drawer .danger {background:#ffe6d3; border-color:#9e281a;}
+#hearth .drawer .status.safe {background:@hearth_verified; border-color:#306748;}
+#hearth .drawer .safe image, #hearth .drawer .safe .heading {color:@hearth_sage;}
+#hearth .drawer .status.caution, #hearth .drawer .step.caution {background:@hearth_attention; border-left:4px solid #af6317;}
+#hearth .drawer .caution image, #hearth .drawer .caution .heading {color:@hearth_ochre;}
+#hearth .drawer .status.danger, #hearth .drawer .step.danger {background:@hearth_hazard; border-left:4px solid @hearth_crimson;}
 #hearth .drawer .danger image, #hearth .drawer .danger .heading {color:#92251c;}
-#hearth .drawer .actions {padding:10px; border-top:1px solid #dfd9d6;}
+#hearth .drawer .actions {padding:12px;}
+#hearth .drawer button.quiet {background:none; border-color:transparent; box-shadow:none;}
+#hearth .drawer button.quiet label {font-weight:normal; color:#544a54; text-decoration:underline;}
+#hearth .drawer button.quiet:hover {background:#eee8e5;}
+#hearth .drawer button.quiet:disabled label {color:#665e67; text-decoration:none;}
 #hearth .drawer .note {background:#f0ebe7; padding:8px 12px; border-top:1px solid #cfc3c3;
                       font-size:10pt; color:#544a54;}
-#hearth .drawer .note.badge {font-weight:bold; color:#9e281a;}
+#hearth .drawer .note.caution {font-weight:bold; color:@hearth_ochre; background:@hearth_attention;}
 #hearth .drawer .step {border-bottom:1px solid #e9e1dd; padding:10px 13px; background:#fffaf4;}
-#hearth .drawer .step:last-child, #hearth .drawer .note {border-radius:0 0 8px 0; border-bottom:0;}
+#hearth .drawer .note {border-radius:0 0 8px 0; border-bottom:0;}
 #hearth .drawer .index {color:#756670; font:9pt "Liberation Mono", Monospace;}
+#hearth .drawer .exact {padding:10px 12px; border-bottom:1px solid #dfd9d6; background:#f4efeb;}
+#hearth .drawer .exact .mono {padding:8px; color:#fffaf4; background:#302b38;}
+#hearth .drawer scrollbar.vertical slider {min-width:9px; min-height:30px; background:#756b7c;}
+#hearth .drawer scrollbar.vertical slider:hover {background:#3b3545;}
+#hearth .drawer.compact .chrome {padding:3px 10px; min-height:40px;}
+#hearth .drawer.compact .status, #hearth .drawer.compact .actions {padding:6px 10px;}
+#hearth .drawer.compact .note {padding:4px 10px;}
+#hearth .drawer.compact .heading {font-size:13pt;}
 """
+
+PAGE_CHARS = 512
+
+
+def safe_view(text):
+    """Expose layout controls and lookalikes. Return literal text and UTF-8 token ranges."""
+    aliases = {"\r": "CR", "\n": "LF", "\t": "TAB", "\x1b": "ESC", "\xa0": "NBSP"}
+    pieces, spans = [], []
+    offset = 0
+    for char in text:
+        if " " <= char <= "~":
+            pieces.append(char)
+            offset += 1
+            continue
+        name = aliases.get(char)
+        if not name:
+            point = f"U+{ord(char):04X}"
+            if unicodedata.bidirectional(char) in ("RLE", "LRE", "RLO", "LRO", "PDF", "RLI", "LRI", "FSI", "PDI") or char in "\u061c\u200e\u200f":
+                name = "BIDI " + point
+            elif char in "\u200b\u200c\u200d\u2060\ufeff":
+                name = "ZERO-WIDTH " + point
+            else:
+                name = point
+        token = "[" + name + "]"
+        spans.append((offset, offset + len(token)))
+        pieces.append(token)
+        offset += len(token)
+        if char == "\n":
+            pieces.append("\n")
+            offset += 1
+    return "".join(pieces), spans
 
 
 def label(text="", role=None):
@@ -73,15 +118,16 @@ def anchor(window):
                 ("init_for_window", "set_layer", "set_keyboard_mode", "set_anchor", "set_margin")):
             return
         overlay, keyboard = layer.Layer.OVERLAY, layer.KeyboardMode.NONE
-        edges = ((layer.Edge.TOP, 42), (layer.Edge.RIGHT, 16))
+        edges = (layer.Edge.TOP, layer.Edge.RIGHT, layer.Edge.BOTTOM)
     except (ImportError, ValueError, AttributeError):
         return
     layer.init_for_window(window)
     layer.set_layer(window, overlay)
     layer.set_keyboard_mode(window, keyboard)
-    for edge, margin in edges:
+    for edge in edges:
         layer.set_anchor(window, edge, True)
-        layer.set_margin(window, edge, margin)
+        layer.set_margin(window, edge, 0)
+    return True
 
 
 class Drawer:
@@ -96,6 +142,9 @@ class Drawer:
         self.position = 0
         self.on_close = None
         self.busy = False
+        self.original = ""
+        self.tier = None
+        self.anchored = False
         self.css = Gtk.CssProvider()
         self.css.load_from_data(STYLE if overlay else alloy.STYLE + STYLE)
         Gtk.StyleContext.add_provider_for_screen(self.frame.get_screen(), self.css,
@@ -103,11 +152,12 @@ class Drawer:
         if overlay or wayland:
             self.revealer = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_LEFT,
                                          halign=Gtk.Align.END,
-                                         valign=Gtk.Align.START, margin_top=24 if overlay else 0)
+                                         valign=Gtk.Align.FILL)
             self.revealer.add(self.frame)
             self.revealer.show()
         if overlay:
             overlay.add_overlay(self.revealer)
+            self.resize_handler = overlay.connect("size-allocate", self.size_changed)
         else:
             self.window = Gtk.Window(title="HearthAV · Bash inspector", decorated=False,
                                      resizable=False, skip_taskbar_hint=True, skip_pager_hint=True,
@@ -117,18 +167,23 @@ class Drawer:
             self.window.set_type_hint(Gdk.WindowTypeHint.UTILITY)
             self.window.set_icon_from_file(str(alloy.ICON))
             if wayland:
-                anchor(self.window)
+                self.anchored = anchor(self.window)
+                # Mutter can give us less height than GDK reports when a
+                # panel reserves space. Let it resize a regular toplevel.
+                self.window.set_resizable(not self.anchored)
+                self.window.connect("size-allocate", self.size_changed)
                 self.window.add(self.revealer)
                 self.revealer.connect("notify::child-revealed", self.revealed)
             else:
                 self.window.add(self.frame)
             self.window.connect("delete-event", self.close_window)
             self.window.connect("key-press-event", self.key)
+        self.rail = alloy.rail()
         self.frame.add(alloy.header("Bash inspector"))
-        self.frame.add(alloy.rail())
-        body = column(12)
+        self.frame.add(self.rail)
+        body = self.body = column(12)
         body.set_border_width(12)
-        self.frame.add(body)
+        self.frame.pack_start(body, True, True, 0)
         review = alloy.style(column(), "panel")
         body.add(review)
         self.status = alloy.style(Gtk.Box(spacing=12), "status")
@@ -146,30 +201,137 @@ class Drawer:
         words.add(self.detail)
         self.status.pack_start(words, True, True, 0)
         review.add(self.status)
-        buttons = alloy.style(Gtk.Box(spacing=9, homogeneous=True), "actions")
-        self.copy = Gtk.Button(label="Close and Copy")
-        self.copy.connect("clicked", lambda *_: self.on_close(True))
-        self.discard = alloy.style(Gtk.Button(label="Close and Discard"), "primary")
-        self.discard.connect("clicked", lambda *_: self.on_close(False))
-        buttons.add(self.copy)
-        buttons.add(self.discard)
-        review.add(buttons)
         self.note = label(role="note")
         review.add(self.note)
         self.report = alloy.style(column(), "panel")
         self.report.add(alloy.caption("WHAT IT WOULD DO"))
         self.view = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
                                        vscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
-                                       propagate_natural_height=True)
+                                       overlay_scrolling=False, can_focus=True)
+        self.view.get_accessible().set_name("What the command would do")
+        content = column()
+        self.view.add(content)
+        self.exact = alloy.style(Gtk.Expander(label="Show exact command (safe view)"), "exact")
+        preview = column(6)
+        self.raw_hint = label(role="muted")
+        preview.add(self.raw_hint)
+        self.raw = label(role="mono")
+        self.raw.set_line_wrap_mode(Pango.WrapMode.CHAR)
+        self.pager = Gtk.Box(spacing=8)
+        self.page_info = label(role="muted")
+        self.previous = Gtk.Button(label="Previous")
+        self.next = Gtk.Button(label="Next")
+        self.previous.connect("clicked", lambda *_: self.show_raw(self.page - 1))
+        self.next.connect("clicked", lambda *_: self.show_raw(self.page + 1))
+        self.pager.add(self.previous)
+        self.pager.pack_start(self.page_info, True, True, 0)
+        self.pager.add(self.next)
+        preview.add(self.pager)
+        preview.add(self.raw)
+        self.exact.add(preview)
+        self.exact.connect("notify::expanded", lambda *_: self.show_raw(0))
+        content.add(self.exact)
         self.steps = column()
-        self.view.add(self.steps)
-        self.report.add(self.view)
-        body.add(self.report)
+        content.add(self.steps)
+        self.report.pack_start(self.view, True, True, 0)
+        body.pack_start(self.report, True, True, 0)
+        actions = alloy.style(alloy.style(column(8), "panel"), "actions")
+        self.verify = Gtk.CheckButton(label="I verified every step and the original text.")
+        self.verify.get_child().set_line_wrap(True)
+        self.verify.connect("toggled", lambda w: self.copy.set_sensitive(w.get_active()))
+        actions.add(self.verify)
+        buttons = Gtk.Box(spacing=8)
+        self.copy = Gtk.Button()
+        self.copy.connect("clicked", self.request_copy)
+        self.discard = Gtk.Button()
+        self.discard.connect("clicked", self.close_window)
+        buttons.pack_start(self.discard, True, True, 0)
+        buttons.pack_end(self.copy, False, True, 0)
+        actions.add(buttons)
+        body.pack_end(actions, False, False, 0)
         self.frame.show_all()
-        self.note.connect("style-updated", self.fit_report)
+
+    def size_changed(self, _, allocation):
+        self.compact(allocation.height)
+
+    def compact(self, height):
+        # On short displays, trade ornamental chrome for room to read the steps.
+        compact = height < 660
+        context = self.frame.get_style_context()
+        if context.has_class("compact") == compact:
+            return
+        (context.add_class if compact else context.remove_class)("compact")
+        self.rail.set_visible(not compact)
+        self.body.set_border_width(6 if compact else 12)
+        self.body.set_spacing(6 if compact else 12)
+
+    def show_raw(self, page):
+        self.page = page
+        self.raw.set_text("")
+        self.raw.set_attributes(None)
+        self.raw.get_accessible().set_description("")
+        self.raw_hint.set_text("")
+        if not self.exact.get_expanded() or not self.original:
+            return
+        # One bounded layout at a time, even for a 256 KiB unbroken selection.
+        start = page * PAGE_CHARS
+        part = self.original[start:start + PAGE_CHARS]
+        text, spans = safe_view(part)
+        attrs = Pango.AttrList()
+        attrs.insert(Pango.attr_insert_hyphens_new(False))
+        for left, right in spans:
+            for attr in (Pango.attr_underline_new(Pango.Underline.SINGLE),
+                         Pango.attr_background_new(65535, 48128, 30208),
+                         Pango.attr_foreground_new(12079, 11051, 14135)):
+                attr.start_index, attr.end_index = left, right
+                attrs.insert(attr)
+        self.raw_hint.set_visible(bool(spans))
+        if spans:
+            self.raw_hint.set_text("Underlined tokens mark controls and non-ASCII characters.")
+            positions = [i for i, ch in enumerate(part, start + 1) if not " " <= ch <= "~"]
+            tokens = ", ".join(f"{text[left:right]} at {i}" for i, (left, right) in zip(positions, spans))
+            self.raw.get_accessible().set_description("Encoded characters and positions. " + tokens)
+        self.raw.set_text(text)
+        self.raw.set_attributes(attrs)
+        pages = (len(self.original) + PAGE_CHARS - 1) // PAGE_CHARS
+        self.pager.set_visible(pages > 1)
+        self.previous.set_sensitive(page > 0)
+        self.next.set_sensitive(page + 1 < pages)
+        self.page_info.set_text(f"Page {page+1} of {pages}")
+        self.view.get_vadjustment().set_value(0)
+
+    def actions(self, tier):
+        self.tier = tier
+        low = tier in ("T0", "T1")
+        dangerous = tier in ("T3", "T4")
+        self.verify.set_active(False)
+        self.verify.hide()
+        self.discard.set_label("Discard" if low else "Discard command")
+        self.discard.set_tooltip_text("Dismiss without restoring. A failed clear may leave the command in place.")
+        alloy.tone(self.discard, None if low else "safe")
+        context = self.discard.get_style_context()
+        (context.add_class if low else context.remove_class)("quiet")
+        self.copy.show()
+        self.copy.set_sensitive(True)
+        self.copy.set_label("Skip check & copy" if self.busy else "Copy command" if low else
+                            "Copy anyway…" if dangerous else "Copy anyway")
+        self.copy.set_tooltip_text("Restore the exact text, including hidden characters and line breaks.")
+        alloy.tone(self.copy, "primary" if low else None)
+        context = self.copy.get_style_context()
+        (context.add_class if dangerous or self.busy else context.remove_class)("quiet")
+        self.copy.get_parent().child_set_property(self.copy, "expand", low)
+
+    def request_copy(self, *_):
+        if self.tier in ("T3", "T4") and not self.verify.get_active():
+            self.verify.show()
+            self.copy.set_label("Copy exact text")
+            self.copy.set_sensitive(False)
+            self.verify.grab_focus()
+            return
+        self.on_close(True)
 
     def close_window(self, *_):
-        self.on_close(self.busy)
+        self.on_close(False)
         return True
 
     def revealed(self, widget, *_):
@@ -184,49 +346,60 @@ class Drawer:
     def key(self, _, event):
         return event.keyval == Gdk.KEY_Escape and self.close_window()
 
-    def loading(self):
+    def loading(self, text=""):
+        self.original = text
         self.busy = True
-        close = "Escape" if self.overlay else "Escape or closing the window"
-        self.set_status("Inspecting command…", f"Checking without running it. {close} requests the original back.",
+        self.set_status("Inspecting command…", "Checking without running it. Escape dismisses without copying.",
                         "info", "dialog-information-symbolic")
         self.note.set_text("Clearing the clipboard…")
-        self.note.get_style_context().remove_class("badge")
-        self.copy.show()
+        self.note.get_style_context().remove_class("caution")
+        self.actions(None)
         self.copy.set_tooltip_text("Stop reviewing and restore the original command.")
-        self.discard.set_label("Close and Discard")
-        self.discard.set_tooltip_text("Dismiss without restoring. A failed clear may leave the command in place.")
         self.present_review()
 
     def unavailable(self):
         self.busy = False
         self.set_status("No review available", "Copy up to 256 KiB of plain text and try again. "
-                        "Private clipboard formats are skipped.", "warn", "dialog-information-symbolic")
+                        "Private clipboard formats are skipped.", "caution", "dialog-information-symbolic")
         self.note.set_text("HearthAV didn’t change the clipboard. Escape closes this message.")
-        self.note.get_style_context().remove_class("badge")
+        self.note.get_style_context().remove_class("caution")
+        self.verify.hide()
         self.copy.hide()
         self.discard.set_label("Close")
+        self.discard.get_style_context().remove_class("quiet")
+        alloy.tone(self.discard, "primary")
         self.discard.set_tooltip_text("Dismiss this message.")
         self.present_review()
 
     def present_review(self):
-        self.report.hide()
-        self.view.set_size_request(-1, -1)
+        self.report.set_visible(bool(self.original))
+        self.view.get_vadjustment().set_value(0)
         self.discard.show()
         if self.overlay:
             self.reveal(True)
+            # A hide and reopen in the same frame can leave GtkRevealer at
+            # its previous allocation, including the old scroll range.
+            self.overlay.queue_allocate()
             return
         display = self.window.get_display()
         if self.wayland:
-            area = display.get_monitor(0).get_workarea()
-            self.available_height = area.height - 42
+            # Layer-shell stretches the surface between its vertical anchors.
+            # A default size lets GNOME adjust for panels on the actual
+            # monitor. A minimum height here would push actions off screen.
+            monitor = display.get_primary_monitor() or display.get_monitor(0)
+            height = monitor.get_workarea().height
+            self.compact(height)
+            if not self.anchored:
+                self.window.set_default_size(-1, height)
             self.window.show()
             self.reveal(True)
             return
         _, x, y = display.get_default_seat().get_pointer().get_position()
         area = display.get_monitor_at_point(x, y).get_workarea()
         self.right = area.x + area.width
-        self.top = area.y + min(42, area.height // 20)
-        self.available_height = area.y + area.height - self.top
+        self.top = area.y
+        self.compact(area.height)
+        self.frame.set_size_request(418, area.height)
         self.window.show()
         self.slide(True)
 
@@ -237,58 +410,54 @@ class Drawer:
             self.warning("Couldn’t confirm the clipboard was cleared. Don’t paste yet.")
 
     def warning(self, text):
-        alloy.style(self.note, "badge").set_text(text)
+        alloy.style(self.note, "caution").set_text(text)
 
     def copy_failed(self):
         self.busy = False
+        self.actions(self.tier or "unknown")
         self.discard.show()
         self.copy.set_tooltip_text("Try to restore the original command again.")
-        self.set_status("Copy unconfirmed", "Try again or press Escape to dismiss this review.", "warn",
+        self.set_status("Copy unconfirmed", "Try again or press Escape to dismiss this review.", "caution",
                         "dialog-warning-symbolic")
         self.warning("HearthAV couldn’t confirm the clipboard contents. Check before pasting.")
-        self.fit_report()
 
     def set_status(self, title, description, role, symbol):
         context = self.status.get_style_context()
-        for name in ("good", "info", "warn", "danger"):
+        for name in ("safe", "info", "caution", "danger"):
             context.remove_class(name)
         context.add_class(role)
         self.heading.set_text(title)
         self.detail.set_text(description)
+        # The expander is the first tab stop. Include the verdict there so
+        # keyboard users hear the warning before they reach either action.
+        self.exact.get_accessible().set_description(f"{title}. {description}")
+        self.view.get_accessible().set_description(f"{title}. {description}")
         self.icon.set_from_icon_name(symbol, Gtk.IconSize.DIALOG)
         alloy.activity(self.spinner, self.busy)
 
-    def result(self, tier, steps):
+    def result(self, tier, steps, badges=None):
         self.busy = False
-        self.discard.show()
-        self.copy.set_tooltip_text("Restore the exact text, including any hidden characters.")
-        close = "Escape" if self.overlay else "Escape or closing the window"
-        self.note.set_text(f"{self.note.get_text()} {close} dismisses without copying.")
+        self.actions(tier)
+        self.note.set_text(f"{self.note.get_text()} Escape dismisses without copying.")
         self.set_status(*VERDICTS[tier])
         for i, step in enumerate(steps, 1):
             row = alloy.style(Gtk.Box(spacing=12), "step")
             number = label(f"{i:02d}", "index")
             number.set_valign(Gtk.Align.START)
             row.add(number)
-            row.pack_start(step_label(step), True, True, 0)
+            words = column(4)
+            if badges and step in badges:
+                caption, role = badges[step]
+                alloy.style(row, role)
+                tag = alloy.style(label(caption, "tag"), role)
+                tag.set_halign(Gtk.Align.START)
+                words.add(tag)
+            words.add(step_label(step))
+            row.pack_start(words, True, True, 0)
             self.steps.add(row)
-        self.report.show_all()
-        self.fit_report()
+        self.steps.show_all()
+        self.report.show()
         self.view.get_vadjustment().set_value(0)
-
-    def fit_report(self, *_):
-        # Text scaling and two-line warnings change the space left for scrolling.
-        if not self.report.get_visible() or not self.steps.get_children():
-            return
-        width = self.frame.get_preferred_width().natural_width
-        minimum = self.view.get_preferred_height().minimum_height
-        chrome = self.frame.get_preferred_height_for_width(width).minimum_height - minimum
-        if self.overlay:
-            available = self.overlay.get_allocated_height() - self.revealer.get_margin_top()
-            height = available - chrome - 12
-        else:
-            height = min(385, self.available_height - chrome - 12)
-        self.view.set_max_content_height(max(minimum, height))
 
     def slide(self, opening):
         """Start from the last visible frame when a fresh copy reverses a slide."""
@@ -310,7 +479,7 @@ class Drawer:
             if t >= 1 and not opening:
                 widget.hide()
             else:
-                widget.move(self.right - max(1, round((width + 16) * self.position)), self.top)
+                widget.move(self.right - max(1, round(width * self.position)), self.top)
             if t >= 1:
                 self.animation = None
             return t < 1
@@ -320,9 +489,10 @@ class Drawer:
 
     def hide(self):
         alloy.activity(self.spinner, False)
-        # Clear the command immediately without collapsing the panel mid-slide.
-        if self.view.get_mapped():
-            self.view.set_size_request(-1, self.view.get_allocated_height())
+        self.original = ""
+        self.exact.set_expanded(False)
+        self.verify.set_active(False)
+        self.verify.hide()
         if self.overlay or self.wayland:
             self.reveal(False)
             if self.wayland and not self.revealer.get_child_revealed():
@@ -335,6 +505,7 @@ class Drawer:
     def destroy(self):
         Gtk.StyleContext.remove_provider_for_screen(self.frame.get_screen(), self.css)
         if self.overlay:
+            self.overlay.disconnect(self.resize_handler)
             self.revealer.destroy()
         else:
             self.window.destroy()

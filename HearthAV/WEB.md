@@ -30,6 +30,11 @@ timeout or unusable list. A nonmatch has unknown safety. Unavailable checks leav
 own decision in effect. No request receives an affirmative safety verdict. Keep the extension
 pinned during evaluation. The badge is transient and the extension saves no navigation log.
 
+The [local warning page](system/firefox/blocked.html) hides the original address. It explains
+how to go back and what to do if you already signed in. This example was captured locally in Firefox.
+
+![HearthAV warning page with the Go back shortcut and guidance for a sign-in or a suspected mistake](HearthAV-Firefox.png)
+
 ## Sign a test list offline
 
 Use a new private directory on a disposable signing system with OpenSSL 3. Keep the secret

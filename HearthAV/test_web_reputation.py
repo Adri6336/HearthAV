@@ -112,6 +112,8 @@ class SiteList(unittest.TestCase):
         self.assertIn("unavailable", web.summary())
         web.time.time.return_value = report["expires"]
         self.assertIn("refresh", web.summary())
+        self.assertNotIn("administrator", web.summary())
+        self.assertIn("administrator", web.summary(managed=True))
         self.assertNotIn("entries", json.loads(self.snapshot()))
 
     def test_update_guidance_when_the_existing_list_is_missing(self):

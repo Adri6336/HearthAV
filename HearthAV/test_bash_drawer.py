@@ -42,13 +42,13 @@ class DrawerMotion(unittest.TestCase):
         self.assertEqual(self.window.move.call_args, closing)
         self.assertFalse(self.tick(drawer.OPEN_MS))
         self.assertIsNone(self.panel.animation)
-        self.window.move.assert_called_with(590, 42)
+        self.window.move.assert_called_with(606, 42)
         self.window.hide.assert_not_called()
 
     def test_reduced_motion_does_not_wait_for_a_frame(self):
         with patch.object(drawer.alloy, "motion_enabled", return_value=False):
             self.panel.slide(True)
-            self.window.move.assert_called_once_with(590, 42)
+            self.window.move.assert_called_once_with(606, 42)
             self.panel.slide(False)
             self.window.hide.assert_called_once()
             self.window.add_tick_callback.assert_not_called()
@@ -61,7 +61,7 @@ class DrawerMotion(unittest.TestCase):
         self.panel.slide(True)
         with patch.object(drawer.alloy, "motion_enabled", return_value=False):
             self.assertFalse(self.tick(0))
-        self.window.move.assert_called_with(590, 42)
+        self.window.move.assert_called_with(606, 42)
         self.assertIsNone(self.panel.animation)
 
     def test_optional_layer_needs_keyboard_support_before_taking_window(self):
@@ -76,17 +76,43 @@ class DrawerMotion(unittest.TestCase):
             drawer.anchor(self.window)
             layer.init_for_window.assert_called_once_with(self.window)
             layer.set_keyboard_mode.assert_called_once_with(self.window, layer.KeyboardMode.NONE)
+            for edge in (layer.Edge.TOP, layer.Edge.RIGHT, layer.Edge.BOTTOM):
+                layer.set_anchor.assert_any_call(self.window, edge, True)
+                layer.set_margin.assert_any_call(self.window, edge, 0)
+
+    def test_safe_view_distinguishes_literal_tokens_and_hidden_characters(self):
+        value, spans = drawer.safe_view("[CR]\r\n\u202e\u200b\t\x1b<b>\u00a0")
+        self.assertEqual(value, "[CR][CR][LF]\n[BIDI U+202E][ZERO-WIDTH U+200B][TAB][ESC]<b>[NBSP]")
+        self.assertEqual([value[start:end] for start, end in spans],
+                         ["[CR]", "[LF]", "[BIDI U+202E]", "[ZERO-WIDTH U+200B]", "[TAB]", "[ESC]", "[NBSP]"])
+        self.assertEqual(spans[0][0], 4)
+
+    def test_risky_copy_requires_separate_confirmation(self):
+        panel = self.panel
+        panel.on_close, panel.copy, panel.verify = Mock(), Mock(), Mock()
+        for tier in ("T3", "T4"):
+            panel.tier = tier
+            panel.verify.get_active.return_value = False
+            panel.request_copy()
+            panel.request_copy()
+            panel.on_close.assert_not_called()
+            panel.verify.show.assert_called()
+            panel.copy.set_sensitive.assert_called_with(False)
+            panel.verify.get_active.return_value = True
+            panel.request_copy()
+            panel.on_close.assert_called_once_with(True)
+            panel.on_close.reset_mock()
 
     def test_loading_and_review_offer_both_choices_and_describe_escape(self):
         panel = self.panel
         for name in ("overlay", "on_close", "set_status", "note", "copy", "discard", "report",
-                     "view", "fit_report", "reveal", "warning"):
+                     "view", "verify", "steps", "reveal", "warning"):
             setattr(panel, name, Mock())
         panel.loading()
         panel.discard.show.assert_called_once_with()
-        self.assertIn("Escape requests the original", panel.set_status.call_args.args[1])
+        self.assertIn("Escape dismisses without copying", panel.set_status.call_args.args[1])
         panel.key(None, Mock(keyval=drawer.Gdk.KEY_Escape))
-        panel.on_close.assert_called_once_with(True)
+        panel.on_close.assert_called_once_with(False)
         panel.cleared(False)
         self.assertIn("Don’t paste", panel.warning.call_args.args[0])
         panel.note.get_text.return_value = panel.warning.call_args.args[0]
@@ -103,7 +129,7 @@ class DrawerMotion(unittest.TestCase):
 
     def test_manual_notice_has_no_copy_button_and_resets_for_next_review(self):
         panel = self.panel
-        for name in ("overlay", "on_close", "set_status", "note", "copy", "discard", "present_review"):
+        for name in ("overlay", "on_close", "set_status", "note", "copy", "discard", "verify", "present_review"):
             setattr(panel, name, Mock())
         panel.unavailable()
         panel.copy.hide.assert_called_once_with()
@@ -113,4 +139,4 @@ class DrawerMotion(unittest.TestCase):
         panel.on_close.assert_called_once_with(False)
         panel.loading()
         panel.copy.show.assert_called_once_with()
-        panel.discard.set_label.assert_called_with("Close and Discard")
+        panel.discard.set_label.assert_called_with("Discard command")

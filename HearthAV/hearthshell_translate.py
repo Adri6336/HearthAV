@@ -812,6 +812,9 @@ class _EffectBuilder:
             "command": _safe(self.command, max_len=120),
             "targets": [_safe(t, max_len=160) for t in self.targets],
             "summary": self.summary,  # Already built with _safe() on dynamic parts
+            # A pipeline can produce two separate rows in the desktop review.
+            # Keep the association even when other scanners prepend findings.
+            **({"steps": list(self.steps)} if self.steps else {}),
             "evidence": _safe(self.evidence, max_len=180),
         }
 
