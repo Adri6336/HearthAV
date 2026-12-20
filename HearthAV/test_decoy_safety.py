@@ -40,7 +40,11 @@ class DecoySafety(unittest.TestCase):
         tcp.bind.side_effect = unix.bind.side_effect = PermissionError("denied")
         mgr = self.manager(tcp, unix)
         self.assertEqual(mgr.summary()["active_listeners"], 0)
+        self.assertEqual(mgr.summary()["requested_listeners"], 2)
+        self.assertEqual(mgr.summary()["listener_status"], {"tcp": "unavailable", "unix": "unavailable"})
+        self.assertTrue(mgr.summary()["coverage_incomplete"])
         mgr.close()
+        self.assertEqual(mgr.summary()["listener_status"], {"tcp": "disabled", "unix": "disabled"})
         tcp.close.assert_called_once_with()
         unix.close.assert_called_once_with()
 
@@ -230,6 +234,8 @@ class DecoySafety(unittest.TestCase):
 
     def test_lost_watch_and_read_failure_update_live_counts(self):
         mgr = self.manager()
+        self.assertEqual(mgr.summary()["requested_listeners"], 0)
+        self.assertEqual(mgr.summary()["listener_status"], {"tcp": "disabled", "unix": "disabled"})
         self.assertFalse(mgr.summary()["coverage_incomplete"])
         wd = next(wd for wd, meta in mgr.wd_map.items() if meta["path"] == self.config)
         mgr._handle_inotify_event(wd, d.IN_IGNORED, 100)

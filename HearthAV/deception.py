@@ -1175,8 +1175,10 @@ class DeceptionManager:
         self.home = Path(home) if home is not None else _sc.HOME
         self.state_dir = Path(state_dir) if state_dir is not None else _sc.STATE
         self.engine = EvidenceEngine(sensitivity=sensitivity)
+        self.boot_service = (os.environ.get("HEARTHAV_BOOT") == "1"
+                             and self.state_dir == self.home/".local/state/hearthav")
         self.key = _ensure_host_key(self.state_dir)
-        self.manifest = provision(self.home, self.state_dir)
+        self.manifest = provision(self.home, self.state_dir, boot_service=self.boot_service)
 
         self.inotify_fd = _libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
         if self.inotify_fd < 0:
@@ -1201,7 +1203,7 @@ class DeceptionManager:
 
         # Finish writing endpoints and metadata before installing watches.
         # Monitor our final files without treating setup as a mutation.
-        self.configured_listeners = int(active_sockets) * (1 + int(bool(self.manifest.get("unix_socket"))))
+        self.listeners_requested = bool(active_sockets)
         try:
             if active_sockets:
                 self._start_active_listeners()
@@ -1260,10 +1262,9 @@ class DeceptionManager:
                     "dir_id": "meta:state",
                 })
 
-    def _start_active_listeners(self) -> None:
-        # 1. Per-host loopback TCP canary socket (prefer manifest port, fallback ephemeral)
+    def _start_tcp_listener(self) -> bool:
+        """Return whether binding selected a new loopback port."""
         s = None
-        changed = False
         try:
             s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -1278,13 +1279,16 @@ class DeceptionManager:
             self.tcp_sock = s
             if self.tcp_port != preferred:
                 self.manifest["tcp_port"] = self.tcp_port
-                changed = True
+                return True
         except OSError:
             if s is not None:
                 with suppress(OSError):
                     s.close()
+        return False
 
-        # 2. Per-host hidden Unix domain canary socket
+    def _start_active_listeners(self) -> None:
+        # The packaged boot unit restricts address families to AF_UNIX.
+        changed = not self.boot_service and self._start_tcp_listener()
         sock_path = self.manifest.get("unix_socket")
         if sock_path:
             p = Path(sock_path)
@@ -1751,16 +1755,23 @@ class DeceptionManager:
     def summary(self) -> dict:
         """Privacy-safe status summary for status.json, CLI, and GUI (zero paths/secrets)."""
         dec = self.engine.last_decision
-        listeners = int(self.tcp_sock is not None) + int(self.unix_sock is not None)
+        protocols = {"tcp": "disabled", "unix": "disabled"}
+        if self.listeners_requested:
+            protocols["tcp"] = ("unsupported" if self.boot_service else
+                                "active" if self.tcp_sock is not None else "unavailable")
+            protocols["unix"] = "active" if self.unix_sock is not None else "unavailable"
+        listeners = sum(state == "active" for state in protocols.values())
         roles = [meta["role"] for meta in self.wd_map.values()]
         return {
             "active": bool(self.wd_map or listeners),
-            "coverage_incomplete": self.watch_gap or bool(self.event_overflows) or listeners < self.configured_listeners,
+            "coverage_incomplete": self.watch_gap or bool(self.event_overflows) or "unavailable" in protocols.values(),
             "event_overflows": self.event_overflows,
             "attribution_timeouts": self.attribution_timeouts,
             "configured_decoys": len(self.manifest["decoys"]),
             "configured_zombie_credentials": len(self.manifest["zombies"]),
-            "configured_listeners": self.configured_listeners,
+            "configured_listeners": int(bool(self.manifest.get("tcp_port"))) + int(bool(self.manifest.get("unix_socket"))),
+            "requested_listeners": sum(state in ("active", "unavailable") for state in protocols.values()),
+            "listener_status": protocols,
             "managed_decoys": sum(role in ("ssh_cred", "config_cred", "doc_ransom") for role in roles),
             "zombie_credentials": roles.count("zombie_cred"),
             "armed_cold_files": len(self.armed_cold),
@@ -1789,6 +1800,7 @@ class DeceptionManager:
 
     def close(self) -> None:
         self._close_watches()
+        self.listeners_requested = False
         for attr in ("tcp_sock", "unix_sock"):
             sock = getattr(self, attr, None)
             if sock is not None:
