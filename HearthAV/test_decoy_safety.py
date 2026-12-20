@@ -398,6 +398,30 @@ class DecoySafety(unittest.TestCase):
         self.assertEqual(d.cleanup(self.state), 2)
         self.assertEqual(self.config.read_bytes(), b"user-edited")
 
+    def test_partial_endpoint_update_retries_after_restart(self):
+        tcp, unix = Mock(), Mock()
+        tcp.getsockname.return_value = ("127.0.0.1", 30001)
+        unix.bind.side_effect = PermissionError("denied")
+        write = os.pwrite
+
+        def update(fd, content, offset):
+            if b"service_endpoint" in content:
+                raise PermissionError("temporary error")
+            return write(fd, content, offset)
+
+        with patch.object(os, "pwrite", side_effect=update):
+            mgr = self.manager(tcp, unix)
+            self.assertFalse(mgr.summary()["listener_config_current"])
+            mgr.close()
+        saved = d._load_manifest(self.state, mgr.key)
+        self.assertEqual(saved["tcp_port"], 30001)
+        self.assertNotIn(b"127.0.0.1:30001", self.config.read_bytes())
+        second = self.manager(tcp, unix)
+        self.assertTrue(second.summary()["listener_config_current"])
+        second.close()
+        self.assertIn(b"127.0.0.1:30001", self.config.read_bytes())
+        self.assertEqual(d.cleanup(self.state), 3)
+
     def test_cleanup_preserves_identical_copy_and_shared_files(self):
         copy = self.config.with_name("saved")
         copy.write_bytes(self.config.read_bytes())

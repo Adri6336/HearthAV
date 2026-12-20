@@ -184,6 +184,33 @@ class SystemLifecycle(unittest.TestCase):
             self.assertTrue(status["coverage_incomplete"])
             self.assertEqual(status["managed_decoys"], 3)
 
+    def test_boot_listener_collision_preserves_config_when_home_is_read_only(self):
+        manifest = deception.provision(self.home, self.state, boot_service=True)
+        endpoint = Path(manifest["unix_socket"])
+        endpoint.write_bytes(b"unrelated")
+        unix = Mock()
+        unix.bind.side_effect = lambda path: Path(path).touch(exist_ok=False)
+        with patch.dict(os.environ, HEARTHAV_BOOT="1"), patch.object(
+                deception.socket, "socket", return_value=unix), patch.object(
+                deception, "_socket_identity", return_value=(1, 2, 3)), patch.object(
+                os, "pwrite", side_effect=PermissionError("read-only home")):
+            for _ in range(2):
+                manager = deception.DeceptionManager(Mock(), home=self.home, state_dir=self.state)
+                try:
+                    status = manager.summary()
+                    self.assertTrue(status["coverage_incomplete"])
+                    self.assertFalse(status["listener_config_current"])
+                    self.assertEqual(status["active_listeners"], 1)
+                finally:
+                    manager.close()
+                self.assertEqual(endpoint.read_bytes(), b"unrelated")
+                self.assertEqual(deception._load_manifest(self.state, manager.key), manifest)
+            endpoint.unlink()
+            manager = deception.DeceptionManager(Mock(), home=self.home, state_dir=self.state)
+            self.assertTrue(manager.summary()["listener_config_current"])
+            self.assertFalse(manager.summary()["coverage_incomplete"])
+            manager.close()
+
     def test_successful_uninstall_cleans_only_unchanged_installer_decoys(self):
         deception.provision(self.home, self.state)
         edited, = (self.home/"Documents").glob("*.pdf")

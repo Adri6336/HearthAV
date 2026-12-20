@@ -1204,6 +1204,7 @@ class DeceptionManager:
         # Finish writing endpoints and metadata before installing watches.
         # Monitor our final files without treating setup as a mutation.
         self.listeners_requested = bool(active_sockets)
+        self.listener_config_current = True
         try:
             if active_sockets:
                 self._start_active_listeners()
@@ -1319,11 +1320,14 @@ class DeceptionManager:
                     with suppress(OSError):
                         u.close()
                 _remove_socket(p, identity)
-        if changed:
-            self._sync_endpoint_in_cred_decoy()
+        # A previous endpoint change can have succeeded for only one file.
+        # Check saved digests even if this bind selected the preferred port.
+        self._sync_endpoint_in_cred_decoy(changed)
 
-    def _sync_endpoint_in_cred_decoy(self) -> None:
+    def _sync_endpoint_in_cred_decoy(self, changed: bool = True) -> None:
         port = self.manifest["tcp_port"]
+        self.listener_config_current = True
+        written = False
         for item in self.manifest.get("decoys", []):
             if item.get("role") == "config_cred":
                 content = _cred_config_content(self.key, port, self.manifest.get("unix_socket", ""))
@@ -1343,10 +1347,16 @@ class DeceptionManager:
                     os.ftruncate(fd, len(content))
                     item["ctime_ns"] = os.fstat(fd).st_ctime_ns
                     item["sha256"] = digest
+                    written = True
             except (OSError, ValueError):
-                continue
-        with suppress(OSError, ValueError):
-            _save_manifest(self.state_dir, self.key, self.manifest)
+                self.listener_config_current = False
+        # Preserve the previous endpoint when no updates could be made.
+        # Persist successful partial writes so they remain verifiable.
+        if written or (changed and self.listener_config_current):
+            try:
+                _save_manifest(self.state_dir, self.key, self.manifest)
+            except (OSError, ValueError):
+                self.listener_config_current = False
 
     def select_fds(self) -> list[int]:
         """Return non-blocking kernel FDs to include in monitor.py's select() loop."""
@@ -1764,7 +1774,8 @@ class DeceptionManager:
         roles = [meta["role"] for meta in self.wd_map.values()]
         return {
             "active": bool(self.wd_map or listeners),
-            "coverage_incomplete": self.watch_gap or bool(self.event_overflows) or "unavailable" in protocols.values(),
+            "coverage_incomplete": (self.watch_gap or bool(self.event_overflows)
+                                    or "unavailable" in protocols.values() or not self.listener_config_current),
             "event_overflows": self.event_overflows,
             "attribution_timeouts": self.attribution_timeouts,
             "configured_decoys": len(self.manifest["decoys"]),
@@ -1772,6 +1783,7 @@ class DeceptionManager:
             "configured_listeners": int(bool(self.manifest.get("tcp_port"))) + int(bool(self.manifest.get("unix_socket"))),
             "requested_listeners": sum(state in ("active", "unavailable") for state in protocols.values()),
             "listener_status": protocols,
+            "listener_config_current": self.listener_config_current,
             "managed_decoys": sum(role in ("ssh_cred", "config_cred", "doc_ransom") for role in roles),
             "zombie_credentials": roles.count("zombie_cred"),
             "armed_cold_files": len(self.armed_cold),
