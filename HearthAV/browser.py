@@ -79,6 +79,7 @@ class Browser:
         self.retry = set()
         self.iterator = None
         self.next_at = 0
+        self.normal_at = 0
         self.status = {"state": "pending", "files": 0, "gaps": 0}
 
         self.force_scan = True
@@ -89,6 +90,7 @@ class Browser:
             self.iterator = None
         self.force_scan = True
         self.next_at = 0
+        self.normal_at = 0
         # An explicit invalidation retires the previous completion stamp.
         # Do not clear known gaps until the new walk can resolve them.
         self.status = dict(state="pending", files=0, gaps=self.status["gaps"])
@@ -301,6 +303,9 @@ class Browser:
             return
         if self.status["state"] == "off":
             self.reset()
+        if not economy and self.next_at > self.normal_at:
+            # Return to the normal interval after an economy pass.
+            self.next_at = self.normal_at
         if now < self.next_at:
             return
         if self.iterator is None:
@@ -309,7 +314,8 @@ class Browser:
         for _ in range(32 if economy else 96):
             if next(self.iterator, False) is False:
                 self.iterator = None
-                self.next_at = now+(300 if economy else 60)
+                self.normal_at = now + 60
+                self.next_at = now + 300 if economy else self.normal_at
                 break
             if time.monotonic() >= until:
                 break
