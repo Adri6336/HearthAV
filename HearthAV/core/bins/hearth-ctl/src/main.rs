@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+mod delivery;
 mod vpn;
 use hearth_ipc::{self as ipc, ROOT};
 use hearth_policy::Policy;
@@ -32,20 +33,7 @@ fn admin(data: &str) -> Result<()> {
     let (buf, _) = ipc::receive(&sock, false)?;
     let text = std::str::from_utf8(&buf)?;
     if data == "delivery" && !text.starts_with("refused ") {
-        if text.len() > 1024 {
-            return Err("oversized delivery counters".into());
-        }
-        let counts = serde_json::from_str::<std::collections::BTreeMap<String, u64>>(text)?;
-        if counts.len() != 24
-            || !counts.keys().all(|k| {
-                !k.is_empty()
-                    && k.len() <= 24
-                    && k.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
-            })
-        {
-            return Err("invalid delivery counters".into());
-        }
-        println!("{}", serde_json::to_string(&counts)?);
+        println!("{}", delivery::validated(text)?);
         return Ok(());
     }
     if data == "settings" && !text.starts_with("refused ") {
