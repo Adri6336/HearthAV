@@ -340,6 +340,56 @@ class Session(Private):
         with self.assertRaises(sqlite3.ProgrammingError):
             held[0].db.execute("SELECT 1")
 
+    def test_denied_stop_handler_releases_the_unstarted_session(self):
+        for index, broken_status in ((0, False), (1, False), (1, True)):
+            error = OSError("Registration unavailable") if index else ValueError("Unsupported")
+            with self.subTest(index=index, broken_status=broken_status), ExitStack() as stack:
+                enter = stack.enter_context
+                enter(patch.object(guard, "reader_launcher", return_value=None))
+                enter(patch.object(monitor, "Monitor", side_effect=self.session))
+                register = enter(patch.object(monitor.signal, "signal", side_effect=[None] * index + [error]))
+                if broken_status:
+                    enter(patch.object(events, "save", side_effect=OSError("Status unavailable")))
+                with self.assertRaises(type(error)) as failed:
+                    monitor.serve()
+                self.assertIs(failed.exception, error)
+                self.assertEqual(register.call_count, index + 1)
+                session = self.sessions[-1]
+                session.worker.run.assert_not_called()
+                session.quick.run.assert_not_called()
+                session.checkpoint_model.assert_not_called()
+                if broken_status:
+                    session.watches.close.assert_called_once_with()
+                    self.assertEqual(str(error.__cause__), "Status unavailable")
+                else:
+                    self.stopped(session)
+                with self.assertRaises(sqlite3.ProgrammingError):
+                    session.log.db.execute("SELECT 1")
+        with closing(events.Log()) as log:
+            self.assertIsNone(log.db.execute("SELECT 1 FROM activity WHERE actor='monitor'").fetchone())
+
+    def test_service_callback_stops_startup_but_direct_run_needs_no_handlers(self):
+        registered = []
+
+        def register(sig, handler):
+            registered.append(sig)
+            if sig == monitor.signal.SIGTERM:
+                handler(sig, None)
+
+        with patch.object(guard, "reader_launcher", return_value=None), patch.object(monitor, "Monitor", self.session), \
+                patch.object(monitor.signal, "signal", side_effect=register):
+            monitor.serve()
+            stopped = self.sessions[-1]
+            self.stopped(stopped)
+            stopped.worker.run.assert_not_called()
+            stopped.quick.run.assert_not_called()
+            direct = self.session()
+            direct.run()
+            self.stopped(direct)
+            direct.worker.run.assert_called_once_with()
+            direct.quick.run.assert_called_once_with()
+        self.assertEqual(registered, [monitor.signal.SIGINT, monitor.signal.SIGTERM])
+
     def test_late_producer_keeps_history_until_its_final_operation(self):
         def build(log):
             session = self.session(log)

@@ -1259,9 +1259,12 @@ class Monitor:
                     profile_error=self.profile_error, xdg_changed=self.xdg_changed, lsm_scope=self.lsm_scope, **info)
         events.save("status.json", data)
 
-    def run(self):
+    def run(self, *, install_stop_handlers=False):
         recorded = initialized = False
         try:
+            if install_stop_handlers:
+                for sig in (signal.SIGINT, signal.SIGTERM):
+                    signal.signal(sig, lambda *_: setattr(self, "stop", True))
             self.log.record("monitor_started", "monitor", pid=os.getpid())
             recorded = True
             try:
@@ -1446,9 +1449,7 @@ def serve():
         monitor = None
         try:
             monitor = Monitor(log)
-            for sig in (signal.SIGINT, signal.SIGTERM):
-                signal.signal(sig, lambda *_: setattr(monitor, "stop", True))
-            monitor.run()
+            monitor.run(install_stop_handlers=True)
         finally:
             if monitor is not None and (monitor.worker.is_alive() or monitor.quick.is_alive()):
                 # A bounded join expired. An in-flight check may still log evidence.
