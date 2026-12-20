@@ -4,6 +4,7 @@
 //! Missing, malformed and incomplete records do not produce evidence.
 
 mod dns;
+mod profile;
 mod tcp;
 
 use crate::{identity::Actor, policy::Signal, scope::Role, slots::Slots, Flow, Stats};
@@ -16,6 +17,7 @@ const STREAM_SLOTS: usize = 1024;
 pub(super) struct Inspector {
     tcp: Slots<(Flow, bool), tcp::Stream, STREAM_SLOTS>,
     dns: dns::Cache,
+    profiles: profile::Profiles,
     next_expiry: u64,
 }
 
@@ -24,6 +26,7 @@ impl Inspector {
         if now >= self.next_expiry {
             self.next_expiry = now.saturating_add(SECOND);
             self.tcp.retain(|stream| !stream.expired(now));
+            self.profiles.expire(now);
         }
     }
 
@@ -45,7 +48,7 @@ impl Inspector {
             let stream = self
                 .tcp
                 .entry(id, &mut stats.state_evictions, tcp::Stream::default)?;
-            let observation = stream.inspect(a, s, &mut self.dns, stats);
+            let observation = stream.inspect(a, s, &mut self.dns, &mut self.profiles, stats);
             if fin {
                 self.tcp.remove(&id);
             }
@@ -67,13 +70,14 @@ impl Inspector {
     pub fn clear(&mut self) {
         self.tcp.clear();
         self.dns.clear();
+        self.profiles.clear();
         self.next_expiry = 0;
     }
 
     #[cfg(test)]
     pub fn bytes(&self) -> usize {
         // A TCP parser owns either ClientHelloTap or a non-growing prefix.
-        self.tcp.bytes() + STREAM_SLOTS * STREAM_MAX + self.dns.bytes()
+        self.tcp.bytes() + STREAM_SLOTS * STREAM_MAX + self.dns.bytes() + self.profiles.bytes()
     }
 }
 
@@ -99,7 +103,7 @@ fn encrypted_resolver(a: Actor, port: u16, host: Option<&str>) -> Option<Signal>
             )
         })
     {
-        Some(Signal::new("wall.encrypted_resolver", 22))
+        Some(Signal::ENCRYPTED_RESOLVER)
     } else {
         None
     }

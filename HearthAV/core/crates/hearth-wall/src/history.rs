@@ -171,7 +171,7 @@ mod tests {
     use super::*;
     use crate::{identity::Identity, tests::sample, Level, Mode};
 
-    const PROTOCOL: Signal = Signal::new("wall.ssh_on_web", 36);
+    const PROTOCOL: Signal = Signal::SSH_ON_WEB;
     const ENDPOINT: Signal = Signal::new("wall.cloud_metadata", 48);
 
     fn record(history: &mut History, s: &WallSample, fresh: Evidence) -> Option<Related> {

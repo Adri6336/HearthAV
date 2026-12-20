@@ -100,9 +100,9 @@ impl Timing {
         }
         stats.beacons = stats.beacons.saturating_add(1);
         if aggregate && !pair {
-            Some(Signal::new("wall.multi_destination_cadence", 35))
+            Some(Signal::MULTI_DESTINATION_CADENCE)
         } else {
-            Some(Signal::new("wall.periodic_egress", 33))
+            Some(Signal::PERIODIC_EGRESS)
         }
     }
 

@@ -85,6 +85,10 @@ pub struct Stats {
     pub malformed: u64,
     pub tls: u64,
     pub tls_server: u64,
+    /// Different client JA4 or server JA4S for a repeated attributed peer.
+    pub tls_profile_changes: u64,
+    /// Different directional KEXINIT profile for a repeated attributed peer.
+    pub ssh_profile_changes: u64,
     pub unmatched_dns: u64,
     pub ssh_kex: u64,
     pub dns: u64,

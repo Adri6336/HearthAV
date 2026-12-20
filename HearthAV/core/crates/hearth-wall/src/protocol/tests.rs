@@ -41,6 +41,10 @@ fn vector(bytes: &[u8]) -> Vec<u8> {
 }
 
 fn hello(name: &str) -> Vec<u8> {
+    hello_with_cipher(name, 1)
+}
+
+fn hello_with_cipher(name: &str, suite: u8) -> Vec<u8> {
     let mut sni = vec![0];
     sni.extend(vector(name.as_bytes()));
     let mut ext = vec![0, 0];
@@ -48,7 +52,7 @@ fn hello(name: &str) -> Vec<u8> {
     let mut body = vec![3, 3];
     body.extend([0; 32]);
     body.push(0);
-    body.extend(vector(&[0x13, 1]));
+    body.extend(vector(&[0x13, suite]));
     body.extend([1, 0]);
     body.extend(vector(&ext));
     let mut msg = vec![1, 0];
@@ -153,17 +157,24 @@ fn gaps_truncation_and_direction_are_not_joined() {
     assert!(wall.pop().is_none());
 }
 
-#[test]
-fn ordered_ssh_banner_and_kex_are_metadata_only() {
+pub(super) fn ssh_wire(client: u8, server: u8) -> Vec<u8> {
     let mut wire = b"SSH-2.0-private-build\r\n".to_vec();
     let mut packet = vec![11, 20];
     packet.extend([0u8; 16]);
-    for _ in 0..10 {
-        packet.extend([0, 0, 0, 1, b'a'])
+    for name in [
+        b'a', b'b', client, server, b'e', b'f', b'g', b'h', b'i', b'j',
+    ] {
+        packet.extend([0, 0, 0, 1, name])
     }
     packet.extend([0; 16]);
     wire.extend((packet.len() as u32).to_be_bytes());
     wire.extend(packet);
+    wire
+}
+
+#[test]
+fn ordered_ssh_banner_and_kex_are_metadata_only() {
+    let wire = ssh_wire(b'c', b'd');
     for seen_ssh in [false, true] {
         let mut wall = Engine::new(Mode::Autonomous);
         let e = event(Kind::Exec, Class::Other);
@@ -566,4 +577,99 @@ fn half_handshakes_do_not_span_exec_even_on_the_same_inode() {
     wall.event(&exec);
     send(&mut wall, &mut client, &bytes[7..], 1000);
     assert_eq!(wall.stats().tls, 0);
+}
+
+pub(super) fn server_wire(cipher: u16, extensions: &[u8]) -> Vec<u8> {
+    let mut body = vec![3, 3];
+    body.extend([0; 33]);
+    body.extend(cipher.to_be_bytes());
+    body.push(0);
+    body.extend(vector(extensions));
+    let mut handshake = vec![2, 0];
+    handshake.extend(vector(&body));
+    let mut bytes = vec![22, 3, 3];
+    bytes.extend(vector(&handshake));
+    bytes
+}
+
+#[test]
+fn profile_changes_are_directional_private_and_have_no_policy_effect() {
+    let mut wall = Engine::new(Mode::Strict);
+    wall.event(&event(Kind::Exec, Class::Other));
+    for i in 0..4 {
+        let mut s = web();
+        s.cookie += i;
+        s.ts += i * SECOND;
+        let name = if i == 0 { "client.test" } else { "other.test" };
+        let client_cipher = if i < 2 { 1 } else { 2 };
+        let server_cipher = if i < 3 { 0x1301 } else { 0x1302 };
+        send(
+            &mut wall,
+            &mut s,
+            &hello_with_cipher(name, client_cipher),
+            9,
+        );
+        s.ingress = true;
+        send(
+            &mut wall,
+            &mut s,
+            &server_wire(server_cipher, &[0, 43, 0, 2, 3, 4]),
+            15,
+        );
+        assert_eq!(wall.stats().tls_profile_changes, i.saturating_sub(1));
+        s.port = 22;
+        s.ingress = false;
+        let client = if i < 2 { b'c' } else { b'z' };
+        let server = if i < 3 { b'd' } else { b'y' };
+        let wire = ssh_wire(client, server);
+        send(&mut wall, &mut s, &wire, 15);
+        s.ingress = true;
+        send(&mut wall, &mut s, &wire, 19);
+        assert_eq!(wall.stats().ssh_profile_changes, i.saturating_sub(1));
+        assert!(wall.pop().is_none());
+    }
+}
+
+#[test]
+fn profile_changes_require_an_attributed_exec_new_socket_and_recent_matching_peer() {
+    let mut wall = Engine::new(Mode::Autonomous);
+    let mut exec = event(Kind::Exec, Class::Other);
+    for n in 0..8 {
+        let mut s = web();
+        s.ts += n * SECOND;
+        if n >= 5 {
+            s.ts += 601 * SECOND
+        }
+        s.cookie += n;
+        match n {
+            0 => (),
+            1 => wall.event(&exec),
+            2 => {
+                s.cookie -= 1;
+                s.tcp_flags = 4;
+                wall.sample(&s);
+                s.tcp_flags = 0x18;
+            }
+            3 => s.remote = Ipv4Addr::new(192, 0, 2, 11).into(),
+            4 => s.taint_flags = hearth_abi::WALL_FD_RECEIVED,
+            5 => (),
+            6 => {
+                exec.ts = s.ts;
+                wall.event(&exec);
+            }
+            _ => (),
+        }
+        send(
+            &mut wall,
+            &mut s,
+            &hello_with_cipher("client.test", if matches!(n, 1 | 6) { 2 } else { 1 }),
+            1000,
+        );
+        assert_eq!(
+            wall.stats().tls_profile_changes,
+            u64::from(n == 7),
+            "case {n}"
+        );
+    }
+    assert!(wall.pop().is_none());
 }

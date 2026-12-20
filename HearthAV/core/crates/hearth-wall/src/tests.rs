@@ -409,3 +409,25 @@ fn table_churn_reclaims_partial_streams_and_loses_no_action_capacity() {
     wall.sample(&s);
     assert_eq!(wall.pop().unwrap().level, Level::Observe);
 }
+
+#[test]
+fn root_cgroup_cannot_be_a_supervised_job() {
+    let mut wall = Engine::new(Mode::Strict);
+    for (kind, class) in [
+        (Kind::Exec, Class::MemfdExec),
+        (Kind::Open, Class::Credential),
+    ] {
+        let mut e = event(kind, class);
+        e.cgroup = 1;
+        wall.event(&e);
+    }
+    let s = WallSample {
+        cgroup: 1,
+        zone_id: 5,
+        taint_flags: MEMFD | AGENT,
+        ..sample()
+    };
+    wall.sample(&s);
+    let d = wall.pop().unwrap();
+    assert_eq!((d.level, d.proposed), (Level::Sever, Level::Sever));
+}
