@@ -240,6 +240,89 @@ def survey(scanner, home, entries, fields):
               retained_kib=idle["RssAnon"] - quiet["RssAnon"])
 
 
+class TimedScan:
+    """Forward the same descriptor once and record only elapsed time and result class."""
+    def __init__(self, engine):
+        self.engine = engine
+        self.seconds = 0.
+        self.level = "not_called"
+
+    def scan(self, fd):
+        started = time.monotonic()
+        result = self.engine.scan(fd)
+        self.seconds += time.monotonic() - started
+        self.level = result[0] if result else "clear"
+        return result
+
+
+def windows(scanner, home, entries, fields, *, latency=False):
+    """Replay survey transition windows with fresh workers in opposite orders."""
+    reference = {}
+    database = scanner.database_stamp()
+    order = [9550, 21900] if latency else [5250, 6250, 10050]
+    for reverse in ((False,) if latency else (False, True)):
+        for end in (order[::-1] if reverse else order):
+            cohort = entries[end-50:end]
+            require(len(cohort) == 50, "Incomplete window")
+            if reverse:
+                cohort = cohort[::-1]
+            base = dict(fields, end=end, reverse=reverse)
+            t = time.monotonic()
+            with scanner.Engine() as engine:
+                info = dict(engine.info)
+                require(scanner.current_definitions(info["db_time"]) and info["landlock"] >= 3,
+                        "Expected a current confined worker")
+                write(**base, kind="worker", ready=snapshot(engine.proc), engine=info,
+                      seconds=round(time.monotonic()-t, 3))
+                controls(scanner, engine, home)
+                quiet = snapshot(engine.proc)
+                for repetition in (1, 2):
+                    totals = Counter()
+                    t = time.monotonic()
+                    for position, (path, st, key) in enumerate(cohort, 1):
+                        timed = TimedScan(engine)
+                        wall = 0.
+                        try:
+                            with scanner.regular(path) as fd:
+                                require(scanner.stamp(os.fstat(fd)) == scanner.stamp(st), "Changed file")
+                                head = os.pread(fd, 32, 0)
+                        except PermissionError:
+                            outcome = None
+                            fmt = "inaccessible"
+                            levels = ["inaccessible"]
+                        else:
+                            fmt = next((label for magic, label in FORMATS if head.startswith(magic)), "other")
+                            started = time.monotonic()
+                            hits, sha, tag = scanner.inspect_file(path, timed)
+                            wall = time.monotonic() - started
+                            require(scanner.stamp(st) == tag, "Changed file")
+                            outcome = hits, sha
+                            levels = sorted({name for name, _ in hits} or {"clear"})
+                            require(set(levels) <= {"clear", "review", "match", "error", "limit"},
+                                    "Unknown verdict")
+                        require(reference.setdefault(key, outcome) == outcome, "Inconsistent result")
+                        totals.update(levels)
+                        band = bisect_right((1, 32 << 10, 256 << 10, 2 << 20, 8 << 20, 32 << 20),
+                                            st.st_size)
+                        write(**base, kind="item", repetition=repetition, position=position, format=fmt,
+                              wall_s=round(wall, 6), signature_s=round(timed.seconds, 6), signature=timed.level,
+                              band=band, levels=levels, worker=snapshot(engine.proc))
+                    write(**base, kind="pass", repetition=repetition, totals=totals,
+                          after=snapshot(engine.proc), seconds=round(time.monotonic()-t, 3))
+                controls(scanner, engine, home)
+                immediate = snapshot(engine.proc)
+                time.sleep(60)
+                idle = snapshot(engine.proc)
+                controls(scanner, engine, home)
+                require(engine.db == database == scanner.database_stamp() and engine.info == info,
+                        "Definition change")
+                write(**base, kind="end", before=quiet, immediate=immediate, idle=idle, controls_passed=9,
+                      retained_kib=idle["RssAnon"] - quiet["RssAnon"])
+    require(len(reference) == 50 * len(order), "Unexpected overlap")
+    sessions = len(order) if latency else 2 * len(order)
+    write(**fields, kind="complete", distinct=len(reference), observations=100*sessions, controls_passed=9*sessions)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--disposable-guest", action="store_true", required=True)
@@ -248,8 +331,10 @@ def main():
     task.add_argument("--limits", type=Path)
     task.add_argument("--memory", choices=("ascending", "descending"))
     task.add_argument("--survey", action="store_true")
+    task.add_argument("--windows", action="store_true")
+    task.add_argument("--latency", action="store_true")
     args = p.parse_args()
-    if args.survey and args.arm != "candidate":
+    if (args.survey or args.windows or args.latency) and args.arm != "candidate":
         p.error("The reference survey applies to the frozen candidate only")
     require(os.getuid() == os.geteuid() != 0 and os.uname().nodename == "hearth-rescueqa"
             and subprocess.check_output(["systemd-detect-virt", "--vm"]).strip() == b"kvm",
@@ -278,6 +363,8 @@ def main():
             diagnostics(scanner, entries, set(data), fields)
         elif args.survey:
             survey(scanner, home, entries, fields)
+        elif args.windows or args.latency:
+            windows(scanner, home, entries, fields, latency=args.latency)
         else:
             measure(scanner, home, entries, args.memory, fields)
 
