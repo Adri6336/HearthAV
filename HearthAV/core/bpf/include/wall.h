@@ -3,11 +3,21 @@
 // Private HearthWall data. Everything prefixed hw_ is omitted by the loader
 // unless the administrator selected the optional LSM wall plane. Never
 // publish these structures through a desktop/privileged-audit ring.
-#define HW_CAPTURE 1536
+#define HW_CAPTURE 4096
+#define HW_DATAGRAM 1536
 #define HW_FLOWS 16384
 #define HW_RULES 4096
 enum hw_mode { HW_OFF, HW_SHADOW, HW_AUTONOMOUS, HW_STRICT };
 enum hw_action { HW_THROTTLE=2, HW_DENY=3 };
+
+// Keep these private observations aligned with hearth_abi::wall. The
+// existing V2 event's six taint bits and semantics remain unchanged.
+enum hw_taint {
+    HW_TRACED=1U<<6, HW_DELETED_IMAGE=1U<<7, HW_USER_IMAGE=1U<<8,
+    HW_CREDENTIALS=1U<<9, HW_IO_WORKER=1U<<10, HW_RAW_SOCKET=1U<<11,
+    HW_FD_RECEIVED=1U<<12, HW_ANON_EXEC=1U<<13, HW_PRIVILEGE=1U<<14
+};
+TRACK(hw_taints,struct process_key,__u64,8192);
 
 // The owner is fixed at first use, not replaced on every send. Stop
 // attribution when the identity changes. A shared descriptor is not proof
@@ -15,7 +25,8 @@ enum hw_action { HW_THROTTLE=2, HW_DENY=3 };
 struct hw_identity {
     __u64 start, cgroup, lineage;
     struct file_key exe;
-    __u32 uid, pid, taint_flags, zone;
+    __u32 uid, pid;
+    __u64 taint_flags;
     __u64 cookie;
     __u64 shared;
 };
@@ -69,7 +80,7 @@ struct hw_peer {
 };
 struct hw_dir {
     __u64 packets, bytes, sampled_at;
-    __u32 captured, kind;
+    __u32 reserved, kind;
 };
 struct hw_flow {
     struct hw_dir tx, rx;

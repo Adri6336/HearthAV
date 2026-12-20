@@ -21,16 +21,16 @@ struct inode {
     unsigned int i_generation;
     struct { unsigned int val; } i_uid;
 };
-struct file { struct path f_path; struct inode *f_inode; unsigned int f_mode, f_flags; };
+struct file { struct path f_path; struct inode *f_inode; unsigned int f_mode, f_flags; void *private_data; };
 struct linux_binprm { struct file *file; };
 struct signal_struct { struct { int counter; } live; };
 struct mm_struct { struct file *exe_file; };
 struct vm_area_struct { struct file *vm_file; };
-struct cred { struct { unsigned int val; } uid; };
+struct cred { struct { unsigned int val; } uid, euid, fsuid; };
 struct fs_struct { struct path root; };
 struct task_struct {
     struct fs_struct *fs;
-    unsigned int ptrace;
+    unsigned int ptrace, flags;
     const struct cred *real_cred;
     struct mm_struct *mm;
     int pid, tgid;

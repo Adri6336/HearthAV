@@ -51,7 +51,30 @@ fn read(obj: &Object, name: &str, key: &[u8]) -> Result<Vec<u8>> {
         .ok_or_else(|| bad("missing map value"))
 }
 
-fn prepare(lsm: bool, guard: bool, observe_udp: bool, direct: bool, wall: bool) -> Result<Object> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WallPrograms {
+    Off,
+    Socket,
+    Complete,
+}
+
+impl WallPrograms {
+    fn includes(self, name: &str) -> bool {
+        match self {
+            Self::Off => false,
+            Self::Socket => !matches!(name, "wall_xdp" | "hw_neighbors" | "hw_empty"),
+            Self::Complete => true,
+        }
+    }
+}
+
+fn prepare(
+    lsm: bool,
+    guard: bool,
+    observe_udp: bool,
+    direct: bool,
+    wall: WallPrograms,
+) -> Result<Object> {
     let btf = Btf::from_vmlinux().map_err(Error::other)?;
     let mut builder = ObjectBuilder::default();
     let _types = if observe_udp && btf.type_by_name::<Func>("nft_do_chain").is_none() {
@@ -82,17 +105,15 @@ fn prepare(lsm: bool, guard: bool, observe_udp: bool, direct: bool, wall: bool) 
     if lsm && !matches!(bpf_arity, 3 | 4) {
         return Err(bad("unsupported bpf hook"));
     }
-    if !wall {
-        for mut map in open
-            .maps_mut()
-            .filter(|m| m.name().as_encoded_bytes().starts_with(b"hw_"))
-        {
+    for mut map in open.maps_mut() {
+        let name = map.name().to_str().unwrap_or("");
+        if name.starts_with("hw_") && !wall.includes(name) {
             map.set_autocreate(false).map_err(Error::other)?;
         }
     }
     for mut prog in open.progs_mut() {
         let enable = match prog.name().to_str().unwrap_or("") {
-            name if name.starts_with("wall_") => wall,
+            name if name.starts_with("wall_") => wall.includes(name),
             "guard_bpf4" => lsm && bpf_arity == 4,
             "guard_bpf3" => lsm && bpf_arity == 3,
             "udp_packet" | "udp_verdict" => lsm && observe_udp,
@@ -312,11 +333,20 @@ impl Plane {
                 || Btf::from_vmlinux()
                     .is_ok_and(|btf| btf.type_by_name::<Func>("nft_do_chain").is_some()));
         let wall = wall_mode.is_some();
-        let loaded = prepare(lsm, guard, observe_udp, observe_udp, wall);
-        let obj = match loaded {
-            Err(_) if observe_udp => prepare(lsm, guard, true, false, wall)
-                .or_else(|_| prepare(lsm, guard, false, false, wall))?,
-            other => other?,
+        let load = |programs| {
+            let loaded = prepare(lsm, guard, observe_udp, observe_udp, programs);
+            match loaded {
+                Err(_) if observe_udp => prepare(lsm, guard, true, false, programs)
+                    .or_else(|_| prepare(lsm, guard, false, false, programs)),
+                other => other,
+            }
+        };
+        let obj = if wall {
+            // A failed optional XDP verifier must not take down socket
+            // enforcement. These are fresh object loads, prior to attach.
+            load(WallPrograms::Complete).or_else(|_| load(WallPrograms::Socket))?
+        } else {
+            load(WallPrograms::Off)?
         };
         let mut anchors = Anchors::open()?;
         if guard {
@@ -1788,6 +1818,48 @@ mod tests {
             assert!(object.progs().any(|p| p.name() == program));
         }
     }
+    #[test]
+    fn private_wall_object_is_bounded_and_optional() {
+        let object = ObjectBuilder::default().open_memory(ELF).unwrap();
+        for (name, limit) in [
+            ("hw_samples", 4 * 1024 * 1024),
+            ("hw_scratch", 1),
+            ("hw_taints", 8192),
+            ("hw_rules", 4096),
+            ("hw_flows", 16384),
+            ("hw_outgoing", 8192),
+            ("hw_neighbors", 1),
+            ("hw_empty", 1024),
+        ] {
+            let map = object.maps().find(|m| m.name() == name).unwrap();
+            assert_eq!(map.max_entries(), limit, "{name}");
+            assert!(!WallPrograms::Off.includes(name));
+            assert_eq!(
+                WallPrograms::Socket.includes(name),
+                !matches!(name, "hw_neighbors" | "hw_empty")
+            );
+            assert!(WallPrograms::Complete.includes(name));
+        }
+        for name in [
+            "wall_mmap",
+            "wall_mprotect",
+            "wall_setuid",
+            "wall_receive",
+            "wall_create",
+            "wall_connect",
+            "wall_send",
+            "wall_ingress",
+            "wall_egress",
+            "wall_sockops",
+            "wall_xdp",
+        ] {
+            assert!(object.progs().any(|p| p.name() == name));
+            assert!(!WallPrograms::Off.includes(name));
+            assert_eq!(WallPrograms::Socket.includes(name), name != "wall_xdp");
+            assert!(WallPrograms::Complete.includes(name));
+        }
+    }
+
     #[test]
     fn only_reader_denials_can_cover_multiple_links() {
         for usage in [ImageUse::Grant, ImageUse::Reader] {
