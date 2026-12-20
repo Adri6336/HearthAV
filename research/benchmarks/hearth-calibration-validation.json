@@ -1,0 +1,806 @@
+{
+  "baseline": {
+    "numerics": {
+      "bayesian_posterior": {
+        "calculated": 8.75651076269652e-27,
+        "cases": 15,
+        "failed_zeros": 0,
+        "failures": 7,
+        "largest_relative_error": 1.4462570642914608e+26,
+        "reference": 6.054601895401246e-53,
+        "worst_args": [
+          -88,
+          1e-14
+        ]
+      },
+      "fisher_combined_p": {
+        "calculated": 1.1713600287669244e-15,
+        "cases": 4,
+        "failed_zeros": 0,
+        "failures": 1,
+        "largest_relative_error": 848.6781099282313,
+        "reference": 1.3785926871363842e-18,
+        "worst_args": [
+          [
+            1e-18,
+            0.03
+          ]
+        ]
+      },
+      "hypergeometric_tail_p": {
+        "calculated": 1e-15,
+        "cases": 24,
+        "failed_zeros": 5,
+        "failures": 7,
+        "largest_relative_error": 1.4243112214517844e+26,
+        "reference": 7.02093745340791e-42,
+        "worst_args": [
+          1201,
+          29,
+          60,
+          29
+        ]
+      },
+      "poisson_upper_tail_p": {
+        "calculated": 1e-15,
+        "cases": 30,
+        "failed_zeros": 0,
+        "failures": 20,
+        "largest_relative_error": 4.769883575631139e+82,
+        "reference": 2.096487228973262e-98,
+        "worst_args": [
+          0.005,
+          29
+        ]
+      }
+    },
+    "status": {
+      "before": 10.0,
+      "calibrated": null,
+      "empty_poll_callbacks": {
+        "_poll_active_sockets": 1,
+        "_poll_inotify": 1,
+        "refresh_cold_pool": 1
+      },
+      "expected": 8.5,
+      "fresh_major_count": 0,
+      "fresh_running": 0.0,
+      "fresh_signals": 0,
+      "last_decision": null,
+      "model": null,
+      "reported": 10.0
+    },
+    "time_checks": {
+      "cadence_bonus_by_origin": {
+        "5000000": 0.0,
+        "7": 0.0,
+        "98765": 0.0
+      },
+      "cooldown": [
+        {
+          "decayed_score": 34.346,
+          "emitted": false,
+          "offset": -0.0005,
+          "running_score": 11.429
+        },
+        {
+          "decayed_score": 34.346,
+          "emitted": true,
+          "offset": 0.0,
+          "running_score": 11.429
+        },
+        {
+          "decayed_score": 34.346,
+          "emitted": true,
+          "offset": 0.0005,
+          "running_score": 11.429
+        }
+      ],
+      "day": [
+        {
+          "decayed_score": 11.774,
+          "emitted": true,
+          "offset": -0.0005,
+          "running_score": 4.12
+        },
+        {
+          "decayed_score": 8.681,
+          "emitted": false,
+          "offset": 0.0,
+          "running_score": 3.192
+        },
+        {
+          "decayed_score": 8.681,
+          "emitted": false,
+          "offset": 0.0005,
+          "running_score": 3.192
+        }
+      ],
+      "five_day_idle": {
+        "first_running": 1.596,
+        "next_decayed": 6.346,
+        "next_running": 3.192
+      },
+      "interactive": [
+        {
+          "decayed_score": 15.2,
+          "emitted": true,
+          "offset": -0.0005,
+          "running_score": 4.335
+        },
+        {
+          "decayed_score": 1.8,
+          "emitted": false,
+          "offset": 0.0,
+          "running_score": 0.0
+        },
+        {
+          "decayed_score": 1.788,
+          "emitted": false,
+          "offset": 0.0005,
+          "running_score": 0.0
+        }
+      ],
+      "repeat": [
+        {
+          "decayed_score": 6.346,
+          "emitted": false,
+          "offset": -0.0005,
+          "running_score": 1.596
+        },
+        {
+          "decayed_score": 14.296,
+          "emitted": true,
+          "offset": 0.0,
+          "running_score": 3.673
+        },
+        {
+          "decayed_score": 14.296,
+          "emitted": true,
+          "offset": 0.0005,
+          "running_score": 3.673
+        }
+      ]
+    },
+    "workloads": {
+      "backup": {
+        "levels": {
+          "balanced": {
+            "cadence_events": 4,
+            "emissions": 1,
+            "legacy_above_099": 6,
+            "legacy_peak": 1.0,
+            "major_events": 6
+          },
+          "cautious": {
+            "cadence_events": 4,
+            "emissions": 1,
+            "legacy_above_099": 6,
+            "legacy_peak": 1.0,
+            "major_events": 6
+          },
+          "sensitive": {
+            "cadence_events": 4,
+            "emissions": 1,
+            "legacy_above_099": 6,
+            "legacy_peak": 1.0,
+            "major_events": 6
+          }
+        },
+        "records": 7
+      },
+      "backup_with_duplicate_notifications": {
+        "levels": {
+          "balanced": {
+            "cadence_events": 8,
+            "emissions": 1,
+            "legacy_above_099": 12,
+            "legacy_peak": 1.0,
+            "major_events": 12
+          },
+          "cautious": {
+            "cadence_events": 8,
+            "emissions": 1,
+            "legacy_above_099": 12,
+            "legacy_peak": 1.0,
+            "major_events": 12
+          },
+          "sensitive": {
+            "cadence_events": 8,
+            "emissions": 1,
+            "legacy_above_099": 12,
+            "legacy_peak": 1.0,
+            "major_events": 12
+          }
+        },
+        "records": 14
+      },
+      "backup_with_service_restart": {
+        "levels": {
+          "balanced": {
+            "cadence_events": 1,
+            "emissions": 2,
+            "legacy_above_099": 5,
+            "legacy_peak": 1.0,
+            "major_events": 5
+          },
+          "cautious": {
+            "cadence_events": 1,
+            "emissions": 2,
+            "legacy_above_099": 5,
+            "legacy_peak": 1.0,
+            "major_events": 5
+          },
+          "sensitive": {
+            "cadence_events": 1,
+            "emissions": 2,
+            "legacy_above_099": 5,
+            "legacy_peak": 1.0,
+            "major_events": 5
+          }
+        },
+        "records": 7
+      },
+      "daily_lookup": {
+        "levels": {
+          "balanced": {
+            "cadence_events": 0,
+            "emissions": 0,
+            "legacy_above_099": 0,
+            "legacy_peak": 0.012598,
+            "major_events": 0
+          },
+          "cautious": {
+            "cadence_events": 0,
+            "emissions": 0,
+            "legacy_above_099": 0,
+            "legacy_peak": 0.012598,
+            "major_events": 0
+          },
+          "sensitive": {
+            "cadence_events": 0,
+            "emissions": 0,
+            "legacy_above_099": 0,
+            "legacy_peak": 0.012598,
+            "major_events": 0
+          }
+        },
+        "records": 7
+      },
+      "duplicate_notifications": {
+        "levels": {
+          "balanced": {
+            "cadence_events": 0,
+            "emissions": 0,
+            "legacy_above_099": 0,
+            "legacy_peak": 0.741295,
+            "major_events": 0
+          },
+          "cautious": {
+            "cadence_events": 0,
+            "emissions": 0,
+            "legacy_above_099": 0,
+            "legacy_peak": 0.741295,
+            "major_events": 0
+          },
+          "sensitive": {
+            "cadence_events": 0,
+            "emissions": 0,
+            "legacy_above_099": 0,
+            "legacy_peak": 0.741295,
+            "major_events": 0
+          }
+        },
+        "records": 7
+      },
+      "interactive_search": {
+        "levels": {
+          "balanced": {
+            "cadence_events": 0,
+            "emissions": 1,
+            "legacy_above_099": 3,
+            "legacy_peak": 1.0,
+            "major_events": 3
+          },
+          "cautious": {
+            "cadence_events": 0,
+            "emissions": 1,
+            "legacy_above_099": 3,
+            "legacy_peak": 1.0,
+            "major_events": 3
+          },
+          "sensitive": {
+            "cadence_events": 0,
+            "emissions": 1,
+            "legacy_above_099": 3,
+            "legacy_peak": 1.0,
+            "major_events": 3
+          }
+        },
+        "records": 5
+      },
+      "irregular_index": {
+        "levels": {
+          "balanced": {
+            "cadence_events": 0,
+            "emissions": 1,
+            "legacy_above_099": 7,
+            "legacy_peak": 1.0,
+            "major_events": 7
+          },
+          "cautious": {
+            "cadence_events": 0,
+            "emissions": 1,
+            "legacy_above_099": 7,
+            "legacy_peak": 1.0,
+            "major_events": 7
+          },
+          "sensitive": {
+            "cadence_events": 0,
+            "emissions": 1,
+            "legacy_above_099": 7,
+            "legacy_peak": 1.0,
+            "major_events": 7
+          }
+        },
+        "records": 8
+      },
+      "no_selected_document": {
+        "levels": {
+          "balanced": {
+            "cadence_events": 0,
+            "emissions": 0,
+            "legacy_above_099": 0,
+            "legacy_peak": null,
+            "major_events": 0
+          },
+          "cautious": {
+            "cadence_events": 0,
+            "emissions": 0,
+            "legacy_above_099": 0,
+            "legacy_peak": null,
+            "major_events": 0
+          },
+          "sensitive": {
+            "cadence_events": 0,
+            "emissions": 0,
+            "legacy_above_099": 0,
+            "legacy_peak": null,
+            "major_events": 0
+          }
+        },
+        "records": 0
+      },
+      "periodic_index": {
+        "levels": {
+          "balanced": {
+            "cadence_events": 5,
+            "emissions": 1,
+            "legacy_above_099": 7,
+            "legacy_peak": 1.0,
+            "major_events": 7
+          },
+          "cautious": {
+            "cadence_events": 5,
+            "emissions": 1,
+            "legacy_above_099": 7,
+            "legacy_peak": 1.0,
+            "major_events": 7
+          },
+          "sensitive": {
+            "cadence_events": 5,
+            "emissions": 1,
+            "legacy_above_099": 7,
+            "legacy_peak": 1.0,
+            "major_events": 7
+          }
+        },
+        "records": 8
+      }
+    }
+  },
+  "candidate": {
+    "numerics": {
+      "bayesian_posterior": {
+        "calculated": 5.449141705861041e-38,
+        "cases": 15,
+        "failed_zeros": 0,
+        "failures": 0,
+        "largest_relative_error": 4.7899686374314265e-15,
+        "reference": 5.449141705861067e-38,
+        "worst_args": [
+          -88,
+          0.9
+        ]
+      },
+      "fisher_combined_p": {
+        "calculated": 1.378592687136386e-18,
+        "cases": 4,
+        "failed_zeros": 0,
+        "failures": 0,
+        "largest_relative_error": 1.3970260849038608e-15,
+        "reference": 1.3785926871363842e-18,
+        "worst_args": [
+          [
+            1e-18,
+            0.03
+          ]
+        ]
+      },
+      "hypergeometric_tail_p": {
+        "cases": 24,
+        "failed_zeros": 0,
+        "failures": 0,
+        "largest_relative_error": 0.0
+      },
+      "poisson_upper_tail_p": {
+        "calculated": 2.0964872289733242e-98,
+        "cases": 30,
+        "failed_zeros": 0,
+        "failures": 0,
+        "largest_relative_error": 2.975093658186309e-14,
+        "reference": 2.096487228973262e-98,
+        "worst_args": [
+          0.005,
+          29
+        ]
+      }
+    },
+    "status": {
+      "before": 10.0,
+      "calibrated": false,
+      "empty_poll_callbacks": {
+        "_poll_active_sockets": 1,
+        "_poll_inotify": 1,
+        "refresh_cold_pool": 1
+      },
+      "expected": 8.5,
+      "fresh_major_count": 0,
+      "fresh_running": 0.0,
+      "fresh_signals": 0,
+      "last_decision": 10.0,
+      "model": "heuristic",
+      "reported": 8.5
+    },
+    "time_checks": {
+      "cadence_bonus_by_origin": {
+        "5000000": 2.755849,
+        "7": 2.755849,
+        "98765": 2.755849
+      },
+      "cooldown": [
+        {
+          "decayed_score": 34.346,
+          "emitted": false,
+          "offset": -0.0005,
+          "running_score": 11.429
+        },
+        {
+          "decayed_score": 34.346,
+          "emitted": true,
+          "offset": 0.0,
+          "running_score": 11.429
+        },
+        {
+          "decayed_score": 34.346,
+          "emitted": true,
+          "offset": 0.0005,
+          "running_score": 11.429
+        }
+      ],
+      "day": [
+        {
+          "decayed_score": 11.774,
+          "emitted": true,
+          "offset": -0.0005,
+          "running_score": 4.12
+        },
+        {
+          "decayed_score": 8.681,
+          "emitted": false,
+          "offset": 0.0,
+          "running_score": 3.192
+        },
+        {
+          "decayed_score": 8.681,
+          "emitted": false,
+          "offset": 0.0005,
+          "running_score": 3.192
+        }
+      ],
+      "five_day_idle": {
+        "first_running": 1.596,
+        "next_decayed": 6.346,
+        "next_running": 3.192
+      },
+      "interactive": [
+        {
+          "decayed_score": 15.2,
+          "emitted": true,
+          "offset": -0.0005,
+          "running_score": 4.335
+        },
+        {
+          "decayed_score": 1.8,
+          "emitted": false,
+          "offset": 0.0,
+          "running_score": 0.0
+        },
+        {
+          "decayed_score": 1.788,
+          "emitted": false,
+          "offset": 0.0005,
+          "running_score": 0.0
+        }
+      ],
+      "repeat": [
+        {
+          "decayed_score": 6.346,
+          "emitted": false,
+          "offset": -0.0005,
+          "running_score": 1.596
+        },
+        {
+          "decayed_score": 14.296,
+          "emitted": true,
+          "offset": 0.0,
+          "running_score": 3.673
+        },
+        {
+          "decayed_score": 14.296,
+          "emitted": true,
+          "offset": 0.0005,
+          "running_score": 3.673
+        }
+      ]
+    },
+    "workloads": {
+      "backup": {
+        "levels": {
+          "balanced": {
+            "cadence_events": 4,
+            "emissions": 1,
+            "legacy_above_099": 6,
+            "legacy_peak": 1.0,
+            "major_events": 6
+          },
+          "cautious": {
+            "cadence_events": 4,
+            "emissions": 1,
+            "legacy_above_099": 6,
+            "legacy_peak": 1.0,
+            "major_events": 6
+          },
+          "sensitive": {
+            "cadence_events": 4,
+            "emissions": 1,
+            "legacy_above_099": 6,
+            "legacy_peak": 1.0,
+            "major_events": 6
+          }
+        },
+        "records": 7
+      },
+      "backup_with_duplicate_notifications": {
+        "levels": {
+          "balanced": {
+            "cadence_events": 8,
+            "emissions": 1,
+            "legacy_above_099": 12,
+            "legacy_peak": 1.0,
+            "major_events": 12
+          },
+          "cautious": {
+            "cadence_events": 8,
+            "emissions": 1,
+            "legacy_above_099": 12,
+            "legacy_peak": 1.0,
+            "major_events": 12
+          },
+          "sensitive": {
+            "cadence_events": 8,
+            "emissions": 1,
+            "legacy_above_099": 12,
+            "legacy_peak": 1.0,
+            "major_events": 12
+          }
+        },
+        "records": 14
+      },
+      "backup_with_service_restart": {
+        "levels": {
+          "balanced": {
+            "cadence_events": 1,
+            "emissions": 2,
+            "legacy_above_099": 5,
+            "legacy_peak": 1.0,
+            "major_events": 5
+          },
+          "cautious": {
+            "cadence_events": 1,
+            "emissions": 2,
+            "legacy_above_099": 5,
+            "legacy_peak": 1.0,
+            "major_events": 5
+          },
+          "sensitive": {
+            "cadence_events": 1,
+            "emissions": 2,
+            "legacy_above_099": 5,
+            "legacy_peak": 1.0,
+            "major_events": 5
+          }
+        },
+        "records": 7
+      },
+      "daily_lookup": {
+        "levels": {
+          "balanced": {
+            "cadence_events": 0,
+            "emissions": 0,
+            "legacy_above_099": 0,
+            "legacy_peak": 0.012598,
+            "major_events": 0
+          },
+          "cautious": {
+            "cadence_events": 0,
+            "emissions": 0,
+            "legacy_above_099": 0,
+            "legacy_peak": 0.012598,
+            "major_events": 0
+          },
+          "sensitive": {
+            "cadence_events": 0,
+            "emissions": 0,
+            "legacy_above_099": 0,
+            "legacy_peak": 0.012598,
+            "major_events": 0
+          }
+        },
+        "records": 7
+      },
+      "duplicate_notifications": {
+        "levels": {
+          "balanced": {
+            "cadence_events": 0,
+            "emissions": 0,
+            "legacy_above_099": 0,
+            "legacy_peak": 0.741295,
+            "major_events": 0
+          },
+          "cautious": {
+            "cadence_events": 0,
+            "emissions": 0,
+            "legacy_above_099": 0,
+            "legacy_peak": 0.741295,
+            "major_events": 0
+          },
+          "sensitive": {
+            "cadence_events": 0,
+            "emissions": 0,
+            "legacy_above_099": 0,
+            "legacy_peak": 0.741295,
+            "major_events": 0
+          }
+        },
+        "records": 7
+      },
+      "interactive_search": {
+        "levels": {
+          "balanced": {
+            "cadence_events": 0,
+            "emissions": 1,
+            "legacy_above_099": 3,
+            "legacy_peak": 1.0,
+            "major_events": 3
+          },
+          "cautious": {
+            "cadence_events": 0,
+            "emissions": 1,
+            "legacy_above_099": 3,
+            "legacy_peak": 1.0,
+            "major_events": 3
+          },
+          "sensitive": {
+            "cadence_events": 0,
+            "emissions": 1,
+            "legacy_above_099": 3,
+            "legacy_peak": 1.0,
+            "major_events": 3
+          }
+        },
+        "records": 5
+      },
+      "irregular_index": {
+        "levels": {
+          "balanced": {
+            "cadence_events": 0,
+            "emissions": 1,
+            "legacy_above_099": 7,
+            "legacy_peak": 1.0,
+            "major_events": 7
+          },
+          "cautious": {
+            "cadence_events": 0,
+            "emissions": 1,
+            "legacy_above_099": 7,
+            "legacy_peak": 1.0,
+            "major_events": 7
+          },
+          "sensitive": {
+            "cadence_events": 0,
+            "emissions": 1,
+            "legacy_above_099": 7,
+            "legacy_peak": 1.0,
+            "major_events": 7
+          }
+        },
+        "records": 8
+      },
+      "no_selected_document": {
+        "levels": {
+          "balanced": {
+            "cadence_events": 0,
+            "emissions": 0,
+            "legacy_above_099": 0,
+            "legacy_peak": null,
+            "major_events": 0
+          },
+          "cautious": {
+            "cadence_events": 0,
+            "emissions": 0,
+            "legacy_above_099": 0,
+            "legacy_peak": null,
+            "major_events": 0
+          },
+          "sensitive": {
+            "cadence_events": 0,
+            "emissions": 0,
+            "legacy_above_099": 0,
+            "legacy_peak": null,
+            "major_events": 0
+          }
+        },
+        "records": 0
+      },
+      "periodic_index": {
+        "levels": {
+          "balanced": {
+            "cadence_events": 5,
+            "emissions": 1,
+            "legacy_above_099": 7,
+            "legacy_peak": 1.0,
+            "major_events": 7
+          },
+          "cautious": {
+            "cadence_events": 5,
+            "emissions": 1,
+            "legacy_above_099": 7,
+            "legacy_peak": 1.0,
+            "major_events": 7
+          },
+          "sensitive": {
+            "cadence_events": 5,
+            "emissions": 1,
+            "legacy_above_099": 7,
+            "legacy_peak": 1.0,
+            "major_events": 7
+          }
+        },
+        "records": 8
+      }
+    }
+  },
+  "comparison": {
+    "changed_pairs": 0,
+    "event_pairs": 189,
+    "lost_emissions": 0
+  },
+  "levels": [
+    "sensitive",
+    "balanced",
+    "cautious"
+  ],
+  "partition": "validation",
+  "relative_tolerance": 1e-11
+}
