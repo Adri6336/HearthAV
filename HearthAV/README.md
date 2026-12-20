@@ -1,8 +1,8 @@
 # Getting started with HearthAV
 
-**HearthAV 4.1 preview (`4.1.0~rc2~dev6.4`)** is for a test computer or virtual machine you can reset. If you're running the 4.0, dev6.1, dev6.2 or dev6.3 system package, use the separate [system upgrade instructions](#installation-and-rebuild).
+**HearthAV 4.1 preview (`4.1.0~rc2~dev6.4.1`)** is for a test computer or virtual machine you can reset. If you're running the 4.0, dev6.1, dev6.2, dev6.3 or dev6.4 system package, use the separate [system upgrade instructions](#installation-and-rebuild).
 
-[Verify the signed preview](VERIFY.md) before installing. This build updates the scanner and GNOME extension and preselects stronger protection. It keeps the GTK startup fix identified in the [source audit](../research/reports/hearth-audit.md). If you [rebuild locally](VERIFY.md#build-the-release-files), keep the new installer’s SHA-256 alongside the Git revision.
+[Verify the signed preview](VERIFY.md) before installing. It keeps the GTK startup fix identified in the [source audit](../research/reports/hearth-audit.md). If you [rebuild locally](VERIFY.md#build-the-release-files), keep the new installer’s SHA-256 alongside the Git revision.
 
 ## Set up the app
 
@@ -13,6 +13,10 @@ On supported Intel and AMD PCs, **Unified protection** adds a system service tha
 On a new native setup, review the preselected options before continuing. **Enhanced monitoring** increases sensitivity and frequency at the cost of more power. **Bash inspector** checks copied shell commands locally on x86-64. Two independent scans must agree before HearthAV can quarantine an eligible download or pause a matching app for about five seconds. The program can continue afterward. Clear either option to decline it. See [defaults, limits and recovery](PROTECTION.md#when-hearthav-can-act).
 
 You can cancel before setup starts. Once you continue, it downloads the software it needs, prepares a scanner for this computer and checks it with harmless test files. If that test fails, setup leaves the previous app in place. Linux may keep software or updates it already installed.
+
+On a fresh install, guided setup plays [Orbit](system/orbit.wav) once when the scanner passes and setup finishes without warnings. The single-account system installer waits for its startup and health checks to pass. The full 5.83-second First Light chime continues if you immediately open HearthAV or close setup. **Silent** mutes it. Updates and manual scanner tests keep their usual feedback.
+
+To reproduce the chime from the [score](sound_design/orbit.py) with NumPy and SciPy, run `python3 sound_design/orbit.py /tmp/orbit.wav` from this directory. These dependencies are only for sound design.
 
 ## Tested Linux systems
 
@@ -269,9 +273,9 @@ systemctl --user status hearthav-notify.service
 ## Installation and rebuild
 
 <details>
-<summary>4.1 preview system package and upgrades from 4.0, dev6.1, dev6.2 or dev6.3 on Pop!_OS</summary>
+<summary>4.1 preview system package and upgrades from 4.0, dev6.1, dev6.2, dev6.3 or dev6.4 on Pop!_OS</summary>
 
-These steps are for the **single-account system package**. For a new desktop installation, use [guided setup](#set-up-the-app). To upgrade an existing 4.0, dev6.1, dev6.2 or dev6.3 system package, use the checksum-based installer below in the `HearthAV/` directory of a freshly extracted [verified archive](VERIFY.md). Keep the supplied native helpers beside the installer. It checks them against the package before asking for administrator access.
+These steps are for the **single-account system package**. For a new desktop installation, use [guided setup](#set-up-the-app). To upgrade an existing 4.0, dev6.1, dev6.2, dev6.3 or dev6.4 system package, use the checksum-based installer below in the `HearthAV/` directory of a freshly extracted [verified archive](VERIFY.md). Keep the supplied native helpers beside the installer. It checks them against the package before asking for administrator access.
 
 **Test the upgrade on a disposable clone first.** Check the monitor, saved settings and quarantine after reboot on your own configuration. Back up your private state and review [settings migration](PROTECTION.md#if-hearthav-cannot-verify-settings) before starting.
 
@@ -288,9 +292,9 @@ sudo apt install clamav clamav-freshclam libclamav12 python3 python3-gi gir1.2-g
 For configurations beyond the tested VM, trial installation on a disposable clone first. Obtain a trusted copy of the entire release, verify its provenance and compare the archive and package hashes to the release checksums through a trusted channel. A checksum included alongside a download cannot authenticate the publisher. From the extracted HearthAV directory inspect the package and run the unprivileged checks.
 
 ~~~sh
-sha256sum hearthav_4.1.0~rc2~dev6.4_amd64.deb
-dpkg-deb --info hearthav_4.1.0~rc2~dev6.4_amd64.deb
-dpkg-deb --contents hearthav_4.1.0~rc2~dev6.4_amd64.deb
+sha256sum hearthav_4.1.0~rc2~dev6.4.1_amd64.deb
+dpkg-deb --info hearthav_4.1.0~rc2~dev6.4.1_amd64.deb
+dpkg-deb --contents hearthav_4.1.0~rc2~dev6.4.1_amd64.deb
 ./tests.py
 ./test_audit.py
 ./test_decisions.py
@@ -319,7 +323,7 @@ Close any old HearthAV windows and pause client connections. Preserve a private 
 /usr/bin/hearthav audit security
 ~~~
 
-The installer provisions locked accounts named hearthav-verify and hearthav-shield. The optional shield stays off until administrator activation. The installer recognizes configured 2.0.0, 2.0.1, 2.1.0, 2.1.1, 2.2.0, 2.2.1, 3.0.0 and 4.0.0 packages as well as the dev5.2, dev6.0, dev6.1, dev6.2 and dev6.3 candidates. An earlier incident may remain visible after recovery. Check the current guard result and journal. The status command reports pending checks and returns 2 during the initial service check window, typically 30 seconds.
+The installer provisions locked accounts named hearthav-verify and hearthav-shield. The optional shield stays off until administrator activation. The installer recognizes configured 2.0.0, 2.0.1, 2.1.0, 2.1.1, 2.2.0, 2.2.1, 3.0.0 and 4.0.0 packages as well as the dev5.2, dev6.0, dev6.1, dev6.2, dev6.3 and dev6.4 candidates. An earlier incident may remain visible after recovery. Check the current guard result and journal. The status command reports pending checks and returns 2 during the initial service check window, typically 30 seconds.
 
 A recognized v1 user service is disabled and stopped. The old service and desktop files get a .v1-disabled suffix. The existing command link is redirected to the root-owned launcher. The old application directory remains dormant. Update clients to use /usr/bin/hearthav directly. Unrecognized or conflicting files stop migration. The installer checks service status and waits up to three additional minutes for a healthy monitor. Check the journal and coverage after the first reboot. A failed install can leave a partial state.
 
@@ -344,7 +348,7 @@ cd "$work/HearthAV" || exit 1
 ./build-shield.sh
 python3 -I -B package.py
 ./hearthav --version
-dpkg-deb --info hearthav_4.1.0~rc2~dev6.4_amd64.deb
+dpkg-deb --info hearthav_4.1.0~rc2~dev6.4.1_amd64.deb
 ./test_security.py
 ~~~
 

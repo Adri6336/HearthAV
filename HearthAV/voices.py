@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Desktop audio only. No audio dependencies in the scanner or the boot image."""
+"""Desktop and setup audio. No audio dependencies in the scanner."""
+import hashlib
 import io
 import math
 import os
@@ -15,6 +16,11 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 BUNDLE = HERE / ("voices.zip" if HERE == Path("/usr/lib/hearthav") else "system/voices.zip")
+# The installer alone carries the long First Light score. Keep it out of
+# the notification banks, manual scanner tests and the desktop preview list.
+ORBIT = HERE / "system/orbit.wav"
+ORBIT_BYTES = 514252
+ORBIT_SHA256 = "5c1f6ddd73c7e558901bf59f3754d41afd1f370274ef922efc3e4899be02d8d7"
 CHOICE = Path.home()/".config/hearthav/sound"
 BANKS = {"light": "First Light  ·  Vocal synth", "alloy": "Polished Alloy  ·  Chrome", "off": "Silent"}
 CUES = {
@@ -134,7 +140,14 @@ def _emit(cue, preview, callback):
         bank = selected()
         if bank == "off":
             return
-        data = audio(bank, cue)
+        install = cue == "install-ready"
+        if install:
+            with ORBIT.open("rb") as stream:
+                data = stream.read(ORBIT_BYTES + 1)
+            if len(data) != ORBIT_BYTES or hashlib.sha256(data).hexdigest() != ORBIT_SHA256:
+                return
+        else:
+            data = audio(bank, cue)
         level = 1 + ALERTS.index(cue) if cue in ALERTS else 0
         env = {k: os.environ[k] for k in ("HOME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
                if k in os.environ}
@@ -157,11 +170,15 @@ def _emit(cue, preview, callback):
                 if preview:
                     preview.started = time.monotonic()
             try:
-                proc.communicate(data, timeout=6)
+                # Allow time to open and drain the audio device around Orbit's 5.83 s.
+                started = time.monotonic()
+                proc.communicate(data, timeout=10 if install else 6)
                 if proc.returncode == 0:
                     ok = True
                     return
-                if proc.returncode < 0:
+                # Retry immediate device-open failures only. A late failure
+                # may have already sounded the first notes of the installation.
+                if proc.returncode < 0 or (install and time.monotonic() - started >= .5):
                     return
             finally:
                 if proc.poll() is None:
@@ -178,10 +195,13 @@ def _emit(cue, preview, callback):
 
 
 def play(cue, *, preview=False, callback=None):
-    if cue in CUES and os.geteuid() != 0:
+    install = cue == "install-ready" and not preview
+    if (cue in CUES or install) and os.geteuid() != 0:
         handle = Preview() if preview else None
         try:
-            threading.Thread(target=_emit, args=(cue, handle, callback), daemon=True).start()
+            # Setup may close or launch the desktop as soon as the success page
+            # appears. Keep its temporary files alive until the player drains.
+            threading.Thread(target=_emit, args=(cue, handle, callback), daemon=not install).start()
         except (OSError, RuntimeError):
             # Audio is optional. The preview caller handles an absent player.
             return None

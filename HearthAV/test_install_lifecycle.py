@@ -105,6 +105,24 @@ class SystemLifecycle(unittest.TestCase):
                 step.side_effect = None
         installer.activate.assert_not_called()
 
+    def test_orbit_only_after_a_new_system_install_passes_health_checks(self):
+        self.os_run.return_value.returncode = 0
+        ready = dict(healthy=True, unit_checks_pending=False, manifest="fixture")
+        with patch.object(installer.time, "sleep"), patch.object(guard, "health") as health, \
+                patch.object(installer.voices, "play") as play:
+            health.return_value = dict(ready, unit_checks_pending=True)
+            with self.assertRaisesRegex(ValueError, "Health checks"):
+                self.install()
+            play.assert_not_called()
+
+            health.return_value = ready
+            self.install()
+            play.assert_called_once_with("install-ready")
+            play.reset_mock()
+            installer.version_of.return_value = "4.1.0~rc2~dev6.4"
+            self.install()
+            play.assert_not_called()
+
     def test_provision_after_package_and_before_activation(self):
         def stage(_):
             self.assertFalse(self.decoys())
