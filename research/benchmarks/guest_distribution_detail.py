@@ -9,6 +9,7 @@ provide a JSON array of path hashes from the frozen trial's finding rows.
 No paths, file contents, or dynamic diagnostic text are reported.
 """
 import argparse
+import codecs
 from collections import Counter
 import hashlib
 import json
@@ -17,6 +18,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 
@@ -38,6 +40,9 @@ def category(reason):
         "archive:decoder_unavailable", "archive:invalid_header", "budget:max_total_extracted",
         "file:read_capped", "file:size_mismatch", "engine:max_stage1_budget", "engine:max_stage3_views",
         "engine:max_extracted_views", "engine:recovered_views_capped", "engine:recovered_bytes_capped",
+        "archive:tar_end_unverified", "archive:tar_header_checksum", "archive:tar_trailing_data",
+        "archive:tar_member_truncated", "archive:tar_entries_capped", "archive:ar_bad_header_magic",
+        "archive:ar_bad_size", "archive:ar_member_truncated", "archive:ar_record_truncated",
     }:
         return key
     for kind in ("zip", "tar", "cpio", "ar"):
@@ -46,12 +51,62 @@ def category(reason):
     return "other"
 
 
+FORMATS = ((b"\x1f\x8b", "gzip"), (b"\xfd7zXZ", "xz"), (b"BZh", "bzip2"),
+           (b"!<arch>\n", "ar"), (b"PK\x03\x04", "zip"), (b"\x7fELF", "elf"),
+           (b"\x89PNG", "png"), (b"\xff\xd8\xff", "jpeg"), (b"\x28\xb5\x2f\xfd", "zstd"),
+           (b"\xde\x12\x04\x95", "gettext"), (b"\x95\x04\x12\xde", "gettext"),
+           (b"SQLite format 3\x00", "sqlite"), (b"\x00\x01\x00\x00", "ttf"), (b"OTTO", "otf"),
+           (b"%PDF-", "pdf"), (b"070701", "cpio"), (b"070702", "cpio"))
+
+
+def tar_control(head):
+    """Categorize only header evidence, never extract members or decode a path for output."""
+    def header(data):
+        try:
+            tarfile.TarInfo.frombuf(data, "utf-8", "replace")
+        except tarfile.HeaderError:
+            return False
+        return True
+
+    if header(head[:512]):
+        return "standard_initial"
+    seen = False
+    for token in re.finditer(rb"ustar[\x00 ]", head):
+        start = token.start() - 257
+        if 0 <= start <= len(head) - 512:
+            seen = True
+            if header(head[start:start+512]):
+                return "standard_embedded"
+    return "unconfirmed_marker" if seen else "none_in_sample"
+
+
+def content_class(path, head):
+    """Coarse text controls only. Never return a name or any input bytes."""
+    suffix = path.suffix.lower()
+    if suffix not in {".desktop", ".xml", ".js", ".json", ".md", ".html", ".txt", ".po",
+                      ".mo", ".qm", ".ini", ".py", ".ts", ".css", ".properties", ".svg", ".csv"}:
+        suffix = "other"
+    if b"\0" in head:
+        result = "has_nul"
+    else:
+        try:
+            text = codecs.getincrementaldecoder("utf-8")().decode(head, final=False)
+        except UnicodeError:
+            result = "non_utf8"
+        else:
+            result = "utf8_text" if all(c >= " " or c in "\n\r\t\f" for c in text) else "utf8_control"
+    return suffix + "/" + result
+
+
 def diagnostics(scanner, entries, wanted, fields):
     import hearthprobe
     import inspection
     observed = set()
     categories = Counter()
     overlaps = Counter()
+    outer = Counter()
+    controls = Counter()
+    content = Counter()
     for path, st, key in entries:
         if key.hex() not in wanted:
             continue
@@ -67,8 +122,15 @@ def diagnostics(scanner, entries, wanted, fields):
         observed.add(key)
         categories.update(labels)
         overlaps["+".join(labels)] += 1
+        group = next((name for magic, name in FORMATS if head.startswith(magic)), "other")
+        if "archive:tar_member_truncated" in labels:
+            controls[group + "/" + tar_control(head)] += 1
+            content[content_class(path, head)] += 1
+        for label in labels:
+            outer[group + "/" + label] += 1
     require(len(observed) == len(wanted), "Missing requested paths")
-    write(**fields, kind="limits", repeated=len(observed), categories=categories, overlaps=overlaps)
+    write(**fields, kind="limits", repeated=len(observed), categories=categories, overlaps=overlaps,
+          outer=outer, header_control=controls, content=content)
 
 
 def measure(scanner, home, entries, order, fields):
