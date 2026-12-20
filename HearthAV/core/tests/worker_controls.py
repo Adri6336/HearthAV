@@ -46,23 +46,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("worker", type=Path, help="Freshly built hearth-scan-worker")
     parser.add_argument("--per-group", type=int, default=150)
+    parser.add_argument("--replication", action="store_true", help="Measure a third disjoint block too.")
     args = parser.parse_args()
     if not os.geteuid() or args.per_group < 1 or not __debug__:
         parser.error("Run unprivileged, with assertions enabled and a positive group size.")
     worker = args.worker.resolve(strict=True)
     with tempfile.TemporaryDirectory() as work:
         release.worker_test(worker, Path(work))
-    first = list(audit_controls.packages(scanner, args.per_group))
-    seen = {row[-1] for row in first}
-    second = [row for row in audit_controls.packages(scanner, 2 * args.per_group) if row[-1] not in seen]
-    if len(first) != len(second):
-        raise RuntimeError("Unexpected duplication or package inventory drift")
+    names = ("first", "holdout", "replication") if args.replication else ("first", "holdout")
+    samples = list(audit_controls.blocks(scanner, args.per_group, len(names)))
     client, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
     with client, child, subprocess.Popen([worker], stdin=child, env={"RAYON_NUM_THREADS": "1"}) as process:
         child.close()
         client.settimeout(5)
         try:
-            results = {"first": measure(client, first), "holdout": measure(client, second)}
+            results = {name: measure(client, sample) for name, sample in zip(names, samples, strict=True)}
         finally:
             process.kill()
             process.wait(timeout=5)
