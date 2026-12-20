@@ -2,6 +2,8 @@
 
 HearthGate checks direct Linux execution requests in directories an administrator selects for enrolled accounts. It starts **off**. Test `shadow` in a disposable guest before enabling `enforce`. A gate refusal affects one execution attempt. It leaves the file untouched. All [existing kernel and firewall controls](UNIFIED.md) still apply, including any stricter guarded launch and interpreter policy.
 
+See [the integrated setup and validation guide](HEARTH-DEFENSES.md) to evaluate HearthGate alongside HearthWall.
+
 ## Desktop setup
 
 From the account to protect, preview `sh HearthAV-Setup.run --check --unified --gate shadow` using a matching build of [desktop setup](README.md). Its single scope is the existing `~/Downloads` directory. Both the home and Downloads must belong to the user, be real directories and prevent group or other writes. Omit `--check` to review the installation prompts. Rerun unified setup with `--gate enforce` or `--gate off` to change the mode. Let setup maintain its own receipt and configuration files.

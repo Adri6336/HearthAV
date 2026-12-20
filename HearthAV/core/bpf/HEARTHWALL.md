@@ -11,6 +11,8 @@ HearthWall uses the same embedded CO-RE object and daemon as the HearthAV file, 
 
 The daemon limits Strict to a confirmed managed Strict or Lockdown firewall with retained coverage. **Strict Ethernet filtering is host-wide on attached interfaces**, including traffic for system services and forwarded traffic. XDP runs before socket assignment. It cannot establish the user or process. Existing LSM denials, nftables, conntrack and ordinary kernel transport handling remain in force in all modes.
 
+For the [combined setup and administrator commands](../../HEARTH-DEFENSES.md), build the matching desktop and core. The [analysis engine](../crates/hearth-wall/README.md) describes how observations turn into recommendations.
+
 ## Attribution and privacy
 
 * The LSM records the first observed client connect or eligible send in kernel socket storage. A TCP send on an unrecognized accepted connection does not establish ownership. The socket UID and enrolled account must match. The process key includes its leader's boot-time start, PID, executable device, inode and generation, and cgroup. Only a current binding of that cgroup establishes a supervised job.

@@ -4,6 +4,8 @@ HearthAV checks downloads and other files for possible threats. It tells you wha
 
 **HearthAV 4.1 preview · dev6.3** is for disposable test systems. [Download the guided installer](HearthAV-Setup.run) and [verify its signed checksums](HearthAV/VERIFY.md) before opening it. This build includes the updated desktop, full-height Bash inspector and the fix for the [earlier GTK startup check](research/reports/hearth-audit.md).
 
+**Building from this branch?** The dev6.4 sources add [HearthWall network controls and HearthGate launch checks](HearthAV/HEARTH-DEFENSES.md) to the unified engine. Both are opt-in. Build a matching installer for a test guest. The signed dev6.3 download above predates these features.
+
 Already running the 4.0, dev6.1 or dev6.2 system package? Follow the [system upgrade instructions](HearthAV/README.md#installation-and-rebuild). The guided installer keeps system installations separate.
 
 The [Ar Lorg Dóchais interface](HearthAV/DESIGN-AUDIT.md) is shown below. The [earlier audit](research/reports/preview-audit.md) and [VM and release checks](research/reports/vm-lifecycle.md) cover earlier candidates.
