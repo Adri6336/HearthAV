@@ -386,7 +386,7 @@ class OnDemand(ExitStack):
             else:
                 self._installed()
         if (self.full is None and notify.MANAGED and guard.managed_generation() is None
-                and options["auto_quarantine"]):
+                and options["auto_quarantine"] and not options["pause_process"]):
             factory = None
             if scanner.daily_candidate(sha, reason):
                 factory = scanner.DailyEngine
@@ -405,7 +405,7 @@ class OnDemand(ExitStack):
                 if self.daily and self.daily.supports(sha, reason):
                     hits, actual, tag = scanner.inspect_file(path, self.daily)
                     if (tag and actual == sha and ("match", reason) in hits
-                            and not any(level in ("error", "limit") for level, _ in hits)):
+                            and not scanner.incomplete(hits)):
                         candidate = hits, actual, tag
             except (ValueError, OSError, RuntimeError):
                 # A narrow verifier cannot establish cleanliness or authorize
@@ -439,13 +439,13 @@ def handle(log, engine, ident, *, current=None):
         engine, (hits, actual, tag), current = engine.inspect(original, options)
     else:
         hits, actual, tag = scanner.inspect_file(path, engine)
-    if not -3600 <= time.time() - engine.info["db_time"] < scanner.STALE:
+    if not scanner.current_definitions(engine.info.get("db_time")):
         raise ValueError("Stale definitions")
     if (
         not tag
         or actual != sha
         or ("match", reason) not in hits
-        or any(level in ("error", "limit") for level, _ in hits)
+        or scanner.incomplete(hits)
     ):
         raise ValueError("Independent scan did not confirm this exact signature")
     identity, native = binding(path, sha)
@@ -457,6 +457,8 @@ def handle(log, engine, ident, *, current=None):
         confirm_scan(db, ident, sha, tag, engine)
         if current:
             current()
+        if not scanner.current_definitions(engine.info.get("db_time")):
+            raise ValueError("Stale definitions")
 
     pause = options["pause_process"] and native
     with log.lock, log.db as db:
@@ -691,7 +693,7 @@ def warm(read_fd, write_fd):
                 raise DefinitionsChanged("Independent definitions changed")
             if engine.info["database"] != status.get("database"):
                 raise ValueError("Independent and monitor definition versions differ")
-            if not -3600 <= time.time() - engine.info["db_time"] < scanner.STALE:
+            if not scanner.current_definitions(engine.info.get("db_time")):
                 raise ValueError("Expired definitions")
             if engine.sock.fileno() < 0 or engine.proc.poll() is not None:
                 raise ValueError("Independent engine exited")

@@ -328,39 +328,40 @@ class Responses(unittest.TestCase):
             pause.assert_not_called()
         self.assertTrue(self.path.exists())
 
-    def test_daily_engine_eligible_with_pause_process(self):
-        now = int(time.time())
-        self.config.update(pause_process=True, auto_quarantine=True)
-        p.save(self.config, self.log)
-        with self.log.db:
-            self.log.db.execute("UPDATE responses SET policy=?", (r.ledger.digest(self.config),))
-        class FakeDaily:
-            info = {"db_time": now, "database": 42}
-            db = ("stable",)
-            proc = SimpleNamespace(poll=lambda: None)
-            sock = SimpleNamespace(fileno=lambda: 5)
-            supports = lambda self_, sha, reason: True
-            current = lambda self_: None
-            scan = lambda self_, fd: ("match", self.rule)
-            __enter__ = lambda self_: self_
-            __exit__ = lambda *a: None
-        fake_daily = FakeDaily()
-        health = dict(healthy=True, unit_checks_pending=False, checked_at=now)
-        monitor_status = dict(pid=123, updated=now, engine="1.5.5", db_time=now, database=42,
-                              protections=self.config, audit=dict(valid=True))
-        with patch.object(notify, "MANAGED", True), \
-             patch.object(notify, "load", return_value=monitor_status), \
-             patch.object(guard, "health", return_value=health), \
-             patch.object(guard, "verify", return_value=dict(ok=True, manifest="ok")), \
-             patch.object(guard, "managed_generation", return_value=None), \
-             patch.object(scanner, "database_stamp", return_value=("stable",)), \
-             patch.object(scanner, "daily_candidate", return_value=True), \
-             patch.object(scanner, "DailyEngine", return_value=fake_daily) as daily_cls, \
-             patch.object(scanner, "Engine", side_effect=AssertionError("Should use DailyEngine")):
-            with r.OnDemand() as od:
-                r.handle(self.log, od, self.ident)
-            daily_cls.assert_called_once()
-        self.assertFalse(self.path.exists())
+    def test_incomplete_independent_result_prevents_actions(self):
+        path, ident = self.queue_native(True)
+        sha = scanner.hashlib.sha256(path.read_bytes()).hexdigest()
+        for gap in (("error", "I/O"), ("limit", "limit"), ("review", "Result / incomplete: coverage")):
+            hits = [("match", self.rule), gap]
+            with self.subTest(gap=gap), patch.object(scanner, "inspect_file",
+                     return_value=(hits, sha, scanner.stamp(path.stat()))), \
+                 patch.object(r, "pause_matching", return_value=nullcontext(0)) as pause, \
+                 self.assertRaisesRegex(ValueError, "Independent scan"):
+                r.handle(self.log, self.engine, ident)
+            pause.assert_not_called()
+            self.assertTrue(path.exists())
+        self.assertEqual(r.pending(self.log, r.LIMIT), [ident])
+
+    def test_expiry_during_verification_and_vault_preparation(self):
+        original = r.confirm
+        for failure_at in (1, 2):
+            count = 0
+            self.engine.info["db_time"] = time.time()
+
+            def expire(*args):
+                nonlocal count
+                original(*args)
+                count += 1
+                if count == failure_at:
+                    self.engine.info["db_time"] = 0
+
+            with self.subTest(failure_at=failure_at), patch.object(r, "confirm", side_effect=expire), \
+                 self.assertRaisesRegex(ValueError, "Stale definitions"):
+                r.handle(self.log, self.engine, self.ident)
+            self.assertEqual(count, failure_at)
+            self.assertTrue(self.path.exists())
+            self.assertEqual(list(vault.items()), [])
+            self.assertTrue(self.log.integrity()["valid"])
 
     @contextmanager
     def fake_images(self, count=1, fail_resume=False):
