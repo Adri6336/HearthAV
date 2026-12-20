@@ -126,3 +126,86 @@ probe import. No throughput or production signature-cost claim follows.
 
 Freeze the same generator, policy and study endpoints for holdout.
 No candidate changes or tuning have occurred.
+
+## Holdout and aggregate evidence
+
+At `c361b89` the held-out projects returned **34/36** files without
+findings or reported gaps. The 15-slide and 25-slide PPTX files
+reported the same `coverage.archive_directory` limit as discovery.
+There were no other limits, errors or warnings. Every policy call in
+both partitions reached the descriptor reader and observer once.
+Reversing order changed no outcomes. Each partition was also repeated
+in a fresh process. All recorded fields other than timing matched.
+
+| Partition | Distinct files | No finding or gap | Reviews | Matches | Files with gaps | Errors | Real signature calls |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Discovery | 36 | 35 | 0 | 0 | 1 | 0 | 0 |
+| Holdout | 36 | 34 | 0 | 0 | 2 | 0 | 0 |
+
+The static policy reported no warning or gap for the 64 examples
+outside PPTX. Five of eight PPTX examples also completed without a gap.
+The three remaining files all had a ZIP directory limit. The zero match
+column is expected with the stub. It provides no signature-efficacy
+evidence. A lack of reported gaps does not prove every byte received
+every conceivable content check.
+
+| Affected project | Slides | File bytes | ZIP entries | Desktop metadata | Extended metadata |
+| --- | ---: | ---: | ---: | --- | --- |
+| Discovery | 22 | 22,432 | 53 | Limit | Complete |
+| Holdout | 15 | 16,297 | 39 | Limit | Complete |
+| Holdout | 25 | 24,966 | 59 | Limit | Complete |
+
+After opening holdout I repeated the same diagnostic on its four PPTX
+documents. All four had complete, unflagged extended inventory results
+and no findings from `scanner.inspect_static(..., offline=True)`.
+A fresh private LibreOffice conversion produced 3, 7, 15 and 25 pages
+as expected. Poppler extracted nonempty text from every page. These
+checks compare Python paths. They do not boot an offline environment.
+
+Holdout setup took 253.43 ms, followed by 490.68 and 488.54 ms for the
+forward and reverse passes. Fresh-process repetition measured 194.17,
+418.46 and 412.85 ms respectively. The policy source fingerprint was
+`5f09d72d4b66940b7e39a824279d355b3a20e9c3080fff1caec5af3f12fee849`
+in both partitions. The fingerprints cover scanner, inspection and
+HearthProbe Python sources. Other dependencies may differ across hosts.
+
+**Recommendation.** Preserve explicit partial results. Evaluate the
+desktop inventory budget separately from payload and scanner coverage.
+Use ordinary presentations as ongoing conformance controls. Any future
+candidate should demonstrate bounded memory, file reads and elapsed
+time on representative devices while retaining complete metadata checks
+and named limits wherever coverage remains incomplete. This study did
+not change the policy or select a new threshold. Size and topic were
+deliberately varied together. There is no attributable causal effect
+for either variable and no population frequency estimate.
+
+## Reproduction and staged use
+
+From the checkout root on an ordinary Linux account, the
+[benchmark](../benchmarks/hearth_documents.py) needs only the Python
+standard library and a trusted local source tree. The external readers
+above were separate checks. `--validate-only` never imports HearthAV.
+Different compression library versions can yield different bytes.
+
+```sh
+set -eu
+for part in discovery holdout
+do
+  python3 -IBS research/benchmarks/hearth_documents.py --partition "$part" --validate-only
+  python3 -IBS research/benchmarks/hearth_documents.py --partition "$part" --source HearthAV
+done
+```
+
+For an independently provisioned, trusted test stage, pass the
+application directory or its repository root as `--source`. Adding
+`--signatures` explicitly starts that source's native worker and uses
+its configured definitions. Use the private test stage only. Check the
+worker hash, definition freshness, signature call counts, policy hash
+and input digest before comparing results. The harness checks that
+the definition file stamps remain unchanged. No staged worker or host
+antivirus was used for the measurements in this report.
+
+```sh
+python3 -IBS research/benchmarks/hearth_documents.py --partition holdout \
+  --source "$TRUSTED_TEST_STAGE" --signatures
+```
