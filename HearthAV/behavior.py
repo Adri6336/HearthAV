@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Defensive observations only. No process intervention or collection of raw arguments."""
-from collections import OrderedDict, deque, namedtuple
+from collections import Counter, OrderedDict, namedtuple
 import ctypes
 import adaptive
 import inspection
@@ -30,9 +30,11 @@ class Changes:
     def __init__(self, emit):
         self.emit = emit
         self.threshold = 30
-        self.recent = deque(maxlen=300)
+        self.recent = OrderedDict()
         self.last = -100
         self.fast = OrderedDict()
+        self.added_suffixes = Counter()
+        self.removed_suffixes = Counter()
         self.last_fast = {}
         self.slow_window = 120
         self.slow_threshold = 45
@@ -44,48 +46,58 @@ class Changes:
             self.emit("review", path.parent, reason)
             self.last_fast[reason] = now
 
-    def remember(self, path, now, extension):
-        self.fast[path] = (now, extension)
+    def expire_fast(self):
+        _, (_, suffix, counts) = self.fast.popitem(last=False)
+        counts[suffix] -= 1
+        if not counts[suffix]:
+            del counts[suffix]
+
+    def remember(self, path, now, suffix, counts):
+        # Added suffixes exclude document types. A given path can only
+        # belong to one of these counters during its lifetime.
+        if path not in self.fast:
+            counts[suffix] += 1
+        self.fast[path] = (now, suffix, counts)
         self.fast.move_to_end(path)
         if len(self.fast) > 128:
-            self.fast.popitem(last=False)
+            self.expire_fast()
+
+    @staticmethod
+    def remember_document(history, path, now, window, capacity):
+        # Retain the latest timestamp for each distinct path. Repeated saves
+        # must not evict other documents from the same time window.
+        while history and not 0 <= now - next(iter(history.values())) <= window:
+            history.popitem(last=False)
+        history[path] = now
+        history.move_to_end(path)
+        if len(history) > capacity:
+            history.popitem(last=False)
 
     def record(self, path, now, mask=0):
         suffix = path.suffix.lower()
         if mask & (MOVED_TO | CLOSE_WRITE | MOVED_FROM | DELETE):
             while self.fast and now - next(iter(self.fast.values()))[0] > 2:
-                self.fast.popitem(last=False)
-            if (mask & (MOVED_TO | CLOSE_WRITE) and suffix and suffix not in DOCUMENTS | ROUTINE
+                self.expire_fast()
+            if (mask & (MOVED_TO | CLOSE_WRITE) and suffix
+                    and suffix not in DOCUMENTS and suffix not in ROUTINE
                     and path.with_suffix("").suffix.lower() in DOCUMENTS):
-                self.remember(path, now, suffix)
-                if sum(ext == suffix for _, ext in self.fast.values()) >= 4:
+                self.remember(path, now, suffix, self.added_suffixes)
+                if self.added_suffixes[suffix] >= 4:
                     self.warn(inspection.EXTENSION_RUSH, path, now)
             elif mask & (MOVED_FROM | DELETE) and suffix in DOCUMENTS:
-                self.remember(path, now, None)
-                removed = [p for p, (_, ext) in self.fast.items() if ext is None]
-                if len(removed) >= 8 and len({p.suffix.lower() for p in removed}) >= 2:
+                self.remember(path, now, suffix, self.removed_suffixes)
+                if len(self.removed_suffixes) >= 2 and sum(self.removed_suffixes.values()) >= 8:
                     self.warn(inspection.DESTRUCTIVE_RUSH, path, now)
         if suffix not in DOCUMENTS:
             return
-        self.recent.append((now, path))
-        while self.recent and now-self.recent[0][0] > 10:
-            self.recent.popleft()
-        if now-self.last > 60 and len({p for _, p in self.recent}) >= self.threshold:
+        self.remember_document(self.recent, path, now, 10, 300)
+        if now-self.last > 60 and len(self.recent) >= self.threshold:
             self.emit("review", path.parent,
                       f"At least {self.threshold} documents changed, moved or disappeared in 10 seconds. "
                       "Check for unexpected bulk changes.")
             self.last = now
         if not mask or mask & (MOVED_TO | CLOSE_WRITE | MOVED_FROM | DELETE):
-            while self.slow:
-                oldest = next(iter(self.slow.values()))
-                if now - oldest > self.slow_window or now < oldest:
-                    self.slow.popitem(last=False)
-                else:
-                    break
-            self.slow[path] = now
-            self.slow.move_to_end(path)
-            if len(self.slow) > 512:
-                self.slow.popitem(last=False)
+            self.remember_document(self.slow, path, now, self.slow_window, 512)
             if now - self.last_slow > self.slow_window and len(self.slow) >= self.slow_threshold:
                 self.emit("review", path.parent, inspection.SLOW_RANSOMWARE)
                 self.last_slow = now
