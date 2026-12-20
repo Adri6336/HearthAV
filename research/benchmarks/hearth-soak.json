@@ -1,0 +1,1011 @@
+{
+  "method": "Two concurrent private synthetic inboxes per pair. Soak runs used a 600 s idle phase then one arrival per second for one hour at the default 900 s folder check interval. Trace runs used a deliberately short 0.5 s folder check to exercise overlaps. Times in ms are nearest ranks.",
+  "scope": "Instrumented local monitor and inert signatures. This measures ledger arrival and scan completion, not containment, network response, power consumption or novel threat recall. Duplicate checks remain failures regardless of correct signatures.",
+  "harness": "audit_monitor.py",
+  "trials": [
+    {
+      "pair": "soak-a",
+      "revision": "259828d058734bf44a7abdc4a25718d23d794c19",
+      "result": "failed_early_strict_assertion",
+      "files": 3600,
+      "interval_ms": 1000,
+      "extra_checks": 1,
+      "unique_match_names": 225,
+      "recorded_match_names": 225,
+      "evidence": "Only the sampled progress and final assertion survived. No latency distribution or trace was reconstructed.",
+      "idle_seconds": 600,
+      "observations": 72,
+      "ready": {
+        "phase": "ready",
+        "since_ready_s": 0.0,
+        "driver": {
+          "cpu_s": 0.63,
+          "rss_kib": 30216
+        },
+        "worker": {
+          "cpu_s": 12.11,
+          "rss_kib": 984656
+        },
+        "generation": 1,
+        "arrivals": 0,
+        "checked": 0,
+        "matches": 0,
+        "drops": 0,
+        "lost": 0,
+        "watch_errors": 0,
+        "pending": 0
+      },
+      "drained": {
+        "phase": "drained",
+        "since_ready_s": 4203.679,
+        "driver": {
+          "cpu_s": 18.89,
+          "rss_kib": 34440
+        },
+        "worker": {
+          "cpu_s": 52.68,
+          "rss_kib": 984784
+        },
+        "generation": 1,
+        "arrivals": 3600,
+        "checked": 3601,
+        "matches": 225,
+        "drops": 0,
+        "lost": 0,
+        "watch_errors": 0,
+        "pending": 0
+      },
+      "end_of_idle": {
+        "phase": "idle",
+        "since_ready_s": 600.028,
+        "driver": {
+          "cpu_s": 1.45,
+          "rss_kib": 30216
+        },
+        "worker": {
+          "cpu_s": 12.11,
+          "rss_kib": 984656
+        },
+        "generation": 1,
+        "arrivals": 0,
+        "checked": 0,
+        "matches": 0,
+        "drops": 0,
+        "lost": 0,
+        "watch_errors": 0,
+        "pending": 0
+      }
+    },
+    {
+      "pair": "soak-a",
+      "revision": "79f9b2d96feeb58045edcd935613f2946d60f564",
+      "result": "failed_early_strict_assertion",
+      "files": 3600,
+      "interval_ms": 1000,
+      "extra_checks": 1,
+      "unique_match_names": 225,
+      "recorded_match_names": 225,
+      "evidence": "Only the sampled progress and final assertion survived. No latency distribution or trace was reconstructed.",
+      "idle_seconds": 600,
+      "observations": 72,
+      "ready": {
+        "phase": "ready",
+        "since_ready_s": 0.0,
+        "driver": {
+          "cpu_s": 0.62,
+          "rss_kib": 29548
+        },
+        "worker": {
+          "cpu_s": 12.11,
+          "rss_kib": 984276
+        },
+        "generation": 1,
+        "arrivals": 0,
+        "checked": 0,
+        "matches": 0,
+        "drops": 0,
+        "lost": 0,
+        "watch_errors": 0,
+        "pending": 0
+      },
+      "drained": {
+        "phase": "drained",
+        "since_ready_s": 4203.714,
+        "driver": {
+          "cpu_s": 17.94,
+          "rss_kib": 34028
+        },
+        "worker": {
+          "cpu_s": 52.3,
+          "rss_kib": 984660
+        },
+        "generation": 1,
+        "arrivals": 3600,
+        "checked": 3601,
+        "matches": 225,
+        "drops": 0,
+        "lost": 0,
+        "watch_errors": 0,
+        "pending": 0
+      },
+      "end_of_idle": {
+        "phase": "idle",
+        "since_ready_s": 600.059,
+        "driver": {
+          "cpu_s": 1.47,
+          "rss_kib": 29548
+        },
+        "worker": {
+          "cpu_s": 12.11,
+          "rss_kib": 984276
+        },
+        "generation": 1,
+        "arrivals": 0,
+        "checked": 0,
+        "matches": 0,
+        "drops": 0,
+        "lost": 0,
+        "watch_errors": 0,
+        "pending": 0
+      }
+    },
+    {
+      "pair": "trace-a",
+      "revision": "259828d058734bf44a7abdc4a25718d23d794c19",
+      "repeat_match_counts": 5,
+      "result": "failed_repeat_check",
+      "children": {
+        "cpu_s": 33.275,
+        "peak_rss_kib": 984416
+      },
+      "corpus_sha256": "86aca67201960b757f61e22afad88bd52cc9085200909a887a777a0065ad746e",
+      "directory_reviews": 2,
+      "distinct_checked": 1024,
+      "driver": {
+        "cpu_s": 5.34,
+        "peak_rss_kib": 31948
+      },
+      "elapsed_s": 41.266,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "extra_checks": 77,
+      "files": 1024,
+      "files_per_s": 24.81,
+      "full_check_ms": {
+        "100": 34.331,
+        "50": 18.082,
+        "95": 21.836
+      },
+      "interval_ms": 40,
+      "ledger": {
+        "match": 64,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 30.591,
+        "50": 14.565,
+        "95": 23.289
+      },
+      "ready_s": 18.243,
+      "scan": {
+        "checked": 1101,
+        "match": 69
+      },
+      "submissions": {
+        "live": 1024,
+        "sweep": 77
+      },
+      "sweep_seconds": 0.5,
+      "recheck_order": {
+        "live start sweep end start end": 77
+      },
+      "idle_seconds": 0,
+      "observations": 2,
+      "ready": {
+        "arrivals": 0,
+        "checked": 0,
+        "driver": {
+          "cpu_s": 0.71,
+          "rss_kib": 29476
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 0,
+        "pending": 0,
+        "phase": "ready",
+        "since_ready_s": 0.0,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 18.06,
+          "rss_kib": 984288
+        }
+      },
+      "drained": {
+        "arrivals": 1024,
+        "checked": 1101,
+        "driver": {
+          "cpu_s": 5.27,
+          "rss_kib": 31268
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 64,
+        "pending": 0,
+        "phase": "drained",
+        "since_ready_s": 41.286,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 32.82,
+          "rss_kib": 984416
+        }
+      }
+    },
+    {
+      "pair": "trace-a",
+      "revision": "79f9b2d96feeb58045edcd935613f2946d60f564",
+      "repeat_match_counts": 3,
+      "result": "failed_repeat_check",
+      "children": {
+        "cpu_s": 33.092,
+        "peak_rss_kib": 984624
+      },
+      "corpus_sha256": "86aca67201960b757f61e22afad88bd52cc9085200909a887a777a0065ad746e",
+      "directory_reviews": 2,
+      "distinct_checked": 1024,
+      "driver": {
+        "cpu_s": 5.351,
+        "peak_rss_kib": 32000
+      },
+      "elapsed_s": 41.261,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "extra_checks": 71,
+      "files": 1024,
+      "files_per_s": 24.82,
+      "full_check_ms": {
+        "100": 37.451,
+        "50": 18.735,
+        "95": 23.016
+      },
+      "interval_ms": 40,
+      "ledger": {
+        "match": 64,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 32.099,
+        "50": 22.116,
+        "95": 29.279
+      },
+      "ready_s": 18.03,
+      "scan": {
+        "checked": 1095,
+        "match": 67
+      },
+      "submissions": {
+        "live": 1024,
+        "sweep": 72
+      },
+      "sweep_seconds": 0.5,
+      "recheck_order": {
+        "live start sweep end start end": 71
+      },
+      "idle_seconds": 0,
+      "observations": 2,
+      "ready": {
+        "arrivals": 0,
+        "checked": 0,
+        "driver": {
+          "cpu_s": 0.85,
+          "rss_kib": 30196
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 0,
+        "pending": 0,
+        "phase": "ready",
+        "since_ready_s": 0.0,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 17.89,
+          "rss_kib": 984228
+        }
+      },
+      "drained": {
+        "arrivals": 1024,
+        "checked": 1095,
+        "driver": {
+          "cpu_s": 5.3,
+          "rss_kib": 31604
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 64,
+        "pending": 0,
+        "phase": "drained",
+        "since_ready_s": 41.289,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 32.72,
+          "rss_kib": 984624
+        }
+      }
+    },
+    {
+      "pair": "trace-b",
+      "revision": "259828d058734bf44a7abdc4a25718d23d794c19",
+      "repeat_match_counts": 3,
+      "result": "failed_repeat_check",
+      "children": {
+        "cpu_s": 31.08,
+        "peak_rss_kib": 984748
+      },
+      "corpus_sha256": "86aca67201960b757f61e22afad88bd52cc9085200909a887a777a0065ad746e",
+      "directory_reviews": 2,
+      "distinct_checked": 1024,
+      "driver": {
+        "cpu_s": 5.34,
+        "peak_rss_kib": 32052
+      },
+      "elapsed_s": 41.301,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "extra_checks": 72,
+      "files": 1024,
+      "files_per_s": 24.79,
+      "full_check_ms": {
+        "100": 36.437,
+        "50": 16.527,
+        "95": 22.051
+      },
+      "interval_ms": 40,
+      "ledger": {
+        "match": 64,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 32.073,
+        "50": 16.137,
+        "95": 25.93
+      },
+      "ready_s": 16.36,
+      "scan": {
+        "checked": 1096,
+        "match": 67
+      },
+      "submissions": {
+        "live": 1024,
+        "sweep": 73
+      },
+      "sweep_seconds": 0.5,
+      "recheck_order": {
+        "live start sweep end start end": 72
+      },
+      "idle_seconds": 0,
+      "observations": 2,
+      "ready": {
+        "arrivals": 0,
+        "checked": 0,
+        "driver": {
+          "cpu_s": 0.65,
+          "rss_kib": 29296
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 0,
+        "pending": 0,
+        "phase": "ready",
+        "since_ready_s": 0.0,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 16.32,
+          "rss_kib": 984596
+        }
+      },
+      "drained": {
+        "arrivals": 1024,
+        "checked": 1096,
+        "driver": {
+          "cpu_s": 5.29,
+          "rss_kib": 31088
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 64,
+        "pending": 0,
+        "phase": "drained",
+        "since_ready_s": 41.324,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 30.7,
+          "rss_kib": 984748
+        }
+      }
+    },
+    {
+      "pair": "trace-b",
+      "revision": "3a0a37c9be28ed48de20fb68b8aae1a6e1cf0cf8",
+      "repeat_match_counts": 0,
+      "result": "passed",
+      "children": {
+        "cpu_s": 29.666,
+        "peak_rss_kib": 984388
+      },
+      "corpus_sha256": "86aca67201960b757f61e22afad88bd52cc9085200909a887a777a0065ad746e",
+      "directory_reviews": 2,
+      "distinct_checked": 1024,
+      "driver": {
+        "cpu_s": 5.238,
+        "peak_rss_kib": 34040
+      },
+      "elapsed_s": 41.315,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "extra_checks": 0,
+      "files": 1024,
+      "files_per_s": 24.78,
+      "full_check_ms": {
+        "100": 35.329,
+        "50": 16.114,
+        "95": 21.845
+      },
+      "interval_ms": 40,
+      "ledger": {
+        "match": 64,
+        "review": 2
+      },
+      "ledger_match_ms": {
+        "100": 24.768,
+        "50": 15.787,
+        "95": 23.762
+      },
+      "ready_s": 15.936,
+      "scan": {
+        "checked": 1024,
+        "match": 64
+      },
+      "submissions": {
+        "live": 1024,
+        "sweep": 76
+      },
+      "sweep_seconds": 0.5,
+      "recheck_order": {},
+      "idle_seconds": 0,
+      "observations": 2,
+      "ready": {
+        "arrivals": 0,
+        "checked": 0,
+        "driver": {
+          "cpu_s": 0.79,
+          "rss_kib": 30728
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 0,
+        "pending": 0,
+        "phase": "ready",
+        "since_ready_s": 0.0,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 15.88,
+          "rss_kib": 984132
+        }
+      },
+      "drained": {
+        "arrivals": 1024,
+        "checked": 1024,
+        "driver": {
+          "cpu_s": 5.18,
+          "rss_kib": 31368
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 64,
+        "pending": 0,
+        "phase": "drained",
+        "since_ready_s": 41.34,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 29.28,
+          "rss_kib": 984388
+        }
+      }
+    },
+    {
+      "pair": "soak-b",
+      "revision": "259828d058734bf44a7abdc4a25718d23d794c19",
+      "repeat_match_counts": 0,
+      "result": "failed_repeat_check",
+      "children": {
+        "cpu_s": 59.547,
+        "peak_rss_kib": 984452
+      },
+      "corpus_sha256": "f8f6afdd8c6f09cb018d583402e704642e9018cddafa3cd63f7bd1e49dc5af5a",
+      "directory_reviews": 1,
+      "distinct_checked": 3600,
+      "driver": {
+        "cpu_s": 20.749,
+        "peak_rss_kib": 36452
+      },
+      "elapsed_s": 3602.851,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "extra_checks": 2,
+      "files": 3600,
+      "files_per_s": 1.0,
+      "full_check_ms": {
+        "100": 49.425,
+        "50": 20.982,
+        "95": 31.789
+      },
+      "interval_ms": 1000,
+      "ledger": {
+        "match": 225,
+        "review": 1
+      },
+      "ledger_match_ms": {
+        "100": 34.891,
+        "50": 21.099,
+        "95": 30.069
+      },
+      "ready_s": 15.58,
+      "scan": {
+        "checked": 3602,
+        "match": 225
+      },
+      "submissions": {
+        "live": 3600,
+        "sweep": 2
+      },
+      "sweep_seconds": 900,
+      "recheck_order": {
+        "live start sweep end start end": 2
+      },
+      "idle_seconds": 600,
+      "observations": 72,
+      "ready": {
+        "arrivals": 0,
+        "checked": 0,
+        "driver": {
+          "cpu_s": 0.83,
+          "rss_kib": 29748
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 0,
+        "pending": 0,
+        "phase": "ready",
+        "since_ready_s": 0.0,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 15.54,
+          "rss_kib": 984324
+        }
+      },
+      "drained": {
+        "arrivals": 3600,
+        "checked": 3602,
+        "driver": {
+          "cpu_s": 20.61,
+          "rss_kib": 36160
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 225,
+        "pending": 0,
+        "phase": "drained",
+        "since_ready_s": 4203.891,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 59.13,
+          "rss_kib": 984324
+        }
+      },
+      "end_of_idle": {
+        "arrivals": 0,
+        "checked": 0,
+        "driver": {
+          "cpu_s": 1.68,
+          "rss_kib": 29748
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 0,
+        "pending": 0,
+        "phase": "idle",
+        "since_ready_s": 600.059,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 15.54,
+          "rss_kib": 984324
+        }
+      }
+    },
+    {
+      "pair": "soak-b",
+      "revision": "3a0a37c9be28ed48de20fb68b8aae1a6e1cf0cf8",
+      "repeat_match_counts": 0,
+      "result": "passed",
+      "children": {
+        "cpu_s": 59.216,
+        "peak_rss_kib": 984308
+      },
+      "corpus_sha256": "f8f6afdd8c6f09cb018d583402e704642e9018cddafa3cd63f7bd1e49dc5af5a",
+      "directory_reviews": 1,
+      "distinct_checked": 3600,
+      "driver": {
+        "cpu_s": 20.13,
+        "peak_rss_kib": 36800
+      },
+      "elapsed_s": 3602.863,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "extra_checks": 0,
+      "files": 3600,
+      "files_per_s": 1.0,
+      "full_check_ms": {
+        "100": 54.801,
+        "50": 15.076,
+        "95": 27.305
+      },
+      "interval_ms": 1000,
+      "ledger": {
+        "match": 225,
+        "review": 1
+      },
+      "ledger_match_ms": {
+        "100": 29.091,
+        "50": 14.394,
+        "95": 22.968
+      },
+      "ready_s": 15.634,
+      "scan": {
+        "checked": 3600,
+        "match": 225
+      },
+      "submissions": {
+        "live": 3600,
+        "sweep": 2
+      },
+      "sweep_seconds": 900,
+      "recheck_order": {},
+      "idle_seconds": 600,
+      "observations": 72,
+      "ready": {
+        "arrivals": 0,
+        "checked": 0,
+        "driver": {
+          "cpu_s": 0.84,
+          "rss_kib": 30528
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 0,
+        "pending": 0,
+        "phase": "ready",
+        "since_ready_s": 0.0,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 15.59,
+          "rss_kib": 984028
+        }
+      },
+      "drained": {
+        "arrivals": 3600,
+        "checked": 3600,
+        "driver": {
+          "cpu_s": 20.01,
+          "rss_kib": 36544
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 225,
+        "pending": 0,
+        "phase": "drained",
+        "since_ready_s": 4203.91,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 58.79,
+          "rss_kib": 984180
+        }
+      },
+      "end_of_idle": {
+        "arrivals": 0,
+        "checked": 0,
+        "driver": {
+          "cpu_s": 1.74,
+          "rss_kib": 30528
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 0,
+        "pending": 0,
+        "phase": "idle",
+        "since_ready_s": 600.059,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 15.59,
+          "rss_kib": 984028
+        }
+      }
+    },
+    {
+      "pair": "soak-c",
+      "revision": "259828d058734bf44a7abdc4a25718d23d794c19",
+      "repeat_match_counts": 0,
+      "result": "failed_repeat_check",
+      "children": {
+        "cpu_s": 49.65,
+        "peak_rss_kib": 984932
+      },
+      "corpus_sha256": "f8f6afdd8c6f09cb018d583402e704642e9018cddafa3cd63f7bd1e49dc5af5a",
+      "directory_reviews": 1,
+      "distinct_checked": 3600,
+      "driver": {
+        "cpu_s": 17.867,
+        "peak_rss_kib": 36488
+      },
+      "elapsed_s": 3602.637,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "extra_checks": 1,
+      "files": 3600,
+      "files_per_s": 1.0,
+      "full_check_ms": {
+        "100": 40.964,
+        "50": 20.262,
+        "95": 27.255
+      },
+      "interval_ms": 1000,
+      "ledger": {
+        "match": 225,
+        "review": 1
+      },
+      "ledger_match_ms": {
+        "100": 40.827,
+        "50": 20.68,
+        "95": 23.971
+      },
+      "ready_s": 12.015,
+      "scan": {
+        "checked": 3601,
+        "match": 225
+      },
+      "submissions": {
+        "live": 3600,
+        "sweep": 1
+      },
+      "sweep_seconds": 900,
+      "recheck_order": {
+        "live start sweep end start end": 1
+      },
+      "idle_seconds": 600,
+      "observations": 72,
+      "ready": {
+        "arrivals": 0,
+        "checked": 0,
+        "driver": {
+          "cpu_s": 0.61,
+          "rss_kib": 30156
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 0,
+        "pending": 0,
+        "phase": "ready",
+        "since_ready_s": 0.0,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 11.99,
+          "rss_kib": 984292
+        }
+      },
+      "drained": {
+        "arrivals": 3600,
+        "checked": 3601,
+        "driver": {
+          "cpu_s": 17.69,
+          "rss_kib": 36300
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 225,
+        "pending": 0,
+        "phase": "drained",
+        "since_ready_s": 4203.676,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 49.2,
+          "rss_kib": 984932
+        }
+      },
+      "end_of_idle": {
+        "arrivals": 0,
+        "checked": 0,
+        "driver": {
+          "cpu_s": 1.26,
+          "rss_kib": 30156
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 0,
+        "pending": 0,
+        "phase": "idle",
+        "since_ready_s": 600.059,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 11.99,
+          "rss_kib": 984292
+        }
+      }
+    },
+    {
+      "pair": "soak-c",
+      "revision": "7881cfbe5d07335bd5341573402f31b720bede3d",
+      "repeat_match_counts": 0,
+      "result": "passed",
+      "children": {
+        "cpu_s": 49.45,
+        "peak_rss_kib": 984356
+      },
+      "corpus_sha256": "f8f6afdd8c6f09cb018d583402e704642e9018cddafa3cd63f7bd1e49dc5af5a",
+      "directory_reviews": 1,
+      "distinct_checked": 3600,
+      "driver": {
+        "cpu_s": 17.315,
+        "peak_rss_kib": 36676
+      },
+      "elapsed_s": 3602.611,
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 10,
+        "signatures": 3628218
+      },
+      "extra_checks": 0,
+      "files": 3600,
+      "files_per_s": 1.0,
+      "full_check_ms": {
+        "100": 38.922,
+        "50": 13.37,
+        "95": 22.264
+      },
+      "interval_ms": 1000,
+      "ledger": {
+        "match": 225,
+        "review": 1
+      },
+      "ledger_match_ms": {
+        "100": 24.482,
+        "50": 12.731,
+        "95": 16.336
+      },
+      "ready_s": 12.12,
+      "scan": {
+        "checked": 3600,
+        "match": 225
+      },
+      "submissions": {
+        "live": 3600,
+        "sweep": 1
+      },
+      "sweep_seconds": 900,
+      "recheck_order": {},
+      "idle_seconds": 600,
+      "observations": 72,
+      "ready": {
+        "arrivals": 0,
+        "checked": 0,
+        "driver": {
+          "cpu_s": 0.62,
+          "rss_kib": 30476
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 0,
+        "pending": 0,
+        "phase": "ready",
+        "since_ready_s": 0.0,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 12.1,
+          "rss_kib": 983972
+        }
+      },
+      "drained": {
+        "arrivals": 3600,
+        "checked": 3600,
+        "driver": {
+          "cpu_s": 17.15,
+          "rss_kib": 36492
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 225,
+        "pending": 0,
+        "phase": "drained",
+        "since_ready_s": 4203.646,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 49.03,
+          "rss_kib": 984356
+        }
+      },
+      "end_of_idle": {
+        "arrivals": 0,
+        "checked": 0,
+        "driver": {
+          "cpu_s": 1.3,
+          "rss_kib": 30476
+        },
+        "drops": 0,
+        "generation": 1,
+        "lost": 0,
+        "matches": 0,
+        "pending": 0,
+        "phase": "idle",
+        "since_ready_s": 600.046,
+        "watch_errors": 0,
+        "worker": {
+          "cpu_s": 12.1,
+          "rss_kib": 983972
+        }
+      }
+    }
+  ]
+}
