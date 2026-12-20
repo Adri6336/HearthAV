@@ -45,7 +45,8 @@ PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
 CHECK = """import sys
 sys.path.insert(0, sys.argv[1])
 import desktop, scanner
-desktop.GdkPixbuf.Pixbuf.new_from_file_at_scale(str(desktop.ICON), 32, -1, True)
+from gi.repository import GdkPixbuf
+GdkPixbuf.Pixbuf.new_from_file_at_scale(str(desktop.ICON), 32, -1, True)
 scanner.test_engine(require_current=True)
 """
 

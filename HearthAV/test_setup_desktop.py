@@ -606,6 +606,30 @@ class Install(unittest.TestCase):
 
 
 class Bundle(unittest.TestCase):
+    def test_staged_scanner_check_loads_real_icon_before_engine_test(self):
+        try:
+            import gi
+            gi.require_version("Gtk", "3.0")
+        except (ImportError, ValueError):
+            self.skipTest("GTK 3 is required for the guided desktop")
+        with tempfile.TemporaryDirectory() as temp:
+            app = Path(temp)/"new"
+            setup.portable.stage(app)
+            # Use the real setup script and GTK loader in an isolated interpreter.
+            # Only the native engine is absent in this uncompiled stage.
+            probe = """import sys
+from unittest.mock import Mock
+sys.path.insert(0, sys.argv[1])
+import scanner
+scanner.test_engine = Mock()
+""" + setup.CHECK + "scanner.test_engine.assert_called_once_with(require_current=True)\n"
+            command = [sys.executable, "-IB", "-c", probe, app]
+            subprocess.run(command, cwd="/", env={"HOME": temp}, check=True)
+            (app/"system/hearthav.svg").unlink()
+            missing = subprocess.run(command, cwd="/", env={"HOME": temp}, capture_output=True)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn(b"hearthav.svg", missing.stderr)
+
     def test_failed_core_publish_does_not_leave_an_unowned_temporary_file(self):
         with tempfile.TemporaryDirectory() as work:
             binary, config = Path(work)/"bin", Path(work)/"config"
