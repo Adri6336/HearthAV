@@ -133,3 +133,17 @@ labeled compromise outcome enters the transformation called posterior.
   reader and pool refresh once each. The monitor has other periodic work.
   Event-driven dispatch avoids a dedicated polling thread. It cannot
   establish a zero CPU percentage. No hardware utilization was measured.
+
+### C1 follow-up and computational cost
+
+The initial correction passed all 110 discovery checks and retained all
+168 paired event decisions. The maximum observed relative error was
+6.82e-14. An independent enumeration of all subsets in populations up
+to seven also passed. Under the stock Python 3.10.12 interpreter, one
+larger helper input (4,096 documents, 48 selected, 512 draws and 24 hits)
+was slower when each term was recomputed with independent integer
+combinations. A preliminary process CPU timing of 1,000 calls per round
+and six alternating rounds rose from 94.8 to 231.9 microseconds per call.
+The smaller discovery inputs tested were faster. Check a recurrence
+between adjacent integer counts, preserve the accuracy checks and repeat
+the same timing. This diagnostic only measures the calculation.
