@@ -155,6 +155,7 @@ pub(super) fn prepare(config: &Config) -> Result<(OwnedFd, Vec<Group>)> {
     if unsafe {
         libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0
             || libc::syscall(libc::SYS_capset, header.as_ptr(), empty.as_ptr()) != 0
+            || libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) != 0
     } {
         return Err(io::Error::last_os_error().into());
     }
@@ -196,6 +197,9 @@ pub(super) struct Stamp {
     pub dev: u32,
     pub ino: u64,
     pub uid: u32,
+    gid: u32,
+    mode: u32,
+    links: u64,
     size: u64,
     ctime: (i64, i64),
     mtime: (i64, i64),
@@ -213,6 +217,9 @@ impl Stamp {
             dev: (major << 20) | minor,
             ino: m.ino(),
             uid: m.uid(),
+            gid: m.gid(),
+            mode: m.mode(),
+            links: m.nlink(),
             size: m.len(),
             ctime: (m.ctime(), m.ctime_nsec()),
             mtime: (m.mtime(), m.mtime_nsec()),
@@ -258,7 +265,7 @@ impl Request {
         Ok(enrolled_actor(&buf, uid, self.tid))
     }
 
-    pub(super) fn answer(self, group: &Group, deny: bool) -> io::Result<()> {
+    pub(super) fn answer(self, group: &Group, deny: bool) -> io::Result<bool> {
         let reply = libc::fanotify_response {
             fd: self.file.as_raw_fd(),
             response: if deny {
@@ -274,11 +281,11 @@ impl Request {
             let e = io::Error::last_os_error();
             // A cancelled exec no longer needs a permission decision.
             if written < 0 && e.raw_os_error() == Some(libc::ENOENT) {
-                return Ok(());
+                return Ok(false);
             }
             return Err(io::Error::other("unable to answer gate permission event"));
         }
-        Ok(())
+        Ok(true)
     }
 }
 

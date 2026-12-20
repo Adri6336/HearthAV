@@ -63,7 +63,7 @@ impl Decision {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(super) struct Policy {
     pending: VecDeque<(Recent, Key)>,
     exceptions: VecDeque<(u64, Key)>,

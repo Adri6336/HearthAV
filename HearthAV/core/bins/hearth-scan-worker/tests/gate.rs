@@ -34,9 +34,13 @@ fn confined_worker_responds_to_exact_file_versions() -> Result<(), Box<dyn std::
     };
     assert_eq!(receive()?, ipc::gate::READY);
     let mut sequence = 0u64;
-    let mut scan = |file: &OwnedFd| -> io::Result<Evidence> {
+    let mut scan = |file: &OwnedFd, confirm: bool| -> io::Result<Evidence> {
         sequence += 1;
-        ipc::send(&client, &sequence.to_le_bytes(), Some(file))?;
+        let request = ipc::gate::Scan {
+            seq: sequence,
+            accepted: if confirm { sequence - 1 } else { 0 },
+        };
+        ipc::send(&client, &request.encode(), Some(file))?;
         Evidence::decode(sequence, &receive()?).ok_or_else(|| io::ErrorKind::InvalidData.into())
     };
     // SAFETY: an anonymous test file with a constant nul-terminated name.
@@ -49,34 +53,40 @@ fn confined_worker_responds_to_exact_file_versions() -> Result<(), Box<dyn std::
     let reader = OwnedFd::from(File::open(format!("/proc/self/fd/{raw}"))?);
     let marker = b"#!/bin/sh\n# EICAR-STANDARD-ANTIVIRUS-TEST-FILE!\nexit 0\n";
     writable.write_all(&vec![b' '; marker.len()])?;
-    assert_eq!(scan(&reader)?, Evidence::Clear);
-    assert_eq!(scan(&reader)?, Evidence::Cached);
+    assert_eq!(scan(&reader, false)?, Evidence::Clear);
+    // A discarded clean response (for example after a timeout) is
+    // ineligible for caching. Only the confirmed second scan can hit.
+    assert_eq!(scan(&reader, false)?, Evidence::Clear);
+    assert_eq!(scan(&reader, true)?, Evidence::Cached);
     writable.write_all_at(marker, 0)?;
-    assert_eq!(scan(&reader)?, Evidence::TestSignature);
-    assert_eq!(scan(&reader)?, Evidence::TestSignature);
+    assert_eq!(scan(&reader, false)?, Evidence::TestSignature);
+    assert_eq!(scan(&reader, false)?, Evidence::TestSignature);
     let review = b"#!/bin/sh\n# /dev/tcp/\n";
     writable.set_len(review.len() as u64)?;
     writable.write_all_at(review, 0)?;
-    assert_eq!(scan(&reader)?, Evidence::Review);
+    assert_eq!(scan(&reader, false)?, Evidence::Review);
     let high = b"Host *\n    ProxyCommand /bin/sh -c \"/tmp/.ssh_helper && nc %h %p\"\n";
     writable.set_len(high.len() as u64)?;
     writable.write_all_at(high, 0)?;
-    let finding = scan(&reader)?;
+    let finding = scan(&reader, false)?;
     assert!(matches!(finding, Evidence::High { dual: false, .. }));
-    assert_eq!(scan(&reader)?, finding);
+    assert_eq!(scan(&reader, false)?, finding);
     // The existing preload text fixture plus a YARA marker, in a
     // never-executed anonymous file. Both engines must contribute.
     let dual = b"# /dev/tcp/\n/usr/lib/x86_64-linux-gnu/libext_compat.so.1\n";
     writable.set_len(dual.len() as u64)?;
     writable.write_all_at(dual, 0)?;
-    assert!(matches!(scan(&reader)?, Evidence::High { dual: true, .. }));
+    assert!(matches!(
+        scan(&reader, false)?,
+        Evidence::High { dual: true, .. }
+    ));
     writable.set_len(4)?;
     writable.write_all_at(b"\x7fELF", 0)?;
-    assert_eq!(scan(&reader)?, Evidence::Incomplete);
+    assert_eq!(scan(&reader, false)?, Evidence::Incomplete);
     writable.set_len(16 * 1024 * 1024 + 1)?;
-    assert_eq!(scan(&reader)?, Evidence::Incomplete);
+    assert_eq!(scan(&reader, false)?, Evidence::Incomplete);
     writable.set_len(4)?;
-    assert_eq!(scan(&OwnedFd::from(writable))?, Evidence::Incomplete);
+    assert_eq!(scan(&OwnedFd::from(writable), false)?, Evidence::Incomplete);
     child.kill()?;
     child.wait()?;
     Ok(())

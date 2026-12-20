@@ -47,6 +47,7 @@ struct Worker {
     fd: OwnedFd,
     warm: bool,
     busy: Option<(u64, Instant)>,
+    accepted: u64,
 }
 
 impl Worker {
@@ -89,7 +90,18 @@ impl Worker {
             fd,
             warm: false,
             busy: None,
+            accepted: 0,
         })
+    }
+
+    fn submit(&mut self, seq: u64, fd: &OwnedFd) -> io::Result<()> {
+        let scan = ipc::gate::Scan {
+            seq,
+            accepted: std::mem::take(&mut self.accepted),
+        };
+        ipc::send(&self.fd, &scan.encode(), Some(fd))?;
+        self.busy = Some((seq, Instant::now()));
+        Ok(())
     }
 
     fn receive(&mut self) -> Result<Option<(u64, Evidence)>> {
@@ -112,8 +124,7 @@ impl Worker {
             {
                 return Err("invalid gate unit".into());
             }
-            ipc::send(&self.fd, &0u64.to_le_bytes(), Some(&OwnedFd::from(control)))?;
-            self.busy = Some((0, Instant::now()));
+            self.submit(0, &OwnedFd::from(control))?;
             return Ok(None);
         }
         let (seq, _) = self.busy.take().ok_or("unexpected gate response")?;
@@ -205,13 +216,13 @@ impl Watch {
         Ok(())
     }
 
-    fn finish(&mut self, item: Pending, result: Option<Evidence>) -> Result<()> {
+    fn finish(&mut self, item: Pending, result: Option<Evidence>) -> Result<u64> {
         let Pending {
+            seq,
             index,
             event,
             stamp,
             request,
-            ..
         } = item;
         let group = self.groups.get(index).ok_or("missing permission group")?;
         let uid = event.uid;
@@ -221,20 +232,32 @@ impl Watch {
             && request.opened.elapsed() < LIMIT
             && Stamp::read(&request.file).is_ok_and(|s| s == stamp)
             && request.actor(uid).is_ok_and(|pid| pid == Some(event.pid));
-        let elapsed = request.opened.elapsed();
         let evidence = result
-            .filter(|_| unchanged && elapsed < LIMIT && event.ts_ns != 0)
+            .filter(|_| unchanged && event.ts_ns != 0)
             .unwrap_or(Evidence::Incomplete);
-        let decision = self
-            .policy
-            .decide(event, group.mode, self.metrics.telemetry, evidence);
-        request.answer(group, decision.deny)?;
-        let m = self.count(uid);
-        if evidence == Evidence::Incomplete {
+        // The task can exit while the worker is scanning. Do not publish a
+        // reversal ID, consume a burst slot or confirm cache state until
+        // the kernel has accepted this exact permission reply.
+        let mut trial = (group.mode == Mode::Enforce && matches!(evidence, Evidence::High { .. }))
+            .then(|| self.policy.clone());
+        let decision = trial.as_mut().unwrap_or(&mut self.policy).decide(
+            event,
+            group.mode,
+            self.metrics.telemetry,
+            evidence,
+        );
+        let elapsed = request.opened.elapsed();
+        let delivered = request.answer(group, decision.deny && elapsed < LIMIT)?;
+        if !delivered || elapsed >= LIMIT || evidence == Evidence::Incomplete {
+            let m = self.count(uid);
             m.incomplete += 1;
             m.timeouts += u64::from(elapsed >= LIMIT);
-            return Ok(());
+            return Ok(0);
         }
+        if let Some(policy) = trial {
+            self.policy = policy;
+        }
+        let m = self.count(uid);
         m.checked += 1;
         m.hits += u64::from(evidence == Evidence::Cached);
         m.fast += u64::from(elapsed <= FAST);
@@ -254,18 +277,18 @@ impl Watch {
                 self.count(uid).overflows += 1;
             }
         }
-        Ok(())
+        Ok(if evidence == Evidence::Clear { seq } else { 0 })
     }
 
-    fn complete(&mut self, seq: u64, evidence: Evidence) -> Result<()> {
+    fn complete(&mut self, seq: u64, evidence: Evidence) -> Result<u64> {
         // Timed-out scans may still reply. Never apply a stale response
         // to a different queued execution.
         if self.queue.front().is_some_and(|item| item.seq == seq) {
             if let Some(item) = self.queue.pop_front() {
-                self.finish(item, Some(evidence))?;
+                return self.finish(item, Some(evidence));
             }
         }
-        Ok(())
+        Ok(0)
     }
 
     fn expire(&mut self) -> Result<()> {
@@ -345,8 +368,7 @@ pub(super) fn run(parent: OwnedFd, cfg: Config, healthy: bool) -> Result<()> {
         if worker.warm && worker.busy.is_none() {
             if let Some(item) = state.queue.front() {
                 let fd = OwnedFd::from(item.request.file.try_clone()?);
-                ipc::send(&worker.fd, &item.seq.to_le_bytes(), Some(&fd))?;
-                worker.busy = Some((item.seq, Instant::now()));
+                worker.submit(item.seq, &fd)?;
             }
         }
         let mut timeout = PERIOD.saturating_sub(last_publish.elapsed());
@@ -396,7 +418,7 @@ pub(super) fn run(parent: OwnedFd, cfg: Config, healthy: bool) -> Result<()> {
                 .receive()
                 .map_err(|e| format!("HearthGate worker reply: {e}"))?
             {
-                state.complete(seq, evidence)?;
+                worker.accepted = state.complete(seq, evidence)?;
             } else if worker.warm {
                 state.metrics.warm = true;
                 state.publish()?;
@@ -474,10 +496,10 @@ mod tests {
         assert_eq!(state.count(1200).denied, 0);
         assert!(state.queue.is_empty());
         state.queue.push_back(pending(100, Instant::now())?);
-        state.complete(1, Evidence::TestSignature)?;
+        assert_eq!(state.complete(1, Evidence::TestSignature)?, 0);
         assert_eq!(state.queue.len(), 1);
         // The second event cannot be attributed to an enrolled caller.
-        state.complete(100, Evidence::TestSignature)?;
+        assert_eq!(state.complete(100, Evidence::TestSignature)?, 0);
         assert_eq!(state.count(1200).denied, 0);
         assert_eq!(state.count(1200).incomplete, (MAX_PENDING + 1) as u64);
         nonblocking(&replies)?;
