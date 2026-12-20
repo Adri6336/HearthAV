@@ -1,0 +1,487 @@
+{
+  "schema": 1,
+  "source_at": "233bc62",
+  "driver_sha256": "627545c5cb3b610730b6e64aafa9c8af2660637cec41ab545197aa9c5c4858c4",
+  "actor_sha256": "1552f0a5166fa2a7ca4fb11cc78fbbcc9ec0fa965eb76e07c71ddbd0025774ab",
+  "application_sha256": {
+    "core_alerts.py": "caba9f45896490e28547909d68ac3b431b708d72659ce5c69d614718217169ad",
+    "correlation.py": "ee0ae1900d1371a5260852f22f421ffc40573f365d74bec4753fe285052c0ddd",
+    "decisions.py": "0c416d61632f92fc8b2433e5b7bbb163f29ff4d57c877d0f27b7d11c6ce535d9",
+    "events.py": "e53b825a6c130686cfae3c50f926fd7edbcb8d4fa3a310b9128a5f58c5a47fb2",
+    "guard.py": "a970d9129cf09047ea507622b9fdfa5ef1001fbfd6cade0d65f7cdb1cc7c5c59",
+    "inspection.py": "4e15b3479457c4f43028d4c8f7eac5620804a6b0fca6933ba1de055f4f25acae",
+    "intake.py": "3a4629e7e54a54fc89fcb941f2a959bc7f6023de6008e26fe258fb16787906d6",
+    "ledger.py": "68fd06ba6d759184396e2a866dc800e74a2d0cbcfb9cfc02275f6f469fdb22c1",
+    "mountpolicy.py": "1a2dcb5ea9e2a45f53b04af2f8b0aafa0c430b074be661cb018c33a585ac911b",
+    "preservation.py": "2eef17e6cafe1534486b9e2ce2ef2051823025f899460d2ec687ed84d4cb6720",
+    "scanner.py": "ee053ef832e5d22f132819c83c21bad4159a8bee06ed749540b4ede0d47e6867",
+    "test_vault_restart.py": "0bdc5724161160ffb9ee846c7fa6618df3910f14a63731dbd594207da17cee61",
+    "vault.py": "e0595c7262768621b8275c03a41edc21de759f7322814c89734deda9f32a2398"
+  },
+  "tests": {
+    "all617": {
+      "kernel": "6.17.9-76061709-generic",
+      "sha256": "76376d06a5a869ef00aa7dc7eae2f3f9960fb9108c3cfa302c75d73851524b9f",
+      "order": "forward"
+    },
+    "all72": {
+      "kernel": "7.2.15-76070215-generic",
+      "sha256": "e52d9c0b2551b83628bfa655649a78c6f8480e89a0608c2faa41a1bae1a25235",
+      "order": "forward"
+    },
+    "rev617": {
+      "kernel": "6.17.9-76061709-generic",
+      "sha256": "806e7d422496a1ab70cd8dd432007f87121e8b365f67b6a7df3a663d107ab507",
+      "order": "reverse"
+    },
+    "rev72": {
+      "kernel": "7.2.15-76070215-generic",
+      "sha256": "5dffd5922275ef0672391af992efe3d63e3fad3d47d018cbeb114f3b4b476b95",
+      "order": "reverse"
+    }
+  },
+  "kernel_sha256": {
+    "6.17.9-76061709-generic": "5b805335e31b3155beecb29d375ff5f9b3785dc7f988b21f22eb42c1379d3e32",
+    "7.2.15-76070215-generic": "6e792397455c2ff60ddaef7d83ce466ed22a53574733c2e6af33c767a995799a"
+  },
+  "setup": {
+    "vcpu_arch": "x86_64 KVM",
+    "ram_mib": 384,
+    "disk": "64 MiB virtio ext4, writethrough, fresh per pair",
+    "sqlite": "3.37.2",
+    "journal_mode": "wal",
+    "synchronous": 2,
+    "network": false
+  },
+  "limits": "QEMU quit at guest serial signal, followed by a new observer boot. No physical power cut, device cache loss or managed service. Includes no pilots.",
+  "labels": {
+    "natural": "No extra sync at interruption",
+    "sync": "Guest-wide sync immediately before stop signal",
+    "exact": "Location and mode agree with process-only exit",
+    "proof": "Verified activity proof",
+    "records": "Quarantine directories",
+    "metadata": "Verified private metadata file",
+    "manual": "Separate explicit restore after recording the observation",
+    "notices": "Distinct inventory warnings",
+    "last": "Last committed manual activity"
+  },
+  "counts": {
+    "interruptions": 136,
+    "guest_boots": 272,
+    "verified_history_and_single_intact_note": 136,
+    "manual_restores_after_observation": 56,
+    "prior_location_natural": 8,
+    "prior_location_sync": 0
+  },
+  "observations_per_cell": 4,
+  "common_outcome_in_all_four_runs": {
+    "Q1": {
+      "natural": {
+        "exact": true,
+        "last": "quarantine_requested",
+        "location": "original",
+        "manual": false,
+        "metadata": false,
+        "mode": "0750",
+        "notices": 0,
+        "proof": "none",
+        "records": 0
+      },
+      "sync": {
+        "exact": true,
+        "last": "quarantine_requested",
+        "location": "original",
+        "manual": false,
+        "metadata": false,
+        "mode": "0750",
+        "notices": 0,
+        "proof": "none",
+        "records": 0
+      }
+    },
+    "Q2": {
+      "natural": {
+        "exact": true,
+        "last": "quarantine_requested",
+        "location": "original",
+        "manual": false,
+        "metadata": true,
+        "mode": "0750",
+        "notices": 1,
+        "proof": "none",
+        "records": 1
+      },
+      "sync": {
+        "exact": true,
+        "last": "quarantine_requested",
+        "location": "original",
+        "manual": false,
+        "metadata": true,
+        "mode": "0750",
+        "notices": 1,
+        "proof": "none",
+        "records": 1
+      }
+    },
+    "Q3": {
+      "natural": {
+        "exact": true,
+        "last": "quarantine_requested",
+        "location": "original",
+        "manual": false,
+        "metadata": true,
+        "mode": "0750",
+        "notices": 1,
+        "proof": "none",
+        "records": 1
+      },
+      "sync": {
+        "exact": true,
+        "last": "quarantine_requested",
+        "location": "original",
+        "manual": false,
+        "metadata": true,
+        "mode": "0750",
+        "notices": 1,
+        "proof": "none",
+        "records": 1
+      }
+    },
+    "Q4": {
+      "natural": {
+        "exact": true,
+        "last": "quarantine_prepared",
+        "location": "original",
+        "manual": false,
+        "metadata": true,
+        "mode": "0750",
+        "notices": 1,
+        "proof": "prepared",
+        "records": 1
+      },
+      "sync": {
+        "exact": true,
+        "last": "quarantine_prepared",
+        "location": "original",
+        "manual": false,
+        "metadata": true,
+        "mode": "0750",
+        "notices": 1,
+        "proof": "prepared",
+        "records": 1
+      }
+    },
+    "Q5": {
+      "natural": {
+        "exact": false,
+        "last": "quarantine_prepared",
+        "location": "original",
+        "manual": false,
+        "metadata": true,
+        "mode": "0750",
+        "notices": 1,
+        "proof": "prepared",
+        "records": 1
+      },
+      "sync": {
+        "exact": true,
+        "last": "quarantine_prepared",
+        "location": "payload",
+        "manual": true,
+        "metadata": true,
+        "mode": "0750",
+        "notices": 1,
+        "proof": "prepared",
+        "records": 1
+      }
+    },
+    "Q6": {
+      "natural": {
+        "exact": true,
+        "last": "quarantine_prepared",
+        "location": "payload",
+        "manual": true,
+        "metadata": true,
+        "mode": "0400",
+        "notices": 0,
+        "proof": "prepared",
+        "records": 1
+      },
+      "sync": {
+        "exact": true,
+        "last": "quarantine_prepared",
+        "location": "payload",
+        "manual": true,
+        "metadata": true,
+        "mode": "0400",
+        "notices": 0,
+        "proof": "prepared",
+        "records": 1
+      }
+    },
+    "Q7": {
+      "natural": {
+        "exact": true,
+        "last": "quarantine_prepared",
+        "location": "payload",
+        "manual": true,
+        "metadata": true,
+        "mode": "0400",
+        "notices": 0,
+        "proof": "prepared",
+        "records": 1
+      },
+      "sync": {
+        "exact": true,
+        "last": "quarantine_prepared",
+        "location": "payload",
+        "manual": true,
+        "metadata": true,
+        "mode": "0400",
+        "notices": 0,
+        "proof": "prepared",
+        "records": 1
+      }
+    },
+    "Q8": {
+      "natural": {
+        "exact": true,
+        "last": "quarantine_prepared",
+        "location": "payload",
+        "manual": true,
+        "metadata": true,
+        "mode": "0400",
+        "notices": 0,
+        "proof": "prepared",
+        "records": 1
+      },
+      "sync": {
+        "exact": true,
+        "last": "quarantine_prepared",
+        "location": "payload",
+        "manual": true,
+        "metadata": true,
+        "mode": "0400",
+        "notices": 0,
+        "proof": "prepared",
+        "records": 1
+      }
+    },
+    "Q9": {
+      "natural": {
+        "exact": true,
+        "last": "quarantined",
+        "location": "payload",
+        "manual": true,
+        "metadata": true,
+        "mode": "0400",
+        "notices": 0,
+        "proof": "held",
+        "records": 1
+      },
+      "sync": {
+        "exact": true,
+        "last": "quarantined",
+        "location": "payload",
+        "manual": true,
+        "metadata": true,
+        "mode": "0400",
+        "notices": 0,
+        "proof": "held",
+        "records": 1
+      }
+    },
+    "R1": {
+      "natural": {
+        "exact": true,
+        "last": "restore_requested",
+        "location": "payload",
+        "manual": true,
+        "metadata": true,
+        "mode": "0400",
+        "notices": 0,
+        "proof": "held",
+        "records": 1
+      },
+      "sync": {
+        "exact": true,
+        "last": "restore_requested",
+        "location": "payload",
+        "manual": true,
+        "metadata": true,
+        "mode": "0400",
+        "notices": 0,
+        "proof": "held",
+        "records": 1
+      }
+    },
+    "R2": {
+      "natural": {
+        "exact": true,
+        "last": "restore_requested",
+        "location": "payload",
+        "manual": true,
+        "metadata": true,
+        "mode": "0400",
+        "notices": 0,
+        "proof": "held",
+        "records": 1
+      },
+      "sync": {
+        "exact": true,
+        "last": "restore_requested",
+        "location": "payload",
+        "manual": true,
+        "metadata": true,
+        "mode": "0400",
+        "notices": 0,
+        "proof": "held",
+        "records": 1
+      }
+    },
+    "R3": {
+      "natural": {
+        "exact": false,
+        "last": "restore_requested",
+        "location": "payload",
+        "manual": true,
+        "metadata": true,
+        "mode": "0400",
+        "notices": 0,
+        "proof": "held",
+        "records": 1
+      },
+      "sync": {
+        "exact": true,
+        "last": "restore_requested",
+        "location": "original",
+        "manual": false,
+        "metadata": true,
+        "mode": "0400",
+        "notices": 1,
+        "proof": "held",
+        "records": 1
+      }
+    },
+    "R4": {
+      "natural": {
+        "exact": true,
+        "last": "restore_requested",
+        "location": "original",
+        "manual": false,
+        "metadata": true,
+        "mode": "0750",
+        "notices": 1,
+        "proof": "held",
+        "records": 1
+      },
+      "sync": {
+        "exact": true,
+        "last": "restore_requested",
+        "location": "original",
+        "manual": false,
+        "metadata": true,
+        "mode": "0750",
+        "notices": 1,
+        "proof": "held",
+        "records": 1
+      }
+    },
+    "R5": {
+      "natural": {
+        "exact": true,
+        "last": "restore_requested",
+        "location": "original",
+        "manual": false,
+        "metadata": true,
+        "mode": "0750",
+        "notices": 1,
+        "proof": "held",
+        "records": 1
+      },
+      "sync": {
+        "exact": true,
+        "last": "restore_requested",
+        "location": "original",
+        "manual": false,
+        "metadata": true,
+        "mode": "0750",
+        "notices": 1,
+        "proof": "held",
+        "records": 1
+      }
+    },
+    "R6": {
+      "natural": {
+        "exact": true,
+        "last": "restore_requested",
+        "location": "original",
+        "manual": false,
+        "metadata": true,
+        "mode": "0750",
+        "notices": 1,
+        "proof": "held",
+        "records": 1
+      },
+      "sync": {
+        "exact": true,
+        "last": "restore_requested",
+        "location": "original",
+        "manual": false,
+        "metadata": true,
+        "mode": "0750",
+        "notices": 1,
+        "proof": "held",
+        "records": 1
+      }
+    },
+    "R7": {
+      "natural": {
+        "exact": true,
+        "last": "restored",
+        "location": "original",
+        "manual": false,
+        "metadata": true,
+        "mode": "0750",
+        "notices": 1,
+        "proof": "none",
+        "records": 1
+      },
+      "sync": {
+        "exact": true,
+        "last": "restored",
+        "location": "original",
+        "manual": false,
+        "metadata": true,
+        "mode": "0750",
+        "notices": 1,
+        "proof": "none",
+        "records": 1
+      }
+    },
+    "R8": {
+      "natural": {
+        "exact": true,
+        "last": "restored",
+        "location": "original",
+        "manual": false,
+        "metadata": false,
+        "mode": "0750",
+        "notices": 0,
+        "proof": "none",
+        "records": 0
+      },
+      "sync": {
+        "exact": true,
+        "last": "restored",
+        "location": "original",
+        "manual": false,
+        "metadata": false,
+        "mode": "0750",
+        "notices": 0,
+        "proof": "none",
+        "records": 0
+      }
+    }
+  }
+}
