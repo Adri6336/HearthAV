@@ -97,6 +97,44 @@ class NumericalHelpers(unittest.TestCase):
 
 
 class Timing(unittest.TestCase):
+    def test_short_weight_plateau_and_first_decayed_point(self):
+        # Recompute the original cap independently, including just outside
+        # the window where the first point must lose its boost.
+        end = d.FAST_WINDOW_SECONDS
+        self.assertGreaterEqual(1.05 * math.exp(-end / d.DECAY_TAU_SECONDS), 1.0)
+        for interval in (0.0, end - 1, end, math.nextafter(end, math.inf), end + 1,
+                         d.DECAY_TAU_SECONDS, 3 * d.DECAY_TAU_SECONDS):
+            engine = d.EvidenceEngine()
+            engine.record(d.PILLAR_CANARY_MUTATION, 0.0, target_id="one")
+            result = engine.record(d.PILLAR_CANARY_MUTATION, interval, target_id="two")
+            llr = math.log(.92 / 1e-5)
+            weight = math.exp(-interval / d.DECAY_TAU_SECONDS)
+            if interval <= end:
+                weight = min(1., weight * 1.05)
+            self.assertEqual(result["sprt_llr"], round(llr * weight + llr, 3), interval)
+            self.assertTrue(result["major"])
+
+    def test_repeat_still_preserves_immediate_alert_and_raw_window_eviction(self):
+        engine = d.EvidenceEngine()
+        first = engine.record(d.PILLAR_ACTIVE_TRAP, 0., target_id="one")
+        for i in range(1, engine.events.maxlen + 1):
+            repeat = engine.record(d.PILLAR_ACTIVE_TRAP, i * .01, target_id="one")
+            self.assertEqual(repeat["reason_code"], "tier_zero_invariant")
+            self.assertTrue(repeat["major"])
+            self.assertFalse(repeat["emit_major"])
+            self.assertEqual(repeat["martingale_log"], first["martingale_log"])
+        self.assertEqual(engine.total_signals, engine.events.maxlen + 1)
+        self.assertEqual(repeat["sprt_llr"], 0.)
+        self.assertEqual(repeat["active_pillars"], [])
+
+    def test_repeat_check_expires_at_thirty_seconds(self):
+        for elapsed, counted in ((29.999, False), (30., True), (30.001, True)):
+            engine = d.EvidenceEngine()
+            engine.record(d.PILLAR_CANARY_MUTATION, 0.0, target_id="one")
+            engine.record(d.PILLAR_CREDENTIAL, 1.0, target_id="one")
+            engine.record(d.PILLAR_CANARY_MUTATION, elapsed, target_id="one")
+            self.assertEqual(engine.events[-1]["llr"] > 0, counted)
+
     def test_inclusive_twenty_milliseconds_is_stable_across_clock_origins(self):
         baseline = d.react_cadence_llr([0.0, 0.02, 0.04])
         self.assertGreater(baseline[0], 0)
