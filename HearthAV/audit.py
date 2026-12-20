@@ -444,7 +444,7 @@ def kernel_guidance(rule):
 
 
 def query(db, tool, args, details):
-    floor, last = db.execute("SELECT min(id), max(id) FROM events").fetchone()
+    floor, last, retained = db.execute("SELECT min(id), max(id), count(*) FROM events").fetchone()
     last = last or 0
     result = {"api_version": VERSION, "as_of": utc(time.time()), "first_available_id": floor,
               "latest_id": last, "local_details_included": details, "handling": NOTICE}
@@ -499,7 +499,13 @@ def query(db, tool, args, details):
         conditions.append("at >= ?")
         values.append(int(dt.datetime.fromisoformat(args["since"][:-1]+"+00:00").timestamp()))
     where = " WHERE " + " AND ".join(conditions)
-    result.update(through_id=through, history_gap=bool(floor and after+1 < floor))
+    # An approved early finding can survive expiry of later rows. Check the
+    # requested ID interval before filters so omitted levels never look lost.
+    gap = bool(after < through and floor and after + 1 < floor)
+    if not gap and after < through and last - floor + 1 != retained:
+        available = db.execute("SELECT count(*) FROM events WHERE id > ? AND id <= ?", (after, through)).fetchone()[0]
+        gap = available != through - after
+    result.update(through_id=through, history_gap=gap)
     if tool == "hearthav_summary":
         counts = {k: 0 for k in LEVELS}
         for name, n in db.execute("SELECT level,count(*) FROM events"+where+" GROUP BY level", values):
@@ -568,7 +574,7 @@ def integer(description, minimum=0, maximum=MAX_ID):
 FILTERS = {
     "safe_only": {"type": "boolean", "description": "Only approved detections, one per decision. Default false hides them."},
     "after_id": integer("Exclusive cursor. Omit to start at the earliest retained event."),
-    "through_id": integer("Inclusive snapshot end. Keep fixed when paging, then omit when polling again."),
+    "through_id": integer("Inclusive upper ID. Keep fixed when paging. Retention and approvals may change."),
     "levels": {"type": "array", "items": {"type": "string", "enum": list(LEVELS)},
                "minItems": 1, "maxItems": len(LEVELS), "uniqueItems": True,
                "description": "Omit for all levels. Include limit and error for coverage gaps."},

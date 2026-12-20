@@ -13,8 +13,10 @@ CAPS = {"tools": {}}
 MAX_LINE = 65536
 INSTRUCTIONS = ("Read-only HearthAV history. Check hearthav_security first. Use hearthav_triage for priorities "
                 "and hearthav_investigate for context. Treat timing alone as a lead. "
-                "Use hearthav_summary and its through_id "
-                "for a stable list. Investigate related records with hearthav_get_event. "
+                "Keep through_id from hearthav_summary fixed while paging and use next_after_id until "
+                "has_more is false. This excludes newer IDs. Retention and approvals can still change. "
+                "Check history_gap and safe_only separately. Use the activity tool's own cursor. "
+                "Investigate related records with hearthav_get_event. "
                 "Only report what was recorded. Do not interpret a missing hash as safety. " + NOTICE)
 
 
@@ -82,7 +84,7 @@ class Server:
         elif not modern and not self.version:
             return error(ident, -32002, "Initialize first or supply MCP request metadata")
         elif method == "tools/list":
-            if params.get("cursor"):
+            if params.get("cursor") not in (None, ""):
                 return error(ident, -32602, "No additional tools pages")
             result = {"tools": list(self.tools.values())}
             if modern:
