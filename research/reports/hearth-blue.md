@@ -120,3 +120,17 @@ or metadata needing manual review. No power-loss guarantee follows.
 | --- | --- | --- | --- |
 | B10 | High | Approve a synthetic match and either make the temporary history non-private or replace it with a copy. Before the next integrity poll, the old connection still hid the match, suppressed a repeat and reported success on undo. The next full poll reported `history_replaced`. | Check live history identity for each approval-dependent operation. Show the finding, allow repeated alerts and reject a desktop write when the identity check fails. Keep the established checkpoint and policy checks. |
 | B11 | Medium | In a separate WAL connection simulate an interrupted approval update immediately after the policy check. Both the activity list and open-match indicator hid the only match for one call. The next call showed the match and verification detected `approval_mismatch`. | Verify policy and query rows in one reader snapshot per call. Neither read may apply unverified approvals committed between the two steps. Normal committed decisions must be visible on a subsequent call. |
+
+### Retest and workload hypothesis
+
+All five new B10–B11 tests failed on the original decision path. With the
+identity recheck, both changed histories returned the match and emitted a
+repeat. Undo was refused. An identity change during the write rolled back the
+approval, history and activity transaction. Both concurrent reads returned the
+match and the next verification still detected the interrupted update. The
+control history continued suppressing its explicitly approved match. All 82
+decision, policy, audit, investigation and selected resilience tests passed.
+
+| ID | Priority | Observation | Acceptance test |
+| --- | --- | --- | --- |
+| B12 | Efficiency | A synthetic journal with 5,000 different pathnames and 20,000 activities spent 44.44 and 48.31 ms of CPU per 128 duplicate detections, versus 5.61 ms with a temporary path and time index. Full verification took 268–271 ms and a shared canonical JSON encoder took 232 ms. An earlier exploratory run was discarded because a rule mismatch inserted new events instead of duplicates. | Repeat the measurements using a fixed corpus with an assertion that no duplicate was inserted. Include elapsed CPU for insertion and full verification, database size and an independent compatibility check for the existing digest encoding. Keep every verification pass and the exact-match comparisons. |
