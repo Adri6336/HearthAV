@@ -118,6 +118,53 @@ class Restart(unittest.TestCase):
             self.assertFalse(any(profile.score("process", ("example", i), process(i), False, "balanced")
                                  for i in range(64)))
 
+    def test_monitor_observer_replays_the_same_learning_and_review_counts(self):
+        import monitor
+
+        templates = (
+            ("notes.md", b"# Meeting notes\n- Tea and coffee\n", 0o644),
+            ("stock.txt", b"Record 123, quantity 4, value 100\n", 0o644),
+            ("help.md", b"Project homepage https://example.invalid/\n", 0o644),
+            ("chart.py", b"def scale(width): return width * 5\n", 0o644),
+            ("grid.js", b"export const columns = 24\n", 0o644),
+            ("sheet.desktop", b"[Desktop Entry]\nName=Worksheet\n", 0o644),
+            ("summary.py", b"def total(values): return sum(values)\n", 0o755),
+            ("draft.txt", b"Latest plan for the week\n", 0o644),
+        )
+        all_types = tuple(range(len(templates)))
+        worker = monitor.Scans(monitor.Queue(), self.fail)
+        worker.settings = dict(preferences.DEFAULTS, learn=True, sensitivity="balanced")
+
+        def replay(profile, minutes, stream):
+            worker.profile = profile
+            model = profile.models["file"]
+            before = model.samples, model.alerts
+            reviews = 0
+            for minute in range(minutes):
+                for j in range(16):
+                    i = minute * 16 + j
+                    name, text, mode = templates[stream[i % len(stream)]]
+                    data = text * (1 + (i // len(stream)) % 15)
+                    st = SimpleNamespace(st_dev=4, st_ino=i + 1, st_ctime_ns=int(self.now * 1e9),
+                                         st_mode=mode, st_size=len(data))
+                    reviews += worker.observe(Path(name), data, st, True) == a.ALERT
+                self.now += 60
+                if (minute + 1) % 3 == 0:
+                    profile.checkpoint(True)
+            return model.samples - before[0], model.alerts - before[1], reviews
+
+        for label, stream in (("notes", (0, 1, 7)), ("mixed", all_types), ("source", (3, 4, 6))):
+            with self.subTest(profile=label):
+                live = a.Baseline()
+                self.assertEqual(replay(live, 30, stream)[1:], (0, 0))
+                self.assertTrue(live.models["file"].ready())
+                restored = a.Baseline.from_disk(self.saved())
+                start = self.now
+                expected = replay(live, 8, all_types)
+                self.now = start
+                self.assertEqual(replay(restored, 8, all_types), expected)
+                self.assertEqual(restored.summary(), live.summary())
+
     def test_reuse_calibration_until_the_next_accepted_observation(self):
         model = self.profile.models["process"]
         for i in range(150):
