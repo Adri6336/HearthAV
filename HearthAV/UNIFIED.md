@@ -42,7 +42,7 @@ printf 'profile = "balanced"\n' | "$work/unified/usr/bin/hearth-ctl" diff -
 
 Omitting `--unified` builds the legacy core. Both variants own the same package name. Keep one variant per guest. The unified builder uses a fresh Cargo output directory and an offline, locked release build. The release profile uses overflow checks, thin LTO, abort-on-panic and stripped symbols. The core package contains the systemd units and a sysusers file. It has no maintainer scripts and enables no service.
 
-The following optional checks need PyGObject, GTK 3, Xvfb, D-Bus, binutils and a directory containing just one trusted local build of each package. The release test extracts the packages and executes their offline preview and scan worker. Run only on trusted binaries.
+The following optional checks need PyGObject, GTK 3, Xvfb, D-Bus, binutils and a directory containing just one trusted local build of each package. The release test extracts the packages and checks the offline policy compiler, redacted HearthWall replay, both worker protocols and a temporary signed policy with both defenses. Run only on trusted binaries.
 
 ```sh
 xvfb-run -a /usr/bin/python3 -IB core/tests/desktop.py
