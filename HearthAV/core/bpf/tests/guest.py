@@ -298,6 +298,8 @@ def main():
                         help="test daemon policy changes with matching guest modules")
     parser.add_argument("--systemd", action="store_true", help="test the actual daemon unit in the dev3 guest")
     persistence = parser.add_mutually_exclusive_group()
+    persistence.add_argument("--defenses", type=Path, metavar="BINDIR",
+                             help="exercise HearthWall and HearthGate with hearth-ctl and hearth-scan-worker")
     persistence.add_argument("--wall-ethernet", action="store_true",
                              help="give wall-probe a virtio Ethernet interface without a network backend")
     persistence.add_argument("--feed-scale", action="store_true", help="exercise both 250,000-entry BPF publication slots")
@@ -310,6 +312,10 @@ def main():
     persistence.add_argument("--reboots", action="store_true", help="pending policy, rollback, recovery boot, normal boot")
     persistence.add_argument("--handover", action="store_true", help="test crash and clean restart, then admin stop")
     persistence.add_argument("--recovery", type=Path, metavar="BINARY", help="test start limit and recovery unit")
+    parser.add_argument("--instruction-clock", action="store_true",
+                        help="run TCG functional checks at one virtual ns per guest instruction, not a latency benchmark")
+    parser.add_argument("--gate-lifecycle", action="store_true",
+                        help="use --defenses to exercise companion restart, isolation and file replacement")
     parser.add_argument("--guarded", action="store_true", help="opt the daemon into the experimental object guard")
     parser.add_argument("--controls", help="path to hearth-ctl for the Strict app guest")
     parser.add_argument("--udp-load", action="store_true", help="stress bound UDP reports in the dual-stack controls guest")
@@ -322,6 +328,13 @@ def main():
     parser.add_argument("--firmware")
     parser.add_argument("--no-bpf-lsm", action="store_true")
     args = parser.parse_args()
+    if args.instruction_clock and (args.kvm or not args.defenses):
+        parser.error("--instruction-clock is only for emulated --defenses guests")
+    if args.gate_lifecycle and (not args.defenses or args.firewall or args.no_bpf_lsm):
+        parser.error("--gate-lifecycle needs --defenses and a separate LSM guest without --firewall")
+    if args.defenses and (not args.systemd or not (args.firewall or args.gate_lifecycle)
+                          or args.controls or args.jobs or args.guarded):
+        parser.error("--defenses requires a separate --systemd --firewall daemon guest")
     if args.wall_ethernet and (not args.probe or args.no_bpf_lsm):
         parser.error("--wall-ethernet requires the standalone LSM wall-probe")
     if args.feed_scale and not args.probe:
@@ -370,6 +383,8 @@ def main():
         binaries = [test, ("/usr/bin/setpriv", "hearth-setpriv")]
         if args.firewall:
             binaries.append(("/usr/sbin/ip", "hearth-ip"))
+        if args.defenses:
+            binaries.extend((args.defenses/name, name) for name in ("hearth-ctl","hearth-scan-worker"))
         if args.barrier:
             binaries.append((args.barrier, "hearth-recovery"))
         if args.controls or args.jobs:
@@ -406,6 +421,10 @@ def main():
             (root/"init").chmod(0o755)
         if args.firewall:
             stage_firewall(root, args.firewall, args.systemd)
+        if args.defenses:
+            runpy.run_path(str(Path(__file__).with_name("defenses.py")))["stage"](root, not args.no_bpf_lsm)
+        if args.gate_lifecycle:
+            runpy.run_path(str(Path(__file__).with_name("gate_lifecycle.py")))["stage"](root)
         if args.resources:
             subprocess.run(["cc", "-O2", "-Wall", "-Wextra", "-Werror", "-static",
                             Path(__file__).with_name("resources.c"), "-o", root/"bin/resources"], check=True)
@@ -443,14 +462,18 @@ def main():
             boots = runpy.run_path(str(Path(__file__).with_name("reboots.py")))
             boots["stage"](root)
         image = Path(folder)/"root.raw"
-        subprocess.run(["mke2fs", "-q", "-t", "ext4", "-d", root, "-F", "-E", "root_owner=0:0", image, "180M"], check=True)
+        subprocess.run(["mke2fs", "-q", "-t", "ext4", "-d", root, "-F", "-E", "root_owner=0:0", image, "320M" if args.defenses else "180M"], check=True)
         lsm = "landlock,yama" if args.no_bpf_lsm else "landlock,yama,bpf"
         cmd = [args.qemu, "-no-user-config", "-nodefaults", "-display", "none", "-serial", "stdio",
                "-monitor", "none", "-nic", "none", "-accel", "kvm" if args.kvm else "tcg",
-               "-cpu", "host" if args.kvm else "max", "-m", "768M",
+               "-cpu", "host" if args.kvm else "max", "-m", "1024M" if args.defenses else "768M",
                "-no-reboot", "-kernel", args.kernel, "-append",
                f"console=ttyS0 root=/dev/vda rw init=/init panic=-1 loglevel=3 hearth_vm_fixture lsm={lsm}",
                "-drive", f"file={image},if=virtio,format=raw,snapshot=on"]
+        if args.instruction_clock:
+            # TCG may run slower than the 45 ms permission budget, particularly
+            # for first-time code translation. Leave production deadlines intact.
+            cmd.extend(["-icount", "shift=0,align=off,sleep=off"])
         if args.wall_ethernet:
             # Keep -nodefaults and -nic none. No netdev, bridge or host socket.
             cmd.extend(["-device", "virtio-net-pci,romfile=,mac=02:00:00:00:02:01"])
@@ -463,7 +486,7 @@ def main():
             return
         try:
             result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                stdin=subprocess.DEVNULL, env=dict(os.environ,TMPDIR=folder), timeout=510 if args.handover or args.zones or args.jobs or args.recovery or args.controls else 240)
+                                stdin=subprocess.DEVNULL, env=dict(os.environ,TMPDIR=folder), timeout=510 if args.defenses or args.handover or args.zones or args.jobs or args.recovery or args.controls else 240)
         except subprocess.TimeoutExpired as exc:
             print((exc.stdout or b"").decode(errors="replace"))
             raise SystemExit("Guest timed out") from exc
@@ -472,6 +495,13 @@ def main():
         marker = "HEARTH_DAEMON_PASS" if args.daemon else "HEARTH_PLANE_PASS"
         if args.firewall and "BPF_NFTABLES_APPLY_CONFIRM_ROLLBACK_PASS" not in text.splitlines():
             raise SystemExit("Combined policy verification failed")
+        if args.gate_lifecycle:
+            if "HEARTH_GATE_LIFECYCLE_PASS" not in text.splitlines():
+                raise SystemExit("Execution scanner lifecycle verification failed")
+        elif args.defenses:
+            wall = "HEARTH_WALL_FALLBACK_PASS" if args.no_bpf_lsm else "HEARTH_WALL_ROLLOUT_PASS"
+            if not {wall, "HEARTH_GATE_REVERSE_PASS", "HEARTH_GATE_TIMEOUT_PASS", "HEARTH_DEFENSES_PASS"}.issubset(text.splitlines()):
+                raise SystemExit("Unified defenses verification failed")
         if args.wall_ethernet and not {"HEARTH_WALL_XDP_PASS", "HEARTH_WALL_ETHERNET_PASS"}.issubset(text.splitlines()):
             raise SystemExit("HearthWall device or packet checks failed")
         if args.feed_scale and "HEARTH_FEED_MAPS_PASS" not in text.splitlines():
