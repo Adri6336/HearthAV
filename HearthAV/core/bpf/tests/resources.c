@@ -13,7 +13,7 @@ static long long monotonic_us(void) {
     return t.tv_sec * 1000000LL + t.tv_nsec/1000;
 }
 
-static long long metric(const char *path, const char *key) {
+static long long file_metric(const char *path, const char *key) {
     FILE *f=fopen(path,"r");
     assert(f);
     char line[512];
@@ -82,20 +82,20 @@ int main(int argc,char **argv) {
     int pid=atoi(argv[1]);
     assert(pid>1);
     snprintf(status,sizeof(status),"/proc/%d/status",pid);
-    assert(metric(status,"Uid:")==980);
+    assert(file_metric(status,"Uid:")==980);
     const char *cpu="/sys/fs/cgroup/system.slice/hearthd.service/cpu.stat";
     programs(pid);
     if(argc==4) datapath(1);
     sleep(2);
     long long start=monotonic_us();
-    long long before=metric(cpu,"usage_usec ");
-    long long wake=metric(status,"voluntary_ctxt_switches:");
+    long long before=file_metric(cpu,"usage_usec ");
+    long long wake=file_metric(status,"voluntary_ctxt_switches:");
     sleep(10);
-    long long after=metric(cpu,"usage_usec ");
+    long long after=file_metric(cpu,"usage_usec ");
     long long elapsed=monotonic_us()-start;
     printf("HEARTH_IDLE users=%s elapsed_us=%lld cpu_us=%lld voluntary_switches=%lld rss_kib=%lld\n",
-           argv[2],elapsed,after-before,metric(status,"voluntary_ctxt_switches:")-wake,
-           metric(status,"VmRSS:"));
+           argv[2],elapsed,after-before,file_metric(status,"voluntary_ctxt_switches:")-wake,
+           file_metric(status,"VmRSS:"));
     assert(elapsed>=10000000 && after>=before);
     // A confirmed policy must stay enforced through idle, without a
     // permanent 20 ms timer. Status snapshots below expect a fresh profile.
