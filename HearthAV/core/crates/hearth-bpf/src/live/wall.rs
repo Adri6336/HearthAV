@@ -39,7 +39,10 @@ pub struct WallStats {
     pub dropped: u64,
     pub denied: u64,
     pub throttled: u64,
+    /// Transport headers the kernel could not parse.
     pub malformed: u64,
+    /// Invalid private wire records or records outside this enrollment.
+    pub rejected: u64,
     pub unattributed: u64,
     pub shared: u64,
     pub established: u64,
@@ -155,22 +158,47 @@ impl Plane {
             return Ok(Vec::new());
         };
         let rc = wall.ring.consume_raw_n(BATCH);
-        let mut events = Vec::new();
-        for sample in wall.receiver.try_iter() {
-            match sample {
-                Some(s) if self.users.contains_key(&s.uid) => {
-                    if s.ts >= wall.valid_after && wall.mode != WallMode::Off {
-                        events.push(s);
-                    }
-                }
-                _ => wall.rejected = wall.rejected.saturating_add(1),
-            }
-        }
+        let events = validated_batch(
+            &wall.receiver,
+            |uid| self.users.contains_key(&uid),
+            wall.valid_after,
+            wall.mode,
+            &mut wall.rejected,
+        );
         if rc < 0 {
             return Err(Error::from_raw_os_error(rc.saturating_neg()));
         }
-        Ok(events)
+        events
     }
+}
+
+// Drain the entire synchronous callback queue even on a bad record. A
+// partial batch could leave the daemon acting on incomplete evidence.
+// Old records crossing a rollout boundary are expected and only skipped.
+fn validated_batch(
+    receiver: &Receiver<Option<WallSample>>,
+    enrolled: impl Fn(u32) -> bool,
+    valid_after: u64,
+    mode: WallMode,
+    rejected: &mut u64,
+) -> Result<Vec<WallSample>> {
+    let mut events = Vec::new();
+    let mut invalid = 0;
+    for sample in receiver.try_iter() {
+        match sample {
+            Some(s) if enrolled(s.uid) => {
+                if s.ts >= valid_after && mode != WallMode::Off {
+                    events.push(s);
+                }
+            }
+            _ => invalid += 1,
+        }
+    }
+    if invalid != 0 {
+        *rejected = rejected.saturating_add(invalid);
+        return Err(bad("invalid private wall sample batch"));
+    }
+    Ok(events)
 }
 
 fn target_bytes(t: WallTarget) -> Result<[u8; 32]> {
@@ -239,7 +267,8 @@ impl Plane {
             dropped: count(dropped),
             denied: count(denied),
             throttled: count(throttled),
-            malformed: count(malformed).saturating_add(wall.rejected),
+            malformed: count(malformed),
+            rejected: wall.rejected,
             unattributed: count(unattributed),
             shared: count(shared),
             established: count(established),
@@ -348,6 +377,52 @@ mod tests {
             port: 443,
             protocol: 6,
         }
+    }
+
+    #[test]
+    fn bad_private_records_reject_the_whole_batch_and_drain_the_queue() {
+        let sample = |uid: u32, ts: u64| {
+            let mut wire = [0; hearth_abi::WALL_HEADER];
+            wire[..8].copy_from_slice(&ts.to_le_bytes());
+            wire[8] = 1;
+            wire[24] = 1;
+            wire[56..60].copy_from_slice(&uid.to_le_bytes());
+            wire[60] = 1;
+            wire[72..76].copy_from_slice(&[192, 0, 2, 10]);
+            wire[88..92].copy_from_slice(&[192, 0, 2, 11]);
+            wire[104] = 53;
+            wire[106] = 42;
+            wire[108] = 17;
+            wire[111] = 2;
+            wire[122] = 1;
+            WallSample::decode(&wire).unwrap()
+        };
+        let (tx, rx) = sync_channel(BATCH);
+        let collect =
+            |mode, rejected: &mut u64| validated_batch(&rx, |uid| uid == 1000, 10, mode, rejected);
+        let mut rejected = 0;
+        let good = sample(1000, 10);
+        for bad in [WallSample::decode(&[]).ok(), Some(sample(1001, 10))] {
+            tx.send(Some(good.clone())).unwrap();
+            tx.send(bad).unwrap();
+            tx.send(Some(good.clone())).unwrap();
+            assert!(collect(WallMode::Autonomous, &mut rejected).is_err());
+            assert!(rx.try_recv().is_err());
+        }
+        assert_eq!(rejected, 2);
+        tx.send(Some(sample(1000, 9))).unwrap();
+        tx.send(Some(good.clone())).unwrap();
+        assert_eq!(
+            collect(WallMode::Shadow, &mut rejected).unwrap(),
+            vec![good.clone()]
+        );
+        tx.send(Some(good)).unwrap();
+        assert!(collect(WallMode::Off, &mut rejected).unwrap().is_empty());
+        assert_eq!(rejected, 2);
+        rejected = u64::MAX;
+        tx.send(None).unwrap();
+        assert!(collect(WallMode::Strict, &mut rejected).is_err());
+        assert_eq!(rejected, u64::MAX);
     }
 
     #[test]
