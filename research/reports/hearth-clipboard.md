@@ -26,6 +26,7 @@ On `fe4f227` the 36 selected cases passed. Additional isolated controls produced
 | --- | --- | --- |
 | C06a | Two successive GNOME selections issued two asynchronous output requests before the first finished. | Keep one output in flight and at most the newest waiting request. Drop superseded, expired and cancelled work without resending it. |
 | C08 | Explicit Ctrl+K requests on an empty or private selection produced no feedback. An injected GTK target request error escaped the callback. | Give manual checks a dismissible explanation without echoing the selection or writing to it. Keep automatic skips quiet. Bound unresponsive GTK callbacks and recover on the next request. |
+| C06b | On `c58d1ba`, ten rejected Wayland send attempts retained ten unsent source values. A failed pipe allocation raised an error without completing the read. | Retain text only after submitting a source. Report a failed read, keep the connection available and check a later transfer. |
 
 ## Limits
 
