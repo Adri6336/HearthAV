@@ -214,6 +214,39 @@ class Session(Private):
         report = events.load("status.json")
         self.assertEqual((report["pid"], report["phase"]), (0, "Stopped"))
 
+    def test_stop_during_setup_skips_the_remaining_producers(self):
+        for point, workers in (("initial", 0), ("preferences", 0), ("wake", 0), ("primary", 1), ("early", 2)):
+            session = self.session()
+            session.start_traps = Mock()
+
+            def stop(*_):
+                session.stop = True
+
+            if point == "initial":
+                stop()
+            elif point == "preferences":
+                session.refresh_preferences = stop
+            elif point == "wake":
+                session.reviews.start = stop
+            else:
+                thread = session.worker if point == "primary" else session.quick
+                start = thread.start
+
+                def start_then_stop():
+                    start()
+                    stop()
+
+                thread.start = start_then_stop
+            with self.subTest(point=point):
+                session.run()
+                self.stopped(session)
+                session.start_traps.assert_not_called()
+                self.assertEqual(session.worker.run.call_count, int(workers >= 1))
+                self.assertEqual(session.quick.run.call_count, int(workers == 2))
+                actions = session.log.db.execute(
+                    "SELECT action FROM activity WHERE actor='monitor' ORDER BY seq DESC LIMIT 2")
+                self.assertEqual([row[0] for row in actions], ["monitor_stopped", "monitor_started"])
+
     def test_secondary_start_failure_releases_the_primary(self):
         session = self.session()
         active = threading.Event()

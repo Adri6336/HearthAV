@@ -1274,17 +1274,20 @@ class Monitor:
                 self.profile_error = True
             self.refresh_preferences(time.monotonic())
             self.profile.pause(True)
-            self.reviews.start()
-            self.worker.start()
-            self.quick.start()
-            initialized = True
+            for start in (self.reviews.start, self.worker.start, self.quick.start):
+                if self.stop:
+                    break
+                start()
+            else:
+                initialized = True
             startup_at = sweep_at = publish_at = freshness_at = 0
             generation = published_request = 0
             profile_at = time.monotonic()+60
             previous_head = None
             full_at = time.monotonic() + 86400
             drained = False
-            self.start_traps()
+            if not self.stop:
+                self.start_traps()
             while not self.stop:
                 now = time.monotonic()
                 if not self.worker.is_alive() or not self.quick.is_alive():
