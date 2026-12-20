@@ -71,7 +71,7 @@ def status():
     raise RuntimeError("No fresh monitoring report for the current service PID")
 
 
-def watched_control():
+def watched_control(*, automatic=False):
     # Use a fresh name. No manual scan runs until the live event is recorded.
     with tempfile.NamedTemporaryFile(dir=HOME / "Downloads", prefix="hearth-check-",
                                      suffix=".txt", delete=False) as target:
@@ -79,15 +79,25 @@ def watched_control():
     path = Path(target.name)
     try:
         with sqlite3.connect((STATE / "history.sqlite").as_uri() + "?mode=ro", uri=True) as db:
-            for _ in range(120):
-                row = db.execute("SELECT reason, sha FROM events WHERE path=? AND level='match'",
+            for _ in range(180 if automatic else 120):
+                row = db.execute("SELECT reason, sha, id FROM events WHERE path=? AND level='match'",
                                  (os.fsencode(path),)).fetchone()
                 if row:
                     require("eicar" in row[0].lower() and row[1] == hashlib.sha256(MARKER).hexdigest(),
                             "The monitor recorded unexpected evidence")
-                    require(path.read_bytes() == MARKER, "The alert-only fixture changed")
-                    return row[0]
+                    if not automatic:
+                        require(path.read_bytes() == MARKER, "The alert-only fixture changed")
+                        return row[0]
+                    # Do not remove the test sample while the independent
+                    # scanner is still checking it. Require this exact event.
+                    records = db.execute("SELECT data FROM activity WHERE actor='automatic' "
+                                         "AND action='response_quarantined' ORDER BY seq DESC LIMIT 8")
+                    if any(json.loads(data).get("event_id") == row[2] for data, in records):
+                        require(not path.exists(), "The confirmed download was not isolated")
+                        return row[0] + " · automatic quarantine confirmed"
                 time.sleep(1)
+        if automatic:
+            raise RuntimeError("No confirmed automatic quarantine. Check Activity and available memory.")
         raise RuntimeError("No matching background event for the fresh watched path")
     finally:
         if path.exists() and path.read_bytes() == MARKER:
@@ -236,7 +246,8 @@ def main():
     if args.removed:
         return absent()
     with zipfile.ZipFile(args.installed) as installer:
-        for name in ("scanner.py", "hearthav", "deception.py", "monitor.py", "desktop.py"):
+        for name in ("scanner.py", "hearthav", "deception.py", "monitor.py", "desktop.py",
+                     "response.py", "preferences.py", "bash_inspector.py", "bash_gnome.py", "system/bash-extension.js"):
             require((APP / name).read_bytes() == installer.read(name), f"Installed file differs: {name}")
         require(b"".join(path.read_bytes() for path in CORE) == installer.read("core.bin"),
                 "Installed system payload differs from the candidate")
@@ -257,7 +268,10 @@ def main():
             "Background coverage errors")
     if args.gtk:
         window_check()
-    print("PASS background", watched_control(), flush=True)
+    import preferences
+    settings = preferences.read()
+    require(status().get("protections") == settings, "The monitor has not applied the saved settings")
+    print("PASS background", watched_control(automatic=settings["auto_quarantine"]), flush=True)
     manual_controls()
     print("PASS desktop lifecycle controls", flush=True)
 

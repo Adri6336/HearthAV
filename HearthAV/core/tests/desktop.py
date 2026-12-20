@@ -47,13 +47,30 @@ def check_companions():
     try:
         check_brand(wizard.window)
         progress = wizard.progress
-        options = SimpleNamespace(unified=True, desktop=True, watch=True)
+        profile = SimpleNamespace(enhanced=True, inspector=True, quarantine=True, pause=True, can_inspect=True,
+                                  root=Path.home() / "Downloads", folder="~/Downloads")
+        options = SimpleNamespace(unified=True, desktop=True, watch=True, protection=profile)
         with patch.object(wizard, "ask", side_effect=lambda draw: draw()):
             wizard.configure("Test Linux", False, True, options, True, False, False)
         wizard.show_page()
         assert not progress._pulse_id
         full, simple = (w for w in descendants(wizard.body) if isinstance(w, Gtk.RadioButton))
         assert full.get_active()
+        checks = [w for w in descendants(wizard.body) if isinstance(w, Gtk.CheckButton)
+                  and not isinstance(w, Gtk.RadioButton)]
+        watch, enhanced, inspector, quarantine, pause, pin = checks
+        assert all(w.get_active() and w.get_sensitive() for w in checks)
+        pause.clicked()
+        watch.clicked()
+        assert all(not w.get_sensitive() and not w.get_active() for w in (enhanced, quarantine, pause))
+        assert inspector.get_active() and pin.get_active()
+        watch.clicked()
+        assert enhanced.get_active() and quarantine.get_active() and not pause.get_active()
+        simple.clicked()
+        assert not any(w.get_active() for w in checks[:-1])
+        full.clicked()
+        assert all(w.get_active() for w in (watch, enhanced, inspector, quarantine, pin))
+        assert not pause.get_active()
         simple.clicked()
         assert simple.get_active() and simple.get_style_context().has_class("selected")
         assert not full.get_active() and not full.get_style_context().has_class("selected")

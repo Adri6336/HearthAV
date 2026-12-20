@@ -60,9 +60,11 @@ class Wizard:
         stage.pack_start(panel, True, True, 0)
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_overlay_scrolling(False)
+        self.scroll = scroll
         scroll.set_propagate_natural_height(True)
-        scroll.set_max_content_height(540)
-        self.body = column(12)
+        scroll.set_max_content_height(760)
+        self.body = column(8)
         self.body.set_border_width(16)
         scroll.add(self.body)
         panel.pack_start(scroll, True, True, 0)
@@ -85,6 +87,7 @@ class Wizard:
         self.body.add(label(title, "title", 35))
 
     def show_page(self):
+        self.scroll.get_vadjustment().set_value(0)
         self.window.show_all()
         self.buttons.set_visible(self.progress is None)
         display = self.window.get_display()
@@ -183,11 +186,9 @@ class Wizard:
 
             if available:
                 full = card(None, "Unified protection   ·   Recommended",
-                            "Adds system monitoring and extra checks for new programs. "
-                            "What it can watch depends on your version of Linux. "
-                            "Setup won’t turn on firewall blocking.")
+                            "Checks new programs and monitors the system. Keeps firewall rules.")
                 simple = card(full, "File scanner",
-                              "Check files for known threats without system monitoring." +
+                              "Check files without the system service." +
                               (" This removes the core and its firewall rules." if had_core else ""))
                 (full if options.unified else simple).set_active(True)
             elif steam:
@@ -201,8 +202,54 @@ class Wizard:
             watch.set_active(options.watch)
             if full:
                 full.connect("toggled", lambda choice: watch.set_active(choice.get_active()))
+            profile = getattr(options, "protection", None)
             if not steam:
                 self.body.add(watch)
+            if profile:
+                def toggle(title, value):
+                    check = Gtk.CheckButton(label=title)
+                    check.set_active(value)
+                    self.body.add(check)
+                    return check
+
+                enhanced = toggle("Enhanced monitoring", profile.enhanced)
+                self.body.add(label("More frequent file and app checks at higher sensitivity. Uses more power.", "sub"))
+                inspector = toggle("Bash inspector", profile.inspector)
+                inspector.set_sensitive(profile.can_inspect)
+                self.body.add(label(
+                    "Reviews copied commands locally and clears them during review. "
+                    "Setup adds the GNOME extension on GNOME Wayland if needed."
+                    if profile.can_inspect else "Requires a 64-bit Intel or AMD computer.", "sub"))
+                self.body.add(label(
+                    f"After two scans confirm the same signature in {profile.folder}" if profile.root else
+                    "Automatic actions need an eligible Downloads folder.", "smallhead"))
+                quarantine = toggle("Quarantine matching downloads", profile.quarantine)
+                pause = toggle("Pause matching apps for about five seconds", profile.pause)
+                if profile.root:
+                    self.body.add(label("False positives are possible. Restore quarantined files in Activity.", "sub"))
+
+                previous = {}
+                def change_watch(widget):
+                    active = widget.get_active()
+                    for button in (enhanced, quarantine, pause):
+                        allowed = active and (button == enhanced or bool(profile.root))
+                        if not allowed:
+                            previous[button] = button.get_active()
+                            button.set_active(False)
+                        elif button in previous:
+                            button.set_active(previous.pop(button))
+                        button.set_sensitive(allowed)
+
+                watch.connect("toggled", change_watch)
+                change_watch(watch)
+                if full:
+                    def change_edition(radio):
+                        if radio.get_active():
+                            inspector.set_active(previous.pop(inspector, inspector.get_active()))
+                        else:
+                            previous[inspector] = inspector.get_active()
+                            inspector.set_active(False)
+                    full.connect("toggled", change_edition)
             pin = Gtk.CheckButton(label="Add a shortcut in ~/Desktop")
             pin.set_active(options.desktop)
             if can_pin:
@@ -211,13 +258,19 @@ class Wizard:
                 self.body.add(label("The optional shortcut needs an existing ~/Desktop folder you control. "
                                     "You can use the applications menu.", "sub"))
             note = ("Podman downloads the scanner. It can read and change home files for quarantine." if steam else
-                    "Includes automatic threat updates. Linux may ask for your password to install software.")
+                    "Updates ClamAV, FreshClam and existing HearthAV GNOME extensions. "
+                    "Linux may ask for your password.")
             self.body.add(label(note + " Use this preview only on a test computer you can reset.", "hint"))
 
             def choose():
                 options.unified = bool(full and full.get_active())
                 options.watch = watch.get_active() and not steam
                 options.desktop = pin.get_active()
+                if profile:
+                    profile.inspector = profile.can_inspect and inspector.get_active()
+                    profile.enhanced = options.watch and enhanced.get_active()
+                    profile.quarantine = bool(options.watch and profile.root and quarantine.get_active())
+                    profile.pause = bool(options.watch and profile.root and pause.get_active())
                 return True
             self.button("Update HearthAV" if installed else "Install HearthAV", choose, "primary")
             self.button("Cancel", None)

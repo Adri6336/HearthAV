@@ -265,6 +265,119 @@ class DataControl(unittest.TestCase):
         self.lost.assert_not_called()
 
 
+class ExtensionUpgrade(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        home = Path(folder.name)
+        self.target = home / ".local/share/gnome-shell/extensions" / bash_gnome.UUID
+        self.js = self.target / "extension.js"
+        self.meta = self.target / "metadata.json"
+        for change in (
+            patch.dict(os.environ, HOME=str(home)),
+            patch.object(bash_gnome, "directory", return_value=self.target),
+            patch.object(bash_gnome, "shell_version", return_value=46),
+        ):
+            change.start()
+            self.addCleanup(change.stop)
+
+    def legacy(self, preview=True, version=3):
+        self.target.mkdir(parents=True, mode=0o700)
+        self.js.write_text(f"const PREVIEW = {json.dumps(preview)};\n// old script\n")
+        self.meta.write_text(json.dumps(dict(uuid=bash_gnome.UUID, version=version, name="HearthAV Bash inspector")))
+
+    def test_update_in_place_and_repeat_without_changing_enablement(self):
+        self.legacy()
+        with patch.object(bash_gnome, "_enable") as enable:
+            note, warning = bash_gnome.refresh(preview=True)
+            self.assertFalse(warning)
+            self.assertIn("updated", note)
+            self.assertIn("Sign out", note)
+            self.assertIn("export default class", self.js.read_text())
+            self.assertIn("const PREVIEW = true;", self.js.read_text())
+            meta = json.loads(self.meta.read_text())
+            self.assertEqual(meta["version"], bash_gnome.VERSION)
+            self.assertEqual(meta["shell-version"], ["46"])
+            before = self.js.stat().st_ino
+            self.assertIn("current", bash_gnome.refresh(preview=True)[0])
+            self.assertEqual(self.js.stat().st_ino, before)
+            enable.assert_not_called()
+        with patch.object(bash_gnome, "shell_version", return_value=42), \
+             patch.object(bash_gnome, "_enable", return_value=False):
+            note, warning = bash_gnome.refresh(preview=True, enable=True)
+            self.assertTrue(warning)
+            self.assertIn("GNOME Extensions", note)
+            self.assertIn("function init()", self.js.read_text())
+            self.assertEqual(json.loads(self.meta.read_text())["shell-version"], ["42"])
+
+    def test_missing_extension_is_left_alone_unless_requested(self):
+        with patch.object(subprocess, "run") as run, patch.object(bash_gnome, "_enable", return_value=True) as enable:
+            self.assertEqual(bash_gnome.refresh(preview=True), ("", False))
+            run.assert_not_called()
+            enable.assert_not_called()
+            run.return_value.returncode = 0
+            self.assertIn("installed", bash_gnome.refresh(preview=True, enable=True, add=True)[0])
+            enable.assert_called_once_with()
+            self.assertEqual(run.call_args.args[0][:2], ["/usr/bin/gnome-extensions", "install"])
+
+    def test_reject_foreign_newer_linked_and_unexpected_files(self):
+        self.legacy(preview=False)
+        managed = self.js.read_bytes()
+        with self.assertRaises(ValueError):
+            bash_gnome.refresh(preview=True)
+        self.assertEqual(self.js.read_bytes(), managed)
+        self.js.write_text("const PREVIEW = true;\n")
+        old = json.loads(self.meta.read_text())
+        for edits in (dict(version=bash_gnome.VERSION + 1), dict(uuid="foreign"), dict(version=True)):
+            self.meta.write_text(json.dumps(old | edits))
+            with self.assertRaises(ValueError):
+                bash_gnome.refresh(preview=True)
+        self.meta.write_text(json.dumps(old))
+        linked = self.target.parent / "linked"
+        self.js.rename(linked)
+        self.js.symlink_to(linked)
+        with self.assertRaises((ValueError, OSError)):
+            bash_gnome.refresh(preview=True)
+        self.assertTrue(self.js.is_symlink())
+        self.js.unlink()
+        linked.rename(self.js)
+        (self.target / "other").touch()
+        with self.assertRaises(ValueError):
+            bash_gnome.refresh(preview=True)
+        self.assertEqual(self.js.read_text(), "const PREVIEW = true;\n")
+
+    def test_partial_failure_restores_the_old_script(self):
+        self.legacy()
+        before = self.js.read_bytes(), self.meta.read_bytes()
+        replace = os.replace
+
+        def publish(src, dst):
+            if dst == self.meta:
+                raise OSError("no space")
+            replace(src, dst)
+
+        with patch.object(os, "replace", side_effect=publish), self.assertRaises(OSError):
+            bash_gnome.refresh(preview=True)
+        self.assertEqual((self.js.read_bytes(), self.meta.read_bytes()), before)
+        self.assertEqual(list(self.target.parent.iterdir()), [self.target])
+
+    def test_enable_only_our_uuid_and_respect_global_settings(self):
+        settings = Mock()
+        settings.get_boolean.return_value = True
+        keys = {"enabled-extensions": ["kept"], "disabled-extensions": ["off", bash_gnome.UUID]}
+        settings.get_strv.side_effect = keys.__getitem__
+        settings.set_strv.side_effect = lambda key, values: keys.update({key: values}) or True
+        with patch.object(bash_gnome, "Gio") as gio:
+            gio.Settings.new_full.return_value = settings
+            self.assertFalse(bash_gnome._enable())
+            settings.set_strv.assert_not_called()
+            settings.get_boolean.return_value = False
+            self.assertTrue(bash_gnome._enable())
+            self.assertTrue(bash_gnome._enable())
+        self.assertEqual(settings.set_strv.call_count, 2)
+        self.assertEqual(keys, {"enabled-extensions": ["kept", bash_gnome.UUID], "disabled-extensions": ["off"]})
+
+
 class Gnome(unittest.TestCase):
     def bridge(self):
         clip = bash_gnome.Clipboard.__new__(bash_gnome.Clipboard)
@@ -399,7 +512,7 @@ class Gnome(unittest.TestCase):
                 metadata = json.loads(bundle.read("metadata.json"))
                 script = bundle.read("extension.js").decode()
             self.assertEqual(metadata["shell-version"], [str(version)])
-            self.assertEqual(metadata["version"], 3)
+            self.assertEqual(metadata["version"], 4)
             self.assertEqual("export default" in script, version >= 45)
             self.assertEqual("imports.gi" in script, version < 45)
             self.assertEqual("const PREVIEW = true;" in script, preview)

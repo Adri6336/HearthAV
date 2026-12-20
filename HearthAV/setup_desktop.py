@@ -4,11 +4,10 @@
 import argparse
 from contextlib import suppress
 import errno
-import grp
+import fcntl
 import io
 import json
-import pwd
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import chain
 import os
 from pathlib import Path
@@ -27,6 +26,7 @@ if sys.version_info < (3, 10):
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 import guard
+from guard import check_folder
 import portable
 import steam
 import setup_core as core
@@ -92,29 +92,6 @@ def shortcut(steam_os):
     command = f'/usr/bin/python3 -IB "{app}/steam.py"' if steam_os else f'"{app}/hearthav" gui'
     return ("[Desktop Entry]\nType=Application\nName=HearthAV\nComment=Scan files and review warnings\n"
             f"Exec={command}\nIcon={app}/system/hearthav.svg\nTerminal=false\nCategories=System;Security;\n")
-
-
-def personal_group(gid):
-    """Ubuntu commonly creates 0775 directories under a user's private group."""
-    try:
-        user = pwd.getpwuid(os.getuid())
-        group = grp.getgrgid(gid)
-        return (user.pw_gid == gid and user.pw_name == group.gr_name
-                and set(group.gr_mem) <= {user.pw_name}
-                and not any(p.pw_gid == gid and p.pw_uid != user.pw_uid for p in pwd.getpwall()))
-    except KeyError:
-        return False
-
-
-def check_folder(path):
-    for folder in [*reversed(path.relative_to(Path.home()).parents), path.relative_to(Path.home())]:
-        target = Path.home() / folder
-        if not os.path.lexists(target):
-            break
-        info = target.lstat()
-        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o002
-                or info.st_mode & 0o020 and not personal_group(info.st_gid)):
-            raise ValueError(f"Setup needs a folder only you can change. Check permissions for {target}.")
 
 
 def identity(info):
@@ -356,14 +333,24 @@ def missing(kind, unified=False):
 
 
 def native_plan(kind, unified=False):
+    """Update only ClamAV and its updater, plus missing desktop dependencies.
+
+    The development package pulls in its matching runtime library. Naming
+    these packages explicitly also upgrades an already complete installation.
+    """
     packages = missing(kind, unified)
-    commands = []
-    if packages:
-        if kind == "apt":
-            commands = [["/usr/bin/apt-get", "update"],
-                        ["/usr/bin/apt-get", "-y", "--no-remove", "install", *packages]]
-        else:
-            commands = [["/usr/bin/dnf", "-y", "install", *packages]]
+    engine = ("libclamav-dev" if kind == "apt" else "clamav-devel", "clamav-freshclam")
+    present = [name for name in engine if name not in packages]
+    if kind == "apt":
+        commands = [["/usr/bin/apt-get", "update"],
+                    ["/usr/bin/apt-get", "-y", "--no-remove", "install", *packages, *present]]
+    else:
+        commands = []
+        if packages:
+            commands.append(["/usr/bin/dnf", "-y", "--refresh", "install", *packages])
+        # An empty DNF upgrade would update the entire distribution.
+        if present:
+            commands.append(["/usr/bin/dnf", "-y", "--refresh", "upgrade", *present])
     commands.extend(update_plan(installing="clamav-freshclam" in packages))
     return packages, commands
 
@@ -401,7 +388,7 @@ def prepare_native(guide, commands):
             problem = ("Linux couldn’t configure automatic threat list updates. Check administrator approval "
                        "and the FreshClam services before trying again.")
         else:
-            guide.step("Getting the software HearthAV needs from your Linux software manager…")
+            guide.step("Updating the ClamAV engine and FreshClam through your Linux software manager…")
             problem = ("Your Linux software manager couldn’t finish. Check disk space, your connection and "
                        "administrator approval. Check for incomplete updates before trying again.")
         auth = ["/usr/bin/pkexec"] if guide.ui else ["/usr/bin/sudo", "--"]
@@ -415,7 +402,7 @@ def prepare_native(guide, commands):
         raise ValueError("The FreshClam schedule changed. Review the updated setup plan and try again.")
     for command in changes:
         authorize(command)
-    guide.step("Waiting for the first threat list. Allow about ten minutes…")
+    guide.step("Checking the threat list. A download can take about ten minutes…")
     deadline = time.monotonic() + 600
     # Count service-query time and check once more after the final sleep.
     for attempt in range(121):
@@ -483,10 +470,138 @@ PAYLOAD = ROOT/"core.bin"
 
 
 @dataclass
+class Protection:
+    expected: dict
+    root: Path | None
+    enhanced: bool
+    inspector: bool
+    quarantine: bool
+    pause: bool
+    can_inspect: bool
+    saved: bool
+
+    @property
+    def folder(self):
+        if self.root and self.root.is_relative_to(Path.home()):
+            return "~/" + str(self.root.relative_to(Path.home()))
+        return str(self.root) if self.root else "Downloads"
+
+    def changes(self):
+        import preferences
+        result = dict(bash_inspector=self.inspector, auto_quarantine=self.quarantine, pause_process=self.pause)
+        if self.enhanced:
+            result.update(preferences.ENHANCED)
+        elif all(self.expected[key] == value for key, value in preferences.ENHANCED.items()):
+            result.update({key: preferences.DEFAULTS[key] for key in preferences.ENHANCED})
+        if self.pause:
+            result["watch_processes"] = True
+        return result
+
+    def describe(self):
+        parts = []
+        if self.enhanced:
+            parts.append("Enhanced monitoring uses higher sensitivity, deeper checks and more power.")
+        if self.inspector:
+            parts.append("Bash inspector checks copied text locally and clears recognized commands during review. "
+                         "Setup adds the GNOME extension on GNOME Wayland if needed.")
+        if self.quarantine or self.pause:
+            actions = []
+            if self.quarantine:
+                actions.append("quarantine eligible downloads")
+            if self.pause:
+                actions.append("pause matching apps for about five seconds")
+            parts.append(f"For {self.folder}, two scans must confirm the same signature before HearthAV can "
+                         + " and ".join(actions) + ". False positives are possible.")
+        return " ".join(parts)
+
+
+@dataclass
 class Options:
     unified: bool = False
     watch: bool = False
     desktop: bool = False
+    # The three installation switches above have independent ownership checks.
+    protection: Protection | None = field(default=None, compare=False, repr=False)
+    notes: list = field(default_factory=list, compare=False, repr=False)
+    warnings: list = field(default_factory=list, compare=False, repr=False)
+
+
+def protection_plan(options, args):
+    """Read-only suggestions. The installed copy checks the ledger before applying them."""
+    import preferences
+    import scanner
+    state = Path.home()/".local/state/hearthav-desktop"
+    check_folder(state)
+    try:
+        current = preferences.validate(json.loads(guard.read_file(
+            state/preferences.NAME, 16384, os.getuid(), 0o600)))
+        saved = True
+    except FileNotFoundError:
+        current = preferences.DEFAULTS.copy()
+        saved = False
+    root = scanner.response_root(home=Path.home())
+    can_inspect = platform.machine() == "x86_64"
+    manual = getattr(args, "scanner_only", False) or getattr(args, "no_autostart", False)
+
+    def choice(flag, previous):
+        value = getattr(args, flag, None)
+        if value is not None:
+            return value
+        if manual:
+            return False
+        return previous if saved else options.watch
+
+    enhanced = choice("enhanced", all(current[key] == v for key, v in preferences.ENHANCED.items()))
+    return Protection(current, root, enhanced, can_inspect and choice("inspector", current["bash_inspector"]),
+                      bool(root and choice("auto_quarantine", current["auto_quarantine"])),
+                      bool(root and choice("pause_process", current["pause_process"])), can_inspect, saved)
+
+
+# The installer runs from an unpacked temporary directory. Use the installed
+# marker to select the correct history and preferences, never a system profile.
+APPLY = """import json, os, sys
+os.umask(0o077)
+sys.path.insert(0, sys.argv[1])
+import preferences
+preferences.apply_setup(**json.load(sys.stdin))
+"""
+
+
+def apply_protection(guide, options):
+    """A failed optional integration must not roll back a successful engine update."""
+    profile = options.protection
+    enabled = False
+    if profile is not None:
+        guide.step("Saving your protection choices…")
+        approved = str(profile.root) if profile.pause or profile.quarantine else None
+        try:
+            subprocess.run(["/usr/bin/python3", "-IBS", "-c", APPLY, str(APP)],
+                           input=json.dumps(dict(expected=profile.expected, changes=profile.changes(),
+                                                 root=approved)), text=True, cwd="/", timeout=90,
+                           check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            options.warnings.append("Couldn’t verify or save all protection settings. Check Protection and Activity.")
+        else:
+            enabled = profile.inspector
+            if profile.quarantine or profile.pause:
+                options.notes.append("Two independent scans are required before automatic action.")
+            if enabled:
+                options.notes.append("Bash inspector enabled.")
+    try:
+        import bash_gnome
+        bridge = enabled and bash_gnome.gnome_wayland()
+        note, attention = bash_gnome.refresh(preview=True, enable=bridge, add=bridge)
+        if note:
+            (options.warnings if attention else options.notes).append(note)
+    except (ImportError, OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        options.warnings.append("Couldn’t update the Bash inspector extension. Check GNOME Extensions and Protection.")
+    if enabled and (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
+        try:
+            subprocess.Popen(["/usr/bin/python3", "-IB", APP/"bash_inspector.py", "--after-update"],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             cwd="/", start_new_session=True)
+        except OSError:
+            options.warnings.append("Open HearthAV to start the Bash inspector.")
 
 
 def unit_path():
@@ -545,7 +660,7 @@ def supported(kind):
 
 def admin_core(guide, enable):
     action = "install" if enable else "remove"
-    guide.step("Starting the unified core…" if enable else "Removing the unified core…")
+    guide.step("Updating and starting the Unified core…" if enable else "Removing the Unified core…")
     auth = ["/usr/bin/pkexec"] if guide.ui else ["/usr/bin/sudo", "--"]
     script = (ROOT/"setup_core.py").read_text()
     args = auth + ["/usr/bin/python3", "-IBS", "-c", script, action, str(os.getuid())]
@@ -806,12 +921,21 @@ def install(guide, kind, commands, before, after):
             prepare_native(guide, commands)
             build = [app/"build.sh"]
             test = ["/usr/bin/python3", "-IB", "-c", CHECK, app]
-        guide.step("Building the scanner for this computer…")
+        guide.step("Rebuilding the scanner and Bash analysis tools for this computer…")
         run(build, "Couldn’t build the scanner. Update Linux and ClamAV (1.4 or newer), then try again.")
         guide.step("Checking that the scanner can recognize a harmless test file…")
         run(test, "The scanner test failed. Check system updates and available memory. "
                   "Keep Linux security settings enabled.")
-        publish(guide, work, app, kind == "steam", before, after)
+
+        # The new monitor must demonstrate readiness before the last
+        # administrator transaction. Keep it in alert-only mode until it
+        # can read the user's final choices. The lock follows the rename
+        # and is released even if setup exits unexpectedly.
+        with (app / MARKER).open("rb") as marker:
+            fcntl.flock(marker, fcntl.LOCK_EX)
+            publish(guide, work, app, kind == "steam", before, after)
+            if kind != "steam":
+                apply_protection(guide, after)
 
 
 def remove(guide, before):
@@ -906,7 +1030,7 @@ def background_warning():
 def completion(options):
     """Installation has committed. Separate that result from current service observations."""
     text = "HearthAV was installed. The scanner passed its test."
-    warnings = []
+    warnings = list(options.warnings)
     if options.unified:
         import core_alerts
         status = core_alerts.current_status()
@@ -930,6 +1054,8 @@ def completion(options):
             text += " Background checks are running."
     else:
         text += " Background checks are off."
+    if options.notes:
+        text += " " + " ".join(options.notes)
     if warnings:
         text += "\n\nWARNING\n" + " ".join(warnings) + " Check Advanced and Activity before relying on protection."
     else:
@@ -956,7 +1082,7 @@ def main(guide, args):
         raise ValueError("This account still has native HearthAV services. Remove those on the original "
                          "Linux installation before setting up the SteamOS scanner.")
     available = supported(kind)
-    options = Options(**vars(before)) if installed else Options(available, available)
+    options = Options(before.unified, before.watch, before.desktop) if installed else Options(available, kind != "steam")
     if getattr(args, "scanner_only", False):
         options.unified = options.watch = False
     if getattr(args, "unified", False):
@@ -981,6 +1107,15 @@ def main(guide, args):
         if not steam_os:
             note += " The optional sign-in service file stays under ~/.config/systemd/user."
         notes.append(note)
+    if not steam_os:
+        try:
+            options.protection = protection_plan(options, args)
+            if not options.protection.root:
+                notes.append("Automatic actions need an eligible Downloads folder. Check Protection after setup.")
+        except (ValueError, OSError, RecursionError):
+            note = "Setup couldn’t read the saved protection choices. Check them in Protection after updating."
+            options.warnings.append(note)
+            notes.append(note)
     advice = "\n".join(notes) or None
     if graphical:
         if not guide.configure(name, steam_os, available, options, can_pin, installed, before.unified,
@@ -990,7 +1125,13 @@ def main(guide, args):
         selected = guide.edition(options)
         if selected is None:
             return
-        options = selected
+        if options.protection and selected.watch != options.watch:
+            if not selected.watch:
+                options.protection.enhanced = options.protection.inspector = False
+                options.protection.pause = options.protection.quarantine = False
+            elif not options.protection.saved:
+                options.protection = protection_plan(selected, args)
+        options.unified, options.watch = selected.unified, selected.watch
     plans = []
     if steam_os:
         details = ("Setup leaves the SteamOS system image unchanged. Podman downloads an offline scanner. "
@@ -1002,7 +1143,11 @@ def main(guide, args):
         details = ("Unified core and file scanner." if options.unified else "File scanner only.")
         details += (" Setup will request background checks at sign-in." if options.watch else
                     " Setup will turn off sign-in checks." if before.watch else " Sign-in checks will stay off.")
-        details += " Setup will check FreshClam for automatic threat updates."
+        details += (" Setup will update ClamAV and FreshClam from your configured Linux software sources, "
+                    "rebuild the scanner and check automatic threat updates.")
+        details += " Setup refreshes existing HearthAV GNOME extensions for this account."
+        if options.protection and (selection := options.protection.describe()):
+            details += "\n" + selection
         if before.unified and not options.unified:
             details += " Setup will remove the unified core and any HearthAV firewall rules."
         if plans or before.unified or options.unified:
@@ -1067,6 +1212,11 @@ if __name__ == "__main__":
     edition.add_argument("--scanner-only", action="store_true", help="choose manual file scans")
     edition.add_argument("--unified", action="store_true", help="choose the unified core and background checks")
     parser.add_argument("--no-autostart", action="store_true", help="keep file checks off at sign-in")
+    for name, help_text in (("enhanced", "higher sensitivity and more frequent checks"),
+                            ("inspector", "review copied shell commands locally"),
+                            ("auto-quarantine", "quarantine twice-confirmed downloads"),
+                            ("pause-process", "briefly pause matching programs after two scans")):
+        parser.add_argument("--" + name, action=argparse.BooleanOptionalAction, help=help_text)
     parser.add_argument("--terminal", action="store_true", help="use text prompts instead of windows")
     args = parser.parse_args()
     guide = Guide(args.terminal or args.check)

@@ -22,7 +22,7 @@ import events
 import guard
 import preferences
 import vault
-from scanner import HERE, LOW_SCAN_MEMORY, covers_home, current_definitions, incomplete, response_root, safe
+from scanner import HERE, DESKTOP_INSTALL, LOW_SCAN_MEMORY, covers_home, current_definitions, incomplete, response_root, safe
 
 import alloy
 import bash_inspector
@@ -147,6 +147,7 @@ def scan_facts(summary):
 
 
 SYSTEM_APP = HERE == Path("/usr/lib/hearthav")
+GUIDED_APP = DESKTOP_INSTALL and HERE == Path.home()/".local/share/hearthav-desktop"
 # The SteamOS app can see home files, but cannot monitor the host's processes.
 HOME_ONLY = HERE == Path("/opt/hearthav") and (HERE / "image.id").is_file()
 BASH_INSPECTOR = (
@@ -1887,13 +1888,15 @@ class Window(Gtk.Window):
         if not editable:
             return
         for key, title, desc in settings:
-            if not SYSTEM_APP and key in ("auto_quarantine", "pause_process"):
+            if not (SYSTEM_APP or GUIDED_APP) and key in ("auto_quarantine", "pause_process"):
                 continue
             if key == "auto_quarantine":
                 put(
                     page,
                     label("Automatic response", role="smallhead"),
                     label(
+                        "The monitor starts a second scanner for eligible downloads. If memory is low or the scans "
+                        "disagree, the file stays in place. Check Activity for the result." if GUIDED_APP else
                         "Optional for confirmed signatures in Downloads. Automatic quarantine keeps a second scanner ready when memory permits. It can use about 1 GiB of extra RAM. Check Advanced for its status.",
                         wrap=True,
                         role="muted",
@@ -1943,7 +1946,9 @@ class Window(Gtk.Window):
                     self.gnome_install = button("Install GNOME extension", self.install_extension)
                     self.gnome_install.set_halign(Gtk.Align.START)
                     self.gnome_install.set_no_show_all(True)
-                    self.gnome_install.set_visible(not bash_gnome.installed())
+                    if bash_gnome.installed():
+                        self.gnome_install.set_label("Update GNOME extension")
+                    self.gnome_install.set_visible(True)
                     put(copy, self.gnome_install)
                     self.gnome_watch = Gio.bus_watch_name(
                         Gio.BusType.SESSION, bash_gnome.BUS, Gio.BusNameWatcherFlags.NONE,
@@ -1967,9 +1972,9 @@ class Window(Gtk.Window):
             if self.gnome_setup:
                 import bash_gnome
                 if bash_gnome.installed():
-                    return ("After signing back in, enable HearthAV Bash inspector in GNOME Extensions "
-                            "and turn on this switch. If Extensions shows an error, remove the extension "
-                            "there, reopen HearthAV and reinstall it. " + fallback)
+                    return ("Sign out and back in after an update. Check that HearthAV Bash inspector is on "
+                            "in GNOME Extensions. Use Update GNOME extension to reinstall the current version. "
+                            + fallback)
                 return ("For background checks, install the extension, sign out and back in, "
                         "then enable HearthAV Bash inspector in GNOME Extensions. " + fallback)
             return "This Wayland session doesn’t offer background clipboard access. " + fallback
@@ -1990,7 +1995,8 @@ class Window(Gtk.Window):
     def update_extension(self):
         import bash_gnome
         if not self.closed:
-            self.gnome_install.set_visible(not self.gnome_active and not bash_gnome.installed())
+            self.gnome_install.set_label("Update GNOME extension" if bash_gnome.installed() else "Install GNOME extension")
+            self.gnome_install.set_visible(not self.gnome_active)
             info = self.inspector_info()
             self.inspector_status.set_text(info)
             self.options["bash_inspector"].get_accessible().set_description(BASH_INSPECTOR[2] + " " + info)
@@ -2099,7 +2105,12 @@ class Window(Gtk.Window):
         self.settings_changed()
 
     def use_defaults(self, *_):
-        self.set_draft(preferences.DEFAULTS)
+        values = preferences.DEFAULTS
+        if GUIDED_APP:
+            eligible = response_root() is not None
+            values = values | preferences.ENHANCED | dict(bash_inspector=bash_inspector.available(),
+                                                         auto_quarantine=eligible, pause_process=eligible)
+        self.set_draft(values)
         self.result.set_text("Review the defaults before saving. Sound is unchanged." if self.dirty else
                              "These settings already use the defaults.")
 
@@ -2506,7 +2517,7 @@ class Window(Gtk.Window):
         p = d.get("protections", {})
         response = (
             "Automatic response enabled"
-            if SYSTEM_APP and (p.get("auto_quarantine") or p.get("pause_process"))
+            if (SYSTEM_APP or GUIDED_APP) and (p.get("auto_quarantine") or p.get("pause_process"))
             else "Alerts only"
         )
         self.network_shortcut.set_visible(network_hint is not None)

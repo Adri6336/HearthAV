@@ -25,6 +25,14 @@ DEFAULTS = dict(
     burst_count=30,
     deep_review=True,
 )
+# Only guided setup can preselect this profile. A missing or invalid
+# preferences file must never authorize clipboard inspection or containment.
+ENHANCED = dict(
+    energy="performance", sensitivity="sensitive", learn=True, watch_processes=True,
+    inspect_maps=True, developer_watch=True, browser_watch=True, deep_review=True,
+    sweep_minutes=5, process_seconds=2, batch_size=600, burst_count=15,
+)
+
 CHOICES = dict(
     energy=("adaptive", "performance", "economy"),
     sensitivity=("cautious", "balanced", "sensitive"),
@@ -166,7 +174,7 @@ def read(log=None):
     return values
 
 
-def save(changes, log, *, reset=False, expected=None, approved_root=None):
+def save(changes, log, *, reset=False, expected=None, approved_root=None, initialize=False):
     import events
 
     with log.lock, log.db as db:
@@ -187,9 +195,12 @@ def save(changes, log, *, reset=False, expected=None, approved_root=None):
         if approved_root is not None and root != approved_root:
             raise ValueError("Downloads folder changed. Review the folder before saving.")
         updated = validate(current | changes)
-        if updated != current:
+        # A user can explicitly decline every recommended option. Persist
+        # that choice even when it equals the unconfigured fallback.
+        initial = initialize and not os.path.lexists(STATE / NAME)
+        if updated != current or initial:
             binding = _digest(updated, root)
-            actions = {k: v for k, v in updated.items() if current.get(k) != v}
+            actions = {k: v for k, v in updated.items() if initial or current.get(k) != v}
             ledger.add(db, "preferences_requested", "user", changes=actions)
             events.save(NAME, updated, durable=True)
             # File replacement and SQLite commit cannot form one atomic operation.
@@ -233,6 +244,26 @@ def schedule(p, discharging):
         mappings=6 if eco else 18,
         idle=0.025 if eco else 0,
     )
+
+
+def apply_setup(expected, changes, root):
+    """Called after a guided install has committed, in its own interpreter."""
+    import bash_inspector
+    import events
+
+    if not scanner.DESKTOP_INSTALL or scanner.HERE != Path.home() / ".local/share/hearthav-desktop":
+        raise ValueError("Only the installed desktop can apply setup choices")
+    selected = validate(expected | changes)
+    if selected["bash_inspector"] and not bash_inspector.available():
+        raise ValueError("Bash inspection helpers are unavailable")
+    if (selected["auto_quarantine"] or selected["pause_process"]) and not root:
+        raise ValueError("No approved Downloads folder")
+    with closing(events.Log()) as log:
+        saved = save(changes, log, expected=expected, approved_root=Path(root) if root else None,
+                     initialize=True)
+        if read(log) != saved:
+            raise ValueError("Protection choices changed while saving")
+    bash_inspector.preview_startup(scanner.HERE, saved["bash_inspector"])
 
 
 def cli(changes):

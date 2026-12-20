@@ -112,7 +112,8 @@ class Plans(unittest.TestCase):
                     patch.object(setup.subprocess, "run", return_value=reply) as run:
                 packages, commands = setup.native_plan(kind, unified)
                 self.assertEqual(packages, list(absent))
-                self.assertEqual(commands, [["/usr/bin/dnf", "-y", "install", *absent]] if absent else [])
+                expected = ["install", *absent] if absent else ["upgrade", "clamav-devel", "clamav-freshclam"]
+                self.assertEqual(commands, [["/usr/bin/dnf", "-y", "--refresh", *expected]])
                 query = run.call_args.args[0]
                 self.assertEqual(query[0], "/usr/bin/rpm")
                 self.assertEqual("nftables" in query, unified)
@@ -144,19 +145,22 @@ class Plans(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "Landlock"):
                         setup.preflight()
 
-    def test_manager_actions_are_fixed_and_only_for_missing_packages(self):
+    def test_manager_actions_update_engine_and_only_install_other_missing_packages(self):
         with patch.object(setup, "read_units", return_value=services()), patch.object(
                 setup, "missing", side_effect=[["libclamav-dev"], ["clamav-devel"]]):
             apt = setup.native_plan("apt")[1]
             dnf = setup.native_plan("dnf")[1]
         self.assertEqual(apt[0], ["/usr/bin/apt-get", "update"])
-        self.assertEqual(apt[1], ["/usr/bin/apt-get", "-y", "--no-remove", "install", "libclamav-dev"])
-        self.assertEqual(dnf[0], ["/usr/bin/dnf", "-y", "install", "clamav-devel"])
+        self.assertEqual(apt[1], ["/usr/bin/apt-get", "-y", "--no-remove", "install", "libclamav-dev",
+                                  "clamav-freshclam"])
+        self.assertEqual(dnf[:2], [["/usr/bin/dnf", "-y", "--refresh", "install", "clamav-devel"],
+                                   ["/usr/bin/dnf", "-y", "--refresh", "upgrade", "clamav-freshclam"]])
         for plan in (apt, dnf):
             self.assertEqual(plan[-1], [setup.SYSTEMCTL, "enable", "--now", setup.UPDATER])
         with patch.object(setup, "missing", return_value=[]), patch.object(
                 setup, "read_units", return_value=services(setup.UPDATER)):
-            self.assertEqual(setup.native_plan("dnf"), ([], []))
+            self.assertEqual(setup.native_plan("dnf"), ([], [
+                ["/usr/bin/dnf", "-y", "--refresh", "upgrade", "clamav-devel", "clamav-freshclam"]]))
 
     def test_inventory_batches_native_multiarch_and_absent_packages(self):
         names = ("gcc", "headers", "runtime", "docs", "absent")
@@ -350,7 +354,7 @@ class Plans(unittest.TestCase):
     def test_unified_offer_matches_account_and_platform_requirements(self):
         with patch.object(setup.os, "getuid", return_value=1000), patch.object(
                 setup.platform, "machine", return_value="x86_64"), patch.object(Path, "exists", return_value=True), \
-                patch.object(Path, "is_file", return_value=True), patch.object(setup.pwd, "getpwuid") as account:
+                patch.object(Path, "is_file", return_value=True), patch.object(core.pwd, "getpwuid") as account:
             account.return_value = Mock(pw_dir="/home/pat", pw_name="pat")
             self.assertTrue(setup.supported("apt"))
             self.assertFalse(setup.supported("steam"))
@@ -371,7 +375,8 @@ class Plans(unittest.TestCase):
         with patch.object(setup, "missing", return_value=[]), patch.object(
                 setup, "read_units", return_value=services(setup.TIMER)):
             with patch.object(setup.guard, "definitions", return_value=[]):
-                self.assertEqual(setup.native_plan("apt")[1], [])
+                self.assertEqual(setup.native_plan("apt")[1], [["/usr/bin/apt-get", "update"],
+                    ["/usr/bin/apt-get", "-y", "--no-remove", "install", "libclamav-dev", "clamav-freshclam"]])
                 setup.prepare_native(Mock(), [])
             with patch.object(setup.guard, "definitions", return_value=["daily_database_age"]), \
                     self.assertRaisesRegex(ValueError, "scheduled"):
@@ -450,12 +455,18 @@ class Install(unittest.TestCase):
                         patch.object(setup, "current_options", return_value=setup.Options()),
                         patch.object(setup, "supported", return_value=False),
                         patch.object(setup, "native_plan", return_value=([], [])),
+                        patch.object(setup, "apply_protection"),
                         patch.object(setup, "read_units", return_value=services(setup.UPDATER)),
                         patch.object(setup.guard, "definitions", return_value=[]),
                         patch.object(setup, "watch_state_matches", return_value=False),
                         patch.object(setup.subprocess, "run", side_effect=AssertionError("Unexpected process"))):
             context.start()
             self.addCleanup(context.stop)
+
+    def install_manual(self):
+        # Establish an app without a sign-in service for the rollback fixtures.
+        with patch.object(setup, "run"), patch.object(self.args, "scanner_only", True, create=True):
+            setup.main(self.guide, self.args)
 
     def test_cancel_and_check_do_not_write_files(self):
         self.guide.message.return_value = False
@@ -483,8 +494,7 @@ class Install(unittest.TestCase):
             self.assertEqual(install.call_args.args[-1], setup.Options())
 
     def test_failed_core_activation_restores_app_and_user_service(self):
-        with patch.object(setup, "run"):
-            setup.main(self.guide, self.args)
+        self.install_manual()
         (self.app/"desktop.py").write_text("old version")
         setup.supported.return_value = True
         self.args.unified = True
@@ -528,8 +538,7 @@ class Install(unittest.TestCase):
         self.assertEqual(key.read_text(), "edited")
 
     def test_declined_upgrade_preserves_preexisting_decoys(self):
-        with patch.object(setup, "run"):
-            setup.main(self.guide, self.args)
+        self.install_manual()
         key, = (self.home/".ssh").glob("id_*")
         config, = self.home.glob(".local/share/.sync-profile-*/credentials.conf")
         before = {p: (p.stat().st_ino, p.read_bytes()) for p in (key, config)}
@@ -546,8 +555,7 @@ class Install(unittest.TestCase):
         self.assertEqual({p: (p.stat().st_ino, p.read_bytes()) for p in before}, before)
 
     def test_foreground_monitor_prevents_update_and_removal_without_blocking_preview(self):
-        with patch.object(setup, "run"):
-            setup.main(self.guide, self.args)
+        self.install_manual()
         before = setup.installed_files()
         with (self.home/".local/state/hearthav-desktop/monitor.lock").open("ab") as lock, \
                 patch.object(setup, "install") as install, patch.object(setup, "remove") as remove:
@@ -566,8 +574,7 @@ class Install(unittest.TestCase):
         self.assertEqual(setup.installed_files(), before)
 
     def test_late_start_of_foreground_monitor_preserves_previous_app(self):
-        with patch.object(setup, "run"):
-            setup.main(self.guide, self.args)
+        self.install_manual()
         before = setup.installed_files()
         with (self.home/".local/state/hearthav-desktop/monitor.lock").open("ab") as lock, \
                 patch.object(setup, "run", side_effect=lambda *_: fcntl.flock(lock, fcntl.LOCK_EX)), \
@@ -577,8 +584,7 @@ class Install(unittest.TestCase):
 
     def test_declined_removal_restores_inspector_startup(self):
         import bash_inspector
-        with patch.object(setup, "run"):
-            setup.main(self.guide, self.args)
+        self.install_manual()
         bash_inspector.preview_startup(self.app, True)
         startup = self.home/".config/autostart/hearthav-bash-inspector.desktop"
         before = startup.read_bytes()
@@ -594,8 +600,7 @@ class Install(unittest.TestCase):
         self.assertFalse(startup.exists() or setup.existing())
 
     def test_user_reload_failure_restores_old_monitor_on_update_and_removal(self):
-        with patch.object(setup, "run"):
-            setup.main(self.guide, self.args)
+        self.install_manual()
         unit = setup.unit_path()
         unit.parent.mkdir(parents=True)
         unit.write_text(setup.WATCH)
@@ -623,8 +628,7 @@ class Install(unittest.TestCase):
             self.assertEqual(actions, ["disable", "daemon-reload", "daemon-reload", "enable"])
 
     def test_failed_changes_restore_exact_service_for_the_previous_installer(self):
-        with patch.object(setup, "run"):
-            setup.main(self.guide, self.args)
+        self.install_manual()
         unit = setup.unit_path()
         unit.parent.mkdir(parents=True)
         setup.supported.return_value = True
@@ -705,8 +709,7 @@ class Install(unittest.TestCase):
             self.assertEqual(pause.call_count, 4)
 
     def test_rollback_restores_app_even_if_new_unit_cannot_stop(self):
-        with patch.object(setup, "run"):
-            setup.main(self.guide, self.args)
+        self.install_manual()
         (self.app/"desktop.py").write_text("old version")
         self.args.unified = True
         setup.supported.return_value = True
@@ -729,9 +732,9 @@ class Install(unittest.TestCase):
         folder = self.home/"Desktop"
         folder.mkdir()
         folder.chmod(0o775)
-        with patch.object(setup, "personal_group", return_value=False), self.assertRaises(ValueError):
+        with patch.object(setup.guard, "personal_group", return_value=False), self.assertRaises(ValueError):
             setup.check_folder(folder)
-        with patch.object(setup, "personal_group", return_value=True):
+        with patch.object(setup.guard, "personal_group", return_value=True):
             setup.change_icon(True, False)
             self.assertEqual(setup.desktop_path().read_text(), setup.shortcut(False))
             setup.change_icon(False, False)
@@ -784,7 +787,7 @@ class Install(unittest.TestCase):
         private = self.home/".local/state/hearthav-desktop/quarantine"
         private.mkdir(parents=True)
         (private/"fixture").write_text("keep")
-        with patch.object(setup, "run") as run:
+        with patch.object(setup, "run") as run, patch.object(self.args, "scanner_only", True, create=True):
             setup.main(self.guide, self.args)
             self.assertEqual(run.call_count, 2)
             self.assertIn("scanner.test_engine(require_current=True)", run.call_args.args[0][-2])
@@ -848,8 +851,7 @@ class Install(unittest.TestCase):
             setup.main(self.guide, self.args)
         self.assertEqual(setup.desktop_path().read_text(), setup.shortcut(True))
         self.args.scanner_only, self.args.unified = True, False
-        with patch.object(setup, "run"):
-            setup.main(self.guide, self.args)
+        self.install_manual()
         self.assertEqual(setup.desktop_path().read_text(), setup.shortcut(False))
         # The launcher changed independently after the initial inspection.
         setup.desktop_path().write_text("local edit")
@@ -868,8 +870,7 @@ class Install(unittest.TestCase):
         self.assertTrue(other.exists())
 
     def test_removal_rechecks_inventory_after_confirmation(self):
-        with patch.object(setup, "run"):
-            setup.main(self.guide, self.args)
+        self.install_manual()
         self.args.remove = True
         setup.current_options.return_value = setup.Options(unified=True)
         added = self.app/"personal.txt"
@@ -889,8 +890,7 @@ class Install(unittest.TestCase):
         self.assertTrue((self.app/"hearthav").is_file())
 
     def test_removal_preserves_changes_during_final_authorization(self):
-        with patch.object(setup, "run"):
-            setup.main(self.guide, self.args)
+        self.install_manual()
         self.args.remove = True
         setup.current_options.return_value = setup.Options(unified=True)
         changed = self.app/"desktop.py"
@@ -904,8 +904,7 @@ class Install(unittest.TestCase):
         self.assertEqual(self.entry.read_text(), setup.shortcut(False))
 
     def test_removal_never_recurses_into_late_additions(self):
-        with patch.object(setup, "run"):
-            setup.main(self.guide, self.args)
+        self.install_manual()
         self.args.remove = True
         extra = self.app/"system/personal.txt"
         unlink = Path.unlink
@@ -920,8 +919,7 @@ class Install(unittest.TestCase):
         self.assertEqual(extra.read_text(), "personal")
 
     def test_removal_preserves_user_service_edits(self):
-        with patch.object(setup, "run"):
-            setup.main(self.guide, self.args)
+        self.install_manual()
         unit = setup.unit_path()
         unit.parent.mkdir(parents=True)
         self.args.remove = True
@@ -946,8 +944,7 @@ class Install(unittest.TestCase):
             self.assertTrue(setup.existing())
 
     def test_rollback_preserves_menu_edits_and_restores_service(self):
-        with patch.object(setup, "run"):
-            setup.main(self.guide, self.args)
+        self.install_manual()
         (self.app/"desktop.py").write_text("previous app")
         unit = setup.unit_path()
         unit.parent.mkdir(parents=True)

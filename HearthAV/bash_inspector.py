@@ -754,10 +754,17 @@ def run():
     events.prepare()
     with open(scanner.STATE / "bash-inspector.lock", "a", opener=lambda path, flags:
             os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)) as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return
+        # A listener from the previous version releases the session lock
+        # when its source watcher notices setup's atomic directory swap.
+        attempts = 41 if sys.argv[1:] == ["--after-update"] else 1
+        for attempt in range(attempts):
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if attempt + 1 == attempts:
+                    return
+                time.sleep(.1)
         # Recheck the opt-in after acquiring the session lock. Reads and
         # writes are serialized by the existing preferences transaction.
         try:

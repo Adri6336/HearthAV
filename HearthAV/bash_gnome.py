@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""User-installed GNOME Shell bridge for sessions without data control."""
+"""Per-user GNOME Shell bridge for sessions without data control."""
 import json
 import os
 from pathlib import Path
@@ -11,15 +11,27 @@ import zipfile
 
 from gi.repository import Gio, GLib
 
+import guard
 from hearthshell_sandbox import MAX_PASTE_BYTES
 
 UUID = "bash-inspector@hearthav.local"
+VERSION = 4
 BUS = "org.hearthav.BashInspector.Gnome"
 HERE = Path(__file__).resolve().parent
 
 
+def directory():
+    return Path(GLib.get_user_data_dir()) / "gnome-shell/extensions" / UUID
+
+
 def installed():
-    return (Path(GLib.get_user_data_dir()) / "gnome-shell/extensions" / UUID / "metadata.json").is_file()
+    return (directory() / "metadata.json").is_file()
+
+
+def gnome_wayland():
+    desktops = os.environ.get("XDG_CURRENT_DESKTOP", "").lower().split(":")
+    return ("gnome" in desktops and
+            (os.environ.get("XDG_SESSION_TYPE") == "wayland" or bool(os.getenv("WAYLAND_DISPLAY"))))
 
 
 def bundle(target, version, preview):
@@ -39,19 +51,16 @@ def bundle(target, version, preview):
     script = script.replace("const PREVIEW = false;", f"const PREVIEW = {json.dumps(preview)};")
     metadata = {"uuid": UUID, "name": "HearthAV Bash inspector",
                 "description": "Review copied commands while the Bash inspector is enabled in HearthAV.",
-                "shell-version": [str(version)], "version": 3}
+                "shell-version": [str(version)], "version": VERSION}
     with zipfile.ZipFile(target, "w") as archive:
         archive.writestr("metadata.json", json.dumps(metadata))
         archive.writestr("extension.js", script)
 
 
-def install():
-    """A separate, explicit user action is required for GNOME integration."""
-    preview = HERE == Path.home() / ".local/share/hearthav-desktop"
-    if not preview and HERE != Path("/usr/lib/hearthav"):
-        raise ValueError("Install the desktop app before setting up the GNOME extension.")
+def shell_version():
     try:
-        version = subprocess.check_output(["/usr/bin/gnome-shell", "--version"], timeout=5, text=True)
+        version = subprocess.check_output(["/usr/bin/gnome-shell", "--version"], timeout=5,
+                                          stderr=subprocess.DEVNULL, text=True)
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError("Check that GNOME Shell is installed and responds to a version check.") from exc
     match = re.search(r"\b\d+\b", version)
@@ -60,17 +69,122 @@ def install():
     major = int(match.group())
     if major < 42:
         raise ValueError("The extension needs GNOME Shell 42 or later.")
+    return major
+
+
+def _existing(target, preview):
+    if {p.name for p in target.iterdir()} != {"extension.js", "metadata.json"}:
+        raise ValueError("Unexpected GNOME extension files. Review this copy in Extensions.")
+    files = {}
+    for name in ("extension.js", "metadata.json"):
+        path = target / name
+        info = path.lstat()
+        mode = stat.S_IMODE(info.st_mode)
+        if mode & 0o002 or mode & 0o020 and not guard.personal_group(info.st_gid):
+            raise ValueError("Check permissions on the GNOME extension files.")
+        files[name] = guard.read_file(path, 256 * 1024, os.getuid(), mode)
+    meta = json.loads(files["metadata.json"])
+    marker = f"const PREVIEW = {json.dumps(preview)};".encode()
+    if (not isinstance(meta, dict) or meta.get("uuid") != UUID
+            or meta.get("name") != "HearthAV Bash inspector"
+            or type(meta.get("version")) is not int or not 1 <= meta["version"] <= VERSION
+            or marker not in files["extension.js"].splitlines()):
+        raise ValueError("This GNOME extension is newer or belongs to another installation. Review it in Extensions.")
+    return files
+
+
+def _replace(target, archive, preview):
+    """Stage both files alongside the original. Keep its directory and Shell settings."""
+    previous = _existing(target, preview)
+    with zipfile.ZipFile(archive) as packaged:
+        desired = {name: packaged.read(name) for name in previous}
+    if desired == previous:
+        return False
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".hearthav-") as stage:
+        folder = Path(stage)
+        for name, data in desired.items():
+            (folder / name).write_bytes(data)
+            (folder / name).chmod(0o600)
+        (folder / "old-extension.js").write_bytes(previous["extension.js"])
+        guard.check_folder(target)
+        if _existing(target, preview) != previous:
+            raise ValueError("The GNOME extension changed during setup. Try again.")
+        # Publish the version last. If this fails, restore the previous script.
+        os.replace(folder / "extension.js", target / "extension.js")
+        try:
+            os.replace(folder / "metadata.json", target / "metadata.json")
+        except BaseException:
+            os.replace(folder / "old-extension.js", target / "extension.js")
+            raise
+    return True
+
+
+def _enable():
+    """Queue this UUID even before Shell discovers a new extension at login."""
+    source = Gio.SettingsSchemaSource.get_default()
+    schema = source.lookup("org.gnome.shell", True) if source else None
+    if not schema:
+        return False
+    settings = Gio.Settings.new_full(schema, None, None)
+    if settings.get_boolean("disable-user-extensions"):
+        return False
+    enabled = list(settings.get_strv("enabled-extensions"))
+    disabled = list(settings.get_strv("disabled-extensions"))
+    if UUID in enabled and UUID not in disabled:
+        return True
+    settings.delay()
+    if UUID in disabled and not settings.set_strv("disabled-extensions", [v for v in disabled if v != UUID]):
+        return False
+    if UUID not in enabled and not settings.set_strv("enabled-extensions", [*enabled, UUID]):
+        settings.revert()
+        return False
+    settings.apply()
+    Gio.Settings.sync()
+    return (UUID in settings.get_strv("enabled-extensions")
+            and UUID not in settings.get_strv("disabled-extensions"))
+
+
+def refresh(*, preview, enable=False, add=False):
+    """Refresh an existing installation, adding one only for a selected GNOME session."""
+    target = directory()
+    existing = os.path.lexists(target)
+    if not existing and not add:
+        return "", False
+    guard.check_folder(target)
+    major = shell_version()
     with tempfile.TemporaryDirectory() as folder:
         archive = Path(folder) / (UUID + ".shell-extension.zip")
         bundle(archive, major, preview)
+        if existing:
+            changed = _replace(target, archive, preview)
+        else:
+            try:
+                result = subprocess.run(["/usr/bin/gnome-extensions", "install", str(archive)],
+                                        capture_output=True, timeout=15)
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise ValueError("Check that gnome-extensions is installed and responding, then retry.") from exc
+            if result.returncode:
+                raise ValueError("Couldn’t install the Bash inspector extension. Check GNOME Extensions.")
+            changed = True
+    status = "updated" if existing and changed else "installed" if changed else "current"
+    note = f"GNOME extension v{VERSION} {status}."
+    if enable:
         try:
-            result = subprocess.run(["/usr/bin/gnome-extensions", "install", str(archive)],
-                                    capture_output=True, timeout=15)
-        except (OSError, subprocess.SubprocessError) as exc:
-            raise ValueError("Check that gnome-extensions is installed and responding, then retry.") from exc
-    if result.returncode:
-        return "Check Extensions for HearthAV Bash inspector. Remove any older copy before reinstalling."
-    return "Sign out and back in, then turn on HearthAV Bash inspector in the GNOME Extensions app."
+            active = _enable()
+        except GLib.Error:
+            active = False
+        if not active:
+            return note + " Turn on HearthAV Bash inspector in GNOME Extensions after signing back in.", True
+    if changed:
+        note += " Sign out and back in for GNOME to load it."
+    return note, False
+
+
+def install():
+    preview = HERE == Path.home() / ".local/share/hearthav-desktop"
+    if not preview and HERE != Path("/usr/lib/hearthav"):
+        raise ValueError("Install the desktop app before setting up the GNOME extension.")
+    return refresh(preview=preview, add=True, enable=True)[0]
 
 
 class Clipboard:

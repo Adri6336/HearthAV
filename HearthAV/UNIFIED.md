@@ -1,6 +1,6 @@
 # Unified protection · dev6.1 evaluation
 
-**Use a disposable x86-64 Linux guest with a local console.** Desktop `4.1.0~rc2~dev6.3` and unified core `0.2.0~dev6.1` are preview builds. [Verify the current installer and packages](VERIFY.md) before use. See the [managed evaluation guide](MANAGED.md) for the signed bundle format, account coverage, boot requirements, restrictions and outstanding tests. The measurements and release comparison below describe the previous dev5.2 evaluation. The original 4.0.0 files and their key remain in [Git history](https://github.com/Adri6336/HearthAV/tree/399deee849f44ef786690f7dece060fd33aab982).
+**Use a disposable x86-64 Linux guest with a local console.** Desktop `4.1.0~rc2~dev6.4` and unified core `0.2.0~dev6.1` are preview builds. [Verify the current installer and packages](VERIFY.md) before use. See the [managed evaluation guide](MANAGED.md) for the signed bundle format, account coverage, boot requirements, restrictions and outstanding tests. The measurements and release comparison below describe the previous dev5.2 evaluation. The original 4.0.0 files and their key remain in [Git history](https://github.com/Adri6336/HearthAV/tree/399deee849f44ef786690f7dece060fd33aab982).
 
 ### Checking file and network enforcement in the updated sources
 

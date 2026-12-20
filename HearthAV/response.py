@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Optional same-account containment for a freshly confirmed download.
 
-The boot monitor remains read-only over downloads. A separate same-account
-job rechecks evidence, from a timer or the desktop. No arbitrary process control, deletion or permanent stop.
+Monitors remain read-only over downloads. A separate same-account job
+rechecks evidence, from the managed timer, relay or guided desktop monitor.
+No arbitrary process control, deletion or permanent stop.
 """
 from contextlib import closing, contextmanager, ExitStack
 import errno
@@ -34,6 +35,9 @@ import resume
 import scanner
 import vault
 
+# Only the installed per-user desktop can use its own live monitor as the
+# authority. A source checkout, Steam container or managed system cannot.
+DESKTOP = scanner.DESKTOP_INSTALL and notify.PREVIEW and not notify.MANAGED
 TTL = 180
 LIMIT = 8
 PAUSE = 5
@@ -57,6 +61,92 @@ ARCHIVES = {
     ".rpm",
     ".zst",
 }
+
+
+def setup_pending():
+    """Setup holds the new marker until installation and settings are committed."""
+    try:
+        with scanner.regular(scanner.HERE / ".desktop-install") as marker:
+            fcntl.flock(marker, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    return False
+
+
+def _desktop_status():
+    """Require this verifier's own live parent and a verified private status."""
+    if not DESKTOP or guard.managed_generation() or os.getppid() <= 1 or setup_pending():
+        raise ValueError("Unrecognized desktop monitor")
+    status = events.monitor_status()
+    audit = status.get("audit")
+    if (not status.get("active") or status.get("pid") != os.getppid()
+            or status.get("phase") != "Monitoring" or not status.get("engine")
+            or status.get("on_demand") or status.get("config_error") or status.get("xdg_changed")
+            or not isinstance(audit, dict) or audit.get("valid") is not True
+            or not scanner.current_definitions(status.get("db_time"))):
+        raise ValueError("Desktop scanner is not ready for automatic responses")
+    return status
+
+
+def _ready():
+    if DESKTOP:
+        _desktop_status()
+        return True
+    return guard.readiness(guard.health()) == "ready"
+
+
+def _desktop_binding(pid, ident, sha, tag, database):
+    return ledger.digest([guard.RELEASE, pid, ident, sha, tag, database,
+                          scanner.stamp((scanner.HERE / ".desktop-install").lstat())])
+
+
+class DesktopVerifier:
+    """One short-lived, independent scanner at a time, only after a match."""
+    def __init__(self):
+        self.child = None
+        self.launched = 0
+        self.deadline = 0
+
+    def tick(self, request, log):
+        if self.child is not None:
+            result = self.child.poll()
+            if result is None:
+                if time.monotonic() > self.deadline:
+                    self.child.terminate()
+                return
+            self.child = None
+            if result:
+                log.emit("limit", "Automatic response",
+                         "Couldn’t confirm a response. Keep the download closed and check Activity.")
+        if not DESKTOP or request <= self.launched:
+            return
+        self.launched = request
+        if headroom() < START_BYTES:
+            log.emit("limit", "Automatic response",
+                     "Not enough free memory for a second scan. Keep the download closed and check Activity.")
+            return
+        try:
+            self.child = subprocess.Popen(
+                ["/usr/bin/python3", "-IBS", str(scanner.HERE / "response.py")], cwd="/",
+                env={"HOME": str(scanner.HOME), "PATH": "/usr/bin:/bin"},
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.deadline = time.monotonic() + TTL + 30
+        except OSError:
+            log.emit("error", "Automatic response", "Couldn’t start the independent download check.")
+
+    def close(self):
+        if self.child is None:
+            return
+        try:
+            self.child.wait(timeout=6)
+        except subprocess.TimeoutExpired:
+            self.child.terminate()
+            try:
+                self.child.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                self.child.kill()
+                self.child.wait()
+        self.child = None
 
 
 def eligible(path, sha, reason):
@@ -94,7 +184,7 @@ def request(log, path, sha, reason, options, *, scan_tag=None, scan_db=None):
     if scan_tag is not None and scanner.stamp(path.lstat()) != scan_tag:
         return 0
     generation = guard.managed_generation()
-    if generation and (not scan_tag or not scan_db or scanner.database_stamp() != scan_db):
+    if (generation or DESKTOP) and (not scan_tag or not scan_db or scanner.database_stamp() != scan_db):
         raise ValueError("Missing or changed scan evidence")
     now = int(time.time())
     name = os.fsencode(path)
@@ -138,7 +228,7 @@ def request(log, path, sha, reason, options, *, scan_tag=None, scan_db=None):
             >= LIMIT
         ):
             ledger.add(db, "response_rate_limited", "automatic", event_id=ident)
-            if generation:
+            if generation or DESKTOP:
                 events.append_event(db, now, "limit", name,
                                     "Automatic verification rate limit reached. Leave closed and rescan.", "", None)
             return 0
@@ -152,6 +242,8 @@ def request(log, path, sha, reason, options, *, scan_tag=None, scan_db=None):
             fields = {}
             if scan_tag is not None:
                 fields["file_identity"] = ledger.digest([ident, sha, *scan_tag[:2]])
+            if DESKTOP:
+                fields["desktop_scan"] = _desktop_binding(os.getpid(), ident, sha, scan_tag, scan_db)
             if generation:
                 fields["scan_binding"] = ledger.digest([generation, ident, sha, scan_tag, scan_db])
             ledger.add(db, "response_requested", "automatic", event_id=ident, **fields)
@@ -334,6 +426,11 @@ def confirm_scan(db, ident, sha, tag, engine):
             continue
         if "file_identity" in record and record["file_identity"] != ledger.digest([ident, sha, *tag[:2]]):
             raise ValueError("Replaced download")
+        if DESKTOP or "desktop_scan" in record:
+            status = _desktop_status()
+            if (engine.db != scanner.database_stamp() or engine.info["database"] != status.get("database")
+                    or record.get("desktop_scan") != _desktop_binding(os.getppid(), ident, sha, tag, engine.db)):
+                raise ValueError("Desktop monitor, definitions or scanned file changed")
         if generation is not None or "scan_binding" in record:
             if (not generation or not guard.managed_lease(generation)
                     or engine.db != scanner.database_stamp()
@@ -347,7 +444,7 @@ def confirm(db, ident, options, expected):
     """Caller holds a verified writer transaction."""
     if (
         not preferences.verified_response(db, options, expected[0])
-        or guard.readiness(guard.health()) != "ready"
+        or not _ready()
         or evidence(db, ident, options) != expected
     ):
         raise ValueError("State changed while verifying")
@@ -519,12 +616,19 @@ def handle(log, engine, ident, *, current=None):
             log.record(outcome, "automatic", event_id=ident, processes=paused)
     if options["auto_quarantine"]:
         log.record("response_quarantined", "automatic", event_id=ident)
+    if DESKTOP and (options["auto_quarantine"] or paused):
+        detail = "Two independent scans matched. "
+        if options["auto_quarantine"]:
+            detail += "Moved to quarantine. Review before using Restore in Activity. "
+        if paused:
+            detail += f"Paused and resumed {paused} matching " + ("app." if paused == 1 else "apps.")
+        log.emit("change", path, detail.strip())
 
 
 def pending(log, remaining):
     with log.db as db:
         db.execute("BEGIN")
-        if not log.verify_snapshot()["valid"] or guard.readiness(guard.health()) != "ready":
+        if not log.verify_snapshot()["valid"] or not _ready():
             raise ValueError("Unverified response queue")
         now = int(time.time())
         ids = [r[0] for r in db.execute(
@@ -549,7 +653,7 @@ def drain(log, engine, ids, current=None):
                         raise ValueError("Unverified response queue")
                     db.execute("UPDATE responses SET claimed=1 WHERE event_id=?", (ident,))
                     ledger.add(db, "response_skipped", "automatic", event_id=ident)
-                    if guard.managed_generation():
+                    if DESKTOP or guard.managed_generation():
                         item = db.execute("SELECT path FROM events WHERE id=?", (ident,)).fetchone()
                         if item:
                             events.append_event(db, int(time.time()), "limit", item[0],
@@ -577,6 +681,8 @@ def exclusive():
 
 
 def run():
+    if DESKTOP:
+        _desktop_status()
     with closing(events.Log()) as log, exclusive():
         ids = pending(log, LIMIT)
         if ids:

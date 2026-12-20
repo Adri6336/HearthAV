@@ -1,6 +1,6 @@
 # Faster automatic quarantine
 
-The desktop default is **alerts only**. On a managed installation, enable automatic quarantine in **Protection** or run `hearthav settings auto_quarantine=true`. To return to alerts only, run `hearthav settings auto_quarantine=false pause_process=false`. A running worker checks the saved choice independently before acting.
+The separate system package defaults to **alerts only**. The [guided desktop](PROTECTION.md#when-hearthav-can-act) starts its second scanner on demand. On a managed installation, enable automatic quarantine in **Protection** or run `hearthav settings auto_quarantine=true`. To return to alerts only, run `hearthav settings auto_quarantine=false pause_process=false`. A running worker checks the saved choice independently before acting.
 
 The monitor checks for changes to the preferences file's metadata on existing loop wakeups. A change prompts the normal verification of the saved settings against the activity ledger. The monitor publishes that result on the same loop turn. It limits these additional checks to one per second and keeps the independent ten-second periodic check, including when file metadata stays unchanged.
 

@@ -59,7 +59,8 @@ class GuidedRecovery(unittest.TestCase):
             self.status = dict(mode="lsm", partial=False, control=False)
             enter(patch.multiple(setup, APP=self.app, SHORTCUT=self.menu, preflight=Mock(return_value=(kind, "Test")),
                                  supported=Mock(return_value=kind != "steam"), executable=Mock(return_value=True),
-                                 admin_core=Mock(side_effect=self.admin), check_monitor_idle=Mock()))
+                                 admin_core=Mock(side_effect=self.admin), check_monitor_idle=Mock(),
+                                 apply_protection=Mock()))
             enter(patch.multiple(setup.core, owned=Mock(side_effect=lambda uid: self.core),
                                  BIN=home / "bin", CONFIG=home / "etc", FILES=()))
             enter(patch.object(setup.platform, "machine", return_value="x86_64"))
@@ -142,7 +143,8 @@ class GuidedRecovery(unittest.TestCase):
             if cmd[0] in ("/usr/bin/apt-get", "/usr/bin/dnf"):
                 if "install" in cmd:
                     packages = cmd[cmd.index("install") + 1:]
-                    self.assertCountEqual(packages, self.missing)
+                    expected = self.missing | ({"libclamav-dev", "clamav-freshclam"} if self.kind == "apt" else set())
+                    self.assertCountEqual(packages, expected)
                     if self.failure == "packages":
                         self.missing.discard("gcc")
                         self.competing = self.kind == "apt"
@@ -593,7 +595,8 @@ class GuidedRecovery(unittest.TestCase):
                     self.assertEqual(setup.current_options(setup.existing()), prior)
                     self.assertEqual(self.running, prior.watch)
                     self.assertEqual(self.core, prior.unified)
-                    self.assertFalse(any("install" in command for command in self.commands))
+                    self.assertFalse(any("gcc" in command for command in self.commands))
+                    self.assertTrue(any("clamav-freshclam" in command for command in self.commands))
                     self.assertEqual("Background checks are running" in text, prior.watch)
 
     def test_noninteractive_preview_and_unconfirmed_update_never_claim_commit(self):

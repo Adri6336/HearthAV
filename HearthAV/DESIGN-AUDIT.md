@@ -1,6 +1,6 @@
 # HearthAV design and motion audit
 
-**Ar Lorg Dóchais** is the edition name in the dev6.3 preview. HearthAV remains the application name. The comparison used the supplied kit’s rendered `Alloy-Hearth.html`, its `alloy-source/player.html.in` template, the cue sheet and the embedded desktop recordings. The kit presents a sound catalog. HearthAV uses its visual language and playback feedback while keeping the scanner’s tasks, warnings and confirmation steps.
+**Ar Lorg Dóchais** is the edition name in the dev6.4 preview. HearthAV remains the application name. The comparison used the supplied kit’s rendered `Alloy-Hearth.html`, its `alloy-source/player.html.in` template, the cue sheet and the embedded desktop recordings. The kit presents a sound catalog. HearthAV uses its visual language and playback feedback while keeping the scanner’s tasks, warnings and confirmation steps.
 
 ## Findings and changes
 
@@ -27,7 +27,7 @@
 
 The existing two banks, First Light and Polished Alloy, contain 21 cues each. All 42 WAVs matched the kit byte for byte. For every cue the 240 displayed bar heights, duration and stereo peak matched the player data at its published precision. First Light remains the default and Silent remains available. The other four catalog banks, audition sequences and ZIP export are outside the scanner UI.
 
-The screenshots use simulated status, drive and finding data. The Bash examples use local analysis of example text. No command was run from the preview. The current screenshots show dev6.3. Earlier VM captures remain with their original test reports.
+The screenshots use simulated status, drive and finding data. The Bash examples use local analysis of example text. No command was run from the preview. The current desktop screenshots show dev6.4 with the guided profile. The [setup image](HearthAV-Setup.png) shows the packaged installer in a fresh account. The [confirmed download controls](HearthAV-Automatic.png) can be switched off independently. Earlier VM captures remain with their original test reports.
 
 The GTK checks cover default and short virtual displays, reduced motion, a scrollable in-app drawer, panel resizing, recovery prompts and cancellation. The private D-Bus test checks dismissal, unrelated clicks and both supported actions. Visual checks included 150% text and a local copy of the warning page in Firefox.
 

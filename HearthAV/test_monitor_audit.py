@@ -336,7 +336,8 @@ class CachedInspection(unittest.TestCase):
             self.assertFalse(inspect.call_args.kwargs["deep"])
             self.change(energy="economy", process_seconds=10, bash_inspector=True)
             self.assertTrue(self.worker.cached(self.path, self.tag))
-            for settings in (dict(deep_review=True), dict(sensitivity="cautious"), dict(learn=False), dict(learn=True)):
+            for settings in (dict(deep_review=True), dict(sensitivity="cautious"), dict(learn=False),
+                             dict(learn=True), dict(auto_quarantine=True), dict(pause_process=True)):
                 self.change(**settings)
                 with self.subTest(change=settings):
                     self.assertFalse(self.worker.cached(self.path, self.tag))

@@ -186,7 +186,7 @@ class Preflight(unittest.TestCase):
                 self.assertEqual(status, 0)
                 self.assertEqual(self.run.call_count, 0 if family == "steam" else 2)
                 self.assertEqual("566 MiB" in result, ram == 566)
-                self.assertEqual("administrator approval" in result, bool(absent))
+                self.assertEqual("administrator approval" in result, family != "steam")
                 for package in absent:
                     self.assertIn(package, result)
 
@@ -304,7 +304,7 @@ class Preflight(unittest.TestCase):
                     preview_install.assert_not_called()
                     declined.assert_not_called()
                     approved.assert_called_once()
-                    self.assertEqual(approved.call_args.args[-1], setup.Options())
+                    self.assertEqual(approved.call_args.args[-1], setup.Options(watch=system != "steamos"))
                     self.assertEqual(setup.unit_path().parent, home / ".config/systemd/user")
                     advice = wizard.configure.call_args.kwargs["advice"]
                     for text in (output, terminal.message.call_args.args[0], advice or ""):

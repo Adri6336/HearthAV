@@ -589,7 +589,8 @@ class Scans(threading.Thread):
 
     def configure(self, settings, economy):
         with self.lock:
-            if any(self.settings[key] != settings[key] for key in ("learn", "sensitivity", "deep_review")):
+            if any(self.settings[key] != settings[key] for key in
+                   ("learn", "sensitivity", "deep_review", "auto_quarantine", "pause_process")):
                 # Revisit affected paths on the next scheduled sweep, without
                 # forcing extra walks when a user changes unrelated preferences.
                 self.invalidate()
@@ -842,7 +843,8 @@ class Monitor:
         self.tasks = Queue()
         self.reviews = ReviewWake()
         self.worker = Scans(self.tasks, self.emit, self.reviews.set)
-        if os.environ.get("HEARTHAV_BOOT") == "1":
+        self.verifier = response.DesktopVerifier() if response.DESKTOP else None
+        if not self.verifier and os.environ.get("HEARTHAV_BOOT") == "1":
             self.worker.responder = log
         self.quick = EarlyReview(self.emit, self.new_path)
         self.startup = bh.Startup(self.emit, self.tasks.submit, startup)
@@ -1315,7 +1317,17 @@ class Monitor:
                     self.watches = bh.Watches()
                     self.sweeps.clear()
                     self.reset_at, sweep_at = None, 0
+                # New installations start scanning before setup finishes.
+                # Re-read the verified choices and revisit earlier matches
+                # once the installer releases this copy of the app.
+                arm = self.verifier and self.worker.responder is None and not response.setup_pending()
+                if arm:
+                    self.settings_verify_at = 0
                 configured = self.refresh_preferences(now)
+                if arm:
+                    self.worker.responder = self.log
+                    self.worker.invalidate()
+                    sweep_at = 0
                 if now >= profile_at:
                     self.checkpoint_model()
                     profile_at = now + (180 if self.power["economy"] else 60)
@@ -1374,8 +1386,6 @@ class Monitor:
                 request = self.worker.request_id
                 periodic = now >= publish_at
                 boot = os.environ.get("HEARTHAV_BOOT") == "1"
-                # Desktop users can receive alerts and use the extra scan worker
-                # without gaining the managed scanner's automatic response role.
                 if periodic and (boot or (DESKTOP_INSTALL and
                         (self.unified.generation or Path("/etc/hearthd/desktop.json").is_file()))):
                     self.unified.poll(self.emit, expected=DESKTOP_INSTALL or bool(self.managed_identity))
@@ -1391,6 +1401,8 @@ class Monitor:
                 if self.reviews.take(time.monotonic()) or periodic or configured or request != published_request:
                     published_request = request
                     self.publish()
+                if self.verifier and request:
+                    self.verifier.tick(request, self.log)
                 if periodic:
                     # Retry a failed enumeration or a removed root promptly.
                     # Cap the retry rate while the underlying problem persists.
@@ -1416,6 +1428,8 @@ class Monitor:
         # write must leave a writable status channel reporting the stop.
         with ExitStack() as cleanup:
             cleanup.callback(self.publish)
+            if self.verifier:
+                cleanup.callback(self.verifier.close)
             if recorded:
                 cleanup.callback(self._record_stop)
             if initialized:

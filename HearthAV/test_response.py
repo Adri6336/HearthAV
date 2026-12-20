@@ -26,7 +26,7 @@ import monitor
 import notify
 
 
-class Responses(unittest.TestCase):
+class ResponseFixture(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -59,6 +59,11 @@ class Responses(unittest.TestCase):
         self.sha = scanner.hashlib.sha256(b"inert").hexdigest()
         p.save(self.config, self.log)
         self.log.emit("match", self.path, self.rule, self.sha)
+
+
+class Responses(ResponseFixture):
+    def setUp(self):
+        ResponseFixture.setUp(self)
         self.ident = r.request(self.log, self.path, self.sha, self.rule, self.config,
                                scan_tag=scanner.stamp(self.path.stat()))
         self.assertGreater(self.ident, 0)
@@ -527,6 +532,112 @@ class Responses(unittest.TestCase):
         self.assertIn("pause_unconfirmed", self.actions())
         self.assertNotIn("pause_resumed", self.actions())
         self.assertTrue(self.log.integrity()["valid"])
+
+
+class DesktopResponse(ResponseFixture):
+    """A live guided monitor may submit only its own fresh scan for confirmation."""
+    def setUp(self):
+        super().setUp()
+        root = scanner.HOME / ".local/share/hearthav-desktop"
+        root.mkdir(parents=True, mode=0o700)
+        self.marker = root / ".desktop-install"
+        self.marker.touch()
+        self.status = dict(active=True, phase="Monitoring", pid=os.getpid(), db_time=time.time(),
+                           database=42, engine="test", audit={"valid": True})
+        self.engine.info["database"] = 42
+        self.engine.db = ("test", 1234)
+        for change in (
+            patch.object(r, "DESKTOP", True),
+            patch.object(scanner, "HERE", root),
+            patch.object(scanner, "database_stamp", return_value=self.engine.db),
+            patch.object(events, "monitor_status", return_value=self.status),
+            patch.object(os, "getppid", return_value=os.getpid()),
+            patch.object(guard, "health", side_effect=AssertionError("No managed service")),
+        ):
+            change.start()
+            self.addCleanup(change.stop)
+
+    def submit(self):
+        return r.request(self.log, self.path, self.sha, self.rule, self.config,
+                         scan_tag=scanner.stamp(self.path.stat()), scan_db=self.engine.db)
+
+    def test_confirmation_requires_independent_matching_scan(self):
+        ident = self.submit()
+        self.assertEqual(r.pending(self.log, 1), [ident])
+        with patch.object(self.engine, "scan", return_value=("clean", "")):
+            with self.assertRaisesRegex(ValueError, "did not confirm"):
+                r.handle(self.log, self.engine, ident)
+        self.assertTrue(self.path.exists())
+        r.handle(self.log, self.engine, ident)
+        self.assertFalse(self.path.exists())
+        self.assertEqual(len(list(vault.items())), 1)
+        self.assertTrue(self.log.integrity()["valid"])
+        self.assertEqual(r.pending(self.log, 1), [])
+        self.assertIn("Moved to quarantine", self.log.recent()[0][3])
+
+    def test_incomplete_or_replaced_scan_evidence_fails_closed(self):
+        with self.assertRaises(ValueError):
+            r.request(self.log, self.path, self.sha, self.rule, self.config)
+        ident = self.submit()
+        with patch.object(scanner, "database_stamp", return_value=("new", 1240)), self.assertRaises(ValueError):
+            r.handle(self.log, self.engine, ident)
+        self.marker.write_bytes(b"updated")
+        with self.assertRaises(ValueError):
+            r.handle(self.log, self.engine, ident)
+        self.assertTrue(self.path.exists())
+
+    def test_no_action_during_the_installer_transaction(self):
+        ident = self.submit()
+        with self.marker.open("rb") as marker:
+            r.fcntl.flock(marker, r.fcntl.LOCK_EX)
+            self.assertTrue(r.setup_pending())
+            with self.assertRaises(ValueError):
+                r.handle(self.log, self.engine, ident)
+        self.assertFalse(r.setup_pending())
+        self.assertTrue(self.path.exists())
+        self.assertEqual(r.pending(self.log, 1), [ident])
+
+    def test_unhealthy_or_different_monitor_cannot_authorize(self):
+        ident = self.submit()
+        for edit in (dict(active=False), dict(config_error=True), dict(xdg_changed=True),
+                     dict(phase="Starting"), dict(audit={"valid": False}), dict(db_time=0),
+                     dict(on_demand=True), dict(database=100), dict(pid=os.getpid() + 5)):
+            with self.subTest(edit=edit), patch.dict(self.status, edit), self.assertRaises(ValueError):
+                r.handle(self.log, self.engine, ident)
+        with patch.object(guard, "managed_generation", return_value="other"), self.assertRaises(ValueError):
+            r.handle(self.log, self.engine, ident)
+        self.assertTrue(self.path.exists())
+
+    def test_disabled_after_first_scan_cancels_action(self):
+        ident = self.submit()
+        p.save({"auto_quarantine": False}, self.log)
+        with self.assertRaises(ValueError):
+            r.handle(self.log, self.engine, ident)
+        self.assertTrue(self.path.exists())
+
+    def test_only_one_bounded_worker_for_fresh_requests(self):
+        worker = r.DesktopVerifier()
+        with patch.object(r.subprocess, "Popen") as start, patch.object(r, "headroom", return_value=0) as memory:
+            worker.tick(0, self.log)
+            worker.tick(1, self.log)
+            start.assert_not_called()
+            memory.return_value = r.START_BYTES
+            worker.tick(2, self.log)
+            self.assertEqual(start.call_args.args[0], ["/usr/bin/python3", "-IBS", str(scanner.HERE / "response.py")])
+            child = start.return_value
+            child.poll.return_value = None
+            worker.tick(3, self.log)
+            start.assert_called_once()
+            worker.deadline = 0
+            worker.tick(3, self.log)
+            child.terminate.assert_called_once()
+            child.poll.return_value = 0
+            worker.tick(3, self.log)
+            self.assertEqual(start.call_count, 2)
+            worker.close()
+            worker.tick(3, self.log)
+            self.assertIsNone(worker.child)
+            self.assertTrue(self.log.integrity()["valid"])
 
 
 if __name__ == "__main__":

@@ -1,14 +1,16 @@
 # Getting started with HearthAV
 
-**HearthAV 4.1 preview (`4.1.0~rc2~dev6.3`)** is for a test computer or virtual machine you can reset. If you're running the 4.0, dev6.1 or dev6.2 system package, use the separate [system upgrade instructions](#installation-and-rebuild).
+**HearthAV 4.1 preview (`4.1.0~rc2~dev6.4`)** is for a test computer or virtual machine you can reset. If you're running the 4.0, dev6.1, dev6.2 or dev6.3 system package, use the separate [system upgrade instructions](#installation-and-rebuild).
 
-[Verify the signed preview](VERIFY.md) before installing. This build includes the updated interface and the GTK startup fix identified in the [source audit](../research/reports/hearth-audit.md). If you [rebuild locally](VERIFY.md#build-the-release-files), keep the new installer’s SHA-256 alongside the Git revision.
+[Verify the signed preview](VERIFY.md) before installing. This build updates the scanner and GNOME extension and preselects stronger protection. It keeps the GTK startup fix identified in the [source audit](../research/reports/hearth-audit.md). If you [rebuild locally](VERIFY.md#build-the-release-files), keep the new installer’s SHA-256 alongside the Git revision.
 
 ## Set up the app
 
 Open the verified [**HearthAV-Setup.run**](../HearthAV-Setup.run) and follow the prompts. [See the illustrated starting screen and step-by-step instructions](../README.md#install-the-preview). From its `HearthAV/` subdirectory, `sh install.sh` starts the same setup. If the adjacent bundle lacks a matching source record the launcher stops. Build a current bundle before retrying.
 
-On supported Intel and AMD PCs, leave **Unified protection** selected for the extra checks. It installs a service that starts with Linux and watches for suspicious activity for your account. The file scanner starts when you sign in. Choose **File scanner** if you only need file checks. Tick **Check files in the background when I sign in** if you want those checks to run even when the window is closed.
+On supported Intel and AMD PCs, **Unified protection** adds a system service that watches for suspicious activity for your account. Choose **File scanner** to leave the system service out. **Check files in the background when I sign in** starts the file monitor and keeps it running after the window closes.
+
+On a new native setup, review the preselected options before continuing. **Enhanced monitoring** increases sensitivity and frequency at the cost of more power. **Bash inspector** checks copied shell commands locally on x86-64. Two independent scans must agree before HearthAV can quarantine an eligible download or pause a matching app for about five seconds. The program can continue afterward. Clear either option to decline it. See [defaults, limits and recovery](PROTECTION.md#when-hearthav-can-act).
 
 You can cancel before setup starts. Once you continue, it downloads the software it needs, prepares a scanner for this computer and checks it with harmless test files. If that test fails, setup leaves the previous app in place. Linux may keep software or updates it already installed.
 
@@ -54,7 +56,7 @@ If you turned off sign-in checks, **Start watching** checks for changes until yo
 
 Use **Protection** to adjust power use or decide which background checks to run. **Use defaults** previews the suggested choices on both settings pages. Review the unsaved counts, then choose **Save settings** or **Discard** for both pages. **Watch running apps** must be on to check loaded code or pause matching apps. SteamOS shows only the desktop controls.
 
-Turn on **Protection → Bash inspector** and choose **Save settings** to review copied shell commands. The drawer shows a verdict and a scrollable list of steps. **Escape** always dismisses the review without copying. **Copy command** requests the original text. Dangerous commands require an extra confirmation. **Skip check & copy** requests the text before the verdict. If clearing failed, the command may still be on the clipboard. Check for a newer selection or an unconfirmed copy before pasting. See [Bash inspector coverage and limits](PROTECTION.md#bash-inspector). For an x86-64 source checkout, run `./build-hearthshell.sh` in this folder before opening the app. The regular build and preview installer compile the helpers automatically.
+Use **Protection → Bash inspector** and **Save settings** to change clipboard review. The drawer shows a verdict and a scrollable list of steps. **Escape** dismisses the review without copying. **Copy command** requests the original text. Dangerous commands require an extra confirmation. **Skip check & copy** requests the text before the verdict. If clearing failed, the command may still be on the clipboard. Check for a newer selection or an unconfirmed copy before pasting. See [Bash inspector coverage and limits](PROTECTION.md#bash-inspector). For an x86-64 source checkout, run `./build-hearthshell.sh` in this folder before opening the app. The regular build and preview installer compile the helpers automatically.
 
 In the Ar Lorg Dóchais desktop, **Protection → Notification sounds** saves your choice immediately. Choose **First Light**, **Polished Alloy** or **Silent**. Select an event and click **Play** to hear its cue. **Stop** ends the preview. The preview identifies each cue as **Status & completion**, **Attention & review** or **Critical threat**. Changing events, muting sounds or leaving Protection also stops playback. Playback needs a working desktop sound service with `paplay`, `pw-play` or `aplay`. Visual status and alerts remain available without sound. Turning off animations in the desktop settings keeps the waveform still.
 
@@ -82,7 +84,7 @@ Open **Activity** and select a row. **Needs attention** counts unsilenced matche
 
 For a major intrusion warning, follow the [three recovery steps on Overview](HearthAV-Crisis.png).
 
-**Quarantine…** moves an eligible file aside and removes permission to run it. You must confirm first. It can’t undo anything that already ran. **Restore…** puts a file and its permissions back. Only restore files you trust.
+**Quarantine…** asks before moving a file manually. With automatic quarantine enabled, the monitor can also move an eligible download after two scans agree. Review the outcome in **Activity**. Quarantining a file can’t undo anything that already ran. **Restore…** puts a file and its permissions back. Only restore files you have independently verified.
 
 **Mark safe…** can silence repeat warnings. It won’t repair a file or return it from quarantine. To bring warnings back, choose **Safe list**, select the entry and choose **Undo safe…**.
 
@@ -103,17 +105,21 @@ Need a second opinion? Select a warning, choose **Investigate → Save .txt…**
 
 **Threat lists** update through FreshClam. On SteamOS, open the app while online. The updater runs when a required list is missing or the daily list needs refreshing.
 
-**ClamAV engine updates** come from your Linux software manager. On SteamOS the engine lives inside the separate Debian environment. Rerun a trusted installer and choose **Update or change** to rebuild that environment with current Debian packages. FreshClam may recommend a newer engine even when all three threat lists are current. Check your distributor’s package and security notices.
+**Engine and app updates** run together. Close HearthAV, open the latest verified installer and choose **Update or change**. On APT and DNF systems, setup checks for available ClamAV library and FreshClam updates even if all dependencies are installed. It requests only those packages and missing requirements. Linux may need to update dependencies. Setup rebuilds the local scanner and Bash tools, checks the threat lists and tests the scanner before replacing the app. Unified installations also receive the bundled core. Rerunning an installer uses its bundled HearthAV version.
 
-**App updates** need a new installer. Close HearthAV, open the installer and choose **Update or change**. Rerunning the same version rebuilds the scanner and lets you change options. Setup remembers your previous choices.
+On SteamOS, setup rebuilds the separate scanner environment with available Debian packages. FreshClam may recommend a newer engine even when your distributor’s packages and threat lists are current.
+
+**Saved choices** carry forward. If you previously used background checks without a saved profile, review the new preselected options before updating. Setup refreshes an existing Bash inspector GNOME extension even if you leave the inspector off. On GNOME Wayland it also installs the extension when needed and requests activation if you select the inspector. Sign out and back in to load changed files. If GNOME blocks extensions or setup reports a warning, check **Protection** and GNOME Extensions.
 
 To uninstall, choose **Remove…** and confirm **Remove HearthAV**. In a terminal, run `sh HearthAV-Setup.run --remove` or, in this source folder, `sh install.sh --remove`.
 
-Removal stops HearthAV’s services and removes the application, shortcuts and its own firewall rules. Your settings, history and quarantine stay in `~/.local/state/hearthav-desktop`. Reinstall the preview for this account to review them again. System packages, the threat list and the system updater stay in place. The unified service’s inactive account and archived history are retained. SteamOS keeps the downloaded Podman images and threat list.
+Removal stops HearthAV’s services and removes the application, shortcuts and its own firewall rules. Your settings, history and quarantine stay in `~/.local/state/hearthav-desktop`. Reinstall the preview for this account to review them again. Use GNOME Extensions to remove the separate **HearthAV Bash inspector** extension. System packages, the threat list and the system updater stay in place. The unified service’s inactive account and archived history are retained. SteamOS keeps the downloaded Podman images and threat list.
 
 ## For administrators and developers
 
-Use `sh install.sh --version` to see the version label. Run `sh install.sh --check` to preview setup without authorizing changes. For text prompts, use `--terminal`. Choose `--scanner-only` for manual scanning or `--unified` to enable both the core and sign-in checks. Add `--no-autostart` to leave sign-in checks off. No option skips confirmation.
+Use `sh install.sh --version` to see the version label and `sh install.sh --check` to preview setup without authorizing changes. For text prompts, use `--terminal`. Choose `--scanner-only` for manual scanning or `--unified` to enable the core and sign-in checks. Add `--no-autostart` to leave sign-in checks off. No option skips confirmation.
+
+On native Linux the individual switches are `--enhanced`, `--inspector`, `--auto-quarantine` and `--pause-process`. Use `--no-` before the name to decline one, such as `--no-inspector`. To preview a monitored install with alerts only, run `sh install.sh --check --no-auto-quarantine --no-pause-process`.
 
 To create the full standalone installer from this directory, prepare the [unified build dependencies](UNIFIED.md#build-and-check-without-installing) on x86-64. Use new output paths.
 
@@ -125,7 +131,7 @@ work=$(mktemp -d)
 
 The builder verifies the staging inventory and includes the daemon, client, recovery tool and Landlock+seccomp `HearthProbe` + YARA-X scan worker. Omitting `--core` makes a scanner-only bundle. The scanner builds locally. See the [portable build guide](PORTABLE.md) for library requirements. The setup window uses Python 3.10+, GTK 3 and PyGObject. Zenity, KDialog and terminal prompts provide simpler fallbacks. SteamOS needs rootless Podman and a working desktop display. See the [VM results](VM-SETUP.md) and [privilege boundaries](SECURITY.md#guided-desktop-preview) before testing.
 
-**The sections below cover the separate system installation.** The boot scanner, independent integrity service, automatic responses and managed policies described here are outside the guided preview. For the current source, see [Rebuild from source](#rebuild-from-source).
+**The sections below cover the separate system installation.** Its boot scanner, independent integrity service and managed policies require system installation. The guided preview uses a separate per-user verifier for [automatic actions](PROTECTION.md#when-hearthav-can-act). For the current source, see [Rebuild from source](#rebuild-from-source).
 
 <details>
 <summary>System services, terminal commands, security limits and recovery</summary>
@@ -263,9 +269,9 @@ systemctl --user status hearthav-notify.service
 ## Installation and rebuild
 
 <details>
-<summary>4.1 preview system package and upgrades from 4.0, dev6.1 or dev6.2 on Pop!_OS</summary>
+<summary>4.1 preview system package and upgrades from 4.0, dev6.1, dev6.2 or dev6.3 on Pop!_OS</summary>
 
-These steps are for the **single-account system package**. For a new desktop installation, use [guided setup](#set-up-the-app). To upgrade an existing 4.0, dev6.1 or dev6.2 system package, use the checksum-based installer below in the `HearthAV/` directory of a freshly extracted [verified archive](VERIFY.md). Keep the supplied native helpers beside the installer. It checks them against the package before asking for administrator access.
+These steps are for the **single-account system package**. For a new desktop installation, use [guided setup](#set-up-the-app). To upgrade an existing 4.0, dev6.1, dev6.2 or dev6.3 system package, use the checksum-based installer below in the `HearthAV/` directory of a freshly extracted [verified archive](VERIFY.md). Keep the supplied native helpers beside the installer. It checks them against the package before asking for administrator access.
 
 **Test the upgrade on a disposable clone first.** Check the monitor, saved settings and quarantine after reboot on your own configuration. Back up your private state and review [settings migration](PROTECTION.md#if-hearthav-cannot-verify-settings) before starting.
 
@@ -282,9 +288,9 @@ sudo apt install clamav clamav-freshclam libclamav12 python3 python3-gi gir1.2-g
 For configurations beyond the tested VM, trial installation on a disposable clone first. Obtain a trusted copy of the entire release, verify its provenance and compare the archive and package hashes to the release checksums through a trusted channel. A checksum included alongside a download cannot authenticate the publisher. From the extracted HearthAV directory inspect the package and run the unprivileged checks.
 
 ~~~sh
-sha256sum hearthav_4.1.0~rc2~dev6.3_amd64.deb
-dpkg-deb --info hearthav_4.1.0~rc2~dev6.3_amd64.deb
-dpkg-deb --contents hearthav_4.1.0~rc2~dev6.3_amd64.deb
+sha256sum hearthav_4.1.0~rc2~dev6.4_amd64.deb
+dpkg-deb --info hearthav_4.1.0~rc2~dev6.4_amd64.deb
+dpkg-deb --contents hearthav_4.1.0~rc2~dev6.4_amd64.deb
 ./tests.py
 ./test_audit.py
 ./test_decisions.py
@@ -313,7 +319,7 @@ Close any old HearthAV windows and pause client connections. Preserve a private 
 /usr/bin/hearthav audit security
 ~~~
 
-The installer provisions locked accounts named hearthav-verify and hearthav-shield. The optional shield stays off until administrator activation. The installer recognizes configured 2.0.0, 2.0.1, 2.1.0, 2.1.1, 2.2.0, 2.2.1, 3.0.0 and 4.0.0 packages as well as the dev5.2, dev6.0, dev6.1 and dev6.2 candidates. An earlier incident may remain visible after recovery. Check the current guard result and journal. The status command reports pending checks and returns 2 during the initial service check window, typically 30 seconds.
+The installer provisions locked accounts named hearthav-verify and hearthav-shield. The optional shield stays off until administrator activation. The installer recognizes configured 2.0.0, 2.0.1, 2.1.0, 2.1.1, 2.2.0, 2.2.1, 3.0.0 and 4.0.0 packages as well as the dev5.2, dev6.0, dev6.1, dev6.2 and dev6.3 candidates. An earlier incident may remain visible after recovery. Check the current guard result and journal. The status command reports pending checks and returns 2 during the initial service check window, typically 30 seconds.
 
 A recognized v1 user service is disabled and stopped. The old service and desktop files get a .v1-disabled suffix. The existing command link is redirected to the root-owned launcher. The old application directory remains dormant. Update clients to use /usr/bin/hearthav directly. Unrecognized or conflicting files stop migration. The installer checks service status and waits up to three additional minutes for a healthy monitor. Check the journal and coverage after the first reboot. A failed install can leave a partial state.
 
@@ -338,7 +344,7 @@ cd "$work/HearthAV" || exit 1
 ./build-shield.sh
 python3 -I -B package.py
 ./hearthav --version
-dpkg-deb --info hearthav_4.1.0~rc2~dev6.3_amd64.deb
+dpkg-deb --info hearthav_4.1.0~rc2~dev6.4_amd64.deb
 ./test_security.py
 ~~~
 

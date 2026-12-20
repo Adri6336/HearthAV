@@ -1,6 +1,6 @@
 # Graphical installer VM checks
 
-**For the current source checkout**, see the [audit journal](../research/reports/hearth-audit.md) and [build guide](VERIFY.md#build-the-release-files). The later signed installer fails its GTK self-test. Use a freshly built candidate and identify it by digest before repeating these checks.
+**For the current source checkout**, see the [audit journal](../research/reports/hearth-audit.md) and [build guide](VERIFY.md#build-the-release-files). The GTK self-test failure in that audit applies to the older dev6.2 installer. Identify each new candidate by digest before repeating these checks. The current guest probe waits for a confirmed quarantine when automatic quarantine is enabled. Allow at least 2 GiB of available memory for the independent scan in addition to the running monitor.
 
 See the [follow-up lifecycle journal](../research/reports/vm-lifecycle.md) for the newer installer, direct upgrade, protection, reboot and removal results. It links the [SteamOS trials](../research/reports/vm-steamos.md) and [offline and package checks](../research/reports/vm-release.md). The [native guest probe](vm/desktop_lifecycle.py) checks both background and manual results.
 

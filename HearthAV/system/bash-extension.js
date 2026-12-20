@@ -27,12 +27,23 @@ class InspectorExtension {
         this._stop();
     }
 
+    _installation() {
+        try {
+            const info = Gio.File.new_for_path(APP).query_info(
+                'id::file', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+            return info.get_attribute_string('id::file');
+        } catch (_) {
+            return null;
+        }
+    }
+
     _start() {
         if (this._child || !GLib.file_test(APP + '/bash_inspector.py', GLib.FileTest.IS_REGULAR))
             return;
         // The unprivileged helper verifies the saved opt-in and session lock
         // before sending "ready". No clipboard access until that handshake.
         const flags = Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE;
+        this._appId = this._installation();
         const child = Gio.Subprocess.new(['/usr/bin/python3', '-IB', APP + '/bash_inspector.py', '--gnome'], flags);
         this._child = child;
         this._serial = 0;
@@ -99,8 +110,16 @@ class InspectorExtension {
                 return;
             try {
                 const [line] = stream.read_line_finish_utf8(result);
-                if (line === null)
-                    return this._stop();
+                if (line === null) {
+                    // Only retry for a replacement app. A normal opt-out or
+                    // unavailable clipboard must not cause a restart loop.
+                    const current = this._installation();
+                    const upgraded = current && this._appId && this._appId !== current;
+                    this._stop();
+                    if (upgraded && this._settings)
+                        this._start();
+                    return;
+                }
                 const [op, arg, data] = JSON.parse(line);
                 if (op === 'ready' && !this._handler) {
                     this._private = arg;

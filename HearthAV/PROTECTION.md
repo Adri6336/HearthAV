@@ -1,6 +1,6 @@
 # Choosing protection in HearthAV 4
 
-The [guided preview](README.md) recommends unified monitoring and starts file checks at sign-in on supported PCs. Reopen setup to change either option. With sign-in checks off, **Start watching** runs checks until you stop them or close the window. SteamOS has manual scans only. Automatic responses, the boot scanner and the managed policies described below require a separate system installation.
+The [guided preview](README.md) recommends unified monitoring and starts file checks at sign-in on supported PCs. Reopen setup to change either option. With sign-in checks off, **Start watching** runs checks until you stop them or close the window. SteamOS has manual scans only. The guided installer offers automatic actions for the live file monitor. The boot scanner and managed policies require a separate system installation.
 
 Use **Overview** to start a scan. **Activity** shows the last 250 findings in the current view. Choose a row for evidence, safe decisions or quarantine. Open **Protection** to control what the installed monitor observes and how it responds. **Advanced** shows coverage, profile status and performance controls. Save changes on either settings page. A running monitor rereads preferences about every ten seconds. A previously scheduled sweep may still finish on the old schedule.
 
@@ -12,7 +12,7 @@ The [in-home Downloads execution barrier](SHIELD.md) and the [dedicated noexec v
 
 ## Bash inspector
 
-Enable **Protection → Bash inspector → Save settings** to let HearthAV read newly copied text and look for shell commands. The switch starts off, including after an upgrade. Turn it off and save to disconnect the listener and dismiss any pending review.
+Guided setup preselects **Bash inspector** on supported x86-64 systems with background checks. It reads newly copied text locally and looks for shell commands. Setup remembers saved choices on upgrade. Clear the switch during setup or turn it off in **Protection** and choose **Save settings** to disconnect the listener and dismiss any pending review.
 
 The drawer spans the available height of the display, or the HearthAV window for an in-app review. Scroll **What it would do** to see long explanations. The verdict and buttons stay in place. Expand **Show exact command (safe view)** for a read-only preview. Underlined tokens expose line breaks, hidden controls and non-ASCII characters. Long commands are split into pages.
 
@@ -24,35 +24,39 @@ The drawer spans the available height of the display, or the HearthAV window for
 
 - The installed listener runs as your desktop user, starts at sign-in and works with the main window closed. The preview uses a per-user autostart entry and the Debian package ships a graphical-session user service. Portable and source builds watch while the app is open.
 - On X11 and Wayland desktops offering `ext-data-control-v1` or `wlr-data-control`, copy a command in another app to trigger the drawer. Wayland monitoring skips the clipboard contents present when it starts. Where available, GTK Layer Shell places the drawer at the screen edge. Other compositors can choose its position.
-- On GNOME Wayland without data control, use the installed desktop app. Under **Protection**, select **Install GNOME extension**, sign out and back in, then enable **HearthAV Bash inspector** in GNOME Extensions. Turn on the switch in HearthAV and check that **Protection** confirms background checks are active. The extension starts the helper through private pipes and waits for it to verify your setting before listening. It requires GNOME Shell 42 or later.
-- GNOME keeps its own copy of the extension when HearthAV updates. Version 3 adds full-height placement at the right edge. To update an older copy, or if Extensions shows an error, remove **HearthAV Bash inspector** in Extensions, reopen HearthAV and repeat the install and sign-in steps above. You can also remove the extension in Extensions when uninstalling HearthAV.
+- On GNOME Wayland, guided setup installs and requests activation of the **HearthAV Bash inspector** extension when you select the inspector. **Sign out and back in** to load a new or changed extension. Check **Protection** for background clipboard access. If GNOME blocks activation, review the switch in GNOME Extensions. The extension requires GNOME Shell 42 or later and waits for the helper to verify the saved preference before listening.
+- Setup refreshes an existing preview extension to version 4 even when the inspector is off. It selects the files for the installed GNOME version and leaves newer, system-managed and unrecognized copies alone. On a desktop without an active connection, **Protection** offers **Install GNOME extension** or **Update GNOME extension**. Remove the extension separately in GNOME Extensions when uninstalling HearthAV.
 - If the desktop offers neither integration or the GNOME extension is inactive, bring HearthAV to the foreground after copying, or press **Ctrl+K** there for a manual review. Protection shows when this fallback applies.
 - The listener checks the regular clipboard for text up to 256 KiB. It skips recognized private clipboard formats and leaves the middle-click selection and clipboard history alone. Command recognition can miss unusual syntax or mistake ordinary text for a command. Wait for the drawer before pasting. A clipboard change notification cannot block an immediate paste.
 - HearthShell analyzes the text in memory in a confined local worker on x86-64 Linux. It does not run the command, fetch remote content, upload the clipboard or put command text in Activity. The optional unified scanner checks embedded content. A low-risk verdict cannot account for every alias, file, branch or remote payload.
 
 ## Defaults and controls
 
+For new native installations with background checks, guided setup recommends the full-speed profile below. Enhanced monitoring increases power use and can produce more alerts. The inspector requires the x86-64 analysis tools. Automatic actions require an eligible Downloads folder. Review the displayed location and clear any choices you don’t want. Saved preferences carry forward across updates. In the guided app, **Use defaults** previews these recommendations before you save.
+
+The fallback column applies to the separate system package, unconfigured monitors and a command-line settings reset. A missing or unverifiable profile never authorizes clipboard review, automatic quarantine or process pauses.
+
 **Save settings** and **Discard** apply to both Protection and Advanced. The bar shows where each pending change was made. Turning off **Watch running apps** disables the checks that need it. Sound changes take effect immediately.
 
-![Three changes are pending across both settings pages and the app inspection switch is disabled](HearthAV-Settings.png)
+![Four pending changes across both settings pages after disabling app monitoring and deep review](HearthAV-Settings.png)
 
-| CLI name | Default | Choices and implications |
-| --- | --- | --- |
-| `learn` | true | Update local profiles during monitoring. Turning it off suspends training and novelty reviews. It retains the saved profile. |
-| `watch_processes` | true | Inspect visible processes belonging to your account. Turning it off disables process observations. |
-| `inspect_maps` | true | Include bounded executable mapping, I/O and socket-count observations for eligible processes. |
-| `browser_watch` | true | Observe selected extension files, manifests and native messaging registrations. See [browser scope](INSPECTION.md#browser-files). |
-| `bash_inspector` | false | Review recognized shell commands copied in the graphical session. |
-| `developer_watch` | true | Check selected user Python startup files, Cursor and VS Code MCP settings, Claude settings and ~/.mcp.json. |
-| `deep_review` | true | For selected file outliers inspect another 512 KiB at the midpoint or tail. A process outlier can request a scan of its on-disk executable under your home directory. |
-| `auto_quarantine` | false | Enable reversible quarantine of eligible confirmed downloads during a managed desktop session. |
-| `pause_process` | false | Pause up to 16 eligible processes running the same native download for about five seconds. Requires process monitoring. |
-| `energy` | adaptive | adaptive, performance or economy. Automatic uses the power supply's reported discharging state. |
-| `sensitivity` | balanced | cautious, balanced or sensitive. Only the model threshold changes. |
-| `sweep_minutes` | 15 | 5, 15, 30 or 60 between reconciliation walks. |
-| `process_seconds` | 3 | 2, 3, 5 or 10 between scheduled process samples. The quicker check below runs independently. Short-lived activity can be missed. |
-| `batch_size` | 300 | 50, 150, 300 or 600 directory entries per walk batch. |
-| `burst_count` | 30 | 15, 30, 60 or 120 distinct documents changed within ten seconds for a bulk-change warning. |
+| CLI name | Guided | Fallback | Choices and implications |
+| --- | --- | --- | --- |
+| `learn` | true | true | Update local profiles during monitoring. Turning it off suspends training and novelty reviews. It retains the saved profile. |
+| `watch_processes` | true | true | Inspect visible processes belonging to your account. Turning it off disables process observations. |
+| `inspect_maps` | true | true | Include bounded executable mapping, I/O and socket-count observations for eligible processes. |
+| `browser_watch` | true | true | Observe selected extension files, manifests and native messaging registrations. See [browser scope](INSPECTION.md#browser-files). |
+| `bash_inspector` | true | false | Review recognized shell commands copied in the graphical session. |
+| `developer_watch` | true | true | Check selected user Python startup files, Cursor and VS Code MCP settings, Claude settings and ~/.mcp.json. |
+| `deep_review` | true | true | For selected file outliers inspect another 512 KiB at the midpoint or tail. A process outlier can request a scan of its on-disk executable under your home directory. |
+| `auto_quarantine` | true | false | Move eligible, twice-confirmed downloads to the private vault. |
+| `pause_process` | true | false | Pause up to 16 eligible processes running the same native download for about five seconds. Requires process monitoring. |
+| `energy` | performance | adaptive | adaptive, performance or economy. Automatic uses the power supply's reported discharging state. |
+| `sensitivity` | sensitive | balanced | cautious, balanced or sensitive. Only the model threshold changes. |
+| `sweep_minutes` | 5 | 15 | 5, 15, 30 or 60 between reconciliation walks. |
+| `process_seconds` | 2 | 3 | 2, 3, 5 or 10 between scheduled process samples. The quicker check below runs independently. Short-lived activity can be missed. |
+| `batch_size` | 600 | 300 | 50, 150, 300 or 600 directory entries per walk batch. |
+| `burst_count` | 15 | 30 | 15, 30, 60 or 120 distinct documents changed within ten seconds for a bulk-change warning. |
 
 Use `hearthav settings` to view the stored choices. For example, `hearthav settings energy=adaptive sensitivity=cautious` changes two values. To return to alerts only, use `hearthav settings auto_quarantine=false pause_process=false`. Booleans are lowercase. The GUI asks for confirmation when saving enabled responses. The CLI accepts explicit settings without another prompt. MCP has no settings, process control or file-move tools.
 
@@ -78,7 +82,7 @@ For development, run `/usr/bin/python3 -IBS test_watchdog.py` for offline status
 
 **The monitor uses alert-only defaults when it cannot verify your choices.** This turns on the default monitoring and learning options and disables both automatic actions. Check **Activity** and `hearthav audit security`. The desktop relay warns about a settings mismatch or failed activity check. A new installation with no settings file and no previous save starts with defaults.
 
-Use the GUI or `hearthav settings` to make changes. HearthAV checks the effective settings in `~/.local/state/hearthav/preferences.json` against a digest in the verified activity journal. The binding survives normal pruning. Automatic response also requires the same Downloads path you selected when enabling it. An older 4.0 journal can establish the settings from a complete sequence of saved changes. An older opt-in applies only to `~/Downloads`.
+Use the GUI or `hearthav settings` to make changes. HearthAV checks the effective settings against a digest in the verified activity journal. The guided preview stores them in `~/.local/state/hearthav-desktop/preferences.json`. The system package uses `~/.local/state/hearthav/preferences.json`. The binding survives normal pruning. Automatic response also requires the same Downloads path you selected when enabling it. An older 4.0 journal can establish the settings from a complete sequence of saved changes. An older opt-in applies only to `~/Downloads`.
 
 If you see a mismatch, preserve the file for review and check recent changes to both settings and the XDG Downloads location. After investigating, restore the last verified file and location, or run **`hearthav settings reset`** to replace all choices with defaults. Then reapply your choices, including any automatic actions, and reopen the settings page. Reset requires a verified journal. Keep history and quarantine intact.
 
@@ -86,11 +90,15 @@ The app uses [SQLite writer transactions](https://sqlite.org/lang_transaction.ht
 
 ## When HearthAV can act
 
-**The desktop default is alerts only.** The standard desktop needs a running alert relay for the following opt-ins. The [managed evaluation](MANAGED.md) also runs a [separate verifier timer](INTAKE.md#independent-response-and-learning) for each account and rechecks held files before restore. Manual scans and a portable monitor cannot request these actions. Changing a setting cannot undo an action that already happened.
+![Protection with both brief pauses and automatic quarantine enabled](HearthAV-Automatic.png)
+
+**Guided setup preselects quarantine and brief pauses** for eligible downloads with background monitoring. You can turn them off separately. A live match starts a second full scanner on demand if HearthAV estimates at least 2 GiB of free headroom. It checks the parent monitor, journal, installed version, settings, folder, file identity and definitions again before acting. If checks fail, leave the download closed and review Activity. The pause does not terminate a program.
+
+The separate system package starts with alerts only. Its automatic actions need a running alert relay. The [managed evaluation](MANAGED.md) also runs a [separate verifier timer](INTAKE.md#independent-response-and-learning) for each account and rechecks held files before restore. Manual scans and a portable monitor cannot request these actions. Changing a setting cannot undo an action that already happened.
 
 1. A fresh, complete ClamAV signature match must come from a stable file. The live monitor checks the path, SHA-256 and rule against safe decisions. A heuristic, an incomplete scan, a potentially unwanted application or an unusual model score is insufficient.
 2. Only files under the Downloads folder bound when enabling the action are eligible. This defaults to `~/Downloads` and supports the [restricted XDG format](SHIELD.md#folder-selection). The only external location eligible is the verified [Downloads mount on existing storage or a separate volume](MOUNT-POLICY.md). Hidden roots and mappings to the entire home are ineligible. The [responder](response.py) excludes listed archive and disk-image suffixes. It requires a regular single-link file owned by your account without special bits or write access for others. Group write access is permitted only for the owner's same-named primary group, with no other enumerated primary or supplementary members and no extended access ACL. This supports ordinary `0664` downloads on local user-private-group systems. Accounts supplied by directories that hide membership are outside this model. Quarantine requires the same mount as the vault.
-3. The desktop responder reads a bounded queue and verifies the activity chain and guard status. A separate sandboxed ClamAV worker must reproduce the signature and digest on the same file. With automatic quarantine enabled and at least 2 GiB of estimated headroom, the [warm responder](WARM-RESPONSE.md) can keep this worker loaded between batches. It retires on a failed health check, loss of consent or headroom below 512 MiB. With pausing off, [eligible SHA-256 matches](DAILY-HASH.md) and [selected raw patterns](DAILY-PATTERN.md) can use a fresh, narrowly scoped on-demand verifier. Starting a full worker on demand can take several seconds. The action must still have a current policy, an unapproved event and unexpired evidence. At most eight requests per three minutes are admitted. A repeated event ID is deduplicated. The updated monitor can record a new event after the three-minute evidence window when a fresh scan confirms the same match. Within that window a consumed request can be renewed for a different file identity, such as a replacement download. Pending duplicates and a restore of the same inode do not qualify for early renewal. An approval for the exact finding still suppresses the action. Expiration, loss of coverage, no desktop session or a failed recheck can leave the file in place. Review the activity log.
+3. The responder verifies the activity chain and reads a bounded queue. A separate sandboxed ClamAV worker must reproduce the signature and digest on the same file. The system package also checks the independent guard. With automatic quarantine enabled and at least 2 GiB of estimated headroom, its [warm responder](WARM-RESPONSE.md) can keep this worker loaded between batches. It retires on a failed health check, loss of consent or headroom below 512 MiB. With pausing off, [eligible SHA-256 matches](DAILY-HASH.md) and [selected raw patterns](DAILY-PATTERN.md) can use a fresh, narrowly scoped on-demand verifier. Starting a full worker on demand can take several seconds. The action must still have a current policy, an unapproved event and unexpired evidence. At most eight requests per three minutes are admitted. A repeated event ID is deduplicated. The updated monitor can record a new event after the three-minute evidence window when a fresh scan confirms the same match. Within that window a consumed request can be renewed for a different file identity, such as a replacement download. Pending duplicates and a restore of the same inode do not qualify for early renewal. An approval for the exact finding still suppresses the action. Expiration, loss of coverage, no desktop session or a failed recheck can leave the file in place. Review the activity log.
 4. **Brief pause** only targets a matching native ELF image. The job checks ownership, process identity, the executable and its metadata, skips already stopped or traced targets and signals through a [PID file descriptor](https://man7.org/linux/man-pages/man2/pidfd_send_signal.2.html). A separate [watchdog](resume.py) receives only the selected PID descriptors and private pipes. Up to 16 eligible processes share the same pause. The responder finishes hashing and preparing the vault before stopping them. It targets five seconds and waits for the move and audit commit. The watchdog attempts to resume on a disconnect or after 30 seconds, even if storage is still stalled. This cannot guarantee recovery if both processes are killed. Interrupting a program may disrupt work. If both options are enabled, quarantine can proceed during the pause. The program can resume and continue running after quarantine.
 5. **Quarantine** rechecks the authorization inside the vault transaction, rechecks the file identity and metadata from the second scan, rehashes the file and moves it to the existing private vault without overwriting another path. The vault commits a restore proof before the move. If the final audit write fails, check the vault even if Activity reports failure. A pending proof still requires the recorded metadata, inode and digest for manual restore. After a committed restore the vault tries to remove the empty record directory. Review automatic actions with `hearthav audit activity` and `hearthav vault`. Use **Activity → Restore** after verifying a false positive. A file may already have executed. Any same-account attacker can interfere with the user-side components.
 

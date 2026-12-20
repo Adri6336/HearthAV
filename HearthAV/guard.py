@@ -3,6 +3,7 @@
 """Independent integrity checker. No imports from the monitored application."""
 from collections import deque
 from contextlib import contextmanager, ExitStack
+import grp
 import hashlib
 import json
 import os
@@ -15,7 +16,7 @@ import sys
 import tempfile
 import time
 
-RELEASE = "4.1.0~rc2~dev6.3"
+RELEASE = "4.1.0~rc2~dev6.4"
 SYSUSERS = "usr/lib/sysusers.d/hearthav.conf"
 LIB = "usr/lib/hearthav"
 MANIFEST = "usr/share/hearthav/integrity.json"
@@ -179,6 +180,32 @@ def canonical(value):
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def personal_group(gid):
+    """Ubuntu commonly creates 0775 directories under a user's private group."""
+    try:
+        user = pwd.getpwuid(os.getuid())
+        group = grp.getgrgid(gid)
+        return (user.pw_gid == gid and user.pw_name == group.gr_name
+                and set(group.gr_mem) <= {user.pw_name}
+                and not any(p.pw_gid == gid and p.pw_uid != user.pw_uid for p in pwd.getpwall()))
+    except KeyError:
+        return False
+
+
+def check_folder(path):
+    """Reject shared or linked paths before replacing per-user installation files."""
+    if ".." in path.parts or not path.is_relative_to(Path.home()):
+        raise ValueError("Setup needs a folder inside your home directory.")
+    for folder in [*reversed(path.relative_to(Path.home()).parents), path.relative_to(Path.home())]:
+        target = Path.home() / folder
+        if not os.path.lexists(target):
+            break
+        info = target.lstat()
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o002
+                or info.st_mode & 0o020 and not personal_group(info.st_gid)):
+            raise ValueError(f"Setup needs a folder only you can change. Check permissions for {target}.")
 
 
 def read_file(path, limit, owner=None, mode=None):
