@@ -11,6 +11,7 @@ import time
 
 ZERO = "0"*64
 RETENTION = 20000
+MAX_BODY = 8192
 # Allow a burst or an unavailable guard to delay pruning. Bound worst-case
 # verification and storage even if an installation never sees its guard again.
 MAX_BACKLOG = 80000
@@ -125,6 +126,8 @@ def add(db, action, actor, **fields):
     seq += 1
     fields["policy"] = signature
     body = json.dumps(fields, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+    if len(body) > MAX_BODY:
+        raise ValueError("Activity record too large")
     token = digest([seq, now, action, actor, body, head])
     db.execute("INSERT INTO activity VALUES(?,?,?,?,?,?,?)", (seq,now,action,actor,body,head,token))
     db.execute("UPDATE activity_meta SET sequence=?,head=?,policy=? WHERE id=1", (seq, token, signature))
@@ -188,7 +191,7 @@ def verify(db):
         for seq, at, action, actor, body, previous, token in db.execute(
                 "SELECT * FROM activity ORDER BY seq LIMIT ?", (MAX_BACKLOG + 100,)):
             expected += 1
-            if (seq != expected or link != previous or len(body) > 8192 or
+            if (seq != expected or link != previous or len(body) > MAX_BODY or
                     token != digest([seq,at,action,actor,body,previous])):
                 return {"valid": False, "issue": "chain_break", "at_sequence": expected}
             link = token

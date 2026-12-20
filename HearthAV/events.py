@@ -46,24 +46,45 @@ def safe_state_path(path, home=None):
     return True
 
 
+def _private_file(st):
+    return (stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid()
+            and st.st_nlink == 1 and not st.st_mode & 0o077)
+
+
 def prepare():
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not safe_state_path(STATE) or not stat.S_ISDIR(STATE.lstat().st_mode):
         raise RuntimeError("unsafe state directory")
-    STATE.chmod(0o700)
-    for name in ("history.sqlite", "history.sqlite-wal", "history.sqlite-shm",
-                 "history.sqlite-journal", "monitor.lock", "startup.json", "status.json",
-                 "deception.json", "deception.key"):
+    folder = os.open(STATE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        initial = os.fstat(folder)
+        if initial.st_uid != os.getuid():
+            raise RuntimeError("unsafe state directory")
+        if stat.S_IMODE(initial.st_mode) != 0o700:
+            os.fchmod(folder, 0o700)
+        current = os.fstat(folder)
+        if (stat.S_IMODE(current.st_mode) != 0o700 or current.st_uid != os.getuid()
+                or not os.path.samestat(current, STATE.lstat())):
+            raise RuntimeError("unsafe state directory")
+        for name in ("history.sqlite", "history.sqlite-wal", "history.sqlite-shm",
+                     "history.sqlite-journal", "monitor.lock", "startup.json", "status.json",
+                     "deception.json", "deception.key"):
+            try:
+                st = os.stat(name, dir_fd=folder, follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            if not _private_file(st):
+                raise RuntimeError("unsafe state file")
+        # Check actual permissions even on a newly created history.
+        fd = os.open("history.sqlite", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600, dir_fd=folder)
         try:
-            st = (STATE / name).lstat()
-        except FileNotFoundError:
-            continue
-        if (st.st_uid != os.getuid() or not stat.S_ISREG(st.st_mode) or st.st_nlink != 1
-                or st.st_mode & 0o077):
-            raise RuntimeError("unsafe state file")
-    # Ensure private mode even when opened as a library outside the CLI.
-    fd = os.open(STATE / "history.sqlite", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    os.close(fd)
+            history = os.fstat(fd)
+            if not _private_file(history) or not os.path.samestat(history, (STATE / "history.sqlite").lstat()):
+                raise RuntimeError("unsafe state file")
+        finally:
+            os.close(fd)
+    finally:
+        os.close(folder)
 
 
 def save(name, obj):
@@ -171,8 +192,7 @@ class Log:
     def _history_current(self):
         try:
             info = (STATE / "history.sqlite").lstat()
-            original = (os.path.samestat(info, self.identity) and info.st_nlink == 1 and
-                        info.st_uid == os.getuid() and not info.st_mode & 0o077)
+            original = os.path.samestat(info, self.identity) and _private_file(info)
         except OSError:
             original = False
         if not original:

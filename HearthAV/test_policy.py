@@ -234,6 +234,38 @@ class Policy(unittest.TestCase):
             p.read(self.log)
         self.assertEqual(p.save({}, self.log, reset=True), p.DEFAULTS)
 
+    def test_state_rejects_ignored_private_permissions(self):
+        self.state.chmod(0o755)
+        with patch.object(os, "chmod", return_value=None), patch.object(os, "fchmod", return_value=None), \
+             self.assertRaisesRegex(RuntimeError, "unsafe state directory"):
+            events.prepare()
+        events.prepare()
+        self.assertEqual(self.state.stat().st_mode & 0o777, 0o700)
+
+    def test_new_history_requires_private_descriptor(self):
+        original = os.open
+        other = self.home / "new-state"
+
+        def wrong_mode(name, flags, *args, **kwargs):
+            fd = original(name, flags, *args, **kwargs)
+            if Path(name).name == "history.sqlite":
+                os.fchmod(fd, 0o644)
+            return fd
+
+        with patch.object(events, "STATE", other), patch.object(os, "open", side_effect=wrong_mode), \
+             self.assertRaisesRegex(RuntimeError, "unsafe state file"):
+            events.prepare()
+
+    def test_oversized_activity_rejected_before_commit(self):
+        empty = json.dumps(dict(policy="a" * 64, note=""), sort_keys=True, separators=(",", ":"))
+        note = "x" * (8192 - len(empty))
+        self.log.record("scan_started", "manual", note=note)
+        before = self.log.integrity()
+        self.assertTrue(before["valid"])
+        with self.assertRaisesRegex(ValueError, "record too large"):
+            self.log.record("scan_started", "manual", note=note + "x")
+        self.assertEqual(self.log.integrity(), before)
+
     def test_torn_commit_cannot_authorize_a_file(self):
         original = ledger.add
 
