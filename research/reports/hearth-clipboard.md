@@ -30,6 +30,7 @@ On `fe4f227` the 36 selected cases passed. Additional isolated controls produced
 | C06c | After correcting allocation, a separate injected failure in nonblocking setup left the read descriptor open and the callback incomplete. | Release either end of a partially initialized transfer, including an installed watch if its deadline cannot be registered. Verify closure with descriptor checks. |
 | C07a | On `eac2214`, injected failure of either the preference monitor or the verification thread left an enabled controller without a functioning consent check. | Stop the listener when consent monitoring cannot start. Exercise both failure paths without reading real settings or starting a desktop session. |
 | C08a | With the GTK deadline in place, 64 Ctrl+K requests before the first reply still created 64 outstanding read callbacks. A delayed empty reply during restore could replace a newer label after the foreground-only window lost focus. | Coalesce repeated checks for the same selection while respecting a manual check requested during automatic detection. Recheck focus on callback, leave the newer selection untouched, and retire the previous review on return. |
+| C08b | After checking activity at callback time, a second control switched out and back in before delivering the delayed reply. Both a stale first read and a stale restoration could still change the latest label. | Invalidate outstanding selection and restore decisions on a fresh focus event before requesting current data. Keep already running analysis for an unchanged selection. |
 
 ## Limits
 
