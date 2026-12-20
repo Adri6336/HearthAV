@@ -1,0 +1,244 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Private guided installations with inert files and modeled command replies."""
+from contextlib import ExitStack, contextmanager, redirect_stdout
+import errno
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import core_alerts
+import deception
+import freshclam_status as fresh
+import setup_desktop as setup
+
+
+class GuidedRecovery(unittest.TestCase):
+    @contextmanager
+    def fixture(self, kind="apt", *, installed=True, legacy=True, options=None):
+        """Use the real plan, option, service-file, publication and removal code."""
+        with ExitStack() as stack:
+            enter = stack.enter_context
+            home = self.home = Path(enter(tempfile.TemporaryDirectory()))
+            enter(patch.dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / ".config")))
+            stack.callback(os.umask, os.umask(0o077))
+            self.kind = kind
+            self.app = home / ".local/share/hearthav-desktop"
+            self.menu = home / ".local/share/applications/hearthav-desktop.desktop"
+            self.unit = setup.unit_path()
+            self.icon = setup.desktop_path()
+            self.icon.parent.mkdir()
+            self.state = home / ".local/state/hearthav-desktop"
+            self.state.mkdir(parents=True)
+            self.retained = {}
+            for path in (home / "notes.txt", self.state / "history", self.state / "settings",
+                         self.state / "quarantine/item"):
+                path.parent.mkdir(exist_ok=True)
+                path.write_bytes(b"Private fixture " + path.name.encode())
+                self.retained[path] = (path.stat().st_ino, path.read_bytes())
+            self.guide = Mock(ui=False, wizard=False)
+            self.guide.maintenance.return_value = "update"
+            self.guide.message.side_effect = lambda *a, **k: k.get("action") != "Open HearthAV"
+            self.commands = []
+            self.initial = options or setup.Options(kind != "steam", kind != "steam", True)
+            self.core = installed and self.initial.unified
+            self.running = installed and self.initial.watch
+            self.version = setup.WATCH_VERSIONS[int(legacy)]
+            self.missing = set()
+            self.competing = False
+            self.failure = None
+            self.status = dict(mode="lsm", partial=False, control=False)
+            enter(patch.multiple(setup, APP=self.app, SHORTCUT=self.menu, preflight=Mock(return_value=(kind, "Test")),
+                                 supported=Mock(return_value=kind != "steam"), executable=Mock(return_value=True),
+                                 admin_core=Mock(side_effect=self.admin), check_monitor_idle=Mock()))
+            enter(patch.multiple(setup.core, owned=Mock(side_effect=lambda uid: self.core),
+                                 BIN=home / "bin", CONFIG=home / "etc", FILES=()))
+            enter(patch.object(setup.platform, "machine", return_value="x86_64"))
+            enter(patch.object(setup.steam, "DATABASE", home / "definitions"))
+            enter(patch.object(setup.portable, "stage", side_effect=self.stage))
+            enter(patch.object(setup.portable, "runtime_snapshot", return_value=dict(
+                proc_self_fd=True, seccomp_mode=2, memory=dict(available_mib=4096, visible_cgroup_max_mib=None))))
+            enter(patch.object(setup.guard, "definitions", return_value=[]))
+            enter(patch.object(core_alerts, "current_status", return_value=self.status))
+            enter(patch.multiple(deception, provision=Mock(), cleanup=Mock()))
+            enter(patch.dict(sys.modules, {"bash_inspector": Mock()}))
+            enter(patch.object(subprocess, "run", side_effect=self.reply))
+            enter(patch.object(subprocess, "check_output", side_effect=lambda *a, **k: b"52" if self.running else b"0"))
+            self.launch = enter(patch.object(subprocess, "Popen", side_effect=AssertionError("Unexpected launch")))
+            enter(patch.object(time, "sleep", side_effect=AssertionError("Unexpected wait")))
+            if installed:
+                self.stage(self.app)
+                (self.app / "hearthav").write_bytes(b"previous app")
+                (self.app / setup.MARKER).write_bytes(setup.STAMP.encode())
+                self.menu.parent.mkdir()
+                self.menu.write_bytes(setup.shortcut(kind == "steam").encode())
+                if self.initial.desktop:
+                    setup.change_icon(True, kind == "steam")
+                if self.initial.watch:
+                    self.unit.parent.mkdir(parents=True)
+                    self.unit.write_text(self.version)
+                    self.monitor_report()
+                self.assertEqual(setup.current_options(setup.existing()), self.initial)
+            yield
+            for path, expected in self.retained.items():
+                self.assertEqual((path.stat().st_ino, path.read_bytes()), expected)
+            self.assertFalse(list(self.app.parent.glob(".hearthav-*")))
+
+    @staticmethod
+    def stage(app):
+        (app / "system").mkdir(parents=True)
+        (app / "hearthav").write_bytes(b"replacement app")
+        (app / "system/hearthav.svg").write_bytes(b"icon fixture")
+
+    def monitor_report(self, **updates):
+        report = dict(phase="Monitoring", pid=52, engine="test", signatures=17,
+                      database=6, db_time=time.time(), updated=time.time())
+        (self.state / "status.json").write_text(json.dumps(report | updates))
+
+    def admin(self, guide, enable):
+        if self.failure == "core":
+            raise ValueError("fixture core failure")
+        self.core = enable
+
+    def reply(self, args, **kwargs):
+        # No command from these scenarios may reach the host.
+        if args[0] in ("/usr/bin/dpkg-query", "/usr/bin/rpm"):
+            apt = self.kind == "apt"
+            self.assertEqual(args[0], "/usr/bin/dpkg-query" if apt else "/usr/bin/rpm")
+            if self.kind == "dnf-el10":
+                self.assertNotIn("gtk-layer-shell", args)
+            arch = "amd64" if apt else "x86_64"
+            names = args[3 if apt else 4:]
+            self.assertEqual(tuple(names[:len(setup.PACKAGES[self.kind])]), setup.PACKAGES[self.kind])
+            text = "".join(f"{p}\t{arch}\tinstalled\n" for p in names if p not in self.missing)
+            if apt:
+                text += "".join(f"{p}\t{arch}\thalf-configured\n" for p in self.missing)
+            else:
+                text += "".join(f"package {p} is not installed\n" for p in self.missing)
+            return SimpleNamespace(stdout=text, stderr="", returncode=0 if apt else len(self.missing))
+        if args[:2] == [setup.SYSTEMCTL, "--system"]:
+            text = []
+            for unit in fresh.UNITS:
+                enabled = self.competing or unit == setup.UPDATER
+                state = "failed" if self.competing and unit == setup.ONCE else "active" if enabled else "inactive"
+                text.append(f"Id={unit}\nLoadState=loaded\nUnitFileState={'enabled' if enabled else 'disabled'}"
+                            f"\nActiveState={state}")
+            return SimpleNamespace(stdout="\n\n".join(text), returncode=0)
+        self.assertTrue(kwargs["check"])
+        self.commands.append(args)
+        if args[0] in ("/usr/bin/sudo", "/usr/bin/pkexec"):
+            cmd = args[2:] if args[0] == "/usr/bin/sudo" else args[1:]
+            if cmd[0] in ("/usr/bin/apt-get", "/usr/bin/dnf"):
+                if "install" in cmd:
+                    packages = cmd[cmd.index("install") + 1:]
+                    self.assertCountEqual(packages, self.missing)
+                    if self.failure == "packages":
+                        self.missing.discard("gcc")
+                        self.competing = self.kind == "apt"
+                        raise subprocess.CalledProcessError(1, cmd)
+                    self.missing.clear()
+            else:
+                self.assertEqual(cmd[0], setup.SYSTEMCTL)
+                if self.failure == "updater":
+                    raise subprocess.CalledProcessError(1, cmd)
+                self.assertEqual(cmd, ([setup.SYSTEMCTL, "disable", "--now", setup.TIMER, setup.ONCE]
+                                       if self.competing else [setup.SYSTEMCTL, "start", setup.UPDATER]))
+                self.competing = False
+        elif args[:2] == [setup.SYSTEMCTL, "--user"]:
+            if args[2] != "daemon-reload":
+                self.running = args[2] == "enable"
+                self.monitor_report(**({} if self.running else {"phase": "Stopped", "pid": 0}))
+        elif args[0] == setup.steam.PODMAN:
+            self.assertEqual(self.kind, "steam")
+            if args[1] == "build":
+                args[args.index("--iidfile") + 1].write_text("a" * 64)
+            if self.failure == args[1]:
+                raise subprocess.CalledProcessError(1, args)
+        else:
+            self.assertTrue(Path(args[0]).name == "build.sh" or setup.CHECK in args)
+            if self.failure == "scanner" and setup.CHECK in args:
+                raise subprocess.CalledProcessError(1, args)
+        return SimpleNamespace(returncode=0)
+
+    def perform(self, *, remove=False, **kwargs):
+        self.guide.message.reset_mock()
+        self.commands.clear()
+        with redirect_stdout(io.StringIO()) as out:
+            code = setup.execute(self.guide, SimpleNamespace(remove=remove, check=False, **kwargs))
+        return code, out.getvalue() + "\n".join(call.args[0] for call in self.guide.message.call_args_list)
+
+    def previous_intact(self):
+        self.assertEqual((self.app / "hearthav").read_bytes(), b"previous app")
+        self.assertEqual(setup.current_options(setup.existing()), self.initial)
+        self.assertEqual(self.running, self.initial.watch)
+        if self.initial.watch:
+            self.assertEqual(self.unit.read_bytes(), self.version.encode())
+        if self.initial.desktop:
+            self.assertEqual(self.icon.read_bytes(), self.menu.read_bytes())
+
+    def test_partial_native_transactions_recheck_remaining_work_and_preserve_choices(self):
+        for kind in ("apt", "dnf", "dnf-el10"):
+            for legacy in (True, False):
+                with self.subTest(kind=kind, legacy=legacy), self.fixture(kind, legacy=legacy):
+                    dev = "libclamav-dev" if kind == "apt" else "clamav-devel"
+                    self.missing = {"gcc", dev}
+                    self.failure = "packages"
+                    code, text = self.perform()
+                    self.assertEqual(code, 1)
+                    self.assertIn("software manager", text)
+                    self.assertIn("may keep packages", text)
+                    self.assertNotIn("passed its test", text)
+                    self.assertEqual(self.missing, {dev})
+                    self.previous_intact()
+                    if kind == "apt":
+                        self.failure = "updater"
+                        code, text = self.perform()
+                        self.assertEqual(code, 1)
+                        self.assertIn("FreshClam services", text)
+                        self.assertFalse(self.missing)
+                        self.previous_intact()
+                    self.failure = "scanner"
+                    code, text = self.perform()
+                    self.assertEqual(code, 1)
+                    self.assertIn("scanner test failed", text)
+                    self.assertFalse(self.competing)
+                    self.assertFalse(self.missing)
+                    self.previous_intact()
+                    self.failure = "core"
+                    self.assertEqual(self.perform()[0], 1)
+                    self.previous_intact()
+                    self.failure = None
+                    code, text = self.perform()
+                    self.assertEqual(code, 0)
+                    self.assertIn("passed its test", text)
+                    self.assertEqual(setup.current_options(setup.existing()), self.initial)
+                    self.assertEqual(self.unit.read_bytes(), setup.WATCH.encode())
+                    self.assertEqual((self.app / "hearthav").read_bytes(), b"replacement app")
+                    self.assertTrue(self.running)
+                    self.assertEqual(self.perform(remove=True)[0], 0)
+                    self.assertFalse(setup.existing() or self.running or self.core)
+                    self.assertEqual(self.perform(scanner_only=True)[0], 0)
+                    self.assertEqual(setup.current_options(setup.existing()), setup.Options())
+
+    def test_failed_steam_build_and_updater_allow_repair_and_reinstall(self):
+        with self.fixture("steam"):
+            for failure in ("build", "run"):
+                self.failure = failure
+                self.assertEqual(self.perform()[0], 1)
+                self.previous_intact()
+                self.assertTrue(all(args[0] == setup.steam.PODMAN for args in self.commands))
+            self.failure = None
+            self.assertEqual(self.perform()[0], 0)
+            self.assertEqual(setup.current_options(setup.existing()), self.initial)
+            self.assertEqual(self.perform(remove=True)[0], 0)
+            self.assertTrue(setup.steam.DATABASE.is_dir())
+            self.assertEqual(self.perform()[0], 0)
+            self.assertEqual(setup.current_options(setup.existing()), setup.Options())
