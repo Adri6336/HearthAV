@@ -157,9 +157,11 @@ class Case(unittest.TestCase):
         starts = []
         class Fake:
             info, db = {}, ("test",)
-            def __init__(self, *, startup_check):
+            def __init__(self, *, startup_check, live=False):
                 startup_check()
                 starts.append(1)
+            def cancel(self):
+                pass
             def __enter__(self):
                 return self
             def __exit__(self, *args):

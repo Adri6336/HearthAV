@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Unprivileged session monitor. Live file events take priority over scheduled scans."""
 from collections import Counter, OrderedDict, deque
+from contextlib import contextmanager, suppress
 import fcntl
 import hashlib
 import os
@@ -30,12 +31,14 @@ import preferences
 import response
 import events
 from scanner import (DESKTOP_INSTALL, STATE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs,
-                     ScanInterrupted, inspect_file, incomplete, current_definitions, pinned, response_root, safe, stamp,
+                     RequeueLarge, ScanInterrupted, inspect_file, incomplete, current_definitions, pinned, response_root, safe, stamp,
                      walk, xdg_dirs)
 
 # Sample fixed database metadata between files, using the queue's existing
 # wakeups. Do not open a second signature worker while the first is running.
 DEFINITION_POLL_SECONDS = 15
+LIVE_WAIT_SECONDS = .25
+LIVE_HEADROOM = 1024**3
 
 
 def literal_downloads():
@@ -156,25 +159,36 @@ class ShieldWake:
 
 class Queue:
     def __init__(self):
-        self.cv = threading.Condition()
+        lock = threading.RLock()
+        self.cv = threading.Condition(lock)
+        self.live_ready = threading.Condition(lock)
         self.live = OrderedDict()
+        self.small = OrderedDict()
         self.backlog = OrderedDict()
         self.large = OrderedDict()
         self.stop = False
+        self.cancel = None
         self.busy = False
         self.current = self.swept = None
+        self.assisting = self.assist_swept = None
+        self.ready_at = 0.
         self.dropped = 0
 
     def submit(self, path, live=False, size=0, *, sweep_tag=None):
         with self.cv:
             if not live and path in self.live:
                 return
-            if path == self.current:
+            if path == self.current or path == self.assisting:
                 # Remember at most one overlap. An explicit request, live
                 # event or earlier queued retry must keep its own check.
-                self.swept = (sweep_tag if not live and path not in self.backlog
-                              and path not in self.large else None)
-            if live and len(self.live) >= 25000 and path not in self.live:
+                tag = sweep_tag if not live and path not in self.backlog and path not in self.large else None
+                if path == self.current:
+                    self.swept = tag
+                else:
+                    self.assist_swept = tag
+            # A claimed live file may need its slot back if it grew.
+            reserved = self.assisting is not None and self.assisting not in self.live
+            if live and len(self.live) + reserved >= 25000 and path not in self.live and path != self.assisting:
                 # Report the lost event, but keep any existing scheduled
                 # check in its original lane until promotion is possible.
                 self.dropped += 1
@@ -183,33 +197,103 @@ class Queue:
             self.large.pop(path, None)
             if live:
                 self.live[path] = None
+                # An index into the bounded live queue, never a second job.
+                if 0 < size <= SAMPLE:
+                    self.small[path] = None
+                    self.live_ready.notify()
+                else:
+                    self.small.pop(path, None)
             elif 1024 * 1024 <= size <= LIMIT:
                 self.large[path] = None
             else:
                 self.backlog[path] = None
             self.cv.notify()
 
+    @staticmethod
+    def _first(queue, exclude):
+        # Only one path can be owned by the other worker.
+        return next((p for p in queue if p != exclude), None)
+
+    def _next_queue(self):
+        for queue in (self.live, self.backlog, self.large):
+            if queue and (self.assisting is None or len(queue) > 1 or self.assisting not in queue):
+                return queue
+        return None
+
     def next(self):
         with self.cv:
             self.busy = False
             self.current = self.swept = None
-            self.cv.wait_for(lambda: self.stop or self.live or self.backlog or self.large, timeout=2)
-            if self.stop or not (self.live or self.backlog or self.large):
+            self.cv.wait_for(lambda: self.stop or self._next_queue() is not None, timeout=2)
+            queue = self._next_queue()
+            if self.stop or queue is None:
                 return None
             self.busy = True
-            self.current = (self.live or self.backlog or self.large).popitem(last=False)[0]
+            self.current = self._first(queue, self.assisting)
+            del queue[self.current]
+            self.small.pop(self.current, None)
+            self.ready_at = time.monotonic() + LIVE_WAIT_SECONDS
+            if self.small:
+                self.live_ready.notify()
             return self.current
+
+    def _candidate(self):
+        if self.busy and self.assisting is None:
+            return self._first(self.small, self.current)
+
+    def wait_live(self, done):
+        with self.live_ready:
+            while not self.stop and not done.is_set():
+                timeout = None
+                if self._candidate() is not None:
+                    timeout = self.ready_at - time.monotonic()
+                    if timeout <= 0:
+                        return True
+                self.live_ready.wait(timeout)
+        return False
+
+    def claim_live(self, done):
+        # Recheck after reading memory pressure outside the queue lock.
+        with self.cv:
+            path = self._candidate()
+            if path is None or self.stop or done.is_set() or time.monotonic() < self.ready_at:
+                return None
+            del self.small[path]
+            del self.live[path]
+            self.assisting = path
+            return path
+
+    def release_live(self, *, defer=False):
+        with self.cv:
+            if defer and self.assisting not in self.live:
+                # No newer event. Restore this job to the primary queue
+                # without a size hint, even at the live admission limit.
+                self.backlog.pop(self.assisting, None)
+                self.large.pop(self.assisting, None)
+                self.live[self.assisting] = None
+                self.live.move_to_end(self.assisting, last=False)
+            self.assisting = self.assist_swept = None
+            self.cv.notify()
+
+    def release_main(self):
+        with self.cv:
+            self.busy = False
+            self.current = self.swept = None
 
     def complete_sweep(self, path, tag):
         # Equivalent to the sweep observing this result in the cache.
         # Missing an overlap is safe. Recheck under the queue lock before
         # retiring work and never remove a live event.
-        if self.swept is not None:
+        if self.swept is not None or self.assist_swept is not None:
             with self.cv:
-                if path == self.current and tag == self.swept:
-                    self.backlog.pop(path, None)
-                    self.large.pop(path, None)
+                if tag is not None and path == self.current and tag == self.swept:
                     self.swept = None
+                elif tag is not None and path == self.assisting and tag == self.assist_swept:
+                    self.assist_swept = None
+                else:
+                    return
+                self.backlog.pop(path, None)
+                self.large.pop(path, None)
 
     def take_drops(self):
         with self.cv:
@@ -219,12 +303,25 @@ class Queue:
     def load(self):
         with self.cv:
             backlog = len(self.backlog) + len(self.large)
-            return backlog, backlog + len(self.live) + int(self.busy)
+            return backlog, backlog + len(self.live) + int(self.busy) + int(self.assisting is not None)
+
+    @contextmanager
+    def serving(self, engine):
+        with self.cv:
+            self.cancel = engine.cancel
+        try:
+            yield
+        finally:
+            with self.cv:
+                self.cancel = None
 
     def finish(self):
         with self.cv:
             self.stop = True
+            if self.cancel is not None:
+                self.cancel()
             self.cv.notify_all()
+            self.live_ready.notify_all()
 
 
 class FastWorker:
@@ -393,8 +490,23 @@ class OnDemand:
         self.db = database_stamp()
         self.info = {"on_demand": True, "database": 0, "signatures": 0}
         self.used = 0.
+        self.cancelled = False
+
+    def cancel(self):
+        self.cancelled = True
+        client, heavy = self.fast.client, self.heavy
+        if client is not None:
+            with suppress(OSError):
+                client.shutdown(socket.SHUT_RDWR)
+        if heavy is not None:
+            heavy.cancel()
+
+    def check_stop(self):
+        if self.cancelled:
+            raise RuntimeError("Monitor stopping")
 
     def inspect(self, fd, size, findings):
+        self.check_stop()
         verdict = None
         if size <= 16*1024**2:
             try:
@@ -408,8 +520,10 @@ class OnDemand:
             findings.append(("limit", inspection.FAST_ONLY))
             return
         if self.heavy is None:
-            self.heavy = Engine()
+            self.check_stop()
+            self.heavy = Engine(startup_check=self.check_stop)
             self.info.update(self.heavy.info)
+        self.check_stop()
         outcome = self.heavy.scan(fd)
         self.used = time.monotonic()
         if outcome:
@@ -540,7 +654,8 @@ class Scans(threading.Thread):
                         request = response.request(self.responder, path, sha, message, p, scan_tag=tag,
                                                    scan_db=getattr(engine, "db", None))
                         if request:
-                            self.request_id = request
+                            with self.lock:
+                                self.request_id = max(self.request_id, request)
                     except (ValueError, OSError, RuntimeError, sqlite3.Error):
                         self.emit("error", path, "Could not request an automatic response.")
                 # Publish the match and its optional response ID together.
@@ -551,6 +666,82 @@ class Scans(threading.Thread):
         if self.tasks.stop:
             raise StartupCancelled
 
+    def scan_failed(self, path, exc):
+        # A single file must not trap the service in a restart loop.
+        self.count("error")
+        self.count("unknown")
+        with self.lock:
+            self.cache.pop(path, None)
+        if self.tasks.stop:
+            self.emit("error", path, "Scan incomplete. Monitor stopped during the check.")
+        else:
+            self.emit("error", path, f"Scan incomplete. Reloading worker. {exc}")
+
+    def assist(self, engine, done):
+        poll_at = time.monotonic() + DEFINITION_POLL_SECONDS
+        while self.tasks.wait_live(done):
+            now = time.monotonic()
+            if now >= poll_at:
+                if database_stamp() != engine.db:
+                    return
+                poll_at = now + DEFINITION_POLL_SECONDS
+            if response.headroom() < LIVE_HEADROOM:
+                # The primary remains free to take this job in the meantime.
+                done.wait(1)
+                continue
+            path = self.tasks.claim_live(done)
+            if path is None:
+                continue
+            defer = False
+            try:
+                self.check(path, engine.priority)
+            except RequeueLarge:
+                defer = True
+            except RuntimeError as exc:
+                self.scan_failed(path, exc)
+                return
+            finally:
+                self.tasks.release_live(defer=defer)
+
+    @contextmanager
+    def live_checks(self, engine):
+        """One optional helper, always joined before closing or replacing its engine."""
+        done = threading.Event()
+        if engine.info.get("live_channel") is not True:
+            yield done
+            return
+        failures = []
+
+        def run():
+            try:
+                self.assist(engine, done)
+            except BaseException as exc:
+                failures.append(exc)
+            finally:
+                if not done.is_set() and not self.tasks.stop:
+                    self.phase = notify.LOADING
+                done.set()
+
+        helper = threading.Thread(target=run, daemon=True, name="hearth-live")
+        try:
+            helper.start()
+        except RuntimeError:
+            # No job was claimed. Continue on the already confined primary.
+            engine.priority.sock.close()
+            engine.priority = None
+            engine.info["live_channel"] = False
+            yield done
+            return
+        try:
+            yield done
+        finally:
+            with self.tasks.live_ready:
+                done.set()
+                self.tasks.live_ready.notify_all()
+            helper.join()
+        if failures:
+            raise RuntimeError(f"Live scan worker stopped. {failures[0]}") from failures[0]
+
     def run(self):
         try:
             previous_db = None
@@ -560,7 +751,9 @@ class Scans(threading.Thread):
                 if self.profile is not None:
                     # Do not train on process samples while a new worker starts.
                     self.profile.pause(True)
-                with (OnDemand() if use_fast_background() else Engine(startup_check=self.check_startup)) as engine:
+                context = OnDemand() if use_fast_background() else Engine(
+                    startup_check=self.check_startup, live=response.headroom() >= 2 * LIVE_HEADROOM)
+                with context as engine, self.tasks.serving(engine), self.live_checks(engine) as ending:
                     with self.lock:
                         self.info = dict(engine.info)
                         if engine.db != previous_db:
@@ -569,7 +762,7 @@ class Scans(threading.Thread):
                             previous_db = engine.db
                     self.phase = "Monitoring"
                     db_check = time.monotonic() + DEFINITION_POLL_SECONDS
-                    while not self.tasks.stop:
+                    while not self.tasks.stop and not ending.is_set():
                         self.last_progress = time.monotonic()
                         if self.last_progress >= db_check:
                             if database_stamp() != engine.db:
@@ -594,13 +787,10 @@ class Scans(threading.Thread):
                                         if not self.tasks.live and not self.tasks.stop:
                                             self.tasks.cv.wait(.025)
                             except RuntimeError as exc:
-                                # A single file must not trap the service in a restart loop.
-                                self.count("error")
-                                self.count("unknown")
-                                self.emit("error", path, f"Scan incomplete. Reloading worker. {exc}")
-                                with self.lock:
-                                    self.cache.pop(path, None)
+                                self.scan_failed(path, exc)
                                 break
+                            finally:
+                                self.tasks.release_main()
         except StartupCancelled:
             return
         except Exception as exc:
@@ -983,7 +1173,7 @@ class Monitor:
                 try:
                     st = path.lstat()
                     if stat.S_ISREG(st.st_mode) and (not mask & bh.CREATE or st.st_size):
-                        self.tasks.submit(path, True)
+                        self.tasks.submit(path, True, st.st_size)
                         self.quick.submit(path)
                 except FileNotFoundError:
                     pass

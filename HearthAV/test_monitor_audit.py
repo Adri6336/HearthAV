@@ -72,7 +72,7 @@ assert probe is sys.modules["hearthprobe"] and callable(probe.inspect_fd)
         tasks = monitor.Queue()
         emit = Mock()
         worker = monitor.Scans(tasks, emit)
-        def loading(*, startup_check):
+        def loading(*, startup_check, live=False):
             startup_check()
             tasks.finish()
             startup_check()
@@ -123,13 +123,13 @@ class DefinitionPolling(unittest.TestCase):
         def stamp():
             return next((stamp for at, stamp in reversed(changes) if clock.now >= at), "initial")
 
-        def load(*, startup_check):
+        def load(*, startup_check, live=False):
             startup_check()
             db = stamp()
             opened.append((clock.now, db))
             if db is None:
                 raise RuntimeError("Missing ClamAV definitions")
-            return nullcontext(SimpleNamespace(db=db, info={"database": 42}))
+            return nullcontext(SimpleNamespace(db=db, info={"database": 42}, cancel=lambda: None))
 
         def poll():
             polls.append(clock.now)
