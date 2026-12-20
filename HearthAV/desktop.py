@@ -2285,8 +2285,7 @@ class Window(Gtk.Window):
         GLib.source_remove(self.timer)
         self.closed = True
         if not (self.busy or self.loading):
-            with self.log.lock:
-                self.log.close()
+            self.log.close()
         if Gtk.main_level():
             Gtk.main_quit()
 

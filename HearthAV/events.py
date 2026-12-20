@@ -511,5 +511,8 @@ class Log:
             return decisions.change(self.db, ident, token, mark, "gui", history_current=self.history_current)
 
     def close(self):
+        # Delivery threads need this same lock to finish. Join them first,
+        # then serialize SQLite closure with any final history operation.
         self.drain_notices()
-        self.db.close()
+        with self.lock:
+            self.db.close()
