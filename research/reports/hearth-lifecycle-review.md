@@ -51,3 +51,9 @@ Replay the manual CLI in a private directory with one inert document, synthetic 
 The existing reader correction belongs to the parallel work. Keep its interface untouched on this branch.
 
 A separate ordinary startup control denied the Python results thread. That left one simulated scanner launch, the job reference and the cancel button active without a reader to complete the UI. The ordinary scanner launch error already reported failure without leaving a job. Require an available reader before launching either a manual scan or its test. On a denied reader, issue clear retry guidance with no child, no busy UI and no start cue. On a failed scanner launch, wake the waiting reader without forwarding a job. A delayed reader from that failed attempt must not take a later successful job. Keep the existing launch arguments, UI controls, result callback and child ownership in the successful case.
+
+L4 startup result in `2039710`. Both denied-thread controls returned an idle window with retry guidance and zero scanner launches. A scanner launch error released its waiting reader. Running that reader only after a subsequent successful launch delivered exactly one job to the correct reader. All 16 manual startup, notification and sound controls passed. The desktop reader comparison remained unchanged. The parallel review's presentation correction is still needed at integration.
+
+## L2 supplemental setup boundary
+
+The service acquires the watcher during construction and installs two stop callbacks before entering the monitored lifetime. Simulate a failure registering the first or second callback. Require no worker or trap startup, no false started or stopped activity record, a released watcher and log, and no stale active snapshot where the status channel is writable. If final publication also fails, keep the originating setup error visible. Use mocks for all callbacks, watchers and delivery. Do not alter signal dispositions on the host.
