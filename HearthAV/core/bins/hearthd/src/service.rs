@@ -482,8 +482,14 @@ struct Host {
     coverage: &'static str,
 }
 impl Host {
-    fn degrade_ledger(&mut self) {
+    // Latch loss for this generation and notify the permission listener
+    // before another batch, maintenance action or potentially blocking poll.
+    fn mark_degraded(&mut self) {
         self.degraded = true;
+        self.signal_gate_health();
+    }
+    fn degrade_ledger(&mut self) {
+        self.mark_degraded();
         if !self.ledger_degraded {
             self.ledger_degraded = true;
             for d in self.clients.values_mut() {
@@ -531,7 +537,7 @@ impl Host {
                 | "coverage.ledger"
                 | "fw.tamper"
         ) {
-            self.degraded = true;
+            self.mark_degraded();
         }
         for d in self.clients.values_mut() {
             d.push(rule, 0)
@@ -1400,6 +1406,7 @@ pub(super) fn run() -> Result<()> {
                 || control.pending()
                 || feed.pending(),
         );
+        host.signal_gate_health();
         ready.poll(&host, &control, &feed, timeout)?;
         let Some(p) = host.plane.as_mut() else {
             continue;
@@ -1487,7 +1494,7 @@ pub(super) fn run() -> Result<()> {
             };
             for c in cards {
                 if c.rule == "sensor.telemetry_loss" {
-                    host.degraded = true;
+                    host.mark_degraded();
                 }
                 let app_rule = host
                     .plane
@@ -1552,6 +1559,7 @@ pub(super) fn run() -> Result<()> {
             }
         }
         dirty |= host.run_wall(samples, &mut ledger_limiter)?;
+        host.signal_gate_health();
     }
 }
 
