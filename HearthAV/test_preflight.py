@@ -203,6 +203,21 @@ class Preflight(unittest.TestCase):
         self.run.assert_not_called()
         return status, out.getvalue(), guide, install
 
+    def test_enterprise_linux_package_sources_are_explicit_before_setup(self):
+        self.tools.add("/usr/bin/dnf")
+        info = {"ID": "rocky", "ID_LIKE": "rhel centos fedora", "VERSION_ID": "10.3"}
+        with patch.object(portable.platform, "freedesktop_os_release", return_value=info):
+            status, out, _, install = self.guided()
+            self.assertEqual(status, 0)
+            self.assertIn("EPEL", out)
+            self.assertIn("doesn’t add", out)
+            install.assert_not_called()
+            status, _, guide, _ = self.guided(check=False, wizard=True, packages=False)
+            self.assertEqual(status, 0)
+            self.assertIn("EPEL", guide.configure.call_args.kwargs["advice"])
+        with patch.object(portable.platform, "freedesktop_os_release", return_value={"ID": "fedora"}):
+            self.assertNotIn("EPEL", self.guided()[1])
+
     def test_approval_checks_only_apply_to_planned_administrator_steps(self):
         self.tools = {"/usr/bin/apt-get"}
         for check, wizard in ((True, False), (False, False), (False, True)):

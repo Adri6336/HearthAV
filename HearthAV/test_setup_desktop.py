@@ -85,6 +85,42 @@ class Plans(unittest.TestCase):
                 setup.family({"ID": "fedora", "VARIANT_ID": variant})
         self.assertEqual(setup.family({"ID": "steamos"}, atomic=True), "steam")
 
+    def test_enterprise_10_does_not_need_optional_window_positioning(self):
+        rocky = {"ID": "rocky", "ID_LIKE": "rhel centos fedora", "VERSION_ID": "10.3"}
+        kind = setup.family(rocky)
+        self.assertNotIn("gtk-layer-shell", setup.PACKAGES[kind])
+        self.assertIn("gtk-layer-shell", setup.PACKAGES["dnf"])
+        self.assertEqual(set(setup.PACKAGES[kind]), set(setup.PACKAGES["dnf"]) - {"gtk-layer-shell"})
+        for other in (dict(rocky, ID="fedora"), dict(rocky, VERSION_ID="9.7"),
+                      dict(rocky, ID_LIKE="fedora"), dict(rocky, VERSION_ID="100.3")):
+            self.assertEqual(setup.family(other), "dnf")
+        for other in (dict(rocky, ID_LIKE="rhel"), dict(rocky, ID_LIKE="rhel fedora debian"),
+                      dict(rocky, VARIANT_ID="silverblue")):
+            with self.assertRaises(ValueError):
+                setup.family(other)
+
+    def test_enterprise_10_dnf_plan_preserves_tools_without_enabling_sources(self):
+        kind = setup.family({"ID": "rocky", "ID_LIKE": "rhel centos fedora", "VERSION_ID": "10"})
+        for unified, absent in product((False, True), ((), ("clamav-devel", "clamav-freshclam"))):
+            names = setup.PACKAGES[kind] + (("nftables",) if unified else ())
+            lines = [f"package {p} is not installed\n" if p in absent else f"{p}\tx86_64\tinstalled\n"
+                     for p in names]
+            reply = Mock(returncode=len(absent), stdout="".join(lines), stderr="")
+            with self.subTest(unified=unified, absent=absent), \
+                    patch.object(setup.platform, "machine", return_value="x86_64"), \
+                    patch.object(setup, "read_units", return_value=services(setup.UPDATER)), \
+                    patch.object(setup.subprocess, "run", return_value=reply) as run:
+                packages, commands = setup.native_plan(kind, unified)
+                self.assertEqual(packages, list(absent))
+                self.assertEqual(commands, [["/usr/bin/dnf", "-y", "install", *absent]] if absent else [])
+                query = run.call_args.args[0]
+                self.assertEqual(query[0], "/usr/bin/rpm")
+                self.assertEqual("nftables" in query, unified)
+                self.assertNotIn("gtk-layer-shell", query)
+                self.assertIn("gtk3", query)
+                self.assertIn("clamav-freshclam", query)
+                run.assert_called_once()
+
     def test_preflight_matrix_with_simulated_managers_and_kernel(self):
         with patch.object(setup.platform, "freedesktop_os_release") as release, patch.object(
                 setup.platform, "machine", return_value="x86_64"), patch("ctypes.CDLL") as libc, \

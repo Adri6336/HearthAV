@@ -37,6 +37,9 @@ PACKAGES = {
     "dnf": ("gcc", "glibc-devel", "kernel-headers", "clamav-devel",
             "clamav-freshclam", "python3-gobject", "gtk3", "gtk-layer-shell", "librsvg2", "libnotify"),
 }
+# EL10's EPEL packages provide ClamAV but not the optional Wayland
+# positioning library. The Bash drawer also supports a plain GTK window.
+PACKAGES["dnf-el10"] = tuple(name for name in PACKAGES["dnf"] if name != "gtk-layer-shell")
 DEBIAN_ARCHES = {"x86_64": "amd64", "aarch64": "arm64", "ppc64le": "ppc64el", "riscv64": "riscv64"}
 APP = Path.home() / ".local/share/hearthav-desktop"
 SHORTCUT = APP.parent / "applications/hearthav-desktop.desktop"
@@ -65,7 +68,10 @@ def family(info, atomic=False):
     managers = {"ubuntu": "apt", "debian": "apt", "pop": "apt", "linuxmint": "apt", "fedora": "dnf"}
     if name in managers:
         return managers[name]
-    matches = {managers[key] for key in info.get("ID_LIKE", "").lower().split() if key in managers}
+    likes = info.get("ID_LIKE", "").lower().split()
+    matches = {managers[key] for key in likes if key in managers}
+    if matches == {"dnf"} and "rhel" in likes and info.get("VERSION_ID", "").partition(".")[0] == "10":
+        return "dnf-el10"
     if len(matches) == 1:
         return matches.pop()
     raise ValueError("Automatic setup supports Ubuntu, Debian, Fedora Workstation and SteamOS. "
@@ -316,7 +322,7 @@ def missing(kind, unified=False):
         raise ValueError(problem) from exc
     observed, present, absent = set(), set(), set()
     for line in result.stdout.splitlines():
-        if kind == "dnf" and line.startswith("package ") and line.endswith(" is not installed"):
+        if kind in ("dnf", "dnf-el10") and line.startswith("package ") and line.endswith(" is not installed"):
             absent.add(line.removeprefix("package ").removesuffix(" is not installed"))
             continue
         fields = line.split("\t")
@@ -826,6 +832,9 @@ def main(guide, args):
     can_pin = can_offer_icon()
     graphical = getattr(guide, "wizard", False) is True
     notes = portable.runtime_advice(portable.runtime_snapshot())
+    if kind == "dnf-el10":
+        notes.append("Check that your administrator provides ClamAV development files and FreshClam, "
+                     "for example through EPEL. HearthAV doesn’t add software sources.")
     config = os.environ.get("XDG_CONFIG_HOME")
     if config and Path(config) != Path.home() / ".config":
         # Explain the fixed lookup without probing the other directory or assuming its contents differ.
