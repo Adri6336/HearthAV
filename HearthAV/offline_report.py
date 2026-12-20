@@ -36,6 +36,10 @@ def account_pin(request, home, uid, gid):
     return hashlib.sha256(f"{request}:{home}:{uid}:{gid}".encode("ascii")).hexdigest()
 
 
+class ReportChanged(ValueError):
+    """An interrupted read does not establish that the saved report is invalid."""
+
+
 def read(path, limit, owner):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     with os.fdopen(fd, "rb") as src:
@@ -44,8 +48,15 @@ def read(path, limit, owner):
                 or st.st_mode & 0o077 or st.st_size > limit):
             raise ValueError("Unsafe or oversized offline record")
         data = src.read(limit + 1)
-        if len(data) != st.st_size:
-            raise ValueError("Offline record changed during reading")
+        try:
+            named = os.lstat(path)
+        except FileNotFoundError as exc:
+            raise ReportChanged("Offline record disappeared during reading") from exc
+        if (len(data) != st.st_size or not os.path.samestat(st, named)
+                or named.st_size != st.st_size or named.st_ctime_ns != st.st_ctime_ns
+                or named.st_mtime_ns != st.st_mtime_ns or named.st_uid != owner
+                or named.st_mode != st.st_mode or named.st_nlink != 1):
+            raise ReportChanged("Offline record changed during reading")
         return data
 
 

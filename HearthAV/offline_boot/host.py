@@ -380,6 +380,11 @@ def collect(data):
             raw = reports.read(RUNTIME/"result.json", reports.MAX_REPORT, 0)
             reports.decode(raw, data["request"])
     except (OSError, ValueError, RecursionError, subprocess.SubprocessError) as exc:
+        # A failed read is not a missing or invalid return. Leave the previous
+        # report and pending receipt untouched so collection can be retried.
+        if (isinstance(exc, reports.ReportChanged)
+                or isinstance(exc, OSError) and not isinstance(exc, FileNotFoundError)):
+            raise
         stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
         reason = ("No complete result reached Linux. The offline startup may have been skipped."
                   if isinstance(exc, FileNotFoundError) else "Invalid result. The scan could not be verified.")

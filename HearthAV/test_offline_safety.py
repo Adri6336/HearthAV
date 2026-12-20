@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import MagicMock, Mock, patch
 
 import offline_report as reports
-from offline_boot import premount
+from offline_boot import host, premount
 import recovery
 import scanner
 import test_alloy
@@ -425,3 +425,61 @@ class RescueTransport(unittest.TestCase):
             session.scan("fixture", "demo/example")
         self.assertEqual(session.doc, previous)
         self.assertFalse(session.ui.stdin.getvalue())
+
+
+class ReportCollection(unittest.TestCase):
+    def test_same_size_edit_or_replacement_invalidates_read(self):
+        for operation in ("edit", "replace", "private", "missing"):
+            with self.subTest(operation=operation), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "report"
+                path.write_bytes(b"abcdef")
+                path.chmod(0o600)
+                initial = path.stat()
+                fstat = os.fstat
+
+                def interrupted(fd):
+                    st = fstat(fd)
+                    if os.path.samestat(initial, st):
+                        if operation == "edit":
+                            path.write_bytes(b"fedcba")
+                            os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
+                        elif operation == "replace":
+                            replacement = path.with_name("replacement")
+                            replacement.write_bytes(b"abcdef")
+                            replacement.chmod(0o600)
+                            replacement.replace(path)
+                        elif operation == "private":
+                            path.chmod(0o644)
+                        else:
+                            path.unlink()
+                    return st
+
+                with patch.object(os, "fstat", side_effect=interrupted), self.assertRaises(reports.ReportChanged):
+                    reports.read(path, 32, os.getuid())
+
+    def test_unreadable_return_preserves_previous_report_and_receipt_for_retry(self):
+        receipt = dict(boot="initial", request="a" * 32, uid=1000)
+        for failure in (OSError(5, "read failed"), reports.ReportChanged("in progress")):
+            with self.subTest(failure=failure), patch.object(host, "directory"), \
+                 patch.object(host, "BOOT_ID") as boot, patch.object(host, "store") as store, \
+                 patch.object(host, "cleanup") as cleanup, \
+                 patch.object(reports, "read", side_effect=[failure, test_alloy.result()]):
+                boot.read_text.return_value = "next"
+                with self.assertRaises(type(failure)):
+                    host.collect(receipt)
+                store.assert_not_called()
+                cleanup.assert_not_called()
+                host.collect(receipt)
+                self.assertEqual(store.call_count, 2)
+                self.assertEqual(store.call_args_list[0].args[1], test_alloy.result())
+                cleanup.assert_called_once_with(receipt)
+
+    def test_absent_return_remains_a_skipped_attempt(self):
+        with patch.object(host, "directory"), patch.object(host, "BOOT_ID") as boot, \
+             patch.object(host, "store") as store, patch.object(host, "cleanup") as cleanup, \
+             patch.object(reports, "read", side_effect=FileNotFoundError()):
+            boot.read_text.return_value = "next"
+            receipt = dict(boot="initial", request="a" * 32, uid=1000)
+            host.collect(receipt)
+            self.assertEqual(reports.decode(store.call_args_list[0].args[1])["status"], "skipped")
+            cleanup.assert_called_once_with(receipt)
