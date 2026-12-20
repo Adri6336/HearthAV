@@ -102,6 +102,7 @@ _libc.inotify_rm_watch.argtypes = (ctypes.c_int, ctypes.c_int)
 # Timing, capacity & statistical constants
 STATE_FILE = "deception.json"
 KEY_FILE = "deception.key"
+MAX_STATE_BYTES = 262144
 COLD_AGE_SECONDS = 30 * 86400
 MAX_COLD_REAL = 48
 MAX_CANDIDATES = 4096
@@ -635,41 +636,75 @@ def _sample_organic_doc_name(docs_dir: Path, secret_key: bytes) -> str:
 # ---------------------------------------------------------------------------
 # Private Key & Manifest Persistence (0600, O_NOFOLLOW, HMAC-Verified)
 # ---------------------------------------------------------------------------
-def _safe_write_private(path: Path, data: bytes, mode: int = 0o600) -> None:
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
-        os.fchmod(tmp.fileno(), mode)
-        tmp.write(data)
-        tmp_name = tmp.name
-    os.replace(tmp_name, path)
-
-
-def _safe_read_private(path: Path, limit: int = 262144) -> bytes:
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+@contextmanager
+def _new_file(fd: int, name: str, data: bytes, mode: int, *, parent=None):
+    """Own an exclusively created descriptor until its contents are published."""
+    written = 0
     try:
+        os.fchmod(fd, mode)
+        written = os.write(fd, data)
+        if written != len(data):
+            raise OSError("Incomplete decoy write")
         st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1 or st.st_mode & 0o077:
-            raise ValueError("Unsafe private deception state file")
-        if st.st_size > limit:
-            raise ValueError("Oversized private deception state file")
-        data = os.pread(fd, limit + 1, 0)
-        if len(data) != st.st_size:
-            raise ValueError("Unstable private deception state file")
-        return data
+        current = os.stat(name, dir_fd=parent, follow_symlinks=False)
+        if (st.st_nlink != 1 or not os.path.samestat(st, current)
+                or st.st_ctime_ns != current.st_ctime_ns or st.st_size != len(data)
+                or stat.S_IMODE(st.st_mode) != mode or os.pread(fd, len(data) + 1, 0) != data):
+            raise OSError("Decoy file changed during publication")
+        yield st
+    except BaseException:
+        # The original descriptor stays open through cleanup. An edit or a
+        # different object at this name must survive even on a failed write.
+        with suppress(OSError):
+            st = os.fstat(fd)
+            if (st.st_nlink == 1 and st.st_size == written
+                    and os.pread(fd, len(data) + 1, 0) == data[:written]):
+                current = os.stat(name, dir_fd=parent, follow_symlinks=False)
+                if os.path.samestat(st, current) and st.st_ctime_ns == current.st_ctime_ns:
+                    os.unlink(name, dir_fd=parent)
+        raise
     finally:
         os.close(fd)
 
 
-def _ensure_host_key(state_dir: Path) -> bytes:
-    key_path = state_dir / KEY_FILE
+def _safe_write_private(path: Path, data: bytes, mode: int = 0o600) -> None:
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(dir=path.parent)
+    with _new_file(fd, name, data, mode):
+        os.fsync(fd)
+        os.replace(name, path)
+
+
+def _safe_read_private(path: Path, limit: int = MAX_STATE_BYTES) -> bytes:
+    import guard
+    mode = stat.S_IMODE(path.lstat().st_mode)
+    if mode & 0o077:
+        raise ValueError("Unsafe private deception state file")
+    return guard.read_file(path, limit, os.getuid(), mode)
+
+
+def _stored_key(state_dir: Path) -> bytes | None:
     try:
-        raw = _safe_read_private(key_path, 128)
-        if len(raw) == 32:
-            return raw
+        raw = _safe_read_private(state_dir / KEY_FILE, 128)
     except FileNotFoundError:
-        pass
+        if os.path.lexists(state_dir / STATE_FILE):
+            raise ValueError("The existing intrusion trap inventory is missing its verification key.") from None
+        return None
+    if len(raw) != 32:
+        raise ValueError("The intrusion trap verification key needs review.")
+    return raw
+
+
+def _ensure_host_key(state_dir: Path) -> bytes:
+    existing = _stored_key(state_dir)
+    if existing is not None:
+        return existing
+    state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = state_dir / KEY_FILE
     key = secrets.token_bytes(32)
-    _safe_write_private(key_path, key, 0o600)
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_CLOEXEC | os.O_NOFOLLOW, 0o600)
+    with _new_file(fd, str(path), key, 0o600):
+        os.fsync(fd)
     return key
 
 
@@ -677,7 +712,13 @@ def _save_manifest(state_dir: Path, key: bytes, payload: dict) -> None:
     body = json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
     mac = hmac.new(key, body, hashlib.sha256).hexdigest()
     envelope = json.dumps({"v": 1, "mac": mac, "data": payload}, ensure_ascii=True, sort_keys=True).encode("ascii")
-    _safe_write_private(state_dir / STATE_FILE, envelope, 0o600)
+    if len(envelope) > MAX_STATE_BYTES:
+        raise ValueError("The intrusion trap inventory is too large.")
+    path = state_dir / STATE_FILE
+    with suppress(FileNotFoundError):
+        if _safe_read_private(path) == envelope:
+            return
+    _safe_write_private(path, envelope, 0o600)
 
 
 def _load_manifest(state_dir: Path, key: bytes) -> dict | None:
@@ -685,14 +726,17 @@ def _load_manifest(state_dir: Path, key: bytes) -> dict | None:
         raw = _safe_read_private(state_dir / STATE_FILE)
         env = json.loads(raw.decode("ascii"))
         if not isinstance(env, dict) or env.get("v") != 1 or not isinstance(env.get("data"), dict):
-            return None
+            raise ValueError
         body = json.dumps(env["data"], ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
         expected = hmac.new(key, body, hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(str(env.get("mac", "")), expected):
-            return None
+        mac = env.get("mac")
+        if not isinstance(mac, str) or not mac.isascii() or not hmac.compare_digest(mac, expected):
+            raise ValueError
         return env["data"]
-    except (FileNotFoundError, OSError, ValueError, json.JSONDecodeError):
+    except FileNotFoundError:
         return None
+    except (ValueError, RecursionError):
+        raise ValueError("The intrusion trap inventory could not be verified. Review the saved state.") from None
 
 
 @contextmanager
@@ -724,20 +768,15 @@ def _filesystem_id(fd: int) -> int:
 
 def _create_exclusive(home: Path, path: Path, content: bytes, mode: int) -> tuple[int, int, int, int] | None:
     """Create a decoy file exclusively (O_CREAT|O_EXCL|O_NOFOLLOW). Never overwrite."""
-    try:
-        with _decoy_parent(home, path) as parent:
-            flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC
+    with ExitStack() as stack:
+        try:
+            parent = stack.enter_context(_decoy_parent(home, path))
+            flags = os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC
             fd = os.open(path.name, flags, mode, dir_fd=parent)
-    except OSError:
-        return None
-    try:
-        os.fchmod(fd, mode)
-        if os.write(fd, content) != len(content):
-            raise OSError("Incomplete decoy write")
-        st = os.fstat(fd)
-        return st.st_dev, st.st_ino, st.st_ctime_ns, _filesystem_id(fd)
-    finally:
-        os.close(fd)
+        except OSError:
+            return None
+        with _new_file(fd, path.name, content, mode, parent=parent) as st:
+            return st.st_dev, st.st_ino, st.st_ctime_ns, _filesystem_id(fd)
 
 
 def _record_matches(item: dict, st: os.stat_result, *, fsid: int | None = None) -> bool:
@@ -851,68 +890,46 @@ def provision(home: Path | None = None, state_dir: Path | None = None, *, create
     cfg_tag = _derive_hex(key, "cfg-dir", 6)
     endpoint = f"127.0.0.1:{manifest['tcp_port']}"
 
-    # 1. Credential decoy inside ~/.ssh (hidden dir, skipped by desktop indexers,
-    #    unused by default ssh client, swept by infostealers/LinPEAS/AI-APTs).
-    if "ssh_cred" not in existing_roles:
-        ssh_path = home / ".ssh" / f"id_ed25519_{ssh_tag}"
-        content = _ssh_decoy_content(key, endpoint)
-        ident = _create_exclusive(home, ssh_path, content, 0o600)
-        if ident is not None:
-            decoys.append({
-                "role": "ssh_cred",
-                "pillar": PILLAR_CREDENTIAL,
-                "path": str(ssh_path),
-                "dev": ident[0],
-                "ino": ident[1],
-                "ctime_ns": ident[2],
-                "fsid": ident[3],
+    with ExitStack() as rollback:
+        def add(role, pillar, path, content, mode):
+            ident = _create_exclusive(home, path, content, mode)
+            if ident is None:
+                return
+            dev, ino, ctime_ns, fsid = ident
+            item = {
+                "role": role, "pillar": pillar, "path": str(path), "managed": True,
+                "dev": dev, "ino": ino, "ctime_ns": ctime_ns, "fsid": fsid,
                 "sha256": hashlib.sha256(content).hexdigest(),
-                "managed": True,
-            })
+            }
+            rollback.callback(_remove_untouched, item)
+            decoys.append(item)
 
-    # 2. Secondary credential config decoy in private hidden store
-    if "config_cred" not in existing_roles:
-        cfg_path = home / ".local/share" / f".sync-profile-{cfg_tag}" / "credentials.conf"
-        content = _cred_config_content(key, manifest["tcp_port"], manifest["unix_socket"])
-        ident = _create_exclusive(home, cfg_path, content, 0o600)
-        if ident is not None:
-            decoys.append({
-                "role": "config_cred",
-                "pillar": PILLAR_CREDENTIAL,
-                "path": str(cfg_path),
-                "dev": ident[0],
-                "ino": ident[1],
-                "ctime_ns": ident[2],
-                "fsid": ident[3],
-                "sha256": hashlib.sha256(content).hexdigest(),
-                "managed": True,
-            })
+        if "ssh_cred" not in existing_roles:
+            add("ssh_cred", PILLAR_CREDENTIAL, home/".ssh"/f"id_ed25519_{ssh_tag}",
+                _ssh_decoy_content(key, endpoint), 0o600)
+        if "config_cred" not in existing_roles:
+            add("config_cred", PILLAR_CREDENTIAL, home/".local/share"/f".sync-profile-{cfg_tag}"/"credentials.conf",
+                _cred_config_content(key, manifest["tcp_port"], manifest["unix_socket"]), 0o600)
+        docs = home/"Documents"
+        if "doc_ransom" not in existing_roles and docs.is_dir() and not docs.is_symlink():
+            add("doc_ransom", PILLAR_CANARY_MUTATION, docs/_sample_organic_doc_name(docs, key),
+                _pdf_decoy_content(key), 0o644)
 
-    # 3. Organic-named ransomware mutation-only canary in ~/Documents (only if Documents exists)
-    docs_dir = home / "Documents"
-    if "doc_ransom" not in existing_roles and docs_dir.is_dir() and not docs_dir.is_symlink():
-        doc_name = _sample_organic_doc_name(docs_dir, key)
-        doc_path = docs_dir / doc_name
-        content = _pdf_decoy_content(key)
-        ident = _create_exclusive(home, doc_path, content, 0o644)
-        if ident is not None:
-            decoys.append({
-                "role": "doc_ransom",
-                "pillar": PILLAR_CANARY_MUTATION,
-                "path": str(doc_path),
-                "dev": ident[0],
-                "ino": ident[1],
-                "ctime_ns": ident[2],
-                "fsid": ident[3],
-                "sha256": hashlib.sha256(content).hexdigest(),
-                "managed": True,
-            })
-
-    manifest["decoys"] = decoys
-    _save_manifest(state_dir, key, manifest)
+        manifest["decoys"] = decoys
+        _save_manifest(state_dir, key, manifest)
+        rollback.pop_all()
     if created is not None:
         created.update((item["path"], item["dev"], item["ino"]) for item in decoys[retained:])
     return manifest
+
+
+def _remove_untouched(item: dict) -> bool:
+    try:
+        with _managed_file(item) as (_, parent):
+            os.unlink(Path(item["path"]).name, dir_fd=parent)
+    except (OSError, ValueError):
+        return False
+    return True
 
 
 def cleanup(state_dir: Path | None = None, *, only: set | None = None) -> int:
@@ -920,22 +937,18 @@ def cleanup(state_dir: Path | None = None, *, only: set | None = None) -> int:
     import scanner as _sc
     state_dir = Path(state_dir) if state_dir is not None else _sc.STATE
     try:
-        key = _safe_read_private(state_dir / KEY_FILE, 128)
-    except (FileNotFoundError, OSError, ValueError):
+        key = _stored_key(state_dir)
+        manifest = _load_manifest(state_dir, key) if key is not None else None
+    except (OSError, ValueError):
         return 0
-    manifest = _load_manifest(state_dir, key)
     if not manifest:
         return 0
     removed = 0
     for item in manifest.get("decoys", []):
         if only is not None and (item["path"], item["dev"], item["ino"]) not in only:
             continue
-        try:
-            with _managed_file(item) as (_, parent):
-                os.unlink(Path(item["path"]).name, dir_fd=parent)
-                removed += 1
-        except (OSError, ValueError):
-            continue
+        if _remove_untouched(item):
+            removed += 1
     return removed
 
 
@@ -1264,7 +1277,7 @@ class DeceptionManager:
                     item["sha256"] = digest
             except (OSError, ValueError):
                 continue
-        with suppress(OSError):
+        with suppress(OSError, ValueError):
             _save_manifest(self.state_dir, self.key, self.manifest)
 
     def select_fds(self) -> list[int]:
@@ -1714,7 +1727,7 @@ def cli(argv: list[str]) -> int:
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("status", help="show deception trap counts and statistical risk state")
     sub.add_parser("provision", help="ensure standard per-host traps are initialized")
-    retire = sub.add_parser("retire", help="arm an existing retired credential file as a zombie trap")
+    retire = sub.add_parser("retire", help="register an existing retired credential file as a zombie trap")
     retire.add_argument("path", help="path to a retired credential file owned by your account")
     args = parser.parse_args(argv)
     if args.action == "provision":
@@ -1727,17 +1740,24 @@ def cli(argv: list[str]) -> int:
         return 0
     if args.action == "retire":
         retire_credential(Path(args.path))
-        print("Armed retired credential trap. Restart or wait for the monitor to pick it up.")
+        print("Saved retired credential trap. Start or restart the monitor to activate it.")
         return 0
-    status = _events.status().get("deception")
-    if isinstance(status, dict):
-        print(json.dumps(status, indent=2, sort_keys=True))
-        return 0
-    manifest = provision()
-    print(json.dumps({
-        "active": False,
-        "managed_decoys": len(manifest.get("decoys", [])),
-        "zombie_credentials": len(manifest.get("zombies", [])),
-        "note": "Start the HearthAV monitor to activate live trap watching.",
-    }, indent=2, sort_keys=True))
+    report = _events.status()
+    if report.get("active") is True:
+        # Reading the private inventory during live monitoring can itself generate a signal.
+        status = report.get("deception")
+        if not isinstance(status, dict) or not status:
+            status = {"active": False, "note": "The running monitor has no intrusion trap report."}
+    else:
+        key = _stored_key(_events.STATE)
+        manifest = (_load_manifest(_events.STATE, key) if key else None) or {}
+        status = {
+            "active": False,
+            "managed_decoys": 0,
+            "zombie_credentials": 0,
+            "configured_decoys": len(manifest.get("decoys", [])),
+            "configured_zombie_credentials": len(manifest.get("zombies", [])),
+            "note": "No live report. Start the HearthAV monitor to activate trap watching.",
+        }
+    print(json.dumps(status, indent=2, sort_keys=True))
     return 0

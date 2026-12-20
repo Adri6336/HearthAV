@@ -246,6 +246,7 @@ class Packages(Temporary):
         policy, build = self.build_inputs(False)
         self.assertFalse(policy.LSM)
         self.assertNotIn("libpython3.10", build.DEPENDENCIES)
+        self.assertNotIn(b"python3 (<<", build.CONTROL)
         build.stage(self.stage)
         self.assertTrue(self.verified(policy))
         directory = self.stage / policy.LSM_LIB
@@ -262,6 +263,17 @@ class Packages(Temporary):
         self.flag.write_bytes(b"1\n")
         with self.assertRaises(ValueError):
             build.files()
+
+    def test_optional_build_must_match_the_pinned_runtime(self):
+        policy, build = self.build_inputs(True)
+        self.assertTrue(policy.BYTECODE)
+        self.assertTrue(all(path.endswith(".cpython-310.pyc") for path in policy.BYTECODE))
+        for tag in ("cpython-311", "cpython-312", "cpython-313", "cpython-314", None):
+            with self.subTest(tag=tag), patch.object(sys.implementation, "cache_tag", tag), \
+                    self.assertRaisesRegex(ValueError, "CPython 3.10"):
+                build.files()
+        self.assertIn(b"python3 (>= 3.10)", build.CONTROL)
+        self.assertIn(b"python3 (<< 3.11)", build.CONTROL)
 
 
 class Maintenance(Temporary):

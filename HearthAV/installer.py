@@ -25,6 +25,7 @@ ENV = {"PATH":"/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL":"C"}
 GUARD = "hearthav-guard.service"
 IDENTITY = "hearthav-verify"
 RELAY = "hearthav-notify.service"
+INSPECTOR = "hearthav-bash-inspector.service"
 LEGACY = "30728ba1ddc87956b170b7d5fe71c88a0b6863cdbadf72b81d95a5e10543761b"
 COMMAND = "/usr/bin/hearthav"
 GUIDED_RECEIPT = Path("/etc/hearthd/desktop.json")
@@ -384,7 +385,7 @@ def activate(monitor, layout):
 
 def remove(monitor, home):
     check_gates_stopped()
-    session("stop", RELAY)
+    session("stop", RELAY, INSPECTOR)
     admin("systemctl", "disable", "--now", monitor, GUARD)
     check_gates_stopped()
     admin("dpkg", "--remove", "hearthav", discard=True)

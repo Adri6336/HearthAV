@@ -35,6 +35,10 @@ if guard.LSM:
 if guard.SESSION:
     DEPENDENCIES.update({"apparmor":"3.0", LIBPYTHON:""})
 DEPS = ", ".join(name+(f" (>= {version})" if version else "") for name, version in DEPENDENCIES.items())
+if guard.BYTECODE:
+    # The optional launchers and site hook currently use CPython 3.10.
+    # Keep this ABI constraint out of the standard desktop package.
+    DEPS += ", python3 (<< 3.11)"
 CONTROL = f"""Package: hearthav
 Version: {guard.RELEASE}
 Architecture: {ARCH}
@@ -71,6 +75,10 @@ def files():
     marker = ROOT / guard.LSM_FLAG
     if os.path.lexists(marker) != guard.LSM:
         raise ValueError("LSM package selection changed during the build")
+    if guard.BYTECODE:
+        tag = sys.implementation.cache_tag
+        if tag not in SUPPORTED_TAGS or any(not name.endswith(f".{tag}.pyc") for name in guard.BYTECODE):
+            raise ValueError("The optional launchers and cache paths require CPython 3.10")
     data = {}
     for path, src in guard.SOURCES.items():
         if path in guard.BYTECODE:
@@ -111,8 +119,6 @@ def files():
                 raise ValueError("Invalid Python syntax in "+path) from exc
     if guard.BYTECODE:
         import py_compile
-        if sys.implementation.cache_tag not in SUPPORTED_TAGS:
-            raise ValueError("The optional build requires CPython 3.10, 3.11, 3.12, or 3.13")
         # Generate deterministic checked-hash entries from these exact bytes.
         # Never accept bytecode from the source tree or the user's cache.
         with tempfile.TemporaryDirectory(prefix="hearthav-compile-") as tmp:

@@ -188,6 +188,31 @@ class Watcher(unittest.TestCase):
                 inspector.preview_startup(app, False)
             self.assertEqual(entry.read_text(), "unrelated")
 
+    def test_listener_stops_on_application_change_or_removal(self):
+        for action in ("removed", "replaced", "edited"):
+            with self.subTest(action=action), tempfile.TemporaryDirectory() as tmp:
+                source = Path(tmp)/"bash_inspector.py"
+                source.write_text("first")
+                loop, watcher, stopped = Mock(), Mock(), Mock()
+                with patch.object(inspector, "__file__", str(source)):
+                    inspector.watch_source(loop, watcher, stopped)
+                interval, check = loop.timeout_add_seconds.call_args.args
+                self.assertEqual(interval, 2)
+                self.assertTrue(check())
+                watcher.disable.assert_not_called()
+                stopped.assert_not_called()
+                if action == "removed":
+                    source.unlink()
+                elif action == "replaced":
+                    other = source.with_suffix(".new")
+                    other.write_text("first")
+                    other.replace(source)
+                else:
+                    source.write_text("second version")
+                self.assertFalse(check())
+                watcher.disable.assert_called_once_with()
+                stopped.assert_called_once_with()
+
 
 @unittest.skipUnless(inspector.available(), "Build HearthShell on x86-64 first")
 class Sandbox(unittest.TestCase):

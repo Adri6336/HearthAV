@@ -594,6 +594,111 @@ class Install(unittest.TestCase):
             setup.main(self.guide, self.args)
         self.assertTrue(other.exists())
 
+    def test_removal_rechecks_inventory_after_confirmation(self):
+        with patch.object(setup, "run"):
+            setup.main(self.guide, self.args)
+        self.args.remove = True
+        setup.current_options.return_value = setup.Options(unified=True)
+        added = self.app/"personal.txt"
+
+        def confirm(*args, **kwargs):
+            if kwargs.get("action") == "Remove HearthAV":
+                added.write_text("my file")
+                self.entry.write_text("my launcher")
+            return True
+
+        self.guide.message.side_effect = confirm
+        with patch.object(setup, "admin_core") as core_change, self.assertRaises(ValueError):
+            setup.main(self.guide, self.args)
+        core_change.assert_not_called()
+        self.assertEqual(added.read_text(), "my file")
+        self.assertEqual(self.entry.read_text(), "my launcher")
+        self.assertTrue((self.app/"hearthav").is_file())
+
+    def test_removal_preserves_changes_during_final_authorization(self):
+        with patch.object(setup, "run"):
+            setup.main(self.guide, self.args)
+        self.args.remove = True
+        setup.current_options.return_value = setup.Options(unified=True)
+        changed = self.app/"desktop.py"
+
+        def edit(*args):
+            changed.write_text("local changes")
+
+        with patch.object(setup, "admin_core", side_effect=edit), self.assertRaisesRegex(ValueError, "changed"):
+            setup.main(self.guide, self.args)
+        self.assertEqual(changed.read_text(), "local changes")
+        self.assertEqual(self.entry.read_text(), setup.shortcut(False))
+
+    def test_removal_never_recurses_into_late_additions(self):
+        with patch.object(setup, "run"):
+            setup.main(self.guide, self.args)
+        self.args.remove = True
+        extra = self.app/"system/personal.txt"
+        unlink = Path.unlink
+
+        def add_after_start(path, *args, **kwargs):
+            if path.parent == self.app and not extra.exists():
+                extra.write_text("personal")
+            unlink(path, *args, **kwargs)
+
+        with patch.object(Path, "unlink", new=add_after_start), self.assertRaises(OSError):
+            setup.main(self.guide, self.args)
+        self.assertEqual(extra.read_text(), "personal")
+
+    def test_removal_preserves_user_service_edits(self):
+        with patch.object(setup, "run"):
+            setup.main(self.guide, self.args)
+        unit = setup.unit_path()
+        unit.parent.mkdir(parents=True)
+        self.args.remove = True
+        setup.current_options.return_value = setup.Options(watch=True)
+        for during_stop in (False, True):
+            unit.write_text(setup.WATCH)
+
+            def confirm(*args, **kwargs):
+                if not during_stop:
+                    unit.write_text("local edits")
+                return True
+
+            def stop(*args):
+                unit.write_text("local edits")
+
+            self.guide.message.side_effect = confirm
+            with self.subTest(during_stop=during_stop), patch.object(setup, "run", side_effect=stop) as run, \
+                    self.assertRaisesRegex(ValueError, "changed"):
+                setup.main(self.guide, self.args)
+            self.assertEqual(run.call_count, int(during_stop))
+            self.assertEqual(unit.read_text(), "local edits")
+            self.assertTrue(setup.existing())
+
+    def test_rollback_preserves_menu_edits_and_restores_service(self):
+        with patch.object(setup, "run"):
+            setup.main(self.guide, self.args)
+        (self.app/"desktop.py").write_text("previous app")
+        unit = setup.unit_path()
+        unit.parent.mkdir(parents=True)
+        unit.write_text(setup.WATCH)
+        setup.current_options.return_value = setup.Options(unified=True, watch=True)
+        self.args.scanner_only = True
+
+        def decline(*args):
+            self.entry.write_text("local edits")
+            raise ValueError("declined")
+
+        def toggle(enabled):
+            if enabled:
+                unit.write_text(setup.WATCH)
+            else:
+                unit.unlink()
+
+        with patch.object(setup, "run"), patch.object(setup, "watch", side_effect=toggle), \
+                patch.object(setup, "admin_core", side_effect=decline), self.assertRaises(ValueError):
+            setup.main(self.guide, self.args)
+        self.assertEqual(self.entry.read_text(), "local edits")
+        self.assertEqual(unit.read_text(), setup.WATCH)
+        self.assertEqual((self.app/"desktop.py").read_text(), "previous app")
+
     def test_symlinked_output_or_shortcut_is_rejected(self):
         self.entry.parent.mkdir(parents=True)
         self.entry.symlink_to(self.home/"missing")

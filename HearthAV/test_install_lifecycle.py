@@ -129,6 +129,7 @@ class SystemLifecycle(unittest.TestCase):
         self.assertEqual(len(self.decoys()), 3)
         self.admin.side_effect = None
         installer.remove(self.monitor, self.home)
+        self.session.assert_any_call("stop", installer.RELAY, "hearthav-bash-inspector.service")
         self.assertEqual(self.decoys(), {edited})
         self.assertEqual(edited.read_bytes(), b"updated document")
         self.assertEqual(saved.read_bytes(), b"private history")

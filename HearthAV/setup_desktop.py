@@ -7,6 +7,7 @@ import grp
 import json
 import pwd
 from dataclasses import dataclass
+from itertools import chain
 import os
 from pathlib import Path
 import platform
@@ -102,22 +103,43 @@ def check_folder(path):
             raise ValueError(f"Setup needs a folder only you can change. Check permissions for {target}.")
 
 
-def existing():
-    """Never replace a different app or recursively delete unrecognized files."""
+def identity(info):
+    return info.st_dev, info.st_ino, info.st_ctime_ns, info.st_size
+
+
+def installed_files():
+    """Recognize only the supported preview layout and remember its entries."""
     check_folder(APP)
     check_folder(SHORTCUT.parent)
     if not os.path.lexists(APP) and not os.path.lexists(SHORTCUT):
-        return False
+        return {}
     allowed = portable.sources() | {"hearth-engine", "steam.py", "image.id", "system", MARKER,
                                     *guard.SHELL_NATIVE}
+    problem = "There are other files in HearthAV’s place. Ask for help checking the app folder and shortcut."
+    if not APP.is_dir():
+        raise ValueError(problem)
+    inventory = {}
+    for path in chain((APP,), APP.rglob("*"), (SHORTCUT,)):
+        if path == SHORTCUT and not os.path.lexists(path):
+            continue
+        if path not in (APP, SHORTCUT) and str(path.relative_to(APP)) not in allowed:
+            raise ValueError(problem)
+        info = path.lstat()
+        folder = path in (APP, APP/"system")
+        if (info.st_uid != os.getuid() or (folder and not stat.S_ISDIR(info.st_mode))
+                or (not folder and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1))):
+            raise ValueError(problem)
+        inventory[path] = identity(info)
     marker = APP / MARKER
-    if (not APP.is_dir() or any(p.is_symlink() or str(p.relative_to(APP)) not in allowed or
-                                (p.is_dir() and p != APP/"system") for p in APP.rglob("*"))
-            or not marker.is_file() or marker.read_text() != STAMP
-            or os.path.lexists(SHORTCUT) and (SHORTCUT.is_symlink() or not SHORTCUT.is_file()
-                or SHORTCUT.read_text() not in (shortcut(True), shortcut(False)))):
-        raise ValueError("There are other files in HearthAV’s place. Ask for help checking the app folder and shortcut.")
-    return True
+    if (marker not in inventory or guard.read_file(marker, 1024) != STAMP.encode()
+            or SHORTCUT in inventory and guard.read_file(SHORTCUT, 16384) not in
+            (shortcut(True).encode(), shortcut(False).encode())):
+        raise ValueError(problem)
+    return inventory
+
+
+def existing():
+    return bool(installed_files())
 
 
 def preflight():
@@ -365,16 +387,24 @@ def desktop_path():
     return Path.home()/"Desktop/HearthAV.desktop"
 
 
+def option_identity(path, expected):
+    check_folder(path.parent)
+    info = path.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
+            or guard.read_file(path, 16384) not in {item.encode() for item in expected}):
+        raise ValueError(f"The file at {path} changed. Review it before continuing.")
+    return identity(info)
+
+
 def current_options(installed):
     unit = unit_path()
     icon = desktop_path()
     for path in (unit, icon):
         if not os.path.lexists(path):
             continue
-        check_folder(path.parent)
-        if (not installed or not stat.S_ISREG(path.lstat().st_mode) or path.stat().st_uid != os.getuid()
-                or path.read_text() not in ((WATCH,) if path == unit else (shortcut(True), shortcut(False)))):
+        if not installed:
             raise ValueError(f"Setup found another file at {path}. Move it aside before continuing.")
+        option_identity(path, (WATCH,) if path == unit else (shortcut(True), shortcut(False)))
     unified = core.owned(os.getuid())
     if not unified and any(os.path.lexists(p) for p in (core.BIN, core.CONFIG, *core.FILES)):
         raise ValueError("A separate HearthAV core is installed. Ask its administrator for help.")
@@ -430,8 +460,11 @@ def watch(enable):
                     return
             time.sleep(1)
         raise ValueError("Background checks didn’t start. Close any running copy of HearthAV and try again.")
-    elif unit.exists() and unit.read_text() == WATCH:
+    elif os.path.lexists(unit):
+        original = option_identity(unit, (WATCH,))
         run([SYSTEMCTL, "--user", "disable", "--now", UNIT], problem)
+        if option_identity(unit, (WATCH,)) != original:
+            raise ValueError("The background service changed. Review it before continuing.")
         unit.unlink()
         run([SYSTEMCTL, "--user", "daemon-reload"], problem)
 
@@ -440,7 +473,8 @@ def icon_is_steam():
     # Downloads and compilation may take minutes after the initial folder check.
     icon = desktop_path()
     check_folder(icon.parent)
-    if icon.lstat().st_uid == os.getuid():
+    info = icon.lstat()
+    if info.st_uid == os.getuid() and info.st_nlink == 1:
         data = guard.read_file(icon, 16*1024)
         for edition in (False, True):
             if data == shortcut(edition).encode():
@@ -450,6 +484,8 @@ def icon_is_steam():
 
 def suspend_watch():
     """Stop the previous monitor without losing its unit on a failed reload."""
+    if not os.path.lexists(unit_path()):
+        raise ValueError("The background service changed. Review it before continuing.")
     try:
         watch(False)
     except BaseException:
@@ -476,19 +512,44 @@ def publish(guide, work, app, steam_os, before, after):
     old = work/"previous"
     entry = work/"shortcut"
     entry.write_text(shortcut(steam_os))
-    installed = existing()
-    previous = SHORTCUT.read_bytes() if SHORTCUT.exists() else None
+    installed = installed_files()
+    previous = guard.read_file(SHORTCUT, 16384) if SHORTCUT in installed else None
+    published = None
     old_steam = before.desktop and icon_is_steam()
     icon_removed = icon_added = False
     state = Path.home() / ".local/state/hearthav-desktop"
     created = set()
+
+    def rollback():
+        if not app.exists() and APP.exists():
+            APP.rename(app)
+        if old.exists():
+            old.rename(APP)
+        if created:
+            deception.cleanup(state, only=created)
+        if icon_added:
+            change_icon(False, steam_os)
+        if icon_removed:
+            change_icon(True, old_steam)
+        if published is not None:
+            if option_identity(SHORTCUT, (shortcut(steam_os),)) != published:
+                raise ValueError("The application shortcut changed. Review it before continuing.")
+            if previous is None:
+                SHORTCUT.unlink()
+            else:
+                entry.write_bytes(previous)
+                entry.replace(SHORTCUT)
+
     if before.watch:
         suspend_watch()
     try:
+        if before.watch and installed_files() != installed:
+            raise ValueError("The app changed during setup. Review the app folder before retrying.")
         if installed:
             APP.rename(old)
         app.rename(APP)
         entry.replace(SHORTCUT)
+        published = identity(SHORTCUT.lstat())
         if not steam_os:
             try:
                 import deception
@@ -514,22 +575,11 @@ def publish(guide, work, app, steam_os, before, after):
             if after.watch and unit_path().exists():
                 watch(False)
         finally:
-            if not app.exists() and APP.exists():
-                APP.rename(app)
-            if old.exists():
-                old.rename(APP)
-            if created:
-                deception.cleanup(state, only=created)
-            if previous is None:
-                SHORTCUT.unlink(missing_ok=True)
-            elif not entry.exists():
-                SHORTCUT.write_bytes(previous)
-            if icon_added:
-                change_icon(False, steam_os)
-            if icon_removed:
-                change_icon(True, old_steam)
-        if before.watch:
-            watch(True)
+            try:
+                rollback()
+            finally:
+                if before.watch and not os.path.lexists(unit_path()):
+                    watch(True)
         raise
 
 
@@ -559,14 +609,22 @@ def install(guide, kind, commands, before, after):
 
 
 def remove(guide, before):
-    if not existing():
+    files = installed_files()
+    if not files:
         raise ValueError("There’s no HearthAV desktop preview to remove for this account.")
+    edition = icon_is_steam() if before.desktop else None
+
+    def recheck():
+        if installed_files() != files or (before.desktop and icon_is_steam() != edition):
+            raise ValueError("The app or a shortcut changed during removal. Check the files and services before retrying.")
+
     note = ("Close HearthAV first. This removes the app, shortcuts and background checks for your account. "
             "Your settings, history, quarantine and downloaded software stay on this computer.")
     if before.unified:
         note += " Linux will ask to remove the unified service and any HearthAV firewall rules."
     if not guide.message(note, action="Remove HearthAV"):
         return
+    recheck()
     import bash_inspector
     guide.step("Removing HearthAV…")
     startup = Path.home()/".config/autostart/hearthav-bash-inspector.desktop"
@@ -579,6 +637,7 @@ def remove(guide, before):
             suspended = True
         if before.unified:
             admin_core(guide, False)
+        recheck()
     except BaseException:
         try:
             if suspended:
@@ -588,14 +647,22 @@ def remove(guide, before):
                 bash_inspector.preview_startup(APP, True)
         raise
     if before.desktop:
-        change_icon(False, None)
-    SHORTCUT.unlink(missing_ok=True)
+        change_icon(False, edition)
+    # Never recursively delete additions made during the operation. rmdir
+    # will leave a newly populated directory in place and report the error.
+    for path, expected in files.items():
+        if path not in (APP, APP/"system"):
+            if identity(path.lstat()) != expected:
+                raise ValueError("An installed file changed during removal. Check the app folder.")
+            path.unlink()
+    if APP/"system" in files:
+        (APP/"system").rmdir()
+    APP.rmdir()
     try:
         import deception
         deception.cleanup(Path.home() / ".local/state/hearthav-desktop")
     except (OSError, ValueError):
         pass
-    shutil.rmtree(APP)
     guide.message("HearthAV was removed. Your history and quarantined files are still on this computer.")
 
 

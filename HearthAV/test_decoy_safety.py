@@ -1,6 +1,9 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """Lifecycle regressions with disposable home/state directories and mock sockets."""
+from contextlib import redirect_stdout
+import io
+import json
 import os
 from pathlib import Path
 import sys
@@ -39,6 +42,175 @@ class DecoySafety(unittest.TestCase):
         mgr.close()
         tcp.close.assert_called_once_with()
         unix.close.assert_called_once_with()
+
+    def test_failed_private_file_publication_preserves_state_and_cleans_temporary(self):
+        target = self.state/d.STATE_FILE
+        before = {p: p.read_bytes() for p in self.state.iterdir()}
+        for operation in ("fchmod", "fsync", "replace"):
+            with self.subTest(operation=operation), patch.object(d.os, operation, side_effect=OSError("fixture")), \
+                    self.assertRaises(OSError):
+                d._safe_write_private(target, b"new state")
+            self.assertEqual({p: p.read_bytes() for p in self.state.iterdir()}, before)
+
+        def replaced(source, destination):
+            Path(source).unlink()
+            Path(source).write_bytes(b"independent file")
+            raise OSError("simulated rename error")
+
+        with patch.object(d.os, "replace", side_effect=replaced), self.assertRaises(OSError):
+            d._safe_write_private(target, b"new state")
+        replacement, = set(self.state.iterdir()) - before.keys()
+        self.assertEqual(replacement.read_bytes(), b"independent file")
+        self.assertEqual(target.read_bytes(), before[target])
+
+    def test_short_decoy_write_discards_only_original_partial_bytes(self):
+        path = self.home/"new"
+        write = os.write
+        with patch.object(d.os, "write", side_effect=lambda fd, data: write(fd, data[:2])), self.assertRaises(OSError):
+            d._create_exclusive(self.home, path, b"fixture", 0o600)
+        self.assertFalse(path.exists())
+
+        def edit(fd, data):
+            write(fd, b"user change")
+            raise OSError("interrupted")
+
+        with patch.object(d.os, "write", side_effect=edit), self.assertRaises(OSError):
+            d._create_exclusive(self.home, path, b"fixture", 0o600)
+        self.assertEqual(path.read_bytes(), b"user change")
+
+    def test_failed_manifest_discards_only_untouched_new_files(self):
+        home = self.home/"pending"
+        state = self.state/"pending"
+        (home/"Documents").mkdir(parents=True)
+        created = set()
+
+        def fail(_state, _key, manifest):
+            paths = {item["role"]: Path(item["path"]) for item in manifest["decoys"]}
+            paths["ssh_cred"].write_bytes(b"local edit")
+            config = paths["config_cred"]
+            replacement = config.with_suffix(".other")
+            replacement.write_bytes(config.read_bytes())
+            replacement.replace(config)
+            raise OSError("fixture")
+
+        with patch.object(d, "_save_manifest", side_effect=fail), self.assertRaises(OSError):
+            d.provision(home, state, created=created)
+        self.assertEqual(created, set())
+        key, = (home/".ssh").glob("id_*")
+        self.assertEqual(key.read_bytes(), b"local edit")
+        self.assertEqual(len(list(home.glob(".local/share/.sync-profile-*/credentials.conf"))), 1)
+        self.assertEqual(list((home/"Documents").iterdir()), [])
+
+    def test_failed_upgrade_keeps_previous_manifest_and_decoys(self):
+        home = self.home/"upgrade"
+        state = self.state/"upgrade"
+        home.mkdir()
+        initial = d.provision(home, state)
+        paths = [Path(item["path"]) for item in initial["decoys"]] + [state/d.STATE_FILE]
+        original = {p: (p.stat().st_ino, p.read_bytes()) for p in paths}
+        (home/"Documents").mkdir()
+        with patch.object(d, "_save_manifest", side_effect=OSError("full")), self.assertRaises(OSError):
+            d.provision(home, state)
+        self.assertEqual(list((home/"Documents").iterdir()), [])
+        self.assertEqual({p: (p.stat().st_ino, p.read_bytes()) for p in paths}, original)
+        self.assertEqual(len(d.provision(home, state)["decoys"]), 3)
+
+    def test_failure_creating_second_decoy_rolls_back_the_first(self):
+        home = self.home/"partial"
+        state = self.state/"partial"
+        home.mkdir()
+        create = d._create_exclusive
+
+        def fail_after_first(base, path, content, mode):
+            if path.name == "credentials.conf":
+                raise OSError("incomplete")
+            return create(base, path, content, mode)
+
+        with patch.object(d, "_create_exclusive", side_effect=fail_after_first), self.assertRaises(OSError):
+            d.provision(home, state)
+        self.assertFalse(list((home/".ssh").glob("id_*")))
+        self.assertFalse((state/d.STATE_FILE).exists())
+
+    def test_private_file_type_is_checked_before_read_open(self):
+        special = self.state/"fixture"
+        os.mkfifo(special, 0o600)
+        real_open = os.open
+
+        def checked_open(path, flags, *args, **kwargs):
+            if Path(path) == special:
+                self.assertTrue(flags & os.O_PATH)
+            return real_open(path, flags, *args, **kwargs)
+
+        with patch.object(os, "open", side_effect=checked_open), self.assertRaises(ValueError):
+            d._safe_read_private(special)
+
+    def test_bad_existing_state_is_preserved_for_review(self):
+        for issue in ("missing key", "short key", "changed key", "malformed state"):
+            with self.subTest(issue=issue):
+                home = self.home/issue
+                state = self.state/issue
+                home.mkdir()
+                d.provision(home, state)
+                key = state/d.KEY_FILE
+                if issue == "missing key":
+                    key.unlink()
+                elif issue == "short key":
+                    key.write_bytes(b"short")
+                elif issue == "changed key":
+                    key.write_bytes(b"0"*32)
+                else:
+                    (state/d.STATE_FILE).write_bytes(b"incomplete")
+                before = {p: p.read_bytes() for p in state.iterdir()}
+                with self.assertRaises(ValueError):
+                    d.provision(home, state)
+                saved = home/"retired"
+                saved.write_bytes(b"inert")
+                with self.assertRaises(ValueError):
+                    d.retire_credential(saved, state)
+                self.assertEqual(d.cleanup(state), 0)
+                self.assertEqual({p: p.read_bytes() for p in state.iterdir()}, before)
+                self.assertEqual(len(list((home/".ssh").glob("id_*"))), 1)
+
+    def test_repeated_provision_does_not_republish_unchanged_state(self):
+        with patch.object(d, "_safe_write_private", side_effect=AssertionError("redundant write")):
+            self.assertEqual(d.provision(self.home, self.state), self.manifest)
+
+    def cli(self, state, report, *args):
+        import events
+        import scanner
+        with patch.multiple(scanner, HOME=self.home, STATE=state), patch.object(events, "STATE", state), \
+                patch.object(events, "status", return_value=report), redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(d.cli(list(args)), 0)
+        return out.getvalue()
+
+    def test_status_never_provisions_or_reuses_inactive_heartbeat(self):
+        absent = self.state/"empty"
+        status = json.loads(self.cli(absent, {}, "status"))
+        self.assertFalse(status["active"])
+        self.assertEqual(status["configured_decoys"], 0)
+        self.assertFalse(absent.exists())
+        stale = {"active": False, "deception": {"active": True, "managed_decoys": 100}}
+        status = json.loads(self.cli(self.state, stale, "status"))
+        self.assertFalse(status["active"])
+        self.assertEqual(status["managed_decoys"], 0)
+        self.assertEqual(status["configured_decoys"], 3)
+
+    def test_live_status_does_not_open_watched_private_files(self):
+        live = {"active": True, "managed_decoys": 3}
+        with patch.object(d, "_stored_key", side_effect=AssertionError("unexpected read")):
+            status = json.loads(self.cli(self.state, {"active": True, "deception": live}, "status"))
+            self.assertEqual(status, live)
+            unavailable = json.loads(self.cli(self.state, {"active": True, "deception": {}}, "status"))
+            self.assertFalse(unavailable["active"])
+
+    def test_retire_reports_configuration_until_monitor_starts(self):
+        retired = self.home/"retired"
+        retired.write_bytes(b"inert")
+        self.assertIn("restart", self.cli(self.state, {}, "retire", str(retired)))
+        saved = json.loads(self.cli(self.state, {}, "status"))
+        self.assertEqual(saved["configured_zombie_credentials"], 1)
+        self.assertEqual(saved["zombie_credentials"], 0)
+        self.assertEqual(self.manager().summary()["zombie_credentials"], 1)
 
     def test_listen_failure_retires_only_own_socket(self):
         tcp, unix = Mock(), Mock()
