@@ -264,7 +264,8 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                         if isinstance(exc, OSError):
                             raise OSError("File moved to quarantine but permissions or storage could "
                                           "not be confirmed. Leave it closed and review the item.") from exc
-                        raise
+                        raise RuntimeError("File moved to quarantine but verification or logging did not finish. "
+                                           "Leave it closed and check both locations and permissions.") from exc
                     with suppress(OSError):
                         if _discard_empty(root, key, node) and prepared:
                             with transaction(log) as db:
