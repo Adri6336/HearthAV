@@ -193,6 +193,19 @@ class LiveTrapAndPackagingTests(unittest.TestCase):
         for phrase in ("clean device", "can trigger", "identify the reader", "confirm compromise"):
             self.assertIn(phrase, guidance.lower())
 
+    def test_document_guidance_separates_observed_access_from_attribution(self):
+        guidance = audit.kernel_guidance("deception.cold_sweep")
+        for phrase in ("indexing", "backup", "scan", "disconnect", "offline scan", "major alert"):
+            self.assertIn(phrase, guidance.lower())
+        for phrase in ("identify the reader", "confirm compromise"):
+            self.assertIn(phrase, guidance.lower())
+        self.assertNotEqual(guidance, audit.kernel_guidance("deception.canary_mutation"))
+
+    def test_critical_notice_keeps_the_precautions_and_names_ordinary_bulk_reads(self):
+        for phrase in ("major alert threshold", "network", "activity", "indexing", "backups",
+                       "keep flagged files closed", "full scan", "offline scan", "trusted recovery media"):
+            self.assertIn(phrase, deception.MAJOR_NOTICE.lower())
+
     def test_provision_anti_fingerprinting_and_cleanup(self):
         # Create an existing user document to test organic naming + non-overwrite
         existing = self.home / "Documents" / "project-2026-notes.pdf"

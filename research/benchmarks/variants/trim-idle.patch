@@ -1,0 +1,48 @@
+--- a/HearthAV/engine.c
++++ b/HearthAV/engine.c
+@@ -25,0 +26,3 @@
++#if defined(__GLIBC__) && !defined(HEARTH_OFFLINE)
++#include <malloc.h>
++#endif
+@@ -184 +187,3 @@
+-static int next_file(int channel) {
++enum { END_OF_WORK = -1, RELEASE_IDLE = -2 };
++
++static int next_file(int channel, int background) {
+@@ -194,2 +199,2 @@
+-    if (n == 0) return -1;
+-    if (n != 1 || marker != 'S' || (msg.msg_flags & (MSG_CTRUNC | MSG_TRUNC))) fail("bad request");
++    if (n == 0) return END_OF_WORK;
++    if (n != 1 || (msg.msg_flags & (MSG_CTRUNC | MSG_TRUNC))) fail("bad request");
+@@ -196,0 +202,3 @@
++    // No descriptor, no verdict. Only the full monitor's primary socket.
++    if (background && marker == 'I' && !c) return RELEASE_IDLE;
++    if (marker != 'S') fail("bad request");
+@@ -342 +350 @@
+-static void scan_files(int channel, const struct cl_engine *engine, int daily, int pattern);
++static void scan_files(int channel, const struct cl_engine *engine, int daily, int pattern, int background);
+@@ -367 +375 @@
+-    scan_files(live->socket, live->engine, 0, 0);
++    scan_files(live->socket, live->engine, 0, 0, 0);
+@@ -395 +403,2 @@
+-    if ((argc != 2 && !daily && !community && !monitor) || geteuid() == 0)
++    int background = monitor || (argc == 3 && !strcmp(argv[2], "--background"));
++    if ((argc != 2 && !daily && !community && !background) || geteuid() == 0)
+@@ -474 +483 @@
+-    scan_files(CHANNEL, engine, daily, pattern);
++    scan_files(CHANNEL, engine, daily, pattern, background);
+@@ -484 +493 @@
+-static void scan_files(int channel, const struct cl_engine *engine, int daily, int pattern) {
++static void scan_files(int channel, const struct cl_engine *engine, int daily, int pattern, int background) {
+@@ -490,2 +499,9 @@
+-        int fd = next_file(channel);
+-        if (fd < 0) break;
++        int fd = next_file(channel, background);
++        if (fd == END_OF_WORK) break;
++        if (fd == RELEASE_IDLE) {
++#if defined(__GLIBC__) && !defined(HEARTH_OFFLINE)
++            (void)malloc_trim(0);
++#endif
++            reply(channel, "IDLE");
++            continue;
++        }

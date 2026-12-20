@@ -49,8 +49,9 @@ def require(test, problem):
 
 
 class Receiver:
-    def __init__(self):
+    def __init__(self, delay_ms=1400):
         self.calls = []
+        self.delay_ms = delay_ms
         self.phase = "start"
         self.valid = True
         self.loop = GLib.MainLoop()
@@ -87,12 +88,13 @@ class Receiver:
             app, _, _, title, body, _, hints, expiry = params.unpack()
             category = KINDS.get(title.removeprefix("HearthAV — "))
             urgent = hints.get("urgency", 1) == 2
-            self.valid &= (app == "HearthAV" and category is not None and "private-fixture" not in body + title
+            private = any(s in body+title for s in ("private-fixture", "Minutes ", str(Path.home())))
+            self.valid &= (app == "HearthAV" and category is not None and not private
                            and urgent == (category in ("major", "match")))
             now = time.monotonic()
             event = dict(kind=category, phase=self.phase, urgent=urgent, at_ms=round((now-self.start)*1000, 3),
                          accepted=self.phase != "reject", app_ok=app == "HearthAV",
-                         privacy_ok="private-fixture" not in body + title,
+                         privacy_ok=not private,
                          persistent=expiry == 0)
             self.calls.append(event)
             number = len(self.calls)
@@ -105,8 +107,8 @@ class Receiver:
                 event["reply_ms"] = round((time.monotonic()-self.start)*1000, 3)
                 return False
 
-            if category == "review":
-                GLib.timeout_add(1400, accept)
+            if category == "review" and self.delay_ms:
+                GLib.timeout_add(self.delay_ms, accept)
             else:
                 accept()
         else:
@@ -183,12 +185,7 @@ def examine(app, home, receiver):
                     evidence=events_by_level, verified=True, notices=receiver.calls)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--disposable-guest", action="store_true", required=True)
-    parser.add_argument("build", type=Path)
-    args = parser.parse_args()
-    app = args.build
+def verify_guest(app):
     require(os.getuid() == os.geteuid() != 0 and os.uname().nodename == "hearth-storageqa"
             and subprocess.check_output(["systemd-detect-virt", "--vm"]).strip() == b"kvm"
             and [name for _, name in socket.if_nameindex()] == ["lo"]
@@ -200,6 +197,16 @@ def main():
     run = Path("/run/user") / str(os.getuid())
     bus = run / "bus"
     require(stat.S_ISSOCK(bus.lstat().st_mode) and bus.stat().st_uid == os.getuid(), "Missing test bus")
+    return run, bus
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--disposable-guest", action="store_true", required=True)
+    parser.add_argument("build", type=Path)
+    args = parser.parse_args()
+    app = args.build
+    run, bus = verify_guest(app)
     with tempfile.TemporaryDirectory() as tmp:
         os.environ.clear()
         os.environ.update(HOME=tmp, LANG="C.UTF-8", PATH="/usr/bin:/bin",

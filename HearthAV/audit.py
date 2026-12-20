@@ -521,6 +521,11 @@ def kernel_guidance(rule):
     if rule == "deception.major":
         import deception
         return deception.MAJOR_GUIDANCE
+    if rule == "deception.cold_sweep":
+        return ("Follow any major alert immediately. Check the time against home scans, backups and indexing. "
+                "These jobs can read older documents. A file access event alone cannot identify the reader "
+                "or confirm compromise. If the access was unexpected, disconnect from the network, "
+                "run a full scan and run an offline scan from trusted recovery media.")
     if rule and rule.startswith("deception."):
         return ("An intrusion trap or anti-monitoring probe fired. Review related events immediately. "
                 "If this activity was not intentional, disconnect from the network, run a full scan, "

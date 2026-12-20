@@ -47,6 +47,8 @@ The native worker reports its ClamAV library’s database directory. The listed 
 
 ### Run the desktop or monitor
 
+The monitor loads one full signature database. For a second check alongside a slow scan, it needs at least 2 GiB of visible headroom before loading and 1 GiB before each additional check. These estimates include visible cgroup limits and can change. If the second check is unavailable, new files stay queued. This can delay a warning until a large file finishes. The extra channel serves new or changed files up to 512 KiB. Manual scans remain serial.
+
 Quick scan and the foreground monitor read folder locations from `~/.config/user-dirs.dirs`. A different `XDG_CONFIG_HOME` does not redirect this lookup. Use **Scan a folder…** or `./hearthav scan /path/to/folder` for other locations. Check **Advanced** or `./hearthav status` for the actual monitor targets. After a folder change, review the new locations and restart the foreground monitor to pick them up.
 
 Run `./hearthav monitor` in a terminal and `./hearthav gui` in another. The monitor can create decoy files in your home and listen locally on a Unix socket and IPv4 loopback. Use `./hearthav decoy status` to see the current coverage. Stop the monitor before provisioning decoys or registering an already retired credential file as a trap. Closing its terminal ends foreground protection. A read-only AI client can use the absolute path to this build's `hearthav` with the sole argument `mcp`. That interface uses standard input and output and needs no network listener.

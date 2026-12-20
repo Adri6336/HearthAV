@@ -56,7 +56,7 @@ def restrictions(child, expected):
     return result
 
 
-def trial(program, live, batches, reverse):
+def trial(program, live, batches, reverse, idle=False, startup_timeout=120):
     with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
         root = Path(directory)
         work = root / "worker"
@@ -72,6 +72,8 @@ def trial(program, live, batches, reverse):
         command = [str(program), str(work)]
         if live:
             command.extend(("--monitor", str(children[1].fileno())))
+        elif idle:
+            command.append("--background")
         start = time.monotonic()
         proc = subprocess.Popen(command, stdin=children[0], stdout=subprocess.DEVNULL, cwd=work,
                                 pass_fds=tuple(c.fileno() for c in children[1:]),
@@ -79,7 +81,9 @@ def trial(program, live, batches, reverse):
         for child in children:
             child.close()
         try:
+            parents[0].settimeout(startup_timeout)
             reply = parents[0].recv(1024).decode().split()
+            parents[0].settimeout(120)
             require(len(reply) == 6 and reply[0] == ("READY-LIVE" if live else "READY")
                     and int(reply[-1]) >= 3, "Worker not ready")
             state = restrictions(proc, len(parents))
@@ -100,6 +104,9 @@ def trial(program, live, batches, reverse):
                 checked[f"{channel}/{positive}/{depth}"] += 1
 
             for i in range(batches):
+                if idle and i and i % 24 == 0:
+                    require(parents[0].send(b"I") == 1 and parents[0].recv(1024) == b"IDLE",
+                            "Wrong idle acknowledgement")
                 keys = [(i % 2, i % 3), (1 - i % 2, (i + 1) % 3)]
                 order = (1, 0) if (i // 6) % 2 else (0, 1)
                 if live:
@@ -133,6 +140,8 @@ def trial(program, live, batches, reverse):
                 raise
         require(proc.returncode == 0, "Worker failed during shutdown")
         return dict(live=live, batches=batches, remaining_channel=int(reverse) if live else None,
+                    idle_requests=(batches-1)//24 if idle else 0,
+                    startup_timeout_s=startup_timeout, within_default=load <= 120,
                     worker=reply, restrictions=state, counts=checked, startup_s=round(load, 4),
                     scan_s=round(elapsed, 4), cpu_s=round(after["cpu_s"]-ready["cpu_s"], 3),
                     ready=ready, after=after, exit=proc.returncode)
@@ -142,13 +151,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("program", type=Path)
     parser.add_argument("--batches", type=int, default=96)
+    parser.add_argument("--idle", action="store_true", help="Test the optional background idle acknowledgement")
+    parser.add_argument("--emulated-startup", action="store_true",
+                        help="Allow up to 900 s only in the test client. Still report the normal 120 s cutoff.")
     options = parser.parse_args()
     program = options.program.resolve(strict=True)
     require(os.getuid() == os.geteuid() != 0 and program.is_file() and program.stat().st_uid == os.getuid()
             and not program.stat().st_mode & 0o022, "Use an unprivileged, locally built test executable")
     require(24 <= options.batches <= 1024 and options.batches % 24 == 0, "Use a multiple of 24")
     for i, live in enumerate((False, True, True, False)):
-        print(json.dumps(trial(program, live, options.batches, i == 2), sort_keys=True), flush=True)
+        result = trial(program, live, options.batches, i == 2, options.idle,
+                       900 if options.emulated_startup else 120)
+        print(json.dumps(result, sort_keys=True), flush=True)
 
 
 if __name__ == "__main__":
