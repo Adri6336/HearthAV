@@ -34,9 +34,18 @@ if test -e /udp-load; then
     # Optional corroboration from this disposable fixture's own daemon.
     # Only report totals. Some kernels omit this field entirely.
     probe_totals() {
-        /bin/busybox awk '$1 == "missed:" && $2 ~ /^[0-9]+$/ { fields++; misses += $2 }
-            END { printf "UDP_PROBE_TOTALS fields=%d missed=%d\n", fields, misses }' \
-            /proc/"$pid"/fdinfo/* 2>/dev/null || echo UDP_PROBE_COUNTERS_UNAVAILABLE
+        # Other descriptors can close between enumeration and open. Discard
+        # partial totals and retry the observation only, never the workload.
+        for attempt in 1 2 3; do
+            if totals=$(/bin/busybox awk '$1 == "missed:" && $2 ~ /^[0-9]+$/ { fields++; misses += $2 }
+                END { printf "UDP_PROBE_TOTALS fields=%d missed=%d\n", fields, misses }' \
+                /proc/"$pid"/fdinfo/* 2>/dev/null); then
+                printf '%s\n' "$totals"
+                return 0
+            fi
+            echo UDP_PROBE_INCOMPLETE
+        done
+        echo UDP_PROBE_COUNTERS_UNAVAILABLE
     }
     probe_totals
     result=0
