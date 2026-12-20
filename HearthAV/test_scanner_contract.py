@@ -463,17 +463,17 @@ class ArchiveMessages(LocalScan):
         self.assertNotIn("example", review[1])
 
     def test_complete_large_directory_keeps_the_independent_review(self):
-        for count in (32, 33):
+        for count in (32, 33, 64, 65):
             names = archives.POSITIVE + [f"note-{i}.txt" for i in range(count - len(archives.POSITIVE))]
             self.path.write_bytes(archives.archive(names))
             findings = self.scan()
-            self.assertEqual(scanner.incomplete(findings), count > 32)
+            self.assertEqual(scanner.incomplete(findings), count > 64)
             reviews = [alert_rules.classify(*item)[1] for item in findings if item[0] == "review"]
-            self.assertEqual(reviews, ["probe.archive_names" if count > 32 else "archive.private_stores"])
+            self.assertEqual(reviews, ["probe.archive_names" if count > 64 else "archive.private_stores"])
             self.assertEqual(self.offline(), [("review", inspection.ARCHIVE_STORES)])
 
     def test_early_and_full_broad_reviews_deduplicate(self):
-        names = archives.POSITIVE + [f"note-{i}.txt" for i in range(29)]
+        names = archives.POSITIVE + [f"note-{i}.txt" for i in range(61)]
         self.path.write_bytes(archives.archive(names))
         with patch.object(events, "STATE", self.path.parent / "state"):
             log = events.Log()

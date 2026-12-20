@@ -319,6 +319,7 @@ _ZIP_END = struct.Struct("<4s4H2IH")
 _ZIP_CENTRAL = struct.Struct("<4s6H3I5H2I")
 _ZIP_LOCAL = struct.Struct("<4s5H3I2H")
 _ZIP_ENTRIES = 32
+_ZIP_RESIDENT_ENTRIES = 64
 _ZIP_DIRECTORY = 65536
 _ZIP_NAME = 1024
 _ZIP_DESCRIPTOR = struct.Struct("<4sIII")
@@ -391,7 +392,12 @@ def archive_inventory(fd, size, head, *, extended=False):
     if at < 0 or at + _ZIP_END.size > tail:
         return None
     _, disk, start, here, count, length, offset, comment = _ZIP_END.unpack_from(end, at)
-    max_entries, max_directory = (8192, 512 * 1024) if extended else (_ZIP_ENTRIES, _ZIP_DIRECTORY)
+    # A complete buffer needs no additional file reads. Keep the original
+    # on-disk header budget when even one byte falls outside the sample.
+    max_entries = _ZIP_RESIDENT_ENTRIES if len(head) == size else _ZIP_ENTRIES
+    max_directory = _ZIP_DIRECTORY
+    if extended:
+        max_entries, max_directory = 8192, 512 * 1024
     if (at + _ZIP_END.size + comment != tail or disk or start or here != count
             or not 1 <= count <= max_entries or not count * _ZIP_CENTRAL.size <= length <= max_directory
             or offset + length != size - tail + at):

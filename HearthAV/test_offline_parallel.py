@@ -230,7 +230,12 @@ class ExtraInspection(unittest.TestCase):
             for path in archives.POSITIVE:
                 archive.writestr(path, archives.LABEL)
         data = stream.getvalue()
-        large = archives.archive(archives.POSITIVE + [f"item{i}" for i in range(48)])
+        # Keep the previous 52-entry control, now fully covered in memory.
+        resident = archives.archive(archives.POSITIVE + [f"item{i}" for i in range(48)])
+        for extended in (False, True):
+            self.assertTrue(inspection.archive_stores(-1, len(resident), resident,
+                                                      require_complete=True, extended=extended))
+        large = archives.archive(archives.POSITIVE + [f"item{i}" for i in range(80)])
         for blob in (data, large):
             with self.assertRaises(OSError):
                 inspection.archive_stores(-1, len(blob), blob, require_complete=True)

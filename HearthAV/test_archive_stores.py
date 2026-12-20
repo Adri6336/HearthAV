@@ -133,9 +133,27 @@ class ArchiveStores(unittest.TestCase):
             self.assertFalse(detects(archive([*POSITIVE, name])))
         self.assertFalse(detects(archive(POSITIVE, comment=b"a" * 4097)))
         self.assertTrue(detects(archive(POSITIVE, comment=b"a" * 4096)))
-        folders = [f"dir-{n}/" for n in range(29)]
+        folders = [f"dir-{n}/" for n in range(61)]
         self.assertFalse(detects(archive([*POSITIVE, *folders])))
         self.assertTrue(detects(archive([*POSITIVE, *folders[1:]])))
+
+    def test_complete_sample_extends_entry_budget_without_more_reads(self):
+        for count in (32, 33, 64, 65):
+            names = [f"unit-{n}/page.xml" for n in range(count)]
+            for important in (False, True):
+                if important:
+                    names[:len(POSITIVE)] = POSITIVE
+                data = archive(names, compression=zipfile.ZIP_DEFLATED)
+                with self.subTest(count=count, important=important):
+                    with patch.object(os, "pread", side_effect=AssertionError("extra I/O")):
+                        self.assertEqual(i.archive_inventory(-1, len(data), data),
+                                         (important, False) if count <= 64 else None)
+                    self.target.write_bytes(data)
+                    with self.target.open("rb") as file, patch.object(os, "pread", wraps=os.pread) as read:
+                        self.assertEqual(i.archive_inventory(file.fileno(), len(data), data[:16]),
+                                         (important, False) if count <= 32 else None)
+                        self.assertLessEqual(read.call_count, 34 if count <= 32 else 1)
+                        self.assertLessEqual(sum(call.args[1] for call in read.call_args_list), 103382)
 
     def test_malformed_structures_never_create_evidence(self):
         raw = archive(POSITIVE)
