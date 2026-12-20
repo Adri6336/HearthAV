@@ -49,3 +49,24 @@ real system's earlier history.
   consecutive retained activities, one early response and 20,500
   unrelated observations, the linkage function transferred 20,100 rows
   into Python and returned no actions with truncation false.
+
+### Retest of I1–I3 and I6. Additional I4 evidence before repair
+
+The original gap control now agrees across summary, list and triage.
+All five protocol variants relay the bounded range and gap. A filtered
+empty page advances its cursor to the requested end. A recent signature
+worker with current data reports the definition age. A stale or stopped
+snapshot, a reload or an invalid engine does not. The last recorded major
+count remains available, including after a later non-major event.
+Each missing optional service leaves independent health checks and
+earlier findings readable. A stale shield has unknown counters.
+An event-only history now reports its unknown integrity, response and
+approval state without changing the database. A pre-rule-ID journal
+with an intact activity chain still verifies.
+
+One further I4 test simulated an interrupted response payload in an
+otherwise readable SQLite journal. Verification correctly rejected
+the chain, but action decoding also prevented access to the intact major
+alert and a following response expiration. Preserve the failed integrity
+status, keep readable observations, flag incomplete actions explicitly
+and never infer an outcome from a request.
