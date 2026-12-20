@@ -58,20 +58,27 @@ def counters(folder):
     return {k: int(v) for k, v in map(str.split, (folder / "memory.events").read_text().splitlines())}
 
 
-def wait_ready(status, watcher):
+def wait_ready(status, watcher, *, starting=False, permit_stop=False):
     start = time.monotonic()
     while watcher.poll() is None and time.monotonic() - start < 150:
         try:
             info = json.loads(status.read_bytes())
         except FileNotFoundError:
             info = {}
+        if starting and info.get("phase") == "Loading signatures":
+            require(info["pid"] == watcher.pid and not info["protections"]["pause_process"] and
+                    not info["protections"]["auto_quarantine"], "Unsafe initial monitor")
+            return info, round(time.monotonic() - start, 3)
         if info.get("phase") == "Monitoring" and info.get("engine"):
+            require(not starting, "Could not observe the loading phase")
             require(info["pid"] == watcher.pid and info["audit"]["valid"] is True and
                     info["protections"]["pause_process"] is False and
                     info["protections"]["auto_quarantine"] is False and info["watches"] >= 3,
                     "Expected a healthy alert-only monitor")
             return info, round(time.monotonic() - start, 3)
         time.sleep(.05)
+    if permit_stop and watcher.poll() is not None:
+        return {}, None
     raise RuntimeError("Monitor failed to become ready")
 
 
@@ -109,7 +116,7 @@ def stop(child):
             raise
 
 
-def trial(build, limit, home):
+def trial(build, limit, home, *, starting=False):
     folder = scope(limit)
     before = counters(folder)
     env = dict(HOME=str(home), PATH="/usr/bin:/bin", LANG="C.UTF-8", DBUS_SESSION_BUS_ADDRESS="disabled:")
@@ -134,13 +141,20 @@ def trial(build, limit, home):
     watcher = subprocess.Popen([cli, "monitor"], **options, stdout=subprocess.DEVNULL,
                                stderr=subprocess.DEVNULL)
     try:
-        report, elapsed = wait_ready(status, watcher)
+        report, elapsed = wait_ready(status, watcher, starting=starting)
+        deadline = time.monotonic() + 3
+        while starting and not workers(folder, watcher) and time.monotonic() < deadline:
+            time.sleep(.01)
         original = workers(folder, watcher)
         require(len(original) == 1 and str(inbox) in report["folders"] and
                 str(manual) not in report["folders"], "Missing worker or wrong watched paths")
         with closing(sqlite3.connect(db_uri, uri=True)) as db:
-            first = arrival(db, watcher, inbox, "first", files)
-            require(first is not None, "Initial control missing")
+            latencies = []
+            if not starting:
+                latencies.append(arrival(db, watcher, inbox, "first", files))
+                require(latencies[0] is not None, "Initial control missing")
+            request_phase = json.loads(status.read_bytes())["phase"]
+            require(request_phase == ("Loading signatures" if starting else "Monitoring"), "Wrong phase")
             available = response.headroom() >> 20
             start = time.monotonic()
             job = subprocess.Popen([cli, "scan", manual], **options, stdout=subprocess.PIPE,
@@ -153,12 +167,15 @@ def trial(build, limit, home):
                         break
                     time.sleep(.01)
                 arrival_at = time.monotonic() - start
-                second = arrival(db, watcher, inbox, "second", files)
+                if not starting:
+                    latencies.append(arrival(db, watcher, inbox, "second", files))
                 output, errors = job.communicate(timeout=160)
             finally:
                 stop(job)
             total = time.monotonic() - start
-            third = arrival(db, watcher, inbox, "third", files)
+            if starting:
+                report, _ = wait_ready(status, watcher, permit_stop=True)
+            latencies.append(arrival(db, watcher, inbox, "third", files))
             time.sleep(2)
             alive = watcher.poll() is None
             unchanged = workers(folder, watcher) == original
@@ -192,13 +209,13 @@ def trial(build, limit, home):
     incomplete = (job.returncode == 2 and errors.strip() and not hit and
                   manual_actions == ["scan_started", "scan_interrupted"])
     result = "matched" if matched else "incomplete" if incomplete else "unexpected"
-    return dict(limit_mib=limit, engine=report["engine"], database=report["database"],
+    return dict(limit_mib=limit, engine=report.get("engine"), database=report.get("database"),
                 live_channel=bool(report.get("live_channel")), before_manual_mib=available,
                 load_s=elapsed, peak_kib=int((folder / "memory.peak").read_text()) >> 10,
                 memory={k: v - before[k] for k, v in after.items()}, concurrent_workers=overlap,
-                second_arrival_s=round(arrival_at, 3),
+                requested_during=request_phase, second_arrival_s=None if starting else round(arrival_at, 3),
                 monitor_alive=alive, worker_unchanged=unchanged, monitor_exit=watcher.returncode,
-                monitor_phase=phase, monitor_ms=[first, second, third], background_matches=background_matches,
+                monitor_phase=phase, monitor_ms=latencies, background_matches=background_matches,
                 manual=result, manual_exit=job.returncode, manual_actions=manual_actions,
                 manual_memory_message="memory" in errors.lower(), manual_interval_s=round(total, 3),
                 ledger_valid=audit["valid"], ordinary_findings=sum(not row["marker"] for row in findings),
@@ -209,6 +226,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--disposable-guest", action="store_true", required=True)
     parser.add_argument("--require-continuity", action="store_true", help="Check I96 intervention criteria")
+    parser.add_argument("--while-loading", action="store_true", help="Request the scan during initial loading")
     parser.add_argument("build", type=Path)
     parser.add_argument("--limit", type=int, choices=(1536, 2688), help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -220,7 +238,8 @@ def main():
             "Use the unprivileged portable directory")
     if args.limit:
         with tempfile.TemporaryDirectory(prefix="hearth-overlap-", dir="/tmp") as tmp:
-            print(json.dumps(trial(build, args.limit, Path(tmp)), sort_keys=True), flush=True)
+            print(json.dumps(trial(build, args.limit, Path(tmp), starting=args.while_loading),
+                             sort_keys=True), flush=True)
         return
     results = []
     for limit in LIMITS:
@@ -232,10 +251,13 @@ def main():
                 "-p", "PrivateNetwork=yes", "-p", "PrivateTmp=yes",
                 "/usr/bin/python3", "-IB", str(Path(__file__).resolve()), "--disposable-guest",
                 str(build), "--limit", str(limit)]
+        if args.while_loading:
+            task.append("--while-loading")
         result = json.loads(subprocess.check_output(task, text=True, timeout=425))
         print(json.dumps(result, sort_keys=True), flush=True)
         results.append(result)
     for row in results:
+        expected = 1 if args.while_loading else 3
         require(row["manual"] != "unexpected", "Manual result did not agree with its journal")
         require(not row["ordinary_findings"] and all(
             item["level"] == "match" and item["rule"] == "clamav.match" and item["digest_matches"]
@@ -243,10 +265,10 @@ def main():
         if row["limit_mib"] == 2688:
             require(row["monitor_alive"] and row["worker_unchanged"] and row["monitor_exit"] == 0 and
                     row["manual"] == "matched" and row["concurrent_workers"] and
-                    row["background_matches"] == 3 and not row["memory"]["oom_kill"], "Ample control failed")
+                    row["background_matches"] == expected and not row["memory"]["oom_kill"], "Ample control failed")
         elif args.require_continuity:
             require(row["monitor_alive"] and row["worker_unchanged"] and row["monitor_exit"] == 0 and
-                    row["monitor_phase"] == "Monitoring" and row["background_matches"] == 3 and
+                    row["monitor_phase"] == "Monitoring" and row["background_matches"] == expected and
                     all(x is not None for x in row["monitor_ms"]) and not row["memory"]["oom_kill"] and
                     row["manual"] == "incomplete" and row["manual_memory_message"] and
                     not row["concurrent_workers"], "Intervention failed")
