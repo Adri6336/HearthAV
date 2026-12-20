@@ -66,3 +66,30 @@ unseen until discovery is recorded and the study is frozen.
    gaps. No infections, attack capability, precision estimate,
    throughput guarantee or distribution-wide prevalence can be inferred
    from this bounded synthetic test.
+
+## Structural checks and freeze before scoring
+
+Generator and readers at `09564c2`. CPython 3.10.12 and zlib 1.2.11
+produced 36 unique byte sequences per partition and no shared file
+digests. Internal checks include ZIP CRCs, the ODF manifest and type,
+XML parsing, relationships to package members, item counts, PDF object
+offsets, image dimensions, PNG checksums and selected RGB pixels.
+The corpus SHA-256 includes each UTF-8 filename, a NUL separator and
+the binary SHA-256 of its content in generation order.
+
+| Split | Bytes | Corpus SHA-256 |
+| --- | ---: | --- |
+| Discovery | 1,217,261 | `2e2bafc8c6b7417e0a8d56ef7fff118e55b852b6c43d365d2b98e2d653677dae` |
+| Holdout | 1,699,162 | `21fa9739ba1a60fe7c341d0f7cb010f722e471371e7b234e8cb077834d02a33a` |
+
+All discovery examples also passed checks independent of the generator.
+LibreOffice 7.3.7.2 opened and converted the 24 office documents using
+a temporary private profile. The initial sandboxed conversion returned
+no output. The private-profile retry completed all 24 despite a Java
+helper warning. Poppler 22.02 extracted nonempty text from each converted
+PDF and the four generated PDFs. Page counts matched all expected slide,
+worksheet and PDF counts. Pillow 9.0.1 decoded the eight images as RGB
+at the intended sizes. This verifies interoperability of these fixtures.
+It does not establish full standards conformance or visual equivalence.
+Only structural validation has run on holdout. No policy results have
+been collected yet. Freeze the benchmark in this commit.

@@ -362,3 +362,140 @@ def fixtures(partition):
                 data = pdf(title, sentence, size) if ext == "pdf" else image(ext, size)
                 check_media(ext, data, size)
             yield f"{place} · {title}.{ext}", data, size
+
+
+def digest(items):
+    check = hashlib.sha256()
+    for name, data in items:
+        check.update(name.encode("utf-8") + b"\0" + hashlib.sha256(data).digest())
+    return check.hexdigest()
+
+
+class Reader:
+    """Verify the file at both policy callbacks. Only the explicit worker supplies a verdict."""
+    def __init__(self, data, worker):
+        self.data = data
+        self.worker = worker
+        self.calls = self.observations = 0
+
+    def scan(self, fd):
+        self.calls += 1
+        require(os.pread(fd, len(self.data) + 1, 0) == self.data, "Descriptor bytes disagree")
+        return self.worker.scan(fd) if self.worker is not None else None
+
+    def observe(self, path, head, st, clean):
+        self.observations += 1
+        require(st.st_size == len(self.data) and head and self.data.startswith(head), "Policy sample mismatch")
+
+
+def run_pass(scanner, paths, worker):
+    outcomes = {}
+    elapsed = Counter()
+    adapters = observations = 0
+    for path, data, units in paths:
+        reader = Reader(data, worker)
+        start = time.perf_counter_ns()
+        findings, sha, tag = scanner.inspect_file(path, reader, reader.observe)
+        ext = path.suffix[1:]
+        elapsed[ext] += time.perf_counter_ns() - start
+        adapters += reader.calls
+        observations += reader.observations
+        require(reader.calls == reader.observations == 1, "Incomplete callback sequence")
+        require(tag == scanner.stamp(path.stat()) and path.read_bytes() == data, "File identity changed")
+        if sha:
+            require(sha == hashlib.sha256(data).hexdigest(), "Unexpected file digest")
+        outcomes[ext, units] = (tuple(findings), scanner.incomplete(findings))
+    require(len(outcomes) == len(PROJECTS["discovery"]) * len(FORMATS), "Incomplete policy pass")
+    return outcomes, dict(files=len(outcomes), adapters=adapters, observations=observations,
+                          signature_calls=adapters if worker is not None else 0,
+                          wall_ms=round(sum(elapsed.values())/1e6, 3),
+                          by_format_ms={k: round(v/1e6, 3) for k, v in sorted(elapsed.items())})
+
+
+def summarize(inspection, outcomes):
+    counts = Counter({k: 0 for k in ("complete_no_findings", "review", "match", "limit", "error", "gap")})
+    affected = {}
+    for (ext, units), (findings, gap) in sorted(outcomes.items()):
+        counts["complete_no_findings"] += not findings and not gap
+        counts["gap"] += gap
+        counts.update({level for level, _ in findings})
+        for level, reason in set(findings):
+            rule = inspection.SIGNALS.get(reason)
+            if rule is None:
+                # Preserve category without exporting raw reason text or signature names.
+                rule = ("signature." if reason.startswith("ClamAV") else "other.") + level
+            group = affected.setdefault(f"{level}/{rule}", {}).setdefault(ext, [])
+            if units not in group:
+                group.append(units)
+    return dict(file_counts=dict(counts), affected_units=affected)
+
+
+def measure(source, cases, folder, signatures):
+    sys.path.insert(0, str(source))
+    import scanner
+    import inspection
+
+    require(Path(scanner.__file__).resolve().parent == source, "Unexpected policy source")
+    modules = sorted([source/"scanner.py", source/"inspection.py", *source.glob("hearthprobe*.py")])
+    result = {"policy_sha256": digest((p.name, p.read_bytes()) for p in modules),
+              "signatures": "staged" if signatures else "stub"}
+    paths = []
+    for name, data, units in cases:
+        path = folder/os.fsdecode(name.encode("utf-8"))
+        with path.open("xb") as output:
+            output.write(data)
+        paths.append((path, data, units))
+    start = time.perf_counter_ns()
+    scanner._load_probe()
+    if signatures:
+        result["worker_sha256"] = hashlib.sha256((source/"hearth-engine").read_bytes()).hexdigest()
+    with (scanner.Engine() if signatures else contextlib.nullcontext()) as worker:
+        result["setup_ms"] = round((time.perf_counter_ns()-start)/1e6, 3)
+        if signatures:
+            result["worker"] = worker.info
+            result["definitions_current"] = scanner.current_definitions(worker.info["db_time"])
+        first, forward = run_pass(scanner, paths, worker)
+        second, backward = run_pass(scanner, reversed(paths), worker)
+        result.update(summarize(inspection, first))
+        result.update(passes=[forward, backward], disagreements=sum(first[k] != second[k] for k in first))
+        if first != second:
+            result["reverse"] = summarize(inspection, second)
+        if signatures:
+            require(worker.db == scanner.database_stamp(), "Definition files changed during study")
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--partition", choices=tuple(PROJECTS), required=True)
+    parser.add_argument("--source", type=Path, help="Trusted HearthAV directory or repository root")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--signatures", action="store_true", help="Run the explicitly selected staged worker")
+    mode.add_argument("--validate-only", action="store_true", help="Build and verify inputs without scoring")
+    args = parser.parse_args()
+    if os.getuid() == 0 or os.getuid() != os.geteuid():
+        parser.error("Run as an ordinary unprivileged account.")
+    if args.signatures and args.source is None:
+        parser.error("Select a trusted stage with --source.")
+    os.umask(0o077)
+    cases = list(fixtures(args.partition))
+    expected = len(PROJECTS[args.partition]) * len(FORMATS)
+    require(len(cases) == len({hashlib.sha256(b).digest() for _, b, _ in cases}) == expected,
+            "Missing or duplicate fixture")
+    result = dict(partition=args.partition, label="benign", files=expected, bytes=sum(len(b) for _, b, _ in cases),
+                  corpus_sha256=digest((name, data) for name, data, _ in cases),
+                  python=sys.version.split()[0], zlib=zlib.ZLIB_RUNTIME_VERSION)
+    if not args.validate_only:
+        source = args.source or Path(__file__).resolve().parents[2] / "HearthAV"
+        if (source/"HearthAV"/"scanner.py").is_file():
+            source = source/"HearthAV"
+        source = source.resolve(strict=True)
+        require((source/"scanner.py").is_file(), "No scanner found in selected source")
+        with tempfile.TemporaryDirectory(prefix="hearth-documents-") as home:
+            os.environ.update(HOME=home, XDG_CACHE_HOME=home, XDG_CONFIG_HOME=home, XDG_STATE_HOME=home)
+            result.update(measure(source, cases, Path(home), args.signatures))
+    print(json.dumps(result, sort_keys=True, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    main()
