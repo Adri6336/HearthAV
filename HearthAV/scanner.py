@@ -894,16 +894,18 @@ def _static(path, fd, st, *, offline=False):
             archive_incomplete = True
             level = "limit" if isinstance(exc, OSError) else "error"
             findings.append((level, inspection.ARCHIVE_PARTIAL))
-    # Run HearthProbe deep multi-stage investigation by default whenever legacy rules
-    # did not already flag the file, preventing duplicate review alerts on the same input.
     probe_hits = []
     if not archive_incomplete and not any(level == "review" for level, _ in findings):
         probe_hits = _probe(path, fd, st, head, content, gap)
-    elif (not gap and st.st_size > len(content) and not incomplete(findings)
-          and hearthprobe.has_archive_header(head)):
-        # A verified directory can provide a review even when the member
-        # contents extend beyond the sample. No additional reads are needed.
-        findings.append(("limit", inspection.PROBE_PARTIAL))
+    elif not gap and not incomplete(findings) and hearthprobe.has_archive_header(head):
+        # A metadata review cannot establish coverage. Check the bounded
+        # container parser without rerunning deeper heuristics on every view.
+        try:
+            if (st.st_size > len(content)
+                    or hearthprobe.inspect_containers_and_carve(path, content)["limits"]):
+                findings.append(("limit", inspection.PROBE_PARTIAL))
+        except Exception:
+            findings.append(("error", inspection.PROBE_FAILED))
     # Keep the exact original samples and their findings. In the offline
     # environment apply binary rules to all bytes up to the signature ceiling.
     # HearthProbe retains its separate bounded parser budget. Only retire a

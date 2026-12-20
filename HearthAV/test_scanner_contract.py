@@ -234,3 +234,68 @@ class ArchiveBoundaries(LocalScan):
                 self.assertEqual(self.scan(), [])
                 self.path.write_bytes(data * 2)
                 self.assertIn(("limit", inspection.PROBE_PARTIAL), self.scan())
+
+
+class ArchiveConsistency(LocalScan):
+    def test_tar_checksum_and_trailing_data(self):
+        good = tar_notes(name="lecture-été.txt")
+        self.assertEqual(probe.scan_bytes("lecture.tar", good)["limits"], [])
+        for data in (good.replace(b"lecture", b"Lecture"), good + good):
+            with self.subTest(size=len(data)):
+                report = containers.inspect_containers_and_carve(Path("lecture.tar"), data)
+                self.assertTrue(report["limits"])
+                self.assertIn(b"notes", [body for _, body in report["extracted_views"]])
+
+    def test_empty_zip_must_be_verified(self):
+        for comment in (b"", b"Archive created today", bytes(4096)):
+            data = packed(None)[:-2] + len(comment).to_bytes(2, "little") + comment
+            self.path.write_bytes(data)
+            self.assertEqual(self.scan(), [])
+            self.assertEqual(self.offline(), [])
+            self.path.write_bytes(data[:-1])
+            self.assertTrue(scanner.incomplete(self.scan()))
+        self.path.write_bytes(bytes(22))
+        self.assertTrue(scanner.incomplete(self.scan()))
+
+    def test_zip_crc_and_member_size_are_checked(self):
+        for compression in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED, zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA):
+            data = packed(b"notes", compression=compression)
+            with self.subTest(compression=compression):
+                self.assertFalse(probe.scan_bytes("meeting.zip", data)["limits"])
+                for local, directory in ((14, 16), (22, 24)):
+                    changed = bytearray(data)
+                    changed[local] ^= 1
+                    changed[data.index(b"PK\x01\x02") + directory] ^= 1
+                    report = containers.inspect_containers_and_carve(Path("meeting.zip"), bytes(changed))
+                    self.assertTrue(report["limits"])
+                    self.assertIn(b"notes", [body for _, body in report["extracted_views"]])
+
+    def test_reviewed_archive_checks_coverage_without_full_reanalysis(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            for name in (".ssh/id_rsa", ".aws/credentials", ".git-credentials"):
+                zf.writestr(name, b"meeting notes")
+        self.path.write_bytes(buf.getvalue())
+        with patch.object(probe, "scan_bytes") as analysis:
+            self.assertEqual(self.scan(), [("review", inspection.ARCHIVE_STORES)])
+            analysis.assert_not_called()
+        with patch.object(probe, "inspect_containers_and_carve", side_effect=ValueError):
+            self.assertEqual(self.scan(), [("review", inspection.ARCHIVE_STORES),
+                                           ("error", inspection.PROBE_FAILED)])
+
+    def test_damage_and_name_review_are_independent(self):
+        for names in (("a.txt",), ("office/.ssh/id_rsa", "office/.aws/credentials",
+                                    "office/.git-credentials")):
+            with self.subTest(names=names):
+                buf = io.BytesIO()
+                with zipfile.ZipFile(buf, "w") as zf:
+                    for name in names:
+                        zf.writestr(name, b"meeting notes")
+                data = buf.getvalue()
+                reviewed = len(names) == 3
+                for body, damaged in ((data, False), (data.replace(b"notes", b"NOTES"), True)):
+                    self.path.write_bytes(body)
+                    for hits in (self.scan(), self.offline()):
+                        self.assertEqual(("review", inspection.ARCHIVE_STORES) in hits, reviewed)
+                        self.assertEqual(scanner.incomplete(hits), damaged)
+                        self.assertNotIn("office", str(hits))

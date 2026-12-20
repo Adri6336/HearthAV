@@ -226,6 +226,10 @@ def _is_valid_tar_header(buf: bytes) -> bool:
     if magic in (b"ustar\x00", b"ustar "):
         return True
     # Fallback: verify octal header checksum
+    return _tar_checksum_valid(hdr)
+
+
+def _tar_checksum_valid(hdr: bytes) -> bool:
     chksum_raw = hdr[148:156].rstrip(b"\x00 ").strip()
     if not chksum_raw:
         return False
@@ -234,6 +238,9 @@ def _is_valid_tar_header(buf: bytes) -> bool:
     except ValueError:
         return False
     actual = sum(hdr[:148]) + 8 * 32 + sum(hdr[156:512])
+    # Some historical writers treated name bytes as signed characters.
+    if actual != expected and not hdr.isascii():
+        actual -= 256 * sum(byte >= 128 for byte in hdr)
     return actual == expected and expected > 0
 
 
@@ -468,6 +475,7 @@ class _ZipEntry:
     uncomp_size: int
     lfh_offset: int
     flags: int
+    crc: int | None
 
 
 def _is_valid_zip_lfh_at(data: bytes, pos: int) -> bool:
@@ -731,7 +739,7 @@ def _parse_zip_central_directory(
         name_start = pos + 46
         name_end = name_start + name_len
         next_pos = name_end + extra_len + comment_len
-        if next_pos > len(data) or name_end > len(data):
+        if next_pos > cd_end:
             state.add_limit("archive:zip_cd_truncated")
             break
 
@@ -759,11 +767,14 @@ def _parse_zip_central_directory(
                 uncomp_size=uncomp_size,
                 lfh_offset=lfh_offset,
                 flags=flags,
+                crc=_crc,
             )
         )
         pos = next_pos
         count += 1
 
+    if count != total_entries or pos != cd_end or actual_cd_start + cd_size > eocd_pos:
+        state.add_limit("archive:zip_directory_incomplete")
     return entries, base_offset
 
 
@@ -813,7 +824,11 @@ def _decompress_zip_entry(
         if (0 < entry.uncomp_size < 0xFFFFFFFF)
         else (lfh_uncomp if lfh_uncomp < 0xFFFFFFFF else 0)
     )
-    method = entry.method if entry.method is not None else lfh_method
+    method = entry.method
+    if (lfh_method != method or _lfh_flags != entry.flags
+            or (not _lfh_flags & 8 and (lfh_comp, lfh_uncomp, _crc) !=
+                (entry.comp_size, entry.uncomp_size, entry.crc))):
+        state.add_limit("archive:zip_header_mismatch")
 
     if comp_size == 0 and method in (8, 12, 14):
         # Data-descriptor member (bit 3) or carved LFH with deferred size: bound read safely
@@ -847,33 +862,29 @@ def _decompress_zip_entry(
         return None
 
     if method == 0:  # STORE
-        if uncomp_size != len(comp_slice):
-            state.add_limit("archive:zip_size_mismatch")
-        return comp_slice[:state.member_size(len(comp_slice))]
-    if method == 8:  # DEFLATE
-        out, _ = safe_decompress_stream(comp_slice, "raw_deflate", MAX_MEMBER_BYTES, state)
-        return out
-    if method == 12:  # BZIP2
-        out, _ = safe_decompress_stream(comp_slice, "bz2", MAX_MEMBER_BYTES, state)
-        return out
-    if method == 14:  # LZMA (ZIP format: 2B ver + 2B prop_size + props + payload)
-        if len(comp_slice) > 9:
-            prop_size = struct.unpack_from("<H", comp_slice, 2)[0]
-            props_start = 4
-            payload_start = props_start + prop_size
-            if prop_size == 5 and payload_start < len(comp_slice):
-                # Reconstruct LZMA-alone header (5B props + 8B unknown size)
-                lzma_stream = (
-                    comp_slice[props_start:payload_start]
-                    + b"\xff" * 8
-                    + comp_slice[payload_start:]
-                )
-                out, _ = safe_decompress_stream(lzma_stream, "lzma", MAX_MEMBER_BYTES, state)
-                return out
-        state.add_limit("archive:zip_invalid_lzma")
+        out = comp_slice[:state.member_size(len(comp_slice))]
+    elif method in (8, 12):  # DEFLATE / BZIP2
+        codec = "raw_deflate" if method == 8 else "bz2"
+        out, _ = safe_decompress_stream(comp_slice, codec, MAX_MEMBER_BYTES, state)
+    elif method == 14:  # ZIP LZMA has a two-byte version and five property bytes.
+        if len(comp_slice) <= 9 or struct.unpack_from("<H", comp_slice, 2)[0] != 5:
+            state.add_limit("archive:zip_invalid_lzma")
+            return None
+        # Reconstruct LZMA-alone header (5B props + 8B unknown size)
+        lzma_stream = comp_slice[4:9] + b"\xff" * 8 + comp_slice[9:]
+        out, _ = safe_decompress_stream(lzma_stream, "lzma", MAX_MEMBER_BYTES, state)
+    else:
+        state.add_limit("archive:zip_unsupported_method")
         return None
-    state.add_limit("archive:zip_unsupported_method")
-    return None
+
+    # Check only the bounded output already in memory. Keep any useful
+    # evidence even when the directory and the observed content disagree.
+    if entry.crc is not None:
+        if len(out or b"") != entry.uncomp_size:
+            state.add_limit("archive:zip_size_mismatch")
+        elif zlib.crc32(out or b"") != entry.crc:
+            state.add_limit("archive:zip_crc_mismatch")
+    return out
 
 
 def _carve_zip_lfh_entries(
@@ -935,6 +946,7 @@ def _carve_zip_lfh_entries(
                 uncomp_size=uncomp_size if uncomp_size < 0xFFFFFFFF else 0,
                 lfh_offset=pos,
                 flags=flags,
+                crc=None if flags & 8 else _crc,
             )
         )
 
@@ -1116,6 +1128,8 @@ def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) 
         hdr = data[pos : pos + 512]
         if hdr == b"\x00" * 512:
             break
+        if not _tar_checksum_valid(hdr):
+            state.add_limit("archive:tar_header_checksum")
         size = _parse_tar_size(hdr[124:136])
         if size < 0 or size > n - (pos + 512):
             state.add_limit("archive:tar_member_truncated")
@@ -1156,6 +1170,8 @@ def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) 
             state.add_limit(f"archive:tar_entries_capped:{MAX_CD_ENTRIES_SCANNED}")
         else:
             state.add_limit("archive:tar_end_unverified")
+    elif data.count(0, pos) != n - pos:
+        state.add_limit("archive:tar_trailing_data")
 
     if traversal_names:
         sample = ", ".join(traversal_names[:3])

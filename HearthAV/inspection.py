@@ -340,7 +340,15 @@ def archive_inventory(fd, size, head, *, extended=False):
     The scanner already holds a regular read-only descriptor and head sample.
     An unsupported layout supplies no evidence. A short read is a coverage gap.
     """
-    if not head.startswith(b"PK\x03\x04") or size < _ZIP_END.size:
+    if size < _ZIP_END.size:
+        return None
+    if head.startswith(b"PK\x05\x06") and len(head) == size:
+        # An empty ZIP has only an end record and an optional bounded comment.
+        _, disk, start, here, count, length, offset, comment = _ZIP_END.unpack_from(head)
+        if (not (disk or start or here or count or length or offset)
+                and comment <= 4096 and _ZIP_END.size + comment == size):
+            return False, False
+    if not head.startswith(b"PK\x03\x04"):
         return None
 
     def read(offset, length):
