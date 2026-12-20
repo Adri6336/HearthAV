@@ -72,11 +72,17 @@ def family(info, atomic=False):
 
 
 def shortcut(steam_os):
-    if re.search(r'[%\x00-\x1f"\x60$\\:]', str(APP)):
+    # A legacy filesystem codec may represent valid UTF-8 bytes with
+    # surrogate escapes. The desktop entry must name those exact bytes.
+    try:
+        app = os.fsencode(APP).decode("utf-8")
+    except UnicodeError:
+        raise ValueError("Desktop shortcuts need a home folder name encoded in UTF-8.") from None
+    if re.search(r'[%\x00-\x1f"\x60$\\:]', app):
         raise ValueError("This home folder name cannot be used safely in a desktop shortcut.")
-    command = f'/usr/bin/python3 -IB "{APP}/steam.py"' if steam_os else f'"{APP}/hearthav" gui'
+    command = f'/usr/bin/python3 -IB "{app}/steam.py"' if steam_os else f'"{app}/hearthav" gui'
     return ("[Desktop Entry]\nType=Application\nName=HearthAV\nComment=Scan files and review warnings\n"
-            f"Exec={command}\nIcon={APP}/system/hearthav.svg\nTerminal=false\nCategories=System;Security;\n")
+            f"Exec={command}\nIcon={app}/system/hearthav.svg\nTerminal=false\nCategories=System;Security;\n")
 
 
 def personal_group(gid):
@@ -575,8 +581,9 @@ def change_icon(enable, steam_os):
     icon = desktop_path()
     if enable:
         check_folder(icon.parent)
-        with icon.open("x") as out:
-            out.write(shortcut(steam_os))
+        contents = shortcut(steam_os).encode("utf-8")
+        with icon.open("xb") as out:
+            out.write(contents)
         icon.chmod(0o700)
     else:
         current = icon_is_steam()
@@ -588,7 +595,7 @@ def change_icon(enable, steam_os):
 def publish(guide, work, app, steam_os, before, after):
     old = work/"previous"
     entry = work/"shortcut"
-    entry.write_text(shortcut(steam_os))
+    entry.write_bytes(shortcut(steam_os).encode("utf-8"))
     installed = installed_files()
     previous = guard.read_file(SHORTCUT, 16384) if SHORTCUT in installed else None
     published = None
