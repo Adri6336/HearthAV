@@ -90,3 +90,45 @@ class Learning(unittest.TestCase):
         self.assertFalse(refresh())
         session.profile.score("file", "recovered", [0.] * 12, True, "balanced")
         self.assertEqual(session.profile.models["file"].samples, 1)
+
+
+class CachedInspection(unittest.TestCase):
+    def setUp(self):
+        self.session = monitor.Monitor(Mock(), roots=[], bulk=[], startup=(), processes=False)
+        self.addCleanup(self.session.watches.close)
+        self.path = Path("ordinary-note")
+        self.tag = (12, 23, 53, 90, 754)
+        self.worker = self.session.worker
+
+    def change(self, **changes):
+        snapshot = (dict(valid=True), self.session.settings | changes)
+        with patch.object(monitor.preferences, "snapshot", return_value=snapshot), \
+             patch.object(monitor.preferences, "battery", return_value=False):
+            self.session.configure()
+
+    def test_results_follow_inspection_preferences_only(self):
+        with patch.object(monitor, "inspect_file", return_value=([], "", self.tag)) as inspect:
+            self.change(deep_review=False)
+            self.worker.check(self.path, Mock())
+            self.assertFalse(inspect.call_args.kwargs["deep"])
+            self.change(energy="economy", process_seconds=10, bash_inspector=True)
+            self.assertTrue(self.worker.cached(self.path, self.tag))
+            for settings in (dict(deep_review=True), dict(sensitivity="cautious"), dict(learn=False), dict(learn=True)):
+                self.change(**settings)
+                with self.subTest(change=settings):
+                    self.assertFalse(self.worker.cached(self.path, self.tag))
+                self.worker.check(self.path, Mock())
+                self.assertTrue(self.worker.cached(self.path, self.tag))
+
+    def test_in_flight_result_cannot_repopulate_invalidated_cache(self):
+        for invalidate in (self.worker.invalidate, lambda: self.change(deep_review=True)):
+            self.change(deep_review=False)
+
+            def inspect(*args, **kwargs):
+                self.assertFalse(kwargs["deep"])
+                invalidate()
+                return [], "", self.tag
+
+            with self.subTest(invalidate=invalidate), patch.object(monitor, "inspect_file", side_effect=inspect):
+                self.worker.check(self.path, Mock())
+                self.assertFalse(self.worker.cached(self.path, self.tag))

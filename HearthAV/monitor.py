@@ -410,6 +410,7 @@ class Scans(threading.Thread):
         self.lock = threading.RLock()
         self.counts = Counter()
         self.cache = OrderedDict()
+        self.cache_revision = 0
         self.info = {}
         self.phase = notify.LOADING
         self.last_progress = time.monotonic()
@@ -439,6 +440,16 @@ class Scans(threading.Thread):
     def invalidate(self):
         with self.lock:
             self.cache.clear()
+            self.cache_revision += 1
+
+    def configure(self, settings, economy):
+        with self.lock:
+            if any(self.settings[key] != settings[key] for key in ("learn", "sensitivity", "deep_review")):
+                # Revisit affected paths on the next scheduled sweep, without
+                # forcing extra walks when a user changes unrelated preferences.
+                self.invalidate()
+            self.settings = settings
+            self.economy = economy
 
     def cached(self, path, identity):
         with self.lock:
@@ -449,16 +460,19 @@ class Scans(threading.Thread):
             self.counts[category] += 1
 
     def check(self, path, engine):
+        with self.lock:
+            revision = self.cache_revision
+            deep = self.settings["deep_review"]
         try:
             if isinstance(engine, OnDemand):
                 outcomes, sha, tag = inspect_file(path, engine, self.observe if self.profile else None,
-                                                  deep=self.settings["deep_review"], triage=engine.inspect)
+                                                  deep=deep, triage=engine.inspect)
                 with self.lock:
                     self.info = dict(engine.info)
             elif self.profile is None:
                 outcomes, sha, tag = inspect_file(path, engine)
             else:
-                outcomes, sha, tag = inspect_file(path, engine, self.observe, deep=self.settings["deep_review"])
+                outcomes, sha, tag = inspect_file(path, engine, self.observe, deep=deep)
         except ScanInterrupted as exc:
             for level, reason in exc.findings:
                 if self.emit(level, path, reason, "") is not False:
@@ -476,7 +490,7 @@ class Scans(threading.Thread):
             self.counts["checked"] += 1
             if unknown:
                 self.counts["unknown"] += 1
-            if tag and not any(level == "error" for level, _ in outcomes):
+            if tag and revision == self.cache_revision and not any(level == "error" for level, _ in outcomes):
                 self.cache[path] = tag
                 if len(self.cache) > 150000:
                     self.cache.popitem(last=False)
@@ -513,7 +527,7 @@ class Scans(threading.Thread):
                     with self.lock:
                         self.info = dict(engine.info)
                         if engine.db != previous_db:
-                            self.cache.clear()
+                            self.invalidate()
                             self.generation += 1
                             previous_db = engine.db
                     self.phase = "Monitoring"
@@ -732,8 +746,7 @@ class Monitor:
         self.config_error = settings is None
         p = self.settings
         self.power = preferences.schedule(p, preferences.battery())
-        self.worker.settings = p
-        self.worker.economy = self.power["economy"]
+        self.worker.configure(p, self.power["economy"])
         self.burst.threshold = p["burst_count"]
         self.startup.developer = p["developer_watch"] and self.startup.roots == bh.STARTUP
         if self.deception is not None:
