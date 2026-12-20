@@ -176,8 +176,7 @@ class Session:
                 reference = json.loads((HERE/"reference.json").read_bytes())
                 installed = json.loads((HERE/"sources.json").read_bytes())
                 self.stats = RescueWalk(channels, self, reference, installed)
-                if not -3600 <= time.time() - self.info["db_time"] <= 72*3600:
-                    self.stats.record("gaps", "definitions", "Database age exceeds 72 hours or clock is incorrect")
+                self.stats.track_definitions(self.info, workers)
                 if tuple(map(int, self.info["engine"].split(".")[:2])) < (1, 5):
                     self.stats.record("gaps", "engine", "ClamAV LTS lacks the 1.5 nested-layer review callback.")
                 self.send("scanning", scanner=self.info)

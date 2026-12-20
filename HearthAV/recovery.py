@@ -549,6 +549,21 @@ class Walk:
         self._priorities = {group: [] for group in ("matches", "reviews", "gaps")}
         self.last = time.monotonic()
 
+    def track_definitions(self, info, workers):
+        """Check age at both ends of inspection. Keep the elevated helper independent of scanner."""
+        created = info["db_time"]  # Positive integer validated by greeting().
+
+        def check_age():
+            if -3600 <= time.time() - created < 72 * 3600:
+                return True
+            self.record("gaps", "definitions", "Database is at least 72 hours old or clock is incorrect")
+            return False
+
+        # Preserve an initial warning even if the clock changes. Recheck a
+        # fresh database at worker teardown, including an interrupted scan.
+        if check_age():
+            workers.callback(check_age)
+
     def record(self, group, key, reason, digest="", st=None):
         self.d[group] += 1
         detail = self.d["first_" + group]
@@ -679,8 +694,7 @@ def session(args):
     with contextlib.ExitStack() as workers:
         info, channel = workers.enter_context(analyzer())
         stats = Walk(lambda fd, key: inspect(channel, fd, key))
-        if not -3600 <= time.time() - info["db_time"] < 72*3600:
-            stats.record("gaps", "definitions", "Database age exceeds 72 hours or clock is incorrect")
+        stats.track_definitions(info, workers)
         with contextlib.ExitStack() as scope:
             # Never recursively delete this directory. A failed unmount leaves it intact.
             folder = Path(tempfile.mkdtemp(prefix="hearthav-", dir="/run"))

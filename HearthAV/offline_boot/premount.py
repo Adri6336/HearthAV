@@ -324,8 +324,7 @@ def inspect(root, ui):
         info, channels = start_workers(workers, ui.workers, ui.starting)
         ui.info = info
         stats = OfflineWalk(channels, ui, *indexes)
-        if not -3600 <= time.time() - info["db_time"] <= 72*3600:
-            stats.record("gaps", "definitions", "Database age exceeds 72 hours or clock is incorrect")
+        stats.track_definitions(info, workers)
         ui.progress(stats.d)
         scan.require((path, dev) == verify_root(root), "Root device changed during startup")
         with contextlib.ExitStack() as scope:
