@@ -170,12 +170,14 @@ class Queue:
                 # event or earlier queued retry must keep its own check.
                 self.swept = (sweep_tag if not live and path not in self.backlog
                               and path not in self.large else None)
+            if live and len(self.live) >= 25000 and path not in self.live:
+                # Report the lost event, but keep any existing scheduled
+                # check in its original lane until promotion is possible.
+                self.dropped += 1
+                return
             self.backlog.pop(path, None)
             self.large.pop(path, None)
             if live:
-                if len(self.live) >= 25000 and path not in self.live:
-                    self.dropped += 1
-                    return
                 self.live[path] = None
             elif 1024 * 1024 <= size <= LIMIT:
                 self.large[path] = None

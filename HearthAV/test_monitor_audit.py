@@ -197,6 +197,29 @@ class CachedInspection(unittest.TestCase):
              patch.object(monitor.preferences, "battery", return_value=False):
             self.session.configure()
 
+    def test_failed_live_promotion_preserves_both_queues_and_the_retry(self):
+        tasks = monitor.Queue()
+        pending = (Path("small"), Path("large"))
+        tasks.submit(pending[0], True)
+        self.assertEqual(tasks.next(), pending[0])
+        tasks.submit(pending[0], sweep_tag=self.tag)
+        tasks.submit(pending[1], size=1024**2)
+        for i in range(25000):
+            tasks.submit(i, True)
+        for path in pending:
+            tasks.submit(path, True)
+        self.assertEqual(tasks.take_drops(), 2)
+        self.assertEqual(tasks.load(), (2, 25003))
+        tasks.complete_sweep(pending[0], self.tag)
+        self.assertEqual(list(tasks.backlog), [pending[0]])
+        self.assertEqual(list(tasks.large), [pending[1]])
+        self.assertEqual(tasks.next(), 0)
+        tasks.submit(pending[0], True)
+        self.assertEqual(tasks.load(), (1, 25002))
+        self.assertIn(pending[0], tasks.live)
+        self.assertNotIn(pending[0], tasks.backlog)
+        self.assertEqual(tasks.take_drops(), 0)
+
     def test_results_follow_inspection_preferences_only(self):
         with patch.object(monitor, "inspect_file", return_value=([], "", self.tag)) as inspect:
             self.change(deep_review=False)
