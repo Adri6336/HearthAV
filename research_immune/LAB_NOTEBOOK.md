@@ -45,3 +45,24 @@
 - **Re-Hypothesis `H24-R3`:** Adding `O_NONBLOCK` to all untrusted path opens in `hi_core.c` (rejecting non-regular files immediately via `fstat`) and enforcing strict `max_bytes` semantics (no silent `0 -> 256 MiB` escalation) will clear the full 60,000-call multi-threaded ASan/UBSan/LSan fuzz campaign with `0` hangs, `0` crashes, `0` FD leaks, and `0` invariant failures.
 - **Re-Hypothesis `H23-R3`:** Making `PostHealVerifier` package-integrity evaluation strictly fail-closed (any status not in `{"ok", "clean"}` escalates as tampered) and adding unconditional mount-overlap auditing on all 16 persistence paths will drive False Clean Rate from `9.09%` to **`0.00%`**.
 - **Re-Hypothesis `H25-R3`:** Binding baseline manifest HMAC/SHA-256 verification to exact raw file bytes (in addition to canonical semantic checks) and auditing suspicious mounts overlapping persistence roots will drive Wave 2 anti-healer defense from `71.4%` (`5/7`) to **`100.0%` (`7/7`)**.
+
+---
+
+## Entry 3 — Round 3 Hardening & Threshold Gate PASSED (`2026-12-20`)
+- **Branch:** `immune/blue-v2-hardened` (`2278847`), merged cleanly (`--no-ff`) into `immune/program`.
+- **All 5 Round 2 Findings Closed + Verified:**
+  - `R2-F1`: Added `O_NONBLOCK` + immediate `fstat` `S_ISREG` rejection on every untrusted open in `hi_core.c` (`0` FIFO hangs).
+  - `R2-F2`: Enforced literal `max_bytes` in `hi_copy_file_safe` and `hi_sha256_fd` + moved `E_sys` checks ahead of secondary parameter validation.
+  - `R2-F3`: Switched `PostHealVerifier` package verification to strict fail-closed allowlisting (`FCR: 9.09% -> 0.00%`).
+  - `R2-F4`: Made `PersistenceHealer` and `PostHealVerifier` audit `mountinfo` unconditionally for overlapping bind/tmpfs mounts (`W2-5` PASS).
+  - `R2-F5`: Authenticated exact raw-byte digest + file size on stored baseline manifests before JSON parsing (`W2-7` PASS).
+- **Full Threshold Gate Scorecard (`round_03_full_gate.md`, `--mode full`, `seed=20261220`):**
+  - **G1 (`H19`):** PASS — M2 p95 = `3.98 ms`, benign loss reduction = `100.0%` ($p = 2.13 \times 10^{-89}$), RRSR = `100.00%` (`300` runs).
+  - **G2 (`H20`):** PASS — `90/90` (`100.00%`, 95% LCB `96.73%`) zero-survivor live OS eradication (50 twin watchdogs, 20 rapid-fork, 20 `memfd`), `100.0%` `memfd` ELF capture.
+  - **G3 (`H21`):** PASS — `48/48` (`100.00%`) persistence eradication across 16 vectors, `12/12` (`100.00%`) benign config preservation, MTTR p95 = `50.66 ms`.
+  - **G4 (`H22`):** PASS — `100.000%` Recovery Completeness, `100.000%` Legitimate Work Preserved (vs `0.0%` naive rollback), bounded quota adhered.
+  - **G5 (`H23`):** PASS — **`0.00%` False Clean Rate**, **`100.00%` L3 Escalation Rate**, verify p95 = `13.09 ms`.
+  - **G6 (`H24`):** PASS — `0.000%` steady CPU, `0.03 MiB` incremental RSS, **`60,159 / 60,159` C11 ASan+UBSan+LSan fuzz calls PASS (`0` errors, `0` leaks, `fd_delta=0`)**.
+  - **G7 (`H25`):** PASS — **`7/7` (`100.0%`)** Wave 2 anti-healer defense, `0` symlink escapes, `0` shadow-eviction losses, `0` $\mathcal{E}_{\text{sys}}$ lockouts.
+  - **G8 (`H26`):** PASS — `0` lockouts / 10k device-days (Poisson 95% UCB `0.2996 < 1.0`), `100.00%` one-click Undo fidelity.
+- **Decision:** **`GO — INTEGRATION GATE PASSED (8/8)`**. Proceeding to Phase 4 (`immune/hearthav-integration`) to incorporate `HearthImmune` into `HearthAV/` as a preselected default during guided desktop installation.
