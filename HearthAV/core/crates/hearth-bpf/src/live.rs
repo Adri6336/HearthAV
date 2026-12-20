@@ -210,6 +210,7 @@ fn accepted(frame: &[u8; 128], users: &BTreeMap<u32, Account>) -> bool {
             || (matches!(kind, 7 | 12 | 13 | 14 | 16) && category == 0))
 }
 
+#[cfg_attr(test, derive(Default))]
 pub struct Delivery {
     pub udp_candidates: u64,
     pub udp_matched: u64,
@@ -229,6 +230,17 @@ pub struct Delivery {
     pub udp_lost: u64,
     pub udp_session: bool,
     pub drops: u64,
+}
+
+impl Delivery {
+    /// Explicit observation faults. A send may end before the output hook,
+    /// a permitted reply may not match, and a return may still be in flight.
+    pub fn udp_loss_recorded(&self) -> bool {
+        self.udp_store_fail != 0
+            || self.udp_expired != 0
+            || self.udp_overflow != 0
+            || self.udp_lost != 0
+    }
 }
 
 pub struct Plane {
@@ -1190,13 +1202,7 @@ impl Plane {
             return Err(bad("kernel guard inactive or undergoing maintenance"));
         }
         let delivery = self.delivery()?;
-        if !self.udp_reporting
-            || delivery.drops != 0
-            || delivery.udp_store_fail != 0
-            || delivery.udp_expired != 0
-            || delivery.udp_overflow != 0
-            || delivery.udp_lost != 0
-        {
+        if !self.udp_reporting || delivery.drops != 0 || delivery.udp_loss_recorded() {
             return Err(bad("UDP observation unavailable or sensor records lost"));
         }
         let slot = self.slot.to_ne_bytes();
@@ -1397,6 +1403,33 @@ impl Plane {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn udp_observation_faults_exclude_replies_and_unsettled_counters() {
+        let counts = Delivery {
+            udp_candidates: 10,
+            udp_output: 9,
+            udp_matched: 7,
+            udp_returned: 6,
+            udp_nested: 1,
+            udp_changed: 1,
+            drops: 1,
+            ..Delivery::default()
+        };
+        assert!(!counts.udp_loss_recorded());
+        for (store, expired, overflow, lost) in
+            [(1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)]
+        {
+            let failed = Delivery {
+                udp_store_fail: store,
+                udp_expired: expired,
+                udp_overflow: overflow,
+                udp_lost: lost,
+                ..Delivery::default()
+            };
+            assert!(failed.udp_loss_recorded());
+        }
+    }
+
     #[test]
     fn readers_are_canonical_supported_interpreters_only() -> Result<()> {
         for path in [
