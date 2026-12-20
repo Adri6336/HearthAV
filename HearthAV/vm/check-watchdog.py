@@ -68,6 +68,8 @@ import monitor
 class FixtureEngine:
     db = ()
     info = dict(engine="fixture", signatures=1, database=10, db_time=int(time.time()))
+    def __init__(self, *, startup_check):
+        startup_check()
     def __enter__(self):
         return self
     def __exit__(self, *args):

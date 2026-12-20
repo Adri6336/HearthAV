@@ -214,9 +214,12 @@ def stage(base, root, args):
     for pattern in ("hearth-managed*", "hearthav-verify@.*"):
         for src in (ROOT/"system").glob(pattern):
             shutil.copyfile(src, units/src.name)
-    for name in ("guard.py", "generation.py", "managed.py", "preservation.py", "hearthav",
-                 "events.py", "decisions.py", "ledger.py", "scanner.py", "mountpolicy.py", "inspection.py"):
-        shutil.copyfile(ROOT/name, root/"usr/lib/hearthav"/name)
+    # Keep the reader and backup imports in step with the packaged runtime.
+    package = runpy.run_path(str(ROOT/"guard.py"))
+    for dest, source in package["SOURCES"].items():
+        path = Path(dest)
+        if path.parent == Path(package["LIB"]) and (path.suffix == ".py" or path.name == "hearthav"):
+            shutil.copyfile(ROOT/source, root/path)
     version = "python"+str(os.sys.version_info.major)+"."+str(os.sys.version_info.minor)
     shutil.copytree(Path("/usr/lib")/version, root/"usr/lib"/version,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "test", "tests", "dist-packages"))
