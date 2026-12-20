@@ -590,7 +590,7 @@ def main(guide, args):
             details += "\nLinux will ask for administrator approval."
         if packages:
             details += "\nSoftware to install, plus any required extras\n" + ", ".join(packages) + "."
-    text = (f"HearthAV 4.1 preview for {name}\n\nUse this unsigned preview only on a test computer you can reset. "
+    text = (f"HearthAV {guard.RELEASE} preview for {name}\n\nUse this preview only on a test computer you can reset. "
             "It adds HearthAV to your applications menu for this account.\n\n" + details)
     if args.check:
         print(text + "\n\nPreview only. No changes made.")
@@ -642,6 +642,7 @@ if __name__ == "__main__":
     os.umask(0o077)
     os.environ["PATH"] = PATH
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", action="version", version=f"HearthAV {guard.RELEASE}")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="preview the plan without making changes")
     mode.add_argument("--remove", action="store_true", help="remove this account’s desktop preview")

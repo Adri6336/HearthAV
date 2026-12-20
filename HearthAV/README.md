@@ -1,6 +1,6 @@
 # Getting started with HearthAV
 
-**The 4.1 preview is unsigned.** Use a test computer or a virtual machine you can reset. Keep an existing HearthAV installation separate. [Already using the signed 4.0.0 version?](#installation-and-rebuild)
+**HearthAV 4.1 preview (`4.1.0~rc2~dev6.1`)** is for a test computer or virtual machine you can reset. [Verify the download](VERIFY.md) first. If you're running the 4.0 system package, use the [system upgrade instructions](#installation-and-rebuild).
 
 ## Set up the app
 
@@ -78,7 +78,7 @@ Removal stops HearthAV’s services and removes the application, shortcuts and i
 
 ## For administrators and developers
 
-Run `sh install.sh --check` to preview setup without authorizing changes. For text prompts, use `--terminal`. Choose `--scanner-only` for manual scanning or `--unified` to enable both the core and sign-in checks. Add `--no-autostart` to leave sign-in checks off. No option skips confirmation.
+Use `sh install.sh --version` to identify the build. Run `sh install.sh --check` to preview setup without authorizing changes. For text prompts, use `--terminal`. Choose `--scanner-only` for manual scanning or `--unified` to enable both the core and sign-in checks. Add `--no-autostart` to leave sign-in checks off. No option skips confirmation.
 
 To create the full standalone installer from this directory, prepare the [unified build dependencies](UNIFIED.md#build-and-check-without-installing) on x86-64. Use new output paths.
 
@@ -224,16 +224,18 @@ systemctl --user status hearthav-notify.service
 ## Installation and rebuild
 
 <details>
-<summary>Signed 4.0.0 system package on Pop!_OS</summary>
+<summary>4.1 preview system package and upgrades from 4.0 on Pop!_OS</summary>
 
-The following installation and removal steps apply to **signed 4.0.0**. Work in a fresh directory extracted from the [verified archive](VERIFY.md). The source checkout expects a different package version.
+These steps are for the **single-account system package**. For a new desktop installation, use [guided setup](#set-up-the-app). To upgrade an existing 4.0 system package, use the checksum-based installer below in the `HearthAV/` directory of a freshly extracted [verified archive](VERIFY.md). Keep the supplied native helpers beside the installer. It checks them against the package before asking for administrator access.
+
+**Test the upgrade on a disposable clone first.** Check the monitor, saved settings and quarantine after reboot on your own configuration. Back up your private state and review [settings migration](PROTECTION.md#if-hearthav-cannot-verify-settings) before starting.
 
 Target environment is a single desktop account on amd64 Pop!_OS 22.04 with systemd 249+, a graphical systemd session, Python 3.10+, SQLite 3.35+, GTK 3, ClamAV 1.5.x with libclamav.so.12 and Linux Landlock ABI 3+. The account needs a conventional home under /home and a username of up to 31 lowercase letters, digits, underscores or hyphens, starting with a letter or underscore. The installer checks package versions and existing paths. Home and state directories must be owner-controlled with no group or other write permission. Login-unlocked homes may delay scanning.
 
 These are the runtime packages on a compatible APT system. The installer does not fetch them. A fresh system needs the main, daily and bytecode databases before scans can succeed.
 
 ~~~sh
-sudo apt install clamav clamav-freshclam libclamav12 python3 python3-gi gir1.2-gtk-3.0 libnotify-bin
+sudo apt install clamav clamav-freshclam libclamav12 python3 python3-gi gir1.2-gtk-3.0 librsvg2-common libnotify-bin
 ~~~
 
 ### Before installation
@@ -241,9 +243,9 @@ sudo apt install clamav clamav-freshclam libclamav12 python3 python3-gi gir1.2-g
 For configurations beyond the tested VM, trial installation on a disposable clone first. Obtain a trusted copy of the entire release, verify its provenance and compare the archive and package hashes to the release checksums through a trusted channel. A checksum included alongside a download cannot authenticate the publisher. From the extracted HearthAV directory inspect the package and run the unprivileged checks.
 
 ~~~sh
-sha256sum hearthav_4.0.0_amd64.deb
-dpkg-deb --info hearthav_4.0.0_amd64.deb
-dpkg-deb --contents hearthav_4.0.0_amd64.deb
+sha256sum hearthav_4.1.0~rc2~dev6.1_amd64.deb
+dpkg-deb --info hearthav_4.1.0~rc2~dev6.1_amd64.deb
+dpkg-deb --contents hearthav_4.1.0~rc2~dev6.1_amd64.deb
 ./tests.py
 ./test_audit.py
 ./test_decisions.py
@@ -262,7 +264,7 @@ done
 ./hearthav self-test
 ~~~
 
-### When ready to deploy
+### Install or upgrade on a test system
 
 Close any old HearthAV windows and pause client connections. Preserve a private backup of your history and quarantine before migrating. Run the wrapper as your ordinary desktop user inside a graphical session. Replace the placeholder with the verified SHA-256 of the Debian package. The wrapper refuses root invocation and requests sudo internally. Installing the Debian file alone skips the migration and boot setup.
 
@@ -272,7 +274,7 @@ Close any old HearthAV windows and pause client connections. Preserve a private 
 /usr/bin/hearthav audit security
 ~~~
 
-The installer provisions locked accounts named hearthav-verify and hearthav-shield. The optional shield stays off until administrator activation. It can upgrade configured 2.0.0, 2.0.1, 2.1.0, 2.1.1, 2.2.0, 2.2.1 and 3.0.0 packages. An earlier incident may remain visible after recovery. Check the current guard result and journal. The status command reports pending checks and returns 2 during the initial service check window, typically 30 seconds.
+The installer provisions locked accounts named hearthav-verify and hearthav-shield. The optional shield stays off until administrator activation. The installer recognizes configured 2.0.0, 2.0.1, 2.1.0, 2.1.1, 2.2.0, 2.2.1, 3.0.0 and 4.0.0 packages as well as the dev5.2 and dev6.0 candidates. An earlier incident may remain visible after recovery. Check the current guard result and journal. The status command reports pending checks and returns 2 during the initial service check window, typically 30 seconds.
 
 A recognized v1 user service is disabled and stopped. The old service and desktop files get a .v1-disabled suffix. The existing command link is redirected to the root-owned launcher. The old application directory remains dormant. Update clients to use /usr/bin/hearthav directly. Unrecognized or conflicting files stop migration. The installer checks service status and waits up to three additional minutes for a healthy monitor. Check the journal and coverage after the first reboot. A failed install can leave a partial state.
 
@@ -284,7 +286,7 @@ Disable and stop the [optional shield](SHIELD.md) first if enabled. Run ./uninst
 
 ### Rebuild from source
 
-For the current desktop candidate, start in the checkout's `HearthAV/` directory as an ordinary user with the runtime dependencies and current ClamAV databases. The first check builds in a temporary directory. Use a private copy for the manual build so the tracked 4.0.0 native helpers stay intact.
+For the current desktop candidate, start in the checkout's `HearthAV/` directory as an ordinary user with the runtime dependencies and current ClamAV databases. The first check builds in a temporary directory. Use a private copy for the manual build to keep the shipped helpers and package intact. To rebuild all the downloads together, see [Build the release files](VERIFY.md#build-the-release-files).
 
 ~~~sh
 sudo apt install build-essential libclamav-dev libssl-dev dpkg-dev
@@ -301,6 +303,6 @@ dpkg-deb --info hearthav_4.1.0~rc2~dev6.1_amd64.deb
 ./test_security.py
 ~~~
 
-The separate checksum-based system installer recognizes single-account 4.0.0 installations. A full desktop upgrade and reboot still need validation. Use a disposable guest, preserve private state and review [settings migration](PROTECTION.md#if-hearthav-cannot-verify-settings) first. Build the [core](CORE.md#build-and-verify-without-installing) separately.
+For a separate system core build, follow the [Unified core guide](UNIFIED.md#build-and-check-without-installing).
 
 The package builder uses a fixed timestamp for repeatable archives. Compiler and distribution differences can change package hashes. Verify rebuilt artifacts independently. This project is distributed under GPL version 2. The source and license are in this folder. ClamAV comes from the operating system.

@@ -28,7 +28,7 @@ SUPPORTED_TAGS = tuple(f"cpython-{maj}{minor}" for maj, minor in SUPPORTED_PYTHO
 PY_MINOR = f"{sys.version_info.major}.{sys.version_info.minor}"
 LIBPYTHON = f"libpython{PY_MINOR}" if sys.version_info[:2] in SUPPORTED_PYTHON else "libpython3"
 PACKAGE = ROOT/f"hearthav_{guard.RELEASE}_{ARCH}.deb"
-DEPENDENCIES = {"python3":"3.10", "python3-gi":"", "gir1.2-gtk-3.0":"", "systemd":"249",
+DEPENDENCIES = {"python3":"3.10", "python3-gi":"", "gir1.2-gtk-3.0":"", "librsvg2-common":"", "systemd":"249",
                 "libclamav12":"1.5", "clamav":"1.5", "clamav-freshclam":"1.5", "libnotify-bin":""}
 if guard.LSM:
     DEPENDENCIES.update({"libelf1":"", "zlib1g":"", LIBPYTHON:""})

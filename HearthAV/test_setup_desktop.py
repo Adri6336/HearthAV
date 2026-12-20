@@ -118,6 +118,7 @@ class Install(unittest.TestCase):
         self.args.check = True
         with redirect_stdout(io.StringIO()) as out:
             setup.main(self.guide, self.args)
+        self.assertIn(setup.guard.RELEASE, out.getvalue())
         self.assertIn("No changes made", out.getvalue())
         self.assertEqual(list(self.home.iterdir()), [])
 

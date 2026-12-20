@@ -1,0 +1,92 @@
+HearthAV upgrade · selected guest serial console lines in order
+TEST-BOOT 380fa888-c250-4255-9fba-0f94619a85c3
+Sun Dec 20 04:41:01 UTC 2026
+PHASE initial 380fa888-c250-4255-9fba-0f94619a85c3
+{"event":"package_installed","package_sha256":"4fd1f2e37af7366c4772d64c68010d404d295b92ce175099160e117cb0e21821","time":1797741665,"uid":1000,"version":"4.0.0"}
+CHECK health 4.0.0
+System checks · 16 tracked files · 1 incomplete · 8 visibility gaps
+PASS enabled services, notification relay and installed inventory 4.0.0
+PASS installed GTK startup
+PASS settings old sensitive 30 150
+PASS independent activity checkpoint old {'valid': True, 'sequence': 9, 'head': '4fe70032d7f4ee7b2e37ca258a963cd922d4d68d529ab48eea701c53a01f34fb', 'retained_after': 0, 'verified_sequence': 4, 'verified_head': '6a2847463de611b1dd44f063170dd3ed5c58408b5b4bb7c00ef1be360fc99474'}
+Guard {"healthy": true, "problems": [], "last_incident": null, "unit_checks_pending": false, "version": "4.0.0"}
+[   45.606908] reboot: Restarting system
+TEST-BOOT 7b2ea14c-351b-4741-be2e-cbca3851da58
+Sun Dec 20 04:41:44 UTC 2026
+PHASE upgrade 7b2ea14c-351b-4741-be2e-cbca3851da58
+CHECK health 4.0.0
+System checks · 16 tracked files · 1 incomplete · 8 visibility gaps
+PASS enabled services, notification relay and installed inventory 4.0.0
+PASS settings old-reboot sensitive 30 150
+PASS independent activity checkpoint old-reboot {'valid': True, 'sequence': 13, 'head': '8bc7ff3b4d87acc9100042e575b57b1eb50c5906653e5868991d297f1b975078', 'retained_after': 0, 'verified_sequence': 13, 'verified_head': '8bc7ff3b4d87acc9100042e575b57b1eb50c5906653e5868991d297f1b975078'}
+PASS original 4.0 activity head retained
+Guard {"healthy": true, "problems": [], "last_incident": null, "unit_checks_pending": false, "version": "4.0.0"}
+{"event":"package_installed","package_sha256":"d14835b29e5bc41e367a2d59987cc8639ad75538d9bdf575a5d6a4ed3d77df49","time":1797741739,"uid":1000,"version":"4.1.0~rc2~dev6.1"}
+CHECK health 4.1.0~rc2~dev6.1
+System checks · 16 tracked files · 2 incomplete · 8 visibility gaps
+Last critical system change · 2026-12-20 04:42:21 visibility_reduced
+PASS enabled services, notification relay and installed inventory 4.1.0~rc2~dev6.1
+PASS settings upgraded sensitive 30 150
+PASS independent activity checkpoint upgraded {'valid': True, 'sequence': 18, 'head': '343346ffcfd8801342a82f0b767baae6151b1c79d34cd726a8d352e82300dab8', 'retained_after': 0, 'verified_sequence': 18, 'verified_head': '343346ffcfd8801342a82f0b767baae6151b1c79d34cd726a8d352e82300dab8'}
+PASS original 4.0 activity head retained
+Guard {"healthy": true, "problems": [], "last_incident": null, "unit_checks_pending": false, "version": "4.1.0~rc2~dev6.1"}
+PASS installed GTK startup
+[   77.153574] reboot: Restarting system
+TEST-BOOT 9e302e7f-c393-40d5-9377-7f0767bc4eac
+Sun Dec 20 04:43:01 UTC 2026
+PHASE after-reboot 9e302e7f-c393-40d5-9377-7f0767bc4eac
+CHECK health 4.1.0~rc2~dev6.1
+System checks · 16 tracked files · 2 incomplete · 8 visibility gaps
+Last critical system change · 2026-12-20 04:42:21 visibility_reduced
+PASS enabled services, notification relay and installed inventory 4.1.0~rc2~dev6.1
+PASS settings final sensitive 30 150
+PASS independent activity checkpoint final {'valid': True, 'sequence': 22, 'head': '960d0fc0c5ce12e6c968de530e3586283054c06c203e636acf9e26247183d0bd', 'retained_after': 0, 'verified_sequence': 22, 'verified_head': '960d0fc0c5ce12e6c968de530e3586283054c06c203e636acf9e26247183d0bd'}
+PASS original 4.0 activity head retained
+Guard {"healthy": true, "problems": [], "last_incident": null, "unit_checks_pending": false, "version": "4.1.0~rc2~dev6.1"}
+PASS 4.0 quarantine restored with original bytes, path and mode
+PASS installed GTK startup
+PASS clean text
+PASS EICAR
+PASS ZIP with EICAR
+PASS embedded reviews, limits and signature precedence
+PASS background signature match ClamAV · Eicar-Test-Signature 275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f
+PASS on-demand scan and alert-only behavior
+PASS independent activity checkpoint scan {'valid': True, 'sequence': 27, 'head': '6a6f3941d742242c64adfbd7afcd4b1eb7fe22ac5f84a0214a1001026d6fed44', 'retained_after': 0, 'verified_sequence': 24, 'verified_head': 'c069bba30d7c0f4c5d96ee069c369ae962ea0b6318a37aef7ef0a2475d902769'}
+PASS original 4.0 activity head retained
+Guard {"healthy": true, "problems": [], "last_incident": null, "unit_checks_pending": false, "version": "4.1.0~rc2~dev6.1"}
+CHECK health 4.1.0~rc2~dev6.1
+System checks · 16 tracked files · 2 incomplete · 8 visibility gaps
+Last critical system change · 2026-12-20 04:42:21 visibility_reduced
+PASS enabled services, notification relay and installed inventory 4.1.0~rc2~dev6.1
+PHASE initial 380fa888-c250-4255-9fba-0f94619a85c3
+PHASE upgrade 7b2ea14c-351b-4741-be2e-cbca3851da58
+PHASE after-reboot 9e302e7f-c393-40d5-9377-7f0767bc4eac
+PASS no failed system or user units, dpkg audit clean
+UPGRADE-TEST-COMPLETE
+[   68.836558] reboot: Power down
+Guest /var/log/dpkg.log · HearthAV package changes
+2026-12-20 04:41:04 install hearthav:amd64 <none> 4.0.0
+2026-12-20 04:41:04 status installed hearthav:amd64 4.0.0
+2026-12-20 04:42:19 upgrade hearthav:amd64 4.0.0 4.1.0~rc2~dev6.1
+2026-12-20 04:42:19 status installed hearthav:amd64 4.1.0~rc2~dev6.1
+PASS clean text
+PASS EICAR
+PASS ZIP with EICAR
+PASS embedded reviews, limits and signature precedence
+
+Guest state after shutdown · read-only checks
+SQLite integrity_check = ok
+Activity head and guard anchor found in final database old 9 4
+Activity head and guard anchor found in final database old-reboot 13 13
+Activity head and guard anchor found in final database upgraded 18 18
+Activity head and guard anchor found in final database final 22 22
+Activity head and guard anchor found in final database scan 27 24
+preferences_migrated = 1, vault_proofs = 0
+Restored SHA-256 ec1c36186cdce42388f9b3edf25d17362bca1e40d1a59bf07c6eb89659905735
+Security audit 4.0.0 tracked files 16 incomplete 1
+Gaps BootOrder, KEK, PK, SecureBoot, SetupMode, db, dbx, efi_files_offline_only
+Last critical platform event None
+Security audit 4.1.0~rc2~dev6.1 tracked files 16 incomplete 2
+Gaps BootOrder, KEK, PK, SecureBoot, SetupMode, db, dbx, efi_files_offline_only
+Last critical platform event {'fields': [], 'file_changes': 0, 'reasons': ['visibility_reduced'], 'time': 1797741741}
+Incomplete paths ['boot/vmlinuz-7.2.15-76070215-generic', 'boot_inventory']

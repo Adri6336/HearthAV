@@ -2,7 +2,9 @@
 
 HearthAV checks downloads and other files for possible threats. It tells you what it found and lets you decide what to do. Your files stay on your computer.
 
-**HearthAV 4.1 is an unsigned preview.** Only try it on a test computer or virtual machine you can reset. If this is your everyday computer, wait for a verified release. The [signed 4.0.0 release](#signed-400-release-files) is older and has different setup instructions.
+**HearthAV 4.1 preview (`4.1.0~rc2~dev6.1`) is the default build.** Use it on a test computer or virtual machine you can reset. [Verify your download](HearthAV/VERIFY.md) before running it. The release uses a new one-time signing key.
+
+Already running the 4.0 system package? Follow the [system upgrade instructions](HearthAV/README.md#installation-and-rebuild). The guided installer keeps system installations separate.
 
 ## Install the preview
 
@@ -63,7 +65,7 @@ The installed inspector checks copies across apps, even with the main window clo
 
 **[HearthAV Rescue](HearthAV/RESCUE.md)** is the graphical Debian Live scanner. Start it from a UEFI USB drive or choose **Offline scan → Prepare Rescue…** with the companion and live image packages installed. Choose one Linux volume, unlock LUKS when prompted and review the read-only scan. Desktop launches can return an encrypted report. This unsigned preview is for test systems. See the [encrypted Pop!_OS retest and findings](HearthAV/VM-RESCUE-RETEST.md).
 
-**Offline scan** can start a one-time, read-only check of the ext4 system volume from a supported Linux desktop. It needs the separate unsigned [offline companion](HearthAV-Offline-amd64.deb) on a compatible systemd-boot test machine. [Check compatibility and follow the startup guide](HearthAV/OFFLINE-STARTUP.md) before preparing a scan. After startup, open **Offline scan** to see findings, gaps and the saved report. [See the encrypted Pop!_OS VM test and screenshots](HearthAV/VM-OFFLINE.md).
+**Offline scan** can start a one-time, read-only check of the ext4 system volume from a supported Linux desktop. It needs the matching [offline companion](HearthAV-Offline-amd64.deb) on a compatible systemd-boot test machine. [Check compatibility and follow the startup guide](HearthAV/OFFLINE-STARTUP.md) before preparing a scan. After startup, open **Offline scan** to see findings, gaps and the saved report. [See the encrypted Pop!_OS VM test and screenshots](HearthAV/VM-OFFLINE.md).
 
 ## What HearthAV inspects (`HearthProbe` default engine)
 
@@ -86,7 +88,7 @@ Evaluated on a reproducible **2,693-file (`501.32 MiB`)** suite (`129` inert syn
 - **Standalone zero-unsafe Rust `hearth-probe-rs`:** `129/129` (`100%`) TPR, **`0/2,500` real-OS FPR**, **`304.9 MB/s`** (`71.4×` ClamAV), `0.20 / 2.11 ms` p50/p95 latency, `46.7 MiB` RSS, `75.0%` (`15/20`) blind zero-shot TPR (`0/6` FPR) on unseen Wave 4 payloads.
 - **Automated regression suite:** `806/806` tests passing (`646` Python — including `12` deception, live-socket, and statistical-threshold tests in [test_deception.py](HearthAV/test_deception.py) — plus `160` Rust workspace), `0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`, `#![forbid(unsafe_code)]` on `hearth-probe` and `hearth-fusion`.
 
-> **Honesty & scope note:** These measurements come from inert synthetic fixtures, offline telemetry replays, and 2,500 local Linux OS files — not live wild malware or a production field pilot. Note also that the prebuilt `HearthAV-Setup.run` bundle may lag source commits; build from source (`sh HearthAV/install.sh` or `build-core.py`) to run the latest `HearthProbe` core. See [Future Tests & Validation Roadmap](research/FUTURE_TESTS.md) for planned QEMU live-kernel, 50k-file multi-distro, air-gapped malware-zoo, `cargo-fuzz`, and field-pilot validation.
+> **Honesty & scope note:** These measurements come from inert synthetic fixtures, offline telemetry replays, and 2,500 local Linux OS files — not live wild malware or a production field pilot. See [Future Tests & Validation Roadmap](research/FUTURE_TESTS.md) for planned QEMU live-kernel, 50k-file multi-distro, air-gapped malware-zoo, `cargo-fuzz`, and field-pilot validation.
 
 ## Updates and removal
 
@@ -100,16 +102,20 @@ Keep the file closed while you investigate. **Quarantine…** moves an eligible 
 
 Open **Quick guide** in the app for help or read the [desktop guide](HearthAV/README.md) for restoring files, checking updates, fixing setup problems and removing HearthAV.
 
-## Signed 4.0.0 release files
+## Current release files
 
-The original signature covers the older release. It does **not** cover the preview installer or the current source folder. Follow the [verification guide](HearthAV/VERIFY.md) with a key fingerprint from a separate trusted source, then use the [system installation instructions](HearthAV/README.md#installation-and-rebuild) from a fresh copy of the verified archive.
+[Verify the signed checksums](HearthAV/VERIFY.md) with the [checksum list](SHA256SUMS), [signature](SHA256SUMS.sig) and [public key](HearthAV-release.pem). Obtain the key fingerprint independently.
 
-- [4.0.0 archive for compatible x86-64 systems](HearthAV-linux-x86_64.tar.gz) · [Checksums](SHA256SUMS) · [Signature](SHA256SUMS.sig) · [Public key](HearthAV-release.pem)
-- [Supplementary recovery tools](HearthAV-offline-tools-x86_64.iso) require a separate trusted operating system. This image cannot start a computer on its own.
+| Download | When to use it |
+| --- | --- |
+| [HearthAV-Setup.run](HearthAV-Setup.run) | Recommended for desktop setup and updates. Includes Unified protection on supported x86-64 systems. |
+| [Linux x86-64 archive](HearthAV-linux-x86_64.tar.gz) | Includes setup, source, native helpers, the offline companion and the [desktop Debian package](HearthAV/hearthav_4.1.0~rc2~dev6.1_amd64.deb). Use the [system installer](HearthAV/README.md#installation-and-rebuild) for single-account system upgrades. |
+| [Offline companion](HearthAV-Offline-amd64.deb) | Adds optional [one-time startup scanning](HearthAV/OFFLINE-STARTUP.md) on compatible systems. |
+| [Offline tools ISO](HearthAV-offline-tools-x86_64.iso) | Use alongside a [trusted recovery OS](HearthAV/RECOVERY.md). This data image cannot boot a computer. |
 
 ## For administrators and contributors
 
-The [installer build guide](HearthAV/README.md#for-administrators-and-developers) and [four VM test results](HearthAV/VM-SETUP.md) cover the guided preview. The separate [desktop build guide](HearthAV/README.md#rebuild-from-source) covers `4.1.0~rc2~dev6.1`.
+The [release build guide](HearthAV/VERIFY.md#build-the-release-files) covers the complete download set. The [installer build guide](HearthAV/README.md#for-administrators-and-developers) and [four VM test results](HearthAV/VM-SETUP.md) cover the guided preview. The separate [desktop build guide](HearthAV/README.md#rebuild-from-source) covers `4.1.0~rc2~dev6.1`.
 
 - [Unified core 0.2.0~dev6.1 and release blockers](HearthAV/UNIFIED.md) · [Managed evaluation](HearthAV/MANAGED.md) · [Legacy core 0.1.0~rc1](HearthAV/CORE.md)
 - [Settings and limitations](HearthAV/PROTECTION.md) · [Inspection rules](HearthAV/INSPECTION.md) · [File intake](HearthAV/INTAKE.md) · [Local Firefox checks](HearthAV/WEB.md)

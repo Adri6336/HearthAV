@@ -41,6 +41,11 @@ class Fixture(unittest.TestCase):
 
 
 class Packaging(Fixture):
+    def test_desktop_requires_gtk_svg_loader(self):
+        # The installed window loads its SVG icon before it can show a warning.
+        self.assertIn("librsvg2-common", package.DEPENDENCIES)
+        self.assertIn(b"librsvg2-common", package.CONTROL)
+
     def test_archive_content_and_digest(self):
         # Exercise this checkout, without replacing the signed release artifact.
         self.swap(package, "PACKAGE", self.root/"fixture.deb")

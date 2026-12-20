@@ -2,7 +2,7 @@
 
 This guide covers **Prepare scan…**. For the graphical **Prepare Rescue…** option and the bootable USB image, see [HearthAV Rescue](RESCUE.md).
 
-This **unsigned preview** is for a disposable Linux test system. Keep a snapshot and a working way to boot normally. The startup image comes from the installed system, including its running kernel, startup hooks and local ClamAV data. If you suspect tampering with any of these, use [independent recovery media](RECOVERY.md).
+This **preview** is for a disposable Linux test system. [Verify the companion](VERIFY.md) before installing it. Keep a snapshot and a working way to boot normally. The startup image comes from the installed system, including its running kernel, startup hooks and local ClamAV data. If you suspect tampering with any of these, use [independent recovery media](RECOVERY.md).
 
 ## What the scan covers
 
@@ -22,7 +22,7 @@ Offline ZIP metadata inspection accepts up to 8,192 entries and 512 KiB of direc
 
 ## Run a scan
 
-1. Install the [desktop preview](../README.md#install-the-preview) as your usual user. In the directory containing the matching [offline companion](../HearthAV-Offline-amd64.deb), have the administrator install it with `sudo apt install ./HearthAV-Offline-amd64.deb`. The package provides a fixed helper and a return service. Installing it does not request a restart.
+1. Install the [desktop preview](../README.md#install-the-preview) as your usual user. In the directory containing the matching [offline companion](../HearthAV-Offline-amd64.deb) (`4.1.0~preview7-1`), have the administrator install it with `sudo apt install ./HearthAV-Offline-amd64.deb`. The package provides a fixed helper and a return service. Installing it does not request a restart.
 2. Finish system updates, restart normally if the kernel changed and let FreshClam finish updating. Connect power. Open **Offline scan → Prepare scan…**. Read the scope and authorize preparation. It checks compatibility, builds a temporary image and adds a dedicated entry. The default entry stays in place.
 3. **Save work in every session.** Choose **Restart and scan…** and confirm. Alternatively choose **Discard preparation…**. Restart from the app within 24 hours of preparation and before another boot. Avoid hibernating or applying kernel updates in between.
 4. If Linux prompts for disk unlock, use its normal prompt. The console shows loading, elapsed time, file and directory counts, volume, signatures, matches, reviews and coverage gaps. Press **Q** to stop. While a large file finishes, the clock keeps running and the console acknowledges the request. The summary waits up to 12 seconds. Press **Enter** to continue sooner.

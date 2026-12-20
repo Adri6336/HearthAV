@@ -283,15 +283,27 @@ class Maintenance(Temporary):
         self.assertEqual(args[0], installer.SYSTEMCTL)
         if "is-active" in args:
             return self.enrolled if args[-1] == GATE else "inactive"
-        self.assertEqual(args[-1], "hearthav-lsm@*.service")
-        self.assertIn(guard.EXEC_GATE, args)
         self.assertIn("--system", args)
         if "list-unit-files" in args:
             self.assertIn("--state=enabled,enabled-runtime", args)
+            self.assertEqual(args[-1], "list-unit-files")
             return self.enabled
+        self.assertEqual(args[-1], "hearthav-lsm@*.service")
+        self.assertIn(guard.EXEC_GATE, args)
         self.assertIn("list-units", args)
         self.assertIn("--all", args)
         return self.loaded
+
+    def test_systemd_249_without_optional_unit_files(self):
+        self.enabled = "hearthav-guard.service enabled enabled\nother.service enabled-runtime disabled"
+        installer.inventory(MONITOR, "4.0.0")
+        self.enabled += "\n" + OTHER + " enabled-runtime disabled"
+        with self.assertRaisesRegex(ValueError, "LSM"):
+            installer.inventory(MONITOR, "4.0.0")
+        self.enabled = "unreadable"
+        with self.assertRaisesRegex(ValueError, "determine"):
+            installer.check_gates_stopped()
+        self.admin.assert_not_called()
 
     def test_standard_installer_detects_old_or_current_gate(self):
         for version in ("3.0.0", "4.0.0", guard.RELEASE):

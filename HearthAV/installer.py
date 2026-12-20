@@ -202,8 +202,14 @@ def check_gates_stopped():
     """Discover even transient or manually started gates from an older edition."""
     common = (SYSTEMCTL, "--system", "--no-pager", "--no-legend", "--full", "--plain")
     pattern = "hearthav-lsm@*.service"
-    require(not run(*common, "--state=enabled,enabled-runtime", "list-unit-files", guard.EXEC_GATE, pattern),
-            "Disable and stop all HearthAV execution gate and LSM units before maintenance.")
+    # systemd 249 exits 1 if no unit file matches a name filter. Enumerate
+    # enabled files first so a failed query still stops maintenance.
+    for line in run(*common, "--state=enabled,enabled-runtime", "list-unit-files").splitlines():
+        fields = line.split()
+        require(len(fields) >= 2 and fields[1] in ("enabled", "enabled-runtime"),
+                "Could not determine which system units are enabled.")
+        require(fields[0] != guard.EXEC_GATE and not fields[0].startswith("hearthav-lsm@"),
+                "Disable and stop all HearthAV execution gate and LSM units before maintenance.")
     # Never use a returned name as a command argument. An unreadable manager
     # or ambiguous result must not be mistaken for a detached file-open gate.
     for line in run(*common, "--all", "list-units", guard.EXEC_GATE, pattern).splitlines():
@@ -256,7 +262,7 @@ def inventory(monitor, installed):
         require(not os.path.lexists("/run/hearthav-guard"), "Existing guard runtime directory.")
 
 
-def check_units(monitor):
+def check_units(monitor, verified_files=None):
     units = [(UPDATER, UPDATER)]
     optional = {}
     if monitor:
@@ -268,13 +274,26 @@ def check_units(monitor):
             units.append((guard.EXEC_GATE, guard.EXEC_GATE))
     for name, fragment in units:
         output = run(SYSTEMCTL, "--system", "--no-pager", "show",
-                     "-p", "LoadState,FragmentPath,DropInPaths,NeedDaemonReload,"+guard.OPTIONAL_PROPERTIES, name)
+                     "-p", "LoadState,ActiveState,SubState,UnitFileState,FragmentPath,DropInPaths,"
+                     "NeedDaemonReload,"+guard.OPTIONAL_PROPERTIES, name)
         props = dict(row.split("=",1) for row in output.splitlines() if "=" in row)
         require(props.get("LoadState") == "loaded" and not props.get("DropInPaths")
                 and props.get("NeedDaemonReload") == "no" and props.get("FragmentPath") in
                 ("/lib/systemd/system/"+fragment, "/usr/lib/systemd/system/"+fragment),
                 "Unexpected effective unit, override or mask. Inspect systemctl cat "+name)
         if name in optional:
+            # systemd 249 reports the runtime watchdog as infinity before
+            # first start. Only a disabled, stopped unit can use its verified
+            # package setting instead. Never relax the runtime guard checks.
+            if (props.get("WatchdogUSec") == "infinity" and props.get("UnitFileState") == "disabled"
+                    and props.get("ActiveState") == "inactive" and props.get("SubState") == "dead"):
+                data = guard.read_file(Path(props["FragmentPath"]), 65536, 0, 0o644)
+                require(verified_files and data == verified_files.get("usr/lib/systemd/system/"+fragment),
+                        "Unexpected service file. Inspect systemctl cat "+name)
+                settings = re.findall(rb"^WatchdogSec=(.*)$", data, re.MULTILINE)
+                require(len(settings) == 1 and re.fullmatch(rb"[1-9][0-9]*s", settings[0]),
+                        "Expected a finite service watchdog. Inspect systemctl cat "+name)
+                props["WatchdogUSec"] = settings[0].decode("ascii")
             require(not guard.optional_issues(optional[name], props),
                     "Unexpected service identity or readiness settings. Inspect systemctl cat "+name)
 
@@ -300,7 +319,8 @@ def prepare_definitions():
 
 
 def activate(monitor, layout):
-    expected = guard.sha(package.files()[0][guard.MANIFEST])
+    files = package.files()[0]
+    expected = guard.sha(files[guard.MANIFEST])
     check = guard.verify()
     require(check["ok"] and check["manifest"] == expected, "Installed file verification failed.")
     # Ubuntu 22.04's system bus can reject a transient UID during authentication.
@@ -310,7 +330,7 @@ def activate(monitor, layout):
     guard_identity(allow_missing=False, identity="hearthav-shield", description="HearthAV execution policy")
     receipt("guard_identity_checked")
     admin("systemctl", "daemon-reload")
-    check_units(monitor)
+    check_units(monitor, files)
     require(run(SYSTEMCTL, "is-active", UPDATER) == "active", "FreshClam is inactive.")
     admin("systemctl", "enable", GUARD, monitor)
     migrate(layout)

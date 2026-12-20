@@ -23,6 +23,9 @@ import tempfile
 import time
 
 HERE = Path(__file__).resolve().parent
+RUNTIME = ("recovery.py", "scanner.py", "inspection.py", "mountpolicy.py", "preservation.py",
+           "hearthprobe.py", "hearthprobe_containers.py", "hearthprobe_deobfuscate.py",
+           "hearthprobe_acg.py", "hearthprobe_binary.py", "hearthprobe_ml.py")
 SCRIPT = HERE / "recovery.py"
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C", "HOME": "/"}
 PYTHON = ["/usr/bin/python3", "-I", "-B", "-S", str(SCRIPT)]
@@ -99,7 +102,7 @@ def trusted(path, *, executable=False, readonly=False, mount_tool=False):
 
 
 def media():
-    for name in ("recovery.py", "scanner.py", "inspection.py", "hearth-engine"):
+    for name in (*RUNTIME, "hearth-engine"):
         trusted(HERE / name, executable=name == "hearth-engine", readonly=True)
 
 

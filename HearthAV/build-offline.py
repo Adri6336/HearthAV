@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Build an optional root-owned Debian companion. Never install or edit the active boot loader."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,15 +13,13 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent
 BOOT = ROOT/"offline_boot"
-RUNTIME = ("recovery.py", "scanner.py", "inspection.py", "mountpolicy.py", "preservation.py",
-           "hearthprobe.py", "hearthprobe_containers.py", "hearthprobe_deobfuscate.py",
-           "hearthprobe_acg.py", "hearthprobe_binary.py", "hearthprobe_ml.py")
+sys.path.insert(0, str(ROOT))
+from recovery import RUNTIME
 UNIT = "hearthav-offline.service"
 
 
 def source_index(core=None):
     """Pin exact static indicators from this build and an optional verified core stage."""
-    sys.path.insert(0, str(ROOT))
     import portable
     import scanner
     from offline_report import CORE_PROGRAMS, SOURCE_LIMIT
@@ -60,10 +59,24 @@ def source_index(core=None):
     return sources
 
 
-def build(dest, headers=None, core=None):
+def tools_iso(dest, scanner):
+    """Use the same offline scanner as the companion on the supplemental data disc."""
+    with tempfile.TemporaryDirectory() as work:
+        folder = Path(work)
+        for name in (*RUNTIME, "hearth-engine"):
+            shutil.copy(scanner/name, folder/name)
+        for name in ("offline.py", "hearthav-offline-reader"):
+            shutil.copy(ROOT/name, folder/name)
+        sums = "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n"
+                       for p in sorted(folder.iterdir()))
+        (folder/"checksums").write_text(sums, encoding="ascii")
+        subprocess.run(["genisoimage", "-quiet", "-r", "-V", "HEARTHAV", "-o", dest, folder], check=True)
+
+
+def build(dest, headers=None, core=None, iso=None):
     if not os.getuid() or os.geteuid() != os.getuid():
         raise ValueError("Build as an ordinary user.")
-    if os.path.lexists(dest):
+    if os.path.lexists(dest) or (iso and (os.path.lexists(iso) or iso.resolve() == dest.resolve())):
         raise ValueError("Choose a new output file.")
     arch = subprocess.check_output(["dpkg", "--print-architecture"], text=True).strip()
     if arch != "amd64":
@@ -95,7 +108,7 @@ def build(dest, headers=None, core=None):
         shutil.copyfile(BOOT/UNIT, units/UNIT)
         (wants/UNIT).symlink_to("../"+UNIT)
         (stage/"DEBIAN/control").write_text(f"""Package: hearthav-offline
-Version: 4.1.0~preview7
+Version: 4.1.0~preview7-1
 Architecture: {arch}
 Maintainer: HearthAV contributors <hearthav@localhost>
 Priority: optional
@@ -108,8 +121,10 @@ Description: HearthAV one-time boot scan for systemd-boot
         for path in stage.rglob("*"):
             if not path.is_symlink():
                 path.chmod(0o755 if path.is_dir() or path.name == "hearth-engine" else 0o644)
+        if iso:
+            tools_iso(iso, scanner)
         subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", str(stage), str(dest)],
-                       check=True)
+                       check=True, env={**os.environ, "SOURCE_DATE_EPOCH": "1700000000"})
 
 
 if __name__ == "__main__":
@@ -117,5 +132,6 @@ if __name__ == "__main__":
     parser.add_argument("dest", type=Path)
     parser.add_argument("--headers", type=Path, help="unpacked libclamav-dev directory")
     parser.add_argument("--core", type=Path, help="verified unified core build directory used by setup")
+    parser.add_argument("--tools-iso", type=Path, help="also build the non-bootable offline tools ISO")
     opts = parser.parse_args()
-    build(opts.dest, opts.headers, opts.core)
+    build(opts.dest, opts.headers, opts.core, opts.tools_iso)

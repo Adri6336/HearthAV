@@ -102,6 +102,15 @@ class OfflineVolume(unittest.TestCase):
             self.assertEqual(run.call_args.kwargs["env"], r.ENV)
             self.assertNotIn("input", run.call_args.kwargs)
 
+    def test_recovery_runtime_is_self_contained(self):
+        # The tools ISO and boot companion have no access to the desktop tree.
+        with tempfile.TemporaryDirectory() as directory:
+            for name in r.RUNTIME:
+                (Path(directory)/name).write_bytes((r.HERE/name).read_bytes())
+            subprocess.run([sys.executable, "-IBS", "-c",
+                            'import sys; sys.path.insert(0, "."); import recovery, scanner'],
+                           cwd=directory, check=True)
+
     def test_untrusted_or_writable_media_never_elevates(self):
         st = Obj(st_mode=stat.S_IFREG | 0o755, st_uid=0, st_nlink=1)
         parent = Obj(st_mode=stat.S_IFDIR | 0o755, st_uid=0)

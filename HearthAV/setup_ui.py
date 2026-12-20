@@ -9,6 +9,7 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
 import alloy
+import guard
 import voices
 
 CSS = alloy.STYLE
@@ -55,7 +56,7 @@ class Wizard:
         except GLib.Error:
             pass
         brand.add(alloy.keep_name(Gtk.Label(label="HEARTHAV")))
-        brand.pack_end(style(Gtk.Label(label="ALLOY HEARTH   /   4.1 PREVIEW"), "version"), False, False, 0)
+        brand.pack_end(style(Gtk.Label(label=f"ALLOY HEARTH   /   {guard.RELEASE} PREVIEW"), "version"), False, False, 0)
         root.add(brand)
         root.add(alloy.rail())
         stage = Gtk.Box(spacing=8)
@@ -211,7 +212,7 @@ class Wizard:
                 self.body.add(pin)
             note = ("Podman downloads the scanner. It can read and change home files for quarantine." if steam else
                     "Includes automatic threat updates. Linux may ask for your password to install software.")
-            self.body.add(label(note + " Use this unsigned preview only on a test computer you can reset.", "hint"))
+            self.body.add(label(note + " Use this preview only on a test computer you can reset.", "hint"))
 
             def choose():
                 options.unified = bool(full and full.get_active())

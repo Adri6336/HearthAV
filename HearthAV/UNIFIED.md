@@ -1,6 +1,6 @@
 # Unified protection · dev6.1 evaluation
 
-**Use a disposable x86-64 Linux guest with a local console.** Desktop `4.1.0~rc2~dev6.1` and unified core `0.2.0~dev6.1` are unsigned development sources. See the [managed evaluation guide](MANAGED.md) for the signed bundle format, account coverage, boot requirements, restrictions and outstanding tests. The measurements and release comparison below describe the previous dev5.2 evaluation. The original signed 4.0.0 artifacts remain separate.
+**Use a disposable x86-64 Linux guest with a local console.** Desktop `4.1.0~rc2~dev6.1` and unified core `0.2.0~dev6.1` are preview builds. [Verify the current installer and packages](VERIFY.md) before use. See the [managed evaluation guide](MANAGED.md) for the signed bundle format, account coverage, boot requirements, restrictions and outstanding tests. The measurements and release comparison below describe the previous dev5.2 evaluation. The original 4.0.0 files and their key remain in [Git history](https://github.com/Adri6336/HearthAV/tree/399deee849f44ef786690f7dece060fd33aab982).
 
 ### Checking file and network enforcement in the updated sources
 
@@ -48,12 +48,10 @@ xvfb-run -a /usr/bin/python3 -IB core/tests/desktop.py
 /usr/bin/python3 -IB core/tests/release.py "$PACKAGE_DIRECTORY"
 ```
 
-Optional upgrade rehearsal with trusted package directories and the existing release public key verified independently. From the repository root, verify the original desktop, then exercise unpacking, downgrading, upgrading again and restoring the standalone desktop. This uses a temporary dpkg database, disables triggers and refuses packages with maintainer scripts. It compares files, executable bits, symlinks and a local state fixture after each step. It skips dependency configuration, service activation and live database migration.
+For an optional upgrade rehearsal, set `OLD_RELEASE` to a separate copy of the original 4.0.0 release and follow its verification guide with the original independent key fingerprint. The current checksum list covers the new build. From the repository root, exercise unpacking, downgrading, upgrading again and restoring the standalone desktop. This uses a temporary dpkg database, disables triggers and refuses packages with maintainer scripts. It compares files, executable bits, symlinks and a local state fixture after each step. It skips dependency configuration, service activation and live database migration.
 
 ```sh
-openssl pkeyutl -verify -pubin -inkey HearthAV-release.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
-grep 'HearthAV/hearthav_4.0.0_amd64.deb$' SHA256SUMS | sha256sum -c -
-/usr/bin/python3 -IB HearthAV/core/tests/upgrade.py HearthAV/hearthav_4.0.0_amd64.deb "$PREVIOUS_PACKAGES" "$PACKAGE_DIRECTORY"
+/usr/bin/python3 -IB HearthAV/core/tests/upgrade.py "$OLD_RELEASE/HearthAV/hearthav_4.0.0_amd64.deb" "$PREVIOUS_PACKAGES" "$PACKAGE_DIRECTORY"
 ```
 
 See the [kernel test harness](core/bpf/README.md), [firewall harness](core/crates/hearth-netlink/README.md) and [replay tests](core/crates/hearth-fusion/README.md) for the separate isolation and measurement procedures. The live firewall tests need a disposable QEMU guest. The ordinary Cargo suite skips them.

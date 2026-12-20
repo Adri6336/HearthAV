@@ -1,32 +1,56 @@
-# Verify HearthAV 4.0.0
+# Verify HearthAV 4.1 preview
 
-**Use the signed archive for these checks.** The desktop 4.1 RC1 and core 0.1 RC1 sources are newer than this release. Checking the original list against the development tree will report changes to `scanner.py` and `inspection.py`. Keep the two trees separate. See [candidate checks](AUDIT-FOLLOWUP.md#reproducing-the-checks) for the newer sources.
+The default desktop build is `4.1.0~rc2~dev6.1`. Its detached Ed25519 signature covers [SHA256SUMS](../SHA256SUMS), including the guided installer, Linux archive, desktop package, optional offline companion and non-bootable tools ISO. Use a disposable test system. The separate Debian Live Rescue image is outside this release.
 
-This release has a detached Ed25519 signature over the ten SHA-256 checksums. The public key belongs to this specific release. The private key was generated for this release in memory and was discarded after signing. Future releases require a new independent trust decision unless a maintainer uses a separately protected long-term key.
+**Get the SHA-256 fingerprint of the public key through an independent trusted channel.** This build uses a new one-time key. The original 4.0 key cannot authenticate it. Anyone who replaces all the downloads could also replace the public key and signature. Without an independently trusted fingerprint you can check consistency only.
 
-**Trust comes from checking the public key fingerprint through a separate trusted channel.** Replacing the artifacts, signature and public key together is possible for anyone who controls the download location. A key found only beside those files cannot establish publisher identity.
+## Before running the installer
 
-## Before opening or running the release
-
-Use a trusted system with OpenSSL 3. Obtain the original public key PEM SHA-256 independently, for example from the delivery message. Start in the directory that contains the tarball, ISO, SHA256SUMS, SHA256SUMS.sig and HearthAV-release.pem. Replace the placeholder. Stop at any failure.
+Use a trusted computer with OpenSSL 3. Put [HearthAV-Setup.run](../HearthAV-Setup.run), [SHA256SUMS](../SHA256SUMS), [SHA256SUMS.sig](../SHA256SUMS.sig) and [HearthAV-release.pem](../HearthAV-release.pem) in the same directory. Replace `INDEPENDENT_PEM_SHA256` with the fingerprint you obtained separately. Stop on any error.
 
 ~~~sh
 printf '%s  HearthAV-release.pem\n' INDEPENDENT_PEM_SHA256 | sha256sum --check - &&
 openssl pkeyutl -verify -rawin -pubin -inkey HearthAV-release.pem \
   -in SHA256SUMS -sigfile SHA256SUMS.sig &&
-grep -E '  HearthAV-linux-x86_64\.tar\.gz$' SHA256SUMS | sha256sum --check -
+grep -F '  HearthAV-Setup.run' SHA256SUMS | sha256sum --check -
 ~~~
 
-After the tarball has passed, extract it into a new private directory. To check all ten entries, run the following from a clean copy of the release with the extracted HearthAV folder, tarball and ISO side by side.
+After verification, `sh HearthAV-Setup.run --version` should print `HearthAV 4.1.0~rc2~dev6.1`. Use `sh HearthAV-Setup.run --check` to see the setup plan without installing anything.
+
+## Other downloads
+
+Verify the key and signature as above, then check the exact file you downloaded. Run each applicable command from the directory containing the signed checksum list.
 
 ~~~sh
-sha256sum --check SHA256SUMS
+grep -F '  HearthAV-linux-x86_64.tar.gz' SHA256SUMS | sha256sum --check -
+grep -F '  HearthAV-Offline-amd64.deb' SHA256SUMS | sha256sum --check -
+grep -F '  HearthAV-offline-tools-x86_64.iso' SHA256SUMS | sha256sum --check -
 ~~~
 
-The [verification utility](release-sign.py) implements the same pinned-key check and enforces a fixed ten-entry inventory. Use it only after establishing trust in the script itself. Run `./HearthAV/release-sign.py --verify INDEPENDENT_PEM_SHA256` from the clean 4.0.0 release directory with the public key, signature and checksum list alongside the archives.
+Extract the verified archive into a fresh, private directory. It includes the guided installer, matching source tree, system package and companion. For the [system installation](README.md#installation-and-rebuild), verify the desktop package below and pass its signed digest to `./install.sh --sha256` from inside `HearthAV/`. Keep the installer and native helpers from this archive together.
 
-## Maintaining a release
+~~~sh
+grep -F '  HearthAV/hearthav_4.1.0~rc2~dev6.1_amd64.deb' SHA256SUMS | sha256sum --check -
+~~~
 
-The utility's inventory names the 4.0.0 package explicitly. For a new release, review and update that inventory in a separate release directory before signing. Preserve the original release files and key.
+For the complete check, put the verified archive, tools ISO, key, signature and checksum list beside the extracted files. Run `sha256sum --check SHA256SUMS`. The [verification utility](release-sign.py) also checks the pinned key, signature and expected inventory. Use a trusted copy of the script from the verified archive.
 
-An authorized maintainer can run `./HearthAV/release-sign.py --sign /protected/location/ed25519.pem` after reviewing and building all artifacts in a trusted checkout. Keep the private key outside the repository. Use `--sign ephemeral` for a one-time in-memory key. Distribute the SHA-256 of the public PEM through a trusted, separate channel and record the version with it. Never trust a public key solely because it verifies an accompanying signature. See the [OpenSSL Ed25519 verification reference](https://docs.openssl.org/3.0/man1/openssl-pkeyutl/).
+~~~sh
+/usr/bin/python3 -IB HearthAV/release-sign.py --verify INDEPENDENT_PEM_SHA256
+~~~
+
+The [original 4.0.0 release](https://github.com/Adri6336/HearthAV/tree/399deee849f44ef786690f7dece060fd33aab982) has its own key, checksums and verification guide. Keep that release in a separate directory for upgrade testing.
+
+## Build the release files
+
+Start at the root of a trusted Git checkout as an ordinary x86-64 Linux user. Prepare the [desktop](README.md#rebuild-from-source) and [Unified core](UNIFIED.md#build-and-check-without-installing) build dependencies, including the locked Cargo cache. Install `genisoimage` for the tools ISO. The builder copies tracked source files into a new directory, builds the native helpers and desktop package, and uses one Unified core stage for setup and the offline companion. It leaves the checkout and host services alone.
+
+~~~sh
+work=$(mktemp -d)
+bash build-release.sh "$work/release"
+cd "$work/release" || exit 1
+sh HearthAV/install.sh --version
+sh HearthAV/install.sh --check
+~~~
+
+To reuse a freshly built and verified `build-core.py --unified` stage from the same sources, pass its directory as the second argument to `build-release.sh`. Review and test the staged artifacts before signing. A maintainer can use `/usr/bin/python3 -IB HearthAV/release-sign.py --sign /protected/location/ed25519.pem` in the new release directory. Keep private keys outside both the checkout and the release directory. For a one-time key generated in memory and discarded, use `--sign ephemeral`. Record the printed public PEM fingerprint with the build version and distribute it independently.

@@ -1,0 +1,274 @@
+HearthAV upgrade · selected guest serial console lines in order
+
+TEST-BOOT 34c898a8-e1b1-4432-b236-7b8a98fdb216
+Sun Dec 20 04:44:53 UTC 2026
+7.2.15-76070215-generic
+PRETTY_NAME="Pop!_OS 22.04 LTS"
+systemd 249 (249.11-0ubuntu3.22pop0~1795121292~22.04~c6fec26)
+clamav	1.5.5+dfsg-0ubuntu0.22.04.1
+PHASE initial 34c898a8-e1b1-4432-b236-7b8a98fdb216
+1a4e2059c77d00da9e50e684788462cde050333ed8fc04a5d7127d728f9dde04  /boot/config-7.2.15-76070215-generic
+Signature Verified Successfully
+HearthAV-linux-x86_64.tar.gz: OK
+HearthAV-linux-x86_64.tar.gz: OK
+HearthAV/hearthav_4.0.0_amd64.deb: OK
+Signature and all ten artifacts verified
+{"event":"install_verified","package_sha256":"4fd1f2e37af7366c4772d64c68010d404d295b92ce175099160e117cb0e21821","time":1797741896,"uid":1000,"version":"4.0.0"}
+{"event":"definitions_present","time":1797741896,"uid":1000,"version":"4.0.0"}
+{"event":"package_installed","package_sha256":"4fd1f2e37af7366c4772d64c68010d404d295b92ce175099160e117cb0e21821","time":1797741897,"uid":1000,"version":"4.0.0"}
+{"event":"guard_identity_checked","time":1797741897,"uid":1000,"version":"4.0.0"}
+{"event":"health_checked","manifest":"6700a0c1fcf3e514928e7ea347c99c98b04cf3f54f02f3b9229f6172f944030c","time":1797741929,"uid":1000,"version":"4.0.0"}
+HearthAV is running. Inspect /usr/bin/hearthav audit security and review any alerts.
+CHECK health 4.0.0
+Boot guard · healthy
+System checks · 17 tracked files · 1 incomplete · 8 visibility gaps
+HearthAV · Monitoring
+ClamAV 1.5.5 · 3,628,218 signatures · database 28216 from 2026-12-19 06:27:06 · Landlock ABI 10
+6 checks · 0 queued or scanning · 0 signature hits · 0 heuristic flags · 0 limits · 0 scan errors · 0 watch errors
+Result=success
+NRestarts=0
+Id=hearthav-guard.service
+ActiveState=active
+UnitFileState=enabled
+Result=success
+NRestarts=0
+Id=hearthav-monitor@alex.service
+ActiveState=active
+UnitFileState=enabled
+Result=success
+NRestarts=0
+Id=clamav-freshclam.service
+ActiveState=active
+UnitFileState=enabled
+active
+{"failures":[],"manifest":"6700a0c1fcf3e514928e7ea347c99c98b04cf3f54f02f3b9229f6172f944030c","ok":true}
+PASS enabled services, notification relay and installed inventory 4.0.0
+Quarantine ID 4b36c332e5dd4e09aee5c3b152ff2060
+4b36c332e5dd4e09aee5c3b152ff2060 /home/alex/Downloads/held.txt ec1c36186cdce42388f9b3edf25d17362bca1e40d1a59bf07c6eb89659905735
+Geometry: 990x736
+PASS installed GTK startup
+PASS settings old sensitive 30 150
+PASS independent activity checkpoint old {'valid': True, 'sequence': 9, 'head': 'c26516fac441f451b60f2aca73dad780ce0fd2715ca03ae3257d223d4fcfe408', 'retained_after': 0, 'verified_sequence': 4, 'verified_head': '65857c727b4e4e02172c1506e1d037fe05bdcbd456446a5db426662946659b9a'}
+Guard {"healthy": true, "problems": [], "last_incident": null, "unit_checks_pending": false, "version": "4.0.0"}
+REQUESTING NORMAL SYSTEMD REBOOT
+[   45.569683] reboot: Restarting system
+
+TEST-BOOT 6af520b4-69ae-453b-af68-c2f54882b62d
+Sun Dec 20 04:45:36 UTC 2026
+7.2.15-76070215-generic
+PRETTY_NAME="Pop!_OS 22.04 LTS"
+systemd 249 (249.11-0ubuntu3.22pop0~1795121292~22.04~c6fec26)
+clamav	1.5.5+dfsg-0ubuntu0.22.04.1
+PHASE upgrade 6af520b4-69ae-453b-af68-c2f54882b62d
+CHECK health 4.0.0
+Boot guard · healthy
+System checks · 17 tracked files · 1 incomplete · 8 visibility gaps
+HearthAV · Monitoring
+ClamAV 1.5.5 · 3,628,218 signatures · database 28216 from 2026-12-19 06:27:06 · Landlock ABI 10
+6 checks · 0 queued or scanning · 0 signature hits · 0 heuristic flags · 0 limits · 0 scan errors · 0 watch errors
+Result=success
+NRestarts=0
+Id=hearthav-guard.service
+ActiveState=active
+UnitFileState=enabled
+Result=success
+NRestarts=0
+Id=hearthav-monitor@alex.service
+ActiveState=active
+UnitFileState=enabled
+Result=success
+NRestarts=0
+Id=clamav-freshclam.service
+ActiveState=active
+UnitFileState=enabled
+active
+{"failures":[],"manifest":"6700a0c1fcf3e514928e7ea347c99c98b04cf3f54f02f3b9229f6172f944030c","ok":true}
+PASS enabled services, notification relay and installed inventory 4.0.0
+PASS settings old-reboot sensitive 30 150
+PASS independent activity checkpoint old-reboot {'valid': True, 'sequence': 13, 'head': '3c3f77e1b886daaa50ca8eaaa88b247bc0a23d8c38de3384fdafde301850a8d0', 'retained_after': 0, 'verified_sequence': 13, 'verified_head': '3c3f77e1b886daaa50ca8eaaa88b247bc0a23d8c38de3384fdafde301850a8d0'}
+PASS original 4.0 activity head retained
+Guard {"healthy": true, "problems": [], "last_incident": null, "unit_checks_pending": false, "version": "4.0.0"}
+Signature Verified Successfully
+HearthAV-linux-x86_64.tar.gz: OK
+HearthAV-linux-x86_64.tar.gz: OK
+HearthAV/hearthav_4.1.0~rc2~dev6.1_amd64.deb: OK
+Signature and all listed files verified
+{"event":"install_verified","package_sha256":"d14835b29e5bc41e367a2d59987cc8639ad75538d9bdf575a5d6a4ed3d77df49","time":1797741970,"uid":1000,"version":"4.1.0~rc2~dev6.1"}
+{"event":"definitions_present","time":1797741970,"uid":1000,"version":"4.1.0~rc2~dev6.1"}
+{"event":"package_installed","package_sha256":"d14835b29e5bc41e367a2d59987cc8639ad75538d9bdf575a5d6a4ed3d77df49","time":1797741971,"uid":1000,"version":"4.1.0~rc2~dev6.1"}
+{"event":"guard_identity_checked","time":1797741972,"uid":1000,"version":"4.1.0~rc2~dev6.1"}
+{"event":"health_checked","manifest":"c1eec69a603e12e7ae181f64231757e8b1d56f69937e9baac78f284b9fc4be74","time":1797742006,"uid":1000,"version":"4.1.0~rc2~dev6.1"}
+HearthAV is running. Inspect /usr/bin/hearthav audit security and review any alerts.
+CHECK health 4.1.0~rc2~dev6.1
+Site checks unavailable · Local list offline
+Boot guard · healthy
+System checks · 17 tracked files · 1 incomplete · 8 visibility gaps
+HearthAV · Monitoring
+ClamAV 1.5.5 · 3,628,218 signatures · database 28216 from 2026-12-19 06:27:06 · Landlock ABI 10
+6 checks · 0 queued or scanning · 0 signature hits · 0 heuristic flags · 0 limits · 0 scan errors · 0 watch errors
+Result=success
+NRestarts=0
+Id=hearthav-guard.service
+ActiveState=active
+UnitFileState=enabled
+Result=success
+NRestarts=0
+Id=hearthav-monitor@alex.service
+ActiveState=active
+UnitFileState=enabled
+Result=success
+NRestarts=0
+Id=clamav-freshclam.service
+ActiveState=active
+UnitFileState=enabled
+active
+{"failures":[],"manifest":"c1eec69a603e12e7ae181f64231757e8b1d56f69937e9baac78f284b9fc4be74","ok":true}
+PASS enabled services, notification relay and installed inventory 4.1.0~rc2~dev6.1
+HearthAV 4.1.0~rc2~dev6.1
+PASS settings upgraded sensitive 30 150
+PASS independent activity checkpoint upgraded {'valid': True, 'sequence': 18, 'head': 'f380a2e4e9499d3f335b392c6adb7886434c847f204144518beaa4cdb22c1789', 'retained_after': 0, 'verified_sequence': 18, 'verified_head': 'f380a2e4e9499d3f335b392c6adb7886434c847f204144518beaa4cdb22c1789'}
+PASS original 4.0 activity head retained
+Guard {"healthy": true, "problems": [], "last_incident": null, "unit_checks_pending": false, "version": "4.1.0~rc2~dev6.1"}
+Geometry: 980x680
+PASS installed GTK startup
+REQUESTING NORMAL SYSTEMD REBOOT
+[   77.177694] reboot: Restarting system
+
+TEST-BOOT d6484d50-d0a2-471c-af99-8a8a527b1841
+Sun Dec 20 04:46:53 UTC 2026
+7.2.15-76070215-generic
+PRETTY_NAME="Pop!_OS 22.04 LTS"
+systemd 249 (249.11-0ubuntu3.22pop0~1795121292~22.04~c6fec26)
+clamav	1.5.5+dfsg-0ubuntu0.22.04.1
+PHASE after-reboot d6484d50-d0a2-471c-af99-8a8a527b1841
+CHECK health 4.1.0~rc2~dev6.1
+Site checks unavailable · Local list offline
+Boot guard · healthy
+System checks · 17 tracked files · 1 incomplete · 8 visibility gaps
+HearthAV · Monitoring
+ClamAV 1.5.5 · 3,628,218 signatures · database 28216 from 2026-12-19 06:27:06 · Landlock ABI 10
+6 checks · 0 queued or scanning · 0 signature hits · 0 heuristic flags · 0 limits · 0 scan errors · 0 watch errors
+Result=success
+NRestarts=0
+Id=hearthav-guard.service
+ActiveState=active
+UnitFileState=enabled
+Result=success
+NRestarts=0
+Id=hearthav-monitor@alex.service
+ActiveState=active
+UnitFileState=enabled
+Result=success
+NRestarts=0
+Id=clamav-freshclam.service
+ActiveState=active
+UnitFileState=enabled
+active
+{"failures":[],"manifest":"c1eec69a603e12e7ae181f64231757e8b1d56f69937e9baac78f284b9fc4be74","ok":true}
+PASS enabled services, notification relay and installed inventory 4.1.0~rc2~dev6.1
+PASS settings final sensitive 30 150
+PASS independent activity checkpoint final {'valid': True, 'sequence': 22, 'head': 'de4b046ff6046e327c2df44418ab2d9792e440a7e53703baf9169850c76ecb95', 'retained_after': 0, 'verified_sequence': 22, 'verified_head': 'de4b046ff6046e327c2df44418ab2d9792e440a7e53703baf9169850c76ecb95'}
+PASS original 4.0 activity head retained
+Guard {"healthy": true, "problems": [], "last_incident": null, "unit_checks_pending": false, "version": "4.1.0~rc2~dev6.1"}
+Downloads/held.txt: OK
+PASS 4.0 quarantine restored with original bytes, path and mode
+Geometry: 980x680
+PASS installed GTK startup
+ClamAV 1.5.5 · 3,628,218 signatures · daily 28216 · Landlock ABI 10
+PASS clean text
+PASS EICAR
+PASS ZIP with EICAR
+PASS embedded reviews, limits and signature precedence
+PASS background signature match ClamAV · Eicar-Test-Signature 275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f
+[MATCH] /home/alex/Downloads/vm-eicar.txt
+ClamAV · Eicar-Test-Signature
+Checked 2 files · 1 signature hits · 0 heuristic flags · 0 limits · 0 errors
+PASS on-demand scan and alert-only behavior
+PASS guard checkpoint covers post-scan head
+PASS independent activity checkpoint scan {'valid': True, 'sequence': 27, 'head': 'eb4829ed79020276cb700394bfad2731a4450ae0ce603beed870a5fc2c6d54be', 'retained_after': 0, 'verified_sequence': 27, 'verified_head': 'eb4829ed79020276cb700394bfad2731a4450ae0ce603beed870a5fc2c6d54be'}
+PASS original 4.0 activity head retained
+Guard {"healthy": true, "problems": [], "last_incident": null, "unit_checks_pending": false, "version": "4.1.0~rc2~dev6.1"}
+PASS critical HearthAV desktop notification received over the guest D-Bus
+CHECK health 4.1.0~rc2~dev6.1
+Site checks unavailable · Local list offline
+Boot guard · healthy
+System checks · 17 tracked files · 1 incomplete · 8 visibility gaps
+HearthAV · Monitoring
+ClamAV 1.5.5 · 3,628,218 signatures · database 28216 from 2026-12-19 06:27:06 · Landlock ABI 10
+9 checks · 0 queued or scanning · 1 signature hits · 0 heuristic flags · 0 limits · 0 scan errors · 0 watch errors
+Result=success
+NRestarts=0
+Id=hearthav-guard.service
+ActiveState=active
+UnitFileState=enabled
+Result=success
+NRestarts=0
+Id=hearthav-monitor@alex.service
+ActiveState=active
+UnitFileState=enabled
+Result=success
+NRestarts=0
+Id=clamav-freshclam.service
+ActiveState=active
+UnitFileState=enabled
+active
+{"failures":[],"manifest":"c1eec69a603e12e7ae181f64231757e8b1d56f69937e9baac78f284b9fc4be74","ok":true}
+PASS enabled services, notification relay and installed inventory 4.1.0~rc2~dev6.1
+PHASE initial 34c898a8-e1b1-4432-b236-7b8a98fdb216
+PHASE upgrade 6af520b4-69ae-453b-af68-c2f54882b62d
+PHASE after-reboot d6484d50-d0a2-471c-af99-8a8a527b1841
+0 loaded units listed.
+PASS no failed system or user units, dpkg audit clean
+UPGRADE-TEST-COMPLETE
+[   79.381740] reboot: Power down
+
+Guest /var/log/dpkg.log · HearthAV package changes
+
+2026-12-20 04:44:56 install hearthav:amd64 <none> 4.0.0
+2026-12-20 04:44:56 status half-installed hearthav:amd64 4.0.0
+2026-12-20 04:44:56 status unpacked hearthav:amd64 4.0.0
+2026-12-20 04:44:56 configure hearthav:amd64 4.0.0 4.0.0
+2026-12-20 04:44:56 status half-configured hearthav:amd64 4.0.0
+2026-12-20 04:44:56 status installed hearthav:amd64 4.0.0
+2026-12-20 04:46:11 upgrade hearthav:amd64 4.0.0 4.1.0~rc2~dev6.1
+2026-12-20 04:46:11 status half-configured hearthav:amd64 4.0.0
+2026-12-20 04:46:11 status unpacked hearthav:amd64 4.0.0
+2026-12-20 04:46:11 status half-installed hearthav:amd64 4.0.0
+2026-12-20 04:46:11 status unpacked hearthav:amd64 4.1.0~rc2~dev6.1
+2026-12-20 04:46:11 configure hearthav:amd64 4.1.0~rc2~dev6.1 4.1.0~rc2~dev6.1
+2026-12-20 04:46:11 status half-configured hearthav:amd64 4.1.0~rc2~dev6.1
+2026-12-20 04:46:11 status installed hearthav:amd64 4.1.0~rc2~dev6.1
+
+Source regression suite · selected results
+
+PASS clean text
+PASS EICAR
+PASS ZIP with EICAR
+PASS embedded reviews, limits and signature precedence
+Ran 736 tests in 111.870s
+OK
+LSM offline policy and loader configuration tests passed.
+Ran 12 tests in 0.955s
+OK
+Ran 5 tests in 1.007s
+OK
+
+Guest state after shutdown · read-only checks
+SQLite integrity_check = ok
+Activity head and guard anchor found in final database old 9 4
+Activity head and guard anchor found in final database old-reboot 13 13
+Activity head and guard anchor found in final database upgraded 18 18
+Activity head and guard anchor found in final database final 22 22
+Activity head and guard anchor found in final database scan 27 27
+preferences_migrated = 1, vault_proofs = 0
+Restored SHA-256 ec1c36186cdce42388f9b3edf25d17362bca1e40d1a59bf07c6eb89659905735
+Security audit 4.0.0 tracked files 17 incomplete 1
+Gaps BootOrder, KEK, PK, SecureBoot, SetupMode, db, dbx, efi_files_offline_only
+Last critical platform event None
+Security audit 4.1.0~rc2~dev6.1 tracked files 17 incomplete 1
+Gaps BootOrder, KEK, PK, SecureBoot, SetupMode, db, dbx, efi_files_offline_only
+Last critical platform event None
+Incomplete paths ['boot/vmlinuz-7.2.15-76070215-generic']
+Test notification receiver output
+READY
+HearthAV HearthAV — Possible threat 2

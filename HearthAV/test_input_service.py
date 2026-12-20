@@ -196,12 +196,31 @@ class InputService(unittest.TestCase):
             installer.inventory(MONITOR, guard.RELEASE)
 
     def test_installer_rejects_unexpected_effective_template(self):
-        for changes in ({"LoadState": "masked"}, {"WatchdogUSec": "0"}, {"User": "root"},
+        for changes in ({"LoadState": "masked"}, {"WatchdogUSec": "0"}, {"WatchdogUSec": "infinity"}, {"User": "root"},
                         {"DropInPaths": "/etc/override"}, {"Type": "simple"}):
             def show(*args):
                 return properties(args[-1], changes if args[-1] == INPUT else None)
             with patch.object(installer, "run", side_effect=show), self.assertRaisesRegex(ValueError, INPUT):
                 installer.check_units(MONITOR)
+
+    def test_stopped_watchdog_requires_verified_disabled_template(self):
+        stopped = dict(ActiveState="inactive", SubState="dead", UnitFileState="disabled", WatchdogUSec="infinity")
+        path = "usr/lib/systemd/system/hearthav-input@.service"
+        data = (package.ROOT / guard.SOURCES[path]).read_bytes()
+        def show(*args):
+            return properties(args[-1], stopped if args[-1] == INPUT else None)
+        self.mock(installer, "run", side_effect=show)
+        read = self.mock(guard, "read_file", return_value=data)
+        installer.check_units(MONITOR, {path: data})
+        read.assert_called_once_with(Path("/"+path), 65536, 0, 0o644)
+        for changes in ({"UnitFileState": "enabled"}, {"ActiveState": "active"},
+                        {"SubState": "auto-restart"}, {"NotifyAccess": "all"}, {"User": "root"}):
+            with patch.dict(stopped, changes), self.assertRaisesRegex(ValueError, INPUT):
+                installer.check_units(MONITOR, {path: data})
+        read.return_value = b"[Service]\nWatchdogSec=0\n"
+        for expected in (data, read.return_value):
+            with self.assertRaisesRegex(ValueError, INPUT):
+                installer.check_units(MONITOR, {path: expected})
 
     def test_installation_never_activates_either_optional_service(self):
         def systemctl(*args):

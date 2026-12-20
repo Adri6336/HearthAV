@@ -14,10 +14,28 @@ OPENSSL = "/usr/bin/openssl"
 PUB = ROOT/"HearthAV-release.pem"
 SIG = ROOT/"SHA256SUMS.sig"
 SUMS = ROOT/"SHA256SUMS"
-FILES = ("HearthAV-linux-x86_64.tar.gz", "HearthAV/hearthav_4.0.0_amd64.deb",
-         "HearthAV-offline-tools-x86_64.iso", "HearthAV/hearthav-offline-reader",
-         "HearthAV/offline.py", "HearthAV/hearth-engine", "HearthAV/hearth-shield",
-         "HearthAV/recovery.py", "HearthAV/scanner.py", "HearthAV/inspection.py")
+
+
+def inventory():
+    # Read the package version without executing any unverified application code.
+    versions = re.findall(rb'^RELEASE = "([0-9][0-9a-z.+~-]*)"$',
+                          (ROOT/"HearthAV/guard.py").read_bytes(), re.M)
+    if len(versions) != 1:
+        raise ValueError("Expected one desktop release version in guard.py")
+    return ("HearthAV-Setup.run", "HearthAV-linux-x86_64.tar.gz",
+            f"HearthAV/hearthav_{versions[0].decode('ascii')}_amd64.deb",
+            "HearthAV-Offline-amd64.deb", "HearthAV-offline-tools-x86_64.iso",
+            "HearthAV/install.sh", "HearthAV/installer.py", "HearthAV/package.py",
+            "HearthAV/release-sign.py", "HearthAV/setup_desktop.py", "HearthAV/setup_core.py",
+            "HearthAV/guard.py", "HearthAV/hearthav", "HearthAV/hearth-engine",
+            "HearthAV/hearth-shield", "HearthAV/hs_sandbox_launcher",
+            "HearthAV/libhs_confinement.so", "HearthAV/libhs_lex_core.so",
+            "HearthAV/hearthav-offline-reader", "HearthAV/offline.py",
+            "HearthAV/recovery.py", "HearthAV/scanner.py", "HearthAV/inspection.py")
+
+
+def checksums():
+    return "".join(f"{sha((ROOT/name).read_bytes())}  {name}\n" for name in inventory()).encode()
 
 
 def openssl(*args, payload=None):
@@ -34,10 +52,9 @@ def verify(pin):
         raise ValueError("Incorrect independent public-key fingerprint")
     openssl("pkeyutl", "-verify", "-rawin", "-pubin", "-inkey", str(PUB),
             "-in", str(SUMS), "-sigfile", str(SIG))
-    expected = "".join(f"{sha((ROOT/name).read_bytes())}  {name}\n" for name in FILES)
-    if expected.encode() != SUMS.read_bytes():
+    if checksums() != SUMS.read_bytes():
         raise ValueError("Artifact or inventory mismatch")
-    print("Signature and all ten artifacts verified")
+    print("Signature and all listed files verified")
 
 
 def sign(source):
@@ -54,8 +71,7 @@ def sign(source):
             raise ValueError("Keep the signing key outside the checkout")
         payload = None
     pub = openssl("pkey","-in",str(key),"-pubout",payload=payload)
-    sums = "".join(f"{sha((ROOT/name).read_bytes())}  {name}\n" for name in FILES)
-    SUMS.write_bytes(sums.encode())
+    SUMS.write_bytes(checksums())
     signature = openssl("pkeyutl","-sign","-rawin","-inkey",str(key),"-in",str(SUMS),payload=payload)
     PUB.write_bytes(pub)
     SIG.write_bytes(signature)
