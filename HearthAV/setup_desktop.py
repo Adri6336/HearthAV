@@ -399,6 +399,8 @@ ExecStart=/usr/bin/python3 -IB %h/.local/share/hearthav-desktop/hearthav monitor
 WorkingDirectory=%h
 Restart=on-failure
 RestartSec=15s
+KillMode=mixed
+TimeoutStopSec=15s
 UMask=0077
 NoNewPrivileges=yes
 Nice=10
@@ -406,6 +408,8 @@ LimitCORE=0
 [Install]
 WantedBy=default.target
 """
+# Permit a byte-exact upgrade or removal from the earlier guided unit.
+WATCH_VERSIONS = (WATCH, WATCH.replace("KillMode=mixed\nTimeoutStopSec=15s\n", ""))
 PAYLOAD = ROOT/"core.bin"
 
 
@@ -441,7 +445,7 @@ def current_options(installed):
             continue
         if not installed:
             raise ValueError(f"Setup found another file at {path}. Move it aside before continuing.")
-        option_identity(path, (WATCH,) if path == unit else (shortcut(True), shortcut(False)))
+        option_identity(path, WATCH_VERSIONS if path == unit else (shortcut(True), shortcut(False)))
     unified = core.owned(os.getuid())
     if not unified and any(os.path.lexists(p) for p in (core.BIN, core.CONFIG, *core.FILES)):
         raise ValueError("A separate HearthAV core is installed. Ask its administrator for help.")
@@ -498,9 +502,9 @@ def watch(enable):
             time.sleep(1)
         raise ValueError("Background checks didn’t start. Close any running copy of HearthAV and try again.")
     elif os.path.lexists(unit):
-        original = option_identity(unit, (WATCH,))
+        original = option_identity(unit, WATCH_VERSIONS)
         run([SYSTEMCTL, "--user", "disable", "--now", UNIT], problem)
-        if option_identity(unit, (WATCH,)) != original:
+        if option_identity(unit, WATCH_VERSIONS) != original:
             raise ValueError("The background service changed. Review it before continuing.")
         unit.unlink()
         run([SYSTEMCTL, "--user", "daemon-reload"], problem)

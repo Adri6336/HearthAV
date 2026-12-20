@@ -4,6 +4,7 @@ import argparse
 import configparser
 from contextlib import redirect_stdout
 import fcntl
+import hashlib
 import io
 from itertools import product
 import json
@@ -530,6 +531,25 @@ class Install(unittest.TestCase):
             self.assertTrue(setup.existing())
             self.assertEqual(unit.read_text(), setup.WATCH)
             self.assertEqual(actions, ["disable", "daemon-reload", "daemon-reload", "enable"])
+
+    def test_exact_legacy_unit_only_and_bounded_group_cleanup(self):
+        path = setup.unit_path()
+        path.parent.mkdir(parents=True)
+        legacy = setup.WATCH.replace("KillMode=mixed\nTimeoutStopSec=15s\n", "")
+        self.assertIn("KillMode=mixed\nTimeoutStopSec=15s\n", setup.WATCH)
+        self.assertEqual(hashlib.sha256(legacy.encode()).hexdigest(),
+                         "8bdfbff4895cc4e19c6439200b36c57b0eacf5697f6793b27f9fcc7d1d8e023d")
+        with patch.object(setup, "run") as run:
+            path.write_text(legacy.replace("Nice=10", "Nice=15"))
+            with self.assertRaises(ValueError):
+                setup.watch(False)
+            run.assert_not_called()
+            for valid in (setup.WATCH, legacy):
+                path.write_text(valid)
+                setup.watch(False)
+                self.assertFalse(path.exists())
+                self.assertEqual([c.args[0][2] for c in run.call_args_list], ["disable", "daemon-reload"])
+                run.reset_mock()
 
     def test_stopped_or_loading_monitor_is_not_ready(self):
         health = self.home/".local/state/hearthav-desktop/status.json"
