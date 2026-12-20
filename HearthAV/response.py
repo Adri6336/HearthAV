@@ -249,7 +249,7 @@ def watchdog(pidfds):
 
 
 @contextmanager
-def pause_matching(path, identity, seconds=PAUSE, *, keep_paused=False, terminate_on_confirm=False):
+def pause_matching(path, identity, seconds=PAUSE):
     """Share one pause window across independently rechecked, pinned processes."""
     with ExitStack() as stack:
         targets = []
@@ -276,7 +276,6 @@ def pause_matching(path, identity, seconds=PAUSE, *, keep_paused=False, terminat
             yield 0
             return
         stopped = []
-        confirmed = False
         deadline = time.monotonic() + 0.5
         try:
             for index, (proc, fd) in enumerate(targets):
@@ -296,43 +295,25 @@ def pause_matching(path, identity, seconds=PAUSE, *, keep_paused=False, terminat
                     continue
             until = time.monotonic() + seconds
             yield len(stopped)
-            confirmed = True
-            if stopped and not (keep_paused or terminate_on_confirm):
+            if stopped:
                 time.sleep(max(0., until - time.monotonic()))
         finally:
-            if confirmed and stopped and terminate_on_confirm:
-                for fd in stopped:
-                    try:
-                        signal.pidfd_send_signal(fd, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                    except OSError:
-                        pass
+            # The only user choice is a brief pause. Resume even on a
+            # successful quarantine. Let the watchdog retry on any failure.
+            resumed = True
+            for fd in stopped:
                 try:
-                    control.write(resume.DONE)
-                except BrokenPipeError:
+                    signal.pidfd_send_signal(fd, signal.SIGCONT)
+                except ProcessLookupError:
                     pass
-            elif confirmed and stopped and keep_paused:
-                try:
-                    control.write(resume.DONE)
-                except BrokenPipeError:
-                    pass
-            else:
-                resumed = True
-                for fd in stopped:
-                    try:
-                        signal.pidfd_send_signal(fd, signal.SIGCONT)
-                    except ProcessLookupError:
-                        pass
-                    except OSError:
-                        resumed = False
-                if resumed:
-                    try:
-                        control.write(resume.DONE)
-                    except BrokenPipeError:
-                        pass
-                else:
-                    raise ResumeError("Could not confirm process resume")
+                except OSError:
+                    resumed = False
+            if not resumed:
+                raise ResumeError("Could not confirm process resume")
+            try:
+                control.write(resume.DONE)
+            except BrokenPipeError:
+                pass
 
 
 def confirm_scan(db, ident, sha, tag, engine):
@@ -366,6 +347,13 @@ def confirm(db, ident, options, expected):
         raise ValueError("State changed while verifying")
 
 
+def _monitor_ready(health, status):
+    """A recent heartbeat can retain the previous engine during a reload."""
+    return (status.get("phase") == "Monitoring" and status.get("engine")
+            and not status.get("xdg_changed") and guard.readiness(health) == "ready"
+            and not notify.issues(health, status, int(time.time())))
+
+
 class OnDemand(ExitStack):
     """One cold job. Select the verifier before doing anything to a file."""
     def __init__(self):
@@ -379,8 +367,7 @@ class OnDemand(ExitStack):
         status = notify.load(scanner.STATE / "status.json")
         if (not check["ok"] or not check.get("manifest") or
                 self.manifest is not None and check["manifest"] != self.manifest or
-                guard.readiness(health) != "ready" or notify.issues(health, status, int(time.time())) or
-                status.get("xdg_changed") or not status.get("engine")):
+                not _monitor_ready(health, status)):
             raise ValueError("Unverified on-demand response")
         self.manifest = check["manifest"]
         return status
@@ -405,7 +392,7 @@ class OnDemand(ExitStack):
             else:
                 self._installed()
         if (self.full is None and notify.MANAGED and guard.managed_generation() is None
-                and options["auto_quarantine"]):
+                and options["auto_quarantine"] and not options["pause_process"]):
             factory = None
             if scanner.daily_candidate(sha, reason):
                 factory = scanner.DailyEngine
@@ -424,7 +411,7 @@ class OnDemand(ExitStack):
                 if self.daily and self.daily.supports(sha, reason):
                     hits, actual, tag = scanner.inspect_file(path, self.daily)
                     if (tag and actual == sha and ("match", reason) in hits
-                            and not any(level in ("error", "limit") for level, _ in hits)):
+                            and not scanner.incomplete(hits)):
                         candidate = hits, actual, tag
             except (ValueError, OSError, RuntimeError):
                 # A narrow verifier cannot establish cleanliness or authorize
@@ -444,7 +431,7 @@ class OnDemand(ExitStack):
         return self.full, scanner.inspect_file(path, self.full), self._current if notify.MANAGED else None
 
 
-def handle(log, engine, ident, *, current=None, keep_paused=False, terminate_on_confirm=False):
+def handle(log, engine, ident, *, current=None):
     options = preferences.read(log)
     if not (options["pause_process"] or options["auto_quarantine"]):
         raise ValueError("Response disabled")
@@ -458,13 +445,13 @@ def handle(log, engine, ident, *, current=None, keep_paused=False, terminate_on_
         engine, (hits, actual, tag), current = engine.inspect(original, options)
     else:
         hits, actual, tag = scanner.inspect_file(path, engine)
-    if not -3600 <= time.time() - engine.info["db_time"] < scanner.STALE:
+    if not scanner.current_definitions(engine.info.get("db_time")):
         raise ValueError("Stale definitions")
     if (
         not tag
         or actual != sha
         or ("match", reason) not in hits
-        or any(level in ("error", "limit") for level, _ in hits)
+        or scanner.incomplete(hits)
     ):
         raise ValueError("Independent scan did not confirm this exact signature")
     identity, native = binding(path, sha)
@@ -476,6 +463,8 @@ def handle(log, engine, ident, *, current=None, keep_paused=False, terminate_on_
         confirm_scan(db, ident, sha, tag, engine)
         if current:
             current()
+        if not scanner.current_definitions(engine.info.get("db_time")):
+            raise ValueError("Stale definitions")
 
     pause = options["pause_process"] and native
     with log.lock, log.db as db:
@@ -491,22 +480,12 @@ def handle(log, engine, ident, *, current=None, keep_paused=False, terminate_on_
             ledger.add(db, "pause_requested", "automatic", event_id=ident)
 
     paused = 0
-    contained = False
     resume_failed = False
     try:
         with ExitStack() as active:
             def start_pause():
                 nonlocal paused
-                if keep_paused or terminate_on_confirm:
-                    ctx = pause_matching(
-                        path,
-                        identity,
-                        keep_paused=keep_paused,
-                        terminate_on_confirm=terminate_on_confirm,
-                    )
-                else:
-                    ctx = pause_matching(path, identity)
-                paused = active.enter_context(ctx)
+                paused = active.enter_context(pause_matching(path, identity))
 
             if options["auto_quarantine"]:
                 # Complete hashing and durable preparation before the pause.
@@ -515,7 +494,6 @@ def handle(log, engine, ident, *, current=None, keep_paused=False, terminate_on_
                               before_move=start_pause if pause else None)
             elif pause:
                 start_pause()
-            contained = True
     except ResumeError:
         resume_failed = bool(paused)
         raise
@@ -525,10 +503,6 @@ def handle(log, engine, ident, *, current=None, keep_paused=False, terminate_on_
                 outcome = "pause_unconfirmed"
             elif not paused:
                 outcome = "pause_skipped"
-            elif contained and terminate_on_confirm:
-                outcome = "pause_terminated"
-            elif contained and keep_paused:
-                outcome = "pause_retained"
             else:
                 outcome = "pause_resumed"
             log.record(outcome, "automatic", event_id=ident, processes=paused)
@@ -550,20 +524,13 @@ def pending(log, remaining):
         return ids
 
 
-def drain(log, engine, ids, current=None, *, keep_paused=True, terminate_on_confirm=False):
+def drain(log, engine, ids, current=None):
     remaining = LIMIT
     failed = False
     while ids:
         for ident in ids:
             try:
-                handle(
-                    log,
-                    engine,
-                    ident,
-                    current=current,
-                    keep_paused=keep_paused,
-                    terminate_on_confirm=terminate_on_confirm,
-                )
+                handle(log, engine, ident, current=current)
             except (ValueError, OSError, RuntimeError, sqlite3.Error, RecursionError):
                 failed = True
                 with log.db as db:
@@ -718,10 +685,8 @@ def warm(read_fd, write_fd):
         health = guard.health()
         status = notify.load(scanner.STATE / "status.json")
         protections = status.get("protections")
-        if (guard.readiness(health) != "ready" or not status.get("engine")
-                or status.get("xdg_changed") or not isinstance(protections, dict)
-                or protections.get("auto_quarantine") is not True
-                or notify.issues(health, status, int(time.time()))):
+        if (not _monitor_ready(health, status) or not isinstance(protections, dict)
+                or protections.get("auto_quarantine") is not True):
             raise ValueError("Independent response unavailable")
         check = guard.verify()
         if not check["ok"] or not check.get("manifest") or manifest is not None and check["manifest"] != manifest:
@@ -732,7 +697,7 @@ def warm(read_fd, write_fd):
                 raise DefinitionsChanged("Independent definitions changed")
             if engine.info["database"] != status.get("database"):
                 raise ValueError("Independent and monitor definition versions differ")
-            if not -3600 <= time.time() - engine.info["db_time"] < scanner.STALE:
+            if not scanner.current_definitions(engine.info.get("db_time")):
                 raise ValueError("Expired definitions")
             if engine.sock.fileno() < 0 or engine.proc.poll() is not None:
                 raise ValueError("Independent engine exited")

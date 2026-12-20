@@ -38,7 +38,7 @@ class Worker(unittest.TestCase):
         mock(self, guard, "health", return_value=self.health)
         self.verify = mock(self, guard, "verify", return_value={"ok": True, "manifest": "installed"})
         self.memory = mock(self, r, "headroom", return_value=r.START_BYTES)
-        events.save("status.json", dict(pid=13, updated=now, db_time=now, engine=True, database=42,
+        events.save("status.json", dict(pid=13, updated=now, phase="Monitoring", db_time=now, engine=True, database=42,
                                         audit={"valid": True}, protections=self.config))
         self.engine.info["database"] = 42
         self.engine.db = ("fixture",)
@@ -153,7 +153,8 @@ class Worker(unittest.TestCase):
 
     def test_monitor_drift_prevents_claim(self):
         status = events.load("status.json")
-        for change in ({"xdg_changed": True}, {"database": 43}, {"database": None},
+        for change in ({"phase": "Loading signatures"}, {"phase": "Scanner stopped"}, {"phase": None},
+                       {"xdg_changed": True}, {"database": 43}, {"database": None},
                        {"protections": {}}, {"protections": {"auto_quarantine": False}}):
             with self.subTest(change=change):
                 events.save("status.json", status)
@@ -165,6 +166,18 @@ class Worker(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.run_worker(invalidate)
                 self.unclaimed()
+
+    def test_monitor_reload_after_scan_prevents_move(self):
+        def scan(fd):
+            events.save("status.json", events.load("status.json") | {"phase": "Loading signatures"})
+            return "match", self.rule
+
+        self.engine.scan = scan
+        with self.assertRaisesRegex(ValueError, "Independent response unavailable"):
+            self.run_worker(self.send)
+        self.assertTrue(self.path.exists())
+        self.assertFalse(list(vault.items()))
+        self.assertTrue(self.log.integrity()["valid"])
 
     def test_monitor_version_change_after_scan_prevents_move(self):
         def scan(fd):
@@ -345,7 +358,7 @@ class Relay(unittest.TestCase):
     def setUp(self):
         self.now = int(time.time())
         self.health = dict(healthy=True, checked_at=self.now, unit_checks_pending=False)
-        self.status = dict(pid=12, updated=self.now, db_time=self.now, engine=True,
+        self.status = dict(pid=12, updated=self.now, phase="Monitoring", db_time=self.now, engine=True,
                            audit={"valid": True}, protections={"auto_quarantine": True})
         self.cursor = {}
         self.read_fd, writer = os.pipe()
