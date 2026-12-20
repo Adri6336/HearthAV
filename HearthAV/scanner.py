@@ -297,7 +297,9 @@ class Engine:
                     env={"PATH": "/usr/bin:/bin", "LANG": "C", "TMPDIR": self.tmp.name})
             # The native child can load signatures while we initialize the
             # Python parsers. Require both within the original startup budget.
-            deadline = time.monotonic() + (3 if self._daily else startup_timeout)
+            budget = 3 if self._daily else startup_timeout
+            deadline = time.monotonic() + budget
+            expired = f"ClamAV startup timed out after {budget:g} s. Check system load and available memory."
             try:
                 _load_probe()
             except (ImportError, SyntaxError) as exc:
@@ -309,15 +311,18 @@ class Engine:
                 while True:
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
-                        raise TimeoutError("ClamAV startup timed out")
+                        raise TimeoutError(expired)
                     if select.select([self.sock], [], [], min(remaining, 1))[0]:
                         break
                     startup_check()
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise TimeoutError("ClamAV startup timed out")
+                raise TimeoutError(expired)
             self.sock.settimeout(remaining)
-            reply = self.receive().split()
+            try:
+                reply = self.receive().split()
+            except TimeoutError as exc:
+                raise TimeoutError(expired) from exc
             if self._daily:
                 protocol = "READY-NDB" if self._pattern else "READY-HSB"
                 if len(reply) != 7 or reply[0] != protocol or not reply[1].startswith("1.5."):

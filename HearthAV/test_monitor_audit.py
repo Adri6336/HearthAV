@@ -15,6 +15,22 @@ import scanner
 
 
 class SessionStop(unittest.TestCase):
+    def test_worker_start_timeout_identifies_the_phase_and_reaps_the_child(self):
+        db = [(base + ".cvd", ()) for base in ("main", "daily", "bytecode")]
+        for daily, seconds in ((False, 120), (True, 3), (False, 540)):
+            with self.subTest(daily=daily, seconds=seconds):
+                child = Mock()
+                child.poll.return_value = None
+                with patch.object(scanner, "database_stamp", return_value=db), \
+                        patch.object(scanner.subprocess, "Popen", return_value=child), \
+                        patch.object(scanner, "_load_probe"), \
+                        patch.object(scanner.Engine, "_daily", daily), \
+                        patch.object(scanner.Engine, "receive", side_effect=TimeoutError("timed out")), \
+                        self.assertRaisesRegex(TimeoutError, f"ClamAV startup timed out after {seconds} s"):
+                    scanner.Engine(startup_timeout=120 if daily else seconds)
+                child.terminate.assert_called_once()
+                child.wait.assert_called_once_with(timeout=2)
+
     def test_non_scanning_response_import_defers_probe_until_worker_start(self):
         source = Path(scanner.__file__).resolve().parent
         code = """import sys
