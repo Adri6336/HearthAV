@@ -1,0 +1,617 @@
+{
+  "protocol": "Fedora 45 Cloud KVM, SELinux enforcing, libnotify 0.8.9. Dedicated logged-out guest user with isolated network. Real notify-send and GLib test receiver on the guest user bus. No other receiver or display. Audio calls counted on an inert stand-in. A rejected event at logical second 0, unsuppressed observations at 1, 10, 46 and 3700. At 7400 hold a routine review reply for 1.4 real seconds and emit independent critical signature and major trap observations. Durations use the real monotonic clock. Verify all three rows and unchanged fixture. An accepted service call does not show actual on-screen presentation.",
+  "harness_sha256": "442b50f8cad40e2a0e5793111c3989e644bcc8bd0a541a273e7b558851c87d21",
+  "original": {
+    "revision": "4e7fe928f11ae6b2a378c11b6ad36c4ea38d9218",
+    "trials": [
+      {
+        "all_logged_ms": 1432.109,
+        "audio_calls": 5,
+        "background": false,
+        "evidence": {
+          "match": 2,
+          "review": 1
+        },
+        "notices": [
+          {
+            "accepted": false,
+            "app_ok": true,
+            "at_ms": 35.037,
+            "kind": "match",
+            "persistent": false,
+            "phase": "reject",
+            "privacy_ok": true,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 43.54,
+            "kind": "match",
+            "persistent": false,
+            "phase": "repeat",
+            "privacy_ok": true,
+            "reply_ms": 43.622,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 52.237,
+            "kind": "review",
+            "persistent": false,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 1454.034,
+            "urgent": false
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 1464.696,
+            "kind": "match",
+            "persistent": false,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 1464.838,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 1475.163,
+            "kind": "major",
+            "persistent": true,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 1475.27,
+            "urgent": true
+          }
+        ],
+        "review_return_ms": 1410.935,
+        "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+        "verified": true
+      },
+      {
+        "all_logged_ms": 1428.558,
+        "audio_calls": 5,
+        "background": false,
+        "evidence": {
+          "match": 2,
+          "review": 1
+        },
+        "notices": [
+          {
+            "accepted": false,
+            "app_ok": true,
+            "at_ms": 35.012,
+            "kind": "match",
+            "persistent": false,
+            "phase": "reject",
+            "privacy_ok": true,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 43.948,
+            "kind": "match",
+            "persistent": false,
+            "phase": "repeat",
+            "privacy_ok": true,
+            "reply_ms": 44.106,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 53.474,
+            "kind": "review",
+            "persistent": false,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 1455.243,
+            "urgent": false
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 1465.109,
+            "kind": "match",
+            "persistent": false,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 1465.188,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 1472.62,
+            "kind": "major",
+            "persistent": true,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 1472.717,
+            "urgent": true
+          }
+        ],
+        "review_return_ms": 1411.007,
+        "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+        "verified": true
+      },
+      {
+        "all_logged_ms": 1425.149,
+        "audio_calls": 5,
+        "background": false,
+        "evidence": {
+          "match": 2,
+          "review": 1
+        },
+        "notices": [
+          {
+            "accepted": false,
+            "app_ok": true,
+            "at_ms": 36.985,
+            "kind": "match",
+            "persistent": false,
+            "phase": "reject",
+            "privacy_ok": true,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 46.641,
+            "kind": "match",
+            "persistent": false,
+            "phase": "repeat",
+            "privacy_ok": true,
+            "reply_ms": 46.74,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 54.718,
+            "kind": "review",
+            "persistent": false,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 1456.576,
+            "urgent": false
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 1464.512,
+            "kind": "match",
+            "persistent": false,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 1464.59,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 1471.838,
+            "kind": "major",
+            "persistent": true,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 1471.909,
+            "urgent": true
+          }
+        ],
+        "review_return_ms": 1410.063,
+        "software": "c4ce046b4db25cf6ba17005f39943787ddbe3975b342ed3b04853cdb36706cc2",
+        "verified": true
+      }
+    ],
+    "median_return_ms": 1410.935,
+    "median_all_logged_ms": 1428.558
+  },
+  "candidate": {
+    "revision": "5d10b3136d210290ff458dffb9f11139e8027b1b",
+    "trials": [
+      {
+        "all_logged_ms": 3.809,
+        "audio_calls": 5,
+        "background": true,
+        "evidence": {
+          "match": 2,
+          "review": 1
+        },
+        "notices": [
+          {
+            "accepted": false,
+            "app_ok": true,
+            "at_ms": 37.493,
+            "kind": "match",
+            "persistent": true,
+            "phase": "reject",
+            "privacy_ok": true,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 45.897,
+            "kind": "match",
+            "persistent": true,
+            "phase": "recovery",
+            "privacy_ok": true,
+            "reply_ms": 45.981,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 54.113,
+            "kind": "match",
+            "persistent": true,
+            "phase": "repeat",
+            "privacy_ok": true,
+            "reply_ms": 54.191,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 63.35,
+            "kind": "review",
+            "persistent": false,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 1465.129,
+            "urgent": false
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 66.879,
+            "kind": "match",
+            "persistent": true,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 66.991,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 67.226,
+            "kind": "major",
+            "persistent": true,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 67.299,
+            "urgent": true
+          }
+        ],
+        "review_return_ms": 0.746,
+        "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+        "verified": true
+      },
+      {
+        "all_logged_ms": 3.907,
+        "audio_calls": 5,
+        "background": true,
+        "evidence": {
+          "match": 2,
+          "review": 1
+        },
+        "notices": [
+          {
+            "accepted": false,
+            "app_ok": true,
+            "at_ms": 37.384,
+            "kind": "match",
+            "persistent": true,
+            "phase": "reject",
+            "privacy_ok": true,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 45.236,
+            "kind": "match",
+            "persistent": true,
+            "phase": "recovery",
+            "privacy_ok": true,
+            "reply_ms": 45.32,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 54.366,
+            "kind": "match",
+            "persistent": true,
+            "phase": "repeat",
+            "privacy_ok": true,
+            "reply_ms": 54.459,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 64.202,
+            "kind": "review",
+            "persistent": false,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 1466.102,
+            "urgent": false
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 67.288,
+            "kind": "match",
+            "persistent": true,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 67.358,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 67.62,
+            "kind": "major",
+            "persistent": true,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 67.716,
+            "urgent": true
+          }
+        ],
+        "review_return_ms": 0.878,
+        "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+        "verified": true
+      },
+      {
+        "all_logged_ms": 4.262,
+        "audio_calls": 5,
+        "background": true,
+        "evidence": {
+          "match": 2,
+          "review": 1
+        },
+        "notices": [
+          {
+            "accepted": false,
+            "app_ok": true,
+            "at_ms": 37.25,
+            "kind": "match",
+            "persistent": true,
+            "phase": "reject",
+            "privacy_ok": true,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 48.185,
+            "kind": "match",
+            "persistent": true,
+            "phase": "recovery",
+            "privacy_ok": true,
+            "reply_ms": 48.306,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 58.802,
+            "kind": "match",
+            "persistent": true,
+            "phase": "repeat",
+            "privacy_ok": true,
+            "reply_ms": 58.925,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 68.618,
+            "kind": "match",
+            "persistent": true,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 68.699,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 69.668,
+            "kind": "review",
+            "persistent": false,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 1471.454,
+            "urgent": false
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 71.231,
+            "kind": "major",
+            "persistent": true,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 71.31,
+            "urgent": true
+          }
+        ],
+        "review_return_ms": 0.699,
+        "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+        "verified": true
+      },
+      {
+        "all_logged_ms": 3.571,
+        "audio_calls": 5,
+        "background": true,
+        "evidence": {
+          "match": 2,
+          "review": 1
+        },
+        "notices": [
+          {
+            "accepted": false,
+            "app_ok": true,
+            "at_ms": 38.381,
+            "kind": "match",
+            "persistent": true,
+            "phase": "reject",
+            "privacy_ok": true,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 47.276,
+            "kind": "match",
+            "persistent": true,
+            "phase": "recovery",
+            "privacy_ok": true,
+            "reply_ms": 47.364,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 55.802,
+            "kind": "match",
+            "persistent": true,
+            "phase": "repeat",
+            "privacy_ok": true,
+            "reply_ms": 55.89,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 67.984,
+            "kind": "major",
+            "persistent": true,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 68.079,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 68.55,
+            "kind": "review",
+            "persistent": false,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 1470.42,
+            "urgent": false
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 68.812,
+            "kind": "match",
+            "persistent": true,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 69.496,
+            "urgent": true
+          }
+        ],
+        "review_return_ms": 0.678,
+        "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+        "verified": true
+      },
+      {
+        "all_logged_ms": 3.561,
+        "audio_calls": 5,
+        "background": true,
+        "evidence": {
+          "match": 2,
+          "review": 1
+        },
+        "notices": [
+          {
+            "accepted": false,
+            "app_ok": true,
+            "at_ms": 37.933,
+            "kind": "match",
+            "persistent": true,
+            "phase": "reject",
+            "privacy_ok": true,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 46.906,
+            "kind": "match",
+            "persistent": true,
+            "phase": "recovery",
+            "privacy_ok": true,
+            "reply_ms": 47.019,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 56.707,
+            "kind": "match",
+            "persistent": true,
+            "phase": "repeat",
+            "privacy_ok": true,
+            "reply_ms": 56.805,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 66.56,
+            "kind": "review",
+            "persistent": false,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 1468.406,
+            "urgent": false
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 66.757,
+            "kind": "match",
+            "persistent": true,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 66.823,
+            "urgent": true
+          },
+          {
+            "accepted": true,
+            "app_ok": true,
+            "at_ms": 67.775,
+            "kind": "major",
+            "persistent": true,
+            "phase": "slow",
+            "privacy_ok": true,
+            "reply_ms": 67.888,
+            "urgent": true
+          }
+        ],
+        "review_return_ms": 0.722,
+        "software": "0e7cb585b4fb416edec60c6de414429cd8ff003f1dd7512507a12b16c3afdad1",
+        "verified": true
+      }
+    ],
+    "median_return_ms": 0.722,
+    "median_all_logged_ms": 3.809
+  }
+}

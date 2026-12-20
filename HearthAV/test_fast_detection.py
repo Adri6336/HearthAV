@@ -73,6 +73,7 @@ class LiveReview(unittest.TestCase):
         messages = [call.args[0] for call in direct.call_args_list]
         for argv in messages:
             self.assertIn("critical", argv)
+            self.assertEqual(argv[argv.index("-t")+1], "0")
             self.assertNotIn(self.path.name, str(argv))
         self.assertIn("HearthAV — Possible threat", messages[int(first)])
         major = messages[int(not first)]
