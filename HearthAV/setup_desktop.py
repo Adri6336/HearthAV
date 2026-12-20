@@ -3,6 +3,7 @@
 """Install, update or remove HearthAV for your desktop account."""
 import argparse
 import grp
+import io
 import json
 import pwd
 from dataclasses import dataclass
@@ -72,11 +73,17 @@ def family(info, atomic=False):
 
 
 def shortcut(steam_os):
-    if re.search(r'[%\x00-\x1f"\x60$\\:]', str(APP)):
+    # A legacy filesystem codec may represent valid UTF-8 bytes with
+    # surrogate escapes. The desktop entry must name those exact bytes.
+    try:
+        app = os.fsencode(APP).decode("utf-8")
+    except UnicodeError:
+        raise ValueError("Desktop shortcuts need a home folder name encoded in UTF-8.") from None
+    if re.search(r'[%\x00-\x1f"\x60$\\:]', app):
         raise ValueError("This home folder name cannot be used safely in a desktop shortcut.")
-    command = f'/usr/bin/python3 -IB "{APP}/steam.py"' if steam_os else f'"{APP}/hearthav" gui'
+    command = f'/usr/bin/python3 -IB "{app}/steam.py"' if steam_os else f'"{app}/hearthav" gui'
     return ("[Desktop Entry]\nType=Application\nName=HearthAV\nComment=Scan files and review warnings\n"
-            f"Exec={command}\nIcon={APP}/system/hearthav.svg\nTerminal=false\nCategories=System;Security;\n")
+            f"Exec={command}\nIcon={app}/system/hearthav.svg\nTerminal=false\nCategories=System;Security;\n")
 
 
 def personal_group(gid):
@@ -190,6 +197,20 @@ def approval_route(*, preview, graphical):
     return "Setup will request administrator approval."
 
 
+def dialog_text(text):
+    """Only escape characters a fallback dialog's argument encoding cannot carry."""
+    encoding = sys.getfilesystemencoding()
+    return text.encode(encoding, "backslashreplace").decode(encoding)
+
+
+def print_status(text, *, error=False):
+    # An imported guide may be writing to a legacy stream supplied by a caller.
+    stream = sys.stderr if error else sys.stdout
+    if isinstance(stream, io.TextIOWrapper):
+        text = text.encode(stream.encoding, "backslashreplace").decode(stream.encoding)
+    print(text, file=stream, flush=True)
+
+
 class Guide:
     def __init__(self, terminal):
         self.ui = None
@@ -199,9 +220,9 @@ class Guide:
 
     def message(self, text, *, action=None, error=False):
         self.finish()
-        print(text, file=sys.stderr if error else sys.stdout, flush=True)
+        print_status(text, error=error)
         if self.ui:
-            text = "\n".join(textwrap.fill(line, width=65) for line in text.splitlines())
+            text = "\n".join(textwrap.fill(line, width=65) for line in dialog_text(text).splitlines())
             if self.ui.endswith("zenity"):
                 args = ["--question" if action else "--error" if error else "--info",
                         "--no-markup", "--width=460", "--text", text]
@@ -244,9 +265,10 @@ class Guide:
                     "Remove HearthAV": "remove"}.get(result.stdout.strip())
 
     def step(self, text):
-        print(text, flush=True)
+        print_status(text)
         if not self.ui:
             return
+        text = dialog_text(text)
         if self.ui.endswith("zenity"):
             if not self.progress:
                 self.progress = subprocess.Popen([self.ui, "--progress", "--title=HearthAV setup",
@@ -448,6 +470,16 @@ def desktop_path():
     return Path.home()/"Desktop/HearthAV.desktop"
 
 
+def can_offer_icon():
+    """Only advertise the existing fixed destination. Recheck before writing."""
+    folder = desktop_path().parent
+    try:
+        check_folder(folder)
+        return folder.is_dir()
+    except (OSError, ValueError):
+        return False
+
+
 def option_identity(path, expected):
     check_folder(path.parent)
     info = path.lstat()
@@ -568,8 +600,9 @@ def change_icon(enable, steam_os):
     icon = desktop_path()
     if enable:
         check_folder(icon.parent)
-        with icon.open("x") as out:
-            out.write(shortcut(steam_os))
+        contents = shortcut(steam_os).encode("utf-8")
+        with icon.open("xb") as out:
+            out.write(contents)
         icon.chmod(0o700)
     else:
         current = icon_is_steam()
@@ -581,7 +614,7 @@ def change_icon(enable, steam_os):
 def publish(guide, work, app, steam_os, before, after):
     old = work/"previous"
     entry = work/"shortcut"
-    entry.write_text(shortcut(steam_os))
+    entry.write_bytes(shortcut(steam_os).encode("utf-8"))
     installed = installed_files()
     previous = guard.read_file(SHORTCUT, 16384) if SHORTCUT in installed else None
     published = None
@@ -770,7 +803,7 @@ def main(guide, args):
         raise ValueError("This computer or installer can’t run the unified core. Use the complete x86-64 "
                          "installer on a supported system, or choose --scanner-only.")
     steam_os = kind == "steam"
-    can_pin = desktop_path().parent.is_dir()
+    can_pin = can_offer_icon()
     graphical = getattr(guide, "wizard", False) is True
     advice = "\n".join(portable.runtime_advice(portable.runtime_snapshot())) or None
     if graphical:
@@ -802,7 +835,9 @@ def main(guide, args):
     if advice:
         text += "\n\n" + advice
     if args.check:
-        print(text + "\n\nPreview only. No changes made. Package availability and the scanner still need testing.")
+        text += ("\nThe optional setup shortcut uses ~/Desktop/HearthAV.desktop." if can_pin else
+                 "\nThe optional shortcut needs an existing ~/Desktop folder you control.")
+        print_status(text + "\n\nPreview only. No changes made. Package availability and the scanner still need testing.")
         return
     if installed:
         text += "\n\nClose HearthAV first. Setup keeps your history and quarantine."
@@ -813,7 +848,7 @@ def main(guide, args):
     if not graphical and not guide.message(text, action="Update HearthAV" if installed else "Install HearthAV"):
         return
     install(guide, kind, plans, before, options)
-    success = "The scanner passed its test. Choose Quick scan to check your usual folders."
+    success = "The scanner passed its test. Try Quick scan or choose Scan a folder for a specific location."
     if options.unified:
         import core_alerts
         status = core_alerts.current_status()
@@ -846,6 +881,8 @@ def execute(guide, args):
 
 
 if __name__ == "__main__":
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="backslashreplace")
     os.umask(0o077)
     os.environ["PATH"] = PATH
     parser = argparse.ArgumentParser(description=__doc__)

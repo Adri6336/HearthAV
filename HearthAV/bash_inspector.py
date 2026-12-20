@@ -576,10 +576,14 @@ def preview_startup(app, enabled):
     """Manage only our own fixed desktop entry in the per-user preview."""
     import events
     entry = Path.home() / ".config/autostart/hearthav-bash-inspector.desktop"
-    contents = ('[Desktop Entry]\nType=Application\nName=HearthAV Bash inspector\n'
-                f'Exec=/usr/bin/python3 -IB "{app}/bash_inspector.py"\nTerminal=false\n')
-    if re.search(r'[%\x00-\x1f"`$\\]', str(app)):
+    try:
+        path = os.fsencode(app).decode("utf-8")
+    except UnicodeError:
+        raise ValueError("The startup entry needs a home folder name encoded in UTF-8.") from None
+    if re.search(r'[%\x00-\x1f"`$\\]', path):
         raise ValueError("Unsupported desktop path")
+    contents = ('[Desktop Entry]\nType=Application\nName=HearthAV Bash inspector\n'
+                f'Exec=/usr/bin/python3 -IB "{path}/bash_inspector.py"\nTerminal=false\n').encode("utf-8")
     if not enabled and not os.path.lexists(entry):
         return
     for parent in (entry.parent.parent, entry.parent):
@@ -587,13 +591,13 @@ def preview_startup(app, enabled):
             raise ValueError("Check permissions on the autostart folder.")
     if os.path.lexists(entry):
         if (entry.is_symlink() or not entry.is_file() or entry.stat().st_uid != os.getuid()
-                or entry.stat().st_size > 4096 or entry.read_text() != contents):
+                or entry.stat().st_size > 4096 or entry.read_bytes() != contents):
             raise ValueError("Unexpected file in place of the Bash inspector startup entry.")
         if not enabled:
             entry.unlink()
     elif enabled:
         entry.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with entry.open("x") as out:
+        with entry.open("xb") as out:
             out.write(contents)
 
 

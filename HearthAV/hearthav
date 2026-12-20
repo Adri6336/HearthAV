@@ -55,6 +55,10 @@ def show_status():
             boot_ready = False
     if d.get("learning_paused"):
         print("Learning paused · Activity reports are incomplete.")
+    if d["active"] and d.get("xdg_changed"):
+        print("Folder locations changed · The monitor still uses its earlier folder list.")
+        print("Scan new folders manually. Review the change before restarting the monitor or ask your administrator.")
+        boot_ready = False
     if d.get("counts", {}).get("unknown"):
         print("Incomplete file inspections ·", d["counts"]["unknown"], "· Review Activity before opening these files.")
     policy = audit.downloads_policy()
@@ -151,8 +155,8 @@ def show_status():
               "files ·", int(web.get("gaps", 0)), "gaps")
         if web.get("state") == "partial" or web.get("gaps"):
             boot_ready = False
-    print("File monitoring", ", ".join(s.safe(p) for p in d.get("folders", [])))
-    print("Bulk changes only", ", ".join(s.safe(p) for p in d.get("bulk", [])))
+    print("File check targets", ", ".join(s.safe(p) for p in d.get("folders", [])) or "No folders reported")
+    print("Bulk-change targets", ", ".join(s.safe(p) for p in d.get("bulk", [])) or "No folders reported")
     print(f"{d['watches']:,} directory watches · {d['startup']} startup entries"
           f" · {d['checked_processes']} visible processes")
     counts = d["counts"]

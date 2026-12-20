@@ -361,7 +361,8 @@ class Window(Gtk.Window):
         actions = box(True, 8, pad=13)
         frame.pack_start(actions, True, True, 0)
         for title, description, icon, callback in (
-            ("Quick scan", "Downloads, Desktop and local programs", "system-search", lambda *_: self.start("scan")),
+            ("Quick scan", "Available download and desktop folders, plus ~/.local/bin",
+             "system-search", lambda *_: self.start("scan")),
             ("Scan a file…", "Choose one file to check before opening", "text-x-generic", lambda *_: self.pick(False)),
             ("Scan a folder…", "Choose a folder and its subfolders", "folder", lambda *_: self.pick(True)),
         ):
@@ -405,7 +406,8 @@ class Window(Gtk.Window):
         self.stack.add_named(scroll(page), "Quick guide")
         put(page, label("Quick guide", role="heading"))
         for title, advice, action, handler in (
-            ("Where do I start?", "Choose Quick scan to check common download locations and local programs. "
+            ("Where do I start?", "Quick scan checks available download and desktop folders, plus ~/.local/bin. "
+             "It skips a folder mapped to your entire home or the filesystem root. "
              "Use Scan a folder for Documents or another location. Large or locked files can be checked only in part. "
              "A home scan can trigger file traps. Review monitor alerts even if no files are flagged.",
              "Choose a scan", lambda *_: self.show_page("Overview")),
@@ -1729,6 +1731,7 @@ class Window(Gtk.Window):
             advice = "You can still run a scan."
         quiet = False
         trap_gap = guard.intrusion_trap_gap(d)
+        folders_changed = d["active"] and d.get("xdg_changed")
         if d["active"]:
             scope = "HearthAV is checking common folders for changes."
             advice = ("Closing this window stops background checks." if self.watcher else
@@ -1761,6 +1764,11 @@ class Window(Gtk.Window):
             elif trap_gap:
                 title = "Intrusion trap coverage incomplete"
                 advice = "File scanning continues. Check Activity and open Advanced for details."
+            elif folders_changed:
+                title = "Folder locations changed"
+                scope = "Background checks still use the earlier folder list shown in Advanced."
+                advice = ("Scan new folders manually. Review the change before restarting the monitor "
+                          "or ask your administrator.")
             else:
                 title = (
                     "Checking files in the background"
@@ -1837,7 +1845,7 @@ class Window(Gtk.Window):
                                 and d.get("audit", {}).get("valid") is not False))
         watching = (self.watcher and not self.stopping and d.get("active")
                     and d.get("pid") == self.watcher.pid and d.get("phase") == "Monitoring")
-        if (watching and not self.watch_ready and d.get("engine") and not trap_gap and not major
+        if (watching and not self.watch_ready and d.get("engine") and not trap_gap and not major and not folders_changed
                 and current_definitions(d.get("db_time"))):
             self.watch_ready = True
             voices.play("activate")
@@ -1884,9 +1892,10 @@ class Window(Gtk.Window):
         self.scope.set_text(
             (f"ClamAV {d['engine']}   ·   {d['signatures']:,} signatures   ·   Threat list dated "
              f"{events.format_time(d['db_time'])}\n" if d.get("engine") and d["active"] else "")
-            + "File checks    "
+            + ("Folder locations changed. These are the earlier targets.\n" if folders_changed else "")
+            + "File check targets    "
             + (", ".join(safe(path) for path in d.get("folders", [])) or "No report")
-            + "\nBulk changes    "
+            + "\nBulk-change targets    "
             + (", ".join(safe(path) for path in d.get("bulk", [])) or "No report")
             + f"\n{d.get('startup',0)} startup entries    ·    {counts.get('limit',0)} scan limits    ·    {counts.get('error',0)} errors"
             + f"\nBrowser extensions    {safe(browser.get('state', 'unknown'))}    ·    "
