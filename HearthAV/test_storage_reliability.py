@@ -218,6 +218,19 @@ class ManualScan(Storage):
             with self.subTest(phase=phase, age=age), patch.object(response, "manual_headroom", return_value=available):
                 self.assertEqual(self.cli(self.path), 1)
 
+    def test_memory_estimate_includes_a_database_still_loading(self):
+        import response
+        gib = 1024**3
+        events.prepare()
+        for phase, minimum in (("Loading signatures", 2 * gib), ("Monitoring", gib)):
+            events.save("status.json", {"pid": os.getpid(), "updated": time.time(), "phase": phase})
+            with self.subTest(phase=phase), patch.object(response, "manual_headroom") as estimate:
+                estimate.return_value = minimum - 1
+                with self.assertRaisesRegex(RuntimeError, "memory"):
+                    scanner.check_manual_memory()
+                estimate.return_value = minimum
+                scanner.check_manual_memory()
+
     def test_history_cannot_open_or_record_start(self):
         for action in ("history_baseline", "scan_started"):
             with self.subTest(action=action), self.fail_records(action):

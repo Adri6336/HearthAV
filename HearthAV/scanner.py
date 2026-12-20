@@ -1147,17 +1147,21 @@ def inspect_file(path, engine, observer=None, *, deep=True, triage=None):
 
 
 LOW_SCAN_MEMORY = ("Not enough memory for another scanner. This check didn’t start. "
-                   "Free some memory or raise the memory limit, then try again.")
+                   "Wait for background checks to finish loading or free some memory, then try again.")
 
 
 def check_manual_memory():
     """Avoid displacing an active monitor with a second signature database."""
     import events
     status = events.monitor_status()
-    if status["active"] and status.get("phase") in ("Loading signatures", "Monitoring"):
+    phase = status.get("phase")
+    if status["active"] and phase in ("Loading signatures", "Monitoring"):
         import response
         available = response.manual_headroom()
-        if available is not None and available < 1024**3:
+        # At first publication most of the monitor's database may still
+        # be absent from both MemAvailable and cgroup accounting.
+        needed = (2 if phase == "Loading signatures" else 1) * 1024**3
+        if available is not None and available < needed:
             raise RuntimeError(LOW_SCAN_MEMORY)
 
 
