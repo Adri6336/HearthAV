@@ -65,6 +65,7 @@ pub struct WallStats {
 pub(super) struct Wall {
     ring: RingBuffer<'static>,
     pub(super) interfaces: Interfaces,
+    pub(super) actor_probe: super::wall_actor::ActorProbe,
     receiver: Receiver<Option<WallSample>>,
     pub(super) mode: WallMode,
     revision: u32,
@@ -91,6 +92,7 @@ impl Wall {
             receiver,
             mode: WallMode::Off,
             interfaces: Interfaces::new(obj),
+            actor_probe: super::wall_actor::ActorProbe::default(),
             revision: 0,
             valid_after: 0,
             rejected: 0,
