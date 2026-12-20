@@ -87,9 +87,10 @@ class Plans(unittest.TestCase):
 
     def test_preflight_matrix_with_simulated_managers_and_kernel(self):
         with patch.object(setup.platform, "freedesktop_os_release") as release, patch.object(
-                setup.platform, "machine", return_value="x86_64"), patch.object(setup.ctypes, "CDLL") as libc, \
+                setup.platform, "machine", return_value="x86_64"), patch("ctypes.CDLL") as libc, \
                 patch.object(setup.guard, "managed_generation", return_value=None), patch.object(
                 setup.os.path, "lexists", return_value=False), patch.object(Path, "exists", return_value=False), \
+                patch.object(setup.os, "access", return_value=True), \
                 patch.object(Path, "is_dir", return_value=True), patch.object(Path, "is_file", return_value=False), \
                 patch.object(setup.subprocess, "run", side_effect=AssertionError("No package manager calls")):
             cases = (("ubuntu", "apt", "/usr/bin/apt-get"), ("debian", "apt", "/usr/bin/apt-get"),
@@ -358,6 +359,10 @@ class Install(unittest.TestCase):
                         patch.multiple(setup, APP=self.app, SHORTCUT=self.entry),
                         patch.object(steam, "DATABASE", self.app.parent/"hearthav-definitions"),
                         patch.object(setup, "preflight", return_value=("apt", "Test Linux")),
+                        patch.object(setup.portable, "runtime_snapshot",
+                                     return_value=dict(proc_self_fd=True, seccomp_mode=2, memory={
+                                         "available_mib": 4096, "visible_cgroup_max_mib": None})),
+                        patch.object(setup, "executable", return_value=True),
                         patch.object(setup, "current_options", return_value=setup.Options()),
                         patch.object(setup, "supported", return_value=False),
                         patch.object(setup, "native_plan", return_value=([], [])),

@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Install, update or remove HearthAV for your desktop account."""
 import argparse
-import ctypes
 import grp
 import json
 import pwd
@@ -13,7 +12,6 @@ from pathlib import Path
 import platform
 import re
 import shutil
-import sqlite3
 import stat
 import subprocess
 import sys
@@ -143,6 +141,13 @@ def existing():
     return bool(installed_files())
 
 
+def executable(path):
+    try:
+        return Path(path).is_file() and os.access(path, os.X_OK)
+    except OSError:
+        return False
+
+
 def preflight():
     info = platform.freedesktop_os_release()
     kind = family(info, Path("/run/ostree-booted").exists())
@@ -151,23 +156,38 @@ def preflight():
             ("/usr/lib/hearthav", "/usr/bin/hearthav", Path.home()/".local/lib/hearthav")):
         raise ValueError(f"Another HearthAV installation is already on {name}. "
                          "Keep using that copy or ask its administrator.")
-    if platform.machine() not in DEBIAN_ARCHES or sqlite3.sqlite_version_info < (3, 35):
-        raise ValueError("This computer needs a supported 64-bit processor and SQLite 3.35 or later.")
-    # landlock_create_ruleset(NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)
-    if ctypes.CDLL(None).syscall(444, 0, 0, 1) < 3:
-        raise ValueError("The scanner needs a newer Linux security feature (Landlock 3). Update Linux and restart.")
+    if problem := portable.platform_problem(portable.scanner_platform()):
+        raise ValueError(problem)
     shortcut(kind == "steam")
     if kind == "steam":
         check_folder(steam.DATABASE)
-        if not Path(steam.PODMAN).is_file():
+        if not executable(steam.PODMAN):
             raise ValueError("SteamOS needs Podman. Update SteamOS, restart and switch to Desktop Mode.")
     else:
         manager = "/usr/bin/apt-get" if kind == "apt" else "/usr/bin/dnf"
-        if not Path(manager).is_file() or not Path("/run/systemd/system").is_dir():
-            raise ValueError("Setup needs the desktop edition with its normal software manager and systemd.")
+        if not executable(manager) or not Path("/run/systemd/system").is_dir():
+            raise ValueError(f"Setup needs a systemd desktop and a working software manager at {manager}.")
         if Path("/etc/cron.d/clamav-freshclam").exists():
             raise ValueError("This computer already has a custom update schedule. Ask its administrator for help.")
     return kind, name
+
+
+def approval_route(*, preview, graphical):
+    """Check only the actual helpers. A file cannot establish administrator consent."""
+    terminal = executable("/usr/bin/sudo")
+    window = executable("/usr/bin/pkexec")
+    if not terminal and not window:
+        raise ValueError("Administrator approval is needed. Ask your administrator to check sudo or pkexec.")
+    if not preview:
+        if graphical and not window:
+            raise ValueError("Graphical approval needs pkexec. Run setup in a terminal with --terminal.")
+        if not graphical and not terminal:
+            raise ValueError("Terminal approval needs sudo. Open graphical setup or ask your administrator.")
+    if not window:
+        return "Administrator approval needs sudo. Run setup in a terminal with --terminal."
+    if not terminal:
+        return "Administrator approval needs pkexec. Use graphical setup."
+    return "Setup will request administrator approval."
 
 
 class Guide:
@@ -749,8 +769,10 @@ def main(guide, args):
     steam_os = kind == "steam"
     can_pin = desktop_path().parent.is_dir()
     graphical = getattr(guide, "wizard", False) is True
+    advice = "\n".join(portable.runtime_advice(portable.runtime_snapshot())) or None
     if graphical:
-        if not guide.configure(name, steam_os, available, options, can_pin, installed, before.unified):
+        if not guide.configure(name, steam_os, available, options, can_pin, installed, before.unified,
+                               advice=advice):
             return
     elif guide.ui and available:
         selected = guide.edition(options)
@@ -764,23 +786,23 @@ def main(guide, args):
     else:
         packages, plans = native_plan(kind, options.unified)
         details = ("Unified core and file scanner." if options.unified else "File scanner only.")
-        details += (" Background checks start at sign-in." if options.watch else " Background checks are off.")
-        details += " FreshClam automatically updates the list of known threats."
+        details += (" Setup will request background checks at sign-in." if options.watch else " Background checks are off.")
+        details += " Setup will check FreshClam for automatic threat updates."
         if before.unified and not options.unified:
             details += " Setup will remove the unified core and any HearthAV firewall rules."
         if plans or before.unified or options.unified:
-            details += "\nLinux will ask for administrator approval."
+            details += "\n" + approval_route(preview=args.check, graphical=bool(guide.ui))
         if packages:
             details += "\nSoftware to install, plus any required extras\n" + ", ".join(packages) + "."
     text = (f"HearthAV {guard.RELEASE} preview for {name}\n\nUse this preview only on a test computer you can reset. "
             "It adds HearthAV to your applications menu for this account.\n\n" + details)
+    if advice:
+        text += "\n\n" + advice
     if args.check:
-        print(text + "\n\nPreview only. No changes made.")
+        print(text + "\n\nPreview only. No changes made. Package availability and the scanner still need testing.")
         return
     if installed:
         text += "\n\nClose HearthAV first. Setup keeps your history and quarantine."
-    if (plans or before.unified or options.unified) and guide.ui and not Path("/usr/bin/pkexec").is_file():
-        raise ValueError("Administrator prompts are unavailable. Run setup in a terminal with --terminal.")
     if options.desktop:
         check_folder(desktop_path().parent)
     if options.watch:
@@ -838,9 +860,10 @@ if __name__ == "__main__":
     if not (args.terminal or args.check) and (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
         try:
             import setup_ui
-        except (ImportError, ValueError):
+            available = setup_ui.Gtk.init_check()[0]
+        except (ImportError, ValueError, OSError, RuntimeError):
             pass
         else:
-            if setup_ui.Gtk.init_check()[0]:
+            if available:
                 sys.exit(setup_ui.launch(execute, args))
     sys.exit(execute(guide, args))

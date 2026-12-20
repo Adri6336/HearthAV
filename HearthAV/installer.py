@@ -15,6 +15,8 @@ import time
 
 if os.geteuid() == 0 or os.getuid() != os.geteuid():
     raise SystemExit("Run the installer under your normal desktop account, without sudo.")
+if sys.version_info < (3, 10):
+    raise SystemExit("The system installer needs Python 3.10 or newer.")
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import guard
@@ -94,6 +96,17 @@ def staged_install(blob):
 
 
 def dependencies():
+    import portable
+
+    info = portable.scanner_platform()
+    if problem := portable.platform_problem(info, require_probe=False):
+        raise ValueError(problem)
+    # A restricted caller may differ from the boot service. Preserve its
+    # own startup checks when only the ABI query was inconclusive.
+    if info["landlock_abi"] is None:
+        print(portable.UNCONFIRMED_ABI, file=sys.stderr)
+    for advice in portable.runtime_advice(portable.runtime_snapshot()):
+        print(advice, file=sys.stderr)
     require(run("/usr/bin/dpkg", "--print-architecture") == package.ARCH, "Requires a matching native package.")
     missing = []
     for name, version in package.DEPENDENCIES.items():
