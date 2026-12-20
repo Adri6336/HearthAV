@@ -9,6 +9,7 @@ provide a JSON array of path hashes from the frozen trial's finding rows.
 No paths, file contents, or dynamic diagnostic text are reported.
 """
 import argparse
+from bisect import bisect_right
 import codecs
 from collections import Counter
 import hashlib
@@ -184,6 +185,61 @@ def measure(scanner, home, entries, order, fields):
               retained_kib=idle["RssAnon"] - quiet["RssAnon"], largest_post_file_kib=largest)
 
 
+def survey(scanner, home, entries, fields):
+    """Measure a fixed ordinary scan in order. Only the parent reads procfs."""
+    expected = dict(bytes=1247964204, checked=30628, clean=29001, empty=1435, files=30633,
+                    inaccessible=5, incomplete=125, limit=125, match=0, review=67, error=0)
+    totals = Counter(dict.fromkeys(expected, 0))
+    before = scanner.database_stamp()
+    started = time.monotonic()
+    with scanner.Engine() as engine:
+        info = dict(engine.info)
+        require(scanner.current_definitions(info["db_time"]) and info["landlock"] >= 3,
+                "Expected a current confined worker")
+        write(**fields, kind="worker", ready=snapshot(engine.proc), engine=info,
+              seconds=round(time.monotonic()-started, 3))
+        controls(scanner, engine, home)
+        quiet = snapshot(engine.proc)
+        scan = time.monotonic()
+        bands = [0] * 5
+        first_growth = None
+        for ordinal, (path, st, _) in enumerate(entries, 1):
+            totals["files"] += 1
+            totals["bytes"] += st.st_size
+            totals["empty"] += int(not st.st_size)
+            bands[bisect_right((1, 2 << 20, 8 << 20, 32 << 20), st.st_size)] += 1
+            try:
+                hits, _, tag = scanner.inspect_file(path, engine)
+            except PermissionError:
+                totals["inaccessible"] += 1
+            else:
+                require(scanner.stamp(st) == tag, "Changed file")
+                levels = {key for key, _ in hits}
+                require(levels <= {"match", "review", "error", "limit"}, "Unknown verdict")
+                totals["checked"] += 1
+                totals.update(levels)
+                totals["incomplete"] += int(scanner.incomplete(hits))
+                totals["clean"] += int(not hits and st.st_size > 0)
+            if ordinal % 50 == 0 or ordinal == len(entries):
+                now = snapshot(engine.proc)
+                if first_growth is None and now["VmHWM"] >= quiet["VmHWM"] + 128 * 1024:
+                    first_growth = ordinal
+                write(**fields, kind="window", ordinal=ordinal, bands=bands, worker=now,
+                      scan_s=round(time.monotonic()-scan, 3))
+                bands = [0] * 5
+        seconds = time.monotonic() - scan
+        controls(scanner, engine, home)
+        immediate = snapshot(engine.proc)
+        time.sleep(60)
+        idle = snapshot(engine.proc)
+        controls(scanner, engine, home)
+        require(engine.db == before == scanner.database_stamp() and engine.info == info, "Definition change")
+        require(dict(totals) == expected, "Outcome totals changed from frozen discovery scan")
+        write(**fields, kind="end", before=quiet, immediate=immediate, idle=idle, totals=totals,
+              controls_passed=9, first_hwm_128_mib=first_growth, scan_s=round(seconds, 3),
+              retained_kib=idle["RssAnon"] - quiet["RssAnon"])
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--disposable-guest", action="store_true", required=True)
@@ -191,7 +247,10 @@ def main():
     task = p.add_mutually_exclusive_group(required=True)
     task.add_argument("--limits", type=Path)
     task.add_argument("--memory", choices=("ascending", "descending"))
+    task.add_argument("--survey", action="store_true")
     args = p.parse_args()
+    if args.survey and args.arm != "candidate":
+        p.error("The reference survey applies to the frozen candidate only")
     require(os.getuid() == os.geteuid() != 0 and os.uname().nodename == "hearth-rescueqa"
             and subprocess.check_output(["systemd-detect-virt", "--vm"]).strip() == b"kvm",
             "Run in the dedicated guest")
@@ -217,6 +276,8 @@ def main():
         fields = dict(arm=args.arm, manifest=manifest)
         if args.limits:
             diagnostics(scanner, entries, set(data), fields)
+        elif args.survey:
+            survey(scanner, home, entries, fields)
         else:
             measure(scanner, home, entries, args.memory, fields)
 
