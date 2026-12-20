@@ -1,0 +1,37 @@
+# Quarantine and restore after process interruption
+
+Start with `bcb1aac7c82b4d0178eb9e678bceb16facef7880` on `codex/hearth-vault-restart`. This extends the [original vault safety checks](hearth-blue.md) and [storage interruption review](hearth-storage.md). Both exercised Python exception handling. Immediate process exit omits exception cleanup, final logging, explicit database rollback and descriptor cleanup in Python. This review covers the state visible through a fresh process on a running Linux kernel. Power failure, drive durability, reboot and physical media recovery require separate evidence.
+
+## Registered method
+
+Use a separate owner-only temporary home for each trial and one harmless synthetic text note. The file's initial mode is 0750, a deliberate permission marker on inert text. Never execute the note. Preserve its identity, owner, group, link count, modification time and bytes. Exercise the ordinary local home path only. Replace the managed-policy, independent checkpoint and external-vault lookups with a local unmanaged fixture. Keep the real SQLite activity chain, file identity and digest checks, no-overwrite rename, fsync calls, metadata and transaction boundaries. Do not send signals or launch services, a scanner or a responder.
+
+Each actor process calls `os._exit(86)` only at the selected stage. Intercept calls at the application boundary and require the expected exit code. Start each restore trial with a completed local quarantine before arming the chosen stop. Open a second interpreter with only that trial's private home and read the activity prefix, proof rows, published inventory and filesystem. Require a valid verified history and exactly one surviving file at its expected location. No observation or restart may authorize a file operation, discard evidence, infer success from a request, or cause automatic cleanup. Separately exercise explicit manual recovery only on known disposable files with a visible, verified payload. Do not change the trust, identity, policy, destination or integrity requirements.
+
+The table gives expected observations before running the trials. “Prepared” is a committed preparation record and matching pending proof. “Held” is a committed quarantine record and matching final proof. A restore request retains that final proof until the restore transaction commits. A stage inside a transaction must not publish the uncommitted record or binding. Permissions are octal.
+
+| ID | Exit boundary | Location and mode | Last manual activity | Proof |
+| --- | --- | --- | --- | --- |
+| Q1 | Quarantine request committed, before file preparation | Original 0750 | quarantine_requested | None |
+| Q2 | Private metadata and parent directories synced and checked | Original 0750 | quarantine_requested | None |
+| Q3 | Preparation row and proof inserted, before commit | Original 0750 | quarantine_requested | None |
+| Q4 | Preparation committed, immediately before rename | Original 0750 | quarantine_prepared | Prepared |
+| Q5 | Immediately after successful rename, before post-move checks | Payload 0750 | quarantine_prepared | Prepared |
+| Q6 | Permission change and file sync complete | Payload 0400 | quarantine_prepared | Prepared |
+| Q7 | Parent directories synced and moved file verified | Payload 0400 | quarantine_prepared | Prepared |
+| Q8 | Quarantine row and final proof staged, before commit | Payload 0400 | quarantine_prepared | Prepared |
+| Q9 | Quarantine committed, before returning its ID | Payload 0400 | quarantined | Held |
+| R1 | Restore request committed, before proof lookup | Payload 0400 | restore_requested | Held |
+| R2 | Immediately before accepted restore rename | Payload 0400 | restore_requested | Held |
+| R3 | Immediately after successful rename, before post-move checks | Original 0400 | restore_requested | Held |
+| R4 | Permission change and file sync complete | Original 0750 | restore_requested | Held |
+| R5 | Parent directories synced and moved file verified | Original 0750 | restore_requested | Held |
+| R6 | Restore row and proof removal staged, before commit | Original 0750 | restore_requested | Held |
+| R7 | Restore committed, before private metadata cleanup | Original 0750 | restored | None |
+| R8 | Empty record cleanup finished, before returning the path | Original 0750 | restored | None |
+
+## Reporting hypotheses and acceptance
+
+1. A move can complete before the permission change or final history entry. A prepared payload may consequently retain the original permissions. The private directory still limits access. The user should know that file permissions and operation completion remain uncertain.
+2. An interrupted restore can leave a read-only file at its original path. A metadata record without a payload might also be a preparation, an operation still in progress or a committed restore awaiting cleanup. Keep such records out of the restore choices. Do not infer location, identity, safety or successful completion from an absent payload.
+3. A prior preparation or a retained record must not obstruct explicit recovery of another eligible item. Recheck the healthy, no-record case, mixed inventory, active operations and interrupted records without granting a new action or exposing filenames through status warnings. Treat any public-facing ambiguity as a finding before proposing changes. Keep diagnostics bounded.
