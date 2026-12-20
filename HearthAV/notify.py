@@ -17,7 +17,7 @@ import stat
 import subprocess
 import tempfile
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager, suppress
 
 STATE = Path.home()/".local/state/hearthav"
 GUARD = Path("/run/hearthav-guard/health.json")
@@ -49,7 +49,9 @@ def send(critical, title, message):
         print("<2>"+title, flush=True)
     cue = {"Major intrusion alert": "intrusion", "Possible threat": "match",
            "Automatic response incomplete": "incomplete", "New security activity": "review",
-           "Response review finished": None}.get(title, "protection-lost" if critical else "advisory")
+           "Response review finished": None, "Earlier response review finished": None,
+           "Earlier automatic response incomplete": "incomplete"}.get(
+               title, "protection-lost" if critical else "advisory")
     if cue:
         voices.play(cue)
     options = ["-u", "critical", "-t", "0", "-i", "dialog-error"] if critical else ["-i", "security-high"]
@@ -102,18 +104,18 @@ def issues(health, status, now):
 
 def alarms(cursor, health, status, now):
     current = issues(health, status, now)
-    loading = current == LOADING
-    if loading:
+    # Defer only the expected startup warning. Independent incidents and
+    # system changes still need delivery. Neither state can authorize actions.
+    deferred = current == LOADING or (
+        current == "Activity verification failed" and health.get("unit_checks_pending") is True
+        and isinstance(status.get("audit"), dict)
+        and status["audit"].get("issue") == "checkpoint_unavailable"
+        and 0 <= uptime(status, now) < 25)
+    if deferred:
         current = ""
-    # The first monitor poll may precede the guard's first checkpoint.
-    # Only defer this one specific startup condition, never trust approvals for it.
-    if (current == "Activity verification failed" and health.get("unit_checks_pending") is True
-            and isinstance(status.get("audit"), dict)
-            and status["audit"].get("issue") == "checkpoint_unavailable"
-            and 0 <= uptime(status, now) < 25):
-        return
     incident = number(health.get("last_incident"), "time")
-    unseen = incident > number(cursor,"incident")
+    delivered = number(cursor, "incident")
+    unseen = incident > delivered
     if current or unseen:
         title = current or "Earlier protection failure"
         if unseen or cursor.get("title") != title or not 0 <= now-number(cursor, "alert") < INTERVAL:
@@ -122,14 +124,14 @@ def alarms(cursor, health, status, now):
                        "Inspect the guard journal with journalctl -u hearthav-guard.service. "
                        "Verify the installation before trusting the scanner.")
             if send(True, title, message):
-                cursor.update(incident=incident, title=title, alert=now)
-    elif not loading and guard.intrusion_trap_gap(status):
+                cursor.update(incident=max(incident, delivered), title=title, alert=now)
+    elif not deferred and guard.intrusion_trap_gap(status):
         # Advisory only. This does not change the authority to verify or act on a file.
         if ("trap_alert" not in cursor or not 0 <= now-number(cursor, "trap_alert") < INTERVAL):
             if send(False, "Intrusion trap coverage incomplete",
                     "Check Activity and the intrusion trap report in Advanced. File scanning is separate."):
                 cursor["trap_alert"] = now
-    elif not loading:
+    elif not deferred:
         cursor.pop("trap_alert", None)
         previous = cursor.pop("title", None)
         if previous and status.get("engine") and guard.readiness(health) == "ready":
@@ -144,7 +146,8 @@ def alarms(cursor, health, status, now):
         if critical > number(cursor, "platform_critical"):
             if send(True, "Review system integrity",
                     "A privileged file, boot, firmware or kernel check changed. Inspect the HearthAV guard journal."):
-                cursor.update(platform_critical=critical, platform_event=critical)
+                cursor.update(platform_critical=critical,
+                              platform_event=max(critical, number(cursor, "platform_event")))
         elif event > number(cursor, "platform_event"):
             if send(False, "Review kernel indicators",
                     "Check recent drivers and updates against the HearthAV guard journal."):
@@ -153,7 +156,7 @@ def alarms(cursor, health, status, now):
     if sensitive > number(cursor, "sensitive"):
         if send(True, "Sensitive system configuration changed",
                 "Check journalctl -u hearthav-guard.service for changes. Verify any recent system updates."):
-            cursor.update(sensitive=sensitive, change=sensitive)
+            cursor.update(sensitive=sensitive, change=max(sensitive, number(cursor, "change")))
         else:
             return
     changed = number(health, "last_change")
@@ -224,53 +227,100 @@ def review_action():
     return True
 
 
-def findings(cursor, *, verified=True):
-    dbpath = STATE/"history.sqlite"
-    for suffix in ("", "-wal", "-shm", "-journal"):
-        try:
-            info = dbpath.with_name(dbpath.name + suffix).lstat()
-        except FileNotFoundError:
-            if suffix:
-                continue
-            raise
-        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
-                info.st_uid != os.getuid() or info.st_mode & 0o077):
-            raise ValueError()
+def finding_categories(db, after, verified):
+    """Summarize one unread range in SQLite. Never copy paths or arbitrary labels to the desktop."""
+    from deception import SIGNALS
+    cols = {r[1] for r in db.execute("PRAGMA table_info(events)")}
+    approved = ""
+    if verified and "safety_key" in cols:
+        approvals = {r[1] for r in db.execute("PRAGMA table_info(approvals)")}
+        if {"key", "event_id"} <= approvals:
+            approved = " AND NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key)"
+    # Upgraded records retain a NULL rule. Only exact known messages stand in
+    # for a missing ID. An explicit ID always wins, including unfamiliar IDs.
+    rule = "e.rule_id" if "rule_id" in cols else "NULL"
+    labels = tuple(text for text, ident in SIGNALS.items() if ident == "deception.major")
+    legacy = ""
+    if "reason" in cols:
+        marks = ",".join("?" for _ in labels)
+        legacy = f" OR ({rule} IS NULL AND level='match' AND e.reason IN ({marks}))"
+    else:
+        labels = ()
+    # At most four fixed strings can reach Python, even for a long backlog.
+    rows = db.execute(f"""SELECT DISTINCT CASE
+                       WHEN {rule}='deception.major'{legacy} THEN 'major'
+                       WHEN level='match' THEN 'match'
+                       WHEN level='review' THEN 'review'
+                       ELSE 'other' END
+                   FROM events e WHERE id>? AND level!='limit'{approved}""", (*labels, after))
+    return {row[0] for row in rows}
+
+
+def private_file(path):
+    info = path.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+            info.st_uid != os.getuid() or info.st_mode & 0o077):
+        raise ValueError("Expected a private history file")
+    return info
+
+
+def history_identity():
+    folder = STATE.lstat()
+    if not stat.S_ISDIR(folder.st_mode) or folder.st_uid != os.getuid() or folder.st_mode & 0o077:
+        raise ValueError("Expected a private history directory")
+    info = private_file(STATE / "history.sqlite")
+    # SQLite appends and checkpoints modify timestamps on an existing history.
+    # The file identity scopes progress only. It never establishes trust.
+    return [info.st_dev, info.st_ino]
+
+
+@contextmanager
+def history_snapshot():
+    dbpath = STATE / "history.sqlite"
+    identity = history_identity()
+    for suffix in ("-wal", "-shm", "-journal"):
+        with suppress(FileNotFoundError):
+            private_file(dbpath.with_name(dbpath.name + suffix))
     with closing(sqlite3.connect(dbpath.as_uri()+"?mode=ro", uri=True, timeout=1)) as db:
         db.execute("PRAGMA trusted_schema=OFF")
         db.execute("PRAGMA query_only=ON")
         db.execute("BEGIN")
+        yield db, identity
+        if identity != history_identity():
+            raise ValueError("History changed during read")
+
+
+def findings(cursor, *, verified=True):
+    previous = number(cursor, "event_id")
+    migrating = previous and "event_history" not in cursor
+    with history_snapshot() as (db, identity):
         last = db.execute("SELECT coalesce(max(id),0) FROM events").fetchone()[0]
-        after = number(cursor, "event_id")
+        after = previous if identity == cursor.get("event_history") else 0
         if after > last:
             raise ValueError()
-        if last == after:
+        if last == after and previous == after:
             return
-        cols = {r[1] for r in db.execute("PRAGMA table_info(events)")}
-        if "rule_id" in cols:
-            rows = db.execute("""SELECT DISTINCT level, rule_id FROM events e WHERE id>? AND level!='limit'
-                AND (? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key))""", (after, not verified)).fetchall()
-            levels = {r[0] for r in rows}
-            rules = {r[1] for r in rows}
-        else:
-            levels = {r[0] for r in db.execute("""SELECT DISTINCT level FROM events e WHERE id>? AND level!='limit'
-                AND (? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key))""", (after, not verified))}
-            rules = set()
-    major_trap = "deception.major" in rules
-    critical = "match" in levels or major_trap
-    if major_trap:
+        categories = finding_categories(db, after, verified)
+    critical = "match" in categories or "major" in categories
+    # An old numeric cursor cannot identify its database. Coalesce retained
+    # unresolved records into one labeled notice at the highest severity.
+    prefix = "Review retained and new activity after updating HearthAV. " if migrating else ""
+    if "major" in categories:
         from deception import MAJOR_NOTICE
-        if send(True, "Major intrusion alert", MAJOR_NOTICE):
-            cursor["event_id"] = last
-    elif MANAGED and verified and not critical and "review" in levels and review_notice():
-        cursor["event_id"] = last
-    elif not levels or send(critical, "Possible threat" if critical else "New security activity",
-                          "Keep the file closed. Open Activity to review the warning." if critical else
-                          "Open Activity in HearthAV to see what happened."):
-        cursor["event_id"] = last
+        delivered = send(True, "Major intrusion alert", prefix + MAJOR_NOTICE)
+    elif MANAGED and verified and not migrating and not critical and "review" in categories and review_notice():
+        delivered = True
+    else:
+        body = ("Keep the file closed. Open Activity to review the warning." if critical else
+                "Open Activity in HearthAV to see what happened.")
+        delivered = not categories or send(
+            critical, "Possible threat" if critical else "New security activity", prefix + body)
+    if delivered:
+        cursor.update(event_id=last, event_history=identity)
 
 
 job = None
+job_history = None
 job_deadline = 0
 MANAGED = Path(__file__).resolve() == Path("/usr/lib/hearthav/notify.py")
 ON_DEMAND = False
@@ -294,8 +344,11 @@ def launch(*, warm=False):
         env={"HOME":str(Path.home()), "PATH":"/usr/bin:/bin"})
 
 
-def completion(success):
-    if success:
+def completion(success, earlier=False):
+    if earlier:
+        send(not success, "Earlier response review finished" if success else "Earlier automatic response incomplete",
+             "This outcome concerns an earlier history. Check current Activity and quarantine separately.")
+    elif success:
         send(False, "Response review finished", "Check activity and quarantine in HearthAV.")
     else:
         send(True, "Automatic response incomplete", "Review detections and the local activity log.")
@@ -305,6 +358,7 @@ class WarmRelay:
     """Own one independent process. No request data crosses either private pipe."""
     def __init__(self):
         self.worker = None
+        self.worker_history = None
         self.opted_in = False
         self.waiting = self.retry_at = 0
         self.deadline = self.stopping = None
@@ -325,7 +379,7 @@ class WarmRelay:
             self.stopping = clock + STOP_GRACE
 
     def check(self, cursor, health, status, now):
-        """Return whether the warm path owns the queue, and any previous outcome."""
+        """Return queue ownership and any (success, earlier history) outcome."""
         protections = status.get("protections")
         enabled = bool(MANAGED and isinstance(protections, dict)
                        and protections.get("auto_quarantine") is True and status.get("engine")
@@ -337,6 +391,9 @@ class WarmRelay:
         worker = self.worker
         clock = time.monotonic()
         if worker is not None:
+            # The warm verifier keeps its original SQLite connection open.
+            # Retire it before issuing a wakeup for another history.
+            same_history = bool(status) and self.worker_history == cursor.get("response_history")
             if self.waiting:
                 try:
                     ack = os.read(worker.stdout.fileno(), 1)
@@ -345,11 +402,12 @@ class WarmRelay:
                 except OSError:
                     ack = b""
                 if ack in (b"0", b"1"):
-                    cursor["response_id"] = self.waiting
+                    if same_history:
+                        cursor["response_id"] = self.waiting
+                    finished = (ack == b"1", not same_history)
                     self.waiting = 0
                     self.deadline = None
                     self.idle_check = clock + 30
-                    finished = ack == b"1"
                 elif ack is not None or clock >= self.deadline:
                     worker.stdin.close()
             exited = worker.poll()
@@ -362,10 +420,10 @@ class WarmRelay:
                 self.retry_at = now if not enabled or exited == RELOAD else now + 60
                 if self.waiting:
                     self.waiting = 0
-                    finished = False
+                    finished = (False, not same_history)
                 # An unacknowledged ID remains eligible for a cold check.
                 worker = None
-            elif not enabled or worker.stdin.closed:
+            elif not enabled or not same_history or worker.stdin.closed:
                 self.retire(worker, clock)
             elif not self.waiting and clock >= self.idle_check:
                 report = load(STATE / "responder.json")
@@ -387,6 +445,7 @@ class WarmRelay:
             if guard.verify()["ok"]:
                 try:
                     self.worker = launch(warm=True)
+                    self.worker_history = cursor.get("response_history")
                     self.idle_check = clock + 130  # Full engine startup timeout plus one relay poll.
                     os.set_blocking(self.worker.stdin.fileno(), False)
                     os.set_blocking(self.worker.stdout.fileno(), False)
@@ -410,8 +469,48 @@ class WarmRelay:
 warm_relay = WarmRelay()
 
 
+def response_status(cursor, health, status, now):
+    """Scope queue progress separately from the success of desktop delivery."""
+    request = number(status, "request_id")
+    protections = status.get("protections")
+    if not isinstance(protections, dict):
+        protections = {}
+    auto = protections.get("auto_quarantine") is True
+    legacy = number(cursor, "response_id") and "response_history" not in cursor
+    if not request and not legacy and job is None and warm_relay.worker is None and not (MANAGED and auto):
+        return status
+    previous = cursor.get("response_history", cursor.get("event_history"))
+    try:
+        identity = history_identity()
+    except (OSError, ValueError):
+        # Never open a missing database by launching a verifier. A running
+        # worker must retire without advancing an unverifiable queue.
+        return {}
+    # An unbound numeric offset is ambiguous. Keep it on upgrade. A known
+    # replacement must independently demonstrate a current pending request.
+    if previous is not None and previous != identity and not legacy:
+        cursor.pop("response_id", None)
+    cursor["response_history"] = identity
+    if request <= number(cursor, "response_id"):
+        return status
+    if ((auto or protections.get("pause_process") is True) and status.get("engine")
+            and not status.get("xdg_changed") and not issues(health, status, now)
+            and guard.readiness(health) == "ready"):
+        try:
+            with history_snapshot() as (db, current):
+                # An indexed hint only. The verifier still checks freshness,
+                # consent, journal, scan evidence and the claim itself.
+                if current == identity and db.execute(
+                        """SELECT 1 FROM responses r JOIN events e ON e.id=r.event_id
+                           WHERE r.event_id=? AND r.claimed=0 AND e.level='match'""", (request,)).fetchone():
+                    return status
+        except (sqlite3.Error, OSError, TypeError, ValueError):
+            pass
+    return dict(status, request_id=0)
+
+
 def respond(cursor, health, status, now):
-    global job, job_deadline
+    global job, job_history, job_deadline
     previous = None
     if job is not None:
         if job.poll() is None:
@@ -419,8 +518,8 @@ def respond(cursor, health, status, now):
                 job.kill()
                 job_deadline = time.monotonic() + STOP_GRACE
             return
-        previous = job.returncode == 0
-        job = None
+        previous = (job.returncode == 0, not status or job_history != cursor.get("response_history"))
+        job = job_history = None
     try:
         owned, finished = warm_relay.check(cursor, health, status, now)
         if finished is not None:
@@ -430,12 +529,13 @@ def respond(cursor, health, status, now):
                 or guard.readiness(health)!="ready" or not guard.verify()["ok"]):
             return
         job = launch()
+        job_history = cursor.get("response_history")
         job_deadline = time.monotonic() + 210  # Request TTL plus the pause rescue window.
         cursor["response_id"] = request
     finally:
         # A slow desktop notification must not hold up a queued wakeup.
         if previous is not None:
-            completion(previous)
+            completion(*previous)
 
 
 def tick():
@@ -443,7 +543,7 @@ def tick():
     saved = load(CURSOR)
     cursor = dict(saved)
     health, status = guard.health(), load(STATE/"status.json")
-    respond(cursor,health,status,now)
+    respond(cursor, health, response_status(cursor, health, status, now), now)
     alarms(cursor, health, status, now)
     try:
         findings(cursor, verified=not issues(health, status, now))
@@ -454,8 +554,20 @@ def tick():
                 cursor["unreadable"] = now
     if cursor != saved:
         with tempfile.NamedTemporaryFile(mode="w", dir=STATE, delete=False) as f:
-            json.dump(cursor, f)
-        os.replace(f.name, CURSOR)
+            original = os.fstat(f.fileno())
+            try:
+                json.dump(cursor, f)
+                f.close()
+                if not os.path.samestat(original, os.lstat(f.name)):
+                    raise OSError("Relay cursor changed before publication")
+                os.replace(f.name, CURSOR)
+            except BaseException:
+                # Remove only our unpublished cursor. Preserve the previous
+                # progress and retry delivery after the next healthy poll.
+                with suppress(OSError):
+                    if os.path.samestat(original, os.lstat(f.name)):
+                        os.unlink(f.name)
+                raise
 
 
 def status_watch():
@@ -570,11 +682,15 @@ def login_grace():
         if warm_relay.worker is not None or job is not None:
             break
         status = load(STATE / "status.json")
-        cursor = load(CURSOR)
+        cursor = dict(load(CURSOR))
         if number(status, "request_id") > number(cursor, "response_id"):
             break
         now = int(time.time())
-        warm_relay.check(cursor, guard.health(), status, now)
+        health = guard.health()
+        status = response_status(cursor, health, status, now)
+        if number(status, "request_id") > number(cursor, "response_id"):
+            break
+        warm_relay.check(cursor, health, status, now)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return

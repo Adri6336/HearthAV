@@ -9,6 +9,7 @@ import runpy
 import signal
 import socket
 import sys
+import tempfile
 import time
 from types import SimpleNamespace
 import unittest
@@ -395,6 +396,12 @@ class Worker(unittest.TestCase):
 
 class Relay(unittest.TestCase):
     def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        state = Path(tmp.name)
+        (state / "history.sqlite").touch(mode=0o600)
+        mock(self, notify, "STATE", state)
+        mock(self, notify, "CURSOR", state / "relay.json")
         self.now = int(time.time())
         self.health = dict(healthy=True, checked_at=self.now, unit_checks_pending=False)
         self.status = dict(pid=12, updated=self.now, phase="Monitoring", db_time=self.now, engine=True,
@@ -414,11 +421,16 @@ class Relay(unittest.TestCase):
         mock(self, notify, "MANAGED", True)
         mock(self, notify, "send")
         mock(self, notify, "job", None)
+        mock(self, notify, "job_history", None)
         mock(self, notify, "warm_relay", notify.WarmRelay())
         self.verify = mock(self, guard, "verify", return_value={"ok": True})
 
     def step(self, request=0):
-        notify.respond(self.cursor, self.health, dict(self.status, request_id=request), self.now)
+        # Model tick's history binding while testing only the worker protocol.
+        cursor = dict(self.cursor, response_history=notify.history_identity())
+        notify.respond(cursor, self.health, dict(self.status, request_id=request), self.now)
+        cursor.pop("response_history")
+        self.cursor.update(cursor)
 
     def grace(self, *statuses):
         start = time.monotonic()
