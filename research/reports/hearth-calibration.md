@@ -170,3 +170,24 @@ read and a potentially ordinary inspection as confirmed reconnaissance.
 Use descriptions consistent with the observed operation. Retain historical
 messages as aliases, keep the alert IDs, levels and actions, and expose
 no target identifiers.
+
+### C4–C6 retests and C7 redundant work before optimization
+
+The new summary distinguishes a monitor with no observations, the
+configured sensitivity, the threshold used at the last observation,
+the last decision's score and whether it requested an emission.
+Historical score fields remain available. A simulated older active
+monitor also receives the explanation in the status CLI. The one-document
+review now describes one monitored file. A request to disconnect, run a
+full scan and use trusted offline recovery still accompanies a major
+alert. The five older messages resolve to their original rules.
+
+C7 concerns work in the routine single interactive document path. Spies
+observed calls to both distribution functions followed by a constant
+return value of (0.6, 0.5, False) that uses neither. A seven-round local
+process CPU diagnostic with 2,000 calls per round measured medians of
+15.96 microseconds at the original baseline and 6.49 microseconds after
+the numerical correction. Move only the existing constant-return branch.
+Require the same result for every covered case, no calls to either helper
+for that branch, and both calculations in the neighboring nonconstant
+case.
