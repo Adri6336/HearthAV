@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -535,15 +536,14 @@ class GuidedRecovery(unittest.TestCase):
             self.assertIn("coverage is incomplete", text)
 
     def test_wizard_does_not_announce_ready_when_coverage_is_uncertain(self):
-        try:
-            import setup_ui
-        except (ImportError, ValueError):
-            self.skipTest("GTK bindings unavailable")
-        with self.fixture(), patch.object(setup_ui, "label"), patch.object(setup_ui.voices, "play") as play:
+        libs = {"gi": Mock(), "gi.repository": Mock(), "alloy": Mock(), "voices": Mock()}
+        with self.fixture(), patch.dict(sys.modules, libs):
+            page = runpy.run_path(str(setup.ROOT / "setup_ui.py"))["Wizard"]
+            play = libs["voices"].play
             self.guide.wizard = self.guide.ui = True
             wizard = Mock()
             wizard.ask.side_effect = lambda draw: draw()
-            self.guide.message.side_effect = lambda *args, **kwargs: setup_ui.Wizard.message(wizard, *args, **kwargs)
+            self.guide.message.side_effect = lambda *args, **kwargs: page.message(wizard, *args, **kwargs)
             self.status["partial"] = True
             self.assertEqual(self.perform()[0], 0)
             play.assert_called_once_with("incomplete")
@@ -576,3 +576,37 @@ class GuidedRecovery(unittest.TestCase):
                 self.guide.message.side_effect = lambda *a, **k: k.get("action") != "Open HearthAV"
                 self.assertEqual(self.perform()[0], 0)
                 self.launch.assert_called_once()
+
+    def test_each_saved_combination_survives_an_interrupted_package_and_retry(self):
+        for kind in ("apt", "dnf", "dnf-el10"):
+            for mask in range(8):
+                prior = setup.Options(*(bool(mask & bit) for bit in (1, 2, 4)))
+                with self.subTest(kind=kind, prior=prior), self.fixture(kind, options=prior):
+                    self.missing = {"gcc"}
+                    self.failure = "packages"
+                    self.assertEqual(self.perform()[0], 1)
+                    self.previous_intact()
+                    self.failure = None
+                    code, text = self.perform()
+                    self.assertEqual(code, 0)
+                    self.assertNotIn("WARNING", text)
+                    self.assertEqual(setup.current_options(setup.existing()), prior)
+                    self.assertEqual(self.running, prior.watch)
+                    self.assertEqual(self.core, prior.unified)
+                    self.assertFalse(any("install" in command for command in self.commands))
+                    self.assertEqual("Background checks are running" in text, prior.watch)
+
+    def test_noninteractive_preview_and_unconfirmed_update_never_claim_commit(self):
+        with self.fixture(), patch.object(sys, "stdin", SimpleNamespace(isatty=lambda: False)):
+            self.missing = {"gcc"}
+            for check in (True, False):
+                with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
+                    code = setup.execute(setup.Guide(True), SimpleNamespace(
+                        check=check, remove=False, scanner_only=True))
+                text = out.getvalue() + err.getvalue()
+                self.assertEqual(code, 0 if check else 1)
+                self.assertIn("Preview only" if check else "Open a terminal", text)
+                self.assertIn("will turn off sign-in checks", text)
+                self.assertNotIn("HearthAV was installed", text)
+                self.assertFalse(self.commands)
+                self.previous_intact()
