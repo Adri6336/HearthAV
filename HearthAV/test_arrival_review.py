@@ -310,6 +310,66 @@ class Arrivals(unittest.TestCase):
         self.run_steps(steps)
         self.assertEqual(len(self.rows("queue_drained")), 1)
 
+    def test_unopened_notes_are_not_returned_inspections(self):
+        self.note("clean.txt")
+        self.replies[self.note("partial.txt")] = [("review", "Note to review"), ("limit", "Partial reply")]
+        self.replies[self.note("denied.txt")] = PermissionError("Permission denied")
+        self.replies[self.note("unavailable.txt")] = ValueError("Unavailable")
+        self.replies[self.note("moved.txt")] = FileNotFoundError("Moved")
+        expected = dict(checked=2, unchecked=2, vanished=1, unknown=3, error=2, review=1, limit=1)
+
+        def steps():
+            self.assertEqual(self.session.tasks.load(), (5, 5))
+            for _ in range(5):
+                self.drain_one()
+            yield
+            report = events.load("status.json")
+            self.assertTrue(events._display_fields(report))
+            self.assertEqual(report["counts"], expected)
+            row, = self.rows("queue_drained")
+            self.assertEqual({k: row.get(k) for k in expected}, expected)
+
+        self.run_steps(steps)
+        self.assertCountEqual([row[1] for row in self.returned], ["clean.txt", "partial.txt"])
+
+    def test_orderly_cancel_retains_prior_observations_and_distinguishes_open_errors(self):
+        service = self.session
+        service.worker.generation, service.worker.info = 0, {}
+        service.worker.phase = monitor.notify.LOADING
+        paths = [self.note(name + ".txt") for name in ("clean", "partial", "denied", "stopping", "pending")]
+        self.replies[paths[1]] = [("review", "Additional note"), ("limit", "Partial reply")]
+        self.replies[paths[2]] = PermissionError("Read failed")
+        self.replies[paths[3]] = monitor.ScanInterrupted("Stopped", [("review", "Previous note")])
+        for path in paths:
+            service.watches.inbox.append((path, monitor.bh.CLOSE_WRITE))
+
+        def reply(path, *args, **kwargs):
+            if path == paths[3]:
+                service.stop = True
+                service.tasks.finish()
+            return self.inspect(path, *args, **kwargs)
+
+        @contextmanager
+        def engine(**kwargs):
+            yield self.engine()
+
+        def steps():
+            self.assertEqual(service.tasks.load(), (0, 5))
+            with patch.object(monitor, "Engine", engine), patch.object(monitor, "inspect_file", reply):
+                self.run_worker()
+            yield
+
+        self.run_steps(steps)
+        report = events.load("status.json")
+        self.assertEqual((report["phase"], report["pending"]), ("Stopped", 1))
+        self.assertFalse(self.rows("queue_drained"))
+        self.assertEqual(report["counts"], dict(checked=2, unchecked=1, interrupted=1, unknown=3,
+                                                review=2, limit=1, error=2))
+        saved = self.log.db.execute("SELECT level,reason,sha FROM events ORDER BY id").fetchall()
+        self.assertEqual(saved, [("review", "Additional note", ""), ("limit", "Partial reply", ""),
+                                 ("error", "Read failed", ""), ("review", "Previous note", ""),
+                                 ("error", "Scan incomplete. Monitor stopped during the check.", "")])
+
 
 if __name__ == "__main__":
     unittest.main()

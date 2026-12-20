@@ -630,9 +630,13 @@ class Scans(threading.Thread):
             return
         except (ValueError, OSError) as exc:
             outcomes, sha, tag = [("error", str(exc))], "", None
+            category = "unchecked"
+        else:
+            # As in the manual scan, a returned inspection can still be partial.
+            category = "checked"
         unknown = incomplete(outcomes)
         with self.lock:
-            self.counts["checked"] += 1
+            self.counts[category] += 1
             if unknown:
                 self.counts["unknown"] += 1
             if tag and revision == self.cache_revision and not any(level == "error" for level, _ in outcomes):
@@ -678,9 +682,10 @@ class Scans(threading.Thread):
     def scan_failed(self, path, exc):
         # A single file must not trap the service in a restart loop.
         self._retiring()
-        self.count("error")
-        self.count("unknown")
         with self.lock:
+            self.counts["error"] += 1
+            self.counts["unknown"] += 1
+            self.counts["interrupted"] += 1
             self.cache.pop(path, None)
         if self.tasks.stop:
             self.emit("error", path, "Scan incomplete. Monitor stopped during the check.")
