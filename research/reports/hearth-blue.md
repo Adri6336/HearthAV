@@ -18,3 +18,28 @@ checks authorize a live action or characterize malicious software.
 The baseline assertions for B1 and B2 passed, demonstrating the undesired
 behavior. Both checks used simulated workers and disposable files. No real
 application was interrupted.
+
+### First retest and independent-check follow-up
+
+The 187 baseline tests in the groups listed below passed. The revised B1
+tests then failed three of four checks on that source. The pause-only and
+combined success paths omitted the resume. Simulated failure of the first
+resume in a pair also returned success. The failed-move control passed.
+After restoring the bounded pause, all 72 tests in `test_response`,
+`test_warm_response` and `test_investigation` passed. Every existing process
+identity check remains in place. The tests mock application signals, timing
+and target selection. They cannot guarantee scheduling or rescue on a stalled
+machine.
+
+[Earlier H17 research](../RESEARCH_REPORT.md) treated continued suspension as
+the objective. The shipping desktop offers only a brief pause and does not
+offer recovery from an indefinite suspension. The source now honors the
+desktop contract. **A running application can continue after its file moves.**
+Brief pause and file quarantine cannot establish prevention of execution. The
+earlier simulated H17 result does not describe the revised responder.
+
+| ID | Priority | Further observations before changes | Acceptance test |
+| --- | --- | --- | --- |
+| B3 | High | With a recent heartbeat, both warm and cold managed-desktop verifiers moved temporary bytes during the loading phase and with an absent phase. The same fixture moved during monitoring and stayed put after stop. | Require `Monitoring` before relying on the engine and again before authorization. Reject missing, unknown, stopped and loading phases. Keep positive warm and cold controls. |
+| B4 | High | Setting the verifier definition timestamp to zero just after the initial age check still allowed a move. A simulated independent response containing both the expected match and a review with the documented incomplete suffix also moved the file. The current scanner usually emits a separate error with that suffix. The responder should apply the same completeness test independently. | Recheck definition freshness at authorization using the common predicate. Refuse all incomplete independent findings, including suffix-only uncertainty. Retain narrow-to-full fallback when eligible. |
+| B5 | Validation | The [response benchmark](../../benchmarks/response_timing.py) omits the HearthShell build inputs, assumes a group-writable download is always refused, produces a heartbeat with no phase and omits `quarantine_prepared` from both ledger assertions. The temporary-file probe emitted five automatic records including preparation. | Stage all required sources, use the documented world-writable refusal control, produce a realistic phase and require both preparation and final commit. Test in an ordinary user's disposable home. |
