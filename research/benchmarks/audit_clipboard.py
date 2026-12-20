@@ -9,6 +9,7 @@ from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+import resource
 import secrets
 import select
 import signal
@@ -25,7 +26,7 @@ from types import SimpleNamespace
 APP = Path(__file__).resolve().parents[2] / "HearthAV"
 SAMPLES = {"command": "  ls -la\n", "slow": "pwd", "label": "Blue label", "new": "Green label"}
 SAMPLES["limit"] = "echo " + "é" * ((256 * 1024 - 6) // 2) + "\n"
-SAMPLES["over"] = SAMPLES["limit"] + "a"
+SAMPLES["over"] = SAMPLES["limit"].replace("é", "á", 1) + "a"
 PRIVATE = "x-kde-passwordManagerHint"
 
 
@@ -111,7 +112,10 @@ def owner(channel):
         channel.send(json.dumps(value).encode("ascii"))
 
     def event(*_):
-        op = channel.recv(64).decode("ascii")
+        try:
+            op = channel.recv(64).decode("ascii")
+        except ConnectionResetError:
+            op = ""
         if not op:
             Gtk.main_quit()
             return False
@@ -137,11 +141,10 @@ def owner(channel):
     Gtk.main()
 
 
-def exercise(channel):
+def exercise(channel, reference=False, no_motion=False, controller=False):
     Gtk, Gdk, GLib = gtk()
-    sys.path.insert(0, str(APP))
-    import bash_inspector
-    import desktop
+    if no_motion:
+        Gtk.Settings.get_default().set_property("gtk-enable-animations", False)
 
     def until(predicate, step):
         loop = GLib.MainLoop()
@@ -162,13 +165,40 @@ def exercise(channel):
         end = time.monotonic() + 0.15
         until(lambda: time.monotonic() >= end, "event drain")
 
-    def exchange(op):
+    def exchange(op, *, dispatch=True):
         channel.send(op.encode("ascii"))
-        until(lambda: select.select([channel], [], [], 0)[0], "owner " + op)
+        if dispatch:
+            until(lambda: select.select([channel], [], [], 0)[0], "owner " + op)
+        else:
+            # Wait for the other client to sync the server without allowing
+            # our GTK loop to dispatch the ownership change yet.
+            require(select.select([channel], [], [], 4)[0], "owner sync failed")
         return json.loads(channel.recv(1024))
 
     errors = []
     sys.excepthook = lambda kind, value, tb: errors.append(value)
+    if reference:
+        # GTK alone, with no HearthAV module loaded. Exercise the same text
+        # offers, clear and restore them, then verify from the other process.
+        clip = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        for op in ("limit", "over"):
+            exchange(op)
+            targets, values = [], []
+            clip.request_targets(lambda _, atoms, *_args: targets.extend(a.name() for a in atoms))
+            until(lambda: "UTF8_STRING" in targets, "reference targets")
+            clip.request_text(lambda _, text, *_args: values.append(text))
+            until(lambda: values, "reference read")
+            require(values == [SAMPLES[op]], "reference data changed")
+            clip.set_text("", -1)
+            require(exchange("read") == "", "reference clear")
+            clip.set_text(values[0], -1)
+            require(exchange("compare-" + op), "reference restore")
+        print("PASS GTK-only boundary transfer control", flush=True)
+        return
+
+    sys.path.insert(0, str(APP))
+    import bash_inspector
+    import desktop
     calls = []
     gate = threading.Event()
     gate.set()
@@ -178,8 +208,21 @@ def exercise(channel):
         require(gate.wait(8), "analysis gate")
         return "T0", ["Synthetic analysis finished."]
 
-    watcher = bash_inspector.create()
-    watcher.analyze = analyze
+    if controller:
+        from unittest.mock import Mock
+        view = Mock()
+        watcher = bash_inspector.Inspector(Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD), view, GLib.idle_add,
+                                            lambda: Gdk.selection_owner_get(Gdk.SELECTION_CLIPBOARD),
+                                            analyze=analyze, loop=GLib)
+        view.loading.side_effect = lambda: setattr(view, "busy", True)
+        view.result.side_effect = lambda *_: setattr(view, "busy", False)
+        view.copy.clicked.side_effect = lambda: watcher.finish(True)
+        view.discard.clicked.side_effect = lambda: watcher.finish(False)
+        view.close_window.side_effect = lambda: watcher.finish(view.busy) or True
+        watcher.enable()
+    else:
+        watcher = bash_inspector.create()
+        watcher.analyze = analyze
     panel = watcher.drawer
 
     def key(keyval, control=False):
@@ -192,8 +235,11 @@ def exercise(channel):
 
     def reviewed(op):
         until(lambda: watcher.pending == SAMPLES[op] and not panel.busy, op + " review")
-        require(panel.heading.get_text() == "Low risk" and "Clipboard cleared" in panel.note.get_text(),
-                "Expected completed review and confirmed clear")
+        if controller:
+            panel.cleared.assert_called_with(True)
+        else:
+            require(panel.heading.get_text() == "Low risk" and "Clipboard cleared" in panel.note.get_text(),
+                    "Expected completed review and confirmed clear")
         require(exchange("read") == "", "Other GTK client did not see an empty clipboard")
 
     try:
@@ -230,19 +276,26 @@ def exercise(channel):
         require(watcher.pending is None, "private text automatically inspected")
         key(Gdk.KEY_k, control=True)
         until(lambda: watcher.pending == "", "manual skip notice")
-        require(not panel.copy.get_visible() and exchange("counts") == delivered, "private text was requested")
+        require((controller or not panel.copy.get_visible()) and exchange("counts") == delivered,
+                "private text was requested")
         key(Gdk.KEY_Escape)
         require(watcher.pending is None, "dismiss manual notice")
         print("PASS matched providers, private-format refusal and manual skip notice", flush=True)
 
+        print("BEGIN boundary copy", flush=True)
         exchange("limit")
         reviewed("limit")
+        print("PASS boundary inspection and clear", flush=True)
         panel.copy.clicked()
         until(lambda: watcher.pending is None, "limit copy")
         require(exchange("compare-limit"), "boundary copy changed")
+        print("PASS boundary restoration", flush=True)
         exchange("over")
         settle()
-        require(watcher.pending is None, "oversize text automatically inspected")
+        unexpected = next((name for name, value in SAMPLES.items() if value == watcher.pending), "unrecognized")
+        if watcher.pending == SAMPLES["over"][:-1]:
+            unexpected = "truncated over"
+        require(watcher.pending is None, "unexpected pending review during oversize check, " + unexpected)
         key(Gdk.KEY_k, control=True)
         until(lambda: watcher.pending == "", "oversize notice")
         require(exchange("compare-over") and len(calls) == 4, "oversize text changed or analyzed")
@@ -266,13 +319,36 @@ def exercise(channel):
         gate.set()
         until(lambda: not watcher.working, "stale result")
         require(exchange("read") == SAMPLES["new"], "newer label changed")
-        watcher.disable()
-        exchange("slow")
+        print("PASS early close and replacement during delayed analysis", flush=True)
+
+        exchange("command")
+        reviewed("command")
+        panel.copy.clicked()
+        until(lambda: watcher.pending is None, "restore before identical copy")
         settle()
-        require(len(calls) == 6 and exchange("read") == SAMPLES["slow"], "listener after disable")
+        exchange("command")
+        reviewed("command")
+        require(len(calls) == 8, "identical copy from a fresh owner")
+        exchange("new", dispatch=False)
+        panel.copy.clicked()
+        settle()
+        require(watcher.pending is None and exchange("read") == SAMPLES["new"],
+                "restore replaced a newer copy whose notification was queued")
+        print("PASS identical copy and replacement before ownership notification", flush=True)
+
+        gate.clear()
+        exchange("slow")
+        until(lambda: panel.busy and len(calls) == 9, "review before disable")
+        watcher.disable()
+        gate.set()
+        until(lambda: not watcher.working, "late worker after disable")
+        exchange("command")
+        settle()
+        require(len(calls) == 9 and watcher.pending is None and exchange("read") == SAMPLES["command"],
+                "listener after disable")
         require(exchange("read-primary") == SAMPLES["slow"], "primary selection not preserved")
         require(not errors, "GTK callback failed")
-        print("PASS early close, replacement, disable and primary selection", flush=True)
+        print("PASS disable during review and primary selection preservation", flush=True)
     finally:
         gate.set()
         watcher.disable()
@@ -291,32 +367,52 @@ def wait_for_owner(pid):
     return os.waitpid(pid, 0)[1]
 
 
+def client(channel, other, target, *args):
+    pid = os.fork()
+    if not pid:
+        other.close()
+        signal.alarm(30)
+        try:
+            target(channel, *args)
+        except BaseException:
+            traceback.print_exc()
+            os._exit(1)
+        os._exit(0)
+    return pid
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--xvfb", required=True, type=Path, help="trusted Xvfb executable")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--reference", action="store_true", help="compare plain GTK transfers without HearthAV")
+    group.add_argument("--controller", action="store_true", help="use real GTK transfers with a simulated drawer")
+    group.add_argument("--no-motion", action="store_true", help="repeat with GTK animations disabled")
     args = parser.parse_args()
     require(sys.flags.isolated and sys.dont_write_bytecode and os.geteuid() != 0,
             "Use /usr/bin/python3 -IB as an unprivileged user")
     os.umask(0o077)
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     with private_display(args.xvfb.resolve(strict=True)):
         parent, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
-        pid = os.fork()  # Fork before either process imports GTK.
-        if not pid:
-            parent.close()
-            try:
-                owner(child)
-            except BaseException:
-                traceback.print_exc()
-                os._exit(1)
-            os._exit(0)
-        child.close()
+        # Keep the display supervisor outside GTK. Either client can fail
+        # without stranding the server, cookie or temporary home.
+        pid = client(child, parent, owner)
         try:
-            exercise(parent)
+            check = client(parent, child, exercise, args.reference, args.no_motion, args.controller)
+            parent.close()
+            child.close()
+            _, result = os.waitpid(check, 0)
         finally:
             parent.close()
+            child.close()
             status = wait_for_owner(pid)
-        require(status == 0, "GTK owner failed")
+        require(result == 0, f"Inspector client exited {os.waitstatus_to_exitcode(result)}")
+        require(status == 0, f"GTK owner exited {os.waitstatus_to_exitcode(status)}")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except RuntimeError as error:
+        raise SystemExit(str(error)) from error
