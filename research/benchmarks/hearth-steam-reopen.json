@@ -1,0 +1,160 @@
+{
+  "platform": "SteamOS 3.8.14 recovery image in disposable x86-64 KVM overlays, Podman 5.5.2",
+  "notes": "See I114, I118 and I119. A passing refusal means the requested action stopped as expected. Desktop-a could not identify its visible window. Aged-a failed before refresh. Missing-a started before Plasma was ready and did not show a verifiable dialog. The new progress implementation was installed in progress-build. Its live offline visibility and a missing-list reconnect were not retested. The later list metadata fix has unit tests only.",
+  "trials": [
+    {
+      "trial": "aged-a",
+      "phase": "aged",
+      "network": "offline",
+      "bundle": "afe98993cea911f2617c66874df2c4a6fa9ea0600eb73943228470428666b2c5",
+      "script": "ac6b922a34722007d2d9d8893c67e84691b30b8a512d95dd85bbdf21a66d0ff7",
+      "log_sha256": "6e9458e7a00d65b29cdfd3a39e4a329c223dcec0e8a8d9caf62f28499f9d1154",
+      "pass_criteria_met": false,
+      "backend": [],
+      "scan_exit": []
+    },
+    {
+      "trial": "aged-b",
+      "phase": "aged",
+      "network": "offline",
+      "bundle": "afe98993cea911f2617c66874df2c4a6fa9ea0600eb73943228470428666b2c5",
+      "script": "e6c7bb7249673c5e9fe92d3c405a71095f31efcb0825ed43e9fbb67754fa3739",
+      "log_sha256": "690f8de51cf2f1afa549dc659592eaee8ccbca0102869561ac1cfaeaf2247fca",
+      "pass_criteria_met": true,
+      "backend": [
+        "wayland"
+      ],
+      "scan_exit": []
+    },
+    {
+      "trial": "desktop-a",
+      "phase": "desktop",
+      "network": "offline",
+      "bundle": "afe98993cea911f2617c66874df2c4a6fa9ea0600eb73943228470428666b2c5",
+      "script": "74dd9272707e62cc796c7aa8806e7847f1fcfe4b4a169b500b1bb555e480f229",
+      "log_sha256": "d0dcc25f09f27c8d178c9575d4fee494b30517990009ffdd247fc093d8f760ac",
+      "pass_criteria_met": false,
+      "backend": [],
+      "scan_exit": []
+    },
+    {
+      "trial": "desktop-b",
+      "phase": "desktop",
+      "network": "offline",
+      "bundle": "afe98993cea911f2617c66874df2c4a6fa9ea0600eb73943228470428666b2c5",
+      "script": "714c3099e0da6948c3d6a1cc1b6a0349f083ca9218ea3cdff42fe050eb7e47f8",
+      "log_sha256": "b1e73354c84cd0a1fca9abece4269e7e566ba3b124bcbde53238a67a5e428e06",
+      "pass_criteria_met": true,
+      "backend": [
+        "wayland",
+        "x11"
+      ],
+      "scan_exit": []
+    },
+    {
+      "trial": "manual-absent",
+      "phase": "absent-scan",
+      "network": "offline",
+      "bundle": "afe98993cea911f2617c66874df2c4a6fa9ea0600eb73943228470428666b2c5",
+      "script": "4a3a52eb6cefd1c0f1feb97e24048dcea9cb88ff72f32e1db13e41fe992f4307",
+      "log_sha256": "6147a0506b82361c198c9e5b3eff71ec200bf625f036b2ce09c0a0922d0926be",
+      "pass_criteria_met": true,
+      "backend": [],
+      "scan_exit": [
+        2
+      ]
+    },
+    {
+      "trial": "manual-empty",
+      "phase": "empty-scan",
+      "network": "offline",
+      "bundle": "afe98993cea911f2617c66874df2c4a6fa9ea0600eb73943228470428666b2c5",
+      "script": "4a3a52eb6cefd1c0f1feb97e24048dcea9cb88ff72f32e1db13e41fe992f4307",
+      "log_sha256": "17fa5e089c1f51c457c6b5db21b5e8f4d63d636cec689a3fbf593fdbfb9a3742",
+      "pass_criteria_met": true,
+      "backend": [],
+      "scan_exit": [
+        2
+      ]
+    },
+    {
+      "trial": "missing-a",
+      "phase": "missing",
+      "network": "offline",
+      "bundle": "afe98993cea911f2617c66874df2c4a6fa9ea0600eb73943228470428666b2c5",
+      "script": "21bbacb69d3c0330b5a0eb4612d3e1b74e48565753ce6a34d7068a56c915d967",
+      "log_sha256": "54093b6aaebefb356adf10cc50487ef803fcfa0e8c9ad8b6078df3d631102dcf",
+      "pass_criteria_met": false,
+      "backend": [],
+      "scan_exit": []
+    },
+    {
+      "trial": "missing-b",
+      "phase": "missing",
+      "network": "offline",
+      "bundle": "afe98993cea911f2617c66874df2c4a6fa9ea0600eb73943228470428666b2c5",
+      "script": "988eeb583f2ac21480b622956eccbc3839af8418ff1628f3628cce072e42be8a",
+      "log_sha256": "0c63489977783add017d919e8265878eca8f8c86f925ce73a4e6edba1e164a0a",
+      "pass_criteria_met": true,
+      "backend": [
+        "wayland"
+      ],
+      "scan_exit": []
+    },
+    {
+      "trial": "offline-attempt-a",
+      "phase": "offline-upgrade",
+      "network": "offline",
+      "bundle": "afe98993cea911f2617c66874df2c4a6fa9ea0600eb73943228470428666b2c5",
+      "script": "1f11f6546781b407cb917e091fecbff72a945db76b90ec6496e7bde0af5b0a31",
+      "log_sha256": "97c80353a4298b76bcc0f57a903f2f3e222b36c69f1a737dede23ea4c423e165",
+      "pass_criteria_met": true,
+      "backend": [],
+      "scan_exit": []
+    },
+    {
+      "trial": "previous-a",
+      "phase": "previous",
+      "network": "online",
+      "bundle": "ea9b70c3a94cc43b3c1b389e3da11de2661f2b6750b7a2109b03e46328de2581",
+      "script": "1f11f6546781b407cb917e091fecbff72a945db76b90ec6496e7bde0af5b0a31",
+      "log_sha256": "68172baaf39f4d3b003783555f89906e8e1c6319381b5141f3839479f4e02ac1",
+      "pass_criteria_met": true,
+      "backend": [],
+      "scan_exit": []
+    },
+    {
+      "trial": "progress-build",
+      "phase": "progress-upgrade",
+      "network": "online",
+      "bundle": "a79f09bc985d18ede49b5348e20cda8023521d82e4f5cea801af44102547a705",
+      "script": "227a6729876abd020c915b48ff93b4045ad57af32ea58abaccd0b2a6eacb94bd",
+      "log_sha256": "0b07ea7678fdfb0d36b8bd1f238cb92157361f4c56ea0fa9474535082bfd9af0",
+      "pass_criteria_met": true,
+      "backend": [],
+      "scan_exit": []
+    },
+    {
+      "trial": "retained-a",
+      "phase": "previous-check",
+      "network": "offline",
+      "bundle": "ea9b70c3a94cc43b3c1b389e3da11de2661f2b6750b7a2109b03e46328de2581",
+      "script": "0413428c92be014699eb772d71b41650a57e51e36bbc0a9ea70a3619bf3731bb",
+      "log_sha256": "552fe366ed4602935e748ce4d4c3f8afa4bdd929e4efa44ec45846090e151c7d",
+      "pass_criteria_met": true,
+      "backend": [],
+      "scan_exit": []
+    },
+    {
+      "trial": "upgrade-a",
+      "phase": "update",
+      "network": "online",
+      "bundle": "afe98993cea911f2617c66874df2c4a6fa9ea0600eb73943228470428666b2c5",
+      "script": "0413428c92be014699eb772d71b41650a57e51e36bbc0a9ea70a3619bf3731bb",
+      "log_sha256": "948f47487041c93c4b6eb71e498d94350b02dd845c4d5d42361bb8601d4b9242",
+      "pass_criteria_met": true,
+      "backend": [],
+      "scan_exit": []
+    }
+  ]
+}

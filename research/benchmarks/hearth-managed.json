@@ -1,0 +1,316 @@
+{
+  "observations": {
+    "cold": {
+      "plain0a": {
+        "revision": "da1e98da14c772134ebd6318fb02a3b8c9419e7a",
+        "arguments": [],
+        "outcome": "LATE",
+        "log_sha256": "2c1b3ed9fa239422477f040538bbfbeae5ba6ed8420d165c1f3076cb0db3f61f",
+        "close_to_observed_ms": 1162.37,
+        "positive_ms": [
+          1106.22,
+          1162.37,
+          1099.34,
+          1095.67,
+          1143.09
+        ],
+        "guard_anchored": true,
+        "full_control_ms": null,
+        "on_demand": true
+      },
+      "plain1a": {
+        "revision": "74023e7135a41ed74d4bd038fb9773bacf77644e",
+        "arguments": [],
+        "outcome": "PASS",
+        "log_sha256": "c5be95aa4a6c9644bb567cf4878bc1c8f9654024a16fc3c013ebb2180e022b2a",
+        "close_to_observed_ms": 977.11,
+        "positive_ms": [
+          919.23,
+          897.78,
+          911.02,
+          977.11,
+          905.26
+        ],
+        "guard_anchored": true,
+        "full_control_ms": null,
+        "on_demand": true
+      },
+      "plain1b": {
+        "revision": "74023e7135a41ed74d4bd038fb9773bacf77644e",
+        "arguments": [],
+        "outcome": "LATE",
+        "log_sha256": "a7e297db59d7ed17db70f4c65e188b8a63fc6c8a494abfaa9fbf46ae945189a3",
+        "close_to_observed_ms": 1061.4,
+        "positive_ms": [
+          929.58,
+          941.94,
+          1061.4,
+          945.3,
+          959.46
+        ],
+        "guard_anchored": true,
+        "full_control_ms": null,
+        "on_demand": true
+      },
+      "plain0b": {
+        "revision": "da1e98da14c772134ebd6318fb02a3b8c9419e7a",
+        "arguments": [],
+        "outcome": "LATE",
+        "log_sha256": "77e64b9d145a52582b26aa6e76e93b6d1e6e94da94ea84dca23932ccc94deebd",
+        "close_to_observed_ms": 1115.79,
+        "positive_ms": [
+          1118.87,
+          1065.94,
+          1107.27,
+          1103.62,
+          1115.79
+        ],
+        "guard_anchored": true,
+        "full_control_ms": null,
+        "on_demand": true
+      },
+      "distro0a": {
+        "revision": "da1e98da14c772134ebd6318fb02a3b8c9419e7a",
+        "arguments": [],
+        "outcome": "PASS",
+        "log_sha256": "806477477fcd3cf54844dfe7cf086c3b0906a99743c92074fbdb43216634bada",
+        "close_to_observed_ms": 925.69,
+        "positive_ms": [
+          925.69,
+          846.67,
+          788.13,
+          794.36,
+          799.69
+        ],
+        "guard_anchored": true,
+        "full_control_ms": null,
+        "on_demand": true
+      },
+      "distro1a": {
+        "revision": "74023e7135a41ed74d4bd038fb9773bacf77644e",
+        "arguments": [],
+        "outcome": "PASS",
+        "log_sha256": "b9e239e3043107e69d4598bece76eac7da41152e12bf24400c43cc286a9c9064",
+        "close_to_observed_ms": 665.73,
+        "positive_ms": [
+          668.38,
+          637.58,
+          665.73,
+          664.08,
+          648.11
+        ],
+        "guard_anchored": true,
+        "full_control_ms": null,
+        "on_demand": true
+      },
+      "distro1b": {
+        "revision": "74023e7135a41ed74d4bd038fb9773bacf77644e",
+        "arguments": [],
+        "outcome": "PASS",
+        "log_sha256": "48e276887b8e1f89681c313cb30054fe5dc191eb35593ea6f927ec4da672bf2f",
+        "close_to_observed_ms": 691.14,
+        "positive_ms": [
+          671.53,
+          633.42,
+          637.44,
+          691.14,
+          638.77
+        ],
+        "guard_anchored": true,
+        "full_control_ms": null,
+        "on_demand": true
+      },
+      "distro0b": {
+        "revision": "da1e98da14c772134ebd6318fb02a3b8c9419e7a",
+        "arguments": [],
+        "outcome": "PASS",
+        "log_sha256": "1fec643af92a28bd14c106af284866e00bfa199ae066001a5370c39efa4de898",
+        "close_to_observed_ms": 792.06,
+        "positive_ms": [
+          794.44,
+          792.06,
+          762.46,
+          767.21,
+          774.73
+        ],
+        "guard_anchored": true,
+        "full_control_ms": null,
+        "on_demand": true
+      },
+      "pattern0a": {
+        "revision": "da1e98da14c772134ebd6318fb02a3b8c9419e7a",
+        "arguments": [],
+        "outcome": "PASS",
+        "log_sha256": "9e86f47ad63154f6a6cc5ca4d295209cc240c5d095a37b36abb306e426418e46",
+        "close_to_observed_ms": 1043.36,
+        "positive_ms": [
+          1043.36,
+          1022.16,
+          1030.83,
+          1001.85,
+          998.31
+        ],
+        "guard_anchored": true,
+        "full_control_ms": null,
+        "on_demand": true
+      },
+      "pattern1a": {
+        "revision": "74023e7135a41ed74d4bd038fb9773bacf77644e",
+        "arguments": [],
+        "outcome": "PASS",
+        "log_sha256": "6d86fecc537bcc0b4b0cb9b6e6c23ac2863df784f4342d64153fb91565c87498",
+        "close_to_observed_ms": 896.93,
+        "positive_ms": [
+          896.93,
+          846.49,
+          854.17,
+          842.5,
+          829.49
+        ],
+        "guard_anchored": true,
+        "full_control_ms": null,
+        "on_demand": true
+      }
+    },
+    "full-b": {
+      "bind": {
+        "revision": "157867b56f870eb2d75472cfd57898f8adae8591",
+        "arguments": [
+          "--bind",
+          "--inputs",
+          "--full-only",
+          "--system-bytecode",
+          "--require-close",
+          "--require-subsecond"
+        ],
+        "outcome": "PASS",
+        "log_sha256": "994f7a96197a8347ad6b14b8d01ad4506761bcd11816953ee4bde0ddf6e2ecb4"
+      },
+      "disk": {
+        "revision": "157867b56f870eb2d75472cfd57898f8adae8591",
+        "arguments": [
+          "--inputs",
+          "--full-only",
+          "--system-bytecode",
+          "--require-close",
+          "--require-subsecond"
+        ],
+        "outcome": "PASS",
+        "log_sha256": "c86c71fcafec1ef600b9412423fb0cc4a8217e796fe0f83e107455d06356843d"
+      },
+      "home": {
+        "revision": "157867b56f870eb2d75472cfd57898f8adae8591",
+        "arguments": [
+          "--plain",
+          "--full-only",
+          "--system-bytecode",
+          "--require-close",
+          "--require-subsecond"
+        ],
+        "outcome": "PASS",
+        "log_sha256": "3ad831589c9a507911861d42d5383e2a022ed04b89979c85d9e6997d7f458d64"
+      },
+      "cold": {
+        "revision": "157867b56f870eb2d75472cfd57898f8adae8591",
+        "arguments": [
+          "--bind",
+          "--inputs",
+          "--cold",
+          "--system-bytecode",
+          "--drop-cache",
+          "--full-control",
+          "--require-subsecond"
+        ],
+        "outcome": "PASS",
+        "log_sha256": "0846b12514f94740a205ed3a9283457a7828f877298b9e6c8ed56ab9f91c5bfb",
+        "close_to_observed_ms": 684.03,
+        "positive_ms": [
+          684.03,
+          624.82,
+          638.51,
+          663.5,
+          634.99
+        ],
+        "guard_anchored": true,
+        "full_control_ms": 12492.7,
+        "on_demand": true
+      },
+      "pattern": {
+        "revision": "157867b56f870eb2d75472cfd57898f8adae8591",
+        "arguments": [
+          "--plain",
+          "--system-bytecode",
+          "--cold",
+          "--pattern",
+          "--drop-cache",
+          "--full-control",
+          "--require-close",
+          "--require-subsecond"
+        ],
+        "outcome": "FAIL",
+        "log_sha256": "2d6a60f70e32fd970490cddc8d03b54a83345f8f0d0dd4f178a7211fb8c6c887",
+        "close_to_observed_ms": 1019.44,
+        "positive_ms": [
+          1019.44,
+          848.91,
+          899.97,
+          899.4,
+          867.91
+        ],
+        "guard_anchored": true,
+        "full_control_ms": 12651.98,
+        "on_demand": true
+      }
+    },
+    "race-a": {
+      "session": {
+        "revision": "ac9af95b4a3d008eb68e1060234d6d32c0392c0a",
+        "arguments": [
+          "--session",
+          "--race-only"
+        ],
+        "outcome": "PASS",
+        "log_sha256": "3bdacd64bf245a95a73ad5229bf81bd0bfde027c27da04e38cc801badf5c9e10"
+      },
+      "gate": {
+        "revision": "ac9af95b4a3d008eb68e1060234d6d32c0392c0a",
+        "arguments": [
+          "--system-gate",
+          "--race-only"
+        ],
+        "outcome": "PASS",
+        "log_sha256": "9be17567277812c18653cbc5b3846a333ffc182839b5737bb5cb9a49241e9a27"
+      },
+      "site": {
+        "revision": "ac9af95b4a3d008eb68e1060234d6d32c0392c0a",
+        "arguments": [
+          "--system-gate",
+          "--python-site",
+          "--race-only"
+        ],
+        "outcome": "PASS",
+        "log_sha256": "890d6288192a3939940d3af63f0ac6b7f3ff7f36b1f68cfe8946f4ce2c44e6b0"
+      },
+      "plain": {
+        "revision": "ac9af95b4a3d008eb68e1060234d6d32c0392c0a",
+        "arguments": [
+          "--plain",
+          "--race-only"
+        ],
+        "outcome": "PASS",
+        "log_sha256": "8eb0696c283fdf491f71d283f5ba3fae1d50b0f2fca1b8e3b014820bc1bcb87e"
+      },
+      "nobpf": {
+        "revision": "ac9af95b4a3d008eb68e1060234d6d32c0392c0a",
+        "arguments": [
+          "--plain",
+          "--race-only",
+          "--no-bpf"
+        ],
+        "outcome": "PASS",
+        "log_sha256": "0779eb078278182a258f4a5402b85400bdbb1ad31032d0623a4da4cf8f179c16"
+      }
+    }
+  },
+  "limits": "Private x86-64 guest trials. Tags reflect the original driver status. A functional pass without an enforced one-second bound does not establish a latency guarantee. The full-b pattern timing failed its strict target. See I43 and I46 for control scope."
+}

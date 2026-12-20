@@ -1,0 +1,1641 @@
+{
+  "harness_sha256": "1e3a7714a1d41209c1359a94a206ad8f147966c04e286570ee48aa9518f52253",
+  "mint": {
+    "builds": {
+      "candidate": {
+        "children": {
+          "cpu_s": 4190.248311,
+          "peak_kib": 1387632
+        },
+        "controls_passed": 48,
+        "exclusive": {
+          "empty_no_finding": 11834,
+          "inaccessible": 34,
+          "limit": 989,
+          "limit+review": 13,
+          "nonempty_no_finding": 235076,
+          "review": 595
+        },
+        "inaccessible_empty": 7,
+        "parent": {
+          "cpu_s": 2680.156753,
+          "peak_kib": 118516
+        },
+        "per_10000_checked": {
+          "error": 0.0,
+          "incomplete": 40.321,
+          "limit": 40.321,
+          "match": 0.0,
+          "review": 24.466
+        },
+        "rules": {
+          "clamav.limit": 4,
+          "coverage.archive_directory": 115,
+          "coverage.binary_sampling": 159,
+          "coverage.embedded": 45,
+          "coverage.probe": 732,
+          "coverage.script_sampling": 1,
+          "file.cloud_imds": 4,
+          "file.launcher": 2,
+          "file.memory_execution": 11,
+          "file.secret_stores": 2,
+          "probe.binary": 269,
+          "probe.capability": 110,
+          "probe.decode_exec": 16,
+          "probe.fetch_exec": 63,
+          "probe.obfuscation": 109,
+          "probe.polyglot": 11,
+          "script.credentials_transfer": 3,
+          "script.decode_execute": 14,
+          "script.loader": 5,
+          "script.remote_code": 2,
+          "script.remote_startup": 1,
+          "script.reverse_shell": 1
+        },
+        "scan_s": 6584.263,
+        "startup_s": 101.073,
+        "total_s": 6688.241,
+        "totals": {
+          "bytes": 9109367933,
+          "checked": 248507,
+          "clean": 235076,
+          "empty": 11841,
+          "error": 0,
+          "files": 248541,
+          "inaccessible": 34,
+          "incomplete": 1002,
+          "limit": 1002,
+          "match": 0,
+          "review": 608
+        }
+      },
+      "original": {
+        "children": {
+          "cpu_s": 4242.748496,
+          "peak_kib": 1387728
+        },
+        "controls_passed": 48,
+        "exclusive": {
+          "empty_no_finding": 11834,
+          "inaccessible": 34,
+          "limit": 1002,
+          "limit+review": 13,
+          "nonempty_no_finding": 235063,
+          "review": 595
+        },
+        "inaccessible_empty": 7,
+        "parent": {
+          "cpu_s": 3183.898354,
+          "peak_kib": 118216
+        },
+        "per_10000_checked": {
+          "error": 0.0,
+          "incomplete": 40.844,
+          "limit": 40.844,
+          "match": 0.0,
+          "review": 24.466
+        },
+        "rules": {
+          "clamav.limit": 4,
+          "coverage.archive_directory": 129,
+          "coverage.binary_sampling": 159,
+          "coverage.embedded": 45,
+          "coverage.probe": 719,
+          "coverage.script_sampling": 1,
+          "file.cloud_imds": 4,
+          "file.launcher": 2,
+          "file.memory_execution": 11,
+          "file.secret_stores": 2,
+          "probe.binary": 269,
+          "probe.capability": 110,
+          "probe.decode_exec": 16,
+          "probe.fetch_exec": 63,
+          "probe.obfuscation": 109,
+          "probe.polyglot": 11,
+          "script.credentials_transfer": 3,
+          "script.decode_execute": 14,
+          "script.loader": 5,
+          "script.remote_code": 2,
+          "script.remote_startup": 1,
+          "script.reverse_shell": 1
+        },
+        "scan_s": 7135.012,
+        "startup_s": 101.84,
+        "total_s": 7239.509,
+        "totals": {
+          "bytes": 9109367933,
+          "checked": 248507,
+          "clean": 235063,
+          "empty": 11841,
+          "error": 0,
+          "files": 248541,
+          "inaccessible": 34,
+          "incomplete": 1015,
+          "limit": 1015,
+          "match": 0,
+          "review": 608
+        }
+      }
+    },
+    "engine": {
+      "database": 28217,
+      "db_time": 1797748022,
+      "engine": "1.5.5",
+      "landlock": 4,
+      "signatures": 3628218
+    },
+    "iso_sha256": "ec7a7bf20016d2fcc571f3ab677a153086d190c2a956fd15d85e822f48aabbec",
+    "median_partition_time_ratio": 0.929037,
+    "paired_changes": {
+      "added_rules": {
+        "clamav.limit": 1,
+        "coverage.embedded": 1,
+        "coverage.probe": 13
+      },
+      "changed_digest_presence_on_shared_findings": 0,
+      "changed_rule_sets": 29,
+      "levels": {
+        "limit to limit": 988,
+        "limit to no_recorded_finding": 14,
+        "limit+review to limit+review": 13,
+        "no_recorded_finding to limit": 1,
+        "review to review": 595
+      },
+      "removed_rules": {
+        "clamav.limit": 1,
+        "coverage.archive_directory": 14,
+        "coverage.embedded": 1
+      }
+    },
+    "pairs": [
+      {
+        "added_rules": {
+          "coverage.probe": 1
+        },
+        "changed_digest_presence_on_shared_findings": 0,
+        "changed_rule_sets": 4,
+        "first": "original",
+        "levels": {
+          "limit to limit": 125,
+          "limit to no_recorded_finding": 3,
+          "review to review": 67
+        },
+        "part": 0,
+        "removed_rules": {
+          "coverage.archive_directory": 3
+        },
+        "scan_s_ratio": 0.8076245726717083
+      },
+      {
+        "added_rules": {},
+        "changed_digest_presence_on_shared_findings": 0,
+        "changed_rule_sets": 1,
+        "first": "candidate",
+        "levels": {
+          "limit to limit": 121,
+          "limit to no_recorded_finding": 1,
+          "limit+review to limit+review": 2,
+          "review to review": 72
+        },
+        "part": 1,
+        "removed_rules": {
+          "coverage.archive_directory": 1
+        },
+        "scan_s_ratio": 1.0790941968010677
+      },
+      {
+        "added_rules": {},
+        "changed_digest_presence_on_shared_findings": 0,
+        "changed_rule_sets": 1,
+        "first": "original",
+        "levels": {
+          "limit to limit": 128,
+          "limit to no_recorded_finding": 1,
+          "review to review": 89
+        },
+        "part": 2,
+        "removed_rules": {
+          "coverage.archive_directory": 1
+        },
+        "scan_s_ratio": 0.9055532706259481
+      },
+      {
+        "added_rules": {
+          "coverage.probe": 4
+        },
+        "changed_digest_presence_on_shared_findings": 0,
+        "changed_rule_sets": 7,
+        "first": "candidate",
+        "levels": {
+          "limit to limit": 121,
+          "limit to no_recorded_finding": 3,
+          "limit+review to limit+review": 1,
+          "no_recorded_finding to limit": 1,
+          "review to review": 79
+        },
+        "part": 3,
+        "removed_rules": {
+          "coverage.archive_directory": 3
+        },
+        "scan_s_ratio": 0.9554344003230455
+      },
+      {
+        "added_rules": {
+          "clamav.limit": 1,
+          "coverage.probe": 1
+        },
+        "changed_digest_presence_on_shared_findings": 0,
+        "changed_rule_sets": 3,
+        "first": "original",
+        "levels": {
+          "limit to limit": 130,
+          "limit to no_recorded_finding": 1,
+          "limit+review to limit+review": 3,
+          "review to review": 70
+        },
+        "part": 4,
+        "removed_rules": {
+          "coverage.archive_directory": 1,
+          "coverage.embedded": 1
+        },
+        "scan_s_ratio": 0.8226028473553536
+      },
+      {
+        "added_rules": {
+          "coverage.embedded": 1,
+          "coverage.probe": 3
+        },
+        "changed_digest_presence_on_shared_findings": 0,
+        "changed_rule_sets": 6,
+        "first": "candidate",
+        "levels": {
+          "limit to limit": 136,
+          "limit to no_recorded_finding": 2,
+          "limit+review to limit+review": 3,
+          "review to review": 74
+        },
+        "part": 5,
+        "removed_rules": {
+          "clamav.limit": 1,
+          "coverage.archive_directory": 2
+        },
+        "scan_s_ratio": 0.9331861068641938
+      },
+      {
+        "added_rules": {
+          "coverage.probe": 3
+        },
+        "changed_digest_presence_on_shared_findings": 0,
+        "changed_rule_sets": 4,
+        "first": "original",
+        "levels": {
+          "limit to limit": 113,
+          "limit to no_recorded_finding": 1,
+          "limit+review to limit+review": 3,
+          "review to review": 71
+        },
+        "part": 6,
+        "removed_rules": {
+          "coverage.archive_directory": 1
+        },
+        "scan_s_ratio": 0.9248884795082533
+      },
+      {
+        "added_rules": {
+          "coverage.probe": 1
+        },
+        "changed_digest_presence_on_shared_findings": 0,
+        "changed_rule_sets": 3,
+        "first": "candidate",
+        "levels": {
+          "limit to limit": 114,
+          "limit to no_recorded_finding": 2,
+          "limit+review to limit+review": 1,
+          "review to review": 73
+        },
+        "part": 7,
+        "removed_rules": {
+          "coverage.archive_directory": 2
+        },
+        "scan_s_ratio": 0.9675581617877248
+      }
+    ],
+    "software": {
+      "candidate": "15250c69229500bb5ac4677bb652939346696e524ed8a62c4ee05743983205d5",
+      "original": "a4f352d1d0b57dd4b3800d7cff8ba013ed4fe5b9c56ff476347f29af96a5f721"
+    },
+    "trials": [
+      {
+        "arm": "original",
+        "children": {
+          "cpu_s": 500.361601,
+          "peak_kib": 1344260
+        },
+        "controls_passed": 6,
+        "distro": "mint",
+        "exclusive": {
+          "empty_no_finding": 1435,
+          "inaccessible": 5,
+          "limit": 128,
+          "nonempty_no_finding": 28998,
+          "review": 67
+        },
+        "inaccessible_empty": 0,
+        "info": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+        "parent": {
+          "cpu_s": 416.585887,
+          "peak_kib": 114792
+        },
+        "part": 0,
+        "rules": {
+          "clamav.limit": 1,
+          "coverage.archive_directory": 11,
+          "coverage.binary_sampling": 19,
+          "coverage.embedded": 2,
+          "coverage.probe": 97,
+          "file.cloud_imds": 1,
+          "probe.binary": 31,
+          "probe.capability": 16,
+          "probe.decode_exec": 1,
+          "probe.fetch_exec": 4,
+          "probe.obfuscation": 12,
+          "script.decode_execute": 2,
+          "script.reverse_shell": 1
+        },
+        "scan_s": 878.423,
+        "software": "a4f352d1d0b57dd4b3800d7cff8ba013ed4fe5b9c56ff476347f29af96a5f721",
+        "startup_s": 11.856,
+        "total_s": 890.59,
+        "totals": {
+          "bytes": 1247964204,
+          "checked": 30628,
+          "clean": 28998,
+          "empty": 1435,
+          "error": 0,
+          "files": 30633,
+          "inaccessible": 5,
+          "incomplete": 128,
+          "limit": 128,
+          "match": 0,
+          "review": 67
+        }
+      },
+      {
+        "arm": "candidate",
+        "children": {
+          "cpu_s": 497.229479,
+          "peak_kib": 1344552
+        },
+        "controls_passed": 6,
+        "distro": "mint",
+        "exclusive": {
+          "empty_no_finding": 1435,
+          "inaccessible": 5,
+          "limit": 125,
+          "nonempty_no_finding": 29001,
+          "review": 67
+        },
+        "inaccessible_empty": 0,
+        "info": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+        "parent": {
+          "cpu_s": 248.988387,
+          "peak_kib": 116436
+        },
+        "part": 0,
+        "rules": {
+          "clamav.limit": 1,
+          "coverage.archive_directory": 8,
+          "coverage.binary_sampling": 19,
+          "coverage.embedded": 2,
+          "coverage.probe": 98,
+          "file.cloud_imds": 1,
+          "probe.binary": 31,
+          "probe.capability": 16,
+          "probe.decode_exec": 1,
+          "probe.fetch_exec": 4,
+          "probe.obfuscation": 12,
+          "script.decode_execute": 2,
+          "script.reverse_shell": 1
+        },
+        "scan_s": 709.436,
+        "software": "15250c69229500bb5ac4677bb652939346696e524ed8a62c4ee05743983205d5",
+        "startup_s": 11.911,
+        "total_s": 721.656,
+        "totals": {
+          "bytes": 1247964204,
+          "checked": 30628,
+          "clean": 29001,
+          "empty": 1435,
+          "error": 0,
+          "files": 30633,
+          "inaccessible": 5,
+          "incomplete": 125,
+          "limit": 125,
+          "match": 0,
+          "review": 67
+        }
+      },
+      {
+        "arm": "candidate",
+        "children": {
+          "cpu_s": 575.605329,
+          "peak_kib": 1387632
+        },
+        "controls_passed": 6,
+        "distro": "mint",
+        "exclusive": {
+          "empty_no_finding": 1521,
+          "inaccessible": 4,
+          "limit": 121,
+          "limit+review": 2,
+          "nonempty_no_finding": 29563,
+          "review": 72
+        },
+        "inaccessible_empty": 1,
+        "info": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "manifest": "99a21dc57fd1da3edc1f510d5cb5faad75a700e6d7658ed427fa587f3da6d0a4",
+        "parent": {
+          "cpu_s": 375.252932,
+          "peak_kib": 117372
+        },
+        "part": 1,
+        "rules": {
+          "clamav.limit": 1,
+          "coverage.archive_directory": 10,
+          "coverage.binary_sampling": 19,
+          "coverage.embedded": 4,
+          "coverage.probe": 92,
+          "file.cloud_imds": 1,
+          "file.memory_execution": 2,
+          "file.secret_stores": 1,
+          "probe.binary": 30,
+          "probe.capability": 15,
+          "probe.decode_exec": 2,
+          "probe.fetch_exec": 12,
+          "probe.obfuscation": 14,
+          "probe.polyglot": 1,
+          "script.loader": 1
+        },
+        "scan_s": 916.929,
+        "software": "15250c69229500bb5ac4677bb652939346696e524ed8a62c4ee05743983205d5",
+        "startup_s": 12.591,
+        "total_s": 929.889,
+        "totals": {
+          "bytes": 1161117437,
+          "checked": 31279,
+          "clean": 29563,
+          "empty": 1522,
+          "error": 0,
+          "files": 31283,
+          "inaccessible": 4,
+          "incomplete": 123,
+          "limit": 123,
+          "match": 0,
+          "review": 74
+        }
+      },
+      {
+        "arm": "original",
+        "children": {
+          "cpu_s": 580.587337,
+          "peak_kib": 1387728
+        },
+        "controls_passed": 6,
+        "distro": "mint",
+        "exclusive": {
+          "empty_no_finding": 1521,
+          "inaccessible": 4,
+          "limit": 122,
+          "limit+review": 2,
+          "nonempty_no_finding": 29562,
+          "review": 72
+        },
+        "inaccessible_empty": 1,
+        "info": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "manifest": "99a21dc57fd1da3edc1f510d5cb5faad75a700e6d7658ed427fa587f3da6d0a4",
+        "parent": {
+          "cpu_s": 310.454202,
+          "peak_kib": 116048
+        },
+        "part": 1,
+        "rules": {
+          "clamav.limit": 1,
+          "coverage.archive_directory": 11,
+          "coverage.binary_sampling": 19,
+          "coverage.embedded": 4,
+          "coverage.probe": 92,
+          "file.cloud_imds": 1,
+          "file.memory_execution": 2,
+          "file.secret_stores": 1,
+          "probe.binary": 30,
+          "probe.capability": 15,
+          "probe.decode_exec": 2,
+          "probe.fetch_exec": 12,
+          "probe.obfuscation": 14,
+          "probe.polyglot": 1,
+          "script.loader": 1
+        },
+        "scan_s": 849.721,
+        "software": "a4f352d1d0b57dd4b3800d7cff8ba013ed4fe5b9c56ff476347f29af96a5f721",
+        "startup_s": 13.795,
+        "total_s": 863.827,
+        "totals": {
+          "bytes": 1161117437,
+          "checked": 31279,
+          "clean": 29562,
+          "empty": 1522,
+          "error": 0,
+          "files": 31283,
+          "inaccessible": 4,
+          "incomplete": 124,
+          "limit": 124,
+          "match": 0,
+          "review": 74
+        }
+      },
+      {
+        "arm": "original",
+        "children": {
+          "cpu_s": 509.816408,
+          "peak_kib": 1345324
+        },
+        "controls_passed": 6,
+        "distro": "mint",
+        "exclusive": {
+          "empty_no_finding": 1547,
+          "inaccessible": 5,
+          "limit": 129,
+          "nonempty_no_finding": 29568,
+          "review": 89
+        },
+        "inaccessible_empty": 1,
+        "info": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "manifest": "28e98d882bfe6b1aff884cffe08600d29a26f125dd557d32fabc843abdd19a12",
+        "parent": {
+          "cpu_s": 419.453987,
+          "peak_kib": 118216
+        },
+        "part": 2,
+        "rules": {
+          "clamav.limit": 1,
+          "coverage.archive_directory": 16,
+          "coverage.binary_sampling": 21,
+          "coverage.embedded": 5,
+          "coverage.probe": 90,
+          "coverage.script_sampling": 1,
+          "file.launcher": 1,
+          "file.secret_stores": 1,
+          "probe.binary": 27,
+          "probe.capability": 20,
+          "probe.decode_exec": 2,
+          "probe.fetch_exec": 10,
+          "probe.obfuscation": 21,
+          "probe.polyglot": 3,
+          "script.credentials_transfer": 1,
+          "script.decode_execute": 5,
+          "script.loader": 2,
+          "script.remote_code": 1
+        },
+        "scan_s": 897.183,
+        "software": "a4f352d1d0b57dd4b3800d7cff8ba013ed4fe5b9c56ff476347f29af96a5f721",
+        "startup_s": 12.231,
+        "total_s": 909.724,
+        "totals": {
+          "bytes": 1082154853,
+          "checked": 31333,
+          "clean": 29568,
+          "empty": 1548,
+          "error": 0,
+          "files": 31338,
+          "inaccessible": 5,
+          "incomplete": 129,
+          "limit": 129,
+          "match": 0,
+          "review": 89
+        }
+      },
+      {
+        "arm": "candidate",
+        "children": {
+          "cpu_s": 530.187105,
+          "peak_kib": 1345100
+        },
+        "controls_passed": 6,
+        "distro": "mint",
+        "exclusive": {
+          "empty_no_finding": 1547,
+          "inaccessible": 5,
+          "limit": 128,
+          "nonempty_no_finding": 29569,
+          "review": 89
+        },
+        "inaccessible_empty": 1,
+        "info": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "manifest": "28e98d882bfe6b1aff884cffe08600d29a26f125dd557d32fabc843abdd19a12",
+        "parent": {
+          "cpu_s": 321.313272,
+          "peak_kib": 118516
+        },
+        "part": 2,
+        "rules": {
+          "clamav.limit": 1,
+          "coverage.archive_directory": 15,
+          "coverage.binary_sampling": 21,
+          "coverage.embedded": 5,
+          "coverage.probe": 90,
+          "coverage.script_sampling": 1,
+          "file.launcher": 1,
+          "file.secret_stores": 1,
+          "probe.binary": 27,
+          "probe.capability": 20,
+          "probe.decode_exec": 2,
+          "probe.fetch_exec": 10,
+          "probe.obfuscation": 21,
+          "probe.polyglot": 3,
+          "script.credentials_transfer": 1,
+          "script.decode_execute": 5,
+          "script.loader": 2,
+          "script.remote_code": 1
+        },
+        "scan_s": 812.447,
+        "software": "15250c69229500bb5ac4677bb652939346696e524ed8a62c4ee05743983205d5",
+        "startup_s": 13.158,
+        "total_s": 825.965,
+        "totals": {
+          "bytes": 1082154853,
+          "checked": 31333,
+          "clean": 29569,
+          "empty": 1548,
+          "error": 0,
+          "files": 31338,
+          "inaccessible": 5,
+          "incomplete": 128,
+          "limit": 128,
+          "match": 0,
+          "review": 89
+        }
+      },
+      {
+        "arm": "candidate",
+        "children": {
+          "cpu_s": 474.897589,
+          "peak_kib": 1346244
+        },
+        "controls_passed": 6,
+        "distro": "mint",
+        "exclusive": {
+          "empty_no_finding": 1443,
+          "inaccessible": 3,
+          "limit": 122,
+          "limit+review": 1,
+          "nonempty_no_finding": 29472,
+          "review": 79
+        },
+        "inaccessible_empty": 1,
+        "info": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "manifest": "ad4462c7a181671a0d7d1d406f212e892f6d19077c35a2ada3f96ba04c8584ee",
+        "parent": {
+          "cpu_s": 362.848966,
+          "peak_kib": 117124
+        },
+        "part": 3,
+        "rules": {
+          "coverage.archive_directory": 11,
+          "coverage.binary_sampling": 22,
+          "coverage.embedded": 6,
+          "coverage.probe": 93,
+          "file.cloud_imds": 1,
+          "file.memory_execution": 4,
+          "probe.binary": 40,
+          "probe.capability": 13,
+          "probe.decode_exec": 3,
+          "probe.fetch_exec": 5,
+          "probe.obfuscation": 11,
+          "probe.polyglot": 1,
+          "script.decode_execute": 2,
+          "script.loader": 1
+        },
+        "scan_s": 806.829,
+        "software": "15250c69229500bb5ac4677bb652939346696e524ed8a62c4ee05743983205d5",
+        "startup_s": 11.92,
+        "total_s": 819.108,
+        "totals": {
+          "bytes": 1256450325,
+          "checked": 31117,
+          "clean": 29472,
+          "empty": 1444,
+          "error": 0,
+          "files": 31120,
+          "inaccessible": 3,
+          "incomplete": 123,
+          "limit": 123,
+          "match": 0,
+          "review": 80
+        }
+      },
+      {
+        "arm": "original",
+        "children": {
+          "cpu_s": 474.001297,
+          "peak_kib": 1346116
+        },
+        "controls_passed": 6,
+        "distro": "mint",
+        "exclusive": {
+          "empty_no_finding": 1443,
+          "inaccessible": 3,
+          "limit": 124,
+          "limit+review": 1,
+          "nonempty_no_finding": 29470,
+          "review": 79
+        },
+        "inaccessible_empty": 1,
+        "info": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "manifest": "ad4462c7a181671a0d7d1d406f212e892f6d19077c35a2ada3f96ba04c8584ee",
+        "parent": {
+          "cpu_s": 404.442718,
+          "peak_kib": 116388
+        },
+        "part": 3,
+        "rules": {
+          "coverage.archive_directory": 14,
+          "coverage.binary_sampling": 22,
+          "coverage.embedded": 6,
+          "coverage.probe": 89,
+          "file.cloud_imds": 1,
+          "file.memory_execution": 4,
+          "probe.binary": 40,
+          "probe.capability": 13,
+          "probe.decode_exec": 3,
+          "probe.fetch_exec": 5,
+          "probe.obfuscation": 11,
+          "probe.polyglot": 1,
+          "script.decode_execute": 2,
+          "script.loader": 1
+        },
+        "scan_s": 844.463,
+        "software": "a4f352d1d0b57dd4b3800d7cff8ba013ed4fe5b9c56ff476347f29af96a5f721",
+        "startup_s": 12.373,
+        "total_s": 857.143,
+        "totals": {
+          "bytes": 1256450325,
+          "checked": 31117,
+          "clean": 29470,
+          "empty": 1444,
+          "error": 0,
+          "files": 31120,
+          "inaccessible": 3,
+          "incomplete": 125,
+          "limit": 125,
+          "match": 0,
+          "review": 80
+        }
+      },
+      {
+        "arm": "original",
+        "children": {
+          "cpu_s": 577.726084,
+          "peak_kib": 1218028
+        },
+        "controls_passed": 6,
+        "distro": "mint",
+        "exclusive": {
+          "empty_no_finding": 1481,
+          "inaccessible": 2,
+          "limit": 131,
+          "limit+review": 3,
+          "nonempty_no_finding": 29408,
+          "review": 70
+        },
+        "inaccessible_empty": 0,
+        "info": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "manifest": "f6a2ad4ab11ed941bed123341969ed55d994220f2de179934a761cc7999fc3e1",
+        "parent": {
+          "cpu_s": 409.391511,
+          "peak_kib": 116120
+        },
+        "part": 4,
+        "rules": {
+          "coverage.archive_directory": 27,
+          "coverage.binary_sampling": 21,
+          "coverage.embedded": 7,
+          "coverage.probe": 86,
+          "probe.binary": 36,
+          "probe.capability": 12,
+          "probe.fetch_exec": 9,
+          "probe.obfuscation": 15,
+          "probe.polyglot": 2
+        },
+        "scan_s": 954.57,
+        "software": "a4f352d1d0b57dd4b3800d7cff8ba013ed4fe5b9c56ff476347f29af96a5f721",
+        "startup_s": 12.281,
+        "total_s": 967.165,
+        "totals": {
+          "bytes": 1319642630,
+          "checked": 31093,
+          "clean": 29408,
+          "empty": 1481,
+          "error": 0,
+          "files": 31095,
+          "inaccessible": 2,
+          "incomplete": 134,
+          "limit": 134,
+          "match": 0,
+          "review": 73
+        }
+      },
+      {
+        "arm": "candidate",
+        "children": {
+          "cpu_s": 576.471754,
+          "peak_kib": 1218156
+        },
+        "controls_passed": 6,
+        "distro": "mint",
+        "exclusive": {
+          "empty_no_finding": 1481,
+          "inaccessible": 2,
+          "limit": 130,
+          "limit+review": 3,
+          "nonempty_no_finding": 29409,
+          "review": 70
+        },
+        "inaccessible_empty": 0,
+        "info": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "manifest": "f6a2ad4ab11ed941bed123341969ed55d994220f2de179934a761cc7999fc3e1",
+        "parent": {
+          "cpu_s": 248.552373,
+          "peak_kib": 117384
+        },
+        "part": 4,
+        "rules": {
+          "clamav.limit": 1,
+          "coverage.archive_directory": 26,
+          "coverage.binary_sampling": 21,
+          "coverage.embedded": 6,
+          "coverage.probe": 87,
+          "probe.binary": 36,
+          "probe.capability": 12,
+          "probe.fetch_exec": 9,
+          "probe.obfuscation": 15,
+          "probe.polyglot": 2
+        },
+        "scan_s": 785.232,
+        "software": "15250c69229500bb5ac4677bb652939346696e524ed8a62c4ee05743983205d5",
+        "startup_s": 13.022,
+        "total_s": 798.622,
+        "totals": {
+          "bytes": 1319642630,
+          "checked": 31093,
+          "clean": 29409,
+          "empty": 1481,
+          "error": 0,
+          "files": 31095,
+          "inaccessible": 2,
+          "incomplete": 133,
+          "limit": 133,
+          "match": 0,
+          "review": 73
+        }
+      },
+      {
+        "arm": "candidate",
+        "children": {
+          "cpu_s": 534.318794,
+          "peak_kib": 1347828
+        },
+        "controls_passed": 6,
+        "distro": "mint",
+        "exclusive": {
+          "empty_no_finding": 1431,
+          "inaccessible": 7,
+          "limit": 136,
+          "limit+review": 3,
+          "nonempty_no_finding": 29589,
+          "review": 74
+        },
+        "inaccessible_empty": 3,
+        "info": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "manifest": "dcecce5518f218c568ab130d28c2127bdb86006b24902961c1728ca659885b9e",
+        "parent": {
+          "cpu_s": 371.171658,
+          "peak_kib": 117304
+        },
+        "part": 5,
+        "rules": {
+          "coverage.archive_directory": 21,
+          "coverage.binary_sampling": 21,
+          "coverage.embedded": 8,
+          "coverage.probe": 100,
+          "file.launcher": 1,
+          "probe.binary": 38,
+          "probe.capability": 15,
+          "probe.decode_exec": 4,
+          "probe.fetch_exec": 6,
+          "probe.obfuscation": 12,
+          "probe.polyglot": 1,
+          "script.decode_execute": 1,
+          "script.remote_startup": 1
+        },
+        "scan_s": 873.437,
+        "software": "15250c69229500bb5ac4677bb652939346696e524ed8a62c4ee05743983205d5",
+        "startup_s": 11.875,
+        "total_s": 885.675,
+        "totals": {
+          "bytes": 1161044551,
+          "checked": 31233,
+          "clean": 29589,
+          "empty": 1434,
+          "error": 0,
+          "files": 31240,
+          "inaccessible": 7,
+          "incomplete": 139,
+          "limit": 139,
+          "match": 0,
+          "review": 77
+        }
+      },
+      {
+        "arm": "original",
+        "children": {
+          "cpu_s": 578.055084,
+          "peak_kib": 1347924
+        },
+        "controls_passed": 6,
+        "distro": "mint",
+        "exclusive": {
+          "empty_no_finding": 1431,
+          "inaccessible": 7,
+          "limit": 138,
+          "limit+review": 3,
+          "nonempty_no_finding": 29587,
+          "review": 74
+        },
+        "inaccessible_empty": 3,
+        "info": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "manifest": "dcecce5518f218c568ab130d28c2127bdb86006b24902961c1728ca659885b9e",
+        "parent": {
+          "cpu_s": 395.032516,
+          "peak_kib": 115676
+        },
+        "part": 5,
+        "rules": {
+          "clamav.limit": 1,
+          "coverage.archive_directory": 23,
+          "coverage.binary_sampling": 21,
+          "coverage.embedded": 7,
+          "coverage.probe": 97,
+          "file.launcher": 1,
+          "probe.binary": 38,
+          "probe.capability": 15,
+          "probe.decode_exec": 4,
+          "probe.fetch_exec": 6,
+          "probe.obfuscation": 12,
+          "probe.polyglot": 1,
+          "script.decode_execute": 1,
+          "script.remote_startup": 1
+        },
+        "scan_s": 935.973,
+        "software": "a4f352d1d0b57dd4b3800d7cff8ba013ed4fe5b9c56ff476347f29af96a5f721",
+        "startup_s": 12.679,
+        "total_s": 949.018,
+        "totals": {
+          "bytes": 1161044551,
+          "checked": 31233,
+          "clean": 29587,
+          "empty": 1434,
+          "error": 0,
+          "files": 31240,
+          "inaccessible": 7,
+          "incomplete": 141,
+          "limit": 141,
+          "match": 0,
+          "review": 77
+        }
+      },
+      {
+        "arm": "original",
+        "children": {
+          "cpu_s": 477.266876,
+          "peak_kib": 1345336
+        },
+        "controls_passed": 6,
+        "distro": "mint",
+        "exclusive": {
+          "empty_no_finding": 1454,
+          "inaccessible": 3,
+          "limit": 114,
+          "limit+review": 3,
+          "nonempty_no_finding": 29429,
+          "review": 71
+        },
+        "inaccessible_empty": 0,
+        "info": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "manifest": "8ff191db2456eb99cce5d6618f209122a56dac150a0f4d1e565b5f05891d3b90",
+        "parent": {
+          "cpu_s": 429.462926,
+          "peak_kib": 115800
+        },
+        "part": 6,
+        "rules": {
+          "coverage.archive_directory": 9,
+          "coverage.binary_sampling": 18,
+          "coverage.embedded": 5,
+          "coverage.probe": 89,
+          "file.cloud_imds": 1,
+          "file.memory_execution": 3,
+          "probe.binary": 38,
+          "probe.capability": 7,
+          "probe.decode_exec": 3,
+          "probe.fetch_exec": 7,
+          "probe.obfuscation": 11,
+          "probe.polyglot": 1,
+          "script.decode_execute": 1,
+          "script.loader": 1,
+          "script.remote_code": 1
+        },
+        "scan_s": 870.692,
+        "software": "a4f352d1d0b57dd4b3800d7cff8ba013ed4fe5b9c56ff476347f29af96a5f721",
+        "startup_s": 13.324,
+        "total_s": 884.376,
+        "totals": {
+          "bytes": 938819933,
+          "checked": 31071,
+          "clean": 29429,
+          "empty": 1454,
+          "error": 0,
+          "files": 31074,
+          "inaccessible": 3,
+          "incomplete": 117,
+          "limit": 117,
+          "match": 0,
+          "review": 74
+        }
+      },
+      {
+        "arm": "candidate",
+        "children": {
+          "cpu_s": 479.173984,
+          "peak_kib": 1345244
+        },
+        "controls_passed": 6,
+        "distro": "mint",
+        "exclusive": {
+          "empty_no_finding": 1454,
+          "inaccessible": 3,
+          "limit": 113,
+          "limit+review": 3,
+          "nonempty_no_finding": 29430,
+          "review": 71
+        },
+        "inaccessible_empty": 0,
+        "info": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "manifest": "8ff191db2456eb99cce5d6618f209122a56dac150a0f4d1e565b5f05891d3b90",
+        "parent": {
+          "cpu_s": 365.417905,
+          "peak_kib": 117436
+        },
+        "part": 6,
+        "rules": {
+          "coverage.archive_directory": 8,
+          "coverage.binary_sampling": 18,
+          "coverage.embedded": 5,
+          "coverage.probe": 92,
+          "file.cloud_imds": 1,
+          "file.memory_execution": 3,
+          "probe.binary": 38,
+          "probe.capability": 7,
+          "probe.decode_exec": 3,
+          "probe.fetch_exec": 7,
+          "probe.obfuscation": 11,
+          "probe.polyglot": 1,
+          "script.decode_execute": 1,
+          "script.loader": 1,
+          "script.remote_code": 1
+        },
+        "scan_s": 805.293,
+        "software": "15250c69229500bb5ac4677bb652939346696e524ed8a62c4ee05743983205d5",
+        "startup_s": 13.588,
+        "total_s": 819.242,
+        "totals": {
+          "bytes": 938819933,
+          "checked": 31071,
+          "clean": 29430,
+          "empty": 1454,
+          "error": 0,
+          "files": 31074,
+          "inaccessible": 3,
+          "incomplete": 116,
+          "limit": 116,
+          "match": 0,
+          "review": 74
+        }
+      },
+      {
+        "arm": "candidate",
+        "children": {
+          "cpu_s": 522.364277,
+          "peak_kib": 1345400
+        },
+        "controls_passed": 6,
+        "distro": "mint",
+        "exclusive": {
+          "empty_no_finding": 1522,
+          "inaccessible": 5,
+          "limit": 114,
+          "limit+review": 1,
+          "nonempty_no_finding": 29043,
+          "review": 73
+        },
+        "inaccessible_empty": 1,
+        "info": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "manifest": "c75786ea5de3df6a3be00a7b5c5408ae01ee94c2c699a26a5d17638ef481f1a7",
+        "parent": {
+          "cpu_s": 386.61126,
+          "peak_kib": 116900
+        },
+        "part": 7,
+        "rules": {
+          "coverage.archive_directory": 16,
+          "coverage.binary_sampling": 18,
+          "coverage.embedded": 9,
+          "coverage.probe": 80,
+          "file.memory_execution": 2,
+          "probe.binary": 29,
+          "probe.capability": 12,
+          "probe.decode_exec": 1,
+          "probe.fetch_exec": 10,
+          "probe.obfuscation": 13,
+          "probe.polyglot": 2,
+          "script.credentials_transfer": 2,
+          "script.decode_execute": 3
+        },
+        "scan_s": 874.66,
+        "software": "15250c69229500bb5ac4677bb652939346696e524ed8a62c4ee05743983205d5",
+        "startup_s": 13.008,
+        "total_s": 888.084,
+        "totals": {
+          "bytes": 942174000,
+          "checked": 30753,
+          "clean": 29043,
+          "empty": 1523,
+          "error": 0,
+          "files": 30758,
+          "inaccessible": 5,
+          "incomplete": 115,
+          "limit": 115,
+          "match": 0,
+          "review": 74
+        }
+      },
+      {
+        "arm": "original",
+        "children": {
+          "cpu_s": 544.933809,
+          "peak_kib": 1345400
+        },
+        "controls_passed": 6,
+        "distro": "mint",
+        "exclusive": {
+          "empty_no_finding": 1522,
+          "inaccessible": 5,
+          "limit": 116,
+          "limit+review": 1,
+          "nonempty_no_finding": 29041,
+          "review": 73
+        },
+        "inaccessible_empty": 1,
+        "info": {
+          "database": 28217,
+          "db_time": 1797748022,
+          "engine": "1.5.5",
+          "landlock": 4,
+          "signatures": 3628218
+        },
+        "manifest": "c75786ea5de3df6a3be00a7b5c5408ae01ee94c2c699a26a5d17638ef481f1a7",
+        "parent": {
+          "cpu_s": 399.074607,
+          "peak_kib": 114748
+        },
+        "part": 7,
+        "rules": {
+          "coverage.archive_directory": 18,
+          "coverage.binary_sampling": 18,
+          "coverage.embedded": 9,
+          "coverage.probe": 79,
+          "file.memory_execution": 2,
+          "probe.binary": 29,
+          "probe.capability": 12,
+          "probe.decode_exec": 1,
+          "probe.fetch_exec": 10,
+          "probe.obfuscation": 13,
+          "probe.polyglot": 2,
+          "script.credentials_transfer": 2,
+          "script.decode_execute": 3
+        },
+        "scan_s": 903.987,
+        "software": "a4f352d1d0b57dd4b3800d7cff8ba013ed4fe5b9c56ff476347f29af96a5f721",
+        "startup_s": 13.301,
+        "total_s": 917.666,
+        "totals": {
+          "bytes": 942174000,
+          "checked": 30753,
+          "clean": 29041,
+          "empty": 1523,
+          "error": 0,
+          "files": 30758,
+          "inaccessible": 5,
+          "incomplete": 117,
+          "limit": 117,
+          "match": 0,
+          "review": 74
+        }
+      }
+    ],
+    "visible": {
+      "bytes": 9109367933,
+      "directories": 21566,
+      "directory_denied": 28,
+      "regular": 248541,
+      "special": 9,
+      "symlinks": 96169
+    }
+  },
+  "mint_replay_partial": {
+    "manifest": "f0d6ac92b28d7639ba80f15187281f456c38a71e318fdb57cfaf0b5e0e8f0cd7",
+    "partitions": [
+      {
+        "after": {
+          "bytes": 1247964204,
+          "checked": 30628,
+          "clean": 29068,
+          "empty": 1435,
+          "error": 0,
+          "files": 30633,
+          "inaccessible": 5,
+          "incomplete": 58,
+          "limit": 58,
+          "match": 0,
+          "review": 67
+        },
+        "before": {
+          "bytes": 1247964204,
+          "checked": 30628,
+          "clean": 29001,
+          "empty": 1435,
+          "error": 0,
+          "files": 30633,
+          "inaccessible": 5,
+          "incomplete": 125,
+          "limit": 125,
+          "match": 0,
+          "review": 67
+        },
+        "changes": {
+          "only_probe_limit_removed": 67,
+          "same": 125
+        },
+        "part": 0
+      },
+      {
+        "after": {
+          "bytes": 1161117437,
+          "checked": 31279,
+          "clean": 29624,
+          "empty": 1522,
+          "error": 0,
+          "files": 31283,
+          "inaccessible": 4,
+          "incomplete": 62,
+          "limit": 62,
+          "match": 0,
+          "review": 74
+        },
+        "before": {
+          "bytes": 1161117437,
+          "checked": 31279,
+          "clean": 29563,
+          "empty": 1522,
+          "error": 0,
+          "files": 31283,
+          "inaccessible": 4,
+          "incomplete": 123,
+          "limit": 123,
+          "match": 0,
+          "review": 74
+        },
+        "changes": {
+          "only_probe_limit_removed": 61,
+          "same": 134
+        },
+        "part": 1
+      }
+    ],
+    "source": "03ee13130b8c871a803f2ba3ad3ceadaff2d3777"
+  },
+  "note": "Mint has all eight paired partitions. Pop!_OS has paired partitions 0 through 3 only. The later Mint replay covers only partitions 0 and 1. No incomplete partition contributes. No paths or samples are retained here. These images lack malware labels. The findings do not measure true or false detection rates.",
+  "pop_partial": {
+    "builds": {
+      "candidate": {
+        "children": {
+          "cpu_s": 1872.618758,
+          "peak_kib": 1198820
+        },
+        "controls_passed": 24,
+        "exclusive": {
+          "empty_no_finding": 5892,
+          "inaccessible": 14,
+          "limit": 218,
+          "limit+review": 22,
+          "nonempty_no_finding": 66872,
+          "review": 243
+        },
+        "inaccessible_empty": 4,
+        "parent": {
+          "cpu_s": 1535.819613,
+          "peak_kib": 104472
+        },
+        "per_10000_checked": {
+          "error": 0.0,
+          "incomplete": 32.766,
+          "limit": 32.766,
+          "match": 0.0,
+          "review": 36.179
+        },
+        "rules": {
+          "clamav.limit": 5,
+          "coverage.archive_directory": 20,
+          "coverage.binary_sampling": 113,
+          "coverage.embedded": 13,
+          "coverage.probe": 107,
+          "coverage.script_sampling": 1,
+          "file.cloud_imds": 2,
+          "file.executable_segments": 21,
+          "file.launcher": 1,
+          "file.memory_execution": 5,
+          "file.packed_binary": 1,
+          "file.secret_stores": 2,
+          "probe.binary": 64,
+          "probe.capability": 64,
+          "probe.decode_exec": 10,
+          "probe.fetch_exec": 27,
+          "probe.obfuscation": 55,
+          "probe.polyglot": 18,
+          "script.decode_execute": 8,
+          "script.loader": 4,
+          "script.remote_code": 1,
+          "script.reverse_shell": 1
+        },
+        "scan_s": 3298.23,
+        "startup_s": 54.112,
+        "total_s": 3353.912,
+        "totals": {
+          "bytes": 5117161086,
+          "checked": 73247,
+          "clean": 66872,
+          "empty": 5896,
+          "error": 0,
+          "files": 73261,
+          "inaccessible": 14,
+          "incomplete": 240,
+          "limit": 240,
+          "match": 0,
+          "review": 265
+        }
+      },
+      "original": {
+        "children": {
+          "cpu_s": 1919.292311,
+          "peak_kib": 1198932
+        },
+        "controls_passed": 24,
+        "exclusive": {
+          "empty_no_finding": 5892,
+          "inaccessible": 14,
+          "limit": 219,
+          "limit+review": 21,
+          "nonempty_no_finding": 66872,
+          "review": 243
+        },
+        "inaccessible_empty": 4,
+        "parent": {
+          "cpu_s": 1554.240282,
+          "peak_kib": 104876
+        },
+        "per_10000_checked": {
+          "error": 0.0,
+          "incomplete": 32.766,
+          "limit": 32.766,
+          "match": 0.0,
+          "review": 36.042
+        },
+        "rules": {
+          "clamav.limit": 5,
+          "coverage.archive_directory": 20,
+          "coverage.binary_sampling": 113,
+          "coverage.embedded": 13,
+          "coverage.probe": 105,
+          "coverage.script_sampling": 1,
+          "file.cloud_imds": 2,
+          "file.executable_segments": 21,
+          "file.launcher": 1,
+          "file.memory_execution": 5,
+          "file.packed_binary": 1,
+          "file.secret_stores": 2,
+          "probe.binary": 63,
+          "probe.capability": 64,
+          "probe.decode_exec": 10,
+          "probe.fetch_exec": 27,
+          "probe.obfuscation": 55,
+          "probe.polyglot": 18,
+          "script.decode_execute": 8,
+          "script.loader": 4,
+          "script.remote_code": 1,
+          "script.reverse_shell": 1
+        },
+        "scan_s": 3355.744,
+        "startup_s": 55.061,
+        "total_s": 3412.175,
+        "totals": {
+          "bytes": 5117161086,
+          "checked": 73247,
+          "clean": 66872,
+          "empty": 5896,
+          "error": 0,
+          "files": 73261,
+          "inaccessible": 14,
+          "incomplete": 240,
+          "limit": 240,
+          "match": 0,
+          "review": 264
+        }
+      }
+    },
+    "iso_sha256": "6be1bc1aec9a623d3c2ef766ef6a985eca24915b2f62f3cf4aff5c1032450e11",
+    "paired": [
+      {
+        "changes": {
+          "added_rules": {},
+          "changed_digest_presence_on_shared_findings": 0,
+          "changed_rule_sets": 0,
+          "levels": {
+            "limit to limit": 51,
+            "limit+review to limit+review": 3,
+            "review to review": 51
+          },
+          "removed_rules": {}
+        },
+        "manifest": "0798d0037f99f46ff0e65ef68968d8962eadc2da68bd4aeaf8b092cb655a68d4",
+        "part": 0
+      },
+      {
+        "changes": {
+          "added_rules": {
+            "coverage.probe": 1
+          },
+          "changed_digest_presence_on_shared_findings": 0,
+          "changed_rule_sets": 1,
+          "levels": {
+            "limit to limit": 51,
+            "limit+review to limit+review": 6,
+            "review to review": 62
+          },
+          "removed_rules": {}
+        },
+        "manifest": "6965769a22408e1fb9c7460858d487f9347917768a97f5a00ab3a341c80e0ead",
+        "part": 1
+      },
+      {
+        "changes": {
+          "added_rules": {
+            "coverage.probe": 1
+          },
+          "changed_digest_presence_on_shared_findings": 0,
+          "changed_rule_sets": 1,
+          "levels": {
+            "limit to limit": 61,
+            "limit+review to limit+review": 6,
+            "review to review": 70
+          },
+          "removed_rules": {}
+        },
+        "manifest": "2ae39c01f29f0b59b76521a2338406b9cb5a4b9e293eb2020f3f56cf29814ed4",
+        "part": 2
+      },
+      {
+        "changes": {
+          "added_rules": {
+            "probe.binary": 1
+          },
+          "changed_digest_presence_on_shared_findings": 1,
+          "changed_rule_sets": 1,
+          "levels": {
+            "limit to limit": 55,
+            "limit to limit+review": 1,
+            "limit+review to limit+review": 6,
+            "review to review": 60
+          },
+          "removed_rules": {}
+        },
+        "manifest": "11cba7250e7708a72767c0c526140a8354d33fe81517ff54a649b7c7e6df076f",
+        "part": 3
+      }
+    ]
+  },
+  "revisions": {
+    "candidate": "1d73fc32074ed6166401234f68558f15a99fdf81",
+    "original": "259828d058734bf44a7abdc4a25718d23d794c19"
+  }
+}
