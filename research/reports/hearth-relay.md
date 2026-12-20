@@ -17,3 +17,7 @@ A temporary guard interruption can overwrite a delivered incident time with zero
 ## R4. Persistence on interrupted publication
 
 The relay writes a named cursor and renames it with no cleanup on an I/O error. Simulate a failed publication and verify preservation of the previous private cursor, cleanup of the unpublished file, and retry on the next healthy pass. Cursor writes remain cache updates. A crash can lead to duplicate announcements. No exactly-once delivery claim is justified.
+
+### R2 baseline
+
+Seven new isolated tests on `e060d69` produced two assertion failures and two SQLite errors (both settings of the approval flag). Both original-table queries failed with `no such table: approvals`. A migrated record with a NULL ID and the exact historical major text yielded "Possible threat". A similar but noncanonical message on the original table yielded "Detection history unavailable". A verified decision, independent unverified view, explicit ID precedence, the missing-history warning and recovery, a failed send and a new commit during the retry behaved as expected. The first post-undo control repeated the identical file version inside the writer's one-day deduplication window. The corrected control changes that version to test a genuinely new observation.
