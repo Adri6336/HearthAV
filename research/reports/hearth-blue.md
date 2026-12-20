@@ -258,3 +258,30 @@ attributed to a particular change. The combined source suite passed
 | --- | --- | --- | --- |
 | B20 | Medium | Set the private state directory to 0755 after checking the independent policy pin, before returning its result. A first open-match check, recent list or repeated observation still hid the synthetic match. A second call showed it. | Recheck history on completion of the policy check. Every first call should show the match while history lacks privacy. |
 | B21 | High | Make that same change during the final preference, quarantine or restore record. All three operations still committed and reported success. The next integrity check failed. Restore removed the proof. Changing privacy during the separate preparation commit left an unused proof behind with no payload. | Recheck the private history before committing changes. Do not approve a new preference on uncertainty. Roll back uncommitted preparation. After a move warn about partial completion and retain proof and metadata for review. |
+
+All three first B20 observations showed the match on retest and no repeat
+was suppressed. B21 refused the settings change, rejected preparation
+without creating a proof and rolled back both simulated completion records.
+After each move the caller received a partial-operation warning. The
+prepared item could be manually restored, and metadata survived the
+uncertain restore. The policy and vault selections passed 41 and 83 tests
+respectively.
+
+### B22. Recheck before a side effect as well as after it
+
+**High.** Move the same directory-permission change earlier. A settings
+snapshot returned valid with automatic quarantine enabled when permissions
+changed during the JSON read. The next verification failed. In separate
+tests after B21, changing permissions just before isolation or during the
+last restore metadata read still moved the file. Both then reported partial
+failure. A synthetic pause-only queue entry reached two mocked signal calls
+and committed its claim when the change occurred during `pause_requested`.
+With quarantine enabled the same pair of simulated calls occurred and the
+file moved because the new log opening repaired directory permissions.
+No real process was affected.
+
+Require a fresh private history at the end of the settings snapshot,
+at the queue claim and immediately before the first process or file action.
+The original location must retain the file on refusal. Keep recovery
+records when journal identity is uncertain. Test interruption with both
+pause options and prove the successful controls still work.
