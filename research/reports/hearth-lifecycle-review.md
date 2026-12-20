@@ -57,3 +57,5 @@ L4 startup result in `2039710`. Both denied-thread controls returned an idle win
 ## L2 supplemental setup boundary
 
 The service acquires the watcher during construction and installs two stop callbacks before entering the monitored lifetime. Simulate a failure registering the first or second callback. Require no worker or trap startup, no false started or stopped activity record, a released watcher and log, and no stale active snapshot where the status channel is writable. If final publication also fails, keep the originating setup error visible. Use mocks for all callbacks, watchers and delivery. Do not alter signal dispositions on the host.
+
+Both mocked registration failures released SQLite but skipped the watcher's close and left the earlier status saying `Monitoring`. Neither reached the worker start. A concurrent simulated status write error was never reached. Bring the service-only callback registration under the same startup and teardown protection as the other setup calls. Keep normal direct `run()` sessions free of process-global registration.
