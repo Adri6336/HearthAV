@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+mod defenses;
 mod delivery;
 mod vpn;
 use hearth_ipc::{self as ipc, ROOT};
@@ -32,6 +33,10 @@ fn admin(data: &str) -> Result<()> {
     ipc::send(&sock, data.as_bytes(), None)?;
     let (buf, _) = ipc::receive(&sock, false)?;
     let text = std::str::from_utf8(&buf)?;
+    if (data.starts_with("wall-") || data.starts_with("gate-")) && !text.starts_with("refused ") {
+        println!("{}", defenses::validated(data, text)?);
+        return Ok(());
+    }
     if data == "delivery" && !text.starts_with("refused ") {
         println!("{}", delivery::validated(text)?);
         return Ok(());
@@ -92,15 +97,25 @@ fn status(require_enforcement: bool) -> Result<()> {
     let uid = unsafe { libc::getuid() };
     let folder = Path::new(ROOT).join(format!("uid-{uid}"));
     let owner = ipc::account("hearthd")?;
-    let (sock, v2) = match ipc::connect(&folder.join("alerts-v2"), owner) {
-        Ok(sock) => (sock, true),
+    let (message, enforced) = match ipc::connect(&folder.join("alerts-v3"), owner) {
+        Ok(sock) => {
+            ipc::send(&sock, &[0u8; 16], None)?;
+            let (buf, _) = ipc::receive(&sock, false)?;
+            defenses::desktop(&buf)?
+        }
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            (ipc::connect(&folder.join("alerts"), owner)?, false)
+            let (sock, v2) = match ipc::connect(&folder.join("alerts-v2"), owner) {
+                Ok(sock) => (sock, true),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                    (ipc::connect(&folder.join("alerts"), owner)?, false)
+                }
+                Err(e) => return Err(e.into()),
+            };
+            let (buf, _) = ipc::receive(&sock, false)?;
+            status_summary(&buf, v2)?
         }
         Err(e) => return Err(e.into()),
     };
-    let (buf, _) = ipc::receive(&sock, false)?;
-    let (message, enforced) = status_summary(&buf, v2)?;
     println!("{message}");
     if require_enforcement && !enforced {
         return Err(
@@ -240,6 +255,9 @@ fn main() -> Result<()> {
         ["status","--require-enforcement"]=>status(true),
         ["managed-ready",digest,uids @ ..]=>admin(&managed_query(digest,uids)?),
         ["managed-trial",uids @ ..]=>admin(&format!("managed-trial {}",roster(uids)?)),
+        [name @ ("wall-status"|"wall-crossview"|"wall-neighbors"|"gate-status")]=>admin(name),
+        [name @ ("wall-unsever"|"wall-status"|"gate-reverse"),id] if defenses::number(id)=>admin(&format!("{name} {id}")),
+        ["wall-rollout",mode @ ("off"|"shadow"|"autonomous")]=>admin(&format!("wall-rollout {mode}")),
         ["delivery"]=>admin("delivery"),
         ["settings"]=>admin("settings"),
         ["edit",id,"--confirm","30s"] if is_digest(id)=>{
@@ -282,7 +300,7 @@ fn main() -> Result<()> {
             if unsafe{libc::geteuid()}==0{return Err("start jobs as an ordinary user".into())}
             Err(std::process::Command::new("/usr/bin/hearth-sandbox").args([project,&"--",command]).args(rest).exec().into())
         }
-        _=>Err("use status [--require-enforcement], managed-ready SHA256 UID [UID ...], managed-trial UID [UID ...], delivery, zone-ready ZONE INODE, release ZONE, prepare-feed SOURCE CONSENT EXPIRY, diff FILE, apply FILE --confirm 30s, profile NAME --confirm 30s, confirm ID, rollback ID, end-preview, use-feed --confirm 30s, settings, edit REVISION --confirm 30s, apps, app ACTION TOKEN, transition-request --next SHA256|absent, unlock --reason upgrade --signed - or run --zone offline PROJECT -- PROGRAM [ARGS]".into())
+        _=>Err("use status [--require-enforcement], wall-status [AFTER_COOKIE], wall-crossview, wall-neighbors, wall-rollout off|shadow|autonomous, wall-unsever COOKIE, gate-status, gate-reverse ID, managed-ready SHA256 UID [UID ...], managed-trial UID [UID ...], delivery, zone-ready ZONE INODE, release ZONE, prepare-feed SOURCE CONSENT EXPIRY, diff FILE, apply FILE --confirm 30s, profile NAME --confirm 30s, confirm ID, rollback ID, end-preview, use-feed --confirm 30s, settings, edit REVISION --confirm 30s, apps, app ACTION TOKEN, transition-request --next SHA256|absent, unlock --reason upgrade --signed - or run --zone offline PROJECT -- PROGRAM [ARGS]".into())
     }
 }
 
