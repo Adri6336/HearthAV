@@ -185,6 +185,39 @@ class ManualScan(Storage):
         self.assert_verified()
         self.assert_unchanged()
 
+    def test_second_load_defers_without_touching_files_or_issuing_a_verdict(self):
+        import response
+        for phase in ("Loading signatures", "Monitoring"):
+            with self.subTest(phase=phase), patch.object(response, "manual_headroom", return_value=540 << 20):
+                events.prepare()
+                events.save("status.json", {"pid": os.getpid(), "phase": phase, "updated": time.time(),
+                                            "engine": "1.5.5", "unified": {"mode": "lsm"}})
+                with patch("core_alerts.current_status", side_effect=AssertionError("unnecessary query")):
+                    self.assertEqual(self.cli(self.path), 2)
+                    with self.assertRaisesRegex(RuntimeError, "memory"):
+                        scanner.test_engine()
+                self.engine.assert_not_called()
+                self.inspect.assert_not_called()
+                self.assertIn("memory", self.err.getvalue())
+                self.assertNotIn("Checked", self.out.getvalue())
+                self.assert_unchanged()
+        with closing(events.Log()) as log:
+            self.assertTrue(log.integrity()["valid"])
+            self.assertEqual(log.recent(), [])
+            actions = [r[0] for r in log.db.execute("SELECT action FROM activity WHERE actor='manual' ORDER BY seq")]
+            self.assertEqual(actions, ["scan_started", "scan_interrupted"] * 2)
+        with patch.object(response, "manual_headroom", return_value=1024**3):
+            self.retry()
+
+    def test_no_refusal_for_stale_reports_or_unknown_memory(self):
+        import response
+        events.prepare()
+        for phase, age, available in (("Monitoring", 120, 0), ("Stopped", 0, 0), ("Monitoring", 0, None)):
+            events.save("status.json", {"pid": os.getpid(), "phase": phase, "updated": time.time() - age,
+                                        "engine": "1.5.5"})
+            with self.subTest(phase=phase, age=age), patch.object(response, "manual_headroom", return_value=available):
+                self.assertEqual(self.cli(self.path), 1)
+
     def test_history_cannot_open_or_record_start(self):
         for action in ("history_baseline", "scan_started"):
             with self.subTest(action=action), self.fail_records(action):

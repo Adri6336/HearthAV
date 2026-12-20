@@ -159,7 +159,8 @@ def format_time(t):
     return "Unknown"
 
 
-def status():
+def monitor_status():
+    """Read just the local heartbeat without querying the unified service."""
     try:
         state = load("status.json", {}, private_limit=65536)
     except (ValueError, OSError, RecursionError):
@@ -175,6 +176,11 @@ def status():
             os.kill(state["pid"], 0)
         except OSError:
             state["active"] = False
+    return state
+
+
+def status():
+    state = monitor_status()
     if state["active"] and (state.get("unified") or Path("/usr/bin/hearth-ctl").is_file()):
         import core_alerts
         state["unified"] = core_alerts.current_status()

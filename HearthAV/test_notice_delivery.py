@@ -15,6 +15,19 @@ import scanner
 import voices
 
 
+class ManualCapacity(unittest.TestCase):
+    def test_low_memory_message_survives_manual_and_test_completion(self):
+        for testing in (False, True):
+            window = Mock(closed=False, busy=False, actions=[], testing=testing, home_scan=False)
+            with self.subTest(testing=testing), patch.object(voices, "play") as cue, \
+                    patch.object(desktop.alloy, "activity"):
+                desktop.Window.done(window, 2, "HearthAV · " + scanner.LOW_SCAN_MEMORY)
+                window.result.set_text.assert_called_once_with(scanner.LOW_SCAN_MEMORY)
+                window.review_scan.set_visible.assert_called_once_with(False)
+                self.assertIsNone(window.job)
+                cue.assert_called_once_with("test-failed" if testing else "incomplete")
+
+
 class DirectDelivery(unittest.TestCase):
     def setUp(self):
         stack = self.stack = ExitStack()
