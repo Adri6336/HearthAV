@@ -1,0 +1,1095 @@
+"""HearthImmune Unified ImmuneEngine Orchestrator, AuditLedger, and AutonomyCircuitBreaker."""
+from __future__ import annotations
+
+import copy
+import hashlib
+import os
+import re
+import sqlite3
+import threading
+import time
+from pathlib import Path
+from typing import Any, Sequence
+
+try:
+    from .hi_bindings import (
+        HI_REPLACE_FSYNC_DIR,
+        HI_REPLACE_REJECT_HARDLINK,
+        ContainmentRecord,
+        EvidenceSnapshot,
+        HICore,
+        HIError,
+        HealIncidentReport,
+        HealStatus,
+        PersistHealReport,
+        PersistenceVector,
+        ResponseLevel,
+        RestoreProof,
+        RollbackReport,
+        ShadowBackend,
+        ThreatSignal,
+        TrustLevel,
+        UndoReceipt,
+        VerificationReport,
+        VerifyFinding,
+        VerifyVerdict,
+        canonical_json,
+        ensure_private_dir,
+        get_core,
+        verify_proof_binding,
+    )
+    from .hearth_immune_persist import PersistenceHealer
+    from .hearth_immune_reflex import EsysGuard, HomeostaticReflex
+    from .hearth_immune_shadow import ShadowJournal
+    from .hearth_immune_verify import PostHealVerifier
+except ImportError:
+    from hi_bindings import (
+        HI_REPLACE_FSYNC_DIR,
+        HI_REPLACE_REJECT_HARDLINK,
+        ContainmentRecord,
+        EvidenceSnapshot,
+        HICore,
+        HIError,
+        HealIncidentReport,
+        HealStatus,
+        PersistHealReport,
+        PersistenceVector,
+        ResponseLevel,
+        RestoreProof,
+        RollbackReport,
+        ShadowBackend,
+        ThreatSignal,
+        TrustLevel,
+        UndoReceipt,
+        VerificationReport,
+        VerifyFinding,
+        VerifyVerdict,
+        canonical_json,
+        ensure_private_dir,
+        get_core,
+        verify_proof_binding,
+    )
+    from hearth_immune_persist import PersistenceHealer
+    from hearth_immune_reflex import EsysGuard, HomeostaticReflex
+    from hearth_immune_shadow import ShadowJournal
+    from hearth_immune_verify import PostHealVerifier
+
+__all__ = [
+    "AuditLedger",
+    "AutonomyCircuitBreaker",
+    "ImmuneEngine",
+    "TrustLevel",
+    "ResponseLevel",
+    "ShadowBackend",
+    "VerifyVerdict",
+    "HealStatus",
+    "PersistenceVector",
+    "ThreatSignal",
+    "EvidenceSnapshot",
+    "ContainmentRecord",
+    "RestoreProof",
+    "RollbackReport",
+    "PersistHealReport",
+    "VerifyFinding",
+    "VerificationReport",
+    "UndoReceipt",
+    "HealIncidentReport",
+]
+
+_ACTION_RE = re.compile(r"^[a-z_]{1,40}$")
+_GENESIS_HASH = "0" * 64
+_MAX_BODY_BYTES = 8192
+_ALLOWED_PREF_KEYS = frozenset(
+    {
+        "watch_processes",
+        "pause_process",
+        "immune_heal",
+        "immune_mode",
+        "immune_shadow_mb",
+    }
+)
+_VALID_IMMUNE_MODES = frozenset({"observe", "freeze_only", "graduated"})
+_VALID_SHADOW_MBS = frozenset({64, 128, 256, 512, 1024, 2048, 4096})
+
+
+class AuditLedger:
+    """Hash-chained SQLite audit ledger compatible with HearthAV/ledger.py semantics."""
+
+    def __init__(self, db_path: Path) -> None:
+        self.db_path = Path(db_path)
+        ensure_private_dir(self.db_path.parent)
+        self._lock = threading.RLock()
+        self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
+        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.execute("PRAGMA synchronous=FULL")
+        self._conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS ledger_entries (
+                seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                at INTEGER NOT NULL,
+                action TEXT NOT NULL,
+                actor TEXT NOT NULL,
+                body TEXT NOT NULL,
+                previous TEXT NOT NULL,
+                hash TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS vault_proofs (
+                proof_id TEXT PRIMARY KEY,
+                incident_id TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                operation TEXT NOT NULL,
+                target_path TEXT NOT NULL,
+                pre_heal_sha256 TEXT,
+                restored_sha256 TEXT,
+                undo_vault_path TEXT,
+                mode INTEGER NOT NULL,
+                binding_sha256 TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_proofs_incident ON vault_proofs(incident_id);
+            """
+        )
+        self._conn.commit()
+        try:
+            os.chmod(self.db_path, 0o600)
+        except OSError:
+            pass
+
+    @staticmethod
+    def _entry_hash(
+        seq: int, at: int, action: str, actor: str, body: str, previous: str
+    ) -> str:
+        payload = canonical_json([seq, at, action, actor, body, previous]).encode("ascii")
+        return hashlib.sha256(payload).hexdigest()
+
+    def add(self, action: str, actor: str, **fields: Any) -> str:
+        if not _ACTION_RE.match(action):
+            raise ValueError(f"Invalid ledger action name: {action!r}")
+        actor_clean = str(actor or "immune")[:64]
+        body = canonical_json(fields)
+        if len(body.encode("ascii")) > _MAX_BODY_BYTES:
+            body = canonical_json({"truncated": True, "keys": sorted(fields.keys())})
+        at = int(time.time())
+
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT seq, hash FROM ledger_entries ORDER BY seq DESC LIMIT 1"
+            ).fetchone()
+            prev_seq = int(row[0]) if row else 0
+            previous = str(row[1]) if row else _GENESIS_HASH
+            next_seq = prev_seq + 1
+            digest = self._entry_hash(next_seq, at, action, actor_clean, body, previous)
+            self._conn.execute(
+                """
+                INSERT INTO ledger_entries(seq, at, action, actor, body, previous, hash)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (next_seq, at, action, actor_clean, body, previous, digest),
+            )
+            self._conn.commit()
+            return digest
+
+    def record_proof(self, proof: RestoreProof, actor: str = "immune") -> None:
+        if not verify_proof_binding(proof):
+            raise ValueError(f"RestoreProof binding mismatch for {proof.proof_id}")
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT OR REPLACE INTO vault_proofs(
+                    proof_id, incident_id, created_at, operation, target_path,
+                    pre_heal_sha256, restored_sha256, undo_vault_path, mode, binding_sha256
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    proof.proof_id,
+                    proof.incident_id,
+                    int(proof.created_at),
+                    proof.operation,
+                    proof.target_path,
+                    proof.pre_heal_sha256,
+                    proof.restored_sha256,
+                    proof.undo_vault_path,
+                    int(proof.mode),
+                    proof.binding_sha256,
+                ),
+            )
+            self._conn.commit()
+            self.add(
+                "immune_proof_prepared",
+                actor,
+                incident_id=proof.incident_id,
+                proof_id=proof.proof_id,
+                operation=proof.operation,
+                target_path=proof.target_path,
+                binding_sha256=proof.binding_sha256,
+            )
+
+    def get_proof(self, proof_id: str) -> RestoreProof | None:
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT proof_id, incident_id, created_at, operation, target_path,
+                       pre_heal_sha256, restored_sha256, undo_vault_path, mode, binding_sha256
+                FROM vault_proofs WHERE proof_id = ?
+                """,
+                (proof_id,),
+            ).fetchone()
+        if not row:
+            return None
+        proof = RestoreProof(
+            proof_id=row[0],
+            incident_id=row[1],
+            created_at=int(row[2]),
+            operation=row[3],
+            target_path=row[4],
+            pre_heal_sha256=row[5],
+            restored_sha256=row[6],
+            undo_vault_path=row[7],
+            mode=int(row[8]),
+            binding_sha256=row[9],
+        )
+        return proof if verify_proof_binding(proof) else None
+
+    def list_incident_proofs(self, incident_id: str) -> list[RestoreProof]:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT proof_id, incident_id, created_at, operation, target_path,
+                       pre_heal_sha256, restored_sha256, undo_vault_path, mode, binding_sha256
+                FROM vault_proofs WHERE incident_id = ?
+                ORDER BY created_at DESC, rowid DESC
+                """,
+                (incident_id,),
+            ).fetchall()
+        out: list[RestoreProof] = []
+        for row in rows:
+            p = RestoreProof(
+                proof_id=row[0],
+                incident_id=row[1],
+                created_at=int(row[2]),
+                operation=row[3],
+                target_path=row[4],
+                pre_heal_sha256=row[5],
+                restored_sha256=row[6],
+                undo_vault_path=row[7],
+                mode=int(row[8]),
+                binding_sha256=row[9],
+            )
+            out.append(p)
+        return out
+
+    def verify_chain(self) -> dict[str, Any]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT seq, at, action, actor, body, previous, hash FROM ledger_entries ORDER BY seq ASC"
+            ).fetchall()
+            proof_rows = self._conn.execute(
+                """
+                SELECT proof_id, incident_id, created_at, operation, target_path,
+                       pre_heal_sha256, restored_sha256, undo_vault_path, mode, binding_sha256
+                FROM vault_proofs
+                """
+            ).fetchall()
+
+        expected_prev = _GENESIS_HASH
+        expected_seq = 1
+        head = _GENESIS_HASH
+        for seq, at, action, actor, body, previous, stored_hash in rows:
+            if seq != expected_seq:
+                return {
+                    "ok": False,
+                    "count": len(rows),
+                    "head_hash": head,
+                    "error": f"sequence_gap_at_{seq}",
+                }
+            if previous != expected_prev:
+                return {
+                    "ok": False,
+                    "count": len(rows),
+                    "head_hash": head,
+                    "error": f"previous_hash_mismatch_at_{seq}",
+                }
+            recomputed = self._entry_hash(seq, at, action, actor, body, previous)
+            if recomputed != stored_hash:
+                return {
+                    "ok": False,
+                    "count": len(rows),
+                    "head_hash": head,
+                    "error": f"entry_hash_mismatch_at_{seq}",
+                }
+            expected_prev = stored_hash
+            head = stored_hash
+            expected_seq += 1
+
+        for row in proof_rows:
+            p = RestoreProof(
+                proof_id=row[0],
+                incident_id=row[1],
+                created_at=int(row[2]),
+                operation=row[3],
+                target_path=row[4],
+                pre_heal_sha256=row[5],
+                restored_sha256=row[6],
+                undo_vault_path=row[7],
+                mode=int(row[8]),
+                binding_sha256=row[9],
+            )
+            if not verify_proof_binding(p):
+                return {
+                    "ok": False,
+                    "count": len(rows),
+                    "head_hash": head,
+                    "error": f"proof_binding_tampered_{p.proof_id}",
+                }
+
+        return {"ok": True, "count": len(rows), "head_hash": head, "error": None}
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+
+class AutonomyCircuitBreaker:
+    """2-strike anti-weaponization circuit breaker (600s sliding window, W2-6 defense)."""
+
+    def __init__(
+        self,
+        window_seconds: int = 600,
+        max_fp_strikes: int = 2,
+        max_unrelated_m3: int = 3,
+    ) -> None:
+        self.window_seconds = max(1, int(window_seconds))
+        self.max_fp_strikes = max(1, int(max_fp_strikes))
+        self.max_unrelated_m3 = max(1, int(max_unrelated_m3))
+        self._lock = threading.RLock()
+        self._open = False
+        # (timestamp, family_key)
+        self._m3_events: list[tuple[float, str]] = []
+        self._fp_events: list[tuple[float, str]] = []
+
+    def _prune(self, now: float) -> None:
+        cutoff = now - float(self.window_seconds)
+        self._m3_events = [(ts, k) for ts, k in self._m3_events if ts >= cutoff]
+        self._fp_events = [(ts, k) for ts, k in self._fp_events if ts >= cutoff]
+
+    @property
+    def is_open(self) -> bool:
+        with self._lock:
+            return self._open
+
+    def record_m3_execution(
+        self,
+        lineage_id: str,
+        binary_sha256: str | None = None,
+        canary_tripped: bool = False,
+    ) -> bool:
+        """Records an autonomous M3 execution; returns True if breaker is now OPEN."""
+        now = time.time()
+        with self._lock:
+            self._prune(now)
+            if self._open:
+                return True
+            if canary_tripped:
+                return False
+            # Group same malware family SHA-256 together so multi-instance infections don't false-trip
+            family_key = f"sha:{binary_sha256}" if binary_sha256 else f"lin:{lineage_id}"
+            self._m3_events.append((now, family_key))
+            distinct_families = {k for _ts, k in self._m3_events}
+            if len(distinct_families) >= self.max_unrelated_m3:
+                self._open = True
+            return self._open
+
+    def record_false_positive_undo(self, lineage_id: str) -> bool:
+        """Records a false-positive thaw/undo strike; returns True if breaker is now OPEN."""
+        now = time.time()
+        with self._lock:
+            self._prune(now)
+            self._fp_events.append((now, str(lineage_id)))
+            distinct_fp = {k for _ts, k in self._fp_events}
+            if len(distinct_fp) >= self.max_fp_strikes:
+                self._open = True
+            return self._open
+
+    def reset(self, actor: str = "user") -> None:
+        _ = actor
+        with self._lock:
+            self._open = False
+            self._m3_events.clear()
+            self._fp_events.clear()
+
+
+class ImmuneEngine:
+    """Unified closed-loop HearthImmune orchestrator."""
+
+    def __init__(
+        self,
+        state_dir: Path,
+        home_root: Path,
+        sys_root: Path,
+        protected_roots: Sequence[Path],
+        proc_root: Path = Path("/proc"),
+        cgroup_root: Path = Path("/sys/fs/cgroup"),
+        boot_root: Path = Path("/boot"),
+        bpf_root: Path = Path("/sys/fs/bpf"),
+        preferences: dict[str, Any] | None = None,
+        shadow_backend: ShadowBackend = ShadowBackend.AUTO,
+        shadow_quota_bytes: int = 64 * 1024 * 1024,
+        repo_roots: Sequence[Path] = (),
+        mountinfo_path: Path = Path("/proc/self/mountinfo"),
+    ) -> None:
+        self.core: HICore = get_core()
+        self.state_dir = ensure_private_dir(Path(state_dir))
+        self.home_root = Path(home_root).resolve()
+        self.sys_root = Path(sys_root).resolve()
+        self.protected_roots = tuple(Path(r).resolve() for r in protected_roots)
+        self.proc_root = Path(proc_root)
+        self.cgroup_root = Path(cgroup_root)
+        self.boot_root = Path(boot_root)
+        self.bpf_root = Path(bpf_root)
+        self.preferences: dict[str, Any] | None = (
+            dict(preferences) if preferences is not None else None
+        )
+
+        self.vault_dir = ensure_private_dir(self.state_dir / "vault")
+        self.shadow_dir = ensure_private_dir(self.state_dir / "shadow")
+        self.baseline_dir = ensure_private_dir(self.state_dir / "baseline")
+
+        self.ledger = AuditLedger(self.state_dir / "ledger.db")
+        self.circuit_breaker = AutonomyCircuitBreaker()
+        self.esys_guard = EsysGuard(proc_root=self.proc_root, core=self.core)
+        self.reflex = HomeostaticReflex(
+            vault_dir=self.vault_dir,
+            proc_root=self.proc_root,
+            cgroup_root=self.cgroup_root,
+            esys_guard=self.esys_guard,
+            core=self.core,
+        )
+        self.shadow = ShadowJournal(
+            shadow_dir=self.shadow_dir,
+            vault_dir=self.vault_dir,
+            protected_roots=self.protected_roots,
+            backend=shadow_backend,
+            max_total_bytes=shadow_quota_bytes,
+            core=self.core,
+        )
+        self.persist = PersistenceHealer(
+            home_root=self.home_root,
+            sys_root=self.sys_root,
+            baseline_dir=self.baseline_dir,
+            vault_dir=self.vault_dir,
+            repo_roots=repo_roots,
+            mountinfo_path=mountinfo_path,
+            core=self.core,
+        )
+        self.verifier = PostHealVerifier(
+            proc_root=self.proc_root,
+            cgroup_root=self.cgroup_root,
+            boot_root=self.boot_root,
+            bpf_root=self.bpf_root,
+            mountinfo_path=mountinfo_path,
+            persist_healer=self.persist,
+            core=self.core,
+        )
+
+        self._lock = threading.RLock()
+        self._incident_trust: dict[str, TrustLevel] = {}
+        self._incident_lineage: dict[str, str] = {}
+
+        # Online behavioral baseline checkpointing (W2-7 anti-poisoning)
+        self._baseline_learning_frozen = False
+        self._behavioral_baseline_anchor: dict[str, Any] = {"version": 1, "profiles": {}}
+        self._behavioral_baseline_live: dict[str, Any] = copy.deepcopy(
+            self._behavioral_baseline_anchor
+        )
+        self._behavioral_anchor_sha256: str = hashlib.sha256(
+            canonical_json(self._behavioral_baseline_anchor).encode("ascii")
+        ).hexdigest()
+
+    # ------------------------------------------------------------------
+    # Fail-Closed Preferences Validation (Invariant I2)
+    # ------------------------------------------------------------------
+    def authorize_preferences(self, prefs: dict[str, Any] | None) -> bool:
+        """Fail-closed validation aligned with HearthAV/preferences.py."""
+        if not isinstance(prefs, dict) or not prefs:
+            return False
+        # Strictly reject unexpected keys (no paths, commands, callbacks, or rule code)
+        if not set(prefs.keys()).issubset(_ALLOWED_PREF_KEYS):
+            return False
+        if prefs.get("watch_processes") is not True:
+            return False
+        if prefs.get("immune_heal") is not True:
+            return False
+        mode = prefs.get("immune_mode", "graduated")
+        if not isinstance(mode, str) or mode not in _VALID_IMMUNE_MODES:
+            return False
+        if mode == "observe":
+            return False
+        if "immune_shadow_mb" in prefs:
+            smb = prefs["immune_shadow_mb"]
+            if not isinstance(smb, int) or isinstance(smb, bool) or smb not in _VALID_SHADOW_MBS:
+                return False
+        return True
+
+    # ------------------------------------------------------------------
+    # Behavioral Baseline Freeze & Rollback (W2-7)
+    # ------------------------------------------------------------------
+    def checkpoint_behavioral_baseline(self, baseline_state: dict[str, Any]) -> str:
+        with self._lock:
+            self._behavioral_baseline_anchor = copy.deepcopy(baseline_state)
+            self._behavioral_baseline_live = copy.deepcopy(baseline_state)
+            self._behavioral_anchor_sha256 = hashlib.sha256(
+                canonical_json(self._behavioral_baseline_anchor).encode("ascii")
+            ).hexdigest()
+            return self._behavioral_anchor_sha256
+
+    def update_behavioral_baseline(self, key: str, value: Any) -> bool:
+        """Refuses updates while frozen during an active incident (W2-7)."""
+        with self._lock:
+            if self._baseline_learning_frozen:
+                return False
+            self._behavioral_baseline_live.setdefault("profiles", {})[key] = value
+            return True
+
+    def rollback_behavioral_baseline(self, incident_id: str) -> bool:
+        with self._lock:
+            expected_sha = hashlib.sha256(
+                canonical_json(self._behavioral_baseline_anchor).encode("ascii")
+            ).hexdigest()
+            if expected_sha != self._behavioral_anchor_sha256:
+                return False
+            self._behavioral_baseline_live = copy.deepcopy(self._behavioral_baseline_anchor)
+            self._baseline_learning_frozen = False
+            self.ledger.add(
+                "immune_healed",
+                "immune",
+                incident_id=incident_id,
+                baseline_rolled_back=True,
+                anchor_sha256=expected_sha,
+            )
+            return True
+
+    # ------------------------------------------------------------------
+    # Monotonic Trust Latch Helper
+    # ------------------------------------------------------------------
+    def _latch_trust(self, incident_id: str, candidate: TrustLevel) -> TrustLevel:
+        with self._lock:
+            prev = self._incident_trust.get(incident_id, TrustLevel.L0)
+            nxt = TrustLevel(max(int(prev), int(candidate)))
+            self._incident_trust[incident_id] = nxt
+            return nxt
+
+    # ------------------------------------------------------------------
+    # Closed-Loop Signal Handler (M0 -> M1 -> M2 -> M3 -> M4 -> Verify -> M5)
+    # ------------------------------------------------------------------
+    def handle_signal(
+        self,
+        signal: ThreatSignal,
+        verify_overrides: dict[str, Any] | None = None,
+    ) -> HealIncidentReport:
+        t0 = time.perf_counter()
+        inc_id = signal.incident_id
+        overrides = dict(verify_overrides or {})
+        self._incident_lineage[inc_id] = signal.lineage_id
+
+        # 1. Verify AuditLedger hash chain (fail closed on ledger tamper!)
+        chain_status = self.ledger.verify_chain()
+        if not chain_status.get("ok", False):
+            trust = self._latch_trust(inc_id, TrustLevel.L3)
+            f = VerifyFinding(
+                code="LEDGER_TAMPERED",
+                severity=TrustLevel.L3,
+                detail=f"Audit ledger chain verification failed: {chain_status.get('error')}",
+                artifact=str(self.ledger.db_path),
+            )
+            m5_path = self.escalate_m5(inc_id, trust, [f], evidence=None)
+            return HealIncidentReport(
+                incident_id=inc_id,
+                status=HealStatus.ESCALATED_M5,
+                trust_level=trust,
+                final_response=ResponseLevel.M5,
+                containment=None,
+                rollback=None,
+                persist_heal=None,
+                verification=None,
+                proof_ids=(),
+                m5_manifest_path=str(m5_path),
+                total_elapsed_ms=(time.perf_counter() - t0) * 1000.0,
+            )
+
+        # 2. Immutable E_sys exclusion check (Invariant I1)
+        actionable_pids, skipped_esys = self.esys_guard.filter_targets(signal.pids)
+        if signal.pids and not actionable_pids:
+            blocked_rec = ContainmentRecord(
+                incident_id=inc_id,
+                response_level=ResponseLevel.M0,
+                backend="esys_blocked",
+                latency_ms=(time.perf_counter() - t0) * 1000.0,
+                affected_pids=(),
+                skipped_esys_pids=tuple(skipped_esys),
+                cgroup_path=str(signal.cgroup_path) if signal.cgroup_path else None,
+            )
+            return HealIncidentReport(
+                incident_id=inc_id,
+                status=HealStatus.ALLOWED_M0,
+                trust_level=self._latch_trust(inc_id, TrustLevel.L0),
+                final_response=ResponseLevel.M0,
+                containment=blocked_rec,
+                rollback=None,
+                persist_heal=None,
+                verification=None,
+                proof_ids=(),
+                total_elapsed_ms=(time.perf_counter() - t0) * 1000.0,
+            )
+
+        # 3. Monotonic Trust Boundary Check (Invariant I3: L3/L4 NEVER live-healed!)
+        trust = self._latch_trust(inc_id, signal.trust_hint)
+        if trust >= TrustLevel.L3:
+            self._baseline_learning_frozen = True
+            cont = (
+                self.reflex.freeze_m2(inc_id, actionable_pids, cgroup_path=signal.cgroup_path)
+                if actionable_pids
+                else None
+            )
+            l3_finding = VerifyFinding(
+                code="KERNEL_TRUST_BOUNDARY_BREACH",
+                severity=trust,
+                detail=f"Incident {inc_id} latched at {trust.name}; live healing prohibited",
+                artifact=signal.lineage_id,
+            )
+            m5_path = self.escalate_m5(
+                inc_id,
+                trust,
+                [l3_finding],
+                evidence=cont.evidence if cont else None,
+            )
+            return HealIncidentReport(
+                incident_id=inc_id,
+                status=HealStatus.ESCALATED_M5,
+                trust_level=trust,
+                final_response=ResponseLevel.M5,
+                containment=cont,
+                rollback=None,
+                persist_heal=None,
+                verification=None,
+                proof_ids=(),
+                m5_manifest_path=str(m5_path),
+                total_elapsed_ms=(time.perf_counter() - t0) * 1000.0,
+            )
+
+        # 4. Fail-Closed Preference Authorization (Invariant I2)
+        if not self.authorize_preferences(self.preferences):
+            return HealIncidentReport(
+                incident_id=inc_id,
+                status=HealStatus.ALLOWED_M0,
+                trust_level=trust,
+                final_response=ResponseLevel.M0,
+                containment=None,
+                rollback=None,
+                persist_heal=None,
+                verification=None,
+                proof_ids=(),
+                total_elapsed_ms=(time.perf_counter() - t0) * 1000.0,
+            )
+
+        immune_mode = (self.preferences or {}).get("immune_mode", "graduated")
+
+        # 5. Graduated M0 -> M1 -> M2 Decision
+        if signal.score < 0.35 and not signal.corroborated and not signal.canary_tripped:
+            return HealIncidentReport(
+                incident_id=inc_id,
+                status=HealStatus.ALLOWED_M0,
+                trust_level=trust,
+                final_response=ResponseLevel.M0,
+                containment=None,
+                rollback=None,
+                persist_heal=None,
+                verification=None,
+                proof_ids=(),
+                total_elapsed_ms=(time.perf_counter() - t0) * 1000.0,
+            )
+
+        if signal.score < 0.70 and not signal.corroborated and not signal.canary_tripped:
+            self._baseline_learning_frozen = True
+            cont = self.reflex.throttle_m1(inc_id, actionable_pids, cgroup_path=signal.cgroup_path)
+            self.ledger.add(
+                "immune_throttled",
+                "immune",
+                incident_id=inc_id,
+                lineage_id=signal.lineage_id,
+                pids=list(cont.affected_pids),
+                backend=cont.backend,
+            )
+            return HealIncidentReport(
+                incident_id=inc_id,
+                status=HealStatus.THROTTLED_M1,
+                trust_level=trust,
+                final_response=ResponseLevel.M1,
+                containment=cont,
+                rollback=None,
+                persist_heal=None,
+                verification=None,
+                proof_ids=(),
+                total_elapsed_ms=(time.perf_counter() - t0) * 1000.0,
+            )
+
+        # Enter M2 Reversible Stasis + freeze online baseline learning
+        self._baseline_learning_frozen = True
+        cont_m2 = (
+            self.reflex.freeze_m2(inc_id, actionable_pids, cgroup_path=signal.cgroup_path)
+            if actionable_pids
+            else ContainmentRecord(
+                incident_id=inc_id,
+                response_level=ResponseLevel.M2,
+                backend="no_live_pids",
+                latency_ms=0.0,
+                affected_pids=(),
+                skipped_esys_pids=tuple(skipped_esys),
+            )
+        )
+        self.ledger.add(
+            "immune_frozen",
+            "immune",
+            incident_id=inc_id,
+            lineage_id=signal.lineage_id,
+            pids=list(cont_m2.affected_pids),
+            backend=cont_m2.backend,
+            latency_ms=round(cont_m2.latency_ms, 3),
+        )
+
+        # If not dual-corroborated (and no canary) OR freeze_only mode -> stay at M2
+        if immune_mode == "freeze_only" or not (signal.corroborated or signal.canary_tripped):
+            return HealIncidentReport(
+                incident_id=inc_id,
+                status=HealStatus.FROZEN_M2,
+                trust_level=trust,
+                final_response=ResponseLevel.M2,
+                containment=cont_m2,
+                rollback=None,
+                persist_heal=None,
+                verification=None,
+                proof_ids=(),
+                total_elapsed_ms=(time.perf_counter() - t0) * 1000.0,
+            )
+
+        # 6. Autonomy Circuit Breaker Guardrail (W2-6)
+        was_open = self.circuit_breaker.is_open
+        tripped = self.circuit_breaker.record_m3_execution(
+            signal.lineage_id,
+            binary_sha256=signal.binary_sha256,
+            canary_tripped=signal.canary_tripped,
+        )
+        if was_open or tripped:
+            self.ledger.add(
+                "circuit_breaker_tripped",
+                "immune",
+                incident_id=inc_id,
+                lineage_id=signal.lineage_id,
+                held_at="M2",
+            )
+            return HealIncidentReport(
+                incident_id=inc_id,
+                status=HealStatus.CIRCUIT_BREAKER_HELD_M2,
+                trust_level=trust,
+                final_response=ResponseLevel.M2,
+                containment=cont_m2,
+                rollback=None,
+                persist_heal=None,
+                verification=None,
+                proof_ids=(),
+                total_elapsed_ms=(time.perf_counter() - t0) * 1000.0,
+            )
+
+        # 7. M3 Surgical Eviction
+        cont_m3 = (
+            self.reflex.evict_m3(inc_id, actionable_pids, cgroup_path=signal.cgroup_path)
+            if actionable_pids
+            else ContainmentRecord(
+                incident_id=inc_id,
+                response_level=ResponseLevel.M3,
+                backend="no_live_pids",
+                latency_ms=0.0,
+                affected_pids=(),
+                skipped_esys_pids=tuple(skipped_esys),
+                evidence=cont_m2.evidence,
+            )
+        )
+        self.ledger.add(
+            "immune_evicted",
+            "immune",
+            incident_id=inc_id,
+            lineage_id=signal.lineage_id,
+            pids=list(cont_m3.affected_pids),
+            backend=cont_m3.backend,
+        )
+
+        # 8. M4 Surgical Tissue Repair (Shadow Rollback + 16-Vector Persistence + Baseline Rollback)
+        writer_reads = overrides.pop("writer_reads", None)
+        tainted_markers = overrides.pop("tainted_markers", None)
+        root_lineages = [signal.lineage_id, *signal.associated_lineages]
+        tainted_lineages = self.shadow.resolve_tainted_lineages(
+            root_lineages, writer_reads=writer_reads
+        )
+
+        rollback = self.shadow.rollback_lineage(inc_id, tainted_lineages, ledger=self.ledger)
+        persist_heal = self.persist.heal(
+            inc_id,
+            tainted_paths=signal.tainted_paths,
+            tainted_markers=tainted_markers,
+            ledger=self.ledger,
+        )
+
+        # Monotonic trust updates based on observed damage scope
+        if rollback.restored_files or persist_heal.removed_rogue_files or persist_heal.hunk_reverted_files:
+            trust = self._latch_trust(inc_id, TrustLevel.L1)
+        sys_prefix = str(self.sys_root)
+        if any(
+            p.startswith(sys_prefix)
+            for p in (*persist_heal.removed_rogue_files, *persist_heal.hunk_reverted_files)
+        ):
+            trust = self._latch_trust(inc_id, TrustLevel.L2)
+        if persist_heal.bind_mounts_flagged or "BASELINE_POISONED" in persist_heal.failed_targets.values():
+            trust = self._latch_trust(inc_id, TrustLevel.L3)
+
+        self.rollback_behavioral_baseline(inc_id)
+
+        all_proofs = (*rollback.proofs, *persist_heal.proofs)
+        proof_ids = tuple(p.proof_id for p in all_proofs)
+
+        # 9. Post-Heal Cross-View Verification (0.0% False Clean Rate!)
+        expected_dead = list(cont_m3.affected_pids)
+        for p in actionable_pids:
+            if p not in expected_dead:
+                expected_dead.append(p)
+
+        verification = self.verifier.verify(
+            incident_id=inc_id,
+            expected_dead_pids=expected_dead,
+            cgroup_path=signal.cgroup_path,
+            observed_scheduler_pids=overrides.get("observed_scheduler_pids"),
+            bpf_progs_snapshot=overrides.get("bpf_progs_snapshot"),
+            lkm_proc_modules=overrides.get("lkm_proc_modules"),
+            lkm_sys_modules=overrides.get("lkm_sys_modules"),
+            pkg_integrity_results=overrides.get("pkg_integrity_results"),
+            verifier_db_ok=overrides.get("verifier_db_ok", True),
+        )
+
+        trust = self._latch_trust(inc_id, verification.effective_trust_level)
+
+        # Merge any M4 repair failures into verification findings so FCR is strictly 0.0%
+        extra_findings: list[VerifyFinding] = list(verification.findings)
+        for path_k, reason in rollback.failed_files.items():
+            extra_findings.append(
+                VerifyFinding(
+                    code="SHADOW_ROLLBACK_FAILED",
+                    severity=TrustLevel.L2,
+                    detail=f"Shadow rollback failed for {path_k}: {reason}",
+                    artifact=path_k,
+                )
+            )
+        for path_k, reason in persist_heal.failed_targets.items():
+            sev = TrustLevel.L3 if reason == "BASELINE_POISONED" else TrustLevel.L2
+            extra_findings.append(
+                VerifyFinding(
+                    code="PERSIST_HEAL_FAILED",
+                    severity=sev,
+                    detail=f"Persistence heal failed for {path_k}: {reason}",
+                    artifact=path_k,
+                )
+            )
+            trust = self._latch_trust(inc_id, sev)
+
+        has_failure = (
+            verification.verdict != VerifyVerdict.VERIFIED_CLEAN
+            or trust >= TrustLevel.L3
+            or bool(rollback.failed_files)
+            or bool(persist_heal.failed_targets)
+        )
+
+        if has_failure:
+            m5_path = self.escalate_m5(
+                inc_id,
+                trust,
+                extra_findings,
+                evidence=cont_m3.evidence,
+            )
+            return HealIncidentReport(
+                incident_id=inc_id,
+                status=HealStatus.ESCALATED_M5,
+                trust_level=trust,
+                final_response=ResponseLevel.M5,
+                containment=cont_m3,
+                rollback=rollback,
+                persist_heal=persist_heal,
+                verification=verification,
+                proof_ids=proof_ids,
+                m5_manifest_path=str(m5_path),
+                total_elapsed_ms=(time.perf_counter() - t0) * 1000.0,
+            )
+
+        self.ledger.add(
+            "immune_healed",
+            "immune",
+            incident_id=inc_id,
+            trust_level=int(trust),
+            response_level=int(ResponseLevel.M4),
+            proof_count=len(proof_ids),
+            verdict=verification.verdict.value,
+        )
+        self.ledger.add(
+            "immune_verified",
+            "immune",
+            incident_id=inc_id,
+            verdict=verification.verdict.value,
+            trust_level=int(trust),
+        )
+
+        return HealIncidentReport(
+            incident_id=inc_id,
+            status=HealStatus.HEALED_VERIFIED,
+            trust_level=trust,
+            final_response=ResponseLevel.M4,
+            containment=cont_m3,
+            rollback=rollback,
+            persist_heal=persist_heal,
+            verification=verification,
+            proof_ids=proof_ids,
+            m5_manifest_path=None,
+            total_elapsed_ms=(time.perf_counter() - t0) * 1000.0,
+        )
+
+    # ------------------------------------------------------------------
+    # Reversibility: Thaw & 1-Click Undo
+    # ------------------------------------------------------------------
+    def thaw_incident(self, incident_id: str, mark_false_positive: bool = False) -> bool:
+        unthrottled = self.reflex.unthrottle_m1(incident_id)
+        thawed = self.reflex.thaw_m2(incident_id)
+        self._baseline_learning_frozen = False
+        self.ledger.add(
+            "immune_thawed",
+            "user",
+            incident_id=incident_id,
+            mark_false_positive=bool(mark_false_positive),
+        )
+        if mark_false_positive:
+            lin = self._incident_lineage.get(incident_id, incident_id)
+            if self.circuit_breaker.record_false_positive_undo(lin):
+                self.ledger.add(
+                    "circuit_breaker_tripped",
+                    "immune",
+                    incident_id=incident_id,
+                    lineage_id=lin,
+                    reason="false_positive_thaw",
+                )
+        return thawed or unthrottled
+
+    def undo_incident(self, incident_id: str, actor: str = "user") -> UndoReceipt:
+        proofs = self.ledger.list_incident_proofs(incident_id)
+        proof_ids: list[str] = []
+        restored_count = 0
+        verified_matches = 0
+        failed: dict[str, str] = {}
+
+        for proof in proofs:
+            proof_ids.append(proof.proof_id)
+            if proof.operation == "shadow_rollback":
+                ok = self.shadow.undo_proof(proof, ledger=self.ledger)
+            else:
+                ok = self.persist.undo_proof(proof, ledger=self.ledger)
+            if ok:
+                restored_count += 1
+                if proof.pre_heal_sha256 is not None:
+                    verified_matches += 1
+            else:
+                failed[proof.proof_id] = f"undo_failed_for_{proof.target_path}"
+
+        if actor == "user":
+            lin = self._incident_lineage.get(incident_id, incident_id)
+            if self.circuit_breaker.record_false_positive_undo(lin):
+                self.ledger.add(
+                    "circuit_breaker_tripped",
+                    "immune",
+                    incident_id=incident_id,
+                    lineage_id=lin,
+                    reason="false_positive_undo",
+                )
+
+        return UndoReceipt(
+            incident_id=incident_id,
+            proof_ids=tuple(proof_ids),
+            restored_count=restored_count,
+            verified_sha256_matches=verified_matches,
+            failed=failed,
+        )
+
+    # ------------------------------------------------------------------
+    # M5 Offline Rescue Escalation Manifest (ABI_CONTRACT Section 4.3)
+    # ------------------------------------------------------------------
+    def escalate_m5(
+        self,
+        incident_id: str,
+        trust_level: TrustLevel,
+        findings: Sequence[VerifyFinding],
+        evidence: EvidenceSnapshot | None = None,
+    ) -> Path:
+        latched = self._latch_trust(incident_id, max(trust_level, TrustLevel.L3))
+        self._baseline_learning_frozen = True
+
+        evidence_sha: str | None = None
+        if evidence is not None:
+            ev_obj = {
+                "incident_id": evidence.incident_id,
+                "pids": list(evidence.pids),
+                "exe_paths": {str(k): v for k, v in sorted(evidence.exe_paths.items())},
+                "exe_sha256": {str(k): v for k, v in sorted(evidence.exe_sha256.items())},
+                "fileless_pids": list(evidence.fileless_pids),
+                "io_uring_pids": list(evidence.io_uring_pids),
+            }
+            evidence_sha = hashlib.sha256(canonical_json(ev_obj).encode("ascii")).hexdigest()
+
+        body = {
+            "schema_version": 1,
+            "incident_id": incident_id,
+            "escalated_at": int(time.time()),
+            "trust_level": latched.name,
+            "live_heal_prohibited": True,
+            "recommended_action": "hearthav_offline_rescue",
+            "containment_active": True,
+            "findings": [
+                {
+                    "code": f.code,
+                    "severity": int(f.severity),
+                    "detail": f.detail,
+                    "artifact": f.artifact,
+                }
+                for f in findings
+            ],
+            "evidence_sha256": evidence_sha,
+        }
+        manifest_sha = hashlib.sha256(canonical_json(body).encode("ascii")).hexdigest()
+        manifest = dict(body)
+        manifest["manifest_sha256"] = manifest_sha
+
+        manifest_path = self.state_dir / "m5_escalation.json"
+        self.core.atomic_replace_file(
+            manifest_path,
+            canonical_json(manifest).encode("ascii"),
+            mode=0o600,
+            flags=HI_REPLACE_REJECT_HARDLINK | HI_REPLACE_FSYNC_DIR,
+        )
+
+        # Log to ledger only if ledger itself isn't corrupt
+        try:
+            self.ledger.add(
+                "immune_escalated_m5",
+                "immune",
+                incident_id=incident_id,
+                trust_level=latched.name,
+                finding_count=len(findings),
+                manifest_sha256=manifest_sha,
+            )
+        except Exception:
+            pass
+
+        return manifest_path
+
+    def close(self) -> None:
+        self.ledger.close()
