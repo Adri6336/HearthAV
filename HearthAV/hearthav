@@ -164,6 +164,8 @@ def show_status():
           f" · {counts.get('match',0)} signature hits · {counts.get('review',0)} heuristic flags"
           f" · {counts.get('limit',0)} limits · {counts.get('error',0)} scan errors"
           f" · {d['coverage_errors']} watch errors")
+    if counts.get("unchecked") or counts.get("interrupted"):
+        print(f"{counts.get('unchecked', 0):,} unchecked · {counts.get('interrupted', 0):,} interrupted")
     if d.get("protections"):
         print("Power mode", "economy" if d["power"]["economy"] else "normal")
         print("Baseline", {k: v["samples"] for k, v in d.get("baseline", {}).items()})
@@ -171,7 +173,7 @@ def show_status():
             print("Review preferences or baseline integrity.")
             return 2
     if d.get("last_drained"):
-        print("Last queue completion", events.format_time(d["last_drained"]))
+        print("Last scheduled walk with an empty queue", events.format_time(d["last_drained"]))
     if d["active"]:
         if decoy.get("active") is True:
             print(f"Intrusion traps · {decoy.get('managed_decoys', 0)} decoys · "

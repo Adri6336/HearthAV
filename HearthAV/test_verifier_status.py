@@ -96,6 +96,25 @@ class VerifierStatus(unittest.TestCase):
             status["browser"] = dict(state="partial", files=1, gaps=1)
             self.assertEqual(cli["show_status"](), 2)
 
+    def test_regular_queue_and_prior_walk_checkpoint_have_distinct_labels(self):
+        cli = runpy.run_path(str(Path(__file__).with_name("hearthav")))
+        checkpoint = self.monitor["updated"] - 60
+        data = self.monitor | dict(active=True, database=1, signatures=1, landlock=4,
+                                   watches=3, startup=2, checked_processes=1,
+                                   counts=dict(checked=5, unknown=4, unchecked=2, interrupted=1),
+                                   power=dict(economy=False), baseline={}, pending=3,
+                                   enumerating=False, coverage_errors=0, last_drained=checkpoint)
+        with patch.object(events, "status", return_value=data), \
+             patch.object(guard, "managed_status", return_value=None), \
+             patch.object(audit, "downloads_policy", return_value="ready"), patch("builtins.print") as output:
+            cli["show_status"]()
+            messages = [" ".join(str(v) for v in call.args) for call in output.call_args_list]
+            self.assertTrue(any("5 checks · 3 queued or scanning" in line for line in messages))
+            self.assertTrue(any("Incomplete file inspections · 4" in line for line in messages))
+            self.assertIn("2 unchecked · 1 interrupted", messages)
+            self.assertIn("Last scheduled walk with an empty queue " + events.format_time(checkpoint), messages)
+            self.assertFalse(any("Last queue completion" in line for line in messages))
+
     def test_incomplete_display_does_not_claim_coverage_or_hide_existing_alerts(self):
         cli = runpy.run_path(str(Path(__file__).with_name("hearthav")))
         data = self.monitor | dict(active=True, database=1, signatures=1, landlock=4,
