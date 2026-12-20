@@ -47,3 +47,59 @@ On v3, all score tuples matched at minutes 3, 30, 40 and 60 across 64 files and 
 At 30, 40 and 60 minutes the private v3 file measured 24,309, 24,395 and 24,377 bytes. Two complete models with 100 years of enabled time and long floating-point representations across all six matrices used 28,106 bytes, comfortably inside the 65,536-byte production loader. Existing authenticated v1 and v2 reads still work and initialize the unavailable guard history once. Saving a migrated v2 while disabled leaves its bytes unchanged. A simulated interrupted migration retained the last readable v2 checkpoint. A v3 save signs both numeric models and guard history together. The private file retains up to 128 scalar reconstruction losses per model, two weight snapshots when ready and aggregate counters. Identities, sample vectors, path names and cooldowns are never serialized there.
 
 The guides currently describe only the running mean and variance. The live model also uses robust quantiles and ceilings. Replaying the existing paired functional control produced loss 0.14294 and ordinary threshold 0.24593, differing from the guide's 0.14317 and 0.25296. Document these pre-existing rules accurately, the unchanged settings, the process gap policy, numeric history and the one-way effect of saving v3 on older releases.
+
+## Retests and residual review burden
+
+The revised short-window counter returned exactly one relevant review in all eight paired settings. It tracks up to 300 distinct recent paths. The two-second counter still keeps 128 paths and the slower one keeps 512. The existing independent alerts, expiry and cooldown semantics remain. All incomplete I/O controls now record one unavailable observation and zero adaptive updates, while still reaching the descriptor probe. Valid zero counters remain eligible. Learning off avoids the optional I/O read. Empty, oversized and cut-final-row maps count as partial. A later complete pass neither repeats a still-present mapping alert nor infers new executable code solely from a partial first observation. The model resumes byte deltas only from a complete reference.
+
+A separate production `monitor.Scans.observe` replay compares three starting workloads. Each receives 16 ordinary files per simulated minute for 30 minutes and then the same eight-template mixture for eight minutes (128 files). Each post-training trajectory runs uninterrupted and from its checkpoint. All use the existing balanced setting and synthetic clean scan results. No scanner or notification service runs. Values below show **accepted training updates / above-threshold candidates / review requests** during the eight-minute comparison.
+
+| Initial workload | Warm-up updates | Original uninterrupted | Original restarted | Revised uninterrupted and restarted |
+| --- | ---: | ---: | ---: | ---: |
+| Notes and tables | 480 | 48 / 32 / 8 | 57 / 32 / 8 | 48 / 32 / 8 |
+| Mixed documents and source | 360 | 80 / 0 / 0 | 88 / 0 / 0 | 80 / 0 / 0 |
+| Only source files | 480 | 32 / 16 / 8 | 128 / 0 / 0 | 32 / 16 / 8 |
+
+**Remaining limitation.** A narrow prior can request review every minute during a benign workload change. Preserving calibration restores consistent scoring and can restore that review burden after restart. The eight templates, file permissions and sequence are in `test_adaptive_restart.py`. These deterministic results do not justify suppressing alerts or changing sensitivity on the same sample. Representative longitudinal workloads with independent human labels are needed to measure deployment precision. Same-account state rollback, observation gaps and unchanged transient cooldowns remain outside the checkpoint guarantee.
+
+### Paired efficiency
+
+Each pair ran the previous and revised Python modules in separate processes. Six pairs alternated which revision ran first. Medians below are process microseconds per operation, except the byte count. Ratios are medians of within-pair revised/original values. The last column counts pairs with lower revised cost. Local CPU scheduling varied substantially between the exploratory and paired experiments. Interpret the paired results together.
+
+| Operation | Original | Revised | Paired ratio | Lower in pairs |
+| --- | ---: | ---: | ---: | ---: |
+| Repeated saves, 12 paths | 34.710 | 4.046 | 0.117 | 6/6 |
+| Distinct closes | 9.666 | 9.823 | 1.012 | 3/6 |
+| Mixed document cleanup | 141.401 | 13.311 | 0.095 | 6/6 |
+| Inference-heavy scoring | 79.154 | 56.709 | 0.722 | 6/6 |
+| Continuous learning | 182.225 | 182.787 | 0.975 | 3/6 |
+| Process observation, learning off | 15.052 | 11.285 | 0.740 | 6/6 |
+| Process observation, learning on | 25.405 | 28.736 | 1.123 | 1/6 |
+| Checkpoint save | 1,106.175 | 3,590.089 | 3.350 | 0/6 |
+| Reload from JSON bytes | 619.352 | 1,853.641 | 3.039 | 0/6 |
+| Checkpoint bytes | 6,265 | 24,218 | 3.866 | 0/6 |
+
+The process fixture measures 2,000 observations of one identity with in-memory procfs reads and no open descriptors. Added validation costs about 3 µs per observation here. Continuous training and distinct close times showed no consistent improvement. The monitor still writes enabled model age every 60 seconds or every 180 seconds in economy mode. The two-model fixture would produce about 34.9 or 11.6 MB of JSON per 24 continuously active hours, excluding filesystem metadata and write amplification. The public age statistic retains its meaning. The new state uses more bytes to preserve both drift reference matrices and both rolling loss windows.
+
+A separate `tracemalloc` check started after constructing the path inputs. Peak traced bytes over 1,000 operations changed from 35,058 to 9,088 for 12 repeated paths, 141,262 to 167,043 for distinct closes, and 165,037 to 199,026 for mixed cleanup. Median peak of three fresh JSON reloads after garbage collection changed from 48,798 to 173,062 bytes. These are incremental Python allocations, independent of RSS and native engine memory.
+
+### Reproduction
+
+From a disposable export of `HearthAV`, use a private temporary home and temporary directory. For paired timing, copy the two new test files unchanged into an export of `e943fb0` and alternate that export with `ca7e144`. Run each timing command in a fresh process. The measurement command prints a single JSON object. Development benchmarks and private telemetry are unnecessary.
+
+```sh
+python3 -IB test_behavior_contract.py
+python3 -IB test_adaptive_restart.py
+python3 -IB test_behavior_contract.py --measure
+```
+
+The combined integration export `43aec10` plus the red-branch changes through `ca7e144` retained the additional watch descriptor return. The following 128 checks passed on Python 3.10.12.
+
+```sh
+python3 -B -m unittest test_adaptive test_adaptive_immunity test_adaptive_restart \
+  test_behavior_contract test_behavior_immunity test_fast_processes test_inspection.Live \
+  tests.Case.test_burst test_monitor_audit \
+  test_intake.HeldFiles.test_telemetry_gaps_pause_both_models_and_age test_scanner_contract
+```
+
+The tests exercise deterministic controls, synthetic procfs and temporary files. They leave live desktop activity, unusual procfs configurations, storage latency and cross-distribution performance unmeasured.
