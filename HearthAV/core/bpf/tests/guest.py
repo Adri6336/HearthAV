@@ -315,6 +315,7 @@ def main():
     parser.add_argument("--jobs", help="path to hearth-ctl for the online service lifecycle guest")
     parser.add_argument("--kernel", required=True)
     parser.add_argument("--qemu", default="qemu-system-x86_64")
+    parser.add_argument("--kvm", action="store_true", help="Use existing /dev/kvm access with the host CPU")
     parser.add_argument("--bios")
     parser.add_argument("--firmware")
     parser.add_argument("--no-bpf-lsm", action="store_true")
@@ -438,7 +439,8 @@ def main():
         subprocess.run(["mke2fs", "-q", "-t", "ext4", "-d", root, "-F", "-E", "root_owner=0:0", image, "180M"], check=True)
         lsm = "landlock,yama" if args.no_bpf_lsm else "landlock,yama,bpf"
         cmd = [args.qemu, "-no-user-config", "-nodefaults", "-display", "none", "-serial", "stdio",
-               "-monitor", "none", "-nic", "none", "-accel", "tcg", "-cpu", "max", "-m", "768M",
+               "-monitor", "none", "-nic", "none", "-accel", "kvm" if args.kvm else "tcg",
+               "-cpu", "host" if args.kvm else "max", "-m", "768M",
                "-no-reboot", "-kernel", args.kernel, "-append",
                f"console=ttyS0 root=/dev/vda rw init=/init panic=-1 loglevel=3 hearth_vm_fixture lsm={lsm}",
                "-drive", f"file={image},if=virtio,format=raw,snapshot=on"]
