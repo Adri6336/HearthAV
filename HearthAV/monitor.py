@@ -281,22 +281,33 @@ class EarlyReview(threading.Thread):
             data = os.pread(fd, SAMPLE, 0)
             if len(data) != min(SAMPLE, info.st_size):
                 return
-            flags = rules(path, data, info.st_mode)
+            try:
+                flags = list(rules(path, data, info.st_mode))
+            except Exception:
+                self.emit("error", path, inspection.RULES_FAILED)
+                flags = []
+            verdict = None
             if (self.fast_enabled and self.fast and 0 < info.st_size <= 16*1024**2):
                 try:
-                    if self.fast.check(fd):
+                    verdict = self.fast.check(fd)
+                    if verdict:
                         flags.append(core_alerts.UNIFIED["fusion.yara"])
                 except (ValueError, OSError):
                     self.emit("error", "HearthAV", core_alerts.UNIFIED["coverage.fast_scan"])
-            elif not flags and info.st_size <= SAMPLE:
+            if verdict is None and not flags and info.st_size <= SAMPLE:
                 try:
                     flags.extend(hearthprobe.inspect_bytes(path, data, info.st_size))
                 except Exception:
                     # The main queue still performs its own scan and records failures.
                     self.emit("error", path, inspection.PROBE_FAILED)
-            if info.st_size <= SAMPLE and inspection.archive_stores(fd, info.st_size, data):
-                if inspection.ARCHIVE_STORES not in flags:
-                    flags.append(inspection.ARCHIVE_STORES)
+            if info.st_size <= SAMPLE and inspection.ARCHIVE_STORES not in flags:
+                try:
+                    stores = inspection.archive_stores(fd, info.st_size, data)
+                except Exception:
+                    self.emit("error", path, inspection.ARCHIVE_PARTIAL)
+                else:
+                    if stores:
+                        flags.append(inspection.ARCHIVE_STORES)
             if not flags:
                 return
             # Request observation only, even while waiting for evidence.
