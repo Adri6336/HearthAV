@@ -895,6 +895,15 @@ def _maintenance(state_dir: Path, *, create: bool = True, readonly: bool = False
         os.close(fd)
 
 
+def inventory_busy(state_dir: Path) -> bool:
+    """Preview maintenance eligibility without creating or reading watched files."""
+    try:
+        with _maintenance(state_dir, create=False, readonly=True):
+            return False
+    except MonitorActive:
+        return True
+
+
 def provision(home: Path | None = None, state_dir: Path | None = None, *, created: set | None = None,
               boot_service: bool = False) -> dict:
     """Idempotently provision per-host Kerckhoffs-secure traps for standard install.
