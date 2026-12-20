@@ -60,3 +60,28 @@ recovery preserved the marker but replaced the simulated release error with
 a generic nonempty-directory error. Keep the original release failure in
 all three modes. An unexpected nonempty folder after an otherwise
 successful release must still prevent a successful report.
+
+On the O6–O8 retest, the worker observed cancellation and closed before the
+simulated release. All three modes kept the residual control file and the
+original error when release failed. Residual content after an apparently
+successful release blocked completion. Both worker failure types delivered
+the earlier static review with an explicit signature gap and then returned
+nonzero. A broken transport did not retry with a contradictory verdict.
+All 43 selected tests passed.
+
+**Standalone limitation.** The standalone CLI treats worker protocol,
+transport and teardown failures as fatal. It cannot guarantee a usable
+partial JSON document on these paths. The startup and Rescue interfaces
+have a partial-result format. A worker can now return its earlier
+observations to those interfaces before retiring.
+
+## 3. Report transport and presentation
+
+### Observations before changes
+
+| ID | Impact | Observation | Acceptance test |
+| --- | --- | --- | --- |
+| O9 | High | Four synthetic reports each produced a no-warning headline. One had an unaccounted regular file, one double-counted an empty file, one supplied Landlock ABI 1 and one supplied an empty engine name. Startup already rejects both invalid engine greetings. | Require possible counts for all reports and account for every regular file in a complete gap-free scan. Apply the startup engine constraints when validating a report. Keep partial reports and their findings displayable. |
+| O10 | Medium | A failed partial report with a review showed only “partial results.” A zero-submission result showed only “Incomplete coverage.” | Identify partial reviews, matches and zero inspected files in the summary. Do not hide an existing positive match. |
+| O11 | High | A simulated short pipe write to Rescue delivered only nine bytes and zero complete messages. An invalid return also replaced the last validated report in memory before decoding failed. | Finish every byte or report a transport error. Retain the earlier report until validation succeeds. |
+| O12 | Medium | A same-length edit during a private record read was accepted. A simulated I/O error on the returning OS caused two stores and one cleanup, replacing the last result with a skipped attempt. | Reject changed input. Preserve the prior report and pending receipt on a transient I/O failure. Keep the documented skipped attempt for absent or invalid returns. |
