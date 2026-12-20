@@ -21,3 +21,15 @@ The relay writes a named cursor and renames it with no cleanup on an I/O error. 
 ### R2 baseline
 
 Seven new isolated tests on `e060d69` produced two assertion failures and two SQLite errors (both settings of the approval flag). Both original-table queries failed with `no such table: approvals`. A migrated record with a NULL ID and the exact historical major text yielded "Possible threat". A similar but noncanonical message on the original table yielded "Detection history unavailable". A verified decision, independent unverified view, explicit ID precedence, the missing-history warning and recovery, a failed send and a new commit during the retry behaved as expected. The first post-undo control repeated the identical file version inside the writer's one-day deduplication window. The corrected control changes that version to test a genuinely new observation.
+
+### R2–R4 checks and outcome
+
+`05bd8c6` returns four aggregate values from a range of unread IDs, recognizes exact registered legacy major text for ID-less matches, and omits approval filtering when unavailable or unverified. All seven new checks and seven existing relay controls passed. The aggregate bounds the Python result size. Reading the unread range still takes work proportional to its length.
+
+Before `37d01a7` all three startup controls failed. The first poll suppressed three unrelated warnings. A separate report with older critical times caused already delivered lower-priority notifications to repeat. A missing guard report followed by restoration replayed the prior incident. The three controls and prior 14 checks passed after preserving delivered times and deferring only the expected checkpoint warning.
+
+Before `614b038` an injected cursor rename failure left a private temporary file behind. The prior cursor survived. Cleanup now checks the temporary inode. The interrupted-publication control passed, including a repeated announcement after the write failure, then an idle poll without a third announcement. The cursor remains a replaceable cache.
+
+### R1 baseline
+
+The same-history reopen control passed, including absence of idle cursor rewrites. Four other controls failed on `614b038`. Reusing the prior high ID silently skipped a match, a shorter history produced an unavailable warning, and a longer replacement surfaced only a newer low-priority review despite an earlier unseen match. Legacy numeric progress with no history identity skipped the retained set entirely. On migration reconsider unresolved retained alerts in one clearly labeled summary, keep ambiguous old response progress, and scope future alert and response progress independently.
