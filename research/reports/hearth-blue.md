@@ -297,3 +297,22 @@ A second queue check changed privacy during `response_requested` on a new
 file. It returned request ID 2 and committed a second row while the next
 integrity check failed. Reject that request and preserve the original
 queue and head. A request alone cannot authorize a move.
+
+The final B22 queue controls issued zero mock process calls and zero moves,
+kept the original row unclaimed and rejected the second request without
+changing the journal head. All 139 tests in the focused selection and
+349 in the combined selection passed.
+
+## 5. Filesystem compatibility
+
+### Observations before changes
+
+| ID | Priority | Observation | Acceptance test |
+| --- | --- | --- | --- |
+| B23 | Medium | Simulate a C library without `renameat2` on a disposable home. Isolation, restore and the response queue all raised an uncaught `AttributeError`. The queue missed its skip record. Repair of an existing synthetic policy also raised that exception after staging. | Refuse cleanly when the symbol is missing, before staging policy or attempting a combined pause. Keep originals and existing recovery evidence. A queued response must record the refusal. Continue failing closed if the kernel or filesystem reports lack of support. |
+| B24 | Medium | Start synthetic policy preparation or repair with no policy in place. Create an empty directory at that name during the staging sync. Both operations replaced the newly created directory. Repair switched from initial publication to exchange after its parent checks. | When originally absent, use a no-overwrite rename and refuse a new destination. Exchange only an existing, checked directory. Refuse changed identity and leave the replacement alone. Keep the existing positive exchange test. |
+
+The managed tests substitute every service invocation, probe and privileged
+path. Only empty or synthetic files under temporary directories participate.
+These are capability and error-handling probes on one machine. They do not
+imply that a particular distribution lacks the native API.
