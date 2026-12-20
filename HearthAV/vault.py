@@ -26,6 +26,31 @@ def _same_mount(fd, ident):
         raise ValueError("Quarantine requires the original file and vault on the same mount")
 
 
+class _UnconfirmedMove(RuntimeError):
+    """The no-overwrite rename succeeded. Never discard the prepared proof."""
+
+
+def _moved_as_expected(before, after, mode):
+    # Rename and chmod change ctime. Neither should change file contents,
+    # ownership, link count or the requested file mode.
+    return (os.path.samestat(before, after) and stat.S_ISREG(after.st_mode)
+            and stat.S_IMODE(after.st_mode) == mode and after.st_nlink == 1
+            and after.st_uid == before.st_uid and after.st_gid == before.st_gid
+            and after.st_size == before.st_size and after.st_mtime_ns == before.st_mtime_ns)
+
+
+def _verify_move(path, fd, before, mode, ident):
+    """Recheck the published path after syncing both parents, before journal success."""
+    node = pinned(path)
+    try:
+        _same_mount(node, ident)
+        observed = os.fstat(node)
+        if not _moved_as_expected(before, observed, mode) or stamp(observed) != stamp(os.fstat(fd)):
+            raise _UnconfirmedMove("File changed during the move. Check both locations and quarantine.")
+    finally:
+        os.close(node)
+
+
 @contextmanager
 def move_once(source, destination, identity, ident, *, managed, destination_fd=None):
     """Pin both parents through a no-overwrite rename, file update and directory sync."""
@@ -60,9 +85,9 @@ def move_once(source, destination, identity, ident, *, managed, destination_fd=N
                 try:
                     dest = os.stat(dest_name, dir_fd=right, follow_symlinks=False)
                 except OSError as exc:
-                    raise RuntimeError("File moved but could not be verified. Review both locations.") from exc
-                if not os.path.samestat(dest, identity):
-                    raise ValueError("file changed during move. Review both locations.")
+                    raise _UnconfirmedMove("File moved but could not be verified. Review both locations.") from exc
+                if not _moved_as_expected(identity, dest, stat.S_IMODE(identity.st_mode)):
+                    raise _UnconfirmedMove("File changed during the move. Check both locations and quarantine.")
                 yield dest, left
                 os.fsync(target)
                 os.fsync(origin)
@@ -227,6 +252,7 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                                        managed=managed, destination_fd=node):
                             moved = True
                             _apply_mode(fd, 0o400)
+                        _verify_move(box / "payload", fd, before, 0o400, ident)
                         db.execute("UPDATE vault_proofs SET binding=? WHERE item=?", (binding, item))
                         ledger.add(db, "quarantined", actor, item=item, binding=binding)
                         if origin is not None:
@@ -234,7 +260,7 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                 except Exception as exc:
                     # Never undo an isolation on a logging error or remove
                     # metadata for a payload that might already have moved.
-                    if moved:
+                    if moved or isinstance(exc, _UnconfirmedMove):
                         if isinstance(exc, OSError):
                             raise OSError("File moved to quarantine but permissions or storage could "
                                           "not be confirmed. Leave it closed and review the item.") from exc
@@ -292,8 +318,10 @@ def restore(key, actor="gui"):
                                     and stamp(renamed) == stamp(os.fstat(fd))):
                                 with move_once(dest, payload, renamed, ident, managed=managed, destination_fd=node):
                                     os.fsync(fd)
+                                _verify_move(payload, fd, renamed, 0o400, ident)
                                 moved = False
                             raise
+                    _verify_move(dest, fd, before, info["mode"], ident)
                     db.execute("DELETE FROM vault_proofs WHERE item=?", (item,))
                     ledger.add(db, "restored", actor, item=item, binding=binding)
             except Exception as exc:

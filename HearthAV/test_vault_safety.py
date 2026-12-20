@@ -104,6 +104,55 @@ class VaultSafety(unittest.TestCase):
         self.assertFalse((vault.VAULT / key / "payload").exists())
         self.assertTrue(self.log.integrity()["valid"])
 
+    def test_publication_checks_both_destinations_after_directory_sync(self):
+        sync = os.fsync
+        for restoring in (False, True):
+            for change in ("replace", "edit", "link", "permissions"):
+                with self.subTest(restoring=restoring, change=change):
+                    path = self.path.with_name(f"test-{restoring}-{change}")
+                    path.write_bytes(b"inert")
+                    path.chmod(0o750)
+                    key = vault.isolate(path, self.sha) if restoring else vault.secrets.token_hex(16)
+                    box = vault.VAULT / key
+                    source, target = (box / "payload", path) if restoring else (path, box / "payload")
+                    calls = []
+
+                    def concurrent_change(fd):
+                        sync(fd)
+                        if calls or Path(os.readlink(f"/proc/self/fd/{fd}")) != source.parent:
+                            return
+                        calls.append(fd)
+                        self.assertTrue(target.exists())
+                        if change == "replace":
+                            target.rename(path.with_suffix(".saved"))
+                            target.write_bytes(b"new")
+                        elif change == "edit":
+                            mode = stat.S_IMODE(target.stat().st_mode)
+                            target.chmod(0o600)
+                            target.write_bytes(b"other")
+                            target.chmod(mode)
+                            os.utime(target, (1, 1))
+                        elif change == "link":
+                            os.link(target, path.with_suffix(".link"))
+                        else:
+                            target.chmod(0o700)
+
+                    with patch.object(vault.secrets, "token_hex", return_value=key), \
+                         patch.object(os, "fsync", side_effect=concurrent_change), \
+                         self.assertRaisesRegex((RuntimeError, OSError), "quarantine"):
+                        if restoring:
+                            vault.restore(key)
+                        else:
+                            vault.isolate(path, self.sha)
+                    self.assertEqual(len(calls), 1)
+                    self.assertEqual(target.read_bytes(), {"replace": b"new", "edit": b"other"}.get(change, b"inert"))
+                    self.assertTrue((box / "info.json").exists())
+                    self.assertTrue(self.log.db.execute("SELECT 1 FROM vault_proofs WHERE item=?",
+                                                        (ledger.digest(key),)).fetchone())
+                    self.assertTrue(self.log.integrity()["valid"])
+                    last, = self.log.db.execute("SELECT action FROM activity ORDER BY seq DESC LIMIT 1").fetchone()
+                    self.assertEqual(last, "restore_failed" if restoring else "quarantine_failed")
+
     def test_failed_parent_sync_keeps_evidence_in_both_directions(self):
         fsync = os.fsync
 
