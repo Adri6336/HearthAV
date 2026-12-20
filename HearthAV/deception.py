@@ -63,12 +63,21 @@ SIGNALS = {
     EVENT_LOSS: "coverage.trap_events",
 }
 
+HOME_SCAN_NOTICE = (
+    "A home scan can trigger file traps. Review separate monitor alerts in Activity "
+    "even if the scan finds no signatures."
+)
+MAJOR_NOTICE = (
+    "Intrusion traps reached the major alert threshold. Disconnect from the network immediately. "
+    "Keep flagged files closed. Review all warnings in Activity. Run a full scan and an offline "
+    "scan from trusted recovery media. Scans can trigger file traps."
+)
 MAJOR_GUIDANCE = (
-    "Disconnect this computer from Wi-Fi and Ethernet immediately to stop "
-    "further data theft or lateral movement. Run a full HearthAV scan "
-    "(hearthav scan ~) to identify dropped tools, then boot trusted recovery "
-    "media and run an offline scan (see RECOVERY.md) before reconnecting or "
-    "rotating credentials from a clean device."
+    "Disconnect from the network immediately. Review all warnings in Activity and keep flagged "
+    "files closed. Run a full scan (hearthav scan ~), then an offline scan from trusted recovery "
+    "media before reconnecting. Use a clean device for any password changes. Home scans, backups "
+    "and indexing can trigger file traps. A file access event alone cannot identify the reader "
+    "or confirm compromise."
 )
 
 # Linux inotify constants (x86_64/arm64/riscv64/ppc64le UAPI)

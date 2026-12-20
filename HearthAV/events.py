@@ -381,9 +381,9 @@ class Log:
                 return True
             self.last[notice] = now
         if rule_id == "deception.major":
+            from deception import MAJOR_NOTICE
             title = "Major intrusion alert"
-            body = ("Intrusion traps reached the major alert threshold. Disconnect from the network, "
-                    "run a full scan, and run an offline scan from trusted recovery media.")
+            body = MAJOR_NOTICE
             options = ["-u", "critical", "-t", "0", "-i", "dialog-error"]
         else:
             title = {"match": "Possible threat", "review": "Activity needs review",

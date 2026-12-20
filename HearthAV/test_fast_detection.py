@@ -79,7 +79,8 @@ class LiveReview(unittest.TestCase):
         self.assertIn("HearthAV — Major intrusion alert", major)
         relay.assert_called_once_with(True, "Major intrusion alert", major[-1])
         self.assertIn("major alert threshold", major[-1])
-        for instruction in ("disconnect", "full scan", "offline scan"):
+        for instruction in ("disconnect", "full scan", "offline scan", "activity", "flagged files",
+                            "can trigger", "trusted recovery media"):
             self.assertIn(instruction, major[-1].lower())
 
     def test_match_then_major_trap(self):
