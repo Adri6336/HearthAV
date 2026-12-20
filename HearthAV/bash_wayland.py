@@ -126,11 +126,18 @@ class Transfer:
         self.fd, self.done = fd, done
         self.output = outgoing
         self.data = bytearray()
-        os.set_blocking(fd, False)
-        mode = IN if outgoing is None else GLib.IO_OUT | GLib.IO_ERR | GLib.IO_HUP
-        # Process queued ownership changes before completing a previous read.
-        self.watch = GLib.io_add_watch(fd, GLib.PRIORITY_DEFAULT_IDLE, mode, self.ready)
-        self.timeout = GLib.timeout_add(2500, self.close)
+        self.watch = None
+        try:
+            os.set_blocking(fd, False)
+            mode = IN if outgoing is None else GLib.IO_OUT | GLib.IO_ERR | GLib.IO_HUP
+            # Process queued ownership changes before completing a previous read.
+            self.watch = GLib.io_add_watch(fd, GLib.PRIORITY_DEFAULT_IDLE, mode, self.ready)
+            self.timeout = GLib.timeout_add(2500, self.close)
+        except (OSError, GLib.Error):
+            if self.watch:
+                GLib.source_remove(self.watch)
+            os.close(fd)
+            raise
 
     def ready(self, *_):
         try:
@@ -244,7 +251,11 @@ class Clipboard(Connection):
             elif op == 0 and self.fds:  # send
                 fd = self.fds.popleft()
                 if name(data) in TEXT and len(self.transfers) < 16 and self.sources[obj]:
-                    self.transfers.add(Transfer(fd, lambda t, _: self.transfers.discard(t), self.sources[obj]))
+                    try:
+                        transfer = Transfer(fd, lambda t, _: self.transfers.discard(t), self.sources[obj])
+                    except (OSError, GLib.Error):
+                        return  # This client sees EOF. Other transfers remain usable.
+                    self.transfers.add(transfer)
                 else:
                     os.close(fd)
         elif obj == self.initial:  # wl_callback.done
@@ -304,7 +315,10 @@ class Clipboard(Connection):
             return done(None)
         finally:
             os.close(w)
-        self.reader = Transfer(r, received)
+        try:
+            self.reader = Transfer(r, received)
+        except (OSError, GLib.Error):
+            return done(None)
         self.transfers.add(self.reader)
 
     def write(self, text, done):

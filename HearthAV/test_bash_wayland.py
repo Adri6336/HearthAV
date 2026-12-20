@@ -189,6 +189,40 @@ class DataControl(unittest.TestCase):
         self.drain(clip)
         recovered.assert_called_once_with("ls -la\n")
 
+    def test_failed_read_setup_closes_both_pipe_ends(self):
+        clip = self.start()
+        self.offer(clip)
+        done = Mock()
+        r, w = os.pipe2(os.O_CLOEXEC)
+        with patch.object(os, "pipe2", return_value=(r, w)), \
+                patch.object(os, "set_blocking", side_effect=OSError("unavailable")):
+            clip.read(set(), done)
+        for fd in r, w:
+            with self.assertRaises(OSError):
+                os.fstat(fd)
+        done.assert_called_once_with(None)
+        self.assertFalse(clip.transfers)
+        self.assertIsNone(clip.reader)
+
+    def test_failed_outgoing_deadline_releases_watch_and_descriptor(self):
+        clip = self.start()
+        clip.write("pwd", Mock())
+        self.offer(clip, 102, ("text/plain", clip.pending[1]))
+        source, = clip.sources
+        r, w = os.pipe2(os.O_CLOEXEC)
+        self.addCleanup(os.close, r)
+        clip.fds.append(w)
+        with patch.object(GLib, "io_add_watch", return_value=43), \
+                patch.object(GLib, "timeout_add", side_effect=GLib.Error("unavailable")), \
+                patch.object(GLib, "source_remove") as remove:
+            clip.event(source, 0, string("text/plain"))
+        remove.assert_called_once_with(43)
+        with self.assertRaises(OSError):
+            os.fstat(w)
+        self.assertFalse(clip.transfers)
+        self.assertEqual(os.read(r, 1), b"")
+        self.lost.assert_not_called()
+
     def test_disable_revokes_read_and_closes_pipe(self):
         clip = self.start()
         self.offer(clip)
