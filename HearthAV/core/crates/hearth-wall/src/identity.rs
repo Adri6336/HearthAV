@@ -2,7 +2,10 @@
 //! Join process events to sockets by the full process incarnation. Preserve
 //! evidence across fork/exec, but never promote a process based on its name.
 use crate::{recent, scope::Role, slots::Slots, Stats};
-use hearth_abi::{Class, Event, Kind, Reason, WallSample, DOWNLOAD, INTERPRETER, MEMFD, SECOND};
+use hearth_abi::{
+    Class, Event, Kind, Reason, WallSample, DOWNLOAD, INTERPRETER, MEMFD, SECOND, WALL_CREDENTIALS,
+    WALL_FD_RECEIVED, WALL_IO_WORKER,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) struct Task {
@@ -32,6 +35,7 @@ pub(super) struct Family {
     pub uid: u32,
     pub lineage: u64,
     pub cgroup: u64,
+    pub zone: u32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -91,6 +95,7 @@ pub(super) struct Actor {
     /// Require a confirmed exec and a matching current image before acting
     /// on an alert derived from a packet. Missing history is advisory.
     pub attributed: bool,
+    pub direct_sensitive: bool,
     image_since: u64,
 }
 
@@ -114,6 +119,7 @@ struct Process {
     lineage: u64,
     image: Option<Image>,
     image_since: u64,
+    exec_cgroup: u64,
     role: Role,
     flags: u32,
     credential: u64,
@@ -128,6 +134,7 @@ impl Process {
             family: Family {
                 uid: task.uid,
                 cgroup,
+                zone,
                 lineage: self.lineage,
             },
             role: self.role,
@@ -137,6 +144,11 @@ impl Process {
             persisted: recent(ts, self.persisted, 30 * 60 * SECOND),
             injection: recent(ts, self.injection, 5 * 60 * SECOND),
             attributed: false,
+            direct_sensitive: self.image_since != 0
+                && ((self.credential >= self.image_since
+                    && recent(ts, self.credential, 10 * 60 * SECOND))
+                    || (self.persisted >= self.image_since
+                        && recent(ts, self.persisted, 30 * 60 * SECOND))),
             image_since: self.image_since,
         }
     }
@@ -190,10 +202,18 @@ impl Identity {
         };
 
         let p = self.tasks.entry(task, &mut stats.state_evictions, || {
-            parent.unwrap_or(Process {
-                lineage: task.lineage(),
-                ..Process::default()
-            })
+            parent
+                .map(|mut p| {
+                    // Carry family context and package exemptions across forks.
+                    // Require a direct exec before responses on the child.
+                    p.image_since = 0;
+                    p.exec_cgroup = 0;
+                    p
+                })
+                .unwrap_or(Process {
+                    lineage: task.lineage(),
+                    ..Process::default()
+                })
         })?;
         if e.ts < p.seen {
             return None;
@@ -208,6 +228,7 @@ impl Identity {
                     .map_or(Role::Unknown, |(_, _, _, role)| role);
                 p.image = (image.ino != 0).then_some(image);
                 p.image_since = e.ts;
+                p.exec_cgroup = e.cgroup;
                 p.flags &= !INTERPRETER;
                 p.flags |= match class {
                     Class::MemfdExec => MEMFD,
@@ -286,7 +307,14 @@ impl Identity {
         } else {
             s.lineage
         };
-        actor.attributed = process.is_some() && s.cgroup != 0 && s.pid > 1 && s.ino != 0;
+        // A borrowed descriptor, worker or changed credential does not
+        // establish a sufficiently precise sender for action or graph hints.
+        actor.attributed = s.taint_flags & (WALL_CREDENTIALS | WALL_IO_WORKER | WALL_FD_RECEIVED)
+            == 0
+            && process.is_some_and(|p| p.image_since != 0 && p.exec_cgroup == s.cgroup)
+            && s.cgroup != 0
+            && s.pid > 1
+            && s.ino != 0;
         actor
     }
 

@@ -14,7 +14,7 @@ mod queue;
 mod scope;
 mod slots;
 
-use hearth_abi::{Event, Kind, WallSample, WallTarget, WALL_CAPTURE};
+use hearth_abi::{Event, Kind, WallSample, WallTarget, WALL_CAPTURE, WALL_TAINT_MASK};
 use identity::Identity;
 use policy::Evidence;
 use queue::Queue;
@@ -256,6 +256,9 @@ impl Engine {
     /// Call immediately after event(). Consume at most once per ten seconds
     /// for an exact task, exec, cgroup, zone, remote endpoint and transport.
     pub fn hints(&mut self, e: &Event) -> Hints {
+        if self.loss {
+            return Hints::default();
+        }
         self.identity
             .subject(e)
             .and_then(|subject| self.history.take_hint(subject, e))
@@ -278,7 +281,7 @@ fn valid(s: &WallSample) -> bool {
         && s.cookie != 0
         && (1000..60000).contains(&s.uid)
         && (1..=i32::MAX as u32).contains(&s.pid)
-        && s.taint_flags & !63 == 0
+        && s.taint_flags & !WALL_TAINT_MASK == 0
         && matches!(s.protocol, 6 | 17)
         && (s.protocol == 6 || (s.seq == 0 && s.tcp_flags == 0))
         && s.port != 0

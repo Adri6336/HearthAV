@@ -235,3 +235,100 @@ fn fixed_storage_budget() {
         + engine.history.bytes();
     assert!(bytes < 36 * 1024 * 1024, "{bytes}");
 }
+
+#[test]
+fn socket_only_taints_are_context_not_permission() {
+    use hearth_abi::{
+        WALL_ANON_EXEC, WALL_CREDENTIALS, WALL_DELETED_IMAGE, WALL_FD_RECEIVED, WALL_IO_WORKER,
+        WALL_PRIVILEGE, WALL_RAW_SOCKET, WALL_TRACED, WALL_USER_IMAGE,
+    };
+    let mut wall = Engine::new(Mode::Strict);
+    wall.event(&event(Kind::Exec, Class::Other));
+    let mut s = sample();
+    s.remote = Ipv4Addr::new(192, 0, 2, 1).into();
+    s.port = 443;
+    for flags in [
+        WALL_ANON_EXEC,
+        WALL_CREDENTIALS,
+        WALL_DELETED_IMAGE,
+        WALL_FD_RECEIVED,
+        WALL_IO_WORKER,
+        WALL_RAW_SOCKET,
+        WALL_USER_IMAGE,
+    ] {
+        s.taint_flags = flags;
+        wall.sample(&s);
+        assert!(wall.pop().is_none());
+    }
+    for flags in [WALL_TRACED, WALL_PRIVILEGE, WALL_TAINT_MASK & !63] {
+        s.ts += 61 * SECOND;
+        s.taint_flags = flags;
+        wall.sample(&s);
+        let d = wall.pop().unwrap();
+        assert!(matches!(
+            d.rule,
+            "wall.traced_process" | "wall.privilege_attempt"
+        ));
+        assert_eq!(d.level, Level::Observe);
+        assert!(d.target.is_none());
+    }
+    s.taint_flags = WALL_TAINT_MASK + 1;
+    wall.sample(&s);
+    assert_eq!(wall.stats().invalid, 1);
+    s.remote = sample().remote;
+    for flags in [WALL_CREDENTIALS, WALL_IO_WORKER, WALL_FD_RECEIVED] {
+        s.ts += 61 * SECOND;
+        s.taint_flags = flags | MEMFD;
+        wall.sample(&s);
+        let d = wall.pop().unwrap();
+        assert_eq!(d.proposed, Level::Sever);
+        assert_eq!(d.level, Level::Observe);
+        assert!(d.target.is_none());
+    }
+}
+
+#[test]
+fn forked_or_migrated_subjects_and_future_events_do_not_elevate_responses() {
+    let mut wall = Engine::new(Mode::Strict);
+    let parent = event(Kind::Exec, Class::MemfdExec);
+    wall.event(&parent);
+    let mut child = event(Kind::Fork, Class::Other);
+    child.ppid = parent.pid;
+    child.pstart = parent.start;
+    child.pid += 1;
+    child.start += 1;
+    child.ts += 1;
+    wall.event(&child);
+    let mut s = sample();
+    s.taint_flags = MEMFD | AGENT;
+    s.zone_id = 7;
+    s.pid = child.pid;
+    s.start = child.start;
+    wall.sample(&s);
+    assert_eq!(wall.pop().unwrap().level, Level::Observe);
+    child.kind = Kind::Exec;
+    child.ts += 1;
+    wall.event(&child);
+    s.cgroup += 1;
+    s.ts += 61 * SECOND;
+    wall.sample(&s);
+    assert_eq!(wall.pop().unwrap().level, Level::Observe);
+    s.cgroup = child.cgroup;
+    let mut future = child;
+    future.kind = Kind::Open;
+    future.class = Class::Credential;
+    future.ts = s.ts + SECOND;
+    wall.event(&future);
+    wall.sample(&s); // sampled before the credential access
+    let d = wall.pop().unwrap();
+    assert_eq!(d.level, Level::Sever);
+    assert!(!d.factors.contains(&"wall.credential_egress"));
+    s.ts += 3 * SECOND;
+    wall.sample(&s);
+    assert_eq!(wall.pop().unwrap().level, Level::Freeze);
+    child.ts = s.ts + 1;
+    wall.event(&child);
+    s.ts += 3 * SECOND;
+    wall.sample(&s);
+    assert_eq!(wall.pop().unwrap().level, Level::Sever); // prior image's credential mark
+}
