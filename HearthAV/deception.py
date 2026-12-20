@@ -70,7 +70,7 @@ HOME_SCAN_NOTICE = (
 MAJOR_NOTICE = (
     "Intrusion traps reached the major alert threshold. Disconnect from the network immediately. "
     "Keep flagged files closed. Review all warnings in Activity. Run a full scan and an offline "
-    "scan from trusted recovery media. Scans can trigger file traps."
+    "scan from trusted recovery media. Home scans, backups and indexing can trigger file traps."
 )
 MAJOR_GUIDANCE = (
     "Disconnect from the network immediately. Review all warnings in Activity and keep flagged "
@@ -1108,10 +1108,7 @@ def _retire_credential(target: Path, st: os.stat_result, state_dir: Path) -> dic
 # Caller Attribution, Seat-Activity Check & Active Canary Listeners
 # ---------------------------------------------------------------------------
 def _seat_recently_active(window_seconds: float = 45.0) -> bool:
-    """Best-effort local interactive seat-activity check (no root/X11 deps).
-
-    Checks recent physical/interactive TTY or Wayland/X11 runtime activity.
-    """
+    """Use same-account terminal timestamps as a hint. This cannot establish human input."""
     now = time.time()
     # Check active pseudo-terminals owned by current UID
     try:
