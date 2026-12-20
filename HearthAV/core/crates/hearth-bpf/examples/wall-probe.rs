@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! Run with bpf/tests/guest.py --probe. All traffic stays inside the guest
 //! on a documentation address assigned to its loopback interface.
-use hearth_abi::{WallSample, WallTarget};
+use hearth_abi::{
+    WallSample, WallTarget, WALL_ANON_EXEC, WALL_CAPTURE, WALL_FD_RECEIVED, WALL_RAW_SOCKET,
+};
 use hearth_bpf::{Plane, WallAction, WallMode};
 use std::{
     fs,
     io::{ErrorKind, Read, Write},
     net::{TcpListener, TcpStream, UdpSocket},
-    os::unix::fs::MetadataExt,
+    os::{
+        fd::{AsFd, AsRawFd, FromRawFd, OwnedFd},
+        unix::{fs::MetadataExt, net::UnixDatagram},
+    },
     path::Path,
+    process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
@@ -17,6 +23,7 @@ const ADDRESS: &str = "203.0.113.9";
 const TCP: u16 = 24443;
 const UDP: u16 = 24453;
 const OTHER: u16 = UDP + 1;
+const LARGE: u16 = TCP + 1;
 
 fn signal(tag: &str) {
     fs::create_dir(format!("/run/{tag}")).unwrap();
@@ -33,7 +40,77 @@ fn wait(tag: &str) {
     }
 }
 
+fn networking_socket() -> Result<OwnedFd, std::io::Error> {
+    // SAFETY: create a disposable guest socket, no message is sent.
+    let fd = unsafe {
+        libc::socket(
+            libc::AF_NETLINK,
+            libc::SOCK_RAW | libc::SOCK_CLOEXEC,
+            libc::NETLINK_NETFILTER,
+        )
+    };
+    if fd < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: the socket call returned a new descriptor.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+}
+
+fn attribution_checks(sock: &UdpSocket) {
+    use nix::sys::socket::{self, ControlMessage, ControlMessageOwned, MsgFlags};
+    use std::io::{IoSlice, IoSliceMut};
+
+    // SAFETY: disposable anonymous, never writable or executed. Release
+    // the mapping immediately and verify the resulting observation.
+    unsafe {
+        let ptr = libc::mmap(
+            std::ptr::null_mut(),
+            4096,
+            libc::PROT_READ | libc::PROT_EXEC,
+            libc::MAP_ANONYMOUS | libc::MAP_PRIVATE,
+            -1,
+            0,
+        );
+        assert_ne!(ptr, libc::MAP_FAILED);
+        assert_eq!(libc::munmap(ptr, 4096), 0);
+    }
+    assert!(!networking_socket().is_err_and(|e| e.kind() == ErrorKind::PermissionDenied));
+    let (tx, rx) = UnixDatagram::pair().unwrap();
+    socket::sendmsg::<()>(
+        tx.as_raw_fd(),
+        &[IoSlice::new(b"f")],
+        &[ControlMessage::ScmRights(&[sock.as_raw_fd()])],
+        MsgFlags::empty(),
+        None,
+    )
+    .unwrap();
+    let mut data = [0; 1];
+    let mut io = [IoSliceMut::new(&mut data)];
+    let mut cmsg = nix::cmsg_space!([i32; 1]);
+    let packet = socket::recvmsg::<()>(
+        rx.as_raw_fd(),
+        &mut io,
+        Some(&mut cmsg),
+        MsgFlags::MSG_CMSG_CLOEXEC,
+    )
+    .unwrap();
+    let Some(ControlMessageOwned::ScmRights(fds)) = packet.cmsgs().unwrap().next() else {
+        panic!("missing guest socket")
+    };
+    assert_eq!(fds.len(), 1);
+    for fd in fds {
+        // SAFETY: SCM_RIGHTS returned a new descriptor to this process.
+        drop(unsafe { OwnedFd::from_raw_fd(fd) });
+    }
+}
+
 fn actor() {
+    if std::env::args().nth(1).as_deref() == Some("shared") {
+        TcpStream::from(std::io::stdin().as_fd().try_clone_to_owned().unwrap())
+            .write_all(b"shared")
+            .unwrap();
+        return;
+    }
     let listener = TcpListener::bind((ADDRESS, TCP)).unwrap();
     let mut stream = TcpStream::connect((ADDRESS, TCP)).unwrap();
     let (mut server, _) = listener.accept().unwrap();
@@ -43,6 +120,7 @@ fn actor() {
     let datagrams = UdpSocket::bind((ADDRESS, 0)).unwrap();
     let _sink = UdpSocket::bind((ADDRESS, UDP)).unwrap();
     let _other_sink = UdpSocket::bind((ADDRESS, OTHER)).unwrap();
+    attribution_checks(&datagrams);
     let send = |port| datagrams.send_to(b"private message", (ADDRESS, port));
     fs::write(
         "/run/client",
@@ -55,7 +133,16 @@ fn actor() {
     server.read_exact(&mut prefix).unwrap();
     server.write_all(&[0x16, 3, 3, 0, 4, 2, 0, 0, 0]).unwrap();
     stream.read_exact(&mut prefix).unwrap();
-    sibling.write_all(b"private message").unwrap();
+    sibling.write_all(b"Sensitive private message").unwrap();
+    // A complete handshake-sized prefix can span several packets. Bytes
+    // beyond the direction budget must stay in the network stack.
+    let large_listener = TcpListener::bind((ADDRESS, LARGE)).unwrap();
+    let mut large = TcpStream::connect((ADDRESS, LARGE)).unwrap();
+    let (mut receiver, _) = large_listener.accept().unwrap();
+    let mut bytes = [0; WALL_CAPTURE + 256];
+    bytes[..5].copy_from_slice(&[22, 3, 3, 0x10, 0xff]);
+    large.write_all(&bytes).unwrap();
+    receiver.read_exact(&mut bytes).unwrap();
     send(UDP).unwrap();
     signal("shadow-traffic");
     wait("enforce");
@@ -69,6 +156,12 @@ fn actor() {
         ErrorKind::PermissionDenied
     );
     assert_eq!(send(UDP).unwrap_err().kind(), ErrorKind::PermissionDenied);
+    assert!(Command::new("/bin/plane-probe")
+        .arg("shared")
+        .stdin(Stdio::from(OwnedFd::from(sibling.try_clone().unwrap())))
+        .status()
+        .unwrap()
+        .success());
     sibling.write_all(b"healthy").unwrap();
     send(OTHER).unwrap();
     signal("healthy");
@@ -81,6 +174,15 @@ fn actor() {
     signal("policed");
     wait("expired");
     send(UDP).unwrap();
+    signal("responded");
+    wait("off");
+    send(UDP).unwrap();
+    signal("inactive");
+    wait("strict");
+    assert_eq!(
+        networking_socket().unwrap_err().kind(),
+        ErrorKind::PermissionDenied
+    );
     signal("done");
 }
 
@@ -97,17 +199,37 @@ fn drain(plane: &mut Plane) -> Vec<WallSample> {
 }
 
 fn loader() {
-    xdp_checks();
+    let index = fs::read_to_string("/sys/class/net/eth0/ifindex")
+        .ok()
+        .map(|s| s.trim().parse::<i32>().unwrap());
+    let previous = xdp_checks(index);
     let mut p = Plane::load_wall(&[1000], true, false, WallMode::Shadow).unwrap();
     assert!(p.wall_fd().is_some());
+    if let Some(index) = index {
+        let busy = p.wall_stats().unwrap();
+        assert_eq!((busy.xdp_interfaces, busy.xdp_skipped), (0, 1));
+        assert_ne!(xdp_mode(index), 0);
+    }
+    drop(previous);
     p.refresh_wall_interfaces().unwrap();
     let ethernet = Path::new("/wall-ethernet").exists();
     assert_eq!(
         p.wall_stats().unwrap().xdp_interfaces,
         usize::from(ethernet)
     );
+    assert!(p.wall_stats().unwrap().xdp_available);
     if ethernet {
         assert_eq!(p.wall_stats().unwrap().xdp_skipped, 0);
+        let mode = u32::from(xdp_mode(index.unwrap()));
+        assert_eq!(
+            mode,
+            if p.wall_stats().unwrap().xdp_generic == 1 {
+                libbpf_sys::XDP_ATTACHED_SKB
+            } else {
+                libbpf_sys::XDP_ATTACHED_DRV
+            }
+        );
+        println!("XDP attachment mode {mode}");
         println!("HEARTH_WALL_ETHERNET_PASS");
     }
     let pin = (2, ADDRESS.parse().unwrap(), [2, 0, 0, 0, 0, 1]);
@@ -126,6 +248,14 @@ fn loader() {
     assert!(samples
         .iter()
         .all(|s| s.uid == 1000 && s.ino > 0 && s.dev > 0 && s.pid > 1));
+    let tags = WALL_FD_RECEIVED | WALL_ANON_EXEC | WALL_RAW_SOCKET;
+    assert!(
+        samples
+            .iter()
+            .all(|s| s.taint_flags & tags == tags && s.lineage != 0 && s.zone_id == 0),
+        "missing guest provenance, received {:?}",
+        samples.iter().map(|s| s.taint_flags).collect::<Vec<_>>()
+    );
     let tcp = |s: &&WallSample| s.port == TCP && s.protocol == 6 && s.local_port == local;
     let client: Vec<u8> = samples
         .iter()
@@ -140,7 +270,15 @@ fn loader() {
         .any(|s| s.ingress && s.payload == [0x16, 3, 3, 0, 4, 2, 0, 0, 0]));
     assert!(samples
         .iter()
-        .all(|s| s.local_port == local || s.payload.is_empty()));
+        .all(|s| s.local_port == local || s.port == LARGE || s.payload.is_empty()));
+    assert_eq!(
+        samples
+            .iter()
+            .filter(|s| s.port == LARGE)
+            .map(|s| s.payload.len())
+            .sum::<usize>(),
+        WALL_CAPTURE
+    );
     let shadow = samples.iter().find(tcp).unwrap().target();
     let ttl = Duration::from_secs(10);
     assert!(p.wall_restrict(shadow, WallAction::Deny, ttl).is_err());
@@ -182,6 +320,8 @@ fn loader() {
     signal("denied");
     wait("healthy");
     assert!(p.wall_stats().unwrap().denied >= 2);
+    assert_eq!(p.wall_stats().unwrap().shared, 1);
+    assert!(drain(&mut p).iter().all(|s| s.port != TCP));
     p.wall_release(primary.cookie).unwrap();
     assert!(p.wall_release(primary.cookie).is_err());
     assert_eq!(
@@ -200,11 +340,30 @@ fn loader() {
     thread::sleep(Duration::from_millis(100));
     assert_eq!(p.wall_stats().unwrap().active, 0);
     signal("expired");
-    wait("done");
+    wait("responded");
+    p.wall_restrict(udp, WallAction::Deny, ttl).unwrap();
     p.configure_wall(WallMode::Off).unwrap();
+    assert_eq!(p.wall_stats().unwrap().active, 0);
+    if let Some(index) = index {
+        assert_eq!(xdp_mode(index), 0);
+    }
+    signal("off");
+    wait("inactive");
     assert!(p.wall_fd().is_none());
     assert!(p.drain_wall().unwrap().is_empty());
+    let cgroup = fs::metadata("/sys/fs/cgroup/fixture").unwrap().ino();
+    p.zone_stub(33, 5353).unwrap();
+    p.bind_zone(cgroup, 33).unwrap();
+    p.configure_wall(WallMode::Strict).unwrap();
+    signal("strict");
+    wait("done");
     let stats = p.wall_stats().unwrap();
+    assert_eq!(stats.refused_family, 1);
+    assert_eq!(stats.xdp_interfaces, usize::from(ethernet));
+    drop(p);
+    if let Some(index) = index {
+        assert_eq!(xdp_mode(index), 0);
+    }
     assert_eq!((stats.malformed, stats.dropped), (0, 0));
     assert!(stats.established >= 2);
     assert_eq!(
@@ -231,9 +390,19 @@ fn main() {
     }
 }
 
+fn xdp_mode(index: i32) -> u8 {
+    let mut opts = libbpf_sys::bpf_xdp_query_opts {
+        sz: std::mem::size_of::<libbpf_sys::bpf_xdp_query_opts>() as _,
+        ..Default::default()
+    };
+    // SAFETY: valid interface index and exact initialized options size.
+    assert_eq!(unsafe { libbpf_sys::bpf_xdp_query(index, 0, &mut opts) }, 0);
+    opts.attach_mode
+}
+
 // BPF_PROG_TEST_RUN exercises the ingress program on inert byte arrays in
-// the guest. The runner has no network adapter. Its default ifindex is lo.
-fn xdp_checks() {
+// the guest. No network backend is present. Its default ifindex is lo.
+fn xdp_checks(index: Option<i32>) -> Option<libbpf_rs::Link> {
     use libbpf_rs::{MapCore, MapFlags, ObjectBuilder, ProgramInput};
     let mut object = ObjectBuilder::default()
         .open_memory(include_bytes!(concat!(env!("OUT_DIR"), "/plane.o")))
@@ -331,5 +500,7 @@ fn xdp_checks() {
         .unwrap();
     assert_eq!(&stats[104..112], &3u64.to_ne_bytes());
     assert_eq!(&stats[64..72], &5u64.to_ne_bytes());
+    set(WallMode::Shadow);
     println!("HEARTH_WALL_XDP_PASS");
+    index.map(|i| prog.attach_xdp(i).unwrap())
 }

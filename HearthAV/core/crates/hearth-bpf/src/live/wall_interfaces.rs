@@ -20,7 +20,8 @@ const INVENTORY: usize = 1024;
 
 #[derive(Default)]
 pub(super) struct Interfaces {
-    links: BTreeMap<u32, OwnedFd>,
+    links: BTreeMap<u32, (OwnedFd, bool)>,
+    pub(super) available: bool,
     pub(super) skipped: usize,
 }
 
@@ -29,7 +30,7 @@ fn live(fd: BorrowedFd<'_>, index: u32) -> bool {
         .is_ok_and(|i| matches!(i.info, LinkTypeInfo::Xdp(x) if x.ifindex == index))
 }
 
-fn attach(prog: BorrowedFd<'_>, index: u32) -> Option<OwnedFd> {
+fn attach(prog: BorrowedFd<'_>, index: u32) -> Option<(OwnedFd, bool)> {
     let ifindex = i32::try_from(index).ok()?;
     let options = Xdp::new(prog).query(ifindex, XdpFlags::NONE).ok()?;
     if options.attach_mode != 0
@@ -57,7 +58,8 @@ fn attach(prog: BorrowedFd<'_>, index: u32) -> Option<OwnedFd> {
         if fd >= 0 {
             // SAFETY: successful link creation returned a new owned fd.
             let fd = unsafe { OwnedFd::from_raw_fd(fd) };
-            return live(fd.as_fd(), index).then_some(fd);
+            return live(fd.as_fd(), index)
+                .then_some((fd, flags == libbpf_sys::XDP_FLAGS_SKB_MODE));
         }
         if !matches!(fd,n if n == -libc::EOPNOTSUPP || n == -libc::EINVAL || n == -libc::ENOTTY) {
             return None;
@@ -96,6 +98,17 @@ fn devices() -> Result<(BTreeSet<u32>, usize)> {
 }
 
 impl Interfaces {
+    pub(super) fn new(obj: &Object) -> Self {
+        Self {
+            available: obj.progs().any(|p| p.name() == "wall_xdp" && p.autoload()),
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn generic(&self) -> usize {
+        self.links.values().filter(|(_, generic)| *generic).count()
+    }
+
     pub(super) fn count(&self) -> usize {
         self.links.len()
     }
@@ -108,12 +121,16 @@ impl Interfaces {
         }
         self.skipped = 1;
         let (indices, skipped) = devices()?;
+        if !self.available {
+            self.skipped = skipped + indices.len();
+            return Ok(());
+        }
         let prog = obj
             .progs()
             .find(|p| p.name() == "wall_xdp" && p.autoload())
             .ok_or_else(|| bad("missing XDP program"))?;
         self.links
-            .retain(|k, v| indices.contains(k) && live(v.as_fd(), *k));
+            .retain(|k, (fd, _)| indices.contains(k) && live(fd.as_fd(), *k));
         self.skipped = skipped;
         for index in indices {
             if self.links.contains_key(&index) {
@@ -178,6 +195,17 @@ impl Plane {
     pub fn replace_wall_neighbors(&mut self, entries: &[(u32, IpAddr, [u8; 6])]) -> Result<()> {
         if self.wall.is_none() || entries.len() > INVENTORY {
             return Err(bad("invalid wall neighbor inventory"));
+        }
+        if !self
+            .wall
+            .as_ref()
+            .is_some_and(|wall| wall.interfaces.available)
+        {
+            return if entries.is_empty() {
+                Ok(())
+            } else {
+                Err(bad("HearthWall XDP unavailable"))
+            };
         }
         let opts = libbpf_sys::bpf_map_create_opts {
             sz: std::mem::size_of::<libbpf_sys::bpf_map_create_opts>() as _,
