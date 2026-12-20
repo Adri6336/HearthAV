@@ -369,3 +369,39 @@ class GuidedRecovery(unittest.TestCase):
             with patch.object(Path, "rmdir", new=change):
                 self.assertEqual(self.perform(remove=True)[0], 1)
             self.assertFalse(marker.exists())
+
+    def test_fallback_dialogs_can_keep_all_four_previous_choices(self):
+        for tool in ("zenity", "kdialog"):
+            for unified in (True, False):
+                for watch in (True, False):
+                    current = setup.Options(unified, watch, True)
+                    guide = setup.Guide(True)
+                    guide.ui = "/usr/bin/" + tool
+                    commands = []
+
+                    def select_first(args, **kwargs):
+                        commands.append(args)
+                        return SimpleNamespace(returncode=0, stdout=args[6 if tool == "zenity" else 5])
+
+                    with self.subTest(tool=tool, choice=current), patch.object(
+                            subprocess, "run", side_effect=select_first):
+                        self.assertEqual(guide.edition(current), current)
+                        names = commands[0][6:] if tool == "zenity" else commands[0][5::2]
+                        self.assertEqual(len(set(names)), 4)
+                        self.assertTrue(any(name.startswith("File scanner") and "with sign-in" in name
+                                            for name in names))
+            with patch.object(subprocess, "run", return_value=SimpleNamespace(returncode=1, stdout="")):
+                self.assertIsNone(guide.edition(setup.Options(False, True)))
+
+    def test_failed_downgrade_describes_the_plan_not_a_completed_change(self):
+        with self.fixture():
+            self.missing = {"gcc"}
+            self.failure = "packages"
+            code, text = self.perform(scanner_only=True)
+            self.assertEqual(code, 1)
+            self.assertNotIn("Background checks are off", text)
+            self.assertIn("will turn off sign-in checks", text)
+            self.previous_intact()
+            self.failure = None
+            self.assertEqual(self.perform(scanner_only=True)[0], 0)
+            self.assertEqual(setup.current_options(setup.existing()), setup.Options(desktop=True))

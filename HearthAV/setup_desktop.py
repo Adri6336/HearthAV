@@ -248,17 +248,20 @@ class Guide:
         return True
 
     def edition(self, options):
-        labels = {"Unified protection": Options(True, True), "Unified without sign-in scans": Options(True),
-                  "File scanner": Options()}
+        # Keep the current combination first, including scanner-only users who enabled sign-in checks in GTK.
+        labels = {
+            "Unified with sign-in scans": Options(True, True, options.desktop),
+            "Unified without sign-in scans": Options(True, False, options.desktop),
+            "File scanner with sign-in scans": Options(False, True, options.desktop),
+            "File scanner without sign-in scans": Options(False, False, options.desktop),
+        }
+        choices = sorted(labels, key=lambda name: labels[name] != options)
         if self.ui.endswith("zenity"):
-            args = ["--list", "--column=Choose protection", "--height=270", *labels]
+            args = ["--list", "--column=Choose protection", "--height=270", *choices]
         else:
-            args = ["--menu", "Choose protection", *[x for name in labels for x in (name, name)]]
+            args = ["--menu", "Choose protection", *[x for name in choices for x in (name, name)]]
         result = subprocess.run([self.ui, "--title", "HearthAV setup", *args], capture_output=True, text=True)
-        choice = labels.get(result.stdout.strip()) if result.returncode == 0 else None
-        if choice:
-            choice.desktop = options.desktop
-        return choice
+        return labels.get(result.stdout.strip()) if result.returncode == 0 else None
 
     def maintenance(self):
         if self.ui.endswith("zenity"):
@@ -900,7 +903,8 @@ def main(guide, args):
     else:
         packages, plans = native_plan(kind, options.unified)
         details = ("Unified core and file scanner." if options.unified else "File scanner only.")
-        details += (" Setup will request background checks at sign-in." if options.watch else " Background checks are off.")
+        details += (" Setup will request background checks at sign-in." if options.watch else
+                    " Setup will turn off sign-in checks." if before.watch else " Sign-in checks will stay off.")
         details += " Setup will check FreshClam for automatic threat updates."
         if before.unified and not options.unified:
             details += " Setup will remove the unified core and any HearthAV firewall rules."
