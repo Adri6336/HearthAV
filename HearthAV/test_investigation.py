@@ -221,6 +221,35 @@ class Investigation(unittest.TestCase):
         self.assertIn("denied", review.advice(timeline[1]))
         self.assertTrue(timeline[2]["coverage_gap"])
 
+    def test_fast_file_review_keeps_signature_priority_in_both_orders(self):
+        previous = "A fast file check found a pattern worth reviewing. Run a signature scan."
+        current = audit.core_alerts.UNIFIED["fusion.yara"]
+        self.assertNotEqual(previous, current)
+        for fast, full in ((100, 101), (104, 103)):
+            sample = self.path.with_suffix(f".{fast}")
+            for at in sorted([fast, full]):
+                if at == fast:
+                    self.emit(at, "review", sample, previous if fast == 100 else current, self.sha)
+                else:
+                    self.emit(at, "match", sample, "ClamAV · Example", self.sha)
+            self.assertEqual(self.log.open_match_rule(0), "clamav.match")
+        for ident in (1, 4):
+            result = self.call("get_event", id=ident)
+            self.assertEqual(result["event"]["kind"], "file_heuristic")
+            self.assertEqual(result["event"]["rule_id"], "fusion.yara")
+            advice = result["review_guidance"]
+            self.assertIn("signature", advice)
+            self.assertIn("closed", advice)
+            self.assertNotIn("PID", advice)
+            self.assertNotIn("PRIVATE-SECRET", json.dumps(result))
+            row = next(row for row in self.call("investigate", id=ident)["timeline"]
+                       if row["id"] == ident)
+            self.assertEqual(row["kind"], "file_heuristic")
+            self.assertEqual(row["observation"], current)
+            self.assertEqual(review.advice(row), advice)
+        self.assertEqual(audit.classify("review", audit.core_alerts.UNIFIED["fusion.sigma"])[0],
+                         "process")
+
     def test_sensor_and_policy_advice_in_redacted_investigation(self):
         self.emit(100, "review", "Kernel sensor",
                   audit.core_alerts.SUMMARIES["credential_local_dns"]+" (PID 31415)")

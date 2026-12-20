@@ -153,6 +153,8 @@ def finding(kind, rule=None):
         return "Intrusion trap", audit.kernel_guidance(rule)
     if kind == "match" and rule == "clamav.match":
         return "Signature match", "Keep the file closed. If it’s yours, quarantine it while you check where it came from."
+    if kind == "review" and rule == "fusion.yara":
+        return "Fast file review", audit.kernel_guidance(rule)
     return FINDINGS.get(kind, ("Check details", "Review this entry before taking action."))
 
 

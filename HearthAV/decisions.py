@@ -2,6 +2,7 @@
 """One local, reversible decision per exact finding. No caller-supplied exclusion patterns."""
 import hashlib
 import hmac
+import core_alerts
 import ledger
 import json
 import re
@@ -74,7 +75,12 @@ def key(level, name, reason, sha, context="", *, rule_id=None):
         return None
     # Keep existing scanner fingerprints. Distinguish source IDs even when
     # two producers supply identical text, paths and evidence.
-    fields = [level, name.hex(), LEGACY.get(reason, reason), evidence]
+    label = LEGACY.get(reason, reason)
+    # Guidance changed, while the fast file check and its evidence did not.
+    if (scope == "file" and level == "review" and rule_id in (None, "fusion.yara")
+            and reason == core_alerts.UNIFIED["fusion.yara"]):
+        label = core_alerts.EARLIER_FAST_REVIEW
+    fields = [level, name.hex(), label, evidence]
     if rule_id is not None:
         fields.append(rule_id)
     return scope + ":" + fingerprint(*fields)

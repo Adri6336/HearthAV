@@ -508,6 +508,9 @@ def kernel_guidance(rule):
         return "Open Network and choose Manage apps. Review the app and its helpers before resuming the group."
     if rule.startswith("journal."):
         return "Check the time against your activity. Ask an administrator to review the system log if it was unexpected."
+    if rule == "fusion.yara":
+        return ("Keep the file closed. Check for a signature match on the same file and content. "
+                "If the full scan is missing or incomplete, run it before using the file.")
     if rule in ("fusion.sigma", "fusion.eql", "fusion.slow_drift"):
         return "Check for a recent install, scheduled task or change in how you use the app. A rule match alone cannot confirm infection."
     if rule.startswith("fw."):

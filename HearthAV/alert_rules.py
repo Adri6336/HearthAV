@@ -66,6 +66,7 @@ SIGNALS.update(inspection.SIGNALS)
 SIGNALS.update(deception.SIGNALS)
 # Preserve the original identifiers when reading earlier dev4 messages.
 SIGNALS.update({
+    core_alerts.EARLIER_FAST_REVIEW: "fusion.yara",
     "A connection was blocked because the app has no matching permission.": "fw.uncategorized",
     "An unfamiliar program requested kernel monitoring access.": "protect.rogue_bpf",
 })
@@ -98,11 +99,12 @@ def classify(level, reason, *, details=False, rule_id=None):
     reason = LEGACY.get(reason, reason)
     rule = SIGNALS.get(reason) if rule_id is None else rule_id
     if rule in DESCRIPTIONS:
-        if SIGNALS.get(reason) != rule:
+        if SIGNALS.get(reason) != rule or rule == "fusion.yara":
             reason = DESCRIPTIONS[rule]
         kind = ("coverage" if level in ("limit", "error") or rule.startswith("coverage.") else
                 "browser" if rule.startswith("browser.") else
                 "kernel_policy" if rule.startswith(("shield.", "protect.", "fw.", "agent.", "app.", "deception.")) else
+                "file_heuristic" if rule == "fusion.yara" else
                 "process" if rule.startswith(("sensor.", "fusion.", "journal.")) else
                 "process" if pid is not None else "startup" if level == "change" else
                 "bulk_activity" if rule.startswith("activity.") else "file_heuristic")

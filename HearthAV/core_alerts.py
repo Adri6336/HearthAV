@@ -206,6 +206,7 @@ class Denials:
 
 # Service packets contain only a fixed rule ID, PID and local monotonic times.
 # Never render a string supplied by the daemon as a description or instruction.
+EARLIER_FAST_REVIEW = "A fast file check found a pattern worth reviewing. Run a signature scan."
 UNIFIED = {
     "app.paused": "HearthAV paused a managed app after a serious alert. Open Network to review it.",
     "coverage.ledger": "HearthAV could not save or publish its protection history. Ask an administrator to check the service.",
@@ -253,7 +254,8 @@ UNIFIED = {
     "coverage.isolation": "The tool may still be running. Stop its job and check its network access.",
     "agent.denied": "An isolated tool tried to reach a destination outside its permissions.",
     "fusion.major": "Several related actions look unusual. Review this program before continuing.",
-    "fusion.yara": "A fast file check found a pattern worth reviewing. Run a signature scan.",
+    "fusion.yara": ("A fast check flagged a file. Keep it closed. Check Activity for a signature "
+                    "result and run a full scan if needed."),
     "coverage.cross_view": "Repeated process checks disagreed. Check system permissions and review from trusted media.",
     "coverage.unified": "The additional protection service stopped responding. Check its status.",
     "coverage.invalid_frame": "Some program activity could not be read. The timeline may be incomplete.",

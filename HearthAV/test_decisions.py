@@ -47,6 +47,21 @@ class Decisions(unittest.TestCase):
     def emit(self):
         return self.log.emit("review", self.sample, REASON, self.sha)
 
+    def test_fast_file_label_preserves_only_its_original_approval(self):
+        previous = "A fast file check found a pattern worth reviewing. Run a signature scan."
+        current = audit.core_alerts.UNIFIED["fusion.yara"]
+        self.assertNotEqual(previous, current)
+        self.log.emit("review", self.sample, previous, self.sha)
+        row, = self.log.recent(with_ids=True)
+        self.assertEqual(row[6]["rule_id"], "fusion.yara")
+        self.log.decide(row[5], row[6]["review_token"], True)
+        self.assertFalse(self.log.emit("review", self.sample, current, self.sha))
+        self.assertTrue(self.log.emit("review", self.sample, current, "b"*64))
+        self.assertTrue(self.log.emit("review", self.home/"other", current, self.sha))
+        self.assertTrue(self.log.emit("review", self.sample, current, self.sha, rule_id="fusion.sigma"))
+        self.assertTrue(self.log.emit("match", self.sample, "ClamAV · Example", self.sha))
+        self.assertEqual(self.log.open_match_rule(0), "clamav.match")
+
     def test_display_rule_preserves_unresolved_evidence_and_legacy_tokens(self):
         import deception
         self.assertIsNone(self.log.open_match_rule(0))
