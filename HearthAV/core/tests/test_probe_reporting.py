@@ -88,6 +88,11 @@ def cases():
     yield "short.zip", z[:34], False, True
     yield "sum.zip", z.replace(b"Meeting", b"Reading"), False, True
     yield "name.zip", z.replace(b"notes.txt", b"topic.txt", 1), False, True
+    for label, offset in (("local-crc", 14), ("central-crc", z.index(b"PK\x01\x02") + 16),
+                          ("local-method", 8), ("local-size", 22)):
+        inconsistent = bytearray(z)
+        inconsistent[offset] ^= 1
+        yield label + ".zip", bytes(inconsistent), False, True
     yield "short-comment.zip", z[:-2], False, True
     yield "short-empty.zip", zipped([])[:-1], False, True
     yield "inner-zip.zip", zipped([("notes.zip", z[:4])]), False, True
@@ -117,8 +122,8 @@ class Reporting(unittest.TestCase):
             (cls.root / name).write_bytes(data)
             cls.expected[name] = (review, gap)
 
-    def query(self, *args, lines=None, status=0):
-        result = subprocess.run([CLI, *args], cwd=self.root, input=lines, capture_output=True, timeout=20)
+    def query(self, *args, lines=None, status=0, timeout=20):
+        result = subprocess.run([CLI, *args], cwd=self.root, input=lines, capture_output=True, timeout=timeout)
         self.assertEqual(result.returncode, status, result.stderr[:256])
         return [json.loads(line) for line in result.stdout.splitlines()]
 
@@ -130,6 +135,40 @@ class Reporting(unittest.TestCase):
                 with self.subTest(path=row["path"], mode=mode):
                     self.assertEqual((verdict["detected"], verdict["incomplete"]), self.expected[row["path"]])
                     self.assertEqual(bool(verdict["coverage_gaps"]), verdict["incomplete"])
+
+    def test_valid_zip_variants(self):
+        class Stream(io.BytesIO):
+            def seek(self, *args):
+                raise io.UnsupportedOperation
+
+            def seekable(self):
+                return False
+
+        rng = random.Random(1512)
+        paths = []
+        for method, stream, zip64, size, name, comment in itertools.product(
+                (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED, zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA),
+                (False, True), (False, True), (0, 1, 25, 1023, 131072),
+                ("lecture-été.txt", "lecture.txt"), (b"", b"lab test")):
+            buf = Stream() if stream else io.BytesIO()
+            body = rng.randbytes(size)
+            item = zipfile.ZipInfo(name)
+            item.compress_type = method
+            with zipfile.ZipFile(buf, "w") as writer:
+                writer.comment = comment
+                with writer.open(item, "w", force_zip64=zip64) as member:
+                    member.write(body)
+            with zipfile.ZipFile(io.BytesIO(buf.getvalue())) as reader:
+                self.assertEqual(reader.read(name), body)
+            path = f"case-{len(paths)}-{method}-{int(stream)}-{int(zip64)}-{size}.zip"
+            (self.root / path).write_bytes(buf.getvalue())
+            paths.append(path)
+        rows = self.query("--content-only", *paths, timeout=180)
+        self.assertEqual([row["path"] for row in rows], paths)
+        for row in rows:
+            with self.subTest(path=row["path"]):
+                self.assertFalse(row["incomplete"], row["coverage_gaps"])
+                self.assertFalse(row["detected"])
 
     def test_exact_and_capped_targets(self):
         for mode, limit in itertools.product(("both", "content-only", "hinted"), (8, len(NOTE), 64)):
