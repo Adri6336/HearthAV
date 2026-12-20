@@ -1503,8 +1503,9 @@ class Window(Gtk.Window):
             if self.gnome_setup:
                 import bash_gnome
                 if bash_gnome.installed():
-                    return ("GNOME extension installed. After signing back in, enable HearthAV Bash "
-                            "inspector in GNOME Extensions and turn on this switch. " + fallback)
+                    return ("After signing back in, enable HearthAV Bash inspector in GNOME Extensions "
+                            "and turn on this switch. If Extensions shows an error, remove the extension "
+                            "there, reopen HearthAV and reinstall it. " + fallback)
                 return ("For background checks, install the extension, sign out and back in, "
                         "then enable HearthAV Bash inspector in GNOME Extensions. " + fallback)
             return "This Wayland session doesn’t offer background clipboard access. " + fallback

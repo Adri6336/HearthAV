@@ -399,9 +399,23 @@ class Gnome(unittest.TestCase):
                 metadata = json.loads(bundle.read("metadata.json"))
                 script = bundle.read("extension.js").decode()
             self.assertEqual(metadata["shell-version"], [str(version)])
+            self.assertEqual(metadata["version"], 2)
             self.assertEqual("export default" in script, version >= 45)
             self.assertEqual("imports.gi" in script, version < 45)
             self.assertEqual("const PREVIEW = true;" in script, preview)
+
+    @patch.object(bash_inspector, "wayland", return_value=True)
+    @patch.object(bash_gnome, "installed", return_value=True)
+    def test_installed_extension_is_distinct_from_connected_helper(self, installed, wayland):
+        import desktop
+        window = Mock(gnome_active=False, gnome_setup=True, data_control=False)
+        status = desktop.Window.inspector_info(window)
+        self.assertNotIn("are active", status)
+        self.assertIn("reinstall", status)
+        self.assertIn("Ctrl+K", status)
+        window.gnome_active = True
+        self.assertIn("are active", desktop.Window.inspector_info(window))
+        installed.assert_called_once()
 
     @unittest.skipUnless(shutil.which("gjs"), "Requires the GNOME JavaScript interpreter")
     def test_extension_requires_positive_wayland_session(self):

@@ -39,7 +39,7 @@ def bundle(target, version, preview):
     script = script.replace("const PREVIEW = false;", f"const PREVIEW = {json.dumps(preview)};")
     metadata = {"uuid": UUID, "name": "HearthAV Bash inspector",
                 "description": "Review copied commands while the Bash inspector is enabled in HearthAV.",
-                "shell-version": [str(version)], "version": 1}
+                "shell-version": [str(version)], "version": 2}
     with zipfile.ZipFile(target, "w") as archive:
         archive.writestr("metadata.json", json.dumps(metadata))
         archive.writestr("extension.js", script)
