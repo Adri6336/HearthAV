@@ -1,6 +1,6 @@
 # Optional system CPython checks
 
-The [system execution gate](../exec-gate/README.md) decides direct launches. In `/usr/bin/python3 ~/Downloads/sample.py`, the kernel launches Python. This additional build checks when the system interpreter subsequently treats the file as code. Users need no terminal wrapper or supervised login. See the [guest measurements](../VM-SYSTEM.md).
+The [system execution gate](../exec-gate/README.md) decides direct launches. In `/usr/bin/python3 ~/Downloads/sample.py`, the kernel launches Python. This additional build checks when the system interpreter subsequently treats the file as code. Users need no terminal wrapper or supervised login. See the [guest measurements](../docs/archive/vm-tests/VM-SYSTEM.md).
 
 **This option changes startup for system Python applications.** Installing the site-enabled package opts the machine into the site integration. It is absent from the standard package and the native-only gate. The integration runs independently of the service and scanner. Stopping the native gate leaves Python checks in place. An administrator must remove the site-enabled edition to withdraw the startup integration, and restart affected applications after changes. Existing processes can retain the hooks and the old library. A package change alone cannot update them in memory.
 

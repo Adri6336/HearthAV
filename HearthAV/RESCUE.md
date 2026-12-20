@@ -81,4 +81,4 @@ The companion build also needs a C toolchain, libclamav development headers and 
 
 Rebuild to refresh bundled definitions and Debian packages. Installing new host definitions alone does not refresh Rescue. This image uses Debian's ClamAV 1.4 LTS library. Its archive scanning works, but HearthAV's extra 1.5 nested-layer review callback is unavailable. Rescue records a coverage gap for that limitation and a further warning if the definitions exceed 72 hours or the clock appears wrong.
 
-See the [encrypted Pop!_OS retest and limitations](VM-RESCUE-RETEST.md) and the [original test](VM-RESCUE.md).
+See the [encrypted Pop!_OS retest and limitations](docs/archive/vm-tests/VM-RESCUE-RETEST.md) and the [original test](docs/archive/vm-tests/VM-RESCUE.md).

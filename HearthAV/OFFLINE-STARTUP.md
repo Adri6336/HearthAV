@@ -76,4 +76,4 @@ The [QEMU smoke test](offline_boot/test-vm.sh) takes the companion, a readable k
 bash offline_boot/test-vm.sh "$work/HearthAV-Offline-amd64.deb" "/boot/vmlinuz-$(uname -r)" "$(uname -r)"
 ~~~
 
-The test uses a private guest with a read-only, one-file ext4 partition, a direct kernel boot and a simulated EFI directory in memory. It checks the saved bytes, permissions, cleanup and disk hash. The [encrypted Pop!_OS VM test](VM-OFFLINE.md) covers the desktop, PolicyKit, firmware selection, unlock, startup scan and return to the installed OS.
+The test uses a private guest with a read-only, one-file ext4 partition, a direct kernel boot and a simulated EFI directory in memory. It checks the saved bytes, permissions, cleanup and disk hash. The [encrypted Pop!_OS VM test](docs/archive/vm-tests/VM-OFFLINE.md) covers the desktop, PolicyKit, firmware selection, unlock, startup scan and return to the installed OS.

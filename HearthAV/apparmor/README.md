@@ -61,7 +61,7 @@ explain offline compilation, add and replace modes.
 
 Use a fresh, private copy of the development sources on the supported
 CPython 3.10 system. Install the build dependencies listed in the
-[guest instructions](../VM-SESSION.md#reproduce) in the build environment.
+[guest instructions](../docs/archive/vm-tests/VM-SESSION.md#reproduce) in the build environment.
 The VM harness performs the following staging steps for the test account
 automatically. For a separate build, run these commands from the private
 HearthAV source directory. Use the actual account name in place of `alex`.

@@ -62,4 +62,4 @@ Portable builds on x86-64 Arch and openSUSE Tumbleweed guests passed the sandbox
 
 On Alpine 3.25.1 with OpenRC, use the portable build. The guided installer stops before making changes. The test guest passed the foreground monitor, GTK overview, manual scans and vault restore with ClamAV 1.4.7. Its monitor checked files serially because it could not confirm memory limits. GTK needs the icon themes even when the application SVG loads. Arrange regular FreshClam updates through your distribution.
 
-See [guided test results and kernel requirements](README.md#tested-linux-systems) for the other images. The separate managed Debian package assumes the libclamav12 1.5 family. Historical reports describe [Pop!_OS 4.0 testing](VM-4.md) and a [3.0 Debian user-space test](VM-3.md).
+See [guided test results and kernel requirements](README.md#tested-linux-systems) for the other images. The separate managed Debian package assumes the libclamav12 1.5 family. Historical reports describe [Pop!_OS 4.0 testing](docs/archive/vm-tests/VM-4.md) and a [3.0 Debian user-space test](docs/archive/vm-tests/VM-3.md).

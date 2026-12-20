@@ -1,10 +1,10 @@
 # Unified protection · dev6.1 evaluation
 
-**Use a disposable x86-64 Linux guest with a local console.** Desktop `4.1.0~rc2~dev6.4.1` and unified core `0.2.0~dev6.1` are preview builds. [Verify the current installer and packages](VERIFY.md) before use. See the [managed evaluation guide](MANAGED.md) for the signed bundle format, account coverage, boot requirements, restrictions and outstanding tests. The measurements and release comparison below describe the previous dev5.2 evaluation. The original 4.0.0 files and their key remain in [Git history](https://github.com/Adri6336/HearthAV/tree/399deee849f44ef786690f7dece060fd33aab982).
+**Use a disposable x86-64 Linux guest with a local console.** Desktop `4.1.0~rc2~dev6.4.1` and unified core `0.2.0~dev6.1` are preview builds. [Verify the current installer and packages](VERIFY.md) before use. See the [managed evaluation guide](docs/archive/legacy-core/MANAGED.md) for the signed bundle format, account coverage, boot requirements, restrictions and outstanding tests. The measurements and release comparison below describe the previous dev5.2 evaluation. The original 4.0.0 files and their key remain in [Git history](https://github.com/Adri6336/HearthAV/tree/399deee849f44ef786690f7dece060fd33aab982).
 
 ### Checking file and network enforcement in the updated sources
 
-See the [defensive audit and rollout plan](DEFENSE-AUDIT.md) for changes since the dev5.2 package evaluation. Rebuild both components for these checks. As the enrolled account, use `hearth-ctl status` for a description or `hearth-ctl status --require-enforcement` for a read-only test. The latter exits successfully only when this account has a verified kernel file policy with an available home and the controller reports a blocking profile with no pending change. An older daemon, a missing account, Preview, safe mode and a pending trial cannot pass. Balanced passes the firewall check even though ordinary outbound traffic is allowed.
+See the [defensive audit and rollout plan](docs/archive/audits/DEFENSE-AUDIT.md) for changes since the dev5.2 package evaluation. Rebuild both components for these checks. As the enrolled account, use `hearth-ctl status` for a description or `hearth-ctl status --require-enforcement` for a read-only test. The latter exits successfully only when this account has a verified kernel file policy with an available home and the controller reports a blocking profile with no pending change. An older daemon, a missing account, Preview, safe mode and a pending trial cannot pass. Balanced passes the firewall check even though ordinary outbound traffic is allowed.
 
 The loader freezes the file rules and reads them back before reporting readiness. **Active for this account** refers to that map in the current generation. It does not attest every path, check live packets, validate every grant or certify scan quality. The normal desktop and CLI consult the service directly when reporting unified protection alongside an active monitor. Older daemons can still supply alerts but cannot confirm file rules. This check cannot grant access or start services.
 
@@ -12,7 +12,7 @@ The [disconnected controls test](core/bpf/tests/controls.py) now includes two en
 
 ## What changes for someone using HearthAV
 
-These controls describe an ordinary, unmarked guest. [Managed activation](MANAGED.md) requires full signatures, hides routine firewall changes and rejects Preview and new app exceptions at the daemon.
+These controls describe an ordinary, unmarked guest. [Managed activation](docs/archive/legacy-core/MANAGED.md) requires full signatures, hides routine firewall changes and rejects Preview and new app exceptions at the daemon.
 
 - **Overview** still opens first. A manual file, folder or quick scan uses ClamAV. The standard background scanner keeps its signature checks. The optional lightweight trial shows **Limited background scanning**.
 - **Activity** shows fixed descriptions for blocked attempts, isolation and gaps in monitoring. A review notification can open Activity. It cannot grant access, restore a file or resume a job. A desktop without action support still has the history. **Investigate** gives advice on the selected warning. **Advanced** can show the three strongest signals for the most recent major alert still in the account's short history.
@@ -58,7 +58,7 @@ See the [kernel test harness](core/bpf/README.md), [firewall harness](core/crate
 
 ## Configuration in a disposable guest
 
-Use the following settings for an unmarked trial only. The [managed workflow](MANAGED.md) generates its own configuration from signed inputs and uses loopback-only safe boot.
+Use the following settings for an unmarked trial only. The [managed workflow](docs/archive/legacy-core/MANAGED.md) generates its own configuration from signed inputs and uses loopback-only safe boot.
 
 Start with a snapshot and keep the console available. Avoid remote-only testing. The examples below refer to the **guest**. The development packages have no production upgrade or removal procedure. Revert the guest snapshot after testing.
 

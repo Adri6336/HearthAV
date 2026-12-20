@@ -1,7 +1,7 @@
 HearthAV core development build
 
 For disposable test systems only. No service starts on installation. Read
-HearthAV/CORE.md in the matching source tree before enabling anything.
+HearthAV/docs/archive/legacy-core/CORE.md in the matching source tree before enabling anything.
 The desktop monitor and the ClamAV scanner are distributed separately.
 
 hearthav-sensor@UID.service observes a numeric UID (1000 through 59999).
@@ -34,6 +34,6 @@ desktop account. Never start it against an unreviewed existing directory.
 
 Stop jobs and disable and stop enabled instances before removal or upgrade.
 If the desktop guard has pinned this installation, follow the exact digest
-transition procedure in CORE.md before changing or removing the package.
+transition procedure in docs/archive/legacy-core/CORE.md before changing or removing the package.
 After package changes run systemctl daemon-reload. Recheck identities,
 unit definitions, kernel support and grants before restarting services.

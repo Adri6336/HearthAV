@@ -50,6 +50,11 @@ def main():
         def run(*args):
             subprocess.run(args, cwd=work, env=env, check=True)
 
+        # Verify generated architecture/trust-boundary docs and local Markdown links have zero drift.
+        gen_docs = ROOT / "tools" / "gen_docs.py"
+        if gen_docs.is_file():
+            subprocess.run([sys.executable, "-IB", str(gen_docs), "--check"], cwd=ROOT.parent, env=env, check=True)
+
         run("./build.sh", *headers)
         flags = ["-I"+headers[0]+"/usr/include", "-I"+headers[0]+"/usr/include/"+
                  subprocess.check_output(["cc", "-dumpmachine"], text=True).strip()] if headers else []

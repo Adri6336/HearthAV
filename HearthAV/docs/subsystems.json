@@ -1,0 +1,421 @@
+{
+  "schema_version": 1,
+  "description": "Authoritative subsystem ownership manifest for HearthAV auto-documentation and drift gates. Every non-test Python module, Rust crate/binary, C/eBPF unit, and systemd unit in HearthAV/ must belong to one subsystem.",
+  "allowlisted_research_refs": [
+    {
+      "source": "HearthAV/check-source.py",
+      "target": "research_offline_boot/blue/hearthboot_crossview.py",
+      "reason": "Cross-view interoperability test suite imports the reference snapshot reader during offline verification."
+    },
+    {
+      "source": "HearthAV/test_crossview_snap.py",
+      "target": "research_offline_boot/blue/hearthboot_crossview.py",
+      "reason": "Unit test validates live-to-offline snapshot compatibility against the reference reader."
+    },
+    {
+      "source": "HearthAV/crossview_snap.py",
+      "target": "research_offline_boot/blue/hearthboot_crossview.py",
+      "reason": "Module docstring cites the cross-view reference verifier specification (not imported at runtime)."
+    },
+    {
+      "source": "HearthAV/hearthprobe_binary.py",
+      "target": "research/corpus/benign/benign_lookalikes",
+      "reason": "Standalone __main__ self-benchmark block only (never executed during runtime scanning)."
+    },
+    {
+      "source": "HearthAV/hearthprobe_binary.py",
+      "target": "research/corpus/benign_system_list.json",
+      "reason": "Standalone __main__ self-benchmark block only (never executed during runtime scanning)."
+    },
+    {
+      "source": "HearthAV/hearthprobe_binary.py",
+      "target": "research/corpus/redteam/compiled_binaries",
+      "reason": "Standalone __main__ self-benchmark block only (never executed during runtime scanning)."
+    },
+    {
+      "source": "HearthAV/hearthprobe_binary.py",
+      "target": "research/corpus/redteam/dos_fuzz",
+      "reason": "Standalone __main__ self-benchmark block only (never executed during runtime scanning)."
+    },
+    {
+      "source": "HearthAV/hearthprobe_binary.py",
+      "target": "research/corpus/redteam/exotic_languages",
+      "reason": "Standalone __main__ self-benchmark block only (never executed during runtime scanning)."
+    },
+    {
+      "source": "HearthAV/hearthprobe_containers.py",
+      "target": "research/corpus",
+      "reason": "Standalone __main__ self-benchmark block only (auditor note: hardcoded local path)."
+    },
+    {
+      "source": "HearthAV/hearthprobe_deobfuscate.py",
+      "target": "research/corpus",
+      "reason": "Standalone __main__ self-benchmark block only (auditor note: hardcoded local path)."
+    },
+    {
+      "source": "HearthAV/core/tests/worker_controls.py",
+      "target": "research/benchmarks",
+      "reason": "Integration test harness reads benchmark fixtures from research/benchmarks."
+    }
+  ],
+  "subsystems": [
+    {
+      "id": "desktop_ux",
+      "name": "Desktop Console, Setup & Audio UX",
+      "privilege": "unprivileged-user",
+      "purpose": "GTK 3 desktop UI, guided graphical installer, desktop alert relay, SteamOS launcher, and notification sound synthesis.",
+      "py_modules": [
+        "alloy",
+        "desktop",
+        "notify",
+        "offline_ui",
+        "setup_core",
+        "setup_desktop",
+        "setup_ui",
+        "steam",
+        "voices"
+      ],
+      "rust_crates": [],
+      "rust_bins": [],
+      "subdirs": [
+        "sound_design"
+      ],
+      "c_files": [],
+      "systemd_units": [
+        "system/hearthav-notify.service"
+      ]
+    },
+    {
+      "id": "scanning_engines",
+      "name": "Static Scanning Engines (HearthProbe, ClamAV & ML)",
+      "privilege": "unprivileged-user",
+      "purpose": "Multi-stage static threat inspection (HearthProbe-Py v4 stages 0-4B, ClamAV C11 engine, FreshClam status, and Rust scan worker).",
+      "py_modules": [
+        "freshclam_status",
+        "hearthprobe",
+        "hearthprobe_acg",
+        "hearthprobe_binary",
+        "hearthprobe_containers",
+        "hearthprobe_deobfuscate",
+        "hearthprobe_ml",
+        "inspection",
+        "scanner"
+      ],
+      "rust_crates": [
+        "hearth-probe"
+      ],
+      "rust_bins": [
+        "hearth-scan-worker"
+      ],
+      "subdirs": [],
+      "c_files": [
+        "engine.c"
+      ],
+      "systemd_units": []
+    },
+    {
+      "id": "monitoring_response",
+      "name": "Session Monitoring, Deception, Web & Containment",
+      "privilege": "unprivileged-user",
+      "purpose": "Live filesystem/process/browser monitoring, adaptive anomaly learning, decoy traps, Firefox reputation checks, quarantine vault, and bounded pause/response.",
+      "py_modules": [
+        "adaptive",
+        "behavior",
+        "browser",
+        "deception",
+        "intake",
+        "monitor",
+        "mountpolicy",
+        "preservation",
+        "response",
+        "resume",
+        "vault",
+        "web_reputation"
+      ],
+      "rust_crates": [],
+      "rust_bins": [],
+      "subdirs": [
+        "system/firefox"
+      ],
+      "c_files": [],
+      "systemd_units": [
+        "system/hearthav-monitor@.service",
+        "system/hearthav-protect@.service",
+        "system/hearthav-verify@.service",
+        "system/hearthav-verify@.timer"
+      ]
+    },
+    {
+      "id": "bash_inspector",
+      "name": "HearthShell Bash Clipboard Inspector",
+      "privilege": "service-sandboxed",
+      "purpose": "Local clipboard inspection for copied shell commands using a C11 lexer/confinement sandbox, symbolic deobfuscation, HearthProbe bridge, and X11/Wayland/GNOME drawers.",
+      "py_modules": [
+        "bash_drawer",
+        "bash_gnome",
+        "bash_inspector",
+        "bash_wayland",
+        "hearthshell_deobf",
+        "hearthshell_lex",
+        "hearthshell_parser",
+        "hearthshell_probe_bridge",
+        "hearthshell_sandbox",
+        "hearthshell_sandbox_worker",
+        "hearthshell_translate"
+      ],
+      "rust_crates": [],
+      "rust_bins": [],
+      "subdirs": [],
+      "c_files": [
+        "hs_confinement.c",
+        "hs_confinement.h",
+        "hs_lex_core.c",
+        "hs_lex_core.h",
+        "hs_sandbox_launcher.c"
+      ],
+      "systemd_units": [
+        "system/hearthav-bash-inspector.service"
+      ]
+    },
+    {
+      "id": "hearth_immune",
+      "name": "HearthImmune Active Healing & Persistence",
+      "privilege": "unprivileged-user",
+      "purpose": "Active homeostatic healing, 16-vector Linux persistence monitoring/reversion, pre-write shadow micro-journal, post-heal cross-view verification, and C11 core bindings.",
+      "py_modules": [
+        "hearth_immune",
+        "hearth_immune_persist",
+        "hearth_immune_reflex",
+        "hearth_immune_shadow",
+        "hearth_immune_verify",
+        "hi_bindings"
+      ],
+      "rust_crates": [],
+      "rust_bins": [],
+      "subdirs": [],
+      "c_files": [
+        "hi_core.c",
+        "hi_core.h"
+      ],
+      "systemd_units": []
+    },
+    {
+      "id": "audit_policy_integrity",
+      "name": "Audit Ledger, MCP Server, Preferences & Guard",
+      "privilege": "service-sandboxed",
+      "purpose": "Hash-chained event journal, typed preferences, reversible safe decisions, read-only/scoped MCP audit server, and independent installation integrity watcher.",
+      "py_modules": [
+        "alert_rules",
+        "audit",
+        "audit_mcp",
+        "core_alerts",
+        "decisions",
+        "events",
+        "guard",
+        "investigation",
+        "ledger",
+        "preferences"
+      ],
+      "rust_crates": [],
+      "rust_bins": [],
+      "subdirs": [
+        "example-report"
+      ],
+      "c_files": [],
+      "systemd_units": [
+        "system/hearthav-guard.service"
+      ]
+    },
+    {
+      "id": "unified_core_bpf",
+      "name": "Unified Rust & eBPF Defense Core",
+      "privilege": "privileged-kernel",
+      "purpose": "Unified Rust daemon (hearthd), eBPF LSM/sensor/network programs, netlink firewall control, DNS/feed/policy/fusion/containment crates, and hearth-ctl admin CLI.",
+      "py_modules": [
+        "core",
+        "correlation",
+        "managed"
+      ],
+      "rust_crates": [
+        "hearth-abi",
+        "hearth-bpf",
+        "hearth-contain",
+        "hearth-dns",
+        "hearth-feed",
+        "hearth-fusion",
+        "hearth-ipc",
+        "hearth-ledger",
+        "hearth-netlink",
+        "hearth-policy",
+        "hearth-trust"
+      ],
+      "rust_bins": [
+        "hearth-ctl",
+        "hearth-feedd",
+        "hearth-recovery",
+        "hearthd"
+      ],
+      "subdirs": [
+        "core/bpf",
+        "core/system",
+        "core/tests"
+      ],
+      "c_files": [],
+      "systemd_units": [
+        "core/system/hearth-agent.slice",
+        "core/system/hearth-feedd.service",
+        "core/system/hearth-feedd.timer",
+        "core/system/hearth-journal.socket",
+        "core/system/hearth-journal@.service",
+        "core/system/hearth-online@.service",
+        "core/system/hearth-recovery.service",
+        "core/system/hearthd.service",
+        "system/hearth-managed-early.service",
+        "system/hearth-managed-recovery.target",
+        "system/hearth-managed.service"
+      ]
+    },
+    {
+      "id": "legacy_kernel_confinement",
+      "name": "Legacy Shield, LSM Gate, AppArmor & Sandbox",
+      "privilege": "privileged-kernel",
+      "purpose": "Legacy C/eBPF execution and Downloads LSM gates, sensor v1, AppArmor session confinement, seccomp job sandbox, and voluntary CPython input restriction.",
+      "py_modules": [
+        "script_guest"
+      ],
+      "rust_crates": [],
+      "rust_bins": [],
+      "subdirs": [
+        "apparmor",
+        "exec-gate",
+        "lsm",
+        "python-policy",
+        "sandbox",
+        "sensor"
+      ],
+      "c_files": [
+        "shield.c"
+      ],
+      "systemd_units": [
+        "exec-gate/hearthav-exec-gate.service",
+        "system/hearthav-input@.service",
+        "system/hearthav-job@.service",
+        "system/hearthav-lsm@.service",
+        "system/hearthav-sensor@.service",
+        "system/hearthav-shield@.service"
+      ]
+    },
+    {
+      "id": "offline_boot_rescue",
+      "name": "Offline Startup, Cross-View Forensics & Rescue Live",
+      "privilege": "privileged-kernel",
+      "purpose": "Pre-mount ext4 offline scanning, live-to-offline cross-view forensics, TPM/UKI attestation, rawfs reader, and Debian Live Rescue image builder/UI.",
+      "py_modules": [
+        "build-offline",
+        "build-rescue",
+        "crossview_snap",
+        "offline",
+        "offline_report",
+        "recovery"
+      ],
+      "rust_crates": [
+        "hearth-crossview",
+        "hearth-kernel-forensics",
+        "hearth-provenance",
+        "hearth-rawfs",
+        "hearth-tpm-attest"
+      ],
+      "rust_bins": [
+        "hearthboot-guardian"
+      ],
+      "subdirs": [
+        "offline_boot",
+        "rescue"
+      ],
+      "c_files": [
+        "offline-reader.c"
+      ],
+      "systemd_units": [
+        "offline_boot/hearthav-offline.service",
+        "rescue/hearth-rescue.service"
+      ]
+    },
+    {
+      "id": "build_release_qa",
+      "name": "Packaging, Release Signing, Installers & VM QA",
+      "privilege": "build-release",
+      "purpose": "Hermetic verification harness, unprivileged Debian/portable/single-file builders, Ed25519/OpenSSL release signing, and VM/QA automation.",
+      "py_modules": [
+        "build-core",
+        "build-setup",
+        "check-source",
+        "generation",
+        "installer",
+        "package",
+        "portable",
+        "release-sign"
+      ],
+      "rust_crates": [],
+      "rust_bins": [],
+      "subdirs": [
+        "qa",
+        "tools",
+        "vm"
+      ],
+      "c_files": [],
+      "systemd_units": []
+    }
+  ],
+  "research_programs": [
+    {
+      "dir": "research",
+      "name": "Core HearthProbe & Multi-Round R&D (Rounds 0-5)",
+      "status": "graduated-partial",
+      "report": "research/RESEARCH_REPORT.md",
+      "target_subsystems": [
+        "scanning_engines"
+      ],
+      "notes": "HearthProbe-Py v4 stages 0-4B and Rust hearth-probe graduated into HearthAV/; validation corpora and benchmarks remain here."
+    },
+    {
+      "dir": "research_bash_inspector",
+      "name": "HearthShell Clipboard Bash Inspector R&D",
+      "status": "graduated",
+      "report": "research_bash_inspector/docs/FINAL_RESEARCH_REPORT.md",
+      "target_subsystems": [
+        "bash_inspector"
+      ],
+      "notes": "C11 lexer/confinement, symbolic deobfuscator, parser, translator, and HearthProbe bridge graduated into HearthAV/."
+    },
+    {
+      "dir": "research_immune",
+      "name": "HearthImmune Active Healing R&D",
+      "status": "graduated",
+      "report": "research_immune/reports/FINAL_MASTER_REPORT.md",
+      "target_subsystems": [
+        "hearth_immune"
+      ],
+      "notes": "Integrated as guided-install default (hearth_immune*.py, hi_core.c, hi_bindings.py, hearthav immune CLI)."
+    },
+    {
+      "dir": "research_offline_boot",
+      "name": "HearthBoot Offline Cross-View & Forensics R&D",
+      "status": "graduated-with-shared-ref",
+      "report": "research_offline_boot/docs/FINAL_RESEARCH_REPORT.md",
+      "target_subsystems": [
+        "offline_boot_rescue"
+      ],
+      "notes": "Rust crates (hearth-rawfs, hearth-crossview, hearth-kernel-forensics, hearth-tpm-attest, hearthboot-guardian) graduated; check-source.py still imports blue/hearthboot_crossview.py for interop testing."
+    },
+    {
+      "dir": "research_firewall",
+      "name": "HearthWall Stateful Firewall & DPI R&D",
+      "status": "standalone-rd",
+      "report": "research_firewall/docs/FINAL_RESEARCH_REPORT.md",
+      "target_subsystems": [
+        "unified_core_bpf"
+      ],
+      "notes": "Standalone stateful firewall, process-lineage identity, and DPI research prototype; not yet integrated directly into HearthAV/."
+    }
+  ]
+}
