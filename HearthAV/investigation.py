@@ -22,7 +22,7 @@ GUIDE = "HearthAV-AI-instructions.txt"
 ACTIONS = (
     "mark_safe", "undo_safe", "response_requested", "response_rate_limited",
     "response_skipped", "pause_requested", "pause_resumed", "pause_skipped",
-    "response_quarantined",
+    "response_quarantined", "response_expired",
 )
 LINKS = ("focus", "same_sha256", "same_subject_and_pid_within_5s", "same_subject_only", "time_only")
 RANK = {"match": 0, "review": 2, "change": 3, "error": 4, "limit": 5}
@@ -115,27 +115,41 @@ def advice(item):
 
 
 def linked_actions(db, ids):
-    """Only actions explicitly referencing a returned event. No guesses based on timestamps."""
+    """Link only explicit event IDs. The guard can delay activity retention."""
+    if not ids:
+        return [], False
+    first, last = db.execute(
+        "SELECT (SELECT min(seq) FROM activity), (SELECT max(seq) FROM activity)").fetchone()
+    if last is None:
+        return [], False
+    floor = last - (ledger.MAX_BACKLOG + 100)
+    more = first <= floor
     actions = []
-    more = False
-    for seq, at, action, actor, raw in db.execute(
-        "SELECT seq,at,action,actor,data FROM activity ORDER BY seq DESC LIMIT ?",
-        (ledger.RETENTION + 100,),
-    ):
-        if action not in ACTIONS or actor not in ("gui", "cli", "mcp", "automatic"):
-            continue
-        if len(raw) > 8192:
-            raise ValueError("Invalid activity")
-        data = json.loads(raw)
-        if not isinstance(data, dict):
-            raise ValueError("Invalid activity")
-        event_id = data.get("event_id")
-        if type(event_id) is int and event_id in ids:
+    marks = ",".join("?" for _ in ACTIONS)
+    # Let SQLite discard unrelated detections. The sequence range also bounds
+    # work on a journal that has already failed its independent chain check.
+    rows = db.execute(
+        f"SELECT seq,at,action,actor,data FROM activity WHERE seq>? AND action IN ({marks}) "
+        "AND actor IN ('gui','cli','mcp','automatic') ORDER BY seq DESC",
+        (floor, *ACTIONS))
+    for seq, at, action, actor, raw in rows:
+        try:
+            if not isinstance(raw, str) or len(raw) > ledger.MAX_BODY:
+                raise ValueError("Invalid activity")
+            data = json.loads(raw)
+            if not isinstance(data, dict):
+                raise ValueError("Invalid activity")
+            event_id = count(data.get("event_id"))
+            if event_id not in ids:
+                continue
             if len(actions) == MAX_ACTIONS:
                 more = True
                 break
             actions.append({"sequence": count(seq), "at": audit.utc(count(at)), "id": event_id,
                             "action": action, "actor": actor})
+        except (ValueError, TypeError, OSError, OverflowError, RecursionError):
+            # Missing context never makes the chain valid or suppresses a finding.
+            more = True
     return list(reversed(actions)), more
 
 
@@ -258,6 +272,9 @@ def snapshot(db, args):
         if not approvals:
             for group in view["groups"]:
                 group["approved_rows"] = None
+    view["results_truncated"] = view["truncated"]
+    view["window_truncated"] = view["older_omitted"] > 0
+    view["truncated"] = view["results_truncated"] or view["window_truncated"]
     view["actions"], view["actions_truncated"] = linked_actions(db, ids) if actions else ([], False)
     # A request may still be in progress. Point out an unmatched request without
     # inferring process state. A backup timer can resume without a ledger record.
@@ -406,7 +423,7 @@ def render(view, status):
         lines.append(f"Review #{item['id']}. Pause request at sequence {item['sequence']} has no later "
                      "resume or skip in this view. Check current status independently.")
     if view["actions_truncated"]:
-        lines.append("Earlier linked actions omitted. Inspect local activity for more.")
+        lines.append("Some response records were omitted or unreadable. Inspect local activity for more.")
     lines.extend(["", "Review the accompanying AI instructions before sharing. "
                   "This report omits paths, hashes, command lines, raw messages and user account names. "
                   "Timestamps and activity can still be sensitive."])

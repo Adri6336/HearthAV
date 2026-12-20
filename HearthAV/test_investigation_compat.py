@@ -291,3 +291,67 @@ class LegacyHistory(unittest.TestCase):
         self.assertTrue(result["actions_available"])
         self.assertTrue(result["approvals_available"])
         self.assertEqual(result["groups"][0]["focus"]["rule_id"], "deception.major")
+
+
+class ActionWindows(LocalHistory):
+    def test_retained_expiration_is_a_linked_outcome(self):
+        self.log.emit("review", "document", "unmapped")
+        self.log.record("response_requested", "automatic", event_id=1)
+        self.log.record("response_expired", "automatic", event_id=1)
+        result = self.call("investigate", id=1)
+        self.assertTrue(result["integrity"]["valid"])
+        self.assertEqual([a["action"] for a in result["actions"]], ["response_requested", "response_expired"])
+        self.assertFalse(result["actions_truncated"])
+
+    def test_bound_covers_delayed_retention_without_transferring_unrelated_rows(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.execute("CREATE TABLE activity(seq INTEGER PRIMARY KEY,at INTEGER,action TEXT,actor TEXT,data TEXT)")
+            db.execute("INSERT INTO activity VALUES(1,100,'response_requested','automatic',?)",
+                       (json.dumps({"event_id": 1}),))
+            db.executemany("INSERT INTO activity VALUES(?,100,'detection','scanner','{}')",
+                           ((n,) for n in range(2, ledger.RETENTION + 502)))
+            transferred = 0
+
+            def transfer(_, row):
+                nonlocal transferred
+                transferred += 1
+                return row
+
+            db.row_factory = transfer
+            actions, omitted = review.linked_actions(db, {1})
+            self.assertFalse(omitted)
+            self.assertEqual([a["sequence"] for a in actions], [1])
+            self.assertLessEqual(transferred, 3)
+            with patch.object(ledger, "MAX_BACKLOG", 10):
+                actions, omitted = review.linked_actions(db, {1})
+                self.assertTrue(omitted)
+                self.assertFalse(actions)
+
+    def test_unavailable_action_payload_preserves_valid_links_and_major_finding(self):
+        self.log.emit("match", "document", deception.MAJOR_ALERT, rule_id="deception.major")
+        self.log.record("response_requested", "automatic", event_id=1)
+        self.log.record("response_expired", "automatic", event_id=1)
+        with self.log.db:
+            self.log.db.execute("UPDATE activity SET data='{' WHERE action='response_requested'")
+        result = self.call("investigate", id=1)
+        self.assertFalse(result["integrity"]["valid"])
+        self.assertEqual(result["timeline"][0]["rule_id"], "deception.major")
+        self.assertTrue(result["actions_truncated"])
+        self.assertEqual([a["action"] for a in result["actions"]], ["response_expired"])
+
+    def test_event_window_omissions_are_visible_even_when_all_groups_fit(self):
+        self.document_gap()
+        with patch.object(review, "WINDOW", 1):
+            result = self.call("triage", limit=1)
+            self.assertEqual(result["group_count"], 1)
+            self.assertEqual(result["older_omitted"], 3)
+            self.assertTrue(result["window_truncated"])
+            self.assertFalse(result["results_truncated"])
+            self.assertTrue(result["truncated"])
+            focused = self.call("investigate", id=1)
+            self.assertTrue(focused["window_truncated"])
+            self.assertEqual(focused["older_omitted"], 2)
+            self.assertTrue(focused["truncated"])
+        current = self.call("triage", limit=1)
+        self.assertTrue(current["results_truncated"])
+        self.assertFalse(current["window_truncated"])
