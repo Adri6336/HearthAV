@@ -45,3 +45,58 @@ worker startup and shutdown, queue ownership, root replacement, early
 hint coalescing and failed journal writes. Focus on cross-stage
 behavior under ordinary transitions and the evidence left behind.
 Record any concrete discrepancy here before product changes.
+
+## What the fixtures showed before changes
+
+* A1 and A2 passed. In one serial worker run the first generation
+  checked the existing letter, the second generation observed both
+  the final edit of an agenda accepted while loading and the original
+  letter after the cache reset. Two edits during loading occupied
+  one pending slot. In a separate monitor loop, a definition change
+  itself scheduled the second walk. Each version of the letter and
+  the live receipt had one check. Three saves with two signals each
+  then one later edit during a check of another fixture produced two
+  checks and retained the latest stamp. No secondary channel, scanner
+  process or real watch was required.
+* A3 passed. Simulated movement of an empty watched folder produced
+  one logged error, one recorded gap and a delayed replacement. A
+  private note in the recreated folder stayed pending after the new
+  enumeration. The second drain record appeared after that note had
+  a result. Checked files, enumeration and watch health remain distinct.
+* A4a failed. For five accepted paths, a clean result and a partial
+  review with a limit both returned. One open failed, another
+  inspection stopped after an earlier review, and one path remained
+  queued. The stopped status showed `checked=3`, `unknown=3`,
+  `pending=1`, two reviews, one limit and two errors. The same inflated
+  checked counter feeds desktop “files checked” and CLI “checks”.
+  The manual path counts the open error separately. Retain two
+  returned inspections including the partial one, count one
+  `unchecked` and one `interrupted`, retain the three unknowns,
+  preserve the queued item, and keep both earlier findings, the limit
+  and both errors. Keep vanished files in their existing category.
+* A4b failed. The stop Activity entry exported no numeric fields.
+  Another successful session over the same five notes replaced status
+  with five checked. The first session's queue and totals could no
+  longer be reconstructed from the stop record or current status.
+  The earlier warning and error events survived. Add bounded numeric
+  counts to the existing stop row after the normal producer joins.
+  Include the remaining regular queue, whether enumeration was underway
+  and the watch error count. Compare export, stored counts and final
+  private status. Preserve the current row frequency, existing reader
+  validation, interrupted evidence and failure handling.
+
+### Timing interpretation
+
+After the second scheduled walk finished at simulated second 16,
+the monitor saw the regular queue empty at 19. A later live-only
+arrival gave one pending at 22, then zero pending and a third checked
+note at 25. The status value `last_drained` remained at 19. The Activity
+stream held exactly one `queue_drained` per scheduled pass. The
+earlier pass could reach zero pending during the loading phase as
+soon as the prior engine's check had ended. A drain represents an
+empty queue observation for that pass. It does not establish a current
+engine, successful verdicts for all paths, or the time of every later
+live-only completion. The CLI label “Last queue completion” and
+[Activity guide](../../HearthAV/AUDIT.md) omit that distinction.
+Keep the existing checkpoint schedule and clarify the wording in
+integration. There is no basis for a per-arrival database write.
