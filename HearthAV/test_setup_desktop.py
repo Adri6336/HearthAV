@@ -609,6 +609,47 @@ class Install(unittest.TestCase):
             with self.assertRaises(ValueError):
                 setup.check_folder(folder)
 
+    def test_localized_desktop_never_redirects_the_fixed_shortcut(self):
+        config = self.home / ".config/user-dirs.dirs"
+        config.parent.mkdir()
+        config.write_text('XDG_DESKTOP_DIR="$HOME/Bureau"\n')
+        bureau = self.home / "Bureau"
+        bureau.mkdir()
+        foreign = bureau / "HearthAV.desktop"
+        foreign.write_bytes(b"Existing shortcut")
+        target = self.home / "Desktop"
+
+        def preview(offered):
+            self.guide.wizard = True
+            self.guide.configure.return_value = False
+            self.args.check = False
+            setup.main(self.guide, self.args)
+            self.assertIs(self.guide.configure.call_args.args[4], offered)
+            self.args.check = True
+            with redirect_stdout(io.StringIO()) as out:
+                setup.main(setup.Guide(True), self.args)
+            self.assertIn("~/Desktop/HearthAV.desktop" if offered else "existing ~/Desktop", out.getvalue())
+
+        preview(False)
+        self.assertFalse(target.exists())
+        target.symlink_to(bureau, target_is_directory=True)
+        preview(False)
+        with self.assertRaises(ValueError):
+            setup.change_icon(True, False)
+        target.unlink()
+        target.mkdir()
+        target.chmod(0o777)
+        preview(False)
+        target.chmod(0o700)
+        preview(True)
+        setup.change_icon(True, False)
+        self.assertEqual((target / "HearthAV.desktop").read_bytes(), setup.shortcut(False).encode())
+        config.write_text('XDG_DESKTOP_DIR="$HOME/Escritorio"\n')
+        setup.change_icon(False, False)
+        self.assertEqual(foreign.read_bytes(), b"Existing shortcut")
+        self.assertEqual(list(target.iterdir()), [])
+        self.assertFalse((self.home / "Escritorio").exists())
+
     def test_launchers_and_rollback_preserve_private_data(self):
         private = self.home/".local/state/hearthav-desktop/quarantine"
         private.mkdir(parents=True)

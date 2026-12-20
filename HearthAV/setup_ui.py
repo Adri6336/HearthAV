@@ -201,10 +201,13 @@ class Wizard:
                 full.connect("toggled", lambda choice: watch.set_active(choice.get_active()))
             if not steam:
                 self.body.add(watch)
-            pin = Gtk.CheckButton(label="Add a shortcut to my desktop")
+            pin = Gtk.CheckButton(label="Add a shortcut in ~/Desktop")
             pin.set_active(options.desktop)
             if can_pin:
                 self.body.add(pin)
+            else:
+                self.body.add(label("The optional shortcut needs an existing ~/Desktop folder you control. "
+                                    "You can use the applications menu.", "sub"))
             note = ("Podman downloads the scanner. It can read and change home files for quarantine." if steam else
                     "Includes automatic threat updates. Linux may ask for your password to install software.")
             self.body.add(label(note + " Use this preview only on a test computer you can reset.", "hint"))

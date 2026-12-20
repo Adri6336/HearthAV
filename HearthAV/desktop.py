@@ -361,7 +361,8 @@ class Window(Gtk.Window):
         actions = box(True, 8, pad=13)
         frame.pack_start(actions, True, True, 0)
         for title, description, icon, callback in (
-            ("Quick scan", "Downloads, Desktop and local programs", "system-search", lambda *_: self.start("scan")),
+            ("Quick scan", "Available download and desktop folders, plus ~/.local/bin",
+             "system-search", lambda *_: self.start("scan")),
             ("Scan a file…", "Choose one file to check before opening", "text-x-generic", lambda *_: self.pick(False)),
             ("Scan a folder…", "Choose a folder and its subfolders", "folder", lambda *_: self.pick(True)),
         ):
@@ -405,7 +406,8 @@ class Window(Gtk.Window):
         self.stack.add_named(scroll(page), "Quick guide")
         put(page, label("Quick guide", role="heading"))
         for title, advice, action, handler in (
-            ("Where do I start?", "Choose Quick scan to check common download locations and local programs. "
+            ("Where do I start?", "Quick scan checks available download and desktop folders, plus ~/.local/bin. "
+             "It skips a folder mapped to your entire home or the filesystem root. "
              "Use Scan a folder for Documents or another location. Large or locked files can be checked only in part. "
              "A home scan can trigger file traps. Review monitor alerts even if no files are flagged.",
              "Choose a scan", lambda *_: self.show_page("Overview")),

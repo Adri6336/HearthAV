@@ -448,6 +448,16 @@ def desktop_path():
     return Path.home()/"Desktop/HearthAV.desktop"
 
 
+def can_offer_icon():
+    """Only advertise the existing fixed destination. Recheck before writing."""
+    folder = desktop_path().parent
+    try:
+        check_folder(folder)
+        return folder.is_dir()
+    except (OSError, ValueError):
+        return False
+
+
 def option_identity(path, expected):
     check_folder(path.parent)
     info = path.lstat()
@@ -767,7 +777,7 @@ def main(guide, args):
         raise ValueError("This computer or installer can’t run the unified core. Use the complete x86-64 "
                          "installer on a supported system, or choose --scanner-only.")
     steam_os = kind == "steam"
-    can_pin = desktop_path().parent.is_dir()
+    can_pin = can_offer_icon()
     graphical = getattr(guide, "wizard", False) is True
     advice = "\n".join(portable.runtime_advice(portable.runtime_snapshot())) or None
     if graphical:
@@ -799,6 +809,8 @@ def main(guide, args):
     if advice:
         text += "\n\n" + advice
     if args.check:
+        text += ("\nThe optional setup shortcut uses ~/Desktop/HearthAV.desktop." if can_pin else
+                 "\nThe optional shortcut needs an existing ~/Desktop folder you control.")
         print(text + "\n\nPreview only. No changes made. Package availability and the scanner still need testing.")
         return
     if installed:
@@ -810,7 +822,7 @@ def main(guide, args):
     if not graphical and not guide.message(text, action="Update HearthAV" if installed else "Install HearthAV"):
         return
     install(guide, kind, plans, before, options)
-    success = "The scanner passed its test. Choose Quick scan to check your usual folders."
+    success = "The scanner passed its test. Try Quick scan or choose Scan a folder for a specific location."
     if options.unified:
         import core_alerts
         status = core_alerts.current_status()
