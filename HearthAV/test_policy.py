@@ -310,6 +310,45 @@ class Policy(unittest.TestCase):
             p.read(self.log)
         self.assertEqual(self.monitor().settings, p.DEFAULTS)
 
+    def test_history_change_during_settings_read_rejects_legacy_migration(self):
+        self.legacy_save({"auto_quarantine": True})
+        events.save(p.NAME, p.DEFAULTS | {"auto_quarantine": True})
+        read = p.private_json
+
+        def interrupted(name):
+            result = read(name)
+            self.state.chmod(0o755)
+            return result
+
+        with patch.object(p, "private_json", side_effect=interrupted):
+            check, options = p.snapshot(self.log)
+        self.assertEqual(check, {"valid": False, "issue": "history_replaced"})
+        self.assertIsNone(options)
+        self.assertIsNone(self.db.execute("SELECT * FROM preference_binding").fetchone())
+        self.assertFalse(self.db.in_transaction)
+        self.state.chmod(0o700)
+        self.assertTrue(p.read(self.log)["auto_quarantine"])
+
+    def test_changed_history_during_save_cannot_authorize_actions(self):
+        previous = self.log.integrity()
+        add = ledger.add
+
+        def interrupt(db, action, *args, **kwargs):
+            add(db, action, *args, **kwargs)
+            if action == "preferences_saved":
+                self.state.chmod(0o755)
+
+        with patch.object(ledger, "add", side_effect=interrupt), self.assertRaisesRegex(ValueError, "integrity"):
+            p.save({"auto_quarantine": True}, self.log)
+        self.assertFalse(self.log.trust_approvals)
+        self.state.chmod(0o700)
+        self.assertEqual(self.log.integrity(), previous)
+        self.assertIsNone(self.db.execute("SELECT * FROM preference_binding").fetchone())
+        self.assertTrue(json.loads(self.file.read_bytes())["auto_quarantine"])
+        with self.assertRaises(ValueError):
+            p.read(self.log)
+        self.assertEqual(self.monitor().settings, p.DEFAULTS)
+
     def test_unpublished_state_cleanup_preserves_competing_file(self):
         existing = set(self.state.iterdir())
         with self.assertRaises(TypeError):

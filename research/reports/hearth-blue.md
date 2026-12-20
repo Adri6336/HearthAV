@@ -226,3 +226,74 @@ history. The CLI and MCP check path privacy on open but had no identity
 recheck inside the transaction. Require the same active journal and private
 parent on all three paths. A change before commit must roll back and the
 open desktop must continue showing the match while privacy is unverified.
+
+Five of the six B19 controls failed on the preceding implementation. All six
+passed after sharing the history check. All three writers refused the change
+and left zero approvals and one visible event. A repeat alerted, the open
+history failed its check and privacy restoration alone did not enable
+suppression until full verification passed. The wider 95-test run passed.
+
+### B9 control and response timing after the storage changes
+
+The [guest test](../../HearthAV/vm/race.py) now checks the separate rescue
+helper with one self-stopping child. It leaves the pipe open and waits for
+the current 30-second deadline. The host tests exercised the timer and the
+guest control with simulated process actions and a simulated clock. All 80
+response tests passed. The revised guest test has yet to run inside a VM.
+The older six-second guest result applies to the earlier implementation.
+
+In a second isolated benchmark on the revised storage path, ClamAV 1.5.5
+had already advanced to daily 28217. One cold response took 13,247.26 ms
+including a 12,795.72 ms independent load. The warm worker became ready
+in 17,104.56 ms and five confirmations took 230.90, 167.62, 220.09, 249.21
+and 208.58 ms. Both benchmarks verified expected permissions, content,
+worker identities and history. The host was shared and the daily version
+changed, so differences between the two benchmark occasions cannot be
+attributed to a particular change. The combined source suite passed
+338 tests before the additional experiments below.
+
+### Further observations before changes
+
+| ID | Priority | Observation | Acceptance test |
+| --- | --- | --- | --- |
+| B20 | Medium | Set the private state directory to 0755 after checking the independent policy pin, before returning its result. A first open-match check, recent list or repeated observation still hid the synthetic match. A second call showed it. | Recheck history on completion of the policy check. Every first call should show the match while history lacks privacy. |
+| B21 | High | Make that same change during the final preference, quarantine or restore record. All three operations still committed and reported success. The next integrity check failed. Restore removed the proof. Changing privacy during the separate preparation commit left an unused proof behind with no payload. | Recheck the private history before committing changes. Do not approve a new preference on uncertainty. Roll back uncommitted preparation. After a move warn about partial completion and retain proof and metadata for review. |
+
+All three first B20 observations showed the match on retest and no repeat
+was suppressed. B21 refused the settings change, rejected preparation
+without creating a proof and rolled back both simulated completion records.
+After each move the caller received a partial-operation warning. The
+prepared item could be manually restored, and metadata survived the
+uncertain restore. The policy and vault selections passed 41 and 83 tests
+respectively.
+
+### B22. Recheck before a side effect as well as after it
+
+**High.** Move the same directory-permission change earlier. A settings
+snapshot returned valid with automatic quarantine enabled when permissions
+changed during the JSON read. The next verification failed. In separate
+tests after B21, changing permissions just before isolation or during the
+last restore metadata read still moved the file. Both then reported partial
+failure. A synthetic pause-only queue entry reached two mocked signal calls
+and committed its claim when the change occurred during `pause_requested`.
+With quarantine enabled the same pair of simulated calls occurred and the
+file moved because the new log opening repaired directory permissions.
+No real process was affected.
+
+Require a fresh private history at the end of the settings snapshot,
+at the queue claim and immediately before the first process or file action.
+The original location must retain the file on refusal. Keep recovery
+records when journal identity is uncertain. Test interruption with both
+pause options and prove the successful controls still work.
+
+The restored B22 snapshot control now returns an invalid history and no
+settings. The legacy migration test left no new binding behind. Before each
+move the revised control kept the original file location. If a preparation
+was already committed, both proof and metadata remained available together
+for review. A restore could proceed once privacy and history were
+reverified. The settings and move selections passed 64 and 85 tests.
+
+A second queue check changed privacy during `response_requested` on a new
+file. It returned request ID 2 and committed a second row while the next
+integrity check failed. Reject that request and preserve the original
+queue and head. A request alone cannot authorize a move.

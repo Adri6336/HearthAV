@@ -140,6 +140,7 @@ def transaction(log):
         if not log.begin_verified()["valid"]:
             raise ValueError("Audit integrity failed. Check the activity log.")
         yield db
+        log.require_current_history()
 
 
 def _sync_dir(fd):
@@ -271,7 +272,9 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                         if policy != guard.managed_generation():
                             raise ValueError("Managed policy changed before quarantine.")
                         if before_move is not None:
+                            log.require_current_history()
                             before_move()
+                        log.require_current_history()
                         with move_once(path, box / "payload", before, ident,
                                        managed=managed, destination_fd=node):
                             moved = True
@@ -291,6 +294,10 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                                           "not be confirmed. Leave it closed and review the item.") from exc
                         raise RuntimeError("File moved to quarantine but verification or logging did not finish. "
                                            "Leave it closed and check both locations and permissions.") from exc
+                    # Keep a committed preparation and its metadata together
+                    # if the active journal cannot be verified for cancellation.
+                    if prepared and not log.history_current():
+                        raise
                     with suppress(OSError):
                         if _discard_empty(root, key, node, record) and prepared:
                             with transaction(log) as db:
@@ -334,6 +341,7 @@ def restore(key, actor="gui"):
                         raise ValueError("Quarantine proof or policy changed. Restore cancelled.")
                     if decision:
                         decision.authorize()
+                    log.require_current_history()
                     with move_once(payload, dest, before, ident, managed=managed) as (renamed, node):
                         moved = True
                         try:

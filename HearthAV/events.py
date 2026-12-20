@@ -251,21 +251,28 @@ class Log:
             raise RuntimeError("Activity verification outside transaction")
         return self._check_identity(ledger.verify(self.db))
 
-    def _history_current(self):
+    def history_current(self):
+        """Recheck identity and privacy. The caller verifies journal contents separately."""
         original = self._matches_history()
         if not original:
             # Only another full verification may restore trust in approvals.
             self.trust_approvals = False
         return original
 
+    def require_current_history(self):
+        if not self.history_current():
+            raise ValueError("Activity integrity changed. Check the activity log.")
+
     def _check_identity(self, check):
-        if not self._history_current():
+        if not self.history_current():
             return {"valid": False, "issue": "history_replaced"}
         self.trust_approvals = check["valid"]
         return check
 
     def _can_suppress(self):
-        return self.trust_approvals and self._history_current() and ledger.can_suppress(self.db)
+        # Checking the guard pin and recomputing the policy can take time.
+        return (self.trust_approvals and self.history_current()
+                and ledger.can_suppress(self.db) and self.history_current())
 
     def emit(self, level, path, reason, sha="", *, context="", rule_id=None):
         """Return False only for a recorded, exact suppression. Keep repeat counts privately."""
@@ -354,7 +361,7 @@ class Log:
 
     def decide(self, ident, token, mark):
         with self.lock:
-            return decisions.change(self.db, ident, token, mark, "gui", history_current=self._history_current)
+            return decisions.change(self.db, ident, token, mark, "gui", history_current=self.history_current)
 
     def close(self):
         self.db.close()

@@ -12,40 +12,35 @@ import time
 
 
 def pause_control():
-    """Exercise only the pause primitive against a benign child of this test."""
+    """Check the rescue deadline with one self-stopping child in this guest."""
     import response
-    with subprocess.Popen(["/usr/bin/sleep", "20"]) as sleeper:
-        proc = Path("/proc") / str(sleeper.pid)
-        pidfd = os.pidfd_open(sleeper.pid)
-
-        def wait_for(stopped, timeout):
-            start = time.monotonic()
-            while time.monotonic() - start < timeout:
-                state = (proc / "stat").read_bytes().rsplit(b") ", 1)[-1].split()[0]
-                if state in ((b"T",) if stopped else (b"R", b"S")):
-                    return time.monotonic() - start
-                time.sleep(0.01)
-            raise RuntimeError("Unexpected pause control state")
-
+    limit = response.resume.RESCUE_SECONDS
+    command = "import signal; signal.raise_signal(signal.SIGSTOP)"
+    with subprocess.Popen(["/usr/bin/python3", "-IBS", "-c", command]) as child:
         try:
-            wait_for(False, 1)
-            target = (proc / "exe").resolve(strict=True)
-            observed = []
-
-            def wait_for_rescue():
-                # The caller remains inside this callback. Only the separate
-                # watchdog can resume this test child within the deadline.
-                wait_for(True, 1)
-                observed.append(wait_for(False, response.PAUSE + 4))
-
-            if not response.timed_pause(pidfd, proc, target, target.stat(), during=wait_for_rescue):
-                raise RuntimeError("Unable to pause the benign test child")
-            if len(observed) != 1 or observed[0] < response.PAUSE - 1:
-                raise RuntimeError("Unexpected rescue interval")
-            print("WATCHDOG_RESUMED seconds", round(observed[0], 3), flush=True)
+            pidfd = os.pidfd_open(child.pid)
+            try:
+                proc = Path("/proc") / str(child.pid) / "stat"
+                deadline = time.monotonic() + 2
+                while proc.read_bytes().rsplit(b") ", 1)[-1].split()[0] != b"T":
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError("Test child did not stop")
+                    time.sleep(0.01)
+                # Leave the pipe open so only the watchdog deadline can rescue
+                # this child. Never enumerate or signal other guest processes.
+                start = time.monotonic()
+                with response.watchdog((pidfd,)) as control:
+                    if control.write(b"\x00") != 1 or child.wait(timeout=limit + 4) != 0:
+                        raise RuntimeError("Watchdog did not rescue the test child")
+                    elapsed = time.monotonic() - start
+                if elapsed < limit - 1:
+                    raise RuntimeError("Unexpected rescue interval")
+                print("WATCHDOG_RESUMED seconds", round(elapsed, 3), flush=True)
+            finally:
+                os.close(pidfd)
         finally:
-            os.close(pidfd)
-            sleeper.kill()
+            if child.poll() is None:
+                child.kill()
 
 
 def check():

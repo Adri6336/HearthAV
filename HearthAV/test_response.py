@@ -401,6 +401,47 @@ class Responses(unittest.TestCase):
     def actions(self):
         return [row[0] for row in self.log.db.execute("SELECT action FROM activity ORDER BY seq")]
 
+    def lose_privacy_at(self, stage):
+        add = r.ledger.add
+
+        def interrupt(db, action, *args, **kwargs):
+            add(db, action, *args, **kwargs)
+            if action == stage:
+                events.STATE.chmod(0o755)
+
+        return patch.object(r.ledger, "add", side_effect=interrupt)
+
+    def test_history_change_during_request_preserves_previous_queue(self):
+        other = self.path.with_name("other")
+        other.write_bytes(self.path.read_bytes())
+        self.log.emit("match", other, self.rule, self.sha)
+        previous = self.log.integrity()
+        with self.lose_privacy_at("response_requested"), self.assertRaisesRegex(ValueError, "integrity"):
+            r.request(self.log, other, self.sha, self.rule, self.config, scan_tag=scanner.stamp(other.stat()))
+        self.assertFalse(self.log.trust_approvals)
+        events.STATE.chmod(0o700)
+        self.assertEqual(self.log.integrity(), previous)
+        self.assertEqual(r.pending(self.log, r.LIMIT), [self.ident])
+
+    def check_interrupted_claim(self, quarantine):
+        path, ident = self.queue_native(quarantine)
+        with self.lose_privacy_at("pause_requested"), self.fake_images() as (signals, _, _), \
+             self.assertRaisesRegex(ValueError, "integrity"):
+            r.handle(self.log, self.engine, ident)
+        self.assertEqual(signals, [])
+        self.assertNotIn("pause_requested", self.actions())
+        self.assertTrue(path.exists())
+        self.assertFalse(vault.VAULT.exists())
+        self.assertFalse(self.log.trust_approvals)
+        events.STATE.chmod(0o700)
+        self.assertEqual(r.pending(self.log, r.LIMIT), [ident])
+
+    def test_history_change_before_pause_only_claim(self):
+        self.check_interrupted_claim(False)
+
+    def test_history_change_before_combined_claim(self):
+        self.check_interrupted_claim(True)
+
     def check_brief_pause(self, quarantine):
         path, ident = self.queue_native(quarantine)
         with self.fake_images() as (sent, control, wait):

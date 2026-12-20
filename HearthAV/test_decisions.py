@@ -107,6 +107,26 @@ class Decisions(unittest.TestCase):
         self.assertTrue(self.log.integrity()["valid"])
         self.assertFalse(self.log.recent())
 
+    def test_privacy_loss_during_policy_check_cannot_hide_a_finding(self):
+        match = ("match", self.sample, "inert", self.sha)
+        self.log.emit(*match)
+        self.decide()
+        check = ledger.can_suppress
+
+        def change(db):
+            result = check(db)
+            self.state.chmod(0o755)
+            return result
+
+        for method, observe in (("list", self.log.recent), ("open", lambda: self.log.open_matches(0)),
+                                ("repeat", lambda: self.log.emit(*match))):
+            with self.subTest(method=method), patch.object(ledger, "can_suppress", side_effect=change):
+                self.assertTrue(observe())
+                self.assertFalse(self.log.trust_approvals)
+                self.state.chmod(0o700)
+                self.assertTrue(self.log.integrity()["valid"])
+        self.assertEqual(self.log.db.execute("SELECT repeats FROM approvals").fetchone(), (0,))
+
     def check_interrupted_approval(self, actor, path):
         self.emit()
         token = self.get()["decision"]["review_token"]

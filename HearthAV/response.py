@@ -150,6 +150,7 @@ def request(log, path, sha, reason, options, *, scan_tag=None, scan_db=None):
             if generation:
                 fields["scan_binding"] = ledger.digest([generation, ident, sha, scan_tag, scan_db])
             ledger.add(db, "response_requested", "automatic", event_id=ident, **fields)
+            log.require_current_history()
             return ident
         return 0
 
@@ -465,6 +466,9 @@ def handle(log, engine, ident, *, current=None):
             current()
         if not scanner.current_definitions(engine.info.get("db_time")):
             raise ValueError("Stale definitions")
+        # A vault transaction has its own connection. It must still be
+        # acting on the same private history that supplied the request.
+        log.require_current_history()
 
     pause = options["pause_process"] and native
     with log.lock, log.db as db:
@@ -478,6 +482,7 @@ def handle(log, engine, ident, *, current=None):
             raise ValueError("Response already consumed")
         if pause:
             ledger.add(db, "pause_requested", "automatic", event_id=ident)
+        log.require_current_history()
 
     paused = 0
     resume_failed = False
@@ -485,6 +490,7 @@ def handle(log, engine, ident, *, current=None):
         with ExitStack() as active:
             def start_pause():
                 nonlocal paused
+                log.require_current_history()
                 paused = active.enter_context(pause_matching(path, identity))
 
             if options["auto_quarantine"]:
