@@ -9,7 +9,12 @@ const TYPE = Meta.SelectionType.SELECTION_CLIPBOARD;
 
 class InspectorExtension {
     enable() {
-        if (!Meta.is_wayland_compositor())
+        // Recent Mutter versions dropped the compositor query. The helper
+        // also checks its actual GTK backend before starting the bridge.
+        const wayland = typeof Meta.is_wayland_compositor === 'function'
+            ? Meta.is_wayland_compositor()
+            : GLib.getenv('XDG_SESSION_TYPE') === 'wayland';
+        if (!wayland)
             return;
         this._settings = Gio.File.new_for_path(SETTINGS).monitor_file(Gio.FileMonitorFlags.NONE, null);
         this._settings.connect('changed', () => this._start());

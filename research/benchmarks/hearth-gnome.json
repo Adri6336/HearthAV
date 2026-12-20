@@ -1,0 +1,403 @@
+{
+  "design": "Fedora Workstation 45 LiveOS_rootfs in KVM, 5,952 MiB, 3 vCPUs, SELinux enforcing, no network device, only two read-only drives. Virtual display with the guest compositor and fixed benign clipboard fixtures. Guest window focus required, including Escape from Overview. No host sessions or personal files. All sessions disposable. Controls are not a guarantee of preventing immediate paste. Covers Shell 51 and the staged x86-64 preview. The live media warning about the GDM service unit restarting persisted.",
+  "files": {
+    "system/bash-extension.js": "3dfc7dec76533dde9f7753075e55a8f683a658112a5e090a8e8bc2f4b4d2474d",
+    "bash_gnome.py": "d6b340366e24868551edfa6f49337e0b26b99c839fbabb0bd9400584c0fe9406",
+    "bash_inspector.py": "a177e32699057e15b3251d8a2b7f582a022af8183015a44f15d6dd902b663db3",
+    "bash_wayland.py": "ff4e30a752ff09e51ea64d95e00b290a161b9a697f6e491473913ee3778c63b4"
+  },
+  "trials": [
+    {
+      "name": "consent-a",
+      "observation": "Version 1 ERROR despite successful enable command. Wrapper only checked the command.",
+      "guest_exit": 0,
+      "tool_states": [
+        "ERROR"
+      ],
+      "extension_checks": [],
+      "archive_sha256": "554403007f87dfad0e309e2a58fdfb6b18eadd3159dda14b67539ce1dc6dc639",
+      "harness_sha256": "2fb1f14acd05743167a2590561e784eb11a0701de8384ff09a4582cf42aac121"
+    },
+    {
+      "name": "consent-b",
+      "observation": "Version 1 ERROR from missing compositor query. Test status reader used an invalid variant signature.",
+      "guest_exit": 1,
+      "tool_states": [
+        "ERROR"
+      ],
+      "extension_checks": [],
+      "archive_sha256": "554403007f87dfad0e309e2a58fdfb6b18eadd3159dda14b67539ce1dc6dc639",
+      "harness_sha256": "c99dc3f1a377638d5bca9881ba467522ed715e9ac20c8c4dfff2298e7beab9c0"
+    },
+    {
+      "name": "consent-c",
+      "observation": "Version 1 ERROR confirmed through D-Bus.",
+      "guest_exit": 1,
+      "tool_states": [
+        "ERROR"
+      ],
+      "extension_checks": [],
+      "archive_sha256": "554403007f87dfad0e309e2a58fdfb6b18eadd3159dda14b67539ce1dc6dc639",
+      "harness_sha256": "0689b41c73ddcc43afd93e97dc8901ef30e3e8ee37ac266fb72aad80dbc69bc6"
+    },
+    {
+      "name": "consent-d",
+      "observation": "Patched JS active. No clipboard interaction or full marker in this phase.",
+      "guest_exit": 0,
+      "tool_states": [
+        "ACTIVE"
+      ],
+      "extension_checks": [],
+      "archive_sha256": "b154490e62b016bc70c100a20c6b3dc8fc6992785a0e2795d66c9e4ce1fffba8",
+      "harness_sha256": "0689b41c73ddcc43afd93e97dc8901ef30e3e8ee37ac266fb72aad80dbc69bc6"
+    },
+    {
+      "name": "review-a",
+      "observation": "No window focus from GNOME Overview. No clipboard interaction.",
+      "guest_exit": 1,
+      "tool_states": [],
+      "extension_checks": [
+        {
+          "data_control": false,
+          "initial_consent": false,
+          "phase": "install"
+        },
+        {
+          "phase": "activation",
+          "shell_state": 1.0
+        }
+      ],
+      "archive_sha256": "b154490e62b016bc70c100a20c6b3dc8fc6992785a0e2795d66c9e4ce1fffba8",
+      "harness_sha256": "af5208e26188afd0e56d197fef78a73ed354a5f7e78ab4cf1d9c2ee3790b9cde"
+    },
+    {
+      "name": "review-b",
+      "observation": "Passed initial review and exact restore through AT-SPI. Result text not asserted.",
+      "guest_exit": 0,
+      "tool_states": [],
+      "extension_checks": [
+        {
+          "data_control": false,
+          "initial_consent": false,
+          "phase": "install"
+        },
+        {
+          "phase": "activation",
+          "shell_state": 1.0
+        },
+        {
+          "focus": false,
+          "phase": "mapped"
+        },
+        {
+          "helpers": 0,
+          "phase": "before",
+          "unchanged": true
+        },
+        {
+          "helpers": 1,
+          "phase": "enabled",
+          "primed_unchanged": true,
+          "prose_unchanged": true
+        },
+        {
+          "cleared": true,
+          "phase": "review"
+        },
+        {
+          "exact": true,
+          "phase": "restore"
+        },
+        {
+          "helpers": 0,
+          "phase": "after",
+          "unchanged": true
+        },
+        {
+          "disabled": true,
+          "elapsed_s": 42.151,
+          "phase": "complete"
+        }
+      ],
+      "archive_sha256": "b154490e62b016bc70c100a20c6b3dc8fc6992785a0e2795d66c9e4ce1fffba8",
+      "harness_sha256": "73c77e77c7e5f9fd4f5e8dc6b325e043e29d95dcb74ff6164573d93709b05349"
+    },
+    {
+      "name": "review-c",
+      "observation": "Passed both native reviews, restore, discard, opt-out, re-enable and final disable.",
+      "guest_exit": 0,
+      "tool_states": [],
+      "extension_checks": [
+        {
+          "data_control": false,
+          "initial_consent": false,
+          "phase": "install"
+        },
+        {
+          "phase": "activation",
+          "shell_state": 1.0
+        },
+        {
+          "focus": false,
+          "phase": "mapped"
+        },
+        {
+          "helpers": 0,
+          "phase": "before",
+          "unchanged": true
+        },
+        {
+          "helpers": 1,
+          "phase": "enabled",
+          "primed_unchanged": true,
+          "prose_unchanged": true
+        },
+        {
+          "cleared": true,
+          "low_risk": true,
+          "phase": "review"
+        },
+        {
+          "exact": true,
+          "phase": "restore"
+        },
+        {
+          "helpers": 0,
+          "phase": "after",
+          "unchanged": true
+        },
+        {
+          "empty": true,
+          "low_risk": true,
+          "phase": "discard",
+          "reenabled": true
+        },
+        {
+          "disabled": true,
+          "elapsed_s": 13.719,
+          "phase": "complete"
+        }
+      ],
+      "archive_sha256": "b154490e62b016bc70c100a20c6b3dc8fc6992785a0e2795d66c9e4ce1fffba8",
+      "harness_sha256": "1c5646a0ddc95db673435db5a7bb49d9602a829286b7908bbc3595736c479931"
+    },
+    {
+      "name": "review-d",
+      "observation": "Independent repeat of the two native reviews.",
+      "guest_exit": 0,
+      "tool_states": [],
+      "extension_checks": [
+        {
+          "data_control": false,
+          "initial_consent": false,
+          "phase": "install"
+        },
+        {
+          "phase": "activation",
+          "shell_state": 1.0
+        },
+        {
+          "focus": false,
+          "phase": "mapped"
+        },
+        {
+          "helpers": 0,
+          "phase": "before",
+          "unchanged": true
+        },
+        {
+          "helpers": 1,
+          "phase": "enabled",
+          "primed_unchanged": true,
+          "prose_unchanged": true
+        },
+        {
+          "cleared": true,
+          "low_risk": true,
+          "phase": "review"
+        },
+        {
+          "exact": true,
+          "phase": "restore"
+        },
+        {
+          "helpers": 0,
+          "phase": "after",
+          "unchanged": true
+        },
+        {
+          "empty": true,
+          "low_risk": true,
+          "phase": "discard",
+          "reenabled": true
+        },
+        {
+          "disabled": true,
+          "elapsed_s": 13.653,
+          "phase": "complete"
+        }
+      ],
+      "archive_sha256": "b154490e62b016bc70c100a20c6b3dc8fc6992785a0e2795d66c9e4ce1fffba8",
+      "harness_sha256": "1c5646a0ddc95db673435db5a7bb49d9602a829286b7908bbc3595736c479931"
+    },
+    {
+      "name": "upgrade-a",
+      "observation": "Extension service disconnected at initial status query. Repair not assessed.",
+      "guest_exit": 1,
+      "tool_states": [],
+      "extension_checks": [
+        {
+          "data_control": false,
+          "initial_consent": false,
+          "phase": "install"
+        }
+      ],
+      "archive_sha256": "291c5fb53633724b8da37b9998df4389b0b54b267808508a97b1f5bf795e6e81",
+      "harness_sha256": "6e4e4733cac2eb932af0234f0feb019b9f215fc31670e2eead64884775a9b1d1"
+    },
+    {
+      "name": "upgrade-b",
+      "observation": "Confirmed stale copy. User removal and reinstall, new login and both native reviews passed.",
+      "guest_exit": 0,
+      "tool_states": [
+        "INITIALIZED",
+        "ERROR"
+      ],
+      "extension_checks": [
+        {
+          "data_control": false,
+          "initial_consent": false,
+          "phase": "install"
+        },
+        {
+          "enabled": true,
+          "exact_version": 1,
+          "phase": "old_copy",
+          "shell_state": 3
+        },
+        {
+          "phase": "reinstall",
+          "version": 2
+        },
+        {
+          "phase": "activation",
+          "shell_state": 1.0
+        },
+        {
+          "focus": false,
+          "phase": "mapped"
+        },
+        {
+          "helpers": 0,
+          "phase": "before",
+          "unchanged": true
+        },
+        {
+          "helpers": 1,
+          "phase": "enabled",
+          "primed_unchanged": true,
+          "prose_unchanged": true
+        },
+        {
+          "cleared": true,
+          "low_risk": true,
+          "phase": "review"
+        },
+        {
+          "exact": true,
+          "phase": "restore"
+        },
+        {
+          "helpers": 0,
+          "phase": "after",
+          "unchanged": true
+        },
+        {
+          "empty": true,
+          "low_risk": true,
+          "phase": "discard",
+          "reenabled": true
+        },
+        {
+          "disabled": true,
+          "elapsed_s": 13.802,
+          "phase": "complete"
+        }
+      ],
+      "archive_sha256": "291c5fb53633724b8da37b9998df4389b0b54b267808508a97b1f5bf795e6e81",
+      "harness_sha256": "49ed4f701c71c4a9986d5063d7245dbd6e23070969e5fc2e9c4d952e204888e0"
+    },
+    {
+      "name": "upgrade-c",
+      "observation": "Independent repeat of upgrade and two reviews.",
+      "guest_exit": 0,
+      "tool_states": [
+        "INITIALIZED",
+        "ERROR"
+      ],
+      "extension_checks": [
+        {
+          "data_control": false,
+          "initial_consent": false,
+          "phase": "install"
+        },
+        {
+          "enabled": true,
+          "exact_version": 1,
+          "phase": "old_copy",
+          "shell_state": 3
+        },
+        {
+          "phase": "reinstall",
+          "version": 2
+        },
+        {
+          "phase": "activation",
+          "shell_state": 1.0
+        },
+        {
+          "focus": false,
+          "phase": "mapped"
+        },
+        {
+          "helpers": 0,
+          "phase": "before",
+          "unchanged": true
+        },
+        {
+          "helpers": 1,
+          "phase": "enabled",
+          "primed_unchanged": true,
+          "prose_unchanged": true
+        },
+        {
+          "cleared": true,
+          "low_risk": true,
+          "phase": "review"
+        },
+        {
+          "exact": true,
+          "phase": "restore"
+        },
+        {
+          "helpers": 0,
+          "phase": "after",
+          "unchanged": true
+        },
+        {
+          "empty": true,
+          "low_risk": true,
+          "phase": "discard",
+          "reenabled": true
+        },
+        {
+          "disabled": true,
+          "elapsed_s": 13.598,
+          "phase": "complete"
+        }
+      ],
+      "archive_sha256": "291c5fb53633724b8da37b9998df4389b0b54b267808508a97b1f5bf795e6e81",
+      "harness_sha256": "49ed4f701c71c4a9986d5063d7245dbd6e23070969e5fc2e9c4d952e204888e0"
+    }
+  ]
+}
