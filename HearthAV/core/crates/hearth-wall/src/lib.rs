@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 
+mod behavior;
 mod identity;
 mod policy;
 mod protocol;
@@ -81,6 +82,9 @@ pub struct Stats {
     pub ssh: u64,
     pub quic: u64,
     pub beacons: u64,
+    pub fanout: u64,
+    pub interactive: u64,
+    pub asymmetric: u64,
 }
 
 impl Stats {
@@ -132,6 +136,8 @@ impl From<&WallSample> for Flow {
 #[derive(Default)]
 pub struct Engine {
     mode: Mode,
+    loss: bool,
+    behavior: behavior::Behavior,
     identity: Identity,
     protocol: protocol::Inspector,
     queue: Queue,
@@ -157,6 +163,19 @@ impl Engine {
         }
     }
 
+    /// Downgrade immediately, invalidate old evidence and discard pending
+    /// actions. Repeated losses do not force repeated large allocations.
+    /// Only a new generation or explicit mode transition can re-arm action.
+    pub fn telemetry_lost(&mut self) {
+        if !self.loss {
+            *self = Self {
+                loss: true,
+                stats: self.stats,
+                ..Self::default()
+            };
+        }
+    }
+
     /// Use only after a trusted package inventory match, immediately before
     /// passing this exact exec to event(). Replay does not supply this input.
     pub fn exec_provenance(&mut self, e: &Event, path: &str) {
@@ -171,9 +190,7 @@ impl Engine {
         self.stats.events = self.stats.events.saturating_add(1);
         if e.kind == Kind::Loss {
             // Invalidate attribution before considering any further actions.
-            self.identity = Identity::default();
-            self.protocol = protocol::Inspector::default();
-            self.queue = Queue::default();
+            self.telemetry_lost();
             return;
         }
         let Some(a) = self.identity.event(e, &mut self.stats) else {
@@ -184,7 +201,12 @@ impl Engine {
         if scope == Scope::Local || e.port == 0 || !matches!(e.protocol, 6 | 17) {
             return;
         }
-        let facts = Evidence::new(a, scope, e.port, e.protocol);
+        let mut facts = Evidence::new(a, scope, e.port, e.protocol);
+        if e.kind == Kind::Connect {
+            facts.behavior =
+                self.behavior
+                    .connect(a, e.ts, ip, e.port, e.protocol, &mut self.stats);
+        }
         if let Some(d) = facts.decide(self.mode, a, e.ts, None) {
             self.stats.record(d.level);
             self.queue.push(d, &mut self.stats);
@@ -204,6 +226,7 @@ impl Engine {
         let a = self.identity.sample(s);
         let mut facts = Evidence::new(a, scope, s.port, s.protocol);
         facts.protocol = self.protocol.observe(a, s, &mut self.stats);
+        facts.behavior = self.behavior.observe(a, s, &mut self.stats);
         if let Some(d) = facts.decide(self.mode, a, s.ts, Some(s)) {
             self.stats.record(d.level);
             self.queue.push(d, &mut self.stats);

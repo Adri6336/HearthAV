@@ -228,6 +228,9 @@ fn bounded_per_tenant_queue_preserves_minorities() {
 #[test]
 fn fixed_storage_budget() {
     let engine = Engine::default();
-    let bytes = engine.identity.bytes() + engine.queue.bytes() + engine.protocol.bytes();
+    let bytes = engine.identity.bytes()
+        + engine.queue.bytes()
+        + engine.protocol.bytes()
+        + engine.behavior.bytes();
     assert!(bytes < 36 * 1024 * 1024, "{bytes}");
 }
