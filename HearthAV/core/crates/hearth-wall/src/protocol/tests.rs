@@ -1,0 +1,375 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#![allow(clippy::indexing_slicing, clippy::unwrap_used)]
+use super::*;
+use crate::{
+    tests::{event, sample},
+    Engine, Level, Mode,
+};
+use hearth_abi::{Class, Kind};
+use std::net::Ipv4Addr;
+
+fn web() -> WallSample {
+    WallSample {
+        port: 443,
+        remote: Ipv4Addr::new(192, 0, 2, 10).into(),
+        seq: u32::MAX - 10,
+        tcp_flags: 0x18,
+        ..sample()
+    }
+}
+
+fn packet(s: &mut WallSample, data: &[u8]) {
+    s.payload_len = data.len() as u32;
+    s.payload = data.to_vec();
+}
+
+fn send(wall: &mut Engine, s: &mut WallSample, bytes: &[u8], chunk: usize) {
+    for piece in bytes.chunks(chunk) {
+        packet(s, piece);
+        wall.sample(s);
+        s.ts += 1000;
+        if s.protocol == 6 {
+            s.seq = s.seq.wrapping_add(s.payload_len);
+        }
+    }
+}
+
+fn vector(bytes: &[u8]) -> Vec<u8> {
+    let mut data = (bytes.len() as u16).to_be_bytes().to_vec();
+    data.extend(bytes);
+    data
+}
+
+fn hello(name: &str) -> Vec<u8> {
+    let mut sni = vec![0];
+    sni.extend(vector(name.as_bytes()));
+    let mut ext = vec![0, 0];
+    ext.extend(vector(&vector(&sni)));
+    let mut body = vec![3, 3];
+    body.extend([0; 32]);
+    body.push(0);
+    body.extend(vector(&[0x13, 1]));
+    body.extend([1, 0]);
+    body.extend(vector(&ext));
+    let mut msg = vec![1, 0];
+    msg.extend(vector(&body));
+    let mut record = vec![22, 3, 1];
+    record.extend(vector(&msg));
+    record
+}
+
+fn query(domain: &str, kind: u16) -> Vec<u8> {
+    let mut bytes = vec![0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+    bytes.extend(name(domain));
+    bytes.extend(kind.to_be_bytes());
+    bytes.extend([0, 1]);
+    bytes
+}
+
+fn name(domain: &str) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for part in domain.split('.') {
+        bytes.push(part.len() as u8);
+        bytes.extend(part.as_bytes());
+    }
+    bytes.push(0);
+    bytes
+}
+
+fn rr(owner: &[u8], kind: u16, ttl: u32, data: &[u8]) -> Vec<u8> {
+    let mut header = owner.to_vec();
+    header.extend(kind.to_be_bytes());
+    header.extend([0, 1]);
+    header.extend(ttl.to_be_bytes());
+    header.extend(vector(data));
+    header
+}
+
+fn answer(query: &[u8]) -> Vec<u8> {
+    let mut reply = query.to_vec();
+    reply[2] = 0x81;
+    reply[3] = 0x80;
+    reply[7] = 2;
+    let alias = name("cname.example");
+    reply.extend(rr(&[0xc0, 12], 5, 5, &alias));
+    reply.extend(rr(&alias, 1, 300, &[192, 0, 2, 14]));
+    reply
+}
+
+fn datagram() -> WallSample {
+    WallSample {
+        remote: Ipv4Addr::new(192, 0, 2, 53).into(),
+        protocol: 17,
+        tcp_flags: 0,
+        seq: 0,
+        port: 53,
+        cookie: 33,
+        ..sample()
+    }
+}
+
+#[test]
+fn client_hello_tcp_wrap_and_retransmit() {
+    let mut wall = Engine::default();
+    let bytes = hello("outer.example");
+    let mut s = web();
+    packet(&mut s, &bytes[..8]);
+    wall.sample(&s);
+    wall.sample(&s);
+    s.seq = s.seq.wrapping_add(8);
+    send(&mut wall, &mut s, &bytes[8..], 1);
+    assert_eq!(wall.stats().tls, 1);
+    assert_eq!(wall.stats().gaps, 0);
+    assert!(wall.pop().is_none());
+    send(&mut wall, &mut s, &bytes, 100);
+    assert_eq!(wall.stats().tls, 1);
+}
+
+#[test]
+fn gaps_truncation_and_direction_are_not_joined() {
+    let mut wall = Engine::default();
+    let bytes = hello("internal.example");
+    for n in 0..6 {
+        let mut s = web();
+        s.cookie += n * 2;
+        packet(&mut s, &bytes[..8]);
+        if n == 2 {
+            s.payload_len += 1
+        }
+        wall.sample(&s);
+        s.seq = s.seq.wrapping_add(s.payload_len);
+        match n {
+            0 => s.seq = s.seq.wrapping_add(1),
+            1 => s.seq = s.seq.wrapping_sub(1),
+            2 => (),
+            3 => s.ingress = true,
+            4 => s.cookie += 1,
+            _ => s.ts += 31 * SECOND,
+        }
+        send(&mut wall, &mut s, &bytes[8..], 128);
+    }
+    assert_eq!(wall.stats().tls, 0);
+    assert_eq!(wall.stats().gaps, 3);
+    assert!(wall.pop().is_none());
+}
+
+#[test]
+fn ordered_ssh_banner_and_kex_are_metadata_only() {
+    let mut wire = b"SSH-2.0-private-build\r\n".to_vec();
+    let mut packet = vec![4, 20];
+    packet.extend([0u8; 16]);
+    for _ in 0..10 {
+        packet.extend([0, 0, 0, 1, b'a'])
+    }
+    packet.extend([0; 9]);
+    wire.extend((packet.len() as u32).to_be_bytes());
+    wire.extend(packet);
+    for seen_ssh in [false, true] {
+        let mut wall = Engine::new(Mode::Autonomous);
+        let e = event(Kind::Exec, Class::Other);
+        if seen_ssh {
+            wall.exec_provenance(&e, "/usr/bin/ssh");
+        }
+        wall.event(&e);
+        let mut s = web();
+        send(&mut wall, &mut s, &wire, 1);
+        assert_eq!(wall.stats().ssh, 1);
+        assert_eq!(wall.stats().ssh_kex, 1);
+        if !seen_ssh {
+            let d = wall.pop().unwrap();
+            assert_eq!(d.level, Level::Observe);
+            assert_eq!(d.rule, "wall.ssh_on_web");
+            assert_eq!(d.factors, ["wall.ssh_on_web"]);
+        }
+        assert!(wall.pop().is_none());
+    }
+}
+
+#[test]
+fn dns_requires_original_query_and_valid_cname_ttl() {
+    let domain = "client.example";
+    let q = query(domain, 1);
+    let bytes = answer(&q);
+    let mut wall = Engine::new(Mode::Strict);
+    let mut dns = datagram();
+    for n in 0..7 {
+        let mut s = web();
+        s.cookie += n;
+        dns.ingress = false;
+        dns.ts = 2 * SECOND;
+        if n != 0 {
+            send(&mut wall, &mut dns, &q, 1000)
+        }
+        dns.ingress = true;
+        let mut reply = bytes.clone();
+        match n {
+            0 => (),
+            1 => reply[0] += 1,
+            2 => reply[7] = 0, // extraneous data
+            3 => s.uid += 1,
+            4 => s.remote = Ipv4Addr::new(192, 0, 2, 14).into(),
+            5 => s.ts += 5 * SECOND, // min TTL in chain
+            _ => (),
+        }
+        send(&mut wall, &mut dns, &reply, 1000);
+        send(&mut wall, &mut s, &hello(domain), 5);
+        if n < 6 {
+            assert!(wall.pop().is_none(), "case {n}")
+        }
+    }
+    let d = wall.pop().unwrap();
+    assert_eq!(d.factors, ["wall.dns_name_mismatch"]);
+    assert_eq!(d.level, Level::Observe);
+    assert!(d.target.is_none());
+    assert_eq!(wall.stats().unmatched_dns, 2);
+    assert_eq!(wall.stats().malformed, 1);
+}
+
+#[test]
+fn dns_tcp_prefix_and_https_hints() {
+    let q = query("client.example", 65);
+    let mut answer = q.clone();
+    answer[2] = 0x81;
+    answer[3] = 0x80;
+    answer[7] = 1;
+    answer.extend(rr(
+        &[0xc0, 12],
+        65,
+        60,
+        &[0, 1, 0, 0, 4, 0, 4, 192, 0, 2, 34],
+    ));
+    let mut s = web();
+    let mut wall = Engine::default();
+    s.port = 53;
+    send(&mut wall, &mut s, &vector(&q), 1);
+    s.ingress = true;
+    send(&mut wall, &mut s, &vector(&answer), 1);
+    assert_eq!(wall.stats().dns, 2);
+    let mut client = web();
+    client.ts = s.ts;
+    send(&mut wall, &mut client, &hello("client.example"), 4);
+    assert_eq!(wall.pop().unwrap().rule, "wall.dns_name_mismatch");
+}
+
+#[test]
+fn dns_rejects_unrelated_records_and_pointer_loops() {
+    let q = query("client.example", 1);
+    let mut wall = Engine::default();
+    let mut dns = datagram();
+    for n in 0..5 {
+        dns.ingress = false;
+        send(&mut wall, &mut dns, &q, 1000);
+        let mut reply = q.clone();
+        reply[2] = 0x81;
+        reply[3] = 0x80;
+        reply[7] = 1;
+        match n {
+            0 => {
+                reply[7] = 0;
+                reply[11] = 1;
+                reply.extend(rr(&[0xc0, 12], 1, 60, &[192, 0, 2, 45]));
+            }
+            1 => reply.extend(rr(&name("example.invalid"), 1, 60, &[192, 0, 2, 46])),
+            2 => reply.extend(rr(&[0xc0, q.len() as u8], 1, 60, &[192, 0, 2, 47])),
+            3 => reply.extend(rr(&[0xc0, 12], 5, 60, &[0xc0, 0xff])),
+            _ => reply.extend(rr(&[0xc0, 12], 5, 60, &[0xc0, 12])),
+        }
+        dns.ingress = true;
+        send(&mut wall, &mut dns, &reply, 1000);
+        let mut s = web();
+        s.cookie += n;
+        send(&mut wall, &mut s, &hello("client.example"), 100);
+        assert!(wall.pop().is_none(), "case {n}");
+    }
+    assert_eq!(wall.stats().malformed, 2);
+}
+
+#[test]
+fn dns_signals_need_diverse_repeated_samples() {
+    for nxdomain in [false, true] {
+        let mut s = datagram();
+        let mut wall = Engine::default();
+        for i in 0..12 {
+            let name = if nxdomain {
+                format!("abcdefghijklmnoprstu-{i}.test")
+            } else {
+                format!("abcdefghijklmnoprstu-{i}.example.test")
+            };
+            let mut q = query(&name, 1);
+            s.ingress = false;
+            send(&mut wall, &mut s, &q, 1000);
+            if nxdomain {
+                q[2] = 0x81;
+                q[3] = 0x83;
+                s.ingress = true;
+                send(&mut wall, &mut s, &q, 1000);
+            }
+            if i < 11 {
+                assert!(wall.pop().is_none())
+            }
+        }
+        assert_eq!(
+            wall.pop().unwrap().rule,
+            if nxdomain {
+                "wall.dns_name_burst"
+            } else {
+                "wall.dns_tunnel"
+            }
+        );
+    }
+}
+
+#[test]
+fn quic_public_initial_headers_are_bounded_and_opaque() {
+    let mut wall = Engine::default();
+    for (first, version) in [(0xc0, 1u32), (0xd0, 0x6b33_43cf)] {
+        let mut initial_bytes = vec![first];
+        initial_bytes.extend(version.to_be_bytes());
+        initial_bytes.push(8);
+        initial_bytes.extend([0; 8]);
+        initial_bytes.extend([0, 0, 0x44, 0x9e]);
+        initial_bytes.resize(1200, 0);
+        let mut s = datagram();
+        s.port = 443;
+        send(&mut wall, &mut s, &initial_bytes, 1200);
+        assert!(initial(&initial_bytes).is_some());
+        for i in [0, 1, 4, 5, 14, 15, 16] {
+            let mut bad = initial_bytes.clone();
+            bad[i] = 0xff;
+            if i != 0 {
+                assert!(initial(&bad).is_none());
+            }
+        }
+        for n in 0..1200 {
+            assert!(initial(&initial_bytes[..n]).is_none());
+        }
+    }
+    assert!(wall.pop().is_none());
+    assert_eq!(wall.stats().quic, 2);
+}
+
+#[test]
+fn malformed_peer_data_never_selects_a_response() {
+    let mut wall = Engine::new(Mode::Strict);
+    wall.event(&event(Kind::Exec, Class::Other));
+    let mut x = 19876u32;
+    for i in 0..5000 {
+        let mut s = if i % 2 == 0 { web() } else { datagram() };
+        s.cookie += i;
+        let len = (x >> 8) as usize % 1536 + 1;
+        let mut bytes = Vec::with_capacity(len);
+        for _ in 0..len {
+            x = x.wrapping_mul(1664525).wrapping_add(1013904223);
+            bytes.push((x >> 16) as u8);
+        }
+        if let Some(first) = bytes.first_mut() {
+            *first = if i % 4 == 0 { 22 } else { b'S' };
+        }
+        packet(&mut s, &bytes);
+        wall.sample(&s);
+        while let Some(d) = wall.pop() {
+            assert!(d.level <= Level::Observe);
+            assert!(d.target.is_none());
+        }
+    }
+}
