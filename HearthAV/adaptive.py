@@ -46,6 +46,7 @@ D, H = len(FILE), 5
 MODEL = "baseline-v1.json"
 MODEL_MAC = "baseline-v1.mac"
 KEY_FILE = "baseline-v1.key"
+CHECKPOINT_VERSION = 3
 MAX_MEAN = 0.25
 MAX_VARIANCE = 0.15
 WARM = 128
@@ -188,6 +189,15 @@ def _copy_matrix(matrix):
     return [list(row) for row in matrix]
 
 
+def _checked_matrix(matrix, rows, columns):
+    if (not isinstance(matrix, list) or len(matrix) != rows or any(
+            not isinstance(row, list) or len(row) != columns
+            or any(type(x) not in (float, int) or not -8 <= x <= 8 for x in row)
+            for row in matrix)):
+        raise ValueError("Invalid neural weights")
+    return _copy_matrix(matrix)
+
+
 def _matrices_l2(enc, dec):
     total = 0.0
     for matrix in (enc, dec):
@@ -233,10 +243,9 @@ def _quantile(sorted_vals, q):
 
 
 class _GuardState:
-    """Anti-poisoning & robust calibration runtime state kept outside Model.__dict__
-    so Model's canonical 7-key HMAC-authenticated serialization schema stays unchanged."""
+    """Numeric calibration and drift bounds kept separate from the seven model fields."""
 
-    __slots__ = (
+    SAVED = (
         "loss_window",
         "anchor_frozen",
         "anchor_encoder",
@@ -250,6 +259,7 @@ class _GuardState:
         "drift_clamped_updates",
         "peak_drift_l2",
     )
+    __slots__ = SAVED
 
     def __init__(self):
         self.loss_window = deque(maxlen=ROBUST_WINDOW)
@@ -264,6 +274,55 @@ class _GuardState:
         self.quarantined_updates = 0
         self.drift_clamped_updates = 0
         self.peak_drift_l2 = 0.0
+
+    def snapshot(self, model):
+        # A checkpoint can itself complete the age gate. Freeze at the same
+        # weights and scale the next observation would have used.
+        if model.ready() and not self.anchor_frozen:
+            median, mad, _ = self.robust_stats(model.mean, model.variance)
+            self.freeze_anchor(model.encoder, model.decoder, model.mean, median + 1.4826 * mad)
+        state = {key: getattr(self, key) for key in self.SAVED}
+        state["loss_window"] = list(self.loss_window)
+        return state
+
+    @classmethod
+    def restore(cls, model, state):
+        if type(state) is not dict or state.keys() != set(cls.SAVED):
+            raise ValueError("Invalid calibration schema")
+        guard = cls()
+        losses = state["loss_window"]
+        if (type(losses) is not list or len(losses) > min(model.samples, ROBUST_WINDOW)
+                or any(type(x) is not float or not 0 <= x <= 1 for x in losses)):
+            raise ValueError("Invalid calibration window")
+        guard.loss_window.extend(losses)
+        if state["anchor_frozen"] is not model.ready():
+            raise ValueError("Inconsistent calibration state")
+        guard.anchor_frozen = model.ready()
+        for key, lower, upper in (("anchor_mean", 0, MAX_MEAN),
+                                  ("anchor_scale", MIN_ROBUST_SCALE, 1 + 1.4826),
+                                  ("window_updates", 0, DRIFT_WINDOW_UPDATES - 1),
+                                  ("quarantined_updates", 0, 2**52),
+                                  ("drift_clamped_updates", 0, model.samples),
+                                  ("peak_drift_l2", 0, MAX_ANCHOR_DRIFT_L2)):
+            value = state[key]
+            default = getattr(guard, key)
+            if (type(value) is not type(default) or not lower <= value <= upper
+                    or (not guard.anchor_frozen and key != "quarantined_updates" and value != default)):
+                raise ValueError("Invalid calibration statistics")
+            setattr(guard, key, value)
+        for prefix, limit in (("anchor", MAX_ANCHOR_DRIFT_L2), ("window", MAX_WINDOW_DRIFT_L2)):
+            enc, dec = state[prefix + "_encoder"], state[prefix + "_decoder"]
+            if not guard.anchor_frozen:
+                if enc is not None or dec is not None:
+                    raise ValueError("Unexpected calibration weights")
+                continue
+            enc = _checked_matrix(enc, H, D + 1)
+            dec = _checked_matrix(dec, D, H + 1)
+            if _weights_l2_diff(model.encoder, model.decoder, enc, dec) > limit + 1e-9:
+                raise ValueError("Inconsistent calibration weights")
+            setattr(guard, prefix + "_encoder", enc)
+            setattr(guard, prefix + "_decoder", dec)
+        return guard
 
     def freeze_anchor(self, encoder, decoder, mean, scale):
         self.anchor_encoder = _copy_matrix(encoder)
@@ -312,19 +371,9 @@ class Model:
         if state is not None:
             if type(state) is not dict or state.keys() != vars(self).keys():
                 raise ValueError("Unexpected baseline schema")
-            for k, r, c in (("encoder", H, D + 1), ("decoder", D, H + 1)):
-                m = state[k]
-                if (
-                    not isinstance(m, list)
-                    or len(m) != r
-                    or any(
-                        not isinstance(row, list)
-                        or len(row) != c
-                        or any(type(x) not in (float, int) or not -8 <= x <= 8 for x in row)
-                        for row in m
-                    )
-                ):
-                    raise ValueError("Invalid neural weights")
+            state = state.copy()
+            state["encoder"] = _checked_matrix(state["encoder"], H, D + 1)
+            state["decoder"] = _checked_matrix(state["decoder"], D, H + 1)
             limits = {"samples": 2 ** 52, "alerts": 2 ** 52, "age": 2 ** 52,
                       "mean": MAX_MEAN, "variance": MAX_VARIANCE}
             for k, upper in limits.items():
@@ -496,9 +545,10 @@ class Baseline:
 
         if type(saved) is not dict:
             raise ValueError("Invalid baseline")
+        version = saved.get("version", 1)
         try:
-            if (saved.keys() == {"version", "state", "mac"} and type(saved["version"]) is int
-                    and saved["version"] == 2):
+            if (saved.keys() == {"version", "state", "mac"} and type(version) is int
+                    and version in (2, CHECKPOINT_VERSION)):
                 state, tag = saved["state"], saved["mac"]
             elif saved.keys() == {"file", "process"}:
                 # A pre-integrity baseline has no trustworthy observations.
@@ -513,10 +563,20 @@ class Baseline:
             key = _load_or_create_key(events.STATE)
         except (OSError, UnicodeError) as exc:
             raise ValueError("Baseline integrity verification failed") from exc
-        if not verify_state(state, tag, key):
+        if type(state) is not dict or not verify_state(state, tag, key):
             raise ValueError("Baseline integrity verification failed")
-        profile = cls(state)
-        profile.dirty = "mac" not in saved
+        if version == CHECKPOINT_VERSION:
+            if (state.keys() != {"models", "guards"} or type(state["models"]) is not dict
+                    or type(state["guards"]) is not dict or state["guards"].keys() != {"file", "process"}):
+                raise ValueError("Unexpected calibration payload")
+            profile = cls(state["models"])
+            for kind, model in profile.models.items():
+                _GUARD_STATE[model] = _GuardState.restore(model, state["guards"][kind])
+        else:
+            # An authenticated legacy model has no recoverable loss history.
+            # Anchor once at its saved weights, then migrate on an enabled save.
+            profile = cls(state)
+            profile.dirty = True
         return profile
 
     def __init__(self, state=None):
@@ -606,11 +666,13 @@ class Baseline:
                     m.age += elapsed
                     self.dirty = True
             if self.dirty:
-                payload = {k: vars(m) for k, m in self.models.items()}
+                payload = {"models": {k: vars(m) for k, m in self.models.items()},
+                           "guards": {k: _aux(m).snapshot(m) for k, m in self.models.items()}}
                 key = _load_or_create_key(events.STATE, create=True)
-                # One replace commits both the weights and their authenticator.
+                # Commit calibration, model weights and their authenticator together.
                 # Propagate failures to the monitor and keep the profile dirty.
-                events.save(MODEL, {"version": 2, "state": payload, "mac": sign_state(payload, key)})
+                events.save(MODEL, {"version": CHECKPOINT_VERSION, "state": payload,
+                                    "mac": sign_state(payload, key)})
                 self.dirty = False
 
     def summary(self):
