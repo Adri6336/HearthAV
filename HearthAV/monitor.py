@@ -658,6 +658,19 @@ class Monitor:
             self.resume_after = time.monotonic() + 60
             self.profile.pause(True)
 
+    def start_traps(self):
+        # Only the running monitor provisions files or owns live sockets.
+        if self.deception_enabled:
+            try:
+                self.deception = deception.DeceptionManager(self.emit, sensitivity=self.settings["sensitivity"])
+            except (OSError, ValueError):
+                self.emit("error", "HearthAV", "Intrusion trap monitoring unavailable.")
+
+    def trap_status(self):
+        if self.deception is not None:
+            return self.deception.summary()
+        return {"active": False, "coverage_incomplete": True} if self.deception_enabled else {}
+
     def refresh_learning(self, info, *, periodic=True):
         if periodic:
             try:
@@ -682,6 +695,7 @@ class Monitor:
             self.recheck_until = 0.
         data = self.unified.status
         unhealthy = (self.config_error or self.profile_error or self.integrity.get("valid") is not True
+                      or self.deception_enabled and (self.deception is None or self.deception.coverage_incomplete)
                       or self.managed_gap or self.coverage_errors or self.reset_at is not None or self.xdg_changed
                       or self.lsm_scope is False or self.shield.get("state") in ("stale", "degraded")
                       or self.browser.status.get("gaps") or self.browser.status.get("state") == "partial"
@@ -992,7 +1006,7 @@ class Monitor:
                     scanner_state=self.scanner_state(info) if self.managed_identity else None,
                     learning_paused=self.settings["learn"] and self.profile.paused,
                     baseline=self.profile.summary(), power=self.power, browser=self.browser.status, shield=self.shield,
-                    deception=self.deception.summary() if self.deception is not None else {},
+                    deception=self.trap_status(),
                     request_id=self.worker.request_id, protections=self.settings, config_error=self.config_error,
                     profile_error=self.profile_error, xdg_changed=self.xdg_changed, lsm_scope=self.lsm_scope, **info)
         events.save("status.json", data)
@@ -1019,13 +1033,7 @@ class Monitor:
         full_at = time.monotonic() + 86400
         drained = False
         try:
-            # Only a running monitor should provision files or own live sockets.
-            if self.deception_enabled:
-                try:
-                    self.deception = deception.DeceptionManager(self.emit)
-                    self.deception.set_sensitivity(self.settings["sensitivity"])
-                except (OSError, ValueError):
-                    self.log.emit("error", "HearthAV", "Intrusion trap monitoring unavailable.")
+            self.start_traps()
             while not self.stop:
                 now = time.monotonic()
                 if not self.worker.is_alive() or not self.quick.is_alive():

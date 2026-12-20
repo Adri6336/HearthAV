@@ -279,7 +279,7 @@ def coverage():
         probes = monitor["mapping_probes"]
         result.update({k: count(probes[k]) for k in ("tcp_checks", "tcp_partial", "fd_partial")})
         result.update(updated_at=monitor["updated_at"], pending=count(monitor["pending"]),
-                      watch_errors=count(monitor["watch_errors"]),
+                      watch_errors=count(monitor["watch_errors"]), intrusion_trap_gap=monitor.get("intrusion_trap_gap"),
                       definitions=("unknown" if monitor["definitions_stale"] is None else
                                    "stale" if monitor["definitions_stale"] else "within_age_limit"))
     if Path(__file__).resolve().parent == Path("/usr/lib/hearthav"):

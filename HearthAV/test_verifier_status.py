@@ -96,6 +96,60 @@ class VerifierStatus(unittest.TestCase):
             status["browser"] = dict(state="partial", files=1, gaps=1)
             self.assertEqual(cli["show_status"](), 2)
 
+    def test_intrusion_gap_is_visible_without_changing_response_authority(self):
+        cli = runpy.run_path(str(Path(__file__).with_name("hearthav")))
+        status = self.monitor | dict(active=True, database=1, signatures=1, landlock=4,
+                                      watches=1, startup=1, checked_processes=1, counts={}, baseline={},
+                                      power=dict(economy=False),
+                                      pending=0, coverage_errors=0, last_drained=None)
+        now = self.monitor["updated"]
+        with patch.object(events, "status", return_value=status), \
+             patch.object(guard, "managed_status", return_value=None), \
+             patch.object(audit, "downloads_policy", return_value="ready"), \
+             patch("builtins.print") as output, patch.object(notify, "send", return_value=True) as send:
+            for active in (False, True):
+                status["deception"] = dict(active=active, coverage_incomplete=True)
+                output.reset_mock()
+                self.assertEqual(cli["show_status"](), 2)
+                self.assertIn("Intrusion trap coverage incomplete", str(output.call_args_list))
+                self.assertFalse(notify.issues(self.health, status, now))
+                cursor = {}
+                send.reset_mock()
+                notify.alarms(cursor, self.health, status, now)
+                notify.alarms(cursor, self.health, status, now+1)
+                send.assert_called_once()
+                self.assertEqual(send.call_args.args[:2], (False, "Intrusion trap coverage incomplete"))
+            status["deception"]["coverage_incomplete"] = False
+            self.assertEqual(cli["show_status"](), 0)
+            notify.alarms(cursor, self.health, status, now+2)
+            self.assertNotIn("trap_alert", cursor)
+            status["deception"].update(active=False, major_alert=True, coverage_incomplete=True)
+            self.assertEqual(cli["show_status"](), 2)
+            self.assertIn("CRITICAL", str(output.call_args_list))
+
+    def test_desktop_intrusion_gap_and_major_alert_priority(self):
+        try:
+            import gi
+            gi.require_version("Gtk", "3.0")
+        except (ImportError, ValueError):
+            self.skipTest("GTK 3 bindings unavailable")
+        import desktop
+        window = Mock(closed=False, stopping=False, watch_ready=False)
+        window.watcher.pid = os.getpid()
+        window.safe_list.get_active.return_value = window.limits.get_active.return_value = False
+        window.zone_warning.get_visible.return_value = False
+        status = self.monitor | dict(active=True, signatures=1, pending=0, enumerating=False)
+        with patch.object(desktop.voices, "play") as play:
+            for active in (True, False):
+                status["deception"] = dict(active=active, coverage_incomplete=True)
+                desktop.Window.apply_status(window, (False, False), None, [], status, "portable", False)
+                self.assertIn("incomplete", window.title_line.set_text.call_args.args[0])
+                self.assertIn("Incomplete", window.shield_info.set_text.call_args.args[0])
+                play.assert_not_called()
+            status["deception"]["major_alert"] = True
+            desktop.Window.apply_status(window, (False, False), None, [], status, "pending", False)
+            self.assertIn("Critical", window.title_line.set_text.call_args.args[0])
+
     def test_stopped_worker_with_recent_heartbeat(self):
         self.write()
         status = self.monitor | dict(phase="Scanner stopped")

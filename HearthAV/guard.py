@@ -641,6 +641,16 @@ def managed_lease(generation):
         return False
 
 
+def intrusion_trap_gap(status):
+    """A live report may lack this optional capability. Never use it to grant admission."""
+    traps = status.get("deception")
+    if isinstance(traps, dict):
+        gap = traps.get("coverage_incomplete")
+        if gap is True or (gap is False and traps.get("active") is True):
+            return gap
+    return None
+
+
 def managed_status(status):
     """Join a short independent lease to the caller's live kernel view. Display only."""
     try:

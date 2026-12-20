@@ -157,12 +157,16 @@ def show_status():
     if d["last_drained"]:
         print("Last queue completion", events.format_time(d["last_drained"]))
     decoy = d.get("deception")
-    if isinstance(decoy, dict) and decoy.get("active"):
-        print(f"Intrusion traps · {decoy.get('managed_decoys', 0)} decoys · "
-              f"{decoy.get('armed_cold_files', 0)} dormant files · "
-              f"{decoy.get('zombie_credentials', 0)} retired keys · "
-              f"{decoy.get('active_listeners', 0)} local listeners")
-        if decoy.get("major_alert"):
+    if d["active"] and isinstance(decoy, dict):
+        if decoy.get("active") is True:
+            print(f"Intrusion traps · {decoy.get('managed_decoys', 0)} decoys · "
+                  f"{decoy.get('armed_cold_files', 0)} dormant files · "
+                  f"{decoy.get('zombie_credentials', 0)} retired keys · "
+                  f"{decoy.get('active_listeners', 0)} local listeners")
+        if guard.intrusion_trap_gap(d):
+            print("Intrusion trap coverage incomplete · Check Activity and hearthav decoy status.")
+            boot_ready = False
+        if decoy.get("major_alert") is True:
             print("CRITICAL  Intrusion trap threshold reached. Disconnect from the network, "
                   "run a full scan, and run an offline scan from trusted recovery media.")
             return 2

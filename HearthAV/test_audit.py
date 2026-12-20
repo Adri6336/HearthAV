@@ -104,6 +104,21 @@ class Audit(unittest.TestCase):
         last = self.call("list_events", after_id=6)
         self.assertEqual((last["events"], last["next_after_id"]), ([], 6))
 
+    def test_report_only_live_typed_trap_coverage(self):
+        import investigation
+        now = int(time.time())
+        data = dict(pid=17, updated=now, pending=0, coverage_errors=0)
+        for extra, gap, expected in (({}, True, True), ({}, False, False), ({}, "false", None),
+                                     ({"pid": 0}, True, None), ({"updated": now-60}, False, None)):
+            traps = dict(coverage_incomplete=gap, active=True, path=str(self.subject))
+            events.save("status.json", dict(data | extra, deception=traps))
+            monitor = a.heartbeat()
+            self.assertIs(monitor["intrusion_trap_gap"], expected)
+            self.assertNotIn(str(self.subject), str(monitor))
+            self.assertIs(investigation.coverage()["intrusion_trap_gap"], expected)
+        events.save("status.json", data)
+        self.assertIsNone(a.heartbeat()["intrusion_trap_gap"])
+
     def test_filters(self):
         out = self.call("list_events", levels=["review", "match"], sha256=self.sha.upper())
         self.assertEqual([e["id"] for e in out["events"]], [1,3])

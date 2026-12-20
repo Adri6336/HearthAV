@@ -123,7 +123,14 @@ def alarms(cursor, health, status, now):
                        "Verify the installation before trusting the scanner.")
             if send(True, title, message):
                 cursor.update(incident=incident, title=title, alert=now)
+    elif not loading and guard.intrusion_trap_gap(status):
+        # Advisory only. This does not change the authority to verify or act on a file.
+        if ("trap_alert" not in cursor or not 0 <= now-number(cursor, "trap_alert") < INTERVAL):
+            if send(False, "Intrusion trap coverage incomplete",
+                    "Check Activity and the intrusion trap report in Advanced. File scanning is separate."):
+                cursor["trap_alert"] = now
     elif not loading:
+        cursor.pop("trap_alert", None)
         previous = cursor.pop("title", None)
         if previous and status.get("engine") and guard.readiness(health) == "ready":
             if previous == "Check signature updates":

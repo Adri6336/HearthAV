@@ -578,7 +578,7 @@ class Window(Gtk.Window):
             title = f"Review queue   ·   Showing {len(rows)} of {view['group_count']}"
             self.case_table.get_accessible().set_name("Review queue. Press Enter to inspect the selected event.")
         risk = ("Check coverage" if status["heartbeat"] != "recent" or status.get("definitions") != "within_age_limit"
-                or status.get("watch_errors") or status.get("browser_gaps")
+                or status.get("watch_errors") or status.get("browser_gaps") or status.get("intrusion_trap_gap")
                 or status.get("browser_pass_completed") is False or status["guard"] != "ready" or status["inventory"] != "passed"
                 or status.get("shield") in ("stale", "degraded") else "Local history consistent")
         if status["heartbeat"] != "recent":
@@ -1717,6 +1717,7 @@ class Window(Gtk.Window):
             title = "Stopping background checks…" if self.stopping else "Starting background checks…"
             advice = "You can still run a scan."
         quiet = False
+        trap_gap = guard.intrusion_trap_gap(d)
         if d["active"]:
             scope = "HearthAV is checking common folders for changes."
             advice = ("Closing this window stops background checks." if self.watcher else
@@ -1742,6 +1743,9 @@ class Window(Gtk.Window):
                   or d.get("browser", {}).get("state") == "partial" or d.get("browser", {}).get("gaps")):
                 title = "Some checks couldn’t finish"
                 advice = "Review Activity for errors. Advanced shows which checks are available."
+            elif trap_gap:
+                title = "Intrusion trap coverage incomplete"
+                advice = "File scanning continues. Check Activity and open Advanced for details."
             else:
                 title = (
                     "Checking files in the background"
@@ -1780,7 +1784,8 @@ class Window(Gtk.Window):
             advice = "Open Activity to review the warning and quarantine the file if needed."
             network_hint = None
         decoy = d.get("deception")
-        if d["active"] and isinstance(decoy, dict) and decoy.get("major_alert") is True:
+        major = d["active"] and isinstance(decoy, dict) and decoy.get("major_alert") is True
+        if major:
             title, quiet = "Critical · Intrusion traps triggered", False
             scope = "Statistical intrusion threshold exceeded across active deception traps."
             advice = ("Disconnect from the network immediately, run a full scan, and run an "
@@ -1796,7 +1801,7 @@ class Window(Gtk.Window):
             scope = "HearthAV could not verify its own protection."
             advice = "Keep unfamiliar files closed and ask your administrator to check the boot guard."
             network_hint = None
-        elif boot == "pending" and not hit and d.get("audit", {}).get("valid") is not False:
+        elif boot == "pending" and not hit and not major and d.get("audit", {}).get("valid") is not False:
             title, quiet = "Checking startup services", False
             advice = "Wait for these checks to finish before relying on protection."
             network_hint = None
@@ -1812,7 +1817,7 @@ class Window(Gtk.Window):
                                 and d.get("audit", {}).get("valid") is not False))
         watching = (self.watcher and not self.stopping and d.get("active")
                     and d.get("pid") == self.watcher.pid and d.get("phase") == "Monitoring")
-        if (watching and not self.watch_ready and d.get("engine")
+        if (watching and not self.watch_ready and d.get("engine") and not trap_gap and not major
                 and current_definitions(d.get("db_time"))):
             self.watch_ready = True
             voices.play("activate")
@@ -1913,9 +1918,8 @@ class Window(Gtk.Window):
             lines.append("Kernel behavior alerts    " + d["kernel_alerts"].capitalize())
         if d["active"] and d.get("kernel_denials") in ("connected", "unavailable"):
             lines.append("Kernel denial counters    " + d["kernel_denials"].capitalize())
-        decoy = d.get("deception")
-        if d["active"] and isinstance(decoy, dict) and decoy.get("active"):
-            state = "MAJOR ALERT" if decoy.get("major_alert") else "Active"
+        if d["active"] and isinstance(decoy, dict) and (decoy.get("active") or trap_gap or major):
+            state = "MAJOR ALERT" if major else "Incomplete" if trap_gap else "Active"
             lines.append(
                 f"Intrusion traps    {state}    ·    {decoy.get('managed_decoys', 0)} decoys    ·    "
                 f"{decoy.get('armed_cold_files', 0)} dormant files    ·    "

@@ -128,6 +128,7 @@ def heartbeat(*, health=None):
                 or files and (net["mode"] != "lsm" or net.get("partial") is not False)):
             files = None
         return {"heartbeat": current, "updated_at": utc(data["updated"]),
+                "intrusion_trap_gap": guard.intrusion_trap_gap(data) if current == "recent" else None,
                 "background_signatures": "on_demand" if data.get("on_demand") is True else "standard",
                 "kernel_mode": net.get("mode") if net.get("mode") in core_alerts.MODES else None,
                 "kernel_file_policy": files,

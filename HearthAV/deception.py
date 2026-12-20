@@ -1762,20 +1762,29 @@ class DeceptionManager:
         self._poll_active_sockets(now, deadline)
         self.refresh_cold_pool(now)
 
-    def summary(self) -> dict:
-        """Privacy-safe status summary for status.json, CLI, and GUI (zero paths/secrets)."""
-        dec = self.engine.last_decision
+    def _listener_status(self) -> dict:
         protocols = {"tcp": "disabled", "unix": "disabled"}
         if self.listeners_requested:
             protocols["tcp"] = ("unsupported" if self.boot_service else
                                 "active" if self.tcp_sock is not None else "unavailable")
             protocols["unix"] = "active" if self.unix_sock is not None else "unavailable"
+        return protocols
+
+    @property
+    def coverage_incomplete(self) -> bool:
+        """Do not require unsupported boot listeners or count missing optional attribution as loss."""
+        return (self.watch_gap or bool(self.event_overflows) or not self.listener_config_current
+                or "unavailable" in self._listener_status().values())
+
+    def summary(self) -> dict:
+        """Privacy-safe status summary for status.json, CLI, and GUI (zero paths/secrets)."""
+        dec = self.engine.last_decision
+        protocols = self._listener_status()
         listeners = sum(state == "active" for state in protocols.values())
         roles = [meta["role"] for meta in self.wd_map.values()]
         return {
             "active": bool(self.wd_map or listeners),
-            "coverage_incomplete": (self.watch_gap or bool(self.event_overflows)
-                                    or "unavailable" in protocols.values() or not self.listener_config_current),
+            "coverage_incomplete": self.coverage_incomplete,
             "event_overflows": self.event_overflows,
             "attribution_timeouts": self.attribution_timeouts,
             "configured_decoys": len(self.manifest["decoys"]),
