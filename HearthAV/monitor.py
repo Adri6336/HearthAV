@@ -661,6 +661,7 @@ class Monitor:
         self.last_full = 0
         self.process_count = 0
         self.process_at = self.extra_at = 0
+        self.last_scheduled_process = None
         self.xdg_changed = False
         self.lsm_scope = None
         self.reset_at = None
@@ -801,7 +802,8 @@ class Monitor:
             self.settings = settings
         self.config_error = settings is None
         p = self.settings
-        self.power = preferences.schedule(p, preferences.battery())
+        discharging = p["energy"] == "adaptive" and preferences.battery()
+        self.power = preferences.schedule(p, discharging)
         self.worker.configure(p, self.power["economy"])
         self.burst.threshold = p["burst_count"]
         self.startup.developer = p["developer_watch"] and self.startup.roots == bh.STARTUP
@@ -818,6 +820,12 @@ class Monitor:
                 self.log.emit("error", "Desktop folders", "Desktop folder locations changed. Check monitor coverage.")
             self.xdg_changed = changed
         if self.processes:
+            if not p["watch_processes"]:
+                self.process_count = self.process_at = 0
+            elif self.last_scheduled_process is not None:
+                # Resume faster checks from the last scheduled sample.
+                # Keep any earlier deadline and leave extra passes independent.
+                self.process_at = min(self.process_at, self.last_scheduled_process + self.power["interval"])
             if not p["watch_processes"] or not p["inspect_maps"]:
                 self.processes.pending.clear()
             self.processes.batch = self.power["mappings"] if p["inspect_maps"] else 0
@@ -839,6 +847,7 @@ class Monitor:
             return
         self.quick.urgent.clear()
         if scheduled:
+            self.last_scheduled_process = now
             self.process_at = now + self.power["interval"]
         else:
             # A file storm must neither starve periodic sampling nor cause a busy loop.
