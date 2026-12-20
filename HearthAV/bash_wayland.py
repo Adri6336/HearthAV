@@ -167,6 +167,7 @@ class Clipboard(Connection):
         self.sources = {}
         self.transfers = set()
         self.current = self.reader = self.pending = self.watch = None
+        self.late_marker = None
         self.next_id = DEVICE + 1
         self.reusable = []
         self.initial = True
@@ -200,7 +201,8 @@ class Clipboard(Connection):
         if self.watch:
             GLib.source_remove(self.watch)
             self.watch = None
-        self.pending = None
+        self.revoke()
+        self.late_marker = None
         self.sources.clear()
         for transfer in list(self.transfers):
             transfer.close()
@@ -262,15 +264,19 @@ class Clipboard(Connection):
             self.reader.close()
         if self.initial:
             return
-        if self.pending and self.pending[1] in self.offers.get(ident, ()):
+        late, self.late_marker = self.late_marker, None
+        offered = self.offers.get(ident, ())
+        if late and late in offered:
+            return  # A delayed echo after a timeout is still our own write.
+        if self.pending and self.pending[1] in offered:
             self.confirm(True)
         else:
-            self.pending = None
+            self.revoke()
             self.changed()
 
     def read(self, private, done):
         if self.pending:
-            self.pending[3].append(lambda: self.read(private, done))
+            self.pending = (*self.pending[:4], (private, done))
             return
         types = self.offers.get(self.current, ())
         if any(t.lower() in private for t in types):
@@ -287,7 +293,10 @@ class Clipboard(Connection):
             if self.watch:
                 done(value)
 
-        r, w = os.pipe2(os.O_CLOEXEC)
+        try:
+            r, w = os.pipe2(os.O_CLOEXEC)
+        except OSError:
+            return done(None)
         try:
             self.send(self.current, 0, string(mime), w)
         except OSError:
@@ -303,20 +312,38 @@ class Clipboard(Connection):
         # type confirms ownership. An unrelated copy revokes the decision.
         source, sync = self.allocate(), self.allocate()
         marker = "application/x-hearthav-" + secrets.token_hex(16)
-        self.pending = sync, marker, done, []
-        self.sources[source] = text.encode()
+        self.revoke()
+        timer = GLib.timeout_add(2500, self.confirm, False, True)
+        self.pending = sync, marker, done, timer, None
         try:
             self.send(MANAGER, 0, uint(source))
             for mime in (*TEXT, marker):
                 self.send(source, 0, string(mime))
             self.send(DEVICE, 0, uint(source))
+            self.sources[source] = text.encode()
             self.send(DISPLAY, 0, uint(sync))
         except OSError:
+            if source in self.sources:
+                self.late_marker = marker
             self.confirm(False)
 
-    def confirm(self, ok):
-        _, _, done, waiting = self.pending
-        self.pending = None
+    def revoke(self):
+        if self.pending:
+            GLib.source_remove(self.pending[3])
+            self.pending = None
+
+    def confirm(self, ok, expired=False):
+        _, marker, done, _, waiting = self.pending
+        if expired:
+            self.late_marker = marker
+            self.pending = None
+        else:
+            self.revoke()
         done(ok)
-        for callback in waiting:
-            callback()
+        if waiting:
+            private, callback = waiting
+            if expired:
+                callback(None)
+            else:
+                self.read(private, callback)
+        return False

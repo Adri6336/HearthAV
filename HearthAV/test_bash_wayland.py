@@ -130,6 +130,65 @@ class DataControl(unittest.TestCase):
         stale.assert_not_called()
         self.assertIsNone(clip.pending)
 
+    def test_unconfirmed_write_expires_without_replaying_a_late_selection(self):
+        clip = self.start()
+        done, old, current = Mock(), Mock(), Mock()
+        with patch.object(GLib, "timeout_add", return_value=42) as timer:
+            clip.write("pwd", done)
+            sync, marker, *_ = clip.pending
+            clip.read(set(), old)
+            clip.read(set(), current)
+            delay, expire, *args = timer.call_args.args
+            self.assertEqual(delay, 2500)
+            self.assertFalse(expire(*args))
+        self.assertIsNone(clip.pending)
+        done.assert_called_once_with(False)
+        old.assert_not_called()
+        current.assert_called_once_with(None)
+        self.offer(clip, 103, ("text/plain", marker))
+        clip.event(sync, 0, uint(2))
+        self.changed.assert_not_called()
+        self.offer(clip, 104)
+        self.changed.assert_called_once_with()
+
+    def test_replacement_and_close_revoke_outstanding_confirmations(self):
+        clip = self.start(wl.MANAGERS[1])
+        stale, waiting = Mock(), Mock()
+        with patch.object(GLib, "source_remove", wraps=GLib.source_remove) as remove:
+            clip.write("", stale)
+            first = clip.pending[3]
+            clip.read(set(), waiting)
+            self.offer(clip)
+            remove.assert_any_call(first)
+            clip.write("", stale)
+            second = clip.pending[3]
+            clip.read(set(), waiting)
+            clip.close()
+            remove.assert_any_call(second)
+        self.assertIsNone(clip.pending)
+        stale.assert_not_called()
+        waiting.assert_not_called()
+
+    def test_rejected_sends_and_failed_pipe_recover_without_retaining_text(self):
+        clip = self.start()
+        self.offer(clip)
+        with patch.object(clip, "send", side_effect=OSError("unavailable")):
+            for _ in range(10):
+                done = Mock()
+                clip.write("Blue label", done)
+                done.assert_called_once_with(False)
+                self.assertIsNone(clip.pending)
+        self.assertFalse(clip.sources)
+        with patch.object(wl.os, "pipe2", side_effect=OSError("unavailable")):
+            done = Mock()
+            clip.read(set(), done)
+            done.assert_called_once_with(None)
+        self.assertFalse(clip.transfers)
+        recovered = Mock()
+        clip.read(set(), recovered)
+        self.drain(clip)
+        recovered.assert_called_once_with("ls -la\n")
+
     def test_disable_revokes_read_and_closes_pipe(self):
         clip = self.start()
         self.offer(clip)
