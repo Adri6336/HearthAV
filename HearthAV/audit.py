@@ -18,7 +18,7 @@ import preservation
 import decisions
 import ledger
 import guard
-from alert_rules import SIGNALS, classify
+from alert_rules import DESCRIPTIONS, SIGNALS, classify
 import core_alerts
 
 VERSION = "1.5"
@@ -110,7 +110,47 @@ def verifier_status(data, health):
     return "unconfirmed"
 
 
+def _object(value):
+    return value if isinstance(value, dict) else {}
+
+
+def _flag(value):
+    return value if type(value) is bool else None
+
+
+def _counter(value):
+    return value if type(value) is int and 0 <= value <= MAX_ID else None
+
+
+SHIELD_COUNTERS = ("blocked", "system_changes", "overflows", "directories", "watches", "gaps")
+
+
+def service_checks():
+    """Collect optional system observations independently of the findings journal."""
+    def observe(probe):
+        try:
+            return _object(probe())
+        except (OSError, TypeError, ValueError, KeyError, AttributeError, OverflowError, RecursionError):
+            return {}
+
+    health = observe(guard.health)
+    package = observe(guard.verify)
+    shield = observe(guard.shield_status)
+    state = shield.get("state")
+    if state in ("off", "stale"):
+        # The service supplies placeholder zeros in the absence of observations.
+        shield = dict.fromkeys(SHIELD_COUNTERS) | {"state": state}
+    elif (state not in ("active", "degraded")
+          or any(_counter(shield.get(k)) is None for k in SHIELD_COUNTERS)):
+        shield = None
+    else:
+        shield = {"state": state, **{k: shield[k] for k in SHIELD_COUNTERS}}
+    return (health if type(health.get("healthy")) is bool else None,
+            package if type(package.get("ok")) is bool else None, shield)
+
+
 def heartbeat(*, health=None):
+    """Separate the last reported findings from current scanner observations."""
     path = STATE / "status.json"
     try:
         private(path)
@@ -118,48 +158,89 @@ def heartbeat(*, health=None):
         if not isinstance(data, dict) or not guard.monitor_pid(data.get("pid"), allow_stopped=True):
             return {"heartbeat": "unavailable"}
         recent = guard.fresh(data, "updated", 30, time.time())
-        current = "stopped" if not data.get("pid") else "recent" if recent else "stale"
-        engine = str(data.get("engine", ""))
-        net = data.get("unified")
-        # Historical desktop observations are not live evidence of protection.
-        if current != "recent" or not isinstance(net, dict):
-            net = {}
-        files = net.get("file_policy")
-        if (type(files) is not bool or net.get("mode") not in core_alerts.MODES
-                or files and (net["mode"] != "lsm" or net.get("partial") is not False)):
-            files = None
-        return {"heartbeat": current, "updated_at": utc(data["updated"]),
-                "intrusion_trap_gap": guard.intrusion_trap_gap(data) if current == "recent" else None,
-                "background_signatures": "on_demand" if data.get("on_demand") is True else "standard",
-                "kernel_mode": net.get("mode") if net.get("mode") in core_alerts.MODES else None,
-                "kernel_file_policy": files,
-                "firewall_profile": net.get("profile") if net.get("profile") in core_alerts.PROFILES else None,
-                "firewall_pending": net.get("pending") if type(net.get("pending")) is bool else None,
-                "quarantine_verifier": verifier_status(data, health) if health is not None else None,
-                "engine": engine if re.fullmatch(r"\d+(?:\.\d+){1,3}", engine) else None,
-                "database": int(data["database"]) if data.get("database") else None,
-                "definitions_stale": not current_definitions(data.get("db_time")) if engine else None,
-                "pending": int(data["pending"]), "watch_errors": int(data["coverage_errors"]),
-                "folder_locations_changed": data.get("xdg_changed") is True,
-                "settings_unverified": data.get("config_error") is True,
-                "learning_paused": data.get("learning_paused") is True,
-                "event_losses": int(data.get("event_losses", 0)),
-                "unknown_inspections": int(data.get("counts", {}).get("unknown", 0)),
-                "learning": {k: {j: int(data.get("baseline",{}).get(k,{}).get(j,0))
-                                 for j in ("samples","alerts","ready","seconds")} for k in ("file","process")},
-                "protections": {k:data.get("protections",{}).get(k) is True
-                                for k in ("learn","watch_processes","inspect_maps","developer_watch",
-                                          "browser_watch","deep_review","auto_quarantine","pause_process")},
-                "browser": {k: int(data.get("browser", {}).get(k, 0)) for k in ("files","gaps","completed")},
-                "economy": data.get("power",{}).get("economy") is True,
-                "mapping_probes": {k: int(data.get("mappings", {}).get(k, 0))
-                                   for k in ("inspected", "unavailable", "partial", "tcp_checks",
-                                             "tcp_partial", "tcp_correlated", "fd_partial",
-                                             "credential_then_tcp", "mapping_then_tcp", "followups",
-                                             "rapid_checks", "rapid_probed", "rapid_alerts", "rapid_partial")},
-                "enumerating": bool(data.get("enumerating"))}
+        current = "stopped" if not data["pid"] else "recent" if recent else "stale"
+        updated = utc(data["updated"])
     except (AttributeError, OSError, KeyError, TypeError, ValueError, OverflowError, RecursionError, AuditError):
         return {"heartbeat": "unavailable"}
+
+    traps = _object(data.get("deception"))
+    counts = _object(data.get("counts"))
+    result = {"heartbeat": current, "updated_at": updated,
+              "recorded_major_alert": _flag(traps.get("major_alert")),
+              "recorded_major_count": _counter(traps.get("major_count")),
+              "recorded_matches": _counter(counts.get("match"))}
+    # Keep observations from an older session visible, but never reuse its
+    # settings, engine, kernel policy or counters as current measurements.
+    live = data if current == "recent" else {}
+    engine = live.get("engine")
+    database = _counter(live.get("database"))
+    phase = live.get("phase")
+    managed = live.get("scanner_state")
+    if current != "recent":
+        scanner = current
+    elif phase == "Loading signatures":
+        scanner = "loading"
+    elif phase in ("Scanner stopped", "Stopped"):
+        scanner = "stopped"
+    elif phase != "Monitoring":
+        scanner = "unknown"
+    elif live.get("on_demand") is True or managed == "on_demand":
+        scanner = "on_demand"
+    elif (managed == "engine" or not isinstance(engine, str) or len(engine) > 64
+          or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}", engine)
+          or not database or not _counter(live.get("signatures"))):
+        scanner = "unavailable"
+    else:
+        scanner = "monitoring"
+    running = scanner == "monitoring"
+    stamp = live.get("db_time")
+    stale = None
+    if running and type(stamp) in (int, float) and 0 < stamp < 2**63:
+        stale = managed == "definitions" or not current_definitions(stamp)
+
+    net = _object(live.get("unified"))
+    mode = net.get("mode")
+    profile = net.get("profile")
+    if not isinstance(mode, str) or mode not in core_alerts.MODES:
+        mode = None
+    files = _flag(net.get("file_policy"))
+    if not mode or (files and (mode != "lsm" or net.get("partial") is not False)):
+        files = None
+    protections = _object(live.get("protections"))
+    baseline = _object(live.get("baseline"))
+    mappings = _object(live.get("mappings"))
+    browser = _object(live.get("browser"))
+    result.update({
+        "scanner": scanner,
+        "intrusion_trap_gap": guard.intrusion_trap_gap(live),
+        "background_signatures": "standard" if running else "on_demand" if scanner == "on_demand" else None,
+        "kernel_mode": mode, "kernel_file_policy": files,
+        "firewall_profile": profile if isinstance(profile, str) and profile in core_alerts.PROFILES else None,
+        "firewall_pending": _flag(net.get("pending")),
+        "quarantine_verifier": verifier_status(live, health) if health is not None and running else None,
+        "engine": engine if running else None, "database": database if running else None,
+        "definitions_stale": stale, "pending": _counter(live.get("pending")),
+        "watch_errors": _counter(live.get("coverage_errors")),
+        "folder_locations_changed": _flag(live.get("xdg_changed")),
+        "settings_unverified": _flag(live.get("config_error")),
+        "learning_paused": _flag(live.get("learning_paused")),
+        "event_losses": _counter(live.get("event_losses")),
+        "unknown_inspections": _counter(_object(live.get("counts")).get("unknown")),
+        "learning": {k: {j: (_flag if j == "ready" else _counter)(_object(baseline.get(k)).get(j))
+                         for j in ("samples", "alerts", "ready", "seconds")} for k in ("file", "process")},
+        "protections": {k: _flag(protections.get(k))
+                        for k in ("learn", "watch_processes", "inspect_maps", "developer_watch",
+                                  "browser_watch", "deep_review", "auto_quarantine", "pause_process")},
+        "browser": {k: _counter(browser.get(k)) for k in ("files", "gaps", "completed")},
+        "economy": _flag(_object(live.get("power")).get("economy")),
+        "mapping_probes": {k: _counter(mappings.get(k))
+                           for k in ("inspected", "unavailable", "partial", "tcp_checks",
+                                     "tcp_partial", "tcp_correlated", "fd_partial",
+                                     "credential_then_tcp", "mapping_then_tcp", "followups",
+                                     "rapid_checks", "rapid_probed", "rapid_alerts", "rapid_partial")},
+        "enumerating": _flag(live.get("enumerating")),
+    })
+    return result
 
 
 def _local_mounts():
@@ -278,6 +359,10 @@ def record(row, details):
         raise ValueError("invalid event")
     rule_id = row["rule_id"] if "rule_id" in row.keys() else None
     kind, rule, reason, pid = classify(level, row["reason"], details=details, rule_id=rule_id)
+    # Legacy trap labels remain recognized. Expose their original wording
+    # only in the explicitly requested local detail fields.
+    if rule.startswith("deception.") and rule in DESCRIPTIONS:
+        reason = DESCRIPTIONS[rule]
     raw = row["path"]
     sha = row["sha"] or ""
     item = {"id": int(row["id"]), "at": utc(row["at"]), "level": level, "kind": kind,
@@ -291,13 +376,29 @@ def record(row, details):
     return item
 
 
+def level_guidance(item):
+    if item["level"] == "match" and item["kind"] != "signature":
+        return ("Review the high-priority alert and related activity locally. "
+                "Keep any associated files closed until the trigger is understood.")
+    return GUIDE[item["level"]]
+
+
+def columns(db, table):
+    """Inspect older journal layouts without running migrations from a reader."""
+    return {row[0] for row in db.execute("SELECT name FROM pragma_table_info(?)", (table,))}
+
+
+def has_approvals(db):
+    return "safety_key" in columns(db, "events") and {"key", "event_id"} <= columns(db, "approvals")
+
+
 def event_decision(db, row):
     key = row["safety_key"] if "safety_key" in row.keys() else None
     rule_id = row["rule_id"] if "rule_id" in row.keys() else None
     return decisions.state(db, row["id"], key, row["level"], rule_id)
 
 
-def related(db, row, item):
+def related(db, row, item, *, decisions_available=True):
     # Correlate evidence without implying identical paths prove identical bytes.
     # PIDs are reusable, so only group observations in the same short window.
     if item["pid"] is not None:
@@ -317,7 +418,7 @@ def related(db, row, item):
     for other in rows[:20]:
         compact = record(other, False)
         ref = {k: compact[k] for k in ("id", "at", "level", "rule_id", "subject_ref")}
-        ref["marked_safe"] = event_decision(db, other)["marked_safe"]
+        ref["marked_safe"] = event_decision(db, other)["marked_safe"] if decisions_available else None
         refs.append(ref)
     return {"basis": basis, "events": refs, "truncated": len(rows) > 20}
 
@@ -444,7 +545,7 @@ def kernel_guidance(rule):
 
 
 def query(db, tool, args, details):
-    floor, last = db.execute("SELECT min(id), max(id) FROM events").fetchone()
+    floor, last, retained = db.execute("SELECT min(id), max(id), count(*) FROM events").fetchone()
     last = last or 0
     result = {"api_version": VERSION, "as_of": utc(time.time()), "first_available_id": floor,
               "latest_id": last, "local_details_included": details, "handling": NOTICE}
@@ -454,24 +555,34 @@ def query(db, tool, args, details):
         result.update(investigation.snapshot(db, args))
         return result
     if tool == "hearthav_activity":
-        result.update(ledger.page(db, args.get("after_id", 0), args.get("limit", 20)))
+        cursor = args.get("after_id", 0)
+        if cursor and cursor > db.execute("SELECT coalesce(max(seq),0) FROM activity").fetchone()[0]:
+            raise AuditError("cursor_ahead", "Cursor exceeds the latest retained activity sequence.")
+        result.update(ledger.page(db, cursor, args.get("limit", 20)))
+        # Even if verification failed, a hole in the returned sequence is observable.
+        if any(row["sequence"] != cursor + step for step, row in enumerate(result["activity"], 1)):
+            result["history_gap"] = True
         return result
-    upgraded = any(r[1] == "safety_key" for r in db.execute("PRAGMA table_info(events)"))
+    upgraded = result["approvals_available"] = has_approvals(db)
     if tool == "hearthav_get_event":
         row = db.execute("SELECT * FROM events WHERE id=?", (args["id"],)).fetchone()
         if row is None:
             raise AuditError("not_found", "Event not found. It may have expired.")
         event = record(row, details)
-        guidance = GUIDE[event["level"]]
+        guidance = level_guidance(event)
         if event["kind"] == "process":
             guidance = ("Check expected activity at this timestamp. Multiple rules may describe the same "
                         "process. Its command line was not retained and PIDs can be reused.")
         elif event["kind"] == "bulk_activity":
             guidance = "Ask whether a bulk edit, copy or sync was expected at the recorded time."
-        status = event_decision(db, row)
+        available = (upgraded and {"marked", "actor", "repeats", "last_seen"} <= columns(db, "approvals")
+                     and {"seq", "key", "event_id", "at", "action", "actor", "repeats"} <= columns(db, "decision_history"))
+        status = (event_decision(db, row) if available else
+                  {"scope": None, "marked_safe": None, "mcp_mark_eligible": False})
         event["marked_safe"] = status["marked_safe"]
-        changes = decisions.trail(db, row["safety_key"]) if upgraded else []
-        result.update(event=event, related=related(db, row, event),
+        changes = decisions.trail(db, row["safety_key"]) if available else []
+        result.update(event=event, related=related(db, row, event, decisions_available=available),
+                      decision_history_available=available,
                       review_guidance=kernel_guidance(event["rule_id"]) or guidance,
                       decision=status, decision_history=changes)
         return result
@@ -485,9 +596,10 @@ def query(db, tool, args, details):
     conditions = ["id > ?", "id <= ?"]
     values = [after, through]
     result["safe_only"] = args.get("safe_only", False)
+    result["approval_integrity"] = ledger.verify(db)["valid"] if upgraded else None
     if result["safe_only"]:
         conditions.append("id IN (SELECT event_id FROM approvals)" if upgraded else "0")
-    elif upgraded and ledger.verify(db)["valid"]:
+    elif result["approval_integrity"]:
         conditions.append("NOT EXISTS (SELECT 1 FROM approvals WHERE key=events.safety_key)")
     if "levels" in args:
         conditions.append("level IN ("+",".join("?" for _ in args["levels"])+")")
@@ -499,14 +611,26 @@ def query(db, tool, args, details):
         conditions.append("at >= ?")
         values.append(int(dt.datetime.fromisoformat(args["since"][:-1]+"+00:00").timestamp()))
     where = " WHERE " + " AND ".join(conditions)
-    result.update(through_id=through, history_gap=bool(floor and after+1 < floor))
+    # An approved early finding can survive expiry of later rows. Check the
+    # requested ID interval before filters so omitted levels never look lost.
+    gap = bool(after < through and floor and after + 1 < floor)
+    if not gap and after < through and last - floor + 1 != retained:
+        available = db.execute("SELECT count(*) FROM events WHERE id > ? AND id <= ?", (after, through)).fetchone()[0]
+        gap = available != through - after
+    result.update(through_id=through, history_gap=gap)
     if tool == "hearthav_summary":
         counts = {k: 0 for k in LEVELS}
-        for name, n in db.execute("SELECT level,count(*) FROM events"+where+" GROUP BY level", values):
+        gaps = 0
+        # A partial inspection can have both a finding and a coverage gap.
+        sql = ("SELECT level,count(*),sum(CASE WHEN level IN ('limit','error') "
+               "OR instr(reason,' / incomplete: ') > 0 THEN 1 ELSE 0 END) "
+               "FROM events" + where + " GROUP BY level")
+        for name, n, incomplete in db.execute(sql, values):
             if name not in counts:
                 raise ValueError("unknown level")
             counts[name] = n
-        result.update(counts=counts, total=sum(counts.values()), monitor=heartbeat(),
+            gaps += incomplete
+        result.update(counts=counts, total=sum(counts.values()), coverage_gaps=gaps, monitor=heartbeat(),
                       counting="Retained journal rows. Identical findings can be merged for 24 hours.")
     else:
         size = args.get("limit", 20)
@@ -514,7 +638,7 @@ def query(db, tool, args, details):
         page = []
         for row in rows[:size]:
             item = record(row, details)
-            item["marked_safe"] = result["safe_only"]
+            item["marked_safe"] = result["safe_only"] if result["approval_integrity"] else None
             page.append(item)
         more = len(rows) > size
         result.update(events=page, has_more=more, next_after_id=page[-1]["id"] if more else through)
@@ -531,12 +655,11 @@ def invoke(tool, arguments, details=False, *, writer=None):
         except (OSError, ValueError, sqlite3.Error, AuditError):
             check = {"valid": False, "issue": "history_unavailable"}
         location, policy = _downloads_snapshot()
-        health = guard.health() if installed else None
+        health, package, shield = service_checks() if installed else (None, None, None)
         public = {k: v for k, v in health.items() if k not in ("boot_id", "monotonic")} if health else health
         return dict(api_version=VERSION, as_of=utc(time.time()), handling=NOTICE,
                     installation="system" if installed else "source", monitor=heartbeat(health=health),
-                    guard=public, package=guard.verify() if installed else None,
-                    shield=guard.shield_status() if installed else None, activity=check,
+                    guard=public, package=package, shield=shield, activity=check,
                     downloads_mount=location, downloads_policy=policy)
     try:
         if tool in WRITES:
@@ -568,7 +691,7 @@ def integer(description, minimum=0, maximum=MAX_ID):
 FILTERS = {
     "safe_only": {"type": "boolean", "description": "Only approved detections, one per decision. Default false hides them."},
     "after_id": integer("Exclusive cursor. Omit to start at the earliest retained event."),
-    "through_id": integer("Inclusive snapshot end. Keep fixed when paging, then omit when polling again."),
+    "through_id": integer("Inclusive upper ID. Keep fixed when paging. Retention and approvals may change."),
     "levels": {"type": "array", "items": {"type": "string", "enum": list(LEVELS)},
                "minItems": 1, "maxItems": len(LEVELS), "uniqueItems": True,
                "description": "Omit for all levels. Include limit and error for coverage gaps."},
