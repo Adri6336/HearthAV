@@ -130,3 +130,116 @@ in the largest library, was 11 exposed tasks against 4.39 expected
 the probability of drawing every visited document from the unmonitored
 set agreed with the expected counts to output rounding. Keep all draws.
 No changes to code, parameters or endpoints before opening holdout.
+
+## Held-out findings
+
+**Under the chosen workload mix, 1,265 of 3,840 tasks (32.94%) requested
+a major alert.** The three settings agreed on every task's binary outcome.
+The [holdout](../benchmarks/hearth-specificity-holdout.jsonl) used the
+frozen code from `399227f`. Each row below contains 160 independent draws
+at each of three library sizes, totaling 480 tasks per type. Results are
+per sensitivity, with no pooling across settings. No threshold was fitted.
+
+| Task | Exposed | With a major request | Total requests |
+| --- | ---: | ---: | ---: |
+| Reference lookup | 23 | 0 | 0 |
+| Album browsing | 250 | 80 | 80 |
+| Project comparison | 184 | 57 | 63 |
+| Workday lookups | 197 | 1 | 1 |
+| Sync inventory | 242 | 123 | 123 |
+| Scheduled catalog | 480 | 474 | 481 |
+| Archive verification | 480 | 480 | 865 |
+| Periodic organizer | 157 | 50 | 70 |
+| **Total** | **2,013** | **1,265** | **1,683** |
+
+**S1. Exposure and repeated requests.** Of the 3,840 tasks, 1,827
+delivered zero records. Among the 2,013 with at least one, 62.84%
+requested a major alert. The simulation's all-task error bound is ±2.19
+percentage points for one fixed setting. There were 27,763 input records
+and 418 requests beyond the first per affected task. A separate balanced
+replay counted `emit_major` directly and matched the engine counters
+in all 48 cells across the two splits. On holdout, 263 tasks produced
+more than one request. Subsequent history deduplication and notification
+handling sit outside this experiment.
+
+**S2. Sensitivity.** Sensitive (8.5), balanced (10.0) and cautious
+(11.5) gave identical affected-task counts and request totals in all
+24 held-out cells. The first major reason was `wald_sprt` for every
+affected task. This code refers to the time-weighted score, not a
+validated statistical test. Equal observed task outcomes do not imply
+that all inputs, decision timestamps or other rules behave identically.
+There is no support here for promising that a settings switch will
+resolve these alerts.
+
+**S3. Coverage across contexts.** Interactive tasks requested a major
+alert in 138/1,920 cases (7.19%) and background tasks in 1,127/1,920
+(58.70%). Both contexts meet the prespecified criterion. Scheduled
+cataloging and archive verification together accounted for 954/1,265
+affected tasks, despite comprising one quarter of the design. The mix
+therefore matters. The smaller library contributed 596 affected tasks,
+the medium 347 and the larger 322, each out of 1,280. Comparing these
+results with discovery as a trend would conflate changes in task size,
+library size and random draws.
+
+All functional checks passed. The 24 observed exposure counts met the
+prespecified check. The largest discrepancy was 2.09 conditional standard
+deviations for album browsing in the medium library. Computing the
+probability of no selection both as `C(N-d,48)/C(N,48)` and as
+`C(N-48,d)/C(N,d)` agreed to output rounding for library size N and
+task size d. Both hash seeds reproduced identical holdout output. The
+counts describe variability within the specified generator only.
+
+## Interpretation and recommendations
+
+The earlier 6/9 result identified a real decision-path concern in
+simulation. This independent set also shows major requests for ordinary
+tasks when input records reach the scorer. Every modeled task involves
+older eligible documents. Uniform selection, perfect delivery, a frozen
+pool and a fresh engine on each task simplify the problem. In particular,
+an entire archive visit reaches every modeled selected document. Real
+sessions have different library composition, work mixes, prior activity,
+filtering, attribution and delivery. The direction of the combined
+difference is unknown. There is no estimate of user disruption per day,
+incident prevalence, detection sensitivity, or specificity on Linux hosts.
+
+1. Preserve urgent response guidance. Describe a trap threshold crossing
+   as an observation. A major request alone establishes neither a
+   signature hit nor an identified reader. Keep independent alerts visible
+   even when the requested file scan reports zero signatures.
+2. Track the stages separately in future consented validation. Count
+   eligible tasks, observed tasks, engine requests, unique stored alerts
+   and delivered notifications. Report the first alert and repeat burden
+   per device-day, stratified by task and platform. Keep unknown attribution
+   explicit and avoid recording file names or contents in study summaries.
+3. Keep these settings frozen pending independently labeled data. Define
+   a tolerable disruption budget and minimum functional coverage in advance.
+   Separate development and prospective evaluation by device and time.
+   Include independent positive controls and incident adjudication. Treat
+   the now-published synthetic cells as regression fixtures in later work.
+
+## Reproduction
+
+From this checkout with CPython 3.10.12, use an empty scratch home and
+the [benchmark](../benchmarks/hearth_specificity.py). No external package
+or network is required. The first JSON line gives totals, settings and
+first-request reasons. Each subsequent line is one task and library cell.
+Arrays use the first line's settings order.
+
+```sh
+set -eu
+work=$(mktemp -d)
+for part in discovery holdout
+do
+  for seed in 0 137
+  do
+    HOME="$work" PYTHONHASHSEED="$seed" python3 -B -W error::ResourceWarning \
+      research/benchmarks/hearth_specificity.py "$part" > "$work/$part-$seed.jsonl"
+    cmp "$work/$part-$seed.jsonl" "research/benchmarks/hearth-specificity-$part.jsonl"
+  done
+done
+```
+
+The source digest for `HearthAV/deception.py` in this run was
+`ce719036d8e054b539322002c16d9bd7618a0d9d4252674f95bcf18b48650794`
+(SHA-256). The benchmark imports that file from the local checkout.
+Use this revision to reproduce the published comparisons exactly.
