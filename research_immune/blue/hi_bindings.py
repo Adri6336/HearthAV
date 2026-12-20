@@ -569,7 +569,7 @@ class HICore:
     def open_nosymlink(
         self,
         path: str | os.PathLike[str],
-        flags: int = os.O_RDONLY,
+        flags: int = os.O_RDONLY | os.O_NONBLOCK,
         mode: int = 0,
         root_fd: int = -1,
     ) -> int:

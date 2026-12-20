@@ -584,7 +584,7 @@ static int32_t open_parent_dir_nosymlink(int32_t root_fd, const char *path,
     memcpy(out_base, base_ptr, base_len);
     out_base[base_len] = '\0';
 
-    int32_t dir_fd = hi_open_nosymlink(root_fd, parent_buf, O_RDONLY | O_DIRECTORY, 0);
+    int32_t dir_fd = hi_open_nosymlink(root_fd, parent_buf, O_RDONLY | O_DIRECTORY | O_NONBLOCK, 0);
     if (dir_fd < 0) {
         return dir_fd;
     }
@@ -606,7 +606,7 @@ int32_t hi_stat_nosymlink(int32_t root_fd, const char *path, hi_file_id_t *out_i
 
     /* Handle "." or "/" directly */
     if ((len == 1 && (path[0] == '.' || path[0] == '/'))) {
-        int32_t fd = hi_open_nosymlink(root_fd, path, O_RDONLY | O_DIRECTORY, 0);
+        int32_t fd = hi_open_nosymlink(root_fd, path, O_RDONLY | O_DIRECTORY | O_NONBLOCK, 0);
         if (fd < 0) {
             return fd;
         }
@@ -651,10 +651,10 @@ int32_t hi_sha256_fd(int32_t fd, uint64_t max_bytes,
     if (fd < 0 || out_hex == NULL) {
         return HI_ERR_EINVAL;
     }
-    uint64_t limit = (max_bytes == 0) ? HI_MAX_FILE_BYTES : max_bytes;
-    if (limit > HI_MAX_FILE_BYTES) {
+    if (max_bytes > HI_MAX_FILE_BYTES) {
         return HI_ERR_EINVAL;
     }
+    uint64_t limit = max_bytes;
 
     struct stat st_before;
     if (fstat(fd, &st_before) != 0) {
@@ -724,7 +724,7 @@ int32_t hi_sha256_path(int32_t root_fd, const char *path, uint64_t max_bytes,
         return HI_ERR_EINVAL;
     }
 
-    int32_t fd = hi_open_nosymlink(root_fd, path, O_RDONLY, 0);
+    int32_t fd = hi_open_nosymlink(root_fd, path, O_RDONLY | O_NONBLOCK, 0);
     if (fd < 0) {
         return fd;
     }
@@ -785,12 +785,12 @@ int32_t hi_copy_file_safe(int32_t src_root_fd, const char *src_path,
     }
     memset(out_res, 0, sizeof(*out_res));
 
-    uint64_t limit = (max_bytes == 0) ? HI_MAX_FILE_BYTES : max_bytes;
-    if (limit > HI_MAX_FILE_BYTES) {
+    if (max_bytes > HI_MAX_FILE_BYTES) {
         return HI_ERR_EINVAL;
     }
+    uint64_t limit = max_bytes;
 
-    int32_t src_fd = hi_open_nosymlink(src_root_fd, src_path, O_RDONLY, 0);
+    int32_t src_fd = hi_open_nosymlink(src_root_fd, src_path, O_RDONLY | O_NONBLOCK, 0);
     if (src_fd < 0) {
         return src_fd;
     }
@@ -1222,6 +1222,17 @@ int32_t hi_get_file_flags(int32_t root_fd, const char *path, uint32_t *out_flags
         return fd;
     }
 
+    struct stat st;
+    if (fstat(fd, &st) != 0) {
+        int saved = errno;
+        close(fd);
+        return map_errno(saved);
+    }
+    if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode)) {
+        close(fd);
+        return HI_ERR_CORRUPT;
+    }
+
     int kflags = 0;
     int rc = ioctl(fd, FS_IOC_GETFLAGS, &kflags);
     int saved = errno;
@@ -1245,6 +1256,17 @@ int32_t hi_clear_immutable(int32_t root_fd, const char *path, uint32_t *out_prev
     int32_t fd = hi_open_nosymlink(root_fd, path, O_RDONLY | O_NONBLOCK, 0);
     if (fd < 0) {
         return fd;
+    }
+
+    struct stat st;
+    if (fstat(fd, &st) != 0) {
+        int saved = errno;
+        close(fd);
+        return map_errno(saved);
+    }
+    if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode)) {
+        close(fd);
+        return HI_ERR_CORRUPT;
     }
 
     int kflags = 0;
@@ -1349,8 +1371,13 @@ int32_t hi_cgroup_is_protected(const char *cgroup_dir) {
  * 8. Immutable E_sys Protection Check
  * ------------------------------------------------------------------------- */
 static ssize_t read_small_file(const char *path, char *buf, size_t cap) {
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
     if (fd < 0) {
+        return -1;
+    }
+    struct stat st;
+    if (fstat(fd, &st) != 0 || S_ISFIFO(st.st_mode) || S_ISDIR(st.st_mode)) {
+        close(fd);
         return -1;
     }
     size_t total = 0;
@@ -1694,7 +1721,7 @@ static int32_t read_proc_stat(const char *proc_root, pid_t pid, hi_proc_stat_t *
  * ------------------------------------------------------------------------- */
 int32_t hi_pidfd_signal(pid_t pid, int32_t sig, uint64_t expected_starttime_ticks,
                         const char *proc_root) {
-    if (pid <= 0 || sig < 0 || sig > 64) {
+    if (pid <= 0) {
         return HI_ERR_EINVAL;
     }
     const char *proot = (proc_root != NULL && proc_root[0] != '\0') ? proc_root : "/proc";
@@ -1705,6 +1732,9 @@ int32_t hi_pidfd_signal(pid_t pid, int32_t sig, uint64_t expected_starttime_tick
     }
     if (esys < 0) {
         return esys;
+    }
+    if (sig < 0 || sig > 64) {
+        return HI_ERR_EINVAL;
     }
 
     long pidfd = syscall(SYS_pidfd_open, pid, 0u);
@@ -2052,16 +2082,22 @@ static int32_t cgroup_write_control(const char *cgroup_dir, const char *ctrl_fil
         return HI_ERR_ESYS_PROTECTED;
     }
 
-    int32_t dir_fd = hi_open_nosymlink(-1, cgroup_dir, O_RDONLY | O_DIRECTORY, 0);
+    int32_t dir_fd = hi_open_nosymlink(-1, cgroup_dir, O_RDONLY | O_DIRECTORY | O_NONBLOCK, 0);
     if (dir_fd < 0) {
         return dir_fd;
     }
 
-    int fd = openat(dir_fd, ctrl_file, O_WRONLY | O_NOFOLLOW | O_CLOEXEC);
+    int fd = openat(dir_fd, ctrl_file, O_WRONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
     int saved = errno;
     close(dir_fd);
     if (fd < 0) {
         return map_errno(saved);
+    }
+
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        return HI_ERR_CORRUPT;
     }
 
     size_t plen = strlen(payload);
@@ -2071,7 +2107,17 @@ static int32_t cgroup_write_control(const char *cgroup_dir, const char *ctrl_fil
 }
 
 int32_t hi_cgroup_throttle(const char *cgroup_dir, uint64_t cpu_quota_us, uint64_t cpu_period_us) {
-    if (cgroup_dir == NULL || cpu_period_us == 0) {
+    if (cgroup_dir == NULL) {
+        return HI_ERR_EINVAL;
+    }
+    int32_t prot = hi_cgroup_is_protected(cgroup_dir);
+    if (prot < 0) {
+        return prot;
+    }
+    if (prot > 0) {
+        return HI_ERR_ESYS_PROTECTED;
+    }
+    if (cpu_period_us == 0) {
         return HI_ERR_EINVAL;
     }
     char payload[64];
@@ -2089,6 +2135,16 @@ int32_t hi_cgroup_throttle(const char *cgroup_dir, uint64_t cpu_quota_us, uint64
 }
 
 int32_t hi_cgroup_freeze(const char *cgroup_dir, int32_t freeze_flag) {
+    if (cgroup_dir == NULL) {
+        return HI_ERR_EINVAL;
+    }
+    int32_t prot = hi_cgroup_is_protected(cgroup_dir);
+    if (prot < 0) {
+        return prot;
+    }
+    if (prot > 0) {
+        return HI_ERR_ESYS_PROTECTED;
+    }
     if (freeze_flag != 0 && freeze_flag != 1) {
         return HI_ERR_EINVAL;
     }
@@ -2105,16 +2161,22 @@ int32_t hi_cgroup_populated(const char *cgroup_dir, int32_t *out_populated) {
     }
     *out_populated = -1;
 
-    int32_t dir_fd = hi_open_nosymlink(-1, cgroup_dir, O_RDONLY | O_DIRECTORY, 0);
+    int32_t dir_fd = hi_open_nosymlink(-1, cgroup_dir, O_RDONLY | O_DIRECTORY | O_NONBLOCK, 0);
     if (dir_fd < 0) {
         return dir_fd;
     }
 
-    int fd = openat(dir_fd, "cgroup.events", O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    int fd = openat(dir_fd, "cgroup.events", O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
     int saved = errno;
     close(dir_fd);
     if (fd < 0) {
         return map_errno(saved);
+    }
+
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        return HI_ERR_CORRUPT;
     }
 
     char buf[1024];

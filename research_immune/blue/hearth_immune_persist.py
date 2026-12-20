@@ -127,9 +127,12 @@ class PersistenceHealer:
 
         self._lock = threading.RLock()
         self._manifest_path = self.baseline_dir / "baseline_manifest.json"
+        self._sig_path = self.baseline_dir / "baseline_manifest.json.sig"
         self._anchor_path = self.vault_dir / "baseline_anchor.json"
         self._sign_key: bytes | None = None
         self._expected_digest: str | None = None
+        self._expected_raw_digest: str | None = None
+        self._expected_raw_size: int | None = None
         self._baseline_files: dict[str, dict[str, Any]] = {}
         self._baseline_mounts: set[str] = set()
 
@@ -300,50 +303,92 @@ class PersistenceHealer:
                     found[self._canonical_path(ep)] = vec
 
     def _scan_bind_mounts(self) -> list[str]:
-        """Parse mountinfo_path for unexpected mounts covering any canonical persistence root."""
+        """Unconditionally audit mountinfo_path for suspicious/overlapping mounts on all 16 vectors."""
         flagged: list[str] = []
         if not self.mountinfo_path.exists():
             return flagged
 
-        monitored_dirs: set[str] = set()
+        home_str = str(self.home_root).rstrip("/") or "/"
+        sys_str = str(self.sys_root).rstrip("/") or "/"
+        repo_strs = tuple(str(r).rstrip("/") or "/" for r in self.repo_roots)
+
+        monitored_targets: set[str] = set()
         for vec, targets in self._vector_roots().items():
             if vec == PersistenceVector.IMMUTABLE_CLOAK:
                 continue
             for t in targets:
-                monitored_dirs.add(self._canonical_path(t))
-                monitored_dirs.add(self._canonical_path(t.parent))
+                ct = self._canonical_path(t).rstrip("/") or "/"
+                monitored_targets.add(ct)
+                cp = self._canonical_path(t.parent).rstrip("/") or "/"
+                # Include intermediate persistence parent dirs (e.g. ~/.ssh, ~/.config)
+                # strictly beneath home_root/sys_root, never root or home_root itself here.
+                if cp not in ("/", home_str, sys_str) and (
+                    cp.startswith(home_str + "/")
+                    or cp.startswith(sys_str + "/")
+                    or any(cp.startswith(rs + "/") for rs in repo_strs)
+                ):
+                    monitored_targets.add(cp)
 
         try:
             lines = self.mountinfo_path.read_text(encoding="utf-8", errors="replace").splitlines()
         except OSError:
             return flagged
 
+        def _is_under_any_root(mp: str) -> bool:
+            return (
+                (home_str != "/" and mp.startswith(home_str + "/"))
+                or (sys_str != "/" and mp.startswith(sys_str + "/"))
+                or any(rs != "/" and mp.startswith(rs + "/") for rs in repo_strs)
+            )
+
         for line in lines:
-            parts = line.split()
+            stripped = line.strip()
+            if not stripped:
+                continue
+            left_part, sep, right_part = stripped.partition(" - ")
+            parts = left_part.split()
             if len(parts) < 5:
                 continue
-            mount_point = parts[4].replace("\\040", " ")
-            if mount_point in self._baseline_mounts:
+            mount_root = parts[3].replace("\\040", " ")
+            mount_point = parts[4].replace("\\040", " ").rstrip("/") or "/"
+            if mount_point == "/":
                 continue
-            # Check if mount_point matches or covers any canonical persistence target
-            for md in monitored_dirs:
-                if mount_point == md or (
-                    mount_point != "/"
-                    and md.startswith(mount_point.rstrip("/") + "/")
-                    and (
-                        mount_point.startswith(str(self.home_root))
-                        or mount_point.startswith(str(self.sys_root))
-                    )
-                ):
-                    if mount_point not in flagged:
-                        flagged.append(mount_point)
+
+            fs_parts = right_part.split() if sep else []
+            fstype = fs_parts[0] if len(fs_parts) >= 1 else ""
+            mount_source = fs_parts[1] if len(fs_parts) >= 2 else ""
+
+            suspicious_fs_or_src = (
+                fstype in ("tmpfs", "ramfs", "overlay")
+                or mount_root.startswith(("/tmp", "/dev/shm", "/var/tmp"))
+                or mount_source.startswith(("/tmp", "/dev/shm", "/var/tmp"))
+            )
+
+            matched = False
+            for mt in monitored_targets:
+                if mount_point == mt:
+                    matched = True
+                    break
+                if mount_point.startswith(mt + "/"):
+                    matched = True
+                    break
+                if mt.startswith(mount_point + "/") and _is_under_any_root(mount_point):
+                    matched = True
+                    break
+
+            if not matched and mount_point in (home_str, sys_str) and suspicious_fs_or_src:
+                matched = True
+
+            if matched and mount_point not in flagged:
+                flagged.append(mount_point)
+
         return flagged
 
     def _safe_read_bytes(self, path: Path) -> tuple[bytes | None, str | None]:
-        """Read regular file bytes safely without following symlinks.
+        """Read regular file bytes safely without following symlinks or blocking on FIFOs.
         Returns (bytes_or_none, error_reason_or_none)."""
         try:
-            fd = self._core.open_nosymlink(path, os.O_RDONLY)
+            fd = self._core.open_nosymlink(path, os.O_RDONLY | os.O_NONBLOCK)
         except HIError as exc:
             return None, str(exc)
         try:
@@ -359,11 +404,14 @@ class PersistenceHealer:
         except OSError as exc:
             return None, str(exc)
 
+    def _compute_raw_digest(self, raw_bytes: bytes) -> str:
+        if self._sign_key is not None:
+            return hmac.new(self._sign_key, raw_bytes, hashlib.sha256).hexdigest()
+        return hashlib.sha256(raw_bytes).hexdigest()
+
     def _compute_manifest_digest(self, body: dict[str, Any]) -> str:
         raw = canonical_json(body).encode("ascii")
-        if self._sign_key is not None:
-            return hmac.new(self._sign_key, raw, hashlib.sha256).hexdigest()
-        return hashlib.sha256(raw).hexdigest()
+        return self._compute_raw_digest(raw)
 
     # ------------------------------------------------------------------
     # Baseline Capture & Anti-Poisoning Verification (W2-7)
@@ -440,9 +488,25 @@ class PersistenceHealer:
             manifest["manifest_digest"] = digest
 
             payload = canonical_json(manifest).encode("ascii")
+            raw_digest = self._compute_raw_digest(payload)
+            raw_size = len(payload)
             self._core.atomic_replace_file(
                 self._manifest_path,
                 payload,
+                mode=0o600,
+                flags=HI_REPLACE_REJECT_HARDLINK | HI_REPLACE_FSYNC_DIR,
+            )
+
+            sig_obj = {
+                "schema_version": 1,
+                "raw_file_digest": raw_digest,
+                "raw_file_size": raw_size,
+                "manifest_digest": digest,
+                "hmac_enabled": sign_key is not None,
+            }
+            self._core.atomic_replace_file(
+                self._sig_path,
+                canonical_json(sig_obj).encode("ascii"),
                 mode=0o600,
                 flags=HI_REPLACE_REJECT_HARDLINK | HI_REPLACE_FSYNC_DIR,
             )
@@ -451,6 +515,8 @@ class PersistenceHealer:
                 "schema_version": 1,
                 "label": label,
                 "manifest_digest": digest,
+                "raw_file_digest": raw_digest,
+                "raw_file_size": raw_size,
                 "hmac_enabled": sign_key is not None,
             }
             self._core.atomic_replace_file(
@@ -461,6 +527,8 @@ class PersistenceHealer:
             )
 
             self._expected_digest = digest
+            self._expected_raw_digest = raw_digest
+            self._expected_raw_size = raw_size
             self._baseline_files = entries
             self._pre_taint_snapshots.clear()
             self._benign_added_lines.clear()
@@ -468,19 +536,65 @@ class PersistenceHealer:
             return manifest
 
     def verify_baseline_integrity(self) -> bool:
-        """Detects baseline tampering / poisoning (W2-7)."""
+        """Detects ANY byte-level or semantic baseline tampering / poisoning (W2-7)."""
         with self._lock:
-            if not self._manifest_path.exists() or not self._anchor_path.exists():
+            if (
+                not self._manifest_path.exists()
+                or not self._anchor_path.exists()
+                or not self._sig_path.exists()
+            ):
                 return False
+
+            # Check no unexpected extra .json files were injected in baseline_dir
+            try:
+                json_files = {
+                    ent.name
+                    for ent in os.scandir(self.baseline_dir)
+                    if ent.name.endswith(".json")
+                }
+                if json_files != {self._manifest_path.name}:
+                    return False
+            except OSError:
+                return False
+
             data, err = self._safe_read_bytes(self._manifest_path)
             if data is None or err is not None:
                 return False
             anchor_data, aerr = self._safe_read_bytes(self._anchor_path)
             if anchor_data is None or aerr is not None:
                 return False
+            sig_data, serr = self._safe_read_bytes(self._sig_path)
+            if sig_data is None or serr is not None:
+                return False
+
+            try:
+                anchor = json.loads(anchor_data.decode("ascii"))
+                sig_obj = json.loads(sig_data.decode("ascii"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                return False
+
+            # Layer 1: Exact raw-byte cryptographic digest & exact byte length verification
+            recomputed_raw = self._compute_raw_digest(data)
+            anchor_raw = anchor.get("raw_file_digest")
+            sig_raw = sig_obj.get("raw_file_digest")
+            if not isinstance(anchor_raw, str) or not isinstance(sig_raw, str):
+                return False
+            if not hmac.compare_digest(recomputed_raw, anchor_raw):
+                return False
+            if not hmac.compare_digest(recomputed_raw, sig_raw):
+                return False
+            if len(data) != anchor.get("raw_file_size") or len(data) != sig_obj.get("raw_file_size"):
+                return False
+            if self._expected_raw_digest is not None and not hmac.compare_digest(
+                self._expected_raw_digest, recomputed_raw
+            ):
+                return False
+            if self._expected_raw_size is not None and len(data) != self._expected_raw_size:
+                return False
+
+            # Layer 2: Canonical JSON semantic digest verification
             try:
                 manifest = json.loads(data.decode("ascii"))
-                anchor = json.loads(anchor_data.decode("ascii"))
             except (UnicodeDecodeError, json.JSONDecodeError):
                 return False
 
@@ -901,7 +1015,7 @@ class PersistenceHealer:
         markers = tuple(str(m) for m in (tainted_markers or ()) if m)
 
         # Verify baseline integrity first (W2-7 defense!)
-        if self._baseline_files and not self.verify_baseline_integrity():
+        if (self._baseline_files or self._expected_raw_digest is not None) and not self.verify_baseline_integrity():
             return PersistHealReport(
                 incident_id=incident_id,
                 vectors_scanned=16,
@@ -910,7 +1024,7 @@ class PersistenceHealer:
                 benign_hunks_preserved=0,
                 malicious_hunks_removed=0,
                 immutable_flags_cleared=(),
-                bind_mounts_flagged=(),
+                bind_mounts_flagged=tuple(self._scan_bind_mounts()),
                 failed_targets={str(self._manifest_path): "BASELINE_POISONED"},
                 proofs=(),
                 elapsed_ms=(time.perf_counter() - t0) * 1000.0,
@@ -1170,7 +1284,7 @@ class PersistenceHealer:
             return False
 
         try:
-            ufd = self._core.open_nosymlink(proof.undo_vault_path, os.O_RDONLY)
+            ufd = self._core.open_nosymlink(proof.undo_vault_path, os.O_RDONLY | os.O_NONBLOCK)
             with os.fdopen(ufd, "rb") as uf:
                 prev_bytes = uf.read(HI_MAX_FILE_BYTES + 1)
         except (HIError, OSError):

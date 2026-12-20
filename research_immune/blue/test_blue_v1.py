@@ -29,6 +29,7 @@ from hi_bindings import (
     HI_REPLACE_REJECT_HARDLINK,
     HIBoundaryError,
     HICore,
+    HICorruptError,
     HIErr,
     HIError,
     HIEsysProtectedError,
@@ -316,6 +317,46 @@ class TestHICoreNativeABI(unittest.TestCase):
         (cg / "cgroup.events").write_text("populated 0\nfrozen 1\n", encoding="ascii")
         self.assertFalse(self.core.cgroup_populated(cg))
         self.assertTrue(self.core.cgroup_is_empty(cg))
+
+    def test_r2_f1_fifo_never_blocks_and_returns_corrupt(self) -> None:
+        fifo_path = self.root / "trap.fifo"
+        os.mkfifo(fifo_path)
+        t0 = time.monotonic()
+
+        with self.assertRaises(HICorruptError):
+            self.core.sha256_path(fifo_path)
+        with self.assertRaises(HICorruptError):
+            self.core.copy_file_safe(fifo_path, self.root / "fifo_out.bin")
+        with self.assertRaises(HICorruptError):
+            self.core.get_file_flags(fifo_path)
+        with self.assertRaises(HICorruptError):
+            self.core.clear_immutable(fifo_path)
+        with self.assertRaises(HICorruptError):
+            self.core.atomic_replace_file(fifo_path, b"overwrite", mode=0o600)
+
+        # Must return immediately (zero blocking DoS)
+        self.assertLess(time.monotonic() - t0, 1.0)
+        self.assertFalse((self.root / "fifo_out.bin").exists())
+
+    def test_r2_f2_quota_zero_cap_enforced_literally(self) -> None:
+        nonempty = self.root / "nonempty.txt"
+        empty = self.root / "empty.txt"
+        self.core.atomic_replace_file(nonempty, b"hello", mode=0o600)
+        self.core.atomic_replace_file(empty, b"", mode=0o600)
+
+        # max_bytes=0 MUST reject non-empty files with HIQuotaError
+        with self.assertRaises(HIQuotaError):
+            self.core.copy_file_safe(nonempty, self.root / "zero_out.txt", max_bytes=0)
+        self.assertFalse((self.root / "zero_out.txt").exists())
+
+        with self.assertRaises(HIQuotaError):
+            self.core.sha256_path(nonempty, max_bytes=0)
+
+        # max_bytes=0 on a 0-byte empty file succeeds cleanly
+        res = self.core.copy_file_safe(empty, self.root / "empty_out.txt", max_bytes=0)
+        self.assertEqual(res.bytes_copied, 0)
+        sha_e, _ = self.core.sha256_path(empty, max_bytes=0)
+        self.assertEqual(sha_e, hashlib.sha256(b"").hexdigest())
 
 
 class TestHomeostaticReflex(unittest.TestCase):
@@ -706,6 +747,63 @@ class TestPersistenceHealer(unittest.TestCase):
         rep2 = self.healer.heal("inc-poison")
         self.assertIn("BASELINE_POISONED", rep2.failed_targets.values())
 
+    def test_r2_f4_bind_mount_cloak_preexisting_before_baseline(self) -> None:
+        # Stage a tmpfs cloak OVER ~/.config/autostart BEFORE capture_baseline()!
+        cloak_mp = str((self.home / ".config" / "autostart").resolve())
+        self.mountinfo.write_text(
+            "22 1 0:21 / / rw - ext4 /dev/sda1 rw\n"
+            f"101 22 0:45 / {cloak_mp} ro - tmpfs tmpfs rw\n",
+            encoding="utf-8",
+        )
+        self.healer.capture_baseline(label="clean_with_preexisting_cloak", sign_key=b"k")
+        rep = self.healer.heal("inc-r2-f4")
+        self.assertIn(cloak_mp, rep.bind_mounts_flagged)
+
+        # Verifier WITH persist_healer must refuse VERIFIED_CLEAN -> ESCALATE_M5
+        ver = PostHealVerifier(
+            proc_root=self.root / "empty_proc",
+            boot_root=self.root / "empty_boot",
+            bpf_root=self.root / "empty_bpf",
+            mountinfo_path=self.mountinfo,
+            persist_healer=self.healer,
+        )
+        vrep = ver.verify("inc-r2-f4")
+        self.assertEqual(vrep.verdict, VerifyVerdict.ESCALATE_M5)
+        self.assertTrue(any(f.code == "BIND_MOUNT_CLOAK" for f in vrep.findings))
+
+        # Verifier WITHOUT persist_healer must ALSO catch bind-mount cloak directly!
+        ver_direct = PostHealVerifier(
+            proc_root=self.root / "empty_proc",
+            boot_root=self.root / "empty_boot",
+            bpf_root=self.root / "empty_bpf",
+            mountinfo_path=self.mountinfo,
+            persist_healer=None,
+        )
+        vrep_direct = ver_direct.verify("inc-r2-f4-direct")
+        self.assertEqual(vrep_direct.verdict, VerifyVerdict.ESCALATE_M5)
+        self.assertTrue(any(f.code == "BIND_MOUNT_CLOAK" for f in vrep_direct.findings))
+
+    def test_r2_f5_baseline_manifest_whitespace_byte_tamper_detected(self) -> None:
+        self.assertTrue(self.healer.verify_baseline_integrity())
+        mpath = self.root / "baseline" / "baseline_manifest.json"
+        # Append trailing whitespace "\n " — semantically identical JSON, raw bytes mutated!
+        mpath.write_bytes(mpath.read_bytes() + b"\n ")
+        self.assertFalse(self.healer.verify_baseline_integrity())
+
+        rep = self.healer.heal("inc-r2-f5")
+        self.assertIn("BASELINE_POISONED", rep.failed_targets.values())
+
+        ver = PostHealVerifier(
+            proc_root=self.root / "empty_proc",
+            boot_root=self.root / "empty_boot",
+            bpf_root=self.root / "empty_bpf",
+            mountinfo_path=self.mountinfo,
+            persist_healer=self.healer,
+        )
+        vrep = ver.verify("inc-r2-f5")
+        self.assertEqual(vrep.verdict, VerifyVerdict.ESCALATE_M5)
+        self.assertTrue(any(f.code == "BASELINE_POISONED" for f in vrep.findings))
+
 
 class TestPostHealVerifier(unittest.TestCase):
     def setUp(self) -> None:
@@ -783,6 +881,36 @@ class TestPostHealVerifier(unittest.TestCase):
         self.assertEqual(rep_efi.verdict, VerifyVerdict.ESCALATE_M5)
         self.assertEqual(rep_efi.effective_trust_level, TrustLevel.L4)
         self.assertTrue(any(f.code == "BOOT_EFI_TAMPER" for f in rep_efi.findings))
+
+    def test_r2_f3_pkg_integrity_fail_closed_zero_fcr(self) -> None:
+        # Clean statuses pass
+        rep_ok = self.verifier.verify(
+            "inc-pkg-ok",
+            pkg_integrity_results={
+                "/usr/bin/sudo": "ok",
+                "/usr/bin/ls": "clean",
+                "/usr/bin/cat": "verified",
+                "/usr/bin/id": "unchanged",
+            },
+        )
+        self.assertEqual(rep_ok.verdict, VerifyVerdict.VERIFIED_CLEAN)
+
+        # Core critical binary with arbitrary failure string -> ESCALATE_M5 (never clean!)
+        rep_sudo = self.verifier.verify(
+            "inc-pkg-sudo",
+            pkg_integrity_results={"/usr/bin/sudo": "tampered_sha256_mismatch"},
+        )
+        self.assertEqual(rep_sudo.verdict, VerifyVerdict.ESCALATE_M5)
+        self.assertEqual(rep_sudo.effective_trust_level, TrustLevel.L3)
+        self.assertTrue(any(f.code == "PKG_BINARY_TAMPER" for f in rep_sudo.findings))
+
+        # Arbitrary unknown non-clean string on regular binary -> RESIDUAL_DETECTED (never clean!)
+        rep_unk = self.verifier.verify(
+            "inc-pkg-unk",
+            pkg_integrity_results={"/usr/bin/cat": "unexpected_bad_digest_value"},
+        )
+        self.assertEqual(rep_unk.verdict, VerifyVerdict.RESIDUAL_DETECTED)
+        self.assertTrue(any(f.code == "PKG_BINARY_TAMPER" for f in rep_unk.findings))
 
 
 class TestImmuneEngineIntegration(unittest.TestCase):
