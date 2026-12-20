@@ -74,19 +74,19 @@ def build(dest, headers=None):
         shutil.copyfile(BOOT/"reference.json", scanner/"reference.json")
         (lib/"sources.json").write_text(json.dumps(source_index(), sort_keys=True))
         shutil.copyfile(ROOT/"offline_report.py", lib/"offline_report.py")
-        for name in ("hook", "premount", "host.py"):
+        for name in ("hook", "premount", "host.py", "rescue-options"):
             shutil.copyfile(BOOT/name, lib/name)
         for source in lib.rglob("*.py"):
             compile(source.read_bytes(), str(source), "exec")
         shutil.copyfile(BOOT/UNIT, units/UNIT)
         (wants/UNIT).symlink_to("../"+UNIT)
         (stage/"DEBIAN/control").write_text(f"""Package: hearthav-offline
-Version: 4.1.0~preview5
+Version: 4.1.0~preview6
 Architecture: {arch}
 Maintainer: HearthAV contributors <hearthav@localhost>
 Priority: optional
 Section: admin
-Depends: python3 (>= 3.10), libclamav12, clamav-freshclam, initramfs-tools, systemd (>= 249), util-linux, dmsetup, mount, policykit-1 | pkexec
+Depends: python3 (>= 3.10), libclamav12, clamav-freshclam, initramfs-tools, systemd (>= 249), util-linux, dmsetup, mount, policykit-1 | pkexec, openssl (>= 3)
 Description: HearthAV one-time boot scan for systemd-boot
  Scans the resolved ext4 system volume before it is mounted by the
  normal OS. The desktop requests preparation and restart separately.

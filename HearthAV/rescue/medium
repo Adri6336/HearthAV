@@ -1,0 +1,9 @@
+# Override only local media discovery. Debian live-boot mounts the images,
+# creates the ephemeral overlay and moves /run/live into the running system.
+find_livefs ()
+{
+    [ -s /hearth/filesystem.squashfs ] && [ -s /hearth/rescue.squashfs ] || return 1
+    mount -t tmpfs -o size=800m,nosuid,nodev,noexec tmpfs "$mountpoint" || return 1
+    mkdir "$mountpoint/live" && mv /hearth/*.squashfs "$mountpoint/live/" || return 1
+    echo "$mountpoint"
+}

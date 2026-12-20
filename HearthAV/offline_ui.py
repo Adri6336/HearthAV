@@ -15,6 +15,7 @@ import offline_report as reports
 import voices
 
 HELPER = Path("/usr/lib/hearthav-offline/host.py")
+RESCUE = Path("/usr/lib/hearthav-rescue-image/initrd.img")
 AUTH = Path("/usr/bin/pkexec")
 NORMAL_BOOT = ("Restart normally before preparing another offline scan. "
                "Your saved report will still be available after you sign in.")
@@ -100,10 +101,11 @@ def system_volume():
 
 
 def command(action, request):
-    if action not in ("prepare", "restart", "cancel"):
+    if action not in ("prepare", "rescue", "restart", "cancel"):
         raise ValueError("Unknown offline action")
     # No root execution of a desktop script, selected file or user-defined boot command.
-    if (action == "prepare" and request != "-") or (action != "prepare" and
+    preparing = action in ("prepare", "rescue")
+    if (preparing and request != "-") or (not preparing and
             not re.fullmatch("[a-f0-9]{32}", request)):
         raise ValueError("Invalid offline request")
     return [str(AUTH), "--disable-internal-agent", "/usr/bin/python3", "-IBS", str(HELPER), action, request]
@@ -116,6 +118,7 @@ class Offline:
         self.root = reports.STATE/str(os.getuid())
         self.view = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.request = ""
+        self.rescue_ready = False
         self.raw = None
         self.reading = False
         panel = row(self.view, True, 0, style="panel")
@@ -138,6 +141,8 @@ class Offline:
         state.add(self.message)
         controls = row(state)
         self.primary = button(controls, "Prepare scan…", self.ask, True)
+        self.rescue = button(controls, "Prepare Rescue…", lambda *_: self.ask(rescue=True))
+        self.rescue.set_no_show_all(True)
         self.cancel = button(controls, "Discard preparation…", self.discard)
         self.reload = button(controls, "Refresh", self.refresh)
         self.cancel.set_no_show_all(True)
@@ -153,6 +158,7 @@ class Offline:
             return
         self.reading = True
         self.cancel.set_sensitive(False)
+        self.rescue.set_sensitive(False)
         self.primary.set_sensitive(False)
         self.reload.set_sensitive(False)
         self.status.set_text("Checking startup and saved reports…")
@@ -166,6 +172,7 @@ class Offline:
                 if kind and kind != "ext4":
                     issue = "This system uses " + reports.text(kind) + ". The boot scanner currently supports ext4."
             pending = ""
+            rescue = False
             raw = doc = None
             error = ""
             try:
@@ -175,6 +182,7 @@ class Offline:
                 if not re.fullmatch("[a-f0-9]{32}", marker["request"]):
                     raise ValueError()
                 pending = marker["request"]
+                rescue = marker.get("rescue") is True
             except FileNotFoundError:
                 pass
             except (OSError, RecursionError, ValueError):
@@ -188,11 +196,11 @@ class Offline:
                 pass
             except (OSError, RecursionError, ValueError):
                 error = "Report unreadable or incomplete. No scan verdict is available."
-            GLib.idle_add(self.display, issue, pending, doc, raw, error)
+            GLib.idle_add(self.display, issue, pending, doc, raw, error, rescue)
 
         threading.Thread(target=read, daemon=True).start()
 
-    def display(self, issue, pending, doc, raw, error):
+    def display(self, issue, pending, doc, raw, error, rescue=False):
         if self.window.closed:
             return
         self.reading = False
@@ -200,16 +208,21 @@ class Offline:
         self.spinner.stop()
         self.reload.set_sensitive(True)
         self.request = pending
-        self.primary.set_label("Restart and scan…" if pending else "Prepare scan…")
+        self.rescue_ready = rescue
+        self.rescue.set_visible(not pending and not self.home_only)
+        self.rescue.set_sensitive(not issue and not pending)
+        self.primary.set_label("Restart into Rescue…" if rescue else "Restart and scan…" if pending else "Prepare scan…")
         self.primary.set_sensitive(not issue)
         self.cancel.set_visible(bool(pending) and not issue)
         self.status.set_text("Normal restart needed" if issue == NORMAL_BOOT else
                              "Setup required" if issue else "Ready for one restart" if pending
                              else "Check startup compatibility and prepare")
-        self.message.set_text(issue or ("Save your work. The boot console shows progress and can stop "
+        self.message.set_text(issue or ("Debian Live is ready. Choose a drive, scan and save the report "
+                              "in Rescue. Restart again to return to your desktop." if rescue else
+                              "Save your work. The boot console shows progress and can stop "
                               "the scan. Linux continues automatically and saves the report."
-                              if pending else "Preparation checks the boot loader, disk, kernel and local "
-                              "definitions. It can take several minutes. Restart is a separate step."))
+                              if pending else "Prepare scan uses the normal startup console. Rescue opens a "
+                              "separate Debian Live desktop with drive selection and sound. Restart is a separate step."))
         for child in self.body.get_children():
             child.destroy()
         self.raw = raw if doc else None
@@ -232,6 +245,8 @@ class Offline:
         self.body.show_all()
 
     def results(self, doc):
+        if doc.get("origin") == "rescue":
+            self.body.add(label("HearthAV Rescue    /    Debian Live", "badge"))
         self.body.add(label(reports.verdict(doc), "smallhead"))
         self.body.add(label(reports.text(doc["finished_utc"]) + "    /    " + reports.text(doc["device"]), "muted"))
         if doc["status"] != "complete":
@@ -312,16 +327,30 @@ class Offline:
         finally:
             dialog.destroy()
 
-    def ask(self, *_):
+    def ask(self, *_, rescue=False):
         win = self.window
         if win.busy or win.job or win.offline_busy or win.network_busy:
             win.result.set_text("Please finish the current operation first.")
             return
-        if self.request:
+        if self.request and self.rescue_ready:
+            if win.confirm("Restart into HearthAV Rescue?",
+                           "Save your work. All sessions will close. In Rescue, select your volume, unlock it "
+                           "if prompted and scan. Save the report and restart again to return.", "Restart into Rescue"):
+                self.run("restart")
+        elif self.request:
             if win.confirm("Restart this computer and scan?",
                            "Save your work first. Every session will close. The next boot scans the system "
                            "drive and then continues into Linux. A large drive can take hours.", "Restart and scan"):
                 self.run("restart")
+        elif rescue:
+            if not RESCUE.is_file():
+                win.result.set_text("Install the HearthAV Rescue image package alongside HearthAV Offline first.")
+                self.message.set_text("The optional HearthAV-Rescue-amd64.deb package supplies the Debian Live system.")
+            elif win.confirm("Prepare HearthAV Rescue?",
+                             "Stage the Debian Live image and a temporary boot entry on the EFI partition. "
+                             "Rescue uses bundled definitions. The encrypted return report can contain private "
+                             "filenames from other accounts. A separate confirmation restarts this computer.", "Prepare"):
+                self.run("rescue")
         elif win.confirm("Prepare an offline scan?",
                          "An administrator must authorize a temporary systemd-boot entry and recovery image "
                          "on the EFI partition. This step does not restart the computer. The report may contain "
@@ -335,10 +364,11 @@ class Offline:
 
     def run(self, action):
         self.window.offline_busy = True
-        for widget in (self.primary, self.cancel, self.reload):
+        for widget in (self.primary, self.rescue, self.cancel, self.reload):
             widget.set_sensitive(False)
         self.spinner.start()
-        self.status.set_text({"prepare": "Preparing the scan…", "restart": "Requesting a restart…",
+        self.status.set_text({"prepare": "Preparing the scan…", "rescue": "Preparing Debian Live…",
+                              "restart": "Requesting a restart…",
                               "cancel": "Removing startup files…"}[action])
         self.message.set_text("Waiting for administrator authorization.")
 
@@ -367,10 +397,11 @@ class Offline:
             self.message.set_text(message)
             self.reload.set_sensitive(True)
             self.primary.set_sensitive(True)
+            self.rescue.set_sensitive(not self.request)
         elif action == "restart":
             self.status.set_text("Restart requested")
             self.reload.set_sensitive(True)
         else:
-            if action == "prepare":
+            if action in ("prepare", "rescue"):
                 voices.play("offline-ready")
             self.refresh()

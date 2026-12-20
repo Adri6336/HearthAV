@@ -1,5 +1,7 @@
 # Scan before the system volume mounts
 
+This guide covers **Prepare scan…**. For the graphical **Prepare Rescue…** option and the bootable USB image, see [HearthAV Rescue](RESCUE.md).
+
 This **unsigned preview** is for a disposable Linux test system. Keep a snapshot and a working way to boot normally. The startup image comes from the installed system, including its running kernel, startup hooks and local ClamAV data. If you suspect tampering with any of these, use [independent recovery media](RECOVERY.md).
 
 ## What the scan covers

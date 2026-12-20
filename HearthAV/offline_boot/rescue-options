@@ -1,0 +1,1 @@
+boot=live nopersistence noeject noswap noresume systemd.gpt_auto=0 quiet loglevel=3 systemd.show_status=false lsm=landlock,lockdown,yama,integrity,apparmor,bpf

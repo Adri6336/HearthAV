@@ -1,0 +1,20 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+set -eu
+app=/usr/lib/hearthav-rescue
+if [ "${1:-}" != client ]; then
+    udevadm settle --timeout=10 || :
+    for mixer in Master PCM Speaker; do
+        amixer -q -c 0 sset "$mixer" 72% unmute 2>/dev/null || :
+    done
+    install -d -m 700 -o hearth -g hearth /run/hearth
+    export XAUTHORITY=/run/hearth.Xauthority
+    install -m 600 /dev/null "$XAUTHORITY"
+    xauth -f "$XAUTHORITY" add :0 . "$(mcookie)"
+    chown hearth:hearth "$XAUTHORITY"
+    exec xinit "$app/session" client -- /usr/lib/xorg/Xorg :0 vt1 -keeptty -noreset \
+        -nolisten tcp -auth "$XAUTHORITY" -s 0 -dpms
+fi
+setpriv --reuid=hearth --regid=hearth --clear-groups --no-new-privs \
+    env HOME=/home/hearth XDG_RUNTIME_DIR=/run/hearth openbox --sm-disable &
+exec unshare --net --mount --propagation private -- /usr/bin/python3 -IBS "$app/controller.py"

@@ -137,6 +137,20 @@ def isolated_lvm():
 
 def run(name, *args, interactive=False, capture=False):
     """Pass the controlling TTY directly to cryptsetup. Never use Python for key input."""
+    if interactive and HERE == Path("/usr/lib/hearthav-rescue"):
+        require(name == "cryptsetup" and not capture, "Only disk unlock uses the recovery console")
+        # Xorg owns VT1. Only cryptsetup sees the keyboard on the dedicated VT.
+        try:
+            with open("/dev/tty2", "wb", buffering=0) as console:
+                console.write(b"\033[2J\033[H\033[1;37;41m  HearthAV Rescue   /   DISK UNLOCK  \033[0m\n\n"
+                              b"  Read-only LUKS access. US keyboard. Input stays hidden.\n"
+                              b"  Press Enter to submit your disk passphrase or wait for timeout.\n\n")
+            proc = subprocess.run([tool("openvt"), "-c", "2", "-s", "-w", "--", tool(name), *args],
+                                  env=ENV, cwd="/", stdin=subprocess.DEVNULL, close_fds=True)
+            require(proc.returncode == 0, "Could not unlock the selected volume.")
+        finally:
+            subprocess.run([tool("chvt"), "1"], env=ENV, check=True, timeout=10)
+        return
     with contextlib.ExitStack() as scope:
         tty = scope.enter_context(open("/dev/tty", "r+b", buffering=0)) if interactive else subprocess.DEVNULL
         if interactive:
@@ -377,7 +391,7 @@ def worker():
     sys.path.insert(0, str(HERE))
     import scanner  # Only trusted recovery modules. Never imported in the elevated helper.
     # Boot guests can be CPU-emulated and have no warm filesystem cache.
-    boot = HERE == Path("/usr/lib/hearthav-premount")
+    boot = HERE in (Path("/usr/lib/hearthav-premount"), Path("/usr/lib/hearthav-rescue"))
     options = {"startup_timeout": 540} if boot else {}
     with socket.socket(fileno=0) as channel, scanner.Engine(**options) as engine:
         if boot:

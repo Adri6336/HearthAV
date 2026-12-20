@@ -1,0 +1,21 @@
+[Unit]
+Description=HearthAV Rescue
+After=systemd-udev-trigger.service systemd-user-sessions.service systemd-logind.service
+Conflicts=getty@tty1.service
+ConditionKernelCommandLine=boot=live
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/hearthav-rescue/session
+Restart=on-failure
+RestartSec=3
+StandardInput=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+LimitCORE=0
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

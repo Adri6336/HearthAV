@@ -1,0 +1,447 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+"""Alloy Hearth kiosk. This user owns neither the drives nor the scan workers."""
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import threading
+
+import gi
+gi.require_version("GdkPixbuf", "2.0")
+gi.require_version("Gdk", "3.0")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import alloy
+import offline_report as reports
+import voices
+from gi.repository import Gtk, Gdk, GLib, Pango
+
+EXTRA = b"""
+#hearth .mast {background-image:linear-gradient(to right,#fff6eb,#ffe7cc 65%,#f7b894);border-bottom:2px solid #ae3925;}
+#hearth .mast .heading {color:#562936;font-size:21pt;}
+#hearth .instrument {background:linear-gradient(#423a47,#2b2734);border:1px solid #17131e;}
+#hearth .instrument label {font:bold 10pt Monospace;color:#ffdfb9;}
+#hearth .instrument .hot {font:bold 17pt Monospace;color:#ffa272;}
+#hearth .side button {padding:11px 14px;border-bottom:1px solid #e8dbd2;}
+#hearth .side button.current {background:linear-gradient(#fff0d8,#ffcca2);border-left:4px solid #b03320;}
+#hearth .side button.current label {color:#812018;}
+#hearth progressbar trough, #hearth progressbar progress {min-height:12px;}
+#hearth entry {color:#3d333b;background:#fff;}
+#hearth .badge {font:bold 10pt Monospace;letter-spacing:1px;}
+"""
+
+
+def box(parent=None, vertical=False, gap=10, pad=0, role="", grow=False):
+    b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL,
+                spacing=gap, border_width=pad)
+    if role:
+        alloy.style(b, role)
+    if parent:
+        parent.pack_start(b, grow, True, 0)
+    return b
+
+
+def label(parent, text, role="", grow=False):
+    item = alloy.keep_name(Gtk.Label(label=text, xalign=0))
+    item.set_line_wrap(True)
+    item.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    item.set_max_width_chars(72)
+    if role:
+        alloy.style(item, role)
+    parent.pack_start(item, grow, True, 0)
+    return item
+
+
+def button(parent, text, action, primary=False):
+    b = Gtk.Button(label=text)
+    b.connect("clicked", lambda _: action())
+    if primary:
+        alloy.style(b, "primary")
+    parent.add(b)
+    return b
+
+
+def send(action):
+    print(action, flush=True)
+
+
+class Rescue:
+    def __init__(self):
+        self.desktop = self.busy = self.saved = self.saving = False
+        self.doc = None
+        self.win = Gtk.Window(title="HearthAV Rescue")
+        self.win.set_name("hearth")
+        self.win.set_decorated(False)
+        self.win.connect("delete-event", lambda *_: True)
+        self.win.connect("key-press-event", self.shortcut)
+        provider = Gtk.CssProvider()
+        provider.load_from_data(alloy.STYLE + EXTRA)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,
+                                                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        layout = box(vertical=True, gap=0)
+        self.win.add(layout)
+        top = box(layout, pad=12, role="chrome", gap=16)
+        top.add(alloy.shield(66))
+        brand = box(top, True, gap=1, grow=True)
+        label(brand, "HearthAV  /  RESCUE", "brand")
+        label(brand, "ALLOY HEARTH    +    DEBIAN LIVE    /    AMD64", "edition")
+        self.mode = label(top, "INITIALIZING", "badge")
+        self.mode.set_line_wrap(False)
+        layout.add(alloy.rail())
+        mid = box(layout, gap=16, pad=18, grow=True)
+        mid.set_halign(Gtk.Align.CENTER)
+        width = self.win.get_display().get_monitor(0).get_geometry().width
+        mid.set_size_request(min(1110, max(680, width - 60)), -1)
+        rail = box(mid, True, gap=0, role="side")
+        rail.set_size_request(185, -1)
+        label(rail, "/ CONTROL", "section")
+        self.nav = []
+        for i, name in enumerate(("Select drive", "Scan activity", "Report", "Sound", "Help")):
+            b = button(rail, f"0{i+1}    {name}", lambda n=i: self.show(n))
+            b.get_child().set_xalign(0)
+            self.nav.append(b)
+        box(rail, grow=True)
+        label(rail, "SCAN POLICY", "section")
+        label(rail, "Read-only target\nNetwork isolated\nTemporary session", "muted")
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=140)
+        self.stack.set_hhomogeneous(False)
+        self.stack.set_vhomogeneous(False)
+        mid.pack_start(self.stack, True, True, 0)
+        self.choose()
+        self.activity()
+        self.results()
+        self.sound()
+        self.help()
+        layout.add(alloy.rail())
+        bottom = box(layout, role="footer")
+        self.footer = label(bottom, "Starting Debian Live…", grow=True)
+        label(bottom, "F1  Help    /    F2  Scan    /    F3  Report", "edition")
+        self.restart = button(bottom, "Restart…", lambda: self.leave("reboot"))
+        self.power = button(bottom, "Shut down…", lambda: self.leave("poweroff"))
+        self.win.fullscreen()
+        self.win.show_all()
+        self.show(0)
+        self.controls()
+        threading.Thread(target=self.listen, daemon=True).start()
+        GLib.timeout_add(100, self.tick)
+
+    def shortcut(self, _, event):
+        if event.keyval == Gdk.KEY_F1:
+            self.show(4)
+        elif event.keyval == Gdk.KEY_F2:
+            self.show(1 if self.busy else 0)
+            if not self.busy:
+                self.start.grab_focus()
+        elif event.keyval == Gdk.KEY_F3:
+            self.show(2)
+            if self.save.get_visible() and self.save.get_sensitive():
+                self.save.grab_focus()
+        else:
+            return False
+        return True
+
+    def page(self, title):
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        outer = box(vertical=True, gap=0, role="panel")
+        label(outer, "/ "+title, "caption")
+        scroll.add(outer)
+        self.stack.add_named(scroll, str(len(self.stack.get_children())))
+        return outer
+
+    def show(self, index):
+        self.stack.set_visible_child_name(str(index))
+        for i, b in enumerate(self.nav):
+            context = b.get_style_context()
+            (context.add_class if i == index else context.remove_class)("current")
+
+    def choose(self):
+        page = self.page("01   VOLUME SELECTION")
+        hero = box(page, pad=16, gap=18, role="mast")
+        hero.add(alloy.shield(155))
+        text = box(hero, True, grow=True)
+        label(text, "Scan outside your OS", "heading")
+        label(text, "Open one Linux volume read-only. Inspect files, review warnings and decide when to restart.")
+        self.return_hint = label(text, "", "badge")
+        body = box(page, True, pad=20, gap=14)
+        label(body, "Choose a partition", "smallhead")
+        pick = box(body)
+        self.combo = Gtk.ComboBoxText()
+        pick.pack_start(self.combo, True, True, 0)
+        self.combo.connect("changed", lambda *_: self.controls())
+        self.refresh = button(pick, "Refresh", lambda: send("refresh"))
+        self.detail = label(body, "", "muted")
+        line = box(body)
+        label(line, "Logical volume if using LVM", grow=True)
+        self.lv = Gtk.Entry(text="data/root", max_length=127)
+        line.add(self.lv)
+        label(body, "Use the group/volume name for linear LVM. Pop!_OS normally uses data/root. "
+                    "A plain ext4 volume ignores this field.", "muted")
+        actions = box(body)
+        self.start = button(actions, "Start read-only scan", self.begin, True)
+        button(actions, "How it works", lambda: self.show(4))
+        self.disks = {}
+
+    def activity(self):
+        page = self.page("02   SCAN ACTIVITY")
+        body = box(page, True, pad=20, gap=16)
+        self.stage = label(body, "Ready when you are", "heading")
+        self.note = label(body, "Choose a drive to begin.")
+        self.bar = Gtk.ProgressBar()
+        body.add(self.bar)
+        led = box(body, role="instrument", pad=16, gap=18)
+        self.meters = {}
+        for key, name in (("submitted","FILES CHECKED"), ("bytes","GiB SEEN"), ("time","ELAPSED")):
+            cell = box(led, True, gap=5, grow=True)
+            label(cell, name)
+            self.meters[key] = label(cell, "—", "hot")
+        counts = box(body, gap=18)
+        for key, name in (("matches","Matches"), ("reviews","For review"), ("gaps","Gaps")):
+            cell = box(counts, True, gap=3, grow=True)
+            label(cell, name, "smallhead")
+            self.meters[key] = label(cell, "—", "number")
+        self.engine = label(body, "Definitions are bundled with this live image.", "muted")
+        actions = box(body)
+        self.stop = button(actions, "Stop scan", self.cancel)
+        self.open = button(actions, "View report", lambda: self.show(2))
+
+    def results(self):
+        page = self.page("03   SESSION REPORT")
+        body = box(page, True, pad=17, gap=12)
+        self.title = label(body, "No report yet", "heading")
+        self.summary = label(body, "Start a scan to see findings here.")
+        self.facts = label(body, "", "muted")
+        actions = box(body)
+        self.save = button(actions, "Save for HearthAV", self.deliver, True)
+        self.saved_text = label(actions, "", "muted", True)
+        self.groups = Gtk.ComboBoxText()
+        self.groups.connect("changed", self.details)
+        body.add(self.groups)
+        self.findings = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR,
+                                     left_margin=10, right_margin=10, top_margin=8, bottom_margin=8)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_min_content_height(195)
+        scroll.add(self.findings)
+        body.add(scroll)
+
+    def sound(self):
+        body = box(self.page("04   NOTIFICATIONS"), True, pad=20, gap=16)
+        label(body, "First Light  /  Vocal synth", "heading")
+        label(body, "Original cues for this session. Alerts also appear on screen.")
+        self.mute = Gtk.CheckButton(label="Silence all sounds")
+        self.mute.connect("toggled", lambda b: voices.choose("off" if b.get_active() else "light"))
+        body.add(self.mute)
+        for row in (("offline-ready", "scan-start"), ("match", "review"), ("scan-finished", "report-saved")):
+            buttons = box(body)
+            for name in row:
+                button(buttons, "▶  "+voices.CUES[name], lambda n=name: self.preview(n))
+        self.audio = label(body, "Select a cue to test playback.", "muted")
+
+    def preview(self, name):
+        def done(ok):
+            GLib.idle_add(self.audio.set_text, "Played  ·  "+voices.CUES[name] if ok else
+                          "Playback unavailable. Check mute and the default audio device.")
+        voices.play(name, preview=True, callback=done)
+
+    def help(self):
+        body = box(self.page("05   FIELD GUIDE"), True, pad=20, gap=12)
+        label(body, "Using HearthAV Rescue", "heading")
+        for name, desc in (
+            ("Unlocking", "For LUKS, enter the disk passphrase on the separate cryptsetup console. "
+             "Use a US keyboard layout. Characters stay hidden. Press Enter to submit."),
+            ("Coverage", "Choose one ext4 partition, plain or inside LUKS or simple single-disk linear LVM. "
+             "Separate partitions, firmware and memory are outside this scan. Links are skipped. "
+             "Review gaps for unreadable files, limits and dated definitions."),
+            ("Reading the report", "Matches deserve investigation. Reviews are indicators, not proof. "
+             "Recognized files have matching hashes and indicators. No files are removed or repaired."),
+            ("Returning", "When launched by HearthAV, save the latest report before restarting. "
+             "The encrypted copy travels via the prepared EFI partition. "
+             "USB results disappear when you leave. Remove the USB drive after shutdown.")):
+            label(body, name, "smallhead")
+            label(body, desc)
+
+    def controls(self):
+        locked = self.busy or self.saved or self.saving
+        path = self.combo.get_active_id()
+        kind = self.disks.get(path)
+        encrypted = kind == "crypto_LUKS"
+        self.detail.set_text("A separate console will ask for your LUKS passphrase. US keyboard layout."
+                             if encrypted else "Regular files only. Changes to the disk are blocked." if kind
+                             else "No supported partition detected. Connect a Linux drive and refresh.")
+        self.start.set_label("Unlock and scan" if encrypted else "Start read-only scan")
+        self.start.set_sensitive(bool(kind) and not locked)
+        self.lv.set_sensitive(kind != "ext4" and not locked)
+        self.refresh.set_sensitive(not locked)
+        self.combo.set_sensitive(not locked)
+        self.power.set_sensitive(not self.busy and not self.saving)
+        self.restart.set_sensitive(not self.busy and not self.saving)
+        self.stop.set_sensitive(self.busy)
+        self.open.set_sensitive(bool(self.doc))
+        self.save.set_visible(self.desktop)
+        self.save.set_sensitive(bool(self.doc) and not locked)
+        self.groups.set_sensitive(bool(self.doc))
+
+    def confirm(self, title, prompt, action):
+        d = Gtk.MessageDialog(transient_for=self.win, modal=True, text=title, secondary_text=prompt)
+        d.add_buttons("Cancel", Gtk.ResponseType.CANCEL, action, Gtk.ResponseType.OK)
+        d.set_default_response(Gtk.ResponseType.CANCEL)
+        answer = d.run()
+        d.destroy()
+        return answer == Gtk.ResponseType.OK
+
+    def leave(self, action):
+        name = "Restart" if action == "reboot" else "Shut down"
+        warning = ("You will lose the unsaved session report." if self.doc and not self.saved
+                   else "The saved report will appear in HearthAV on the next normal boot." if self.saved
+                   else "The live session will end.")
+        if self.confirm(name+" this computer?", warning, name):
+            send(action)
+
+    def deliver(self):
+        self.saving = True
+        self.controls()
+        self.saved_text.set_text("Encrypting and saving…")
+        send("save")
+
+    def begin(self):
+        if self.doc and not self.confirm("Replace the current report?", "Only the latest scan is kept.", "Replace"):
+            return
+        lv = self.lv.get_text().strip() if self.lv.get_sensitive() else "data/root"
+        if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_+.-]{0,62}/[a-zA-Z0-9_][a-zA-Z0-9_+.-]{0,62}", lv):
+            self.footer.set_text("Enter the logical volume as group/volume.")
+            return
+        self.doc = None
+        self.busy = True
+        self.title.set_text("Scan in progress")
+        self.summary.set_text("Return to Scan activity for live counts.")
+        self.facts.set_text("")
+        self.groups.remove_all()
+        self.findings.get_buffer().set_text("")
+        for meter in self.meters.values():
+            meter.set_text("—")
+        self.stage.set_text("Checking drive")
+        self.note.set_text("Verifying device identity and read-only access…")
+        self.footer.set_text("Scanning   /   "+self.combo.get_active_id())
+        self.controls()
+        self.show(1)
+        voices.play("scan-start")
+        send("scan "+self.combo.get_active_id()+" "+lv)
+
+    def cancel(self):
+        send("stop")
+        self.stage.set_text("Stopping safely")
+        self.stop.set_sensitive(False)
+
+    def tick(self):
+        if self.busy:
+            self.bar.pulse()
+        return True
+
+    def listen(self):
+        for line in sys.stdin.buffer:
+            GLib.idle_add(self.event, json.loads(line))
+        GLib.idle_add(Gtk.main_quit)
+
+    def event(self, data):
+        event = data["event"]
+        if event == "drives":
+            self.desktop = data["desktop"]
+            self.mode.set_text("HEARTHAV   /   ONE BOOT" if self.desktop else "USB   /   LIVE SESSION")
+            self.return_hint.set_text("ENCRYPTED REPORT RETURN" if self.desktop else "IN-MEMORY REPORT")
+            self.combo.remove_all()
+            self.disks = {}
+            kinds = {"ext4":"Linux ext4", "crypto_LUKS":"Encrypted LUKS", "LVM2_member":"LVM"}
+            for path, kind, size in data["disks"]:
+                self.disks[path] = kind
+                self.combo.append(path, f"{path}     /     {kinds[kind]}     /     {size:g} GiB")
+            self.combo.set_active(0)
+            self.footer.set_text("Ready   /   First Light   ·   Read-only scanning")
+            self.controls()
+            voices.play("offline-ready")
+        elif event == "unlock":
+            self.stage.set_text("Unlocking the drive")
+            self.note.set_text("Use the separate disk prompt. Keyboard input is hidden.")
+        elif event == "starting":
+            self.stage.set_text("Loading signatures")
+            self.note.set_text(f"Starting {data['workers']} isolated scan workers. This can take several minutes.")
+        elif event == "scanning":
+            self.stage.set_text("Scanning read-only")
+            self.note.set_text("Inspecting regular files. You can stop and review partial results.")
+            self.engine.set_text("ClamAV {engine}    /    Database {database}    /    {signatures:,} signatures"
+                                 .format(**data["scanner"]))
+        elif event == "progress":
+            if data["stopping"]:
+                self.stage.set_text("Finishing active files")
+            self.update_counts(data["counts"], data["elapsed"])
+        elif event == "result":
+            self.doc = data["doc"]
+            self.busy = False
+            self.bar.set_fraction(float(self.doc["status"] == "complete"))
+            self.update_counts(self.doc)
+            self.report()
+            self.controls()
+            self.show(2)
+        elif event == "saved":
+            self.saved = True
+            self.saving = False
+            self.controls()
+            self.saved_text.set_text("Saved. Restart to read the report on your desktop.")
+            self.footer.set_text("Encrypted report saved   /   Ready to restart")
+            voices.play("report-saved")
+        elif event == "error":
+            self.busy = self.saving = False
+            self.footer.set_text(data["message"])
+            self.saved_text.set_text(data["message"])
+            self.controls()
+
+    def update_counts(self, counts, elapsed=None):
+        for key, meter in self.meters.items():
+            if key in counts:
+                value = counts[key]
+                meter.set_text(f"{value/2**30:.2f}" if key == "bytes" else f"{value:,}")
+        if elapsed is not None:
+            self.meters["time"].set_text(f"{elapsed//60:02d}:{elapsed%60:02d}")
+
+    def report(self):
+        d = self.doc
+        verdict = reports.verdict(d)
+        self.stage.set_text(verdict)
+        self.title.set_text(verdict)
+        self.note.set_text("The scan has ended. Open the report to review details.")
+        self.footer.set_text(verdict)
+        matches, gaps = d.get("matches", 0), d.get("gaps", 0)
+        self.summary.set_text(f"{d['device']}    /    {d.get('submitted', 0):,} files checked    /    "
+                              f"{matches:,} {'match' if matches == 1 else 'matches'}    /    "
+                              f"{d.get('reviews', 0):,} for review    /    {gaps:,} {'gap' if gaps == 1 else 'gaps'}")
+        self.facts.set_text(reports.text(d["message"], 400) or
+                            f"{d['finished_utc']}    /    {d['bytes']/2**30:.2f} GiB seen    /    "
+                            f"{d['symlinks']:,} links skipped    /    No files removed")
+        self.saved_text.set_text("Send this report to your account before restarting." if self.desktop else
+                                 "USB session only. Results disappear at shutdown.")
+        self.groups.remove_all()
+        for key, name in (("matches","Possible threats"), ("reviews","Review"), ("gaps","Coverage gaps"),
+                          ("reference","Recognized Pop!_OS files"), ("sources","Recognized HearthAV source")):
+            self.groups.append(key, f"{name}   /   {d.get(key, 0):,}")
+        self.groups.set_active(next((i for i, k in enumerate(reports.GROUPS) if d.get(k)), 0))
+        voices.play("match" if d.get("matches") else "scan-stopped" if d["status"] == "cancelled" else
+                    "incomplete" if d.get("gaps") or d["status"] != "complete" else
+                    "review" if d.get("reviews") else "scan-finished")
+
+    def details(self, combo):
+        group = combo.get_active_id()
+        if not group or not self.doc:
+            return
+        items = self.doc.get("first_"+group, [])
+        rows = ["  /  ".join((reports.text(i["path"].removeprefix("root"), 1024),
+                              reports.text(i["reason"], 1024))) for i in items]
+        if len(items) < self.doc.get(group, 0):
+            rows.append(f"Showing {len(items)} retained examples.")
+        self.findings.get_buffer().set_text("\n\n".join(rows) or "No entries recorded in this group.")
+
+
+if __name__ == "__main__":
+    if os.getuid() == 0:
+        sys.exit("The interface must run unprivileged.")
+    window = Rescue()
+    Gtk.main()

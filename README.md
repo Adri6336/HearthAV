@@ -51,6 +51,8 @@ Choose **Quick scan** to check Downloads, Desktop and local programs. To check a
 
 **First Light** is the default voice for the Alloy Hearth desktop. Open **Protection → Notification sounds** to audition 21 cues, change banks or choose **Silent**.
 
+**[HearthAV Rescue](HearthAV/RESCUE.md)** is the graphical Debian Live scanner. Start it from a UEFI USB drive or choose **Offline scan → Prepare Rescue…** with the companion and live image packages installed. Choose one Linux volume, unlock LUKS when prompted and review the read-only scan. Desktop launches can return an encrypted report. This unsigned preview is for test systems. See the [encrypted Pop!_OS results](HearthAV/VM-RESCUE.md).
+
 **Offline scan** can start a one-time, read-only check of the ext4 system volume from a supported Linux desktop. It needs the separate unsigned [offline companion](HearthAV-Offline-amd64.deb) on a compatible systemd-boot test machine. [Check compatibility and follow the startup guide](HearthAV/OFFLINE-STARTUP.md) before preparing a scan. After startup, open **Offline scan** to see findings, gaps and the saved report. [See the encrypted Pop!_OS VM test and screenshots](HearthAV/VM-OFFLINE.md).
 
 ## What HearthAV inspects (`HearthProbe` default engine)

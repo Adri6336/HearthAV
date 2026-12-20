@@ -249,6 +249,7 @@ dpkg-deb --contents hearthav_4.0.0_amd64.deb
 ./test_resilience.py
 ./test_platform.py
 ./test_offline_reader.py
+python3 -B -m unittest test_rescue
 ./test_hardening.py
 ./test_adaptive.py
 ./test_response.py

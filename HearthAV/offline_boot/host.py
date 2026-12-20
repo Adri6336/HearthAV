@@ -32,6 +32,10 @@ ESP = Path("/boot/efi")
 ENTRY = "hearthav-offline.conf"
 CONF = ESP/"loader/entries"/ENTRY
 IMAGE = ESP/"EFI/hearthav-offline.img"
+RESCUE = Path("/usr/lib/hearthav-rescue-image")
+KERNEL = ESP/"EFI/hearthav-rescue.efi"
+KEY = STATE/"rescue.key"
+MAX_SEALED = reports.MAX_REPORT + 8192
 BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
 EFI = Path("/sys/firmware/efi/efivars")
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C", "HOME": "/"}
@@ -232,10 +236,47 @@ def pending():
             type(data.get("uid")) is int and USER.fullmatch(str(data["uid"])) and
             all(isinstance(data.get(k), str) and re.fullmatch(r"[a-f0-9]{64}", data[k])
                 for k in ("config", "image")), "Invalid offline receipt.")
+    if data.get("rescue"):
+        require(data["rescue"] is True and all(re.fullmatch("[a-f0-9]{64}", str(data.get(field)))
+                for field in ("key", "kernel", "cert")), "Invalid Rescue receipt.")
     return data
 
 
-def prepare(uid):
+def slot(request):
+    require(ID.fullmatch(request), "Invalid return request.")
+    return ESP/"EFI"/("hearthav-" + request + ".cms")
+
+
+def rescue_entry(request, cert):
+    require(ID.fullmatch(request) and re.fullmatch("[0-9a-f]{64}", cert), "Invalid Rescue request.")
+    secure = EFI/"SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+    require(secure.read_bytes()[4:] == b"\x00", "This Rescue build does not support Secure Boot.")
+    device = subprocess.check_output(["/usr/bin/findmnt", "-nro", "SOURCE", "--mountpoint", str(ESP)],
+                                     env=ENV, timeout=10, text=True).strip()
+    require(re.fullmatch("/dev/[a-zA-Z0-9]+", device), "A direct EFI partition is required.")
+    part = subprocess.check_output(["/usr/sbin/blkid", "-s", "PARTUUID", "-o", "value", device],
+                                   env=ENV, timeout=10, text=True).strip().lower()
+    require(re.fullmatch("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", part), "A GPT EFI partition is required.")
+    options = (HERE/"rescue-options").read_text().strip()
+    return ("title HearthAV Rescue (Debian Live, one restart)\nlinux /EFI/hearthav-rescue.efi\n"
+            "initrd /EFI/hearthav-offline.img\noptions " + options +
+            f" hearthav.rescue={request} hearthav.esp={part} hearthav.cert={cert}\n").encode("ascii")
+
+
+def rescue_payload(work, request):
+    directory(RESCUE)
+    require(not any(os.path.lexists(p) for p in (KERNEL, KEY, slot(request))),
+            "Reserved Rescue files already exist.")
+    note("Verifying Debian Live and preparing a private report return…")
+    digest(RESCUE/"initrd.img")
+    kernel = digest(RESCUE/"vmlinuz")
+    subprocess.run(["/usr/bin/openssl", "req", "-x509", "-newkey", "rsa:3072", "-nodes",
+                    "-days", "3", "-subj", "/CN=HearthAV Rescue", "-keyout", work/"key",
+                    "-out", work/"cert"], env=ENV, stderr=subprocess.DEVNULL, check=True, timeout=45)
+    return dict(rescue=True, kernel=kernel, cert=digest(work/"cert"), key=digest(work/"key"))
+
+
+def prepare(uid, rescue=False):
     import io
     require(not os.path.lexists(PENDING), "A preparation already exists. Refresh or discard it first.")
     request = secrets.token_hex(16)
@@ -245,15 +286,27 @@ def prepare(uid):
     user = STATE/str(uid)
     directory(user, create=True)
     with tempfile.TemporaryDirectory(dir=STATE) as folder:
-        image = build_image(Path(folder), request, uid)
-        require(image.stat().st_size + 64*1024**2 < shutil.disk_usage(ESP).free,
+        work = Path(folder)
+        extra = rescue_payload(work, request) if rescue else {}
+        image = RESCUE/"initrd.img" if rescue else build_image(work, request, uid)
+        reserve = (RESCUE/"vmlinuz").stat().st_size + MAX_SEALED if rescue else 0
+        require(image.stat().st_size + reserve + 64*1024**2 < shutil.disk_usage(ESP).free,
                 "Not enough EFI space for this image and 64 MiB of free space.")
         require(preflight(request) == config, "Startup entry changed. Try again.")
+        if rescue:
+            config = rescue_entry(request, extra["cert"])
         data = dict(uid=uid, request=request, config=hashlib.sha256(config).hexdigest(), image=digest(image),
-                    boot=BOOT_ID.read_text().strip(), created=int(time.time()))
+                    boot=BOOT_ID.read_text().strip(), created=int(time.time()), **extra)
         note("Saving a separate boot entry. The normal entry stays in place…")
         created = []
         try:
+            if rescue:
+                for source, target, field in ((work/"key", KEY, "key"), (work/"cert", slot(request), "cert"),
+                                              (RESCUE/"vmlinuz", KERNEL, "kernel")):
+                    with source.open("rb") as src:
+                        publish(target, src)
+                    created.append(target)
+                    require(digest(target) == data[field], "Rescue copy verification failed.")
             with image.open("rb") as src:
                 publish(IMAGE, src)
             created.append(IMAGE)
@@ -263,7 +316,7 @@ def prepare(uid):
             require(digest(CONF) == data["config"], "Failed to verify the boot entry.")
             store(PENDING, json.dumps(data).encode())
             created.append(PENDING)
-            store(user/"ready.json", json.dumps({"request": request}).encode(), uid)
+            store(user/"ready.json", json.dumps({"request": request, "rescue": rescue}).encode(), uid)
         except BaseException:
             for item in reversed(created):
                 item.unlink(missing_ok=True)
@@ -276,6 +329,9 @@ def cleanup(data):
     directory(user)
     check_esp()
     files = [(CONF, "config"), (IMAGE, "image")]
+    if data.get("rescue"):
+        files.extend([(KERNEL, "kernel"), (KEY, "key"),
+                      (slot(data["request"]), "sealed" if "sealed" in data else "cert")])
     for path, key in files:
         if os.path.lexists(path):
             require(digest(path) == data[key], "Temporary startup files changed. Administrator review required.")
@@ -283,6 +339,22 @@ def cleanup(data):
         path.unlink(missing_ok=True)
     (user/"ready.json").unlink(missing_ok=True)
     PENDING.unlink()
+
+
+def rescue_result(data):
+    check_esp()
+    target = slot(data["request"])
+    require(digest(KEY) == data["key"], "The private return key changed.")
+    raw = reports.read(target, MAX_SEALED, 0)
+    data["sealed"] = hashlib.sha256(raw).hexdigest()
+    if data["sealed"] == data["cert"]:
+        raise FileNotFoundError()
+    proc = subprocess.run(["/usr/bin/openssl", "cms", "-decrypt", "-binary", "-inform", "DER",
+                           "-inkey", KEY], input=raw, env=ENV, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, timeout=45, check=True)
+    doc = reports.decode(proc.stdout, data["request"])
+    require(doc.get("origin") == "rescue", "Unexpected report type.")
+    return proc.stdout
 
 
 def collect(data):
@@ -297,13 +369,18 @@ def collect(data):
         cleanup(data)
         return
     try:
-        directory(RUNTIME)
-        raw = reports.read(RUNTIME/"result.json", reports.MAX_REPORT, 0)
-        reports.decode(raw, data["request"])
-    except (OSError, ValueError, RecursionError) as exc:
+        if data.get("rescue"):
+            raw = rescue_result(data)
+        else:
+            directory(RUNTIME)
+            raw = reports.read(RUNTIME/"result.json", reports.MAX_REPORT, 0)
+            reports.decode(raw, data["request"])
+    except (OSError, ValueError, RecursionError, subprocess.SubprocessError) as exc:
         stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
         reason = ("No complete result reached Linux. The offline startup may have been skipped."
                   if isinstance(exc, FileNotFoundError) else "Invalid result. The scan could not be verified.")
+        if data.get("rescue") and isinstance(exc, FileNotFoundError):
+            reason = "No report was saved from HearthAV Rescue."
         raw = json.dumps(dict(format=reports.FORMAT, status="skipped", request=data["request"],
                               started_utc="", finished_utc=stamp, device="system", message=reason)).encode()
     store(user/"latest.json", raw, data["uid"])
@@ -312,8 +389,8 @@ def collect(data):
 
 
 def authorized(action, request, uid):
-    if action == "prepare" and request == "-":
-        prepare(uid)
+    if action in ("prepare", "rescue") and request == "-":
+        prepare(uid, rescue=action == "rescue")
         return
     data = pending()
     require(request == data["request"] and uid == data["uid"], "This request belongs to another session.")
@@ -324,6 +401,10 @@ def authorized(action, request, uid):
             0 <= time.time()-data["created"] <= 24*3600,
             "Preparation expired. Discard it and prepare a fresh scan.")
     config = preflight(request)
+    if data.get("rescue"):
+        require(digest(KEY) == data["key"] and digest(KERNEL) == data["kernel"] and
+                digest(slot(request)) == data["cert"], "Rescue files changed. Discard and prepare again.")
+        config = rescue_entry(request, data["cert"])
     require(digest(CONF) == data["config"] == hashlib.sha256(config).hexdigest()
             and digest(IMAGE) == data["image"], "Startup files have changed. Discard and prepare again.")
     note("Requesting the one-time startup scan…")

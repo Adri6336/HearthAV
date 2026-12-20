@@ -1,0 +1,76 @@
+# HearthAV Rescue
+
+**Unsigned x86-64 UEFI preview for disposable test systems.** Rescue boots Debian Live into the Alloy Hearth interface and checks one selected ext4 volume. The installed OS stays shut down. You choose when to scan, stop, save and leave. Rescue performs no quarantine or repair.
+
+![Rescue drive selection](qa/rescue/selection.png)
+
+## Choose how to start
+
+| | From HearthAV | From a USB drive |
+|---|---|---|
+| Start | Offline scan → Prepare Rescue… → Restart into Rescue… | Choose the USB device in the UEFI boot menu |
+| Requirements | Supported systemd-boot host, installed companion and Rescue package | Write the complete bootable ISO to a spare drive |
+| Live environment | Bundled Debian kernel, live-boot and two SquashFS images | Same kernel, filesystems, definitions, scanner and UI |
+| Report | Select **Save for HearthAV**, then restart into the installed OS | Session only, lost on shutdown or restart |
+| Writes | Temporary EFI files, encrypted report slot and private host state | No report writes to the internal disk |
+
+Use the USB route built on a separately trusted machine when you cannot trust the installed OS. A compromised host can change what it stages, read returned reports or misrepresent a result. These images have no production signing or Secure Boot trust chain. Keep security policies in place on production machines.
+
+The original **Prepare scan…** [early startup scan](OFFLINE-STARTUP.md) remains available. It uses the installed kernel and local definitions, scans the resolved root volume and continues into Linux automatically. The older `HearthAV-offline-tools-x86_64.iso` contains supplementary tools only.
+
+## Start from the desktop
+
+Use a test computer with Secure Boot already off, an explicit normal Linux default in systemd-boot, a standard single-kernel entry, an ext4 system volume and a writable GPT EFI partition at `/boot/efi`. The preparation check requires at least 5 GiB of usable RAM. Allow 8 GiB or more and about 550 MiB of free EFI space for this build. The tested VM used a 1.5 GiB EFI partition. Restart normally after a kernel update before preparing Rescue.
+
+1. From the preview folder, check `sha256sum -c SHA256SUMS`. The local hashes detect changes relative to the build. Obtain artifacts from a trusted source.
+2. Install the matching desktop with `sh HearthAV-Setup.run`. Install the two packages together on the disposable guest.
+
+   ```sh
+   sudo apt install ./HearthAV-Offline-amd64.deb ./HearthAV-Rescue-amd64.deb
+   ```
+
+3. Open **Offline scan → Prepare Rescue…**. Read the prompt about file privacy and authorize the temporary boot entry. You can still choose **Discard preparation…**.
+4. Save work in every session. Choose **Restart into Rescue…**, confirm and authorize. The helper verifies the files again and requests one startup via systemd-boot. The normal Linux entry remains the default.
+5. Scan, review the findings and select **Save for HearthAV**. Wait for the saved confirmation. Only the latest report is available. Saving closes the session to further scans.
+6. Choose **Restart…**, unlock the system disk as usual, then open **HearthAV → Offline scan**. Check the origin, device, time, outcome and gaps. Select **Save a private copy…** to export JSON.
+
+![Prepared desktop launch](qa/rescue/prepared.png)
+
+## Start from USB
+
+Choose **HearthAV-Rescue-amd64.iso**. Use a whole-image writer in raw or DD mode. Check the destination carefully because writing the image replaces the USB drive’s contents. Do not copy the ISO as an ordinary file or use a mode that only extracts the visible ISO directory. The boot files are in an appended FAT EFI partition. Use a spare drive of at least 1 GB. Boot its x86-64 UEFI entry with Secure Boot off in the test environment. Choose **HearthAV Rescue / Debian Live**.
+
+The USB route requires no HearthAV installation, boot-loader modification or network. It does not automatically save findings to the host. Record the items you need before shutting down. Remove the USB after the machine turns off.
+
+## Scan a volume
+
+- **Select drive** lists eligible partitions. Confirm the device and size, particularly on multi-disk systems. Use **Refresh** after connecting storage. Supported layouts include plain ext4, LUKS containing ext4 and simple single-PV linear LVM with or without LUKS. Enter the correct group/volume name for LVM. The default is `data/root`.
+- **Unlock and scan** switches to the native [cryptsetup console](https://manpages.debian.org/trixie/cryptsetup-bin/cryptsetup-open.8.en.html). Input is hidden and uses the US keyboard layout. The GTK process and scanner never receive the passphrase. Return to graphics follows disk unlock or failure. Only enter a passphrase on a system you trust.
+- **Scan activity** displays actual files submitted, bytes seen, elapsed time and findings. The moving bar indicates activity. There is no estimate of the total. **Stop scan** stops new submissions and lets active file checks finish. Large archives can take time.
+- **Report** separates matches, heuristic reviews, coverage gaps and recognized files. Review the retained examples. An indicator alone does not establish infection. A cancelled or failed scan may still contain significant findings.
+- **Sound** previews the First Light vocal synth cues and offers a session-only mute. The live system uses the default ALSA device. Visual status works without audio. **F1** opens help, **F2** focuses drive selection or activity, and **F3** opens the report.
+
+The inspected filesystem is mounted with `ro,noload,nosuid,nodev,noexec` on read-only device mappings. Skipping ext4 journal replay may hide recent changes on a dirty volume. The walker skips links, special files and other mounts. A separate home, EFI, boot or data volume is outside the selected filesystem. This preview does not inspect running memory or firmware. It does not support Btrfs, NTFS/BitLocker, ZFS, RAID or thin LVM.
+
+## Boot and report boundaries
+
+- [Debian live-boot](https://manpages.debian.org/trixie/live-boot-doc/live-boot.7.en.html) mounts the embedded Debian and Rescue filesystems and creates an ephemeral overlay. The custom media hook selects the bundled images directly. This avoids searching an unlocked system disk for a live root. The system has no configured network, persistence or swap.
+- The GTK interface runs under the unprivileged `hearth` account. A separate broker accepts a fixed set of commands, verifies device identity, confines mounting to a private namespace and starts isolated scanner workers. Workers run as a separate unprivileged identity and receive open file descriptors. LVM autoactivation must be disabled. No generic shell command is accepted from GTK.
+- The desktop helper stages a per-request public certificate on the EFI partition. The private key stays under root-only permissions on the installed OS. **Save for HearthAV** locates the unique prepared EFI partition, verifies the request and certificate, encrypts the report with [OpenSSL CMS](https://docs.openssl.org/3.0/man1/openssl-cms/) and briefly remounts that EFI partition writable to replace the prepared slot. This write is separate from the scanned filesystem. Encryption protects report contents in transit. It does not prove which system created them.
+- On the next normal boot the companion decrypts, checks the request and report schema, stores a private `/var/lib/hearthav-offline/<uid>/latest.json` and removes its temporary startup files and key. A missed or invalid return has no clean verdict. Reports may contain filenames belonging to other accounts. Treat reported paths as untrusted text.
+- For a failed boot, select the normal Linux entry. If collection fails, check `systemctl status hearthav-offline.service` and its journal. Preserve the pending state for diagnosis. The helper refuses to remove changed startup files.
+
+## Build from source
+
+Use a trusted Linux amd64 machine with Python 3, access to Docker, current official FreshClam databases, free disk space and network access for the Debian build. Run as a regular user. From the HearthAV source subdirectory run
+
+```sh
+python3 -IB build-rescue.py ../output/rescue-new --refresh
+python3 -IB build-offline.py ../output/rescue-new/HearthAV-Offline-amd64.deb
+```
+
+The companion build also needs a C toolchain, libclamav development headers and dpkg. Follow [the desktop build guide](README.md) for the matching installer. Use `--definitions DIR` to supply a trusted snapshot with one each of main, daily and bytecode in CVD or CLD form. Build into a new directory. The build uses an allowlist of sources, packages the existing code-synthesized sound bank, compiles the offline engine inside Debian, and creates the ISO and image package without attaching host devices or mounting the host EFI partition. The builder does not update the machine's boot loader.
+
+Rebuild to refresh bundled definitions and Debian packages. Installing new host definitions alone does not refresh Rescue. This image uses Debian's ClamAV 1.4 LTS library. Its archive scanning works, but HearthAV's extra 1.5 nested-layer review callback is unavailable. Rescue records a coverage gap for that limitation and a further warning if the definitions exceed 72 hours or the clock appears wrong.
+
+See [test evidence and limitations](VM-RESCUE.md).
