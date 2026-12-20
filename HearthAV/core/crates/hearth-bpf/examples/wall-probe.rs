@@ -19,7 +19,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-const ADDRESS: &str = "203.0.113.9";
 const TCP: u16 = 24443;
 const UDP: u16 = 24453;
 const OTHER: u16 = UDP + 1;
@@ -104,24 +103,24 @@ fn attribution_checks(sock: &UdpSocket) {
     }
 }
 
-fn actor() {
+fn actor(address: &str) {
     if std::env::args().nth(1).as_deref() == Some("shared") {
         TcpStream::from(std::io::stdin().as_fd().try_clone_to_owned().unwrap())
             .write_all(b"shared")
             .unwrap();
         return;
     }
-    let listener = TcpListener::bind((ADDRESS, TCP)).unwrap();
-    let mut stream = TcpStream::connect((ADDRESS, TCP)).unwrap();
+    let listener = TcpListener::bind((address, TCP)).unwrap();
+    let mut stream = TcpStream::connect((address, TCP)).unwrap();
     let (mut server, _) = listener.accept().unwrap();
     stream.set_nodelay(true).unwrap();
-    let mut sibling = TcpStream::connect((ADDRESS, TCP)).unwrap();
+    let mut sibling = TcpStream::connect((address, TCP)).unwrap();
     let (_sibling_peer, _) = listener.accept().unwrap();
-    let datagrams = UdpSocket::bind((ADDRESS, 0)).unwrap();
-    let _sink = UdpSocket::bind((ADDRESS, UDP)).unwrap();
-    let _other_sink = UdpSocket::bind((ADDRESS, OTHER)).unwrap();
+    let datagrams = UdpSocket::bind((address, 0)).unwrap();
+    let _sink = UdpSocket::bind((address, UDP)).unwrap();
+    let _other_sink = UdpSocket::bind((address, OTHER)).unwrap();
     attribution_checks(&datagrams);
-    let send = |port| datagrams.send_to(b"private message", (ADDRESS, port));
+    let send = |port| datagrams.send_to(b"private message", (address, port));
     fs::write(
         "/run/client",
         stream.local_addr().unwrap().port().to_string(),
@@ -136,8 +135,8 @@ fn actor() {
     sibling.write_all(b"Sensitive private message").unwrap();
     // A complete handshake-sized prefix can span several packets. Bytes
     // beyond the direction budget must stay in the network stack.
-    let large_listener = TcpListener::bind((ADDRESS, LARGE)).unwrap();
-    let mut large = TcpStream::connect((ADDRESS, LARGE)).unwrap();
+    let large_listener = TcpListener::bind((address, LARGE)).unwrap();
+    let mut large = TcpStream::connect((address, LARGE)).unwrap();
     let (mut receiver, _) = large_listener.accept().unwrap();
     let mut bytes = [0; WALL_CAPTURE + 256];
     bytes[..5].copy_from_slice(&[22, 3, 3, 0x10, 0xff]);
@@ -169,7 +168,7 @@ fn actor() {
     stream.write_all(&[2]).unwrap();
     send(UDP).unwrap();
     for _ in 0..12 {
-        let _ = datagrams.send_to(&[0; 32000], (ADDRESS, UDP));
+        let _ = datagrams.send_to(&[0; 32000], (address, UDP));
     }
     signal("policed");
     wait("expired");
@@ -198,12 +197,12 @@ fn drain(plane: &mut Plane) -> Vec<WallSample> {
     panic!("guest generated too many wall records");
 }
 
-fn loader() {
+fn loader(address: &str) {
     let index = fs::read_to_string("/sys/class/net/eth0/ifindex")
         .ok()
         .map(|s| s.trim().parse::<i32>().unwrap());
     let previous = xdp_checks(index);
-    let mut p = Plane::load_wall(&[1000], true, false, WallMode::Shadow).unwrap();
+    let mut p = Plane::load_wall(&[1000, 1001], true, false, WallMode::Shadow).unwrap();
     assert!(p.wall_fd().is_some());
     assert!(!p.wall_interface_covered(0));
     assert!(!p.wall_interface_covered(1));
@@ -236,7 +235,7 @@ fn loader() {
         println!("XDP attachment mode {mode}");
         println!("HEARTH_WALL_ETHERNET_PASS");
     }
-    let pin = (2, ADDRESS.parse().unwrap(), [2, 0, 0, 0, 0, 1]);
+    let pin = (2, address.parse().unwrap(), [2, 0, 0, 0, 0, 1]);
     p.replace_wall_neighbors(&[pin]).unwrap();
     assert!(p.replace_wall_neighbors(&[pin, pin]).is_err());
     p.replace_wall_neighbors(&[]).unwrap();
@@ -252,6 +251,9 @@ fn loader() {
     assert!(samples
         .iter()
         .all(|s| s.uid == 1000 && s.ino > 0 && s.dev > 0 && s.pid > 1));
+    assert!(samples
+        .iter()
+        .all(|s| s.remote == pin.1 && s.local == pin.1));
     let tags = WALL_FD_RECEIVED | WALL_ANON_EXEC | WALL_RAW_SOCKET;
     assert!(
         samples
@@ -359,9 +361,34 @@ fn loader() {
     let cgroup = fs::metadata("/sys/fs/cgroup/fixture").unwrap().ino();
     p.zone_stub(33, 5353).unwrap();
     p.bind_zone(cgroup, 33).unwrap();
+    let actor = samples.iter().find(tcp).unwrap();
+    let (uid, pid, start) = (actor.uid, actor.pid, actor.start);
+    assert_eq!(cgroup, actor.cgroup);
+    assert!(p.verify_wall_actor(uid, pid, start, cgroup, 33).is_err());
     p.configure_wall(WallMode::Strict).unwrap();
+    p.verify_wall_actor(uid, pid, start, cgroup, 33).unwrap();
+    assert!(p.verify_wall_actor(1001, pid, start, cgroup, 33).is_err());
+    assert!(p
+        .verify_wall_actor(uid, pid, start + 1, cgroup, 33)
+        .is_err());
+    assert!(p.verify_wall_actor(uid, pid, start, cgroup, 34).is_err());
+    // A matching map entry alone cannot establish membership. This
+    // synthetic ID cannot name the actual fixture cgroup.
+    p.bind_zone(u64::MAX, 33).unwrap();
+    assert!(p.verify_wall_actor(uid, pid, start, u64::MAX, 33).is_err());
+    p.quarantine(cgroup, true).unwrap();
+    assert!(p.verify_wall_actor(uid, pid, start, cgroup, 33).is_err());
+    p.quarantine(cgroup, false).unwrap();
+    p.verify_wall_actor(uid, pid, start, cgroup, 33).unwrap();
     signal("strict");
     wait("done");
+    let since = Instant::now();
+    while Path::new(&format!("/proc/{pid}")).exists() {
+        assert!(since.elapsed() < Duration::from_secs(5));
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(p.verify_wall_actor(uid, pid, start, cgroup, 33).is_err());
+    println!("HEARTH_WALL_ACTOR_PASS");
     let stats = p.wall_stats().unwrap();
     assert_eq!(stats.refused_family, 1);
     assert_eq!(stats.xdp_interfaces, usize::from(ethernet));
@@ -378,6 +405,9 @@ fn loader() {
         fs::metadata("/bin/plane-probe").unwrap().ino(),
         samples.first().unwrap().ino
     );
+    if pin.1.is_ipv6() {
+        println!("HEARTH_WALL_IPV6_PASS");
+    }
     println!("HEARTH_WALL_PASS {stats:?}");
 }
 
@@ -390,10 +420,15 @@ fn main() {
         Path::new("/sys/class/net/eth0").exists(),
         Path::new("/wall-ethernet").exists()
     );
+    let address = if Path::new("/wall-ipv6").exists() {
+        "2001:db8::9"
+    } else {
+        "203.0.113.9"
+    };
     // SAFETY: getuid has no arguments.
     match unsafe { libc::getuid() } {
-        980 => loader(),
-        1000 => actor(),
+        980 => loader(address),
+        1000 => actor(address),
         _ => panic!("guest fixture only"),
     }
 }

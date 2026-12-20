@@ -302,6 +302,8 @@ def main():
                         help="test Wall and Gate alone or add them to --handover, --reboots or guarded --controls")
     persistence.add_argument("--wall-ethernet", action="store_true",
                              help="give wall-probe a virtio Ethernet interface without a network backend")
+    parser.add_argument("--wall-ipv6", action="store_true",
+                        help="exercise the same reversible flow checks over IPv6 with --wall-ethernet")
     persistence.add_argument("--feed-scale", action="store_true", help="exercise both 250,000-entry BPF publication slots")
     persistence.add_argument("--authorization", type=Path, metavar="CTL",
                              help="exercise desktop approval using real Polkit and a guest-only PAM account")
@@ -352,6 +354,8 @@ def main():
         parser.error("use the same hearth-ctl for --controls and --defenses")
     if args.wall_ethernet and (not args.probe or args.no_bpf_lsm):
         parser.error("--wall-ethernet requires the standalone LSM wall-probe")
+    if args.wall_ipv6 and not args.wall_ethernet:
+        parser.error("--wall-ipv6 requires --wall-ethernet")
     if args.feed_scale and not args.probe:
         parser.error("--feed-scale requires a standalone probe")
     if args.authorization and (not args.systemd or not args.firewall or args.controls or args.jobs
@@ -436,6 +440,9 @@ def main():
                     init = init.replace("mkdir /run", "ip link set eth0 up\nmkdir /run")
                 if args.feed_scale:
                     (root/"feed-scale").touch()
+                if args.wall_ipv6:
+                    (root/"wall-ipv6").touch()
+                if args.feed_scale or args.wall_ipv6:
                     init = init.replace("mkdir /run", "ip -6 addr add 2001:db8::9/128 dev lo\nmkdir /run")
             (root/"init").write_text(init)
             (root/"init").chmod(0o755)
@@ -543,6 +550,10 @@ def main():
                 raise SystemExit("Unified defenses verification failed")
         if args.wall_ethernet and not {"HEARTH_WALL_XDP_PASS", "HEARTH_WALL_ETHERNET_PASS"}.issubset(text.splitlines()):
             raise SystemExit("HearthWall device or packet checks failed")
+        if args.wall_ethernet and "HEARTH_WALL_ACTOR_PASS" not in text.splitlines():
+            raise SystemExit("HearthWall task verification failed")
+        if args.wall_ipv6 and "HEARTH_WALL_IPV6_PASS" not in text.splitlines():
+            raise SystemExit("HearthWall IPv6 checks failed")
         if args.feed_scale and "HEARTH_FEED_MAPS_PASS" not in text.splitlines():
             raise SystemExit("Feed map verification failed")
         if args.controls and "DEDICATED_APP_CONTROLS_PASS" not in text.splitlines():
