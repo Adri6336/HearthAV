@@ -83,14 +83,27 @@ SOURCES.update({
     "usr/lib/systemd/system/hearthav-guard.service": "system/hearthav-guard.service",
     "usr/lib/systemd/system/hearthav-monitor@.service": "system/hearthav-monitor@.service",
     "usr/lib/systemd/user/hearthav-notify.service": "system/hearthav-notify.service",
+    "usr/lib/systemd/user/hearthav-bash-inspector.service": "system/hearthav-bash-inspector.service",
     "usr/share/icons/hicolor/scalable/apps/hearthav.svg": "system/hearthav.svg",
     "usr/share/applications/hearthav.desktop": "system/hearthav.desktop",
     "usr/share/doc/hearthav/copyright": "LICENSE",
 })
 LINKS = {"usr/bin/hearthav": "../lib/hearthav/hearthav",
+         "usr/lib/systemd/user/graphical-session.target.wants/hearthav-bash-inspector.service":
+             "../hearthav-bash-inspector.service",
          "usr/lib/systemd/user/graphical-session.target.wants/hearthav-notify.service":
              "../hearthav-notify.service"}
 EXEC = {LIB+"/hearthav", LIB+"/hearth-engine", LIB+"/hearth-shield"}
+SHELL_MODULES = ("bash_inspector", "bash_drawer", "hearthshell_lex", "hearthshell_parser", "hearthshell_deobf",
+                 "hearthshell_translate", "hearthshell_probe_bridge", "hearthshell_sandbox",
+                 "hearthshell_sandbox_worker")
+SHELL_NATIVE = ("libhs_lex_core.so", "libhs_confinement.so", "hs_sandbox_launcher")
+for module in SHELL_MODULES:
+    SOURCES[f"{LIB}/{module}.py"] = module+".py"
+if os.uname().machine == "x86_64":
+    for helper in SHELL_NATIVE:
+        SOURCES[LIB+"/"+helper] = helper
+        EXEC.add(LIB+"/"+helper)
 BYTECODE = {}
 if SYSTEM:
     SOURCES[EXEC_UNIT] = "exec-gate/"+EXEC_GATE
@@ -108,7 +121,7 @@ if LSM or SESSION or SYSTEM_PYTHON:
     # Only the version-pinned editions ship checked-hash bytecode. Each
     # entry is independently authenticated along with the source file.
     for module in ("scanner", "inspection", "mountpolicy", "events", "decisions",
-                   "ledger", "preservation", "vault", "notify", "preferences"):
+                   "ledger", "preservation", "vault", "notify", "preferences", *SHELL_MODULES):
         BYTECODE[f"{LIB}/__pycache__/{module}.cpython-310.pyc"] = f"{LIB}/{module}.py"
     SOURCES.update({cache: SOURCES[src] for cache, src in BYTECODE.items()})
 if LSM:

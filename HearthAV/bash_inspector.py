@@ -1,0 +1,447 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Opt-in clipboard checks for the graphical session. Never invoke a shell."""
+import fcntl
+import html
+import os
+from pathlib import Path
+import re
+import sys
+import threading
+import time
+import unicodedata
+
+if __name__ == "__main__":
+    if os.geteuid() == 0 or os.geteuid() != os.getuid():
+        raise SystemExit("Run the Bash inspector as your desktop user.")
+    os.umask(0o077)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from hearthshell_sandbox import DEFAULT_RUST_WORKER_BIN, HearthShellSandboxBroker, MAX_PASTE_BYTES
+
+# A clipboard is mostly *not* code. Look only for short command prefixes or
+# shell syntax here. All parsing and translation live in the confined worker.
+COMMANDS = frozenset("""
+alias apt apt-cache apt-get apt-key apt-mark arch awk base64 bash basename bat bg
+bun cargo cat cd chgrp chmod chown chroot chsh clear cmake command cp crontab curl
+cut dash date dd df diff dig dirname disown dmesg dnf docker dpkg dpkg-deb du
+echo env eval exec exit export fd file find firewall-cmd flatpak free gcc g++ git
+apk aria2c brew builtin composer declare doas fetch flock ftp gem gnome-terminal
+hash local mkfifo pnpm printenv readonly shopt ssh-add strings trap unalias unshare xxd
+go gpg grep groupadd gunzip gzip head history host hostname hostnamectl id ifconfig
+install ip iptables journalctl jq kill killall ksh kubectl less ln locate ls lsblk
+lscpu lsmod lsof lspci make man md5sum mkdir mktemp mount mv nano nc netcat nft
+nice node nohup npm npx openssl pacman passwd perl pg_dump pgrep php ping pip pip3
+pkexec pkill podman popd printf ps pushd pwd python python3 read readlink realpath
+reboot rg rm rmdir rpm rsync ruby sed setfacl sh sha256sum shellcheck shred shutdown
+sleep snap socat sort source split ssh ssh-keygen scp sftp ss stat su sudo systemctl
+tail tar tee time timeout tmux top touch tr tree truncate ufw umount uname uniq
+unset unzip useradd usermod vi vim watch wc wget which whoami xargs xdg-open
+yarn yes yum zip zsh zypper
+""".split())
+# Common English words need extra evidence. Avoid triggering on prose like
+# "make sure to ..." or "install the update".
+AMBIGUOUS = frozenset("""
+alias arch bat bg cat clear cut date diff exit file find free go head history host id install
+less make man nice read sleep sort source split tail time top touch tree watch yes zip
+""".split())
+SHELL_START = re.compile(
+    r"^(?:#![^\n]*\b(?:ba|da|k|z)?sh\b|(?:if|while|until)\s+(?:\[|.+;\s*(?:then|do)\b)"
+    r"|for\s+\w+\s+in\s|case\s+\S+\s+in\b|(?:function\s+)?\w+\s*\(\s*\)\s*\{|\[\[\s|\$\(|\(\("
+    r"|\.{1,2}/\S+|/(?:usr/(?:local/)?)?s?bin/\S+|[\w/.~-]+\.sh(?:\s|$)"
+    r"|[A-Za-z_]\w*=\S+|set\s+-[a-zA-Z]|\.\s+\S+)"
+)
+SHELL_CHAIN = re.compile(r"(?:&&|\|\||[;|])\s*(?:[./\w-]+/)?([\w+-]+)(?=\s|$|[;|])")
+COMMAND = re.compile(r"([\w.+-]+)(?=\s|[<>;|&]|$)")
+PRIVATE_TARGETS = {"x-kde-passwordmanagerhint", "application/x-kde-passwordmanagerhint",
+                   "x-gnome-privacy-scope", "application/x-keepassxc", "application/x-copyq-ignore"}
+
+
+def looks_like_bash(text):
+    if not text or len(text) > MAX_PASTE_BYTES or len(text.encode("utf-8")) > MAX_PASTE_BYTES:
+        return False
+    for line in text.split("\n"):
+        line = line.lstrip()[:2048]
+        # Check a normalized prefix for common invisible characters, but
+        # always send and restore the unmodified text, including newlines.
+        if not line.isascii():
+            line = "".join(c for c in line if unicodedata.category(c) != "Cf").lstrip()
+        if not line or (line.startswith("#") and not line.startswith("#!")):
+            continue
+        if SHELL_START.match(line):
+            return True
+        line = line.removeprefix("$ ").lstrip()
+        match = COMMAND.match(line)
+        if match:
+            word = match[1]
+            args = line[match.end():].strip()
+            if word in COMMANDS and (word not in AMBIGUOUS or not args or " " not in args
+                                     or args.startswith(("-", ".", "/", "~", "$", "'", '"'))
+                                     or (word == "go" and args.split()[0] in ("build", "run", "install", "test"))
+                                     or any(x in args for x in (" |", " &&", " >", " <"))):
+                return True
+            if args.startswith("--") or (args.startswith("-") and " " in args and "/" in args):
+                return True
+        if any(m[1] in COMMANDS for m in SHELL_CHAIN.finditer(line)):
+            return True
+    return False
+
+
+def plain_step(step):
+    # The worker escapes XML. GTK receives literal text only, never markup.
+    text = html.unescape(re.sub(r"^\d+\.\s*", "", step[:1024]))
+    text = "".join(c if unicodedata.category(c) not in ("Cc", "Cf", "Cs", "Zl", "Zp")
+                   else " " for c in text)
+    return re.sub(r"`([^`]+)`", r"“\1”", text).strip()
+
+
+def inspect(text):
+    """Each check owns its workers. No clipboard data goes in argv, logs or files."""
+    with HearthShellSandboxBroker(python_bin="/usr/bin/python3",
+                                  enable_rust_worker=DEFAULT_RUST_WORKER_BIN.is_file()) as broker:
+        result = broker.inspect(text, compact=True)
+    tier = result["tier"]
+    steps = result["plain_english_steps"]
+    if tier not in ("T0", "T1", "T2", "T3", "T4") or not isinstance(steps, list) or not steps:
+        raise ValueError("Incomplete inspection")
+    visible = [plain_step(s) for s in steps[:64]]
+    if len(steps) > len(visible):
+        visible.append("More steps were found than can be displayed. Review the full script before use.")
+    if (not result["effects"] or result["truncated_over_256kib"] or result.get("limited")
+            or result["probe_bridge"]["budget_capped"]
+            or result["probe_bridge"]["rust_worker_verdict"] in ("incomplete", "error")
+            or len(steps) > 64):
+        if tier in ("T0", "T1", "T2"):
+            tier = "unknown"
+    return tier, visible
+
+
+class Inspector:
+    """GTK callbacks are serialized. A new copy revokes every older decision."""
+
+    def __init__(self, clipboard, drawer, dispatch, owner, analyze=inspect, window=None):
+        self.clipboard = clipboard
+        self.drawer = drawer
+        self.dispatch = dispatch
+        self.analyze = analyze
+        self.owner = owner
+        self.window = window
+        self.focus_handler = None
+        self.restored = None
+        self.handler = None
+        self.serial = 0
+        self.pending = None
+        self.working = False
+        self.queued = None
+        self.writing = False
+        self.own_write = None
+        self.monitor = None
+        self.drawer.on_close = self.finish
+
+    def enable(self):
+        if self.handler is None:
+            self.handler = self.clipboard.connect("owner-change", self.changed)
+            if self.window is not None:
+                self.focus_handler = self.window.connect("focus-in-event", self.refocus)
+
+    def refocus(self, *_):
+        self.request()
+        return False
+
+    def disable(self):
+        if self.monitor is not None:
+            self.monitor.cancel()
+            self.monitor = None
+        if self.handler is not None:
+            self.clipboard.disconnect(self.handler)
+            self.handler = None
+        if self.focus_handler is not None:
+            self.window.disconnect(self.focus_handler)
+            self.focus_handler = None
+        self.restored = None
+        self.own_write = None
+        self.dismiss()
+
+    def dismiss(self):
+        self.serial += 1
+        self.pending = self.queued = None
+        self.drawer.hide()
+
+    def changed(self, clipboard, event):
+        if self.handler is None or self.writing:
+            return
+        if self.window is not None and not self.window.is_active():
+            return
+        # X11 identifies our own writes by owner. Some compositors omit
+        # that field. Match one prompt echo by value on those displays.
+        expected = self.own_write
+        self.own_write = None
+        if expected:
+            owner, fingerprint, when = expected
+            if owner is not None and owner == event.owner:
+                return
+            if event.owner is None and time.monotonic() - when < 1:
+                seq = self.serial
+
+                def echo(clip, text, *args):
+                    if seq == self.serial and hash(text) != fingerprint:
+                        self.dismiss()
+                        self.request()
+
+                clipboard.request_text(echo)
+                return
+        self.dismiss()
+        self.request()
+
+    def request(self, manual=False):
+        if self.handler is None or self.pending is not None:
+            return
+        seq = self.serial
+
+        def targets(clipboard, atoms, *args):
+            if seq != self.serial:
+                return
+            if any(a.name().lower() in PRIVATE_TARGETS for a in atoms or ()):
+                return
+            clipboard.request_text(received)
+
+        def received(clipboard, text, *args):
+            if seq != self.serial or not text:
+                return
+            if self.window is not None:
+                if not self.window.is_active() or (not manual and hash(text) == self.restored):
+                    return
+                self.restored = None
+            if not looks_like_bash(text) and not (
+                    manual and len(text) <= MAX_PASTE_BYTES and len(text.encode("utf-8")) <= MAX_PASTE_BYTES):
+                return
+            self.serial += 1
+            self.pending = text
+            self.drawer.loading()
+            self.write("", self.cleared)
+
+        self.clipboard.request_targets(targets)
+
+    def write(self, text, done):
+        seq = self.serial
+
+        def verified(clipboard, current, *args):
+            if seq == self.serial:
+                done(current == text)
+
+        self.writing = True
+        try:
+            self.clipboard.set_text(text, -1)
+            self.own_write = self.owner(), hash(text), time.monotonic()
+        except Exception:
+            done(False)
+            return
+        finally:
+            self.writing = False
+        self.clipboard.request_text(verified)
+
+    def cleared(self, ok):
+        self.drawer.cleared(ok)
+        # Bound work to one active job and the latest copy, even if an
+        # application changes the clipboard faster than checks complete.
+        if self.working:
+            self.queued = self.serial
+        else:
+            self.start()
+
+    def start(self):
+        self.working = True
+        seq, text = self.serial, self.pending
+
+        def work():
+            try:
+                result = self.analyze(text)
+            except Exception:
+                # Exceptions can include the original input. Keep them private.
+                result = ("unknown", ["HearthAV couldn’t complete the local inspection. "
+                                      "Check the source before running this command."])
+            self.dispatch(self.completed, seq, result)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def completed(self, seq, result):
+        self.working = False
+        if self.serial == seq:
+            self.drawer.result(*result)
+        if self.queued == self.serial:
+            self.queued = None
+            self.start()
+        return False
+
+    def finish(self, copy):
+        if self.pending is None:
+            return
+        if not copy:
+            self.dismiss()
+            return
+        # Recheck before restoring, including if the command was dismissed
+        # during analysis. Never put an older command over a newer copy.
+        self.serial += 1
+        self.queued = None
+        seq = self.serial
+
+        def restored(ok):
+            if ok:
+                if self.window is not None:
+                    self.restored = hash(self.pending)
+                self.dismiss()
+            else:
+                self.drawer.copy_failed()
+
+        def current(clipboard, text, *args):
+            if seq != self.serial:
+                return
+            if text == "":
+                self.write(self.pending, restored)
+            elif text == self.pending:
+                self.dismiss()
+            elif text is None:
+                self.drawer.copy_failed()
+            else:
+                self.dismiss()
+
+        self.clipboard.request_text(current)
+
+
+def available():
+    import guard
+    here = Path(__file__).resolve().parent
+    return os.uname().machine == "x86_64" and all((here / f).is_file() for f in guard.SHELL_NATIVE)
+
+
+def wayland():
+    from gi.repository import Gdk
+    return "wayland" in type(Gdk.Display.get_default()).__name__.lower()
+
+
+def create(overlay=None):
+    from bash_drawer import Drawer
+    from gi.repository import Gtk, Gdk, GLib
+    inspector = Inspector(Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD), Drawer(overlay), GLib.idle_add,
+                          lambda: Gdk.selection_owner_get(Gdk.SELECTION_CLIPBOARD),
+                          window=overlay.get_toplevel() if overlay else None)
+    inspector.enable()
+    return inspector
+
+
+def preview_startup(app, enabled):
+    """Manage only our own fixed desktop entry in the per-user preview."""
+    import events
+    entry = Path.home() / ".config/autostart/hearthav-bash-inspector.desktop"
+    contents = ('[Desktop Entry]\nType=Application\nName=HearthAV Bash inspector\n'
+                f'Exec=/usr/bin/python3 -IB "{app}/bash_inspector.py"\nTerminal=false\n')
+    if re.search(r'[%\x00-\x1f"`$\\]', str(app)):
+        raise ValueError("Unsupported desktop path")
+    if not enabled and not os.path.lexists(entry):
+        return
+    for parent in (entry.parent.parent, entry.parent):
+        if os.path.lexists(parent) and not events.safe_state_path(parent, Path.home()):
+            raise ValueError("Check permissions on the autostart folder.")
+    if os.path.lexists(entry):
+        if (entry.is_symlink() or not entry.is_file() or entry.stat().st_uid != os.getuid()
+                or entry.stat().st_size > 4096 or entry.read_text() != contents):
+            raise ValueError("Unexpected file in place of the Bash inspector startup entry.")
+        if not enabled:
+            entry.unlink()
+    elif enabled:
+        entry.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with entry.open("x") as out:
+            out.write(contents)
+
+
+def session_watcher():
+    """Installed X11 editions keep one unprivileged listener after the console exits."""
+    import scanner
+    return scanner.HERE in (Path("/usr/lib/hearthav"), Path.home()/".local/share/hearthav-desktop")
+
+
+def launch():
+    from gi.repository import GLib
+    GLib.spawn_async(["/usr/bin/python3", "-IB", str(Path(__file__).resolve())])
+
+
+def watch_consent(inspector, stopped):
+    """An opt-out from another window or the CLI also stops this listener."""
+    import preferences
+    from gi.repository import Gio, GLib
+    settings = preferences.STATE / preferences.NAME
+    monitor = Gio.File.new_for_path(str(settings)).monitor_file(Gio.FileMonitorFlags.NONE, None)
+    inspector.monitor = monitor
+    checking = False
+    dirty = False
+
+    def done(enabled):
+        nonlocal checking
+        checking = False
+        if inspector.monitor is monitor:
+            if not enabled:
+                inspector.disable()
+                stopped()
+            elif dirty:
+                changed()
+        return False
+
+    def verify():
+        try:
+            enabled = preferences.read()["bash_inspector"]
+        except Exception:
+            enabled = False
+        GLib.idle_add(done, enabled)
+
+    def changed(*_):
+        nonlocal checking, dirty
+        dirty = checking
+        if not checking:
+            checking = True
+            threading.Thread(target=verify, daemon=True).start()
+
+    monitor.connect("changed", changed)
+    changed()
+
+
+def run():
+    import preferences
+    import scanner
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk, GLib
+    settings = scanner.STATE / preferences.NAME
+    if not settings.is_file() or not available() or not Gtk.init_check()[0] or wayland():
+        return
+    import events
+    events.prepare()
+    with open(scanner.STATE / "bash-inspector.lock", "a", opener=lambda path, flags:
+            os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)) as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        # Recheck the opt-in after acquiring the session lock. Reads and
+        # writes are serialized by the existing preferences transaction.
+        if not preferences.read()["bash_inspector"]:
+            return
+        inspector = create()
+        watch_consent(inspector, Gtk.main_quit)
+        source = Path(__file__)
+        identity = source.stat().st_ino
+
+        def check():
+            try:
+                if source.stat().st_ino == identity:
+                    return True
+            except OSError:
+                pass
+            inspector.disable()
+            Gtk.main_quit()
+            return False
+
+        GLib.timeout_add_seconds(2, check)
+        Gtk.main()
+
+
+if __name__ == "__main__":
+    run()

@@ -31,7 +31,9 @@ Background checks cover common download locations, selected startup items, brows
 
 If you turned off sign-in checks, **Start watching** checks for changes until you choose **Stop watching** or close the window. To change what starts automatically, reopen setup. The unified service runs separately. Switching to **File scanner** removes that service and any firewall rules you added through HearthAV.
 
-Use **Protection** to adjust power use or decide which background checks to run. **Use defaults** puts the suggested choices back on both settings pages. **Save settings** applies both pages. SteamOS has manual scans only, so it hides these controls.
+Use **Protection** to adjust power use or decide which background checks to run. **Use defaults** puts the suggested choices back on both settings pages. **Save settings** applies both pages. SteamOS shows only the desktop controls.
+
+Turn on **Protection → Bash inspector** and choose **Save settings** to review copied shell commands. The drawer shows a safety verdict and numbered explanations. **Close and Copy** restores the original command, even during inspection. **Close and Discard** leaves it off the clipboard. See [Bash inspector coverage and limits](PROTECTION.md#bash-inspector). For an x86-64 source checkout, run `./build-hearthshell.sh` in this folder before opening the app. The regular build and preview installer compile the helpers automatically.
 
 In the Alloy Hearth desktop, **Protection → Notification sounds** saves your choice immediately. Choose **First Light**, **Polished Alloy** or **Silent**. Select an event and click **Listen** to hear its cue. Playback needs a working desktop sound service with `paplay`, `pw-play` or `aplay`. Visual status and alerts remain available without sound.
 
@@ -105,7 +107,7 @@ The desktop installer leaves the core and its services alone. Once the guard rec
 
 ## Desktop installation overview
 
-**Start with alerts only.** The [settings and response guide](PROTECTION.md) describes all 14 options, the local learning profiles and how to reverse a quarantine. [Review the evidence and limitations](VM-4.md) and the [security review](SECURITY.md). A finding needs investigation. A quiet dashboard cannot establish that a system is clean.
+**Start with alerts only.** The [settings and response guide](PROTECTION.md) describes the options, the local learning profiles and how to reverse a quarantine. [Review the evidence and limitations](VM-4.md) and the [security review](SECURITY.md). A finding needs investigation. A quiet dashboard cannot establish that a system is clean.
 
 For a managed Pop!_OS desktop use the [signed release verification steps](VERIFY.md) before the [installation section](#installation-and-rebuild). For other distro families or a foreground monitor use the [portable build](PORTABLE.md). The desktop installation changes system files and boot settings. The [research notes](THREAT-REVIEW.md) explain why some alerts focus on developer tools and package changes.
 

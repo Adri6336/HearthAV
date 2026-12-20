@@ -47,6 +47,16 @@ Choose **Quick scan** to check Downloads, Desktop and local programs. To check a
 | **Something needs review** | Leave the file closed. Choose **See results** and select the warning in **Activity** for advice. |
 | **Scan incomplete** | Check **Activity** for files HearthAV couldn’t fully read. They may be too large, locked or password-protected. |
 
+## Review copied Bash commands
+
+On 64-bit Intel and AMD computers, turn on **Protection → Bash inspector** and choose **Save settings**. It’s off by default. Try copying `ls -la` to see the drawer slide in from the right.
+
+HearthAV clears the active clipboard while it checks a recognized command locally. It never runs the command. **Close and Copy** restores the original text, including any hidden characters or line breaks. You can use it while the spinner is running to skip the review. **Close and Discard** leaves the clipboard empty. Copying something else replaces the pending review.
+
+![HearthAV flags a command that would download and run code with administrator privileges](HearthAV/HearthAV-Bash.png)
+
+The installed X11 inspector works across apps and starts at sign-in. On Wayland, return to the HearthAV window after copying or press **Ctrl+K** there to check the clipboard. A fast paste can get ahead of the check, and clipboard managers may retain a copy. See [coverage and limits](HearthAV/PROTECTION.md#bash-inspector).
+
 ## Sounds and offline scanning
 
 **First Light** is the default voice for the Alloy Hearth desktop. Open **Protection → Notification sounds** to audition 21 cues, change banks or choose **Silent**.

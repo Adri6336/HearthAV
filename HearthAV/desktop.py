@@ -24,6 +24,7 @@ import vault
 from scanner import HERE, STALE, response_root, safe
 
 import alloy
+import bash_inspector
 import voices
 import offline_ui
 
@@ -102,6 +103,11 @@ def scroll(widget):
 SYSTEM_APP = HERE == Path("/usr/lib/hearthav")
 # The SteamOS app can see home files, but cannot monitor the host's processes.
 HOME_ONLY = HERE == Path("/opt/hearthav") and (HERE / "image.id").is_file()
+BASH_INSPECTOR = (
+    "bash_inspector", "Bash inspector",
+    "HearthAV checks copied text for Bash commands and clears the clipboard while you review "
+    "them. Clipboard history may keep a copy.",
+)
 OPTIONS = [
     ("energy", "Power use", "Automatic does less work when you’re running on battery."),
     ("browser_watch", "Check browser extensions", "Look for changes to add-ons and the permissions they ask for."),
@@ -160,7 +166,10 @@ class Window(Gtk.Window):
         self.watch_ready = False
         self.offline_busy = False
         chrome = box(True, 0)
-        self.add(chrome)
+        self.overlay = Gtk.Overlay()
+        self.overlay.add(chrome)
+        self.add(self.overlay)
+        self.inspector = None
         header = box(gap=11, role="chrome")
         brand = box(gap=9, pad=10)
         put(brand, self.mark(31), label("HEARTHAV", role="brand"))
@@ -225,9 +234,9 @@ class Window(Gtk.Window):
         except (ValueError, OSError, RecursionError, sqlite3.Error):
             self.saved_settings = None
         if HOME_ONLY:
-            for page in ("Protection", "Advanced"):
-                self.nav[page].set_no_show_all(True)
-        self.settings_page("Protection", OPTIONS[:6])
+            self.nav["Advanced"].set_no_show_all(True)
+        protection = [] if HOME_ONLY else OPTIONS[:6]
+        self.settings_page("Protection", [BASH_INSPECTOR, *protection])
         self.settings_page("Advanced", OPTIONS[6:])
         self.guide()
         self.offline = offline_ui.Offline(self, HOME_ONLY)
@@ -246,6 +255,7 @@ class Window(Gtk.Window):
         put(footer, self.cancel, self.review_scan)
         put(chrome, footer)
         self.show_page("Overview")
+        self.sync_inspector()
         if not HOME_ONLY:
             self.offline.refresh()
         self.refresh()
@@ -257,6 +267,12 @@ class Window(Gtk.Window):
         )
 
     def shortcut(self, _, event):
+        if (self.inspector and event.keyval == Gdk.KEY_k and
+                event.state & Gtk.accelerator_get_default_mod_mask() == Gdk.ModifierType.CONTROL_MASK):
+            self.inspector.request(manual=True)
+            return True
+        if self.inspector and event.keyval == Gdk.KEY_Escape and self.inspector.pending is not None:
+            return self.inspector.drawer.close_window()
         if (event.state & Gtk.accelerator_get_default_mod_mask() == Gdk.ModifierType.CONTROL_MASK
                 and event.keyval == Gdk.KEY_i):
             if self.stack.get_visible_child_name() == "Activity" and self.selected():
@@ -1323,8 +1339,6 @@ class Window(Gtk.Window):
         if not HOME_ONLY:
             put(page, label("Save settings applies both pages. You can try the defaults before saving.",
                             role="muted", wrap=True))
-        if name == "Protection":
-            put(page, self.audio_controls())
         if name == "Advanced":
             self.scope = label(wrap=True, role="muted")
             self.model_info = label(wrap=True, role="muted")
@@ -1339,11 +1353,7 @@ class Window(Gtk.Window):
             status = Gtk.Expander(label="Technical details and coverage")
             status.add(panel)
             put(page, status)
-        else:
-            put(page, label("These settings apply to background checks. Run setup again to change whether checks start at sign-in."
-                            if not SYSTEM_APP else "Changes apply to background checks within about ten seconds.",
-                            wrap=True))
-        if HOME_ONLY:
+        if HOME_ONLY and name == "Advanced":
             defaults.hide()
             save.hide()
             defaults.set_no_show_all(True)
@@ -1377,9 +1387,52 @@ class Window(Gtk.Window):
             w.get_accessible().set_name(title)
             w.get_accessible().set_description(desc)
             w.set_sensitive(self.saved_settings is not None)
+            if key == "bash_inspector":
+                if not bash_inspector.available():
+                    info = ("Build the HearthShell helpers to enable inspection."
+                            if os.uname().machine == "x86_64" else "Requires a 64-bit Intel or AMD computer.")
+                    w.set_sensitive(bool(self.saved_settings and values[key]))
+                elif bash_inspector.wayland():
+                    info = ("Wayland limits background access. Return to HearthAV after copying "
+                            "or press Ctrl+K here to check the clipboard.")
+                elif bash_inspector.session_watcher():
+                    info = "Starts at sign-in and stays on when you close the window."
+                else:
+                    info = "Active while HearthAV is open. Press Ctrl+K to check the clipboard."
+                put(copy, label(info, role="muted", wrap=True))
+                w.get_accessible().set_description(desc + " " + info)
             self.options[key] = w
             put(row, w)
             put(page, tile)
+            if key == "bash_inspector":
+                put(page, self.audio_controls())
+                if not HOME_ONLY:
+                    put(page, label("Run setup again to change whether file checks start at sign-in."
+                                    if not SYSTEM_APP else "File check settings apply within about ten seconds.",
+                                    wrap=True))
+
+    def sync_inspector(self):
+        if self.closed:
+            return False
+        enabled = self.saved_settings and self.saved_settings["bash_inspector"] and bash_inspector.available()
+        if enabled and not self.inspector:
+            if bash_inspector.session_watcher() and not bash_inspector.wayland():
+                try:
+                    bash_inspector.launch()
+                except GLib.Error:
+                    self.result.set_text("Couldn’t start the Bash inspector. Reopen HearthAV to retry.")
+            else:
+                self.inspector = bash_inspector.create(self.overlay if bash_inspector.wayland() else None)
+                bash_inspector.watch_consent(self.inspector, self.inspector_stopped)
+        elif not enabled and self.inspector:
+            self.inspector.disable()
+            self.inspector_stopped()
+        return False
+
+    def inspector_stopped(self):
+        self.inspector.drawer.destroy()
+        self.inspector = None
+        self.options["bash_inspector"].set_active(False)
 
     def use_defaults(self, *_):
         for key, w in self.options.items():
@@ -1417,7 +1470,13 @@ class Window(Gtk.Window):
             self.saved_settings = preferences.save(
                 changes, self.log, expected=self.saved_settings, approved_root=folder
             )
-            return "Settings saved. The monitor will pick them up shortly."
+            GLib.idle_add(self.sync_inspector)
+            if HERE == Path.home()/".local/share/hearthav-desktop":
+                try:
+                    bash_inspector.preview_startup(HERE, self.saved_settings["bash_inspector"])
+                except (ValueError, OSError):
+                    return "Settings saved. Couldn’t update Bash inspector startup at sign-in."
+            return "Settings saved. Bash inspector " + ("on." if self.saved_settings["bash_inspector"] else "off.")
 
         self.background(save)
 
@@ -2019,6 +2078,9 @@ class Window(Gtk.Window):
         return False
 
     def shutdown(self, *_):
+        if self.inspector:
+            self.inspector.disable()
+            self.inspector.drawer.destroy()
         self.cancel_scan()
         if self.watcher:
             self.watcher.terminate()

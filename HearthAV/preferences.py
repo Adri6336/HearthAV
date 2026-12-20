@@ -16,6 +16,7 @@ DEFAULTS = dict(
     inspect_maps=True,
     developer_watch=True,
     browser_watch=True,
+    bash_inspector=False,
     pause_process=False,
     auto_quarantine=False,
     sweep_minutes=15,
@@ -98,13 +99,18 @@ def _current(db, root):
     row = ledger.preference_binding(db)
     expected = row[0] if row else _legacy_binding(db)
     try:
-        values = validate(private_json(NAME))
+        stored = private_json(NAME)
+        values = validate(stored)
     except FileNotFoundError:
         if expected is None:
             return DEFAULTS.copy()
         raise ValueError(MISMATCH) from None
     if _digest(values, root) != expected:
-        raise ValueError(MISMATCH)
+        # Older verified files predate clipboard consent. Accept only the
+        # original binding with that key absent, and leave inspection off.
+        previous = {k: v for k, v in values.items() if k != "bash_inspector"}
+        if "bash_inspector" in stored or _digest(previous, root) != expected:
+            raise ValueError(MISMATCH)
     if not row:
         ledger.add(db, "preferences_migrated", "system", preferences=expected)
     return values
@@ -226,6 +232,13 @@ def cli(changes):
             result = save(updates, log, reset=reset)
         finally:
             log.close()
+        if reset or "bash_inspector" in updates:
+            import bash_inspector
+            enabled = result["bash_inspector"]
+            if scanner.HERE == Path.home()/".local/share/hearthav-desktop":
+                bash_inspector.preview_startup(scanner.HERE, enabled)
+            if enabled and os.environ.get("DISPLAY") and bash_inspector.session_watcher():
+                bash_inspector.launch()
     else:
         result = read()
     print(json.dumps(result, sort_keys=True, indent=2))

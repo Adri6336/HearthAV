@@ -86,6 +86,19 @@ class Policy(unittest.TestCase):
         self.assertFalse(instance.config_error)
         self.assertEqual(p.read(), p.DEFAULTS)
 
+    def test_upgrading_before_clipboard_consent_keeps_inspector_off(self):
+        old = {k: v for k, v in p.DEFAULTS.items() if k != "bash_inspector"}
+        with patch.object(p, "DEFAULTS", old):
+            p.save({"energy": "economy"}, self.log)
+        upgraded = p.read(self.log)
+        self.assertFalse(upgraded["bash_inspector"])
+        self.assertEqual(upgraded["energy"], "economy")
+        events.save(p.NAME, upgraded | {"bash_inspector": True})
+        with self.assertRaises(ValueError):
+            p.read(self.log)
+        with self.assertRaises(ValueError):
+            p.validate({"bash_inspector": 1})
+
     def test_settings_hint_cannot_enable_tampered_preferences(self):
         instance = self.monitor()
         self.assertTrue(instance.refresh_preferences(0))

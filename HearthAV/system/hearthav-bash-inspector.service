@@ -1,0 +1,15 @@
+[Unit]
+Description=HearthAV Bash inspector for opted-in desktop sessions
+After=graphical-session-pre.target
+PartOf=graphical-session.target
+ConditionPathExists=%h/.local/state/hearthav/preferences.json
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -IB /usr/lib/hearthav/bash_inspector.py
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+UMask=0077
+LimitCORE=0

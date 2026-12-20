@@ -6,7 +6,18 @@ Use **Overview** to start a scan. **Activity** shows the last 250 findings in th
 
 ![Earlier 4.0 settings on Pop!_OS](HearthAV4-advanced.png)
 
-The [in-home Downloads execution barrier](SHIELD.md) and the [dedicated noexec volume](MOUNT-POLICY.md) are separate administrator options. Neither depends on these 14 preferences or per-file approvals.
+The [in-home Downloads execution barrier](SHIELD.md) and the [dedicated noexec volume](MOUNT-POLICY.md) are separate administrator options. Neither depends on these preferences or per-file approvals.
+
+## Bash inspector
+
+Enable **Protection → Bash inspector → Save settings** to let HearthAV read newly copied text and look for shell commands. The switch starts off, including after an upgrade. Turn it off and save to disconnect the listener and dismiss any pending review.
+
+The drawer confirms whether HearthAV cleared the clipboard, then shows a verdict and the steps it could identify. **Close and Copy** returns the original text to the clipboard. During inspection, this skips the verdict. **Close and Discard** dismisses the review without restoring the command. A newer copy takes precedence. If clearing fails, the drawer warns you that the command may still be on the clipboard.
+
+- The installed X11 listener runs as your desktop user and can work with the main window closed. The preview uses a per-user autostart entry, and the Debian package ships a graphical-session user service. Portable builds watch while the window is open.
+- On Wayland, background access depends on the compositor. Return to HearthAV to check a copy. **Ctrl+K** in the window requests a check explicitly on Wayland and in portable builds.
+- The listener checks the regular clipboard for text up to 256 KiB. It skips recognized private clipboard formats and leaves the middle-click selection and clipboard history alone. Command recognition can miss unusual syntax or mistake ordinary text for a command. Wait for the drawer before pasting. A clipboard change notification cannot block an immediate paste.
+- HearthShell analyzes the text in memory in a confined local worker on x86-64 Linux. It does not run the command, fetch remote content, upload the clipboard or put command text in Activity. The optional unified scanner checks embedded content. A low-risk verdict cannot account for every alias, file, branch or remote payload.
 
 ## Defaults and controls
 
@@ -16,6 +27,7 @@ The [in-home Downloads execution barrier](SHIELD.md) and the [dedicated noexec v
 | `watch_processes` | true | Inspect visible processes belonging to your account. Turning it off disables process observations. |
 | `inspect_maps` | true | Include bounded executable mapping, I/O and socket-count observations for eligible processes. |
 | `browser_watch` | true | Observe selected extension files, manifests and native messaging registrations. See [browser scope](INSPECTION.md#browser-files). |
+| `bash_inspector` | false | Review recognized shell commands copied in the graphical session. |
 | `developer_watch` | true | Check selected user Python startup files, Cursor and VS Code MCP settings, Claude settings and ~/.mcp.json. |
 | `deep_review` | true | For selected file outliers inspect another 512 KiB at the midpoint or tail. A process outlier can request a scan of its on-disk executable under your home directory. |
 | `auto_quarantine` | false | Enable reversible quarantine of eligible confirmed downloads during a managed desktop session. |
@@ -53,7 +65,7 @@ For development, run `/usr/bin/python3 -IBS test_watchdog.py` for offline status
 
 Use the GUI or `hearthav settings` to make changes. HearthAV checks the effective settings in `~/.local/state/hearthav/preferences.json` against a digest in the verified activity journal. The binding survives normal pruning. Automatic response also requires the same Downloads path you selected when enabling it. An older 4.0 journal can establish the settings from a complete sequence of saved changes. An older opt-in applies only to `~/Downloads`.
 
-If you see a mismatch, preserve the file for review and check recent changes to both settings and the XDG Downloads location. After investigating, restore the last verified file and location, or run **`hearthav settings reset`** to replace all 14 choices with defaults. Then reapply your choices, including any automatic actions, and reopen the settings page. Reset requires a verified journal. Keep history and quarantine intact.
+If you see a mismatch, preserve the file for review and check recent changes to both settings and the XDG Downloads location. After investigating, restore the last verified file and location, or run **`hearthav settings reset`** to replace all choices with defaults. Then reapply your choices, including any automatic actions, and reopen the settings page. Reset requires a verified journal. Keep history and quarantine intact.
 
 The app uses [SQLite writer transactions](https://sqlite.org/lang_transaction.html) to serialize settings updates and checks. A crash between replacing the file and committing the journal can still cause a mismatch. This check catches unrecorded edits. Software controlling your account can also use the normal settings command or interfere with local files and alerts. A valid digest cannot prove who authorized a change.
 

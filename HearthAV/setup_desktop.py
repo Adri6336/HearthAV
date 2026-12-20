@@ -105,7 +105,8 @@ def existing():
     check_folder(SHORTCUT.parent)
     if not os.path.lexists(APP) and not os.path.lexists(SHORTCUT):
         return False
-    allowed = portable.sources() | {"hearth-engine", "steam.py", "image.id", "system", MARKER}
+    allowed = portable.sources() | {"hearth-engine", "steam.py", "image.id", "system", MARKER,
+                                    *guard.SHELL_NATIVE}
     marker = APP / MARKER
     if (not APP.is_dir() or any(p.is_symlink() or str(p.relative_to(APP)) not in allowed or
                                 (p.is_dir() and p != APP/"system") for p in APP.rglob("*"))
@@ -514,6 +515,8 @@ def remove(guide, before):
         note += " Linux will ask to remove the unified service and any HearthAV firewall rules."
     if not guide.message(note, action="Remove HearthAV"):
         return
+    import bash_inspector
+    bash_inspector.preview_startup(APP, False)
     guide.step("Removing HearthAV…")
     if before.watch:
         watch(False)

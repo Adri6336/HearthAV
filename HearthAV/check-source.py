@@ -27,14 +27,18 @@ def main():
         home = Path(folder)/"home"
         work.mkdir()
         home.mkdir(mode=0o700)
-        for pattern in ("*.py", "*.c", "hearthav", "LICENSE", "build.sh", "build-shield.sh",
-                        "hearthav-offline-reader", "AUDIT.md", "PORTABLE.md"):
+        for pattern in ("*.py", "*.c", "hs_*.h", "hearthav", "LICENSE", "build.sh", "build-shield.sh",
+                        "build-hearthshell.sh", "hearthav-offline-reader", "AUDIT.md", "PORTABLE.md"):
             for source in ROOT.glob(pattern):
                 shutil.copy(source, work/source.name)
         shutil.copytree(ROOT/"system", work/"system")
         shutil.copytree(ROOT/"core/system", work/"core/system")
+        # The cross-view interoperability suite imports the reference reader.
+        reader = Path("research_offline_boot/blue/hearthboot_crossview.py")
+        (work.parent/reader.parent).mkdir(parents=True)
+        shutil.copy(ROOT.parent/reader, work.parent/reader)
         shutil.copytree(ROOT/"apparmor", work/"apparmor", ignore=shutil.ignore_patterns("__pycache__"))
-        for name in ("offline_boot", "python-policy", "exec-gate", "sensor", "lsm", "sandbox"):
+        for name in ("offline_boot", "rescue", "python-policy", "exec-gate", "sensor", "lsm", "sandbox"):
             shutil.copytree(ROOT/name, work/name, ignore=shutil.ignore_patterns("__pycache__"))
         env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
 

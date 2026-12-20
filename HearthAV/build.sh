@@ -15,4 +15,7 @@ if [ "${HEARTH_OFFLINE_BUILD:-}" = 1 ]; then set -- -DHEARTH_OFFLINE "$@"; fi
 cc -std=c11 -O2 -Wall -Wextra -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
   -fPIE -pie -Wl,-z,relro,-z,now,-z,noexecstack "$@" engine.c "$lib" -o "$out"
 chmod 0755 "$out"
+if [ "${HEARTH_OFFLINE_BUILD:-}" != 1 ]; then
+  sh ./build-hearthshell.sh
+fi
 mv -f -- "$out" hearth-engine
