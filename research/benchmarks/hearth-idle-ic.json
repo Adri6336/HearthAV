@@ -1,0 +1,1918 @@
+{
+  "name": "ic",
+  "window_s": 128,
+  "candidate_revision": "fb2a959",
+  "design": "Two KVM guests, portable private installations, no desktop. Each cell is a fresh 128 s adaptive monitor. Idle sleep processes model additional visible PIDs. Same unprivileged user, isolated network. CPU is the whole Python monitor, excluding startup, worker, controls, load processes and guest. No wattage measurement.",
+  "reference": "portable-ic-a",
+  "candidate": "portable-ic-b",
+  "order_arch": "0/ABBA 36/BAAB 36/ABBA 0/BAAB",
+  "order_suseefi": "reverse the builds within each block",
+  "revision": "e2be590d75ebb9c8ac9806f52d445335d2bebfe6",
+  "harness_sha256": "91f6bc1914cc3838bb6fee9b403fde51c83be5efeabd6356412a0c2c7069b222",
+  "changes": {
+    "behavior.py": "0c4efcac51f94cb95eb8acfc1f8145bd627876b006803ea72065b7ea8776aa01",
+    "events.py": "66adf19ec898ec83a4688a7c5c1407abd7cdeebfbf3ed664ad27c0c8a299f561",
+    "scanner.py": "894bed0e3f2fa1c1825ae5120e8a4563cdd0ebb2463eb4912a622893ad9aa8d9"
+  },
+  "trials": [
+    {
+      "arm": "portable-ic-a",
+      "order": 1,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.305315,
+      "cpu_ms": 392.408,
+      "elapsed_s": 128.52564,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 0,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 374.787,
+      "max_interval_s": 2.016,
+      "observations": {
+        "inspected": 80,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46292,
+      "publications": 65,
+      "python": "3.14.10",
+      "software": "27bb6faee0a0cedefb03dfa4a7c232860abe8a2aab220adb2d516d68ec7bc29a",
+      "startup_s": 14.0773,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "arm": "portable-ic-b",
+      "order": 2,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.270099,
+      "cpu_ms": 347.027,
+      "elapsed_s": 128.48118,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 0,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 329.293,
+      "max_interval_s": 2.015,
+      "observations": {
+        "inspected": 80,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46740,
+      "publications": 65,
+      "python": "3.14.10",
+      "software": "5713badda5b1382c56c31c1f8b73b31438dc0be7fb687355e81c11ac1ac919e4",
+      "startup_s": 14.0741,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "arm": "portable-ic-b",
+      "order": 3,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.298534,
+      "cpu_ms": 383.682,
+      "elapsed_s": 128.52212,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 0,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 365.432,
+      "max_interval_s": 2.016,
+      "observations": {
+        "inspected": 80,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46652,
+      "publications": 65,
+      "python": "3.14.10",
+      "software": "5713badda5b1382c56c31c1f8b73b31438dc0be7fb687355e81c11ac1ac919e4",
+      "startup_s": 16.115,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "arm": "portable-ic-a",
+      "order": 4,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.318618,
+      "cpu_ms": 409.561,
+      "elapsed_s": 128.54302,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 0,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 390.018,
+      "max_interval_s": 2.016,
+      "observations": {
+        "inspected": 80,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46608,
+      "publications": 65,
+      "python": "3.14.10",
+      "software": "27bb6faee0a0cedefb03dfa4a7c232860abe8a2aab220adb2d516d68ec7bc29a",
+      "startup_s": 18.1058,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "arm": "portable-ic-b",
+      "order": 5,
+      "control_checks": {
+        "marker": 1,
+        "note": 2
+      },
+      "controls_passed": 2,
+      "core_percent": 0.522562,
+      "cpu_ms": 673.129,
+      "elapsed_s": 128.81316,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 36,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 653.929,
+      "max_interval_s": 2.027,
+      "observations": {
+        "inspected": 720,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46652,
+      "publications": 65,
+      "python": "3.14.10",
+      "software": "5713badda5b1382c56c31c1f8b73b31438dc0be7fb687355e81c11ac1ac919e4",
+      "startup_s": 18.1788,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "arm": "portable-ic-a",
+      "order": 6,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.580064,
+      "cpu_ms": 747.633,
+      "elapsed_s": 128.88804,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 36,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 728.833,
+      "max_interval_s": 2.031,
+      "observations": {
+        "inspected": 720,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46128,
+      "publications": 65,
+      "python": "3.14.10",
+      "software": "27bb6faee0a0cedefb03dfa4a7c232860abe8a2aab220adb2d516d68ec7bc29a",
+      "startup_s": 16.1502,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "arm": "portable-ic-a",
+      "order": 7,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.585466,
+      "cpu_ms": 754.92,
+      "elapsed_s": 128.9435,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 36,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 735.167,
+      "max_interval_s": 2.061,
+      "observations": {
+        "inspected": 720,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46208,
+      "publications": 65,
+      "python": "3.14.10",
+      "software": "27bb6faee0a0cedefb03dfa4a7c232860abe8a2aab220adb2d516d68ec7bc29a",
+      "startup_s": 18.195,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "arm": "portable-ic-b",
+      "order": 8,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.469439,
+      "cpu_ms": 604.357,
+      "elapsed_s": 128.74011,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 36,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 585.811,
+      "max_interval_s": 2.025,
+      "observations": {
+        "inspected": 720,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46684,
+      "publications": 65,
+      "python": "3.14.10",
+      "software": "5713badda5b1382c56c31c1f8b73b31438dc0be7fb687355e81c11ac1ac919e4",
+      "startup_s": 14.1176,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "arm": "portable-ic-a",
+      "order": 9,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.594313,
+      "cpu_ms": 766.284,
+      "elapsed_s": 128.93608,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 36,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 746.826,
+      "max_interval_s": 2.034,
+      "observations": {
+        "inspected": 720,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46472,
+      "publications": 65,
+      "python": "3.14.10",
+      "software": "27bb6faee0a0cedefb03dfa4a7c232860abe8a2aab220adb2d516d68ec7bc29a",
+      "startup_s": 16.1597,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "arm": "portable-ic-b",
+      "order": 10,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.478369,
+      "cpu_ms": 615.936,
+      "elapsed_s": 128.75765,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 36,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 597.491,
+      "max_interval_s": 2.027,
+      "observations": {
+        "inspected": 720,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46876,
+      "publications": 65,
+      "python": "3.14.10",
+      "software": "5713badda5b1382c56c31c1f8b73b31438dc0be7fb687355e81c11ac1ac919e4",
+      "startup_s": 16.1291,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "arm": "portable-ic-b",
+      "order": 11,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.449329,
+      "cpu_ms": 578.361,
+      "elapsed_s": 128.71653,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 36,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 561.34,
+      "max_interval_s": 2.025,
+      "observations": {
+        "inspected": 720,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46808,
+      "publications": 65,
+      "python": "3.14.10",
+      "software": "5713badda5b1382c56c31c1f8b73b31438dc0be7fb687355e81c11ac1ac919e4",
+      "startup_s": 18.1692,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "arm": "portable-ic-a",
+      "order": 12,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.545186,
+      "cpu_ms": 702.416,
+      "elapsed_s": 128.83965,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 36,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 683.802,
+      "max_interval_s": 2.023,
+      "observations": {
+        "inspected": 720,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46084,
+      "publications": 65,
+      "python": "3.14.10",
+      "software": "27bb6faee0a0cedefb03dfa4a7c232860abe8a2aab220adb2d516d68ec7bc29a",
+      "startup_s": 16.1665,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "arm": "portable-ic-b",
+      "order": 13,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.300934,
+      "cpu_ms": 386.836,
+      "elapsed_s": 128.54493,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 0,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 367.938,
+      "max_interval_s": 2.019,
+      "observations": {
+        "inspected": 80,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46572,
+      "publications": 65,
+      "python": "3.14.10",
+      "software": "5713badda5b1382c56c31c1f8b73b31438dc0be7fb687355e81c11ac1ac919e4",
+      "startup_s": 16.0846,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "arm": "portable-ic-a",
+      "order": 14,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.315396,
+      "cpu_ms": 405.496,
+      "elapsed_s": 128.56742,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 0,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 387.521,
+      "max_interval_s": 2.027,
+      "observations": {
+        "inspected": 80,
+        "rapid_checks": 320
+      },
+      "peak_kib": 45980,
+      "publications": 65,
+      "python": "3.14.10",
+      "software": "27bb6faee0a0cedefb03dfa4a7c232860abe8a2aab220adb2d516d68ec7bc29a",
+      "startup_s": 16.1072,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "arm": "portable-ic-a",
+      "order": 15,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.284527,
+      "cpu_ms": 365.612,
+      "elapsed_s": 128.49825,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 0,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 348.71,
+      "max_interval_s": 2.016,
+      "observations": {
+        "inspected": 80,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46744,
+      "publications": 65,
+      "python": "3.14.10",
+      "software": "27bb6faee0a0cedefb03dfa4a7c232860abe8a2aab220adb2d516d68ec7bc29a",
+      "startup_s": 14.0859,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "arm": "portable-ic-b",
+      "order": 16,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.251996,
+      "cpu_ms": 323.706,
+      "elapsed_s": 128.45648,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "arch",
+      "helpers": 0,
+      "kernel": "7.3.9-arch1-1",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 307.364,
+      "max_interval_s": 2.014,
+      "observations": {
+        "inspected": 80,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46364,
+      "publications": 65,
+      "python": "3.14.10",
+      "software": "5713badda5b1382c56c31c1f8b73b31438dc0be7fb687355e81c11ac1ac919e4",
+      "startup_s": 14.0674,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "arm": "portable-ic-b",
+      "order": 1,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.31028,
+      "cpu_ms": 398.75,
+      "elapsed_s": 128.51303,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 0,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 377.025,
+      "max_interval_s": 2.019,
+      "observations": {
+        "inspected": 80,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46252,
+      "publications": 65,
+      "python": "3.13.18",
+      "software": "e836965ecf2b25e7915e256937626ae15c62fe0dc6eb7bdf71cea8dd53b26d42",
+      "startup_s": 14.0852,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "arm": "portable-ic-a",
+      "order": 2,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.344302,
+      "cpu_ms": 442.642,
+      "elapsed_s": 128.56212,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 0,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 420.464,
+      "max_interval_s": 2.02,
+      "observations": {
+        "inspected": 80,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46224,
+      "publications": 65,
+      "python": "3.13.18",
+      "software": "a80551fa32437a2d36004d173e716ceb96db969edf5f0e05b463fed8e00356f1",
+      "startup_s": 14.0838,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "arm": "portable-ic-a",
+      "order": 3,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.368143,
+      "cpu_ms": 473.39,
+      "elapsed_s": 128.58871,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 0,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 450.296,
+      "max_interval_s": 2.019,
+      "observations": {
+        "inspected": 80,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46224,
+      "publications": 65,
+      "python": "3.13.18",
+      "software": "a80551fa32437a2d36004d173e716ceb96db969edf5f0e05b463fed8e00356f1",
+      "startup_s": 16.1179,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "arm": "portable-ic-b",
+      "order": 4,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.323826,
+      "cpu_ms": 416.219,
+      "elapsed_s": 128.5317,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 0,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 393.075,
+      "max_interval_s": 2.022,
+      "observations": {
+        "inspected": 80,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46108,
+      "publications": 65,
+      "python": "3.13.18",
+      "software": "e836965ecf2b25e7915e256937626ae15c62fe0dc6eb7bdf71cea8dd53b26d42",
+      "startup_s": 16.1048,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "arm": "portable-ic-a",
+      "order": 5,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.720619,
+      "cpu_ms": 929.923,
+      "elapsed_s": 129.04506,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 36,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 905.483,
+      "max_interval_s": 2.032,
+      "observations": {
+        "inspected": 720,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46448,
+      "publications": 65,
+      "python": "3.13.18",
+      "software": "a80551fa32437a2d36004d173e716ceb96db969edf5f0e05b463fed8e00356f1",
+      "startup_s": 16.1786,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "arm": "portable-ic-b",
+      "order": 6,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.564402,
+      "cpu_ms": 727.189,
+      "elapsed_s": 128.84221,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 36,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 703.543,
+      "max_interval_s": 2.031,
+      "observations": {
+        "inspected": 720,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46272,
+      "publications": 65,
+      "python": "3.13.18",
+      "software": "e836965ecf2b25e7915e256937626ae15c62fe0dc6eb7bdf71cea8dd53b26d42",
+      "startup_s": 16.168,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "arm": "portable-ic-b",
+      "order": 7,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.582939,
+      "cpu_ms": 751.226,
+      "elapsed_s": 128.86871,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 36,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 727.373,
+      "max_interval_s": 2.034,
+      "observations": {
+        "inspected": 720,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46276,
+      "publications": 65,
+      "python": "3.13.18",
+      "software": "e836965ecf2b25e7915e256937626ae15c62fe0dc6eb7bdf71cea8dd53b26d42",
+      "startup_s": 18.2026,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "arm": "portable-ic-a",
+      "order": 8,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.703671,
+      "cpu_ms": 907.904,
+      "elapsed_s": 129.02396,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 36,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 884.531,
+      "max_interval_s": 2.048,
+      "observations": {
+        "inspected": 720,
+        "rapid_checks": 320
+      },
+      "peak_kib": 45960,
+      "publications": 65,
+      "python": "3.13.18",
+      "software": "a80551fa32437a2d36004d173e716ceb96db969edf5f0e05b463fed8e00356f1",
+      "startup_s": 16.1712,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "arm": "portable-ic-b",
+      "order": 9,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.59551,
+      "cpu_ms": 767.516,
+      "elapsed_s": 128.88367,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 36,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 742.82,
+      "max_interval_s": 2.03,
+      "observations": {
+        "inspected": 720,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46396,
+      "publications": 65,
+      "python": "3.13.18",
+      "software": "e836965ecf2b25e7915e256937626ae15c62fe0dc6eb7bdf71cea8dd53b26d42",
+      "startup_s": 16.1702,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "arm": "portable-ic-a",
+      "order": 10,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.688961,
+      "cpu_ms": 888.774,
+      "elapsed_s": 129.00201,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 36,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 865.299,
+      "max_interval_s": 2.036,
+      "observations": {
+        "inspected": 720,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46280,
+      "publications": 65,
+      "python": "3.13.18",
+      "software": "a80551fa32437a2d36004d173e716ceb96db969edf5f0e05b463fed8e00356f1",
+      "startup_s": 16.1848,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "arm": "portable-ic-a",
+      "order": 11,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.615023,
+      "cpu_ms": 792.811,
+      "elapsed_s": 128.90756,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 36,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 770.088,
+      "max_interval_s": 2.029,
+      "observations": {
+        "inspected": 720,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46024,
+      "publications": 65,
+      "python": "3.13.18",
+      "software": "a80551fa32437a2d36004d173e716ceb96db969edf5f0e05b463fed8e00356f1",
+      "startup_s": 18.2257,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "arm": "portable-ic-b",
+      "order": 12,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.5557,
+      "cpu_ms": 715.908,
+      "elapsed_s": 128.82982,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 36,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 693.279,
+      "max_interval_s": 2.031,
+      "observations": {
+        "inspected": 720,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46268,
+      "publications": 65,
+      "python": "3.13.18",
+      "software": "e836965ecf2b25e7915e256937626ae15c62fe0dc6eb7bdf71cea8dd53b26d42",
+      "startup_s": 16.1562,
+      "verified": true,
+      "visible": [
+        38,
+        38
+      ]
+    },
+    {
+      "arm": "portable-ic-a",
+      "order": 13,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.370406,
+      "cpu_ms": 476.315,
+      "elapsed_s": 128.59256,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 0,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 453.009,
+      "max_interval_s": 2.021,
+      "observations": {
+        "inspected": 80,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46124,
+      "publications": 65,
+      "python": "3.13.18",
+      "software": "a80551fa32437a2d36004d173e716ceb96db969edf5f0e05b463fed8e00356f1",
+      "startup_s": 14.102,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "arm": "portable-ic-b",
+      "order": 14,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.316646,
+      "cpu_ms": 406.959,
+      "elapsed_s": 128.52168,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 0,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 384.255,
+      "max_interval_s": 2.018,
+      "observations": {
+        "inspected": 80,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46408,
+      "publications": 65,
+      "python": "3.13.18",
+      "software": "e836965ecf2b25e7915e256937626ae15c62fe0dc6eb7bdf71cea8dd53b26d42",
+      "startup_s": 16.1131,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "arm": "portable-ic-b",
+      "order": 15,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.28172,
+      "cpu_ms": 361.946,
+      "elapsed_s": 128.4773,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 0,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 340.834,
+      "max_interval_s": 2.015,
+      "observations": {
+        "inspected": 80,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46232,
+      "publications": 65,
+      "python": "3.13.18",
+      "software": "e836965ecf2b25e7915e256937626ae15c62fe0dc6eb7bdf71cea8dd53b26d42",
+      "startup_s": 14.0813,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    },
+    {
+      "arm": "portable-ic-a",
+      "order": 16,
+      "control_checks": {
+        "marker": 1,
+        "note": 1
+      },
+      "controls_passed": 2,
+      "core_percent": 0.311133,
+      "cpu_ms": 399.856,
+      "elapsed_s": 128.51637,
+      "energy": "adaptive",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 11,
+        "live_channel": true,
+        "signatures": 3628218
+      },
+      "events": {
+        "match": 1
+      },
+      "guest": "suseefi",
+      "helpers": 0,
+      "kernel": "7.3.9-1-default",
+      "listeners": {
+        "tcp": "active",
+        "unix": "active"
+      },
+      "main_ms": 378.815,
+      "max_interval_s": 2.019,
+      "observations": {
+        "inspected": 80,
+        "rapid_checks": 320
+      },
+      "peak_kib": 46096,
+      "publications": 65,
+      "python": "3.13.18",
+      "software": "a80551fa32437a2d36004d173e716ceb96db969edf5f0e05b463fed8e00356f1",
+      "startup_s": 14.0805,
+      "verified": true,
+      "visible": [
+        2,
+        2
+      ]
+    }
+  ],
+  "cells": [
+    {
+      "guest": "arch",
+      "helpers": 0,
+      "change_percent": -8.39,
+      "observations": {
+        "portable-ic-a": {
+          "median": 0.3103555,
+          "cpu_single_core": [
+            0.305315,
+            0.318618,
+            0.315396,
+            0.284527
+          ],
+          "observed_counts": [
+            [
+              80,
+              320,
+              65
+            ],
+            [
+              80,
+              320,
+              65
+            ],
+            [
+              80,
+              320,
+              65
+            ],
+            [
+              80,
+              320,
+              65
+            ]
+          ]
+        },
+        "portable-ic-b": {
+          "median": 0.28431649999999997,
+          "cpu_single_core": [
+            0.270099,
+            0.298534,
+            0.300934,
+            0.251996
+          ],
+          "observed_counts": [
+            [
+              80,
+              320,
+              65
+            ],
+            [
+              80,
+              320,
+              65
+            ],
+            [
+              80,
+              320,
+              65
+            ],
+            [
+              80,
+              320,
+              65
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "guest": "arch",
+      "helpers": 36,
+      "change_percent": -18.68,
+      "observations": {
+        "portable-ic-a": {
+          "median": 0.582765,
+          "cpu_single_core": [
+            0.580064,
+            0.585466,
+            0.594313,
+            0.545186
+          ],
+          "observed_counts": [
+            [
+              720,
+              320,
+              65
+            ],
+            [
+              720,
+              320,
+              65
+            ],
+            [
+              720,
+              320,
+              65
+            ],
+            [
+              720,
+              320,
+              65
+            ]
+          ]
+        },
+        "portable-ic-b": {
+          "median": 0.473904,
+          "cpu_single_core": [
+            0.522562,
+            0.469439,
+            0.478369,
+            0.449329
+          ],
+          "observed_counts": [
+            [
+              720,
+              320,
+              65
+            ],
+            [
+              720,
+              320,
+              65
+            ],
+            [
+              720,
+              320,
+              65
+            ],
+            [
+              720,
+              320,
+              65
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "guest": "suseefi",
+      "helpers": 0,
+      "change_percent": -12.004,
+      "observations": {
+        "portable-ic-a": {
+          "median": 0.3562225,
+          "cpu_single_core": [
+            0.344302,
+            0.368143,
+            0.370406,
+            0.311133
+          ],
+          "observed_counts": [
+            [
+              80,
+              320,
+              65
+            ],
+            [
+              80,
+              320,
+              65
+            ],
+            [
+              80,
+              320,
+              65
+            ],
+            [
+              80,
+              320,
+              65
+            ]
+          ]
+        },
+        "portable-ic-b": {
+          "median": 0.313463,
+          "cpu_single_core": [
+            0.31028,
+            0.323826,
+            0.316646,
+            0.28172
+          ],
+          "observed_counts": [
+            [
+              80,
+              320,
+              65
+            ],
+            [
+              80,
+              320,
+              65
+            ],
+            [
+              80,
+              320,
+              65
+            ],
+            [
+              80,
+              320,
+              65
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "guest": "suseefi",
+      "helpers": 36,
+      "change_percent": -17.613,
+      "observations": {
+        "portable-ic-a": {
+          "median": 0.696316,
+          "cpu_single_core": [
+            0.720619,
+            0.703671,
+            0.688961,
+            0.615023
+          ],
+          "observed_counts": [
+            [
+              720,
+              320,
+              65
+            ],
+            [
+              720,
+              320,
+              65
+            ],
+            [
+              720,
+              320,
+              65
+            ],
+            [
+              720,
+              320,
+              65
+            ]
+          ]
+        },
+        "portable-ic-b": {
+          "median": 0.5736705,
+          "cpu_single_core": [
+            0.564402,
+            0.582939,
+            0.59551,
+            0.5557
+          ],
+          "observed_counts": [
+            [
+              720,
+              320,
+              65
+            ],
+            [
+              720,
+              320,
+              65
+            ],
+            [
+              720,
+              320,
+              65
+            ],
+            [
+              720,
+              320,
+              65
+            ]
+          ]
+        }
+      }
+    }
+  ],
+  "cpu_gate_met": true,
+  "isolated_replays": [
+    {
+      "mappings": {
+        "abba_candidate_ms": 75.05449999999999,
+        "abba_reference_ms": 165.276,
+        "cases": 2048,
+        "digest": "76ef9ada9bdd145b942d1a276cb192f34fc127ea15b36791242893566ec445db",
+        "per_run": 2048,
+        "process_ms": [
+          168.767,
+          86.655,
+          124.887,
+          161.785,
+          161.42,
+          72.465,
+          74.276,
+          188.7,
+          170.98,
+          73.473,
+          75.833,
+          158.799
+        ],
+        "seed": 20261220
+      },
+      "metadata": {
+        "complete_fields": 100,
+        "descriptors": 7,
+        "entries": 8,
+        "lexical_roots": 11,
+        "stat_rows": 200
+      },
+      "state": {
+        "abba_candidate_ms": 71.0715,
+        "abba_reference_ms": 205.6295,
+        "equivalent_bytes": [
+          2,
+          4590,
+          4480,
+          298491
+        ],
+        "interrupted_writes": 4,
+        "per_run": 256,
+        "process_ms": [
+          210.648,
+          73.821,
+          96.418,
+          270.639,
+          193.67,
+          69.057,
+          71.279,
+          200.611,
+          198.79,
+          70.864,
+          69.756,
+          237.579
+        ]
+      }
+    },
+    {
+      "mappings": {
+        "abba_candidate_ms": 84.28,
+        "abba_reference_ms": 188.086,
+        "cases": 2048,
+        "digest": "76ef9ada9bdd145b942d1a276cb192f34fc127ea15b36791242893566ec445db",
+        "per_run": 2048,
+        "process_ms": [
+          174.539,
+          85.915,
+          82.645,
+          198.365,
+          189.947,
+          87.449,
+          110.82,
+          218.453,
+          186.225,
+          78.089,
+          81.899,
+          165.404
+        ],
+        "seed": 20261220
+      },
+      "metadata": {
+        "complete_fields": 100,
+        "descriptors": 7,
+        "entries": 8,
+        "lexical_roots": 11,
+        "stat_rows": 200
+      },
+      "state": {
+        "abba_candidate_ms": 82.34299999999999,
+        "abba_reference_ms": 227.1825,
+        "equivalent_bytes": [
+          2,
+          4590,
+          4480,
+          298491
+        ],
+        "interrupted_writes": 4,
+        "per_run": 256,
+        "process_ms": [
+          223.709,
+          85.116,
+          69.564,
+          201.999,
+          248.298,
+          74.828,
+          93.503,
+          230.656,
+          223.681,
+          79.57,
+          103.677,
+          278.933
+        ]
+      }
+    }
+  ]
+}

@@ -182,7 +182,7 @@ def walk(root, error, watch=None, *, optional=False, links=False, dirs_only=Fals
     pending = [root]
     while pending:
         path = pending.pop()
-        if path == STATE or STATE in path.parents or path.is_relative_to(external_vault):
+        if path.is_relative_to(STATE) or path.is_relative_to(external_vault):
             continue
         try:
             node = pinned(path)

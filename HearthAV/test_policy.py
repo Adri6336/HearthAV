@@ -350,21 +350,23 @@ class Policy(unittest.TestCase):
         self.assertEqual(self.monitor().settings, p.DEFAULTS)
 
     def test_unpublished_state_cleanup_preserves_competing_file(self):
-        existing = set(self.state.iterdir())
-        with self.assertRaises(TypeError):
-            events.save("status.json", {"invalid": object()})
-        self.assertEqual(set(self.state.iterdir()), existing)
-
-        def changed(value, stream, **kwargs):
+        def changed(value, *args, **kwargs):
+            original, = set(self.state.iterdir()) - existing
             other = self.state / "other"
             other.write_bytes(b"independent")
-            other.replace(stream.name)
+            other.replace(original)
             raise OSError("changed")
 
-        with patch.object(json, "dump", side_effect=changed), self.assertRaisesRegex(OSError, "changed"):
-            events.save("status.json", {})
-        replacement, = set(self.state.iterdir()) - existing
-        self.assertEqual(replacement.read_bytes(), b"independent")
+        for name, writer in (("status.json", "dumps"), ("startup.json", "dump")):
+            with self.subTest(name=name):
+                existing = set(self.state.iterdir())
+                with self.assertRaises(TypeError):
+                    events.save(name, {"invalid": object()})
+                self.assertEqual(set(self.state.iterdir()), existing)
+                with patch.object(json, writer, side_effect=changed), self.assertRaisesRegex(OSError, "changed"):
+                    events.save(name, {})
+                replacement, = set(self.state.iterdir()) - existing
+                self.assertEqual(replacement.read_bytes(), b"independent")
 
     def test_torn_commit_cannot_authorize_a_file(self):
         original = ledger.add
