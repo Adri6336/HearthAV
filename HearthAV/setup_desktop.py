@@ -531,6 +531,12 @@ def suspend_watch():
         raise
 
 
+def check_monitor_idle():
+    import deception
+    if deception.inventory_busy(Path.home()/".local/state/hearthav-desktop"):
+        raise ValueError("Close the foreground HearthAV monitor before updating or removing the application.")
+
+
 def change_icon(enable, steam_os):
     icon = desktop_path()
     if enable:
@@ -580,6 +586,7 @@ def publish(guide, work, app, steam_os, before, after):
     if before.watch:
         suspend_watch()
     try:
+        check_monitor_idle()
         if before.watch and installed_files() != installed:
             raise ValueError("The app changed during setup. Review the app folder before retrying.")
         if installed:
@@ -591,6 +598,8 @@ def publish(guide, work, app, steam_os, before, after):
             try:
                 import deception
                 deception.provision(Path.home(), state, created=created)
+            except deception.MonitorActive:
+                raise
             except (OSError, ValueError):
                 pass
         if before.desktop and (not after.desktop or old_steam != steam_os):
@@ -672,6 +681,7 @@ def remove(guide, before):
         if before.watch:
             suspend_watch()
             suspended = True
+        check_monitor_idle()
         if before.unified:
             admin_core(guide, False)
         recheck()
@@ -708,6 +718,8 @@ def main(guide, args):
         raise ValueError("Open setup as your regular desktop user, without sudo.")
     installed = existing()
     before = current_options(installed)
+    if installed and not before.watch and not args.check:
+        check_monitor_idle()
     if installed and guide.ui and not args.check and not args.remove:
         chosen = guide.maintenance()
         if not chosen:
