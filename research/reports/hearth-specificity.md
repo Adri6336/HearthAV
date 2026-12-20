@@ -154,8 +154,8 @@ per sensitivity, with no pooling across settings. No threshold was fitted.
 
 **S1. Exposure and repeated requests.** Of the 3,840 tasks, 1,827
 delivered zero records. Among the 2,013 with at least one, 62.84%
-requested a major alert. The simulation's all-task error bound is ±2.19
-percentage points for one fixed setting. There were 27,763 input records
+requested a major alert. The simulation's all-task error bound is about
+±2.19 percentage points for one fixed setting. There were 27,763 input records
 and 418 requests beyond the first per affected task. A separate balanced
 replay counted `emit_major` directly and matched the engine counters
 in all 48 cells across the two splits. On holdout, 263 tasks produced
@@ -165,8 +165,8 @@ handling sit outside this experiment.
 **S2. Sensitivity.** Sensitive (8.5), balanced (10.0) and cautious
 (11.5) gave identical affected-task counts and request totals in all
 24 held-out cells. The first major reason was `wald_sprt` for every
-affected task. This code refers to the time-weighted score, not a
-validated statistical test. Equal observed task outcomes do not imply
+affected task. This code identifies the time-weighted score. Its
+name alone cannot establish statistical validity. Equal observed task outcomes do not imply
 that all inputs, decision timestamps or other rules behave identically.
 There is no support here for promising that a settings switch will
 resolve these alerts.
@@ -242,4 +242,13 @@ done
 The source digest for `HearthAV/deception.py` in this run was
 `ce719036d8e054b539322002c16d9bd7618a0d9d4252674f95bcf18b48650794`
 (SHA-256). The benchmark imports that file from the local checkout.
-Use this revision to reproduce the published comparisons exactly.
+The frozen runtime and benchmark are available together at `45c5b83`.
+
+### Integration cross-check
+
+After publication, replaying the documented procedure against `45c5b83`
+reproduced all four output files byte for byte. The integration branch's
+updated alert wording at `01f0b6e` changed the source digest. A separate
+replay using that scoring file and the same benchmark with hash seed 0
+matched both frozen partitions byte for byte. This checks decision output.
+It does not test the desktop presentation or the notification path.
