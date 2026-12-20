@@ -75,3 +75,11 @@ The original extra-byte sample shared the previous prefix, so the revised contro
 | ID | Observation before follow-up | Acceptance criterion |
 | --- | --- | --- |
 | C11 | Four manual requests for the same oversized selection passed on 8/8 controller trials and 7/8 full-drawer trials. One second manual request received exactly the first 262,144 bytes of the 262,145-byte selection. The distinct early character identified the current selection. | Remember only that this X11 selection exceeded the budget. Repeated manual checks should give a notice without transferring its text. Invalidate on a new owner or disable. Verify new selections, re-enable, the untouched primary selection and unchanged Wayland handling. |
+
+### C11 outcome and exceptional X11 control
+
+At `e4e9966`, 69 component checks and all 34 shuffled fresh-display controls passed with the X11 selection flag and a stronger test. It now exercises four requests for one oversized copy, disabling and re-enabling after a new label arrives, another oversized copy and a normal later selection.
+
+| ID | Observation before follow-up | Acceptance criterion |
+| --- | --- | --- |
+| C12 | A separate private Xvfb session with XFIXES disabled reported no selection notification support. Two GTK display connections reproduced a stale manual skip after the second client replaced the oversized selection with an ordinary label. The virtual server also reported an assertion during shutdown after this measurement. | Gate the flag on actual X11 selection-notification support. In its absence, manual checks must read the current selection again. Retest normal notifications and the focus-only path. Keep this exceptional test separate from normal display results. |
