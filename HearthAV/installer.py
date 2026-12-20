@@ -18,13 +18,12 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import guard
 import package
+from freshclam_status import SYSTEMCTL, UPDATER, TIMER, ONCE, read_units
 
 ENV = {"PATH":"/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL":"C"}
-SYSTEMCTL = "/usr/bin/systemctl"
 GUARD = "hearthav-guard.service"
 IDENTITY = "hearthav-verify"
 RELAY = "hearthav-notify.service"
-UPDATER = "clamav-freshclam.service"
 LEGACY = "30728ba1ddc87956b170b7d5fe71c88a0b6863cdbadf72b81d95a5e10543761b"
 COMMAND = "/usr/bin/hearthav"
 
@@ -299,13 +298,24 @@ def check_units(monitor, verified_files=None):
                     "Unexpected service identity or readiness settings. Inspect systemctl cat "+name)
 
 
+def check_update_schedule():
+    # Unlike the guided scanner, the boot monitor explicitly Wants the daemon.
+    # Preserve any administrator-configured timer and request review instead.
+    units = read_units()
+    require(units[UPDATER].available and all(not units[name].enabled and not units[name].active
+                                              for name in (TIMER, ONCE)),
+            "This installation requires the FreshClam daemon alone. Review other update jobs before continuing.")
+
+
 def prepare_definitions():
     """Use the distribution daemon once. Never start a competing downloader."""
     check_units(None)
+    check_update_schedule()
     admin("systemctl", "enable", "--now", UPDATER)
     for attempt in range(121):
         problems = guard.definitions()
         if not problems:
+            check_update_schedule()
             require(run(SYSTEMCTL, "is-active", UPDATER) == "active", "FreshClam is inactive.")
             receipt("definitions_present")
             return
