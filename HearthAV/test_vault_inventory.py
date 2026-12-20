@@ -54,6 +54,7 @@ class Inventory(unittest.TestCase):
         with patch.object(vault, "_discard_empty", return_value=False):
             self.assertEqual(vault.restore(key), self.home / name)
         self.assertTrue((vault.VAULT / key / "info.json").exists())
+        return key
 
     def views(self):
         cli = str(ROOT / "hearthav")
@@ -103,6 +104,24 @@ class Inventory(unittest.TestCase):
             self.assertIn("Activity", message)
             self.assertNotIn("empty", message)
         self.assertEqual((self.home / "private-note").read_bytes(), b"harmless note")
+
+    def test_reusing_an_id_after_a_committed_restore_does_not_imply_isolation(self):
+        key = self.record_only("private-note")
+        original = self.home / "private-note"
+        previous = original.stat()
+        with self.assertRaisesRegex(ValueError, "Missing quarantine proof") as error:
+            vault.restore(key)
+        self.assertIn("original location", str(error.exception))
+        self.assertIn("Activity", str(error.exception))
+        self.assertNotIn("isolated", str(error.exception))
+        self.assertTrue(os.path.samestat(original.stat(), previous))
+        self.assertEqual(original.stat().st_mode, previous.st_mode)
+        self.assertEqual(original.read_bytes(), b"harmless note")
+        self.assertTrue((vault.VAULT / key / "info.json").exists())
+        with closing(events.Log()) as log:
+            self.assertTrue(log.integrity()["valid"])
+            actions = log.db.execute("SELECT action FROM activity ORDER BY seq DESC LIMIT 3")
+            self.assertEqual([row[0] for row in actions], ["restore_failed", "restore_requested", "restored"])
 
     def test_a_move_in_progress_is_neither_a_failure_nor_a_restore_choice(self):
         path = self.home / "private-note"

@@ -23,6 +23,8 @@ VAULT = STATE / "quarantine"
 # Keep exclusive creation, with read access on this descriptor to verify
 # incomplete writes before considering the private record for cleanup.
 NEW_RECORD = (NEW & ~os.O_WRONLY) | os.O_RDWR
+MISSING_PROOF = ("Missing quarantine proof. Keep the file closed. "
+                 "Check the original location, quarantine and Activity.")
 
 
 def _same_mount(fd, ident):
@@ -369,7 +371,7 @@ def proof(log, item):
     with transaction(log) as db:
         row = db.execute("SELECT binding FROM vault_proofs WHERE item=?", (item,)).fetchone()
         if not row:
-            raise ValueError("Missing quarantine proof. Leave isolated for manual review.")
+            raise ValueError(MISSING_PROOF)
         return row[0]
 
 
@@ -486,7 +488,7 @@ def held(key, proof):
     else:
         raise ValueError("Quarantine item unavailable. Check the original mount and ID.")
     if not proof:
-        raise ValueError("Missing quarantine proof. Leave isolated for manual review.")
+        raise ValueError(MISSING_PROOF)
     with ExitStack() as stack:
         try:
             fd = stack.enter_context(regular(box / "payload"))
