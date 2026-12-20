@@ -74,6 +74,7 @@ def private_display(binary):
             except subprocess.TimeoutExpired:
                 server.kill()
                 server.wait()
+            require(server.returncode in (0, -signal.SIGTERM), f"Xvfb exited {server.returncode}")
 
 
 def gtk():
@@ -290,14 +291,11 @@ def exercise(channel, reference=False, no_motion=False, controller=False):
         require(watcher.pending is None, "dismiss manual notice")
         print("PASS matched providers, private-format refusal and manual skip notice", flush=True)
 
-        print("BEGIN boundary copy", flush=True)
         exchange("limit")
         reviewed("limit")
-        print("PASS boundary inspection and clear", flush=True)
         panel.copy.clicked()
         until(lambda: watcher.pending is None, "limit copy")
         require(exchange("compare-limit"), "boundary copy changed")
-        print("PASS boundary restoration", flush=True)
         exchange("over")
         settle()
         require(watcher.pending is None, "unexpected automatic oversize review, " + pending_kind())
@@ -319,8 +317,10 @@ def exercise(channel, reference=False, no_motion=False, controller=False):
         panel.discard.clicked()
         exchange("over")
         settle()
+        require(watcher.pending is None, "unexpected fresh automatic review, " + pending_kind())
         key(Gdk.KEY_k, control=True)
-        until(lambda: watcher.pending == "", "second oversized selection")
+        until(lambda: watcher.pending is not None, "second oversized selection")
+        require(watcher.pending == "", "unexpected fresh manual review, " + pending_kind())
         key(Gdk.KEY_Escape)
         require(exchange("read-primary") == SAMPLES["slow"], "primary selection after re-enable")
         print("PASS re-enable with an intervening copy and a fresh oversize selection", flush=True)
