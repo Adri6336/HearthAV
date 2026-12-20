@@ -126,6 +126,11 @@ def request(log, path, sha, reason, options, *, scan_tag=None, scan_db=None):
             if not claimed or scan_tag is None or not _different_file(db, ident, sha, scan_tag):
                 return 0
             renew = True
+        # A coalesced match may precede a different request the relay
+        # already processed. Allocate a fresh event above its cursor in
+        # this transaction, only on the same evidence as other renewals.
+        if not renew and db.execute("SELECT 1 FROM responses WHERE event_id>? LIMIT 1", (ident,)).fetchone():
+            renew = True
         if renew and scan_tag is None:
             return 0
         if (

@@ -70,6 +70,40 @@ class Responses(unittest.TestCase):
         worker.check(self.path, self.engine)
         return worker.request_id
 
+    def test_prior_unclaimed_match_gets_a_new_wakeup_after_newer_request(self):
+        earlier = self.path.with_name("earlier")
+        later = self.path.with_name("later")
+        for path in (earlier, later):
+            path.write_bytes(b"inert")
+            path.chmod(0o600)
+            self.log.emit("match", path, self.rule, self.sha)
+        self.path = later
+        cursor = self.live_check()
+        self.assertGreater(cursor, self.ident)
+        for ident in r.pending(self.log, r.LIMIT):
+            r.handle(self.log, self.engine, ident)
+        self.assertFalse(r.pending(self.log, r.LIMIT))
+        self.path = earlier
+        self.assertFalse(r.request(self.log, earlier, self.sha, self.rule, self.config))
+        self.assertFalse(r.pending(self.log, r.LIMIT))
+        current = self.live_check()
+        self.assertGreater(current, cursor)
+        self.assertFalse(self.live_check())
+        self.assertEqual(r.pending(self.log, r.LIMIT), [current])
+        r.handle(self.log, self.engine, current)
+        self.assertTrue(self.log.integrity()["valid"])
+        self.assertFalse(earlier.exists())
+        self.assertEqual(len(list(vault.items())), 3)
+
+    def test_publication_cannot_retreat_after_out_of_order_completions(self):
+        worker = monitor.Scans(None, self.log.emit)
+        worker.settings = self.config
+        worker.responder = self.log
+        with patch.object(r, "request", side_effect=(7, 4, 0, 10)):
+            for expected in (7, 7, 7, 10):
+                worker.check(self.path, self.engine)
+                self.assertEqual(worker.request_id, expected)
+
     def test_expired_match_needs_a_new_live_scan(self):
         later = self.log.recent()[0][0] + r.TTL + 1
         with patch.object(time, "time", return_value=later):

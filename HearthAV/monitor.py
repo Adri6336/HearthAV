@@ -608,7 +608,8 @@ class Scans(threading.Thread):
                         request = response.request(self.responder, path, sha, message, p, scan_tag=tag,
                                                    scan_db=getattr(engine, "db", None))
                         if request:
-                            self.request_id = request
+                            with self.lock:
+                                self.request_id = max(self.request_id, request)
                     except (ValueError, OSError, RuntimeError, sqlite3.Error):
                         self.emit("error", path, "Could not request an automatic response.")
                 # Publish the match and its optional response ID together.
