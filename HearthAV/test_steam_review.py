@@ -224,3 +224,45 @@ class Launcher(unittest.TestCase):
                     self.assertEqual(steam.main(), 0)
                     notify.assert_called_once()
                     self.assertFalse(steam.needs_update())
+
+
+class SteamSetup(unittest.TestCase):
+    def test_missing_build_id_stops_before_download_and_preserves_prior_install(self):
+        import test_guided_recovery as guided
+        trial = guided.GuidedRecovery()
+        for installed in (False, True):
+            with self.subTest(installed=installed), trial.fixture("steam", installed=installed):
+                prior = trial.app / "image.id"
+                if installed:
+                    prior.write_text("b" * 64)
+                    (trial.app / "steam.py").write_bytes(b"old launcher")
+                for output in (None, "", "incomplete"):
+                    with self.subTest(output=output):
+                        def interrupted_build(args, **kwargs):
+                            result = trial.reply(args, **kwargs)
+                            if args[1] == "build":
+                                handoff = args[args.index("--iidfile") + 1]
+                                if output is None:
+                                    handoff.unlink()
+                                else:
+                                    handoff.write_text(output)
+                            return result
+
+                        with patch.object(subprocess, "run", side_effect=interrupted_build):
+                            code, text = trial.perform()
+                        self.assertEqual(code, 1)
+                        self.assertIn("Podman", text.split("Setup stopped.")[-1])
+                        self.assertNotIn(".hearthav-", text)
+                        self.assertNotIn("threat", trial.guide.step.call_args.args[0])
+                        self.assertEqual([args[1] for args in trial.commands], ["build"])
+                        self.assertFalse(steam.DATABASE.exists())
+                        if installed:
+                            trial.previous_intact()
+                            self.assertEqual(prior.read_text(), "b" * 64)
+                            self.assertEqual((trial.app / "steam.py").read_bytes(), b"old launcher")
+                        else:
+                            self.assertFalse(trial.app.exists() or trial.menu.exists())
+                self.assertEqual(trial.perform()[0], 0)
+                self.assertEqual(prior.read_text(), IMAGE)
+                self.assertTrue(steam.DATABASE.is_dir())
+                self.assertFalse(trial.unit.exists())

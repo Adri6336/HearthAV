@@ -444,11 +444,16 @@ def prepare_steam(guide, work, app):
         + " && echo 'DatabaseMirror database.clamav.net' > /etc/hearth-freshclam.conf\n")
     run([steam.PODMAN, "build", "--pull=always", "--no-cache", "--iidfile", app/"image.id", context],
         "SteamOS couldn’t prepare the scanner. Check for SteamOS updates, internet access and free space.")
-    image = (app/"image.id").read_text().strip()
+    try:
+        image = (app/"image.id").read_text(encoding="ascii").strip()
+        update = steam.updater(image)  # Validates the image ID before touching the lists.
+    except (OSError, ValueError) as exc:
+        raise ValueError("Setup couldn’t read a valid scanner image ID from Podman. "
+                         "Check free space and SteamOS updates, then try again.") from exc
     shutil.copyfile(ROOT/"steam.py", app/"steam.py")
-    guide.step("Downloading the first list of known threats…")
+    guide.step("Checking for updates to the threat list…")
     steam.DATABASE.mkdir(mode=0o700, exist_ok=True)
-    run(steam.updater(image), "The threat list couldn’t be downloaded. Check your internet connection and try again later.")
+    run(update, "The threat list couldn’t be downloaded. Check your internet connection and try again later.")
     if guard.definitions(steam.DATABASE):
         raise ValueError("The threat list is incomplete or out of date. Try setup again later.")
     return image
