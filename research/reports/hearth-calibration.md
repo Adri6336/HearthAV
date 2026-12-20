@@ -204,3 +204,91 @@ microseconds respectively for the original and revised fixed branch.
 The larger process, real workload mix and idle usage were not measured.
 No threshold settings, action levels or public rule IDs changed. No
 validation output was read to select these edits.
+
+## Reserved validation
+
+The [discovery comparison](../benchmarks/hearth-calibration-discovery.json)
+and [reserved comparison](../benchmarks/hearth-calibration-validation.json)
+were generated on Python 3.10.12 by the
+[frozen benchmark](../benchmarks/audit_calibration.py). Repeating with
+different Python hash seeds gave byte-identical JSON in both partitions.
+
+| Validation helper | Checks | Baseline outside tolerance | Revised outside tolerance |
+| --- | ---: | ---: | ---: |
+| Hypergeometric | 24 | 7 | 0 |
+| Poisson | 30 | 20 | 0 |
+| Fisher combination | 4 | 1 | 0 |
+| Prior and log odds | 15 | 7 | 0 |
+| Total | 73 | 35 | 0 |
+
+The largest observed validation relative error after correction was
+2.98e-14 for a positive Poisson tail. All three new clock origins agreed
+on the 20 ms timing control. The original lost the bonus on each. All
+other time-window controls matched between versions. The revised
+sensitivity status correctly reported 8.5 for the next event and 10.0
+for the earlier decision. No new thresholds were selected from these
+results.
+
+### What the ordinary workload controls establish
+
+At each sensitivity six of the nine reserved traces requested a major
+alert, producing seven emissions. A backup with a service restart
+requested two. The legacy field exceeded 0.99 on 40 of 63 input rows.
+The periodic indexing fixture again earned five timing bonuses.
+All 189 validation pairs and 168 discovery pairs agreed on the major
+decision and emission request. The 357 pairs include repeated settings,
+notification duplicates and related counterfactuals. Counting them as
+independent users or incidents would overstate the evidence.
+
+**Residual concern.** The score remains uncalibrated. The preserved rules
+can request strong action on ordinary document workflows when the relevant
+notifications reach this layer. The tests do not estimate how often those
+events reach it, how often another component deduplicates an alert or
+what fraction of real users experience false alarms. Reliable operational
+calibration requires prospective benign and incident observations with a
+defined time horizon, independent evaluation by device and reporting of
+event coverage, alerts per device-day and uncertainty for each workload.
+Keep thresholds unchanged pending those measurements. Neither an idle
+CPU percentage nor resistance to an AI system was established.
+
+### Status compatibility
+
+Historical messages resolve to their existing rule IDs. Existing
+`sprt_llr`, `martingale_log`, `fisher_neg_log_p` and `posterior` fields
+remain numeric for clients. They represent heuristic points, a clipped
+running term, a combination score and a transformed display score.
+Use `score_model`, `score_calibrated`, `score_scope` and `score_note`
+for interpretation. Current `threshold` follows the configured
+`sensitivity`. The `last_decision_*` fields record the previous event
+and remain null until the first observation. `major_alert` describes
+the last decision. An immediate action rule can fire independently
+of the numerical threshold. `last_decision_emitted_major` distinguishes
+a requested alert from a decision within the cooldown.
+
+### Reproduction
+
+Run from the checkout root with the two local revisions available.
+The generator loads Python source, so use only reviewed revisions.
+
+```sh
+work=$(mktemp -d)
+git show 79f9b2d:HearthAV/deception.py > "$work/baseline.py"
+git show c4b332f:HearthAV/deception.py > "$work/candidate.py"
+for part in discovery validation
+do
+  HOME="$work" PYTHONHASHSEED=0 python3 -B research/benchmarks/audit_calibration.py \
+    --baseline "$work/baseline.py" --candidate "$work/candidate.py" \
+    --partition "$part" > "$work/$part.json"
+  cmp "$work/$part.json" "research/benchmarks/hearth-calibration-$part.json"
+done
+cd HearthAV
+HOME="$work" python3 -B -W error::ResourceWarning -m unittest \
+  test_deception_calibration test_deception.StatisticalEngineTests \
+  test_deception.LiveTrapAndPackagingTests.test_packaging_signals_guidance_and_mcp_restriction
+```
+
+The 23 focused tests passed. An additional private-history regression
+with desktop and relay sends, audio and subprocess launches mocked also
+passed, for 24 in the combined run. Floating-point library differences on
+another distribution may change the last digits in the JSON. Apply the
+predeclared tolerance for formula comparisons across machines.
