@@ -31,8 +31,21 @@ set -e
 if test -e /udp-load; then
     touch /home/alex/Downloads/udp-load
     chmod 0644 /home/alex/Downloads/udp-load
+    # Optional corroboration from this disposable fixture's own daemon.
+    # Only report totals. Some kernels omit this field entirely.
+    probe_totals() {
+        /bin/busybox awk '$1 == "missed:" && $2 ~ /^[0-9]+$/ { fields++; misses += $2 }
+            END { printf "UDP_PROBE_TOTALS fields=%d missed=%d\n", fields, misses }' \
+            /proc/"$pid"/fdinfo/* 2>/dev/null || echo UDP_PROBE_COUNTERS_UNAVAILABLE
+    }
+    probe_totals
+    result=0
+    /bin/desktop udp-replies || result=$?
+    probe_totals
+    test "$result" = 0 || exit "$result"
+else
+    /bin/desktop udp-replies
 fi
-/bin/desktop udp-replies
 /bin/hearth-ip netns exec server /bin/controls listen &
 server=$!
 while ! test -f /run/app-listener; do kill -0 "$server"; sleep .1; done
