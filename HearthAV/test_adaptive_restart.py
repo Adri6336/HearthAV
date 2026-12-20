@@ -118,6 +118,23 @@ class Restart(unittest.TestCase):
             self.assertFalse(any(profile.score("process", ("example", i), process(i), False, "balanced")
                                  for i in range(64)))
 
+    def test_reuse_calibration_until_the_next_accepted_observation(self):
+        model = self.profile.models["process"]
+        for i in range(150):
+            model.observe(process(i), True, "balanced")
+        guard = a._aux(model)
+        self.assertEqual(len(guard.loss_window), a.ROBUST_WINDOW)
+        expected = guard.robust_stats(model.mean, model.variance)
+        with patch("builtins.sorted", side_effect=AssertionError("redundant calibration sort")):
+            self.assertEqual(guard.robust_stats(model.mean, model.variance), expected)
+        before = model.samples
+        model.observe(process(151), True, "balanced")
+        self.assertEqual(model.samples, before + 1)
+        reference = a._GuardState()
+        reference.loss_window.extend(guard.loss_window)
+        self.assertEqual(guard.robust_stats(model.mean, model.variance),
+                         reference.robust_stats(model.mean, model.variance))
+
     def test_paused_or_disabled_time_does_not_age_a_cold_profile(self):
         self.epoch(0)
         self.profile.pause(True)

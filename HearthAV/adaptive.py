@@ -259,10 +259,11 @@ class _GuardState:
         "drift_clamped_updates",
         "peak_drift_l2",
     )
-    __slots__ = SAVED
+    __slots__ = SAVED + ("_calibration",)
 
     def __init__(self):
         self.loss_window = deque(maxlen=ROBUST_WINDOW)
+        self._calibration = None
         self.anchor_frozen = False
         self.anchor_encoder = None
         self.anchor_decoder = None
@@ -334,17 +335,26 @@ class _GuardState:
         self.window_updates = 0
         self.anchor_frozen = True
 
+    def add_loss(self, loss):
+        self.loss_window.append(loss)
+        self._calibration = None
+
     def robust_stats(self, fallback_mean, fallback_variance):
         n = len(self.loss_window)
         if n < 16:
             std = math.sqrt(max(0.0, fallback_variance))
             return fallback_mean, std / 1.4826, fallback_mean + 2.0 * std
+        # With a full enough window the fallback statistics no longer
+        # participate. Repeated scoring can reuse these three numbers.
+        if self._calibration is not None:
+            return self._calibration
         ordered = sorted(self.loss_window)
         med = _quantile(ordered, 0.5)
         abs_dev = sorted(abs(v - med) for v in ordered)
         mad = _quantile(abs_dev, 0.5)
         q95 = _quantile(ordered, 0.95)
-        return med, mad, q95
+        self._calibration = med, mad, q95
+        return self._calibration
 
 
 _GUARD_STATE = weakref.WeakKeyDictionary()
@@ -490,7 +500,7 @@ class Model:
             delta = max(-WINSOR_MULT * current_scale, min(WINSOR_MULT * current_scale, winsor_loss - self.mean))
             self.mean = min(MAX_MEAN, max(0.0, self.mean + rate * delta))
             self.variance = min(MAX_VARIANCE, max(0.0, (1 - rate) * (self.variance + rate * delta * delta)))
-            aux.loss_window.append(winsor_loss)
+            aux.add_loss(winsor_loss)
             # Huber-weighted & L2-norm-clipped SGD step through 12 -> 5 -> 12 bottleneck.
             huber_w = 1.0 if loss <= robust_scale else (robust_scale / loss)
             lr = 0.18 * huber_w * (0.25 if aux.anchor_frozen else 1.0)
