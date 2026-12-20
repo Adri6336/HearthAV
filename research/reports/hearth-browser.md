@@ -1,0 +1,33 @@
+# Browser extension and optional local site-list audit
+
+## Scope and controls before correction
+
+Baseline `0646a20`, Python 3.10.12. Everything ran on temporary directories and synthetic manifests, placeholder JavaScript comments, fabricated permission errors and temporary signing keys. The browser fixture uses the production observer with a recording queue. The site host uses the normal parser and local OpenSSL verification. The existing Node test uses a browser API test double. No browser session, DNS, network request, history store or real profile was used. Twelve existing observer tests and seven site-list tests passed before adding these cases.
+
+### BR1 · Incomplete inventory and recovery
+
+A Chromium-style fixture had 32 unchanged JavaScript files, all queued on the first observation. One simulated permission error on their directory correctly reported a partial pass, yet replaced the stored checkpoint with an empty dictionary. On recovery all 32 old files produced change events. Separately, two failed checkpoint writes followed by a successful one generated three submissions and three changes for one added file. An unreadable checkpoint is distinct from a newly installed profile.
+
+Keep a bounded record of prior identities when a pass is incomplete. Never report a retained identity as an observed file. Retry missing file scans after recovery, preserve genuine additions and changes, and allow a complete walk to remove obsolete entries. Retain the in-memory reference on write failure, retry persistence, report the gap and preserve the previous readable disk checkpoint.
+
+### BR2 · Health on reset, resume and partial progress
+
+An explicit reset left the previous `observed` status and completion time visible during the next multi-step walk. Resuming after disabling kept reporting `off` during that walk and submitted zero of the 32 unchanged files on completion. A deterministic step boundary just after an access error showed an internal gap but status still said `observed` with zero gaps. This matters because the monitor checks browser state to establish readiness and uses reported gaps when deciding whether to pause learning.
+
+Require a fresh pending state after explicit invalidation and re-enable. Close abandoned iterators and resubmit eligible files on the next completed pass. Surface a known gap as soon as a step returns. Preserve the last completed state during a routine refresh until new evidence is available. Avoid repeated invalidation or extra submissions during healthy polling.
+
+### BR3 · File budgets and permission inputs
+
+Scaling the eligible-file limit to four in a seven-file fixture, with three simulated file access failures, produced seven file attempts. The implementation counted successes only. A nonregular object with a supported code name was ignored without a gap. A manifest containing a non-string member in a permission list was treated as fully understood. Require a bound on eligible file attempts, no activation of special files and a coverage gap for incomplete permission data. Preserve independently readable broad permissions, file scans, the 256 KiB manifest limit and hashed-only checkpoints. Ordinary absent optional browser folders remain outside the error count.
+
+### BR4 · Offline site checks and guidance
+
+Without a local list, status returned `offline`. A missing verifier injected against a configured list also returned `offline` and the same setup message. The next call after restoring verification returned `ready`. An authenticated higher-generation empty correction reported an ordinary signed list of zero entries while the packaged listener warns that the list is empty. Expiry only reported the string `expired`.
+
+Separate missing inputs from a failed verification attempt. Give concise local guidance for absent, invalid, expired and empty lists. Keep the signed empty correction usable by the native client so it can retire previous entries. Keep the positive summary explicit that browser checks are unconfirmed. Preserve strict signature and generation checks, privacy of the fixed native request and existing state values. Check replacement, expiry, failed verification, recovery and empty corrections without contacting any service.
+
+### BR5 · Incremental work and measured limits
+
+The initial fixture had one small manifest and 31 inert code files per synthetic extension. With 128, 1,024 and 4,096 files, cached ordinary passes took 12.5, 93.7 and 370.3 ms of process CPU and 3, 23 and 90 monitor steps. Economy took 9, 67 and 265 steps. The largest checkpoint occupied 557,056 bytes and the longest initial step took 13.6 ms. The existing five-millisecond target is checked between units of work. It cannot preempt a filesystem operation or checkpoint write. Eligible files currently consume one empty yield and a second target yield. Compare one yield per entry without weakening file checks, raising unit limits or removing the elapsed-time guard.
+
+Local lists of 4, 1,000 and 12,000 entries took 6.6, 8.0 and 31.5 ms for the first verified status call. Warm summaries used roughly 92–118 µs of Python process CPU. The largest native JSON body occupied 804,089 bytes and took 5.1 ms of process CPU per cached snapshot. These measurements exclude OS startup, extension work and network activity. Repeat paired measurements before drawing conclusions.
