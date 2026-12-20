@@ -224,6 +224,30 @@ def review_action():
     return True
 
 
+def finding_summary(db, after, verified):
+    """Summarize one unread range in SQLite. Never copy paths or arbitrary labels to the desktop."""
+    from deception import SIGNALS
+    cols = {r[1] for r in db.execute("PRAGMA table_info(events)")}
+    approved = ""
+    if verified and "safety_key" in cols:
+        approvals = {r[1] for r in db.execute("PRAGMA table_info(approvals)")}
+        if {"key", "event_id"} <= approvals:
+            approved = " AND NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key)"
+    # Upgraded records retain a NULL rule. Only exact known messages stand in
+    # for a missing ID. An explicit ID always wins, including unfamiliar IDs.
+    rule = "e.rule_id" if "rule_id" in cols else "NULL"
+    labels = tuple(text for text, ident in SIGNALS.items() if ident == "deception.major")
+    legacy = ""
+    if "reason" in cols:
+        marks = ",".join("?" for _ in labels)
+        legacy = f" OR ({rule} IS NULL AND level='match' AND e.reason IN ({marks}))"
+    else:
+        labels = ()
+    return db.execute(f"""SELECT count(*), max({rule}='deception.major'{legacy}),
+                      max(level='match'), max(level='review')
+                  FROM events e WHERE id>? AND level!='limit'{approved}""", (*labels, after)).fetchone()
+
+
 def findings(cursor, *, verified=True):
     dbpath = STATE/"history.sqlite"
     for suffix in ("", "-wal", "-shm", "-journal"):
@@ -246,26 +270,16 @@ def findings(cursor, *, verified=True):
             raise ValueError()
         if last == after:
             return
-        cols = {r[1] for r in db.execute("PRAGMA table_info(events)")}
-        if "rule_id" in cols:
-            rows = db.execute("""SELECT DISTINCT level, rule_id FROM events e WHERE id>? AND level!='limit'
-                AND (? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key))""", (after, not verified)).fetchall()
-            levels = {r[0] for r in rows}
-            rules = {r[1] for r in rows}
-        else:
-            levels = {r[0] for r in db.execute("""SELECT DISTINCT level FROM events e WHERE id>? AND level!='limit'
-                AND (? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key))""", (after, not verified))}
-            rules = set()
-    major_trap = "deception.major" in rules
-    critical = "match" in levels or major_trap
+        count, major_trap, match, review = finding_summary(db, after, verified)
+    critical = bool(match or major_trap)
     if major_trap:
         if send(True, "Major intrusion alert",
                 "Intrusion traps reached the major alert threshold. Disconnect from the network, "
                 "run a full scan, and run an offline scan from trusted recovery media."):
             cursor["event_id"] = last
-    elif MANAGED and verified and not critical and "review" in levels and review_notice():
+    elif MANAGED and verified and not critical and review and review_notice():
         cursor["event_id"] = last
-    elif not levels or send(critical, "Possible threat" if critical else "New security activity",
+    elif not count or send(critical, "Possible threat" if critical else "New security activity",
                           "Keep the file closed. Open Activity to review the warning." if critical else
                           "Open Activity in HearthAV to see what happened."):
         cursor["event_id"] = last
