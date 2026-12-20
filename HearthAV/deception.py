@@ -25,6 +25,7 @@ in alerts, status.json, or redacted audit exports.
 from collections import OrderedDict, deque
 from contextlib import ExitStack, contextmanager, suppress
 import ctypes
+import fcntl
 import hashlib
 import hmac
 import json
@@ -856,6 +857,44 @@ def _untouched(item: dict) -> bool:
 # ---------------------------------------------------------------------------
 # Standard Installation Provisioner & Clean Uninstaller
 # ---------------------------------------------------------------------------
+class MonitorActive(ValueError):
+    """Another process is using the same account's monitored inventory."""
+
+
+@contextmanager
+def _maintenance(state_dir: Path, *, create: bool = True, readonly: bool = False):
+    """Coordinate maintenance with the existing exclusive lock in monitor.serve."""
+    path = state_dir / "monitor.lock"
+    if create:
+        state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        pin = os.open(path, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except FileNotFoundError:
+        if not create:
+            yield
+            return
+        fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    else:
+        try:
+            info = os.fstat(pin)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
+                    or info.st_mode & 0o077):
+                raise ValueError("Review the HearthAV monitor lock before continuing.")
+            fd = os.open(f"/proc/self/fd/{pin}", (os.O_RDONLY if readonly else os.O_RDWR) | os.O_CLOEXEC)
+        finally:
+            os.close(pin)
+    try:
+        try:
+            fcntl.flock(fd, (fcntl.LOCK_SH if readonly else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise MonitorActive("The monitor is active. Change trap settings only while it is stopped.") from None
+        if not os.path.samestat(os.fstat(fd), path.lstat()):
+            raise ValueError("The HearthAV monitor lock changed.")
+        yield
+    finally:
+        os.close(fd)
+
+
 def provision(home: Path | None = None, state_dir: Path | None = None, *, created: set | None = None,
               boot_service: bool = False) -> dict:
     """Idempotently provision per-host Kerckhoffs-secure traps for standard install.
@@ -867,6 +906,11 @@ def provision(home: Path | None = None, state_dir: Path | None = None, *, create
     import scanner as _sc
     home = Path(home) if home is not None else _sc.HOME
     state_dir = Path(state_dir) if state_dir is not None else _sc.STATE
+    with _maintenance(state_dir):
+        return _provision(home, state_dir, created=created, boot_service=boot_service)
+
+
+def _provision(home: Path, state_dir: Path, *, created: set | None = None, boot_service: bool = False) -> dict:
     state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     key = _ensure_host_key(state_dir)
     manifest = _load_manifest(state_dir, key) or {
@@ -969,10 +1013,15 @@ def cleanup(state_dir: Path | None = None, *, only: set | None = None) -> int:
     import scanner as _sc
     state_dir = Path(state_dir) if state_dir is not None else _sc.STATE
     try:
-        key = _stored_key(state_dir)
-        manifest = _load_manifest(state_dir, key) if key is not None else None
+        with _maintenance(state_dir, create=False):
+            return _cleanup(state_dir, only)
     except (OSError, ValueError):
         return 0
+
+
+def _cleanup(state_dir: Path, only: set | None) -> int:
+    key = _stored_key(state_dir)
+    manifest = _load_manifest(state_dir, key) if key is not None else None
     if not manifest:
         return 0
     removed = 0
@@ -992,6 +1041,11 @@ def retire_credential(path: Path, state_dir: Path | None = None) -> dict:
     st = target.lstat()
     if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1:
         raise ValueError("Retired credential trap must be one unshared regular file owned by your account.")
+    with _maintenance(state_dir):
+        return _retire_credential(target, st, state_dir)
+
+
+def _retire_credential(target: Path, st: os.stat_result, state_dir: Path) -> dict:
     key = _ensure_host_key(state_dir)
     manifest = _load_manifest(state_dir, key) or {"created_at": int(time.time()), "decoys": []}
     zombies = [z for z in manifest.get("zombies", []) if z.get("path") != str(target)]
@@ -1178,7 +1232,8 @@ class DeceptionManager:
         self.boot_service = (os.environ.get("HEARTHAV_BOOT") == "1"
                              and self.state_dir == self.home/".local/state/hearthav")
         self.key = _ensure_host_key(self.state_dir)
-        self.manifest = provision(self.home, self.state_dir, boot_service=self.boot_service)
+        # monitor.serve already holds the exclusive monitor lock until shutdown.
+        self.manifest = _provision(self.home, self.state_dir, boot_service=self.boot_service)
 
         self.inotify_fd = _libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
         if self.inotify_fd < 0:
@@ -1859,8 +1914,13 @@ def cli(argv: list[str]) -> int:
         if not isinstance(status, dict) or not status:
             status = {"active": False, "note": "The running monitor has no intrusion trap report."}
     else:
-        key = _stored_key(_events.STATE)
-        manifest = (_load_manifest(_events.STATE, key) if key else None) or {}
+        try:
+            with _maintenance(_events.STATE, create=False, readonly=True):
+                key = _stored_key(_events.STATE)
+                manifest = (_load_manifest(_events.STATE, key) if key else None) or {}
+        except MonitorActive:
+            print(json.dumps({"active": False, "note": "The monitor is busy. No current trap report is available."}))
+            return 0
         status = {
             "active": False,
             "managed_decoys": 0,

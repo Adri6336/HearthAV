@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Lifecycle regressions with disposable home/state directories and mock sockets."""
 from contextlib import nullcontext, redirect_stdout
+import fcntl
 import io
 import itertools
 import json
@@ -207,6 +208,39 @@ class DecoySafety(unittest.TestCase):
             self.assertEqual(status, live)
             unavailable = json.loads(self.cli(self.state, {"active": True, "deception": {}}, "status"))
             self.assertFalse(unavailable["active"])
+
+    def test_maintenance_never_reads_traps_while_the_monitor_holds_its_lock(self):
+        retired = self.home/"retired"
+        retired.write_bytes(b"inert")
+        with (self.state/"monitor.lock").open("ab") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            mgr = self.manager()
+            with patch.object(d, "_stored_key", side_effect=AssertionError("watched read")):
+                with self.assertRaises(d.MonitorActive):
+                    d.provision(self.home, self.state)
+                with self.assertRaises(d.MonitorActive):
+                    d.retire_credential(retired, self.state)
+                self.assertEqual(d.cleanup(self.state), 0)
+                status = json.loads(self.cli(self.state, {}, "status"))
+                self.assertFalse(status["active"])
+                self.assertIn("busy", status["note"])
+            mgr._poll_inotify(time.monotonic())
+            self.emit.assert_not_called()
+            mgr.close()
+        self.assertEqual(d.provision(self.home, self.state), self.manifest)
+        self.assertEqual(d.cleanup(self.state), 3)
+
+    def test_maintenance_refuses_changed_or_special_lock(self):
+        lock = self.state/"monitor.lock"
+        lock.unlink()
+        os.mkfifo(lock, 0o600)
+        with self.assertRaisesRegex(ValueError, "monitor lock"):
+            d.provision(self.home, self.state)
+        lock.unlink()
+        os.link(self.config, lock)
+        with self.assertRaisesRegex(ValueError, "monitor lock"):
+            d.provision(self.home, self.state)
+        self.assertEqual(d.cleanup(self.state), 0)
 
     def test_retire_reports_configuration_until_monitor_starts(self):
         retired = self.home/"retired"
