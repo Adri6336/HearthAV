@@ -162,6 +162,31 @@ class SchedulingTests(unittest.TestCase):
         self.assertEqual(self.processes.check.call_count, 2)
         self.assertEqual(self.service.process_at, 8)
 
+    def test_earlier_regular_deadline_is_independent_of_extra_pass(self):
+        self.configure(process_seconds=10)
+        self.service.sample_processes(1)
+        self.service.quick.urgent.set()
+        self.service.sample_processes(3)
+        self.assertEqual(self.processes.check.call_count, 2)
+        self.configure(process_seconds=5)
+        self.assertEqual(self.service.process_at, 6)
+        self.assertEqual(self.service.extra_at, 13)
+
+    def test_power_changes_keep_live_events_and_completed_files(self):
+        queue = self.service.tasks
+        worker = self.service.worker
+        worker.cache["Completed agenda"] = (1, 2, 3)
+        queue.submit("Long catalogue", size=2*1024**2)
+        queue.submit("Small note", size=512)
+        queue.submit("Edited agenda", size=512)
+        queue.submit("Edited agenda", live=True)
+        for choice, name in (("economy", "Edited agenda"), ("performance", "Small note"),
+                             ("adaptive", "Long catalogue")):
+            self.configure(energy=choice)
+            self.assertEqual(queue.next(), name)
+            self.assertTrue(worker.cached("Completed agenda", (1, 2, 3)))
+        self.assertFalse(queue.dropped)
+
     def test_browser_returns_to_one_minute_cadence(self):
         browser = self.service.browser
         browser.check = Mock(side_effect=lambda: iter(()))
