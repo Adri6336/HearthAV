@@ -2093,14 +2093,19 @@ class Window(Gtk.Window):
 
     def restore(self, *_):
         try:
-            entries = list(vault.items())
+            notices = set()
+            entries = list(vault.items(notices=notices))
+            message = " ".join(sorted(notices))
             if not entries:
-                self.result.set_text("Quarantine is empty.")
+                self.result.set_text(message or "Quarantine is empty.")
+                self.result.set_tooltip_text(message or None)
                 return
             dialog = themed_dialog(Gtk.Dialog(title="Quarantined files", transient_for=self, modal=True))
             dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Review", Gtk.ResponseType.OK)
             box = dialog.get_content_area()
             box.set_border_width(18)
+            if message:
+                box.add(label(message, wrap=True))
             choice = Gtk.ComboBoxText()
             for key, info in entries:
                 choice.append_text(key[:8] + "   " + safe(info["path"])[-85:])

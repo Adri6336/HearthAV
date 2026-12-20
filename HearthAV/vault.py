@@ -511,7 +511,8 @@ def held(key, proof):
         yield info, dest, box, fd, before, ident, profile
 
 
-def items():
+def items(*, notices=None):
+    """List payloads. An optional set coalesces observations without replaying any move."""
     for folder, profile in _locations():
         try:
             root = pinned(folder)
@@ -530,9 +531,16 @@ def items():
                     try:
                         st = os.stat("payload", dir_fd=node, follow_symlinks=False)
                     except FileNotFoundError:
-                        continue  # Prepared or interrupted operation.
+                        # Also possible during a normal move or after a committed restore.
+                        if notices is not None:
+                            notices.add("A quarantine entry has no file to restore. Keep files closed. "
+                                        "Check original locations, permissions and Activity.")
+                        continue
                     if not stat.S_ISREG(st.st_mode):
                         raise ValueError("unsafe quarantined item")
+                    if notices is not None and stat.S_IMODE(st.st_mode) != 0o400:
+                        notices.add("A file in quarantine has unexpected permissions. "
+                                    "Keep files closed and check Activity.")
                 info, _, _ = _metadata(folder / key, profile)
                 yield key, info
         finally:

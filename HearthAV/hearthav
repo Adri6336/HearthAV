@@ -402,8 +402,11 @@ def main():
         elif args.command == "restore":
             print("Restored", s.safe(vault.restore(args.id, actor="cli")))
         else:
-            for key, info in vault.items():
+            notices = set()
+            for key, info in vault.items(notices=notices):
                 print(key, s.safe(info["path"]), info["sha"])
+            for notice in sorted(notices):
+                print("HearthAV ·", notice, file=sys.stderr)
     return 0
 
 
