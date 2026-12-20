@@ -478,8 +478,13 @@ class ArchiveMessages(LocalScan):
         with patch.object(events, "STATE", self.path.parent / "state"):
             log = events.Log()
             self.addCleanup(log.db.close)
-            monitor.EarlyReview(log.emit).inspect(self.path)
-            monitor.Scans(None, log.emit).check(self.path, self.engine)
+            worker = monitor.Scans(None, log.emit)
+            worker.settings = dict(worker.settings, auto_quarantine=True, pause_process=True)
+            worker.responder = log
+            with patch.object(monitor.response, "request") as request:
+                monitor.EarlyReview(log.emit).inspect(self.path)
+                worker.check(self.path, self.engine)
+                request.assert_not_called()
             outcomes = sorted((row[1], alert_rules.classify(row[1], row[3])[1]) for row in log.recent())
             self.assertEqual(outcomes, [("limit", "coverage.archive_directory"),
                                         ("review", "probe.archive_names")])
