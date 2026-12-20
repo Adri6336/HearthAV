@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Monitor safety and recovery with inert temporary files and simulated workers."""
 import hashlib
+from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 import subprocess
 import sys
 import tempfile
@@ -103,6 +105,90 @@ assert probe is sys.modules["hearthprobe"] and callable(probe.inspect_fd)
             worker.run()
         emit.assert_called_once_with("error", "ClamAV", "worker exited")
         self.assertTrue(worker.fatal)
+
+
+class DefinitionPolling(unittest.TestCase):
+    """Exercise actual worker scheduling with a fixed monotonic clock."""
+
+    def run_schedule(self, times, changes, *, busy=False):
+        tasks = monitor.Queue()
+        emit = Mock()
+        worker = monitor.Scans(tasks, emit)
+        worker.profile = Mock()
+        polls, opened, work = [], [], []
+        clock = SimpleNamespace(now=0.)
+        clock.monotonic = lambda: clock.now
+        times = iter(times)
+
+        def stamp():
+            return next((stamp for at, stamp in reversed(changes) if clock.now >= at), "initial")
+
+        def load(*, startup_check):
+            startup_check()
+            db = stamp()
+            opened.append((clock.now, db))
+            if db is None:
+                raise RuntimeError("Missing ClamAV definitions")
+            return nullcontext(SimpleNamespace(db=db, info={"database": 42}))
+
+        def poll():
+            polls.append(clock.now)
+            return stamp()
+
+        def advance():
+            work.append((clock.now, worker.generation, "note" in worker.cache))
+            worker.cache["note"] = ("initial",)
+            try:
+                clock.now = next(times)
+            except StopIteration:
+                tasks.finish()
+                return None
+            return Path("example") if busy else None
+
+        tasks.next = advance
+        worker.check = Mock()
+        with patch.object(monitor, "use_fast_background", return_value=False), \
+                patch.object(monitor, "time", clock), patch.object(monitor, "Engine", side_effect=load), \
+                patch.object(monitor, "database_stamp", side_effect=poll):
+            worker.run()
+        return worker, emit, polls, opened, work
+
+    def test_replacement_checked_promptly_on_existing_idle_and_busy_wakes(self):
+        for busy in (False, True):
+            with self.subTest(busy=busy):
+                times = [1, 5, 14.999, 15, 20, 29.999, 30, 31, 45]
+                # Several updates in a single interval should load the last set once.
+                changes = [(16, "one"), (18, "two"), (21, "final")]
+                worker, emit, polls, opened, work = self.run_schedule(times, changes, busy=busy)
+                self.assertEqual(polls, [15, 30, 45])
+                self.assertEqual(opened, [(0, "initial"), (30, "final")])
+                self.assertEqual([t for t, g, cached in work if not cached], [0, 30])
+                self.assertEqual(worker.profile.pause.call_count, 2)
+                self.assertEqual(worker.check.call_count, len(times) if busy else 0)
+                self.assertEqual(worker.summary()[2], 2)
+                emit.assert_not_called()
+
+    def test_long_file_checks_once_then_reschedules_from_actual_wake(self):
+        worker, emit, polls, opened, work = self.run_schedule([95, 96, 109, 110, 111], [], busy=True)
+        self.assertEqual(polls, [95, 110])
+        self.assertEqual(opened, [(0, "initial")])
+        self.assertEqual(worker.generation, 1)
+        self.assertTrue(all(cached for _, _, cached in work[1:]))
+        emit.assert_not_called()
+
+    def test_update_during_next_interval_cannot_be_missed(self):
+        worker, emit, polls, opened, _ = self.run_schedule([15, 16, 29, 30], [(1, "new"), (16, "last")])
+        self.assertEqual(polls, [15, 30])
+        self.assertEqual(opened, [(0, "initial"), (15, "new"), (30, "last")])
+        self.assertEqual(worker.generation, 3)
+        emit.assert_not_called()
+
+    def test_missing_database_keeps_failure_visible(self):
+        worker, emit, _, opened, _ = self.run_schedule([1, 15, 20], [(10, None), (16, "restored")])
+        self.assertEqual(opened, [(0, "initial"), (15, None)])
+        self.assertEqual(worker.phase, "Scanner stopped")
+        self.assertEqual(worker.generation, 1)
+        emit.assert_called_once_with("error", "ClamAV", "Missing ClamAV definitions")
 
 
 class Preview(unittest.TestCase):

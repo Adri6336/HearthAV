@@ -33,6 +33,10 @@ from scanner import (DESKTOP_INSTALL, STATE, SAMPLE, LIMIT, Engine, rules, regul
                      ScanInterrupted, inspect_file, incomplete, current_definitions, pinned, response_root, safe, stamp,
                      walk, xdg_dirs)
 
+# Sample fixed database metadata between files, using the queue's existing
+# wakeups. Do not open a second signature worker while the first is running.
+DEFINITION_POLL_SECONDS = 15
+
 
 def literal_downloads():
     """The kernel policy covers only the canonical account Downloads tree."""
@@ -564,13 +568,13 @@ class Scans(threading.Thread):
                             self.generation += 1
                             previous_db = engine.db
                     self.phase = "Monitoring"
-                    db_check = time.monotonic() + 300
+                    db_check = time.monotonic() + DEFINITION_POLL_SECONDS
                     while not self.tasks.stop:
                         self.last_progress = time.monotonic()
-                        if time.monotonic() >= db_check:
+                        if self.last_progress >= db_check:
                             if database_stamp() != engine.db:
                                 break
-                            db_check = time.monotonic() + 300
+                            db_check = self.last_progress + DEFINITION_POLL_SECONDS
                         # A worker can exit between scans. A live polling thread
                         # alone must not keep advertising a running engine.
                         if getattr(engine, "proc", None) is not None and engine.proc.poll() is not None:

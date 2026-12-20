@@ -142,7 +142,9 @@ systemctl is-enabled clamav-freshclam.service
 systemctl is-active clamav-freshclam.service
 ~~~
 
-Expect `enabled` and `active`. HearthAV checks for database changes every five minutes between files, reloads the engine and schedules new scans. It warns after 72 hours without fresh definitions. The guard flags any of the three required files going missing or a lower loaded daily database version. Keep Pop!_OS and ClamAV updated through your regular system updates. A library or kernel upgrade can require a restart.
+Expect `enabled` and `active`. The monitor checks local threat list files about every 15 seconds between scans. A long scan can delay the next check. When the files change, the monitor reloads the engine and schedules fresh scans. New arrivals can wait in the queue during loading. FreshClam controls how often the system contacts the update service.
+
+HearthAV warns after 72 hours without fresh definitions. The guard flags any of the three required files going missing or a lower loaded daily database version. Keep Pop!_OS and ClamAV updated through your regular system updates. A library or kernel upgrade can require a restart.
 
 ## What gets checked
 
