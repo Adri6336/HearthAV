@@ -210,3 +210,226 @@ class Volume:
         finally:
             os.close(file)
             require(os.fstatvfs(self.fd).f_bavail > 0, "reservation_not_released")
+
+
+MATCH = "Synthetic storage control"
+FIRST = "Earlier synthetic observation"
+
+
+def snapshot():
+    import events
+    with closing(events.Log()) as log:
+        require(log.integrity()["valid"] and not log.db.in_transaction, "history_integrity")
+        rows = log.db.execute("SELECT id,at,level,path,reason,sha FROM events ORDER BY id").fetchall()
+        chain = log.db.execute("SELECT action,hash FROM activity ORDER BY seq").fetchall()
+        require(not log.db.execute("SELECT 1 FROM vault_proofs").fetchone(), "orphan_proof")
+        return rows, chain
+
+
+class Trial:
+    def __init__(self, volume, source):
+        self.volume = volume
+        self.program = str(source / "hearthav")
+        self.clean = HOME / "garden.txt"
+        self.marked = HOME / "library.txt"
+        self.notes = {self.clean: b"The garden opens on Monday.\n", self.marked: b"Library hours on Tuesday.\n"}
+        self.sha = hashlib.sha256(self.notes[self.marked]).hexdigest()
+        self.tags = {}
+        for path, data in self.notes.items():
+            with path.open("xb") as output:
+                output.write(data)
+                output.flush()
+                self.tags[path] = volume.private(output.fileno())
+        self.intact()
+
+    def verify(self, path, fd, mode=0o600):
+        data = self.notes[path]
+        st = self.volume.private(fd)
+        require(os.path.samestat(st, self.tags[path]) and stat.S_IMODE(st.st_mode) == mode
+                and os.pread(fd, len(data) + 1, 0) == data, "fixture_changed")
+
+    def intact(self):
+        self.volume.tree()
+        for path in self.notes:
+            with path.open("rb") as f:
+                self.verify(path, f.fileno())
+
+    def cli(self, paths, expected):
+        import scanner
+        seen = []
+
+        def signature(fd):
+            require(len(seen) < len(paths), "extra_inspection")
+            path = paths[len(seen)]
+            self.verify(path, fd)
+            seen.append(path)
+            if path == self.marked:
+                return "match", MATCH
+
+        engine = SimpleNamespace(info={"db_time": int(time.time())}, scan=signature)
+        output, errors = io.StringIO(), io.StringIO()
+        with patch.object(scanner, "Engine", lambda: nullcontext(engine)), \
+                patch.object(sys, "argv", [self.program, "scan", *map(str, paths)]), \
+                patch.object(sys, "path", sys.path.copy()), redirect_stdout(output), redirect_stderr(errors):
+            try:
+                runpy.run_path(self.program, run_name="__main__")
+            except SystemExit as exc:
+                require(exc.code == expected, "unexpected_cli_exit")
+            else:
+                raise Invalid("missing_cli_exit")
+        require(seen == paths, "inspection_count")
+        self.intact()
+        out, err = output.getvalue(), errors.getvalue()
+        if self.marked in paths:
+            require("[MATCH]" in out and MATCH in out and self.sha in out, "missing_positive")
+        if expected == 2:
+            require("Manual scan incomplete" in err and "local history" in err and "rescan" in err
+                    and "signature hits" not in out and "[ERROR]" not in out, "ambiguous_interruption")
+        else:
+            require(not err and f"· {expected} signature hits · 0 heuristic flags · 0 limits · 0 errors" in out,
+                    "wrong_scan_summary")
+
+    def scan_trial(self):
+        import events
+        self.cli([self.clean], 0)
+        with closing(events.Log()) as log:
+            log.emit("review", self.marked, FIRST)
+        prefix, chain = snapshot()
+        require(len(prefix) == 1 and prefix[0][4] == FIRST, "missing_prior_event")
+        emit = events.Log.emit
+        observed = []
+
+        def save(log, level, path, reason, sha):
+            require((level, path, reason, sha) == ("match", self.marked, MATCH, self.sha), "wrong_notice")
+            # Flush the already committed scan start. A recycled WAL frame
+            # could otherwise satisfy an event write on a full filesystem.
+            result = log.db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+            require(result == (0, 0, 0), "wal_not_ready")
+            with self.volume.full("detection"):
+                try:
+                    return emit(log, level, path, reason, sha)
+                except sqlite3.Error as exc:
+                    code = getattr(exc, "sqlite_errorcode", None)
+                    if code is None and str(exc) == "database or disk is full":
+                        code = 13  # Python 3.10 lacks sqlite_errorcode.
+                    require(code == 13 and not log.db.in_transaction, "sqlite_full_not_confirmed")
+                    observed.append(code)
+                    raise
+
+        paths = [self.clean, self.marked]
+        with patch.object(events.Log, "emit", save):
+            self.cli(paths, 2)
+        rows, after = snapshot()
+        require(observed == [13] and rows == prefix and after[:len(chain)] == chain,
+                "history_prefix_not_preserved")
+        require([action for action, _ in after[len(chain):]] == ["scan_started", "scan_interrupted"],
+                "interruption_not_recorded")
+        self.cli(paths, 1)
+        rows, retry = snapshot()
+        require(len(rows) == 2 and rows[:1] == prefix and
+                rows[1][2:] == ("match", os.fsencode(self.marked), MATCH, self.sha)
+                and retry[:len(after)] == after and retry[-1][0] == "scan_completed", "scan_retry")
+        report("manual", sqlite_full=True, enospc=True, reserved_bytes=self.volume.used[0],
+               exits=[0, 2, 1], match_visible=True, earlier_rows=1, retry_rows=len(rows))
+        return rows, retry
+
+    def vault_trial(self, rows, chain):
+        import vault
+        original = vault.opened
+        observed = []
+
+        @contextmanager
+        def opening(name, flags, parent=None):
+            with original(name, flags, parent) as fd:
+                if name != "info.json":
+                    yield fd
+                    return
+                path = Path(os.readlink(f"/proc/self/fd/{fd}"))
+                require(path.parent.parent == vault.VAULT and re.fullmatch("[0-9a-f]{32}", path.parent.name)
+                        and path.name == name and self.volume.private(fd).st_size == 0,
+                        "unexpected_metadata_target")
+                with self.volume.full("metadata"):
+                    try:
+                        yield fd
+                    except OSError as exc:
+                        require(exc.errno == errno.ENOSPC, "metadata_not_full")
+                        observed.append(exc.errno)
+                        raise
+
+        with patch.object(vault, "opened", opening):
+            try:
+                vault.isolate(self.marked, self.sha, actor="cli")
+            except OSError as exc:
+                require(exc.errno == errno.ENOSPC and observed == [errno.ENOSPC], "wrong_isolation_failure")
+            else:
+                raise Invalid("unexpected_isolation")
+        self.intact()
+        earlier, after = snapshot()
+        require(earlier == rows and after[:len(chain)] == chain and not any(vault.VAULT.iterdir())
+                and [a for a, _ in after[len(chain):]] == ["quarantine_requested", "quarantine_failed"],
+                "incomplete_isolation_cleanup")
+        key = vault.isolate(self.marked, self.sha, actor="cli")
+        self.volume.tree()
+        require(not self.marked.exists() and [item for item, _ in vault.items()] == [key], "isolation_retry")
+        with (vault.VAULT / key / "payload").open("rb") as payload:
+            self.verify(self.marked, payload.fileno(), 0o400)
+        require(vault.restore(key, actor="cli") == self.marked, "wrong_restore_path")
+        self.intact()
+        earlier, retry = snapshot()
+        require(earlier == rows and retry[:len(after)] == after and retry[-1][0] == "restored"
+                and not any(vault.VAULT.iterdir()), "restore_retry")
+        report("quarantine", enospc=True, reserved_bytes=self.volume.used[1],
+               restored=True, intact_inputs=2, history_valid=True)
+
+
+def trial(source):
+    fd = os.open(ROOT, DIRECTORY)
+    try:
+        volume = Volume(fd)
+        abi = confine(fd)
+        os.umask(0o077)
+        os.mkdir("home", mode=0o700, dir_fd=fd)
+        volume.tree()
+        os.environ.clear()
+        os.environ.update(HOME=str(HOME), TMPDIR=str(HOME), SQLITE_TMPDIR=str(HOME), PATH="/usr/bin:/bin")
+        os.chdir(HOME)
+        sys.path.insert(0, str(source))
+        import events
+        import guard
+        import scanner
+        import vault
+        require(scanner.HERE == source and scanner.HOME == vault.HOME == HOME
+                and scanner.STATE == events.STATE == vault.STATE == STATE
+                and vault.VAULT == STATE / "quarantine", "wrong_application_paths")
+        report("ready", capacity_bytes=volume.limit, landlock_abi=abi, sqlite=sqlite3.sqlite_version,
+               python=".".join(map(str, sys.version_info[:3])))
+        with patch.object(guard, "local_anchor", lambda: None), patch.object(guard, "managed_generation", lambda: None), \
+                patch.object(vault, "_locations", lambda: [(vault.VAULT, None)]):
+            test = Trial(volume, source)
+            test.vault_trial(*test.scan_trial())
+            volume.tree()
+            require(len(volume.used) == 2, "missing_control")
+    finally:
+        os.close(fd)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--disposable-guest", action="store_true", required=True)
+    parser.add_argument("--source", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        guest(args.source)
+        trial(args.source)
+    except Invalid as exc:
+        report("incomplete", reason=str(exc))
+    except Exception as exc:
+        report("incomplete", reason=type(exc).__name__, errno=getattr(exc, "errno", None))
+    else:
+        report("complete", accepted=True)
+        return 0
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
