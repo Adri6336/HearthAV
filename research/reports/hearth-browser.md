@@ -55,3 +55,7 @@ An economy step with a simulated directory of 120 already-removed entries comple
 ### BR1 final review
 
 A fabricated four-file checkpoint with 64-character placeholders outside the local digest alphabet passed length-only validation. On restart the observer reported four false changes and full coverage. A separate schema error on an otherwise healthy empty profile remained partial across two passes in the first recovery implementation. Validate the expected lowercase digest format for keys and values, distinguish invalid reference data from an incomplete inventory and allow a complete empty traversal to rebuild a malformed reference. Temporary disk read errors must still preserve existing data.
+
+### BR5 restart follow-up
+
+Six alternating runs with the stricter digest validation found that the median longest restart step at 4,096 files rose from 5.16 to 10.83 ms. All 8,192 path and metadata digests were being checked before returning to the monitor. An isolated five-batch comparison over 4,096 deterministic hash pairs measured roughly 11.8 ms per regex scan and 3.4 ms for an exact lowercase hex round-trip with the same length and type checks. Keep strict validation and yield between bounded blocks of reference entries. Check that a partially validated checkpoint is never published or used for comparisons.
