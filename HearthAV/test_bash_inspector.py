@@ -374,6 +374,84 @@ class Watcher(unittest.TestCase):
             text.assert_called_once()
         self.drawer.cleared.assert_called_once_with(False)
 
+    def test_gtk_unavailable_or_oversize_selection_never_requests_payload_or_retries(self):
+        self.clip.request_text = Mock()
+        self.clip.request_contents = Mock()
+        for length in (-1, inspector.MAX_PASTE_BYTES + 1):
+            with self.subTest(length=length):
+                selection = Mock()
+                selection.get_length.return_value = length
+                self.clip.request_contents.side_effect = lambda atom, cb: cb(self.clip, selection)
+                self.watcher.request(manual=True)
+                selection.get_data.assert_not_called()
+                self.assertEqual(self.watcher.pending, "")
+                self.watcher.finish(False)
+        self.assertEqual(self.clip.request_contents.call_count, 2)
+        self.clip.request_text.assert_not_called()
+        self.assertFalse(self.clip.writes)
+        self.analyze.assert_not_called()
+
+    def test_gtk_direct_transfer_rejects_short_or_invalid_text(self):
+        self.clip.request_text = Mock()
+        self.clip.request_contents = Mock()
+        for raw, length in ((b"Blue", 9), (b"Blue\x00", 5), (b"\xff", 1)):
+            with self.subTest(length=length):
+                selection = Mock()
+                selection.get_length.return_value = length
+                selection.get_data.return_value = raw
+                self.clip.request_contents.side_effect = lambda atom, cb: cb(self.clip, selection)
+                self.watcher.request(manual=True)
+                self.assertEqual(self.watcher.pending, "")
+                self.watcher.finish(False)
+        self.clip.request_text.assert_not_called()
+        self.assertFalse(self.clip.writes)
+        self.analyze.assert_not_called()
+
+    def test_direct_utf8_private_skip_empty_and_multibyte_round_trip(self):
+        def direct(target, callback):
+            raw = self.clip.text.encode()
+            callback(self.clip, SimpleNamespace(get_data=lambda: raw, get_length=lambda: len(raw)))
+
+        self.clip.request_text = Mock()
+        self.clip.request_contents = Mock(side_effect=direct)
+        self.clip.private = True
+        self.clip.put("pwd")
+        self.clip.request_contents.assert_not_called()
+        self.clip.private = False
+        sample = "echo " + "é" * ((inspector.MAX_PASTE_BYTES - 6) // 2) + "\n"
+        self.clip.put(sample)
+        self.complete()
+        self.drawer.cleared.assert_called_once_with(True)
+        self.watcher.finish(True)
+        self.assertEqual(self.clip.writes, ["", sample])
+        self.clip.request_text.assert_not_called()
+
+    def test_legacy_only_selection_uses_gtk_conversion(self):
+        self.clip.request_targets = lambda cb: cb(self.clip, [SimpleNamespace(name=lambda: "STRING")])
+        self.clip.request_contents = Mock()
+        self.clip.put("pwd")
+        self.complete()
+        self.watcher.finish(True)
+        self.assertEqual(self.clip.writes, ["", "pwd"])
+        self.clip.request_contents.assert_not_called()
+
+    def test_inactive_or_cancelled_utf8_transfer_skips_payload(self):
+        self.watcher.window = window = Mock()
+        self.clip.request_contents = Mock()
+        for cancel in (False, True):
+            window.is_active.return_value = True
+            self.clip.put("pwd")
+            _, callback = self.clip.request_contents.call_args.args
+            if cancel:
+                self.watcher.disable()
+            else:
+                window.is_active.return_value = False
+            selection = Mock()
+            callback(self.clip, selection)
+            selection.get_data.assert_not_called()
+            self.assertFalse(self.clip.writes)
+            self.analyze.assert_not_called()
+
     def test_focus_gated_clipboard(self):
         self.watcher.disable()
         window = Mock()

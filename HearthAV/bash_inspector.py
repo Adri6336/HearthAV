@@ -261,10 +261,10 @@ class Inspector:
                     self.manual_request = None
                 seq = self.serial
 
-                def echo(clip, text, private=False):
+                def echo(clip, text, blocked=False):
                     if seq != self.serial:
                         return
-                    if private or (text is not None and hash(text) != fingerprint):
+                    if blocked or (text is not None and hash(text) != fingerprint):
                         self.restored = None
                         self.dismiss()
                         if text is not None:
@@ -298,7 +298,7 @@ class Inspector:
         self.manual_request = manual
         seq = self.serial
 
-        def received(clipboard, text, private=False):
+        def received(clipboard, text, blocked=False):
             if seq != self.serial:
                 return
             manual, self.manual_request = self.manual_request, None
@@ -307,7 +307,7 @@ class Inspector:
                     return
                 self.restored = None
                 if self.pending is not None:
-                    if not private and (not text or text == self.pending):
+                    if not blocked and (not text or text == self.pending):
                         return
                     self.dismiss()
             if manual and not reviewable(text):
@@ -342,13 +342,13 @@ class Inspector:
                 self.loop.source_remove(timer)
                 timer = None
 
-        def complete(clipboard, text, *_, private=False):
+        def complete(clipboard, text, *_, blocked=False):
             callback = received
             cancel()
             if callback and seq == self.serial:
                 if self.window is not None and not self.window.is_active():
                     text = None
-                callback(clipboard, text, private)
+                callback(clipboard, text, blocked)
 
         def expired():
             nonlocal timer
@@ -356,22 +356,48 @@ class Inspector:
             complete(self.clipboard, None)
             return False
 
-        def ask(request, callback):
+        def ask(request, *args):
             try:
-                request(callback)
+                request(*args)
             except (OSError, RuntimeError):
                 if received is None:
                     raise  # An error inside an already completed callback.
                 complete(self.clipboard, None)
+
+        def utf8(clipboard, selection, *_):
+            if received is None or seq != self.serial:
+                return
+            if self.window is not None and not self.window.is_active():
+                return complete(clipboard, None)
+            # Request one advertised format. A failed or oversized transfer
+            # ends this read before any encoding fallback or Python copy.
+            length = selection.get_length() if selection is not None else -1
+            if length < 0 or length > MAX_PASTE_BYTES:
+                return complete(clipboard, None, blocked=length > MAX_PASTE_BYTES)
+            raw = selection.get_data() if length else b""
+            if raw is None or len(raw) != length or b"\0" in raw:
+                return complete(clipboard, None, blocked=True)
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeError:
+                return complete(clipboard, None, blocked=True)
+            complete(clipboard, text)
 
         def targets(clipboard, atoms, *args):
             if received is None or seq != self.serial:
                 return
             if not atoms or (self.window is not None and not self.window.is_active()):
                 return complete(clipboard, None)
-            if any(not name or name.lower() in PRIVATE_TARGETS for name in (a.name() for a in atoms)):
-                return complete(clipboard, None, private=True)
-            ask(clipboard.request_text, complete)
+            formats = {(atom.name() or "").lower(): atom for atom in atoms}
+            if "" in formats or not PRIVATE_TARGETS.isdisjoint(formats):
+                return complete(clipboard, None, blocked=True)
+            target = formats.get("utf8_string") or formats.get("text/plain;charset=utf-8")
+            contents = getattr(clipboard, "request_contents", None)
+            if target is not None and callable(contents):
+                ask(contents, target, utf8)
+            else:
+                # Keep GTK conversion for owners offering only legacy text.
+                ask(clipboard.request_text, complete)
 
         if self.loop is not None:
             timer = self.loop.timeout_add(2500, expired)
